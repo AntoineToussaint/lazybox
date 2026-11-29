@@ -1,0 +1,13 @@
+/* Keep startup styles external. A nonce on an inline style would disable the
+   release CSP's inline permission for the theme stylesheet created at runtime. */
+html {
+  background-color: var(--bg, var(--window-background));
+}
+
+html.popout-page,
+html.popout-page body {
+  margin: 0;
+  height: 100%;
+  background-color: var(--bg, var(--window-background));
+  color: var(--text);
+}

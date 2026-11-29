@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';import {test} from 'node:test';import assert from 'node:assert/strict';
 import {actionDefinitions,actionMenuItems,actionsFor,bindings,canonicalKey,chordFromEvent,displayBinding,displayKey,isChord,nativeMenuItems,resolveMod,runAction,runMenuAction} from '../packages/surfaces/src/actions';
 import {keyboardPreset} from '../packages/surfaces/src/keyboard';
 import {fuzzyMatch,bestMatch} from '../packages/surfaces/src/fuzzy';
@@ -31,8 +31,18 @@ test('handlers: running an action reaches its handler; context menus and the nat
  const menu=nativeMenuItems(keyboardPreset('vim',true));
  const palette=menu.find(i=>i.id==='action:palette.open')!;assert.equal(palette.accelerator,'Cmd+K');assert.equal(palette.section,'Go');
  assert.equal(menu.find(i=>i.id==='action:inbox.open')!.accelerator,undefined,'a sequence has no accelerator');
+ // The menu bar lists each action, title and key once.
+ for(const values of [menu.map(i=>i.id),menu.map(i=>i.title),menu.flatMap(i=>i.accelerator??[])])assert.deepEqual(values,[...new Set(values)]);
  // The menu item a key already ran is not run twice.
  runAction('attention.next',undefined,'keys');assert.equal(runMenuAction('attention.next'),false);});
+test('the desktop menu\'s own keys are no action\'s default chord',()=>{
+ const host=readFileSync(new URL('../apps/desktop/src-tauri/src/host.rs',import.meta.url),'utf8');
+ const plan=host.slice(host.indexOf('fn menu_plan('),host.indexOf('fn native_item('));
+ const keys=[...plan.matchAll(/"((?:CmdOrCtrl|Cmd)\+[^"]+)"/g)].map(m=>m[1]).filter(key=>key!=='Cmd+W');// Cmd+W is the key Close Window gives up.
+ assert.ok(keys.includes('CmdOrCtrl+R')&&keys.includes('Cmd+Shift+W'),'the menu keys are found');
+ const keymap=keyboardPreset('vim',true),chords=new Map(actionDefinitions.flatMap(d=>bindings(keymap[d.id]).filter(isChord).map(key=>[canonicalKey(key),d.id] as const)));
+ for(const key of keys)assert.equal(chords.get(canonicalKey(key.replace('CmdOrCtrl','Cmd'))),undefined,key);
+ const close=nativeMenuItems(keymap).find(i=>i.id==='action:layout.close')!;assert.deepEqual([close.section,close.title,close.accelerator],['File','Close Panel','Cmd+W']);});
 test('fuzzy ranking: prefixes and word starts beat scattered letters',()=>{
  assert.equal(fuzzyMatch('xyz','New conversation'),null);
  const rank=(q:string,titles:string[])=>titles.map(t=>({t,m:fuzzyMatch(q,t)})).filter(r=>r.m).sort((a,b)=>b.m!.score-a.m!.score).map(r=>r.t);

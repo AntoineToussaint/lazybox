@@ -124,6 +124,10 @@ layout keeps every conversation tab, in the layout's chat group.
 | Next or previous tab | `⌃⇥`, `⌃⇧⇥` |
 | Split it right or down | `⌘\`, or **Open beside** / **Open below** |
 
+In the desktop app, `⌘W` never closes a workspace window: use `⇧⌘W`
+(**File → Close Window**). A chat's, console's or other detached window closes
+with either. **Surfaces → Reopen Last Closed Window** brings a window back.
+
 `⌘1`–`⌘9` stay the workspace keys. In a browser tab (the web build), the
 browser keeps `⇧⌘T` and `⌘W` for itself: use the command palette there.
 

@@ -115,7 +115,7 @@ const tail = [
   // The page's dock (DockLayout): the active panel is the one last clicked or focused.
   { id: 'layout.split', title: 'Split the active panel', group: 'Layout', icon: 'split-right', keys: 'Mod+\\', scope: 'global', keywords: 'dock pane beside side by side' },
   { id: 'layout.split-down', title: 'Split the active panel down', group: 'Layout', icon: 'split-down', keys: '', scope: 'global', keywords: 'dock pane below stacked' },
-  { id: 'layout.close', title: 'Close the active panel', group: 'Layout', icon: 'close', keys: 'Mod+w', scope: 'global', keywords: 'dock pane hide' },
+  { id: 'layout.close', title: 'Close the active panel', group: 'Layout', icon: 'close', keys: 'Mod+w', scope: 'global', keywords: 'dock pane hide', menu: { section: 'File', title: 'Close Panel', separatorBefore: true } },
   { id: 'layout.maximize', title: 'Maximize or restore the active panel', group: 'Layout', icon: 'maximize', keys: 'Mod+Shift+m or ] ] m', scope: 'global', safe: true, keywords: 'zoom dock pane full screen' },
   // Every tab of the page in turn: the active group's, then the next group's (a group of one tab is one step, as before).
   { id: 'layout.next-group', title: 'Next tab or panel group', group: 'Layout', icon: 'chevronRight', keys: 'Ctrl+Tab', scope: 'global', safe: true, keywords: 'dock pane focus cycle conversation tab' },

@@ -1016,7 +1016,8 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
   const hasActive = () => docked() && !!activePanel();
   useKeyboardAction('layout.split', () => splitActive('right'), hasActive);
   useKeyboardAction('layout.split-down', () => splitActive('below'), hasActive);
-  useKeyboardAction('layout.close', closeActive, () => hasActive() && !activePanel()!.detached);
+  // The native menu gets ⌘W when the page leaves it alone, as it does under a dialog: nothing closes behind one.
+  useKeyboardAction('layout.close', (_, source) => { if (source !== 'menu' || !document.querySelector('dialog[open]')) closeActive(); }, () => hasActive() && !activePanel()!.detached);
   useKeyboardAction('layout.maximize', (_, source) => dock.current?.toggleMaximize(undefined, source === 'keys' ? 'keys' : undefined), hasActive);
   // ⌃⇥ walks every tab: the active group's, then the next group's (one tab a group is one group a step, as before).
   useKeyboardAction('layout.next-group', () => dock.current?.cycleTabs(1), docked);

@@ -60,6 +60,8 @@ leave out.
 
 ### Workspaces and tabs
 
+- **One menu for each thing** The Mac menu bar shows File first and each menu once. Zoom In, Zoom Out and Actual Size are in View.
+- **⌘W closes a panel, ⇧⌘W a window** File lists Close Panel (⌘W) and Close Window (⇧⌘W). ⌘W never closes a workspace window, and still closes a chat's or other detached window. ⇧⌘T always means the last closed tab; Surfaces can reopen a window.
 - **Go back** Return to the preceding conversation, workspace, or Settings tab from the header. Alt+Left and Command+[ also step back through Documentation.
 
 - **Follow the latest reply** Sending a message or choosing Jump to latest keeps the last line visible as replies arrive.

@@ -561,7 +561,9 @@ how you arrange it:
   workspace header lists every kind, focuses one that is shown and reopens a
   closed one where its kind was last docked. ⌘\ splits the active panel: a
   tab moves into a group of its own beside its group, or, when it is alone,
-  Panels opens to choose what goes beside it. ⌘W closes the active panel, ⌃Tab
+  Panels opens to choose what goes beside it. ⌘W closes the active panel
+  (in a window without panels of its own, such as a chat's, it closes the
+  window; ⇧⌘W, **File → Close Window**, closes any window), ⌃Tab
   goes through every tab (the active group's, then the next group's), ⇧⌘T
   reopens the last conversation tab closed. These and the rest of the group menu (split down,
   float, open in new window, minimize, show a panel, change or reset the

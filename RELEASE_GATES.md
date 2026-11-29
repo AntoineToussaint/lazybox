@@ -116,11 +116,17 @@ and choose the branch and **full**. Manual runs default to full.
 | Linux Go | Format, vet and the tests (`make test`) | Format, vet, the tests and restart race checks |
 | macOS Go and launcher | — | Full tests, restart race checks and launcher tests |
 | macOS Tauri | — | Build, format, tests and clippy |
-| Playwright | Workspace, inbox, send recovery and voice, in parallel | Every UI gate across six shards |
+| Playwright | Workspace, inbox, send recovery, voice and the packaged desktop pages, in parallel | Every UI gate across six shards |
 
-Both profiles publish the `ci` result. Fast CI runs every unit suite and
-the common UI paths before merge: a change can only merge once its Go, client
-and worker tests have run. The full profile covers native and cross-platform behavior and
+Both profiles publish the `ci` result. Fast CI runs the Go, client and worker
+unit suites and the common UI paths before merge. It does not run the launcher
+suite (`make test-environments`) or the Tauri crate's tests, which need macOS:
+a change to the launcher or the desktop host is qualified by a manual full run
+or by the push to `main`. What a packaged desktop build does to the pages it
+serves is checked on every pull request by the `packaged-pages` gate
+(`scripts/test-packaged-pages.mjs`): it builds the desktop UI, serves it under
+the app's Content-Security-Policy as Tauri rewrites it, and fails when the
+theme does not apply. The full profile covers native and cross-platform behavior and
 the complete UI catalog. The release workflow always calls the full profile.
 The TypeScript and UI jobs use the same Playwright image, matched to the
 lockfile, for Chromium and its system libraries.

@@ -426,6 +426,7 @@ async function diskCleanup(browser) {
   await expect(tabs).toHaveCount(1);
   const mine = await tabs.first().textContent();
   const other = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await collectPageErrors(other, errors);
   await other.goto(url);
   await other.getByRole('button', { name: 'Open terminal', exact: true }).click();
   const otherTabs = other.locator('.panel-terminal').getByRole('tab');

@@ -10,6 +10,7 @@ mod feedback;
 mod host;
 mod layout;
 mod links;
+mod menu_close;
 #[cfg(target_os = "macos")]
 mod notifications_macos;
 mod placement;

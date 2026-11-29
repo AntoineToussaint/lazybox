@@ -18,7 +18,10 @@ use std::{
 use tauri::{
     Emitter, Manager, State, Webview, WebviewUrl, WindowEvent,
     ipc::CapabilityBuilder,
-    menu::{Menu, MenuItem, PredefinedMenuItem, Submenu},
+    menu::{
+        AboutMetadata, HELP_SUBMENU_ID, Menu, MenuItem, PredefinedMenuItem, Submenu,
+        WINDOW_SUBMENU_ID,
+    },
 };
 
 pub struct Host {
@@ -315,7 +318,8 @@ pub fn start(
         notice: Mutex::new(notice),
         restart: Mutex::new(None),
     });
-    app.set_menu(build_menu(app, &[])?)?;
+    app.set_menu(build_menu(app, &starting_actions(), &[])?)?;
+    crate::menu_close::watch_held_keys();
     for (_, label) in restore {
         open(app, &label)?;
     }
@@ -754,129 +758,327 @@ pub struct ActionMenuItem {
     /// `action:<registry id>`; a click emits `menu-action` with the registry id.
     pub id: String,
     pub title: String,
-    /// "File", "Go" or "Help".
+    /// "File", "Go", "Window" or "Help".
     pub section: String,
     pub accelerator: Option<String>,
     #[serde(default)]
     pub separator_before: bool,
 }
 
-const ACTION_SECTIONS: [&str; 4] = ["File", "Go", "Window", "Help"];
+/// An item whose label, key and behaviour the platform supplies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum NativeItem {
+    About,
+    Services,
+    Hide,
+    HideOthers,
+    Quit,
+    CloseWindow,
+    Undo,
+    Redo,
+    Cut,
+    Copy,
+    Paste,
+    SelectAll,
+    Fullscreen,
+    Minimize,
+    Maximize,
+}
 
-/// The app menu: the platform defaults, the window commands, and the action
-/// registry's entries by section.
+#[derive(Debug, Clone, PartialEq)]
+enum MenuEntry {
+    Separator,
+    Native(NativeItem),
+    Item {
+        id: String,
+        title: String,
+        accelerator: Option<String>,
+    },
+    Submenu(MenuPlan),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct MenuPlan {
+    title: String,
+    entries: Vec<MenuEntry>,
+}
+
+/// The whole menu bar, left to right. Every menu is declared here once, so the
+/// platform's items and the action registry's share it: starting from
+/// `Menu::default` and appending to it showed File and Help twice. On macOS the
+/// application menu always comes first, and File is the first after it.
+///
+/// `reserved` is every key an action uses, in the menu or not. The menu takes
+/// a key before the page does, so the host's own items give those up.
+fn menu_plan(
+    app_name: &str,
+    actions: &[ActionMenuItem],
+    reserved: &[String],
+    macos: bool,
+) -> Vec<MenuPlan> {
+    use MenuEntry::{Native, Separator};
+    use NativeItem::*;
+    let menu = |title: &str, entries: Vec<MenuEntry>| MenuPlan {
+        title: title.into(),
+        entries,
+    };
+    let item = |id: &str, title: &str, accelerator: Option<&str>| MenuEntry::Item {
+        id: id.into(),
+        title: title.into(),
+        accelerator: accelerator
+            .filter(|key| {
+                let pressed = key.replace("CmdOrCtrl", if macos { "Cmd" } else { "Ctrl" });
+                !reserved.contains(&pressed)
+            })
+            .map(Into::into),
+    };
+    let section = |name: &str| {
+        let mut entries = Vec::new();
+        for action in actions
+            .iter()
+            .filter(|action| action.section == name && action.id.starts_with("action:"))
+        {
+            if action.separator_before && !entries.is_empty() {
+                entries.push(Separator);
+            }
+            entries.push(MenuEntry::Item {
+                id: action.id.clone(),
+                title: action.title.clone(),
+                accelerator: action.accelerator.clone(),
+            });
+        }
+        entries
+    };
+    // Two groups of one menu, with a separator only between them.
+    let join = |mut first: Vec<MenuEntry>, second: Vec<MenuEntry>| {
+        if !first.is_empty() && !second.is_empty() {
+            first.push(Separator);
+        }
+        first.extend(second);
+        first
+    };
+
+    let mut menus = Vec::new();
+    if macos {
+        menus.push(menu(
+            app_name,
+            vec![
+                Native(About),
+                Separator,
+                Native(Services),
+                Separator,
+                Native(Hide),
+                Native(HideOthers),
+                Separator,
+                Native(Quit),
+            ],
+        ));
+    }
+    // Close Window is here only, not in Window too. On macOS the platform's
+    // own item always has ⌘W, which is Close Panel's, so this one has ⇧⌘W, as
+    // in other Mac apps with tabs. macOS quits from the application menu.
+    let mut close = vec![if macos {
+        item("close-window", "Close Window", Some("CmdOrCtrl+Shift+W"))
+    } else {
+        Native(CloseWindow)
+    }];
+    if !macos {
+        close.push(Native(Quit));
+    }
+    menus.push(menu("File", join(section("File"), close)));
+    menus.push(menu(
+        "Edit",
+        vec![
+            Native(Undo),
+            Native(Redo),
+            Separator,
+            Native(Cut),
+            Native(Copy),
+            Native(Paste),
+            Native(SelectAll),
+        ],
+    ));
+    // Zoom shortcuts apply to the focused window.
+    let zoom = vec![
+        item("zoom-in", "Zoom In", Some("CmdOrCtrl+=")),
+        item("zoom-out", "Zoom Out", Some("CmdOrCtrl+-")),
+        item("zoom-reset", "Actual Size", Some("CmdOrCtrl+0")),
+    ];
+    let fullscreen = if macos {
+        vec![Native(Fullscreen)]
+    } else {
+        vec![]
+    };
+    menus.push(menu("View", join(zoom, fullscreen)));
+    let go = section("Go");
+    if !go.is_empty() {
+        menus.push(menu("Go", go));
+    }
+    menus.push(menu(
+        "Surfaces",
+        vec![
+            item("reopen-agent", "Reopen Agent", Some("CmdOrCtrl+Shift+A")),
+            // No key: ⇧⌘T reopens a conversation tab (`layout.reopen-tab`).
+            item("reopen-closed", "Reopen Last Closed Window", None),
+            item("reload-view", "Reconnect This Window", Some("CmdOrCtrl+R")),
+            MenuEntry::Submenu(menu(
+                "Arrange Windows",
+                vec![
+                    item("layout-columns", "Equal Columns on This Display", None),
+                    item(
+                        "layout-focus",
+                        "Focused Window + Stack on This Display",
+                        None,
+                    ),
+                    item("layout-grid", "Grid on This Display", None),
+                    item(
+                        "layout-next-display",
+                        "Move Focused Window to Next Display",
+                        None,
+                    ),
+                    item("layout-save", "Save Current Window Positions", None),
+                    item("layout-restore", "Restore Saved Window Positions", None),
+                ],
+            )),
+        ],
+    ));
+    menus.push(menu(
+        "Window",
+        join(vec![Native(Minimize), Native(Maximize)], section("Window")),
+    ));
+    let about = if macos { vec![] } else { vec![Native(About)] };
+    menus.push(menu("Help", join(section("Help"), about)));
+    menus
+}
+
+/// The keys of the items that close or reopen one thing a press.
+fn keys_that_act_once(menus: &[MenuPlan]) -> Vec<String> {
+    menus
+        .iter()
+        .flat_map(|menu| &menu.entries)
+        .filter_map(|entry| match entry {
+            MenuEntry::Item {
+                id,
+                accelerator: Some(key),
+                ..
+            } if matches!(
+                id.as_str(),
+                "action:layout.close" | "action:layout.reopen-tab" | "close-window"
+            ) =>
+            {
+                Some(key.clone())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn native_item(
+    app: &tauri::AppHandle,
+    item: NativeItem,
+) -> tauri::Result<PredefinedMenuItem<tauri::Wry>> {
+    match item {
+        NativeItem::About => {
+            let package = app.package_info();
+            let bundle = &app.config().bundle;
+            PredefinedMenuItem::about(
+                app,
+                None,
+                Some(AboutMetadata {
+                    name: Some(package.name.clone()),
+                    version: Some(package.version.to_string()),
+                    copyright: bundle.copyright.clone(),
+                    authors: bundle.publisher.clone().map(|publisher| vec![publisher]),
+                    ..Default::default()
+                }),
+            )
+        }
+        NativeItem::Services => PredefinedMenuItem::services(app, None),
+        NativeItem::Hide => PredefinedMenuItem::hide(app, None),
+        NativeItem::HideOthers => PredefinedMenuItem::hide_others(app, None),
+        NativeItem::Quit => PredefinedMenuItem::quit(app, None),
+        NativeItem::CloseWindow => PredefinedMenuItem::close_window(app, None),
+        NativeItem::Undo => PredefinedMenuItem::undo(app, None),
+        NativeItem::Redo => PredefinedMenuItem::redo(app, None),
+        NativeItem::Cut => PredefinedMenuItem::cut(app, None),
+        NativeItem::Copy => PredefinedMenuItem::copy(app, None),
+        NativeItem::Paste => PredefinedMenuItem::paste(app, None),
+        NativeItem::SelectAll => PredefinedMenuItem::select_all(app, None),
+        NativeItem::Fullscreen => PredefinedMenuItem::fullscreen(app, None),
+        NativeItem::Minimize => PredefinedMenuItem::minimize(app, None),
+        NativeItem::Maximize => PredefinedMenuItem::maximize(app, None),
+    }
+}
+
+fn build_submenu(app: &tauri::AppHandle, plan: &MenuPlan) -> tauri::Result<Submenu<tauri::Wry>> {
+    // By these IDs Tauri makes them the platform's Window and Help menus
+    // (macOS lists the open windows in one and puts its search in the other).
+    let submenu = match plan.title.as_str() {
+        "Window" => Submenu::with_id(app, WINDOW_SUBMENU_ID, &plan.title, true)?,
+        "Help" => Submenu::with_id(app, HELP_SUBMENU_ID, &plan.title, true)?,
+        title => Submenu::new(app, title, true)?,
+    };
+    for entry in &plan.entries {
+        match entry {
+            MenuEntry::Separator => submenu.append(&PredefinedMenuItem::separator(app)?)?,
+            MenuEntry::Native(item) => submenu.append(&native_item(app, *item)?)?,
+            MenuEntry::Submenu(plan) => submenu.append(&build_submenu(app, plan)?)?,
+            MenuEntry::Item {
+                id,
+                title,
+                accelerator,
+            } => {
+                // An accelerator the platform cannot parse leaves the item without one.
+                let item = MenuItem::with_id(app, id, title, true, accelerator.as_deref())
+                    .or_else(|_| MenuItem::with_id(app, id, title, true, None::<&str>))?;
+                submenu.append(&item)?;
+            }
+        }
+    }
+    Ok(submenu)
+}
+
+/// The app menu: `menu_plan`, as the platform's own menu.
 fn build_menu(
     app: &tauri::AppHandle,
     actions: &[ActionMenuItem],
+    reserved: &[String],
 ) -> tauri::Result<Menu<tauri::Wry>> {
-    let menu = Menu::default(app)?;
-    let surfaces = Submenu::with_items(
-        app,
-        "Surfaces",
-        true,
-        &[
-            &MenuItem::with_id(
-                app,
-                "reopen-agent",
-                "Reopen Agent",
-                true,
-                Some("CmdOrCtrl+Shift+A"),
-            )?,
-            &MenuItem::with_id(
-                app,
-                "reopen-closed",
-                "Reopen Last Closed Window",
-                true,
-                Some("CmdOrCtrl+Shift+T"),
-            )?,
-            &MenuItem::with_id(
-                app,
-                "reload-view",
-                "Reconnect This Window",
-                true,
-                Some("CmdOrCtrl+R"),
-            )?,
-        ],
-    )?;
-    let arrangements = Submenu::new(app, "Arrange Windows", true)?;
-    for (id, title) in [
-        ("layout-columns", "Equal Columns on This Display"),
-        ("layout-focus", "Focused Window + Stack on This Display"),
-        ("layout-grid", "Grid on This Display"),
-        ("layout-next-display", "Move Focused Window to Next Display"),
-        ("layout-save", "Save Current Window Positions"),
-        ("layout-restore", "Restore Saved Window Positions"),
-    ] {
-        arrangements.append(&MenuItem::with_id(app, id, title, true, None::<&str>)?)?;
-    }
-    surfaces.append(&arrangements)?;
-    menu.append(&surfaces)?;
-    // Zoom shortcuts apply to the focused window.
-    let zoom = Submenu::with_items(
-        app,
-        "Zoom",
-        true,
-        &[
-            &MenuItem::with_id(app, "zoom-in", "Zoom In", true, Some("CmdOrCtrl+="))?,
-            &MenuItem::with_id(app, "zoom-out", "Zoom Out", true, Some("CmdOrCtrl+-"))?,
-            &MenuItem::with_id(app, "zoom-reset", "Actual Size", true, Some("CmdOrCtrl+0"))?,
-        ],
-    )?;
-    menu.append(&zoom)?;
-    for section in ACTION_SECTIONS {
-        let items: Vec<&ActionMenuItem> = actions
-            .iter()
-            .filter(|item| item.section == section && item.id.starts_with("action:"))
-            .collect();
-        if items.is_empty() {
-            continue;
-        }
-        // The platform's Window menu (macOS) takes the window actions, after its own.
-        let existing = (section == "Window")
-            .then(|| menu.get(tauri::menu::WINDOW_SUBMENU_ID))
-            .flatten()
-            .and_then(|item| item.as_submenu().cloned());
-        if let Some(window_menu) = &existing {
-            window_menu.append(&PredefinedMenuItem::separator(app)?)?;
-        }
-        let submenu = match existing {
-            Some(window_menu) => window_menu,
-            None => Submenu::new(app, section, true)?,
-        };
-        for (index, item) in items.into_iter().enumerate() {
-            if item.separator_before && index > 0 {
-                submenu.append(&PredefinedMenuItem::separator(app)?)?;
-            }
-            // An accelerator the platform cannot parse leaves the item without one.
-            let entry = match MenuItem::with_id(
-                app,
-                item.id.as_str(),
-                item.title.as_str(),
-                true,
-                item.accelerator.as_deref(),
-            ) {
-                Ok(entry) => entry,
-                Err(_) => MenuItem::with_id(
-                    app,
-                    item.id.as_str(),
-                    item.title.as_str(),
-                    true,
-                    None::<&str>,
-                )?,
-            };
-            submenu.append(&entry)?;
-        }
-        if menu.get(submenu.id()).is_none() {
-            menu.append(&submenu)?;
-        }
+    let menus = menu_plan(
+        &app.package_info().name,
+        actions,
+        reserved,
+        cfg!(target_os = "macos"),
+    );
+    crate::menu_close::set_keys_that_act_once(keys_that_act_once(&menus));
+    let menu = Menu::new(app)?;
+    for plan in &menus {
+        menu.append(&build_submenu(app, plan)?)?;
     }
     Ok(menu)
 }
 
-/// The main window publishes the action menu at start and whenever its keys change.
+/// The menu until a workspace window publishes its actions, and all along when
+/// only other windows are open: ⌘W closes those, and never a workspace window.
+fn starting_actions() -> Vec<ActionMenuItem> {
+    vec![ActionMenuItem {
+        id: "action:layout.close".into(),
+        title: "Close Panel".into(),
+        section: "File".into(),
+        accelerator: Some("Cmd+W".into()),
+        separator_before: false,
+    }]
+}
+
+/// Each workspace window publishes the action menu at start and whenever its
+/// keys change, with every key its actions use (`reserved`).
 #[tauri::command]
-pub fn set_action_menu(app: tauri::AppHandle, items: Vec<ActionMenuItem>) -> Result<(), String> {
-    let menu = build_menu(&app, &items).map_err(|e| e.to_string())?;
+pub fn set_action_menu(
+    app: tauri::AppHandle,
+    items: Vec<ActionMenuItem>,
+    reserved: Vec<String>,
+) -> Result<(), String> {
+    let menu = build_menu(&app, &items, &reserved).map_err(|e| e.to_string())?;
     app.set_menu(menu).map(|_| ()).map_err(|e| e.to_string())
 }
 
@@ -1477,16 +1679,34 @@ fn arrange_windows(
     Ok(())
 }
 
+/// Whether Close Panel (⌘W) closes the window in front. A workspace window
+/// closes its active panel, and stays open when it has none to close. Any
+/// other window (a chat, a console, a macOS panel such as About…) closes, as
+/// ⌘W does in any Mac app. A popped-out window's panels return to the window
+/// they came from.
+fn close_panel_closes_window(focused: Option<&str>) -> bool {
+    !focused.is_some_and(is_workspace_window)
+}
+
+fn close_front_window(app: &tauri::AppHandle) {
+    if let Err(error) = crate::menu_close::close_front(app) {
+        report(app, error);
+    }
+}
+
 pub fn menu_event(app: &tauri::AppHandle, id: &str) {
     if let Some(action) = id.strip_prefix("action:") {
-        // The window in front runs it; with none in front, the main window.
         // Windows, not webview windows: a window showing a Web panel holds more than one webview.
-        let label = menu_target(
-            app.windows()
-                .into_iter()
-                .find(|(_, w)| w.is_focused().unwrap_or(false))
-                .map(|(label, _)| label),
-        );
+        let focused = app
+            .windows()
+            .into_iter()
+            .find(|(_, w)| w.is_focused().unwrap_or(false))
+            .map(|(label, _)| label);
+        if action == "layout.close" && close_panel_closes_window(focused.as_deref()) {
+            return close_front_window(app);
+        }
+        // The window in front runs it; with none in front, the main window.
+        let label = menu_target(focused);
         if action == "help.updates" && (!is_workspace_window(&label) || label == "main") {
             if let Err(error) = open_with_updates(app, "main", true) {
                 report(app, error);
@@ -1505,6 +1725,10 @@ pub fn menu_event(app: &tauri::AppHandle, id: &str) {
         | "layout-next-display"
         | "layout-save"
         | "layout-restore" => arrange_windows(app, id, None),
+        "close-window" => {
+            close_front_window(app);
+            return;
+        }
         "reopen-agent" => open(app, "main"),
         "reopen-closed" => reopen_closed(app.clone()),
         "zoom-in" | "zoom-out" | "zoom-reset" => {
@@ -1586,6 +1810,164 @@ pub fn second_instance(app: &tauri::AppHandle, args: Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn menu_action(id: &str, section: &str, accelerator: Option<&str>) -> ActionMenuItem {
+        ActionMenuItem {
+            id: format!("action:{id}"),
+            title: id.into(),
+            section: section.into(),
+            accelerator: accelerator.map(Into::into),
+            separator_before: false,
+        }
+    }
+
+    /// Fails on a title repeated within a menu, and on a command or a key
+    /// repeated anywhere in the menu bar.
+    fn assert_no_duplicates(
+        plan: &MenuPlan,
+        commands: &mut std::collections::HashSet<String>,
+        keys: &mut std::collections::HashSet<String>,
+    ) {
+        let mut titles = std::collections::HashSet::new();
+        for entry in &plan.entries {
+            match entry {
+                MenuEntry::Separator => {}
+                MenuEntry::Native(item) => {
+                    assert!(commands.insert(format!("native:{item:?}")), "{item:?}");
+                }
+                MenuEntry::Item {
+                    id,
+                    title,
+                    accelerator,
+                } => {
+                    assert!(titles.insert(title.clone()), "{title}");
+                    assert!(commands.insert(id.clone()), "{id}");
+                    if let Some(key) = accelerator {
+                        assert!(keys.insert(key.replace("CmdOrCtrl", "Cmd")), "{key}");
+                    }
+                }
+                MenuEntry::Submenu(submenu) => {
+                    assert!(titles.insert(submenu.title.clone()), "{}", submenu.title);
+                    assert_no_duplicates(submenu, commands, keys);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_menu_bar_has_each_menu_and_command_once_with_file_first() {
+        let actions = [
+            menu_action("task.new", "File", Some("Cmd+N")),
+            menu_action("palette.open", "Go", Some("Cmd+K")),
+            menu_action("window.put-back", "Window", Some("Cmd+Shift+D")),
+            menu_action("help.docs", "Help", None),
+        ];
+        let titles = |menus: &[MenuPlan]| -> Vec<String> {
+            menus.iter().map(|menu| menu.title.clone()).collect()
+        };
+        let mac = menu_plan("Lazybox", &actions, &[], true);
+        assert_eq!(
+            titles(&mac),
+            [
+                "Lazybox", "File", "Edit", "View", "Go", "Surfaces", "Window", "Help"
+            ]
+        );
+        let other = menu_plan("Lazybox", &actions, &[], false);
+        assert_eq!(
+            titles(&other),
+            ["File", "Edit", "View", "Go", "Surfaces", "Window", "Help"]
+        );
+        // Before the main window publishes its actions, too.
+        let unpublished = menu_plan("Lazybox", &starting_actions(), &[], true);
+        for menus in [&mac, &other, &unpublished] {
+            let bar = MenuPlan {
+                title: String::new(),
+                entries: menus.iter().cloned().map(MenuEntry::Submenu).collect(),
+            };
+            assert_no_duplicates(&bar, &mut Default::default(), &mut Default::default());
+        }
+        let ids = |menu: &MenuPlan| -> Vec<String> {
+            menu.entries
+                .iter()
+                .filter_map(|entry| match entry {
+                    MenuEntry::Item { id, .. } => Some(id.clone()),
+                    _ => None,
+                })
+                .collect()
+        };
+        assert_eq!(ids(&mac[1]), ["action:task.new", "close-window"]);
+        assert_eq!(
+            ids(&unpublished[1]),
+            ["action:layout.close", "close-window"]
+        );
+    }
+
+    /// The menu takes a key before the page does, so a host item must not
+    /// have one that an action uses, in the menu or not.
+    #[test]
+    fn the_hosts_items_give_up_keys_the_actions_use() {
+        let key = |id: &str, reserved: &[String]| {
+            menu_plan("Lazybox", &starting_actions(), reserved, true)
+                .into_iter()
+                .flat_map(|menu| menu.entries)
+                .find_map(|entry| match entry {
+                    MenuEntry::Item {
+                        id: found,
+                        accelerator,
+                        ..
+                    } if found == id => Some(accelerator),
+                    _ => None,
+                })
+                .expect("the item is in the menu")
+        };
+        assert_eq!(
+            key("close-window", &[]).as_deref(),
+            Some("CmdOrCtrl+Shift+W")
+        );
+        assert_eq!(key("reload-view", &[]).as_deref(), Some("CmdOrCtrl+R"));
+        let reserved = ["Cmd+Shift+W".to_string(), "Cmd+R".to_string()];
+        assert_eq!(key("close-window", &reserved), None);
+        assert_eq!(key("reload-view", &reserved), None);
+        // An action keeps its own key.
+        let own = ["Cmd+W".to_string()];
+        assert_eq!(key("action:layout.close", &own).as_deref(), Some("Cmd+W"));
+    }
+
+    #[test]
+    fn closing_and_reopening_act_once_a_press() {
+        let mut actions = starting_actions();
+        actions.push(menu_action(
+            "layout.reopen-tab",
+            "File",
+            Some("Cmd+Shift+T"),
+        ));
+        actions.push(menu_action("conversation.next", "Go", Some("Cmd+]")));
+        assert_eq!(
+            keys_that_act_once(&menu_plan("Lazybox", &actions, &[], true)),
+            ["Cmd+W", "Cmd+Shift+T", "CmdOrCtrl+Shift+W"]
+        );
+    }
+
+    #[test]
+    fn close_panel_closes_a_window_only_where_there_are_no_panels() {
+        for label in ["main", "workspace-a"] {
+            assert!(!close_panel_closes_window(Some(label)), "{label}");
+        }
+        for label in [
+            "setup",
+            "console-a",
+            "chat-a",
+            "artifact-a",
+            "mission-a",
+            "web-a",
+            "popout-1",
+        ] {
+            assert!(close_panel_closes_window(Some(label)), "{label}");
+        }
+        // No Lazybox window is in front: a macOS panel may be.
+        assert!(close_panel_closes_window(None));
+    }
+
     /// A popped-out panel window is drawn by the workspace window that opened
     /// it: its panels' code runs there and calls the host through that
     /// window's webview. The popout reads the cached background locally.

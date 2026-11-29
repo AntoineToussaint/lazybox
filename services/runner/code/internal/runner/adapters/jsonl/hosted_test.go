@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -217,6 +218,40 @@ func TestHostedRequestRedeliveredAfterReattach(t *testing.T) {
 	answered, err := next.Receive(timeout(t))
 	if err != nil || answered.Method != "answered" {
 		t.Fatalf("%+v %v", answered, err)
+	}
+}
+
+// Detaching ends the stream, which cancels the work its reader owns, before
+// the connection closes. What that work then replies must not reach the host:
+// it would answer a request the next Runner has to be given again.
+func TestAReplyWhileDetachingLeavesTheRequestToTheNextRunner(t *testing.T) {
+	root := hostRoot(t)
+	p, _ := startHosted(t, context.Background(), root)
+	_ = p.Notify("ask", "approve")
+	request, err := p.Receive(timeout(t))
+	if err != nil || request.Method != "question" {
+		t.Fatalf("%+v %v", request, err)
+	}
+	p.Commit(request.Seq)
+	// Detach, stopped just before it closes the connection.
+	p.mu.Lock()
+	p.detached = true
+	p.mu.Unlock()
+	p.stop(ErrDetached)
+	if err = p.Reply(request.ID, map[string]bool{"ok": false}); !errors.Is(err, ErrDetached) {
+		t.Fatalf("a detaching process replied: %v", err)
+	}
+	if err = p.host.Detach(); err != nil {
+		t.Fatal(err)
+	}
+	next, err := Attach(timeout(t), root, p.HostID(), request.Seq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer next.Close()
+	again, err := next.Receive(timeout(t))
+	if err != nil || !again.Redelivered || string(again.ID) != string(request.ID) {
+		t.Fatalf("pending request not redelivered: %+v %v", again, err)
 	}
 }
 

@@ -162,6 +162,10 @@ locators and an allowlisted toolchain PATH/Go resource limit. Credentials remain
 in their existing private stores. An installed definition is bound to the
 selected release, compiled worker, executable and public configuration hashes.
 Changing that contract requires explicit installation while stopped.
+The Runner's arguments are part of it: after an update of Lazybox's source that
+changes them (for example the directory of the `lazybox` command agents run),
+`working-client` and `runner-service-start` refuse the installed service until
+it is stopped, installed and started again.
 
 `runner-service-status` reports supervisor process state; `readiness: not-probed`
 is intentional. `working-client` checks the private endpoint's authenticated

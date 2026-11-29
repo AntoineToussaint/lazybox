@@ -84,7 +84,9 @@ func TestWriteFileFailureKeepsTheOldFile(t *testing.T) {
 	}
 	// The file being replaced itself: its directory refuses the temporary
 	// file, so the write fails before anything could touch the old content.
-	if os.Getuid() != 0 {
+	if os.Getuid() == 0 {
+		t.Log("running as root: a read-only directory refuses nothing, so the replaced-file check is skipped")
+	} else {
 		locked := filepath.Join(dir, "locked")
 		kept := filepath.Join(locked, "state.json")
 		if err := os.Mkdir(locked, 0o700); err != nil {

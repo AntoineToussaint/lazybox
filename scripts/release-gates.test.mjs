@@ -47,9 +47,10 @@ test('every unit test file is run by an npm script or a Makefile target', async 
   await mkdir(join(root, 'workers/a/src'), { recursive: true });
   await mkdir(join(root, 'scripts/node_modules/x'), { recursive: true });
   await writeFile(join(root, 'package.json'), JSON.stringify({ scripts: { 'test:a': 'node --test scripts/listed.test.ts workers/a/src/*.test.ts' } }));
-  await writeFile(join(root, 'Makefile'), 'check:\n\tnode --test scripts/made.test.mjs\n');
-  for (const file of ['scripts/listed.test.ts', 'scripts/made.test.mjs', 'scripts/forgotten.test.ts', 'scripts/deep/nested.test.mjs', 'workers/a/src/one.test.ts', 'workers/a/src/sub.test.tsx', 'scripts/node_modules/x/dep.test.js']) await writeFile(join(root, file), '');
-  assert.deepEqual(unlistedTestFiles(root), ['scripts/deep/nested.test.mjs', 'scripts/forgotten.test.ts', 'workers/a/src/sub.test.tsx']);
+  await mkdir(join(root, 'tests/coverage'), { recursive: true });
+  await writeFile(join(root, 'Makefile'), '# TODO run scripts/forgotten.test.ts\ncheck:\n\tnode --test scripts/made.test.mjs\n\t# node --test scripts/deep/nested.test.mjs\n');
+  for (const file of ['scripts/listed.test.ts', 'scripts/made.test.mjs', 'scripts/forgotten.test.ts', 'scripts/deep/nested.test.mjs', 'workers/a/src/one.test.ts', 'workers/a/src/sub.test.tsx', 'scripts/node_modules/x/dep.test.js', 'tests/elsewhere.test.mjs', 'tests/coverage/report.test.js']) await writeFile(join(root, file), '');
+  assert.deepEqual(unlistedTestFiles(root), ['scripts/deep/nested.test.mjs', 'scripts/forgotten.test.ts', 'tests/elsewhere.test.mjs', 'workers/a/src/sub.test.tsx']);
 });
 
 test('every unit test suite here runs with a 30 s deadline per test', () => {

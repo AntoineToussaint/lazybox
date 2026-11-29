@@ -104,7 +104,7 @@ export async function controlService(environmentRoot, action, options = {}) {
         ...plan.args.map(value => `--public-arg=${value}`),
         ...Object.entries(plan.publicEnv).map(([key, value]) => `--public-env=${key}=${value}`), '--json']);
     }
-    if (!status.installed || status.version !== plan.version) throw new Error('Install the selected Working release before starting it; promotion does not update a service');
+    if (!status.installed || status.version !== plan.version) throw new Error('Install the selected Working release before starting it (stop the service, then install and start it again); promotion does not update a service');
     return publicStatus(await call(executable, ['service', 'start', plan.label, '--json']));
   } finally { await unlock(); }
 }

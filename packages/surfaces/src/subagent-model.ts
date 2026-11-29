@@ -212,6 +212,7 @@ export class SubagentFold {
   truncated: boolean;
   private owned = new Set<object>();
   private cards: string[] = [];
+  private retired: string[] = [];
   constructor(private state: Subagents) { this.truncated = state.truncated; }
 
   get(id: string): Subagent | undefined { return (this.byId ?? this.state.byId)[id]; }
@@ -227,14 +228,15 @@ export class SubagentFold {
     const call = /(?:^|:)claude-tool:(.+)$/.exec(id)?.[1];
     const spawned = call ? this.spawnOf(call) : undefined;
     if (spawned && spawned !== id && this.get(spawned)) {
-      (this.aliases ??= { ...this.state.aliases })[id] = spawned;
-      const agent = this.edit(spawned); agent.runnerId = id;
+      this.link(id, spawned);
       return spawned;
     }
     return id;
   }
   /** Top-level sub-agents that started in the records folded so far; each gets a card there. */
   takeCards(): string[] { const cards = this.cards; this.cards = []; return cards; }
+  /** Ids that turned out to name a sub-agent already known by another: a card placed for one goes. */
+  takeRetired(): string[] { const retired = this.retired; this.retired = []; return retired; }
 
   private edit(id: string): Subagent {
     const map = this.byId ??= { ...this.state.byId };
@@ -292,18 +294,67 @@ export class SubagentFold {
     const index = order.findIndex(id => { const agent = this.get(id); return !!agent && !activeSubagent(agent.status) && !agent.children.length; });
     if (index < 0) return false;
     const id = order[index], agent = this.get(id)!;
-    (this.order ??= [...this.state.order]).splice(index, 1);
-    delete (this.byId ??= { ...this.state.byId })[id];
     const spawns = this.spawns ?? this.state.spawns, aliases = this.aliases ?? this.state.aliases;
     for (const [call, target] of Object.entries(spawns)) if (target === id) delete (this.spawns ??= { ...this.state.spawns })[call];
     for (const [alias, target] of Object.entries(aliases)) if (target === id) delete (this.aliases ??= { ...this.state.aliases })[alias];
-    if (agent.parentId !== 'root' && this.get(agent.parentId)) {
-      const owner = this.edit(agent.parentId);
-      owner.children = owner.children.filter(child => child !== id); this.owned.add(owner.children);
-      owner.items = owner.items.filter(item => !(item.kind === 'agent' && item.agentId === id)); this.owned.add(owner.items);
-    }
+    this.remove(agent);
     this.truncated = true;
     return true;
+  }
+
+  /**
+   * `alias` names the sub-agent `id`. Claude can list a background task before
+   * it says which call spawned it, so the alias may already have an entry and
+   * a card of its own: what it recorded moves to `id`, and both go.
+   */
+  private link(alias: string, id: string) {
+    (this.aliases ??= { ...this.state.aliases })[alias] = id;
+    if (!this.get(id)) return;
+    const agent = this.edit(id), copy = this.get(alias);
+    agent.runnerId = alias;
+    // A background command is never folded into a sub-agent, nor one into it.
+    if (!copy || copy.kind !== agent.kind) return;
+    this.retired.push(alias);
+    agent.name ||= copy.name; agent.type ||= copy.type; agent.prompt ||= copy.prompt;
+    agent.nativeId ||= copy.nativeId; agent.outputFile ||= copy.outputFile;
+    agent.error ||= copy.error; agent.progress ||= copy.progress; agent.result ||= copy.result; agent.summary ||= copy.summary;
+    agent.tokens ??= copy.tokens; agent.durationMs ??= copy.durationMs;
+    agent.backgrounded ||= copy.backgrounded;
+    agent.stopRequested ||= copy.stopRequested;
+    agent.startedAt = agent.startedAt === undefined ? copy.startedAt : Math.min(agent.startedAt, copy.startedAt ?? agent.startedAt);
+    this.touch(agent, copy.lastAt);
+    if (agent.status === 'starting') {
+      agent.status = copy.status; agent.endedAt = copy.endedAt;
+      agent.phase = copy.phase; agent.phaseTool = copy.phaseTool; agent.phaseSince = copy.phaseSince; agent.runningTool = copy.runningTool;
+    }
+    agent.toolCount += copy.toolCount; agent.dropped += copy.dropped;
+    agent.reportedTools = Math.max(agent.reportedTools, copy.reportedTools);
+    for (const item of copy.items) this.push(agent, item);
+    if (copy.children.length) {
+      agent.children = [...agent.children, ...copy.children]; this.owned.add(agent.children);
+      for (const child of copy.children) if (this.get(child)) { this.edit(child).parentId = id; this.nest(child, agent.depth + 1); }
+    }
+    // Other names and calls of the entry that goes now lead to the one that stays.
+    for (const [other, target] of Object.entries(this.aliases)) if (target === alias) this.aliases[other] = id;
+    for (const [call, target] of Object.entries(this.spawns ?? this.state.spawns)) if (target === alias) (this.spawns ??= { ...this.state.spawns })[call] = id;
+    this.remove(copy);
+  }
+
+  private nest(id: string, depth: number) {
+    const agent = this.get(id);
+    if (!agent || agent.depth === depth || depth > 16) return;
+    this.edit(id).depth = depth;
+    for (const child of agent.children) this.nest(child, depth + 1);
+  }
+
+  /** Takes an entry out of the index and out of its parent's timeline. */
+  private remove({ id, parentId }: Subagent) {
+    this.order = (this.order ?? this.state.order).filter(known => known !== id);
+    delete (this.byId ??= { ...this.state.byId })[id];
+    if (parentId === 'root' || !this.get(parentId)) return;
+    const owner = this.edit(parentId);
+    owner.children = owner.children.filter(child => child !== id); this.owned.add(owner.children);
+    owner.items = owner.items.filter(item => !(item.kind === 'agent' && item.agentId === id)); this.owned.add(owner.items);
   }
 
   private phase(agent: Subagent, phase: string, tool: string, at: number | undefined) {
@@ -589,7 +640,7 @@ export class SubagentFold {
     const toolUseId = text(data.toolUseId);
     if (toolUseId) {
       const known = this.spawnOf(toolUseId);
-      if (known && known !== id) { (this.aliases ??= { ...this.state.aliases })[id] = known; if (this.get(known)) this.edit(known).runnerId = id; id = known; }
+      if (known && known !== id) { this.link(id, known); id = known; }
       else if (!known && this.get(id)) (this.spawns ??= { ...this.state.spawns })[toolUseId] = id;
     }
     if (!this.get(id)) {

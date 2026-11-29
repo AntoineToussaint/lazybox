@@ -187,6 +187,15 @@ export function foldTranscript(state: Transcript, records: readonly JournalEvent
         add({ id: `subagent:${agentId}`, type: 'subagent', text: '', turnId: event!.turnId, agentId });
         next.appendToLast = false;
       }
+      // Two ids turned out to be one sub-agent: the card placed for the other goes.
+      for (const agentId of fold.takeRetired()) {
+        const id = `subagent:${agentId}`;
+        const index = (messages ?? state.messages).findIndex(m => m.type === 'subagent' && m.id === id);
+        if (index < 0) continue;
+        list().splice(index, 1);
+        existingCards?.delete(id);
+        if (next.turnStart !== undefined && index < next.turnStart) next.turnStart--;
+      }
     }
     if (!event || (event.agentId && event.agentId !== 'root')) continue;
     // While a turn runs (as the Runner counts it), a message waits in the queue.

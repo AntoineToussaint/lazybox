@@ -235,11 +235,13 @@ try{
  await menuPage.goto(`${base}/?view=workspace&collection=delta&session=delta-session#token=${f.token}`);
  const menuChat=menuPage.locator('.embedded-chat:visible').first();
  await menuChat.locator('summary[aria-label="Session actions"]').click();
- await menuPage.getByRole('button',{name:'Continue in another agent…'}).click();
+ await menuPage.getByRole('group',{name:'Session actions menu'}).getByRole('button',{name:'Continue in another agent…'}).click();
  const elsewhere=menuPage.getByRole('dialog',{name:'Continue in another agent'});
  await expect(elsewhere.getByRole('region',{name:'Codex'})).toBeVisible();
  await expect(elsewhere.getByRole('radio',{name:/Codex|Work/}).first()).toBeVisible();
  await expect(elsewhere.getByRole('radio',{checked:true})).toHaveCount(1);
+ // Stopped at its limit (busy only with the queued message): no "still working" warning.
+ await expect(elsewhere).not.toContainText('still working');
  await menuPage.screenshot({path:'.cache/continue-elsewhere-dialog.png'});
  const openedBeforeMenu=f.mutations.filter(m=>m.method==='OpenSession').length;
  await elsewhere.getByRole('button',{name:'Continue in Codex'}).click();

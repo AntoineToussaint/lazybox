@@ -13,6 +13,15 @@ export const isLimitState = (state = ''): state is LimitState => (LIMIT_STATES a
 const seconds = (value: bigint | number | undefined) => { const n = Number(value || 0); return Number.isFinite(n) && n > 0 ? n : 0; };
 
 /** The limit a running conversation stopped at, or ''. */
+/**
+ * Why a conversation's subscription stopped it, also once it has ended (a
+ * dead sign-in often ends it): what a handoff to another agent says. Unlike
+ * sessionLimit, which is only the live limit the card stands for.
+ */
+export function stoppedBy(session?: Pick<Session, 'fault'>): LimitState | '' {
+  return isLimitState(session?.fault) ? session.fault : '';
+}
+
 export function sessionLimit(session?: Session): LimitState | '' {
   if (!session || session.closed) return '';
   return isLimitState(session.fault) ? session.fault : '';

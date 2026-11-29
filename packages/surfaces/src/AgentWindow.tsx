@@ -76,7 +76,7 @@ import { ContinueElsewhereDialog, continuationKey, SubscriptionControls } from '
 import { Composer } from './Composer';
 import { ComposerInfo } from './ComposerInfo';
 import { ConsoleWindow, EventLog, SessionCommands } from './SessionCommands';
-import { faultSentence, sessionLimit, subscriptionName, turnFault } from './subscription-model';
+import { faultSentence, sessionLimit, stoppedBy, subscriptionName, turnFault } from './subscription-model';
 import { ACTIVITY_LABELS, ResponseDetailStore, CurrentChatContext, useConversationActivity } from './activity-detail';
 import { bindings, displayBinding, useActions } from './actions';
 import { CodeRunContext, CodeRuns, type RunActions } from './code-runs';
@@ -213,6 +213,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   const [switchingSubscription, setSwitchingSubscription] = useState(false);
   // "Continue in another agent…": the ⋯ menu's and the limit card's picker.
   const [continuingElsewhere, setContinuingElsewhere] = useState(false);
+  useEffect(() => setContinuingElsewhere(false), [sessionID]);
   const fileLinks = useFileOpener(session?.collectionId, viewState);
   // Stable, so the memoized messages do not re-render when the opener does.
   const openFileRef = useRef(fileLinks.open); openFileRef.current = fileLinks.open;
@@ -782,7 +783,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
     const profiles = profileList || [];
     await openFreshConversation(session, profileId, continuationPrompt(session.title, source.messages, pending, message, {
       fromAgent: agentTitle(session.provider, profiles), sourceId: session.conversationId || session.id,
-      workingDirectory: session.workingDirectory, branch: branch?.title, limit: sessionLimit(session),
+      workingDirectory: session.workingDirectory, branch: branch?.title, limit: stoppedBy(session),
     }), agentTitle(profiles.find(p => p.id === profileId)?.provider, profiles, 'The new agent'));
   } : undefined;
   const chooseElsewhere = continueElsewhere ? () => setContinuingElsewhere(true) : undefined;

@@ -206,7 +206,7 @@ function LimitCard({ session, profiles, provider, automatic, viewState, switchTo
   return <section className="limit-card" aria-label="Subscription limit" data-limit={limit}>
     <h3>{headline}</h3>
     {currentReady ? <p>Continue the interrupted request on this subscription.</p> : selected ? <p>Continue this conversation on {others.length > 1 ? 'another subscription' : selected.name}. The interrupted request picks up where it stopped.</p>
-      : <p>No other {providerName(provider)} subscription is available right now. {elsewhere ? `Send the conversation context to ${elsewhereAgent} and continue in this workspace.` : 'Add another subscription in Settings → Subscriptions, or continue in another agent.'}</p>}
+      : <p>No other {providerName(provider)} subscription is available right now. {elsewhere ? `Send the conversation context to ${elsewhereAgent} and continue in this workspace.` : `Add another subscription in Settings → Subscriptions${onChooseElsewhere ? ', or continue in another agent' : ''}.`}</p>}
     {!currentReady && (others.length > 1 ? <ChoiceList choices={others} value={selected?.id || ''} onChange={setChoice} name={`limit-${session.id}`} disabled={!!busy}/> : selected && <p className="limit-card-detail">{selected.name} · {selected.detail}</p>)}
     {queued}
     <div className="limit-card-actions">
@@ -235,8 +235,10 @@ export function ContinueElsewhereDialog({ session, profiles, onClose, onContinue
   const now = Date.now();
   const provider = session.provider || profiles.find(p => p.id === session.profileId)?.provider || '';
   const choices = continuationChoices(usage.profiles, session.profileId, now);
-  const [choice, setChoice] = useState(() => (bestOtherAgent(choices, provider) || choices.find(c => c.ready))?.id || '');
-  const target = choices.find(c => c.id === choice && c.ready);
+  // The person's pick while it can take work, else the best other agent: also
+  // once the list arrives, or after a refresh says the pick is limited.
+  const [choice, setChoice] = useState('');
+  const target = choices.find(c => c.id === choice && c.ready) || bestOtherAgent(choices, provider) || choices.find(c => c.ready);
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const targets = usage.profiles.filter(usageRefreshable);
   const [checking, setChecking] = useState(false);
@@ -248,7 +250,7 @@ export function ContinueElsewhereDialog({ session, profiles, onClose, onContinue
       <button type="button" disabled={busy} aria-label="Close continue in another agent" onClick={onClose}>×</button>
     </span></DialogHeader>
     <p>Starts a new conversation in this workspace and sends it this one’s context: the requests, the answers and tool results, queued messages and your draft. The files are shared, so it picks up the work where it is. This conversation stays as it is.</p>
-    {session.busy && <p className="limit-card-note">This conversation is still working. Stop it first, so two agents do not edit the same files.</p>}
+    {session.busy && !sessionLimit(session) && <p className="limit-card-note">This conversation is still working. Stop it first, so two agents do not edit the same files.</p>}
     {choices.length > 0 ? <ChoiceList choices={choices} value={target?.id || ''} onChange={setChoice} name={`elsewhere-${session.id}`} disabled={busy}/>
       : <p className="limit-card-detail">No other subscription is signed in. Add one in Settings → Subscriptions.</p>}
     {error && <p className="settings-error" role="alert">{error}</p>}

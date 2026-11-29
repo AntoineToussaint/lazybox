@@ -308,7 +308,8 @@ An extension never takes over the window.
   arguments, requires an enabled extension with the grant it belongs to, and
   starts it without a shell, so its exit code is the run's. One runs at a time
   for each panel: asking for the one running joins it, and another is refused.
-  Agents and extension frames cannot open a terminal, so only Lazybox's own
+  Turning the last such extension off, removing it or taking its grant away
+  stops the command. Agents and extension frames cannot open a terminal, so only Lazybox's own
   buttons start one, and no grant allows it.
 - **Every window agrees, and none loses it.** Windows read its state from the
   Runner's terminals (`extension-runs.ts`, `TerminalStatus.run`). Closing the

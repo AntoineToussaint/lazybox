@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/collections"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/terminals"
 )
 
 // StopExecution closes the provider and cancels/waits for every Runner-owned
@@ -117,7 +118,8 @@ func (b *Bench) RemoveWorkspaceRepository(ctx context.Context, id, name string) 
 	defer b.terminalStart.Unlock()
 	if b.Terminals != nil {
 		for _, terminal := range b.Terminals.List(id) {
-			if !terminal.Done {
+			// An extension's command runs in the home folder, not in the workspace.
+			if !terminal.Done && terminal.Spec.Place != terminals.ExtensionRunPlace {
 				return collections.Collection{}, errors.New("close active workspace terminals before removing a repository")
 			}
 		}

@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { ConnectError, type RunnerClient } from '@lazybox/client-core';
+import { Code, ConnectError, type RunnerClient } from '@lazybox/client-core';
 import type { TerminalStatus } from '@lazybox/protocol';
 import { panelRun, runOutcome } from './extension-run-model';
 import { showToast } from './toasts';
@@ -29,15 +29,22 @@ export type ExtensionCommand = { run: string; title: string; interactive: boolea
 export const runActive = (run?: ExtensionRun) => !!run && ['starting', 'running', 'stopping'].includes(run.state);
 
 /** One panel's runs on one Runner. */
-type Entry = { panel: string; api: RunnerClient; commands: readonly ExtensionCommand[]; run?: ExtensionRun; viewers: number; timer?: ReturnType<typeof setTimeout>; reading?: Promise<void>; /** Changes with every action here: a list asked for before one says nothing about after it. */ version: number; /** Started here, so this window says when it ends. */ mine?: string };
+type Entry = { panel: string; api: RunnerClient; commands: readonly ExtensionCommand[]; run?: ExtensionRun; viewers: number; timer?: ReturnType<typeof setTimeout>; reading?: Promise<void>; /** Changes with every action here: a list asked for before one says nothing about after it. */ version: number; /** Started here, so this window says when it ends. */ mine?: string;
+  /** The run the Runner last listed, and the one listed when a start here was asked for. */ latest?: string; before?: string;
+  /** A start here that has no answer yet: the next new run of this name is it. */ awaiting?: string };
 const entries = new Map<string, Entry>();
 const listeners = new Set<() => void>();
 const put = (entry: Entry, run?: ExtensionRun) => { entry.run = run; for (const listener of listeners) listener(); };
-const reason = (error: unknown) => ConnectError.from(error).rawMessage;
+class UserError extends Error {}
+const reason = (error: unknown) => error instanceof UserError ? error.message : ConnectError.from(error).rawMessage;
 
 function apply(entry: Entry, terminals: readonly TerminalStatus[]) {
   const previous = entry.run, terminal = panelRun(terminals, entry.panel);
+  entry.latest = terminal?.id;
   if (previous?.state === 'starting' || previous?.state === 'stopping') return;
+  // A failed start, or a stop here, is not hidden by the run that came before it.
+  if (previous && !previous.terminal && terminal && terminal.id === entry.before) return;
+  if (terminal && entry.awaiting === terminal.run && terminal.id !== entry.before) { entry.mine = terminal.id; entry.awaiting = undefined; }
   if (!terminal) {
     // Gone: stopped or dismissed in another window. What has no terminal (a failed start, a stop here) stays until dismissed.
     if (previous?.terminal) put(entry, runActive(previous) ? { ...previous, state: 'stopped', endedAt: Date.now(), terminal: undefined } : undefined);
@@ -89,20 +96,24 @@ export async function startExtensionRun(owner: string, workspaceId: string, comm
   if (!entry || runActive(entry.run)) return;
   const id = crypto.randomUUID();
   entry.version++;
+  entry.before = entry.run?.terminal?.id || entry.latest;
+  entry.awaiting = undefined;
   put(entry, { id, title: command.title, interactive: command.interactive, state: 'starting', startedAt: Date.now() });
   try {
-    if (!workspaceId) throw new Error('Create a workspace first: the command belongs to one.');
-    const terminal = await entry.api.openTerminal({ collectionId: workspaceId, run: command.run, cols: 100, rows: 30, requestKey: id }, { timeoutMs: 15_000 });
+    if (!workspaceId) throw new UserError('Create a workspace first: the command belongs to one.');
+    const terminal = await entry.api.openTerminal({ collectionId: workspaceId, run: command.run, cols: 100, rows: 30, requestKey: id }, { timeoutMs: 45_000 }); // longer than the Runner takes to give up (20 s), and a wait for its lock
     if (terminal.run !== command.run) {
       // A Runner from before extension commands opened a shell instead.
       await entry.api.closeTerminal({ terminalId: terminal.id }).catch(() => {});
-      throw new Error('Update this Runner to run commands from an extension.');
+      throw new UserError('Update this Runner to run commands from an extension.');
     }
     entry.mine = terminal.id;
     entry.version++;
     put(entry, { id: terminal.id, title: terminal.title, interactive: command.interactive, state: 'running', terminal, startedAt: Number(terminal.createdAtUnixMillis) });
   } catch (error) {
     entry.version++;
+    // No answer is not a refusal: it may still start, and this window still says how it ends.
+    if ([Code.DeadlineExceeded, Code.Unavailable, Code.Canceled, Code.Unknown].includes(ConnectError.from(error).code) && !(error instanceof UserError)) entry.awaiting = command.run;
     put(entry, { ...entry.run!, state: 'failed', problem: reason(error), endedAt: Date.now() });
   }
   void read(entry);

@@ -111,6 +111,7 @@ export function TerminalPanel({ workspaceId, collections, viewState, onClosePane
   const refresh = async (signal?: AbortSignal) => {
     const result = await api.listTerminals({ collectionId: workspaceId }, { signal });
     // An extension's command is shown in its own panel: never a tab here, nor switched to, until asked for.
+    if (signal?.aborted) return;
     const shown = result.terminals.filter(listedInTerminalPanel);
     setTerminals(shown); listed.current = shown;
     const ids = shown.map(value => value.id);
@@ -212,10 +213,10 @@ export function TerminalPanel({ workspaceId, collections, viewState, onClosePane
 /** One terminal, without the workspace's tabs: for a panel that shows its own. It takes the focus only when the person just asked to see it. */
 export function EmbeddedTerminal({ api, terminal, focus: takeFocus, onClose }: { api: RunnerClient; terminal: TerminalStatus; focus: boolean; onClose(): void }) {
   const focus = useRef<(() => void) | null>(null);
-  return <TerminalView api={api} terminal={terminal} focusRef={focus} autoFocus={takeFocus} workspaceId={terminal.collectionId} canSend={false} onSendToAgent={() => {}} onCloseTerminal={onClose} onSize={() => {}}/>;
+  return <TerminalView api={api} terminal={terminal} focusRef={focus} autoFocus={takeFocus} workspaceId={terminal.collectionId} canSend={false} onCloseTerminal={onClose} onSize={() => {}}/>;
 }
 
-function TerminalView({ api, terminal, initialCommand, focusRef, autoFocus = true, onSize, onCleanExit, workspaceId, canSend, onSendToAgent, onNewTerminal, onCloseTerminal }: { autoFocus?: boolean; api: RunnerClient; terminal: TerminalStatus; initialCommand?: { current: string | undefined }; focusRef: { current: (() => void) | null }; onSize(size: { cols: number; rows: number }): void; onCleanExit?(): void; workspaceId: string; canSend: boolean; onSendToAgent(text: string): void; onNewTerminal?(): void; onCloseTerminal(): void }) {
+function TerminalView({ api, terminal, initialCommand, focusRef, autoFocus = true, onSize, onCleanExit, workspaceId, canSend, onSendToAgent, onNewTerminal, onCloseTerminal }: { autoFocus?: boolean; api: RunnerClient; terminal: TerminalStatus; initialCommand?: { current: string | undefined }; focusRef: { current: (() => void) | null }; onSize(size: { cols: number; rows: number }): void; onCleanExit?(): void; workspaceId: string; canSend: boolean; /** Absent where there is no conversation to send to: nothing offers it. */ onSendToAgent?(text: string): void; onNewTerminal?(): void; onCloseTerminal(): void }) {
   const xterm = useRef<Terminal | null>(null);
   const [hasSelection, setHasSelection] = useState(false);
   /** The web link under the pointer, for the right-click menu. */
@@ -400,13 +401,13 @@ function TerminalView({ api, terminal, initialCommand, focusRef, autoFocus = tru
         { label: 'Select all', icon: 'selectAll', run: () => { view?.selectAll(); view?.focus(); } },
         { label: 'Clear', icon: 'clear', run: () => { view?.clear(); view?.focus(); } },
         'separator',
-        ...(terminal.place === 'interactive-command' ? [] : [{ label: 'Add selection to draft', icon: 'send' as const, disabled: !selection ? 'Select text in the terminal first' : !canSend && 'No conversation in this workspace yet', run: () => onSendToAgent(selection) }]),
+        ...(terminal.place === 'interactive-command' || !onSendToAgent ? [] : [{ label: 'Add selection to draft', icon: 'send' as const, disabled: !selection ? 'Select text in the terminal first' : !canSend && 'No conversation in this workspace yet', run: () => onSendToAgent(selection) }]),
         'separator',
         onNewTerminal && { label: 'New terminal', icon: 'plus', run: onNewTerminal },
         { label: live ? 'Close terminal' : 'Remove terminal', icon: 'close', danger: live, run: onCloseTerminal },
       ];
     }, { terminalId: id, workspaceId })}/>
-    {hasSelection && terminal.place !== 'interactive-command' && <button type="button" className="terminal-send-selection"
+    {hasSelection && onSendToAgent && terminal.place !== 'interactive-command' && <button type="button" className="terminal-send-selection"
       disabled={!canSend} title={canSend ? 'Add the selected terminal text to the conversation draft' : 'No conversation in this workspace yet'}
       onMouseDown={event => event.preventDefault()} onClick={() => {
         const view = xterm.current;

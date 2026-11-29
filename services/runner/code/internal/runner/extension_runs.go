@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"strings"
@@ -39,9 +40,6 @@ func (b *Bench) OpenRunTerminal(ctx context.Context, collectionID, name string, 
 	if !ok {
 		return nil, fmt.Errorf("unknown extension command %q", name)
 	}
-	if !b.workflowEnabled(run.grant) {
-		return nil, fmt.Errorf("no enabled extension is allowed %s", run.grant)
-	}
 	if b.Collections == nil {
 		return nil, errors.New("workspaces unavailable")
 	}
@@ -56,12 +54,16 @@ func (b *Bench) OpenRunTerminal(ctx context.Context, collectionID, name string, 
 	if err != nil {
 		return nil, errors.New("your home folder is unknown")
 	}
+	b.extensionRunMu.Lock()
+	defer b.extensionRunMu.Unlock()
+	// Under the lock, so a grant taken away meanwhile stops this run too.
+	if !b.workflowEnabled(run.grant) {
+		return nil, fmt.Errorf("no enabled extension is allowed %s", run.grant)
+	}
 	program, err := exec.LookPath(run.program)
 	if err != nil {
 		return nil, fmt.Errorf("%s is not installed on the Runner's PATH", run.program)
 	}
-	b.extensionRunMu.Lock()
-	defer b.extensionRunMu.Unlock()
 	panel, _, _ := strings.Cut(name, "/")
 	var ended []string
 	for _, t := range b.Terminals.List("") {
@@ -89,4 +91,23 @@ func (b *Bench) OpenRunTerminal(ctx context.Context, collectionID, name string, 
 		cancel()
 	}
 	return started, nil
+}
+
+// StopRevokedRuns stops the running commands whose grant no enabled extension
+// holds any more: turning an extension off, removing it or taking its grant
+// away ends what it was allowed to run.
+func (b *Bench) StopRevokedRuns(ctx context.Context) {
+	b.extensionRunMu.Lock()
+	defer b.extensionRunMu.Unlock()
+	for _, t := range b.Terminals.List("") {
+		run, ok := extensionRuns[t.Spec.Run]
+		if t.Done || !ok || b.workflowEnabled(run.grant) {
+			continue
+		}
+		wait, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		if err := b.CloseTerminal(wait, t.ID); err != nil {
+			log.Printf("stop %s: %v", t.Spec.Title, err)
+		}
+		cancel()
+	}
 }

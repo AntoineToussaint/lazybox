@@ -482,6 +482,9 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
     const multiple = newInstance && !!registry[kind]?.multiple;
     const existing = multiple ? undefined : shownPanels(live).find(panel => panel.kind === kind && !panel.detached);
     if (!existing && allPanels(live).length >= PANEL_LIMIT) { setError(`This page already has ${PANEL_LIMIT} panels; close one to add ${sentence(registry[kind]?.title || kind)}.`); return ''; }
+    // An extension shows beside the work, however it is opened: only the person maximizes one, and any other maximized panel gives way.
+    const extensionGroup = kind === 'extension' && existing ? dock.current?.groupOf(existing.id) : undefined;
+    if (kind === 'extension' && !(extensionGroup?.maximized && extensionGroup.active?.id === existing?.id)) dock.current?.restore();
     const besideGroup = placement && groups(live.layout).find(group => group.id === placement.group);
     if (placement && besideGroup) {
       if (existing && besideGroup.panels.length === 1 && besideGroup.panels[0].id === existing.id) {
@@ -495,8 +498,6 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
       setSettings(false); selectShownPanel(panel.id); focusAfter.ask({ panel: panel.id });
       return panel.id;
     }
-    // An extension shows beside the work, however it is opened: only the person maximizes one, and another maximized panel gives way.
-    if (kind === 'extension' && !(existing && dock.current?.groupOf(existing.id)?.maximized)) dock.current?.restore();
     const shown = kind === 'files' || kind === 'editor' ? showCodePanel(live, kind, rememberedDock(kind), () => crypto.randomUUID()) : showPanel(live, kind, rememberedDock(kind), () => crypto.randomUUID(), multiple);
     if (!changePage(shown.page)) return '';
     setSettings(false); selectShownPanel(shown.id);
@@ -581,21 +582,21 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
     // Written once the shell can read it: earlier, the terminal echoes it and the prompt shows it again.
     if (!await writeWhenReady(api, target, terminal.id, command + '\r')) throw new Error('The new shell closed before it could run the command.');
   };
-  /** Show the panel of this kind for target: its workspace and conversation first, then the panel. */
+  /** Show the panel of this kind for target: its workspace and conversation first, then the panel. False when the page has no room for it. */
   const showPanelFor = (kind: string, requested?: RunnerTarget) => {
-    if (kind === 'missions') { showMissionsPage(); return; }
-    if (requested && switched(requested)) return;
+    if (kind === 'missions') { showMissionsPage(); return true; }
+    if (requested && switched(requested)) return true;
     const target = requested && localTarget(requested);
     if (target && target.collectionId !== workspaceID && !fixedWorkspaceId) {
       pendingModule.current = { workspace: target.collectionId, kind };
       if (target.sessionId) showSession(target); else select(target);
       setSettings(false);
-      return;
+      return true;
     }
     if (target?.sessionId) showSession(target);
     // A run the person opened is one they chose: the console stays on it (console-follow.ts).
     if (kind === 'console' && target?.commandId) noteConsoleUse(target.sessionId);
-    showModule(kind);
+    return !!showModule(kind);
   };
   /** Move a panel to an edge of the page's content area, in a group of its own (the keyboard way to drag it there). */
   const dockTo = (panel: Panel, side: DockSide) => {

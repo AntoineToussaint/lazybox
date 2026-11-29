@@ -412,6 +412,13 @@ async function diskCleanup(browser) {
   await expect(run.getByRole('status')).toHaveText('Failed: Exit code 3');
   await expect(run.getByTestId('terminal')).toContainText('finished with 3');
   await expect(message).toBeFocused();
+  // A start the Runner refuses stays a failure: the run before it does not take its place.
+  f.refuseRun = 'dev-cleaner is not installed';
+  await confirmClean();
+  await expect(run.getByRole('status')).toHaveText('Failed: dev-cleaner is not installed');
+  await page.waitForTimeout(4500); // past the next look at the Runner's runs
+  await expect(run.getByRole('status')).toHaveText('Failed: dev-cleaner is not installed');
+  f.refuseRun = '';
   // Terminal panels already open, here and in another window, keep their own tab when the review starts.
   await page.setViewportSize({ width: 2000, height: 1000 }); // room for both side by side
   await page.getByRole('button', { name: 'Open terminal', exact: true }).click();

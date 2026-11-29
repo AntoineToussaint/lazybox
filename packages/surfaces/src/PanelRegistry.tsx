@@ -55,7 +55,8 @@ export type ModuleProps = {
   openMission?(id: string): Promise<void>;
   onShowSession?(target: ViewTarget): void;
   onOpenHandoff?: OpenHandoffConversation;
-  onShowPanel?(kind: string, target?: ViewTarget): void;
+  /** False when the page has no room for it. */
+  onShowPanel?(kind: string, target?: ViewTarget): void | boolean;
   onShowModule?(kind: 'terminal' | 'changes'): void;
   /** Closes this panel (a terminal panel whose last shell exited cleanly, a web page moved to its own window). */
   onClosePanel?(): void;

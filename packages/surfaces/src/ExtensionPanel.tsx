@@ -130,8 +130,8 @@ function RunningExtension({ extension, panelId, collections, workspaceId, onShow
   const start = (command: ExtensionCommand) => void startExtensionRun(runOwner, workspaceId || collections.find(c => c.state === 'ready')?.id || '', command);
   const openRunInTerminal = ({ terminal }: ExtensionRun) => {
     if (!terminal) return;
-    requestTerminal(terminal.collectionId, terminal.id);
-    onShowPanel?.('terminal', { collectionId: terminal.collectionId, sessionId: '', commandId: '' });
+    // Only once the Terminal panel is there: otherwise its output would show nowhere.
+    if (onShowPanel?.('terminal', { collectionId: terminal.collectionId, sessionId: '', commandId: '' })) requestTerminal(terminal.collectionId, terminal.id);
   };
   const [stalled, setStalled] = useState(() => { const at = Number(storage()?.getItem(loadingKey(extension.id)) || 0); return at > 0 && Date.now() - at > 15_000; });
   const [reopen, setReopen] = useState(0);
@@ -351,7 +351,7 @@ function RunningExtension({ extension, panelId, collections, workspaceId, onShow
         <button type="button" className="primary" disabled={runActive(run)} onClick={() => setConfirmingClean(true)}>Clean Go caches…</button>
         <button type="button" className="quiet" disabled={runActive(run)} onClick={() => start(reviewTargets)}>Review all targets…</button>
       </div>}
-    {runs && cleans && run && <ExtensionRunCard key={run.id} api={api} owner={runOwner} run={run} onOpenTerminal={onShowPanel && workspaceId === run.terminal?.collectionId ? openRunInTerminal : undefined}/>}
+    {run && (runs && cleans || runActive(run)) && <ExtensionRunCard key={run.id} api={api} owner={runOwner} run={run} onOpenTerminal={onShowPanel && workspaceId === run.terminal?.collectionId ? openRunInTerminal : undefined}/>}
     {!runs ? <div className="extension-state"><Icon name="lock" size={18}/><p>{extension.name || extension.id}: {extensionStateLabel[extension.state]?.toLowerCase()}.</p>
         {extension.state === 'new' ? <button type="button" className="primary" onClick={() => setReviewing(true)}>Enable…</button> : <button type="button" onClick={() => runAction('settings.open', 'extensions')}>Open Settings → Extensions</button>}</div>
       : stalled ? <div className="extension-state" role="alert"><Icon name="alert" size={18}/><p>{extension.name || extension.id} did not finish loading last time; the window may have frozen.</p>

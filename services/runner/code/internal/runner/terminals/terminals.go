@@ -66,6 +66,12 @@ type Spec struct {
 	PromptMarks bool `json:"promptMarks,omitempty"`
 }
 
+// HasCredential reports whether the terminal gets a Runner credential: a
+// person's shell does, one command in place of a shell does not.
+func (s Spec) HasCredential() bool {
+	return s.Place != InteractiveCommandPlace && s.Place != ExtensionRunPlace
+}
+
 // Status is a terminal's state. Output [Offset-Retained, Offset) is readable.
 type Status struct {
 	ID        string    `json:"id"`

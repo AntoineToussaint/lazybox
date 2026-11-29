@@ -99,6 +99,26 @@ func TestExtensionRunsAreFixedGrantedAndOneAtATime(t *testing.T) {
 	if ended := finished(second.Id, "0"); ended.ExitCode == nil || *ended.ExitCode != 0 {
 		t.Fatalf("not the program's exit code: %+v", ended)
 	}
+
+	// Turning the extension off ends what it was allowed to run.
+	third, err := open("disk-cleanup/all")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.SetExtensionEnabled(ctx, &pb.SetExtensionEnabledRequest{Id: "disk-cleanup", Enabled: false}); err != nil {
+		t.Fatal(err)
+	}
+	if listed, err = s.ListTerminals(ctx, &pb.ListTerminalsRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, terminal := range listed.Terminals {
+		if terminal.Id == third.Id {
+			t.Fatalf("a revoked run goes on: %+v", terminal)
+		}
+	}
+	if _, err = open("disk-cleanup/all"); err == nil {
+		t.Fatal("a command ran for an extension that is off")
+	}
 }
 
 func TestAnExtensionRunSaysItsProgramIsMissing(t *testing.T) {

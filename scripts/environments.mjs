@@ -390,7 +390,7 @@ export async function listenForDevStop(lock, receipt, stop) {
 }
 
 /** How long a built desktop app may take to show a themed page; Dev's limit also covers compiling it. */
-export const DESKTOP_WINDOW_LIMIT_MS = 3 * 60_000, DESKTOP_BUILD_LIMIT_MS = 30 * 60_000;
+export const DESKTOP_WINDOW_LIMIT_MS = 5 * 60_000, DESKTOP_BUILD_LIMIT_MS = 30 * 60_000;
 // The receipt is written when a page of the app has rendered with its theme
 // (apps/desktop/src/ready.tsx), not when the process starts: an app that opens
 // a blank or unstyled window never reports, and the launch fails at the limit.

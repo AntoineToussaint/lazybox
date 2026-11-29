@@ -45,8 +45,9 @@ socket and the script nonce.
 A launcher that waits for the desktop (managed Dev, Working activation) waits
 for a receipt the app writes once a page has rendered with its theme applied
 (`apps/desktop/src/ready.tsx`, the `desktop_page_ready` command), not when the
-process starts. A Working app that opens a blank or unstyled window never
-reports: the launch fails after three minutes and activation restores the
+process starts. The report says a themed page rendered, not that the workspace
+in it works. A Working app that opens a blank or unstyled window never
+reports: the launch fails after five minutes and activation restores the
 previous release. Dev's limit is thirty minutes, as it also compiles the app.
 UI watchers share the explicit macOS compatibility policy in
 [release validation](RELEASE_GATES.md#watcher-diagnostic). The desktop launcher

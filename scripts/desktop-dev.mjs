@@ -27,7 +27,9 @@ export async function stopProcessGroup(child, graceMs = 1500, kill = (pid, signa
 
 // Vite owns UI watching and React refresh; Tauri owns native-shell rebuilding.
 // Bind first so both HTTP and HMR use the actual OS-assigned port.
-export async function startDesktopDevServer(source, { cacheDir } = {}) {
+// `still`: no file watching, so nothing is pushed to the page, for a gate that loads the page
+// once and must not have it reloaded by an edit elsewhere in the checkout.
+export async function startDesktopDevServer(source, { cacheDir, still = false } = {}) {
   const { createServer } = await import('vite');
   const watcher = uiWatcher();
   const nonce = randomBytes(18).toString('base64');
@@ -66,14 +68,14 @@ export async function startDesktopDevServer(source, { cacheDir } = {}) {
       html: { cspNonce: nonce },
       server: {
         // Tauri owns native source/build watching. Do not poll its build tree.
-        watch: { ...watcher.options, ignored: [`${sourceGlob}/apps/desktop/src-tauri/**`, `${sourceGlob}/**/.cache/**`] },
+        watch: still ? null : { ...watcher.options, ignored: [`${sourceGlob}/apps/desktop/src-tauri/**`, `${sourceGlob}/**/.cache/**`] },
         middlewareMode: { server: http }, hmr: { server: http },
         host: '127.0.0.1', port: address.port,
         // The app bundles its documentation (Help → Documentation): docs/, nothing else.
         fs: { strict: true, allow: ['apps/desktop', 'packages', 'node_modules', 'docs'].map(path => join(source, path)), deny: privatePaths },
       },
     });
-    return { server: { httpServer: http, watcher: vite.watcher, close }, url: `http://127.0.0.1:${address.port}`, nonce, watchBackend: watcher.backend };
+    return { vite, server: { httpServer: http, watcher: vite.watcher, close }, url: `http://127.0.0.1:${address.port}`, nonce, watchBackend: watcher.backend };
   } catch (error) { await close(); throw error; }
 }
 

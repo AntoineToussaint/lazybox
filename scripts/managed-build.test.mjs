@@ -200,7 +200,7 @@ test('Working activation replaces a running launcher, waits for its desktop and 
       const lock = join(dir, 'launch.lock');
       mkdirSync(lock);
       writeFileSync(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid }));
-      process.once('SIGINT', () => { rmSync(lock, { recursive: true, force: true }); process.exit(); });
+      for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { rmSync(lock, { recursive: true, force: true }); process.exit(); });
       // 'blank' starts and stays up, but no page of it ever renders: it never reports.
       if (process.env.LAZYBOX_WORKING_DESKTOP_READY && pin.id !== 'blank') writeFileSync(process.env.LAZYBOX_WORKING_DESKTOP_READY, 'ready');
       setInterval(() => {}, 1000);
@@ -219,8 +219,15 @@ test('Working activation replaces a running launcher, waits for its desktop and 
   for (let i = 0; i < 100 && !fs.existsSync(join(lock, 'owner.json')); i++) await new Promise(resolve => setTimeout(resolve, 20));
   assert.ok(await owner());
   // A build whose window never shows a page is a failed launch too: the previous release comes back.
+  const before = await owner();
   await assert.rejects(activateWorking(root, 'blank', { windowLimitMs: 1500 }), error => { assert.match(error.message, /activation failed: Desktop opened no readable window/); assert.doesNotMatch(error.message, /Recovery failed/, error.message); return true; });
   assert.equal(JSON.parse(await readFile(join(working, 'current.json'))).id, 'second');
-  for (let i = 0; i < 100 && !fs.existsSync(join(lock, 'owner.json')); i++) await new Promise(resolve => setTimeout(resolve, 20));
-  assert.ok(await owner());
+  // The previous release runs again: a new launcher, alive, holding the lock.
+  let restored;
+  for (let i = 0; i < 200; i++) {
+    try { restored = await owner(); if (restored !== before) { process.kill(restored, 0); break; } } catch { /* not there yet */ }
+    restored = undefined;
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  assert.ok(restored && restored !== before, 'the previous release was started again after the blank one was stopped');
 });

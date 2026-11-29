@@ -35,9 +35,11 @@ async function stopLauncher(lock) {
   }
   const match = /^(.{24})\s+.*\bnode\s+(?:.*\/)?scripts\/environments\.mjs working$/.exec(stdout.trim());
   if (!match || !(Date.parse(match[1]) <= (await stat(ownerPath)).mtimeMs)) throw new Error('Working launcher no longer matches its owner receipt');
-  process.kill(pid, 'SIGINT');
+  try { process.kill(pid, 'SIGINT'); } catch (error) { if (error.code === 'ESRCH') return false; throw error; }
   for (let i = 0; i < 300; i++) {
     if (!(await optionalJSON(ownerPath))) return true;
+    // It died without releasing its lock: it is stopped all the same.
+    if (!alive()) return true;
     await delay(100);
   }
   throw new Error('Timed out stopping the previous Working launcher');

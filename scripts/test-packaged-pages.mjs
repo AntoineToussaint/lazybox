@@ -37,7 +37,7 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { webkit, chromium } from './fixtures/playwright.mjs';
-import { testViteCache } from './fixtures/vite-cache.mjs';
+import { testViteCache, warmApp } from './fixtures/vite-cache.mjs';
 import { startDesktopDevServer } from './desktop-dev.mjs';
 
 const desktop = fileURLToPath(new URL('../apps/desktop', import.meta.url));
@@ -93,7 +93,8 @@ try {
   const origin = `http://127.0.0.1:${server.address().port}`;
   browser = await (process.env.TEST_CHROMIUM ? chromium : webkit).launch({ headless: true });
 
-  const open = async (path, base = origin) => {
+  let gaveUp;
+  const open = async (path, base = origin, before) => {
     const context = await browser.newContext({ colorScheme: 'dark' });
     const page = await context.newPage(); page.setDefaultTimeout(30000);
     const refused = [], blocked = [];
@@ -103,6 +104,7 @@ try {
       if (/style/i.test(message.text())) refused.push(message.text());
     });
     // A stand-in for the Tauri host: it answers nothing and records what the page asks of it.
+    // init-before-page-errors: no collector here (see the opt-out above); this defines the stand-in host.
     await page.addInitScript(() => {
       window.hostCalls = [];
       window.__TAURI_INTERNALS__ = {
@@ -114,6 +116,7 @@ try {
     // The colour the last window stored, which the startup stylesheet paints before the theme loads.
     // init-before-page-errors: no collector here (see the opt-out above); this only seeds localStorage.
     await page.addInitScript(() => localStorage.setItem('lazybox:appearance:background', '#123456'));
+    before?.(page);
     const response = await page.goto(base + path);
     return { page, refused, blocked, policy: response.headers()['content-security-policy'], close: () => context.close() };
   };
@@ -153,20 +156,20 @@ try {
 
   // The regression, put back: an inline style makes the packaged policy refuse the theme.
   tamper = true;
-  const broken = await open('/');
+  const broken = await open('/', origin, page => { gaveUp = page.waitForEvent('console', { predicate: message => message.text().includes('The theme did not apply to this page'), timeout: 30000 }); });
   assert.match(broken.policy, /style-src[^;]*'nonce-1000'/, 'the rewrite adds the nonce, as Tauri does');
   await broken.page.waitForFunction(() => document.getElementById('lazybox-appearance'));
   const lost = await theme(broken.page);
   assert.ok(!lost.applied && !lost.bg, 'with an inline style in the page, the theme stylesheet is refused: this check can fail');
-  // The page still renders and calls its host; it never says it is ready, so the launch fails.
-  await broken.page.waitForFunction(() => window.hostCalls.includes('title_bar_inset') || window.hostCalls.length > 3);
-  await broken.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  await broken.page.waitForTimeout(500);
+  // The page renders, looks for its theme, and gives up saying so: it never tells the host it is ready.
+  await gaveUp;
   assert.ok(!(await reported(broken.page)), 'a page without its theme does not report ready');
   await broken.close();
 
   // Dev: the Vite server sends the Dev policy, and the page works under it.
-  dev = await startDesktopDevServer(fileURLToPath(new URL('..', import.meta.url)), testViteCache(import.meta.url));
+  dev = await startDesktopDevServer(fileURLToPath(new URL('..', import.meta.url)), { ...testViteCache(import.meta.url), still: true });
+  // Transform the app before the page asks for it: a cold first load is slower than a page's patience.
+  await warmApp(dev.vite);
   const live = await open('/', dev.url);
   assert.ok(live.policy, 'Dev\'s server sends a Content-Security-Policy: Dev enforces what a packaged build enforces');
   assert.ok(live.policy.includes(`script-src 'self' 'nonce-${dev.nonce}'`) && live.policy.includes(`ws://${new URL(dev.url).host}`), live.policy);

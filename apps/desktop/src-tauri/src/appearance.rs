@@ -26,7 +26,7 @@ pub fn set_window_background(
     Ok(())
 }
 
-/// A page of the app rendered with its theme applied (apps/desktop/src/ready.ts).
+/// A page of the app rendered with its theme applied (apps/desktop/src/ready.tsx).
 /// A launcher that waits for the desktop (scripts/environments.mjs
 /// `waitForDesktop`) names a receipt file in LAZYBOX_DEV_DESKTOP_READY; it is
 /// written here, not when the process starts, so a window that opens blank or

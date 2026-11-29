@@ -168,6 +168,14 @@ test('an approval’s keys: 1–9 and y/a/n pick a row, but a default-to-no requ
   assert.deepEqual(careful.map(row => [row.id, row.digit, row.key]), [['once', undefined, undefined], ['always:conversation', undefined, undefined], ['always:workspace', undefined, undefined], ['deny', undefined, 'n']]);
   for (const key of ['1', '2', '3', '4', 'y', 'a', 'Y', 'A']) assert.equal(decisionForKey(careful, key), undefined, `${key} picks nothing`);
   assert.equal(decisionForKey(careful, 'n')?.id, 'deny');
+  // Full access, when offered: the row after Deny, so the others keep their digits; its digit and f pick it.
+  const full = decisionRows({ always, defaultToNo: false }, 'Claude', { fullAccess: true });
+  assert.deepEqual(full.map(row => [row.id, row.digit, row.key]), [['once', '1', 'y'], ['always:conversation', '2', 'a'], ['always:workspace', '3', undefined], ['deny', '4', 'n'], ['full', '5', 'f']]);
+  assert.deepEqual(['5', 'f', 'F'].map(key => decisionForKey(full, key)?.fullAccess), [true, true, true]);
+  // Never one key on a default-to-no request.
+  const carefulFull = decisionRows({ always, defaultToNo: true }, 'Claude', { fullAccess: true });
+  assert.deepEqual(carefulFull.at(-1) && [carefulFull.at(-1)!.id, carefulFull.at(-1)!.digit, carefulFull.at(-1)!.key], ['full', undefined, undefined]);
+  for (const key of ['5', 'f', 'F']) assert.equal(decisionForKey(carefulFull, key), undefined, `${key} picks nothing`);
 });
 
 test('how a request was answered becomes one line of the conversation', () => {

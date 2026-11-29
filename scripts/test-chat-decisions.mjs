@@ -282,8 +282,12 @@ try{
  session.pending=[{type:'approval',requestId:'edit-with-full-access',text:'Edit',providerDataJson:b64({tool:'Edit',input:{file_path:'README.md',old_string:'old',new_string:'new'}})}];
  await page.reload();
  await expect(fullAccess).toBeVisible();
+ // Like every row, it shows its digit and its letter, and the letter picks it.
+ await expect(fullAccess).toHaveAttribute('aria-keyshortcuts',/^[1-9] f$/);
+ await expect(fullAccess.locator('kbd')).toHaveText([/^[1-9]$/,'F']);
  const editStart=fixture.mutations.length;
- await fullAccess.click();
+ await page.locator('.request.approval-card').focus();
+ await page.keyboard.press('f');
  await expect.poll(()=>fixture.mutations.slice(editStart).filter(m=>m.method==='Apply').map(m=>m.body.permission?.mode||m.body.approval?.requestId)).toEqual(['yolo','edit-with-full-access']);
  // Claude asks to leave its plan mode (ExitPlanMode) in a read-only conversation: accept and run with Full access, in one choice.
  session.permission='read-only';

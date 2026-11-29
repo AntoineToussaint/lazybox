@@ -77,7 +77,7 @@ function ApprovalCard({ request, api, session, onError, root = '', position, age
   const [reason, setReason] = useState('');
   const card = useRef<HTMLElement>(null);
   // Default-to-no: only Deny has a key; allowing takes a click or Tab and Enter.
-  const rows = decisionRows(approval, agentName);
+  const rows = decisionRows(approval, agentName, { fullAccess: !!enableFullAccess && !settings && !approval.acceptUnsupported });
   const sent = useRef(false);
   const decide = async (decision: Decision, extra: { always?: string; reason?: string; fullAccess?: boolean } = {}) => {
     if (sent.current) return;
@@ -95,8 +95,9 @@ function ApprovalCard({ request, api, session, onError, root = '', position, age
     if (waiting) return;
     if (row.tone === 'deny') { setDenying(true); requestAnimationFrame(() => card.current?.querySelector<HTMLTextAreaElement>('.deny-reason textarea')?.focus()); return; }
     if (approval.acceptUnsupported) return;
-    if (confirmAllow && (approval.risks.length || approval.defaultToNo)) { void confirmAllow(approval).then(ok => { if (ok) void decide(Decision.ACCEPT, { always: row.choice?.id }); }); return; }
-    void decide(Decision.ACCEPT, { always: row.choice?.id });
+    const extra = row.fullAccess ? { fullAccess: true } : { always: row.choice?.id };
+    if (confirmAllow && (approval.risks.length || approval.defaultToNo)) { void confirmAllow(approval).then(ok => { if (ok) void decide(Decision.ACCEPT, extra); }); return; }
+    void decide(Decision.ACCEPT, extra);
   };
   const deny = () => void decide(Decision.DECLINE, { reason: reason.trim() });
   // Leaving the reason (Esc or Back) returns focus to Deny…, not to the page: the form and its Back button are gone.
@@ -131,15 +132,12 @@ function ApprovalCard({ request, api, session, onError, root = '', position, age
     {approval.risks.length > 0 && <ul className="approval-risks" aria-label="Worth a second look">{approval.risks.map(r => <li key={r.kind} data-kind={r.kind}><Icon name="alert" size={12}/>{r.text}</li>)}</ul>}
     <details className="request-metadata"><summary>Request details</summary><CodeBlock text={JSON.stringify(data, null, 2)} language="json"/><small className="mono">{request.requestId}</small></details>
     {!denying ? <div className="decision-rows" role="group" aria-label="Your decision">
-      {rows.map(row => <button key={row.id} type="button" className="decision-row" data-row={row.tone === 'always' ? 'always' : row.id} data-tone={row.tone} aria-label={row.tone === 'deny' ? 'Deny…' : row.label} aria-keyshortcuts={[row.digit, row.key].filter(Boolean).join(' ') || undefined}
+      {rows.map(row => <button key={row.id} type="button" className="decision-row" data-row={row.tone === 'always' && !row.fullAccess ? 'always' : row.id} data-tone={row.tone} aria-label={row.tone === 'deny' ? 'Deny…' : row.label} aria-keyshortcuts={[row.digit, row.key].filter(Boolean).join(' ') || undefined}
         disabled={waiting || (row.tone !== 'deny' && approval.acceptUnsupported)} title={row.tone !== 'deny' && approval.acceptUnsupported ? 'Lazybox cannot grant this kind of permission yet' : row.detail} onClick={() => activate(row)}>
         {keys && row.digit && <Kbd>{row.digit}</Kbd>}
         <span className="decision-text"><span>{row.tone === 'deny' ? 'Deny…' : <CodeText text={row.label}/>}{row.choice && SCOPE_CHIP[row.choice.scope] && <em className="decision-scope">{SCOPE_CHIP[row.choice.scope]}</em>}</span>{row.detail && <small>{row.detail}</small>}</span>
         {row.key && keys && <Kbd>{row.key.toUpperCase()}</Kbd>}
       </button>)}
-      {enableFullAccess && !settings && !approval.acceptUnsupported && <button type="button" className="decision-row" data-tone="always" disabled={waiting} onClick={() => void decide(Decision.ACCEPT, { fullAccess: true })}>
-        <span className="decision-text"><span>Allow and enable Full access</span><small>Approves this request and enables Full access for the rest of this conversation. The agent can access files and run ordinary commands without asking.</small></span>
-      </button>}
     </div> : <form className="deny-reason" onSubmit={event => { event.preventDefault(); deny(); }}>
       <label>Why not? <small>Optional. {agentName} is told, and can try another way.</small>
         <textarea rows={2} value={reason} placeholder={`e.g. Use make test instead`} onChange={e => setReason(e.target.value)} onKeyDown={event => {

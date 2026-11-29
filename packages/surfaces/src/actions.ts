@@ -352,7 +352,7 @@ export function runAction(id: string, argument?: unknown, source: ActionSource =
 export function runMenuAction(id: string): boolean {
   if (lastKeyRun.id === id && Date.now() - lastKeyRun.at < 400) return false;
   const definition = actionDefinition(id);
-  if (definition?.group === 'Layout' && !definition.overDialogs && document.querySelector('dialog[open]')) return false;
+  if (id.startsWith('layout.') && !definition?.overDialogs && document.querySelector('dialog[open]')) return false;
   return runAction(id, undefined, 'menu');
 }
 
@@ -381,19 +381,23 @@ export function actionMenuItems(ids: readonly ActionId[], keymap?: Partial<Recor
 
 const accelerator = (binding: string) => binding.split('+').map((part, i, all) => i < all.length - 1 ? ({ Meta: 'Cmd', Ctrl: 'Ctrl', Alt: 'Alt', Shift: 'Shift' } as Record<string, string>)[part] || part : part.length === 1 ? part.toUpperCase() : part).join('+');
 /**
- * Every chord the actions use, in the menu or not. On the desktop the menu
+ * Every chord the actions use, in the menu or not, alone or to start a sequence. On the desktop the menu
  * takes a key before the page does, so the host's own items give these up.
  */
 export function nativeMenuKeys(keymap: Partial<Record<string, string>>): string[] {
-  return [...new Set(actionDefinitions.flatMap(definition => bindings(keymap[definition.id]).filter(isChord).map(key => accelerator(canonicalKey(key)))))];
+  return [...new Set(actionDefinitions.flatMap(definition => bindings(keymap[definition.id]).map(keys => keys.split(/\s+/)[0]).filter(isChord).map(key => accelerator(canonicalKey(key)))))];
 }
-/** What the native menu bar shows: the menu entries with their first chord as the accelerator. */
+/**
+ * What the native menu bar shows: the menu entries with their first ⌘ chord as
+ * the accelerator. A Ctrl chord stays with the page, which leaves it to a
+ * focused terminal.
+ */
 export type NativeMenuItem = { id: string; title: string; section: MenuSection; accelerator?: string; separatorBefore: boolean };
 export function nativeMenuItems(keymap: Partial<Record<string, string>>): NativeMenuItem[] {
   return actionDefinitions.flatMap(definition => {
     const menu = (definition as ActionDefinition).menu;
     if (!menu) return [];
-    const chord = bindings(keymap[definition.id]).find(isChord);
+    const chord = bindings(keymap[definition.id]).find(key => isChord(key) && canonicalKey(key).includes('Meta+'));
     return [{ id: `action:${definition.id}`, title: menu.title, section: menu.section, accelerator: chord ? accelerator(chord) : undefined, separatorBefore: !!menu.separatorBefore }];
   });
 }

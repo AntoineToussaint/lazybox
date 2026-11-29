@@ -1,49 +1,79 @@
 //! What closing from the menu bar needs from AppKit. The menu takes a key
-//! before the page does (every page is a child webview), and its events reach
-//! the host later, through the event loop.
-use std::{
-    sync::Mutex,
-    time::{Duration, Instant},
-};
+//! before the page does (every page is a child webview), so the page cannot
+//! ignore the repeats of a held key: they are dropped before the menu.
+use std::sync::Mutex;
 
-/// When a held key last repeated.
-static REPEATED: Mutex<Option<Instant>> = Mutex::new(None);
+/// The keys that act once a press, as the menu's accelerators name them.
+static ONCE: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
-/// A menu event follows its key at once; a click never follows a repeat this closely.
-const FOLLOWS: Duration = Duration::from_millis(100);
-
-fn follows(repeated: Option<Instant>, now: Instant) -> bool {
-    repeated.is_some_and(|at| now.saturating_duration_since(at) < FOLLOWS)
+/// Holding one of these keys (⌘W) acts once, not on one panel or window after another.
+pub fn set_keys_that_act_once(keys: Vec<String>) {
+    if let Ok(mut once) = ONCE.lock() {
+        *once = keys;
+    }
 }
 
-/// Whether the menu event being handled comes from a key held down, so that
-/// holding ⌘W closes one panel or window, not one after another.
-pub fn from_held_key() -> bool {
-    REPEATED
-        .lock()
-        .is_ok_and(|repeated| follows(*repeated, Instant::now()))
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Modifiers {
+    command: bool,
+    control: bool,
+    option: bool,
+    shift: bool,
 }
 
-/// Notes every repeat of a held key, before the menu sees it.
+/// Whether `accelerator` ("Cmd+Shift+W") is this key with these modifiers.
+fn names(accelerator: &str, held: Modifiers, key: &str) -> bool {
+    let Some((modifiers, name)) = accelerator.rsplit_once('+') else {
+        return false;
+    };
+    let mut wanted = Modifiers::default();
+    for modifier in modifiers.split('+') {
+        match modifier {
+            "Cmd" | "CmdOrCtrl" => wanted.command = true,
+            "Ctrl" => wanted.control = true,
+            "Alt" => wanted.option = true,
+            "Shift" => wanted.shift = true,
+            _ => return false,
+        }
+    }
+    wanted == held && name.eq_ignore_ascii_case(key)
+}
+
+/// Drops the repeats of the keys that act once, before the menu sees them.
 #[cfg(target_os = "macos")]
 pub fn watch_held_keys() {
     use block2::RcBlock;
-    use objc2_app_kit::{NSEvent, NSEventMask};
+    use objc2_app_kit::{NSEvent, NSEventMask, NSEventModifierFlags as Flags};
     use std::ptr::NonNull;
 
-    let note = RcBlock::new(|event: NonNull<NSEvent>| -> *mut NSEvent {
+    let filter = RcBlock::new(|pressed: NonNull<NSEvent>| -> *mut NSEvent {
         // SAFETY: AppKit passes a valid event; only key-down events, which
-        // `isARepeat` requires, match the mask. The event goes on unchanged.
-        if unsafe { event.as_ref() }.isARepeat()
-            && let Ok(mut repeated) = REPEATED.lock()
-        {
-            *repeated = Some(Instant::now());
+        // `isARepeat` and the characters require, match the mask.
+        let event = unsafe { pressed.as_ref() };
+        if event.isARepeat() {
+            let flags = event.modifierFlags();
+            let held = Modifiers {
+                command: flags.contains(Flags::Command),
+                control: flags.contains(Flags::Control),
+                option: flags.contains(Flags::Option),
+                shift: flags.contains(Flags::Shift),
+            };
+            let key = event
+                .charactersIgnoringModifiers()
+                .map(|key| key.to_string())
+                .unwrap_or_default();
+            if ONCE
+                .lock()
+                .is_ok_and(|once| once.iter().any(|name| names(name, held, &key)))
+            {
+                return std::ptr::null_mut();
+            }
         }
-        event.as_ptr()
+        pressed.as_ptr()
     });
-    // SAFETY: the block returns the valid event it was given.
+    // SAFETY: the block returns the valid event it was given, or null to drop it.
     let monitor = unsafe {
-        NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::KeyDown, &note)
+        NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::KeyDown, &filter)
     };
     // It watches for as long as the app runs.
     std::mem::forget(monitor);
@@ -78,10 +108,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_an_event_right_after_a_repeat_comes_from_a_held_key() {
-        let at = Instant::now();
-        assert!(!follows(None, at));
-        assert!(follows(Some(at), at + Duration::from_millis(5)));
-        assert!(!follows(Some(at), at + FOLLOWS));
+    fn a_key_is_matched_with_exactly_its_modifiers() {
+        let command = Modifiers {
+            command: true,
+            ..Default::default()
+        };
+        let shifted = Modifiers {
+            shift: true,
+            ..command
+        };
+        assert!(names("Cmd+W", command, "w"));
+        assert!(names("CmdOrCtrl+Shift+W", shifted, "W"));
+        assert!(!names("Cmd+W", shifted, "W"));
+        assert!(!names("Cmd+Shift+W", command, "w"));
+        assert!(!names("Cmd+W", command, "t"));
+        assert!(!names("Cmd+W", Modifiers::default(), "w"));
+        assert!(!names("W", Modifiers::default(), "w"));
     }
 }

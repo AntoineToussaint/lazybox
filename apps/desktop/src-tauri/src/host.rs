@@ -951,6 +951,28 @@ fn menu_plan(
     menus
 }
 
+/// The keys of the items that close or reopen one thing a press.
+fn keys_that_act_once(menus: &[MenuPlan]) -> Vec<String> {
+    menus
+        .iter()
+        .flat_map(|menu| &menu.entries)
+        .filter_map(|entry| match entry {
+            MenuEntry::Item {
+                id,
+                accelerator: Some(key),
+                ..
+            } if matches!(
+                id.as_str(),
+                "action:layout.close" | "action:layout.reopen-tab" | "close-window"
+            ) =>
+            {
+                Some(key.clone())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 fn native_item(
     app: &tauri::AppHandle,
     item: NativeItem,
@@ -1022,14 +1044,16 @@ fn build_menu(
     actions: &[ActionMenuItem],
     reserved: &[String],
 ) -> tauri::Result<Menu<tauri::Wry>> {
-    let menu = Menu::new(app)?;
-    for plan in menu_plan(
+    let menus = menu_plan(
         &app.package_info().name,
         actions,
         reserved,
         cfg!(target_os = "macos"),
-    ) {
-        menu.append(&build_submenu(app, &plan)?)?;
+    );
+    crate::menu_close::set_keys_that_act_once(keys_that_act_once(&menus));
+    let menu = Menu::new(app)?;
+    for plan in &menus {
+        menu.append(&build_submenu(app, plan)?)?;
     }
     Ok(menu)
 }
@@ -1678,13 +1702,8 @@ pub fn menu_event(app: &tauri::AppHandle, id: &str) {
             .into_iter()
             .find(|(_, w)| w.is_focused().unwrap_or(false))
             .map(|(label, _)| label);
-        if action == "layout.close" {
-            if crate::menu_close::from_held_key() {
-                return;
-            }
-            if close_panel_closes_window(focused.as_deref()) {
-                return close_front_window(app);
-            }
+        if action == "layout.close" && close_panel_closes_window(focused.as_deref()) {
+            return close_front_window(app);
         }
         // The window in front runs it; with none in front, the main window.
         let label = menu_target(focused);
@@ -1707,9 +1726,7 @@ pub fn menu_event(app: &tauri::AppHandle, id: &str) {
         | "layout-save"
         | "layout-restore" => arrange_windows(app, id, None),
         "close-window" => {
-            if !crate::menu_close::from_held_key() {
-                close_front_window(app);
-            }
+            close_front_window(app);
             return;
         }
         "reopen-agent" => open(app, "main"),
@@ -1914,6 +1931,21 @@ mod tests {
         // An action keeps its own key.
         let own = ["Cmd+W".to_string()];
         assert_eq!(key("action:layout.close", &own).as_deref(), Some("Cmd+W"));
+    }
+
+    #[test]
+    fn closing_and_reopening_act_once_a_press() {
+        let mut actions = starting_actions();
+        actions.push(menu_action(
+            "layout.reopen-tab",
+            "File",
+            Some("Cmd+Shift+T"),
+        ));
+        actions.push(menu_action("conversation.next", "Go", Some("Cmd+]")));
+        assert_eq!(
+            keys_that_act_once(&menu_plan("Lazybox", &actions, &[], true)),
+            ["Cmd+W", "Cmd+Shift+T", "CmdOrCtrl+Shift+W"]
+        );
     }
 
     #[test]

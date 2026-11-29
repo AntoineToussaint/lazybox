@@ -49,16 +49,19 @@ test('the desktop menu\'s own keys are no action\'s default chord',()=>{
  const start=host.slice(host.indexOf('fn starting_actions('));
  assert.match(start,/"action:layout\.close"[^}]*"Close Panel"[^}]*"File"[^}]*"Cmd\+W"/);});
 test('the menu is told every chord: second ones, and those of actions it does not list',()=>{
- const keys=nativeMenuKeys({...keyboardPreset('vim',true),'layout.close':'Meta+e or Meta+w','layout.minimize':'Meta+Shift+w'});
- for(const key of ['Cmd+E','Cmd+W','Cmd+Shift+W'])assert.ok(keys.includes(key),key);});
+ const keys=nativeMenuKeys({...keyboardPreset('vim',true),'layout.close':'Meta+e or Meta+w','layout.minimize':'Meta+Shift+w','layout.float':'Meta+r x'});
+ for(const key of ['Cmd+E','Cmd+W','Cmd+Shift+W','Cmd+R'])assert.ok(keys.includes(key),key);
+ // The menu takes a ⌘ chord only: a Ctrl chord stays with the page, and with a focused terminal.
+ const close=(keys:string)=>nativeMenuItems({...keyboardPreset('vim',true),'layout.close':keys}).find(i=>i.id==='action:layout.close')!.accelerator;
+ assert.equal(close('Ctrl+w'),undefined);assert.equal(close('Ctrl+w or Meta+e'),'Cmd+E');});
 test('the menu changes no panel behind an open dialog',()=>{
  const had=(globalThis as any).document;let open=true;
  (globalThis as any).document={querySelector:(selector:string)=>open&&selector==='dialog[open]'?{}:null};
  const seen:string[]=[],listen=(e:Event)=>seen.push((e as CustomEvent).detail);window.addEventListener('lazybox-action',listen);
  try{
   runMenuAction('layout.close');runMenuAction('layout.reopen-tab');assert.deepEqual(seen,[]);
-  runMenuAction('help.updates');assert.deepEqual(seen,['help.updates'],'other actions still run');
-  open=false;runMenuAction('layout.close');assert.deepEqual(seen,['help.updates','layout.close']);
+  runMenuAction('help.updates');runMenuAction('window.put-back');assert.deepEqual(seen,['help.updates','window.put-back'],'other actions still run, such as a popped-out window\'s');
+  open=false;runMenuAction('layout.close');assert.deepEqual(seen,['help.updates','window.put-back','layout.close']);
  }finally{window.removeEventListener('lazybox-action',listen);(globalThis as any).document=had;}});
 test('fuzzy ranking: prefixes and word starts beat scattered letters',()=>{
  assert.equal(fuzzyMatch('xyz','New conversation'),null);

@@ -126,7 +126,9 @@ layout keeps every conversation tab, in the layout's chat group.
 
 In the desktop app, `⌘W` never closes a workspace window: use `⇧⌘W`
 (**File → Close Window**). A chat's, console's or other detached window closes
-with either. **Surfaces → Reopen Last Closed Window** brings a window back.
+with either. If you change the shortcut of *Close the active panel*, the new one
+(if it uses `⌘`) closes those windows instead of `⌘W`; `⇧⌘W` still does unless
+you give it to another action. **Surfaces → Reopen Last Closed Window** brings a window back.
 
 `⌘1`–`⌘9` stay the workspace keys. In a browser tab (the web build), the
 browser keeps `⇧⌘T` and `⌘W` for itself: use the command palette there.

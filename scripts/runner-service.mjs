@@ -62,9 +62,12 @@ export async function servicePlan(environmentRoot, { env = process.env, executab
   const snippets = join(source, 'resources/lazybox-snippets');
   await access(worker, constants.R_OK);
   await access(snippets, constants.X_OK);
+  // The lazybox command agents run: the terminal launcher names the same directory.
+  const cliDir = join(source, 'resources/bin');
+  await access(join(cliDir, 'lazybox'), constants.X_OK);
   const subscriptions = await sharedSubscriptionState(environmentRoot);
   if (subscriptions) await checkSubscriptionSelection(environmentRoot, subscriptions);
-  const args = runnerArguments({ paths, source, snippetAdapter: snippets, snippetDirectory: source, subscriptionState: subscriptions, actionsFile: userActionsFile(env) });
+  const args = runnerArguments({ paths, source, snippetAdapter: snippets, snippetDirectory: source, subscriptionState: subscriptions, cliDir, actionsFile: userActionsFile(env) });
   // Only these explicitly public values reach the durable service definition.
   // Login tokens and the private endpoint's bearer never become arguments/env.
   const publicEnv = { PATH: (env.PATH || '').split(delimiter).filter(isAbsolute).join(delimiter), GOMAXPROCS: '1', GOFLAGS: '-p=1 -trimpath' };

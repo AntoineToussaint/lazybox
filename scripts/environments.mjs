@@ -284,9 +284,23 @@ async function buildCandidate(environmentRoot, revision, id, destination, source
   const after = await digestTree(source);
   // The snapshot is removed with the failed candidate: say where to look instead.
   if (before !== after) throw new Error('Validation modified the source snapshot (generated files are not current): run make check-generated in your repository, commit what it regenerates, and stage again');
-  await saveJSON(join(destination, 'release.json'), { version: 3, id, revision, sourceDigest: after, appDigest: await digestTree(join(destination, 'Lazybox.app'), () => true), workerDigest: await digestTree(join(source, 'workers/claude-sdk/dist'), () => true), builtAt: new Date().toISOString() });
+  await saveJSON(join(destination, 'release.json'), { version: 4, id, revision, builtDigest: await builtOutputsDigest(source), sourceDigest: after, appDigest: await digestTree(join(destination, 'Lazybox.app'), () => true), workerDigest: await digestTree(join(source, 'workers/claude-sdk/dist'), () => true), builtAt: new Date().toISOString() });
   console.log(`Candidate ready: ${id}\nPromote explicitly with: make promote RELEASE=${id}`);
   return id;
+}
+// What a candidate builds and Working then runs or serves, besides the Claude
+// worker: the lazybox command agents run, the agent browser worker and the
+// phone app. Source hashes skip every bin and dist directory, so they are
+// hashed here, by name: a missing one changes the digest too.
+export const BUILT_OUTPUTS = ['resources/bin', 'workers/browser/dist', 'apps/web/dist'];
+export async function builtOutputsDigest(source) {
+  const digests = [];
+  for (const path of BUILT_OUTPUTS) {
+    let digest = 'missing';
+    try { digest = await digestTree(join(source, path), () => true); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    digests.push([path, digest]);
+  }
+  return createHash('sha256').update(JSON.stringify(digests)).digest('hex');
 }
 // Promotion and both launch paths share artifact validation. A mutable compiled
 // worker is execution code too, even though dist is excluded from source hashes.
@@ -294,12 +308,16 @@ export async function readValidatedRelease(environmentRoot, id) {
   const directory = releasePath(environmentRoot, id);
   const source = join(directory, 'source'), app = join(directory, 'Lazybox.app');
   const metadata = JSON.parse(await readFile(join(directory, 'release.json'), 'utf8'));
-  if (![1, 2, 3].includes(metadata.version) || metadata.id !== id || await digestTree(source) !== metadata.sourceDigest || await digestTree(app, () => true) !== metadata.appDigest) throw new Error('Release is incomplete or changed after validation; stage again');
+  if (![1, 2, 3, 4].includes(metadata.version) || metadata.id !== id || await digestTree(source) !== metadata.sourceDigest || await digestTree(app, () => true) !== metadata.appDigest) throw new Error('Release is incomplete or changed after validation; stage again');
   if (metadata.version === 2) {
     validateReleaseReceipt(metadata.gateReceipt, await loadGateCatalog(source), metadata.sourceDigest);
   }
   if (metadata.version >= 2) {
     if (metadata.workerDigest !== await digestTree(join(source, 'workers/claude-sdk/dist'), () => true)) throw new Error('Compiled worker changed after validation; stage again');
+  }
+  // Version 4 added the other built outputs; an older pinned release still launches.
+  if (metadata.version >= 4) {
+    if (metadata.builtDigest !== await builtOutputsDigest(source)) throw new Error('The built lazybox command, browser worker or phone app changed after validation; stage again');
   }
   return { metadata, source, app };
 }

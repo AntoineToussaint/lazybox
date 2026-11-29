@@ -15,10 +15,11 @@ async function fixture(t) {
   t.after(() => rm(root, { recursive: true, force: true }));
   const paths = environmentPaths(root, 'working'), release = join(root, 'releases', 'candidate');
   const source = join(release, 'source'), app = join(release, 'Lazybox.app');
-  for (const dir of [paths.state, join(source, 'services/runner'), join(source, 'resources'), join(source, 'workers/claude-sdk/dist'), app]) await mkdir(dir, { recursive: true });
+  for (const dir of [paths.state, join(source, 'services/runner'), join(source, 'resources/bin'), join(source, 'workers/claude-sdk/dist'), app]) await mkdir(dir, { recursive: true });
   await writeFile(join(paths.directory, 'current.json'), JSON.stringify({ id: 'candidate' }));
   await writeFile(join(source, 'services/runner/service.codefly.yaml'), '    hot-reload: false\n');
   await writeFile(join(source, 'resources/lazybox-snippets'), '#!/bin/sh\n', { mode: 0o700 });
+  await writeFile(join(source, 'resources/bin/lazybox'), '#!/bin/sh\n', { mode: 0o700 });
   await writeFile(join(source, 'workers/claude-sdk/dist/main.js'), '// fixture worker\n');
   await writeFile(join(app, 'fixture'), 'fixture app');
   const executable = join(root, 'codefly');
@@ -52,6 +53,21 @@ test('plan pins public config and assets without reading or serializing credenti
   assert.equal(f.calls.length, 0);
   await writeFile(join(f.source, 'workers/claude-sdk/dist/main.js'), '// changed build');
   assert.notEqual(plan.version, (await servicePlan(f.root, f.options)).version);
+});
+
+test('the service starts the Runner as the terminal launcher does, except that nothing restarts it', async t => {
+  const f = await fixture(t), plan = await servicePlan(f.root, f.options);
+  // Agents run this lazybox; without it they have none, or an older one found on PATH.
+  assert.ok(plan.args.includes('runner:LAZYBOX_V2_CLI_DIR=' + join(f.source, 'resources/bin')));
+  // The service is installed with restart: 'never'. Offering Restart Runner would stop it for good.
+  assert.equal(plan.restart, 'never');
+  assert.ok(!plan.args.some(value => value.includes('LAZYBOX_V2_RESTART_REQUEST')));
+  const terminal = runnerArguments({ paths: f.paths, source: f.source, snippetAdapter: join(f.source, 'resources/lazybox-snippets'), snippetDirectory: f.source, cliDir: join(f.source, 'resources/bin'), restartRequest: join(f.paths.directory, 'restart-request.json'), actionsFile: '/actions.yaml' });
+  const settings = args => args.filter(value => value.startsWith('runner:')).map(value => value.slice(7, value.indexOf('='))).sort();
+  assert.deepEqual(settings(terminal).filter(name => !settings(plan.args).includes(name)), ['LAZYBOX_V2_RESTART_REQUEST']);
+  assert.deepEqual(settings(plan.args).filter(name => !settings(terminal).includes(name)), []);
+  await rm(join(f.source, 'resources/bin/lazybox'));
+  await assert.rejects(servicePlan(f.root, f.options), /ENOENT/);
 });
 
 test('release validation rejects modified source, app and live reload before native mutation', async t => {

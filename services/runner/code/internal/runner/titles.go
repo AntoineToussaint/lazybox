@@ -33,6 +33,15 @@ type titling struct {
 	mu      sync.Mutex
 	tries   map[string]int
 	running map[string]bool
+	// finished counts the calls of nameConversation that returned, whatever
+	// they did: what a test waits for before saying nothing happened.
+	finished int
+}
+
+func (t *titling) done() {
+	t.mu.Lock()
+	t.finished++
+	t.mu.Unlock()
 }
 
 func (t *titling) begin(conversation string) bool {
@@ -67,6 +76,7 @@ type conversationTitler interface {
 // nameConversation gives e's conversation a generated title, unless the
 // person named it, it already has one, or generated titles are off.
 func (b *Bench) nameConversation(e *Execution) {
+	defer b.titling.done()
 	if b.History == nil || (b.Preferences != nil && b.Preferences.Snapshot().PlainTitles) {
 		return
 	}

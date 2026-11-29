@@ -79,7 +79,7 @@ test('source snapshots exclude credentials, runtime state, and mutable build out
 import { mkdtemp, mkdir, writeFile, readFile, rm, rename, symlink, realpath, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { copySource, digestTree, promote, acquireLock, readValidatedRelease, buildCLI, watchCLI, runnerSourceFingerprint, runnerSourceFile } from './environments.mjs';
+import { BUILT_OUTPUTS, builtOutputsDigest, copySource, digestTree, promote, acquireLock, readValidatedRelease, buildCLI, watchCLI, runnerSourceFingerprint, runnerSourceFile } from './environments.mjs';
 
 test('snapshot inside the source excludes runtime credentials and survives subsequent source edits', async t => {
   const root = await mkdtemp(join(tmpdir(), 'lazybox-environments-'));
@@ -148,10 +148,29 @@ test('promotion validates source and app, pins only the next launch, and leaves 
   await writeFile(join(candidate, 'source/workers/claude-sdk/dist/main.js'), '// unvalidated worker');
   await assert.rejects(promote(root, 'candidate'), /Compiled worker changed/);
   assert.equal(await readFile(pointer, 'utf8'), workingPointer);
+  // Version 4: the lazybox command, the browser worker and the phone app are checked too.
+  await writeFile(join(candidate, 'source/workers/claude-sdk/dist/main.js'), '// validated worker');
+  const built = { ...workingBuild, version: 4, workerDigest: await digestTree(join(candidate, 'source/workers/claude-sdk/dist'), () => true) };
+  for (const path of BUILT_OUTPUTS) {
+    await mkdir(join(candidate, 'source', path), { recursive: true });
+    await writeFile(join(candidate, 'source', path, 'output'), 'built');
+  }
+  await writeFile(join(candidate, 'release.json'), JSON.stringify({ ...built, builtDigest: await builtOutputsDigest(join(candidate, 'source')) }));
+  await promote(root, 'candidate');
+  for (const path of BUILT_OUTPUTS) {
+    await writeFile(join(candidate, 'source', path, 'output'), 'changed');
+    await assert.rejects(promote(root, 'candidate'), /changed after validation/, `${path} changed`);
+    await rm(join(candidate, 'source', path), { recursive: true });
+    await assert.rejects(promote(root, 'candidate'), /changed after validation/, `${path} missing`);
+    await mkdir(join(candidate, 'source', path), { recursive: true });
+    await writeFile(join(candidate, 'source', path, 'output'), 'built');
+    await promote(root, 'candidate');
+  }
+  const builtPointer = await readFile(pointer, 'utf8');
   await writeFile(join(candidate, 'source/workers/claude-sdk/dist/main.js'), '// validated worker');
   await writeFile(join(candidate, 'Lazybox.app/binary'), 'unvalidated-app');
   await assert.rejects(promote(root, 'candidate'), /incomplete|changed/);
-  assert.equal(await readFile(pointer, 'utf8'), workingPointer);
+  assert.equal(await readFile(pointer, 'utf8'), builtPointer);
   for (const channel of ['working', 'dev']) {
     const paths = environmentPaths(root, channel);
     assert.equal(await readFile(join(paths.state, 'history.db'), 'utf8'), channel + '-history');

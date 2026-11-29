@@ -264,6 +264,8 @@ test('real Vite server watches CSS and refuses runtime-state files', {timeout:15
   t.after(()=>server.close());
   assert.equal(server.httpServer.address().address,'127.0.0.1');
   assert.match(await (await fetch(`${url}/${name}`)).text(),/before/);
+  // Tauri sends no policy for pages Vite serves: the server sends Dev's itself.
+  assert.equal((await fetch(`${url}/${name}.html`)).headers.get('content-security-policy'),desktopDevConfig(environmentPaths('/fixture','dev'),url,nonce).app.security.devCsp);
   const denied=await fetch(`${url}/@fs/${join(source,'services/runner/code/work.go')}`);
   assert.equal(denied.status,403,'development source outside UI must not be served');
   const browser=await chromium.launch({headless:true});t.after(()=>browser.close());

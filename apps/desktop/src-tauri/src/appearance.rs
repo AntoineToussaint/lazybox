@@ -26,6 +26,26 @@ pub fn set_window_background(
     Ok(())
 }
 
+/// A page of the app rendered with its theme applied (apps/desktop/src/ready.ts).
+/// A launcher that waits for the desktop (scripts/environments.mjs
+/// `waitForDesktop`) names a receipt file in LAZYBOX_DEV_DESKTOP_READY; it is
+/// written here, not when the process starts, so a window that opens blank or
+/// unstyled is a failed launch. Dev and Working builds only (both are debug
+/// builds); an installed release has no such launcher.
+#[tauri::command]
+pub fn desktop_page_ready() -> Result<(), String> {
+    #[cfg(debug_assertions)]
+    if let Some(receipt) = std::env::var_os("LAZYBOX_DEV_DESKTOP_READY") {
+        write_ready(std::path::Path::new(&receipt)).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
+fn write_ready(receipt: &std::path::Path) -> std::io::Result<()> {
+    std::fs::write(receipt, b"ready")
+}
+
 /// The steps Zoom In / Zoom Out walk, like a browser's.
 pub const ZOOM_STEPS: [f64; 13] = [
     0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.2, 1.25, 1.33, 1.5, 1.75, 2.0,

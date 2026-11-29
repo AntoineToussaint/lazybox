@@ -66,9 +66,7 @@ func verifyRestartFiles(t *testing.T, workspace collections.Collection, stage st
 }
 
 func TestInstalledCodexRestart(t *testing.T) {
-	if _, err := exec.LookPath("codex"); err != nil {
-		t.Skip("Codex CLI required")
-	}
+	requireCodex(t)
 	root := t.TempDir()
 	t.Setenv("RESTART_FIXTURE_TOKEN", "local-fixture")
 	var inspected atomic.Int32

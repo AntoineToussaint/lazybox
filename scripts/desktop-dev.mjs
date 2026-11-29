@@ -27,7 +27,7 @@ export async function stopProcessGroup(child, graceMs = 1500, kill = (pid, signa
 
 // Vite owns UI watching and React refresh; Tauri owns native-shell rebuilding.
 // Bind first so both HTTP and HMR use the actual OS-assigned port.
-export async function startDesktopDevServer(source) {
+export async function startDesktopDevServer(source, { cacheDir } = {}) {
   const { createServer } = await import('vite');
   const watcher = uiWatcher();
   const nonce = randomBytes(18).toString('base64');
@@ -39,7 +39,13 @@ export async function startDesktopDevServer(source) {
   // Standalone Vite installs a SIGTERM handler that exits the entire process.
   // Embedding uses middleware mode: this launcher owns HTTP, HMR and shutdown.
   let vite;
+  // Tauri sends its policy only with pages it serves itself; Dev's come from
+  // here, so this server sends the same policy (devCsp) with every response.
+  // Without it Dev enforced nothing, and a page the packaged policy breaks
+  // looked fine until a Working build.
+  let policy;
   const http = createHTTPServer((request, response) => {
+    if (policy) response.setHeader('Content-Security-Policy', policy);
     if (vite) vite.middlewares(request, response);
     else { response.statusCode = 503; response.end('Starting'); }
   });
@@ -52,7 +58,9 @@ export async function startDesktopDevServer(source) {
     await new Promise((resolve, reject) => { http.once('error', reject); http.listen(0, '127.0.0.1', resolve); });
     const address = http.address();
     if (!address || typeof address === 'string') throw new Error('Desktop development server has no TCP address');
+    policy = desktopDevCsp(`http://127.0.0.1:${address.port}`, nonce);
     vite = await createServer({
+      ...(cacheDir ? { cacheDir } : {}),
       root: join(source, 'apps/desktop'),
       configFile: join(source, 'apps/desktop/vite.config.ts'),
       html: { cspNonce: nonce },
@@ -69,13 +77,19 @@ export async function startDesktopDevServer(source) {
   } catch (error) { await close(); throw error; }
 }
 
-export function desktopDevConfig(paths, url, nonce) {
+/** The policy Dev's pages run under: the release policy, plus the Vite origin, its HMR socket and its script nonce. */
+export function desktopDevCsp(url, nonce) {
   const parsed = new URL(url);
   if (parsed.protocol !== 'http:' || parsed.hostname !== '127.0.0.1' || !parsed.port || parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) throw new Error('Expected the resolved loopback development origin');
   if (typeof nonce !== 'string' || !/^[A-Za-z0-9+/]{24}$/.test(nonce)) throw new Error('Expected the development server script nonce');
+  return `default-src 'self'; script-src 'self' 'nonce-${nonce}'; connect-src ipc: http://ipc.localhost ${parsed.origin} ws://${parsed.host}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; frame-src http://127.0.0.1:*/x/; base-uri 'none'; form-action 'none'`;
+}
+
+export function desktopDevConfig(paths, url, nonce) {
+  const parsed = new URL(url);
   return {
     identifier: paths.identifier, productName: paths.productName,
     build: { devUrl: parsed.origin },
-    app: { security: { devCsp: `default-src 'self'; script-src 'self' 'nonce-${nonce}'; connect-src ipc: http://ipc.localhost ${parsed.origin} ws://${parsed.host}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; frame-src http://127.0.0.1:*/x/; base-uri 'none'; form-action 'none'` } },
+    app: { security: { devCsp: desktopDevCsp(url, nonce) } },
   };
 }

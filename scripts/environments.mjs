@@ -389,13 +389,19 @@ export async function listenForDevStop(lock, receipt, stop) {
   return { close };
 }
 
-export async function waitForDesktop(receipt, desktop, stopping) {
-  const deadline = Date.now() + 30 * 60_000;
+/** How long a built desktop app may take to show a themed page; Dev's limit also covers compiling it. */
+export const DESKTOP_WINDOW_LIMIT_MS = 3 * 60_000, DESKTOP_BUILD_LIMIT_MS = 30 * 60_000;
+// The receipt is written when a page of the app has rendered with its theme
+// (apps/desktop/src/ready.tsx), not when the process starts: an app that opens
+// a blank or unstyled window never reports, and the launch fails at the limit.
+export async function waitForDesktop(receipt, desktop, stopping, limitMs = DESKTOP_BUILD_LIMIT_MS) {
+  const deadline = Date.now() + limitMs;
   while (!stopping() && desktop.pid && desktop.exitCode === null && !desktop.signalCode && Date.now() < deadline) {
     try { if (await readFile(receipt, 'utf8') === 'ready') return; }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
     await new Promise(resolve => setTimeout(resolve, 250));
   }
+  if (!stopping() && desktop.pid && desktop.exitCode === null && !desktop.signalCode) throw new Error(`Desktop opened no readable window within ${Math.round(limitMs / 1000)} s: no page rendered with its theme`);
   throw new Error('Desktop did not finish starting');
 }
 
@@ -484,7 +490,7 @@ async function launch(environmentRoot, channel) {
       if (channel === 'working') desktop.once('exit', () => { desktop = undefined; });
       desktop.on('error', error => console.error(`Desktop launch failed: ${error.message}`));
       const readyFile = desktopReceipt || (channel === 'working' && process.env.LAZYBOX_WORKING_DESKTOP_READY);
-      if (readyFile) await waitForDesktop(readyFile, desktop, () => stopping);
+      if (readyFile) await waitForDesktop(readyFile, desktop, () => stopping, channel === 'working' ? DESKTOP_WINDOW_LIMIT_MS : DESKTOP_BUILD_LIMIT_MS);
       if (channel === 'dev') {
         control = await listenForDevStop(paths.lock, {
           request: process.env.LAZYBOX_BUILD_REQUEST,

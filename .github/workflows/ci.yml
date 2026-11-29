@@ -77,6 +77,9 @@ jobs:
     name: go (vet, test, race, launcher)
     runs-on: macos-15
     timeout-minutes: 40
+    env:
+      # Within codex.TestedVersions (internal/runner/adapters/codex/version.go).
+      CODEX_VERSION: "0.171.0"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -92,6 +95,14 @@ jobs:
       # coverage silently lost, so it is installed rather than optional.
       - name: Install tmux
         run: command -v tmux || brew install tmux
+      # The Codex restart and gateway tests drive the installed CLI against a
+      # local fixture (no login) and skip without it. Installed here at the
+      # version the adapter is tested with, and required, so a skip fails.
+      - name: Install the Codex CLI
+        run: |
+          npm install --global "@openai/codex@$CODEX_VERSION"
+          codex --version
+          echo "LAZYBOX_V2_REQUIRE_CODEX=1" >> "$GITHUB_ENV"
       # The Makefile defaults to one build job and one P for the shared dev
       # box; a runner is ours alone, so builds use every core.
       - name: Use every core for builds

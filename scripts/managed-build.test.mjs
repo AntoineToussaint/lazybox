@@ -185,7 +185,7 @@ test('Working activation replaces a running launcher, waits for its desktop and 
     try { process.kill(JSON.parse(await readFile(join(lock, 'owner.json'))).pid, 'SIGINT'); } catch (error) { if (error.code !== 'ENOENT' && error.code !== 'ESRCH') throw error; }
     await rm(root, { recursive: true, force: true });
   });
-  for (const id of ['first', 'second', 'broken']) {
+  for (const id of ['first', 'second', 'broken', 'blank']) {
     const dir = join(root, 'releases', id), source = join(dir, 'source'), app = join(dir, 'Lazybox.app');
     const worker = join(source, 'workers/claude-sdk/dist');
     await mkdir(join(source, 'scripts'), { recursive: true });
@@ -201,7 +201,8 @@ test('Working activation replaces a running launcher, waits for its desktop and 
       mkdirSync(lock);
       writeFileSync(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid }));
       process.once('SIGINT', () => { rmSync(lock, { recursive: true, force: true }); process.exit(); });
-      if (process.env.LAZYBOX_WORKING_DESKTOP_READY) writeFileSync(process.env.LAZYBOX_WORKING_DESKTOP_READY, 'ready');
+      // 'blank' starts and stays up, but no page of it ever renders: it never reports.
+      if (process.env.LAZYBOX_WORKING_DESKTOP_READY && pin.id !== 'blank') writeFileSync(process.env.LAZYBOX_WORKING_DESKTOP_READY, 'ready');
       setInterval(() => {}, 1000);
     `);
     await writeFile(join(dir, 'release.json'), JSON.stringify({ id, version: 3, revision: 'fixture-revision',
@@ -214,6 +215,11 @@ test('Working activation replaces a running launcher, waits for its desktop and 
   assert.notEqual(await owner(), first);
   assert.equal(JSON.parse(await readFile(join(working, 'current.json'))).id, 'second');
   await assert.rejects(activateWorking(root, 'broken'), /activation failed/);
+  assert.equal(JSON.parse(await readFile(join(working, 'current.json'))).id, 'second');
+  for (let i = 0; i < 100 && !fs.existsSync(join(lock, 'owner.json')); i++) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.ok(await owner());
+  // A build whose window never shows a page is a failed launch too: the previous release comes back.
+  await assert.rejects(activateWorking(root, 'blank', { windowLimitMs: 1500 }), error => { assert.match(error.message, /activation failed: Desktop opened no readable window/); assert.doesNotMatch(error.message, /Recovery failed/, error.message); return true; });
   assert.equal(JSON.parse(await readFile(join(working, 'current.json'))).id, 'second');
   for (let i = 0; i < 100 && !fs.existsSync(join(lock, 'owner.json')); i++) await new Promise(resolve => setTimeout(resolve, 20));
   assert.ok(await owner());

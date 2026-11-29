@@ -72,11 +72,11 @@ import { continuationPrompt } from './continuation-prompt';
 import { ConfirmDialog } from './ConfirmDialog';
 import type { TranscriptMessage } from './transcript-model';
 import { MessageArea } from './MessageArea';
-import { continuationKey, SubscriptionControls } from './SubscriptionSwitch';
+import { ContinueElsewhereDialog, continuationKey, SubscriptionControls } from './SubscriptionSwitch';
 import { Composer } from './Composer';
 import { ComposerInfo } from './ComposerInfo';
 import { ConsoleWindow, EventLog, SessionCommands } from './SessionCommands';
-import { faultSentence, sessionLimit, subscriptionName, turnFault } from './subscription-model';
+import { faultSentence, sessionLimit, stoppedBy, subscriptionName, turnFault } from './subscription-model';
 import { ACTIVITY_LABELS, ResponseDetailStore, CurrentChatContext, useConversationActivity } from './activity-detail';
 import { bindings, displayBinding, useActions } from './actions';
 import { CodeRunContext, CodeRuns, type RunActions } from './code-runs';
@@ -211,6 +211,9 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   const [refreshError, setRefreshError] = useState('');
   const deletion = useDeleteConversation();
   const [switchingSubscription, setSwitchingSubscription] = useState(false);
+  // "Continue in another agent…": the ⋯ menu's and the limit card's picker.
+  const [continuingElsewhere, setContinuingElsewhere] = useState(false);
+  useEffect(() => setContinuingElsewhere(false), [sessionID]);
   const fileLinks = useFileOpener(session?.collectionId, viewState);
   // Stable, so the memoized messages do not re-render when the opener does.
   const openFileRef = useRef(fileLinks.open); openFileRef.current = fileLinks.open;
@@ -685,7 +688,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
 
   // Review from the chat: the header's Review button, its ⋯ item, the right-click menu and `/review`.
   const chatReview = useChatReview({ session: assistant ? undefined : session, sessionID, onError: setError });
-  const openFreshConversation = async (source: Session, profileId: string, firstMessage = '') => {
+  const openFreshConversation = async (source: Session, profileId: string, firstMessage = '', targetAgent = 'The new agent') => {
     const sameAccount = source.profileId === profileId;
     const opened = await api.openSession({ profileId, collectionId: source.collectionId, cwd: source.collectionId ? '' : source.workingDirectory,
       options: { model: sameAccount ? source.model : '', effort: sameAccount ? source.effort : '', permission: source.permission, workflow: source.workflow, gatewayId: sameAccount && source.gatewayId !== 'direct' ? source.gatewayId : '', rotationProfileIds: [], instructions: '', noRotation: false } });
@@ -699,7 +702,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
         if (receipt.error || receipt.delivery === 'failed') throw new Error(receipt.error || 'Message delivery failed.');
       } catch (error) {
         writeDraft(viewState, opened.session.id, { text: firstMessage, files: [], operationId });
-        transferError = `Codex could not confirm the handoff. The context is saved in the draft. ${humanError(error)}`;
+        transferError = `${targetAgent} could not confirm the handoff. The context is saved in the draft. ${humanError(error)}`;
       }
     }
     setSession(undefined); setCommands([]); setCommand(''); setFiles([]); setMissingFiles([]); setUncertainSend(''); sendAttempt.current = null; setError('');
@@ -771,12 +774,19 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
       setError(humanError(error));
     }
   };
-  const continueInCodex = session && allowStart && !assistant ? async (profileId: string) => {
+  // A new conversation in the same workspace, on any subscription of any
+  // agent, that starts from this one's context (continuation-prompt.ts).
+  const continueElsewhere = session && allowStart && !assistant ? async (profileId: string) => {
     const source = transcript.reader.getSnapshot();
     if (source.loading || source.partial || source.error) throw new Error('The source conversation is still loading or could not be read. Try again once its history is available.');
     const pending = queuedMessages(session.queuedMessages, source);
-    await openFreshConversation(session, profileId, continuationPrompt(session.title, source.messages, pending, message));
+    const profiles = profileList || [];
+    await openFreshConversation(session, profileId, continuationPrompt(session.title, source.messages, pending, message, {
+      fromAgent: agentTitle(session.provider, profiles), sourceId: session.conversationId || session.id,
+      workingDirectory: session.workingDirectory, branch: branch?.title, limit: stoppedBy(session),
+    }), agentTitle(profiles.find(p => p.id === profileId)?.provider, profiles, 'The new agent'));
   } : undefined;
+  const chooseElsewhere = continueElsewhere ? () => setContinuingElsewhere(true) : undefined;
   // Slash commands: the menu over the message box, and Lazybox's own commands (useSlashCommands.tsx).
   const provider = activeProfile?.provider || session?.provider || launcher.provider;
   const slash = useSlashCommands({
@@ -842,13 +852,13 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
               modelRequested={!!session?.model && !session.modelReported && !transcript.reportedModel}
               detailButton={detailButton} review={!assistant && <ReviewChatButton review={chatReview} keys={keymap['review.start']}/>}
               onContextMenu={contextMenu('session', () => [...chatReview.menuItems, onOpenChat && { label: 'Open in its own window', icon: 'external', run: onOpenChat }, 'separator', ...withHandoff(sessionMenuItems({ session, allowStart,
-                onChangePermission: mode => void changePermission(mode), onRestartWithPermission: setRestartTo, onSwitchSubscription: () => setSwitchingSubscription(true), onGiveBrowser: () => void giveBrowser(),
+                onChangePermission: mode => void changePermission(mode), onRestartWithPermission: setRestartTo, onSwitchSubscription: () => setSwitchingSubscription(true), onGiveBrowser: () => void giveBrowser(), onContinueElsewhere: chooseElsewhere,
                 onNewSession: newSession, onClose: () => void close(), onDelete: () => session && void deletion.remove(session, newSession), activity, models: slash.models, sessionID }), conversationHandoffItems(api, session, info))], { sessionId: sessionID })}
               onPickModel={session && !session.closed ? slash.models.pick : undefined}
               onSwitchSubscription={session && !session.closed ? () => setSwitchingSubscription(true) : undefined}
               menu={<SessionMenu session={session} sessionID={sessionID} accountName={shownAccount} stream={stream} allowStart={allowStart}
                 onChangePermission={mode => void changePermission(mode)} onRestartWithPermission={setRestartTo}
-                onSwitchSubscription={() => setSwitchingSubscription(true)} onGiveBrowser={() => void giveBrowser()}
+                onSwitchSubscription={() => setSwitchingSubscription(true)} onGiveBrowser={() => void giveBrowser()} onContinueElsewhere={chooseElsewhere}
                 onNewSession={newSession} onClose={() => void close()} onDelete={() => session && void deletion.remove(session, newSession)} activity={activity} models={slash.models} extra={chatReview.menuItems}/>}/>
             : <SessionHeader agentName={agentName} session={session} sessionID={sessionID} title={title} status={status} modelLabel={modelLabel} inspection={inspection}
               accountName={shownAccount} lifecycle={<>{detailButton}{lifecycle}</>}/>}
@@ -898,7 +908,9 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
             onBranch={canBranch ? selectBranch : undefined} onOpenHandoff={onOpenHandoff} onHandoff={session?.collectionId && onOpenHandoff && !assistant ? setHandoffMessage : undefined} api={api} session={session} sessionID={sessionID} transcript={transcript} scroll={scroll} spoken={spoken} agentName={agentName} limited={limited} nameFor={nameFor}
             enableFullAccess={session?.capabilities?.livePermission && !session.closed && session.permission !== 'yolo' && !assistant ? requestId => changePermission('yolo', requestId) : undefined}
             onOpenFile={session?.collectionId ? openFile : undefined} onError={setError} detail={activity.detail} alwaysShowTime={display.timestamps}
-            subscription={session && <SubscriptionControls session={session} profiles={profileList || []} viewState={viewState} dialogOpen={switchingSubscription} onCloseDialog={() => { setSwitchingSubscription(false); requestAnimationFrame(() => { const active = document.activeElement; if (!active || active === document.body) composer.current?.focus({ preventScroll: true }); }); }} onSession={next => { transcript.reader.session = next; setSession(next); }} onError={setError} onOpenContinuation={id => void openLinkedConversation(id, 0n)} onContinueInCodex={continueInCodex}/>}/></CodeRunContext.Provider>
+            subscription={session && <><SubscriptionControls session={session} profiles={profileList || []} viewState={viewState} dialogOpen={switchingSubscription} onCloseDialog={() => { setSwitchingSubscription(false); requestAnimationFrame(() => { const active = document.activeElement; if (!active || active === document.body) composer.current?.focus({ preventScroll: true }); }); }} onSession={next => { transcript.reader.session = next; setSession(next); }} onError={setError} onOpenContinuation={id => void openLinkedConversation(id, 0n)} onContinueElsewhere={continueElsewhere} onChooseElsewhere={chooseElsewhere}/>
+            {continueElsewhere && continuingElsewhere && <ContinueElsewhereDialog session={session} profiles={profileList || []} onContinue={continueElsewhere}
+              onClose={() => { setContinuingElsewhere(false); requestAnimationFrame(() => { const active = document.activeElement; if (!active || active === document.body) composer.current?.focus({ preventScroll: true }); }); }}/>}</>}/></CodeRunContext.Provider>
           {delivery && !transcript.turnRunning && <DeliveryVerdict outcome={delivery} folded onEvidence={openCommand ? e => openCommand(e.commandId) : undefined}/>}
           {!transcript.error && <LiveBar api={api} session={session} sessionID={sessionID} live={live} disconnected={disconnected} activity={transcript.activity} viewState={viewState} onInterrupt={() => void interrupt()}
             onOpenCommand={openCommand} onOpenFile={session?.collectionId ? openFile : undefined}/>}

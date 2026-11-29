@@ -338,10 +338,20 @@ Record support per adapter: isolated concurrent profiles, serialized switching, 
 
 ## Checkpoint contents
 
-When every Claude subscription is limited, **Continue in a new Codex
-conversation** opens Codex in the same workspace and sends a text handoff
-with prior requests, agent progress, and queued follow-ups. For long
-conversations, it keeps the opening request and prioritizes recent context.
+**Continue in another agent…** (the conversation's ⋯ menu and header context
+menu, also for an ended conversation, and the limit card) opens a new
+conversation in the same workspace on any other subscription of any agent
+(Claude, Codex, ACP agents) and sends it a text handoff
+(`continuation-prompt.ts`): why the work moved (the subscription's limit,
+sign-in or billing problem, or the person's choice), the previous conversation
+ID, working directory and each repository's branch, prior requests, agent
+progress, tool results, queued follow-ups and the draft, and an instruction to
+read the shared tree (`git status`, `git diff`, `git log`) before resuming. For
+long conversations, it keeps the opening request and prioritizes recent
+context. When no other account of the conversation's agent is ready, the
+limit card also offers it in one click (**Continue in a new <agent>
+conversation**). The source conversation is left as it is; a busy one is
+flagged so two agents do not edit the same files.
 
 Capture the objective and criteria, accepted decisions, outstanding questions, completed results, source/base revisions, working-tree state, relevant staged/unstaged/untracked changes, retained command/output references, and running service references. Prefer stable references over copying large transcripts.
 

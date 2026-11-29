@@ -2,7 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { JournalEventSchema, ProfileSchema, SessionSchema, type Profile, type Session } from '@lazybox/protocol';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { backAt, backWhen, bestChoice, clearOffer, comeback, exitFault, failureSentence, faultSentence, limitHeadline, limitStatus, resetTime, sessionLimit, signInDefault, subscriptionChoices, subscriptionDetail, subscriptionName, switchedLine, switchesItself, switchLabel, switchNote, transportFault, turnFault, untilText } from '../packages/surfaces/src/subscription-model.ts';
+import { backAt, backWhen, bestChoice, clearOffer, comeback, exitFault, failureSentence, faultSentence, limitHeadline, limitStatus, resetTime, sessionLimit, signInDefault, stoppedBy, subscriptionChoices, subscriptionDetail, subscriptionName, switchedLine, switchesItself, switchLabel, switchNote, transportFault, turnFault, untilText } from '../packages/surfaces/src/subscription-model.ts';
 import { foldTranscript, emptyTranscript } from '../packages/surfaces/src/transcript-model.ts';
 import { liveStatus } from '../packages/surfaces/src/live-status.ts';
 import { continuationPrompt } from '../packages/surfaces/src/continuation-prompt.ts';
@@ -218,4 +218,28 @@ test('long Codex handoff keeps the opening, latest decisions, and pending follow
   assert.match(prompt, /Check staging too[.].*Use the test account/s);
   assert.match(prompt, /older exchanges omitted/);
   assert.ok(prompt.length < 60_000);
+});
+
+test('the handoff says why the work moved and where it ran, so the new agent reads the state first', () => {
+  const messages = [{ id: 'a', turnId: '1', type: 'operation_accepted', text: 'Fix the login.' }, { id: 'b', turnId: '1', type: 'message_delta', text: 'Patched auth.ts; tests pending.' }];
+  const dead = continuationPrompt('Login', messages, [], '', { fromAgent: 'Claude', sourceId: 'conv-1', workingDirectory: '/w/app', branch: 'app: fix/login', limit: 'auth_required' });
+  assert.match(dead, /The previous agent \(Claude\) lost its sign-in\./);
+  assert.match(dead, /Previous conversation: conv-1\nWorking directory: \/w\/app\nBranches:\napp: fix\/login/);
+  assert.match(dead, /git status/);
+  assert.match(dead, /Patched auth\.ts/);
+  // Moved on purpose: no limit is claimed.
+  const moved = continuationPrompt('Login', messages, [], '', { fromAgent: 'Codex' });
+  assert.match(moved, /The person moved the work to you\./);
+  assert.doesNotMatch(moved, /limit|sign-in/);
+  assert.doesNotMatch(moved, /Where it ran/);
+});
+
+test('a handoff from an ended conversation still says the subscription stopped it', () => {
+  // sessionLimit is the live card only; stoppedBy also reads an ended conversation's fault.
+  const ended = { closed: true, fault: 'auth_required' } as Session;
+  assert.equal(sessionLimit(ended), '');
+  assert.equal(stoppedBy(ended), 'auth_required');
+  assert.equal(stoppedBy({ fault: 'provider_error' } as Session), '');
+  assert.equal(stoppedBy(undefined), '');
+  assert.match(continuationPrompt('', [], [], '', { limit: stoppedBy(ended) }), /lost its sign-in/);
 });

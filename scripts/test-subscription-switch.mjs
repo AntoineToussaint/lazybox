@@ -219,7 +219,7 @@ try{
  await collectPageErrors(revisit, errors);
  await revisit.goto(`${base}/?view=workspace&collection=delta&session=delta-session#token=${f.token}`);
  await revisit.getByRole('combobox',{name:'Session',exact:true}).selectOption('delta-session');
- const continued=revisit.getByRole('button',{name:'Open continued Codex conversation'});
+ const continued=revisit.getByRole('button',{name:'Open continued conversation'});
  await expect(continued).toBeVisible();
  await expect(revisit.getByRole('region',{name:'Subscription limit'})).toHaveCount(0);
  const openedBefore=f.mutations.filter(m=>m.method==='OpenSession').length;
@@ -228,6 +228,31 @@ try{
  assert.equal(f.mutations.filter(m=>m.method==='OpenSession').length,openedBefore);
  await drainPageErrors(errors);
  await revisit.close();
+ // ⋯ → Continue in another agent…: the same handoff, from the menu, to any
+ // other subscription of any agent; the limit card offers the picker too.
+ const menuPage=await browser.newPage({viewport:{width:1440,height:900}});
+ await collectPageErrors(menuPage,errors);
+ await menuPage.goto(`${base}/?view=workspace&collection=delta&session=delta-session#token=${f.token}`);
+ const menuChat=menuPage.locator('.embedded-chat:visible').first();
+ await menuChat.locator('summary[aria-label="Session actions"]').click();
+ await menuPage.getByRole('button',{name:'Continue in another agent…'}).click();
+ const elsewhere=menuPage.getByRole('dialog',{name:'Continue in another agent'});
+ await expect(elsewhere.getByRole('region',{name:'Codex'})).toBeVisible();
+ await expect(elsewhere.getByRole('radio',{name:/Codex|Work/}).first()).toBeVisible();
+ await expect(elsewhere.getByRole('radio',{checked:true})).toHaveCount(1);
+ await menuPage.screenshot({path:'.cache/continue-elsewhere-dialog.png'});
+ const openedBeforeMenu=f.mutations.filter(m=>m.method==='OpenSession').length;
+ await elsewhere.getByRole('button',{name:'Continue in Codex'}).click();
+ await expect(elsewhere).toHaveCount(0);
+ await expect.poll(()=>f.mutations.filter(m=>m.method==='OpenSession').length).toBe(openedBeforeMenu+1);
+ assert.equal(f.mutations.findLast(m=>m.method==='OpenSession').body.collectionId,'delta');
+ const menuHandoff=f.mutations.findLast(m=>m.method==='Apply').body;
+ assert.equal(menuHandoff.sessionId,f.sessions.at(-1).id);
+ assert.match(menuHandoff.message.text,/The previous agent \(Claude\) reached its subscription limit/);
+ assert.match(menuHandoff.message.text,/Previous conversation: /);
+ assert.match(menuHandoff.message.text,/git status/);
+ await drainPageErrors(errors);
+ await menuPage.close();
  const refreshPage=await browser.newPage({viewport:{width:1440,height:900}});
  await collectPageErrors(refreshPage,errors);
  await refreshPage.goto(`${base}/?view=workspace&collection=delta&session=delta-session#token=${f.token}`);

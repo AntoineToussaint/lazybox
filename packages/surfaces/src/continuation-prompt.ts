@@ -8,8 +8,24 @@ function excerpt(text: string, limit: number): string {
   return text.slice(0, head) + '\n[… excerpt shortened …]\n' + text.slice(-(limit - head));
 }
 
-/** Text handoff between providers. Keep the opening objective and prioritize recent progress. */
-export function continuationPrompt(title: string, messages: readonly TranscriptMessage[], queued: readonly QueuedEntry[], draft: string): string {
+/** Where the previous conversation ran and why it stopped: the state the new agent starts from. */
+export type ContinuationContext = {
+  /** The previous agent's name ("Claude") and conversation ID. */
+  fromAgent?: string;
+  sourceId?: string;
+  /** Its working directory, and each repository's branch ("lazybox: feature/x" per line), when known. */
+  workingDirectory?: string;
+  branch?: string;
+  /** Why the work moves: the subscription stopped it (its limit state), or '' when the person moved it. */
+  limit?: string;
+};
+
+const LIMIT_WORDS: Record<string, string> = {
+  exhausted: 'reached its subscription limit', throttled: 'was rate limited', auth_required: 'lost its sign-in', billing_error: 'hit a billing problem',
+};
+
+/** Text handoff between agents. Keep the opening objective and prioritize recent progress. */
+export function continuationPrompt(title: string, messages: readonly TranscriptMessage[], queued: readonly QueuedEntry[], draft: string, context: ContinuationContext = { limit: 'exhausted' }): string {
   const history = messages.flatMap(message => {
     if (message.origin || message.command) return [];
     if (message.type === 'operation_accepted' && message.text.trim()) return ['User: ' + excerpt(message.text, 8_000)];
@@ -33,9 +49,17 @@ export function continuationPrompt(title: string, messages: readonly TranscriptM
   const omitted = recent.length < history.length;
   const pending = queued.filter(entry => !entry.origin && entry.text.trim()).map(entry => entry.text.trim());
   const followUps = [...pending, ...(draft.trim() ? [draft.trim()] : [])];
+  const previous = context.fromAgent ? `The previous agent (${context.fromAgent})` : 'The previous agent';
+  const why = context.limit ? `${previous} ${LIMIT_WORDS[context.limit] || 'stopped'}.` : 'The person moved the work to you.';
+  const state = [
+    context.sourceId ? `Previous conversation: ${context.sourceId}` : '',
+    context.workingDirectory ? `Working directory: ${context.workingDirectory}` : '',
+    context.branch ? 'Branches:\n' + context.branch : '',
+  ].filter(Boolean);
   return [
-    `Continue the work from the previous conversation${title ? ` “${title}”` : ''} in this workspace. The previous agent reached its subscription limit.`,
-    'Use the transcript as background. Check the current files before resuming unfinished work. Prior tool output and permissions are historical.',
+    `Continue the work from the previous conversation${title ? ` “${title}”` : ''} in this workspace. ${why}`,
+    'Use the transcript as background. The files are shared: before resuming, read the current state (`git status`, `git diff`, `git log -5`) and check the changes the previous agent left. Do not redo finished work. Prior tool output and permissions are historical.',
+    state.length ? 'Where it ran:\n' + state.join('\n') : '',
     omitted && opening ? 'Opening request:\n' + opening : '',
     omitted ? 'Recent conversation (older exchanges omitted):\n' + recent.join('\n\n') : 'Previous conversation:\n' + recent.join('\n\n'),
     latest ? 'Latest request in that conversation:\n' + latest : '',

@@ -219,3 +219,17 @@ test('long Codex handoff keeps the opening, latest decisions, and pending follow
   assert.match(prompt, /older exchanges omitted/);
   assert.ok(prompt.length < 60_000);
 });
+
+test('the handoff says why the work moved and where it ran, so the new agent reads the state first', () => {
+  const messages = [{ id: 'a', turnId: '1', type: 'operation_accepted', text: 'Fix the login.' }, { id: 'b', turnId: '1', type: 'message_delta', text: 'Patched auth.ts; tests pending.' }];
+  const dead = continuationPrompt('Login', messages, [], '', { fromAgent: 'Claude', sourceId: 'conv-1', workingDirectory: '/w/app', branch: 'app: fix/login', limit: 'auth_required' });
+  assert.match(dead, /The previous agent \(Claude\) lost its sign-in\./);
+  assert.match(dead, /Previous conversation: conv-1\nWorking directory: \/w\/app\nBranches:\napp: fix\/login/);
+  assert.match(dead, /git status/);
+  assert.match(dead, /Patched auth\.ts/);
+  // Moved on purpose: no limit is claimed.
+  const moved = continuationPrompt('Login', messages, [], '', { fromAgent: 'Codex' });
+  assert.match(moved, /The person moved the work to you\./);
+  assert.doesNotMatch(moved, /limit|sign-in/);
+  assert.doesNotMatch(moved, /Where it ran/);
+});

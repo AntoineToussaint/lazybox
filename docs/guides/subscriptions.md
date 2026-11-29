@@ -85,16 +85,23 @@ The conversation stops on its account and one card offers the choices:
 - **Switch to** an available account of the same provider: it
   stays the same conversation, and the interrupted request picks up where it
   stopped.
-- **Continue in a new Codex conversation** appears when no account of the
-  current provider is ready and Codex can start. It opens in the same
-  workspace with your request in an editable draft. The previous conversation
-  and its queued messages stay where they are.
+- **Continue in a new … conversation** appears when no account of the
+  current provider is ready and another agent (Codex, Claude, an ACP agent)
+  can start. It opens in the same workspace and sends that agent the
+  conversation so far. The previous conversation and its queued messages stay
+  where they are.
+- **Continue in another agent…** lets you pick any other subscription of any
+  agent for that new conversation.
 - **Wait for reset**: it resumes by itself at the reset time while the window
   is open.
 
 Messages you send while a conversation waits are kept and delivered once it can
 continue. You can also switch at any time from the session menu (⋯) →
-**Switch subscription…**.
+**Switch subscription…**, or move the work to another agent with ⋯ →
+**Continue in another agent…**: it works at any time, also when the
+conversation has ended because its subscription is dead, and the new agent
+gets the requests, progress, queued messages, your draft, and where the work
+ran (folder and branches), with an instruction to check the files first.
 
 In **Switch subscription…**, the refresh icon beside the close button asks the
 provider for the usage of every subscription you signed in to in Lazybox, so a

@@ -28,7 +28,7 @@ type Record struct {
 	ContinuationKey string `json:",omitempty"`
 	// ContinuationBrief is the new conversation's brief until it is
 	// delivered, so a retry sends the same one; never copied to a successor.
-	ContinuationBrief                                                string `json:\",omitempty\"`
+	ContinuationBrief                                                string `json:",omitempty"`
 	DisplayTitle                                                     string // Resolved conversation title; projections derive this from the root attempt or explicit rename.
 	ProfileBindings                                                  map[string]string
 	ID, ConversationID, Previous, WorkID, CollectionID, Cwd, Purpose string

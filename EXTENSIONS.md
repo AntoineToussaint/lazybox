@@ -191,14 +191,22 @@ accountPolicy:
   conversation in once **no** account of its own agent can take work:
 
   ```yaml
+  grants: [switch:claude, continue:codex]
   accountPolicy:
     switchOnLimit: true
     continueIn: [codex]
   ```
 
-  It applies to the providers of its approved `switch:<provider>` grants
+  Each agent needs its `continue:<agent>` grant, and each such grant must be
+  listed (either alone is an error by line), so allowing the grant is
+  allowing the move, and an edit that adds one is *Asks for more* until
+  reviewed: until then it continues nothing there. It applies to the
+  providers of its approved `switch:<provider>` grants
   (`ExtensionInfo.ContinuesFor`), never to the conversation's own agent, and
-  needs no `switchOnLimit`. When a turn ends with the conversation stopped by
+  needs no `switchOnLimit`. Only top-level coding conversations move: not an
+  assistant, a reviewer, an artifact companion or an agent an orchestrator
+  started. The account checked is the one the conversation runs on now
+  (after a switch), not the one it opened on. When a turn ends with the conversation stopped by
   `exhausted`, `auth_required` or `billing_error` (a rate limit, `throttled`,
   waits instead) and every other account of its agent is limited, the Runner
   opens a new conversation in the same workspace on the first ready account of

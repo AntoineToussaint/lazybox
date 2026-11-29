@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/sessionstore"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 )
 
@@ -121,27 +123,28 @@ func TestContinueElsewhereOpensALinkedConversationWithABrief(t *testing.T) {
 	}
 }
 
-// policyContinuesIn installs the bundled Subscription rotation extension with
-// continueIn set, and approves it.
-func policyContinuesIn(t *testing.T, b *runner.Bench, agents string) {
+// policyContinuesIn installs the bundled Subscription rotation extension
+// with continueIn set to agents and a continue:<agent> grant for each, and
+// approves it.
+func policyContinuesIn(t *testing.T, b *runner.Bench, agents ...string) {
 	t.Helper()
 	snap, err := b.Extensions().InstallExample("subscription-rotation")
 	if err != nil {
 		t.Fatal(err)
 	}
 	info, _ := snap.Find("subscription-rotation")
-	manifest := filepath.Join(b.Extensions().Dir(), info.ID, "extension.yaml")
-	data, err := os.ReadFile(manifest)
-	if err != nil {
-		t.Fatal(err)
+	grants := "  - switch:codex\n  - switch:claude\n"
+	for _, agent := range agents {
+		grants += "  - continue:" + agent + "\n"
 	}
-	if err = os.WriteFile(manifest, append(data, []byte("\n  continueIn: ["+agents+"]\n")...), 0o600); err != nil {
+	manifest := "lazybox: 1\nname: Subscription rotation\ngrants:\n" + grants + "accountPolicy:\n  switchOnLimit: true\n  continueIn: [" + strings.Join(agents, ", ") + "]\n"
+	if err = os.WriteFile(filepath.Join(b.Extensions().Dir(), info.ID, "extension.yaml"), []byte(manifest), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	snap, _ = b.Extensions().Reload()
 	info, _ = snap.Find("subscription-rotation")
-	if strings.Join(info.Manifest.AccountPolicy.ContinueIn, ",") != agents {
-		t.Fatalf("continueIn not read: %+v", info.Manifest.AccountPolicy)
+	if !slices.Equal(info.Manifest.AccountPolicy.ContinueIn, agents) || len(info.Issues) != 0 {
+		t.Fatalf("continueIn not read: %+v %+v", info.Manifest.AccountPolicy, info.Issues)
 	}
 	if _, err = b.Extensions().Approve(info.ID, info.Manifest.Grants, info.Manifest.Hosts); err != nil {
 		t.Fatal(err)
@@ -215,4 +218,122 @@ func TestAccountPolicyContinuesInAnotherAgentWhenNoSubscriptionIsLeft(t *testing
 	// Once: another turn ending at the limit continues nothing more.
 	limit(n, "exhausted")
 	quiet("continued twice")
+}
+
+// The account a conversation runs on now decides: one switched from A to B
+// stays on Codex while A can take work again, and leaves it once A cannot.
+func TestContinueInFollowsTheAccountTheConversationRunsOnNow(t *testing.T) {
+	service, _ := collectionService(t)
+	b := service.Bench
+	codex, claude := codexAndClaude(t, b)
+	root := filepath.Join(b.Config.State, "accounts")
+	if err := accounts.StoreProfile(b.Config.State, accounts.Profile{ID: "b", Provider: "codex", Isolation: "environment", Home: filepath.Join(root, "b", "codex")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.ReloadProfiles(); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Accounts.Observe("codex-default", agent.AccountObservation{State: "exhausted", ResetAt: time.Now().Add(time.Hour).Unix()}); err != nil {
+		t.Fatal(err)
+	}
+	policyContinuesIn(t, b, "claude")
+	ctx := context.Background()
+	r, err := service.OpenSession(ctx, &pb.OpenSessionRequest{ProfileId: "a", Cwd: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := r.Session.Id
+	first := opened(t, codex)
+	oneTurn(t, service, id, first, "Tidy the CLI flags", "Renamed --verbose.")
+	e, _ := b.Get(id)
+	until(t, "turn not ended", func() bool { return !e.Engine.Snapshot().Busy })
+	if _, err := service.SwitchSubscription(ctx, &pb.SwitchSubscriptionRequest{SessionId: id, ProfileId: "b"}); err != nil {
+		t.Fatal(err)
+	}
+	second := opened(t, codex) // its checkpoint goes with the next message
+	limit := func(state string) {
+		second.Events <- agent.Event{Type: "turn_started"}
+		second.Events <- agent.Event{Type: "failure", Status: state, Account: &agent.AccountObservation{State: state, ResetAt: time.Now().Add(time.Hour).Unix()}}
+		second.Events <- agent.Event{Type: "turn_ended", Status: "failed"}
+	}
+	limit("exhausted")
+	select {
+	case <-claude.opened:
+		t.Fatal("left Codex while its first account could take work")
+	case <-time.After(300 * time.Millisecond):
+	}
+	if err := b.Accounts.Observe("a", agent.AccountObservation{State: "exhausted", ResetAt: time.Now().Add(time.Hour).Unix()}); err != nil {
+		t.Fatal(err)
+	}
+	limit("exhausted")
+	if next := opened(t, claude); next.Open.Profile != "claude-default" {
+		t.Fatalf("%+v", next.Open)
+	}
+}
+
+// A brief the engine did not take (a delivery that timed out) is kept with
+// the new conversation: a retry of the same request delivers that brief there
+// once, forgets it, and opens nothing more. What is not a top-level coding
+// conversation is not continued.
+func TestContinueElsewhereRetryDeliversTheKeptBriefAndRefusesAssistants(t *testing.T) {
+	service, _ := collectionService(t)
+	b := service.Bench
+	codex, claude := codexAndClaude(t, b)
+	ctx := context.Background()
+	r, err := service.OpenSession(ctx, &pb.OpenSessionRequest{ProfileId: "a", Cwd: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := r.Session.Id
+	oneTurn(t, service, id, opened(t, codex), "Fix the docs links", "Fixed two of three.")
+	e, _ := b.Get(id)
+	until(t, "turn not ended", func() bool { return !e.Engine.Snapshot().Busy })
+	first, err := service.ContinueElsewhere(ctx, &pb.ContinueElsewhereRequest{SourceSessionId: id, ProfileId: "claude-default", RequestKey: "retry", Brief: "Carry on with the third link."})
+	if err != nil || first.Warning != "" {
+		t.Fatalf("%+v %v", first, err)
+	}
+	next := opened(t, claude)
+	sent := delivered(t, next)
+	if !strings.Contains(sent.Text, "Carry on with the third link.") || sent.Origin == nil {
+		t.Fatalf("%+v", sent)
+	}
+	if saved, err := b.History.Get(ctx, first.Session.Id); err != nil || saved.ContinuationBrief != "" {
+		t.Fatalf("a delivered brief is not forgotten: %v", err)
+	}
+	// As if the engine took it but the answer never came back (a timeout):
+	// the exact brief is still kept, unconfirmed.
+	kept := sent.Text
+	created, _ := b.Get(first.Session.Id)
+	if err := b.History.Amend(ctx, created.ID, func(r *sessionstore.Record) { r.ContinuationBrief = kept }); err != nil {
+		t.Fatal(err)
+	}
+	created.Saved.ContinuationBrief = kept
+	again, err := service.ContinueElsewhere(ctx, &pb.ContinueElsewhereRequest{SourceSessionId: id, ProfileId: "claude-default", RequestKey: "retry", Brief: "Carry on with the third link."})
+	if err != nil || again.Warning != "" || again.Session.Id != first.Session.Id || len(claude.opened) != 0 {
+		t.Fatalf("a retry must go to the same conversation: %+v %v", again, err)
+	}
+	// The engine knows that operation: the agent gets it once, not twice.
+	select {
+	case op := <-next.Applied:
+		t.Fatalf("the brief was sent twice: %+v", op.ID)
+	case <-time.After(200 * time.Millisecond):
+	}
+	if saved, err := b.History.Get(ctx, first.Session.Id); err != nil || saved.ContinuationBrief != "" {
+		t.Fatalf("the kept brief is not forgotten once confirmed: %v", err)
+	}
+	// A third try is the same conversation, and sends nothing again.
+	if third, err := service.ContinueElsewhere(ctx, &pb.ContinueElsewhereRequest{SourceSessionId: id, ProfileId: "claude-default", RequestKey: "retry", Brief: "Carry on with the third link."}); err != nil || third.Session.Id != first.Session.Id || len(next.Applied) != 0 {
+		t.Fatalf("%+v %v", third, err)
+	}
+	if _, err := service.ContinueElsewhere(ctx, &pb.ContinueElsewhereRequest{SourceSessionId: id, ProfileId: "claude-default", RequestKey: strings.Repeat("k", 101)}); err == nil {
+		t.Fatal("a request key the engine cannot name an operation with")
+	}
+	help, err := service.OpenAssistant(ctx, &pb.OpenAssistantRequest{ProfileId: "a", Purpose: "help"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened(t, codex)
+	if _, err := service.ContinueElsewhere(ctx, &pb.ContinueElsewhereRequest{SourceSessionId: help.Session.Id, ProfileId: "claude-default", RequestKey: "help"}); err == nil {
+		t.Fatal("an assistant conversation was continued as a coding one")
+	}
 }

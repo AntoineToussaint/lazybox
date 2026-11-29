@@ -131,7 +131,7 @@ func wireSession(e *runner.Execution) *pb.Session {
 	w.ConversationId = e.Saved.ConversationID
 	w.AgentType = wireAgentType(e.Purpose)
 	w.ForkedFromSessionId, w.ForkedFromCursor = e.Saved.ForkedFrom, e.Saved.ForkCursor
-	w.ContinuedFromSessionId, w.ContinuedInSessionId = e.Saved.ContinuedFrom, e.Saved.ContinuedIn
+	w.ContinuedFromSessionId, w.ContinuedInSessionId = e.ContinuationLinks()
 	w.Permission, w.Workflow = e.Options.Permission, e.Options.Workflow
 	w.BehaviorProfile = e.Options.BehaviorProfile
 	w.Effort = e.Options.Effort
@@ -1325,6 +1325,10 @@ func (s *Service) ArchiveConversation(ctx context.Context, r *pb.ArchiveConversa
 func (s *Service) ContinueElsewhere(ctx context.Context, r *pb.ContinueElsewhereRequest) (*pb.SessionResponse, error) {
 	if r.SourceSessionId == "" || r.ProfileId == "" || r.RequestKey == "" {
 		return nil, grpcError(codes.InvalidArgument, errors.New("source_session_id, profile_id and request_key are required"))
+	}
+	if len(r.RequestKey) > 100 {
+		// It names the brief's operation, which the engine bounds.
+		return nil, grpcError(codes.InvalidArgument, errors.New("request_key exceeds 100 bytes"))
 	}
 	if len(r.Brief) > 256<<10 {
 		return nil, grpcError(codes.InvalidArgument, errors.New("the brief exceeds 256 KiB"))

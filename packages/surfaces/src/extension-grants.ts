@@ -1,5 +1,6 @@
 import type { Extension } from '@lazybox/protocol';
 import { actionDefinitions } from './actions';
+import { agentTitle } from './providers';
 
 /**
  * What each grant lets an extension do, as the approval sheet says it
@@ -47,6 +48,10 @@ export const CLAUDE_SWITCHING_WARNING = 'Anthropic’s terms may not allow movin
 /** One grant in plain words. */
 export function describeGrant(grant: string): GrantText {
   if (fixed[grant]) return { grant, ...fixed[grant] };
+  if (grant.startsWith('continue:')) {
+    const agent = agentTitle(grant.slice('continue:'.length), [], grant.slice('continue:'.length));
+    return { grant, icon: 'history', title: `Continue conversations in ${agent}`, detail: `When no account of a conversation's agent can take work, a new ${agent} conversation in the same workspace takes it over`, tone: 'act' };
+  }
   if (grant.startsWith('do:')) {
     const id = grant.slice(3), action = actionDefinitions.find(a => a.id === id);
     return { grant, icon: action?.icon || 'play', title: `Run “${action?.title || id}”`, detail: 'An action that only shows, focuses or arranges the window', tone: 'act' };

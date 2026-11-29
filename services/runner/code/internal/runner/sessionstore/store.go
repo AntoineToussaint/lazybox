@@ -23,9 +23,12 @@ type Record struct {
 	// (continuation.go): the new one's ContinuedFrom is the source's attempt,
 	// the source's ContinuedIn the new one's. ContinuationKey is the request
 	// that opened the new one, so a retry returns it. Successors keep all three.
-	ContinuedFrom                                                    string `json:",omitempty"`
-	ContinuedIn                                                      string `json:",omitempty"`
-	ContinuationKey                                                  string `json:",omitempty"`
+	ContinuedFrom   string `json:",omitempty"`
+	ContinuedIn     string `json:",omitempty"`
+	ContinuationKey string `json:",omitempty"`
+	// ContinuationBrief is the new conversation's brief until it is
+	// delivered, so a retry sends the same one; never copied to a successor.
+	ContinuationBrief                                                string `json:\",omitempty\"`
 	DisplayTitle                                                     string // Resolved conversation title; projections derive this from the root attempt or explicit rename.
 	ProfileBindings                                                  map[string]string
 	ID, ConversationID, Previous, WorkID, CollectionID, Cwd, Purpose string

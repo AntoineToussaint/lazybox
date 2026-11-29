@@ -12,7 +12,6 @@ import { ExtensionApprovalSheet } from './ExtensionApprovalSheet';
 import { ConfirmDialog } from './ConfirmDialog';
 import { runActive, startExtensionRun, useExtensionRun, type ExtensionCommand, type ExtensionRun } from './extension-runs';
 import { ExtensionRunCard } from './ExtensionRunCard';
-import { unhide } from './hidden-terminals';
 import { Icon } from './Icons';
 import { requestTerminal } from './TerminalPanel';
 import type { ExtensionPanelChoice, ModuleProps } from './PanelRegistry';
@@ -57,9 +56,10 @@ function themePayload() {
   return { scheme: theme.scheme, tokens: theme.tokens, fonts: { ui: getComputedStyle(document.documentElement).getPropertyValue('--font-ui').trim(), code: getComputedStyle(document.documentElement).getPropertyValue('--font-mono').trim() }, textScale: typography.uiFontSize / 13, density: typography.density };
 }
 
-// Lazybox's own commands for Disk Cleanup. Its frame can neither start nor change them.
-const cleanGoCaches: ExtensionCommand = { title: 'Clean Go caches', interactive: false, command: 'dev-cleaner --only go --caches-only --gentle --plain --verbose --yes' };
-const reviewTargets: ExtensionCommand = { title: 'Review cleanup targets', interactive: true, command: 'dev-cleaner --verbose --skip procs' };
+// Disk Cleanup's commands, as the Runner names them (extension_runs.go), which fixes what each runs.
+const cleanGoCaches: ExtensionCommand = { run: 'disk-cleanup/go', title: 'Clean Go caches', interactive: false };
+const reviewTargets: ExtensionCommand = { run: 'disk-cleanup/all', title: 'Review cleanup targets', interactive: true };
+const cleanupCommands = [cleanGoCaches, reviewTargets];
 
 /** A load that never finished: the window froze or was killed while an extension started. */
 const loadingKey = (id: string) => `lazybox:extension-loading:${id}`;
@@ -124,14 +124,14 @@ function RunningExtension({ extension, panelId, collections, workspaceId, onShow
   const [notices, setNotices] = useState<Notice[]>([]);
   const [reviewing, setReviewing] = useState(false);
   const [confirmingClean, setConfirmingClean] = useState(false);
-  const runOwner = `${runner.id}/${extension.id}`;
-  const run = useExtensionRun(runOwner, api);
-  const start = (command: ExtensionCommand) => void startExtensionRun(api, runOwner, workspaceId || collections.find(c => c.state === 'ready')?.id || '', command);
-  const openRunInTerminal = ({ terminal, workspaceId: collectionId }: ExtensionRun) => {
+  const cleans = extension.grants.includes('scan:disk') && extension.approvedGrants.includes('scan:disk');
+  const runOwner = `${runner.id}/disk-cleanup`;
+  const run = useExtensionRun(runOwner, api, cleans ? 'disk-cleanup' : '', cleanupCommands);
+  const start = (command: ExtensionCommand) => void startExtensionRun(runOwner, workspaceId || collections.find(c => c.state === 'ready')?.id || '', command);
+  const openRunInTerminal = ({ terminal }: ExtensionRun) => {
     if (!terminal) return;
-    unhide(terminal.id);
-    requestTerminal(collectionId, terminal.id);
-    onShowPanel?.('terminal', { collectionId, sessionId: '', commandId: '' });
+    requestTerminal(terminal.collectionId, terminal.id);
+    onShowPanel?.('terminal', { collectionId: terminal.collectionId, sessionId: '', commandId: '' });
   };
   const [stalled, setStalled] = useState(() => { const at = Number(storage()?.getItem(loadingKey(extension.id)) || 0); return at > 0 && Date.now() - at > 15_000; });
   const [reopen, setReopen] = useState(0);
@@ -345,13 +345,13 @@ function RunningExtension({ extension, panelId, collections, workspaceId, onShow
       <button type="button" className="quiet" aria-label={`What ${extension.name || extension.id} may do`} title="What it may read and do" onClick={() => setReviewing(true)}><Icon name="shield" size={13}/></button>
       <button type="button" className="quiet" aria-label="Reload the extension" title="Reload" disabled={!session} onClick={reload}><Icon name="refresh" size={13}/></button>
     </div>
-    {runs && extension.grants.includes('scan:disk') && extension.approvedGrants.includes('scan:disk') &&
+    {runs && cleans &&
       <div className="disk-cleanup-actions">
         <div><strong>Clean Runner storage</strong><p>It runs here, beside your work. Builds and tests running now can fail if their caches are removed.</p></div>
         <button type="button" className="primary" disabled={runActive(run)} onClick={() => setConfirmingClean(true)}>Clean Go caches…</button>
         <button type="button" className="quiet" disabled={runActive(run)} onClick={() => start(reviewTargets)}>Review all targets…</button>
       </div>}
-    {run && <ExtensionRunCard key={run.id} api={api} owner={runOwner} run={run} onOpenTerminal={onShowPanel && workspaceId === run.workspaceId ? openRunInTerminal : undefined}/>}
+    {runs && cleans && run && <ExtensionRunCard key={run.id} api={api} owner={runOwner} run={run} onOpenTerminal={onShowPanel && workspaceId === run.terminal?.collectionId ? openRunInTerminal : undefined}/>}
     {!runs ? <div className="extension-state"><Icon name="lock" size={18}/><p>{extension.name || extension.id}: {extensionStateLabel[extension.state]?.toLowerCase()}.</p>
         {extension.state === 'new' ? <button type="button" className="primary" onClick={() => setReviewing(true)}>Enable…</button> : <button type="button" onClick={() => runAction('settings.open', 'extensions')}>Open Settings → Extensions</button>}</div>
       : stalled ? <div className="extension-state" role="alert"><Icon name="alert" size={18}/><p>{extension.name || extension.id} did not finish loading last time; the window may have frozen.</p>
@@ -366,10 +366,10 @@ function RunningExtension({ extension, panelId, collections, workspaceId, onShow
       <button type="button" className="quiet" aria-label="Dismiss" onClick={() => setNotices(list => list.filter(x => x.key !== n.key))}>×</button>
     </li>)}</ul>}
     {confirmingClean && <ConfirmDialog title="Clean Go caches?" subject={runner.label || undefined} confirm="Clean Go caches" working="Starting…"
-      kept="Downloaded Go modules, your projects and every other cache are kept."
+      kept="Downloaded Go modules, your projects and caches of other tools are kept."
       warning="Go builds, tests and linters running on this Runner now, including your agents’, can fail. Run them again afterwards."
       onClose={() => setConfirmingClean(false)} onConfirm={() => { setConfirmingClean(false); start(cleanGoCaches); }}>
-      Removes the Go build cache and the golangci-lint cache. They are rebuilt when needed, so the next build is slower.
+      Removes the Go build, golangci-lint, gopls, goimports and staticcheck caches. They are rebuilt when needed, so the next build and check are slower.
     </ConfirmDialog>}
     {reviewing && <ExtensionApprovalSheet extension={extension} onClose={() => setReviewing(false)}/>}
     {draft && <TrackArtifactDialog collectionId={draft.workspaceId} content={draft.content} source={{ kind: 'edit' }}

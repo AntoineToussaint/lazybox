@@ -177,7 +177,7 @@ export async function startRunnerFixture() {
   // shows it again, as zsh's line editor does with typeahead.
   // A line starting `watch ` keeps running until Ctrl+C.
   const terminals=new Map();let terminalCount=0,terminalStartDelayMs=0;
-  const terminalStatus=t=>({id:t.id,keyboardControl:t.keyboardControl,collectionId:t.collectionId,directory:t.directory,title:t.title,shell:'/bin/fixture-sh',cols:t.cols,rows:t.rows,offset:String(t.output.length),retained:String(t.output.length),done:t.done,...(t.signal?{signal:t.signal}:t.done?{exitCode:t.exitCode||0}:{}),createdAtUnixMillis:String(t.createdAt),...(t.place?{place:t.place,repositoryId:t.repositoryId||'',cwd:t.cwd}:{}),...shellMarks(t)});
+  const terminalStatus=t=>({id:t.id,keyboardControl:t.keyboardControl,collectionId:t.collectionId,directory:t.directory,title:t.title,shell:'/bin/fixture-sh',cols:t.cols,rows:t.rows,offset:String(t.output.length),retained:String(t.output.length),done:t.done,...(t.signal?{signal:t.signal}:t.done?{exitCode:t.exitCode||0}:{}),createdAtUnixMillis:String(t.createdAt),...(t.place?{place:t.place,repositoryId:t.repositoryId||'',cwd:t.cwd}:{}),...(t.run?{run:t.run}:{}),...shellMarks(t)});
   // As the Runner does: the shell's command-end marks (OSC 133;D;<status>) counted, with the latest status; prompts ready (133;B); idle at the last one.
   const shellMarks=t=>{const text=t.output.toString();const ends=[...text.matchAll(/\x1b\]133;D;(\d+)\x07/g)];const marks=[...text.matchAll(/\x1b\]133;([BCD])/g)];const ready=marks.filter(m=>m[1]==='B').length;
     return {promptMarks:true,...(ends.length?{commandEnds:String(ends.length),lastCommandStatus:Number(ends.at(-1)[1])}:{}),...(ready?{promptsReady:String(ready)}:{}),idle:!t.done&&marks.at(-1)?.[1]==='B'};};
@@ -192,8 +192,6 @@ export async function startRunnerFixture() {
       if(character!=='\r'){t.line+=character;terminalOutput(t,character);continue;}
       const line=t.line;t.line='';
       if(line==='exit'){terminalOutput(t,'\r\nexit\r\n');t.done=true;for(const client of t.clients)client.end(Buffer.concat([frame({offset:String(t.output.length),status:terminalStatus(t)}),frame({},2)]));break;}
-      // exec: the program replaces the shell, so the terminal ends with it (the test calls t.finish).
-      if(line.startsWith('exec ')){t.running=true;t.finish=code=>{terminalOutput(t,`finished with ${code}\r\n`);t.exitCode=code;t.done=true;for(const client of t.clients)client.end(Buffer.concat([frame({offset:String(t.output.length),status:terminalStatus(t)}),frame({},2)]));};terminalOutput(t,`\r\nrunning: ${line.slice(5)}\r\n`);continue;}
       if(line.startsWith('watch ')){t.running=true;terminalOutput(t,`\r\n\x1b]133;C\x07watching: ${line.slice(6)}\r\n`);continue;}
       t.lastStatus=/^(?:false|exit [1-9])|\bfail/.test(line)?1:0;terminalOutput(t,`\r\n\x1b]133;C\x07ran: ${line}\r\n`+promptOf(t));
     }
@@ -980,6 +978,15 @@ actions:
         mutations.push({method,body});const collection=collections.find(c=>c.id===body.collectionId);if(!collection)return error('not_found','Workspace missing');
         if(body.directory&&!collection.members.some(m=>m.spec.name===body.directory))return error('failed_precondition','terminal directory must be inside the workspace');
         const existing=[...terminals.values()].find(t=>body.requestKey&&t.requestKey===body.requestKey);if(existing)return json(terminalStatus(existing));
+        // An extension's command (extension_runs.go): no shell; it ends when the test calls t.finish.
+        if(body.run){
+          const title={'disk-cleanup/go':'Clean Go caches','disk-cleanup/all':'Review cleanup targets'}[body.run];if(!title)return error('failed_precondition','unknown extension command');
+          const joined=[...terminals.values()].find(t=>t.run===body.run&&!t.done);if(joined)return json(terminalStatus(joined));
+          for(const t of [...terminals.values()])if(t.run&&t.done)terminals.delete(t.id);
+          const t={id:'terminal-'+(++terminalCount),requestKey:body.requestKey,collectionId:collection.id,run:body.run,place:'extension-run',cwd:'/fixture/home',directory:'',title,cols:body.cols,rows:body.rows,createdAt:Date.now(),output:Buffer.alloc(0),line:'',typeahead:'',ready:true,running:true,input:[],resizes:[],done:false,clients:new Set()};
+          t.finish=code=>{terminalOutput(t,`finished with ${code}\r\n`);t.exitCode=code;t.done=true;for(const client of t.clients)client.end(Buffer.concat([frame({offset:String(t.output.length),status:terminalStatus(t)}),frame({},2)]));};
+          terminals.set(t.id,t);terminalOutput(t,`running ${body.run}\r\n`);return json(terminalStatus(t));
+        }
         // A shell outside the workspace: a repository's home checkout, or the home folder.
         let place='',cwd='',placeTitle='';
         if(body.repositoryHome){const home=homes.get(body.repositoryHome);if(!home)return error('failed_precondition','this repository has no home checkout yet: create one in Settings → Repositories');const member=collection.members.find(m=>m.spec.repositoryId===body.repositoryHome);place='repository-home';cwd=home.path;placeTitle=(member?.spec.name||body.repositoryHome)+' home';}

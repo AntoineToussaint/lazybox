@@ -13,7 +13,7 @@ import './claude-auth.css';
  * dismisses it for good (the Runner keeps the dismissal, so every window and
  * device agrees).
  */
-export function AccountNotices({ onNavigate }: { onNavigate(target: 'extensions' | 'agents' | 'disk-cleanup'): void }) {
+export function AccountNotices({ onNavigate }: { onNavigate(target: 'extensions' | 'agents' | 'disk-cleanup'): /** Whether it opened. */ boolean }) {
   const { api, info, connection } = useRunner();
   const { settings, setSettings } = useRunnerSettings(true, 60_000);
   const [busy, setBusy] = useState(''), [error, setError] = useState('');
@@ -51,8 +51,7 @@ export function AccountNotices({ onNavigate }: { onNavigate(target: 'extensions'
         <div className="account-notice-actions">
           <button type="button" className="primary" onClick={() => {
             // Opened: the warning has done its work, and would cover the panel it opened.
-            if (notice.target === 'disk-cleanup') hideDiskNotice(id);
-            onNavigate(notice.target);
+            if (onNavigate(notice.target) && notice.target === 'disk-cleanup') hideDiskNotice(id);
           }}>{notice.action}</button>
           {notice.target === 'disk-cleanup' ? <button type="button" onClick={() => hideDiskNotice(id)}>Dismiss</button> : <button type="button" disabled={busy === id} onClick={() => void dismiss(id)}>{busy === id ? 'Saving…' : 'Got it'}</button>}
         </div>

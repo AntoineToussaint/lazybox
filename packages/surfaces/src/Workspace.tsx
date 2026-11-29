@@ -495,23 +495,20 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
       setSettings(false); selectShownPanel(panel.id); focusAfter.ask({ panel: panel.id });
       return panel.id;
     }
+    // An extension shows beside the work, however it is opened: only the person maximizes one, and another maximized panel gives way.
+    if (kind === 'extension' && !(existing && dock.current?.groupOf(existing.id)?.maximized)) dock.current?.restore();
     const shown = kind === 'files' || kind === 'editor' ? showCodePanel(live, kind, rememberedDock(kind), () => crypto.randomUUID()) : showPanel(live, kind, rememberedDock(kind), () => crypto.randomUUID(), multiple);
     if (!changePage(shown.page)) return '';
     setSettings(false); selectShownPanel(shown.id);
     return shown.id;
   };
-  /** Opens an extension beside the person's work. Only they maximize a panel: one they maximized stays so only if it is this one. */
+  /** Opens an extension's panel beside the person's work; false when the page has no room for it. */
   const openExtensionPanel = (choice?: ExtensionPanelChoice) => {
-    const open = shownPanels(livePage()).find(panel => panel.kind === 'extension' && !panel.detached);
-    const maximized = !!open && !!dock.current?.groupOf(open.id)?.maximized;
     const panelId = showModule('extension');
-    if (panelId) {
-      const request = { choice, onOpened: () => {
-        if (!maximized) dock.current?.restore();
-        setExtensionRequest(current => current?.request === request ? undefined : current);
-      } };
-      setExtensionRequest({ panelId, request });
-    }
+    if (!panelId) return false;
+    const request = { choice, onOpened: () => setExtensionRequest(current => current?.request === request ? undefined : current) };
+    setExtensionRequest({ panelId, request });
+    return true;
   };
   const manageExtensions = () => { setSettingsTab('extensions'); setSettings(true); };
   /** Agents asked for by the person (Panels, the palette): back under Workspaces, unfolded, on every page of every workspace. */
@@ -1198,8 +1195,9 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
     {!fixedWorkspaceId && <div className="account-notices">
       <ReminderNotices/>
       <AccountNotices onNavigate={target => {
-        if (target === 'disk-cleanup') openExtensionPanel({ id: 'disk-cleanup', panel: 'main' });
-        else { setSettingsTab(target); setSettings(true); }
+        if (target === 'disk-cleanup') return openExtensionPanel({ id: 'disk-cleanup', panel: 'main' });
+        setSettingsTab(target); setSettings(true);
+        return true;
       }}/>
     </div>}
     {surface === 'missions'

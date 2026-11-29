@@ -1,0 +1,92 @@
+package runner
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"time"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/power"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/terminals"
+)
+
+// extensionRun is a command the person starts from an extension's panel. Its
+// program and arguments are fixed here: a client names a run and cannot change
+// what it does, and an extension's own credential cannot open a terminal.
+type extensionRun struct {
+	title, grant, program string
+	args                  []string
+}
+
+// extensionRuns is keyed "<panel>/<command>". One runs at a time for each panel.
+var extensionRuns = map[string]extensionRun{
+	// Confirmed in a dialog first: it asks nothing. --gentle keeps the
+	// downloaded modules however full the disk is.
+	"disk-cleanup/go": {"Clean Go caches", power.GrantDiskScan, "dev-cleaner", []string{"--only", "go", "--caches-only", "--gentle", "--plain", "--verbose", "--yes"}},
+	// Interactive: the person selects and confirms targets in its terminal.
+	"disk-cleanup/all": {"Review cleanup targets", power.GrantDiskScan, "dev-cleaner", []string{"--verbose", "--skip", "procs"}},
+}
+
+// OpenRunTerminal starts an extension's command in a terminal of its own, in
+// the Runner's home folder and without a shell, so the terminal ends with the
+// program and its exit code is the program's. While one of the panel's
+// commands runs, asking for it returns it and asking for another is refused.
+func (b *Bench) OpenRunTerminal(ctx context.Context, collectionID, name string, cols, rows uint16, requestKey string) (*terminals.Terminal, error) {
+	run, ok := extensionRuns[name]
+	if !ok {
+		return nil, fmt.Errorf("unknown extension command %q", name)
+	}
+	if !b.workflowEnabled(run.grant) {
+		return nil, fmt.Errorf("no enabled extension is allowed %s", run.grant)
+	}
+	if b.Collections == nil {
+		return nil, errors.New("workspaces unavailable")
+	}
+	c, err := b.Collections.Get(collectionID)
+	if err != nil {
+		return nil, err
+	}
+	if c.State == "deleting" || c.State == "deleted" {
+		return nil, errors.New("workspace is being deleted")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, errors.New("your home folder is unknown")
+	}
+	program, err := exec.LookPath(run.program)
+	if err != nil {
+		return nil, fmt.Errorf("%s is not installed on the Runner's PATH", run.program)
+	}
+	b.extensionRunMu.Lock()
+	defer b.extensionRunMu.Unlock()
+	panel, _, _ := strings.Cut(name, "/")
+	var ended []string
+	for _, t := range b.Terminals.List("") {
+		switch {
+		case !strings.HasPrefix(t.Spec.Run, panel+"/"):
+		case t.Done:
+			ended = append(ended, t.ID)
+		case t.Spec.Run == name:
+			return b.Terminals.Get(t.ID)
+		default:
+			return nil, fmt.Errorf("%s is still running", t.Spec.Title)
+		}
+	}
+	started, err := b.Terminals.Start(terminals.Spec{CollectionID: collectionID, Place: terminals.ExtensionRunPlace, Run: name, Cwd: home, Title: run.title, Shell: program, Args: run.args, Env: terminals.Environment(os.Environ(), collectionID), Cols: cols, Rows: rows}, requestKey)
+	if err != nil {
+		return nil, err
+	}
+	// The panel shows its latest command only.
+	for _, id := range ended {
+		if id == started.Status().ID {
+			continue
+		}
+		wait, cancel := context.WithTimeout(ctx, 5*time.Second)
+		_ = b.CloseTerminal(wait, id)
+		cancel()
+	}
+	return started, nil
+}

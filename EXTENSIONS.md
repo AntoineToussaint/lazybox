@@ -296,25 +296,33 @@ An extension never takes over the window.
 - **Opening one shows it beside the person's work.** Only the person maximizes
   a panel. If another panel is maximized, opening an extension restores the
   layout, so both are visible.
-- **A command runs in the extension's own panel** (`extension-runs.ts`,
-  `ExtensionRunCard`): its name, state, elapsed time, **Stop**, and how it
-  ended. It never opens, focuses or rearranges another panel. Output is folded
+- **A command runs in the extension's own panel** (`ExtensionRunCard`): its
+  name, state, elapsed time, **Stop**, and how it ended. It never opens or
+  rearranges another panel, and never takes the keyboard focus: its terminal
+  has it only once the person clicks there or asks to see it. Output is folded
   unless the command needs the keyboard or failed.
 - **A destructive command that asks nothing itself is confirmed in a dialog
   first**, which says what it removes, what it keeps, and what it can break.
-- **It outlives its panel.** Closing the panel or changing workspace leaves it
-  running. A notification says when it finishes or fails, and the panel shows
-  it again. One runs at a time for each extension on each Runner.
-- **Its terminal is hidden from the Terminal panel** (`hidden-terminals.ts`),
-  which would otherwise switch to it, until the person chooses **Open in
-  Terminal**. The command replaces its shell (`exec`), so its exit code is the
-  run's and no shell is left behind.
-- **Only Lazybox's own buttons start one**, with commands fixed in
-  `ExtensionPanel.tsx`. A frame can neither start nor change one, and no grant
-  allows it.
+- **The Runner owns it** (`internal/runner/extension_runs.go`). A client names a
+  command (`OpenTerminalRequest.run`); the Runner fixes its program and
+  arguments, requires an enabled extension with the grant it belongs to, and
+  starts it without a shell, so its exit code is the run's. One runs at a time
+  for each panel: asking for the one running joins it, and another is refused.
+  Agents and extension frames cannot open a terminal, so only Lazybox's own
+  buttons start one, and no grant allows it.
+- **Every window agrees, and none loses it.** Windows read its state from the
+  Runner's terminals (`extension-runs.ts`, `TerminalStatus.run`). Closing the
+  panel, changing workspace or reloading leaves it running. The window that
+  started it says when it finishes or fails, unless it was reloaded meanwhile,
+  and the panel shows it again. Starting another command clears one that ended.
+- **No Terminal panel, in any window, lists it or switches to it**
+  (`revealed-terminals.ts`) until the person chooses **Open in Terminal**, in
+  that window only. It then shows in one place at a time, and **Show here**
+  brings it back.
 
-Runs belong to the window that started them. Another window, or this one after
-a reload, shows a run's terminal as an ordinary Terminal tab.
+An older Runner does not know `run`: the app closes what it opened instead and
+says to update the Runner. An older app does not know it either, and lists the
+command as an ordinary terminal.
 
 ## Errors never break Lazybox
 
@@ -471,8 +479,8 @@ While any enabled extension holds this grant, the Runner runs
 leaves scans running. Turning off the last approved extension cancels scanning.
 Open Disk Cleanup to see free space and
 candidate paths ordered by size. The last attempt and latest report are saved in private Runner state. A tight or critical result shows a notice in the main workspace window until a healthy scan or disablement.
-**Clean Go caches…** asks in a dialog, then removes the Go build and
-golangci-lint caches; downloaded modules stay. The dialog says that builds,
+**Clean Go caches…** asks in a dialog, then removes the Go build,
+golangci-lint, gopls, goimports and staticcheck caches; downloaded modules stay. The dialog says that builds,
 tests and linters running now can fail. **Review all targets…** opens
 dev-cleaner's interactive review in the panel. It scans current candidates,
 excludes process termination, and removes the items the person selects and

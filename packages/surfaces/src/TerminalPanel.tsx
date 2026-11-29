@@ -16,7 +16,7 @@ import { fencedCode, type MenuItem } from './context-menu-model';
 import { composeInConversation } from './compose';
 import { useWorkConversation } from './PullRequestFlow';
 import type { ViewTarget } from './workspace-model';
-import { listedTerminals } from './hidden-terminals';
+import { listedInTerminalPanel, revealTerminal } from './revealed-terminals';
 import { useHomeChoices } from './home-checkouts';
 import { isMenuClick } from './context-menu-model';
 import { isMac } from './workbench';
@@ -33,6 +33,7 @@ const listeners = new Set<() => void>();
 export function requestTerminal(collectionId: string, terminalId = '') {
   // Asking for one shell (a home's, just opened) wins over showing the panel.
   if (!terminalId && requested.get(collectionId)) return;
+  if (terminalId) revealTerminal(terminalId);
   requested.set(collectionId, terminalId); for (const listener of listeners) listener();
 }
 /** A tab's name: the workspace directory, or where a shell outside it runs (a repository's home, ~). */
@@ -80,7 +81,7 @@ function logicalLine(view: Terminal, y: number): { first: number; rows: Terminal
 }
 
 function exitText(status: TerminalStatus) {
-  const program = status.place === 'interactive-command' ? 'Command' : 'Shell';
+  const program = status.place === 'interactive-command' || status.run ? 'Command' : 'Shell';
   return status.error || (status.signal ? `${program} ended by ${status.signal}` : status.exitCode === undefined ? `${program} ended` : `${program} exited with code ${status.exitCode}`);
 }
 
@@ -109,9 +110,8 @@ export function TerminalPanel({ workspaceId, collections, viewState, onClosePane
   const choose = (id: string) => { setSelected(id); if (key) try { viewState?.setItem(key, id); } catch { /* the choice is a convenience */ } };
   const refresh = async (signal?: AbortSignal) => {
     const result = await api.listTerminals({ collectionId: workspaceId }, { signal });
-    // A run in an extension's panel has its terminal there: never a tab here, and never switched to.
-    const shown = await listedTerminals(workspaceId, result.terminals);
-    if (signal?.aborted) return;
+    // An extension's command is shown in its own panel: never a tab here, nor switched to, until asked for.
+    const shown = result.terminals.filter(listedInTerminalPanel);
     setTerminals(shown); listed.current = shown;
     const ids = shown.map(value => value.id);
     // A terminal that appeared since the last look was just opened: show it.
@@ -191,7 +191,7 @@ export function TerminalPanel({ workspaceId, collections, viewState, onClosePane
       <div className="terminal-tabs" role="tablist" aria-label="Terminals">
         {terminals.map(terminal => <span key={terminal.id} className={'terminal-tab' + (terminal.id === selected ? ' selected' : '') + (terminal.done ? ' exited' : '')}
           onContextMenu={contextMenu('terminal-tab', () => [{ label: 'New terminal', icon: 'plus', disabled: !ready || opening, run: () => void open() }, 'separator', { label: terminal.done ? 'Remove terminal' : 'Close terminal', icon: 'close', danger: !terminal.done, run: () => void close(terminal.id) }], { terminalId: terminal.id, workspaceId })}>
-          <button role="tab" aria-selected={terminal.id === selected} title={terminal.place ? terminal.cwd : terminal.title} onClick={() => choose(terminal.id)}>{terminal.place && <Icon name={terminal.place === 'interactive-command' ? 'terminal' : 'home'} size={12}/>}{terminalLabel(terminal)}{terminal.done ? ' · exited' : ''}</button>
+          <button role="tab" aria-selected={terminal.id === selected} title={terminal.place ? terminal.cwd : terminal.title} onClick={() => choose(terminal.id)}>{terminal.place && <Icon name={terminal.place === 'interactive-command' || terminal.run ? 'terminal' : 'home'} size={12}/>}{terminalLabel(terminal)}{terminal.done ? ' · exited' : ''}</button>
           <button className="terminal-close" aria-label={`Close terminal ${terminalLabel(terminal)}`} title={terminal.done ? 'Remove' : 'Close (hangs up the shell)'} onClick={() => void close(terminal.id)}>×</button>
         </span>)}
         <span className="terminal-new">
@@ -203,19 +203,19 @@ export function TerminalPanel({ workspaceId, collections, viewState, onClosePane
           <button aria-label="New terminal" title="New terminal" disabled={!ready || opening} onClick={() => void open()}><Icon name="plus" size={14}/><span>New terminal</span></button>
         </span>
       </div>
-      {current ? <TerminalView key={current.id} api={api} terminal={current} initialCommand={current.id === initialTerminalId ? initialCommand : undefined} focusRef={focusView} workspaceId={workspaceId} canSend={!!conversation} onSendToAgent={sendToAgent} onNewTerminal={ready ? () => void open() : undefined} onCloseTerminal={() => void close(current.id)} onCleanExit={current.place === 'interactive-command' ? undefined : () => void close(current.id, true)} onSize={value => { size.current = value; }}/>
+      {current ? <TerminalView key={current.id} api={api} terminal={current} initialCommand={current.id === initialTerminalId ? initialCommand : undefined} focusRef={focusView} workspaceId={workspaceId} canSend={!!conversation} onSendToAgent={sendToAgent} onNewTerminal={ready ? () => void open() : undefined} onCloseTerminal={() => void close(current.id)} onCleanExit={current.place === 'interactive-command' || current.run ? undefined : () => void close(current.id, true)} onSize={value => { size.current = value; }}/>
         : <p className="module-empty">{ready ? 'No terminal is open in this workspace. A terminal runs your login shell on the Runner, in the directory you choose, and keeps running when the Runner restarts.' : 'The workspace is not ready for a terminal.'}{ready && <><br/><button className="primary" disabled={opening} onClick={() => void open()}>Start terminal</button></>}</p>}
     </>}
   </section>;
 }
 
-/** One terminal, without the workspace's tabs: for a panel that shows its own. */
-export function EmbeddedTerminal({ api, terminal, workspaceId, onClose }: { api: RunnerClient; terminal: TerminalStatus; workspaceId: string; onClose(): void }) {
+/** One terminal, without the workspace's tabs: for a panel that shows its own. It takes the focus only when the person just asked to see it. */
+export function EmbeddedTerminal({ api, terminal, focus: takeFocus, onClose }: { api: RunnerClient; terminal: TerminalStatus; focus: boolean; onClose(): void }) {
   const focus = useRef<(() => void) | null>(null);
-  return <TerminalView api={api} terminal={terminal} focusRef={focus} workspaceId={workspaceId} canSend={false} onSendToAgent={() => {}} onCloseTerminal={onClose} onSize={() => {}}/>;
+  return <TerminalView api={api} terminal={terminal} focusRef={focus} autoFocus={takeFocus} workspaceId={terminal.collectionId} canSend={false} onSendToAgent={() => {}} onCloseTerminal={onClose} onSize={() => {}}/>;
 }
 
-function TerminalView({ api, terminal, initialCommand, focusRef, onSize, onCleanExit, workspaceId, canSend, onSendToAgent, onNewTerminal, onCloseTerminal }: { api: RunnerClient; terminal: TerminalStatus; initialCommand?: { current: string | undefined }; focusRef: { current: (() => void) | null }; onSize(size: { cols: number; rows: number }): void; onCleanExit?(): void; workspaceId: string; canSend: boolean; onSendToAgent(text: string): void; onNewTerminal?(): void; onCloseTerminal(): void }) {
+function TerminalView({ api, terminal, initialCommand, focusRef, autoFocus = true, onSize, onCleanExit, workspaceId, canSend, onSendToAgent, onNewTerminal, onCloseTerminal }: { autoFocus?: boolean; api: RunnerClient; terminal: TerminalStatus; initialCommand?: { current: string | undefined }; focusRef: { current: (() => void) | null }; onSize(size: { cols: number; rows: number }): void; onCleanExit?(): void; workspaceId: string; canSend: boolean; onSendToAgent(text: string): void; onNewTerminal?(): void; onCloseTerminal(): void }) {
   const xterm = useRef<Terminal | null>(null);
   const [hasSelection, setHasSelection] = useState(false);
   /** The web link under the pointer, for the right-click menu. */
@@ -327,7 +327,7 @@ function TerminalView({ api, terminal, initialCommand, focusRef, onSize, onClean
       });
     };
     const observer = new ResizeObserver(() => resize()); observer.observe(element);
-    requestAnimationFrame(() => { resize(); view.focus(); });
+    requestAnimationFrame(() => { resize(); if (autoFocus) view.focus(); });
     const stageAtPrompt = (status: TerminalStatus | undefined) => {
       if (!initialCommand) return;
       const text = initialCommand.current;

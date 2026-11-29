@@ -1,118 +1,138 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { ConnectError, type RunnerClient } from '@lazybox/client-core';
 import type { TerminalStatus } from '@lazybox/protocol';
-import { runOutcome } from './extension-run-model';
-import { openHidden } from './hidden-terminals';
-import { reserveShell, whenReady } from './home-shell';
+import { panelRun, runOutcome } from './extension-run-model';
 import { showToast } from './toasts';
 
 /**
- * A command Lazybox runs for an extension's panel, when the person asks
- * (EXTENSIONS.md, "How an extension's command runs"). It runs in a terminal
- * of its own that only that panel shows: starting one never opens, focuses or
- * rearranges another panel. Runs are kept here, not in the panel, so one goes
- * on, and is found again, when its panel closes or the workspace changes.
- * An extension's frame has no way to start one.
+ * The commands Lazybox runs for an extension's panel when the person asks
+ * (EXTENSIONS.md, "How an extension's command runs"). The Runner owns them:
+ * this window names one, and reads its state from the Runner's terminals, so
+ * every window agrees and a reload, a closed panel or another workspace never
+ * loses one. Starting one never opens, focuses or rearranges another panel.
  */
-export type ExtensionRunState = 'starting' | 'running' | 'done' | 'failed' | 'stopped';
+export type ExtensionRunState = 'starting' | 'running' | 'stopping' | 'done' | 'failed' | 'stopped';
 export type ExtensionRun = {
   id: string;
   title: string;
-  /** The person answers it in its terminal, so its output shows at once. */
   interactive: boolean;
-  workspaceId: string;
   state: ExtensionRunState;
   terminal?: TerminalStatus;
   startedAt: number;
+  /** When this window saw it end; unknown for one that had ended before. */
   endedAt?: number;
-  /** Why it failed. */
   problem?: string;
 };
-export type ExtensionCommand = { title: string; command: string; interactive: boolean };
+/** `run` is the Runner's name for it, "<panel>/<command>". */
+export type ExtensionCommand = { run: string; title: string; interactive: boolean };
 
-export const runActive = (run?: ExtensionRun) => run?.state === 'starting' || run?.state === 'running';
+export const runActive = (run?: ExtensionRun) => !!run && ['starting', 'running', 'stopping'].includes(run.state);
 
-const runs = new Map<string, ExtensionRun>();
-/** The window's current client for each owner: a Runner restart makes a new one, and the run outlives it. */
-const clients = new Map<string, RunnerClient>();
+/** One panel's runs on one Runner. */
+type Entry = { panel: string; api: RunnerClient; commands: readonly ExtensionCommand[]; run?: ExtensionRun; viewers: number; timer?: ReturnType<typeof setTimeout>; reading?: Promise<void>; /** Changes with every action here: a list asked for before one says nothing about after it. */ version: number; /** Started here, so this window says when it ends. */ mine?: string };
+const entries = new Map<string, Entry>();
 const listeners = new Set<() => void>();
-const put = (owner: string, run?: ExtensionRun) => {
-  if (run) runs.set(owner, run); else runs.delete(owner);
-  for (const listener of listeners) listener();
-};
-const change = (owner: string, id: string, next: Partial<ExtensionRun>) => {
-  const run = runs.get(owner);
-  if (run?.id === id) put(owner, { ...run, ...next });
-};
-const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+const put = (entry: Entry, run?: ExtensionRun) => { entry.run = run; for (const listener of listeners) listener(); };
 const reason = (error: unknown) => ConnectError.from(error).rawMessage;
 
-/** The latest run of `owner` (a Runner and an extension). */
-export function useExtensionRun(owner: string, api: RunnerClient): ExtensionRun | undefined {
-  useEffect(() => { clients.set(owner, api); }, [owner, api]);
-  return useSyncExternalStore(listener => { listeners.add(listener); return () => { listeners.delete(listener); }; }, () => runs.get(owner));
-}
-
-function finish(owner: string, id: string, outcome: { state: 'done' | 'failed'; problem?: string }) {
-  const run = runs.get(owner);
-  if (run?.id !== id || !runActive(run)) return;
-  change(owner, id, { ...outcome, endedAt: Date.now() });
-  showToast({ id: `extension-run:${id}`, tone: outcome.state === 'done' ? 'info' : 'failed',
-    title: `${run.title}: ${outcome.state === 'done' ? 'finished' : 'failed'}`, body: outcome.problem, timeout: 8000 });
-}
-
-async function watch(owner: string, id: string, workspaceId: string, terminalId: string, commandEnds: bigint) {
-  for (;;) {
-    await pause(1000);
-    if (!runActive(runs.get(owner)) || runs.get(owner)?.id !== id) return;
-    // The Runner may be restarting: its terminals outlive it, so keep asking.
-    const listed = await clients.get(owner)!.listTerminals({ collectionId: workspaceId }, { timeoutMs: 8000 }).catch(() => undefined);
-    if (!listed) continue;
-    const status = listed.terminals.find(terminal => terminal.id === terminalId);
-    const outcome = status ? runOutcome(status, commandEnds) : { state: 'failed' as const, problem: 'Its terminal was closed' };
-    if (outcome) { finish(owner, id, outcome); return; }
+function apply(entry: Entry, terminals: readonly TerminalStatus[]) {
+  const previous = entry.run, terminal = panelRun(terminals, entry.panel);
+  if (previous?.state === 'starting' || previous?.state === 'stopping') return;
+  if (!terminal) {
+    // Gone: stopped or dismissed in another window. What has no terminal (a failed start, a stop here) stays until dismissed.
+    if (previous?.terminal) put(entry, runActive(previous) ? { ...previous, state: 'stopped', endedAt: Date.now(), terminal: undefined } : undefined);
+    return;
+  }
+  const same = previous?.id === terminal.id ? previous : undefined, outcome = runOutcome(terminal);
+  if (same && !runActive(same)) return;
+  const command = entry.commands.find(value => value.run === terminal.run);
+  put(entry, {
+    id: terminal.id, title: terminal.title, interactive: !!command?.interactive, terminal: same?.terminal || terminal, startedAt: Number(terminal.createdAtUnixMillis),
+    state: outcome?.state || 'running', problem: outcome?.problem, endedAt: outcome && same ? Date.now() : undefined,
+  });
+  if (outcome && entry.mine === terminal.id) {
+    entry.mine = undefined;
+    showToast({ id: `extension-run:${terminal.id}`, tone: outcome.state === 'done' ? 'info' : 'failed', title: `${terminal.title}: ${outcome.state === 'done' ? 'finished' : 'failed'}`, body: outcome.problem, timeout: 8000 });
   }
 }
 
-/** Starts a command; one at a time for each owner. A failure to start is the run's own, shown in its panel. */
-export async function startExtensionRun(api: RunnerClient, owner: string, workspaceId: string, command: ExtensionCommand): Promise<void> {
-  if (runActive(runs.get(owner))) return;
-  await dismissExtensionRun(owner);
-  if (runActive(runs.get(owner))) return;
+/** Reads the runs now, then again while one is active or a panel shows them. */
+function read(entry: Entry): Promise<void> {
+  clearTimeout(entry.timer);
+  return entry.reading ||= (async () => {
+    const version = entry.version;
+    // The Runner may be restarting: its terminals outlive it, so ask again.
+    const listed = await entry.api.listTerminals({}, { timeoutMs: 8000 }).catch(() => undefined);
+    entry.reading = undefined;
+    if (listed && version === entry.version) apply(entry, listed.terminals);
+    clearTimeout(entry.timer);
+    if (runActive(entry.run) || entry.viewers) entry.timer = setTimeout(() => void read(entry), runActive(entry.run) ? 1000 : 4000);
+  })();
+}
+
+/** The run of `panel` on this Runner, whichever window started it. */
+export function useExtensionRun(owner: string, api: RunnerClient, panel: string, commands: readonly ExtensionCommand[]): ExtensionRun | undefined {
+  useEffect(() => {
+    if (!panel) return;
+    const entry = entries.get(owner) || { panel, api, commands, viewers: 0, version: 0 };
+    entries.set(owner, entry);
+    entry.api = api; entry.viewers++;
+    void read(entry);
+    return () => { entry.viewers--; };
+  }, [owner, api, panel, commands]);
+  return useSyncExternalStore(listener => { listeners.add(listener); return () => { listeners.delete(listener); }; }, () => entries.get(owner)?.run);
+}
+
+/** Starts a command. A failure to start is the run's own, shown in its panel. */
+export async function startExtensionRun(owner: string, workspaceId: string, command: ExtensionCommand) {
+  const entry = entries.get(owner);
+  if (!entry || runActive(entry.run)) return;
   const id = crypto.randomUUID();
-  clients.set(owner, api);
-  put(owner, { id, title: command.title, interactive: command.interactive, workspaceId, state: 'starting', startedAt: Date.now() });
-  let release = () => {};
+  entry.version++;
+  put(entry, { id, title: command.title, interactive: command.interactive, state: 'starting', startedAt: Date.now() });
   try {
-    if (!workspaceId) throw new Error('Create a workspace first: the command runs on its Runner.');
-    const terminal = await openHidden(workspaceId, () => api.openTerminal({ collectionId: workspaceId, userHome: true, cols: 100, rows: 30, requestKey: id }, { timeoutMs: 15_000 }));
-    release = reserveShell(terminal.id);
-    // Stopped while its terminal was opening.
-    if (!runActive(runs.get(owner)) || runs.get(owner)?.id !== id) { await api.closeTerminal({ terminalId: terminal.id }); return; }
-    change(owner, id, { terminal });
-    const ready = await whenReady(api, workspaceId, terminal.id);
-    if (!runActive(runs.get(owner)) || runs.get(owner)?.id !== id) return;
-    if (!ready || ready.done) throw new Error('The shell closed before it could run the command.');
-    // exec: the terminal ends with the program, and its exit code is the program's.
-    await api.writeTerminal({ terminalId: terminal.id, data: new TextEncoder().encode(`exec ${command.command}\r`) });
-    change(owner, id, { state: 'running' });
-    await watch(owner, id, workspaceId, terminal.id, ready.commandEnds);
-  } catch (error) { finish(owner, id, { state: 'failed', problem: reason(error) }); }
-  finally { release(); }
+    if (!workspaceId) throw new Error('Create a workspace first: the command belongs to one.');
+    const terminal = await entry.api.openTerminal({ collectionId: workspaceId, run: command.run, cols: 100, rows: 30, requestKey: id }, { timeoutMs: 15_000 });
+    if (terminal.run !== command.run) {
+      // A Runner from before extension commands opened a shell instead.
+      await entry.api.closeTerminal({ terminalId: terminal.id }).catch(() => {});
+      throw new Error('Update this Runner to run commands from an extension.');
+    }
+    entry.mine = terminal.id;
+    entry.version++;
+    put(entry, { id: terminal.id, title: terminal.title, interactive: command.interactive, state: 'running', terminal, startedAt: Number(terminal.createdAtUnixMillis) });
+  } catch (error) {
+    entry.version++;
+    put(entry, { ...entry.run!, state: 'failed', problem: reason(error), endedAt: Date.now() });
+  }
+  void read(entry);
 }
 
-/** Hangs up the run's terminal. Throws when the Runner could not, and the run goes on. */
+/** Hangs up the run's program. Throws when the Runner could not: it goes on. */
 export async function stopExtensionRun(owner: string) {
-  const run = runs.get(owner);
-  if (!run || !runActive(run)) return;
-  if (run.terminal) await clients.get(owner)!.closeTerminal({ terminalId: run.terminal.id });
-  if (runActive(runs.get(owner))) change(owner, run.id, { state: 'stopped', endedAt: Date.now(), terminal: undefined });
+  const entry = entries.get(owner), run = entry?.run;
+  if (!entry || !run?.terminal || run.state !== 'running') return;
+  entry.version++;
+  put(entry, { ...run, state: 'stopping' });
+  try {
+    await entry.api.closeTerminal({ terminalId: run.terminal.id });
+    entry.mine = undefined;
+    entry.version++;
+    put(entry, { ...run, state: 'stopped', endedAt: Date.now(), terminal: undefined });
+  } catch (error) {
+    entry.version++;
+    put(entry, run);
+    throw error;
+  } finally { void read(entry); }
 }
 
-/** Clears a run that ended, and its terminal. */
+/** Clears a run that ended, and its terminal, in every window. */
 export async function dismissExtensionRun(owner: string) {
-  const run = runs.get(owner);
-  if (!run || runActive(run)) return;
-  put(owner);
-  if (run.terminal) await clients.get(owner)!.closeTerminal({ terminalId: run.terminal.id }).catch(() => { /* already gone */ });
+  const entry = entries.get(owner), run = entry?.run;
+  if (!entry || !run || runActive(run)) return;
+  entry.version++;
+  put(entry);
+  if (run.terminal) await entry.api.closeTerminal({ terminalId: run.terminal.id }).catch(() => { /* already gone, or shown again by the next read */ });
+  entry.version++;
+  void read(entry);
 }

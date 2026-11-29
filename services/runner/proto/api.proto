@@ -2263,6 +2263,12 @@ message OpenTerminalRequest {
   // belongs to collection_id (its panel, its credential, its cleanup).
   string repository_home = 6;
   bool user_home = 7;
+  // Instead of a shell: one of the Runner's own commands for an extension's
+  // panel, such as "disk-cleanup/go" (EXTENSIONS.md, "How an extension's
+  // command runs"). The Runner fixes its program and arguments and requires
+  // the extension grant it belongs to. One runs at a time for each panel:
+  // asking again for the one running returns it.
+  string run = 8;
 }
 message TerminalRequest {
   string terminal_id = 1;
@@ -2283,7 +2289,8 @@ message TerminalStatus {
   string signal = 12;
   string error = 13;
   int64 created_at_unix_millis = 14;
-  // "" for a workspace shell; repository-home, user-home or interactive-command.
+  // "" for a workspace shell; repository-home, user-home, extension-run or
+  // interactive-command.
   string place = 15;
   // The repository whose home it runs in (place repository-home).
   string repository_id = 16;
@@ -2306,6 +2313,9 @@ message TerminalStatus {
   bool idle = 22;
   // For interactive commands: agent, person (shared output), or private.
   string keyboard_control = 23;
+  // The extension command this terminal runs (OpenTerminalRequest.run). Its
+  // extension's panel shows it, not the workspace's Terminal panel.
+  string run = 24;
 }
 message ListTerminalsRequest {
   string collection_id = 1;

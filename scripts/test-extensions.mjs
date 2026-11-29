@@ -352,36 +352,49 @@ async function diskCleanup(browser) {
   await expect(cleanup.getByText('0 of 3 targets shown')).toBeVisible();
   await cleanup.getByLabel('At least 1 GiB').uncheck();
   await expect(targets.first()).toContainText('Build cache');
-  // Clean Go caches asks in a dialog; cancelling starts nothing.
-  const before = new Set(f.terminals.keys());
-  const started = () => [...f.terminals.values()].filter(t => !before.has(t.id) && t.place === 'user-home').at(-1);
+  // Clean Go caches asks in a dialog that names what goes; cancelling starts nothing.
+  const started = () => [...f.terminals.values()].filter(t => t.run).at(-1);
   const clean = page.getByRole('button', { name: 'Clean Go caches…' }), review = page.getByRole('button', { name: 'Review all targets…' });
   const dialog = page.getByRole('dialog', { name: 'Clean Go caches?' });
+  const confirmClean = async () => { await clean.click(); await dialog.getByRole('button', { name: 'Clean Go caches', exact: true }).click(); };
   await clean.click();
   await expect(dialog).toContainText('can fail');
-  await dialog.getByRole('button', { name: 'Cancel', exact: true }).last().click();
+  for (const cache of ['Go build', 'golangci-lint', 'gopls', 'goimports', 'staticcheck']) await expect(dialog).toContainText(cache);
+  await dialog.locator('footer').getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toHaveCount(0);
   assert.equal(started(), undefined);
   // Confirmed, it runs in the panel: its state and time, no terminal, and the work stays on screen.
-  await clean.click();
-  await dialog.getByRole('button', { name: 'Clean Go caches', exact: true }).click();
+  await confirmClean();
   const run = page.getByRole('region', { name: 'Clean Go caches', exact: true });
-  await expect.poll(() => started()?.input.join('')).toBe('exec dev-cleaner --only go --caches-only --gentle --plain --verbose --yes\r');
   await expect(run.getByRole('status')).toHaveText('Running');
+  assert.equal(started().run, 'disk-cleanup/go');
+  assert.deepEqual(started().input, [], 'nothing is typed into it');
   await expect(clean).toBeDisabled(); await expect(review).toBeDisabled();
   await expect(page.locator('.panel-terminal')).toHaveCount(0);
   await expect(page.getByTestId('terminal')).toHaveCount(0);
   await workShown();
   await page.screenshot({ path: '.cache/extensions-run.png' });
   await run.getByRole('button', { name: 'Show output' }).click();
-  await expect(run.getByTestId('terminal')).toContainText('running: dev-cleaner');
+  await expect(run.getByTestId('terminal')).toContainText('running disk-cleanup/go');
   await page.screenshot({ path: '.cache/extensions-run-output.png' });
   await run.getByRole('button', { name: 'Hide output' }).click();
+  // A reload finds it again: the Runner has it, not the page.
+  await page.reload();
+  await expect(run.getByRole('status')).toHaveText('Running');
+  await workShown();
+  await run.getByRole('button', { name: 'Stop' }).click();
+  await expect(run.getByRole('status')).toHaveText('Stopped');
+  await expect.poll(() => started()).toBe(undefined);
   // It goes on while its panel is closed, says when it ends, and is there again on return.
+  await confirmClean();
+  await expect(run.getByRole('status')).toHaveText('Running');
   await page.locator('.dv-tab').filter({ has: page.locator('[data-kind="extension"]') }).getByRole('button', { name: /^Close/ }).click();
   await expect(page.locator('iframe.extension-frame')).toHaveCount(0);
   started().finish(0);
   await expect(page.getByText('Clean Go caches: finished')).toBeVisible();
+  // Another panel maximized gives way, so the work stays visible beside the extension.
+  await page.locator('.dv-tab').filter({ has: page.locator('[data-kind="chat"]') }).first().dblclick();
+  await expect(page.getByRole('button', { name: 'Restore layout' }).first()).toBeVisible();
   f.runnerSettings.notices = ['disk-pressure-tight'];
   await page.evaluate(() => window.dispatchEvent(new Event('lazybox-settings-saved')));
   await page.getByRole('button', { name: 'Open Disk Cleanup' }).click();
@@ -390,36 +403,53 @@ async function diskCleanup(browser) {
   await run.getByRole('button', { name: 'Dismiss' }).click();
   await expect(run).toHaveCount(0);
   await expect.poll(() => started()).toBe(undefined);
-  // A failure says so, with its output.
-  await clean.click();
-  await dialog.getByRole('button', { name: 'Clean Go caches', exact: true }).click();
+  // A failure says so, with its output, and leaves the focus where the person types.
+  await confirmClean();
   await expect(run.getByRole('status')).toHaveText('Running');
+  const message = page.getByRole('textbox', { name: 'Message', exact: true });
+  await message.click();
   started().finish(3);
   await expect(run.getByRole('status')).toHaveText('Failed: Exit code 3');
   await expect(run.getByTestId('terminal')).toContainText('finished with 3');
-  // The review is answered in a terminal in the panel. A Terminal panel already open keeps its own tab.
+  await expect(message).toBeFocused();
+  // Terminal panels already open, here and in another window, keep their own tab when the review starts.
   await page.setViewportSize({ width: 2000, height: 1000 }); // room for both side by side
   await page.getByRole('button', { name: 'Open terminal', exact: true }).click();
   const tabs = page.locator('.panel-terminal').getByRole('tab');
   await expect(tabs).toHaveCount(1);
   const mine = await tabs.first().textContent();
+  const other = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await other.goto(url);
+  await other.getByRole('button', { name: 'Open terminal', exact: true }).click();
+  const otherTabs = other.locator('.panel-terminal').getByRole('tab');
+  await expect(otherTabs).toHaveCount(1);
   await review.click();
   const reviewing = page.getByRole('region', { name: 'Review cleanup targets' });
-  await expect.poll(() => started()?.input.join('')).toBe('exec dev-cleaner --verbose --skip procs\r');
-  await expect(reviewing.getByTestId('terminal')).toContainText('running: dev-cleaner');
-  await page.waitForTimeout(2500); // past the Terminal panel's next look at the list
-  await expect(tabs).toHaveCount(1);
-  assert.equal(await tabs.first().textContent(), mine);
-  await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+  await expect(reviewing.getByTestId('terminal')).toContainText('running disk-cleanup/all');
+  await message.click();
+  await page.waitForTimeout(2500); // past each Terminal panel's next look at the list
+  await expect(message).toBeFocused();
+  for (const shown of [tabs, otherTabs]) {
+    await expect(shown).toHaveCount(1);
+    assert.equal(await shown.first().textContent(), mine);
+    await expect(shown.first()).toHaveAttribute('aria-selected', 'true');
+  }
   await workShown();
   await page.screenshot({ path: '.cache/extensions-run-review.png' });
-  // Only when asked does it show there.
+  // Only when asked does it show there, and then in one place; a clean end there is a success.
   await reviewing.getByRole('button', { name: 'Open in Terminal' }).click();
   await expect(tabs).toHaveCount(2);
-  await expect(page.locator('.panel-terminal').getByRole('tab', { name: '~', exact: true })).toHaveAttribute('aria-selected', 'true');
-  await reviewing.getByRole('button', { name: 'Stop' }).click();
-  await expect(reviewing.getByRole('status')).toHaveText('Stopped');
+  await expect(page.locator('.panel-terminal').getByRole('tab', { name: 'Review cleanup targets' })).toHaveAttribute('aria-selected', 'true');
+  await expect(reviewing.getByTestId('terminal')).toHaveCount(0);
+  await expect(otherTabs).toHaveCount(1);
+  started().finish(0);
+  await expect(reviewing.getByRole('status')).toHaveText('Finished');
+  await page.waitForTimeout(1500); // a shell's tab would have closed by now
+  await expect(reviewing.getByRole('status')).toHaveText('Finished');
+  await reviewing.getByRole('button', { name: 'Show here' }).click();
+  await expect(reviewing.getByTestId('terminal')).toContainText('finished with 0');
   await expect(tabs).toHaveCount(1);
+  await other.context().close();
   f.runnerSettings.notices = [];
   await drainPageErrors(errors);
   assert.deepEqual(errors, [], 'no page errors in Disk Cleanup');

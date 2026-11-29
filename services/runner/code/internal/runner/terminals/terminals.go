@@ -32,6 +32,9 @@ import (
 
 const InteractiveCommandPlace = "interactive-command"
 
+// ExtensionRunPlace is the Place of a terminal running an extension's command.
+const ExtensionRunPlace = "extension-run"
+
 // Spec is what a terminal runs and where. Env and Args are never persisted.
 type Spec struct {
 	CollectionID string `json:"collectionId"`
@@ -55,6 +58,8 @@ type Spec struct {
 	AgentConversation string `json:"agentConversation,omitempty"`
 	Place             string `json:"place,omitempty"`
 	RepositoryID      string `json:"repositoryId,omitempty"`
+	// Run names the extension command it runs (runner/extension_runs.go).
+	Run string `json:"run,omitempty"`
 	// PromptMarks: the shell says when its prompt is ready for input (zsh
 	// with Lazybox's integration, agentshell). Set by Start, from the shell
 	// and its environment: a window waits for that mark before typing.

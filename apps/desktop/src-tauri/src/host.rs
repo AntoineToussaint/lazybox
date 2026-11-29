@@ -318,7 +318,8 @@ pub fn start(
         notice: Mutex::new(notice),
         restart: Mutex::new(None),
     });
-    app.set_menu(build_menu(app, &[])?)?;
+    app.set_menu(build_menu(app, &starting_actions(), &[])?)?;
+    crate::menu_close::watch_held_keys();
     for (_, label) in restore {
         open(app, &label)?;
     }
@@ -806,7 +807,15 @@ struct MenuPlan {
 /// platform's items and the action registry's share it: starting from
 /// `Menu::default` and appending to it showed File and Help twice. On macOS the
 /// application menu always comes first, and File is the first after it.
-fn menu_plan(app_name: &str, actions: &[ActionMenuItem], macos: bool) -> Vec<MenuPlan> {
+///
+/// `reserved` is every key an action uses, in the menu or not. The menu takes
+/// a key before the page does, so the host's own items give those up.
+fn menu_plan(
+    app_name: &str,
+    actions: &[ActionMenuItem],
+    reserved: &[String],
+    macos: bool,
+) -> Vec<MenuPlan> {
     use MenuEntry::{Native, Separator};
     use NativeItem::*;
     let menu = |title: &str, entries: Vec<MenuEntry>| MenuPlan {
@@ -816,7 +825,12 @@ fn menu_plan(app_name: &str, actions: &[ActionMenuItem], macos: bool) -> Vec<Men
     let item = |id: &str, title: &str, accelerator: Option<&str>| MenuEntry::Item {
         id: id.into(),
         title: title.into(),
-        accelerator: accelerator.map(Into::into),
+        accelerator: accelerator
+            .filter(|key| {
+                let pressed = key.replace("CmdOrCtrl", if macos { "Cmd" } else { "Ctrl" });
+                !reserved.contains(&pressed)
+            })
+            .map(Into::into),
     };
     let section = |name: &str| {
         let mut entries = Vec::new();
@@ -827,11 +841,11 @@ fn menu_plan(app_name: &str, actions: &[ActionMenuItem], macos: bool) -> Vec<Men
             if action.separator_before && !entries.is_empty() {
                 entries.push(Separator);
             }
-            entries.push(item(
-                &action.id,
-                &action.title,
-                action.accelerator.as_deref(),
-            ));
+            entries.push(MenuEntry::Item {
+                id: action.id.clone(),
+                title: action.title.clone(),
+                accelerator: action.accelerator.clone(),
+            });
         }
         entries
     };
@@ -860,17 +874,11 @@ fn menu_plan(app_name: &str, actions: &[ActionMenuItem], macos: bool) -> Vec<Men
             ],
         ));
     }
-    // Close Window is here only, not in Window too. While an action (Close
-    // Panel) has ⌘W, it takes ⇧⌘W, as in other Mac apps with tabs; the
-    // platform's own item always shows ⌘W. macOS quits from the application menu.
-    let taken = |key: &str| {
-        actions
-            .iter()
-            .any(|action| action.accelerator.as_deref() == Some(key))
-    };
-    let mut close = vec![if macos && taken("Cmd+W") {
-        let key = (!taken("Cmd+Shift+W")).then_some("Cmd+Shift+W");
-        item("close-window", "Close Window", key)
+    // Close Window is here only, not in Window too. On macOS the platform's
+    // own item always has ⌘W, which is Close Panel's, so this one has ⇧⌘W, as
+    // in other Mac apps with tabs. macOS quits from the application menu.
+    let mut close = vec![if macos {
+        item("close-window", "Close Window", Some("CmdOrCtrl+Shift+W"))
     } else {
         Native(CloseWindow)
     }];
@@ -1012,18 +1020,41 @@ fn build_submenu(app: &tauri::AppHandle, plan: &MenuPlan) -> tauri::Result<Subme
 fn build_menu(
     app: &tauri::AppHandle,
     actions: &[ActionMenuItem],
+    reserved: &[String],
 ) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::new(app)?;
-    for plan in menu_plan(&app.package_info().name, actions, cfg!(target_os = "macos")) {
+    for plan in menu_plan(
+        &app.package_info().name,
+        actions,
+        reserved,
+        cfg!(target_os = "macos"),
+    ) {
         menu.append(&build_submenu(app, &plan)?)?;
     }
     Ok(menu)
 }
 
-/// The main window publishes the action menu at start and whenever its keys change.
+/// The menu until a workspace window publishes its actions, and all along when
+/// only other windows are open: ⌘W closes those, and never a workspace window.
+fn starting_actions() -> Vec<ActionMenuItem> {
+    vec![ActionMenuItem {
+        id: "action:layout.close".into(),
+        title: "Close Panel".into(),
+        section: "File".into(),
+        accelerator: Some("Cmd+W".into()),
+        separator_before: false,
+    }]
+}
+
+/// Each workspace window publishes the action menu at start and whenever its
+/// keys change, with every key its actions use (`reserved`).
 #[tauri::command]
-pub fn set_action_menu(app: tauri::AppHandle, items: Vec<ActionMenuItem>) -> Result<(), String> {
-    let menu = build_menu(&app, &items).map_err(|e| e.to_string())?;
+pub fn set_action_menu(
+    app: tauri::AppHandle,
+    items: Vec<ActionMenuItem>,
+    reserved: Vec<String>,
+) -> Result<(), String> {
+    let menu = build_menu(&app, &items, &reserved).map_err(|e| e.to_string())?;
     app.set_menu(menu).map(|_| ()).map_err(|e| e.to_string())
 }
 
@@ -1624,32 +1655,18 @@ fn arrange_windows(
     Ok(())
 }
 
-/// What Close Panel (⌘W) closes.
-#[derive(Debug, PartialEq)]
-enum CloseTarget {
-    Panel,
-    Window,
-    Nothing,
+/// Whether Close Panel (⌘W) closes the window in front. A workspace window
+/// closes its active panel, and stays open when it has none to close. Any
+/// other window (a chat, a console, a macOS panel such as About…) closes, as
+/// ⌘W does in any Mac app. A popped-out window's panels return to the window
+/// they came from.
+fn close_panel_closes_window(focused: Option<&str>) -> bool {
+    !focused.is_some_and(is_workspace_window)
 }
 
-/// A workspace window closes its active panel, and stays open when it has
-/// none to close. Any other window (a chat, a console, a popped-out panel…)
-/// has no panels of its own, so it closes, as ⌘W does there in any Mac app.
-/// With no window in front, nothing closes out of sight.
-fn close_target(focused: Option<&str>) -> CloseTarget {
-    match focused {
-        Some(label) if is_workspace_window(label) => CloseTarget::Panel,
-        Some(_) => CloseTarget::Window,
-        None => CloseTarget::Nothing,
-    }
-}
-
-/// Asks the window in front to close, as its close button does (`CloseRequested`).
-fn close_focused_window(app: &tauri::AppHandle) {
-    if let Some(window) = app.get_focused_window()
-        && let Err(error) = window.close()
-    {
-        report(app, error.to_string());
+fn close_front_window(app: &tauri::AppHandle) {
+    if let Err(error) = crate::menu_close::close_front(app) {
+        report(app, error);
     }
 }
 
@@ -1662,10 +1679,11 @@ pub fn menu_event(app: &tauri::AppHandle, id: &str) {
             .find(|(_, w)| w.is_focused().unwrap_or(false))
             .map(|(label, _)| label);
         if action == "layout.close" {
-            match close_target(focused.as_deref()) {
-                CloseTarget::Panel => {}
-                CloseTarget::Window => return close_focused_window(app),
-                CloseTarget::Nothing => return,
+            if crate::menu_close::from_held_key() {
+                return;
+            }
+            if close_panel_closes_window(focused.as_deref()) {
+                return close_front_window(app);
             }
         }
         // The window in front runs it; with none in front, the main window.
@@ -1688,7 +1706,12 @@ pub fn menu_event(app: &tauri::AppHandle, id: &str) {
         | "layout-next-display"
         | "layout-save"
         | "layout-restore" => arrange_windows(app, id, None),
-        "close-window" => return close_focused_window(app),
+        "close-window" => {
+            if !crate::menu_close::from_held_key() {
+                close_front_window(app);
+            }
+            return;
+        }
         "reopen-agent" => open(app, "main"),
         "reopen-closed" => reopen_closed(app.clone()),
         "zoom-in" | "zoom-out" | "zoom-reset" => {
@@ -1825,20 +1848,20 @@ mod tests {
         let titles = |menus: &[MenuPlan]| -> Vec<String> {
             menus.iter().map(|menu| menu.title.clone()).collect()
         };
-        let mac = menu_plan("Lazybox", &actions, true);
+        let mac = menu_plan("Lazybox", &actions, &[], true);
         assert_eq!(
             titles(&mac),
             [
                 "Lazybox", "File", "Edit", "View", "Go", "Surfaces", "Window", "Help"
             ]
         );
-        let other = menu_plan("Lazybox", &actions, false);
+        let other = menu_plan("Lazybox", &actions, &[], false);
         assert_eq!(
             titles(&other),
             ["File", "Edit", "View", "Go", "Surfaces", "Window", "Help"]
         );
         // Before the main window publishes its actions, too.
-        let unpublished = menu_plan("Lazybox", &[], true);
+        let unpublished = menu_plan("Lazybox", &starting_actions(), &[], true);
         for menus in [&mac, &other, &unpublished] {
             let bar = MenuPlan {
                 title: String::new(),
@@ -1846,53 +1869,57 @@ mod tests {
             };
             assert_no_duplicates(&bar, &mut Default::default(), &mut Default::default());
         }
+        let ids = |menu: &MenuPlan| -> Vec<String> {
+            menu.entries
+                .iter()
+                .filter_map(|entry| match entry {
+                    MenuEntry::Item { id, .. } => Some(id.clone()),
+                    _ => None,
+                })
+                .collect()
+        };
+        assert_eq!(ids(&mac[1]), ["action:task.new", "close-window"]);
         assert_eq!(
-            mac[1].entries,
-            [
-                MenuEntry::Item {
-                    id: "action:task.new".into(),
-                    title: "task.new".into(),
-                    accelerator: Some("Cmd+N".into()),
-                },
-                MenuEntry::Separator,
-                MenuEntry::Native(NativeItem::CloseWindow),
-            ]
-        );
-        assert_eq!(
-            unpublished[1].entries,
-            [MenuEntry::Native(NativeItem::CloseWindow)]
+            ids(&unpublished[1]),
+            ["action:layout.close", "close-window"]
         );
     }
 
+    /// The menu takes a key before the page does, so a host item must not
+    /// have one that an action uses, in the menu or not.
     #[test]
-    fn close_window_gives_up_its_key_to_close_panel() {
-        let close_window = |actions: &[ActionMenuItem]| {
-            let menus = menu_plan("Lazybox", actions, true);
-            menus[1].entries.last().cloned().expect("Close Window")
+    fn the_hosts_items_give_up_keys_the_actions_use() {
+        let key = |id: &str, reserved: &[String]| {
+            menu_plan("Lazybox", &starting_actions(), reserved, true)
+                .into_iter()
+                .flat_map(|menu| menu.entries)
+                .find_map(|entry| match entry {
+                    MenuEntry::Item {
+                        id: found,
+                        accelerator,
+                        ..
+                    } if found == id => Some(accelerator),
+                    _ => None,
+                })
+                .expect("the item is in the menu")
         };
-        let custom = |key: Option<&str>| MenuEntry::Item {
-            id: "close-window".into(),
-            title: "Close Window".into(),
-            accelerator: key.map(Into::into),
-        };
-        let close = menu_action("layout.close", "File", Some("Cmd+W"));
-        let other = menu_action("task.new", "File", Some("Cmd+Shift+W"));
-        let rebound = menu_action("layout.close", "File", Some("Cmd+E"));
         assert_eq!(
-            close_window(std::slice::from_ref(&close)),
-            custom(Some("Cmd+Shift+W"))
+            key("close-window", &[]).as_deref(),
+            Some("CmdOrCtrl+Shift+W")
         );
-        assert_eq!(close_window(&[close, other]), custom(None));
-        assert_eq!(
-            close_window(&[rebound]),
-            MenuEntry::Native(NativeItem::CloseWindow)
-        );
+        assert_eq!(key("reload-view", &[]).as_deref(), Some("CmdOrCtrl+R"));
+        let reserved = ["Cmd+Shift+W".to_string(), "Cmd+R".to_string()];
+        assert_eq!(key("close-window", &reserved), None);
+        assert_eq!(key("reload-view", &reserved), None);
+        // An action keeps its own key.
+        let own = ["Cmd+W".to_string()];
+        assert_eq!(key("action:layout.close", &own).as_deref(), Some("Cmd+W"));
     }
 
     #[test]
     fn close_panel_closes_a_window_only_where_there_are_no_panels() {
         for label in ["main", "workspace-a"] {
-            assert_eq!(close_target(Some(label)), CloseTarget::Panel, "{label}");
+            assert!(!close_panel_closes_window(Some(label)), "{label}");
         }
         for label in [
             "setup",
@@ -1903,9 +1930,10 @@ mod tests {
             "web-a",
             "popout-1",
         ] {
-            assert_eq!(close_target(Some(label)), CloseTarget::Window, "{label}");
+            assert!(close_panel_closes_window(Some(label)), "{label}");
         }
-        assert_eq!(close_target(None), CloseTarget::Nothing);
+        // No Lazybox window is in front: a macOS panel may be.
+        assert!(close_panel_closes_window(None));
     }
 
     /// A popped-out panel window is drawn by the workspace window that opened

@@ -120,7 +120,7 @@ const tail = [
   // Every tab of the page in turn: the active group's, then the next group's (a group of one tab is one step, as before).
   { id: 'layout.next-group', title: 'Next tab or panel group', group: 'Layout', icon: 'chevronRight', keys: 'Ctrl+Tab', scope: 'global', safe: true, keywords: 'dock pane focus cycle conversation tab' },
   { id: 'layout.previous-group', title: 'Previous tab or panel group', group: 'Layout', icon: 'back', keys: 'Ctrl+Shift+Tab', scope: 'global', safe: true, keywords: 'dock pane focus cycle conversation tab' },
-  { id: 'layout.reopen-tab', title: 'Reopen the last closed conversation tab', group: 'Layout', icon: 'refresh', keys: 'Mod+Shift+t', scope: 'global', keywords: 'undo close restore conversation chat tab back' },
+  { id: 'layout.reopen-tab', title: 'Reopen the last closed conversation tab', group: 'Layout', icon: 'refresh', keys: 'Mod+Shift+t', scope: 'global', keywords: 'undo close restore conversation chat tab back', menu: { section: 'File', title: 'Reopen Closed Tab' } },
   { id: 'layout.float', title: 'Float the active panel over the page', group: 'Layout', icon: 'float', keys: '', scope: 'global', keywords: 'dock pane window overlay' },
   { id: 'layout.window', title: 'Open the active panel in a new window', group: 'Layout', icon: 'external', keys: '', scope: 'global', keywords: 'dock pane pop out detach second screen' },
   // Panels in windows of their own (a chat's window, a popped-out group): back where they came from.
@@ -346,9 +346,13 @@ export function runAction(id: string, argument?: unknown, source: ActionSource =
 /**
  * From the native menu. If the webview already took the key that the menu
  * item names (both saw it), the action ran from the keyboard a moment ago.
+ * In the desktop app the menu takes its keys before the page does, so here too
+ * an open dialog keeps layout actions from changing the panels behind it.
  */
 export function runMenuAction(id: string): boolean {
   if (lastKeyRun.id === id && Date.now() - lastKeyRun.at < 400) return false;
+  const definition = actionDefinition(id);
+  if (definition?.group === 'Layout' && !definition.overDialogs && document.querySelector('dialog[open]')) return false;
   return runAction(id, undefined, 'menu');
 }
 
@@ -375,10 +379,17 @@ export function actionMenuItems(ids: readonly ActionId[], keymap?: Partial<Recor
   return actionsFor({ ids }, keymap).map(action => ({ label: action.title, icon: action.icon, shortcut: action.keys[0] ? displayBinding(action.keys[0]).join(' ') : undefined, disabled: !action.enabled, run: () => action.run() }));
 }
 
+const accelerator = (binding: string) => binding.split('+').map((part, i, all) => i < all.length - 1 ? ({ Meta: 'Cmd', Ctrl: 'Ctrl', Alt: 'Alt', Shift: 'Shift' } as Record<string, string>)[part] || part : part.length === 1 ? part.toUpperCase() : part).join('+');
+/**
+ * Every chord the actions use, in the menu or not. On the desktop the menu
+ * takes a key before the page does, so the host's own items give these up.
+ */
+export function nativeMenuKeys(keymap: Partial<Record<string, string>>): string[] {
+  return [...new Set(actionDefinitions.flatMap(definition => bindings(keymap[definition.id]).filter(isChord).map(key => accelerator(canonicalKey(key)))))];
+}
 /** What the native menu bar shows: the menu entries with their first chord as the accelerator. */
 export type NativeMenuItem = { id: string; title: string; section: MenuSection; accelerator?: string; separatorBefore: boolean };
 export function nativeMenuItems(keymap: Partial<Record<string, string>>): NativeMenuItem[] {
-  const accelerator = (binding: string) => binding.split('+').map((part, i, all) => i < all.length - 1 ? ({ Meta: 'Cmd', Ctrl: 'Ctrl', Alt: 'Alt', Shift: 'Shift' } as Record<string, string>)[part] || part : part.length === 1 ? part.toUpperCase() : part).join('+');
   return actionDefinitions.flatMap(definition => {
     const menu = (definition as ActionDefinition).menu;
     if (!menu) return [];

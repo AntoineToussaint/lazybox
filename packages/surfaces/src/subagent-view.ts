@@ -76,7 +76,13 @@ export class SubagentView {
   notify = () => { this.version++; for (const listener of this.listeners) listener(); };
 
   /** Adopt the latest fold; listeners are told after the render that carried it commits. */
-  setIndex(index: Subagents) { this.index = index; }
+  setIndex(index: Subagents) {
+    // An id that turned out to name a sub-agent known by another: what the person did to its card follows.
+    if (index.aliases !== this.index.aliases) for (const [alias, id] of Object.entries(index.aliases)) {
+      for (const set of [this.expanded, this.results, this.seen, this.stopping, this.gone, this.cleared]) if (set.delete(alias)) set.add(id);
+    }
+    this.index = index;
+  }
   setSession(session: Session | undefined) {
     const runner: Record<string, string> = {};
     const names: Record<string, string> = {};

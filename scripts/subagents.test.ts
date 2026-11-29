@@ -580,6 +580,84 @@ test('an open task panel follows the spawn once the provider links the two IDs',
   assert.equal(panelAgent(t.subagents, task)?.items.length, 1);
 });
 
+test('a task listed before it names its spawning call is one sub-agent with one card', () => {
+  // As journaled: the call, then background_tasks_changed (no call id), then task_started.
+  const task = 'attempt-0:claude-task:audit', spawn = 'claude-tool:toolu_audit';
+  const run = () => {
+    cursor = 0n;
+    return [
+      record(0, { type: 'turn_started' }),
+      record(10, { type: 'tool_activity', data: call('toolu_audit', 'Agent', 'running', { input: { description: 'Audit unit tests', prompt: 'Audit them.', subagent_type: 'general-purpose', run_in_background: true } }) }),
+      record(14, { type: 'agent_status', agentId: task, parentAgentId: 'root', nativeId: 'audit', name: 'Audit unit tests', agentKind: 'local_agent', status: 'running', data: { backgrounded: true } }),
+      record(18, { type: 'agent_status', agentId: task, parentAgentId: 'root', nativeId: 'audit', name: 'Audit unit tests', agentKind: 'local_agent', status: 'running', data: { toolUseId: 'toolu_audit', backgrounded: true } }),
+      record(30, { type: 'message_delta', text: 'Meanwhile…' }),
+    ];
+  };
+  const live = run().reduce((state, entry) => fold(state, entry), emptyTranscript());
+  for (const t of [live, fold(emptyTranscript(), ...run())]) {
+    assert.deepEqual(t.messages.map(m => m.type), ['subagent', 'message_delta']);
+    assert.equal(t.messages[0].agentId, spawn);
+    assert.deepEqual(t.subagents.order, [spawn], 'nothing that reads the index counts it twice');
+    assert.deepEqual(Object.keys(t.subagents.byId), [spawn]);
+    assert.equal(t.subagents.byId[spawn].runnerId, task, 'Stop names the id the Runner knows');
+    assert.equal(panelAgent(t.subagents, task)?.id, spawn);
+  }
+});
+
+test('linking a task to its spawn keeps what the task did, and does not change the earlier state', () => {
+  cursor = 0n;
+  const task = 'claude-task:early', spawn = 'claude-tool:toolu_early', nested = 'claude-tool:toolu_inner';
+  const before = fold(emptyTranscript(),
+    record(0, { type: 'agent_status', agentId: task, nativeId: 'early', status: 'running', name: 'Early', data: { backgrounded: true } }),
+    record(5, { type: 'message_delta', agentId: task, text: 'Looking' }),
+    record(6, { type: 'tool_activity', agentId: task, data: call('read', 'Read', 'running', { input: { file_path: 'a.ts' } }) }),
+    record(7, { type: 'tool_activity', agentId: task, data: call('toolu_inner', 'Agent', 'running', { input: { description: 'Inner', prompt: 'p' } }) }),
+    record(8, { type: 'message_delta', text: 'Started it.' }),
+    record(9, { type: 'turn_started' }),
+    record(10, { type: 'tool_activity', data: call('toolu_early', 'Agent', 'running', { input: { description: 'Early work', prompt: 'Do it.' } }) }),
+  );
+  const start = before.turnStart!;
+  assert.equal(before.messages.filter(m => m.type === 'subagent').length, 2, 'nothing says yet that they are the same');
+  const t = fold(before, record(20, { type: 'agent_status', agentId: task, nativeId: 'early', status: 'running', data: { toolUseId: 'toolu_early' } }));
+  assert.deepEqual(t.messages.filter(m => m.type === 'subagent').map(m => m.agentId), [spawn]);
+  assert.equal(t.turnStart, start - 1, 'the turn still starts at the same message');
+  const agent = t.subagents.byId[spawn];
+  assert.deepEqual(agent.items.map(item => item.kind), ['message', 'tool', 'agent']);
+  assert.equal(agent.toolCount, 1);
+  assert.equal(agent.startedAt, T0);
+  assert.equal(agent.backgrounded, true);
+  assert.deepEqual(agent.children, [nested]);
+  assert.equal(t.subagents.byId[nested].parentId, spawn);
+  assert.deepEqual(subagentTree(t.subagents).map(row => [row.agent.id, row.depth]), [[spawn, 0], [nested, 1]]);
+  // Background work outlives the turn, though only the task's first report said it was that.
+  assert.equal(fold(t, record(30, { type: 'turn_ended', status: 'completed' })).subagents.byId[spawn].status, 'running');
+  assert.equal(before.messages.filter(m => m.type === 'subagent').length, 2, 'the earlier state is untouched');
+  assert.equal(before.subagents.byId[task].items.length, 3);
+  assert.equal(before.subagents.byId[nested].parentId, task);
+});
+
+test('a background command that names a sub-agent\'s call is not folded into it', () => {
+  cursor = 0n;
+  const t = fold(emptyTranscript(),
+    record(0, { type: 'tool_activity', data: call('toolu_x', 'Agent', 'running', { input: { description: 'Work', prompt: 'p' } }) }),
+    record(5, { type: 'agent_status', agentId: 'claude-task:sh', nativeId: 'sh', name: 'pytest', agentKind: 'local_bash', status: 'running' }),
+    record(9, { type: 'agent_status', agentId: 'claude-task:sh', nativeId: 'sh', status: 'running', data: { toolUseId: 'toolu_x' } }),
+  );
+  assert.equal(t.subagents.byId['claude-task:sh']?.kind, 'command');
+  assert.equal(t.subagents.byId['claude-tool:toolu_x']?.kind, 'agent');
+  assert.equal(t.messages.filter(m => m.type === 'subagent').length, 1);
+});
+
+test('two sub-agents started together stay two', () => {
+  cursor = 0n;
+  const spawn = (n: number) => record(n, { type: 'tool_activity', data: call(`toolu_${n}`, 'Agent', 'running', { input: { description: 'Same task', prompt: 'Same prompt' } }) });
+  const listed = (n: number) => record(10 + n, { type: 'agent_status', agentId: `claude-task:${n}`, nativeId: `${n}`, name: 'Same task', status: 'running', data: { backgrounded: true } });
+  const linked = (n: number) => record(20 + n, { type: 'agent_status', agentId: `claude-task:${n}`, nativeId: `${n}`, name: 'Same task', status: 'running', data: { toolUseId: `toolu_${n}` } });
+  const t = fold(emptyTranscript(), spawn(1), spawn(2), listed(1), listed(2), linked(1), linked(2));
+  assert.deepEqual(t.messages.filter(m => m.type === 'subagent').map(m => m.agentId), ['claude-tool:toolu_1', 'claude-tool:toolu_2']);
+  assert.deepEqual(t.subagents.order, ['claude-tool:toolu_1', 'claude-tool:toolu_2']);
+});
+
 test('a retained tail starting at a command lifecycle frame never creates a reviewer card', () => {
   for (const name of ['command', 'mcp__lazybox__command']) {
     const agentId = 'attempt-1:claude-tool:shell';

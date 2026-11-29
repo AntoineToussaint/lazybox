@@ -13,7 +13,6 @@ import { ProviderGroups } from './SubscriptionGroups';
 import './subscription-switch.css';
 
 const askedKey = 'auto-switch-asked';
-export const continuationKey = (session: Session) => `subscription-continuation:${session.id}:${session.profileId}:${session.fault}:${session.account?.resetAt ?? ''}`;
 const waitKey = (session: string) => `subscription-wait:${session}`;
 const providerName = (provider: string) => agentTitle(provider, [], 'this agent');
 
@@ -48,7 +47,8 @@ export function SubscriptionControls({ session, profiles, viewState, dialogOpen,
   const { settings } = useRunnerSettings();
   const automatic = !!settings?.automaticSwitchingProviders.includes(provider);
   const limit = sessionLimit(session);
-  const continuation = limit && readPreference(viewState, continuationKey(session));
+  // Continued in a new conversation (ContinueElsewhere): the Runner keeps the link, so every device offers it.
+  const continuation = limit && session.continuedInSessionId;
   const switchTo = async (profileId: string, always: boolean) => {
     const result = await api.switchSubscription({ sessionId: session.id, profileId, enableRotation: always });
     if (result.session) onSession(result.session);

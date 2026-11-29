@@ -102,6 +102,9 @@ continue. You can also switch at any time from the session menu (⋯) →
 conversation has ended because its subscription is dead, and the new agent
 gets the requests, progress, queued messages, your draft, and where the work
 ran (folder and branches), with an instruction to check the files first.
+Both conversations link to each other on every device. To have this happen by
+itself when every account of an agent is used up, see the
+[account policy's `continueIn`](extensions.md#account-policies).
 
 In **Switch subscription…**, the refresh icon beside the close button asks the
 provider for the usage of every subscription you signed in to in Lazybox, so a

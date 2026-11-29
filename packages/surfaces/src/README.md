@@ -79,7 +79,7 @@ The **Recent** view in the Agents sidebar orders conversations by their
 latest observed activity with timestamps and the latest status or message.
 The **Priority** view groups conversations by what needs attention.
 
-**Continue in another agent…** (⋯ menu, header context menu, limit card; `ContinueElsewhereDialog` in `SubscriptionSwitch.tsx`, choices from `continuationChoices`) opens a new conversation in the same workspace on any other subscription and sends the handoff from `continuation-prompt.ts`. After a confirmed handoff at a limit, returning to the source on the same device shows **Open continued conversation** for that limit.
+**Continue in another agent…** (⋯ menu, header context menu, limit card; `ContinueElsewhereDialog` in `SubscriptionSwitch.tsx`, choices from `continuationChoices`) opens a new conversation in the same workspace on any other subscription and sends the handoff from `continuation-prompt.ts`. The Runner opens and links the new conversation (`ContinueElsewhere`), so at a limit the source shows **Open continued conversation** on every device (`Session.continuedInSessionId`), and its "Continued in …" line opens it too.
 
 On a subscription limit card, **Show all subscriptions** opens the latest reported account states grouped by provider, including the current account and reported reset times.
 

@@ -131,6 +131,7 @@ func wireSession(e *runner.Execution) *pb.Session {
 	w.ConversationId = e.Saved.ConversationID
 	w.AgentType = wireAgentType(e.Purpose)
 	w.ForkedFromSessionId, w.ForkedFromCursor = e.Saved.ForkedFrom, e.Saved.ForkCursor
+	w.ContinuedFromSessionId, w.ContinuedInSessionId = e.Saved.ContinuedFrom, e.Saved.ContinuedIn
 	w.Permission, w.Workflow = e.Options.Permission, e.Options.Workflow
 	w.BehaviorProfile = e.Options.BehaviorProfile
 	w.Effort = e.Options.Effort
@@ -1149,7 +1150,7 @@ func unreadableSession(r sessionstore.Record, err error) *pb.Session {
 	if title == "" {
 		title = r.Title
 	}
-	return &pb.Session{AgentType: wireAgentType(r.Purpose), Id: r.ID, ConversationId: r.ConversationID, ProfileId: r.ProfileID, Provider: r.Provider, PreviousExecutionId: r.Previous, WorkId: r.WorkID, CollectionId: r.CollectionID, WorkingDirectory: r.Cwd, Purpose: r.Purpose, Title: title, Historical: true, Closed: true, Status: string(agent.Unknown), Fault: "conversation unreadable: " + err.Error(), CreatedAtUnixMillis: r.CreatedAt.UnixMilli(), PinnedAtUnixMillis: r.PinnedAt, ArchivedAtUnixMillis: r.ArchivedAt}
+	return &pb.Session{AgentType: wireAgentType(r.Purpose), Id: r.ID, ConversationId: r.ConversationID, ProfileId: r.ProfileID, Provider: r.Provider, PreviousExecutionId: r.Previous, WorkId: r.WorkID, CollectionId: r.CollectionID, WorkingDirectory: r.Cwd, Purpose: r.Purpose, Title: title, Historical: true, Closed: true, Status: string(agent.Unknown), Fault: "conversation unreadable: " + err.Error(), CreatedAtUnixMillis: r.CreatedAt.UnixMilli(), PinnedAtUnixMillis: r.PinnedAt, ArchivedAtUnixMillis: r.ArchivedAt, ContinuedFromSessionId: r.ContinuedFrom, ContinuedInSessionId: r.ContinuedIn}
 }
 func (s *Service) RestartWithPermission(ctx context.Context, r *pb.RestartWithPermissionRequest) (*pb.SessionResponse, error) {
 	e, err := s.Bench.Get(r.SessionId)
@@ -1316,4 +1317,31 @@ func (s *Service) ArchiveConversation(ctx context.Context, r *pb.ArchiveConversa
 		}
 	}
 	return s.sessionResponse(ctx, e)
+}
+
+// ContinueElsewhere opens a conversation that continues another in the same
+// workspace, on any subscription (runner/continuation.go). A brief that was
+// not delivered is a warning beside the conversation, which stands.
+func (s *Service) ContinueElsewhere(ctx context.Context, r *pb.ContinueElsewhereRequest) (*pb.SessionResponse, error) {
+	if r.SourceSessionId == "" || r.ProfileId == "" || r.RequestKey == "" {
+		return nil, grpcError(codes.InvalidArgument, errors.New("source_session_id, profile_id and request_key are required"))
+	}
+	if len(r.Brief) > 256<<10 {
+		return nil, grpcError(codes.InvalidArgument, errors.New("the brief exceeds 256 KiB"))
+	}
+	next, err := s.Bench.ContinueElsewhere(ctx, runner.Continuation{Source: r.SourceSessionId, Profile: r.ProfileId, Brief: r.Brief, RequestKey: r.RequestKey})
+	if next == nil {
+		if errors.Is(err, runner.ErrContinuation) {
+			return nil, grpcError(codes.FailedPrecondition, err)
+		}
+		return nil, rpcError(err)
+	}
+	response, rerr := s.sessionResponse(ctx, next)
+	if rerr != nil {
+		return nil, rerr
+	}
+	if err != nil {
+		response.Warning = err.Error()
+	}
+	return response, nil
 }

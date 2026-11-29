@@ -19,7 +19,7 @@ completion.
 | `homepage` | An `https://` address. |
 | `panels` | 1–8 panels: `id` (lowercase, digits, dashes), `title`, `entry` (an `.html` page of the folder, default `index.html`), `icon`, `description`. Optional with an `accountPolicy` or a Runner-managed workflow grant. |
 | `grants` | What it asks for (below), up to 40. `switch:claude` and `switch:codex` are an account policy's: the providers it may switch. |
-| `accountPolicy` | What the Runner does at a subscription limit: `switchOnLimit` (`true` moves the conversation to another signed-in account of its provider) and `accounts` (ids to try, in order; empty is every other one). Needs a `switch:<provider>` grant. See [account policies](../guides/extensions.md#account-policies). |
+| `accountPolicy` | What the Runner does at a subscription limit: `switchOnLimit` (`true` moves the conversation to another signed-in account of its provider) and `accounts` (ids to try, in order; empty is every other one) and `continueIn` (agents — `claude`, `codex`, `acp:<id>` — to continue a conversation in, as a new conversation in the same workspace, once no account of its own agent can take work; empty never leaves its agent). Needs a `switch:<provider>` grant. See [account policies](../guides/extensions.md#account-policies). |
 | `network` | Origins it may fetch from, up to 16: `https://host[:port]`, `https://*.example.com`, or `http://localhost[:port]` / `http://127.0.0.1[:port]`. No paths. |
 
 Icons: `puzzle` (default), `chart`, `columns`, `activity`, `target`, `sliders`,

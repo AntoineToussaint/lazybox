@@ -116,6 +116,7 @@ const (
 	RunnerService_PreviewWorkspaceDeletion_FullMethodName     = "/lazybox.bench.v1.RunnerService/PreviewWorkspaceDeletion"
 	RunnerService_DeleteWorkspace_FullMethodName              = "/lazybox.bench.v1.RunnerService/DeleteWorkspace"
 	RunnerService_ContinueSession_FullMethodName              = "/lazybox.bench.v1.RunnerService/ContinueSession"
+	RunnerService_ContinueElsewhere_FullMethodName            = "/lazybox.bench.v1.RunnerService/ContinueElsewhere"
 	RunnerService_WatchEvents_FullMethodName                  = "/lazybox.bench.v1.RunnerService/WatchEvents"
 	RunnerService_ReadSessionTail_FullMethodName              = "/lazybox.bench.v1.RunnerService/ReadSessionTail"
 	RunnerService_StartCommand_FullMethodName                 = "/lazybox.bench.v1.RunnerService/StartCommand"
@@ -444,6 +445,12 @@ type RunnerServiceClient interface {
 	PreviewWorkspaceDeletion(ctx context.Context, in *CollectionRequest, opts ...grpc.CallOption) (*WorkspaceDeletionPreview, error)
 	DeleteWorkspace(ctx context.Context, in *DeleteWorkspaceRequest, opts ...grpc.CallOption) (*CollectionResponse, error)
 	ContinueSession(ctx context.Context, in *ContinueSessionRequest, opts ...grpc.CallOption) (*SessionResponse, error)
+	// Opens a new conversation that continues another, in the same workspace,
+	// on any subscription of any agent, and sends it a brief of the source.
+	// Both conversations keep the link (Session.continued_from_session_id,
+	// continued_in_session_id). A retry with the same request_key returns the
+	// conversation it opened.
+	ContinueElsewhere(ctx context.Context, in *ContinueElsewhereRequest, opts ...grpc.CallOption) (*SessionResponse, error)
 	WatchEvents(ctx context.Context, in *WatchEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[JournalEvent], error)
 	// The latest turns of a conversation in one response, or an earlier page:
 	// a window shows the latest at once and reads the rest in a few pages
@@ -1796,6 +1803,16 @@ func (c *runnerServiceClient) ContinueSession(ctx context.Context, in *ContinueS
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(SessionResponse)
 	err := c.cc.Invoke(ctx, RunnerService_ContinueSession_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) ContinueElsewhere(ctx context.Context, in *ContinueElsewhereRequest, opts ...grpc.CallOption) (*SessionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SessionResponse)
+	err := c.cc.Invoke(ctx, RunnerService_ContinueElsewhere_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -3460,6 +3477,12 @@ type RunnerServiceServer interface {
 	PreviewWorkspaceDeletion(context.Context, *CollectionRequest) (*WorkspaceDeletionPreview, error)
 	DeleteWorkspace(context.Context, *DeleteWorkspaceRequest) (*CollectionResponse, error)
 	ContinueSession(context.Context, *ContinueSessionRequest) (*SessionResponse, error)
+	// Opens a new conversation that continues another, in the same workspace,
+	// on any subscription of any agent, and sends it a brief of the source.
+	// Both conversations keep the link (Session.continued_from_session_id,
+	// continued_in_session_id). A retry with the same request_key returns the
+	// conversation it opened.
+	ContinueElsewhere(context.Context, *ContinueElsewhereRequest) (*SessionResponse, error)
 	WatchEvents(*WatchEventsRequest, grpc.ServerStreamingServer[JournalEvent]) error
 	// The latest turns of a conversation in one response, or an earlier page:
 	// a window shows the latest at once and reads the rest in a few pages
@@ -4136,6 +4159,9 @@ func (UnimplementedRunnerServiceServer) DeleteWorkspace(context.Context, *Delete
 }
 func (UnimplementedRunnerServiceServer) ContinueSession(context.Context, *ContinueSessionRequest) (*SessionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ContinueSession not implemented")
+}
+func (UnimplementedRunnerServiceServer) ContinueElsewhere(context.Context, *ContinueElsewhereRequest) (*SessionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ContinueElsewhere not implemented")
 }
 func (UnimplementedRunnerServiceServer) WatchEvents(*WatchEventsRequest, grpc.ServerStreamingServer[JournalEvent]) error {
 	return status.Error(codes.Unimplemented, "method WatchEvents not implemented")
@@ -6304,6 +6330,24 @@ func _RunnerService_ContinueSession_Handler(srv interface{}, ctx context.Context
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RunnerServiceServer).ContinueSession(ctx, req.(*ContinueSessionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_ContinueElsewhere_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ContinueElsewhereRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ContinueElsewhere(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ContinueElsewhere_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ContinueElsewhere(ctx, req.(*ContinueElsewhereRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -9233,6 +9277,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ContinueSession",
 			Handler:    _RunnerService_ContinueSession_Handler,
+		},
+		{
+			MethodName: "ContinueElsewhere",
+			Handler:    _RunnerService_ContinueElsewhere_Handler,
 		},
 		{
 			MethodName: "ReadSessionTail",

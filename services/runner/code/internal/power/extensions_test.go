@@ -245,6 +245,55 @@ func TestAccountPolicyIsWhatThePersonApproved(t *testing.T) {
 	}
 }
 
+// continueIn names the agents a conversation continues in once none of its
+// own agent's accounts can take work: only for providers the person approved
+// a switch grant for, never its own agent, and nothing when the bundled
+// policy (which does not set it) is installed.
+func TestAccountPolicyContinueInIsForApprovedProvidersOnly(t *testing.T) {
+	m, issues, err := ParseExtension([]byte("lazybox: 1\nname: R\ngrants: [switch:codex, switch:claude]\naccountPolicy:\n  continueIn: [claude, acp:gemini, codex]\n"))
+	if err != nil || len(issues) != 0 || !slices.Equal(m.AccountPolicy.ContinueIn, []string{"claude", "acp:gemini", "codex"}) || m.AccountPolicy.SwitchOnLimit {
+		t.Fatalf("%v %+v %+v", err, issues, m.AccountPolicy)
+	}
+	for manifest, path := range map[string]string{
+		"lazybox: 1\nname: R\ngrants: [switch:codex]\naccountPolicy: {continueIn: [gemini]}\n":   "accountPolicy.continueIn",
+		"lazybox: 1\nname: R\ngrants: [switch:codex]\naccountPolicy: {continueIn: [acp:../x]}\n": "accountPolicy.continueIn",
+	} {
+		_, issues, _ := ParseExtension([]byte(manifest))
+		if i := extIssue(issues, path); i == nil || i.Severity != "error" {
+			t.Errorf("%q: no error at %s: %+v", manifest, path, issues)
+		}
+	}
+	dir := t.TempDir()
+	writeExtension(t, dir, "fallback", "lazybox: 1\nname: Fallback\ngrants: [switch:codex]\naccountPolicy:\n  continueIn: [claude, codex]\n")
+	e := NewExtensions(dir, filepath.Join(t.TempDir(), "extensions.json"))
+	t.Cleanup(e.Close)
+	info, _ := e.Snapshot().Find("fallback")
+	if info.ContinuesFor("codex") != nil {
+		t.Fatal("continues before the person approved it")
+	}
+	snap, err := e.Approve("fallback", info.Manifest.Grants, info.Manifest.Hosts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, _ = snap.Find("fallback")
+	if !slices.Equal(info.ContinuesFor("codex"), []string{"claude"}) || info.ContinuesFor("claude") != nil || info.SwitchesFor("codex") {
+		t.Fatalf("continues %v for codex (its own agent dropped), %v for claude (no grant); switches: %v", info.ContinuesFor("codex"), info.ContinuesFor("claude"), info.SwitchesFor("codex"))
+	}
+	if snap, _ = e.SetEnabled("fallback", false); func() bool { info, _ = snap.Find("fallback"); return info.ContinuesFor("codex") != nil }() {
+		t.Fatal("an extension turned off still continues")
+	}
+	bundled := t.TempDir()
+	if _, err := WriteExtension(bundled, "subscription-rotation", "", "subscription-rotation"); err != nil {
+		t.Fatal(err)
+	}
+	r := NewExtensions(bundled, filepath.Join(t.TempDir(), "extensions.json"))
+	t.Cleanup(r.Close)
+	rotation, _ := r.Snapshot().Find("subscription-rotation")
+	if len(rotation.Manifest.AccountPolicy.ContinueIn) != 0 {
+		t.Fatal("the bundled policy must never leave a conversation's agent by default")
+	}
+}
+
 // Nothing runs until the person approves exactly what it asks for; an update
 // that asks for more runs with what was approved until it is reviewed;
 // sessions holding grants that no longer hold are revoked.

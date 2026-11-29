@@ -186,6 +186,29 @@ accountPolicy:
   This is the one approval Lazybox makes on the person's behalf, once per
   state; a copy the person turned off is left off, and fresh state gets
   nothing.
+- **Continuing in another agent (`continueIn`).** A policy may also name
+  agents (`claude`, `codex`, `acp:<id>`), in order, to continue a
+  conversation in once **no** account of its own agent can take work:
+
+  ```yaml
+  accountPolicy:
+    switchOnLimit: true
+    continueIn: [codex]
+  ```
+
+  It applies to the providers of its approved `switch:<provider>` grants
+  (`ExtensionInfo.ContinuesFor`), never to the conversation's own agent, and
+  needs no `switchOnLimit`. When a turn ends with the conversation stopped by
+  `exhausted`, `auth_required` or `billing_error` (a rate limit, `throttled`,
+  waits instead) and every other account of its agent is limited, the Runner
+  opens a new conversation in the same workspace on the first ready account of
+  the first agent listed, and delivers a brief it writes from the journal plus
+  where the work stands (`internal/runner/continuation.go`). Once per
+  conversation, never one the person already continued; both conversations
+  keep the link (`Session.continued_from_session_id` /
+  `continued_in_session_id`). The approval sheet names the agents. The bundled
+  *Subscription rotation* leaves it as a commented example: nobody's
+  conversations leave their agent by default.
 
 **Why declarative, not code.** An extension's code runs in a sandboxed panel
 with an opaque origin and a credential that admits only read and show RPCs.

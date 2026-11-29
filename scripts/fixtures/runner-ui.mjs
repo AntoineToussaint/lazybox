@@ -1053,6 +1053,20 @@ actions:
         if (runner.journalMessages) openEvents(session.id);
         return json({ session });
       }
+      // A conversation continued in a new one (ContinueElsewhere): opened in the
+      // source's workspace, both linked, the brief kept as its first message.
+      // A retry with the same request key is the same conversation.
+      case 'ContinueElsewhere': {
+        mutations.push({ method, body });
+        const source = sessions.find(value => value.id === body.sourceSessionId); if (!source) return error('not_found', 'conversation not found');
+        if (!body.requestKey) return error('invalid_argument', 'request_key is required');
+        const again = sessions.find(value => value.continuationKey === body.requestKey && value.continuedFromSessionId === source.id);
+        if (again) return json({ session: again });
+        const session = { id: `continued-${sessions.length}`, collectionId: source.collectionId, workId: source.workId, profileId: body.profileId, workingDirectory: source.workingDirectory, title: source.title, permission: source.permission, workflow: source.workflow, capabilities: { files: true }, pending: [], continuedFromSessionId: source.id, continuationKey: body.requestKey };
+        sessions.push(session); source.continuedInSessionId = session.id;
+        if (runner.journalMessages) openEvents(session.id);
+        return json({ session, warning: runner.continuationWarning || '' });
+      }
       case 'ListWorkspaceChanges': {
         const collection=collections.find(c=>c.id===body.collectionId);if(!collection)return error('not_found','Workspace missing');
         return json({repositories:collection.members.map(m=>{const s=shipState(collection.id,m.spec.name);return {member:m.spec.name,branch:s.branch,head:s.head,base:s.base||'c'.repeat(40),files:s.files,committed:s.committed,commits:s.commits,branches:[s.branch,'main','origin/main','release/2'],defaultBranch:'origin/main',upstream:s.upstream,ahead:s.ahead,githubRepository:s.githubRepository};})});

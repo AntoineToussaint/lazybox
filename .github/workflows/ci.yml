@@ -1,5 +1,6 @@
-# Pull requests run the fast Linux profile: every unit suite, including the
-# Go tests, and the smoke UI gates. Main, release gates and manual full runs
+# Pull requests run the fast Linux profile: the Go, client and worker unit
+# suites and the smoke UI gates. The launcher suite (make test-environments)
+# and the Tauri crate's tests need macOS and run in the full profile only. Main, release gates and manual full runs
 # add native macOS, race checks and the full Playwright matrix. See
 # RELEASE_GATES.md for coverage by profile.
 
@@ -31,7 +32,7 @@ env:
   NODE_VERSION: "26"
   CI_PROFILE: ${{ github.event_name == 'pull_request' && 'fast' || (github.event_name == 'workflow_dispatch' && inputs.profile) || 'full' }}
   # Each fast smoke gate gets its own runner. The catalog validates the IDs.
-  FAST_UI_GATES: workspace,inbox,send-recovery,voice
+  FAST_UI_GATES: workspace,inbox,send-recovery,voice,packaged-pages
   # About 20 gates per Linux runner. More shards shorten the UI critical path
   # at the cost of additional copies of dependency and browser setup.
   UI_SHARDS: "6"

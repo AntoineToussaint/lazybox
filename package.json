@@ -99,6 +99,7 @@
     "test:briefing-updates": "node scripts/test-briefing-updates.mjs",
     "test:chat-header": "node scripts/test-chat-header.mjs",
     "test:title-bar": "node scripts/test-title-bar.mjs",
+    "test:packaged-pages": "node scripts/test-packaged-pages.mjs",
     "test:composer-info": "node scripts/test-composer-info.mjs",
     "test:new-task": "node scripts/test-new-task.mjs",
     "test:start-from-issue": "node scripts/test-start-from-issue.mjs",

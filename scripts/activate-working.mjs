@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { environmentPaths, promote, readValidatedRelease, waitForDesktop } from './environments.mjs';
+import { DESKTOP_BUILD_LIMIT_MS, DESKTOP_WINDOW_LIMIT_MS, environmentPaths, promote, readValidatedRelease, waitForDesktop } from './environments.mjs';
 import { attachClient, controlService, serviceStatus } from './runner-service.mjs';
 
 const exec = promisify(execFile);
@@ -24,12 +24,22 @@ async function stopLauncher(lock) {
   try { process.kill(pid, 0); } catch (error) { if (error.code === 'ESRCH') return false; throw error; }
   // Older Working launchers already handle SIGINT and release their lock.
   // Check the command and PID age before using a persistent owner's PID.
-  const { stdout } = await exec('ps', ['-ww', '-p', String(pid), '-o', 'lstart=', '-o', 'command='], { env: { ...process.env, LC_ALL: 'C' } });
+  const alive = () => { try { process.kill(pid, 0); return true; } catch (error) { if (error.code === 'ESRCH') return false; throw error; } };
+  let stdout;
+  try { ({ stdout } = await exec('ps', ['-ww', '-p', String(pid), '-o', 'lstart=', '-o', 'command='], { env: { ...process.env, LC_ALL: 'C' } })); }
+  catch (error) {
+    // A launcher that was just told to stop can exit between the two checks: ps then finds no such process.
+    for (let i = 0; i < 20 && alive(); i++) await delay(100);
+    if (!alive()) return false;
+    throw error;
+  }
   const match = /^(.{24})\s+.*\bnode\s+(?:.*\/)?scripts\/environments\.mjs working$/.exec(stdout.trim());
   if (!match || !(Date.parse(match[1]) <= (await stat(ownerPath)).mtimeMs)) throw new Error('Working launcher no longer matches its owner receipt');
-  process.kill(pid, 'SIGINT');
+  try { process.kill(pid, 'SIGINT'); } catch (error) { if (error.code === 'ESRCH') return false; throw error; }
   for (let i = 0; i < 300; i++) {
     if (!(await optionalJSON(ownerPath))) return true;
+    // It died without releasing its lock: it is stopped all the same.
+    if (!alive()) return true;
     await delay(100);
   }
   throw new Error('Timed out stopping the previous Working launcher');
@@ -68,7 +78,7 @@ async function detached(command, args, cwd, env, log) {
   } finally { await fd.close(); }
 }
 
-async function startWorking(root, paths, source, installed, directory, waitForWindow = true) {
+async function startWorking(root, paths, source, installed, directory, waitForWindow = true, windowLimitMs) {
   const log = join(directory, 'launch.log'), receipt = join(directory, 'desktop-ready');
   const env = { ...process.env, LAZYBOX_V2_ENVIRONMENTS: root };
   if (waitForWindow) env.LAZYBOX_WORKING_DESKTOP_READY = receipt;
@@ -97,14 +107,16 @@ async function startWorking(root, paths, source, installed, directory, waitForWi
     } else {
       launcher = await detached(process.execPath, ['scripts/environments.mjs', 'working'], source, env, log);
     }
-    if (waitForWindow) await waitForDesktop(receipt, launcher, () => false);
+    // With a service, `launcher` is the app itself. Without one it is the terminal
+    // launcher, which starts the Runner first and holds the app to its own limit.
+    if (waitForWindow) await waitForDesktop(receipt, launcher, () => false, windowLimitMs ?? (installed ? DESKTOP_WINDOW_LIMIT_MS : DESKTOP_BUILD_LIMIT_MS));
   } catch (error) {
     launcher?.kill('SIGTERM');
     throw error;
   }
 }
 
-export async function activateWorking(root, id) {
+export async function activateWorking(root, id, { windowLimitMs } = {}) {
   const paths = environmentPaths(root, 'working');
   const { source, metadata } = await readValidatedRelease(root, id);
   if (!metadata.revision || metadata.revision !== process.env.LAZYBOX_BUILD_REVISION) throw new Error('Working candidate revision changed before activation');
@@ -123,7 +135,7 @@ export async function activateWorking(root, id) {
     await stopClients(root, paths);
     await promote(root, id);
     promoted = true;
-    await startWorking(root, paths, source, service.installed, directory);
+    await startWorking(root, paths, source, service.installed, directory, true, windowLimitMs);
   } catch (error) {
     try {
       if (promoted) {

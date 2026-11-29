@@ -200,7 +200,9 @@ test('executor uses argv, records failures, and cancels its owned process group 
   const result = await executeGate({ ...base, args: ['-e', program], timeoutMs: 500 }, options);
   assert.equal(result.status, 'timed-out');
   const pid = Number(await readFile(pidFile, 'utf8'));
-  await new Promise(resolve => setTimeout(resolve, 100));
+  // The kill is sent; the process is gone once the kernel has reaped it.
+  const gone = () => { try { process.kill(pid, 0); return false; } catch (error) { return error.code === 'ESRCH'; } };
+  for (let i = 0; i < 200 && !gone(); i++) await new Promise(resolve => setTimeout(resolve, 25));
   assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' }, 'timed out gate must not leave its child behind');
 });
 

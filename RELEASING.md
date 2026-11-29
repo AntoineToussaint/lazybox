@@ -325,7 +325,9 @@ locally needs (`release.json` records `"updaterKey": "test"`).
    commit.
 7. Dry run: `make release VERSION=0.1.0 LAUNCHD=1` (the second smoke
    test installs a uniquely named test launchd job, updates it to a second
-   copy of the build, checks a terminal survived, and removes it).
+   copy of the build, checks a terminal survived, and removes it). The
+   release workflow passes `LAUNCHD=1` too, so a tag is not published
+   unless this test ran and passed on its runner.
 8. Tag `v2-v0.1.0` and push the tag.
 9. **Publish the public site.** Run `npm run site:build` to assemble the
    homepage, VitePress guides and V1 archive in `.cache/site` and check
@@ -358,7 +360,7 @@ locally needs (`release.json` records `"updaterKey": "test"`).
 | Standalone serve mode | `go test -run TestServe .` in `services/runner/code` |
 | `service`, `doctor`, `link`, `uninstall --dry-run`, run/log resolution | `go test -run 'TestService\|TestDoctor\|TestLink\|TestRunAndLog' ./cmd/lazybox` |
 | Built Runner serves, answers the CLI, stops on SIGTERM | `TestReleaseRunnerServesAndStops`, run by every `make release` |
-| A service update keeps a terminal running | `TestReleaseServiceUpdateKeepsWhatRuns` (`LAUNCHD=1`) |
+| A service update keeps a terminal running | `TestReleaseServiceUpdateKeepsWhatRuns` (`LAUNCHD=1`; the release workflow sets it) |
 | Feed, cask, signing plan, release config, changelog | `node --test scripts/release/release.test.mjs` (in `make test-environments`) |
 | Updater configuration, error kinds, feed notes, launch plan, CLI reports, feedback files | `cargo test` in `apps/desktop/src-tauri` (`updates::`, `release::`, `feedback::`) |
 | Version order, skip and remind, automatic checks, running-agents warning, redaction | `npm run test:client` (`update-model.test.ts`, `feedback-model.test.ts`) |

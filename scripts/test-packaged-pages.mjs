@@ -1,5 +1,5 @@
-// The desktop pages as a packaged app serves them, under the policy Tauri
-// sends with them.
+// The desktop pages under the policies they run with: as a packaged app
+// serves them, and as Dev's Vite server does.
 //
 // Dev loads its pages from the Vite server, which Tauri does not rewrite, so
 // a page the packaged policy breaks looks fine there. Tauri rewrites the pages
@@ -16,6 +16,15 @@
 // is refused. It then puts an inline style back and checks that the theme is
 // refused, so the harness is known to reproduce the failure it guards.
 //
+// The page also tells its host when it has rendered with its theme
+// (apps/desktop/src/ready.tsx), which is what a launcher waits for before it
+// calls a launch good. A stand-in for the host records that call: it is made
+// on the good page and never on the page whose theme was refused.
+//
+// Last, Dev: its Vite server sends the Dev policy itself (Tauri sends none
+// for pages it does not serve), the page loads under it with nothing
+// refused, and reports ready.
+//
 // page-errors-opt-out: the pages are served without a Runner or a Tauri host,
 // so the app's own start-up errors are expected; this gate asserts on what the
 // policy refuses and on the theme, not on a working app.
@@ -28,6 +37,8 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { webkit, chromium } from './fixtures/playwright.mjs';
+import { testViteCache, warmApp } from './fixtures/vite-cache.mjs';
+import { startDesktopDevServer } from './desktop-dev.mjs';
 
 const desktop = fileURLToPath(new URL('../apps/desktop', import.meta.url));
 const { app: { security: { csp: appCsp } } } = JSON.parse(await readFile(join(desktop, 'src-tauri/tauri.conf.json'), 'utf8'));
@@ -53,7 +64,7 @@ export function packaged(html, csp) {
 const out = await mkdtemp(join(tmpdir(), 'lazybox-packaged-pages-'));
 // A gate stopped at its deadline leaves no build behind.
 for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => { rmSync(out, { recursive: true, force: true }); process.exit(1); });
-let server, browser;
+let server, browser, dev;
 try {
   await build({ root: desktop, configFile: join(desktop, 'vite.config.ts'), logLevel: 'error', build: { outDir: out, emptyOutDir: true } });
   const pages = (await readdir(out, { recursive: true })).filter(name => name.endsWith('.html')).sort();
@@ -82,17 +93,34 @@ try {
   const origin = `http://127.0.0.1:${server.address().port}`;
   browser = await (process.env.TEST_CHROMIUM ? chromium : webkit).launch({ headless: true });
 
-  const open = async path => {
+  let gaveUp;
+  const open = async (path, base = origin, before) => {
     const context = await browser.newContext({ colorScheme: 'dark' });
-    const page = await context.newPage(); page.setDefaultTimeout(15000);
-    const refused = [];
-    page.on('console', message => { if (/Content Security Policy|Refused to/i.test(message.text()) && /style/i.test(message.text())) refused.push(message.text()); });
+    const page = await context.newPage(); page.setDefaultTimeout(30000);
+    const refused = [], blocked = [];
+    page.on('console', message => {
+      if (!/Content Security Policy|Refused to/i.test(message.text())) return;
+      blocked.push(message.text());
+      if (/style/i.test(message.text())) refused.push(message.text());
+    });
+    // A stand-in for the Tauri host: it answers nothing and records what the page asks of it.
+    // init-before-page-errors: no collector here (see the opt-out above); this defines the stand-in host.
+    await page.addInitScript(() => {
+      window.hostCalls = [];
+      window.__TAURI_INTERNALS__ = {
+        metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main', windowLabel: 'main' } },
+        transformCallback: () => Math.floor(Math.random() * 1e9), unregisterCallback() {}, convertFileSrc: path => path,
+        invoke: async command => { window.hostCalls.push(command); return null; },
+      };
+    });
     // The colour the last window stored, which the startup stylesheet paints before the theme loads.
     // init-before-page-errors: no collector here (see the opt-out above); this only seeds localStorage.
     await page.addInitScript(() => localStorage.setItem('lazybox:appearance:background', '#123456'));
-    const response = await page.goto(origin + path);
-    return { page, refused, policy: response.headers()['content-security-policy'], close: () => context.close() };
+    before?.(page);
+    const response = await page.goto(base + path);
+    return { page, refused, blocked, policy: response.headers()['content-security-policy'], close: () => context.close() };
   };
+  const reported = page => page.evaluate(() => window.hostCalls.includes('desktop_page_ready'));
   const theme = page => page.evaluate(() => {
     const style = document.getElementById('lazybox-appearance'), root = getComputedStyle(document.documentElement);
     return { applied: !!style?.sheet, bg: root.getPropertyValue('--bg').trim(), text: root.getPropertyValue('--text').trim(), color: getComputedStyle(document.body).color };
@@ -115,6 +143,8 @@ try {
   assert.match(shown.text, /^#[0-9a-f]{6}/i, 'the theme sets the text token');
   assert.notEqual(shown.color, 'rgb(0, 0, 0)', 'body text takes the theme colour, not the browser default');
   assert.deepEqual(main.refused, [], 'no style is refused by the policy');
+  await main.page.waitForFunction(() => window.hostCalls.includes('desktop_page_ready'), null, { timeout: 15000 }).catch(() => {});
+  assert.ok(await reported(main.page), 'the page tells its host it rendered with its theme: the launcher\'s receipt');
   await main.close();
 
   // The popout page, blank until its opener draws into it: painted by the startup stylesheet.
@@ -126,16 +156,33 @@ try {
 
   // The regression, put back: an inline style makes the packaged policy refuse the theme.
   tamper = true;
-  const broken = await open('/');
+  const broken = await open('/', origin, page => { gaveUp = page.waitForEvent('console', { predicate: message => message.text().includes('The theme did not apply to this page'), timeout: 30000 }); });
   assert.match(broken.policy, /style-src[^;]*'nonce-1000'/, 'the rewrite adds the nonce, as Tauri does');
   await broken.page.waitForFunction(() => document.getElementById('lazybox-appearance'));
   const lost = await theme(broken.page);
   assert.ok(!lost.applied && !lost.bg, 'with an inline style in the page, the theme stylesheet is refused: this check can fail');
+  // The page renders, looks for its theme, and gives up saying so: it never tells the host it is ready.
+  await gaveUp;
+  assert.ok(!(await reported(broken.page)), 'a page without its theme does not report ready');
   await broken.close();
 
-  console.log(`PASS: packaged desktop pages (${process.env.TEST_CHROMIUM ? 'Chromium' : 'WebKit'}, the app's policy as Tauri serves it): ${pages.join(', ')} hold no inline style; the theme applies on the main page; the popout paints its background; an inline style put back is caught.`);
+  // Dev: the Vite server sends the Dev policy, and the page works under it.
+  dev = await startDesktopDevServer(fileURLToPath(new URL('..', import.meta.url)), { ...testViteCache(import.meta.url), still: true });
+  // Transform the app before the page asks for it: a cold first load is slower than a page's patience.
+  await warmApp(dev.vite);
+  const live = await open('/', dev.url);
+  assert.ok(live.policy, 'Dev\'s server sends a Content-Security-Policy: Dev enforces what a packaged build enforces');
+  assert.ok(live.policy.includes(`script-src 'self' 'nonce-${dev.nonce}'`) && live.policy.includes(`ws://${new URL(dev.url).host}`), live.policy);
+  assert.match(live.policy, /style-src 'self' 'unsafe-inline'(;|$)/, 'style-src as the packaged policy has it');
+  await live.page.waitForFunction(() => document.getElementById('lazybox-appearance') && window.hostCalls.includes('desktop_page_ready'), null, { timeout: 60000 });
+  assert.ok((await theme(live.page)).applied, 'the theme applies in Dev');
+  assert.deepEqual(live.blocked, [], 'Dev\'s own page breaks nothing in its policy');
+  await live.close();
+
+  console.log(`PASS: desktop pages under their policies (${process.env.TEST_CHROMIUM ? 'Chromium' : 'WebKit'}): packaged, ${pages.join(', ')} hold no inline style, the theme applies, the page reports ready and the popout paints its background; an inline style put back loses the theme and the report; Dev's server sends its policy and its page loads under it.`);
 } finally {
   await browser?.close();
+  await dev?.server.close();
   if (server) { server.close(); server.closeAllConnections(); }
   await rm(out, { recursive: true, force: true });
 }

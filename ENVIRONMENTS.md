@@ -37,6 +37,18 @@ on the same resolved origin. No credential is put in the Vite URL or public asse
 Vite binds a loopback port assigned by the OS and serves only UI source/dependencies.
 The launcher gives Vite and Tauri the same per-launch script nonce so React's
 development startup script can run under the Dev content security policy.
+Tauri sends its policy only with pages it serves itself, and Dev's pages come
+from Vite, so the Vite server sends the Dev policy with every response: Dev
+enforces what a packaged build enforces, plus the Vite origin, its reload
+socket and the script nonce.
+
+A launcher that waits for the desktop (managed Dev, Working activation) waits
+for a receipt the app writes once a page has rendered with its theme applied
+(`apps/desktop/src/ready.tsx`, the `desktop_page_ready` command), not when the
+process starts. The report says a themed page rendered, not that the workspace
+in it works. A Working app that opens a blank or unstyled window never
+reports: the launch fails after five minutes and activation restores the
+previous release. Dev's limit is thirty minutes, as it also compiles the app.
 UI watchers share the explicit macOS compatibility policy in
 [release validation](RELEASE_GATES.md#watcher-diagnostic). The desktop launcher
 reports its backend; `LAZYBOX_V2_UI_WATCHER=default|native|polling` overrides it.

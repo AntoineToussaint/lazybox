@@ -9,6 +9,7 @@ import { getAppearance, subscribeAppearance, MissionWindow, AgentWindow, Artifac
 import type { AddComputerStep, RunnerDirectoryHost, RunnerListing, SshHost } from '@lazybox/platform';
 import type { AppHost, AppInfo, ChatReturn, AttentionDestination, AttentionHost, NotificationPermission, AvailableUpdate, FeedbackDiagnostics, NativeWebViews, RecognitionEvent, RecognizerLanguage, RecognizerStatus, SpeechVoice, SurfaceHost, SurfaceTarget, TitleBarInset, ViewStateStore, UpdateError, UpdateErrorKind, UpdateProgress, VoiceHost, WebViewEvent, WorkspaceHost, ZoomHost } from '@lazybox/platform';
 import { FirstRun } from './FirstRun';
+import { ReportReady } from './ready';
 
 type Bootstrap = { url: string; token: string; workingDirectory: string; target: SurfaceTarget; viewKey: string; viewScope: string; viewRoot: string; applicationName: string; fixedWorkspaceId: string; kind: 'workspace' | 'chat' | 'console' | 'mission' | 'artifact' | 'web'; notice: string; viewState: Record<string,string> };
 // The native window is visible before its page loads. Give the host the resolved theme color.
@@ -376,4 +377,5 @@ async function configureWindowTitleBar() {
     doubleClick: popout => invoke<void>('title_bar_double_click', { popout }),
     ...(firstRun ? {} : { zoom: { get: async () => zoom, subscribe: listener => listenHere('ui-zoom', listener) } }) });
 }
-void configureWindowTitleBar().finally(() => createRoot(document.getElementById('root')!).render(<React.StrictMode><WindowErrorBoundary development={import.meta.env.DEV}>{firstRun ? <FirstRun/> : <DesktopApp/>}</WindowErrorBoundary></React.StrictMode>));
+const reportReady = () => invoke<void>('desktop_page_ready');
+void configureWindowTitleBar().finally(() => createRoot(document.getElementById('root')!).render(<React.StrictMode><ReportReady report={reportReady}/><WindowErrorBoundary development={import.meta.env.DEV}>{firstRun ? <FirstRun/> : <DesktopApp/>}</WindowErrorBoundary></React.StrictMode>));

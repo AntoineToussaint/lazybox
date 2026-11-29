@@ -152,16 +152,41 @@ func (r *testRunner) cli(env map[string]string, stdin string, args ...string) re
 	return runPower(ctx, r.t, r.home, env, stdin, args...)
 }
 
+// syncBuffer is output a test may read while the command still writes it.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
 func runPower(ctx context.Context, t *testing.T, home string, env map[string]string, stdin string, args ...string) result {
 	t.Helper()
-	var stdout, stderr bytes.Buffer
+	return runPowerTo(ctx, t, home, env, stdin, &syncBuffer{}, args...)
+}
+
+// runPowerTo is runPower writing to stdout, which the test can read meanwhile.
+func runPowerTo(ctx context.Context, t *testing.T, home string, env map[string]string, stdin string, out *syncBuffer, args ...string) result {
+	t.Helper()
+	var stderr bytes.Buffer
+	stdout := out
 	getenv := func(name string) string {
 		if name == "HOME" {
 			return home
 		}
 		return env[name]
 	}
-	c := &cli{ctx: ctx, stdin: strings.NewReader(stdin), stdout: &stdout, stderr: &stderr, getenv: getenv, now: time.Now, poll: 20 * time.Millisecond, stdinTTY: stdin == ""}
+	c := &cli{ctx: ctx, stdin: strings.NewReader(stdin), stdout: stdout, stderr: &stderr, getenv: getenv, now: time.Now, poll: 20 * time.Millisecond, stdinTTY: stdin == ""}
 	handled, err := powerVerb(c, args)
 	if !handled {
 		t.Fatalf("%v is not a power verb", args)
@@ -489,10 +514,12 @@ func TestWatchStreamsATimelineAndJSON(t *testing.T) {
 	until(t, "turn never ended", func() bool { return !r.session(s.Id).Busy })
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan result, 1)
-	go func() { done <- runPower(ctx, t, r.home, r.owner(), "", "watch", "streamed") }()
-	time.Sleep(500 * time.Millisecond)
+	live := &syncBuffer{}
+	go func() { done <- runPowerTo(ctx, t, r.home, r.owner(), "", live, "watch", "streamed") }()
+	// The history is printed, so the watch follows; then what arrives live is printed too.
+	until(t, "watch never showed the history", func() bool { return strings.Contains(live.String(), "turn_ended") })
 	native.Events <- agent.Event{Type: "approval", RequestID: "req-live", Text: "go test ./..."}
-	time.Sleep(500 * time.Millisecond)
+	until(t, "watch never showed the live approval", func() bool { return strings.Contains(live.String(), "req-live") })
 	cancel()
 	out := <-done
 	if out.code != 0 {

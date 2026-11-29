@@ -28,6 +28,8 @@ type fakeNativeAccount struct {
 	startError error
 	method     atomic.Value
 	cancelled  atomic.Value
+	// usage replaces the fixture's quota report when set.
+	usage atomic.Pointer[agent.AccountObservation]
 }
 
 func TestAccountWireIncludesProviderEmail(t *testing.T) {
@@ -63,6 +65,10 @@ func (f *fakeNativeAccount) WaitLogin(ctx context.Context, _ string) error {
 	}
 }
 func (f *fakeNativeAccount) Usage(context.Context) (*agent.AccountObservation, error) {
+	if usage := f.usage.Load(); usage != nil {
+		value := *usage
+		return &value, nil
+	}
 	return &agent.AccountObservation{State: "available", Plan: "plus", Windows: []agent.UsageWindow{{Name: "codex:primary", UsedPercent: 45, DurationMinutes: 300, ResetAt: time.Now().Add(time.Hour).Unix()}, {Name: "codex:secondary", UsedPercent: 60, DurationMinutes: 10080}}}, nil
 }
 func (f *fakeNativeAccount) Close() error { f.closed.Store(true); return nil }
@@ -416,6 +422,33 @@ func TestSharedSubscriptionsAcrossRunnersAndRestart(t *testing.T) {
 	}
 	if _, err = runner.New(runner.Config{State: t.TempDir(), SubscriptionState: "relative"}); err == nil {
 		t.Fatal("accepted relative shared store")
+	}
+}
+
+// A refresh that finds the provider login gone (the Claude worker's
+// not_signed_in) succeeds: the card reads sign-in required, not a failed
+// refresh over a stale "available", and the last usage windows stay.
+func TestRefreshRecordsALoginThatIsGoneAndKeepsUsage(t *testing.T) {
+	s, _ := collectionService(t)
+	native := &fakeNativeAccount{authorize: make(chan struct{})}
+	close(native.authorize)
+	s.Bench.AccountFactory = func(context.Context, accounts.Profile) (runner.NativeAccount, error) { return native, nil }
+	flow, err := s.AddSubscription(context.Background(), &pb.AddSubscriptionRequest{RequestKey: "gone", Provider: "codex", Label: "Work", SignInMethod: "device"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	enrollmentState(t, s, flow.Id, "added")
+	first, err := s.RefreshSubscription(context.Background(), &pb.RefreshSubscriptionRequest{ProfileId: flow.ProfileId})
+	if err != nil || first.Availability.State != "available" || len(first.Availability.Windows) != 2 {
+		t.Fatal(first, err)
+	}
+	native.usage.Store(&agent.AccountObservation{State: "auth_required", Reason: "not_signed_in"})
+	gone, err := s.RefreshSubscription(context.Background(), &pb.RefreshSubscriptionRequest{ProfileId: flow.ProfileId})
+	if err != nil {
+		t.Fatal("a login that is gone was reported as a failed refresh:", err)
+	}
+	if gone.Availability.State != "auth_required" || gone.Availability.Reason != "not_signed_in" || len(gone.Availability.Windows) != 2 {
+		t.Fatalf("sign-in required not recorded with the last usage: %+v", gone.Availability)
 	}
 }
 

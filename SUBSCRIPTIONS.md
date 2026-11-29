@@ -242,8 +242,14 @@ uses the SDK's (0.3.311 to 0.3.330, response type unchanged) experimental
 `skipBehaviors: true`, no prompt, no tools/hooks and no persisted conversation.
 This version-pinned adapter keeps 0–100 usage percentages separate from event
 fractions. Missing windows stay unavailable; failed refreshes retain prior
-observations. Primary allowance exhaustion marks the profile exhausted unless
-the provider reports extra usage enabled; model-specific limits remain separate.
+observations. A refresh of an account whose Claude login is gone (signed out
+or revoked: no plan limits, and Claude Code's `accountInfo` reports
+`tokenSource: "none"` with no email, API key or third-party backend) records
+`auth_required` (reason `not_signed_in`), so the card says **Sign-in
+required** instead of "Available" with a failed refresh; its windows are kept.
+An unknown identity is never read as signed out. Primary allowance exhaustion
+marks the profile exhausted unless the provider reports extra usage enabled;
+model-specific limits remain separate.
 The experimental method may change on an SDK upgrade and must be revalidated.
 Live queries on two isolated saved accounts returned weekly quota successfully.
 The earlier `/usage` slash-command probe reported session costs, but did not

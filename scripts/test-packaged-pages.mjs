@@ -1,7 +1,7 @@
 // The desktop pages as a packaged app serves them, under the policy Tauri
 // sends with them.
 //
-// Dev loads the Vite server directly and gets no Content-Security-Policy, so
+// Dev loads its pages from the Vite server, which Tauri does not rewrite, so
 // a page the packaged policy breaks looks fine there. Tauri rewrites the pages
 // it embeds: every inline <style> gets a nonce, and each nonce is added to
 // style-src (tauri-utils html.rs inject_nonce_token, tauri manager
@@ -22,7 +22,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,7 +33,12 @@ const desktop = fileURLToPath(new URL('../apps/desktop', import.meta.url));
 const { app: { security: { csp: appCsp } } } = JSON.parse(await readFile(join(desktop, 'src-tauri/tauri.conf.json'), 'utf8'));
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.webp': 'image/webp' };
 
-/** What Tauri does to an embedded page and its policy: a nonce per inline style, each allowed in style-src. */
+/**
+ * What Tauri does to an embedded page's styles and to style-src: a nonce per
+ * inline style, each allowed in style-src. Only style-src is modelled: Tauri
+ * also allows the page's scripts by hash, which `default-src 'self'` covers
+ * for the script files the build emits.
+ */
 export function packaged(html, csp) {
   const nonces = [];
   const page = html.replace(/<style(?=[\s>])(?![^>]*\snonce=)/gi, () => { const nonce = String(1000 + nonces.length); nonces.push(nonce); return `<style nonce="${nonce}"`; });
@@ -46,18 +51,23 @@ export function packaged(html, csp) {
 }
 
 const out = await mkdtemp(join(tmpdir(), 'lazybox-packaged-pages-'));
+// A gate stopped at its deadline leaves no build behind.
+for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => { rmSync(out, { recursive: true, force: true }); process.exit(1); });
 let server, browser;
 try {
   await build({ root: desktop, configFile: join(desktop, 'vite.config.ts'), logLevel: 'error', build: { outDir: out, emptyOutDir: true } });
-  const pages = (await readdir(out)).filter(name => name.endsWith('.html')).sort();
+  const pages = (await readdir(out, { recursive: true })).filter(name => name.endsWith('.html')).sort();
   assert.ok(pages.includes('index.html') && pages.includes('popout.html'), `the build holds the main and popout pages: ${pages.join(', ')}`);
 
   // `tamper` puts back what the regression had: an inline style in the page.
   let tamper = false;
   server = createServer(async (request, response) => {
-    const path = normalize(decodeURIComponent(new URL(request.url, 'http://x').pathname));
-    const file = join(out, path === '/' ? 'index.html' : path);
-    if (!file.startsWith(out) || !existsSync(file)) { response.writeHead(404); response.end(); return; }
+    let file;
+    try {
+      const path = normalize(decodeURIComponent(new URL(request.url, 'http://x').pathname));
+      file = join(out, path === '/' ? 'index.html' : path);
+      if (!file.startsWith(out) || !statSync(file).isFile()) throw new Error('not a file');
+    } catch { response.writeHead(404); response.end(); return; }
     const headers = { 'content-type': types[extname(file)] || 'application/octet-stream' };
     let body = await readFile(file);
     if (extname(file) === '.html') {
@@ -88,7 +98,7 @@ try {
     return { applied: !!style?.sheet, bg: root.getPropertyValue('--bg').trim(), text: root.getPropertyValue('--text').trim(), color: getComputedStyle(document.body).color };
   });
 
-  // No built page holds an inline style, so the policy the app ships is the policy the page gets.
+  // No built page holds an inline style, so Tauri leaves style-src as the app ships it.
   for (const name of pages) {
     const served = packaged(await readFile(join(out, name), 'utf8'), appCsp);
     assert.deepEqual(served.nonces, [], `${name} holds an inline <style>: Tauri adds its nonce to style-src, which turns 'unsafe-inline' off and blocks the theme stylesheet. Move the rules to a stylesheet file.`);

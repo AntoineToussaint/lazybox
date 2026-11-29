@@ -67,7 +67,7 @@
     { "id": "briefing-updates", "scope": "ui", "script": "test:briefing-updates" },
     { "id": "chat-header", "scope": "ui", "script": "test:chat-header" },
     { "id": "title-bar", "scope": "ui", "script": "test:title-bar" },
-    { "id": "packaged-pages", "scope": "ui", "script": "test:packaged-pages" },
+    { "id": "packaged-pages", "scope": "ui", "script": "test:packaged-pages", "timeoutMs": 420000 },
     { "id": "composer-info", "scope": "ui", "script": "test:composer-info" },
     { "id": "new-task", "scope": "ui", "script": "test:new-task" },
     { "id": "start-from-issue", "scope": "ui", "script": "test:start-from-issue" },

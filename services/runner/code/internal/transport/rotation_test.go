@@ -13,7 +13,11 @@ import (
 	"time"
 )
 
-type rotatingFixture struct{ opened chan *rotatingNative }
+type rotatingFixture struct {
+	opened chan *rotatingNative
+	// prepare, when set, readies each session before it is returned.
+	prepare func(*rotatingNative)
+}
 type rotatingNative struct {
 	*agenttest.Session
 	stopped atomic.Bool
@@ -21,6 +25,9 @@ type rotatingNative struct {
 
 func (a rotatingFixture) Open(_ context.Context, o agent.Open) (agent.Session, error) {
 	s := &rotatingNative{Session: &agenttest.Session{Open: o, Ref: o.Profile + "-native", Events: make(chan agent.Event, 16), Applied: make(chan agent.Operation, 16)}}
+	if a.prepare != nil {
+		a.prepare(s)
+	}
 	a.opened <- s
 	return s, nil
 }

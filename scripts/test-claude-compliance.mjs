@@ -131,6 +131,8 @@ try{
  await expect(sheet).toContainText('It has no panel and runs no code: Lazybox follows its account policy.');
  await expect(sheet.getByRole('heading',{name:'At a limit'})).toBeVisible();
  await expect(sheet).toContainText('another of your signed-in accounts of the same provider');
+ // The bundled policy never moves a conversation to another agent: continueIn stays a commented example.
+ await expect(sheet).not.toContainText('continues it in a new conversation');
  await expect(sheet.getByRole('list',{name:'What it can do'})).toContainText('Move Claude conversations to another of your Claude accounts');
  await expect(sheet.getByRole('note')).toContainText('Anthropic’s terms may not allow moving between Claude subscriptions');
  await expect(sheet.getByRole('link',{name:'Anthropic’s terms'})).toHaveAttribute('href','https://code.claude.com/docs/en/legal-and-compliance');

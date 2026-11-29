@@ -29,3 +29,8 @@ accountPolicy:
   # every other signed-in account of the provider; Settings → Subscriptions
   # → Automatic switching leaves one out.
   accounts: []
+  # Once no account of a conversation's agent can take work (limit reached,
+  # sign-in gone, billing), continue it in a new conversation in the same
+  # workspace with another agent, in this order. Off unless you set it, with
+  # a grant per agent (add `- continue:codex` to grants above).
+  # continueIn: [codex, claude]

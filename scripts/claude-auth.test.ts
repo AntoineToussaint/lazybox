@@ -40,6 +40,11 @@ test('the notices this client shows are the Runner’s, each with where to chang
 test('the switch grants read as what they do, and say which providers they move', () => {
   assert.equal(describeGrant('switch:claude').title, 'Move Claude conversations to another of your Claude accounts');
   assert.notEqual(describeGrant('switch:codex').icon, 'alert');
+  // continue:<agent> moves the work to another agent: said by name, never as an unknown grant.
+  assert.equal(describeGrant('continue:codex').title, 'Continue conversations in Codex');
+  assert.equal(describeGrant('continue:acp:gemini').title, 'Continue conversations in Gemini CLI');
+  assert.notEqual(describeGrant('continue:claude').icon, 'alert');
+  assert.deepEqual(switchedProviders({ grants: ['switch:codex', 'continue:claude'] }), ['codex']);
   assert.deepEqual(switchedProviders({ grants: ['read:usage', 'switch:codex', 'switch:claude'] }), ['codex', 'claude']);
   assert.match(CLAUDE_TERMS_URL, /^https:\/\/code\.claude\.com\/docs\/en\/legal-and-compliance$/);
 });

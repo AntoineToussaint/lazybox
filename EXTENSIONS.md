@@ -186,6 +186,37 @@ accountPolicy:
   This is the one approval Lazybox makes on the person's behalf, once per
   state; a copy the person turned off is left off, and fresh state gets
   nothing.
+- **Continuing in another agent (`continueIn`).** A policy may also name
+  agents (`claude`, `codex`, `acp:<id>`), in order, to continue a
+  conversation in once **no** account of its own agent can take work:
+
+  ```yaml
+  grants: [switch:claude, continue:codex]
+  accountPolicy:
+    switchOnLimit: true
+    continueIn: [codex]
+  ```
+
+  Each agent needs its `continue:<agent>` grant, and each such grant must be
+  listed (either alone is an error by line), so allowing the grant is
+  allowing the move, and an edit that adds one is *Asks for more* until
+  reviewed: until then it continues nothing there. It applies to the
+  providers of its approved `switch:<provider>` grants
+  (`ExtensionInfo.ContinuesFor`), never to the conversation's own agent, and
+  needs no `switchOnLimit`. Only top-level coding conversations move: not an
+  assistant, a reviewer, an artifact companion or an agent an orchestrator
+  started. The account checked is the one the conversation runs on now
+  (after a switch), not the one it opened on. When a turn ends with the conversation stopped by
+  `exhausted`, `auth_required` or `billing_error` (a rate limit, `throttled`,
+  waits instead) and every other account of its agent is limited, the Runner
+  opens a new conversation in the same workspace on the first ready account of
+  the first agent listed, and delivers a brief it writes from the journal plus
+  where the work stands (`internal/runner/continuation.go`). Once per
+  conversation, never one the person already continued; both conversations
+  keep the link (`Session.continued_from_session_id` /
+  `continued_in_session_id`). The approval sheet names the agents. The bundled
+  *Subscription rotation* leaves it as a commented example: nobody's
+  conversations leave their agent by default.
 
 **Why declarative, not code.** An extension's code runs in a sandboxed panel
 with an opaque origin and a credential that admits only read and show RPCs.

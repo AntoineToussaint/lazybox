@@ -935,6 +935,7 @@ func (b *Bench) openWithID(id, profile, cwd, resume string, options accounts.Opt
 	if parent != nil {
 		record.ForkedFrom, record.ForkCursor = parent.ForkedFrom, parent.ForkCursor
 		record.ForkThread, record.ForkTurn = parent.ForkThread, parent.ForkTurn
+		record.ContinuedFrom, record.ContinuedIn, record.ContinuationKey = parent.ContinuedFrom, parent.ContinuedIn, parent.ContinuationKey
 		record.Title = parent.Title
 		if parent.Snapshot.Title != "" {
 			record.Title = parent.Snapshot.Title

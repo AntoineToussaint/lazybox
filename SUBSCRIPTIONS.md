@@ -353,6 +353,21 @@ limit card also offers it in one click (**Continue in a new <agent>
 conversation**). The source conversation is left as it is; a busy one is
 flagged so two agents do not edit the same files.
 
+The Runner does the handoff (`ContinueElsewhere`,
+`internal/runner/continuation.go`): it opens the conversation, names it after
+the source, adds where the work stands (`executionEvidence`: commands, the
+directory, each repository's revisions and working-tree state) to the client's
+brief, and delivers it as a Lazybox `continuation` message linked to the
+source. Both conversations keep the link on the Runner
+(`Session.continued_from_session_id` / `continued_in_session_id`, persisted
+with each attempt and its successors), so **Open continued conversation** and
+the source's "Continued in a new conversation with …" line show on every
+device. A retry with the same request key returns the same conversation; a
+brief that was not delivered comes back as `SessionResponse.warning` and waits
+in the new conversation's message box. An account policy with `continueIn`
+(EXTENSIONS.md) does the same by itself, with a brief the Runner writes from
+the journal, once no account of the conversation's agent can take work.
+
 Capture the objective and criteria, accepted decisions, outstanding questions, completed results, source/base revisions, working-tree state, relevant staged/unstaged/untracked changes, retained command/output references, and running service references. Prefer stable references over copying large transcripts.
 
 On the same Runner, preserve the existing working directory and inspect changes already made. Moving to another Runner additionally requires a verified transfer/reconstruction of required files and artifacts. Replaying the original prompt must not repeat edits or external side effects already performed.

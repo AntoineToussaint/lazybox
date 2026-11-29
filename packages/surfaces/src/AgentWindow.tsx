@@ -26,7 +26,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import { flushSync } from 'react-dom';
 import { type CommandStatus, type Session } from '@lazybox/protocol';
 import type { SurfaceTarget, ViewStateStore } from '@lazybox/platform';
-import { readDraft, writeDraft, writePreference } from './view-state';
+import { readDraft, writeDraft } from './view-state';
 import { RunnerProvider, useRunner, type RunnerConnection } from './RunnerContext';
 import { AttentionScope, PanelShownContext, useMarkViewed } from './useAttention';
 import { conversationName, currentSession } from './conversation-model';
@@ -72,7 +72,7 @@ import { continuationPrompt } from './continuation-prompt';
 import { ConfirmDialog } from './ConfirmDialog';
 import type { TranscriptMessage } from './transcript-model';
 import { MessageArea } from './MessageArea';
-import { ContinueElsewhereDialog, continuationKey, SubscriptionControls } from './SubscriptionSwitch';
+import { ContinueElsewhereDialog, SubscriptionControls } from './SubscriptionSwitch';
 import { Composer } from './Composer';
 import { ComposerInfo } from './ComposerInfo';
 import { ConsoleWindow, EventLog, SessionCommands } from './SessionCommands';
@@ -688,27 +688,17 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
 
   // Review from the chat: the header's Review button, its ⋯ item, the right-click menu and `/review`.
   const chatReview = useChatReview({ session: assistant ? undefined : session, sessionID, onError: setError });
-  const openFreshConversation = async (source: Session, profileId: string, firstMessage = '', targetAgent = 'The new agent') => {
+  // Shows another conversation in this chat, leaving nothing of this one behind.
+  const displayHere = (id: string) => {
+    setSession(undefined); setCommands([]); setCommand(''); setFiles([]); setMissingFiles([]); setUncertainSend(''); sendAttempt.current = null; setError('');
+    setSessionID(id); onSessionChange?.(id); refresh();
+  };
+  const openFreshConversation = async (source: Session, profileId: string) => {
     const sameAccount = source.profileId === profileId;
     const opened = await api.openSession({ profileId, collectionId: source.collectionId, cwd: source.collectionId ? '' : source.workingDirectory,
       options: { model: sameAccount ? source.model : '', effort: sameAccount ? source.effort : '', permission: source.permission, workflow: source.workflow, gatewayId: sameAccount && source.gatewayId !== 'direct' ? source.gatewayId : '', rotationProfileIds: [], instructions: '', noRotation: false } });
     if (!opened.session) throw new Error('Runner did not return the new conversation');
-    let transferError = '';
-    if (firstMessage) {
-      const operationId = crypto.randomUUID();
-      try {
-        const receipt = await api.apply({ sessionId: opened.session.id, operationId,
-          operation: { case: 'message', value: { text: firstMessage, attachments: [] } } }, { timeoutMs: 30_000 });
-        if (receipt.error || receipt.delivery === 'failed') throw new Error(receipt.error || 'Message delivery failed.');
-      } catch (error) {
-        writeDraft(viewState, opened.session.id, { text: firstMessage, files: [], operationId });
-        transferError = `${targetAgent} could not confirm the handoff. The context is saved in the draft. ${humanError(error)}`;
-      }
-    }
-    setSession(undefined); setCommands([]); setCommand(''); setFiles([]); setMissingFiles([]); setUncertainSend(''); sendAttempt.current = null; setError('');
-    setSessionID(opened.session.id); onSessionChange?.(opened.session.id); refresh();
-    if (transferError) showMenuNotice(transferError);
-    else if (firstMessage) writePreference(viewState, continuationKey(source), opened.session.id);
+    displayHere(opened.session.id);
   };
   const [rewindSession, setRewindSession] = useState('');
   const escapePress = useRef<{ source: string; at: number } | undefined>(undefined);
@@ -776,15 +766,31 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   };
   // A new conversation in the same workspace, on any subscription of any
   // agent, that starts from this one's context (continuation-prompt.ts).
+  // The Runner opens it, links both conversations and delivers the brief as a
+  // Lazybox message (ContinueElsewhere; it adds where the work stands). A
+  // retry of the same choice and brief is the same request: the Runner
+  // returns the conversation it opened, never a second one.
+  const continueRequest = useRef<{ key: string; source: string; profileId: string; brief: string }>(undefined);
   const continueElsewhere = session && allowStart && !assistant ? async (profileId: string) => {
     const source = transcript.reader.getSnapshot();
     if (source.loading || source.partial || source.error) throw new Error('The source conversation is still loading or could not be read. Try again once its history is available.');
     const pending = queuedMessages(session.queuedMessages, source);
     const profiles = profileList || [];
-    await openFreshConversation(session, profileId, continuationPrompt(session.title, source.messages, pending, message, {
+    const brief = continuationPrompt(session.title, source.messages, pending, message, {
       fromAgent: agentTitle(session.provider, profiles), sourceId: session.conversationId || session.id,
       workingDirectory: session.workingDirectory, branch: branch?.title, limit: stoppedBy(session),
-    }), agentTitle(profiles.find(p => p.id === profileId)?.provider, profiles, 'The new agent'));
+    });
+    const previous = continueRequest.current;
+    const requestKey = previous && previous.source === session.id && previous.profileId === profileId && previous.brief === brief ? previous.key : crypto.randomUUID();
+    continueRequest.current = { key: requestKey, source: session.id, profileId, brief };
+    const result = await api.continueElsewhere({ sourceSessionId: session.id, profileId, brief, requestKey }, { timeoutMs: 90_000 });
+    if (!result.session) throw new Error('Runner did not return the new conversation');
+    continueRequest.current = undefined;
+    // Nothing was sent: the brief waits in the new conversation's message box,
+    // and a toast says so wherever that conversation opens (a tab of its own).
+    if (result.warning) writeDraft(viewState, result.session.id, { text: brief, files: [], operationId: '' });
+    displayHere(result.session.id);
+    if (result.warning) showToast({ id: `continuation:${result.session.id}`, tone: 'failed', title: `${agentTitle(profiles.find(p => p.id === profileId)?.provider, profiles, 'The new agent')} did not get the brief`, body: `It is in the new conversation's message box, ready to send. ${result.warning}` });
   } : undefined;
   const chooseElsewhere = continueElsewhere ? () => setContinuingElsewhere(true) : undefined;
   // Slash commands: the menu over the message box, and Lazybox's own commands (useSlashCommands.tsx).

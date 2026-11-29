@@ -94,6 +94,12 @@ const (
 // the policy itself; these grants admit no RPC to a panel.
 const SwitchAccountsPrefix = "switch:"
 
+// ContinueAgentsPrefix is a grant to continue conversations in another agent
+// (continue:codex, continue:acp:gemini): an account policy's continueIn lists
+// exactly these agents, so allowing the grant is allowing that move, and an
+// edit that adds one is asked again before it moves anything.
+const ContinueAgentsPrefix = "continue:"
+
 // AccountPolicyGrants are the switch grants, one per provider.
 var AccountPolicyGrants = []string{SwitchAccountsPrefix + "claude", SwitchAccountsPrefix + "codex"}
 
@@ -133,6 +139,11 @@ type ExtensionAccountPolicy struct {
 	// Accounts are the accounts to try, in order (profile ids); empty is every
 	// other signed-in account of the provider.
 	Accounts []string `json:"accounts"`
+	// ContinueIn are the agents ("codex", "claude", "acp:<id>"), in order, a
+	// conversation of a provider it switches continues in, as a new
+	// conversation in the same workspace, once no account of its own agent can
+	// take work (runner/continuation.go). Empty: it never leaves its agent.
+	ContinueIn []string `json:"continueIn"`
 }
 
 // ExtensionManifest is what extension.yaml declares.
@@ -246,16 +257,37 @@ func ParseExtension(data []byte) (ExtensionManifest, []Issue, error) {
 	case out.AccountPolicy != nil:
 		out.AccountPolicy.Providers = switching
 	}
+	// continueIn and the continue:<agent> grants name the same agents.
+	var continuing []string
+	for _, g := range out.Grants {
+		if agent, ok := strings.CutPrefix(g, ContinueAgentsPrefix); ok {
+			continuing = append(continuing, agent)
+		}
+	}
+	listed := []string{}
+	if out.AccountPolicy != nil {
+		listed = out.AccountPolicy.ContinueIn
+	}
+	for _, agent := range listed {
+		if !slices.Contains(continuing, agent) {
+			p.fail(seen["accountPolicy"], "accountPolicy.continueIn", "continuing in %s needs the grant %s%s", agent, ContinueAgentsPrefix, agent)
+		}
+	}
+	for _, agent := range continuing {
+		if !slices.Contains(listed, agent) {
+			p.fail(seen["grants"], "grants", "%s%s is for accountPolicy.continueIn; list %s there, or remove the grant", ContinueAgentsPrefix, agent, agent)
+		}
+	}
 	return out, p.issues, nil
 }
 
 // accountPolicy reads a manifest's accountPolicy mapping.
 func (p *parser) accountPolicy(n *yaml.Node) *ExtensionAccountPolicy {
 	if n.Kind != yaml.MappingNode {
-		p.fail(n, "accountPolicy", "must be a mapping with switchOnLimit and, optionally, accounts")
+		p.fail(n, "accountPolicy", "must be a mapping with switchOnLimit and, optionally, accounts and continueIn")
 		return nil
 	}
-	policy := &ExtensionAccountPolicy{Providers: []string{}, Accounts: []string{}}
+	policy := &ExtensionAccountPolicy{Providers: []string{}, Accounts: []string{}, ContinueIn: []string{}}
 	for key, value := range pairs(n) {
 		at := "accountPolicy." + key.Value
 		switch key.Value {
@@ -280,12 +312,34 @@ func (p *parser) accountPolicy(n *yaml.Node) *ExtensionAccountPolicy {
 					policy.Accounts = append(policy.Accounts, id)
 				}
 			}
+		case "continueIn":
+			if value.Tag == "!!null" {
+				continue
+			}
+			agents := p.list(value, at, 64)
+			if len(agents) > 8 {
+				p.fail(value, at, "at most 8 agents")
+				continue
+			}
+			for _, name := range agents {
+				switch {
+				case !agentPattern.MatchString(name):
+					p.fail(value, at, "%q is not an agent: claude, codex or acp:<id>", name)
+				case slices.Contains(policy.ContinueIn, name):
+					p.warn(value, at, "%s is listed twice", name)
+				default:
+					policy.ContinueIn = append(policy.ContinueIn, name)
+				}
+			}
 		default:
-			p.warn(key, at, "unknown key %q is ignored%s", key.Value, didYouMean(key.Value, []string{"switchOnLimit", "accounts"}))
+			p.warn(key, at, "unknown key %q is ignored%s", key.Value, didYouMean(key.Value, []string{"switchOnLimit", "accounts", "continueIn"}))
 		}
 	}
 	return policy
 }
+
+// agentPattern is an agent a conversation runs on: claude, codex or acp:<id>.
+var agentPattern = regexp.MustCompile(`^(claude|codex|acp:[a-z0-9][a-z0-9._-]{0,63})$`)
 
 // profileIDPattern is an account id, as accounts enrolls them.
 var profileIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
@@ -416,6 +470,12 @@ func checkGrant(grant string) string {
 	if slices.Contains(ExtensionGrants, grant) || slices.Contains(AccountPolicyGrants, grant) {
 		return ""
 	}
+	if agent, ok := strings.CutPrefix(grant, ContinueAgentsPrefix); ok {
+		if !agentPattern.MatchString(agent) {
+			return fmt.Sprintf("%q is not an agent to continue in: continue:claude, continue:codex or continue:acp:<id>", agent)
+		}
+		return ""
+	}
 	if action, ok := strings.CutPrefix(grant, GrantDoPrefix); ok {
 		a, found := registry.Action(action)
 		if !found {
@@ -531,6 +591,27 @@ func (e ExtensionInfo) SwitchesFor(provider string) bool {
 	}
 	grants, _ := e.Effective()
 	return slices.Contains(grants, SwitchAccountsPrefix+provider)
+}
+
+// ContinuesFor is the agents this extension's account policy continues a
+// conversation of provider in, in order, once no account of provider can take
+// work: it runs, and the person approved switch:<provider> and, for each
+// agent, continue:<agent>. Never provider itself. Nil when none.
+func (e ExtensionInfo) ContinuesFor(provider string) []string {
+	if !e.Runs() || e.Manifest.AccountPolicy == nil || len(e.Manifest.AccountPolicy.ContinueIn) == 0 {
+		return nil
+	}
+	grants, _ := e.Effective()
+	if !slices.Contains(grants, SwitchAccountsPrefix+provider) {
+		return nil
+	}
+	var out []string
+	for _, agent := range e.Manifest.AccountPolicy.ContinueIn {
+		if agent != provider && slices.Contains(grants, ContinueAgentsPrefix+agent) {
+			out = append(out, agent)
+		}
+	}
+	return out
 }
 
 func intersect(asked, approved []string) []string {
@@ -1249,12 +1330,16 @@ func ExtensionSchema() string {
 					"icon":        map[string]any{"enum": ExtensionIcons},
 					"entry":       map[string]any{"type": "string", "pattern": `^[^/:?#\\][^:?#\\]*\.html?$`, "default": "index.html"},
 				}}},
-			"grants": map[string]any{"type": "array", "maxItems": maxExtensionGrants, "uniqueItems": true, "items": map[string]any{"enum": append(append(slices.Clone(ExtensionGrants), AccountPolicyGrants...), doGrants...)}},
-			"accountPolicy": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"switchOnLimit"},
+			"grants": map[string]any{"type": "array", "maxItems": maxExtensionGrants, "uniqueItems": true, "items": map[string]any{"anyOf": []any{
+				map[string]any{"enum": append(append(slices.Clone(ExtensionGrants), AccountPolicyGrants...), doGrants...)},
+				map[string]any{"type": "string", "pattern": "^" + ContinueAgentsPrefix + strings.TrimPrefix(agentPattern.String(), "^"), "description": "Continue conversations in this agent (accountPolicy.continueIn)"},
+			}}},
+			"accountPolicy": map[string]any{"type": "object", "additionalProperties": false,
 				"description": "What the Runner does when a conversation reaches a limit (EXTENSIONS.md, Account policy); needs a switch:<provider> grant",
 				"properties": map[string]any{
 					"switchOnLimit": map[string]any{"type": "boolean", "description": "Move the conversation to another of your signed-in accounts"},
 					"accounts":      map[string]any{"type": "array", "maxItems": 16, "uniqueItems": true, "items": map[string]any{"type": "string"}, "description": "Accounts to try, in order; empty is every other one"},
+					"continueIn":    map[string]any{"type": "array", "maxItems": 8, "uniqueItems": true, "items": map[string]any{"type": "string", "pattern": agentPattern.String()}, "description": "Agents (claude, codex, acp:<id>) to continue a conversation in, as a new conversation, once no account of its own agent can take work; each needs a continue:<agent> grant; empty never leaves its agent"},
 				}},
 			"network": map[string]any{"type": "array", "maxItems": maxExtensionHosts, "items": map[string]any{"type": "string", "pattern": `^(https://(\*\.)?[a-z0-9.-]+|http://(localhost|127\.0\.0\.1))(:[0-9]+)?/?$`}},
 		},

@@ -318,6 +318,9 @@ const (
 	// RunnerServiceContinueSessionProcedure is the fully-qualified name of the RunnerService's
 	// ContinueSession RPC.
 	RunnerServiceContinueSessionProcedure = "/lazybox.bench.v1.RunnerService/ContinueSession"
+	// RunnerServiceContinueElsewhereProcedure is the fully-qualified name of the RunnerService's
+	// ContinueElsewhere RPC.
+	RunnerServiceContinueElsewhereProcedure = "/lazybox.bench.v1.RunnerService/ContinueElsewhere"
 	// RunnerServiceWatchEventsProcedure is the fully-qualified name of the RunnerService's WatchEvents
 	// RPC.
 	RunnerServiceWatchEventsProcedure = "/lazybox.bench.v1.RunnerService/WatchEvents"
@@ -925,6 +928,12 @@ type RunnerServiceClient interface {
 	PreviewWorkspaceDeletion(context.Context, *connect.Request[gen.CollectionRequest]) (*connect.Response[gen.WorkspaceDeletionPreview], error)
 	DeleteWorkspace(context.Context, *connect.Request[gen.DeleteWorkspaceRequest]) (*connect.Response[gen.CollectionResponse], error)
 	ContinueSession(context.Context, *connect.Request[gen.ContinueSessionRequest]) (*connect.Response[gen.SessionResponse], error)
+	// Opens a new conversation that continues another, in the same workspace,
+	// on any subscription of any agent, and sends it a brief of the source.
+	// Both conversations keep the link (Session.continued_from_session_id,
+	// continued_in_session_id). A retry with the same request_key returns the
+	// conversation it opened.
+	ContinueElsewhere(context.Context, *connect.Request[gen.ContinueElsewhereRequest]) (*connect.Response[gen.SessionResponse], error)
 	WatchEvents(context.Context, *connect.Request[gen.WatchEventsRequest]) (*connect.ServerStreamForClient[gen.JournalEvent], error)
 	// The latest turns of a conversation in one response, or an earlier page:
 	// a window shows the latest at once and reads the rest in a few pages
@@ -1893,6 +1902,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("ContinueSession")),
 			connect.WithClientOptions(opts...),
 		),
+		continueElsewhere: connect.NewClient[gen.ContinueElsewhereRequest, gen.SessionResponse](
+			httpClient,
+			baseURL+RunnerServiceContinueElsewhereProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ContinueElsewhere")),
+			connect.WithClientOptions(opts...),
+		),
 		watchEvents: connect.NewClient[gen.WatchEventsRequest, gen.JournalEvent](
 			httpClient,
 			baseURL+RunnerServiceWatchEventsProcedure,
@@ -2852,6 +2867,7 @@ type runnerServiceClient struct {
 	previewWorkspaceDeletion     *connect.Client[gen.CollectionRequest, gen.WorkspaceDeletionPreview]
 	deleteWorkspace              *connect.Client[gen.DeleteWorkspaceRequest, gen.CollectionResponse]
 	continueSession              *connect.Client[gen.ContinueSessionRequest, gen.SessionResponse]
+	continueElsewhere            *connect.Client[gen.ContinueElsewhereRequest, gen.SessionResponse]
 	watchEvents                  *connect.Client[gen.WatchEventsRequest, gen.JournalEvent]
 	readSessionTail              *connect.Client[gen.ReadSessionTailRequest, gen.ReadSessionTailResponse]
 	startCommand                 *connect.Client[gen.StartCommandRequest, gen.CommandStatus]
@@ -3475,6 +3491,11 @@ func (c *runnerServiceClient) DeleteWorkspace(ctx context.Context, req *connect.
 // ContinueSession calls lazybox.bench.v1.RunnerService.ContinueSession.
 func (c *runnerServiceClient) ContinueSession(ctx context.Context, req *connect.Request[gen.ContinueSessionRequest]) (*connect.Response[gen.SessionResponse], error) {
 	return c.continueSession.CallUnary(ctx, req)
+}
+
+// ContinueElsewhere calls lazybox.bench.v1.RunnerService.ContinueElsewhere.
+func (c *runnerServiceClient) ContinueElsewhere(ctx context.Context, req *connect.Request[gen.ContinueElsewhereRequest]) (*connect.Response[gen.SessionResponse], error) {
+	return c.continueElsewhere.CallUnary(ctx, req)
 }
 
 // WatchEvents calls lazybox.bench.v1.RunnerService.WatchEvents.
@@ -4373,6 +4394,12 @@ type RunnerServiceHandler interface {
 	PreviewWorkspaceDeletion(context.Context, *connect.Request[gen.CollectionRequest]) (*connect.Response[gen.WorkspaceDeletionPreview], error)
 	DeleteWorkspace(context.Context, *connect.Request[gen.DeleteWorkspaceRequest]) (*connect.Response[gen.CollectionResponse], error)
 	ContinueSession(context.Context, *connect.Request[gen.ContinueSessionRequest]) (*connect.Response[gen.SessionResponse], error)
+	// Opens a new conversation that continues another, in the same workspace,
+	// on any subscription of any agent, and sends it a brief of the source.
+	// Both conversations keep the link (Session.continued_from_session_id,
+	// continued_in_session_id). A retry with the same request_key returns the
+	// conversation it opened.
+	ContinueElsewhere(context.Context, *connect.Request[gen.ContinueElsewhereRequest]) (*connect.Response[gen.SessionResponse], error)
 	WatchEvents(context.Context, *connect.Request[gen.WatchEventsRequest], *connect.ServerStream[gen.JournalEvent]) error
 	// The latest turns of a conversation in one response, or an earlier page:
 	// a window shows the latest at once and reads the rest in a few pages
@@ -5335,6 +5362,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		RunnerServiceContinueSessionProcedure,
 		svc.ContinueSession,
 		connect.WithSchema(runnerServiceMethods.ByName("ContinueSession")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceContinueElsewhereHandler := connect.NewUnaryHandler(
+		RunnerServiceContinueElsewhereProcedure,
+		svc.ContinueElsewhere,
+		connect.WithSchema(runnerServiceMethods.ByName("ContinueElsewhere")),
 		connect.WithHandlerOptions(opts...),
 	)
 	runnerServiceWatchEventsHandler := connect.NewServerStreamHandler(
@@ -6389,6 +6422,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceDeleteWorkspaceHandler.ServeHTTP(w, r)
 		case RunnerServiceContinueSessionProcedure:
 			runnerServiceContinueSessionHandler.ServeHTTP(w, r)
+		case RunnerServiceContinueElsewhereProcedure:
+			runnerServiceContinueElsewhereHandler.ServeHTTP(w, r)
 		case RunnerServiceWatchEventsProcedure:
 			runnerServiceWatchEventsHandler.ServeHTTP(w, r)
 		case RunnerServiceReadSessionTailProcedure:
@@ -7066,6 +7101,10 @@ func (UnimplementedRunnerServiceHandler) DeleteWorkspace(context.Context, *conne
 
 func (UnimplementedRunnerServiceHandler) ContinueSession(context.Context, *connect.Request[gen.ContinueSessionRequest]) (*connect.Response[gen.SessionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ContinueSession is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ContinueElsewhere(context.Context, *connect.Request[gen.ContinueElsewhereRequest]) (*connect.Response[gen.SessionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ContinueElsewhere is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) WatchEvents(context.Context, *connect.Request[gen.WatchEventsRequest], *connect.ServerStream[gen.JournalEvent]) error {

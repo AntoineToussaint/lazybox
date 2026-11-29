@@ -102,6 +102,25 @@ next limit, running conversations included. Settings → Subscriptions →
 Settings say plainly that Anthropic's terms may not allow moving between Claude
 subscriptions to keep working past a usage limit, with a link to them.
 
+A policy can also continue the work in **another agent** once none of the
+conversation's own accounts can take work (limit reached, sign-in gone,
+billing problem):
+
+```yaml
+grants: [switch:claude, continue:codex]   # continue:<agent> for each agent below
+accountPolicy:
+  switchOnLimit: true
+  continueIn: [codex]   # agents to continue in, in order: claude, codex, acp:<id>
+```
+
+Lazybox then opens a new conversation in the same workspace on that agent,
+once, and sends it the conversation so far and where the work stands; both
+conversations link to each other. A short rate limit waits instead. The bundled
+policy leaves `continueIn` commented out, so nothing leaves its agent unless
+you add it with its `continue:<agent>` grant and allow the extension again (an
+edit that adds the grant is asked again before it moves anything). Assistants,
+reviewers and agents an orchestrator started stay where they are.
+
 ## Make your own
 
 ```sh

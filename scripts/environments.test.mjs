@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { startWorkingDesktop, environmentPaths, releasePath, includeSource, validateEnvironmentRoot, shareSubscriptions, sharedSubscriptionState, freezeRunnerReload, workingTauriConfig, pruneFailedCandidate, sweepFailedCandidates } from './environments.mjs';
 import { startDesktopDevServer, desktopDevConfig, stopProcessGroup, spawnProcessGroup } from './desktop-dev.mjs';
 import { uiWatcher } from './ui-watch.mjs';
@@ -185,6 +185,20 @@ test('Working disables Codefly watching in its snapshot without changing develop
   await freezeRunnerReload(root);
   await writeFile(path,'spec: {}');
   await assert.rejects(freezeRunnerReload(root),/explicit Codefly/);
+});
+
+test('packaged desktop pages leave the runtime theme stylesheet permitted', () => {
+  const desktop = new URL('../apps/desktop/', import.meta.url);
+  const pages = ['index.html', ...readdirSync(new URL('public/', desktop)).filter(name => name.endsWith('.html')).map(name => `public/${name}`)];
+  assert.ok(pages.includes('public/popout.html'));
+  assert.ok(existsSync(new URL('public/window-background.css', desktop)), 'the stylesheet the pages link is shipped');
+  for (const page of pages) {
+    const html = readFileSync(new URL(page, desktop), 'utf8');
+    // Tauri adds a nonce for each inline style in a packaged page. WebKit then
+    // ignores unsafe-inline and blocks the theme stylesheet created at runtime.
+    assert.doesNotMatch(html, /<style\b/i, page);
+    assert.match(html, /<link rel="stylesheet" href="\/window-background\.css"/, page);
+  }
 });
 
 test('desktop development CSP uses only its bound loopback origin', () => {

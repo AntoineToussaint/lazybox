@@ -15,6 +15,10 @@
 // WebKit (the desktop app's engine) that the theme takes effect and nothing
 // is refused. It then puts an inline style back and checks that the theme is
 // refused, so the harness is known to reproduce the failure it guards.
+//
+// page-errors-opt-out: the pages are served without a Runner or a Tauri host,
+// so the app's own start-up errors are expected; this gate asserts on what the
+// policy refuses and on the theme, not on a working app.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
@@ -74,6 +78,7 @@ try {
     const refused = [];
     page.on('console', message => { if (/Content Security Policy|Refused to/i.test(message.text()) && /style/i.test(message.text())) refused.push(message.text()); });
     // The colour the last window stored, which the startup stylesheet paints before the theme loads.
+    // init-before-page-errors: no collector here (see the opt-out above); this only seeds localStorage.
     await page.addInitScript(() => localStorage.setItem('lazybox:appearance:background', '#123456'));
     const response = await page.goto(origin + path);
     return { page, refused, policy: response.headers()['content-security-policy'], close: () => context.close() };

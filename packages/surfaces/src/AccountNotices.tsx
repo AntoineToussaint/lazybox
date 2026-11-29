@@ -49,7 +49,11 @@ export function AccountNotices({ onNavigate }: { onNavigate(target: 'extensions'
         <strong>{notice.title}</strong>
         <p>{notice.body}{notice.link && <> <a href={notice.link.href} target="_blank" rel="noreferrer">{notice.link.label}</a></>}</p>
         <div className="account-notice-actions">
-          <button type="button" className="primary" onClick={() => onNavigate(notice.target)}>{notice.action}</button>
+          <button type="button" className="primary" onClick={() => {
+            // Opened: the warning has done its work, and would cover the panel it opened.
+            if (notice.target === 'disk-cleanup') hideDiskNotice(id);
+            onNavigate(notice.target);
+          }}>{notice.action}</button>
           {notice.target === 'disk-cleanup' ? <button type="button" onClick={() => hideDiskNotice(id)}>Dismiss</button> : <button type="button" disabled={busy === id} onClick={() => void dismiss(id)}>{busy === id ? 'Saving…' : 'Got it'}</button>}
         </div>
         {error && <p className="settings-error" role="alert">{error}</p>}

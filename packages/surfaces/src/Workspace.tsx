@@ -500,16 +500,14 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
     setSettings(false); selectShownPanel(shown.id);
     return shown.id;
   };
+  /** Opens an extension beside the person's work. Only they maximize a panel: one they maximized stays so only if it is this one. */
   const openExtensionPanel = (choice?: ExtensionPanelChoice) => {
+    const open = shownPanels(livePage()).find(panel => panel.kind === 'extension' && !panel.detached);
+    const maximized = !!open && !!dock.current?.groupOf(open.id)?.maximized;
     const panelId = showModule('extension');
     if (panelId) {
       const request = { choice, onOpened: () => {
-        if (choice) {
-          const handle = dock.current;
-          handle?.reveal(panelId);
-          const group = handle?.groupOf(panelId);
-          if (group?.location === 'grid' && !group.maximized) handle?.toggleMaximize(panelId);
-        }
+        if (!maximized) dock.current?.restore();
         setExtensionRequest(current => current?.request === request ? undefined : current);
       } };
       setExtensionRequest({ panelId, request });
@@ -1127,9 +1125,6 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
       void host.arrangeWindows!(choice).catch(error => setError(String(error)));
     } : undefined,
     onReviewLayout: workspaceOpen && !locked && !narrow ? setImporting : undefined,
-    onReviewDiskCleanup: scope => runInShell(scope === 'go'
-      ? 'command dev-cleaner --only go --caches-only --gentle --plain --verbose'
-      : 'command dev-cleaner --verbose --skip procs', true),
     workspaceId: workspaceID, openMission: host?.openMission, chooseRepositoryFolder: host?.chooseRepositoryFolder, collections, error: catalogError, loaded: catalogLoaded, refresh: refreshCatalog,
     onWorkspaceCreated: (id: string) => beginConversation(id, undefined, true),
     onNewConversation: beginConversation, onShowSession: showSession,

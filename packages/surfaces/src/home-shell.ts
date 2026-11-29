@@ -34,6 +34,11 @@ const reason = (error: unknown) => String(error instanceof Error ? error.message
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 /** Shells this window is typing into, or holds a typed command at the prompt of: never reused for another. */
 const taken = new Set<string>();
+/** Keeps a shell something else runs in from being reused; call the result to let it go. */
+export function reserveShell(terminalId: string): () => void {
+  taken.add(terminalId);
+  return () => { taken.delete(terminalId); };
+}
 /** The notice that says a command waits at the prompt. */
 export const TYPED_NOTICE = 'Typed in the terminal: review and press Return';
 
@@ -43,7 +48,7 @@ async function statusOf(api: RunnerClient, workspaceId: string, terminalId: stri
 }
 
 /** Waits until a new shell can take input (see `shell-input.ts`); undefined when it exited first. */
-async function whenReady(api: RunnerClient, workspaceId: string, terminalId: string): Promise<TerminalStatus | undefined> {
+export async function whenReady(api: RunnerClient, workspaceId: string, terminalId: string): Promise<TerminalStatus | undefined> {
   const since = Date.now(), samples: ShellSample[] = [];
   let status: TerminalStatus | undefined;
   for (;;) {

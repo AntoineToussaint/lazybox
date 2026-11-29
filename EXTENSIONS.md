@@ -289,6 +289,33 @@ app window (Lazybox origin)
   `var(--surface)` and friends follow the person's theme without the extension
   reading anything of Lazybox's.
 
+## How an extension's command runs
+
+An extension never takes over the window.
+
+- **Opening one shows it beside the person's work.** Only the person maximizes
+  a panel. If another panel is maximized, opening an extension restores the
+  layout, so both are visible.
+- **A command runs in the extension's own panel** (`extension-runs.ts`,
+  `ExtensionRunCard`): its name, state, elapsed time, **Stop**, and how it
+  ended. It never opens, focuses or rearranges another panel. Output is folded
+  unless the command needs the keyboard or failed.
+- **A destructive command that asks nothing itself is confirmed in a dialog
+  first**, which says what it removes, what it keeps, and what it can break.
+- **It outlives its panel.** Closing the panel or changing workspace leaves it
+  running. A notification says when it finishes or fails, and the panel shows
+  it again. One runs at a time for each extension on each Runner.
+- **Its terminal is hidden from the Terminal panel** (`hidden-terminals.ts`),
+  which would otherwise switch to it, until the person chooses **Open in
+  Terminal**. The command replaces its shell (`exec`), so its exit code is the
+  run's and no shell is left behind.
+- **Only Lazybox's own buttons start one**, with commands fixed in
+  `ExtensionPanel.tsx`. A frame can neither start nor change one, and no grant
+  allows it.
+
+Runs belong to the window that started them. Another window, or this one after
+a reload, shows a run's terminal as an ordinary Terminal tab.
+
 ## Errors never break Lazybox
 
 - The panel is wrapped in an error boundary; a bug in it shows *This panel
@@ -444,9 +471,16 @@ While any enabled extension holds this grant, the Runner runs
 leaves scans running. Turning off the last approved extension cancels scanning.
 Open Disk Cleanup to see free space and
 candidate paths ordered by size. The last attempt and latest report are saved in private Runner state. A tight or critical result shows a notice in the main workspace window until a healthy scan or disablement.
-Choose **Clean Go caches…** for a focused confirmation of rebuildable Go caches, or **Review all targets…** to open dev-cleaner’s interactive review in a fresh
-Runner-home terminal. It scans current candidates, excludes process termination,
-and removes the items the person selects and confirms. The terminal shows each
-cleanup result. The report below the button is the last scheduled scan. Lazybox
-owns the button outside the sandboxed frame. The scan grant exposes no shell
+**Clean Go caches…** asks in a dialog, then removes the Go build and
+golangci-lint caches; downloaded modules stay. The dialog says that builds,
+tests and linters running now can fail. **Review all targets…** opens
+dev-cleaner's interactive review in the panel. It scans current candidates,
+excludes process termination, and removes the items the person selects and
+confirms. Its choices are dev-cleaner's own: on a nearly full disk they can
+include dependency caches. Both run as described in
+[How an extension's command runs](#how-an-extensions-command-runs), and the
+report rereads free space after a run succeeds. The candidate list is still the
+last scheduled scan. Opening the panel from the low-disk alert hides the alert
+in that window until the disk's state changes. Lazybox owns the buttons, outside
+the sandboxed frame. The scan grant exposes no shell
 input or deletion method to an extension.

@@ -16,6 +16,7 @@ import { fencedCode, type MenuItem } from './context-menu-model';
 import { composeInConversation } from './compose';
 import { useWorkConversation } from './PullRequestFlow';
 import type { ViewTarget } from './workspace-model';
+import { listedTerminals } from './hidden-terminals';
 import { useHomeChoices } from './home-checkouts';
 import { isMenuClick } from './context-menu-model';
 import { isMac } from './workbench';
@@ -108,15 +109,17 @@ export function TerminalPanel({ workspaceId, collections, viewState, onClosePane
   const choose = (id: string) => { setSelected(id); if (key) try { viewState?.setItem(key, id); } catch { /* the choice is a convenience */ } };
   const refresh = async (signal?: AbortSignal) => {
     const result = await api.listTerminals({ collectionId: workspaceId }, { signal });
+    // A run in an extension's panel has its terminal there: never a tab here, and never switched to.
+    const shown = await listedTerminals(workspaceId, result.terminals);
     if (signal?.aborted) return;
-    setTerminals(result.terminals); listed.current = result.terminals;
-    const ids = result.terminals.map(value => value.id);
+    setTerminals(shown); listed.current = shown;
+    const ids = shown.map(value => value.id);
     // A terminal that appeared since the last look was just opened: show it.
     const fresh = known.current ? ids.filter(id => !known.current!.has(id)) : [];
     if (fresh.length) choose(fresh.at(-1)!);
     else setSelected(current => ids.includes(current) ? current : ids.at(-1) || '');
     known.current = new Set(ids);
-    return result.terminals;
+    return shown;
   };
   const open = async () => {
     if (!workspaceId || opening) return;
@@ -204,6 +207,12 @@ export function TerminalPanel({ workspaceId, collections, viewState, onClosePane
         : <p className="module-empty">{ready ? 'No terminal is open in this workspace. A terminal runs your login shell on the Runner, in the directory you choose, and keeps running when the Runner restarts.' : 'The workspace is not ready for a terminal.'}{ready && <><br/><button className="primary" disabled={opening} onClick={() => void open()}>Start terminal</button></>}</p>}
     </>}
   </section>;
+}
+
+/** One terminal, without the workspace's tabs: for a panel that shows its own. */
+export function EmbeddedTerminal({ api, terminal, workspaceId, onClose }: { api: RunnerClient; terminal: TerminalStatus; workspaceId: string; onClose(): void }) {
+  const focus = useRef<(() => void) | null>(null);
+  return <TerminalView api={api} terminal={terminal} focusRef={focus} workspaceId={workspaceId} canSend={false} onSendToAgent={() => {}} onCloseTerminal={onClose} onSize={() => {}}/>;
 }
 
 function TerminalView({ api, terminal, initialCommand, focusRef, onSize, onCleanExit, workspaceId, canSend, onSendToAgent, onNewTerminal, onCloseTerminal }: { api: RunnerClient; terminal: TerminalStatus; initialCommand?: { current: string | undefined }; focusRef: { current: (() => void) | null }; onSize(size: { cols: number; rows: number }): void; onCleanExit?(): void; workspaceId: string; canSend: boolean; onSendToAgent(text: string): void; onNewTerminal?(): void; onCloseTerminal(): void }) {

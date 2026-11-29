@@ -39,7 +39,7 @@ The panel's bar switches between your extensions (*All extensions…* lists
 them, and what waits for your approval), shows what the one in front may do
 (the shield) and reloads it.
 
-Opening a specific extension from Settings or a workspace alert shows its docked panel maximized. Choose **Restore layout** to see your other panels again.
+Opening an extension shows it beside your work and never hides it: only you maximize a panel. Commands you start from one, such as **Clean Go caches…**, run in that panel with their progress and result. They keep running if you close it, and a notification says when they end. Choose **Open in Terminal** to see one in the Terminal panel.
 
 A low-disk-space alert has an **Open Disk Cleanup** button. Refresh space reads the current free space on the Runner home volume. The panel compares current free space with the last scan. Other processes can contribute to that change. The candidate list uses the saved scan. Search by cache name or path, or select **At least 1 GiB** to narrow the list to measured targets. The bundled panel opens the saved report with free space and cleanup candidates, largest measured items first. The original bundled link-only page also opens the report directly. Choose **Clean Go caches…** for a focused confirmation of rebuildable Go caches, or **Review all targets…** to start a fresh scan in a new terminal in the Runner’s home folder. Select items in dev-cleaner and confirm to remove them, or quit to keep them. The terminal reports cleaned, skipped or failed items. The panel shows the time of its last scheduled scan. **Dismiss** hides the current warning in this window, including after reload. A change in pressure can show a new warning.
 

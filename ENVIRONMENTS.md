@@ -93,10 +93,14 @@ make working
 Staging copies source into a new release directory, excluding `.git`, `.cache`, private
 `runner.config.json`, `.env` files, dependencies and build output. It installs
 locked npm dependencies once, builds the CLI, snippet helper, workers, web assets
-and native app, and records source, app and compiled-worker checksums. Working
+and native app, and records checksums of the source, the app, the compiled
+worker and the other built outputs (the `lazybox` command, the browser worker
+and the phone app). Working
 uses the frozen source with Codefly hot reload disabled.
 
-Working candidates use metadata version 3. Promotion verifies the built files.
+Working candidates use metadata version 4. Promotion verifies the built files;
+a pinned version-3 release, which did not record the other built outputs, still
+launches.
 Version-2 candidates still require their release gate receipts. A pinned
 version-1 installation can still launch. Run `make check-release` separately
 for release qualification. A failed Working build leaves the current pin intact.
@@ -158,6 +162,10 @@ locators and an allowlisted toolchain PATH/Go resource limit. Credentials remain
 in their existing private stores. An installed definition is bound to the
 selected release, compiled worker, executable and public configuration hashes.
 Changing that contract requires explicit installation while stopped.
+The Runner's arguments are part of it: after an update of Lazybox's source that
+changes them (for example the directory of the `lazybox` command agents run),
+`working-client` and `runner-service-start` refuse the installed service until
+it is stopped, installed and started again.
 
 `runner-service-status` reports supervisor process state; `readiness: not-probed`
 is intentional. `working-client` checks the private endpoint's authenticated

@@ -100,7 +100,7 @@ func TestInstalledCodexRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer b.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
 	ws, err := b.Collections.Create(ctx, "source", collections.Spec{Name: "Source", Members: members})
 	if err != nil {

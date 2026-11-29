@@ -58,6 +58,25 @@ func shownTitle(t *testing.T, b *Bench, e *Execution, want string) {
 	}
 }
 
+// namingsFinished waits until n naming attempts have returned: an assertion
+// that nothing was named or asked is only true once the attempt is over.
+func namingsFinished(t *testing.T, b *Bench, n int) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		b.titling.mu.Lock()
+		finished := b.titling.finished
+		b.titling.mu.Unlock()
+		if finished >= n {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d naming attempts finished, want %d", finished, n)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
 func TestFirstTurnNamesTheConversation(t *testing.T) {
 	var asked atomic.Value
 	b, e, fake := openTitled(t, func(description string) (string, error) {
@@ -91,11 +110,11 @@ func TestARenameIsNeverReplacedByAGeneratedTitle(t *testing.T) {
 		t.Fatal(err)
 	}
 	close(release)
-	time.Sleep(100 * time.Millisecond)
+	namingsFinished(t, b, 1)
 	shownTitle(t, b, e, "My name")
 	// Later turns do not ask again: the person named it.
 	endTurn(fake)
-	time.Sleep(100 * time.Millisecond)
+	namingsFinished(t, b, 2)
 	shownTitle(t, b, e, "My name")
 	if calls.Load() != 1 {
 		t.Fatalf("asked for a title %d times", calls.Load())
@@ -111,7 +130,7 @@ func TestGeneratedTitlesCanBeTurnedOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	endTurn(fake)
-	time.Sleep(150 * time.Millisecond)
+	namingsFinished(t, b, 1)
 	shownTitle(t, b, e, "Start a plan, we want to look at SOTA but the goal…")
 	if calls.Load() != 0 {
 		t.Fatal("a title was generated with generated titles off")
@@ -132,7 +151,7 @@ func TestAFailedTitleKeepsTheFallbackAndRetriesOnALaterTurn(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	shownTitle(t, b, e, "Start a plan, we want to look at SOTA but the goal…")
-	time.Sleep(50 * time.Millisecond)
+	namingsFinished(t, b, 1)
 	endTurn(fake)
 	shownTitle(t, b, e, "Second try")
 }

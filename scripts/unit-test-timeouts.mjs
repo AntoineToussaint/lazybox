@@ -195,6 +195,33 @@ export function nextestVersion(toml) {
   return /^nextest-version\s*=\s*\{\s*required\s*=\s*"([\d.]+)"/m.exec(toml || '')?.[1];
 }
 
+/**
+ * Unit test files no npm script and no Makefile recipe runs. A test listed by
+ * hand in `test:client` or `test-environments` that someone forgot to list
+ * would otherwise never run, with CI green. A file is run when a command
+ * names its path or a glob that matches it (`workers/claude-sdk/src/*.test.ts`).
+ */
+const SKIPPED = new Set(['node_modules', 'dist', 'target', 'build', 'gen', 'bin', 'coverage', 'test-results', 'playwright-report']);
+export function unlistedTestFiles(root) {
+  const read = path => existsSync(join(root, path)) ? readFileSync(join(root, path), 'utf8') : '';
+  // Only what runs counts: the bodies of npm scripts and Makefile recipe lines, never a comment.
+  const recipes = read('Makefile').replace(/\\\n/g, ' ').split('\n').filter(line => line.startsWith('\t') && !/^\t\s*[@-]*\s*#/.test(line));
+  const text = [...Object.values(JSON.parse(read('package.json') || '{}').scripts || {}), ...recipes].join('\n');
+  const named = new Set(text.split(/[\s"'=;&|()]+/).filter(word => /\.test\.[cm]?[jt]sx?$/.test(word)));
+  const globs = [...named].filter(word => word.includes('*')).map(word => new RegExp(`^${word.split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*')}$`));
+  const found = [];
+  const walk = dir => {
+    if (!existsSync(join(root, dir))) return;
+    for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
+      const path = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) { if (!SKIPPED.has(entry.name) && !entry.name.startsWith('.')) walk(path); }
+      else if (/\.test\.[cm]?[jt]sx?$/.test(entry.name) && !named.has(path) && !globs.some(glob => glob.test(path))) found.push(path);
+    }
+  };
+  for (const entry of readdirSync(root, { withFileTypes: true })) if (entry.isDirectory() && !SKIPPED.has(entry.name) && !entry.name.startsWith('.')) walk(entry.name);
+  return found.sort();
+}
+
 /** Everything in the tree at `root` that breaks the rule; empty when it holds. */
 export function unitTestTimeoutViolations(root) {
   const read = path => existsSync(join(root, path)) ? readFileSync(join(root, path), 'utf8') : undefined;

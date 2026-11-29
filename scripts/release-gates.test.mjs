@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { loadGateCatalog, selectGates, shardGates, runGateCatalog, validateReleaseReceipt, executeGate, summarizeGateReport, changedFiles } from './release-gates.mjs';
 import { digestTree } from './environments.mjs';
-import { makefileViolations, nextestViolations, scriptFileViolations, scriptViolations, unitTestTimeoutViolations, workflowViolations } from './unit-test-timeouts.mjs';
+import { makefileViolations, nextestViolations, scriptFileViolations, scriptViolations, unitTestTimeoutViolations, unlistedTestFiles, workflowViolations } from './unit-test-timeouts.mjs';
 
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'lazybox-gates-'));
@@ -37,6 +37,20 @@ test('current catalog admits every npm test and includes previously omitted cont
   assert.equal(selectGates(catalog, 'release').length, catalog.gates.length);
   assert.ok(selectGates(catalog, 'ui').every(gate => gate.scope === 'ui'));
   assert.throws(() => selectGates(catalog, 'quick'), /Choose/);
+});
+
+test('every unit test file is run by an npm script or a Makefile target', async t => {
+  assert.deepEqual(unlistedTestFiles(fileURLToPath(new URL('..', import.meta.url))), []);
+  const root = await mkdtemp(join(tmpdir(), 'lazybox-unlisted-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'scripts/deep'), { recursive: true });
+  await mkdir(join(root, 'workers/a/src'), { recursive: true });
+  await mkdir(join(root, 'scripts/node_modules/x'), { recursive: true });
+  await writeFile(join(root, 'package.json'), JSON.stringify({ scripts: { 'test:a': 'node --test scripts/listed.test.ts workers/a/src/*.test.ts' } }));
+  await mkdir(join(root, 'tests/coverage'), { recursive: true });
+  await writeFile(join(root, 'Makefile'), '# TODO run scripts/forgotten.test.ts\ncheck:\n\tnode --test scripts/made.test.mjs\n\t# node --test scripts/deep/nested.test.mjs\n');
+  for (const file of ['scripts/listed.test.ts', 'scripts/made.test.mjs', 'scripts/forgotten.test.ts', 'scripts/deep/nested.test.mjs', 'workers/a/src/one.test.ts', 'workers/a/src/sub.test.tsx', 'scripts/node_modules/x/dep.test.js', 'tests/elsewhere.test.mjs', 'tests/coverage/report.test.js']) await writeFile(join(root, file), '');
+  assert.deepEqual(unlistedTestFiles(root), ['scripts/deep/nested.test.mjs', 'scripts/forgotten.test.ts', 'tests/elsewhere.test.mjs', 'workers/a/src/sub.test.tsx']);
 });
 
 test('every unit test suite here runs with a 30 s deadline per test', () => {

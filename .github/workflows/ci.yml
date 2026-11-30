@@ -1,7 +1,7 @@
 # Pull requests run the fast Linux profile: the Go, client and worker unit
-# suites and the smoke UI gates. The launcher suite (make test-environments)
-# and the Tauri crate's tests need macOS and run in the full profile only. Main, release gates and manual full runs
-# add native macOS, race checks and the full Playwright matrix. See
+# suites and every UI gate. The launcher suite (make test-environments) and the
+# Tauri crate's tests need macOS and run in the full profile only. Main, release
+# gates and manual full runs add native macOS and the race checks. See
 # RELEASE_GATES.md for coverage by profile.
 
 name: CI
@@ -31,11 +31,11 @@ env:
   # Dev's installed LTS; package.json's engines floor is 24.
   NODE_VERSION: "26"
   CI_PROFILE: ${{ github.event_name == 'pull_request' && 'fast' || (github.event_name == 'workflow_dispatch' && inputs.profile) || 'full' }}
-  # Each fast smoke gate gets its own runner. The catalog validates the IDs.
-  FAST_UI_GATES: workspace,inbox,send-recovery,voice,packaged-pages
-  # About 20 gates per Linux runner. More shards shorten the UI critical path
-  # at the cost of additional copies of dependency and browser setup.
-  UI_SHARDS: "6"
+  # Every UI gate runs before a merge, as on main. When pull requests ran only a
+  # few, changes that broke the others merged, and main stayed red for days.
+  # The shards are balanced by time (scripts/gate-timings.json); with ten, the UI
+  # gates finish about when the Go suite does, so more would save nothing.
+  UI_SHARDS: "10"
 
 defaults:
   run:
@@ -62,11 +62,7 @@ jobs:
         run: |
           echo "profile=$CI_PROFILE" >> "$GITHUB_OUTPUT"
           node scripts/release-gates.mjs list release
-          if [[ "$CI_PROFILE" == fast ]]; then
-            matrix="$(node scripts/release-gates.mjs shards ui "$UI_SHARDS" --only "$FAST_UI_GATES")"
-          else
-            matrix="$(node scripts/release-gates.mjs shards ui "$UI_SHARDS")"
-          fi
+          matrix="$(node scripts/release-gates.mjs shards ui "$UI_SHARDS")"
           echo "ui=$matrix" >> "$GITHUB_OUTPUT"
           version="$(node -p 'require("./package-lock.json").packages["node_modules/@playwright/test"].version')"
           echo "playwright-image=mcr.microsoft.com/playwright:v${version}-noble" >> "$GITHUB_OUTPUT"
@@ -74,9 +70,15 @@ jobs:
   go:
     needs: plan
     if: needs.plan.outputs.profile == 'full'
-    name: go (vet, test, race, launcher)
+    # The longest job by far when it was one: the suite, and the race checks
+    # with the launcher, run side by side.
+    name: go macOS (${{ matrix.part }})
     runs-on: macos-15
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [suite, restart and launcher]
     env:
       # Within codex.TestedVersions (internal/runner/adapters/codex/version.go).
       CODEX_VERSION: "0.171.0"
@@ -108,21 +110,26 @@ jobs:
       - name: Use every core for builds
         run: echo "GO_BUILD_JOBS=$(sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
       - name: Vet
+        if: matrix.part == 'suite'
         run: make check-go GOMAXPROCS="$GO_BUILD_JOBS"
       - name: Test (GOMAXPROCS = cores)
+        if: matrix.part == 'suite'
         run: make test GOMAXPROCS="$GO_BUILD_JOBS"
       # The packages that keep agents and commands alive across a Runner
       # restart, under the race detector (session hosts included, via GORACE),
       # on one P: the configuration the release gate runs everything in.
       - name: Race-check the restart packages (GOMAXPROCS=1)
+        if: matrix.part != 'suite'
         run: make test-outlive GOMAXPROCS=1
       # The launcher (environments, service, restart, gates): macOS-only, as
       # the launcher refuses other hosts. The race target installed npm deps.
       - uses: ./.github/actions/playwright
+        if: matrix.part != 'suite'
         with:
           browsers: chromium
           chromium-shell-only: 'true'
       - run: make test-environments
+        if: matrix.part != 'suite'
 
   # The Runner on a Linux machine: the same Go suite and race run as `go`, on
   # Linux. The tests that need systemd (a service whose stop kills its cgroup,
@@ -332,15 +339,25 @@ jobs:
         run: node scripts/release-gates.mjs run ui --only "$GATES" --report ".cache/gates-ui-$SHARD.json" --retry-flaky
       # The suites drive Playwright as a library and save screenshots (several
       # only on failure) to .cache and /tmp; they record no traces.
-      - name: Upload screenshots and gate report
+      - name: Upload screenshots
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: ui-${{ matrix.shard }}
           path: |
             .cache/*.png
-            .cache/gates-ui-*.json
             /tmp/lazybox-*.png
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
+      # Small, so always kept: it names what was flaky, and its times rebalance
+      # the shards (`release-gates.mjs timings`).
+      - name: Upload the gate report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gates-ui-${{ matrix.shard }}
+          path: .cache/gates-ui-*.json
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 14

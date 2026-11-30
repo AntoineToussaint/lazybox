@@ -56,8 +56,8 @@ Move between conversations and workspaces. Chords with ⌘ (Ctrl) work even whil
 | --- | --- | --- |
 | Next conversation that needs you | `⌘J` or `]] n` | `Ctrl+J` or `]] n` |
 | Previous conversation that needs you | `⇧⌘J` | `Ctrl+Shift+J` |
-| Next conversation in this workspace | `⌘]` | `Ctrl+]` |
-| Previous conversation in this workspace | `⌘[` | `Ctrl+[` |
+| Next conversation in this workspace | `⇧⌘]` | `Ctrl+Shift+]` |
+| Previous conversation in this workspace | `⇧⌘[` | `Ctrl+Shift+[` |
 | Go to workspace 1…9 | `⌘1` … `⌘9` | `Ctrl+1` … `Ctrl+9` |
 | Go to file | `]] f` or `⌘P` | `]] f` or `Ctrl+P` |
 | Focus the sidebar | `]]` | `]]` |
@@ -93,7 +93,7 @@ Open the parts of the workspace in front.
 
 ## Layout
 
-Act on the active panel group: the one you last clicked or focused, ringed while you use these keys. With the arrows, `⌥⌘` moves the focus to the neighbouring group; `⌥⇧⌘` moves the active panel into it, or swaps the two when the panel is alone in its group (with no group that way, a tab splits out to that side); `⌃⌘` moves the group's edge that way, 5 % a press and faster held down (at the sidebar, its one width changes). `⌃1`–`⌃8` bring a tab of the group to the front and `⌃9` the last one; `⌘1`–`⌘9` stay *Go to workspace*. The **+** after a group's tabs (or `⌘T`) starts a conversation there or opens any panel there. While a panel is maximized, moving the focus, `⌘J`, `⌘]` and opening a conversation keep it maximized and show the new one. Two exceptions keep code-editor habits: in the file editor `⌥⌘←` / `⌥⌘→` (with `⇧`, to move) are its own tabs, and in code `⌥⌘↑` / `⌥⌘↓` add a cursor. On Windows and Linux, where Ctrl stands for both ⌘ and ⌃, the keys differ: see the right-hand column.
+Act on the active panel group: the one you last clicked or focused, ringed while you use these keys. With the arrows, `⌥⌘` moves the focus to the neighbouring group; `⌥⇧⌘` moves the active panel into it, or swaps the two when the panel is alone in its group (with no group that way, a tab splits out to that side); `⌃⌘` moves the group's edge that way, 5 % a press and faster held down (at the sidebar, its one width changes). `⌃1`–`⌃8` bring a tab of the group to the front and `⌃9` the last one; `⌘1`–`⌘9` stay *Go to workspace*. The **+** after a group's tabs (or `⌘T`) starts a conversation there or opens any panel there. While a panel is maximized, moving the focus, `⌘J`, `⇧⌘]` and opening a conversation keep it maximized and show the new one. Two exceptions keep code-editor habits: in the file editor `⌥⌘←` / `⌥⌘→` (with `⇧`, to move) are its own tabs, and in code `⌥⌘↑` / `⌥⌘↓` add a cursor. On Windows and Linux, where Ctrl stands for both ⌘ and ⌃, the keys differ: see the right-hand column.
 
 | Action | macOS | Windows / Linux |
 | --- | --- | --- |

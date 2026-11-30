@@ -6,7 +6,7 @@ import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { loadGateCatalog, selectGates, shardGates, runGateCatalog, validateReleaseReceipt, executeGate, summarizeGateReport, changedFiles } from './release-gates.mjs';
+import { loadGateCatalog, selectGates, shardGates, gateTimings, runGateCatalog, validateReleaseReceipt, executeGate, summarizeGateReport, changedFiles } from './release-gates.mjs';
 import { digestTree } from './environments.mjs';
 import { makefileViolations, nextestViolations, scriptFileViolations, scriptViolations, unitTestTimeoutViolations, unlistedTestFiles, workflowViolations } from './unit-test-timeouts.mjs';
 
@@ -219,7 +219,7 @@ test('the shards command selects only the named UI gates', () => {
   const shards = (...args) => spawnSync(process.execPath, [script, 'shards', 'ui', '6', ...args], { encoding: 'utf8' });
   const selected = shards('--only', 'workspace,voice');
   assert.equal(selected.status, 0, selected.stderr);
-  assert.deepEqual(JSON.parse(selected.stdout).include.map(shard => shard.gates), ['workspace', 'voice']);
+  assert.deepEqual(JSON.parse(selected.stdout).include.map(shard => shard.gates).sort(), ['voice', 'workspace']);
   const invalid = shards('--only', 'workspace,missing');
   assert.equal(invalid.status, 1);
   assert.match(invalid.stderr, /outside the ui profile.*missing/);
@@ -233,6 +233,17 @@ test('CI shards cover every gate of a profile exactly once and run only named ga
   assert.deepEqual(shards.flat().sort(), [...ui].sort());
   assert.ok(shards.every(shard => shard.length >= Math.floor(ui.length / 3)));
   assert.equal(shardGates(selectGates(catalog, 'native'), 4).length, 1, 'never an empty shard');
+  // Balanced by time, not by count; a gate with no time yet, or a time for a gate that is gone, loses nothing.
+  const timed = shardGates(['slow', 'a', 'b', 'c', 'new'].map(id => ({ id })), 2, { slow: 30, a: 10, b: 10, c: 10, gone: 99 });
+  assert.deepEqual(timed.flat().sort(), ['a', 'b', 'c', 'new', 'slow']);
+  assert.ok(timed.find(shard => shard.includes('slow')).length <= 2, 'the slow gate is not given the rest too');
+  assert.deepEqual(gateTimings([{ results: [
+    { id: 'passed', status: 'passed', durationMs: 4400 }, { id: 'failed', status: 'failed', durationMs: 900 },
+    { id: 'flaky', status: 'flaky', durationMs: 9000, attempts: [{ status: 'failed', durationMs: 2000 }, { status: 'passed', durationMs: 7000 }] },
+  ] }], { failed: 12 }), { failed: 12, flaky: 7, passed: 4 }, 'only a passing attempt is measured');
+  const timings = JSON.parse(readFileSync(new URL('./gate-timings.json', import.meta.url), 'utf8'));
+  const load = shardGates(selectGates(catalog, 'ui'), 10, timings).map(shard => shard.reduce((sum, id) => sum + (timings[id] || 0), 0));
+  assert.ok(Math.max(...load) <= 1.25 * load.reduce((sum, value) => sum + value) / load.length, `unbalanced shards: ${load}`);
   assert.throws(() => shardGates(ui, 0), /positive/);
   assert.deepEqual(selectGates(catalog, 'ui', [ui[1], ui[0]]).map(gate => gate.id), [ui[0], ui[1]], 'catalog order');
   assert.throws(() => selectGates(catalog, 'ui', ['core']), /outside the ui profile/);

@@ -1,3 +1,4 @@
+import { readFileSync, writeFileSync } from 'node:fs';
 import { readFile, mkdir, writeFile, rename, appendFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
@@ -74,11 +75,33 @@ export function selectGates(catalog, profile, only) {
 
 // Splits a profile into at most `count` disjoint shards that together hold every
 // gate exactly once, so CI derives its matrix from this catalog, never a copy.
-export function shardGates(gates, count) {
+// The longest gate goes first, each to the shard with the least to do so far, so
+// the shards finish together. `seconds` (gate-timings.json) only balances them:
+// a gate it does not know counts as the median, and one it no longer needs is
+// ignored, so an out-of-date file costs time, never coverage.
+export function shardGates(gates, count, seconds = {}) {
   if (!Number.isSafeInteger(count) || count < 1) throw new Error('Shard count must be a positive integer');
-  const shards = Array.from({ length: Math.min(count, gates.length) }, () => []);
-  gates.forEach((gate, index) => shards[index % shards.length].push(gate.id));
-  return shards;
+  const known = gates.map(gate => seconds[gate.id]).filter(value => value > 0).sort((a, b) => a - b);
+  const median = known[Math.floor(known.length / 2)] || 1;
+  const cost = gate => seconds[gate.id] > 0 ? seconds[gate.id] : median;
+  const shards = Array.from({ length: Math.min(count, gates.length) }, () => ({ total: 0, gates: [] }));
+  for (const gate of [...gates].sort((a, b) => cost(b) - cost(a))) {
+    const shard = shards.reduce((least, next) => next.total < least.total ? next : least);
+    shard.total += cost(gate);
+    shard.gates.push(gate.id);
+  }
+  return shards.map(shard => shard.gates);
+}
+
+// How long each gate takes, in whole seconds, from CI's gate reports. A passing
+// attempt is measured; a failed one stops early, so it says nothing.
+export function gateTimings(reports, previous = {}) {
+  const timings = { ...previous };
+  for (const report of reports) for (const result of report.results || []) {
+    const passed = (result.attempts || [result]).find(attempt => attempt.status === 'passed');
+    if (passed) timings[result.id] = Math.max(1, Math.round(passed.durationMs / 1000));
+  }
+  return Object.fromEntries(Object.entries(timings).sort(([a], [b]) => a < b ? -1 : 1));
 }
 
 // Each gate owns one child process group, including browser/tool descendants.
@@ -193,15 +216,23 @@ export function validateReleaseReceipt(report, catalog, sourceDigest) {
 
 async function main() {
   const [action, profile = 'release', ...rest] = process.argv.slice(2);
-  const usage = 'Use release-gates.mjs list [profile] | shards <profile> <count> [--only <id,...>] | run [profile] [--only <id,...>] [--report <path>] [--retry-flaky] [--fail-fast]';
+  const usage = 'Use release-gates.mjs list [profile] | shards <profile> <count> [--only <id,...>] | run [profile] [--only <id,...>] [--report <path>] [--retry-flaky] [--fail-fast] | timings <report...>';
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  const timingsFile = join(root, 'scripts/gate-timings.json');
   const catalog = await loadGateCatalog(root);
   if (action === 'list' && !rest.length) { for (const gate of selectGates(catalog, profile)) console.log(`${gate.id}: ${gate.command} ${gate.args.join(' ')}`); return; }
   // GitHub Actions matrix: one entry per shard, each naming its gates.
+  if (action === 'timings') {
+    const reports = [profile, ...rest].map(path => JSON.parse(readFileSync(path, 'utf8')));
+    const ids = new Set(catalog.gates.map(gate => gate.id));
+    const timings = gateTimings(reports, JSON.parse(readFileSync(timingsFile, 'utf8')));
+    writeFileSync(timingsFile, JSON.stringify(Object.fromEntries(Object.entries(timings).filter(([id]) => ids.has(id))), null, 2) + '\n');
+    return;
+  }
   if (action === 'shards') {
     const [count, flag, selection] = rest;
     if (rest.length !== 1 && !(rest.length === 3 && flag === '--only' && selection)) throw new Error(usage);
-    const shards = shardGates(selectGates(catalog, profile, selection?.split(',')), Number(count));
+    const shards = shardGates(selectGates(catalog, profile, selection?.split(',')), Number(count), JSON.parse(readFileSync(timingsFile, 'utf8')));
     console.log(JSON.stringify({ include: shards.map((gates, index) => ({ shard: `${index + 1}-of-${shards.length}`, gates: gates.join(',') })) }));
     return;
   }

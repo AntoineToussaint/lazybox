@@ -158,7 +158,7 @@ reader hears where the focus went.
 | Go through every tab: the active group's, then the next group's | `⌃⇥`, `⌃⇧⇥` |
 
 A maximized panel stays maximized: moving the focus takes the zoom along, and
-`⌘J`, `⌘]` or opening a conversation shows it maximized. In the file editor,
+`⌘J`, `⇧⌘]` or opening a conversation shows it maximized. In the file editor,
 `⌥⌘←` / `⌥⌘→` stay its own tab keys, and in code `⌥⌘↑` / `⌥⌘↓` add a cursor.
 
 **Lost?** `⌃⌥⇧Esc` puts back the default layout *and* the default keys at once,

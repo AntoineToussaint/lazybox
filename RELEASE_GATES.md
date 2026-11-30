@@ -14,7 +14,7 @@ node scripts/release-gates.mjs run ui
 node scripts/release-gates.mjs run core
 node scripts/release-gates.mjs run native
 node scripts/release-gates.mjs run ui --only inbox,chat-scroll   # named gates
-node scripts/release-gates.mjs shards ui 6                       # CI's matrix
+node scripts/release-gates.mjs shards ui 10                      # CI's matrix
 node scripts/release-gates.mjs run ui --only inbox --retry-flaky # CI: a failed UI gate runs once more
 ```
 
@@ -116,32 +116,37 @@ and choose the branch and **full**. Manual runs default to full.
 | Linux Go | Format, vet and the tests (`make test`) | Format, vet, the tests and restart race checks |
 | macOS Go and launcher | — | Full tests, restart race checks and launcher tests |
 | macOS Tauri | — | Build, format, tests and clippy |
-| Playwright | Workspace, inbox, send recovery, voice and the packaged desktop pages, in parallel | Every UI gate across six shards |
+| Playwright | Every UI gate, across ten shards | Every UI gate, across ten shards |
 
 Both profiles publish the `ci` result. Fast CI runs the Go, client and worker
-unit suites and the common UI paths before merge. It does not run the launcher
+unit suites and every UI gate before merge. When it ran only a few UI gates,
+changes that broke the others merged, and later failures went unseen while
+`main` was red (2026-11-25 to 2026-11-30). It does not run the launcher
 suite (`make test-environments`) or the Tauri crate's tests, which need macOS:
 a change to the launcher or the desktop host is qualified by a manual full run
 or by the push to `main`. What a packaged desktop build does to the pages it
 serves is checked on every pull request by the `packaged-pages` gate
 (`scripts/test-packaged-pages.mjs`): it builds the desktop UI, serves it under
 the app's Content-Security-Policy as Tauri rewrites it, and fails when the
-theme does not apply. The full profile covers native and cross-platform behavior and
-the complete UI catalog. The release workflow always calls the full profile.
+theme does not apply. The full profile adds native and cross-platform behavior.
+Its macOS Go job is two, side by side: the suite, and the restart race checks
+with the launcher. The release workflow always calls the full profile.
 The TypeScript and UI jobs use the same Playwright image, matched to the
 lockfile, for Chromium and its system libraries.
 
 The UI matrix reads the same catalog as local checks.
 `release-gates.mjs shards ui <count>` splits the UI gates into disjoint shards.
-Fast CI selects its smoke gates with `--only` before sharding,
-and each shard runs `release-gates.mjs run ui --only <ids>`, so it gets the same
+Both profiles run them all. The shards are balanced by how long each gate takes
+(`scripts/gate-timings.json`), so they finish together; a gate with no time yet
+counts as the median, so an old file costs minutes, never coverage. Every shard
+uploads its gate report. To refresh the times, download the reports of a run and
+pass them to `release-gates.mjs timings <report...>`. Each shard runs `release-gates.mjs run ui --only <ids>`, so it gets the same
 environment scrubbing, process groups and deadlines as the local release checks. An `--only`
 report records its selection and can never promote a release. CI adds
 `--retry-flaky` ([Flaky in CI](#flaky-in-ci)). Adding a gate to
-the catalog adds it to full CI with no workflow edit; an unclassified `test:` script
-fails the first job, as it fails local release validation. A failed shard uploads the
-screenshots its suites saved (`.cache/*.png`, `/tmp/lazybox-*.png`) and its
-gate report. The suites drive Playwright as a library, so there are no traces.
+the catalog adds it to CI with no workflow edit; an unclassified `test:` script
+fails the first job, as it fails local release validation. A failed shard also uploads the
+screenshots its suites saved (`.cache/*.png`, `/tmp/lazybox-*.png`). The suites drive Playwright as a library, so there are no traces.
 
 The launcher and browser worker tests use a cached Chromium headless shell.
 The UI shards use the Playwright Ubuntu image matching the npm lockfile. The

@@ -63,6 +63,8 @@ leave out.
 
 - **One menu for each thing** The Mac menu bar shows File first and each menu once. Zoom In, Zoom Out and Actual Size are in View.
 - **⌘W closes a panel, ⇧⌘W a window** File lists Close Panel (⌘W) and Close Window (⇧⌘W). ⌘W never closes a workspace window, and still closes a chat's or other detached window. ⇧⌘T is Reopen Closed Tab, also in File; Surfaces can reopen a window.
+- **⌘[ goes back** ⌘[ always means Back, as in Safari and Finder. Change conversations with ⇧⌘[ and ⇧⌘]. Shortcuts you chose stay, and ⌘[ and ⌘] indent in the file editor again.
+- **Room for titles and Send** Letting a conversation run agents moved from its header to its ⋯ menu, so titles keep their space. On a phone, Draw is an icon and Send stays on the same row.
 - **Go back** Return to the preceding conversation, workspace, or Settings tab from the header. Alt+Left and Command+[ also step back through Documentation.
 
 - **Follow the latest reply** Sending a message or choosing Jump to latest keeps the last line visible as replies arrive.

@@ -230,4 +230,21 @@ test('Working activation replaces a running launcher, waits for its desktop and 
     await new Promise(resolve => setTimeout(resolve, 25));
   }
   assert.ok(restored && restored !== before, 'the previous release was started again after the blank one was stopped');
+
+  // A launcher can stop and release its lock just after ps finds it, before
+  // its receipt is checked. This ps makes it do so then, every time.
+  const bin = join(root, 'bin'), ps = join(bin, 'ps'), priorPath = process.env.PATH;
+  await mkdir(bin);
+  await writeFile(ps, `#!/bin/sh
+[ "$1" = -ww ] || exec /bin/ps "$@"
+line=$(/bin/ps "$@")
+kill -TERM "$3"
+while [ -e '${lock}' ]; do sleep 0.05; done
+echo "$line"
+`);
+  await chmod(ps, 0o700);
+  process.env.PATH = `${bin}:${priorPath}`;
+  try { await activateWorking(root, 'first'); } finally { process.env.PATH = priorPath; }
+  assert.equal(JSON.parse(await readFile(join(working, 'current.json'))).id, 'first');
+  assert.notEqual(await owner(), restored);
 });

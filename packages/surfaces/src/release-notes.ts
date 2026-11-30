@@ -13,6 +13,7 @@ export const releaseNotes: readonly Release[] = [
     date: '2026-11-17',
     title: 'The first prerelease',
     items: [
+      { group: 'Install and updates', title: 'Working comes back after a failed update', body: 'When a new Working build fails to open, the previous one is restored even if the failed launcher exits while it is being stopped.' },
       { group: 'Install and updates', title: 'Editor themes', body: 'Choose from seven editor-inspired presets, including Dracula. Saved selections for retired palettes move to a supported preset.' },
       { group: 'Install and updates', title: 'Select text in a panel', body: 'Select All stays inside the active panel when copying text.' },
       { group: 'Install and updates', title: 'Open source under Apache 2.0', body: 'Lazybox\'s code is licensed under the Apache License 2.0; versions published since 2026-09-02 are relicensed under it too.' },

@@ -289,6 +289,65 @@ try {
  assert.equal(fixture.calls.filter(c=>c.method==='AddSubscription').length,10,'reload/lost acknowledgement duplicated account enrollment');
  assert.equal(JSON.stringify(fixture.profiles.filter(profile=>!profile.managed)),localAccounts,'Settings modified a local CLI reference');
  await drainPageErrors(errors);assert.equal(errors.length,0,errors.join('\n'));
+ // A subscription the provider signed out signs in again from its card, in one click: same account, name and ID, nothing added.
+ const signedOut=fixture.profiles.find(profile=>profile.id==='codex-saved'),managedBefore=fixture.profiles.filter(profile=>profile.managed).length;
+ const loseSignIn=()=>{signedOut.availability={...signedOut.availability,state:'auth_required',reason:'not_signed_in',observedAtUnixMillis:String(Date.now()+60_000)};};
+ await page.route('**/RefreshSubscription',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({code:'unavailable',message:'Fixture unavailable'})}));
+ loseSignIn();
+ await page.reload();await page.getByRole('button',{name:'Settings',exact:true}).click();
+ codex=page.getByRole('article',{name:'Team Codex subscription',exact:true});
+ await expect(codex).toContainText('Signed out by the provider.');await expect(codex).not.toContainText('Add the subscription again');
+ await expect(page.getByRole('button',{name:/^Sign in again/})).toHaveCount(1);
+ await page.screenshot({path:'.cache/settings-sign-in-again.png',fullPage:true});
+ const linksBefore=await page.evaluate(()=>window.__signInLinks.length);
+ await codex.getByRole('button',{name:'Sign in again: Team Codex',exact:true}).click();dialog=page.getByRole('dialog');
+ await expect(dialog.getByRole('heading',{name:'Sign in to Team Codex again',exact:true})).toBeVisible();
+ await expect(dialog.getByText('Finish signing in in your browser',{exact:true})).toBeVisible();
+ await expect.poll(()=>page.evaluate(()=>window.__signInLinks.length)).toBe(linksBefore+1);
+ const lastSignIn=()=>[...fixture.enrollments.values()].at(-1);
+ assert.equal(lastSignIn().profileId,'codex-saved');
+ // Closed and reloaded, the card continues the same sign-in.
+ await page.reload();await page.getByRole('button',{name:'Settings',exact:true}).click();
+ await codex.getByRole('button',{name:'Continue sign-in: Team Codex',exact:true}).click();
+ await expect(dialog.getByRole('heading',{name:'Sign in to Team Codex again',exact:true})).toBeVisible();
+ // Another way to sign in, and another try, stay on the same subscription.
+ await dialog.getByRole('button',{name:'Use a code instead (for another device)',exact:true}).click();
+ await expect(dialog.getByRole('textbox',{name:'Sign-in code',exact:true})).toHaveValue('AUTH-FIXTURE-CODE');
+ assert.equal(lastSignIn().profileId,'codex-saved');
+ fixture.failEnrollment(lastSignIn().id,'You signed in as other@example.invalid, but this subscription is codex-fixture@example.invalid.','wrong_account');
+ await expect(dialog.getByText('That is another account',{exact:true})).toBeVisible();
+ await expect(dialog).toContainText('You signed in as other@example.invalid');
+ await dialog.screenshot({path:'.cache/settings-sign-in-again-wrong-account.png'});
+ const failedSignIn=lastSignIn().id;
+ await dialog.getByRole('button',{name:'Try again',exact:true}).click();
+ await expect.poll(()=>lastSignIn().id!==failedSignIn&&lastSignIn().profileId).toBe('codex-saved');
+ await expect(dialog.getByText(/^Finish signing in/)).toBeVisible();
+ fixture.completeEnrollment(lastSignIn().id);
+ await expect(dialog).toBeHidden();
+ await expect(page.getByText('Signed in to Team Codex again',{exact:true})).toBeVisible();
+ await expect(codex.getByRole('button',{name:/^Sign in again/})).toHaveCount(0);await expect(codex).not.toContainText('Signed out');
+ assert.equal(fixture.profiles.filter(profile=>profile.managed).length,managedBefore,'signing in again added a subscription');
+ // A refusal says why and starts nothing: it was signed in again elsewhere meanwhile.
+ loseSignIn();await page.reload();await page.getByRole('button',{name:'Settings',exact:true}).click();
+ await expect(codex.getByRole('button',{name:'Sign in again: Team Codex',exact:true})).toBeEnabled();
+ signedOut.availability.state='available';const startedBefore=fixture.enrollments.size;
+ await codex.getByRole('button',{name:'Sign in again: Team Codex',exact:true}).click();
+ await expect(dialog.getByRole('alert')).toContainText('still signed in');
+ await expect(dialog.getByLabel('Account name',{exact:true})).toHaveCount(0);
+ await dialog.getByRole('button',{name:'Close',exact:true}).click();await expect(dialog).toBeHidden();
+ assert.equal(fixture.enrollments.size,startedBefore);
+ // Claude: only while Claude sign-in in Lazybox is on.
+ const personal=fixture.profiles.find(profile=>profile.label==='Personal'),personalWas=personal.availability,claudeSignInWas=fixture.runnerSettings.claudeSubscriptionSignIn;
+ personal.availability={...personalWas,state:'auth_required',observedAtUnixMillis:String(Date.now()+60_000)};
+ for(const on of [true,false]){
+  fixture.runnerSettings.claudeSubscriptionSignIn=on;
+  await page.reload();await page.getByRole('button',{name:'Settings',exact:true}).click();
+  await expect(claude).toContainText('Signed out by the provider.');
+  await expect(claude).toContainText(on?'Automatic switching':'Not used: Claude sign-in in Lazybox is off');
+  await expect(claude.getByRole('button',{name:'Sign in again: Personal',exact:true})).toHaveCount(on?1:0);
+ }
+ personal.availability=personalWas;fixture.runnerSettings.claudeSubscriptionSignIn=claudeSignInWas;
+ await page.unroute('**/RefreshSubscription');
  // Ten accounts remain compact and readable; long identities must not widen the page.
  const saved=fixture.profiles.find(profile=>profile.id==='codex-saved');
  for(let index=fixture.profiles.filter(profile=>profile.managed).length;index<10;index++) fixture.profiles.push({...structuredClone(saved),id:`density-${index}`,label:index===9?'A long subscription name for the engineering team':`Account ${index+1}`,availability:{...structuredClone(saved.availability),email:index===9?'long.account.identity@engineering.example.invalid':`account${index+1}@example.invalid`}});
@@ -306,5 +365,5 @@ try {
  assert.ok(narrowSecond.y>narrowFirst.y,'narrow Settings view should use one column');
  assert.ok(await page.locator('.settings-page').evaluate(node=>node.scrollWidth<=node.clientWidth),'subscription identities cause horizontal overflow');
  await expect(page.getByRole('article',{name:'A long subscription name for the engineering team subscription',exact:true}).locator('.subscription-email')).toHaveText('long.account.identity@engineering.example.invalid');
- console.log('PASS: Settings enrollment (Codex browser sign-in, a code instead, device codes refused, a busy callback, cancel), per-account refresh, per-account automatic-switching opt-out, subscriptions grouped by provider, retained drafts, and compact ten-account layout with responsive wrapping. Fake authority only; no live login/inference.');
+ console.log('PASS: Settings enrollment (Codex browser sign-in, a code instead, device codes refused, a busy callback, cancel), signing in again from a signed-out card, per-account refresh, per-account automatic-switching opt-out, subscriptions grouped by provider, retained drafts, and compact ten-account layout with responsive wrapping. Fake authority only; no live login/inference.');
 } catch (error) {if(activePage){await activePage.screenshot({path:'.cache/settings-test-failure.png',fullPage:true});console.error(error);if(await activePage.locator('.subscription-dialog').count())console.error((await activePage.locator('.subscription-dialog').innerText()).slice(0,1500));}throw error;} finally {await browser?.close();await server.close();await fixture.close();}

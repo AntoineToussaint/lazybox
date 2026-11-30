@@ -49,6 +49,7 @@ leave out.
 
 ### Claude and your accounts
 
+- **Sign in again** A subscription the provider signed out has **Sign in again** on its card in Settings → Subscriptions: one click opens the provider's page, and the subscription keeps its name, settings and conversations. Signing in with another account by mistake is caught and undone. Claude subscriptions need Claude sign-in in Lazybox on.
 - **A locked Keychain is not a sign-out** When the macOS Keychain refuses Claude's renewed sign-in, the conversation asks you to unlock the Keychain and send your message again. Your sign-in is still there, so the subscription is no longer marked as needing a sign-in, switched away from, or left out of reviews.
 - **Renaming a subscription keeps its conversations** Conversations on a renamed subscription resume again. They had stopped with "saved account configuration changed; reconcile before resuming".
 - **Continue in Codex when Claude hits its limit** The limit card offers available accounts and can open a fresh Codex conversation in the same workspace with a draft to review.

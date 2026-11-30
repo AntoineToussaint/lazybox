@@ -65,6 +65,7 @@ leave out.
 - **⌘W closes a panel, ⇧⌘W a window** File lists Close Panel (⌘W) and Close Window (⇧⌘W). ⌘W never closes a workspace window, and still closes a chat's or other detached window. ⇧⌘T is Reopen Closed Tab, also in File; Surfaces can reopen a window.
 - **⌘[ goes back** ⌘[ always means Back, as in Safari and Finder. Change conversations with ⇧⌘[ and ⇧⌘]. Shortcuts you chose stay, and ⌘[ and ⌘] indent in the file editor again.
 - **Drawing shortcuts keep working after Undo and Redo** Pick a tool with its key right after you click Undo or Redo, without clicking the canvas first.
+- **Nothing you type is lost on a busy computer** In New task, choosing a branch no longer takes the focus back from the message you have started typing. Text you select right after completing a slash command stays selected.
 - **Room for titles and Send** Letting a conversation run agents moved from its header to its ⋯ menu, so titles keep their space. On a phone, Draw is an icon and Send stays on the same row.
 - **Go back** Return to the preceding conversation, workspace, or Settings tab from the header. Alt+Left and Command+[ also step back through Documentation.
 

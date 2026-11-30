@@ -9,7 +9,11 @@ import { BRIDGE_PROTOCOL, BridgeRefusal, bridgeLimits, createBridgeHost, stringP
 import { projectAttention, projectCommands, projectConversations, projectMissions, projectUsage, projectWorkspaces } from './extension-data';
 import { describeGrant, extensionStateLabel } from './extension-grants';
 import { ExtensionApprovalSheet } from './ExtensionApprovalSheet';
+import { ConfirmDialog } from './ConfirmDialog';
+import { runActive, startExtensionRun, useExtensionRun, type ExtensionCommand, type ExtensionRun } from './extension-runs';
+import { ExtensionRunCard } from './ExtensionRunCard';
 import { Icon } from './Icons';
+import { requestTerminal } from './TerminalPanel';
 import type { ExtensionPanelChoice, ModuleProps } from './PanelRegistry';
 import { useRunner } from './RunnerContext';
 import { useRunnerIdentity } from './RunnerDirectory';
@@ -52,6 +56,11 @@ function themePayload() {
   return { scheme: theme.scheme, tokens: theme.tokens, fonts: { ui: getComputedStyle(document.documentElement).getPropertyValue('--font-ui').trim(), code: getComputedStyle(document.documentElement).getPropertyValue('--font-mono').trim() }, textScale: typography.uiFontSize / 13, density: typography.density };
 }
 
+// Disk Cleanup's commands, as the Runner names them (extension_runs.go), which fixes what each runs.
+const cleanGoCaches: ExtensionCommand = { run: 'disk-cleanup/go', title: 'Clean Go caches', interactive: false };
+const reviewTargets: ExtensionCommand = { run: 'disk-cleanup/all', title: 'Review cleanup targets', interactive: true };
+const cleanupCommands = [cleanGoCaches, reviewTargets];
+
 /** A load that never finished: the window froze or was killed while an extension started. */
 const loadingKey = (id: string) => `lazybox:extension-loading:${id}`;
 function storage(): Storage | undefined { try { return globalThis.localStorage; } catch { return undefined; } }
@@ -70,7 +79,7 @@ class ExtensionBoundary extends Component<{ children: ReactNode }, { error?: str
   }
 }
 
-function ExtensionPanel({ viewState, collections, workspaceId, onShowPanel, onReviewDiskCleanup, onPanelTitle, extensionRequest }: ModuleProps) {
+function ExtensionPanel({ viewState, collections, workspaceId, onShowPanel, onPanelTitle, extensionRequest }: ModuleProps) {
   const key = viewState ? `${viewState.key}:extension` : '';
   const [choice, setChoiceState] = useState<Choice | undefined>(() => extensionRequest ? extensionRequest.choice : readChoice(viewState, key));
   const setChoice = (next?: Choice) => { setChoiceState(next); try { viewState?.setItem(key, next ? JSON.stringify(next) : ''); } catch { /* a convenience */ } };
@@ -95,11 +104,11 @@ function ExtensionPanel({ viewState, collections, workspaceId, onShowPanel, onRe
     {choice && !extension && <p role="status">The extension this panel showed ({choice.id}) is no longer in your extensions folder.</p>}
     <ExtensionsSettings onOpenPanel={setChoice} openAfterApproval onManageAccounts={() => runAction('settings.open', 'subscriptions')}/>
   </div>;
-  return <RunningExtension key={`${extension.id}/${panel.id}`} extension={extension} panelId={panel.id} collections={collections} workspaceId={workspaceId} onShowPanel={onShowPanel} onReviewDiskCleanup={onReviewDiskCleanup} onClose={() => setChoice(undefined)} onSwitch={setChoice}/>;
+  return <RunningExtension key={`${extension.id}/${panel.id}`} extension={extension} panelId={panel.id} collections={collections} workspaceId={workspaceId} onShowPanel={onShowPanel} onClose={() => setChoice(undefined)} onSwitch={setChoice}/>;
 }
 
 /** One running panel: its session, its frame and its bridge. */
-function RunningExtension({ extension, panelId, collections, workspaceId, onShowPanel, onReviewDiskCleanup, onClose, onSwitch }: { extension: Extension; panelId: string; collections: Collection[]; workspaceId: string; onShowPanel?: ModuleProps['onShowPanel']; onReviewDiskCleanup?: ModuleProps['onReviewDiskCleanup']; onClose(): void; onSwitch(choice: Choice): void }) {
+function RunningExtension({ extension, panelId, collections, workspaceId, onShowPanel, onClose, onSwitch }: { extension: Extension; panelId: string; collections: Collection[]; workspaceId: string; onShowPanel?: ModuleProps['onShowPanel']; onClose(): void; onSwitch(choice: Choice): void }) {
   const { api, connection } = useRunner();
   const runner = useRunnerIdentity();
   const { value } = useExtensions();
@@ -114,7 +123,16 @@ function RunningExtension({ extension, panelId, collections, workspaceId, onShow
   const [opening, setOpening] = useState('');
   const [notices, setNotices] = useState<Notice[]>([]);
   const [reviewing, setReviewing] = useState(false);
-  const [startingCleanup, setStartingCleanup] = useState(false);
+  const [confirmingClean, setConfirmingClean] = useState(false);
+  const cleans = extension.grants.includes('scan:disk') && extension.approvedGrants.includes('scan:disk');
+  const runOwner = `${runner.id}/disk-cleanup`;
+  const run = useExtensionRun(runOwner, api, cleans || extension.id === 'disk-cleanup' ? 'disk-cleanup' : '', cleanupCommands);
+  const start = (command: ExtensionCommand) => void startExtensionRun(runOwner, workspaceId || collections.find(c => c.state === 'ready')?.id || '', command);
+  const openRunInTerminal = ({ terminal }: ExtensionRun) => {
+    if (!terminal) return;
+    // Only once the Terminal panel is there: otherwise its output would show nowhere.
+    if (onShowPanel?.('terminal', { collectionId: terminal.collectionId, sessionId: '', commandId: '' })) requestTerminal(terminal.collectionId, terminal.id);
+  };
   const [stalled, setStalled] = useState(() => { const at = Number(storage()?.getItem(loadingKey(extension.id)) || 0); return at > 0 && Date.now() - at > 15_000; });
   const [reopen, setReopen] = useState(0);
   const panel = extension.panels.find(p => p.id === panelId) || extension.panels[0];
@@ -309,6 +327,12 @@ function RunningExtension({ extension, panelId, collections, workspaceId, onShow
   const others = (value?.extensions || []).filter(e => e.state === 'enabled' || e.state === 'review').flatMap(e => e.panels.map(p => ({ e, p })));
   const title = panel.title;
   const reload = () => frame.current?.contentWindow?.postMessage({ lazybox: 1, to: 'shell', command: 'reload' }, '*');
+  // However it ended, a run may have changed what the page reports (free space): read it again.
+  const lastRun = useRef(run);
+  useEffect(() => {
+    const before = lastRun.current; lastRun.current = run;
+    if (run && before?.id === run.id && (before.state === 'running' || before.state === 'stopping') && !runActive(run)) reload();
+  }, [run]);
   return <div className="extension-panel">
     <div className="extension-bar">
       <span className="extension-mark is-small" aria-hidden="true"><Icon name={panel.icon || 'puzzle'} size={13}/></span>
@@ -321,17 +345,13 @@ function RunningExtension({ extension, panelId, collections, workspaceId, onShow
       <button type="button" className="quiet" aria-label={`What ${extension.name || extension.id} may do`} title="What it may read and do" onClick={() => setReviewing(true)}><Icon name="shield" size={13}/></button>
       <button type="button" className="quiet" aria-label="Reload the extension" title="Reload" disabled={!session} onClick={reload}><Icon name="refresh" size={13}/></button>
     </div>
-    {runs && extension.grants.includes('scan:disk') && extension.approvedGrants.includes('scan:disk') && onReviewDiskCleanup &&
+    {runs && cleans &&
       <div className="disk-cleanup-actions">
-        <div><strong>Clean Runner storage</strong><p>Review targets in the terminal and confirm removal.</p></div>
-        {(['go', 'all'] as const).map(scope =>
-          <button key={scope} type="button" className={scope === 'go' ? 'primary' : 'quiet'} disabled={startingCleanup} onClick={async () => {
-            setStartingCleanup(true);
-            try { await onReviewDiskCleanup(scope); }
-            catch (error) { notify({ key: 'cleanup', tone: 'bad', text: String(error instanceof Error ? error.message : error) }); }
-            finally { setStartingCleanup(false); }
-          }}>{scope === 'go' ? 'Clean Go caches…' : 'Review all targets…'}</button>)}
+        <div><strong>Clean Runner storage</strong><p>It runs here, beside your work. Builds and tests running now can fail if their caches are removed.</p></div>
+        <button type="button" className="primary" disabled={runActive(run)} onClick={() => setConfirmingClean(true)}>Clean Go caches…</button>
+        <button type="button" className="quiet" disabled={runActive(run)} onClick={() => start(reviewTargets)}>Review all targets…</button>
       </div>}
+    {run && (runs && cleans || runActive(run)) && <ExtensionRunCard key={run.id} api={api} owner={runOwner} run={run} onOpenTerminal={onShowPanel && workspaceId === run.terminal?.collectionId ? openRunInTerminal : undefined}/>}
     {!runs ? <div className="extension-state"><Icon name="lock" size={18}/><p>{extension.name || extension.id}: {extensionStateLabel[extension.state]?.toLowerCase()}.</p>
         {extension.state === 'new' ? <button type="button" className="primary" onClick={() => setReviewing(true)}>Enable…</button> : <button type="button" onClick={() => runAction('settings.open', 'extensions')}>Open Settings → Extensions</button>}</div>
       : stalled ? <div className="extension-state" role="alert"><Icon name="alert" size={18}/><p>{extension.name || extension.id} did not finish loading last time; the window may have frozen.</p>
@@ -345,6 +365,12 @@ function RunningExtension({ extension, panelId, collections, workspaceId, onShow
       {n.reload && <button type="button" onClick={() => { reload(); setNotices(list => list.filter(x => x.key !== n.key)); }}>Reload</button>}
       <button type="button" className="quiet" aria-label="Dismiss" onClick={() => setNotices(list => list.filter(x => x.key !== n.key))}>×</button>
     </li>)}</ul>}
+    {confirmingClean && <ConfirmDialog title="Clean Go caches?" subject={runner.label || undefined} confirm="Clean Go caches" working="Starting…"
+      kept="Downloaded Go modules, your projects and caches of other tools are kept."
+      warning="Go builds, tests and linters running on this Runner now, including your agents’, can fail. Run them again afterwards."
+      onClose={() => setConfirmingClean(false)} onConfirm={() => { setConfirmingClean(false); start(cleanGoCaches); }}>
+      Removes the Go build, golangci-lint, gopls, goimports and staticcheck caches. They are rebuilt when needed, so the next build and check are slower.
+    </ConfirmDialog>}
     {reviewing && <ExtensionApprovalSheet extension={extension} onClose={() => setReviewing(false)}/>}
     {draft && <TrackArtifactDialog collectionId={draft.workspaceId} content={draft.content} source={{ kind: 'edit' }}
       onClose={() => setDraft(undefined)} onTracked={() => setDraft(undefined)}/>}

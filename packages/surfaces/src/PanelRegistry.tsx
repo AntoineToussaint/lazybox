@@ -36,8 +36,6 @@ export type ModuleProps = {
   onArrangeWindows?(choice: string): void;
   currentLayoutYaml?(): string;
   onReviewLayout?(yaml: string): void;
-  /** User-initiated interactive review in a new shell on this Runner. Never exposed to extension frames. */
-  onReviewDiskCleanup?(scope: 'go' | 'all'): Promise<void>;
   extensionRequest?: { choice?: ExtensionPanelChoice; onOpened(): void };
   workspaceId: string;
   /** This panel's identity on its page, stable while it is open. */
@@ -57,7 +55,8 @@ export type ModuleProps = {
   openMission?(id: string): Promise<void>;
   onShowSession?(target: ViewTarget): void;
   onOpenHandoff?: OpenHandoffConversation;
-  onShowPanel?(kind: string, target?: ViewTarget): void;
+  /** False when the page has no room for it. */
+  onShowPanel?(kind: string, target?: ViewTarget): void | boolean;
   onShowModule?(kind: 'terminal' | 'changes'): void;
   /** Closes this panel (a terminal panel whose last shell exited cleanly, a web page moved to its own window). */
   onClosePanel?(): void;

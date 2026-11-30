@@ -17,6 +17,7 @@ func wireTerminal(s terminals.Status) *pb.TerminalStatus {
 	w.KeyboardControl = s.Spec.KeyboardControl()
 	if s.Spec.Place != "" {
 		w.Place, w.RepositoryId, w.Cwd = s.Spec.Place, s.Spec.RepositoryID, s.Spec.Cwd
+		w.Run = s.Spec.Run
 	}
 	if s.ExitCode != nil {
 		code := int32(*s.ExitCode)
@@ -38,6 +39,12 @@ func (s *Service) OpenTerminal(ctx context.Context, r *pb.OpenTerminalRequest) (
 		return nil, rpcError(err)
 	}
 	open := func() (*terminals.Terminal, error) {
+		if r.Run != "" {
+			if r.Directory != "" || r.RepositoryHome != "" || r.UserHome {
+				return nil, errors.New("an extension's command chooses where it runs")
+			}
+			return s.Bench.OpenRunTerminal(ctx, r.CollectionId, r.Run, cols, rows, r.RequestKey)
+		}
 		if r.RepositoryHome != "" || r.UserHome {
 			if r.Directory != "" {
 				return nil, errors.New("a terminal starts in a workspace directory or outside the workspace, not both")

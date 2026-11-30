@@ -15821,8 +15821,14 @@ type OpenTerminalRequest struct {
 	// belongs to collection_id (its panel, its credential, its cleanup).
 	RepositoryHome string `protobuf:"bytes,6,opt,name=repository_home,json=repositoryHome,proto3" json:"repository_home,omitempty"`
 	UserHome       bool   `protobuf:"varint,7,opt,name=user_home,json=userHome,proto3" json:"user_home,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Instead of a shell: one of the Runner's own commands for an extension's
+	// panel, such as "disk-cleanup/go" (EXTENSIONS.md, "How an extension's
+	// command runs"). The Runner fixes its program and arguments and requires
+	// the extension grant it belongs to. One runs at a time for each panel:
+	// asking again for the one running returns it.
+	Run           string `protobuf:"bytes,8,opt,name=run,proto3" json:"run,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *OpenTerminalRequest) Reset() {
@@ -15904,6 +15910,13 @@ func (x *OpenTerminalRequest) GetUserHome() bool {
 	return false
 }
 
+func (x *OpenTerminalRequest) GetRun() string {
+	if x != nil {
+		return x.Run
+	}
+	return ""
+}
+
 type TerminalRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	TerminalId    string                 `protobuf:"bytes,1,opt,name=terminal_id,json=terminalId,proto3" json:"terminal_id,omitempty"`
@@ -15965,7 +15978,8 @@ type TerminalStatus struct {
 	Signal              string `protobuf:"bytes,12,opt,name=signal,proto3" json:"signal,omitempty"`
 	Error               string `protobuf:"bytes,13,opt,name=error,proto3" json:"error,omitempty"`
 	CreatedAtUnixMillis int64  `protobuf:"varint,14,opt,name=created_at_unix_millis,json=createdAtUnixMillis,proto3" json:"created_at_unix_millis,omitempty"`
-	// "" for a workspace shell; repository-home, user-home or interactive-command.
+	// "" for a workspace shell; repository-home, user-home, extension-run or
+	// interactive-command.
 	Place string `protobuf:"bytes,15,opt,name=place,proto3" json:"place,omitempty"`
 	// The repository whose home it runs in (place repository-home).
 	RepositoryId string `protobuf:"bytes,16,opt,name=repository_id,json=repositoryId,proto3" json:"repository_id,omitempty"`
@@ -15988,8 +16002,11 @@ type TerminalStatus struct {
 	Idle bool `protobuf:"varint,22,opt,name=idle,proto3" json:"idle,omitempty"`
 	// For interactive commands: agent, person (shared output), or private.
 	KeyboardControl string `protobuf:"bytes,23,opt,name=keyboard_control,json=keyboardControl,proto3" json:"keyboard_control,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// The extension command this terminal runs (OpenTerminalRequest.run). Its
+	// extension's panel shows it, not the workspace's Terminal panel.
+	Run           string `protobuf:"bytes,24,opt,name=run,proto3" json:"run,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *TerminalStatus) Reset() {
@@ -16179,6 +16196,13 @@ func (x *TerminalStatus) GetIdle() bool {
 func (x *TerminalStatus) GetKeyboardControl() string {
 	if x != nil {
 		return x.KeyboardControl
+	}
+	return ""
+}
+
+func (x *TerminalStatus) GetRun() string {
+	if x != nil {
+		return x.Run
 	}
 	return ""
 }
@@ -41625,7 +41649,7 @@ const file_api_proto_rawDesc = "" +
 	"\achannel\x18\x04 \x01(\tR\achannel\x12\x16\n" +
 	"\x06offset\x18\x05 \x01(\x04R\x06offset\x12\x12\n" +
 	"\x04data\x18\x06 \x01(\fR\x04data\x127\n" +
-	"\x06status\x18\a \x01(\v2\x1f.lazybox.bench.v1.CommandStatusR\x06status\"\xe7\x01\n" +
+	"\x06status\x18\a \x01(\v2\x1f.lazybox.bench.v1.CommandStatusR\x06status\"\xf9\x01\n" +
 	"\x13OpenTerminalRequest\x12#\n" +
 	"\rcollection_id\x18\x01 \x01(\tR\fcollectionId\x12\x1c\n" +
 	"\tdirectory\x18\x02 \x01(\tR\tdirectory\x12\x12\n" +
@@ -41634,10 +41658,11 @@ const file_api_proto_rawDesc = "" +
 	"\vrequest_key\x18\x05 \x01(\tR\n" +
 	"requestKey\x12'\n" +
 	"\x0frepository_home\x18\x06 \x01(\tR\x0erepositoryHome\x12\x1b\n" +
-	"\tuser_home\x18\a \x01(\bR\buserHome\"2\n" +
+	"\tuser_home\x18\a \x01(\bR\buserHome\x12\x10\n" +
+	"\x03run\x18\b \x01(\tR\x03run\"2\n" +
 	"\x0fTerminalRequest\x12\x1f\n" +
 	"\vterminal_id\x18\x01 \x01(\tR\n" +
-	"terminalId\"\xb9\x05\n" +
+	"terminalId\"\xcb\x05\n" +
 	"\x0eTerminalStatus\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12#\n" +
 	"\rcollection_id\x18\x02 \x01(\tR\fcollectionId\x12\x1c\n" +
@@ -41662,7 +41687,8 @@ const file_api_proto_rawDesc = "" +
 	"\fprompt_marks\x18\x14 \x01(\bR\vpromptMarks\x12#\n" +
 	"\rprompts_ready\x18\x15 \x01(\x04R\fpromptsReady\x12\x12\n" +
 	"\x04idle\x18\x16 \x01(\bR\x04idle\x12)\n" +
-	"\x10keyboard_control\x18\x17 \x01(\tR\x0fkeyboardControlB\f\n" +
+	"\x10keyboard_control\x18\x17 \x01(\tR\x0fkeyboardControl\x12\x10\n" +
+	"\x03run\x18\x18 \x01(\tR\x03runB\f\n" +
 	"\n" +
 	"_exit_code\";\n" +
 	"\x14ListTerminalsRequest\x12#\n" +

@@ -323,6 +323,8 @@ export const dockShare = (kind: string, side: DockSide) => {
   // An editor beside the conversation gets the larger half: code wants columns.
   if (kind === 'editor') return across ? 0.55 : 0.5;
   if (kind === 'files') return across ? 0.24 : 0.3;
+  // An extension's page opens beside the work, wide enough to read.
+  if (kind === 'extension' && across) return 0.45;
   // A page wants width; the action list wants room for a log.
   if (kind === 'preview' || kind === 'web' || kind === 'browser') return across ? 0.45 : 0.5;
   if (kind === 'actions') return across ? 0.35 : 0.38;

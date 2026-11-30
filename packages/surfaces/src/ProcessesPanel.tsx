@@ -16,7 +16,7 @@ type Props = {
   /** Show a conversation (switching workspace when needed). */
   onShowSession?(target: ViewTarget): void;
   /** Show the panel of this kind for target, switching workspace or conversation first. */
-  onShowPanel?(kind: string, target?: ViewTarget): void;
+  onShowPanel?(kind: string, target?: ViewTarget): void | boolean;
 };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -73,7 +73,7 @@ export function ProcessesPanel({ workspaceId = '', onShowSession, onShowPanel }:
     const target = { collectionId: p.workspaceId, sessionId: p.sessionId, commandId: '' };
     if (p.kind === 'agent') onShowSession?.(target);
     else if (p.kind === 'command') onShowPanel?.('console', { ...target, commandId: p.commandId });
-    else { requestTerminal(p.workspaceId, p.terminalId); onShowPanel?.('terminal', { collectionId: p.workspaceId, sessionId: '', commandId: '' }); }
+    else if (onShowPanel?.('terminal', { collectionId: p.workspaceId, sessionId: '', commandId: '' }) !== false) requestTerminal(p.workspaceId, p.terminalId);
   };
   const openable = (p: HostedProcess) => p.attached && (p.kind === 'agent' ? !!p.sessionId && !!onShowSession : p.kind === 'command' ? !!p.commandId && !!onShowPanel : !!p.terminalId && !!p.workspaceId && !!onShowPanel);
   const copy = async (p: HostedProcess) => {

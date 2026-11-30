@@ -1,4 +1,4 @@
-// Filters apply only to the saved report. Cleanup still uses a fresh terminal scan.
+// Filters apply only to the saved report. Cleanup scans again when it runs.
 const filters = document.getElementById('target-filters');
 if (filters) {
   const query = document.getElementById('target-query');

@@ -178,6 +178,7 @@ type Execution struct {
 	browserTools bool
 }
 type Bench struct {
+	extensionRunMu     sync.Mutex
 	cloneMu            sync.Mutex
 	conversationCosts  sync.Map
 	verificationFlow   sync.Map

@@ -482,6 +482,9 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
     const multiple = newInstance && !!registry[kind]?.multiple;
     const existing = multiple ? undefined : shownPanels(live).find(panel => panel.kind === kind && !panel.detached);
     if (!existing && allPanels(live).length >= PANEL_LIMIT) { setError(`This page already has ${PANEL_LIMIT} panels; close one to add ${sentence(registry[kind]?.title || kind)}.`); return ''; }
+    // An extension shows beside the work, however it is opened: only the person maximizes one, and any other maximized panel gives way.
+    const extensionGroup = kind === 'extension' && existing ? dock.current?.groupOf(existing.id) : undefined;
+    if (kind === 'extension' && !(extensionGroup?.maximized && extensionGroup.active?.id === existing?.id)) dock.current?.restore();
     const besideGroup = placement && groups(live.layout).find(group => group.id === placement.group);
     if (placement && besideGroup) {
       if (existing && besideGroup.panels.length === 1 && besideGroup.panels[0].id === existing.id) {
@@ -500,20 +503,13 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
     setSettings(false); selectShownPanel(shown.id);
     return shown.id;
   };
+  /** Opens an extension's panel beside the person's work; false when the page has no room for it. */
   const openExtensionPanel = (choice?: ExtensionPanelChoice) => {
     const panelId = showModule('extension');
-    if (panelId) {
-      const request = { choice, onOpened: () => {
-        if (choice) {
-          const handle = dock.current;
-          handle?.reveal(panelId);
-          const group = handle?.groupOf(panelId);
-          if (group?.location === 'grid' && !group.maximized) handle?.toggleMaximize(panelId);
-        }
-        setExtensionRequest(current => current?.request === request ? undefined : current);
-      } };
-      setExtensionRequest({ panelId, request });
-    }
+    if (!panelId) return false;
+    const request = { choice, onOpened: () => setExtensionRequest(current => current?.request === request ? undefined : current) };
+    setExtensionRequest({ panelId, request });
+    return true;
   };
   const manageExtensions = () => { setSettingsTab('extensions'); setSettings(true); };
   /** Agents asked for by the person (Panels, the palette): back under Workspaces, unfolded, on every page of every workspace. */
@@ -586,21 +582,21 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
     // Written once the shell can read it: earlier, the terminal echoes it and the prompt shows it again.
     if (!await writeWhenReady(api, target, terminal.id, command + '\r')) throw new Error('The new shell closed before it could run the command.');
   };
-  /** Show the panel of this kind for target: its workspace and conversation first, then the panel. */
+  /** Show the panel of this kind for target: its workspace and conversation first, then the panel. False when the page has no room for it. */
   const showPanelFor = (kind: string, requested?: RunnerTarget) => {
-    if (kind === 'missions') { showMissionsPage(); return; }
-    if (requested && switched(requested)) return;
+    if (kind === 'missions') { showMissionsPage(); return true; }
+    if (requested && switched(requested)) return true;
     const target = requested && localTarget(requested);
     if (target && target.collectionId !== workspaceID && !fixedWorkspaceId) {
       pendingModule.current = { workspace: target.collectionId, kind };
       if (target.sessionId) showSession(target); else select(target);
       setSettings(false);
-      return;
+      return true;
     }
     if (target?.sessionId) showSession(target);
     // A run the person opened is one they chose: the console stays on it (console-follow.ts).
     if (kind === 'console' && target?.commandId) noteConsoleUse(target.sessionId);
-    showModule(kind);
+    return !!showModule(kind);
   };
   /** Move a panel to an edge of the page's content area, in a group of its own (the keyboard way to drag it there). */
   const dockTo = (panel: Panel, side: DockSide) => {
@@ -1127,9 +1123,6 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
       void host.arrangeWindows!(choice).catch(error => setError(String(error)));
     } : undefined,
     onReviewLayout: workspaceOpen && !locked && !narrow ? setImporting : undefined,
-    onReviewDiskCleanup: scope => runInShell(scope === 'go'
-      ? 'command dev-cleaner --only go --caches-only --gentle --plain --verbose'
-      : 'command dev-cleaner --verbose --skip procs', true),
     workspaceId: workspaceID, openMission: host?.openMission, chooseRepositoryFolder: host?.chooseRepositoryFolder, collections, error: catalogError, loaded: catalogLoaded, refresh: refreshCatalog,
     onWorkspaceCreated: (id: string) => beginConversation(id, undefined, true),
     onNewConversation: beginConversation, onShowSession: showSession,
@@ -1203,8 +1196,9 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
     {!fixedWorkspaceId && <div className="account-notices">
       <ReminderNotices/>
       <AccountNotices onNavigate={target => {
-        if (target === 'disk-cleanup') openExtensionPanel({ id: 'disk-cleanup', panel: 'main' });
-        else { setSettingsTab(target); setSettings(true); }
+        if (target === 'disk-cleanup') return openExtensionPanel({ id: 'disk-cleanup', panel: 'main' });
+        setSettingsTab(target); setSettings(true);
+        return true;
       }}/>
     </div>}
     {surface === 'missions'

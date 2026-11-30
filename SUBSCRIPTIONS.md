@@ -172,8 +172,11 @@ journals, RPC responses and checkpoints.
 
 ### Signing in again
 
-A card whose sign-in is gone (**Sign-in required**) has **Sign in again**: one
-click starts the provider's sign-in for that subscription
+A card whose sign-in is gone (**Sign-in required**) has **Sign in again**, which
+starts the provider's sign-in for that subscription and names the address to
+use. The page opens only when asked (**Open sign-in page**, or **Copy link** for
+a private window): a browser already signed in to another account uses that
+account, and the address Lazybox passes is only a hint
 (`AddSubscriptionRequest.profile_id`; the enrollment says `sign_in_again`). The
 provider signs in inside the subscription's own private folder, so its ID,
 name, settings and the conversations on it stay. Cancelling, failing
@@ -187,11 +190,20 @@ or timing out never removes the subscription or its folder. The Runner:
 - runs one sign-in per subscription at a time, and refuses **Remove**
   meanwhile. One started right after a cancelled one (another sign-in method)
   waits for that one's process to close;
-- fills in the known address on Claude's page (`auth login --email`), and
+- passes the known address to Claude (`auth login --email`, a hint), and
   afterwards compares the address the provider reports (Claude `auth status`,
-  Codex `account/read`) with the one this Runner last saw. Another account is
+  Codex `account/read`) with the first one this Runner saw. Another account is
   signed out again (`auth logout`, `account/logout`) and the sign-in fails with
-  `wrong_account`, naming both. With either address unknown nothing is compared.
+  `wrong_account`, naming both; so is one the provider does not name. A sign-in
+  that was cancelled, timed out or could not be confirmed is checked too, since
+  the provider may have saved it. With no known address nothing is compared.
+
+The first address seen for a subscription stays its address
+(`accounts.State.Observe`). A report naming another one, from any source, is
+not recorded as this subscription's: the card keeps its address and usage and
+reads **Sign-in required** (`wrong_account`) until a report names the right
+address. An account whose address changes at the provider is added as a new
+subscription.
 
 On success the account reads available at once, then its usage is refreshed.
 

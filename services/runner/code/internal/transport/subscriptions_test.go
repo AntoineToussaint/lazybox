@@ -804,3 +804,70 @@ func TestSignInAgainNeedsClaudeSignInOn(t *testing.T) {
 	}
 	enrollmentState(t, s, flow.Id, "awaiting_login")
 }
+
+// A card keeps its account: no report, from a refresh or an agent, can put
+// another account on it, or make that one the address later sign-ins expect.
+func TestRefreshNeverMovesASubscriptionToAnotherAccount(t *testing.T) {
+	s, _ := collectionService(t)
+	profile, _ := signedOutSubscription(t, s)
+	native := &fakeNativeAccount{authorize: make(chan struct{})}
+	s.Bench.AccountFactory = func(context.Context, accounts.Profile) (runner.NativeAccount, error) { return native, nil }
+	native.usage.Store(&agent.AccountObservation{State: "available", Email: "other@example.invalid", Plan: "max"})
+	if _, err := s.RefreshSubscription(context.Background(), &pb.RefreshSubscriptionRequest{ProfileId: profile.ID}); err != nil {
+		t.Fatal(err)
+	}
+	// An agent still running on the wrong account reports capacity, unnamed.
+	if err := s.Bench.Accounts.Observe(profile.ID, agent.AccountObservation{State: "available"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Bench.Accounts.Observation(profile.ID); got.Email != "work@example.invalid" || got.State != "auth_required" || got.Reason != "wrong_account" || got.Plan == "max" {
+		t.Fatalf("the subscription moved to another account: %+v", got)
+	}
+	// The right account clears it.
+	native.usage.Store(&agent.AccountObservation{State: "available", Email: "WORK@example.invalid"})
+	if _, err := s.RefreshSubscription(context.Background(), &pb.RefreshSubscriptionRequest{ProfileId: profile.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Bench.Accounts.Observation(profile.ID); got.State != "available" {
+		t.Fatalf("the right account is still refused: %+v", got)
+	}
+}
+
+// The provider can save a login that Lazybox then sees as cancelled or
+// unconfirmed, or cannot name: another account is never left in the folder.
+func TestSignInAgainUndoesAnotherAccountHoweverItEnds(t *testing.T) {
+	for _, end := range []string{"cancelled", "unconfirmed", "unnamed"} {
+		t.Run(end, func(t *testing.T) {
+			s, _ := collectionService(t)
+			profile, _ := signedOutSubscription(t, s)
+			other := &identifiedAccount{fakeNativeAccount: &fakeNativeAccount{authorize: make(chan struct{})}, email: "other@example.invalid"}
+			s.Bench.AccountFactory = func(context.Context, accounts.Profile) (runner.NativeAccount, error) { return other, nil }
+			switch end {
+			case "unconfirmed":
+				other.loginError = errors.New("could not confirm")
+			case "unnamed":
+				other.email = ""
+			}
+			flow, err := s.AddSubscription(context.Background(), &pb.AddSubscriptionRequest{RequestKey: end, ProfileId: profile.ID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			enrollmentState(t, s, flow.Id, "awaiting_login")
+			if end == "cancelled" {
+				if _, err = s.CancelSubscriptionEnrollment(context.Background(), &pb.SubscriptionEnrollmentRequest{EnrollmentId: flow.Id}); err != nil {
+					t.Fatal(err)
+				}
+				enrollmentState(t, s, flow.Id, "cancelled")
+			} else {
+				close(other.authorize)
+				enrollmentState(t, s, flow.Id, "failed")
+			}
+			if !other.signedOut.Load() {
+				t.Fatal("another account was left signed in")
+			}
+			if got := s.Bench.Accounts.Observation(profile.ID); got.State != "auth_required" || got.Email != "work@example.invalid" {
+				t.Fatalf("recorded: %+v", got)
+			}
+		})
+	}
+}

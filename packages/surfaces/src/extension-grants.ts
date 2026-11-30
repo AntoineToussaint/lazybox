@@ -53,6 +53,9 @@ export function describeGrant(grant: string): GrantText {
     const agent = agentTitle(grant.slice('continue:'.length), [], grant.slice('continue:'.length));
     return { grant, icon: 'history', title: `Continue conversations in ${agent}`, detail: `When no account of a conversation's agent can take work, a new ${agent} conversation in the same workspace takes it over`, tone: 'act' };
   }
+  if (grant.startsWith('models:')) {
+    return { grant, icon: 'sliders', title: 'Update the model list and prices', detail: `Lazybox downloads ${grant.slice('models:'.length)} every six hours. It names and prices models; it never chooses one, and your own prices win`, tone: 'act' };
+  }
   if (grant.startsWith('do:')) {
     const id = grant.slice(3), action = actionDefinitions.find(a => a.id === id);
     return { grant, icon: action?.icon || 'play', title: `Run “${action?.title || id}”`, detail: 'An action that only shows, focuses or arranges the window', tone: 'act' };

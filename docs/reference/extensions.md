@@ -17,8 +17,9 @@ completion.
 | `version`, `description`, `author` | Shown in Settings and the approval sheet. |
 | `category`, `keywords`, `caption` | Catalog classification, search terms and preview description. See the listing reference below. |
 | `homepage` | An `https://` address. |
-| `panels` | 1–8 panels: `id` (lowercase, digits, dashes), `title`, `entry` (an `.html` page of the folder, default `index.html`), `icon`, `description`. Optional with an `accountPolicy` or a Runner-managed workflow grant. |
+| `panels` | 1–8 panels: `id` (lowercase, digits, dashes), `title`, `entry` (an `.html` page of the folder, default `index.html`), `icon`, `description`. Optional with an `accountPolicy`, a `models:` grant or a Runner-managed workflow grant. |
 | `grants` | What it asks for (below), up to 40. `switch:claude` and `switch:codex` are an account policy's: the providers it may switch; `continue:<agent>` (`continue:codex`, `continue:acp:gemini`) the agents its `continueIn` may move a conversation to. |
+| `grants: [models:<address>]` | A [model catalog](../../EXTENSIONS.md#model-catalog): the Runner downloads the JSON file at this exact `https://` address (no query) and names and prices models from it. Its origin must be in `network`. Needs no panel. |
 | `accountPolicy` | What the Runner does at a subscription limit: `switchOnLimit` (`true` moves the conversation to another signed-in account of its provider) and `accounts` (ids to try, in order; empty is every other one) and `continueIn` (agents — `claude`, `codex`, `acp:<id>` — to continue a conversation in, as a new conversation in the same workspace, once no account of its own agent can take work; each needs a `continue:<agent>` grant; empty never leaves its agent). Needs a `switch:<provider>` grant. See [account policies](../guides/extensions.md#account-policies). |
 | `network` | Origins it may fetch from, up to 16: `https://host[:port]`, `https://*.example.com`, or `http://localhost[:port]` / `http://127.0.0.1[:port]`. No paths. |
 

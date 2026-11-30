@@ -54,11 +54,24 @@
 .grant-missions label small{flex:none;color:var(--text-faint)}
 .grant-missions label span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .grant-missions label.chosen{border-color:var(--accent-line);background:var(--accent-bg)}
+.grant-missions input[type=radio]:focus-visible{outline:none}
+.grant-missions label:has(input:focus-visible){outline:2px solid var(--accent-line);outline-offset:1px}
 .grant-missions .grant-new input[type=text],.grant-missions .grant-new input:not([type]){flex:1;min-width:0;padding:2px 0;border:0;background:transparent;color:var(--text);font:inherit;outline:none}
 .grant-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;font-size:calc(12px * var(--text-scale))}
 .grant-row>span{width:96px;flex:none;color:var(--text-subtle)}
 .grant-row label{display:inline-flex;flex-direction:row;align-items:center;gap:6px;color:var(--text-soft);cursor:pointer}
 .grant-row label.disabled{color:var(--text-disabled);cursor:not-allowed}
+.grant-subscriptions{align-items:flex-start}
+.grant-subscriptions>span{padding-top:4px}
+.grant-subscription-list{flex:1;min-width:0;display:grid;gap:2px;max-height:220px;overflow-y:auto;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:var(--surface-sunken)}
+.grant-subscription-list .provider-group+.provider-group{margin-top:8px}
+.grant-subscription-list .provider-group{gap:2px}
+.grant-row .grant-subscription-list label{display:flex;gap:8px;padding:3px 2px;min-width:0}
+.grant-subscription-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grant-subscription-name small,.grant-subscription-detail{color:var(--text-faint)}
+.grant-subscription-detail{flex:none;font-size:calc(11px * var(--text-scale))}
+.grant-subscription-list label[data-ready=false] .grant-subscription-name{color:var(--text-subtle)}
+.grant-subscription-list label[data-ready=false] .grant-subscription-detail{color:var(--warn-strong)}
 .grant-row .grant-number{gap:8px;color:var(--text-subtle)}
 .grant-row .grant-number input{width:72px;padding:4px 6px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface-sunken);color:var(--text);font:inherit}
 .grant-rules{list-style:none;margin:0;padding:8px 10px;display:grid;gap:4px;border-radius:7px;background:var(--surface-sunken);font-size:calc(11.5px * var(--text-scale));color:var(--text-soft)}

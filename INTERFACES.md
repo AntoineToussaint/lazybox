@@ -343,6 +343,8 @@ requests remain visible, never a confident zero. Gateway traffic without a child
 ID is attributed to the workspace/session/account with child attribution unknown.
 
 Pricing is API-equivalent **token cost**, not a subscription invoice or quota.
+The rate card is the [model catalog](EXTENSIONS.md#model-catalog)'s prices: the
+built-in `modelcatalog/models.json`, or an allowed extension's feed over it.
 The initial exact-model standard rate card is versioned `2026-11-02`, sourced from
 [Anthropic pricing](https://platform.claude.com/docs/en/about-claude/pricing),
 [GPT-5.4](https://developers.openai.com/api/docs/models/gpt-5.4) and

@@ -6,11 +6,16 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 )
+
+// WrongAccount is the reason of an account whose provider login belongs to
+// another address than the one first seen for it.
+const WrongAccount = "wrong_account"
 
 // State retains provider identity and availability metadata; authentication stays in provider
 // credential stores or private token files, never in this JSON document.
@@ -39,6 +44,18 @@ func (s *State) Observe(id string, observation agent.AccountObservation) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if known := s.observations[id]; known.Email != "" {
+		switch {
+		case observation.Email != "" && !strings.EqualFold(observation.Email, known.Email):
+			// Another account's login is in this subscription's folder. Its
+			// report is not this subscription's, and never renames it.
+			observation = agent.AccountObservation{State: "auth_required", Reason: WrongAccount}
+		case known.Reason == WrongAccount && observation.Email == "" && observation.State != "auth_required":
+			// Only a report that names the account says the right one is back;
+			// an agent still running on the other one does not.
+			return nil
+		}
+	}
 	if observation.State == "throttled" && observation.ResetAt == 0 {
 		delay := observation.RetryAfterSeconds
 		if delay < 1 {

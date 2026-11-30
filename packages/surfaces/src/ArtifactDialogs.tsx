@@ -1,3 +1,4 @@
+import { doubleClickTo } from './double-click';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Code, ConnectError } from '@lazybox/client-core';
 import { artifactsChanged, errorText } from './artifact-client';
@@ -71,7 +72,7 @@ export function TrackArtifactDialog({ collectionId, content, source, existing = 
     <p className="artifact-dialog-lead">It becomes its own page in this workspace, with versions you can compare, export and hand to an agent.</p>
     <form onSubmit={event => { event.preventDefault(); void submit(); }}>
       {files.length > 0 && <fieldset className="artifact-source-choice" disabled={busy}><legend>What to track</legend>
-        {files.map(path => <label key={path} className="artifact-check"><input type="radio" name="artifact-source" ref={file === path ? fileChoice : undefined} checked={file === path} onChange={() => setFile(path)}/><span>Track <code>{path}</code><small>Stays in sync with the file: its later edits, by you or an agent, become new versions.</small></span></label>)}
+        {files.map(path => <label key={path} className="artifact-check" {...doubleClickTo(file === path ? () => void submit() : undefined)}><input type="radio" name="artifact-source" ref={file === path ? fileChoice : undefined} checked={file === path} onChange={() => setFile(path)}/><span>Track <code>{path}</code><small>Stays in sync with the file: its later edits, by you or an agent, become new versions.</small></span></label>)}
         <label className="artifact-check"><input type="radio" name="artifact-source" checked={!file} onChange={() => setFile('')}/><span>Track this message’s text<small>A page of its own made from what the agent wrote here.</small></span></label>
       </fieldset>}
       {!file && <>

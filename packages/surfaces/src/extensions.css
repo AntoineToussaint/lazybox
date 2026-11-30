@@ -55,7 +55,7 @@ button.extension-chip{cursor:pointer}
 .extension-grants>li>span{display:flex;flex-direction:column;gap:1px}
 .extension-grants strong{font-weight:500;color:var(--text-strong)}
 .extension-grants small{color:var(--text-muted);font-size:calc(12px * var(--text-scale));line-height:1.45}
-.extension-grants code{grid-column:2;justify-self:start;font-family:var(--font-mono);font-size:calc(10px * var(--text-scale));color:var(--text-faint)}
+.extension-grants code{grid-column:2;justify-self:start;min-width:0;overflow-wrap:anywhere;font-family:var(--font-mono);font-size:calc(10px * var(--text-scale));color:var(--text-faint)}
 .extension-grants>li.is-new{background:var(--warn-bg);box-shadow:inset 3px 0 var(--warn)}
 .extension-new{grid-column:3;grid-row:1;font-style:normal;padding:0 7px;border-radius:9px;background:var(--warn-bg-strong);color:var(--warn-strong);font-size:calc(10px * var(--text-scale));font-weight:600;line-height:1.7}
 .extension-none{display:flex;align-items:center;gap:6px;margin:0;color:var(--text-secondary)}

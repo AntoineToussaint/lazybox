@@ -33,6 +33,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/engine"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/githubconnection"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/journal"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/modelcatalog"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/preferences"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/repositories"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/repositorycatalog"
@@ -239,6 +240,8 @@ type Bench struct {
 	// (provider_availability.go); a test may replace its Probe.
 	Availability     *availability.Cache
 	ProviderReleases availability.ReleaseCache
+	// Models is the model catalog in use (model_catalog.go).
+	Models modelcatalog.Current
 	// Adapters is an injection boundary for deterministic conformance tests.
 	Adapters map[string]agent.Adapter
 	// ACP lists the ACP agents the Runner runs (acp_agents.go).
@@ -499,11 +502,7 @@ func New(cfg Config) (*Bench, error) {
 		_ = b.Detach()
 		return nil, err
 	}
-	basePrices := telemetry.DefaultRates()
-	for model, rate := range cfg.MeterPrices {
-		basePrices[model] = rate
-	}
-	b.Preferences, err = preferences.Open(filepath.Join(cfg.State, "runner-settings.json"), basePrices)
+	b.Preferences, err = preferences.Open(filepath.Join(cfg.State, "runner-settings.json"), b.basePrices)
 	if err != nil {
 		_ = b.Detach()
 		return nil, err
@@ -540,6 +539,7 @@ func New(cfg Config) (*Bench, error) {
 	b.watchArtifacts()
 	b.watchWorkflowReviews()
 	b.openPower()
+	b.watchModelCatalog()
 	if err = b.migrateAccounts(); err != nil {
 		_ = b.Detach()
 		return nil, err
@@ -881,7 +881,7 @@ func (b *Bench) openWithID(id, profile, cwd, resume string, options accounts.Opt
 	if err := agent.ValidEffort(selected.Provider, options.Effort); err != nil {
 		return nil, err
 	}
-	if options.Model, err = availability.ResolveModel(selected.Provider, options.Model); err != nil {
+	if options.Model, err = availability.ResolveModel(b.Models.Get(), selected.Provider, options.Model); err != nil {
 		return nil, err
 	}
 	if err = options.Validate(); err != nil {

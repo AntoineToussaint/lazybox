@@ -97,6 +97,8 @@ func TestSupervisorKeepsTheRunnerRunning(t *testing.T) {
 		t.Fatalf("%+v", job)
 	}
 	first := job.PID
+	// A Runner notes itself once it runs, a moment after the supervisor records it.
+	waitFor(t, "the Runner to start", func() bool { return runnersSeen(t, seen)[0] != "" })
 	if got := runnersSeen(t, seen); len(got) != 1 || got[0] != strconv.Itoa(first)+" FAKE=1 TOKEN=" {
 		t.Fatalf("the Runner ran with %q", got)
 	}
@@ -111,7 +113,6 @@ func TestSupervisorKeepsTheRunnerRunning(t *testing.T) {
 	if syscall.Kill(first, 0) == nil {
 		t.Fatal("the restart left the first Runner running")
 	}
-	// The new Runner notes itself once it runs, a moment after the supervisor records it.
 	waitFor(t, "the new Runner to start", func() bool { return len(runnersSeen(t, seen)) == 2 })
 	second := job.PID
 	if err = m.Deactivate(ctx, paths); err != nil {

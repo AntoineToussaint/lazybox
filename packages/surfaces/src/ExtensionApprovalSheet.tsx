@@ -48,6 +48,7 @@ export function ExtensionApprovalSheet({ extension, onClose, onApproved }: { ext
     if (failed) setError(failed); else onClose();
   };
   const workflow = shown.grants.some(grant => grant === 'answer:preferences' || grant === 'review:archives' || grant === 'edit:messages');
+  const modelCatalog = shown.grants.some(grant => grant.startsWith('models:'));
   const grants = shown.grants.map(describeGrant);
   return <DraggableDialog ref={dialog} className="extension-approval" aria-labelledby="extension-approval-title" aria-describedby="extension-approval-summary"
     onCancel={event => { if (busy) event.preventDefault(); else onClose(); }}>
@@ -62,7 +63,7 @@ export function ExtensionApprovalSheet({ extension, onClose, onApproved }: { ext
     <p id="extension-approval-summary" className="extension-approval-summary">
       {shown.description ? <>{shown.description} </> : null}
       {shown.panels.length ? <>It adds {shown.panels.length === 1 ? 'a panel' : `${shown.panels.length} panels`} ({panels}) that runs in a sandbox, apart from Lazybox.</>
-        : workflow ? <>Lazybox runs this workflow on the Runner.</> : <>It has no panel and runs no code: Lazybox follows its account policy.</>}
+        : workflow ? <>Lazybox runs this workflow on the Runner.</> : <>It has no panel and runs no code: Lazybox {modelCatalog && shown.accountPolicy ? 'reads its model catalog and follows its account policy' : modelCatalog ? 'reads its model catalog' : 'follows its account policy'}.</>}
     </p>
     {shown.accountPolicy && <section aria-labelledby="extension-policy" className="extension-policy">
       <h3 id="extension-policy">At a limit</h3>

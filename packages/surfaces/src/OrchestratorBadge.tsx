@@ -1,5 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { subscriptionGroups } from './subscription-groups';
+import { ProviderGroups } from './SubscriptionGroups';
+import { agentTitle } from './providers';
+import { subscriptionDetail, subscriptionName, subscriptionReady } from './subscription-model';
 import { createPortal } from 'react-dom';
 import { ConnectError } from '@lazybox/client-core';
 import type { Collection, Mission, Session } from '@lazybox/protocol';
@@ -17,7 +20,7 @@ import './orchestration.css';
 const message = (error: unknown) => ConnectError.from(error).rawMessage || String(error);
 const ORCHESTRATE = 'lazybox-orchestrate';
 
-/** Ask a conversation's header to open its "Let it run agents" sheet (the palette, `/orchestrate`). */
+/** Ask a conversation's header to open its "Let it run agents" sheet (its ⋯ menu, the palette, `/orchestrate`). */
 export function requestOrchestrate(sessionId: string) {
   window.dispatchEvent(new CustomEvent<string>(ORCHESTRATE, { detail: sessionId }));
 }
@@ -26,7 +29,8 @@ export function requestOrchestrate(sessionId: string) {
  * Where a conversation sits in an agent tree, in its header: the Orchestrator
  * badge (its grant, its agents, Revoke) when the person let it run agents, a
  * crumb to its parent when an orchestrator started it, and nothing otherwise.
- * It also hosts the grant sheet the palette and `/orchestrate` open.
+ * It also hosts the grant sheet the ⋯ menu, the palette and `/orchestrate`
+ * open: a button for it here took the title's room in every conversation.
  */
 export function OrchestratorBadge({ session, sessionID }: { session?: Session; sessionID: string }) {
   const [granting, setGranting] = useState(false);
@@ -38,7 +42,6 @@ export function OrchestratorBadge({ session, sessionID }: { session?: Session; s
   const lineage = session?.lineage;
   const open = useOpenConversation();
   return <>
-    {session && !lineage?.grantId && <button type="button" className="text-button" onClick={() => setGranting(true)}>Authorize this coordinator</button>}
     {lineage?.grantId && session && <OrchestratorChip session={session}/>}
     {lineage?.missionId && lineage.parentConversationId && <button type="button" className="lineage-crumb" title={`Started by the orchestrator “${lineage.parentTitle || 'Orchestrator'}” for the mission “${lineage.missionTitle}”${lineage.role ? ` as its ${lineage.role}` : ''}. Its approvals and questions still come to you.`}
       aria-label={`Started by ${lineage.parentTitle || 'an orchestrator'}: open it`} onClick={() => open(lineage.parentConversationId)}>
@@ -149,7 +152,8 @@ export function GrantDialog({ session: given, onClose, missionId, candidates, co
   const [draft, setDraft] = useState<GrantDraft>(() => defaultGrant(session));
   useEffect(() => { if (!given && session) setDraft(defaultGrant(session)); }, [given, session?.id]);
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
-  const profiles = subscriptionGroups((info?.profiles || []).filter(p => p.provider === 'claude' || p.provider === 'codex'), { currentId: session?.profileId }).flatMap(group => group.items);
+  const now = Date.now();
+  const profiles = (info?.profiles || []).filter(p => p.provider === 'claude' || p.provider === 'codex');
   const choices = permissionChoices(session?.permission);
   const problem = (!session ? 'Choose the conversation that orchestrates' : undefined) || (chosen !== 'new' && !selectedMission ? 'Choose the mission its agents work on' : undefined) || grantProblem(draft) || (chosen === 'new' && !title.trim() ? 'Name the mission: the outcome its agents work toward' : undefined);
   const agentName = !session ? 'a conversation' : session.provider === 'codex' ? 'Codex' : 'Claude';
@@ -183,15 +187,20 @@ export function GrantDialog({ session: given, onClose, missionId, candidates, co
           <span>Permission</span>
           {choices.map(c => <label key={c.mode} title={c.disabled} className={c.disabled ? 'disabled' : ''}><input type="radio" name="grant-permission" disabled={!!c.disabled} checked={draft.permission === c.mode} onChange={() => setDraft(d => ({ ...d, permission: c.mode }))}/>{permissionLabel[c.mode]}</label>)}
         </div>
-        <div className="grant-row">
+        <div className="grant-row grant-subscriptions">
           <span>Subscriptions</span>
-          {profiles.map(p => <label key={p.id}><input type="checkbox" checked={draft.profileIds.includes(p.id)} onChange={() => toggle(p.id)}/>{p.provider === 'codex' ? 'Codex' : 'Claude'}{p.label ? ` · ${p.label}` : p.id === session?.profileId ? ' · this one' : ''}</label>)}
+          <div className="grant-subscription-list"><ProviderGroups groups={subscriptionGroups(profiles, { currentId: session?.profileId, now })}>{items => items.map(p => {
+            const ready = subscriptionReady(p, now);
+            return <label key={p.id} data-ready={ready}><input type="checkbox" checked={draft.profileIds.includes(p.id)} onChange={() => toggle(p.id)}/>
+              <span className="grant-subscription-name">{p.label || p.isolation === 'inherited' ? subscriptionName(p, p.id) : agentTitle(p.provider, profiles)}{p.id === session?.profileId && <small> · this one</small>}</span>
+              <small className="grant-subscription-detail">{subscriptionDetail(p, now)}</small></label>;
+          })}</ProviderGroups></div>
         </div>
         <div className="grant-row">
           <span>Limits</span>
           <label className="grant-number">At once<input type="number" min={1} max={16} value={draft.maxChildren} aria-label="Agents at once" onChange={e => setDraft(d => ({ ...d, maxChildren: Math.max(1, Math.min(16, Number(e.target.value) || 1)) }))}/></label>
           <label className="grant-number">Budget $<input type="number" min={0} step={1} value={draft.budgetUsd || ''} placeholder="no cap" aria-label="Budget in dollars" onChange={e => setDraft(d => ({ ...d, budgetUsd: Math.max(0, Number(e.target.value) || 0) }))}/></label>
-          {draft.budgetUsd > 0 && <small>{usd(draft.budgetUsd)} for the whole tree</small>}
+          {draft.budgetUsd > 0 && <small className="grant-budget-note">{usd(draft.budgetUsd)} for the whole tree</small>}
         </div>
         <div className="grant-row">
           <span>Plan</span>

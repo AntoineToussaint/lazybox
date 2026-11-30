@@ -20,9 +20,11 @@ const fixture = await startRunnerFixture();
 // This suite exercises explicit reloads only.
 const server = await createServer({...testViteCache(import.meta.url), configFile: false, root: fileURLToPath(new URL('../apps/web', import.meta.url)), plugins: [react(), monacoVimCompat()], server: { watch: null, host: '127.0.0.1', port: 0, proxy: { '/lazybox.bench.v1.RunnerService/': { target: fixture.url } } } });
 const browsers = [];
-const rounds = Number(process.env.ROUNDS || 3);
+// Once, and 200 keys: four times the 50 updates React stops at. ROUNDS and KEYS do more.
+const rounds = Number(process.env.ROUNDS || 1);
+const keys = Number(process.env.KEYS || 200);
 const words = 'the quick brown fox jumps over the lazy dog 0123456789 ';
-const text = words.repeat(Math.ceil(500 / words.length)).slice(0, 500);
+const text = words.repeat(Math.ceil(keys / words.length)).slice(0, keys);
 try {
   await server.listen();
   const url = `http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=alpha-session#token=${fixture.token}`;
@@ -61,16 +63,16 @@ try {
       }
     };
 
-    await burst('500 keys with no delay', () => page.keyboard.type(text, { delay: 0 }), text);
+    await burst(`${keys} keys with no delay`, () => page.keyboard.type(text, { delay: 0 }), text);
     // A blank box: what the chat clears when the draft empties runs on every key.
-    await burst('300 spaces', () => page.keyboard.type(' '.repeat(300), { delay: 0 }), ' '.repeat(300));
+    await burst('a blank box', () => page.keyboard.type(' '.repeat(keys), { delay: 0 }), ' '.repeat(keys));
     // A command being typed: the slash menu is open throughout.
-    await burst('a slash command', () => page.keyboard.type('/' + text.slice(0, 300), { delay: 0 }), '/' + text.slice(0, 300));
+    await burst('a slash command', () => page.keyboard.type('/' + text, { delay: 0 }), '/' + text);
     // Esc closes the menu; typing on keeps it closed and still lands every key.
-    await burst('a dismissed slash menu', async () => { await page.keyboard.type('/mo', { delay: 0 }); await page.keyboard.press('Escape'); await page.keyboard.type(text.slice(0, 300), { delay: 0 }); }, '/mo' + text.slice(0, 300));
+    await burst('a dismissed slash menu', async () => { await page.keyboard.type('/mo', { delay: 0 }); await page.keyboard.press('Escape'); await page.keyboard.type(text, { delay: 0 }); }, '/mo' + text);
     // Dictation and paste write whole words at once, back to back.
     await burst('streamed words', async () => { for (const word of text.split(/(?<= )/)) await page.keyboard.insertText(word); }, text);
-    await burst('a paste, then typing', async () => { await page.keyboard.insertText(text.slice(0, 250)); await page.keyboard.type(text.slice(250), { delay: 0 }); }, text);
+    await burst('a paste, then typing', async () => { await page.keyboard.insertText(text.slice(0, keys / 2)); await page.keyboard.type(text.slice(keys / 2), { delay: 0 }); }, text);
     if (engine === chromium) {
       // An IME: each key updates a composition, and the end commits the word.
       const cdp = await page.context().newCDPSession(page);
@@ -99,7 +101,7 @@ try {
     await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue('kept draft');
     await drainPageErrors(errors);assert.deepEqual(errors, [], `${engine.name()}: no page error`);
   }
-  console.log(`PASS: under load, ${rounds} rounds each of 500 keys with no delay, blank keys, a slash command (open and dismissed), streamed words, a paste then typing, IME composition (Chromium) and Vim insert mode, in Chromium and WebKit: every key lands, no update loop, and the draft survives a reload.`);
+  console.log(`PASS: under load, ${rounds} round(s) each of ${keys} keys with no delay, blank keys, a slash command (open and dismissed), streamed words, a paste then typing, IME composition (Chromium) and Vim insert mode, in Chromium and WebKit: every key lands, no update loop, and the draft survives a reload.`);
 } finally {
   for (const browser of browsers) await browser.close();
   await server.close(); await fixture.close();

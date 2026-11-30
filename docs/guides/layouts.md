@@ -131,7 +131,8 @@ with either. If you change the shortcut of *Close the active panel*, the new one
 you give it to another action. **Surfaces → Reopen Last Closed Window** brings a window back.
 
 `⌘1`–`⌘9` stay the workspace keys. In a browser tab (the web build), the
-browser keeps `⇧⌘T` and `⌘W` for itself: use the command palette there.
+browser may keep `⇧⌘T`, `⌘W`, `⇧⌘[` and `⇧⌘]` for itself: use the command
+palette there.
 
 In a small window every panel keeps a width it can be read at: the header's
 buttons keep only their icons, Workspaces and Agents stay on screen, and a
@@ -158,7 +159,7 @@ reader hears where the focus went.
 | Go through every tab: the active group's, then the next group's | `⌃⇥`, `⌃⇧⇥` |
 
 A maximized panel stays maximized: moving the focus takes the zoom along, and
-`⌘J`, `⌘]` or opening a conversation shows it maximized. In the file editor,
+`⌘J`, `⇧⌘]` or opening a conversation shows it maximized. In the file editor,
 `⌥⌘←` / `⌥⌘→` stay its own tab keys, and in code `⌥⌘↑` / `⌥⌘↓` add a cursor.
 
 **Lost?** `⌃⌥⇧Esc` puts back the default layout *and* the default keys at once,

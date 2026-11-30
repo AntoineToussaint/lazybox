@@ -304,6 +304,27 @@ func (p *parser) resolveConflicts(preset string, bindings []KeyBinding) []KeyBin
 		keymap[b.Action] = strings.Join(canonical, " or ")
 		fromFile[b.Action] = b
 	}
+	// Some defaults give way to a key the file gives another action (Yields).
+	// The app does the same (keymapFromFile).
+	defaultKeys := func(a RegistryAction) string {
+		keys := registry.Keymap(preset)[a.ID]
+		if !a.Yields {
+			return keys
+		}
+		return strings.Join(slices.DeleteFunc(splitBindings(keys), func(key string) bool {
+			for id := range fromFile {
+				if slices.Contains(splitBindings(keymap[id]), key) {
+					return true
+				}
+			}
+			return false
+		}), " or ")
+	}
+	for _, a := range registry.Actions {
+		if a.Yields && fromFile[a.ID] == nil {
+			keymap[a.ID] = defaultKeys(a)
+		}
+	}
 	dropped := map[string]bool{}
 	for range len(bindings) + 1 {
 		type owner struct{ binding, action string }
@@ -344,7 +365,8 @@ func (p *parser) resolveConflicts(preset string, bindings []KeyBinding) []KeyBin
 			Message: fmt.Sprintf("%q is already %s's key (%s); this binding is left out", key, other.Title, where)})
 		dropped[loser] = true
 		delete(fromFile, loser)
-		keymap[loser] = registry.Keymap(preset)[loser]
+		lostAction, _ := registry.Action(loser)
+		keymap[loser] = defaultKeys(lostAction)
 	}
 	out := []KeyBinding{}
 	for _, b := range bindings {

@@ -109,9 +109,15 @@ try{
  // A previously sent name is selected across groups on its shorter prefix.
  await message.fill('/rev');
  await expect(menu.getByRole('option',{selected:true})).toContainText('/review-pr');
+ // Text selected right after a completion stays selected, however late the next frame is.
+ await page.evaluate(()=>{const frame=window.requestAnimationFrame.bind(window);window.__frame=frame;window.requestAnimationFrame=run=>setTimeout(()=>frame(run),300);});
  await page.keyboard.press('Enter');
  await expect(message).toHaveValue('/review-pr ');
- await message.fill('');
+ await message.selectText();
+ await page.waitForTimeout(600);
+ await page.evaluate(()=>{window.requestAnimationFrame=window.__frame;});
+ await page.keyboard.press('Delete');
+ await expect(message).toHaveValue('');
  // A command without an argument goes at once.
  await page.keyboard.type('/ini');await page.keyboard.press('Enter');
  await expect.poll(()=>applies().at(-1)?.body.message?.text).toBe('/init');

@@ -53,17 +53,22 @@ async function run(scheme) {
   const composer = chat.getByRole('textbox', { name: 'Message', exact: true });
   await expect(composer).toBeVisible();
   await expect(chat.locator('.orchestrator-chip')).toHaveCount(0);
-  await chat.getByRole('button', { name: 'Authorize this coordinator' }).click();
+  // The ⋯ menu offers it; the header keeps its room for the title.
+  await expect(chat.locator('.chat-heading-actions > .text-button')).toHaveCount(0);
+  await chat.locator('.session-menu > summary').click();
+  await chat.locator('.session-menu').getByRole('button', { name: 'Let it run agents…' }).click();
   const sheet = page.getByRole('dialog', { name: 'Let this conversation run agents' });
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole('radio', { name: 'Ask' })).toBeChecked();
   await expect(sheet.getByRole('radio', { name: 'Full access' })).toBeDisabled();
   await expect(sheet.getByRole('button', { name: 'Let it run agents' })).toBeDisabled();
   await expect(sheet.locator('.grant-problem')).toContainText('Name the mission');
+  // Subscriptions are grouped by agent, each with how it stands now.
+  await expect(sheet.locator('.grant-subscription-list .grant-subscription-detail').first()).not.toBeEmpty();
   await sheet.getByLabel('New mission').fill('Ship search');
   await sheet.getByLabel('Agents at once').fill('3');
   await sheet.getByLabel('Budget in dollars').fill('20');
-  await expect(sheet.locator('.grant-row small').first()).toHaveText('$20 for the whole tree');
+  await expect(sheet.locator('.grant-budget-note')).toHaveText('$20 for the whole tree');
   // Approving a plan first is the default; this run starts agents right away.
   await expect(sheet.getByLabel(/Approve its plan first/)).toBeChecked();
   await sheet.getByLabel(/Approve its plan first/).uncheck();

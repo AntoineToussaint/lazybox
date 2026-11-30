@@ -320,16 +320,26 @@ func (b *Bench) signInAgain(ctx context.Context, flow *Enrollment, p accounts.Pr
 		b.mu.Unlock()
 		err = client.WaitLogin(ctx, login.ID)
 	}
+	identified, identifies := client.(IdentifiedAccount)
 	if err != nil {
-		if ctx.Err() == nil {
-			message, code := loginFailure(err, "Provider sign-in did not complete.")
-			finish("failed", message, code)
-			return
-		}
 		if canceller, ok := client.(LoginCanceller); ok && login.ID != "" {
 			stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 			_ = canceller.CancelLogin(stop, login.ID)
 			cancel()
+		}
+		// The provider may have saved a login before this ended: another
+		// account's is undone here too. Nothing signs in after CancelLogin.
+		if identifies && expected != "" && login.ID != "" {
+			check, stop := context.WithTimeout(b.ctx, 20*time.Second)
+			defer stop()
+			if email, e := identified.SignedInEmail(check); e == nil && email != "" && !strings.EqualFold(email, expected) && identified.SignOut(check) != nil {
+				_ = b.Accounts.Observe(p.ID, agent.AccountObservation{State: "available", Email: email}) // recorded as accounts.WrongAccount
+			}
+		}
+		if ctx.Err() == nil {
+			message, code := loginFailure(err, "Provider sign-in did not complete.")
+			finish("failed", message, code)
+			return
 		}
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			finish("expired", ExpiredSignIn, "")
@@ -339,22 +349,29 @@ func (b *Bench) signInAgain(ctx context.Context, flow *Enrollment, p accounts.Pr
 		return
 	}
 	// The provider has saved the new sign-in: a late Cancel no longer applies.
-	if identified, ok := client.(IdentifiedAccount); ok && expected != "" {
+	if identifies && expected != "" {
 		check, stop := context.WithTimeout(b.ctx, 20*time.Second)
 		defer stop()
-		// An account the provider does not name is not read as another one.
 		email, err := identified.SignedInEmail(check)
-		if err == nil && email != "" && !strings.EqualFold(email, expected) {
-			message := "You signed in as " + email + ", but this subscription is " + expected + ". Nothing was kept. Switch accounts in your browser, then try again."
-			if identified.SignOut(check) != nil {
-				message = "You signed in as " + email + ", but this subscription is " + expected + ", and Lazybox could not sign " + email + " out of it. Try again with " + expected + " before using this subscription."
+		if err != nil || !strings.EqualFold(email, expected) {
+			message, code := "Your browser signed in as "+email+", but this subscription is "+expected+".", ErrorWrongAccount
+			if err != nil || email == "" {
+				message, code = "Lazybox could not confirm that this sign-in is "+expected+".", ""
 			}
-			finish("failed", message, ErrorWrongAccount)
+			if identified.SignOut(check) == nil {
+				message += " That sign-in was not kept. Open the sign-in link in a private window, or switch accounts in your browser, and try again."
+			} else {
+				message += " Lazybox could not undo that sign-in. Do not use this subscription until you have signed in to it as " + expected + "."
+				if email != "" {
+					_ = b.Accounts.Observe(p.ID, agent.AccountObservation{State: "available", Email: email}) // recorded as accounts.WrongAccount
+				}
+			}
+			finish("failed", message, code)
 			return
 		}
 	}
 	// Agents may use it at once; the provider's own report follows.
-	if err = b.Accounts.Observe(p.ID, agent.AccountObservation{State: "available"}); err != nil {
+	if err = b.Accounts.Observe(p.ID, agent.AccountObservation{State: "available", Email: expected}); err != nil {
 		finish("failed", "Signed in, but Lazybox could not record it. Refresh this subscription.", "")
 		return
 	}

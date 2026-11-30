@@ -13,7 +13,7 @@ import { SettingsApprovals, settingsServer, settingsServerName, updateSettingsTo
 import { reviewToolDecision, runnerApprovesTerminalAction, alwaysChoices, covers, decide, offered, restoreGrants, type Grant } from './permissions.js';
 import { browserServer, browserServerName } from './browser.js';
 import { generateTitle } from './title.js';
-import { ModelSwitch } from './model.js';
+import { ModelSwitch, reportingSignIn } from './model.js';
 import { messageContent } from './content.js';
 import { steerPriority, userMessage } from './steer.js';
 import { endOfTurn } from './fork.js';
@@ -44,7 +44,11 @@ const settingsApprovals = new SettingsApprovals();
 // The agent's own slash commands and models, said once per change.
 const catalog = new CommandCatalog();
 // The model of the following turns: a change during a turn waits for it to end.
-const models = new ModelSwitch((model, effort) => effort ? session!.applyFlagSettings({ model, effortLevel: effort }) : session!.setModel(model), (model, error) => event({ type: 'provider_notice', text: `Could not switch to ${model}: ${errorText(error)}` }));
+const models = new ModelSwitch((model, effort) => reportingSignIn(
+  () => effort ? session!.applyFlagSettings({ model, effortLevel: effort }) : session!.setModel(model),
+  // The account's state, not a failed turn: a refused choice never faults the conversation.
+  () => event({ type: 'capacity_observation', sessionId: reference, status: 'auth_required', account: { state: 'auth_required', reason: 'authentication_failed' } }),
+), (model, error) => event({ type: 'provider_notice', text: `Could not switch to ${model}: ${errorText(error)}` }));
 const sayCatalog = (value: ReturnType<CommandCatalog['fromChanged']>) => { if (value) event({ ...value, sessionId: reference }); };
 const send = (value: unknown) => process.stdout.write(JSON.stringify(value) + '\n');
 const event = (value: unknown) => send({ method: 'event', params: value });

@@ -44,6 +44,10 @@ test('the switch grants read as what they do, and say which providers they move'
   assert.equal(describeGrant('continue:codex').title, 'Continue conversations in Codex');
   assert.equal(describeGrant('continue:acp:gemini').title, 'Continue conversations in Gemini CLI');
   assert.notEqual(describeGrant('continue:claude').icon, 'alert');
+  // models:<address> says the whole address: that is what is approved.
+  const feed = describeGrant('models:https://example.com/team/models.json');
+  assert.notEqual(feed.icon, 'alert');
+  assert.match(feed.detail, /https:\/\/example\.com\/team\/models\.json/);
   assert.deepEqual(switchedProviders({ grants: ['switch:codex', 'continue:claude'] }), ['codex']);
   assert.deepEqual(switchedProviders({ grants: ['read:usage', 'switch:codex', 'switch:claude'] }), ['codex', 'claude']);
   assert.match(CLAUDE_TERMS_URL, /^https:\/\/code\.claude\.com\/docs\/en\/legal-and-compliance$/);

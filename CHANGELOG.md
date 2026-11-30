@@ -49,7 +49,8 @@ leave out.
 
 ### Claude and your accounts
 
-- **Sign in again** A subscription the provider signed out has **Sign in again** on its card in Settings → Subscriptions: one click opens the provider's page, and the subscription keeps its name, settings and conversations. Signing in with another account by mistake is caught and undone. Claude subscriptions need Claude sign-in in Lazybox on.
+- **A model switch that finds you signed out says so** When Claude refuses a model change because its sign-in expired, Lazybox marks the account as needing a sign-in and tells you to sign in again or switch accounts.
+- **Sign in again** A subscription the provider signed out has **Sign in again** on its card in Settings → Subscriptions: it names the address to sign in with, and opens the provider's page (or copies its link, for a private window) when you ask. The subscription keeps its name, settings and conversations. Another account's sign-in is undone, and a refresh never moves a subscription to another account. Claude subscriptions need Claude sign-in in Lazybox on.
 - **A locked Keychain is not a sign-out** When the macOS Keychain refuses Claude's renewed sign-in, the conversation asks you to unlock the Keychain and send your message again. Your sign-in is still there, so the subscription is no longer marked as needing a sign-in, switched away from, or left out of reviews.
 - **Renaming a subscription keeps its conversations** Conversations on a renamed subscription resume again. They had stopped with "saved account configuration changed; reconcile before resuming".
 - **Continue in Codex when Claude hits its limit** The limit card offers available accounts and can open a fresh Codex conversation in the same workspace with a draft to review.
@@ -61,8 +62,13 @@ leave out.
 
 ### Workspaces and tabs
 
+- **Double-click to choose** Double-click a subscription, a file to track, a snippet or a single-choice answer to use it at once. A snippet is inserted, never sent, and an answer is sent once every question has one.
 - **One menu for each thing** The Mac menu bar shows File first and each menu once. Zoom In, Zoom Out and Actual Size are in View.
 - **⌘W closes a panel, ⇧⌘W a window** File lists Close Panel (⌘W) and Close Window (⇧⌘W). ⌘W never closes a workspace window, and still closes a chat's or other detached window. ⇧⌘T is Reopen Closed Tab, also in File; Surfaces can reopen a window.
+- **⌘[ goes back** ⌘[ always means Back, as in Safari and Finder. Change conversations with ⇧⌘[ and ⇧⌘]. Shortcuts you chose stay, and ⌘[ and ⌘] indent in the file editor again.
+- **Drawing shortcuts keep working after Undo and Redo** Pick a tool with its key right after you click Undo or Redo, without clicking the canvas first.
+- **Nothing you type is lost on a busy computer** In New task, choosing a branch no longer takes the focus back from the message you have started typing. Text you select right after completing a slash command stays selected.
+- **Room for titles and Send** Letting a conversation run agents moved from its header to its ⋯ menu, so titles keep their space. On a phone, Draw is an icon and Send stays on the same row.
 - **Go back** Return to the preceding conversation, workspace, or Settings tab from the header. Alt+Left and Command+[ also step back through Documentation.
 
 - **Follow the latest reply** Sending a message or choosing Jump to latest keeps the last line visible as replies arrive.
@@ -227,6 +233,7 @@ leave out.
 
 ### Extensions
 
+- **New models without an update** The Model catalog extension keeps model names and prices current between Lazybox releases. It shows the exact address it downloads, and your own prices always win.
 - **Find work beyond the first page** Agent board and Runner Radar can browse older conversations. Cost dashboard includes workspaces beyond the first twenty, Mailbox shows the notifications returned by the Runner, and Release Watch can open individual failed checks. Preview Desk can open the Actions controls for an idle service.
 - **Extensions stay beside your work** Opening an extension no longer hides your other panels. Commands you start from one run in its own panel with their progress and result, never take over your terminal, and keep running if you close the panel.
 - **Safer Go cache cleanup** Disk Cleanup asks in a dialog that warns about running builds and tests. Opening it from the low-disk alert hides the alert.

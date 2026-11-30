@@ -195,7 +195,9 @@ the menu highlights the one you use most. For example, typing `/rev` can select
   message box has the keyboard back. If the provider rejects the model but
   the agent is still running, choose another model before retrying your message.
   Lazybox resolves known model names such as `Fable 5.2` to their provider IDs.
-  For a model outside the built-in list, use the full ID from your provider.
+  For a model outside the list, use the full ID from your provider. The
+  **Model catalog** extension (Settings → Extensions) keeps the list and prices
+  up to date between Lazybox releases.
 - **The agent's own** commands — Claude's built-ins and your project's or your
   own `.claude/commands` — with their descriptions and argument hints. Choosing
   one completes `/name ` for its arguments; `Enter` sends it as the prompt and
@@ -223,7 +225,9 @@ read, Stop, Archive and Delete.
 
 **Questions** show their options as cards: click, or press `1`–`9`; `↑` `↓`,
 `Space` and `Enter` work too. *Other…* lets you answer in your own words.
-Several questions are answered together and sent with `⌘↵`.
+Several questions are answered together and sent with `⌘↵`. Double-click a
+choice of a single-choice question to pick it and send, once every question
+is answered.
 
 **Approvals** show exactly what will run: the command (highlighted) and its
 folder, or the diff of a file edit, with risk hints such as a recursive

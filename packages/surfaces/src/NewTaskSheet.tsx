@@ -222,7 +222,16 @@ function NewTaskSheet({ ref, viewState, failure, pickIssue = 0, onClose, onStart
   const [startPicker, setStartPicker] = useState<string>();
   const startOf = (identity: string) => draft.starts?.[identity] ?? '';
   const openStart = (identity: string) => { setListOpen(false); setStartPicker(identity); };
-  const closeStart = (identity: string) => { setStartPicker(undefined); requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>(`[data-start-from="${CSS.escape(identity)}"]`)?.focus()); };
+  // The focus goes back to the chip once the picker is gone, unless the person
+  // has put it elsewhere: a frame can be late, and what they type would be lost.
+  const closeStart = (identity: string) => {
+    setStartPicker(undefined);
+    requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (active && active !== document.body && active !== ref.current) return;
+      ref.current?.querySelector<HTMLElement>(`[data-start-from="${CSS.escape(identity)}"]`)?.focus();
+    });
+  };
   const label = (identity: string) => { const entry = entries.find(e => e.identity === identity); return entry ? repositoryLabel({ gitIdentity: entry.identity, name: entry.name }) : identity.replace(/^github:/, ''); };
   const chosen = useMemo(() => new Set(draft.identities), [draft.identities]);
   const options = useMemo(() => rankRepositories(entries, { query, recent: remembered.recent, chosen }), [entries, query, chosen]);

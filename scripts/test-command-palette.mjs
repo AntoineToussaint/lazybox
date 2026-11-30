@@ -181,13 +181,13 @@ try {
   await page.keyboard.press(`${mod}+1`);
   await expect(workspace).toHaveValue('alpha');
   await expect(conversation).toHaveValue('alpha-session');
-  // ⌘] / ⌘[ step through this workspace's conversations, newest first.
+  // ⇧⌘] / ⇧⌘[ step through this workspace's conversations, newest first.
   await page.locator('.workspace-brand').click();
-  await page.keyboard.press(`${mod}+]`);
+  await page.keyboard.press(`${mod}+Shift+BracketRight`);
   await expect(conversation).toHaveValue('parser-session');
-  await page.keyboard.press(`${mod}+]`);
+  await page.keyboard.press(`${mod}+Shift+BracketRight`);
   await expect(conversation).toHaveValue('alpha-session');
-  await page.keyboard.press(`${mod}+[`);
+  await page.keyboard.press(`${mod}+Shift+BracketLeft`);
   await expect(conversation).toHaveValue('parser-session');
 
   // An agent in the other workspace starts waiting while the person looks at this one:
@@ -260,5 +260,5 @@ try {
 
   assert.deepEqual(f.mutations, [], 'the palette and keys never start, stop or answer an agent');
   await drainPageErrors(errors);assert.deepEqual(errors, []);
-  console.log('PASS command palette: ⌘K/⌘⇧P, prefixes, recent, settings and panels; shortcuts overlay with Customize; ⌘1…9; ⌘]/⌘[; ⌘J across workspaces; toast and sound when focused, banner when not; detached palette drives the main window; a chat command run from it keeps the draft.');
+  console.log('PASS command palette: ⌘K/⌘⇧P, prefixes, recent, settings and panels; shortcuts overlay with Customize; ⌘1…9; ⇧⌘]/⇧⌘[; ⌘J across workspaces; toast and sound when focused, banner when not; detached palette drives the main window; a chat command run from it keeps the draft.');
 } finally { await browser?.close(); await server.close(); await f.close(); }

@@ -94,7 +94,7 @@ async function scenario(browser, scheme, full) {
     await expect(catalog.getByRole('button', {name:'Install', exact:true})).toHaveCount(0);
     await status.selectOption('available');
     await expect(catalog.getByRole('listitem', { name: 'Mischief' })).toHaveCount(0);
-    await expect(catalog.locator(':scope > li')).toHaveCount(16);
+    await expect(catalog.locator(':scope > li')).toHaveCount(17);
     await status.selectOption('all');
     await search.fill('coding style');
     await expect(panel.getByText('Clone Me',{exact:true})).toBeVisible();
@@ -110,6 +110,16 @@ async function scenario(browser, scheme, full) {
     await expect(previewButton).toBeFocused();
     await expect(catalog.getByRole('listitem', {name:'Clone Me'})).toBeInViewport();
     await shot('home');
+    // A model catalog: the sheet says what it is and shows the whole address being approved.
+    await catalog.getByRole('listitem', { name: 'Model catalog' }).getByRole('button', { name: 'Install' }).click();
+    const feedSheet = page.getByRole('dialog', { name: 'Allow Model catalog?' });
+    await expect(feedSheet).toContainText('Lazybox reads its model catalog.');
+    const address = feedSheet.locator('code', { hasText: 'models:https://' });
+    await expect(address).toContainText('/modelcatalog/models.json');
+    const clipped = await address.evaluate(el => { const row = el.closest('li').getBoundingClientRect(), box = el.getBoundingClientRect(); return box.right > row.right || el.scrollWidth > Math.ceil(box.width); });
+    if (clipped) throw new Error('the approved address is cut off');
+    await feedSheet.getByRole('button', { name: 'Not now' }).click();
+    await expect(feedSheet).toHaveCount(0);
     await panel.locator('li', { hasText: 'Agent board' }).getByRole('button', { name: 'Install' }).click();
   } else {
     // Approved already (the Runner keeps it): show the board, from the panel's own picker if it shows another.

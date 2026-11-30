@@ -143,7 +143,7 @@ func (b *Bench) SetModelAndEffort(ctx context.Context, e *Execution, operationID
 	if err := agent.ValidEffort(e.Profile.Provider, effort); err != nil {
 		return agent.Receipt{}, err
 	}
-	model, err := availability.ResolveModel(e.Profile.Provider, model)
+	model, err := availability.ResolveModel(b.Models.Get(), e.Profile.Provider, model)
 	if err != nil {
 		return agent.Receipt{}, err
 	}
@@ -174,7 +174,7 @@ func (b *Bench) RestartWithModelAndEffort(ctx context.Context, e *Execution, mod
 	if err := agent.ValidEffort(e.Profile.Provider, effort); err != nil {
 		return nil, err
 	}
-	model, err := availability.ResolveModel(e.Profile.Provider, model)
+	model, err := availability.ResolveModel(b.Models.Get(), e.Profile.Provider, model)
 	if err != nil {
 		return nil, err
 	}

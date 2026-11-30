@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ProviderAvailability } from '@lazybox/protocol';
-import { CHECK_EVERY_MS } from './update-model';
 import { useRunner } from './RunnerContext';
+
+const REPORT_EVERY_MS = 30 * 60 * 1000;
 
 /**
  * The Runner's provider availability report (GetProviderAvailability): which
  * agents are installed and which subscriptions can take work. Read when
- * mounted and whenever the Runner's profiles change; `refresh` probes the
- * programs again. A Runner without the RPC (an older one) reports nothing,
+ * mounted, whenever the Runner's profiles change and every half hour, so a
+ * window left open offers the models the Runner learned of since (the model
+ * catalog, EXTENSIONS.md); `refresh` probes the programs again. A Runner without the RPC (an older one) reports nothing,
  * and the caller falls back to its own choices.
  */
 export function useProviderAvailability(enabled = true, checkUpdates = false) {
@@ -33,9 +35,9 @@ export function useProviderAvailability(enabled = true, checkUpdates = false) {
   const profiles = (info?.profiles || []).map(p => `${p.id}:${p.availability?.state || ''}:${p.availability?.resetAt || ''}`).join('|');
   useEffect(() => { if (enabled && info) void load(false); }, [enabled, !!info, profiles, load]);
   useEffect(() => {
-    if (!checkUpdates || !enabled || !info) return;
-    const timer = setInterval(() => void load(false), CHECK_EVERY_MS);
+    if (!enabled || !info) return;
+    const timer = setInterval(() => void load(false), REPORT_EVERY_MS);
     return () => clearInterval(timer);
-  }, [checkUpdates, enabled, !!info, load]);
+  }, [enabled, !!info, load]);
   return { report, error, checking, refresh: () => load(true) };
 }

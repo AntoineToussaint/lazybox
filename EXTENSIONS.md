@@ -75,6 +75,9 @@ approves anything or sees a credential** — there is no grant to ask for.
 a panel. They are what an [account policy](#account-policy) may do, and the
 Runner acts on them itself.
 
+`models:<https address>` is not a bridge grant either: it is the address of a
+[model catalog](#model-catalog), which the Runner downloads itself.
+
 The Runner also implements two optional workflows. Clone Me uses
 `answer:preferences` to conduct a coding-style interview and consult confirmed
 preferences for agent questions. Compound Engineering uses `review:archives`
@@ -230,6 +233,72 @@ person reads in the sheet before allowing it, that `lazybox extension validate`
 checks by line, and that the Runner applies even with no window open. If a
 later policy needs more than an ordered list and a flag, it gets more
 declarative fields, each a sentence in the sheet.
+
+## Model catalog
+
+The models Lazybox names and prices are data, not code:
+`services/runner/code/internal/runner/modelcatalog/models.json`. It is built
+into each release as the fallback, and the same file on `main` is the feed the
+bundled **Model catalog** extension names. With that extension allowed, merging
+a change to the file updates Runners without a Lazybox release: each asks again
+every six hours, and an open window reads the Runner's list every half hour.
+
+```yaml
+grants: [models:https://example.com/team/models.json]
+network: [https://example.com]
+```
+
+What each part of a model depends on:
+
+| | Where it comes from | A new model needs |
+| --- | --- | --- |
+| Codex's list | the installed Codex (`model/list`) | a Codex update, if Codex needs one |
+| Claude's list in a conversation | the catalog, then what the running Claude Code lists | the catalog |
+| Names such as "Opus 5.5" in `/model` and `--model` | the catalog | the catalog |
+| Prices | the catalog | the catalog |
+| An exact model ID (`/model claude-…`) | passed to the provider as typed | nothing |
+
+A catalog cannot make an agent support a model: the provider, the account and
+the installed agent still decide. Claude Code is the build the pinned Agent SDK
+ships, so a model that needs a newer Claude Code waits for a Lazybox release.
+
+- **The grant is the exact address.** Its origin must be in `network`, so the
+  sheet shows both. A manifest that names another file, even on the same host,
+  is *Asks for more* and is not downloaded until reviewed. One catalog per
+  extension; with several extensions, the first by id is used.
+- **The Runner fetches it** (`runner/model_catalog.go`, `modelcatalog/feed.go`):
+  https only, no redirects, at most 256 KiB, ten seconds, no credentials or
+  cookies, and nothing about the person. Nothing is fetched without an enabled
+  extension.
+- **A catalog is checked whole** (`modelcatalog.Parse`). One mistake (an unknown
+  schema, provider or effort level, a duplicate, text with control characters, a
+  price out of range) refuses all of it. Fields it does not know are ignored.
+- **The last good one stays.** When the feed fails, the Runner keeps the
+  catalog it has, asks again after 15 minutes, and logs each new reason once.
+  The last good one is saved in `<state>/model-catalog.json` with its address,
+  for a restart offline.
+- **It goes over the built-in catalog.** A provider the feed lists models for is
+  listed as the feed lists it, so a retired model can go; another provider
+  keeps the built-in list. A price the feed leaves out keeps the built-in one.
+  `meterPrices` goes over both, and **Settings → Pricing** overrides go over
+  everything. Recorded prices are never rewritten.
+- **Turning it off** goes back to the built-in catalog within seconds.
+
+**What a hostile or mistaken catalog can do:** give a model a misleading name,
+so choosing "Opus" by name runs another model, hide models from the list, or
+make cost estimates, and any budget that reads them, wrong. It cannot start an agent, run code, read anything,
+or change the model of a conversation. Only allow a catalog you trust.
+
+To add a model, add a line to `models.json`: the exact ID, a `name` to list it
+(one without a name is only priced), and a `price` in nanodollars per token (USD
+per million tokens × 1000) with a `version` naming its source and date. A change
+older Runners would misread needs a new `schema` number **and** a new feed
+address, because Runners refuse a schema they do not know.
+
+**Why an address, not code.** An extension's code runs only in an open,
+sandboxed panel. The Runner needs the catalog with no window open, to resolve a
+model's name and to price usage. A downloaded data file covers that without
+running extension code in the Runner, as with account policies.
 
 ## Where an extension runs
 

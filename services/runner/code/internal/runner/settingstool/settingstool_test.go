@@ -14,7 +14,7 @@ import (
 
 func open(t *testing.T) *preferences.Store {
 	t.Helper()
-	store, err := preferences.Open(filepath.Join(t.TempDir(), "settings.json"), telemetry.RateCard{})
+	store, err := preferences.Open(filepath.Join(t.TempDir(), "settings.json"), func() telemetry.RateCard { return telemetry.RateCard{} })
 	if err != nil {
 		t.Fatal(err)
 	}

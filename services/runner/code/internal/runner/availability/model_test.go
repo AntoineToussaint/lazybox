@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/modelcatalog"
 )
 
 func TestResolveModel(t *testing.T) {
@@ -21,12 +22,12 @@ func TestResolveModel(t *testing.T) {
 		{"acp-local", "my-model", "my-model"},
 		{"claude", "", ""},
 	} {
-		if got, err := ResolveModel(tt.provider, tt.input); err != nil || got != tt.want {
+		if got, err := ResolveModel(modelcatalog.Builtin(), tt.provider, tt.input); err != nil || got != tt.want {
 			t.Errorf("%s %q: got %q, %v; want %q", tt.provider, tt.input, got, err, tt.want)
 		}
 	}
 	for _, input := range []string{"fable-5.99", "a made up model", "broken\ncommand"} {
-		if _, err := ResolveModel("claude", input); !errors.Is(err, agent.ErrInvalidModel) {
+		if _, err := ResolveModel(modelcatalog.Builtin(), "claude", input); !errors.Is(err, agent.ErrInvalidModel) {
 			t.Errorf("%q: expected invalid model, got %v", input, err)
 		}
 	}

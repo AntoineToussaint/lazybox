@@ -6,19 +6,20 @@ import (
 	"strings"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/modelcatalog"
 )
 
 var claudeVersionedShorthand = regexp.MustCompile(`^(?:opus|sonnet|haiku|fable)[ .-]+[0-9]+(?:[ .-]+[0-9]+)*$`)
 
-// ResolveModel maps known display names and versioned shorthand to provider
-// IDs. Full IDs and provider aliases can come from an account's own catalog.
-func ResolveModel(provider, requested string) (string, error) {
+// ResolveModel maps the display names and versioned shorthand of the
+// catalog's models to provider IDs. Full IDs and provider aliases can come from an account's own catalog.
+func ResolveModel(catalog *modelcatalog.Catalog, provider, requested string) (string, error) {
 	model := strings.TrimSpace(requested)
 	if model == "" {
 		return "", nil
 	}
 	key := modelKey(model)
-	for _, choice := range BuiltinModels[provider] {
+	for _, choice := range catalog.Choices(provider) {
 		if key == modelKey(choice.Value) || key == modelKey(choice.DisplayName) {
 			return choice.Value, nil
 		}

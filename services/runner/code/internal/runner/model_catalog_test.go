@@ -1,0 +1,34 @@
+package runner
+
+import (
+	"testing"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/availability"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/modelcatalog"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/telemetry"
+)
+
+// A model only the feed knows is named, resolved and priced without a new
+// Runner; the Runner configuration's price still wins over the feed's.
+func TestAFeedModelIsListedResolvedAndPriced(t *testing.T) {
+	b := &Bench{}
+	if _, err := availability.ResolveModel(b.Models.Get(), "claude", "Opus 9"); err == nil {
+		t.Fatal("the built-in catalog knows a model that does not exist")
+	}
+	feed, err := modelcatalog.Parse([]byte(`{"schema":1,"models":[{"provider":"claude","id":"claude-opus-9","name":"Opus 9","price":{"version":"feed","input":7000,"output":9000}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Models.Set(feed)
+	if got, err := availability.ResolveModel(b.Models.Get(), "claude", "Opus 9"); err != nil || got != "claude-opus-9" {
+		t.Fatalf("resolved %q, %v", got, err)
+	}
+	rates := b.basePrices()
+	if rates["claude/claude-opus-9"].Input != 7000 || rates["claude/claude-opus-5-5"].Input != 4000 {
+		t.Fatalf("rates: %+v", rates)
+	}
+	b.Config.MeterPrices = telemetry.RateCard{"claude/claude-opus-9": {Version: "mine", Input: 1, Output: 1}}
+	if got := b.basePrices()["claude/claude-opus-9"].Version; got != "mine" {
+		t.Fatalf("the configured price lost to %q", got)
+	}
+}

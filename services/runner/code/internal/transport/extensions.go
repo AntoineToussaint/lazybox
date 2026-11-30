@@ -75,30 +75,27 @@ func (s *Service) SaveCloneProfile(_ context.Context, r *pb.SaveCloneProfileRequ
 	return wireCloneProfile(saved), nil
 }
 
-func (s *Service) ApproveExtension(ctx context.Context, r *pb.ApproveExtensionRequest) (*pb.Extensions, error) {
+func (s *Service) ApproveExtension(_ context.Context, r *pb.ApproveExtensionRequest) (*pb.Extensions, error) {
 	snap, err := s.Bench.Extensions().Approve(r.Id, r.Grants, r.Hosts)
 	if err != nil {
 		return nil, extensionError(err)
 	}
-	s.Bench.StopRevokedRuns(ctx)
 	return wireExtensions(snap), nil
 }
 
-func (s *Service) SetExtensionEnabled(ctx context.Context, r *pb.SetExtensionEnabledRequest) (*pb.Extensions, error) {
+func (s *Service) SetExtensionEnabled(_ context.Context, r *pb.SetExtensionEnabledRequest) (*pb.Extensions, error) {
 	snap, err := s.Bench.Extensions().SetEnabled(r.Id, r.Enabled)
 	if err != nil {
 		return nil, extensionError(err)
 	}
-	s.Bench.StopRevokedRuns(ctx)
 	return wireExtensions(snap), nil
 }
 
-func (s *Service) RemoveExtension(ctx context.Context, r *pb.RemoveExtensionRequest) (*pb.Extensions, error) {
+func (s *Service) RemoveExtension(_ context.Context, r *pb.RemoveExtensionRequest) (*pb.Extensions, error) {
 	snap, err := s.Bench.Extensions().Remove(r.Id)
 	if err != nil {
 		return nil, extensionError(err)
 	}
-	s.Bench.StopRevokedRuns(ctx)
 	return wireExtensions(snap), nil
 }
 

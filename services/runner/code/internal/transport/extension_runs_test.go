@@ -108,14 +108,7 @@ func TestExtensionRunsAreFixedGrantedAndOneAtATime(t *testing.T) {
 	if _, err = s.SetExtensionEnabled(ctx, &pb.SetExtensionEnabledRequest{Id: "disk-cleanup", Enabled: false}); err != nil {
 		t.Fatal(err)
 	}
-	if listed, err = s.ListTerminals(ctx, &pb.ListTerminalsRequest{}); err != nil {
-		t.Fatal(err)
-	}
-	for _, terminal := range listed.Terminals {
-		if terminal.Id == third.Id {
-			t.Fatalf("a revoked run goes on: %+v", terminal)
-		}
-	}
+	awaitGone(t, s, third.Id)
 	if _, err = open("disk-cleanup/all"); err == nil {
 		t.Fatal("a command ran for an extension that is off")
 	}
@@ -137,4 +130,110 @@ func TestAnExtensionRunSaysItsProgramIsMissing(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "not installed") {
 		t.Fatalf("missing program: %v", err)
 	}
+}
+
+func awaitGone(t *testing.T, s *Service, id string) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if _, err := s.Bench.Terminals.Get(id); err != nil {
+			return
+		}
+	}
+	t.Fatal("a revoked run goes on")
+}
+
+// startedRun installs a dev-cleaner that runs script, and starts it.
+func startedRun(t *testing.T, script string) (*Service, *pb.Collection, *pb.TerminalStatus, string) {
+	t.Helper()
+	bin, home := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "dev-cleaner"), []byte("#!/bin/sh\n"+script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("HOME", home)
+	s, _ := collectionService(t)
+	collection := createTestCollection(t, s)
+	ctx := context.Background()
+	if _, err := s.InstallExampleExtension(ctx, &pb.InstallExampleExtensionRequest{Example: "disk-cleanup"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ApproveExtension(ctx, &pb.ApproveExtensionRequest{Id: "disk-cleanup", Grants: []string{"scan:disk"}}); err != nil {
+		t.Fatal(err)
+	}
+	run, err := s.OpenTerminal(ctx, &pb.OpenTerminalRequest{CollectionId: collection.Id, Run: "disk-cleanup/go", Cols: 80, Rows: 24})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if _, err = os.Stat(filepath.Join(home, "ready")); err == nil {
+			return s, collection, run, home
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the program did not start")
+		}
+	}
+}
+
+// A hang-up would leave the removals dev-cleaner starts in their own sessions
+// running: it stops them only when it is interrupted.
+func TestStoppingAnExtensionRunInterruptsIt(t *testing.T) {
+	s, _, run, home := startedRun(t, `trap 'echo yes > "$HOME/interrupted"; exit 130' INT
+touch "$HOME/ready"
+while :; do sleep 0.1; done
+`)
+	if _, err := s.CloseTerminal(context.Background(), &pb.TerminalRequest{TerminalId: run.Id}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(home, "interrupted")); err != nil {
+		t.Fatalf("the run was hung up, not interrupted: %v", err)
+	}
+	if _, err := s.Bench.Terminals.Get(run.Id); err == nil {
+		t.Fatal("a stopped run was kept")
+	}
+}
+
+func TestAnExtensionRunThatIgnoresStopIsNeverCalledStopped(t *testing.T) {
+	s, _, run, _ := startedRun(t, `trap '' INT
+touch "$HOME/ready"
+while :; do sleep 0.1; done
+`)
+	wait, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	if err := s.Bench.CloseTerminal(wait, run.Id); err == nil || !strings.Contains(err.Error(), "has not stopped yet") {
+		t.Fatalf("a run still going was called stopped: %v", err)
+	}
+	terminal, err := s.Bench.Terminals.Get(run.Id)
+	if err != nil || terminal.Status().Done {
+		t.Fatalf("the run was hung up: %v", err)
+	}
+	// Processes forces it.
+	for id, status := range s.Bench.Terminals.Hosted() {
+		if status.ID == run.Id {
+			if err = s.Bench.StopProcess(context.Background(), id); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	awaitGone(t, s, run.Id)
+}
+
+func TestAnExtensionRunEndsWhenItsFilesGoButNotWithAWorkspace(t *testing.T) {
+	s, collection, run, _ := startedRun(t, `touch "$HOME/ready"
+while :; do sleep 0.1; done
+`)
+	ctx := context.Background()
+	if _, err := s.Bench.RemoveWorkspaceRepository(ctx, collection.Id, "api-next"); err != nil && strings.Contains(err.Error(), "terminals") {
+		t.Fatalf("a run that is not the workspace's blocked it: %v", err)
+	}
+	if _, err := s.DeleteWorkspace(ctx, &pb.DeleteWorkspaceRequest{CollectionId: collection.Id, ConfirmName: collection.Name, DiscardChanges: true, StopSessions: true}); err != nil {
+		t.Fatal(err)
+	}
+	terminal, err := s.Bench.Terminals.Get(run.Id)
+	if err != nil || terminal.Status().Done {
+		t.Fatalf("deleting a workspace ended the Runner's cleanup: %v", err)
+	}
+	if err = os.RemoveAll(filepath.Join(s.Bench.Extensions().Dir(), "disk-cleanup")); err != nil {
+		t.Fatal(err)
+	}
+	awaitGone(t, s, run.Id)
 }

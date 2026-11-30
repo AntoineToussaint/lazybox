@@ -31,7 +31,7 @@ export const runActive = (run?: ExtensionRun) => !!run && ['starting', 'running'
 /** One panel's runs on one Runner. */
 type Entry = { panel: string; api: RunnerClient; commands: readonly ExtensionCommand[]; run?: ExtensionRun; viewers: number; timer?: ReturnType<typeof setTimeout>; reading?: Promise<void>; /** Changes with every action here: a list asked for before one says nothing about after it. */ version: number; /** Started here, so this window says when it ends. */ mine?: string;
   /** The run the Runner last listed, and the one listed when a start here was asked for. */ latest?: string; before?: string;
-  /** A start here that has no answer yet: the next new run of this name is it. */ awaiting?: string };
+  /** A start here that got no answer: until then, a new run of this name is it. */ awaiting?: { run: string; before?: string; until: number } };
 const entries = new Map<string, Entry>();
 const listeners = new Set<() => void>();
 const put = (entry: Entry, run?: ExtensionRun) => { entry.run = run; for (const listener of listeners) listener(); };
@@ -42,9 +42,9 @@ function apply(entry: Entry, terminals: readonly TerminalStatus[]) {
   const previous = entry.run, terminal = panelRun(terminals, entry.panel);
   entry.latest = terminal?.id;
   if (previous?.state === 'starting' || previous?.state === 'stopping') return;
-  // A failed start, or a stop here, is not hidden by the run that came before it.
-  if (previous && !previous.terminal && terminal && terminal.id === entry.before) return;
-  if (terminal && entry.awaiting === terminal.run && terminal.id !== entry.before) { entry.mine = terminal.id; entry.awaiting = undefined; }
+  if (terminal && entry.awaiting?.run === terminal.run && entry.awaiting.before !== terminal.id) { entry.mine = terminal.id; entry.awaiting = undefined; }
+  // A failed start, or a stop here, is not hidden by the run that ended before it. One still running always shows.
+  if (previous && !previous.terminal && terminal?.done && terminal.id === entry.before) return;
   if (!terminal) {
     // Gone: stopped or dismissed in another window. What has no terminal (a failed start, a stop here) stays until dismissed.
     if (previous?.terminal) put(entry, runActive(previous) ? { ...previous, state: 'stopped', endedAt: Date.now(), terminal: undefined } : undefined);
@@ -63,17 +63,25 @@ function apply(entry: Entry, terminals: readonly TerminalStatus[]) {
   }
 }
 
-/** Reads the runs now, then again while one is active or a panel shows them. */
+/** Reads the runs once. What it read before an action here is dropped. */
+async function sync(entry: Entry) {
+  const version = entry.version;
+  // The Runner may be restarting: its terminals outlive it, so a failed read says nothing.
+  const listed = await entry.api.listTerminals({}, { timeoutMs: 8000 }).catch(() => undefined);
+  if (listed && version === entry.version) apply(entry, listed.terminals);
+}
+
+/** Reads the runs now, then again while one is active or awaited, or a panel shows them. */
 function read(entry: Entry): Promise<void> {
   clearTimeout(entry.timer);
   return entry.reading ||= (async () => {
     const version = entry.version;
-    // The Runner may be restarting: its terminals outlive it, so ask again.
-    const listed = await entry.api.listTerminals({}, { timeoutMs: 8000 }).catch(() => undefined);
+    await sync(entry);
     entry.reading = undefined;
-    if (listed && version === entry.version) apply(entry, listed.terminals);
     clearTimeout(entry.timer);
-    if (runActive(entry.run) || entry.viewers) entry.timer = setTimeout(() => void read(entry), runActive(entry.run) ? 1000 : 4000);
+    if (entry.awaiting && Date.now() > entry.awaiting.until) entry.awaiting = undefined;
+    const soon = runActive(entry.run) || !!entry.awaiting || version !== entry.version;
+    if (soon || entry.viewers) entry.timer = setTimeout(() => void read(entry), soon ? 1000 : 4000);
   })();
 }
 
@@ -87,17 +95,18 @@ export function useExtensionRun(owner: string, api: RunnerClient, panel: string,
     void read(entry);
     return () => { entry.viewers--; };
   }, [owner, api, panel, commands]);
-  return useSyncExternalStore(listener => { listeners.add(listener); return () => { listeners.delete(listener); }; }, () => entries.get(owner)?.run);
+  return useSyncExternalStore(listener => { listeners.add(listener); return () => { listeners.delete(listener); }; }, () => panel ? entries.get(owner)?.run : undefined);
 }
 
 /** Starts a command. A failure to start is the run's own, shown in its panel. */
 export async function startExtensionRun(owner: string, workspaceId: string, command: ExtensionCommand) {
   const entry = entries.get(owner);
   if (!entry || runActive(entry.run)) return;
+  // An earlier start with no answer may be running.
+  if (entry.awaiting) { await sync(entry); if (runActive(entry.run)) return; }
   const id = crypto.randomUUID();
   entry.version++;
   entry.before = entry.run?.terminal?.id || entry.latest;
-  entry.awaiting = undefined;
   put(entry, { id, title: command.title, interactive: command.interactive, state: 'starting', startedAt: Date.now() });
   try {
     if (!workspaceId) throw new UserError('Create a workspace first: the command belongs to one.');
@@ -107,26 +116,28 @@ export async function startExtensionRun(owner: string, workspaceId: string, comm
       await entry.api.closeTerminal({ terminalId: terminal.id }).catch(() => {});
       throw new UserError('Update this Runner to run commands from an extension.');
     }
-    entry.mine = terminal.id;
+    entry.mine = terminal.id; entry.awaiting = undefined;
     entry.version++;
     put(entry, { id: terminal.id, title: terminal.title, interactive: command.interactive, state: 'running', terminal, startedAt: Number(terminal.createdAtUnixMillis) });
   } catch (error) {
     entry.version++;
     // No answer is not a refusal: it may still start, and this window still says how it ends.
-    if ([Code.DeadlineExceeded, Code.Unavailable, Code.Canceled, Code.Unknown].includes(ConnectError.from(error).code) && !(error instanceof UserError)) entry.awaiting = command.run;
+    if ([Code.DeadlineExceeded, Code.Unavailable, Code.Canceled, Code.Unknown].includes(ConnectError.from(error).code) && !(error instanceof UserError)) entry.awaiting = { run: command.run, before: entry.before, until: Date.now() + 60_000 };
     put(entry, { ...entry.run!, state: 'failed', problem: reason(error), endedAt: Date.now() });
   }
   void read(entry);
 }
 
-/** Hangs up the run's program. Throws when the Runner could not: it goes on. */
+/** Interrupts the run's program. Throws when it has not ended: it goes on, and its card says so. One that had ended keeps its own result. */
 export async function stopExtensionRun(owner: string) {
   const entry = entries.get(owner), run = entry?.run;
   if (!entry || !run?.terminal || run.state !== 'running') return;
+  await sync(entry);
+  if (entry.run?.id !== run.id || entry.run.state !== 'running') return;
   entry.version++;
   put(entry, { ...run, state: 'stopping' });
   try {
-    await entry.api.closeTerminal({ terminalId: run.terminal.id });
+    await entry.api.closeTerminal({ terminalId: run.terminal.id }, { timeoutMs: 15_000 });
     entry.mine = undefined;
     entry.version++;
     put(entry, { ...run, state: 'stopped', endedAt: Date.now(), terminal: undefined });
@@ -143,7 +154,9 @@ export async function dismissExtensionRun(owner: string) {
   if (!entry || !run || runActive(run)) return;
   entry.version++;
   put(entry);
-  if (run.terminal) await entry.api.closeTerminal({ terminalId: run.terminal.id }).catch(() => { /* already gone, or shown again by the next read */ });
+  // A failed start also clears the ended run it took the place of. One still running is never closed here.
+  const ended = run.terminal?.id || (await entry.api.listTerminals({}, { timeoutMs: 8000 }).catch(() => undefined))?.terminals.find(value => value.id === entry.before && value.run && value.done)?.id;
+  if (ended) await entry.api.closeTerminal({ terminalId: ended }).catch(() => { /* already gone, or shown again by the next read */ });
   entry.version++;
   void read(entry);
 }

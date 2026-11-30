@@ -170,7 +170,20 @@ func (b *Bench) refreshTerminalEndpoints() {
 // CloseTerminal hangs a terminal up and revokes its credential: the endpoint
 // file is removed and runs it left open are finished, so they neither stay
 // "running" nor hold a command slot.
+//
+// An extension's command is interrupted rather than hung up (interruptRun),
+// and stays when it has not ended yet.
 func (b *Bench) CloseTerminal(ctx context.Context, id string) error {
+	if t, err := b.Terminals.Get(id); err == nil && t.Status().Spec.Run != "" {
+		if err = interruptRun(ctx, t); err != nil {
+			return err
+		}
+	}
+	return b.hangUpTerminal(ctx, id)
+}
+
+// hangUpTerminal ends a terminal whatever runs in it, and forgets it.
+func (b *Bench) hangUpTerminal(ctx context.Context, id string) error {
 	_, err := b.Terminals.Discard(ctx, id)
 	if err != nil {
 		return err

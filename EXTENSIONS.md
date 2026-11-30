@@ -309,17 +309,24 @@ An extension never takes over the window.
   starts it without a shell, so its exit code is the run's. One runs at a time
   for each panel: asking for the one running joins it, and another is refused.
   Turning the last such extension off, removing it or taking its grant away
-  stops the command. Agents and extension frames cannot open a terminal, so only Lazybox's own
+  stops the command within seconds, also
+  when its files change on disk or it happened while no Runner ran. Deleting a
+  workspace does not: a command belongs to the Runner. Agents and extension frames cannot open a terminal, so only Lazybox's own
   buttons start one, and no grant allows it.
 - **Every window agrees, and none loses it.** Windows read its state from the
   Runner's terminals (`extension-runs.ts`, `TerminalStatus.run`). Closing the
   panel, changing workspace or reloading leaves it running. The window that
   started it says when it finishes or fails, unless it was reloaded meanwhile,
   and the panel shows it again. Starting another command clears one that ended.
+- **Stop presses Ctrl-C and waits for the command to end.** A hang-up would
+  leave what it started in other sessions running, as dev-cleaner does with
+  `go clean`. One that has not ended after 8 seconds is still shown as running,
+  never as stopped. Processes can force it to end, but what it started may go
+  on.
 - **No Terminal panel, in any window, lists it or switches to it**
   (`revealed-terminals.ts`) until the person chooses **Open in Terminal**, in
-  that window only. It then shows in one place at a time, and **Show here**
-  brings it back.
+  that window only. It then shows in one place at a time. **Show here**, or
+  closing that Terminal panel, brings it back.
 
 An older Runner does not know `run`: the app closes what it opened instead and
 says to update the Runner. An older app does not know it either, and lists the
@@ -488,7 +495,7 @@ excludes process termination, and removes the items the person selects and
 confirms. Its choices are dev-cleaner's own: on a nearly full disk they can
 include dependency caches. Both run as described in
 [How an extension's command runs](#how-an-extensions-command-runs), and the
-report rereads free space after a run succeeds. The candidate list is still the
+report rereads free space after a run ends, however it ended. The candidate list is still the
 last scheduled scan. Opening the panel from the low-disk alert hides the alert
 in that window until the disk's state changes. Lazybox owns the buttons, outside
 the sandboxed frame. The scan grant exposes no shell

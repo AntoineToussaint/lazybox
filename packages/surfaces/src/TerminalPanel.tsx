@@ -16,7 +16,7 @@ import { fencedCode, type MenuItem } from './context-menu-model';
 import { composeInConversation } from './compose';
 import { useWorkConversation } from './PullRequestFlow';
 import type { ViewTarget } from './workspace-model';
-import { listedInTerminalPanel, revealTerminal } from './revealed-terminals';
+import { concealAll, listedInTerminalPanel, revealTerminal } from './revealed-terminals';
 import { useHomeChoices } from './home-checkouts';
 import { isMenuClick } from './context-menu-model';
 import { isMac } from './workbench';
@@ -143,6 +143,7 @@ export function TerminalPanel({ workspaceId, collections, viewState, onClosePane
   // Another workspace starts from an empty list. A Runner restart (a new
   // address or bearer, so a new `api`) does not: its terminals outlive it, so
   // the tabs and their views stay while the list is read again.
+  useEffect(() => () => { concealAll(listed.current); listed.current = []; }, [workspaceId]);
   useEffect(() => { known.current = null; setTerminals([]); setError(''); setListError(''); }, [workspaceId]);
   useEffect(() => {
     if (!workspaceId) return;

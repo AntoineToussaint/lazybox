@@ -82,6 +82,10 @@ func (b *Bench) DeleteWorkspace(ctx context.Context, id, name string, discard, s
 	// its credential must not outlive the workspace.
 	if b.Terminals != nil {
 		for _, t := range b.Terminals.List(id) {
+			// An extension's command runs in the home folder, for the whole Runner.
+			if t.Spec.Place == terminals.ExtensionRunPlace {
+				continue
+			}
 			if err = b.CloseTerminal(ctx, t.ID); err != nil {
 				return c, err
 			}

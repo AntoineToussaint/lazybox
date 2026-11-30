@@ -126,7 +126,7 @@ function RunningExtension({ extension, panelId, collections, workspaceId, onShow
   const [confirmingClean, setConfirmingClean] = useState(false);
   const cleans = extension.grants.includes('scan:disk') && extension.approvedGrants.includes('scan:disk');
   const runOwner = `${runner.id}/disk-cleanup`;
-  const run = useExtensionRun(runOwner, api, cleans ? 'disk-cleanup' : '', cleanupCommands);
+  const run = useExtensionRun(runOwner, api, cleans || extension.id === 'disk-cleanup' ? 'disk-cleanup' : '', cleanupCommands);
   const start = (command: ExtensionCommand) => void startExtensionRun(runOwner, workspaceId || collections.find(c => c.state === 'ready')?.id || '', command);
   const openRunInTerminal = ({ terminal }: ExtensionRun) => {
     if (!terminal) return;
@@ -327,11 +327,11 @@ function RunningExtension({ extension, panelId, collections, workspaceId, onShow
   const others = (value?.extensions || []).filter(e => e.state === 'enabled' || e.state === 'review').flatMap(e => e.panels.map(p => ({ e, p })));
   const title = panel.title;
   const reload = () => frame.current?.contentWindow?.postMessage({ lazybox: 1, to: 'shell', command: 'reload' }, '*');
-  // A run that finished here changed what the page reports (free space): read it again.
+  // However it ended, a run may have changed what the page reports (free space): read it again.
   const lastRun = useRef(run);
   useEffect(() => {
     const before = lastRun.current; lastRun.current = run;
-    if (run?.state === 'done' && before?.id === run.id && before.state !== 'done') reload();
+    if (run && before?.id === run.id && (before.state === 'running' || before.state === 'stopping') && !runActive(run)) reload();
   }, [run]);
   return <div className="extension-panel">
     <div className="extension-bar">

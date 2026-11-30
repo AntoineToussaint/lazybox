@@ -19,7 +19,7 @@ export function renderManifest(): string {
   const actions = actionDefinitions.map((definition: ActionDefinition) => {
     const out: Record<string, unknown> = { id: definition.id, title: definition.title, group: definition.group, scope: definition.scope, keys: definition.keys };
     if (definition.otherKeys !== undefined) out.otherKeys = definition.otherKeys;
-    for (const flag of ['required', 'fixed', 'hold', 'safe', 'destructive'] as const) if (definition[flag]) out[flag] = true;
+    for (const flag of ['required', 'fixed', 'hold', 'safe', 'destructive', 'yields'] as const) if (definition[flag]) out[flag] = true;
     if (definition.argument) out.argument = definition.argument;
     return out;
   });

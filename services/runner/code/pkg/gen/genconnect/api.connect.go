@@ -274,6 +274,9 @@ const (
 	// RunnerServiceRestartWithModelProcedure is the fully-qualified name of the RunnerService's
 	// RestartWithModel RPC.
 	RunnerServiceRestartWithModelProcedure = "/lazybox.bench.v1.RunnerService/RestartWithModel"
+	// RunnerServiceRewindSessionProcedure is the fully-qualified name of the RunnerService's
+	// RewindSession RPC.
+	RunnerServiceRewindSessionProcedure = "/lazybox.bench.v1.RunnerService/RewindSession"
 	// RunnerServiceGiveBrowserProcedure is the fully-qualified name of the RunnerService's GiveBrowser
 	// RPC.
 	RunnerServiceGiveBrowserProcedure = "/lazybox.bench.v1.RunnerService/GiveBrowser"
@@ -291,6 +294,9 @@ const (
 	// RunnerServiceReadAttachmentProcedure is the fully-qualified name of the RunnerService's
 	// ReadAttachment RPC.
 	RunnerServiceReadAttachmentProcedure = "/lazybox.bench.v1.RunnerService/ReadAttachment"
+	// RunnerServicePreviewLinkProcedure is the fully-qualified name of the RunnerService's PreviewLink
+	// RPC.
+	RunnerServicePreviewLinkProcedure = "/lazybox.bench.v1.RunnerService/PreviewLink"
 	// RunnerServiceCloseSessionProcedure is the fully-qualified name of the RunnerService's
 	// CloseSession RPC.
 	RunnerServiceCloseSessionProcedure = "/lazybox.bench.v1.RunnerService/CloseSession"
@@ -318,6 +324,9 @@ const (
 	// RunnerServiceContinueSessionProcedure is the fully-qualified name of the RunnerService's
 	// ContinueSession RPC.
 	RunnerServiceContinueSessionProcedure = "/lazybox.bench.v1.RunnerService/ContinueSession"
+	// RunnerServiceContinueElsewhereProcedure is the fully-qualified name of the RunnerService's
+	// ContinueElsewhere RPC.
+	RunnerServiceContinueElsewhereProcedure = "/lazybox.bench.v1.RunnerService/ContinueElsewhere"
 	// RunnerServiceWatchEventsProcedure is the fully-qualified name of the RunnerService's WatchEvents
 	// RPC.
 	RunnerServiceWatchEventsProcedure = "/lazybox.bench.v1.RunnerService/WatchEvents"
@@ -893,6 +902,13 @@ type RunnerServiceClient interface {
 	// model, for an agent whose running worker cannot switch model live: it is
 	// ended between turns and the same provider conversation resumes.
 	RestartWithModel(context.Context, *connect.Request[gen.RestartWithModelRequest]) (*connect.Response[gen.SessionResponse], error)
+	// Owner only. Edits one of the person's messages: replaces the conversation
+	// from that message on, in place. The agent is stopped, and a new one
+	// continues the same conversation from the provider's session as it was
+	// just before the message; the caller then sends the revised message to the
+	// session returned. The replaced messages leave the conversation's
+	// timeline. Workspace files are not changed.
+	RewindSession(context.Context, *connect.Request[gen.RewindSessionRequest]) (*connect.Response[gen.SessionResponse], error)
 	// Owner only. "Give Claude the browser" (BROWSER.md): turns the agent
 	// browser back on for the conversation's workspace if the person turned it
 	// off there, and, for an agent started without the browser tools, ends it
@@ -909,13 +925,19 @@ type RunnerServiceClient interface {
 	SetSessionRotation(context.Context, *connect.Request[gen.SetSessionRotationRequest]) (*connect.Response[gen.SessionResponse], error)
 	GetSession(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.SessionResponse], error)
 	Apply(context.Context, *connect.Request[gen.ApplyRequest]) (*connect.Response[gen.Receipt], error)
-	// The bytes of an image or a text file a sent message carried, so the
+	// The bytes of an image, a PDF or a text file a sent message carried, so the
 	// conversation can show it: only a file the Runner retained as a message
 	// attachment (the path an operation_accepted record lists), only an image
 	// type a browser displays (PNG, JPEG, GIF, WebP) or text (valid UTF-8, no
 	// NUL; always served as text/plain), at most 20 MiB. The owner, and a
-	// paired phone reading conversations (REMOTE.md); never an agent.
+	// paired phone reading conversations (REMOTE.md); never an agent. A PDF is
+	// served to the owner only.
 	ReadAttachment(context.Context, *connect.Request[gen.ReadAttachmentRequest]) (*connect.Response[gen.AttachmentContent], error)
+	// The title and picture of a public web page, for a link's card in the
+	// message box. Contacts the site, so a client calls it only when the person
+	// asks for the preview. No cookies, no scripts; never this machine or a
+	// private network. The owner only: never an agent or a paired phone.
+	PreviewLink(context.Context, *connect.Request[gen.PreviewLinkRequest]) (*connect.Response[gen.LinkPreview], error)
 	CloseSession(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.SessionResponse], error)
 	StopSessionResources(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.SessionResponse], error)
 	DeleteConversation(context.Context, *connect.Request[gen.DeleteConversationRequest]) (*connect.Response[gen.DeleteConversationResponse], error)
@@ -925,6 +947,12 @@ type RunnerServiceClient interface {
 	PreviewWorkspaceDeletion(context.Context, *connect.Request[gen.CollectionRequest]) (*connect.Response[gen.WorkspaceDeletionPreview], error)
 	DeleteWorkspace(context.Context, *connect.Request[gen.DeleteWorkspaceRequest]) (*connect.Response[gen.CollectionResponse], error)
 	ContinueSession(context.Context, *connect.Request[gen.ContinueSessionRequest]) (*connect.Response[gen.SessionResponse], error)
+	// Opens a new conversation that continues another, in the same workspace,
+	// on any subscription of any agent, and sends it a brief of the source.
+	// Both conversations keep the link (Session.continued_from_session_id,
+	// continued_in_session_id). A retry with the same request_key returns the
+	// conversation it opened.
+	ContinueElsewhere(context.Context, *connect.Request[gen.ContinueElsewhereRequest]) (*connect.Response[gen.SessionResponse], error)
 	WatchEvents(context.Context, *connect.Request[gen.WatchEventsRequest]) (*connect.ServerStreamForClient[gen.JournalEvent], error)
 	// The latest turns of a conversation in one response, or an earlier page:
 	// a window shows the latest at once and reads the rest in a few pages
@@ -1803,6 +1831,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("RestartWithModel")),
 			connect.WithClientOptions(opts...),
 		),
+		rewindSession: connect.NewClient[gen.RewindSessionRequest, gen.SessionResponse](
+			httpClient,
+			baseURL+RunnerServiceRewindSessionProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("RewindSession")),
+			connect.WithClientOptions(opts...),
+		),
 		giveBrowser: connect.NewClient[gen.GiveBrowserRequest, gen.SessionResponse](
 			httpClient,
 			baseURL+RunnerServiceGiveBrowserProcedure,
@@ -1837,6 +1871,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+RunnerServiceReadAttachmentProcedure,
 			connect.WithSchema(runnerServiceMethods.ByName("ReadAttachment")),
+			connect.WithClientOptions(opts...),
+		),
+		previewLink: connect.NewClient[gen.PreviewLinkRequest, gen.LinkPreview](
+			httpClient,
+			baseURL+RunnerServicePreviewLinkProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("PreviewLink")),
 			connect.WithClientOptions(opts...),
 		),
 		closeSession: connect.NewClient[gen.SessionRequest, gen.SessionResponse](
@@ -1891,6 +1931,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+RunnerServiceContinueSessionProcedure,
 			connect.WithSchema(runnerServiceMethods.ByName("ContinueSession")),
+			connect.WithClientOptions(opts...),
+		),
+		continueElsewhere: connect.NewClient[gen.ContinueElsewhereRequest, gen.SessionResponse](
+			httpClient,
+			baseURL+RunnerServiceContinueElsewhereProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ContinueElsewhere")),
 			connect.WithClientOptions(opts...),
 		),
 		watchEvents: connect.NewClient[gen.WatchEventsRequest, gen.JournalEvent](
@@ -2837,12 +2883,14 @@ type runnerServiceClient struct {
 	resumeSession                *connect.Client[gen.ResumeSessionRequest, gen.SessionResponse]
 	restartWithPermission        *connect.Client[gen.RestartWithPermissionRequest, gen.SessionResponse]
 	restartWithModel             *connect.Client[gen.RestartWithModelRequest, gen.SessionResponse]
+	rewindSession                *connect.Client[gen.RewindSessionRequest, gen.SessionResponse]
 	giveBrowser                  *connect.Client[gen.GiveBrowserRequest, gen.SessionResponse]
 	switchSubscription           *connect.Client[gen.SwitchSubscriptionRequest, gen.SessionResponse]
 	setSessionRotation           *connect.Client[gen.SetSessionRotationRequest, gen.SessionResponse]
 	getSession                   *connect.Client[gen.SessionRequest, gen.SessionResponse]
 	apply                        *connect.Client[gen.ApplyRequest, gen.Receipt]
 	readAttachment               *connect.Client[gen.ReadAttachmentRequest, gen.AttachmentContent]
+	previewLink                  *connect.Client[gen.PreviewLinkRequest, gen.LinkPreview]
 	closeSession                 *connect.Client[gen.SessionRequest, gen.SessionResponse]
 	stopSessionResources         *connect.Client[gen.SessionRequest, gen.SessionResponse]
 	deleteConversation           *connect.Client[gen.DeleteConversationRequest, gen.DeleteConversationResponse]
@@ -2852,6 +2900,7 @@ type runnerServiceClient struct {
 	previewWorkspaceDeletion     *connect.Client[gen.CollectionRequest, gen.WorkspaceDeletionPreview]
 	deleteWorkspace              *connect.Client[gen.DeleteWorkspaceRequest, gen.CollectionResponse]
 	continueSession              *connect.Client[gen.ContinueSessionRequest, gen.SessionResponse]
+	continueElsewhere            *connect.Client[gen.ContinueElsewhereRequest, gen.SessionResponse]
 	watchEvents                  *connect.Client[gen.WatchEventsRequest, gen.JournalEvent]
 	readSessionTail              *connect.Client[gen.ReadSessionTailRequest, gen.ReadSessionTailResponse]
 	startCommand                 *connect.Client[gen.StartCommandRequest, gen.CommandStatus]
@@ -3402,6 +3451,11 @@ func (c *runnerServiceClient) RestartWithModel(ctx context.Context, req *connect
 	return c.restartWithModel.CallUnary(ctx, req)
 }
 
+// RewindSession calls lazybox.bench.v1.RunnerService.RewindSession.
+func (c *runnerServiceClient) RewindSession(ctx context.Context, req *connect.Request[gen.RewindSessionRequest]) (*connect.Response[gen.SessionResponse], error) {
+	return c.rewindSession.CallUnary(ctx, req)
+}
+
 // GiveBrowser calls lazybox.bench.v1.RunnerService.GiveBrowser.
 func (c *runnerServiceClient) GiveBrowser(ctx context.Context, req *connect.Request[gen.GiveBrowserRequest]) (*connect.Response[gen.SessionResponse], error) {
 	return c.giveBrowser.CallUnary(ctx, req)
@@ -3430,6 +3484,11 @@ func (c *runnerServiceClient) Apply(ctx context.Context, req *connect.Request[ge
 // ReadAttachment calls lazybox.bench.v1.RunnerService.ReadAttachment.
 func (c *runnerServiceClient) ReadAttachment(ctx context.Context, req *connect.Request[gen.ReadAttachmentRequest]) (*connect.Response[gen.AttachmentContent], error) {
 	return c.readAttachment.CallUnary(ctx, req)
+}
+
+// PreviewLink calls lazybox.bench.v1.RunnerService.PreviewLink.
+func (c *runnerServiceClient) PreviewLink(ctx context.Context, req *connect.Request[gen.PreviewLinkRequest]) (*connect.Response[gen.LinkPreview], error) {
+	return c.previewLink.CallUnary(ctx, req)
 }
 
 // CloseSession calls lazybox.bench.v1.RunnerService.CloseSession.
@@ -3475,6 +3534,11 @@ func (c *runnerServiceClient) DeleteWorkspace(ctx context.Context, req *connect.
 // ContinueSession calls lazybox.bench.v1.RunnerService.ContinueSession.
 func (c *runnerServiceClient) ContinueSession(ctx context.Context, req *connect.Request[gen.ContinueSessionRequest]) (*connect.Response[gen.SessionResponse], error) {
 	return c.continueSession.CallUnary(ctx, req)
+}
+
+// ContinueElsewhere calls lazybox.bench.v1.RunnerService.ContinueElsewhere.
+func (c *runnerServiceClient) ContinueElsewhere(ctx context.Context, req *connect.Request[gen.ContinueElsewhereRequest]) (*connect.Response[gen.SessionResponse], error) {
+	return c.continueElsewhere.CallUnary(ctx, req)
 }
 
 // WatchEvents calls lazybox.bench.v1.RunnerService.WatchEvents.
@@ -4341,6 +4405,13 @@ type RunnerServiceHandler interface {
 	// model, for an agent whose running worker cannot switch model live: it is
 	// ended between turns and the same provider conversation resumes.
 	RestartWithModel(context.Context, *connect.Request[gen.RestartWithModelRequest]) (*connect.Response[gen.SessionResponse], error)
+	// Owner only. Edits one of the person's messages: replaces the conversation
+	// from that message on, in place. The agent is stopped, and a new one
+	// continues the same conversation from the provider's session as it was
+	// just before the message; the caller then sends the revised message to the
+	// session returned. The replaced messages leave the conversation's
+	// timeline. Workspace files are not changed.
+	RewindSession(context.Context, *connect.Request[gen.RewindSessionRequest]) (*connect.Response[gen.SessionResponse], error)
 	// Owner only. "Give Claude the browser" (BROWSER.md): turns the agent
 	// browser back on for the conversation's workspace if the person turned it
 	// off there, and, for an agent started without the browser tools, ends it
@@ -4357,13 +4428,19 @@ type RunnerServiceHandler interface {
 	SetSessionRotation(context.Context, *connect.Request[gen.SetSessionRotationRequest]) (*connect.Response[gen.SessionResponse], error)
 	GetSession(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.SessionResponse], error)
 	Apply(context.Context, *connect.Request[gen.ApplyRequest]) (*connect.Response[gen.Receipt], error)
-	// The bytes of an image or a text file a sent message carried, so the
+	// The bytes of an image, a PDF or a text file a sent message carried, so the
 	// conversation can show it: only a file the Runner retained as a message
 	// attachment (the path an operation_accepted record lists), only an image
 	// type a browser displays (PNG, JPEG, GIF, WebP) or text (valid UTF-8, no
 	// NUL; always served as text/plain), at most 20 MiB. The owner, and a
-	// paired phone reading conversations (REMOTE.md); never an agent.
+	// paired phone reading conversations (REMOTE.md); never an agent. A PDF is
+	// served to the owner only.
 	ReadAttachment(context.Context, *connect.Request[gen.ReadAttachmentRequest]) (*connect.Response[gen.AttachmentContent], error)
+	// The title and picture of a public web page, for a link's card in the
+	// message box. Contacts the site, so a client calls it only when the person
+	// asks for the preview. No cookies, no scripts; never this machine or a
+	// private network. The owner only: never an agent or a paired phone.
+	PreviewLink(context.Context, *connect.Request[gen.PreviewLinkRequest]) (*connect.Response[gen.LinkPreview], error)
 	CloseSession(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.SessionResponse], error)
 	StopSessionResources(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.SessionResponse], error)
 	DeleteConversation(context.Context, *connect.Request[gen.DeleteConversationRequest]) (*connect.Response[gen.DeleteConversationResponse], error)
@@ -4373,6 +4450,12 @@ type RunnerServiceHandler interface {
 	PreviewWorkspaceDeletion(context.Context, *connect.Request[gen.CollectionRequest]) (*connect.Response[gen.WorkspaceDeletionPreview], error)
 	DeleteWorkspace(context.Context, *connect.Request[gen.DeleteWorkspaceRequest]) (*connect.Response[gen.CollectionResponse], error)
 	ContinueSession(context.Context, *connect.Request[gen.ContinueSessionRequest]) (*connect.Response[gen.SessionResponse], error)
+	// Opens a new conversation that continues another, in the same workspace,
+	// on any subscription of any agent, and sends it a brief of the source.
+	// Both conversations keep the link (Session.continued_from_session_id,
+	// continued_in_session_id). A retry with the same request_key returns the
+	// conversation it opened.
+	ContinueElsewhere(context.Context, *connect.Request[gen.ContinueElsewhereRequest]) (*connect.Response[gen.SessionResponse], error)
 	WatchEvents(context.Context, *connect.Request[gen.WatchEventsRequest], *connect.ServerStream[gen.JournalEvent]) error
 	// The latest turns of a conversation in one response, or an earlier page:
 	// a window shows the latest at once and reads the rest in a few pages
@@ -5247,6 +5330,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("RestartWithModel")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceRewindSessionHandler := connect.NewUnaryHandler(
+		RunnerServiceRewindSessionProcedure,
+		svc.RewindSession,
+		connect.WithSchema(runnerServiceMethods.ByName("RewindSession")),
+		connect.WithHandlerOptions(opts...),
+	)
 	runnerServiceGiveBrowserHandler := connect.NewUnaryHandler(
 		RunnerServiceGiveBrowserProcedure,
 		svc.GiveBrowser,
@@ -5281,6 +5370,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		RunnerServiceReadAttachmentProcedure,
 		svc.ReadAttachment,
 		connect.WithSchema(runnerServiceMethods.ByName("ReadAttachment")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServicePreviewLinkHandler := connect.NewUnaryHandler(
+		RunnerServicePreviewLinkProcedure,
+		svc.PreviewLink,
+		connect.WithSchema(runnerServiceMethods.ByName("PreviewLink")),
 		connect.WithHandlerOptions(opts...),
 	)
 	runnerServiceCloseSessionHandler := connect.NewUnaryHandler(
@@ -5335,6 +5430,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		RunnerServiceContinueSessionProcedure,
 		svc.ContinueSession,
 		connect.WithSchema(runnerServiceMethods.ByName("ContinueSession")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceContinueElsewhereHandler := connect.NewUnaryHandler(
+		RunnerServiceContinueElsewhereProcedure,
+		svc.ContinueElsewhere,
+		connect.WithSchema(runnerServiceMethods.ByName("ContinueElsewhere")),
 		connect.WithHandlerOptions(opts...),
 	)
 	runnerServiceWatchEventsHandler := connect.NewServerStreamHandler(
@@ -6359,6 +6460,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceRestartWithPermissionHandler.ServeHTTP(w, r)
 		case RunnerServiceRestartWithModelProcedure:
 			runnerServiceRestartWithModelHandler.ServeHTTP(w, r)
+		case RunnerServiceRewindSessionProcedure:
+			runnerServiceRewindSessionHandler.ServeHTTP(w, r)
 		case RunnerServiceGiveBrowserProcedure:
 			runnerServiceGiveBrowserHandler.ServeHTTP(w, r)
 		case RunnerServiceSwitchSubscriptionProcedure:
@@ -6371,6 +6474,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceApplyHandler.ServeHTTP(w, r)
 		case RunnerServiceReadAttachmentProcedure:
 			runnerServiceReadAttachmentHandler.ServeHTTP(w, r)
+		case RunnerServicePreviewLinkProcedure:
+			runnerServicePreviewLinkHandler.ServeHTTP(w, r)
 		case RunnerServiceCloseSessionProcedure:
 			runnerServiceCloseSessionHandler.ServeHTTP(w, r)
 		case RunnerServiceStopSessionResourcesProcedure:
@@ -6389,6 +6494,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceDeleteWorkspaceHandler.ServeHTTP(w, r)
 		case RunnerServiceContinueSessionProcedure:
 			runnerServiceContinueSessionHandler.ServeHTTP(w, r)
+		case RunnerServiceContinueElsewhereProcedure:
+			runnerServiceContinueElsewhereHandler.ServeHTTP(w, r)
 		case RunnerServiceWatchEventsProcedure:
 			runnerServiceWatchEventsHandler.ServeHTTP(w, r)
 		case RunnerServiceReadSessionTailProcedure:
@@ -7008,6 +7115,10 @@ func (UnimplementedRunnerServiceHandler) RestartWithModel(context.Context, *conn
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.RestartWithModel is not implemented"))
 }
 
+func (UnimplementedRunnerServiceHandler) RewindSession(context.Context, *connect.Request[gen.RewindSessionRequest]) (*connect.Response[gen.SessionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.RewindSession is not implemented"))
+}
+
 func (UnimplementedRunnerServiceHandler) GiveBrowser(context.Context, *connect.Request[gen.GiveBrowserRequest]) (*connect.Response[gen.SessionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.GiveBrowser is not implemented"))
 }
@@ -7030,6 +7141,10 @@ func (UnimplementedRunnerServiceHandler) Apply(context.Context, *connect.Request
 
 func (UnimplementedRunnerServiceHandler) ReadAttachment(context.Context, *connect.Request[gen.ReadAttachmentRequest]) (*connect.Response[gen.AttachmentContent], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ReadAttachment is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) PreviewLink(context.Context, *connect.Request[gen.PreviewLinkRequest]) (*connect.Response[gen.LinkPreview], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.PreviewLink is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) CloseSession(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.SessionResponse], error) {
@@ -7066,6 +7181,10 @@ func (UnimplementedRunnerServiceHandler) DeleteWorkspace(context.Context, *conne
 
 func (UnimplementedRunnerServiceHandler) ContinueSession(context.Context, *connect.Request[gen.ContinueSessionRequest]) (*connect.Response[gen.SessionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ContinueSession is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ContinueElsewhere(context.Context, *connect.Request[gen.ContinueElsewhereRequest]) (*connect.Response[gen.SessionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ContinueElsewhere is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) WatchEvents(context.Context, *connect.Request[gen.WatchEventsRequest], *connect.ServerStream[gen.JournalEvent]) error {

@@ -26,6 +26,7 @@ Open **Extensions** in the main navigation to browse installed and available ext
 | Compound Engineering | Archive a conversation or workspace, then review the proposed documentation edits in Artifacts. Long instruction files are excerpted and marked for verification. |
 | Cost dashboard | Filter spend by period, workspace, or model. Search the conversation breakdown by title or workspace. **Inspect peak spend** ranks conversations in the most expensive interval. |
 | Disk Cleanup | Review the saved scan, then choose which build directories and caches to clean. |
+| Model catalog | Keep model names and prices up to date between Lazybox releases. It has no panel: the Runner downloads the file the sheet names. |
 | Subscription rotation | Choose **Manage rotation accounts** to select which signed-in accounts may take over at a limit. |
 | Mailbox | Select a repository or use **Needs you** to find review requests, assignments and mentions. Open the item on GitHub. |
 | Release Watch | Switch between approvals, failures and all release activity. Open the deployment or failing check. |
@@ -39,9 +40,9 @@ The panel's bar switches between your extensions (*All extensions…* lists
 them, and what waits for your approval), shows what the one in front may do
 (the shield) and reloads it.
 
-Opening a specific extension from Settings or a workspace alert shows its docked panel maximized. Choose **Restore layout** to see your other panels again.
+Opening an extension shows it beside your work and never hides it: only you maximize a panel. Commands you start from one, such as **Clean Go caches…**, run in that panel with their progress and result. They keep running if you close it, and a notification says when they end. Choose **Open in Terminal** to see one in the Terminal panel.
 
-A low-disk-space alert has an **Open Disk Cleanup** button. Refresh space reads the current free space on the Runner home volume. The panel compares current free space with the last scan. Other processes can contribute to that change. The candidate list uses the saved scan. Search by cache name or path, or select **At least 1 GiB** to narrow the list to measured targets. The bundled panel opens the saved report with free space and cleanup candidates, largest measured items first. The original bundled link-only page also opens the report directly. Choose **Clean Go caches…** for a focused confirmation of rebuildable Go caches, or **Review all targets…** to start a fresh scan in a new terminal in the Runner’s home folder. Select items in dev-cleaner and confirm to remove them, or quit to keep them. The terminal reports cleaned, skipped or failed items. The panel shows the time of its last scheduled scan. **Dismiss** hides the current warning in this window, including after reload. A change in pressure can show a new warning.
+A low-disk-space alert has an **Open Disk Cleanup** button. Refresh space reads the current free space on the Runner home volume. The panel compares current free space with the last scan. Other processes can contribute to that change. The candidate list uses the saved scan. Search by cache name or path, or select **At least 1 GiB** to narrow the list to measured targets. The bundled panel opens the saved report with free space and cleanup candidates, largest measured items first. The original bundled link-only page also opens the report directly. Choose **Clean Go caches…** to remove rebuildable Go caches after a confirmation that lists them, or **Review all targets…** to start a fresh scan in the panel. Click in its terminal, select items in dev-cleaner and confirm to remove them, or quit to keep them. Its output reports cleaned, skipped or failed items. The panel shows the time of its last scheduled scan. **Dismiss**, or opening Disk Cleanup from the alert, hides the current warning in this window, including after reload. A change in pressure can show a new warning.
 
 Mailbox, Release Watch, Preview Desk, Runner Radar, Workspace Bootstrap and Handoff Brief support filtering their current list and refreshing it on demand. Row actions open the corresponding conversation, preview, log or GitHub item where available.
 
@@ -102,6 +103,25 @@ next limit, running conversations included. Settings → Subscriptions →
 Settings say plainly that Anthropic's terms may not allow moving between Claude
 subscriptions to keep working past a usage limit, with a link to them.
 
+A policy can also continue the work in **another agent** once none of the
+conversation's own accounts can take work (limit reached, sign-in gone,
+billing problem):
+
+```yaml
+grants: [switch:claude, continue:codex]   # continue:<agent> for each agent below
+accountPolicy:
+  switchOnLimit: true
+  continueIn: [codex]   # agents to continue in, in order: claude, codex, acp:<id>
+```
+
+Lazybox then opens a new conversation in the same workspace on that agent,
+once, and sends it the conversation so far and where the work stands; both
+conversations link to each other. A short rate limit waits instead. The bundled
+policy leaves `continueIn` commented out, so nothing leaves its agent unless
+you add it with its `continue:<agent>` grant and allow the extension again (an
+edit that adds the grant is asked again before it moves anything). Assistants,
+reviewers and agents an orchestrator started stay where they are.
+
 ## Make your own
 
 ```sh
@@ -161,3 +181,11 @@ Handoff Brief can include all sources or clear the selection before drafting. Pr
 Install either panel from the Extensions catalog. Select a workspace and a conversation with a provider account. **Explain as artifact** asks that conversation to inspect a tracked PR or the current changes and publish the explanation in workspace Artifacts. **Create draft PR** explicitly requests GitHub publication for the current branch. Read the artifact for examples, interface changes, implementation evidence and verification gaps. Rerunning the explanation requests a new version of the same report.
 
 **Mission Planning** lists workspace conversations in Plan mode. Enter an outcome and choose **Plan for approval** on the Mission orchestrator's conversation. The planner traces the baseline, investigates disproportionate implementation scope, proposes estimates and turns acceptance examples into a versioned delivery spec. Unresolved criteria stay in planning. Configure the Mission grant to require plan approval. Review the spec revision, task boundaries and estimates in the native approval sheet before dispatch. A conversation without a Mission grant can prepare artifacts but cannot submit the Mission proposal.
+
+### Edit messages
+
+Install **Edit messages** and approve its permission to enable editing delivered
+Claude and Codex prompts. Choose **Edit** on a message, revise it, then press Enter.
+The current execution stops and the conversation continues from the revised
+prompt with the current workspace files. Turn the extension off to hide these
+controls and prevent new edits. Earlier edits remain part of the conversation.

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { create } from '@bufbuild/protobuf';
 import { ProfileSchema, type Profile } from '@lazybox/protocol';
-import { subscriptionCardGroups, compareProviders, groupByProvider, subscriptionGroups, subscriptionOption } from '../packages/surfaces/src/subscription-groups.ts';
+import { bestOtherAgent, continuationChoices, subscriptionCardGroups, compareProviders, groupByProvider, subscriptionGroups, subscriptionOption } from '../packages/surfaces/src/subscription-groups.ts';
 import { orderSubscriptions, subscriptionChoices } from '../packages/surfaces/src/subscription-model.ts';
 
 // 2026-11-16 12:00 local time.
@@ -76,4 +76,17 @@ test('limited cards order by recovery time with unknown resets last', () => {
   const ids = (order: string) => subscriptionCardGroups(profiles, 'Limited', order, noon).flatMap(group => group.items.map(p => p.id));
   assert.deepEqual(ids('Earliest limit reset'), ['early', 'claude-personal', 'unknown']);
   assert.deepEqual(ids('Name'), ['unknown', 'claude-personal', 'early']);
+});
+
+test('Continue in another agent offers every other subscription of every agent, and one click picks another agent', () => {
+  const choices = continuationChoices(mixed, 'claude-personal', noon);
+  assert.ok(!choices.some(c => c.id === 'claude-personal'), 'the current subscription is not a choice');
+  assert.deepEqual([...new Set(choices.map(c => c.provider))], ['claude', 'codex', 'acp:gemini', 'acp:goose'], 'grouped Claude, Codex, then the others');
+  assert.ok(choices.every(c => !c.current));
+  // The one-click choice is another agent, even when this agent has a ready account (that one is "Switch to").
+  assert.equal(bestOtherAgent(choices, 'claude')?.provider, 'codex');
+  assert.equal(bestOtherAgent(choices, 'codex')?.id, 'claude-work');
+  // Nothing ready elsewhere: no one-click choice.
+  const limited = [profile('a', 'claude', 'A', { state: 'available' }), profile('b', 'codex', 'B', { state: 'auth_required' })];
+  assert.equal(bestOtherAgent(continuationChoices(limited, 'a', noon), 'claude'), undefined);
 });

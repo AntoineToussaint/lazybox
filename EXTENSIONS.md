@@ -75,6 +75,9 @@ approves anything or sees a credential** — there is no grant to ask for.
 a panel. They are what an [account policy](#account-policy) may do, and the
 Runner acts on them itself.
 
+`models:<https address>` is not a bridge grant either: it is the address of a
+[model catalog](#model-catalog), which the Runner downloads itself.
+
 The Runner also implements two optional workflows. Clone Me uses
 `answer:preferences` to conduct a coding-style interview and consult confirmed
 preferences for agent questions. Compound Engineering uses `review:archives`
@@ -186,6 +189,37 @@ accountPolicy:
   This is the one approval Lazybox makes on the person's behalf, once per
   state; a copy the person turned off is left off, and fresh state gets
   nothing.
+- **Continuing in another agent (`continueIn`).** A policy may also name
+  agents (`claude`, `codex`, `acp:<id>`), in order, to continue a
+  conversation in once **no** account of its own agent can take work:
+
+  ```yaml
+  grants: [switch:claude, continue:codex]
+  accountPolicy:
+    switchOnLimit: true
+    continueIn: [codex]
+  ```
+
+  Each agent needs its `continue:<agent>` grant, and each such grant must be
+  listed (either alone is an error by line), so allowing the grant is
+  allowing the move, and an edit that adds one is *Asks for more* until
+  reviewed: until then it continues nothing there. It applies to the
+  providers of its approved `switch:<provider>` grants
+  (`ExtensionInfo.ContinuesFor`), never to the conversation's own agent, and
+  needs no `switchOnLimit`. Only top-level coding conversations move: not an
+  assistant, a reviewer, an artifact companion or an agent an orchestrator
+  started. The account checked is the one the conversation runs on now
+  (after a switch), not the one it opened on. When a turn ends with the conversation stopped by
+  `exhausted`, `auth_required` or `billing_error` (a rate limit, `throttled`,
+  waits instead) and every other account of its agent is limited, the Runner
+  opens a new conversation in the same workspace on the first ready account of
+  the first agent listed, and delivers a brief it writes from the journal plus
+  where the work stands (`internal/runner/continuation.go`). Once per
+  conversation, never one the person already continued; both conversations
+  keep the link (`Session.continued_from_session_id` /
+  `continued_in_session_id`). The approval sheet names the agents. The bundled
+  *Subscription rotation* leaves it as a commented example: nobody's
+  conversations leave their agent by default.
 
 **Why declarative, not code.** An extension's code runs in a sandboxed panel
 with an opaque origin and a credential that admits only read and show RPCs.
@@ -199,6 +233,86 @@ person reads in the sheet before allowing it, that `lazybox extension validate`
 checks by line, and that the Runner applies even with no window open. If a
 later policy needs more than an ordered list and a flag, it gets more
 declarative fields, each a sentence in the sheet.
+
+## Model catalog
+
+The models Lazybox names and prices are data, not code:
+`services/runner/code/internal/runner/modelcatalog/models.json`. It is built
+into each release as the fallback, and the same file on `main` is the feed the
+bundled **Model catalog** extension names. With that extension allowed, merging
+a change to the file updates Runners without a Lazybox release: each asks again
+every six hours, and an open window reads the Runner's list every half hour.
+
+```yaml
+grants: [models:https://example.com/team/models.json]
+network: [https://example.com]
+```
+
+What each part of a model depends on:
+
+| | Where it comes from | A new model needs |
+| --- | --- | --- |
+| Codex's list | the installed Codex (`model/list`) | a Codex update, if Codex needs one |
+| Claude's list in a conversation | the catalog, then what the running Claude Code lists | the catalog |
+| Names such as "Opus 5.5" in `/model` and `--model` | the catalog, then the built-in one | the catalog |
+| Prices | the catalog | the catalog |
+| An exact model ID (`/model claude-…`) | passed to the provider as typed | nothing |
+
+A catalog cannot make an agent support a model: the provider, the account and
+the installed agent still decide. Claude Code is the build the pinned Agent SDK
+ships, so a model that needs a newer Claude Code waits for a Lazybox release.
+
+- **The grant is the exact address**, in plain ASCII with no `.` or `..` step, so
+  what the sheet shows is what is asked for. Its origin must be in `network`, so the
+  sheet shows both. A manifest that names another file, even on the same host,
+  is *Asks for more* and is not downloaded until reviewed. One catalog per
+  extension; with several extensions, the first by id is used.
+- **The Runner fetches it** (`runner/model_catalog.go`, `modelcatalog/feed.go`):
+  https only, no redirects, at most 256 KiB, ten seconds, no credentials or
+  cookies, and nothing about the person. Nothing is fetched without an enabled
+  extension.
+- **A catalog is checked whole** (`modelcatalog.Parse`). One mistake (an unknown
+  schema, provider or effort level, a duplicate, text with control characters, a
+  price out of range, a name that is also another model's name or ID, or an alias
+  such as `opus`) refuses all of it. Fields it does not know are ignored.
+- **The last good one stays.** When the feed fails, the Runner keeps the
+  catalog it has, asks again after 15 minutes, and logs the first failure of
+  an outage. The last good one is saved in `<state>/model-catalog.json` with its
+  address, and is in use before conversations are recovered after a restart.
+  A release with another built-in catalog ignores what an older one saved until
+  the feed answers.
+- **It goes over the built-in catalog.** A provider the feed lists models for is
+  listed as the feed lists it, so a retired model can go; another provider
+  keeps the built-in list. A price the feed leaves out keeps the built-in one.
+  `meterPrices` goes over both, and **Settings → Pricing** overrides go over
+  everything. Recorded prices are never rewritten.
+- **An ID is never renamed.** Only text written as a name (several words, a
+  Claude shorthand such as `opus-5.5`, a GPT name in capitals) is looked up. An
+  exact ID, an alias or another backend's ID goes to the provider as it is, so a
+  saved conversation keeps its model when it resumes. A name this build knows
+  still resolves when a feed drops it; one only a feed knew stops resolving
+  with that feed.
+- **Turning it off** ends a download under way, which is neither used nor saved,
+  and takes the Runner back to the built-in catalog within seconds. A window
+  already open shows the change when it next reads the Runner's report.
+
+**What a hostile or mistaken catalog can do:** give a model a misleading name,
+so choosing "Opus" by name runs another model, hide models from the list, or
+make cost estimates, and any budget that reads them, wrong. It cannot start an agent, run code, read anything,
+or change the model an existing conversation is saved with. Only allow a catalog
+you trust. The address may be on your own network (a team's catalog can be), and
+the Runner's proxy settings apply.
+
+To add a model, add a line to `models.json`: the exact ID, a `name` to list it
+(one without a name is only priced), and a `price` in nanodollars per token (USD
+per million tokens × 1000) with a `version` naming its source and date. A change
+older Runners would misread needs a new `schema` number **and** a new feed
+address, because Runners refuse a schema they do not know.
+
+**Why an address, not code.** An extension's code runs only in an open,
+sandboxed panel. The Runner needs the catalog with no window open, to resolve a
+model's name and to price usage. A downloaded data file covers that without
+running extension code in the Runner, as with account policies.
 
 ## Where an extension runs
 
@@ -257,6 +371,49 @@ app window (Lazybox origin)
   validated as font lists; `lazybox.js` sets them as custom properties, so
   `var(--surface)` and friends follow the person's theme without the extension
   reading anything of Lazybox's.
+
+## How an extension's command runs
+
+An extension never takes over the window.
+
+- **Opening one shows it beside the person's work.** Only the person maximizes
+  a panel. If another panel is maximized, opening an extension restores the
+  layout, so both are visible.
+- **A command runs in the extension's own panel** (`ExtensionRunCard`): its
+  name, state, elapsed time, **Stop**, and how it ended. It never opens or
+  rearranges another panel, and never takes the keyboard focus: its terminal
+  has it only once the person clicks there or asks to see it. Output is folded
+  unless the command needs the keyboard or failed.
+- **A destructive command that asks nothing itself is confirmed in a dialog
+  first**, which says what it removes, what it keeps, and what it can break.
+- **The Runner owns it** (`internal/runner/extension_runs.go`). A client names a
+  command (`OpenTerminalRequest.run`); the Runner fixes its program and
+  arguments, requires an enabled extension with the grant it belongs to, and
+  starts it without a shell, so its exit code is the run's. One runs at a time
+  for each panel: asking for the one running joins it, and another is refused.
+  Turning the last such extension off, removing it or taking its grant away
+  stops the command within seconds, also
+  when its files change on disk or it happened while no Runner ran. Deleting a
+  workspace does not: a command belongs to the Runner. Agents and extension frames cannot open a terminal, so only Lazybox's own
+  buttons start one, and no grant allows it.
+- **Every window agrees, and none loses it.** Windows read its state from the
+  Runner's terminals (`extension-runs.ts`, `TerminalStatus.run`). Closing the
+  panel, changing workspace or reloading leaves it running. The window that
+  started it says when it finishes or fails, unless it was reloaded meanwhile,
+  and the panel shows it again. Starting another command clears one that ended.
+- **Stop presses Ctrl-C and waits for the command to end.** A hang-up would
+  leave what it started in other sessions running, as dev-cleaner does with
+  `go clean`. One that has not ended after 8 seconds is still shown as running,
+  never as stopped. Processes can force it to end, but what it started may go
+  on.
+- **No Terminal panel, in any window, lists it or switches to it**
+  (`revealed-terminals.ts`) until the person chooses **Open in Terminal**, in
+  that window only. It then shows in one place at a time. **Show here**, or
+  closing that Terminal panel, brings it back.
+
+An older Runner does not know `run`: the app closes what it opened instead and
+says to update the Runner. An older app does not know it either, and lists the
+command as an ordinary terminal.
 
 ## Errors never break Lazybox
 
@@ -328,6 +485,7 @@ app window (Lazybox origin)
 |---|---|
 | `internal/power/extensions.go` | Manifest parser (with `accountPolicy`), folder scan and limits, approvals, sessions and credentials, examples and the starter, the schema |
 | `internal/runner/account_policy.go`, `internal/accounts/policy.go` | Account policies from enabled extensions, the pool they give, the one-time notices |
+| `internal/runner/modelcatalog/`, `internal/runner/model_catalog.go` | The built-in model catalog and its checks, the feed and its last good copy, which extension names it |
 | `internal/power/extensions/examples/subscription-rotation/` | The first-party Subscription rotation policy |
 | `internal/power/extension_content.go` | The content origin and its two policies |
 | `internal/power/extensions/runtime/` | `shell.html/js/css`, `lazybox.js` (the bridge client), `lazybox.css`, `lazybox.d.ts`, `policy.json` |
@@ -339,6 +497,12 @@ app window (Lazybox origin)
 
 ## Verification
 
+- Model catalog: `internal/power` (`TestModelCatalogGrantIsTheExactAddress`),
+  `internal/runner/modelcatalog` (a mistake refuses the whole catalog, what a
+  feed leaves out, the last good copy, upgrades, redirects, size, approval
+  withdrawn during a download), `internal/runner/availability`
+  (`TestACatalogNeverRedirectsAnID`, `TestANameTheFeedDropsStillResolves`).
+  `test:extensions` checks the sheet shows the whole address.
 - Account policy: `internal/power` (`TestAccountPolicyIsWhatThePersonApproved`:
   policy and grants agree, a panel-less policy loads, nothing switches before
   approval or once off, a narrowed manifest stops a provider at once),
@@ -413,9 +577,34 @@ While any enabled extension holds this grant, the Runner runs
 leaves scans running. Turning off the last approved extension cancels scanning.
 Open Disk Cleanup to see free space and
 candidate paths ordered by size. The last attempt and latest report are saved in private Runner state. A tight or critical result shows a notice in the main workspace window until a healthy scan or disablement.
-Choose **Clean Go caches…** for a focused confirmation of rebuildable Go caches, or **Review all targets…** to open dev-cleaner’s interactive review in a fresh
-Runner-home terminal. It scans current candidates, excludes process termination,
-and removes the items the person selects and confirms. The terminal shows each
-cleanup result. The report below the button is the last scheduled scan. Lazybox
-owns the button outside the sandboxed frame. The scan grant exposes no shell
+**Clean Go caches…** asks in a dialog, then removes the Go build,
+golangci-lint, gopls, goimports and staticcheck caches; downloaded modules stay. The dialog says that builds,
+tests and linters running now can fail. **Review all targets…** opens
+dev-cleaner's interactive review in the panel. It scans current candidates,
+excludes process termination, and removes the items the person selects and
+confirms. Its choices are dev-cleaner's own: on a nearly full disk they can
+include dependency caches. Both run as described in
+[How an extension's command runs](#how-an-extensions-command-runs), and the
+report rereads free space after a run ends, however it ended. The candidate list is still the
+last scheduled scan. Opening the panel from the low-disk alert hides the alert
+in that window until the disk's state changes. Lazybox owns the buttons, outside
+the sandboxed frame. The scan grant exposes no shell
 input or deletion method to an extension.
+
+## Edit messages
+
+Install **Edit messages** from Extensions and approve `edit:messages`. This bundled,
+panel-less workflow enables **Edit** on delivered Claude and Codex messages. Submit
+the inline editor to stop the current execution and continue the same conversation
+from the revised prompt using the current workspace files.
+
+The Runner owns the history cut and provider fork. It checks that an extension is
+running and both requests and holds approval for `edit:messages` on every rewind.
+Disabling or removing the extension hides the editor and refuses new rewinds.
+Previously edited timelines remain readable and resumable. Installation alone
+leaves the workflow off until approved. Queued-message editing continues through
+its existing controls.
+
+This grant enables the person's native conversation controls. It grants no RPC
+or conversation-text access to sandboxed extension JavaScript. The manifest is
+in `internal/power/extensions/examples/edit-messages/extension.yaml`.

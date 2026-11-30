@@ -49,23 +49,29 @@ func (b *Bench) sessionAdapter(e *Execution, selected accounts.Profile, options 
 			open.Env = b.executionEnv(next, id, collectionID)
 			open.Tools = b.executionTools(e, append([]string{}, open.Env...))
 			return open, nil
-		}, Evidence: func() string {
-			ctx, cancel := context.WithTimeout(b.ctx, 5*time.Second)
-			defer cancel()
-			facts := map[string]any{"commands": b.Commands.List(id), "cwd": cwd}
-			if collectionID != "" {
-				revisions, err := b.Collections.Evidence(ctx, collectionID)
-				if err != nil {
-					facts["sourceEvidenceError"] = "Collection inspection unavailable"
-				} else {
-					facts["sourceRevisions"] = revisions
-				}
-			} else {
-				facts["sourceEvidenceError"] = "No Collection revision inventory; inspect the current directory before continuing"
-			}
-			data, _ := json.Marshal(facts)
-			return string(data)
-		}}
+		}, Evidence: func() string { return b.executionEvidence(id, collectionID, cwd) }}
+}
+
+// executionEvidence is where an execution's work stands, for a handoff: its
+// commands, its directory and, in a workspace, each repository's revisions
+// and working-tree state. A subscription switch (rotation) and a
+// continuation in a new conversation (continuation.go) both send it.
+func (b *Bench) executionEvidence(id, collectionID, cwd string) string {
+	ctx, cancel := context.WithTimeout(b.ctx, 5*time.Second)
+	defer cancel()
+	facts := map[string]any{"commands": b.Commands.List(id), "cwd": cwd}
+	if collectionID != "" && b.Collections != nil {
+		revisions, err := b.Collections.Evidence(ctx, collectionID)
+		if err != nil {
+			facts["sourceEvidenceError"] = "Collection inspection unavailable"
+		} else {
+			facts["sourceRevisions"] = revisions
+		}
+	} else {
+		facts["sourceEvidenceError"] = "No Collection revision inventory; inspect the current directory before continuing"
+	}
+	data, _ := json.Marshal(facts)
+	return string(data)
 }
 
 // sessionOpen resolves the native open request. Every execution runs under a

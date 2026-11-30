@@ -1,3 +1,4 @@
+import { doubleClickTo } from './double-click';
 import {useExtensions} from './useExtensions';
 import { useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { providerData, type RunnerClient } from '@lazybox/client-core';
@@ -77,7 +78,7 @@ function ApprovalCard({ request, api, session, onError, root = '', position, age
   const [reason, setReason] = useState('');
   const card = useRef<HTMLElement>(null);
   // Default-to-no: only Deny has a key; allowing takes a click or Tab and Enter.
-  const rows = decisionRows(approval, agentName);
+  const rows = decisionRows(approval, agentName, { fullAccess: !!enableFullAccess && !settings && !approval.acceptUnsupported });
   const sent = useRef(false);
   const decide = async (decision: Decision, extra: { always?: string; reason?: string; fullAccess?: boolean } = {}) => {
     if (sent.current) return;
@@ -95,8 +96,9 @@ function ApprovalCard({ request, api, session, onError, root = '', position, age
     if (waiting) return;
     if (row.tone === 'deny') { setDenying(true); requestAnimationFrame(() => card.current?.querySelector<HTMLTextAreaElement>('.deny-reason textarea')?.focus()); return; }
     if (approval.acceptUnsupported) return;
-    if (confirmAllow && (approval.risks.length || approval.defaultToNo)) { void confirmAllow(approval).then(ok => { if (ok) void decide(Decision.ACCEPT, { always: row.choice?.id }); }); return; }
-    void decide(Decision.ACCEPT, { always: row.choice?.id });
+    const extra = row.fullAccess ? { fullAccess: true } : { always: row.choice?.id };
+    if (confirmAllow && (approval.risks.length || approval.defaultToNo)) { void confirmAllow(approval).then(ok => { if (ok) void decide(Decision.ACCEPT, extra); }); return; }
+    void decide(Decision.ACCEPT, extra);
   };
   const deny = () => void decide(Decision.DECLINE, { reason: reason.trim() });
   // Leaving the reason (Esc or Back) returns focus to Deny…, not to the page: the form and its Back button are gone.
@@ -131,15 +133,12 @@ function ApprovalCard({ request, api, session, onError, root = '', position, age
     {approval.risks.length > 0 && <ul className="approval-risks" aria-label="Worth a second look">{approval.risks.map(r => <li key={r.kind} data-kind={r.kind}><Icon name="alert" size={12}/>{r.text}</li>)}</ul>}
     <details className="request-metadata"><summary>Request details</summary><CodeBlock text={JSON.stringify(data, null, 2)} language="json"/><small className="mono">{request.requestId}</small></details>
     {!denying ? <div className="decision-rows" role="group" aria-label="Your decision">
-      {rows.map(row => <button key={row.id} type="button" className="decision-row" data-row={row.tone === 'always' ? 'always' : row.id} data-tone={row.tone} aria-label={row.tone === 'deny' ? 'Deny…' : row.label} aria-keyshortcuts={[row.digit, row.key].filter(Boolean).join(' ') || undefined}
+      {rows.map(row => <button key={row.id} type="button" className="decision-row" data-row={row.tone === 'always' && !row.fullAccess ? 'always' : row.id} data-tone={row.tone} aria-label={row.tone === 'deny' ? 'Deny…' : row.label} aria-keyshortcuts={[row.digit, row.key].filter(Boolean).join(' ') || undefined}
         disabled={waiting || (row.tone !== 'deny' && approval.acceptUnsupported)} title={row.tone !== 'deny' && approval.acceptUnsupported ? 'Lazybox cannot grant this kind of permission yet' : row.detail} onClick={() => activate(row)}>
         {keys && row.digit && <Kbd>{row.digit}</Kbd>}
         <span className="decision-text"><span>{row.tone === 'deny' ? 'Deny…' : <CodeText text={row.label}/>}{row.choice && SCOPE_CHIP[row.choice.scope] && <em className="decision-scope">{SCOPE_CHIP[row.choice.scope]}</em>}</span>{row.detail && <small>{row.detail}</small>}</span>
         {row.key && keys && <Kbd>{row.key.toUpperCase()}</Kbd>}
       </button>)}
-      {enableFullAccess && !settings && !approval.acceptUnsupported && <button type="button" className="decision-row" data-tone="always" disabled={waiting} onClick={() => void decide(Decision.ACCEPT, { fullAccess: true })}>
-        <span className="decision-text"><span>Allow and enable Full access</span><small>Approves this request and enables Full access for the rest of this conversation. The agent can access files and run ordinary commands without asking.</small></span>
-      </button>}
     </div> : <form className="deny-reason" onSubmit={event => { event.preventDefault(); deny(); }}>
       <label>Why not? <small>Optional. {agentName} is told, and can try another way.</small>
         <textarea rows={2} value={reason} placeholder={`e.g. Use make test instead`} onChange={e => setReason(e.target.value)} onKeyDown={event => {
@@ -201,11 +200,11 @@ function QuestionCard({ request, api, session, onError, position, canRemember = 
     update(q, a => q.multi ? { ...a, picked: a.picked.includes(label) ? a.picked.filter(l => l !== label) : [...a.picked, label] } : { ...a, picked: [label], otherOn: false });
     return !q.multi;
   };
-  /** After a single choice: the next unanswered question, or Send. */
-  const advance = (from: Question) => requestAnimationFrame(() => {
+  /** After a single choice: the next unanswered question, or Send. A click that goes to Send scrolls nothing: its second click, if any, lands on the same choice. */
+  const advance = (from: Question, pointer = false) => requestAnimationFrame(() => {
     const node = card.current; if (!node) return;
     const next = questions.slice(questions.indexOf(from) + 1).find(q => q.options.length);
-    (next ? node.querySelector<HTMLElement>(`[data-question="${CSS.escape(next.key)}"] [role=radio], [data-question="${CSS.escape(next.key)}"] [role=checkbox]`) : node.querySelector<HTMLElement>('.question-send'))?.focus();
+    (next ? node.querySelector<HTMLElement>(`[data-question="${CSS.escape(next.key)}"] [role=radio], [data-question="${CSS.escape(next.key)}"] [role=checkbox]`) : node.querySelector<HTMLElement>('.question-send'))?.focus({ preventScroll: pointer && !next });
   });
   const questionAt = (target: EventTarget | null) => {
     const key = target instanceof HTMLElement ? target.closest<HTMLElement>('[data-question]')?.dataset.question : undefined;
@@ -231,7 +230,7 @@ function QuestionCard({ request, api, session, onError, position, canRemember = 
     <CardHead eyebrow="Agent question" position={position}/>
     {!questions.length && <p className="approval-description">The agent asked a question Lazybox cannot read. Request details below.</p>}
     {questions.map((q, i) => <QuestionField key={q.key} question={q} index={i} total={questions.length} answer={answers[q.key] || empty} disabled={waiting}
-      onPick={index => { if (pick(q, index)) advance(q); }} onOther={text => update(q, a => ({ ...a, other: text, otherOn: q.options.length ? (text ? true : a.otherOn) : false, picked: q.multi || !text ? a.picked : [] }))}
+      onPick={(index, pointer) => { if (pick(q, index)) advance(q, pointer); }} onOther={text => update(q, a => ({ ...a, other: text, otherOn: q.options.length ? (text ? true : a.otherOn) : false, picked: q.multi || !text ? a.picked : [] }))}
       onSubmit={() => void send()} complete={complete}/>)}
     {/* The raw request is a diagnostic: shown only for a question Lazybox could not read. */}
     {!questions.length && <details className="request-metadata"><summary>Request details</summary><CodeBlock text={JSON.stringify(data, null, 2)} language="json"/><small className="mono">{request.requestId}</small></details>}
@@ -243,7 +242,7 @@ function QuestionCard({ request, api, session, onError, position, canRemember = 
   </article>;
 }
 
-function QuestionField({ question: q, index, total, answer, disabled, onPick, onOther, onSubmit, complete }: { question: Question; index: number; total: number; answer: Answer; disabled: boolean; onPick(index: number): void; onOther(text: string): void; onSubmit(): void; complete: boolean }) {
+function QuestionField({ question: q, index, total, answer, disabled, onPick, onOther, onSubmit, complete }: { question: Question; index: number; total: number; answer: Answer; disabled: boolean; onPick(index: number, pointer?: boolean): void; onOther(text: string): void; onSubmit(): void; complete: boolean }) {
   const [focused, setFocused] = useState(-1);
   const group = useRef<HTMLDivElement>(null);
   const id = `q-${index}-${q.key.length}`;
@@ -259,7 +258,7 @@ function QuestionField({ question: q, index, total, answer, disabled, onPick, on
       group.current?.querySelectorAll<HTMLElement>(`[role=${role}]`)[(i + (event.key === 'ArrowDown' ? 1 : -1) + rows) % rows]?.focus();
     } else if (event.key === ' ' || (event.key === 'Enter' && !event.metaKey && !event.ctrlKey)) {
       event.preventDefault();
-      // Enter on a chosen single answer, once everything is answered, sends.
+      // Enter on a chosen single answer, once everything is answered, sends; so does double-clicking it.
       if (event.key === 'Enter' && !q.multi && selected(i) && complete) { onSubmit(); return; }
       onPick(i);
     }
@@ -276,7 +275,7 @@ function QuestionField({ question: q, index, total, answer, disabled, onPick, on
       <p className="question-text" id={id}>{q.text}{q.multi && <small> · choose any</small>}</p>
       <div ref={group} className="question-options" role={q.multi ? 'group' : 'radiogroup'} aria-labelledby={id}>
         {q.options.map((o, i) => <div key={o.label} role={role} aria-checked={selected(i)} aria-disabled={disabled || undefined} tabIndex={i === tabStop ? 0 : -1} className="question-option"
-          onClick={() => !disabled && onPick(i)} onKeyDown={event => !disabled && move(event, i)} onFocus={() => setFocused(i)} onMouseEnter={() => setFocused(i)} onMouseLeave={() => setFocused(-1)}>
+          onClick={() => !disabled && onPick(i, true)} {...doubleClickTo(!disabled && !q.multi && selected(i) && complete ? onSubmit : undefined)} onKeyDown={event => !disabled && move(event, i)} onFocus={() => setFocused(i)} onMouseEnter={() => setFocused(i)} onMouseLeave={() => setFocused(-1)}>
           <Kbd>{i + 1}</Kbd><span className="question-mark" data-multi={q.multi || undefined} aria-hidden="true"/>
           <span className="question-option-text"><span>{o.label}</span>{o.description && <small>{o.description}</small>}</span>
         </div>)}

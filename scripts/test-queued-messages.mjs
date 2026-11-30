@@ -118,7 +118,11 @@ try{
  channels[claude.id].push({type:'turn_started'});
  await expect(strip).toHaveCount(0);
  // ── Several queued messages: two shown, the rest counted, and the strip can be put away.
- for(const text of ['First follow-up','Second follow-up','Third follow-up']){await composer.fill(text);await composer.press('Enter');await expect.poll(()=>claude.queuedMessages.length).toBeGreaterThan(0);}
+ // Enter waits for the send before it, as Send does.
+ for(const [index,text] of ['First follow-up','Second follow-up','Third follow-up'].entries()){
+  await composer.fill(text);await expect(chat.locator('.send-button')).toBeEnabled();await composer.press('Enter');
+  await expect.poll(()=>claude.queuedMessages.length).toBe(index+1);
+ }
  await expect.poll(()=>claude.queuedMessages.length).toBe(3);
  await expect(strip.locator('.queued-head [role=status]')).toHaveText(/^3 messages queued — Claude is busy/,{timeout:5000});
  await expect(strip.getByRole('listitem')).toHaveCount(2);
@@ -296,6 +300,8 @@ try{
    await route.abort('failed');
  }, {times:1});
  await composer.fill('Recover delayed confirmation');
+ // The box already shows the next draft while the send before it finishes.
+ await expect(chat.locator('.send-button')).toBeEnabled();
  await composer.press('Enter');
  await expect(composer).toHaveValue('Recover delayed confirmation');
  await expect(chat.getByText('The previous send was not confirmed.',{exact:false})).toBeVisible();
@@ -334,9 +340,12 @@ try{
  }
  // A wide chat: the text and all its actions on one line.
  {
-   const middle=async locator=>{const at=await locator.boundingBox();return at.y+at.height/2;};
-   const line=await middle(editingRow.getByRole('button',{name:'Send now'}));
-   for (const at of [editingRow.locator('.queued-text'),editingRow.getByRole('button',{name:'Edit',exact:true}),editingRow.getByRole('button',{name:'Steer'})]) assert.ok(Math.abs(await middle(at)-line)<2,'one line in a wide chat');
+   // Measured together: the strip can move between two measurements.
+   await expect.poll(()=>editingRow.evaluate(row=>{
+    const button=name=>[...row.querySelectorAll('button')].find(node=>node.textContent.trim()===name);
+    const middles=[row.querySelector('.queued-text'),button('Send now'),button('Edit'),button('Steer')].map(node=>{const at=node.getBoundingClientRect();return at.y+at.height/2;});
+    return Math.max(...middles)-Math.min(...middles);
+   }),{message:'one line in a wide chat'}).toBeLessThan(2);
  }
  // A narrow chat panel, at any window width: the actions wrap under the text and stay inside the strip.
  await strip.evaluate(element=>{element.style.width='300px';});

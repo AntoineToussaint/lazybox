@@ -215,6 +215,15 @@ func (p *Process) write(m Message) error {
 	p.writeMu.Lock()
 	defer p.writeMu.Unlock()
 	if p.host != nil {
+		// Detaching cancels the work this Runner was doing for the agent while
+		// the connection may still be open. A reply of that cancelled work
+		// would answer the request, and the host would never redeliver it.
+		p.mu.Lock()
+		detached := p.detached
+		p.mu.Unlock()
+		if detached {
+			return ErrDetached
+		}
 		line, err := json.Marshal(m)
 		if err != nil {
 			return err

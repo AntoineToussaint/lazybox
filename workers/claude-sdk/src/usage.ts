@@ -1,8 +1,14 @@
 import { query, type AccountInfo, type SDKControlGetUsageResponse } from '@anthropic-ai/claude-agent-sdk';
 
+// What accountInfo says about the stored login; any field may be absent.
+type Identity = Partial<Pick<AccountInfo, 'email' | 'tokenSource' | 'apiKeySource' | 'apiProvider'>>;
+
 // This version-pinned experimental SDK method is deliberately confined here.
 // Percentages in this response are 0–100, unlike rate_limit_event fractions.
-export function quotaObservation(report: SDKControlGetUsageResponse, account: Pick<AccountInfo, 'email'> = {}) {
+export function quotaObservation(report: SDKControlGetUsageResponse, account: Identity = {}) {
+  // A Claude.ai login that is gone (signed out, revoked) reports no plan
+  // limits; the account says so, and only then is it a sign-in problem.
+  if (!report.rate_limits_available && signedOut(account)) return {email: '', state: 'auth_required', reason: 'not_signed_in', plan: '', windows: [], resetAt: 0};
   if (!report.rate_limits_available || !report.rate_limits) throw new Error('Claude subscription quota is unavailable');
   const windows: {name: string; usedPercent: number; durationMinutes: number; resetAt: number}[] = [];
   const add = (name: string, value: {utilization: number | null; resets_at: string | null} | null | undefined, durationMinutes: number) => {
@@ -17,6 +23,12 @@ export function quotaObservation(report: SDKControlGetUsageResponse, account: Pi
   const blocked = !report.rate_limits.extra_usage?.is_enabled && windows.filter(w => ['five_hour', 'seven_day'].includes(w.name) && w.usedPercent >= 100);
   const exhausted = blocked && blocked.length > 0;
   return {email: account.email?.trim() || '', state: exhausted ? 'exhausted' : 'available', reason: 'native_usage_query', plan: report.subscription_type || '', windows, resetAt: exhausted ? Math.max(...blocked.map(w => w.resetAt)) : 0};
+}
+
+// Claude Code reports tokenSource "none" when no first-party credential is
+// stored; an unknown identity (accountInfo failed) is never read as signed out.
+function signedOut(account: Identity) {
+  return account.tokenSource === 'none' && !account.apiKeySource && !account.email?.trim() && (account.apiProvider ?? 'firstParty') === 'firstParty';
 }
 
 export async function readQuota(options: {cwd: string; binary?: string}) {

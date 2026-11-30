@@ -28,6 +28,8 @@ type fakeNativeAccount struct {
 	startError error
 	method     atomic.Value
 	cancelled  atomic.Value
+	// usage replaces the fixture's quota report when set.
+	usage atomic.Pointer[agent.AccountObservation]
 }
 
 func TestAccountWireIncludesProviderEmail(t *testing.T) {
@@ -63,6 +65,10 @@ func (f *fakeNativeAccount) WaitLogin(ctx context.Context, _ string) error {
 	}
 }
 func (f *fakeNativeAccount) Usage(context.Context) (*agent.AccountObservation, error) {
+	if usage := f.usage.Load(); usage != nil {
+		value := *usage
+		return &value, nil
+	}
 	return &agent.AccountObservation{State: "available", Plan: "plus", Windows: []agent.UsageWindow{{Name: "codex:primary", UsedPercent: 45, DurationMinutes: 300, ResetAt: time.Now().Add(time.Hour).Unix()}, {Name: "codex:secondary", UsedPercent: 60, DurationMinutes: 10080}}}, nil
 }
 func (f *fakeNativeAccount) Close() error { f.closed.Store(true); return nil }
@@ -419,6 +425,33 @@ func TestSharedSubscriptionsAcrossRunnersAndRestart(t *testing.T) {
 	}
 }
 
+// A refresh that finds the provider login gone (the Claude worker's
+// not_signed_in) succeeds: the card reads sign-in required, not a failed
+// refresh over a stale "available", and the last usage windows stay.
+func TestRefreshRecordsALoginThatIsGoneAndKeepsUsage(t *testing.T) {
+	s, _ := collectionService(t)
+	native := &fakeNativeAccount{authorize: make(chan struct{})}
+	close(native.authorize)
+	s.Bench.AccountFactory = func(context.Context, accounts.Profile) (runner.NativeAccount, error) { return native, nil }
+	flow, err := s.AddSubscription(context.Background(), &pb.AddSubscriptionRequest{RequestKey: "gone", Provider: "codex", Label: "Work", SignInMethod: "device"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	enrollmentState(t, s, flow.Id, "added")
+	first, err := s.RefreshSubscription(context.Background(), &pb.RefreshSubscriptionRequest{ProfileId: flow.ProfileId})
+	if err != nil || first.Availability.State != "available" || len(first.Availability.Windows) != 2 {
+		t.Fatal(first, err)
+	}
+	native.usage.Store(&agent.AccountObservation{State: "auth_required", Reason: "not_signed_in"})
+	gone, err := s.RefreshSubscription(context.Background(), &pb.RefreshSubscriptionRequest{ProfileId: flow.ProfileId})
+	if err != nil {
+		t.Fatal("a login that is gone was reported as a failed refresh:", err)
+	}
+	if gone.Availability.State != "auth_required" || gone.Availability.Reason != "not_signed_in" || len(gone.Availability.Windows) != 2 {
+		t.Fatalf("sign-in required not recorded with the last usage: %+v", gone.Availability)
+	}
+}
+
 func TestSettingsCannotRefreshOrManageLocalCliAuthentication(t *testing.T) {
 	service, _ := collectionService(t)
 	calls := 0
@@ -585,5 +618,256 @@ func allowClaudeSignIn(t *testing.T, s *Service) {
 	settings.ClaudeSubscriptionSignIn = true
 	if _, err = s.SaveRunnerSettings(context.Background(), settings); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// identifiedAccount is a native account that names who signed in.
+type identifiedAccount struct {
+	*fakeNativeAccount
+	email     string
+	suggested atomic.Value
+	signedOut atomic.Bool
+}
+
+func (a *identifiedAccount) SuggestEmail(email string) { a.suggested.Store(email) }
+func (a *identifiedAccount) SignedInEmail(context.Context) (string, error) {
+	return a.email, nil
+}
+func (a *identifiedAccount) SignOut(context.Context) error { a.signedOut.Store(true); return nil }
+
+// signedOutSubscription saves a Codex subscription whose sign-in is then lost,
+// with a file in its private folder that must survive every attempt.
+func signedOutSubscription(t *testing.T, s *Service) (accounts.Profile, string) {
+	t.Helper()
+	native := &fakeNativeAccount{authorize: make(chan struct{})}
+	close(native.authorize)
+	s.Bench.AccountFactory = func(context.Context, accounts.Profile) (runner.NativeAccount, error) { return native, nil }
+	flow, err := s.AddSubscription(context.Background(), &pb.AddSubscriptionRequest{RequestKey: "first", Provider: "codex", Label: "Work"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	enrollmentState(t, s, flow.Id, "added")
+	// The quota read that follows "added" must not land after the sign-out below.
+	for deadline := time.Now().Add(5 * time.Second); !native.closed.Load(); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("first sign-in not closed")
+		}
+	}
+	saved, err := accounts.LoadProfiles(s.Bench.Config.SubscriptionState)
+	if err != nil || len(saved) != 1 {
+		t.Fatal(saved, err)
+	}
+	kept := filepath.Join(saved[0].Home, "kept")
+	if err = os.WriteFile(kept, []byte("history"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Bench.Accounts.Observe(saved[0].ID, agent.AccountObservation{State: "auth_required", Email: "work@example.invalid"}); err != nil {
+		t.Fatal(err)
+	}
+	return saved[0], kept
+}
+
+func TestSignInAgainKeepsTheSubscriptionAndItsFolder(t *testing.T) {
+	s, _ := collectionService(t)
+	profile, kept := signedOutSubscription(t, s)
+	ctx := context.Background()
+	unchanged := func(step string) {
+		t.Helper()
+		saved, err := accounts.LoadProfiles(s.Bench.Config.SubscriptionState)
+		if err != nil || len(saved) != 1 || saved[0].ID != profile.ID || saved[0].Home != profile.Home || saved[0].Label != "Work" {
+			t.Fatalf("%s changed the saved subscription: %+v %v", step, saved, err)
+		}
+		if _, err = os.Stat(kept); err != nil {
+			t.Fatalf("%s touched the private folder: %v", step, err)
+		}
+	}
+	again := func(key string, native runner.NativeAccount) *pb.SubscriptionEnrollment {
+		t.Helper()
+		s.Bench.AccountFactory = func(_ context.Context, p accounts.Profile) (runner.NativeAccount, error) {
+			if p.ID != profile.ID || p.Home != profile.Home {
+				t.Errorf("signed in outside the subscription's own folder: %+v", p)
+			}
+			return native, nil
+		}
+		// Never refused because the one before it is still closing.
+		flow, err := s.AddSubscription(ctx, &pb.AddSubscriptionRequest{RequestKey: key, ProfileId: profile.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if flow.ProfileId != profile.ID || flow.Id == profile.ID || !flow.SignInAgain || flow.Label != "Work" {
+			t.Fatalf("not a sign-in to the saved subscription: %+v", flow)
+		}
+		return flow
+	}
+
+	// Cancelled: still signed out, nothing removed; one sign-in at a time.
+	waiting := &fakeNativeAccount{authorize: make(chan struct{})}
+	flow := again("cancel", waiting)
+	enrollmentState(t, s, flow.Id, "awaiting_login")
+	if _, err := s.AddSubscription(ctx, &pb.AddSubscriptionRequest{RequestKey: "second", ProfileId: profile.ID}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("a second sign-in at once got %v", err)
+	}
+	if _, err := s.RemoveSubscription(ctx, &pb.RemoveSubscriptionRequest{ProfileId: profile.ID}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("removed while signing in: %v", err)
+	}
+	if _, err := s.CancelSubscriptionEnrollment(ctx, &pb.SubscriptionEnrollmentRequest{EnrollmentId: flow.Id}); err != nil {
+		t.Fatal(err)
+	}
+	// Straight away, as "Use a code instead" does: it waits for the cancelled
+	// one's process to close, then starts.
+	next := &fakeNativeAccount{authorize: make(chan struct{})}
+	switched := again("switch", next)
+	enrollmentState(t, s, switched.Id, "awaiting_login")
+	if !waiting.closed.Load() || waiting.cancelled.Load() != "native-login" {
+		t.Fatal("the next sign-in started before the cancelled one was closed")
+	}
+	enrollmentState(t, s, flow.Id, "cancelled")
+	unchanged("cancelling")
+	next.loginError = errors.New("refused")
+	close(next.authorize)
+	enrollmentState(t, s, switched.Id, "failed")
+
+	// Failed.
+	refused := &fakeNativeAccount{authorize: make(chan struct{}), loginError: errors.New("secret detail")}
+	close(refused.authorize)
+	if failed := enrollmentState(t, s, again("fail", refused).Id, "failed"); strings.Contains(failed.Error, "secret") {
+		t.Fatal(failed.Error)
+	}
+	unchanged("failing")
+
+	// Another account: signed out again, and the subscription stays signed out.
+	done := make(chan struct{})
+	close(done)
+	other := &identifiedAccount{fakeNativeAccount: &fakeNativeAccount{authorize: done}, email: "other@example.invalid"}
+	wrong := enrollmentState(t, s, again("wrong", other).Id, "failed")
+	if wrong.ErrorCode != runner.ErrorWrongAccount || !strings.Contains(wrong.Error, "other@example.invalid") || !strings.Contains(wrong.Error, "work@example.invalid") || !other.signedOut.Load() {
+		t.Fatalf("wrong account kept: %+v", wrong)
+	}
+	if got := s.Bench.Accounts.Observation(profile.ID); got.State != "auth_required" || got.Email != "work@example.invalid" {
+		t.Fatalf("wrong account recorded: %+v", got)
+	}
+	unchanged("the wrong account")
+
+	// The right one, whatever the address's case.
+	right := &identifiedAccount{fakeNativeAccount: &fakeNativeAccount{authorize: done}, email: "Work@example.invalid"}
+	added := enrollmentState(t, s, again("right", right).Id, "added")
+	if right.signedOut.Load() || right.suggested.Load() != "work@example.invalid" || added.SignInUrl != "" {
+		t.Fatalf("right account: %+v", added)
+	}
+	if got := s.Bench.Accounts.Observation(profile.ID); got.State != "available" {
+		t.Fatalf("still signed out: %+v", got)
+	}
+	unchanged("signing in")
+
+	// A working sign-in is never replaced, and a CLI sign-in is not Lazybox's.
+	for deadline := time.Now().Add(5 * time.Second); !right.closed.Load(); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("sign-in not closed")
+		}
+	}
+	for _, id := range []string{profile.ID, "codex-default"} {
+		if _, err := s.AddSubscription(ctx, &pb.AddSubscriptionRequest{RequestKey: "refused-" + id, ProfileId: id}); status.Code(err) != codes.FailedPrecondition {
+			t.Fatalf("%s got %v, want FailedPrecondition", id, err)
+		}
+	}
+	if _, err := s.AddSubscription(ctx, &pb.AddSubscriptionRequest{RequestKey: "missing", ProfileId: "missing"}); status.Code(err) != codes.NotFound {
+		t.Fatalf("unknown subscription got %v, want NotFound", err)
+	}
+}
+
+// Signing in again is a Claude sign-in Lazybox offers: the same gate as adding one.
+func TestSignInAgainNeedsClaudeSignInOn(t *testing.T) {
+	s, _ := collectionService(t)
+	profile, err := accounts.PrepareLogin(s.Bench.Config.SubscriptionState, "claude-saved", "claude", "Home")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = accounts.StoreProfile(s.Bench.Config.SubscriptionState, profile); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Bench.Accounts.Observe(profile.ID, agent.AccountObservation{State: "auth_required"}); err != nil {
+		t.Fatal(err)
+	}
+	s.Bench.AccountFactory = func(context.Context, accounts.Profile) (runner.NativeAccount, error) {
+		t.Error("a Claude sign-in started while it is off")
+		return nil, errors.New("off")
+	}
+	if _, err = s.AddSubscription(context.Background(), &pb.AddSubscriptionRequest{RequestKey: "off", ProfileId: profile.ID}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("got %v, want FailedPrecondition", err)
+	}
+	allowClaudeSignIn(t, s)
+	native := &fakeNativeAccount{authorize: make(chan struct{})}
+	s.Bench.AccountFactory = func(context.Context, accounts.Profile) (runner.NativeAccount, error) { return native, nil }
+	flow, err := s.AddSubscription(context.Background(), &pb.AddSubscriptionRequest{RequestKey: "on", ProfileId: profile.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	enrollmentState(t, s, flow.Id, "awaiting_login")
+}
+
+// A card keeps its account: no report, from a refresh or an agent, can put
+// another account on it, or make that one the address later sign-ins expect.
+func TestRefreshNeverMovesASubscriptionToAnotherAccount(t *testing.T) {
+	s, _ := collectionService(t)
+	profile, _ := signedOutSubscription(t, s)
+	native := &fakeNativeAccount{authorize: make(chan struct{})}
+	s.Bench.AccountFactory = func(context.Context, accounts.Profile) (runner.NativeAccount, error) { return native, nil }
+	native.usage.Store(&agent.AccountObservation{State: "available", Email: "other@example.invalid", Plan: "max"})
+	if _, err := s.RefreshSubscription(context.Background(), &pb.RefreshSubscriptionRequest{ProfileId: profile.ID}); err != nil {
+		t.Fatal(err)
+	}
+	// An agent still running on the wrong account reports capacity, unnamed.
+	if err := s.Bench.Accounts.Observe(profile.ID, agent.AccountObservation{State: "available"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Bench.Accounts.Observation(profile.ID); got.Email != "work@example.invalid" || got.State != "auth_required" || got.Reason != "wrong_account" || got.Plan == "max" {
+		t.Fatalf("the subscription moved to another account: %+v", got)
+	}
+	// The right account clears it.
+	native.usage.Store(&agent.AccountObservation{State: "available", Email: "WORK@example.invalid"})
+	if _, err := s.RefreshSubscription(context.Background(), &pb.RefreshSubscriptionRequest{ProfileId: profile.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Bench.Accounts.Observation(profile.ID); got.State != "available" {
+		t.Fatalf("the right account is still refused: %+v", got)
+	}
+}
+
+// The provider can save a login that Lazybox then sees as cancelled or
+// unconfirmed, or cannot name: another account is never left in the folder.
+func TestSignInAgainUndoesAnotherAccountHoweverItEnds(t *testing.T) {
+	for _, end := range []string{"cancelled", "unconfirmed", "unnamed"} {
+		t.Run(end, func(t *testing.T) {
+			s, _ := collectionService(t)
+			profile, _ := signedOutSubscription(t, s)
+			other := &identifiedAccount{fakeNativeAccount: &fakeNativeAccount{authorize: make(chan struct{})}, email: "other@example.invalid"}
+			s.Bench.AccountFactory = func(context.Context, accounts.Profile) (runner.NativeAccount, error) { return other, nil }
+			switch end {
+			case "unconfirmed":
+				other.loginError = errors.New("could not confirm")
+			case "unnamed":
+				other.email = ""
+			}
+			flow, err := s.AddSubscription(context.Background(), &pb.AddSubscriptionRequest{RequestKey: end, ProfileId: profile.ID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			enrollmentState(t, s, flow.Id, "awaiting_login")
+			if end == "cancelled" {
+				if _, err = s.CancelSubscriptionEnrollment(context.Background(), &pb.SubscriptionEnrollmentRequest{EnrollmentId: flow.Id}); err != nil {
+					t.Fatal(err)
+				}
+				enrollmentState(t, s, flow.Id, "cancelled")
+			} else {
+				close(other.authorize)
+				enrollmentState(t, s, flow.Id, "failed")
+			}
+			if !other.signedOut.Load() {
+				t.Fatal("another account was left signed in")
+			}
+			if got := s.Bench.Accounts.Observation(profile.ID); got.State != "auth_required" || got.Email != "work@example.invalid" {
+				t.Fatalf("recorded: %+v", got)
+			}
+		})
 	}
 }

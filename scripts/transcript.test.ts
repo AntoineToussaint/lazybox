@@ -94,6 +94,8 @@ test('successor keeps transcript identity and cursor, unrelated executions remai
  const old=conversationReader(api,'old');const stop=old.subscribe(()=>{});await new Promise(resolve=>setTimeout(resolve,5));stop();old.view.scrollTop=120;
  const next=continueConversation(api,'old',create(SessionSchema,{id:'next',previousExecutionId:'old'}));assert.equal(next.identity,old.identity);assert.equal(next.snapshot.messages,old.snapshot.messages);assert.equal(next.view.scrollTop,120);const end=next.subscribe(()=>{});await new Promise(resolve=>setTimeout(resolve,5));end();assert.deepEqual(calls,[{id:'old',after:0n},{id:'next',after:1n}]);
  const unrelated=continueConversation(api,'old',create(SessionSchema,{id:'unrelated'}));assert.equal(unrelated.snapshot.cursor,0n);assert.equal(unrelated.identity,'unrelated');
+ // A successor that replaced the conversation from an edited message on has a shorter timeline: the same conversation, read from its start.
+ const rewound=continueConversation(api,'old',create(SessionSchema,{id:'rewound',previousExecutionId:'old',cutCursor:1n}));assert.equal(rewound.identity,old.identity);assert.equal(rewound.snapshot.cursor,0n);assert.equal(rewound.snapshot.messages.length,0);
 });
 
 test('runner restarts surface what they leave uncertain, and only that',()=>{
@@ -171,12 +173,17 @@ test('activity keeps the latest 1,024 events and says it dropped the rest',()=>{
  const small=foldTranscript(foldTranscript(emptyTranscript(),records.slice(0,1000)),records.slice(1000,1010));
  assert.equal(small.activity.length,1010);assert.equal(small.activityTruncated,false);
 });
+/** Waits for `done`, up to a limit well under the per-test deadline: no fixed allowance for a slow machine. */
+async function settled(done:()=>boolean,limitMs=20_000){
+ const deadline=Date.now()+limitMs;
+ while(!done()){if(Date.now()>deadline)throw new Error('the reader never reached the expected state');await new Promise(resolve=>setTimeout(resolve,5));}
+}
 test('a reader publishes a replay burst once, not once per record',async()=>{
  const records=wireRecords(longConversation({turns:20,toolOutputBytes:200}));
  const api={async *watchEvents(){yield* records;}} as unknown as RunnerClient;
  const reader=new ConversationReader(api,'burst');let published=0;
  const stop=reader.subscribe(()=>{published++;});
- await new Promise(resolve=>setTimeout(resolve,100));stop();
+ await settled(()=>reader.getSnapshot().status==='Complete');stop();
  const state=reader.getSnapshot();
  assert.equal(state.cursor,BigInt(records.length));assert.equal(state.messages.length,60);assert.equal(state.status,'Complete');assert.equal(state.loading,false);
  assert.ok(published<=4,`${records.length} records published ${published} times`);
@@ -189,10 +196,11 @@ test('a replay is held until it reaches the retained history, reporting progress
  const api={async *watchEvents(){for(const [i,record] of records.slice(0,-1).entries()){yield record;if(i%50===0)await new Promise(resolve=>setTimeout(resolve,20));}await gate;yield records.at(-1)!;yield live;await new Promise(()=>{});}} as unknown as RunnerClient;
  const reader=new ConversationReader(api,'held');const seen:{messages:number;replay?:{loaded:number;total:number}}[]=[];
  const stop=reader.subscribe(()=>{const s=reader.getSnapshot();seen.push({messages:s.messages.length,replay:s.replay});});
- await new Promise(resolve=>setTimeout(resolve,400));
+ // The replay is under way and held at the gate: progress is reported, nothing is shown.
+ await settled(()=>(reader.getSnapshot().replay?.loaded??0)>0);
  assert.equal(reader.getSnapshot().messages.length,0,'nothing from the middle of the history is shown');
  assert.ok(reader.getSnapshot().loading);const progress=reader.getSnapshot().replay!;assert.equal(progress.total,records.length);assert.ok(progress.loaded>0&&progress.loaded<records.length);
- release();await new Promise(resolve=>setTimeout(resolve,100));
+ release();await settled(()=>reader.getSnapshot().messages.at(-1)?.text==='LIVE');
  const state=reader.getSnapshot();stop();
  assert.equal(state.replay,undefined);assert.equal(state.loading,false);assert.equal(state.messages.at(-1)!.text,'LIVE');
  assert.equal(seen.filter(s=>s.messages>0)[0].messages,19,'the first published conversation is the whole history');
@@ -221,7 +229,7 @@ test('a reader cut by a Runner restart reconnects from its cursor and shows the 
   await new Promise(resolve=>signal.addEventListener('abort',resolve,{once:true}));
  }} as unknown as RunnerClient;
  const reader=new ConversationReader(api,'restarted');const stop=reader.subscribe(()=>{});
- await new Promise(resolve=>setTimeout(resolve,1500));
+ await settled(()=>reader.getSnapshot().cursor===BigInt(history.length+latest.length)&&reader.getSnapshot().status==='Live');
  const state=reader.getSnapshot();stop();
  assert.deepEqual(asked,[0n,BigInt(history.length)],'the reader reconnects after the last record it had');
  assert.equal(state.cursor,BigInt(history.length+latest.length));assert.equal(state.status,'Live');assert.equal(state.error,'');
@@ -287,6 +295,7 @@ test('a turn Send now stopped is one quiet line; a raw provider diagnostic is ne
 // shows a message once, where it reached the agent; the strip shows it while
 // it waits.
 import type {Transcript} from '../packages/surfaces/src/transcript-model.ts';
+import {canEditPrompt,canRestartPrompt} from '../packages/surfaces/src/transcript-model.ts';
 const q={
  accepted:(operationId:string,text:string)=>({type:'operation_accepted',operationId,text}),
  receipt:(operationId:string,delivery='submitted',status='')=>({type:'receipt',status,receipt:{operationId,delivery}}),
@@ -455,4 +464,12 @@ test('late status after agent eviction reuses its original transcript card',()=>
  assert.equal(replay.messages.length,257);
  assert.deepEqual(replay.messages,prior.messages);
  assert.deepEqual(foldTranscript(emptyTranscript(),records).messages,replay.messages);
+});
+
+// Editing a message in place cuts the conversation at the message's own record.
+// One sent while the agent was working is recorded inside the turn it waited
+// for, so it can be restarted from (in a conversation of its own) but not edited.
+test('a message that waited for a running turn is not offered Edit; the others are',()=>{
+ const messages=foldAll(queuedMidTurn).messages.filter(m=>m.type==='operation_accepted');
+ assert.deepEqual(messages.map(m=>[m.operationId,canEditPrompt(m),canRestartPrompt(m)]),[['first',true,true],['focus',false,true]]);
 });

@@ -72,6 +72,11 @@ func (b *Bench) openPower() {
 		defer b.watchers.Done()
 		b.power.Extensions.WatchDiskScans(b.ctx)
 	}()
+	b.watchers.Add(1)
+	go func() {
+		defer b.watchers.Done()
+		b.watchRevokedRuns()
+	}()
 	b.power.UI = power.NewBroker()
 	b.power.Hooks = power.NewDispatcher(b.power.Actions, b.launchHook)
 	b.power.hookCreds = map[string][]string{}

@@ -199,7 +199,11 @@ jobs:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY_PATH: ${{ steps.apikey.outputs.path }}
-        run: make release VERSION="$VERSION" RELEASE_FLAGS="$RELEASE_FLAGS"
+        # LAUNCHD=1: the smoke test also installs a uniquely named test
+        # service on this runner, updates it to a second copy of the build and
+        # checks that an agent, a terminal and a managed command survived
+        # (TestReleaseServiceUpdateKeepsWhatRuns), then removes it.
+        run: make release VERSION="$VERSION" RELEASE_FLAGS="$RELEASE_FLAGS" LAUNCHD=1
 
       - name: Show what was built
         env:

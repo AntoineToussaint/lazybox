@@ -89,9 +89,15 @@ try{
  await dialog.getByRole('radio',{name:/Work subscription 3/}).check();
  await page.screenshot({path:'.cache/subscription-switch-dialog.png'});
  await page.emulateMedia({colorScheme:'dark'});await page.waitForTimeout(400);await page.screenshot({path:'.cache/subscription-switch-dialog-dark.png'});await page.emulateMedia({colorScheme:'light'});
- await dialog.getByRole('button',{name:'Switch to Work subscription 3'}).click();
+ // Double-clicking a limited or the current one does nothing; one that can take work switches at once, once, and selects no text.
+ const switchCount=()=>f.mutations.filter(m=>m.method==='SwitchSubscription').length,dialogSwitches=switchCount();
+ for(const name of ['Work subscription 2','Work subscription 1'])await dialog.locator('.subscription-choice').filter({hasText:name}).dblclick({force:true});
+ await expect(dialog).toBeVisible();assert.equal(switchCount(),dialogSwitches);
+ await dialog.locator('.subscription-choice').filter({hasText:'Work subscription 3'}).locator('.subscription-choice-detail').dblclick();
+ assert.equal(await page.evaluate(()=>String(getSelection())),'','a double-click selects no text');
  await expect(dialog).toHaveCount(0);
  assert.deepEqual(f.mutations.findLast(m=>m.method==='SwitchSubscription').body,{sessionId:'alpha-session',profileId:'work-3'});
+ assert.equal(switchCount(),dialogSwitches+1);
  await expect(chat.locator('.subscription-switched')).toHaveCount(2);
  await expect(chat.locator('.subscription-switched').last()).toHaveText('Switched to Work subscription 3');
 
@@ -122,7 +128,9 @@ try{
  await expect(composer).toHaveValue('');
  await expect(card).toContainText('Your message is saved and will be sent once, when the conversation continues.');
  await page.screenshot({path:'.cache/subscription-limit-card.png'});
- await card.getByRole('button',{name:'Switch to Work subscription 1'}).click();
+ // The limit card's list too: double-clicking is its Switch to … button.
+ await expect(card.getByRole('button',{name:'Switch to Work subscription 1'})).toBeEnabled();
+ await card.locator('.subscription-choice').filter({hasText:'Work subscription 1'}).dblclick();
  await expect.poll(()=>f.mutations.findLast(m=>m.method==='SwitchSubscription')?.body).toEqual({sessionId:'beta-session',profileId:'work-1'});
  await expect(chat.locator('.limit-card[aria-label="Subscription limit"]')).toHaveCount(0);
  await expect(chat.locator('.subscription-switched')).toHaveText(new RegExp(`^Switched to Work subscription 1 · Work subscription 2 is back ${backLabel.source}$`));
@@ -188,7 +196,10 @@ try{
  await expect(deltaCard.getByRole('button',{name:/Switch to/})).toHaveCount(0);
  await deltaCard.getByRole('button',{name:'Show all subscriptions'}).click();
  const statusDialog=page.getByRole('dialog',{name:'All subscriptions'});
- await expect(statusDialog.locator('dt')).toHaveCount(f.profiles.length);
+ await expect(statusDialog.locator('.subscription-status-name')).toHaveCount(f.profiles.length);
+ // A limited subscription is only a status; a ready one of another agent continues in a new conversation from here.
+ await expect(statusDialog.getByRole('region',{name:'Claude'}).getByRole('button')).toHaveCount(0);
+ await expect(statusDialog.getByRole('region',{name:'Codex'}).getByRole('button',{name:/New Codex conversation/}).first()).toBeEnabled();
  await expect(statusDialog.getByRole('region',{name:'Claude'})).toContainText('Limit reached');
  await expect(statusDialog.getByRole('region',{name:'Codex'})).toBeVisible();
  await expect(statusDialog).toContainText('· current');
@@ -203,31 +214,92 @@ try{
  limited.queued=1;
  await expect(deltaCard).toContainText('Your message is saved');
  await chat.getByRole('textbox',{name:'Message',exact:true}).fill('Keep the notes concise.');
- const writes=f.mutations.filter(m=>m.method==='Apply').length;
+ const writes=f.mutations.filter(m=>m.method==='Apply'||m.method==='OpenSession').length;
  await fallback.focus();
  await page.keyboard.press('Enter');
- await expect.poll(()=>f.mutations.findLast(m=>m.method==='OpenSession')?.body).toMatchObject({collectionId:'delta',profileId:'codex-work'});
- await expect.poll(()=>f.mutations.findLast(m=>m.method==='Apply')?.body?.message?.text).toContain('Include the rollback procedure.');
- const handoff=f.mutations.findLast(m=>m.method==='Apply').body;
- assert.match(handoff.message.text,/Draft the notes/);
- assert.match(handoff.message.text,/deployment checklist in docs\/runbook\.md/);
- assert.match(handoff.message.text,/Verify the staging environment/);
- assert.match(handoff.message.text,/Keep the notes concise/);
- assert.equal(handoff.sessionId,f.sessions.at(-1).id);
- assert.equal(f.mutations.filter(m=>m.method==='Apply').length,writes+1,'the handoff sends once');
+ // The Runner opens, links and briefs the new conversation in one request (ContinueElsewhere).
+ await expect.poll(()=>f.mutations.findLast(m=>m.method==='ContinueElsewhere')?.body).toMatchObject({sourceSessionId:'delta-session',profileId:'codex-work'});
+ const handoff=f.mutations.findLast(m=>m.method==='ContinueElsewhere').body;
+ assert.match(handoff.brief,/Include the rollback procedure\./);
+ assert.match(handoff.brief,/Draft the notes/);
+ assert.match(handoff.brief,/deployment checklist in docs\/runbook\.md/);
+ assert.match(handoff.brief,/Verify the staging environment/);
+ assert.match(handoff.brief,/Keep the notes concise/);
+ assert.ok(handoff.requestKey,'a request key, so a retry is the same conversation');
+ const continuedId=f.sessions.at(-1).id;
+ assert.equal(f.sessions.at(-1).continuedFromSessionId,'delta-session');
+ await expect(page.getByRole('combobox',{name:'Session',exact:true})).toHaveValue(continuedId);
+ assert.equal(f.mutations.filter(m=>m.method==='ContinueElsewhere').length,1,'the handoff is one request');
+ assert.equal(f.mutations.filter(m=>m.method==='Apply'||m.method==='OpenSession').length,writes,'the client neither opens nor sends itself');
  const revisit=await page.context().newPage();
  await collectPageErrors(revisit, errors);
  await revisit.goto(`${base}/?view=workspace&collection=delta&session=delta-session#token=${f.token}`);
  await revisit.getByRole('combobox',{name:'Session',exact:true}).selectOption('delta-session');
- const continued=revisit.getByRole('button',{name:'Open continued Codex conversation'});
+ const continued=revisit.getByRole('button',{name:'Open continued conversation'});
  await expect(continued).toBeVisible();
  await expect(revisit.getByRole('region',{name:'Subscription limit'})).toHaveCount(0);
  const openedBefore=f.mutations.filter(m=>m.method==='OpenSession').length;
  await continued.click();
- await expect(revisit.getByRole('combobox',{name:'Session',exact:true})).toHaveValue(handoff.sessionId);
+ await expect(revisit.getByRole('combobox',{name:'Session',exact:true})).toHaveValue(continuedId);
  assert.equal(f.mutations.filter(m=>m.method==='OpenSession').length,openedBefore);
  await drainPageErrors(errors);
  await revisit.close();
+ // A window left open reads the Runner's report again every half hour (its models can change: the model catalog).
+ const left=await browser.newPage();
+ await collectPageErrors(left,errors);
+ await left.clock.install();
+ let reports=0;left.on('request',request=>{if(request.url().endsWith('/GetProviderAvailability'))reports++;});
+ await left.goto(`${base}/?view=workspace&collection=alpha&session=alpha-session#token=${f.token}`);
+ await left.clock.runFor(2000);
+ await expect(left.getByRole('textbox',{name:'Message',exact:true}).first()).toBeVisible();
+ await expect.poll(()=>reports).toBeGreaterThan(0);
+ await left.waitForTimeout(300);const reported=reports;
+ await left.clock.fastForward('31:00');
+ await expect.poll(()=>reports).toBeGreaterThan(reported);
+ await drainPageErrors(errors);
+ await left.close();
+ // ⋯ → Continue in another agent…: the same handoff, from the menu, to any
+ // other subscription of any agent; the limit card offers the picker too.
+ const menuPage=await browser.newPage({viewport:{width:1440,height:900}});
+ await collectPageErrors(menuPage,errors);
+ await menuPage.goto(`${base}/?view=workspace&collection=delta&session=delta-session#token=${f.token}`);
+ const menuChat=menuPage.locator('.embedded-chat:visible').first();
+ await menuChat.locator('summary[aria-label="Session actions"]').click();
+ await menuPage.getByRole('group',{name:'Session actions menu'}).getByRole('button',{name:'Continue in another agent…'}).click();
+ const elsewhere=menuPage.getByRole('dialog',{name:'Continue in another agent'});
+ await expect(elsewhere.getByRole('region',{name:'Codex'})).toBeVisible();
+ await expect(elsewhere.getByRole('radio',{name:/Codex|Work/}).first()).toBeVisible();
+ await expect(elsewhere.getByRole('radio',{checked:true})).toHaveCount(1);
+ // Stopped at its limit (busy only with the queued message): no "still working" warning.
+ await expect(elsewhere).not.toContainText('still working');
+ await menuPage.screenshot({path:'.cache/continue-elsewhere-dialog.png'});
+ const continuedBeforeMenu=f.mutations.filter(m=>m.method==='ContinueElsewhere').length;
+ // Double-clicking the one to continue in is the button (the next one, below, uses the button).
+ await expect(elsewhere.getByRole('button',{name:'Continue in Codex'})).toBeEnabled();
+ await elsewhere.locator('.subscription-choice').filter({has:menuPage.getByRole('radio',{checked:true})}).dblclick();
+ await expect(elsewhere).toHaveCount(0);
+ await expect.poll(()=>f.mutations.filter(m=>m.method==='ContinueElsewhere').length).toBe(continuedBeforeMenu+1);
+ const menuHandoff=f.mutations.findLast(m=>m.method==='ContinueElsewhere').body;
+ assert.equal(menuHandoff.sourceSessionId,'delta-session');
+ assert.equal(f.sessions.at(-1).collectionId,'delta');
+ await expect(menuPage.getByRole('combobox',{name:'Session',exact:true})).toHaveValue(f.sessions.at(-1).id);
+ assert.match(menuHandoff.brief,/The previous agent \(Claude\) reached its subscription limit/);
+ assert.match(menuHandoff.brief,/Previous conversation: /);
+ assert.match(menuHandoff.brief,/git status/);
+ // A brief the Runner could not deliver goes to the new conversation's message box.
+ f.runner.continuationWarning='the agent did not start';
+ await menuPage.goto(`${base}/?view=workspace&collection=delta&session=delta-session#token=${f.token}`);
+ await menuPage.getByRole('combobox',{name:'Session',exact:true}).selectOption('delta-session');
+ await menuPage.locator('.embedded-chat:visible').first().locator('summary[aria-label="Session actions"]').click();
+ await menuPage.getByRole('group',{name:'Session actions menu'}).getByRole('button',{name:'Continue in another agent…'}).click();
+ await menuPage.getByRole('dialog',{name:'Continue in another agent'}).getByRole('button',{name:'Continue in Codex'}).click();
+ await expect(menuPage.locator('.toast').filter({hasText:'did not get the brief'})).toBeVisible();
+ await expect(menuPage.locator('.embedded-chat:visible').first().getByRole('textbox',{name:'Message',exact:true})).toHaveValue(/reached its subscription limit/);
+ f.runner.continuationWarning='';
+ await drainPageErrors(errors);
+ await menuPage.close();
+ // Back to the source as if it had not been continued: its limit card again.
+ delete f.sessions.find(s=>s.id==='delta-session').continuedInSessionId;
  const refreshPage=await browser.newPage({viewport:{width:1440,height:900}});
  await collectPageErrors(refreshPage,errors);
  await refreshPage.goto(`${base}/?view=workspace&collection=delta&session=delta-session#token=${f.token}`);

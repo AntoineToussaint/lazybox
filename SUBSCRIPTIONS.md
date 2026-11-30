@@ -170,6 +170,43 @@ Settings reloads the registry live; no Runner restart is required. Existing
 profiles are never overwritten. Credentials stay out of profile metadata,
 journals, RPC responses and checkpoints.
 
+### Signing in again
+
+A card whose sign-in is gone (**Sign-in required**) has **Sign in again**, which
+starts the provider's sign-in for that subscription and names the address to
+use. The page opens only when asked (**Open sign-in page**, or **Copy link** for
+a private window): a browser already signed in to another account uses that
+account, and the address Lazybox passes is only a hint
+(`AddSubscriptionRequest.profile_id`; the enrollment says `sign_in_again`). The
+provider signs in inside the subscription's own private folder, so its ID,
+name, settings and the conversations on it stay. Cancelling, failing
+or timing out never removes the subscription or its folder. The Runner:
+
+- refuses a subscription it has not seen signed out (`auth_required`), so a
+  working sign-in is never replaced; CLI sign-ins; and imported tokens;
+- asks for the same Claude gate as adding one
+  ([CLAUDE_COMPLIANCE.md](CLAUDE_COMPLIANCE.md)); with it off the card has no
+  button;
+- runs one sign-in per subscription at a time, and refuses **Remove**
+  meanwhile. One started right after a cancelled one (another sign-in method)
+  waits for that one's process to close;
+- passes the known address to Claude (`auth login --email`, a hint), and
+  afterwards compares the address the provider reports (Claude `auth status`,
+  Codex `account/read`) with the first one this Runner saw. Another account is
+  signed out again (`auth logout`, `account/logout`) and the sign-in fails with
+  `wrong_account`, naming both; so is one the provider does not name. A sign-in
+  that was cancelled, timed out or could not be confirmed is checked too, since
+  the provider may have saved it. With no known address nothing is compared.
+
+The first address seen for a subscription stays its address
+(`accounts.State.Observe`). A report naming another one, from any source, is
+not recorded as this subscription's: the card keeps its address and usage and
+reads **Sign-in required** (`wrong_account`) until a report names the right
+address. An account whose address changes at the provider is added as a new
+subscription.
+
+On success the account reads available at once, then its usage is refreshed.
+
 Managed enrollment can live outside execution state through `subscriptionState`.
 Working and Dev can [select one existing account store](ENVIRONMENTS.md#share-saved-subscriptions-between-working-and-dev),
 preserving provider home paths and saved native logins without copying tokens.
@@ -242,8 +279,14 @@ uses the SDK's (0.3.311 to 0.3.330, response type unchanged) experimental
 `skipBehaviors: true`, no prompt, no tools/hooks and no persisted conversation.
 This version-pinned adapter keeps 0–100 usage percentages separate from event
 fractions. Missing windows stay unavailable; failed refreshes retain prior
-observations. Primary allowance exhaustion marks the profile exhausted unless
-the provider reports extra usage enabled; model-specific limits remain separate.
+observations. A refresh of an account whose Claude login is gone (signed out
+or revoked: no plan limits, and Claude Code's `accountInfo` reports
+`tokenSource: "none"` with no email, API key or third-party backend) records
+`auth_required` (reason `not_signed_in`), so the card says **Sign-in
+required** instead of "Available" with a failed refresh; its windows are kept.
+An unknown identity is never read as signed out. Primary allowance exhaustion
+marks the profile exhausted unless the provider reports extra usage enabled;
+model-specific limits remain separate.
 The experimental method may change on an SDK upgrade and must be revalidated.
 Live queries on two isolated saved accounts returned weekly quota successfully.
 The earlier `/usage` slash-command probe reported session costs, but did not
@@ -332,10 +375,35 @@ Record support per adapter: isolated concurrent profiles, serialized switching, 
 
 ## Checkpoint contents
 
-When every Claude subscription is limited, **Continue in a new Codex
-conversation** opens Codex in the same workspace and sends a text handoff
-with prior requests, agent progress, and queued follow-ups. For long
-conversations, it keeps the opening request and prioritizes recent context.
+**Continue in another agent…** (the conversation's ⋯ menu and header context
+menu, also for an ended conversation, and the limit card) opens a new
+conversation in the same workspace on any other subscription of any agent
+(Claude, Codex, ACP agents) and sends it a text handoff
+(`continuation-prompt.ts`): why the work moved (the subscription's limit,
+sign-in or billing problem, or the person's choice), the previous conversation
+ID, working directory and each repository's branch, prior requests, agent
+progress, tool results, queued follow-ups and the draft, and an instruction to
+read the shared tree (`git status`, `git diff`, `git log`) before resuming. For
+long conversations, it keeps the opening request and prioritizes recent
+context. When no other account of the conversation's agent is ready, the
+limit card also offers it in one click (**Continue in a new <agent>
+conversation**). The source conversation is left as it is; a busy one is
+flagged so two agents do not edit the same files.
+
+The Runner does the handoff (`ContinueElsewhere`,
+`internal/runner/continuation.go`): it opens the conversation, names it after
+the source, adds where the work stands (`executionEvidence`: commands, the
+directory, each repository's revisions and working-tree state) to the client's
+brief, and delivers it as a Lazybox `continuation` message linked to the
+source. Both conversations keep the link on the Runner
+(`Session.continued_from_session_id` / `continued_in_session_id`, persisted
+with each attempt and its successors), so **Open continued conversation** and
+the source's "Continued in a new conversation with …" line show on every
+device. A retry with the same request key returns the same conversation; a
+brief that was not delivered comes back as `SessionResponse.warning` and waits
+in the new conversation's message box. An account policy with `continueIn`
+(EXTENSIONS.md) does the same by itself, with a brief the Runner writes from
+the journal, once no account of the conversation's agent can take work.
 
 Capture the objective and criteria, accepted decisions, outstanding questions, completed results, source/base revisions, working-tree state, relevant staged/unstaged/untracked changes, retained command/output references, and running service references. Prefer stable references over copying large transcripts.
 

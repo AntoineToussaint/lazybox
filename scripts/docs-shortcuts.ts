@@ -34,7 +34,7 @@ const groupIntro: Record<string, string> = {
     'Act on the active panel group: the one you last clicked or focused, ringed while you use these keys.',
     'With the arrows, `⌥⌘` moves the focus to the neighbouring group; `⌥⇧⌘` moves the active panel into it, or swaps the two when the panel is alone in its group (with no group that way, a tab splits out to that side); `⌃⌘` moves the group\'s edge that way, 5 % a press and faster held down (at the sidebar, its one width changes).',
     '`⌃1`–`⌃8` bring a tab of the group to the front and `⌃9` the last one; `⌘1`–`⌘9` stay *Go to workspace*. The **+** after a group\'s tabs (or `⌘T`) starts a conversation there or opens any panel there.',
-    'While a panel is maximized, moving the focus, `⌘J`, `⌘]` and opening a conversation keep it maximized and show the new one.',
+    'While a panel is maximized, moving the focus, `⌘J`, `⇧⌘]` and opening a conversation keep it maximized and show the new one.',
     'Two exceptions keep code-editor habits: in the file editor `⌥⌘←` / `⌥⌘→` (with `⇧`, to move) are its own tabs, and in code `⌥⌘↑` / `⌥⌘↓` add a cursor.',
     'On Windows and Linux, where Ctrl stands for both ⌘ and ⌃, the keys differ: see the right-hand column.',
   ].join(' '),
@@ -109,7 +109,7 @@ export function renderShortcuts(): string {
     '| Where | Keys |',
     '| --- | --- |',
     '| Message box | `Enter` sends · `Shift+Enter` new line · `↑` in an empty box recalls your sent messages, `↓` walks back · `⌥↑` / `⌥↓` jump between your prompts in the conversation |',
-    '| Approval card | `y` allow once · `a` always allow (at the first scope offered) · `n` deny, with an optional reason · `1`–`9` pick a row · `↑` `↓` move between rows · a *default to no* request: only `n` (allowing takes a click, or `↓` and `Enter`) |',
+    '| Approval card | `y` allow once · `a` always allow (at the first scope offered) · `n` deny, with an optional reason · `f` allow and enable Full access, when offered (the row after Deny) · `1`–`9` pick a row · `↑` `↓` move between rows · a *default to no* request: only `n` (allowing takes a click, or `↓` and `Enter`) |',
     '| Question card | `1`–`9`, `↑` `↓`, `Space` and `Enter` pick options · `⌘↵` sends the answers |',
     '| Sub-agent card, chip or Background work row | `Delete` or `⌫` stops a running sub-agent or background command (the main agent continues) · `Space` opens a card in a floating panel · `Esc` closes its steps |',
     '| Changes | `n` / `p` next / previous hunk · `Shift+N` / `Shift+P` next / previous file · `v` marks the file viewed and moves on · `s` switches unified / split |',
@@ -119,7 +119,7 @@ export function renderShortcuts(): string {
     '| Any row you can peek | `⌥`-click or `Space` peeks it · in the peek `←` / `→` step through rows, `⌘↵` opens it, `Space` or `Esc` closes |',
     '| Sidebar workspace row | `F2` renames · `⌥↓` opens its card · `⌥⇧↑` / `⌥⇧↓` move it up or down (or drag it; `Esc` puts it back) |',
     '| File editor | `⌥Z` toggles word wrap · with Vim editing on: `:w`, `:q`, `:wq` |',
-    '| Desktop window | `⌘=` / `⌘-` / `⌘0` zoom in, out, reset |',
+    '| Desktop window | `⌘=` / `⌘-` / `⌘0` zoom in, out, reset · `⇧⌘W` closes it (so does `⌘W` in a window without panels of its own, or a popped-out one) |',
     '',
   );
   return lines.join('\n');

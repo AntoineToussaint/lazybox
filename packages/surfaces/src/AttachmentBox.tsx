@@ -114,8 +114,8 @@ export function DetailsPreview({ name, lines }: { name: string; lines: string[] 
  * "PDF · 12 pages · 1.2 MiB"). The same size in the composer and in a sent
  * message; a remove button and a ⋯ menu in the composer.
  */
-export function CardBox({ icon, title, subtitle, label, variant, state, preview, previewSize, interactive, onOpen, onRemove, onMove, menu, removeLabel, disabled, note }: {
-  icon: string; title: string; subtitle: string; label: string; variant: 'composer' | 'sent'; state?: 'loading' | 'ready';
+export function CardBox({ icon, thumb, title, subtitle, label, variant, state, preview, previewSize, interactive, onOpen, onRemove, onMove, menu, removeLabel, disabled, note }: {
+  icon: string; /** A picture shown in the icon's place (a PDF's first page). */ thumb?: string; title: string; subtitle: string; label: string; variant: 'composer' | 'sent'; state?: 'loading' | 'ready';
   preview?: ReactNode; previewSize?: { width: number; height: number }; interactive?: boolean;
   onOpen?(): void; onRemove?(): void; onMove?(by: -1 | 1): void; menu?: ReactNode; removeLabel?: string; disabled?: boolean; note?: string;
 }) {
@@ -133,7 +133,7 @@ export function CardBox({ icon, title, subtitle, label, variant, state, preview,
       {...hover.anchorProps(interactive)}
       onKeyDown={boxKeys({ onRemove: disabled ? undefined : onRemove, onMove: disabled ? undefined : onMove, preview: hover.preview || pinned, hide: () => { hover.hide(); setPinned(false); } })}
       onClick={event => { if (onOpen) event.currentTarget.focus({ preventScroll: true }); hover.hide(); open(); }}>
-      <span className="attachment-box-icon" aria-hidden="true"><Icon name={icon} size={20}/></span>
+      {thumb ? <img className="attachment-box-page" src={thumb} alt="" decoding="async" draggable={false}/> : <span className="attachment-box-icon" aria-hidden="true"><Icon name={icon} size={20}/></span>}
       <span className="attachment-box-text"><span className="attachment-box-title">{title}</span><small>{subtitle}</small></span>
     </button>
     {menu}

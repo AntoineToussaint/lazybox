@@ -10,6 +10,7 @@ mod feedback;
 mod host;
 mod layout;
 mod links;
+mod menu_close;
 #[cfg(target_os = "macos")]
 mod notifications_macos;
 mod placement;
@@ -207,6 +208,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             appearance::default_ui_zoom,
             appearance::set_ui_zoom,
             appearance::set_window_background,
+            appearance::desktop_page_ready,
             appearance::share_preference,
             release::app_info,
             release::setup_state,
@@ -238,10 +240,6 @@ fn main() -> Result<(), Box<dyn Error>> {
             title_bar::buttons();
             attention::setup(app.handle())?;
             host::setup(app)?;
-            #[cfg(debug_assertions)]
-            if let Some(receipt) = std::env::var_os("LAZYBOX_DEV_DESKTOP_READY") {
-                std::fs::write(receipt, b"ready")?;
-            }
             Ok(())
         })
         .on_window_event(host::window_event)
@@ -297,6 +295,10 @@ mod tests {
         (
             "set_window_background",
             "supplies the theme color for new windows",
+        ),
+        (
+            "desktop_page_ready",
+            "takes nothing from the page: tells the launcher that started this build that a page rendered",
         ),
         ("notification_permission", "reads what macOS allows"),
         (

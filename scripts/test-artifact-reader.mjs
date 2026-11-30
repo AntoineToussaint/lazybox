@@ -267,6 +267,9 @@ try {
   assert.match(JSON.stringify(discussion.body.message), /Could you check this/);
   assert.equal(fixture.sessions.find(item => item.id === discussion.body.sessionId)?.collectionId, 'alpha');
 
+  // The box is empty while the message is sent too: Snippets is back once it has been.
+  await expect(draft).toHaveValue('');
+  await expect(chat.getByRole('button', { name: 'Snippets', exact: true })).toBeEnabled();
   // Reopening a saved companion keeps the prompt empty; an explicit selection is still offered.
   await page.reload();
   await page.getByRole('button', { name: 'Agent companion', exact: true }).click();

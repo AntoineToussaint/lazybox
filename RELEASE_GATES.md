@@ -1,8 +1,8 @@
 # Release validation
 
 The deterministic release gate has one owner:
-[`scripts/release-gates.json`](scripts/release-gates.json). Staging and
-`make check-release` / `make check-dogfood` run the same ordered catalog, and
+[`scripts/release-gates.json`](scripts/release-gates.json).
+`make check-release` and `make check-dogfood` run the ordered catalog, and
 per-change [CI](#ci) runs it in parallel jobs. Codefly still owns service generation and transport validation;
 the catalog delegates those checks to the existing Make targets.
 
@@ -14,7 +14,7 @@ node scripts/release-gates.mjs run ui
 node scripts/release-gates.mjs run core
 node scripts/release-gates.mjs run native
 node scripts/release-gates.mjs run ui --only inbox,chat-scroll   # named gates
-node scripts/release-gates.mjs shards ui 6                       # CI's matrix
+node scripts/release-gates.mjs shards ui 10                      # CI's matrix
 node scripts/release-gates.mjs run ui --only inbox --retry-flaky # CI: a failed UI gate runs once more
 ```
 
@@ -84,7 +84,7 @@ with `-v`, otherwise a failing test's lines and the package results, as
 `go test` prints them.
 
 The rule cannot erode quietly. Loading the gate catalog (CI's first job,
-staging, `make check-release`) runs
+`make check-release`) runs
 [`scripts/unit-test-timeouts.mjs`](scripts/unit-test-timeouts.mjs), which fails
 on a `node --test` without `--test-timeout=30000`; on a `go test` outside
 the guard (however `go` is named: `go -C <dir> test`, `$GO test`,
@@ -116,26 +116,35 @@ and choose the branch and **full**. Manual runs default to full.
 | Linux Go | Format, vet and the tests (`make test`) | Format, vet, the tests and restart race checks |
 | macOS Go and launcher | — | Full tests, restart race checks and launcher tests |
 | macOS Tauri | — | Build, format, tests and clippy |
-| Playwright | Workspace, inbox, send recovery and voice, in parallel | Every UI gate across six shards |
+| Playwright | Every UI gate, across ten shards | Every UI gate, across ten shards |
 
-Both profiles publish the `ci` result. Fast CI runs every unit suite and
-the common UI paths before merge: a change can only merge once its Go, client
-and worker tests have run. The full profile covers native and cross-platform behavior and
-the complete UI catalog. The release workflow always calls the full profile.
+Both profiles publish the `ci` result. Fast CI runs the Go, client and worker
+unit suites and every UI gate before merge. When it ran only a few UI gates,
+changes that broke the others merged, and later failures went unseen while
+`main` was red (2026-11-25 to 2026-11-30). It does not run the launcher
+suite (`make test-environments`) or the Tauri crate's tests, which need macOS:
+a change to the launcher or the desktop host is qualified by a manual full run
+or by the push to `main`. What a packaged desktop build does to the pages it
+serves is checked on every pull request by the `packaged-pages` gate
+(`scripts/test-packaged-pages.mjs`): it builds the desktop UI, serves it under
+the app's Content-Security-Policy as Tauri rewrites it, and fails when the
+theme does not apply. The full profile adds native and cross-platform behavior. The release workflow always calls the full profile.
 The TypeScript and UI jobs use the same Playwright image, matched to the
 lockfile, for Chromium and its system libraries.
 
 The UI matrix reads the same catalog as local checks.
 `release-gates.mjs shards ui <count>` splits the UI gates into disjoint shards.
-Fast CI selects its smoke gates with `--only` before sharding,
-and each shard runs `release-gates.mjs run ui --only <ids>`, so it gets the same
-environment scrubbing, process groups and deadlines as staging. An `--only`
+Both profiles run them all. The shards are balanced by how long each gate takes
+(`scripts/gate-timings.json`), so they finish together; a gate with no time yet
+counts as the median, so an old file costs minutes, never coverage. Every shard
+uploads its gate report. To refresh the times, download the reports of a run and
+pass them to `release-gates.mjs timings <report...>`. Each shard runs `release-gates.mjs run ui --only <ids>`, so it gets the same
+environment scrubbing, process groups and deadlines as the local release checks. An `--only`
 report records its selection and can never promote a release. CI adds
 `--retry-flaky` ([Flaky in CI](#flaky-in-ci)). Adding a gate to
-the catalog adds it to full CI with no workflow edit; an unclassified `test:` script
-fails the first job, as it fails staging. A failed shard uploads the
-screenshots its suites saved (`.cache/*.png`, `/tmp/lazybox-*.png`) and its
-gate report. The suites drive Playwright as a library, so there are no traces.
+the catalog adds it to CI with no workflow edit; an unclassified `test:` script
+fails the first job, as it fails local release validation. A failed shard also uploads the
+screenshots its suites saved (`.cache/*.png`, `/tmp/lazybox-*.png`). The suites drive Playwright as a library, so there are no traces.
 
 The launcher and browser worker tests use a cached Chromium headless shell.
 The UI shards use the Playwright Ubuntu image matching the npm lockfile. The
@@ -149,7 +158,7 @@ and Tauri embeds WKWebView. CI runs the UI gates on Linux: they drive Playwright
 fixture Runner, and the suites take their browsers from
 [`scripts/fixtures/playwright.mjs`](scripts/fixtures/playwright.mjs), whose
 pages report macOS off a Mac, so ⌘ stays ⌘ (the suites press `Meta`). Run
-`make stage` on a Mac before a release: it runs every gate there, the UI gates
+`make check-release` on a Mac before a release: it runs every gate there, the UI gates
 in macOS WebKit included.
 
 `generated` installs the Codefly CLI release that produced the committed output
@@ -186,8 +195,8 @@ require in branch protection.
 Each run records its profile, catalog fingerprint, initial/final source digest,
 platform, command/arguments, result, exit code and elapsed time per gate. A failed
 gate does not suppress later diagnostic results in `make check-release`.
-Staging uses `--fail-fast`: the first failure stops execution, with all remaining
-gates recorded as `not-run`. Such a receipt cannot promote. Cancellation leaves explicit
+With `--fail-fast`, the first failure stops execution, with all remaining
+gates recorded as `not-run`. Cancellation leaves explicit
 not-run results. Each gate owns a process group, has a deadline, and uses the
 existing launcher cleanup for its descendants. Cleanup failure cannot become a
 passing gate.
@@ -200,21 +209,13 @@ under `.cache` or a temporary directory. Receipts are local validation records, 
 operator with write access to the release store. External toolchain distributions
 still need P00/P02 version qualification and packaging.
 
-`stage` runs inside its frozen candidate, saves `gates.json` there, and writes
-release metadata version 2 only after the full catalog and desktop build succeed.
-`promote` requires every expected gate to have passed for the exact source and
-current policy, plus the original app/source/compiled-worker hashes. Missing, failed, partial,
-outdated-policy or legacy metadata cannot replace the Working pointer. A changed
-policy requires a freshly staged candidate.
-
-Already pinned version-1 installations can still launch; existing user state is
-not migrated or interrupted. They cannot be newly promoted under the stronger
-rules. Version-2 launch verifies the receipt against its frozen policy. Updating
-Dev's policy does not silently invalidate a running Working release.
+Local Working staging builds a frozen candidate. Release qualification runs
+separately through the release catalog and CI. See [Working staging and
+promotion](ENVIRONMENTS.md) for candidate formats and integrity checks.
 
 Default reports go under `.cache/gates-<profile>.json`; `--report <path>` selects
-another output. Run mutable-tree validation while editing is idle, or use
-`make stage` for a separate snapshot. Dependencies and generated outputs may be
+another output. Run mutable-tree validation while editing is idle, or run it in
+a separate checkout. Dependencies and generated outputs may be
 validated/rebuilt; source changes are reported, not silently blessed.
 
 ## Flake detection

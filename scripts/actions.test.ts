@@ -1,5 +1,5 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';
-import {actionDefinitions,actionMenuItems,actionsFor,bindings,canonicalKey,chordFromEvent,displayBinding,displayKey,isChord,nativeMenuItems,resolveMod,runAction,runMenuAction} from '../packages/surfaces/src/actions';
+import {readFileSync} from 'node:fs';import {test} from 'node:test';import assert from 'node:assert/strict';
+import {actionDefinitions,actionMenuItems,actionsFor,bindings,canonicalKey,chordFromEvent,displayBinding,displayKey,isChord,nativeMenuItems,nativeMenuKeys,resolveMod,runAction,runMenuAction} from '../packages/surfaces/src/actions';
 import {keyboardPreset} from '../packages/surfaces/src/keyboard';
 import {fuzzyMatch,bestMatch} from '../packages/surfaces/src/fuzzy';
 import {alertSoundFor, notificationRefusal, sendSystemNotice} from '../packages/surfaces/src/attention-alerts';
@@ -31,8 +31,38 @@ test('handlers: running an action reaches its handler; context menus and the nat
  const menu=nativeMenuItems(keyboardPreset('vim',true));
  const palette=menu.find(i=>i.id==='action:palette.open')!;assert.equal(palette.accelerator,'Cmd+K');assert.equal(palette.section,'Go');
  assert.equal(menu.find(i=>i.id==='action:inbox.open')!.accelerator,undefined,'a sequence has no accelerator');
+ // The menu bar lists each action, title and key once.
+ for(const values of [menu.map(i=>i.id),menu.map(i=>i.title),menu.flatMap(i=>i.accelerator??[])])assert.deepEqual(values,[...new Set(values)]);
  // The menu item a key already ran is not run twice.
  runAction('attention.next',undefined,'keys');assert.equal(runMenuAction('attention.next'),false);});
+test('the desktop menu\'s own keys are no action\'s default chord',()=>{
+ const host=readFileSync(new URL('../apps/desktop/src-tauri/src/host.rs',import.meta.url),'utf8');
+ const plan=host.slice(host.indexOf('fn menu_plan('),host.indexOf('fn native_item('));
+ const keys=[...plan.matchAll(/"(CmdOrCtrl\+[^"]+)"/g)].map(m=>m[1].replace('CmdOrCtrl','Cmd'));
+ assert.ok(keys.includes('Cmd+R')&&keys.includes('Cmd+Shift+W'),'the menu keys are found');
+ const keymap=keyboardPreset('vim',true),used=nativeMenuKeys(keymap);
+ assert.deepEqual(keys.filter(key=>used.includes(key)),[]);
+ const item=(id:string)=>{const found=nativeMenuItems(keymap).find(i=>i.id===id)!;return [found.section,found.title,found.accelerator];};
+ assert.deepEqual(item('action:layout.close'),['File','Close Panel','Cmd+W']);
+ assert.deepEqual(item('action:layout.reopen-tab'),['File','Reopen Closed Tab','Cmd+Shift+T']);
+ // The host starts with Close Panel as the registry declares it.
+ const start=host.slice(host.indexOf('fn starting_actions('));
+ assert.match(start,/"action:layout\.close"[^}]*"Close Panel"[^}]*"File"[^}]*"Cmd\+W"/);});
+test('the menu is told every chord: second ones, and those of actions it does not list',()=>{
+ const keys=nativeMenuKeys({...keyboardPreset('vim',true),'layout.close':'Meta+e or Meta+w','layout.minimize':'Meta+Shift+w','layout.float':'Meta+r x'});
+ for(const key of ['Cmd+E','Cmd+W','Cmd+Shift+W','Cmd+R'])assert.ok(keys.includes(key),key);
+ // The menu takes a ⌘ chord only: a Ctrl chord stays with the page, and with a focused terminal.
+ const close=(keys:string)=>nativeMenuItems({...keyboardPreset('vim',true),'layout.close':keys}).find(i=>i.id==='action:layout.close')!.accelerator;
+ assert.equal(close('Ctrl+w'),undefined);assert.equal(close('Ctrl+w or Meta+e'),'Cmd+E');});
+test('the menu changes no panel behind an open dialog',()=>{
+ const had=(globalThis as any).document;let open=true;
+ (globalThis as any).document={querySelector:(selector:string)=>open&&selector==='dialog[open]'?{}:null};
+ const seen:string[]=[],listen=(e:Event)=>seen.push((e as CustomEvent).detail);window.addEventListener('lazybox-action',listen);
+ try{
+  runMenuAction('layout.close');runMenuAction('layout.reopen-tab');assert.deepEqual(seen,[]);
+  runMenuAction('help.updates');runMenuAction('window.put-back');assert.deepEqual(seen,['help.updates','window.put-back'],'other actions still run, such as a popped-out window\'s');
+  open=false;runMenuAction('layout.close');assert.deepEqual(seen,['help.updates','window.put-back','layout.close']);
+ }finally{window.removeEventListener('lazybox-action',listen);(globalThis as any).document=had;}});
 test('fuzzy ranking: prefixes and word starts beat scattered letters',()=>{
  assert.equal(fuzzyMatch('xyz','New conversation'),null);
  const rank=(q:string,titles:string[])=>titles.map(t=>({t,m:fuzzyMatch(q,t)})).filter(r=>r.m).sort((a,b)=>b.m!.score-a.m!.score).map(r=>r.t);

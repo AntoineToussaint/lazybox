@@ -7,14 +7,15 @@ import { readPreference, writePreference } from './view-state';
 import { useRunnerSettings } from './RunnerSettings';
 import { backAt, backWhen, comeback, bestChoice, isLimitState, limitHeadline, resetTime, sessionLimit, subscriptionChoices, subscriptionDetail, subscriptionName, subscriptionReady, switchesItself, switchLabel, usageRefreshable, type SubscriptionChoice } from './subscription-model';
 import { Icon } from './Icons';
-import { cardStatus, groupByProvider, subscriptionGroups } from './subscription-groups';
+import { bestOtherAgent, cardStatus, continuationChoices, groupByProvider, subscriptionGroups } from './subscription-groups';
+import { agentTitle } from './providers';
 import { ProviderGroups } from './SubscriptionGroups';
+import { doubleClickTo } from './double-click';
 import './subscription-switch.css';
 
 const askedKey = 'auto-switch-asked';
-export const continuationKey = (session: Session) => `subscription-continuation:${session.id}:${session.profileId}:${session.fault}:${session.account?.resetAt ?? ''}`;
 const waitKey = (session: string) => `subscription-wait:${session}`;
-const providerName = (provider: string) => provider === 'codex' ? 'Codex' : 'Claude';
+const providerName = (provider: string) => agentTitle(provider, [], 'this agent');
 
 type Props = {
   session: Session;
@@ -26,7 +27,10 @@ type Props = {
   onSession(session: Session): void;
   onError(message: string): void;
   onOpenContinuation(id: string): void;
-  onContinueInCodex?(profileId: string): Promise<void>;
+  /** Starts a new conversation on this subscription, in the same workspace, with this one's context. */
+  onContinueElsewhere?(profileId: string): Promise<void>;
+  /** Opens "Continue in another agent…" (ContinueElsewhereDialog). */
+  onChooseElsewhere?(): void;
 };
 
 /**
@@ -37,14 +41,15 @@ type Props = {
  * extension's account policy (EXTENSIONS.md): only when one covers the
  * provider do "Always switch automatically" and its one-time question show.
  */
-export function SubscriptionControls({ session, profiles, viewState, dialogOpen, onCloseDialog, onSession, onError, onContinueInCodex, onOpenContinuation }: Props) {
+export function SubscriptionControls({ session, profiles, viewState, dialogOpen, onCloseDialog, onSession, onError, onContinueElsewhere, onChooseElsewhere, onOpenContinuation }: Props) {
   const { api, refresh } = useRunner();
   const [askEverywhere, setAskEverywhere] = useState(false);
   const provider = session.provider || profiles.find(p => p.id === session.profileId)?.provider || '';
   const { settings } = useRunnerSettings();
   const automatic = !!settings?.automaticSwitchingProviders.includes(provider);
   const limit = sessionLimit(session);
-  const continuation = limit && readPreference(viewState, continuationKey(session));
+  // Continued in a new conversation (ContinueElsewhere): the Runner keeps the link, so every device offers it.
+  const continuation = limit && session.continuedInSessionId;
   const switchTo = async (profileId: string, always: boolean) => {
     const result = await api.switchSubscription({ sessionId: session.id, profileId, enableRotation: always });
     if (result.session) onSession(result.session);
@@ -53,7 +58,7 @@ export function SubscriptionControls({ session, profiles, viewState, dialogOpen,
   };
   useEffect(() => setAskEverywhere(false), [session.id]);
   return <>
-    {continuation ? <button type="button" className="text-button" onClick={() => onOpenContinuation(continuation)}>Open continued Codex conversation</button> : limit ? <LimitCard key={session.id} session={session} profiles={profiles} provider={provider} automatic={automatic} viewState={viewState} switchTo={switchTo} onError={onError} onContinueInCodex={onContinueInCodex}/>
+    {continuation ? <button type="button" className="text-button" onClick={() => onOpenContinuation(continuation)}>Open continued conversation</button> : limit ? <LimitCard key={session.id} session={session} profiles={profiles} provider={provider} automatic={automatic} viewState={viewState} switchTo={switchTo} onError={onError} onContinueElsewhere={onContinueElsewhere} onChooseElsewhere={onChooseElsewhere}/>
       : askEverywhere ? <EverywherePrompt provider={provider} onAnswer={async everywhere => {
         try { writePreference(viewState, askedKey, '1'); } catch { /* asked again next time */ }
         setAskEverywhere(false);
@@ -68,14 +73,17 @@ export function SubscriptionControls({ session, profiles, viewState, dialogOpen,
 /**
  * Subscriptions to choose from, in the one order (subscription-groups.ts): by
  * provider under a small header when there is more than one, the current one
- * first. Arrow keys move through every choice, across groups.
+ * first. Arrow keys move through every choice, across groups. Double-clicking
+ * one that can be chosen does what the dialog's main button does with it.
  */
-function ChoiceList({ choices, value, onChange, name, disabled, action }: { choices: SubscriptionChoice[]; value: string; onChange(id: string): void; name: string; disabled?: boolean; action?(choice: SubscriptionChoice): ReactNode }) {
+function ChoiceList({ choices, value, onChange, onActivate, name, disabled, action }: { choices: SubscriptionChoice[]; value: string; onChange(id: string): void; onActivate(choice: SubscriptionChoice): void; name: string; disabled?: boolean; action?(choice: SubscriptionChoice): ReactNode }) {
   return <div className="subscription-choices" role="radiogroup" aria-label="Subscriptions">
     <ProviderGroups groups={groupByProvider(choices, choice => choice.provider)} className="subscription-choice-group">{items => items.map(choice => {
       const extra = action?.(choice);
-      const row = <label key={choice.id} className="subscription-choice" data-ready={choice.ready} data-current={choice.current || undefined}>
-        <input type="radio" name={name} value={choice.id} checked={value === choice.id} disabled={disabled || choice.current || !choice.ready} onChange={() => onChange(choice.id)}/>
+      const off = disabled || choice.current || !choice.ready;
+      const row = <label key={choice.id} className="subscription-choice" data-ready={choice.ready} data-current={choice.current || undefined}
+        {...doubleClickTo(off ? undefined : () => onActivate(choice))}>
+        <input type="radio" name={name} value={choice.id} checked={value === choice.id} disabled={off} onChange={() => onChange(choice.id)}/>
         <span className="subscription-choice-name">{choice.name}{choice.current && <small> · current</small>}</span>
         <small className="subscription-choice-detail">{choice.detail}</small>
       </label>;
@@ -115,21 +123,44 @@ function useUsageCheck(profiles: readonly Profile[]) {
   return { profiles: current, updated, adopt, check };
 }
 
-function SubscriptionStatusDialog({ profiles, currentId, currentLimit, now, onClose }: { profiles: readonly Profile[]; currentId: string; currentLimit?: string; now: number; onClose(): void }) {
+/**
+ * Every subscription and how it stands. A ready one is a choice: the agent's
+ * own switches this conversation to it; another agent's continues in a new
+ * conversation with this one's context (ContinueElsewhere).
+ */
+function SubscriptionStatusDialog({ profiles, provider, currentId, currentLimit, now, busy: cardBusy, onSwitch, onContinueElsewhere, onClose }: { profiles: readonly Profile[]; provider: string; currentId: string; currentLimit?: string; now: number; /** The card's own action in flight: nothing here starts meanwhile. */ busy: string; onSwitch(id: string): Promise<void>; onContinueElsewhere?(id: string): Promise<void>; onClose(): void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { dialog.current?.showModal(); }, []);
-  return <DraggableDialog ref={dialog} className="switch-subscription-dialog" aria-label="All subscriptions" onCancel={onClose}>
-    <DialogHeader><h2>All subscriptions</h2><button type="button" onClick={onClose} aria-label="Close subscription status">×</button></DialogHeader>
-    <ProviderGroups groups={subscriptionGroups(profiles, { currentId, now })}>{items => <dl className="subscription-status-list">{items.map(profile => {
+  const [picked, setPicked] = useState<{ id: string; pending: string }>(), [error, setError] = useState('');
+  const busy = picked?.id || cardBusy;
+  const pick = async (id: string, pending: string, work: () => Promise<void>) => {
+    if (busy) return;
+    setPicked({ id, pending }); setError('');
+    try { await work(); onClose(); } catch (e) { setError(String(e)); setPicked(undefined); }
+  };
+  return <DraggableDialog ref={dialog} className="switch-subscription-dialog" aria-label="All subscriptions" onCancel={event => { if (picked) event.preventDefault(); else onClose(); }}>
+    <DialogHeader><h2>All subscriptions</h2><button type="button" disabled={!!picked} onClick={onClose} aria-label="Close subscription status">×</button></DialogHeader>
+    <ProviderGroups groups={subscriptionGroups(profiles, { currentId, now })}>{items => <ul className="subscription-status-list">{items.map(profile => {
       const status = cardStatus(profile, comeback(profile, now));
-      return <div key={profile.id}><dt>{subscriptionName(profile, profile.id)}{profile.id === currentId && <small> · current</small>}</dt>
-        <dd>{profile.id === currentId && currentLimit || (status === 'Not checked' ? status : subscriptionDetail(profile, now))}</dd></div>;
-    })}</dl>}</ProviderGroups>
+      const name = subscriptionName(profile, profile.id);
+      const current = profile.id === currentId;
+      const detail = current && currentLimit || (status === 'Not checked' ? status : subscriptionDetail(profile, now));
+      const own = profile.provider === provider;
+      const action = current || !subscriptionReady(profile, now) || status === 'Not checked' ? undefined
+        : own ? { label: 'Switch', title: `Continue this conversation on ${name}`, pending: `Switching to ${name}…`, run: () => onSwitch(profile.id) }
+        : onContinueElsewhere ? { label: `New ${agentTitle(profile.provider, profiles)} conversation`, title: `Continue in a new ${agentTitle(profile.provider, profiles)} conversation on ${name}, with this one's context`, pending: `Sending context to ${agentTitle(profile.provider, profiles)}…`, run: () => onContinueElsewhere(profile.id) }
+        : undefined;
+      const body = <><span className="subscription-status-name">{name}{current && <small> · current</small>}</span><small className="subscription-status-detail">{picked?.id === profile.id ? picked.pending : detail}</small></>;
+      return <li key={profile.id}>{action
+        ? <button type="button" className="subscription-status-row" title={action.title} disabled={!!busy} onClick={() => void pick(profile.id, action.pending, action.run)}>{body}<span className="subscription-status-action">{action.label}</span></button>
+        : <div className="subscription-status-row" data-current={current || undefined}>{body}</div>}</li>;
+    })}</ul>}</ProviderGroups>
     {!profiles.length && <p>No subscriptions reported.</p>}
+    {error && <p className="settings-error" role="alert">{error}</p>}
   </DraggableDialog>;
 }
 
-function LimitCard({ session, profiles, provider, automatic, viewState, switchTo, onError, onContinueInCodex }: Pick<Props, 'session' | 'profiles' | 'viewState' | 'onError' | 'onContinueInCodex'> & { provider: string; automatic: boolean; switchTo(id: string, always: boolean): Promise<void> }) {
+function LimitCard({ session, profiles, provider, automatic, viewState, switchTo, onError, onContinueElsewhere, onChooseElsewhere }: Pick<Props, 'session' | 'profiles' | 'viewState' | 'onError' | 'onContinueElsewhere' | 'onChooseElsewhere'> & { provider: string; automatic: boolean; switchTo(id: string, always: boolean): Promise<void> }) {
   const usage = useUsageCheck(profiles);
   const { profiles: currentProfiles, updated } = usage;
   const [showStatus, setShowStatus] = useState(false);
@@ -144,7 +175,8 @@ function LimitCard({ session, profiles, provider, automatic, viewState, switchTo
   const others = choices.filter(c => !c.current && c.ready);
   const [choice, setChoice] = useState('');
   const selected = others.find(c => c.id === choice) || others[0];
-  const codex = !selected && !currentReady && provider !== 'codex' && onContinueInCodex ? bestChoice(subscriptionChoices(profiles, 'codex', '', now)) : undefined;
+  // No other account of this agent is ready: one click continues in a new conversation with another agent.
+  const elsewhere = !selected && !currentReady && onContinueElsewhere ? bestOtherAgent(continuationChoices(currentProfiles, session.profileId, now), provider) : undefined;
   // A pool only switches while an account policy covers the provider.
   const rotating = switchesItself(session, automatic ? [provider] : [], provider);
   const [always, setAlways] = useState(true);
@@ -159,6 +191,12 @@ function LimitCard({ session, profiles, provider, automatic, viewState, switchTo
     if (busy) return;
     setBusy(label); onError('');
     try { await work(); } catch (error) { onError(String(error)); } finally { setBusy(''); }
+  };
+  // act() for the status dialog: it shows the failure itself, so the error comes back to it.
+  const guarded = async (label: string, work: () => Promise<void>) => {
+    if (busy) throw new Error('Another subscription action is in progress.');
+    setBusy(label); onError('');
+    try { await work(); } finally { setBusy(''); }
   };
   const forgetWait = () => { try { writePreference(viewState, waitKey(session.id), ''); } catch { /* nothing kept */ } };
   const checkUsage = () => usage.check(targets);
@@ -181,29 +219,38 @@ function LimitCard({ session, profiles, provider, automatic, viewState, switchTo
     return () => clearTimeout(timer);
   }, [waiting, resetAt]);
   const headline = currentReady ? `${current} is available again` : limitHeadline(current, limit, reportedReset, now);
-  const continueWith = selected && <button type="button" className="primary" disabled={!!busy} onClick={() => void act('switch', async () => { forgetWait(); await switchTo(selected.id, automatic && always && !rotating); })}>{busy === 'switch' ? `Switching to ${selected.name}…` : switchLabel(selected.name)}</button>;
-  const continueInCodex = codex && onContinueInCodex && <button type="button" className="primary" disabled={!!busy} onClick={() => void act('codex', async () => { forgetWait(); setWaiting(false); await onContinueInCodex(codex.id); })}>{busy === 'codex' ? 'Sending context to Codex…' : 'Continue in a new Codex conversation'}</button>;
+  const switchNow = (to: SubscriptionChoice) => { setChoice(to.id); void act('switch', async () => { forgetWait(); await switchTo(to.id, automatic && always && !rotating); }); };
+  const continueWith = selected && <button type="button" className="primary" disabled={!!busy} onClick={() => switchNow(selected)}>{busy === 'switch' ? `Switching to ${selected.name}…` : switchLabel(selected.name)}</button>;
+  const elsewhereAgent = elsewhere && agentTitle(elsewhere.provider, profiles);
+  const continueElsewhere = <>
+    {elsewhere && onContinueElsewhere && <button type="button" className="primary" disabled={!!busy} onClick={() => void act('elsewhere', async () => { forgetWait(); setWaiting(false); await onContinueElsewhere(elsewhere.id); })}>{busy === 'elsewhere' ? `Sending context to ${elsewhereAgent}…` : `Continue in a new ${elsewhereAgent} conversation`}</button>}
+    {onChooseElsewhere && <button type="button" aria-haspopup="dialog" disabled={!!busy} onClick={onChooseElsewhere}>Continue in another agent…</button>}
+  </>;
   const queued = session.queued > 0 && <p className="limit-card-note">Your {session.queued === 1 ? 'message is' : `${session.queued} messages are`} saved and will be sent once, when the conversation continues.</p>;
   const currentLimit = !checkedCurrent && !isLimitState(currentProfile?.availability?.state) ? headline : undefined;
   const statusControl = <>
     <button type="button" aria-haspopup="dialog" onClick={() => setShowStatus(true)}>Show all subscriptions</button>
-    {showStatus && <SubscriptionStatusDialog profiles={currentProfiles} currentId={session.profileId} currentLimit={currentLimit} now={now} onClose={() => setShowStatus(false)}/>}
+    {showStatus && <SubscriptionStatusDialog profiles={currentProfiles} provider={provider} currentId={session.profileId} currentLimit={currentLimit} now={now} onClose={() => setShowStatus(false)}
+      busy={busy}
+      // The card's own Switch, in every respect: one action at a time, and its "Always switch automatically".
+      onSwitch={id => guarded('switch', async () => { forgetWait(); setWaiting(false); await switchTo(id, automatic && always && !rotating); })}
+      onContinueElsewhere={onContinueElsewhere && (id => guarded('elsewhere', async () => { forgetWait(); setWaiting(false); await onContinueElsewhere(id); }))}/>}
   </>;
   if (waiting && !currentReady) return <section className="limit-card is-waiting" aria-label="Subscription limit" data-limit={limit}>
     <p className="limit-card-line"><strong>Waiting for {current}: {backWhen(session.account?.resetAt, now)}.</strong> The conversation continues on its own then.</p>
     {queued}
-    <div className="limit-card-actions">{continueWith}{continueInCodex}{refreshButton}{statusControl}<button type="button" disabled={!!busy} onClick={() => { forgetWait(); setWaiting(false); }}>Don’t wait</button></div>
+    <div className="limit-card-actions">{continueWith}{continueElsewhere}{refreshButton}{statusControl}<button type="button" disabled={!!busy} onClick={() => { forgetWait(); setWaiting(false); }}>Don’t wait</button></div>
   </section>;
   return <section className="limit-card" aria-label="Subscription limit" data-limit={limit}>
     <h3>{headline}</h3>
     {currentReady ? <p>Continue the interrupted request on this subscription.</p> : selected ? <p>Continue this conversation on {others.length > 1 ? 'another subscription' : selected.name}. The interrupted request picks up where it stopped.</p>
-      : <p>No other {providerName(provider)} subscription is available right now. {codex ? 'Send the conversation context to Codex and continue in this workspace.' : 'Add another subscription in Settings → Subscriptions.'}</p>}
-    {!currentReady && (others.length > 1 ? <ChoiceList choices={others} value={selected?.id || ''} onChange={setChoice} name={`limit-${session.id}`} disabled={!!busy}/> : selected && <p className="limit-card-detail">{selected.name} · {selected.detail}</p>)}
+      : <p>No other {providerName(provider)} subscription is available right now. {elsewhere ? `Send the conversation context to ${elsewhereAgent} and continue in this workspace.` : `Add another subscription in Settings → Subscriptions${onChooseElsewhere ? ', or continue in another agent' : ''}.`}</p>}
+    {!currentReady && (others.length > 1 ? <ChoiceList choices={others} value={selected?.id || ''} onChange={setChoice} onActivate={switchNow} name={`limit-${session.id}`} disabled={!!busy}/> : selected && <p className="limit-card-detail">{selected.name} · {selected.detail}</p>)}
     {queued}
     <div className="limit-card-actions">
       {continueOnCurrent}
       {!currentReady && continueWith}
-      {continueInCodex}
+      {continueElsewhere}
       {refreshButton}
       {statusControl}
       {!currentReady && (waitable ? <button type="button" disabled={!!busy} onClick={() => { try { writePreference(viewState, waitKey(session.id), String(resetAt)); } catch { /* waits while open */ } resumed.current = false; setWaiting(true); }}>Wait for reset</button>
@@ -211,6 +258,47 @@ function LimitCard({ session, profiles, provider, automatic, viewState, switchTo
     </div>
     {!currentReady && others.length > 0 && automatic && !rotating && <label className="limit-card-auto"><input type="checkbox" checked={always} disabled={!!busy} onChange={event => setAlways(event.target.checked)}/>Always switch automatically</label>}
   </section>;
+}
+
+/**
+ * "Continue in another agent…": a new conversation in the same workspace, on
+ * any other subscription of any agent, that starts from this one's context
+ * (continuation-prompt.ts). The files are shared, so the work's state carries
+ * over; this conversation stays as it is.
+ */
+export function ContinueElsewhereDialog({ session, profiles, onClose, onContinue }: { session: Session; profiles: readonly Profile[]; onClose(): void; onContinue(profileId: string): Promise<void> }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { dialog.current?.showModal(); }, []);
+  const usage = useUsageCheck(profiles);
+  const now = Date.now();
+  const provider = session.provider || profiles.find(p => p.id === session.profileId)?.provider || '';
+  const choices = continuationChoices(usage.profiles, session.profileId, now);
+  // The person's pick while it can take work, else the best other agent: also
+  // once the list arrives, or after a refresh says the pick is limited.
+  const [choice, setChoice] = useState('');
+  const target = choices.find(c => c.id === choice && c.ready) || bestOtherAgent(choices, provider) || choices.find(c => c.ready);
+  const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const targets = usage.profiles.filter(usageRefreshable);
+  const [checking, setChecking] = useState(false);
+  const agent = target ? agentTitle(target.provider, profiles) : '';
+  const go = async (to = target) => {
+    if (!to || busy) return;
+    setChoice(to.id); setBusy(true); setError('');
+    try { await onContinue(to.id); onClose(); } catch (e) { setError(String(e)); setBusy(false); }
+  };
+  return <DraggableDialog ref={dialog} className="switch-subscription-dialog" aria-labelledby="continue-elsewhere-title" onCancel={event => { if (busy) event.preventDefault(); else onClose(); }}>
+    <DialogHeader><h2 id="continue-elsewhere-title">Continue in another agent</h2><span className="switch-subscription-tools">
+      {targets.length > 0 && <button type="button" className={checking ? 'is-refreshing' : undefined} aria-label="Refresh usage" title="Refresh usage" aria-busy={checking || undefined} disabled={busy || checking}
+        onClick={() => { setChecking(true); setError(''); void usage.check(targets).catch(e => setError(String(e))).finally(() => setChecking(false)); }}><Icon name="refresh" size={15}/></button>}
+      <button type="button" disabled={busy} aria-label="Close continue in another agent" onClick={onClose}>×</button>
+    </span></DialogHeader>
+    <p>Starts a new conversation in this workspace and sends it this one’s context: the requests, the answers and tool results, queued messages and your draft. The files are shared, so it picks up the work where it is. This conversation stays as it is.</p>
+    {session.busy && !sessionLimit(session) && <p className="limit-card-note">This conversation is still working. Stop it first, so two agents do not edit the same files.</p>}
+    {choices.length > 0 ? <ChoiceList choices={choices} value={target?.id || ''} onChange={setChoice} onActivate={to => void go(to)} name={`elsewhere-${session.id}`} disabled={busy}/>
+      : <p className="limit-card-detail">No other subscription is signed in. Add one in Settings → Subscriptions.</p>}
+    {error && <p className="settings-error" role="alert">{error}</p>}
+    <footer><button disabled={busy} onClick={onClose}>Cancel</button><button className="primary" data-autofocus disabled={busy || !target} onClick={() => void go()}>{busy && target ? `Sending context to ${agent}…` : target ? `Continue in ${agent}` : 'Continue'}</button></footer>
+  </DraggableDialog>;
 }
 
 function EverywherePrompt({ provider, onAnswer }: { provider: string; onAnswer(everywhere: boolean): void }) {
@@ -232,6 +320,11 @@ function SwitchDialog({ session, profiles, provider, automatic, onClose, onSessi
   const [choice, setChoice] = useState(() => bestChoice(choices)?.id || '');
   const target = others.find(c => c.id === choice && c.ready) || bestChoice(choices);
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const go = async (to = target) => {
+    if (!to || busy) return;
+    setChoice(to.id); setBusy(true); setError('');
+    try { await switchTo(to.id, false); onClose(); } catch (e) { setError(String(e)); setBusy(false); }
+  };
   // A usage check or a cleared limit in flight: 'refresh', or the subscription being marked.
   const [pending, setPending] = useState('');
   const [confirming, setConfirming] = useState('');
@@ -277,15 +370,11 @@ function SwitchDialog({ session, profiles, provider, automatic, onClose, onSessi
       <button type="button" disabled={busy} aria-label="Close switch subscription" onClick={onClose}>×</button>
     </span></DialogHeader>
     <p>The conversation continues on the subscription you choose, with everything so far. {session.busy ? 'The current turn moves with it.' : 'Your next message goes to the new subscription.'}</p>
-    {(choices.length > 1 || choices.some(c => c.clear)) && <ChoiceList choices={choices} value={target?.id || ''} onChange={setChoice} name={`switch-${session.id}`} disabled={busy} action={rowAction}/>}
+    {(choices.length > 1 || choices.some(c => c.clear)) && <ChoiceList choices={choices} value={target?.id || ''} onChange={setChoice} onActivate={to => void go(to)} name={`switch-${session.id}`} disabled={busy} action={rowAction}/>}
     {choices.length <= 1 && <p className="limit-card-detail">No other {providerName(provider)} subscription is signed in. Add one in Settings → Subscriptions.</p>}
     {automatic ? <label className="limit-card-auto"><input type="checkbox" checked={rotating} disabled={busy || (!rotating && others.every(c => profiles.find(p => p.id === c.id)?.isolation !== 'environment'))} onChange={event => void toggle(event.target.checked)}/>Switch automatically when a subscription reaches its limit</label>
       : others.length > 0 && <p className="limit-card-note">Lazybox switches only when you ask. Switching by itself at a limit is an extension: Settings → Extensions.</p>}
     {error && <p className="settings-error" role="alert">{error}</p>}
-    <footer><button disabled={busy} onClick={onClose}>Cancel</button><button className="primary" data-autofocus disabled={busy || !target} onClick={async () => {
-      if (!target) return;
-      setBusy(true); setError('');
-      try { await switchTo(target.id, false); onClose(); } catch (e) { setError(String(e)); setBusy(false); }
-    }}>{busy && target ? `Switching to ${target.name}…` : target ? switchLabel(target.name) : 'Switch'}</button></footer>
+    <footer><button disabled={busy} onClick={onClose}>Cancel</button><button className="primary" data-autofocus disabled={busy || !target} onClick={() => void go()}>{busy && target ? `Switching to ${target.name}…` : target ? switchLabel(target.name) : 'Switch'}</button></footer>
   </DraggableDialog>;
 }

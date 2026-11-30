@@ -29,6 +29,7 @@ type AccountClient struct {
 	command               *exec.Cmd
 	done                  chan struct{}
 	err                   error
+	suggested             string
 	closeOnce             sync.Once
 }
 
@@ -64,6 +65,62 @@ func OpenAccount(ctx context.Context, binary string, env []string, home string) 
 	return &AccountClient{ctx: life, cancel: cancel, binary: binary, home: home, scratch: scratch, env: filtered}, nil
 }
 
+// SuggestEmail fills in the address on Claude's sign-in page; call it before Login.
+func (a *AccountClient) SuggestEmail(email string) { a.suggested = email }
+
+// CancelLogin stops the sign-in process; once it returns, it saves nothing more.
+func (a *AccountClient) CancelLogin(ctx context.Context, _ string) error {
+	a.cancel()
+	a.mu.Lock()
+	done := a.done
+	a.mu.Unlock()
+	if done == nil {
+		return nil
+	}
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// SignedInEmail is the account Claude says this private directory is signed in
+// to now, from a fresh process; empty when it is signed out.
+func (a *AccountClient) SignedInEmail(ctx context.Context) (string, error) {
+	cmd := exec.CommandContext(ctx, a.binary, "auth", "status")
+	cmd.Env = a.env
+	cmd.Dir = a.home
+	// Signed out, Claude prints its status and exits non-zero.
+	output, _ := cmd.Output()
+	var status struct {
+		LoggedIn bool
+		Email    string
+	}
+	if json.Unmarshal(output, &status) != nil {
+		return "", errors.New("Claude could not report its account")
+	}
+	if !status.LoggedIn {
+		return "", nil
+	}
+	return strings.TrimSpace(status.Email), nil
+}
+
+// SignOut signs this private directory out with Claude's own command.
+func (a *AccountClient) SignOut(ctx context.Context) error {
+	cmd := exec.CommandContext(ctx, a.binary, "auth", "logout")
+	for _, value := range a.env {
+		if !strings.HasPrefix(value, "DISABLE_LOGOUT_COMMAND=") {
+			cmd.Env = append(cmd.Env, value)
+		}
+	}
+	cmd.Dir = a.home
+	if cmd.Run() != nil {
+		return errors.New("Claude could not sign out")
+	}
+	return nil
+}
+
 // Login starts Claude's browser sign-in; Claude has no device-code sign-in.
 func (a *AccountClient) Login(ctx context.Context, method string) (accounts.Login, error) {
 	if method != "" && method != accounts.BrowserSignIn {
@@ -74,7 +131,11 @@ func (a *AccountClient) Login(ctx context.Context, method string) (accounts.Logi
 		a.mu.Unlock()
 		return accounts.Login{}, errors.New("login already started or closed")
 	}
-	cmd := exec.CommandContext(a.ctx, a.binary, "auth", "login", "--claudeai")
+	args := []string{"auth", "login", "--claudeai"}
+	if a.suggested != "" {
+		args = append(args, "--email="+a.suggested)
+	}
+	cmd := exec.CommandContext(a.ctx, a.binary, args...)
 	cmd.Env = a.env
 	cmd.Dir = a.home
 	stdin, err := cmd.StdinPipe()

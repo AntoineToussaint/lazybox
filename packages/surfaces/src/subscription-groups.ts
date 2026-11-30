@@ -1,6 +1,6 @@
 import { agentIcon, agentTitle } from './providers';
 import type { Profile } from '@lazybox/protocol';
-import { comeback, type Comeback, orderSubscriptions, subscriptionDetail, subscriptionName, subscriptionReady, type SubscriptionLike } from './subscription-model';
+import { comeback, type Comeback, orderSubscriptions, subscriptionChoice, subscriptionDetail, subscriptionName, subscriptionReady, type SubscriptionChoice, type SubscriptionLike } from './subscription-model';
 
 /**
  * Subscriptions grouped by provider, the one way every list shows them
@@ -44,6 +44,20 @@ export function groupByProvider<T>(items: readonly T[], providerOf: (item: T) =>
 /** Subscriptions by provider, each group in the one order (orderSubscriptions). */
 export function subscriptionGroups<T extends SubscriptionLike>(profiles: readonly T[], options: { currentId?: string; now?: number } = {}): ProviderGroup<T>[] {
   return groupByProvider(orderSubscriptions(profiles, options), profile => profile.provider, profiles);
+}
+
+/**
+ * Where a conversation can continue as a new one ("Continue in another
+ * agent…"): every subscription but the one it runs on, of every agent, in
+ * group order (Claude, Codex, then the others), ready ones first in a group.
+ */
+export function continuationChoices(profiles: readonly Profile[], currentId: string, now = Date.now()): SubscriptionChoice[] {
+  return subscriptionGroups(profiles.filter(p => p.id !== currentId), { now }).flatMap(group => group.items.map(p => subscriptionChoice(p, currentId, now)));
+}
+
+/** The one-click choice of a limit card: the first ready subscription of another agent. */
+export function bestOtherAgent(choices: readonly SubscriptionChoice[], provider: string): SubscriptionChoice | undefined {
+  return choices.find(c => c.ready && c.provider !== provider);
 }
 
 /**

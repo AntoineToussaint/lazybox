@@ -74,6 +74,7 @@ const (
 	GrantReadReleases      = "read:releases"
 	GrantReadArtifacts     = "read:artifacts"
 	GrantReminders         = "manage:reminders"
+	GrantEditMessages      = "edit:messages"
 	GrantClone             = "answer:preferences"
 	GrantCompound          = "review:archives"
 	GrantDiskScan          = "scan:disk"
@@ -94,11 +95,26 @@ const (
 // the policy itself; these grants admit no RPC to a panel.
 const SwitchAccountsPrefix = "switch:"
 
+// ContinueAgentsPrefix is a grant to continue conversations in another agent
+// (continue:codex, continue:acp:gemini): an account policy's continueIn lists
+// exactly these agents, so allowing the grant is allowing that move, and an
+// edit that adds one is asked again before it moves anything.
+const ContinueAgentsPrefix = "continue:"
+
+// ModelCatalogPrefix is a grant to name and price models from a feed
+// (models:https://…/models.json; EXTENSIONS.md, "Model catalog"). The Runner
+// fetches the address itself; it admits no RPC to a panel. The grant holds
+// the whole address, so another address is asked again before it is used.
+const ModelCatalogPrefix = "models:"
+
+// maxGrant is long enough for a feed's address.
+const maxGrant = 300
+
 // AccountPolicyGrants are the switch grants, one per provider.
 var AccountPolicyGrants = []string{SwitchAccountsPrefix + "claude", SwitchAccountsPrefix + "codex"}
 
 // ExtensionGrants are the fixed grants, in the order the sheet lists them.
-var ExtensionGrants = []string{GrantReadWorkspaces, GrantReadSessions, GrantReadAttention, GrantReadCommands, GrantReadMissions, GrantReadUsage, GrantReadRuntime, GrantReadPulls, GrantReadReleases, GrantReadArtifacts, GrantReadMailbox, GrantShowRuntime, GrantShowGitHub, GrantDraftArtifact, GrantShowConversations, GrantDiskScan, GrantReminders, GrantSendMessages, GrantClone, GrantCompound}
+var ExtensionGrants = []string{GrantReadWorkspaces, GrantReadSessions, GrantReadAttention, GrantReadCommands, GrantReadMissions, GrantReadUsage, GrantReadRuntime, GrantReadPulls, GrantReadReleases, GrantReadArtifacts, GrantReadMailbox, GrantShowRuntime, GrantShowGitHub, GrantDraftArtifact, GrantShowConversations, GrantDiskScan, GrantReminders, GrantSendMessages, GrantClone, GrantCompound, GrantEditMessages}
 
 // ExtensionIcons are the icons a panel may name (the app's own set).
 var ExtensionIcons = []string{"puzzle", "chart", "columns", "activity", "target", "sliders", "globe", "bell", "inbox", "checklist", "report", "notes", "card", "tag", "sparkle", "shield", "agent", "eye", "history", "file", "folder", "chat", "terminal", "branch", "cloud", "review", "layout"}
@@ -133,6 +149,11 @@ type ExtensionAccountPolicy struct {
 	// Accounts are the accounts to try, in order (profile ids); empty is every
 	// other signed-in account of the provider.
 	Accounts []string `json:"accounts"`
+	// ContinueIn are the agents ("codex", "claude", "acp:<id>"), in order, a
+	// conversation of a provider it switches continues in, as a new
+	// conversation in the same workspace, once no account of its own agent can
+	// take work (runner/continuation.go). Empty: it never leaves its agent.
+	ContinueIn []string `json:"continueIn"`
 }
 
 // ExtensionManifest is what extension.yaml declares.
@@ -228,8 +249,8 @@ func ParseExtension(data []byte) (ExtensionManifest, []Issue, error) {
 	if out.Name == "" && seen["name"] == nil {
 		p.issues = append(p.issues, Issue{Path: "name", Line: 1, Message: "an extension needs a name, as Settings and its panel show it", Severity: "error"})
 	}
-	if len(out.Panels) == 0 && seen["panels"] == nil && seen["accountPolicy"] == nil && !slices.Contains(out.Grants, GrantClone) && !slices.Contains(out.Grants, GrantCompound) {
-		p.issues = append(p.issues, Issue{Path: "panels", Line: 1, Message: "an extension needs at least one panel, or an account policy", Severity: "error"})
+	if len(out.Panels) == 0 && seen["panels"] == nil && seen["accountPolicy"] == nil && len(modelFeeds(out.Grants)) == 0 && !slices.Contains(out.Grants, GrantClone) && !slices.Contains(out.Grants, GrantCompound) && !slices.Contains(out.Grants, GrantEditMessages) {
+		p.issues = append(p.issues, Issue{Path: "panels", Line: 1, Message: "an extension needs at least one panel, an account policy or a models: grant", Severity: "error"})
 	}
 	// Approving the grants is approving the policy, so they must agree.
 	var switching []string
@@ -246,16 +267,47 @@ func ParseExtension(data []byte) (ExtensionManifest, []Issue, error) {
 	case out.AccountPolicy != nil:
 		out.AccountPolicy.Providers = switching
 	}
+	// The sheet's network list says every site it uses, its feed's included.
+	feeds := modelFeeds(out.Grants)
+	if len(feeds) > 1 {
+		p.fail(seen["grants"], "grants", "name one model catalog (one %s grant)", ModelCatalogPrefix)
+	}
+	for _, feed := range feeds {
+		if origin := feedOrigin(feed); !slices.Contains(out.Hosts, origin) {
+			p.fail(seen["grants"], "grants", "%s%s needs %s in network", ModelCatalogPrefix, feed, origin)
+		}
+	}
+	// continueIn and the continue:<agent> grants name the same agents.
+	var continuing []string
+	for _, g := range out.Grants {
+		if agent, ok := strings.CutPrefix(g, ContinueAgentsPrefix); ok {
+			continuing = append(continuing, agent)
+		}
+	}
+	listed := []string{}
+	if out.AccountPolicy != nil {
+		listed = out.AccountPolicy.ContinueIn
+	}
+	for _, agent := range listed {
+		if !slices.Contains(continuing, agent) {
+			p.fail(seen["accountPolicy"], "accountPolicy.continueIn", "continuing in %s needs the grant %s%s", agent, ContinueAgentsPrefix, agent)
+		}
+	}
+	for _, agent := range continuing {
+		if !slices.Contains(listed, agent) {
+			p.fail(seen["grants"], "grants", "%s%s is for accountPolicy.continueIn; list %s there, or remove the grant", ContinueAgentsPrefix, agent, agent)
+		}
+	}
 	return out, p.issues, nil
 }
 
 // accountPolicy reads a manifest's accountPolicy mapping.
 func (p *parser) accountPolicy(n *yaml.Node) *ExtensionAccountPolicy {
 	if n.Kind != yaml.MappingNode {
-		p.fail(n, "accountPolicy", "must be a mapping with switchOnLimit and, optionally, accounts")
+		p.fail(n, "accountPolicy", "must be a mapping with switchOnLimit and, optionally, accounts and continueIn")
 		return nil
 	}
-	policy := &ExtensionAccountPolicy{Providers: []string{}, Accounts: []string{}}
+	policy := &ExtensionAccountPolicy{Providers: []string{}, Accounts: []string{}, ContinueIn: []string{}}
 	for key, value := range pairs(n) {
 		at := "accountPolicy." + key.Value
 		switch key.Value {
@@ -280,12 +332,34 @@ func (p *parser) accountPolicy(n *yaml.Node) *ExtensionAccountPolicy {
 					policy.Accounts = append(policy.Accounts, id)
 				}
 			}
+		case "continueIn":
+			if value.Tag == "!!null" {
+				continue
+			}
+			agents := p.list(value, at, 64)
+			if len(agents) > 8 {
+				p.fail(value, at, "at most 8 agents")
+				continue
+			}
+			for _, name := range agents {
+				switch {
+				case !agentPattern.MatchString(name):
+					p.fail(value, at, "%q is not an agent: claude, codex or acp:<id>", name)
+				case slices.Contains(policy.ContinueIn, name):
+					p.warn(value, at, "%s is listed twice", name)
+				default:
+					policy.ContinueIn = append(policy.ContinueIn, name)
+				}
+			}
 		default:
-			p.warn(key, at, "unknown key %q is ignored%s", key.Value, didYouMean(key.Value, []string{"switchOnLimit", "accounts"}))
+			p.warn(key, at, "unknown key %q is ignored%s", key.Value, didYouMean(key.Value, []string{"switchOnLimit", "accounts", "continueIn"}))
 		}
 	}
 	return policy
 }
+
+// agentPattern is an agent a conversation runs on: claude, codex or acp:<id>.
+var agentPattern = regexp.MustCompile(`^(claude|codex|acp:[a-z0-9][a-z0-9._-]{0,63})$`)
 
 // profileIDPattern is an account id, as accounts enrolls them.
 var profileIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
@@ -394,7 +468,7 @@ func (p *parser) extensionGrants(n *yaml.Node) []string {
 	var out []string
 	for i, item := range n.Content {
 		at := fmt.Sprintf("grants[%d]", i)
-		grant := p.str(item, at, 80)
+		grant := p.str(item, at, maxGrant)
 		if grant == "" {
 			continue
 		}
@@ -416,6 +490,18 @@ func checkGrant(grant string) string {
 	if slices.Contains(ExtensionGrants, grant) || slices.Contains(AccountPolicyGrants, grant) {
 		return ""
 	}
+	if agent, ok := strings.CutPrefix(grant, ContinueAgentsPrefix); ok {
+		if !agentPattern.MatchString(agent) {
+			return fmt.Sprintf("%q is not an agent to continue in: continue:claude, continue:codex or continue:acp:<id>", agent)
+		}
+		return ""
+	}
+	if feed, ok := strings.CutPrefix(grant, ModelCatalogPrefix); ok {
+		if feedOrigin(feed) == "" {
+			return fmt.Sprintf("%q is not a model catalog's address: models:https://host/path.json, with no user, query or fragment", feed)
+		}
+		return ""
+	}
 	if action, ok := strings.CutPrefix(grant, GrantDoPrefix); ok {
 		a, found := registry.Action(action)
 		if !found {
@@ -427,7 +513,44 @@ func checkGrant(grant string) string {
 		return ""
 	}
 	known := append(slices.Clone(ExtensionGrants), AccountPolicyGrants...)
-	return fmt.Sprintf("there is no grant %q%s; grants are %s, or do:<action>", grant, didYouMean(grant, known), strings.Join(known, ", "))
+	return fmt.Sprintf("there is no grant %q%s; grants are %s, models:<https address>, or do:<action>", grant, didYouMean(grant, known), strings.Join(known, ", "))
+}
+
+// modelFeeds are the addresses of the models: grants.
+func modelFeeds(grants []string) []string {
+	var out []string
+	for _, g := range grants {
+		if feed, ok := strings.CutPrefix(g, ModelCatalogPrefix); ok {
+			out = append(out, feed)
+		}
+	}
+	return out
+}
+
+// feedOrigin is the origin of a model catalog's address, as network lists
+// it; "" when it is not a plain https address of a file.
+func feedOrigin(feed string) string {
+	u, err := url.Parse(feed)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || len(u.Path) < 2 || u.Opaque != "" || strings.ContainsAny(feed, "?#*\\") {
+		return ""
+	}
+	// What the sheet shows is what is fetched: plain ASCII (no invisible or
+	// text-reversing characters), and no step up or down in the path.
+	for _, r := range feed {
+		if r <= ' ' || r > '~' {
+			return ""
+		}
+	}
+	for _, part := range strings.Split(u.Path, "/") {
+		if part == "." || part == ".." {
+			return ""
+		}
+	}
+	origin, problem := CheckExtensionHost(u.Scheme + "://" + u.Host)
+	if problem != "" {
+		return ""
+	}
+	return origin
 }
 
 func (p *parser) extensionHosts(n *yaml.Node) []string {
@@ -531,6 +654,43 @@ func (e ExtensionInfo) SwitchesFor(provider string) bool {
 	}
 	grants, _ := e.Effective()
 	return slices.Contains(grants, SwitchAccountsPrefix+provider)
+}
+
+// ModelCatalog is the address of the model catalog this extension provides
+// now: it runs, and the person approved exactly that address and its origin.
+// "" for none.
+func (e ExtensionInfo) ModelCatalog() string {
+	if !e.Runs() {
+		return ""
+	}
+	grants, hosts := e.Effective()
+	for _, feed := range modelFeeds(grants) {
+		if slices.Contains(hosts, feedOrigin(feed)) {
+			return feed
+		}
+	}
+	return ""
+}
+
+// ContinuesFor is the agents this extension's account policy continues a
+// conversation of provider in, in order, once no account of provider can take
+// work: it runs, and the person approved switch:<provider> and, for each
+// agent, continue:<agent>. Never provider itself. Nil when none.
+func (e ExtensionInfo) ContinuesFor(provider string) []string {
+	if !e.Runs() || e.Manifest.AccountPolicy == nil || len(e.Manifest.AccountPolicy.ContinueIn) == 0 {
+		return nil
+	}
+	grants, _ := e.Effective()
+	if !slices.Contains(grants, SwitchAccountsPrefix+provider) {
+		return nil
+	}
+	var out []string
+	for _, agent := range e.Manifest.AccountPolicy.ContinueIn {
+		if agent != provider && slices.Contains(grants, ContinueAgentsPrefix+agent) {
+			out = append(out, agent)
+		}
+	}
+	return out
 }
 
 func intersect(asked, approved []string) []string {
@@ -1249,12 +1409,17 @@ func ExtensionSchema() string {
 					"icon":        map[string]any{"enum": ExtensionIcons},
 					"entry":       map[string]any{"type": "string", "pattern": `^[^/:?#\\][^:?#\\]*\.html?$`, "default": "index.html"},
 				}}},
-			"grants": map[string]any{"type": "array", "maxItems": maxExtensionGrants, "uniqueItems": true, "items": map[string]any{"enum": append(append(slices.Clone(ExtensionGrants), AccountPolicyGrants...), doGrants...)}},
-			"accountPolicy": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"switchOnLimit"},
+			"grants": map[string]any{"type": "array", "maxItems": maxExtensionGrants, "uniqueItems": true, "items": map[string]any{"anyOf": []any{
+				map[string]any{"enum": append(append(slices.Clone(ExtensionGrants), AccountPolicyGrants...), doGrants...)},
+				map[string]any{"type": "string", "pattern": "^" + ContinueAgentsPrefix + strings.TrimPrefix(agentPattern.String(), "^"), "description": "Continue conversations in this agent (accountPolicy.continueIn)"},
+				map[string]any{"type": "string", "maxLength": maxGrant, "pattern": `^models:https://[A-Za-z0-9.:-]+/[!-"$-)+->@-\[\]-~]+$`, "description": "Name and price models from the catalog at this address; its origin is listed in network"},
+			}}},
+			"accountPolicy": map[string]any{"type": "object", "additionalProperties": false,
 				"description": "What the Runner does when a conversation reaches a limit (EXTENSIONS.md, Account policy); needs a switch:<provider> grant",
 				"properties": map[string]any{
 					"switchOnLimit": map[string]any{"type": "boolean", "description": "Move the conversation to another of your signed-in accounts"},
 					"accounts":      map[string]any{"type": "array", "maxItems": 16, "uniqueItems": true, "items": map[string]any{"type": "string"}, "description": "Accounts to try, in order; empty is every other one"},
+					"continueIn":    map[string]any{"type": "array", "maxItems": 8, "uniqueItems": true, "items": map[string]any{"type": "string", "pattern": agentPattern.String()}, "description": "Agents (claude, codex, acp:<id>) to continue a conversation in, as a new conversation, once no account of its own agent can take work; each needs a continue:<agent> grant; empty never leaves its agent"},
 				}},
 			"network": map[string]any{"type": "array", "maxItems": maxExtensionHosts, "items": map[string]any{"type": "string", "pattern": `^(https://(\*\.)?[a-z0-9.-]+|http://(localhost|127\.0\.0\.1))(:[0-9]+)?/?$`}},
 		},

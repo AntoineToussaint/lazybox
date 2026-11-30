@@ -168,10 +168,11 @@ export function useSlashCommands(o: Options) {
   const setText = (text: string, snippetKey?: string) => {
     latest.current.setText(text, snippetKey);
     // The caret goes to the end a frame later, once the box holds the text — unless
-    // the person typed on meanwhile: what they typed keeps its caret.
+    // the person typed on meanwhile, or selected text: a frame can be late, and
+    // a Delete meant for the selection would then delete nothing.
     const box = latest.current.textarea.current;
     if (box && document.activeElement !== box) box.focus({ preventScroll: true });
-    requestAnimationFrame(() => { const box = latest.current.textarea.current; if (box && box.value === text) box.setSelectionRange(text.length, text.length); });
+    requestAnimationFrame(() => { const box = latest.current.textarea.current; if (box && box.value === text && box.selectionStart === box.selectionEnd) box.setSelectionRange(text.length, text.length); });
   };
   const finish = () => { const back = stash.current ?? ''; stash.current = null; setText(back); };
   /** Put `/name ` in the box (its choices show), keeping any draft to come back after. */

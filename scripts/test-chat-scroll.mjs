@@ -230,6 +230,12 @@ async function run(name,engine){
   await shift('0px','Content shrinking above the viewport');
   // Rich text can replace a node while keeping the surrounding message.
   // Replace the exact hit element, then grow an earlier row in the same frame.
+  // The gap between two messages can be at the top edge: move up a little, to a message.
+  await pane.evaluate(node=>{
+   const box=node.getBoundingClientRect(),hit=()=>document.elementFromPoint(box.left+node.clientWidth/2,box.top+1);
+   for(let i=0;i<40&&!hit()?.closest('[data-message-id]');i++)node.scrollTop-=4;
+  });
+  await pause(300);
   await pane.evaluate(node=>{
    const box=node.getBoundingClientRect(),hit=document.elementFromPoint(box.left+node.clientWidth/2,box.top+1);
    if(!hit?.closest('[data-message-id]'))throw new Error('expected a transcript anchor');

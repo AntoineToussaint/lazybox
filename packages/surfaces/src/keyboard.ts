@@ -75,9 +75,11 @@ const storageKey = "keyboard:v2";
  * ⌘⌥⇧ arrows, ⌃⌘ arrows, ⌃1–9, ⌘T) and the reset chord; version 6 predates ⌘N
  * (a new task) and ⌘⇧N (a new conversation in this workspace); version 7 predates ⌘⇧L
  * (next layout); version 8 predates Right ⌥ alone for dictation and ⌘↵ to send;
- * version 9 predates Send now, which took ⌘↵ from Send message (idle, it still sends).
+ * version 9 predates Send now, which took ⌘↵ from Send message (idle, it still sends);
+ * version 10 had ⌘[ and ⌘] change the conversation: ⌘[ is Back, and both are the
+ * file editor's, so those are ⇧⌘[ and ⇧⌘], as for tabs in other Mac apps.
  */
-const keymapVersion = 10;
+const keymapVersion = 11;
 /**
  * A saved keymap, brought up to date. Saved keys always win. An action the
  * save predates takes its default keys, in the saved leader (`Ctrl+b p` for a
@@ -100,6 +102,12 @@ export function migrateKeymap(raw: unknown, menu: readonly MenuEntry[] = [], mac
   // ⌘↵ is Send now's since version 10: a saved Send message gives it up, unless it is that action's only key.
   const modEnter = resolveMod("Mod+Enter", mac), sendKeys = bindings(map["chat.send"]);
   if (kept.has("chat.send") && sendKeys.includes(modEnter) && sendKeys.length > 1) map["chat.send"] = joinBindings(sendKeys.filter((binding) => binding !== modEnter));
+  // ⌘[ and ⌘] as they came move to ⇧⌘[ and ⇧⌘], unless something else has those. Keys the person chose stay.
+  if (version < 11) for (const [id, key] of [["conversation.previous", "["], ["conversation.next", "]"]] as const) {
+    const before = resolveMod(`Mod+${key}`, mac), after = resolveMod(`Mod+Shift+${key}`, mac);
+    const taken = keyboardActions.some((a) => a.id !== id && bindings(map[a.id]).some((value) => canonicalBinding(value) === after));
+    if (kept.has(id) && map[id] === before && !taken) map[id] = after;
+  }
   const leader = map["navigation.exit"];
   const menuKeys = new Set(menu.map((entry) => canonicalBinding(`${leader} ${entry.key}`)));
   const added = keyboardActions.map((a) => ({ action: a, candidates: kept.has(a.id) ? (a.id === "files.find" && version < 2 ? [resolveMod("Mod+p", mac)] : a.id === "conversation.new" && version < 7 ? [resolveMod("Mod+Shift+n", mac)] : a.id === "voice.dictate" && version < 9 ? ["AltRight"] : []) : bindings(withLeader(defaults[a.id], leader)) }));
@@ -180,6 +188,8 @@ export function ownedByFocus(binding: string, target: Pick<Element, "closest"> |
   const mod = parts.includes("Meta") || parts.includes("Ctrl"), alt = parts.includes("Alt");
   if (alt && mod && (name === "ArrowLeft" || name === "ArrowRight") && target.closest(".editor-area")) return true;
   if (alt && (name === "ArrowUp" || name === "ArrowDown") && target.closest(".monaco-editor")) return true;
+  // Off a Mac, Ctrl+Shift+[ and Ctrl+Shift+] fold and unfold code (a Mac's editor uses ⌥⌘).
+  if (parts.includes("Ctrl") && parts.includes("Shift") && !alt && (name === "[" || name === "]") && target.closest(".monaco-editor")) return true;
   // ⌥⇧↑ / ⌥⇧↓ on a focused sidebar row move it (useListReorder), off a Mac too, where they also resize panels.
   if (alt && parts.includes("Shift") && !mod && (name === "ArrowUp" || name === "ArrowDown") && target.closest("[data-reorder-id]")) return true;
   return false;

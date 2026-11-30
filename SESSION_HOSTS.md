@@ -156,6 +156,10 @@ notices in the conversation.
   `WatchEvents` from its last folded cursor.
 - Cancelling a hosted process's context stops it, exactly as for a local pipe.
   Only an explicit `Detach`, or the Runner dying outright, leaves it running.
+- A hosted process sends its host nothing once it starts to detach
+  (`jsonl.Process` refuses with `ErrDetached`). Detaching cancels the work the
+  Runner was doing for the agent, and a reply of that cancelled work would
+  answer the request, so the next Runner would never be given it again.
 - A command's connection to its host that ends without the host saying why
   (not superseded, not this Runner detaching) is re-attached from the last
   chunk recorded, as a restart would; the command was not stopped. A host

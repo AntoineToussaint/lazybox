@@ -14,7 +14,7 @@ tauri-build = { version = "=2.7.6", features = [] }
 [dependencies]
 # `unstable` is Tauri's multiwebview: a Web panel is a child webview of the
 # window it is docked in (WORKSPACES.md, "The Web panel").
-tauri = { version = "=2.12.5", features = ["dynamic-acl", "unstable"] }
+tauri = { version = "=2.12.7", features = ["dynamic-acl", "unstable"] }
 tauri-plugin-http = "=2.9.0"
 tauri-plugin-opener = "=2.7.3"
 tauri-plugin-clipboard-manager = "=2.5.0"
@@ -42,7 +42,7 @@ objc2 = "0.6"
 block2 = "0.6"
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSData", "NSDictionary", "NSError", "NSString", "NSURL", "NSLocale", "NSSet", "NSArray", "NSEnumerator", "NSOperation", "NSObjCRuntime", "NSUserDefaults", "NSGeometry", "NSBundle"] }
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSView", "NSResponder", "NSWindow", "NSButton", "NSControl", "NSGraphics", "NSWorkspace"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSApplication", "NSEvent", "NSView", "NSResponder", "NSWindow", "NSButton", "NSControl", "NSGraphics", "NSWorkspace"] }
 objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "objc2-core-foundation", "WKWebView", "WKSnapshotConfiguration"] }
 # Voice (src/voice.rs): dictation with the Speech framework on-device, the
 # microphone through AVAudioEngine, and read-aloud with AVSpeechSynthesizer.

@@ -12,6 +12,17 @@ test('native usage preserves percentages, buckets and reset times without sessio
  assert.throws(()=>quotaObservation(report({five_hour:{utilization:0}},{rate_limits_available:false})));
 });
 
+test('a Claude login that is gone reads as sign-in required, and only when the account says so', () => {
+ const none = report(null, {rate_limits_available:false, subscription_type:null});
+ const out = quotaObservation(none, {tokenSource:'none', apiProvider:'firstParty'});
+ assert.equal(out.state, 'auth_required'); assert.equal(out.reason, 'not_signed_in'); assert.deepEqual(out.windows, []);
+ assert.equal(quotaObservation(none, {tokenSource:'none'}).state, 'auth_required');
+ // Unknown identity, an API key, a third-party backend or a signed-in account: still an unavailable quota.
+ for (const account of [{}, {tokenSource:'none', apiKeySource:'ANTHROPIC_API_KEY'}, {tokenSource:'none', apiProvider:'vertex' as const}, {email:'claude-fixture@example.invalid', apiProvider:'firstParty' as const}]) assert.throws(() => quotaObservation(none, account));
+ // Plan limits present: a usage report wins over a stale identity.
+ assert.equal(quotaObservation(report({five_hour:{utilization:1,resets_at:null}}), {tokenSource:'none'}).state, 'available');
+});
+
 test('native account email is separate from subscription plan and missing identity stays absent', () => {
  const usage = report({five_hour:{utilization:42,resets_at:null}});
  assert.equal(quotaObservation(usage, {email:'claude-fixture@example.invalid'}).email, 'claude-fixture@example.invalid');

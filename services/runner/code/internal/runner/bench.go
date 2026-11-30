@@ -33,6 +33,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/engine"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/githubconnection"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/journal"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/modelcatalog"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/preferences"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/repositories"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/repositorycatalog"
@@ -178,6 +179,7 @@ type Execution struct {
 	browserTools bool
 }
 type Bench struct {
+	extensionRunMu     sync.Mutex
 	cloneMu            sync.Mutex
 	conversationCosts  sync.Map
 	verificationFlow   sync.Map
@@ -238,6 +240,8 @@ type Bench struct {
 	// (provider_availability.go); a test may replace its Probe.
 	Availability     *availability.Cache
 	ProviderReleases availability.ReleaseCache
+	// Models is the model catalog in use (model_catalog.go).
+	Models modelcatalog.Current
 	// Adapters is an injection boundary for deterministic conformance tests.
 	Adapters map[string]agent.Adapter
 	// ACP lists the ACP agents the Runner runs (acp_agents.go).
@@ -498,11 +502,7 @@ func New(cfg Config) (*Bench, error) {
 		_ = b.Detach()
 		return nil, err
 	}
-	basePrices := telemetry.DefaultRates()
-	for model, rate := range cfg.MeterPrices {
-		basePrices[model] = rate
-	}
-	b.Preferences, err = preferences.Open(filepath.Join(cfg.State, "runner-settings.json"), basePrices)
+	b.Preferences, err = preferences.Open(filepath.Join(cfg.State, "runner-settings.json"), b.basePrices)
 	if err != nil {
 		_ = b.Detach()
 		return nil, err
@@ -539,6 +539,7 @@ func New(cfg Config) (*Bench, error) {
 	b.watchArtifacts()
 	b.watchWorkflowReviews()
 	b.openPower()
+	b.watchModelCatalog()
 	if err = b.migrateAccounts(); err != nil {
 		_ = b.Detach()
 		return nil, err
@@ -586,8 +587,21 @@ func (b *Bench) Get(id string) (*Execution, error) {
 	if err != nil {
 		return nil, err
 	}
-	b.archives[id] = e
+	// An attempt whose agent is still starting is no ended conversation: its
+	// stand-in is not kept, and readers are told to come back (Starting).
+	if !b.pending[id] {
+		b.archives[id] = e
+	}
 	return e, nil
+}
+
+// Starting reports whether the attempt's record exists while its agent has
+// not started yet. Its journal is not being written by an engine: read as it
+// is, it would look like a conversation that ended.
+func (b *Bench) Starting(id string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.pending[id]
 }
 func (b *Bench) List() []*Execution {
 	b.mu.Lock()
@@ -867,7 +881,7 @@ func (b *Bench) openWithID(id, profile, cwd, resume string, options accounts.Opt
 	if err := agent.ValidEffort(selected.Provider, options.Effort); err != nil {
 		return nil, err
 	}
-	if options.Model, err = availability.ResolveModel(selected.Provider, options.Model); err != nil {
+	if options.Model, err = availability.ResolveModel(b.Models.Get(), selected.Provider, options.Model); err != nil {
 		return nil, err
 	}
 	if err = options.Validate(); err != nil {
@@ -935,6 +949,7 @@ func (b *Bench) openWithID(id, profile, cwd, resume string, options accounts.Opt
 	if parent != nil {
 		record.ForkedFrom, record.ForkCursor = parent.ForkedFrom, parent.ForkCursor
 		record.ForkThread, record.ForkTurn = parent.ForkThread, parent.ForkTurn
+		record.ContinuedFrom, record.ContinuedIn, record.ContinuationKey = parent.ContinuedFrom, parent.ContinuedIn, parent.ContinuationKey
 		record.Title = parent.Title
 		if parent.Snapshot.Title != "" {
 			record.Title = parent.Snapshot.Title
@@ -946,7 +961,10 @@ func (b *Bench) openWithID(id, profile, cwd, resume string, options accounts.Opt
 		}
 	}
 	var inherited []agent.Event
-	if len(fork) > 0 {
+	if len(fork) > 0 && fork[0].cut > 0 {
+		// The earlier attempts' journals are the history, read up to the cut.
+		record.Cut = fork[0].cut
+	} else if len(fork) > 0 {
 		record.ForkedFrom = fork[0].source
 		record.ForkCursor = fork[0].cursor
 		record.ForkThread, record.ForkTurn = fork[0].thread, fork[0].turn
@@ -961,6 +979,7 @@ func (b *Bench) openWithID(id, profile, cwd, resume string, options accounts.Opt
 	if len(fork) > 0 {
 		open.ForkThread = fork[0].thread
 		open.ForkAfterTurn = fork[0].turn
+		open.ForkAfterMessage = fork[0].message
 	}
 	if parent != nil && profile == parent.Snapshot.Profile {
 		open.ProviderSettings = parent.ProviderSettings
@@ -976,7 +995,16 @@ func (b *Bench) openWithID(id, profile, cwd, resume string, options accounts.Opt
 		snapshot.Closed = true
 		snapshot.Fault = "provider startup failed"
 		snapshot.Status = agent.Failed
+		if record.Cut > 0 {
+			// The fork that would have replaced the conversation never started:
+			// nothing is cut, and this attempt is a failed resume of the
+			// conversation as it was, which can be resumed like any other.
+			snapshot.Reference = parent.Snapshot.Reference
+		}
 		saveErr := b.History.SaveState(context.Background(), id, snapshot, record.ProviderSettings)
+		if record.Cut > 0 {
+			saveErr = errors.Join(saveErr, b.History.Amend(context.Background(), id, func(r *sessionstore.Record) { r.Cut = 0 }))
+		}
 		spool.Dispose()
 		return nil, errors.Join(err, saveErr)
 	}

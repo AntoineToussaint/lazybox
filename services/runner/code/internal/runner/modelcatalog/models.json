@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "models": [
+    {"provider": "claude", "id": "claude-opus-5-5", "name": "Opus 5.5", "description": "For complex work and everyday tasks", "price": {"version": "anthropic-standard-2026-11-02", "input": 4000, "output": 20000, "cacheRead": 200, "cacheWrite5m": 5000, "cacheWrite1h": 8000}},
+    {"provider": "claude", "id": "claude-sonnet-5-5", "name": "Sonnet 5.5", "description": "Most efficient for simpler tasks", "price": {"version": "anthropic-standard-2026-11-02", "input": 2000, "output": 10000, "cacheRead": 100, "cacheWrite5m": 2500, "cacheWrite1h": 4000}},
+    {"provider": "claude", "id": "claude-haiku-5-5", "name": "Haiku 5.5", "description": "Fastest for quick answers", "price": {"version": "anthropic-standard-2026-11-19", "input": 100, "output": 500, "cacheRead": 10, "cacheWrite5m": 125, "cacheWrite1h": 200, "maxInput": 100000}},
+    {"provider": "claude", "id": "claude-fable-5-2", "name": "Fable 5.2", "description": "For your toughest challenges", "price": {"version": "anthropic-standard-2026-11-19", "input": 8000, "output": 40000, "cacheRead": 200, "cacheWrite5m": 10000, "cacheWrite1h": 16000}},
+    {"provider": "claude", "id": "claude-fable-5-1", "price": {"version": "anthropic-standard-2026-11-03", "input": 10000, "output": 50000, "cacheRead": 250, "cacheWrite5m": 12500, "cacheWrite1h": 20000}},
+    {"provider": "claude", "id": "claude-opus-4-6", "price": {"version": "anthropic-standard-2026-11-02", "input": 5000, "output": 25000, "cacheRead": 500, "cacheWrite5m": 6250, "cacheWrite1h": 10000}},
+    {"provider": "claude", "id": "claude-opus-4-7", "price": {"version": "anthropic-standard-2026-11-02", "input": 5000, "output": 25000, "cacheRead": 500, "cacheWrite5m": 6250, "cacheWrite1h": 10000}},
+    {"provider": "claude", "id": "claude-opus-4-8", "price": {"version": "anthropic-standard-2026-11-02", "input": 5000, "output": 25000, "cacheRead": 500, "cacheWrite5m": 6250, "cacheWrite1h": 10000}},
+    {"provider": "claude", "id": "claude-opus-5", "price": {"version": "anthropic-standard-2026-11-02", "input": 5000, "output": 25000, "cacheRead": 500, "cacheWrite5m": 6250, "cacheWrite1h": 10000}},
+    {"provider": "claude", "id": "claude-sonnet-4-6", "price": {"version": "anthropic-standard-2026-11-02", "input": 3000, "output": 15000, "cacheRead": 300, "cacheWrite5m": 3750, "cacheWrite1h": 6000}},
+    {"provider": "claude", "id": "claude-sonnet-5", "price": {"version": "anthropic-standard-2026-11-02", "input": 2000, "output": 10000, "cacheRead": 200, "cacheWrite5m": 2500, "cacheWrite1h": 4000}},
+    {"provider": "codex", "id": "gpt-6.2-sol", "name": "GPT-6.2 Sol", "description": "For everyday coding and professional work", "price": {"version": "openai-standard-2026-11-19", "input": 2000, "output": 10000, "cacheRead": 100, "cacheWrite5m": 0, "cacheWrite1h": 0, "maxInput": 272000, "longContext": true}},
+    {"provider": "codex", "id": "gpt-6.2-astra", "name": "GPT-6.2 Astra", "description": "For demanding reasoning and coding", "price": {"version": "openai-standard-2026-11-19", "input": 8000, "output": 40000, "cacheRead": 400, "cacheWrite5m": 0, "cacheWrite1h": 0, "maxInput": 272000, "longContext": true}},
+    {"provider": "codex", "id": "gpt-6.1-sol", "name": "GPT-6.1-Sol", "description": "Workhorse model for coding and everyday work", "price": {"version": "openai-standard-2026-11-19", "input": 2000, "output": 10000, "cacheRead": 100, "cacheWrite5m": 0, "cacheWrite1h": 0, "maxInput": 272000}},
+    {"provider": "codex", "id": "gpt-6-astra", "name": "GPT-6-Astra", "description": "Frontier intelligence for the most demanding work", "price": {"version": "openai-standard-2026-11-19", "input": 10000, "output": 50000, "cacheRead": 1000, "cacheWrite5m": 0, "cacheWrite1h": 0, "maxInput": 272000}},
+    {"provider": "codex", "id": "gpt-6.1-terra", "name": "GPT-6.1 Terra", "description": "Balanced model for straightforward work", "price": {"version": "openai-standard-2026-11-19", "input": 1000, "output": 5000, "cacheRead": 50, "cacheWrite5m": 0, "cacheWrite1h": 0, "maxInput": 272000}},
+    {"provider": "codex", "id": "gpt-6-luna", "name": "GPT-6-Luna", "description": "Fast and affordable model for easier tasks", "price": {"version": "openai-standard-2026-11-19", "input": 100, "output": 500, "cacheRead": 10, "cacheWrite5m": 0, "cacheWrite1h": 0, "maxInput": 272000}},
+    {"provider": "codex", "id": "gpt-5.3-codex", "price": {"version": "openai-standard-2026-11-02", "input": 1750, "output": 14000, "cacheRead": 175, "cacheWrite5m": 0, "cacheWrite1h": 0}},
+    {"provider": "codex", "id": "gpt-5.4", "price": {"version": "openai-standard-2026-11-02", "input": 2500, "output": 15000, "cacheRead": 250, "cacheWrite5m": 0, "cacheWrite1h": 0, "maxInput": 272000}},
+    {"provider": "codex", "id": "gpt-5.5", "price": {"version": "openai-standard-2026-11-19", "input": 5000, "output": 30000, "cacheRead": 500, "cacheWrite5m": 0, "cacheWrite1h": 0, "maxInput": 272000}},
+    {"provider": "codex", "id": "gpt-6-sol", "price": {"version": "openai-standard-2026-11-19", "input": 2000, "output": 10000, "cacheRead": 200, "cacheWrite5m": 0, "cacheWrite1h": 0, "maxInput": 272000, "longContext": true}}
+  ]
+}

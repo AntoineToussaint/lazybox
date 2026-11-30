@@ -561,7 +561,9 @@ how you arrange it:
   workspace header lists every kind, focuses one that is shown and reopens a
   closed one where its kind was last docked. ⌘\ splits the active panel: a
   tab moves into a group of its own beside its group, or, when it is alone,
-  Panels opens to choose what goes beside it. ⌘W closes the active panel, ⌃Tab
+  Panels opens to choose what goes beside it. ⌘W closes the active panel
+  (in a window without panels of its own, such as a chat's, it closes the
+  window; ⇧⌘W, **File → Close Window**, closes any window), ⌃Tab
   goes through every tab (the active group's, then the next group's), ⇧⌘T
   reopens the last conversation tab closed. These and the rest of the group menu (split down,
   float, open in new window, minimize, show a panel, change or reset the
@@ -985,9 +987,25 @@ commit of each new branch, including any uncommitted files it captured.
 Ignored files are outside that snapshot. The Runner requires each recorded
 repository snapshot to be available and complete. **Use current workspace
 files** shares the live working directory with the source conversation.
-Codex requires bounded thread forks. Claude uses the saved native assistant message at the end of a completed turn. Older Claude turns without this identifier cannot supply that boundary. Turn
-boundaries from a different native thread and retry prompts with attachments
+Codex requires bounded thread forks. Claude uses the saved native assistant message at the end of a completed turn. For an older Claude turn recorded without it, the worker finds that message in Claude's own transcript by the identifier of the turn's last API message, which the turn's usage records carry; a turn Claude has since compacted out of its session cannot supply the boundary. Turn
+boundaries of another provider or account and retry prompts with attachments
 are currently unavailable.
+
+After installing and approving **Edit messages** in Extensions, **Edit** on one of your messages (or **Edit message** in its menu) changes it
+in the same conversation instead of starting another one: the message becomes
+a text box where it stands, Enter sends and Escape gives up. Sending stops the
+agent and cancels the commands it was running, removes what came after the
+message from the conversation, and continues from the provider's session as it
+was just before the message, with the revised text as the next message. The
+conversation keeps its tab, title and place. It is cut at the same boundary as
+a restart, in whichever provider session recorded the turn before the message,
+so a message can be edited again and so can any earlier one. Workspace files
+are not changed; revert them first from the turn's marker if they should be.
+The replaced messages are no longer shown: they stay in the Runner's journal
+and in the provider's session. If the provider cannot start from that point,
+nothing is replaced: the conversation is as it was, stopped, and resumes like
+any other. A message sent while the agent was working has no **Edit**, since
+it is recorded inside the turn it waited for.
 
 Each conversation keeps its latest 100 turns and 20 reverts; older ones are
 pruned with their refs (`codeCheckpoints` in the Runner configuration changes
@@ -1408,4 +1426,4 @@ Open a second workspace or detach a conversation, then place both windows on the
 
 Use **Move Focused Window to Next Display** to send a detached conversation or workspace to another monitor. Use **Save Current Window Positions** before rearranging a laptop and external displays. **Restore Saved Window Positions** reapplies that snapshot to matching open windows for this Runner. Windows whose display is missing fit onto the primary display. Restoring positions keeps each workspace, conversation and draft open. Normal app restart continues to restore the last live arrangement automatically.
 
-The Back button in the workspace header returns to the previous workspace, conversation, page, or Settings tab in this window. Press Alt+Left or Command+[. In Documentation the same shortcuts return through the pages you read, then close the viewer.
+The Back button in the workspace header returns to the previous workspace, conversation, page, or Settings tab in this window. Press Alt+Left or Command+[; Shift+Command+[ and Shift+Command+] change the conversation. While the file editor has the focus, Command+[ and Command+] indent. In Documentation the same shortcuts return through the pages you read, then close the viewer.

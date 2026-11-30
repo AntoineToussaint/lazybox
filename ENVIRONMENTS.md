@@ -37,6 +37,18 @@ on the same resolved origin. No credential is put in the Vite URL or public asse
 Vite binds a loopback port assigned by the OS and serves only UI source/dependencies.
 The launcher gives Vite and Tauri the same per-launch script nonce so React's
 development startup script can run under the Dev content security policy.
+Tauri sends its policy only with pages it serves itself, and Dev's pages come
+from Vite, so the Vite server sends the Dev policy with every response: Dev
+enforces what a packaged build enforces, plus the Vite origin, its reload
+socket and the script nonce.
+
+A launcher that waits for the desktop (managed Dev, Working activation) waits
+for a receipt the app writes once a page has rendered with its theme applied
+(`apps/desktop/src/ready.tsx`, the `desktop_page_ready` command), not when the
+process starts. The report says a themed page rendered, not that the workspace
+in it works. A Working app that opens a blank or unstyled window never
+reports: the launch fails after five minutes and activation restores the
+previous release. Dev's limit is thirty minutes, as it also compiles the app.
 UI watchers share the explicit macOS compatibility policy in
 [release validation](RELEASE_GATES.md#watcher-diagnostic). The desktop launcher
 reports its backend; `LAZYBOX_V2_UI_WATCHER=default|native|polling` overrides it.
@@ -92,19 +104,18 @@ make working
 
 Staging copies source into a new release directory, excluding `.git`, `.cache`, private
 `runner.config.json`, `.env` files, dependencies and build output. It installs
-locked npm dependencies, runs the [shared release catalog](RELEASE_GATES.md),
-builds the native app, and records each gate result plus source, app and compiled
-worker checksums.
-It disables Codefly source watching in the candidate before validation/hashing;
-Working uses bundled assets and does not follow Dev source edits.
-It never reads the credential stores to populate another environment.
+locked npm dependencies once, builds the CLI, snippet helper, workers, web assets
+and native app, and records checksums of the source, the app, the compiled
+worker and the other built outputs (the `lazybox` command, the browser worker
+and the phone app). Working
+uses the frozen source with Codefly hot reload disabled.
 
-New candidates use metadata version 2. Promotion rejects partial/failed receipts,
-changed gate policy and older metadata without a complete receipt. Previously
-pinned version-1 builds keep their existing launch path; stage again to promote
-them under the new validation rules. Staging stops at the first failed gate and records remaining gates as not run.
-Use `make check-release` for a complete diagnostic run. A failing stage leaves only its diagnostic
-`gates.json` (its source, dependencies and app are removed) without promoting or starting anything.
+Working candidates use metadata version 4. Promotion verifies the built files;
+a pinned version-3 release, which did not record the other built outputs, still
+launches.
+Version-2 candidates still require their release gate receipts. A pinned
+version-1 installation can still launch. Run `make check-release` separately
+for release qualification. A failed Working build leaves the current pin intact.
 Each stage first sweeps candidates earlier stages left without a `release.json` (failed, or
 interrupted before their own cleanup) down to their `gates.json`; the pinned release and the one
 before it are never touched.
@@ -118,7 +129,7 @@ certify live provider authorization or every resumability path.
 
 Promotion changes only the release selected for the next Working launch. It
 neither replaces a running app nor restarts its Runner, copies credentials,
-or migrates its database. Restart Working explicitly to adopt a candidate. The
+or migrates its database. Restart Working explicitly to adopt a candidate. Stopping the terminal launcher also closes the desktop it started, so the next launch opens the selected release. The
 restart keeps running agents. They stay on the binary that started their
 session host until they end.
 The pointer records the previous release; selecting an older binary is **not**
@@ -163,6 +174,10 @@ locators and an allowlisted toolchain PATH/Go resource limit. Credentials remain
 in their existing private stores. An installed definition is bound to the
 selected release, compiled worker, executable and public configuration hashes.
 Changing that contract requires explicit installation while stopped.
+The Runner's arguments are part of it: after an update of Lazybox's source that
+changes them (for example the directory of the `lazybox` command agents run),
+`working-client` and `runner-service-start` refuse the installed service until
+it is stopped, installed and started again.
 
 `runner-service-status` reports supervisor process state; `readiness: not-probed`
 is intentional. `working-client` checks the private endpoint's authenticated
@@ -326,15 +341,20 @@ reinstalling dependencies underneath a running development environment.
 
 In the Lazybox workspace Actions panel, run **Rebuild Dev**
 (`lazybox/rebuild-dev`) to build and launch Dev, or **Stage Working**
-(`lazybox/stage-working`) to validate a Working candidate. Each action
+(`lazybox/stage-working`) to build and open Working from main. Each action
 fast-forwards the configured repository home's clean `main` and uses its
 existing environment root. Run one action at a time so both can safely update
 the same checkout.
 
 Dev reports readiness when its Runner answers and the rebuilt desktop opens.
 If a launcher predates the managed shutdown receipt, close it yourself before
-the first managed rebuild. Stage Working checks a Git archive of the selected
-commit and prints the candidate ID when the checks pass. Promotion is separate.
+the first managed rebuild. Stage Working builds from a Git archive of the selected commit while the old
+Working app runs. After the build succeeds, the action promotes the candidate,
+restarts the Working Runner and opens its desktop. It reports the running
+candidate ID and revision after Runner and desktop readiness. A Codefly-managed
+Runner is updated through its service installation. A failed activation attempts
+to restore the previous pin and running installation. The command-line
+`make stage` still builds a candidate for explicit promotion.
 
 An interrupted action can leave `managed-build.lock` in the environment root.
 Confirm the build has ended before moving that lock aside and retrying.

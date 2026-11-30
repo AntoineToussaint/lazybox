@@ -15,10 +15,20 @@ import (
 // Previous links immutable attempts within one stable ConversationID.
 type Record struct {
 	// Native source point for retrying the first locally authored prompt of a fork.
-	ForkThread                                                       string `json:",omitempty"`
-	ForkTurn                                                         string `json:",omitempty"`
-	ForkedFrom                                                       string `json:",omitempty"`
-	ForkCursor                                                       uint64 `json:",omitempty"`
+	ForkThread string `json:",omitempty"`
+	ForkTurn   string `json:",omitempty"`
+	ForkedFrom string `json:",omitempty"`
+	ForkCursor uint64 `json:",omitempty"`
+	// ContinuedFrom and ContinuedIn link a conversation continued in a new one
+	// (continuation.go): the new one's ContinuedFrom is the source's attempt,
+	// the source's ContinuedIn the new one's. ContinuationKey is the request
+	// that opened the new one, so a retry returns it. Successors keep all three.
+	ContinuedFrom   string `json:",omitempty"`
+	ContinuedIn     string `json:",omitempty"`
+	ContinuationKey string `json:",omitempty"`
+	// ContinuationBrief is the new conversation's brief until it is
+	// delivered, so a retry sends the same one; never copied to a successor.
+	ContinuationBrief                                                string `json:",omitempty"`
 	DisplayTitle                                                     string // Resolved conversation title; projections derive this from the root attempt or explicit rename.
 	ProfileBindings                                                  map[string]string
 	ID, ConversationID, Previous, WorkID, CollectionID, Cwd, Purpose string
@@ -54,6 +64,10 @@ type Record struct {
 	// the conversation on read, never stored in an attempt.
 	PinnedAt   int64 `json:",omitempty"`
 	ArchivedAt int64 `json:",omitempty"`
+	// Cut: this attempt replaced the conversation from one of the person's
+	// messages on (an edit in place). It is that message's cursor in the
+	// timeline of the attempts before this one, which is read only up to it.
+	Cut uint64 `json:",omitempty"`
 }
 
 // Store commits the identity before provider startup and the observed state

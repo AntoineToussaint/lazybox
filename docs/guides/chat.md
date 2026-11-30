@@ -56,8 +56,11 @@ it did.
   microphone in the message box — see [Voice](voice.md).
 - **Attach** files with the paperclip, by dropping them on the chat, or by
   pasting a screenshot. Up to four files, 20 MiB per message. Each file is a
-  box above the message: an image as its thumbnail, a PDF with its page
-  count, any other file by name and size. Hover a box (or Tab to it) to
+  box above the message: an image as its thumbnail, a PDF with its first page
+  and page count, any other file by name and size. A PDF's page is drawn in
+  the Lazybox window; one that is damaged, needs a password or takes too long
+  keeps its icon, and is still sent. Sent PDFs show their first page too,
+  except on a paired phone. Hover a box (or Tab to it) to
   preview it; click it, or press Enter, to open it. Delete or Backspace
   removes the focused box, ⌥← and ⌥→ (or a drag) reorder them, and × removes
   one too. On a phone, tap a box to open it. A file over a limit stays out as
@@ -71,6 +74,17 @@ it did.
   message instead. A pasted box counts as one of the four files, and it is
   kept with your draft if the window reloads. Large pasted boxes use the local
   attachment store and can still be edited after reloading.
+- **Paste a link** to a public web page and it gets a card above the message;
+  the link itself stays in the text. Choose **Show preview** for the page's
+  title and its own sharing image, or the site's icon when it has none. Lazybox
+  contacts the site only when you choose it, not when you paste, because
+  opening some links (a one-time sign-in or invitation) uses them up. The
+  preview is loaded by your Runner, without your browser's cookies and without
+  running the page's scripts, so a page you must sign in to may only show its
+  sign-in page. Addresses on your computer or a private network have no
+  preview. × removes the card and keeps the link. Cards are not attachments:
+  they don't count toward the four files and aren't sent. The last three pasted
+  links are shown, and reloading the window clears the cards.
 - Attached files, including screenshots, are saved with the draft on this device.
   The composer remembers their names immediately. Binary files and large pasted
   boxes finish saving in the background. Closing or reloading the window before
@@ -181,7 +195,9 @@ the menu highlights the one you use most. For example, typing `/rev` can select
   message box has the keyboard back. If the provider rejects the model but
   the agent is still running, choose another model before retrying your message.
   Lazybox resolves known model names such as `Fable 5.2` to their provider IDs.
-  For a model outside the built-in list, use the full ID from your provider.
+  For a model outside the list, use the full ID from your provider. The
+  **Model catalog** extension (Settings → Extensions) keeps the list and prices
+  up to date between Lazybox releases.
 - **The agent's own** commands — Claude's built-ins and your project's or your
   own `.claude/commands` — with their descriptions and argument hints. Choosing
   one completes `/name ` for its arguments; `Enter` sends it as the prompt and
@@ -209,7 +225,9 @@ read, Stop, Archive and Delete.
 
 **Questions** show their options as cards: click, or press `1`–`9`; `↑` `↓`,
 `Space` and `Enter` work too. *Other…* lets you answer in your own words.
-Several questions are answered together and sent with `⌘↵`.
+Several questions are answered together and sent with `⌘↵`. Double-click a
+choice of a single-choice question to pick it and send, once every question
+is answered.
 
 **Approvals** show exactly what will run: the command (highlighted) and its
 folder, or the diff of a file edit, with risk hints such as a recursive
@@ -565,15 +583,33 @@ In the sub-agent panel, the timer shows elapsed run time. After a minute without
 
 If the provider stops responding during a turn, the chat reports any background work still running. With an empty composer, choose **Continue from here** to ask the agent to check existing commands and results before finishing the task. Once the Runner accepts the continuation, the button shows a delivery confirmation while the chat waits for updated turn status. You can also send your own follow-up.
 
-Choose **Draw** beside the attachment button to sketch in the embedded
-Excalidraw editor. **Attach drawing** puts a PNG in the draft. Choose **Edit**
-on its thumbnail to reopen the strokes. Editing an attached picture adds the
-annotated copy beside the original. In an artifact with an agent companion, choose **Annotate** on a
-Mermaid diagram to attach the marked image with its Mermaid source and version
-reference. Add your instructions and send the draft to the agent.
+## Draw and annotate
+
+<video controls playsinline preload="none" aria-label="Demo: annotate an upload diagram and attach it to an agent draft" src="/demos/annotate-diagram.mp4" poster="/demos/annotate-diagram.webp" style="width:100%;height:auto"></video>
+
+The 11-second demo shows how to circle the upload step, undo and redo the stroke, and attach the result. The message asks the agent to add a retry if that step fails.
+
+| Start here | What to do |
+| --- | --- |
+| Blank canvas | Choose **Draw** beside the attachment button. Sketch, then choose **Attach drawing** to add a PNG to your draft. |
+| Attached picture | Choose **Edit** on the thumbnail. Choose **Attach drawing** to replace the draft attachment with one PNG containing the picture and your marks (up to 4096 px on its longest edge). You can reopen the drawing to adjust its strokes. |
+| Mermaid diagram | Choose **Annotate** in an artifact with an agent companion. The draft includes the marked diagram, its Mermaid source and its version reference. |
+
+Before sending, open the annotated attachment and check that both the original and your marks are visible. Add a sentence describing the change you want.
+
+### Image generation and edit masks
 
 For image generation, attach the sketch as a reference and describe the
 picture you want to an agent with an image-generation tool. For a localized
-edit, open an attached picture, brush over the region, and choose **Attach
+edit, open an attached picture, brush over the region, and open **Image generation options**. Choose **Attach
 marks as edit mask**. The draft contains the original and a same-size PNG
 whose transparent pixels identify the area to regenerate.
+
+### Drawing shortcuts
+
+The canvas opens with the pen selected. Press **P** for pen, **V** for
+selection, **R** for rectangle, **O** for ellipse, **A** for arrow, **T** for
+text, or **E** for eraser. Delete or Backspace removes the selection.
+**Ctrl+Z** undoes a canvas edit. **Ctrl+Shift+Z** or **Ctrl+Y** redoes it.
+On Mac, **⌘Z** and **⌘⇧Z** also work. Undo and Redo are available in the
+canvas toolbar. Open the editor menu’s help for the full shortcut list.

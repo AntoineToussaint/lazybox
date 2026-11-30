@@ -6,7 +6,7 @@
 // down; the sidebar's edge is its one width); ⌃1–⌃9 pick a tab of the active
 // group (⌘1–⌘9 stay workspaces); a group's + starts a conversation there or
 // opens any panel there (⌘T for the active group); a maximized panel stays
-// maximized while the focus moves, ⌃⇥ cycles and ⌘] changes the conversation;
+// maximized while the focus moves, ⌃⇥ cycles and ⇧⌘] changes the conversation;
 // ⌘\ splits a tab out at once and asks what goes beside a lone panel;
 // ⌃⌥⇧Esc, which cannot be rebound, resets the layout and the keys, and Undo
 // brings both back. Every key is in the palette and the shortcuts overlay.
@@ -24,7 +24,7 @@ import {monacoVimCompat} from './monaco-vim-compat.mjs';
 import { collectContextPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
 const fixture=await startRunnerFixture();
-// A second conversation in Alpha, so ⌘] has somewhere to go.
+// A second conversation in Alpha, so ⇧⌘] has somewhere to go.
 const first=fixture.sessions.find(s=>s.collectionId==='alpha');
 fixture.sessions.push({...structuredClone(first),id:'alpha-second',workId:'alpha-second',title:'Second alpha conversation',instructionsPending:false});
 const server=await createServer({...testViteCache(import.meta.url),configFile:false,root:fileURLToPath(new URL('../apps/web',import.meta.url)),logLevel:'warn',plugins:[react(),monacoVimCompat()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:fixture.url}}}});
@@ -41,7 +41,7 @@ async function scenario(browser,scheme){
  const shot=name=>page.screenshot({path:`.cache/layout-keyboard-${name}-${scheme}.png`});
  await page.goto(url);
  const tab=kind=>page.locator('.dv-tab').filter({has:page.locator(`[data-kind="${kind}"]`)});
- // A typed-in conversation stays in its tab, so ⌘] opens the next one in a preview tab beside it: the chat is the one in view.
+ // A typed-in conversation stays in its tab, so ⇧⌘] opens the next one in a preview tab beside it: the chat is the one in view.
  const content=kind=>{const all=page.locator(`[data-dock-panel]:has(> .panel-host > .panel-${kind})`);return kind==='chat'?all.filter({visible:true}):all;};
  const titles=()=>page.locator('.dv-tab .dock-tab-title');
  const resetTitles=()=>page.locator('.dv-tab .dock-tab:not([data-kind="chat"]) .dock-tab-title');
@@ -239,7 +239,7 @@ async function scenario(browser,scheme){
  await key('Control+Meta+ArrowRight');
  await expect.poll(()=>width('collections')).toBe(272);
 
- // ---- Maximize: the focus, ⌃⇥ and ⌘] keep it maximized; the zoom moves with the focus.
+ // ---- Maximize: the focus, ⌃⇥ and ⇧⌘] keep it maximized; the zoom moves with the focus.
  await composer.click();
  await expect.poll(focused).toBe('chat');
  await key('Meta+Shift+m');
@@ -257,14 +257,14 @@ async function scenario(browser,scheme){
  await key('Control+Tab');
  await expect.poll(async()=>await content('chat').isHidden()&&!await page.locator('.dv-groupview.dv-active-group').isHidden()).toBe(true);
  await expect(page.getByRole('button',{name:'Restore layout'})).toBeVisible();
- // With Changes maximized, the next conversation (⌘]) shows maximized, in the chat.
+ // With Changes maximized, the next conversation (⇧⌘]) shows maximized, in the chat.
  await expect(content('changes')).toBeVisible();
- await key('Meta+]');
+ await key('Meta+Shift+BracketRight');
  await expect(content('chat')).toBeVisible();
  await expect(content('changes')).toBeHidden();
  await expect(content('chat')).not.toContainText('Retained conversation for alpha-session');
  await expect(page.getByRole('button',{name:'Restore layout'})).toBeVisible();
- await key('Meta+[');
+ await key('Meta+Shift+BracketLeft');
  await expect(content('chat')).toBeVisible();
  await expect(content('collections')).toBeHidden();
  await expect(page.getByRole('button',{name:'Restore layout'})).toBeVisible();
@@ -313,7 +313,7 @@ async function scenario(browser,scheme){
  await key('Escape');
 
  // ---- ⌘\ splits: a lone panel asks what goes beside it; a tab of a group splits out at once.
- // ⌘] showed the next conversation in a preview tab beside the typed-in one: closed, the chat is alone again.
+ // ⇧⌘] showed the next conversation in a preview tab beside the typed-in one: closed, the chat is alone again.
  await page.locator('.dock-tab[data-kind="chat"][data-preview] .dock-tab-close').click();
  await expect(page.locator('.dock-tab[data-kind="chat"]')).toHaveCount(1);
  await composer.click();

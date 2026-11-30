@@ -17,6 +17,8 @@ import { useFileOpener, type OpenModifiers } from './file-links';
 import type { FileLink } from './file-reference';
 import { useTranscript } from './useTranscript';
 import { useLiveStatus } from './LiveIndicator';
+import { useExtensions } from './useExtensions';
+import { extensionHasGrant } from './extension-grants';
 import { useRestartPreview } from './useRestartPreview';
 import { RewindPicker } from './RewindPicker';
 import { PromptHistoryDialog } from './PromptHistoryDialog';
@@ -26,7 +28,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import { flushSync } from 'react-dom';
 import { type CommandStatus, type Session } from '@lazybox/protocol';
 import type { SurfaceTarget, ViewStateStore } from '@lazybox/platform';
-import { readDraft, writeDraft, writePreference } from './view-state';
+import { readDraft, writeDraft } from './view-state';
 import { RunnerProvider, useRunner, type RunnerConnection } from './RunnerContext';
 import { AttentionScope, PanelShownContext, useMarkViewed } from './useAttention';
 import { conversationName, currentSession } from './conversation-model';
@@ -72,11 +74,11 @@ import { continuationPrompt } from './continuation-prompt';
 import { ConfirmDialog } from './ConfirmDialog';
 import type { TranscriptMessage } from './transcript-model';
 import { MessageArea } from './MessageArea';
-import { continuationKey, SubscriptionControls } from './SubscriptionSwitch';
+import { ContinueElsewhereDialog, SubscriptionControls } from './SubscriptionSwitch';
 import { Composer } from './Composer';
 import { ComposerInfo } from './ComposerInfo';
 import { ConsoleWindow, EventLog, SessionCommands } from './SessionCommands';
-import { faultSentence, sessionLimit, subscriptionName, turnFault } from './subscription-model';
+import { faultSentence, sessionLimit, stoppedBy, subscriptionName, turnFault } from './subscription-model';
 import { ACTIVITY_LABELS, ResponseDetailStore, CurrentChatContext, useConversationActivity } from './activity-detail';
 import { bindings, displayBinding, useActions } from './actions';
 import { CodeRunContext, CodeRuns, type RunActions } from './code-runs';
@@ -211,6 +213,9 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   const [refreshError, setRefreshError] = useState('');
   const deletion = useDeleteConversation();
   const [switchingSubscription, setSwitchingSubscription] = useState(false);
+  // "Continue in another agent…": the ⋯ menu's and the limit card's picker.
+  const [continuingElsewhere, setContinuingElsewhere] = useState(false);
+  useEffect(() => setContinuingElsewhere(false), [sessionID]);
   const fileLinks = useFileOpener(session?.collectionId, viewState);
   // Stable, so the memoized messages do not re-render when the opener does.
   const openFileRef = useRef(fileLinks.open); openFileRef.current = fileLinks.open;
@@ -685,30 +690,22 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
 
   // Review from the chat: the header's Review button, its ⋯ item, the right-click menu and `/review`.
   const chatReview = useChatReview({ session: assistant ? undefined : session, sessionID, onError: setError });
-  const openFreshConversation = async (source: Session, profileId: string, firstMessage = '') => {
+  // Shows another conversation in this chat, leaving nothing of this one behind.
+  const displayHere = (id: string) => {
+    setSession(undefined); setCommands([]); setCommand(''); setFiles([]); setMissingFiles([]); setUncertainSend(''); sendAttempt.current = null; setError('');
+    setSessionID(id); onSessionChange?.(id); refresh();
+  };
+  const openFreshConversation = async (source: Session, profileId: string) => {
     const sameAccount = source.profileId === profileId;
     const opened = await api.openSession({ profileId, collectionId: source.collectionId, cwd: source.collectionId ? '' : source.workingDirectory,
       options: { model: sameAccount ? source.model : '', effort: sameAccount ? source.effort : '', permission: source.permission, workflow: source.workflow, gatewayId: sameAccount && source.gatewayId !== 'direct' ? source.gatewayId : '', rotationProfileIds: [], instructions: '', noRotation: false } });
     if (!opened.session) throw new Error('Runner did not return the new conversation');
-    let transferError = '';
-    if (firstMessage) {
-      const operationId = crypto.randomUUID();
-      try {
-        const receipt = await api.apply({ sessionId: opened.session.id, operationId,
-          operation: { case: 'message', value: { text: firstMessage, attachments: [] } } }, { timeoutMs: 30_000 });
-        if (receipt.error || receipt.delivery === 'failed') throw new Error(receipt.error || 'Message delivery failed.');
-      } catch (error) {
-        writeDraft(viewState, opened.session.id, { text: firstMessage, files: [], operationId });
-        transferError = `Codex could not confirm the handoff. The context is saved in the draft. ${humanError(error)}`;
-      }
-    }
-    setSession(undefined); setCommands([]); setCommand(''); setFiles([]); setMissingFiles([]); setUncertainSend(''); sendAttempt.current = null; setError('');
-    setSessionID(opened.session.id); onSessionChange?.(opened.session.id); refresh();
-    if (transferError) showMenuNotice(transferError);
-    else if (firstMessage) writePreference(viewState, continuationKey(source), opened.session.id);
+    displayHere(opened.session.id);
   };
   const [rewindSession, setRewindSession] = useState('');
   const escapePress = useRef<{ source: string; at: number } | undefined>(undefined);
+  const extensions = useExtensions();
+  const canEditMessages = extensions.value?.extensions.some(extension => extensionHasGrant(extension, 'edit:messages'));
   const canBranch = allowStart && !assistant && (session?.provider === 'codex' || session?.provider === 'claude');
   const pendingRestartKey = useCallback((id: string, sideQuestion = false) => JSON.stringify(['restart', viewState?.key, sessionID, id, sideQuestion]), [viewState?.key, sessionID]);
   const selectBranch = useCallback((entry: TranscriptMessage, sideQuestion = false) => {
@@ -759,6 +756,26 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
     setSession(undefined); setCommands([]); setCommand(''); setFiles([]); setMissingFiles([]); setUncertainSend(''); sendAttempt.current = null; setError('');
     setSessionID(opened.session.id); onSessionChange?.(opened.session.id); refresh();
   };
+  // Edit a message in place: the Runner stops the agent and continues the
+  // same conversation from just before the message; the revised text is then
+  // sent as that conversation's next message.
+  const editMessage = async (message: TranscriptMessage, text: string) => {
+    const rewound = await api.rewindSession({ sessionId: sessionID, beforePromptCursor: BigInt(message.id) }, { timeoutMs: 90_000 });
+    const next = rewound.session;
+    if (!next) throw new Error('Runner did not return the conversation');
+    setCommands([]); setCommand(''); setFiles([]); setMissingFiles([]); setUncertainSend(''); sendAttempt.current = null; setError('');
+    adopt(next);
+    // The conversation is already cut: a message that cannot be sent goes to
+    // the window's error, not back to an editor of a message that is gone.
+    // Its text is in the prompt history either way, so it can be recalled.
+    savePrompt(viewState, text, next.conversationId || next.id);
+    try {
+      const receipt = await api.apply({ sessionId: next.id, operationId: crypto.randomUUID(), operation: { case: 'message', value: { text, attachments: [] } } });
+      if (receipt.error || receipt.delivery === 'failed') throw new Error(receipt.error || 'The Runner could not deliver this message.');
+    } catch (error) {
+      setError(`The conversation was rewound, but your edited message was not sent (recall it from the prompt history): ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
   const openLinkedConversation = async (id: string, cursor: bigint) => {
     try {
       const { session: source } = await api.getSession({ sessionId: id });
@@ -771,12 +788,35 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
       setError(humanError(error));
     }
   };
-  const continueInCodex = session && allowStart && !assistant ? async (profileId: string) => {
+  // A new conversation in the same workspace, on any subscription of any
+  // agent, that starts from this one's context (continuation-prompt.ts).
+  // The Runner opens it, links both conversations and delivers the brief as a
+  // Lazybox message (ContinueElsewhere; it adds where the work stands). A
+  // retry of the same choice and brief is the same request: the Runner
+  // returns the conversation it opened, never a second one.
+  const continueRequest = useRef<{ key: string; source: string; profileId: string; brief: string }>(undefined);
+  const continueElsewhere = session && allowStart && !assistant ? async (profileId: string) => {
     const source = transcript.reader.getSnapshot();
     if (source.loading || source.partial || source.error) throw new Error('The source conversation is still loading or could not be read. Try again once its history is available.');
     const pending = queuedMessages(session.queuedMessages, source);
-    await openFreshConversation(session, profileId, continuationPrompt(session.title, source.messages, pending, message));
+    const profiles = profileList || [];
+    const brief = continuationPrompt(session.title, source.messages, pending, message, {
+      fromAgent: agentTitle(session.provider, profiles), sourceId: session.conversationId || session.id,
+      workingDirectory: session.workingDirectory, branch: branch?.title, limit: stoppedBy(session),
+    });
+    const previous = continueRequest.current;
+    const requestKey = previous && previous.source === session.id && previous.profileId === profileId && previous.brief === brief ? previous.key : crypto.randomUUID();
+    continueRequest.current = { key: requestKey, source: session.id, profileId, brief };
+    const result = await api.continueElsewhere({ sourceSessionId: session.id, profileId, brief, requestKey }, { timeoutMs: 90_000 });
+    if (!result.session) throw new Error('Runner did not return the new conversation');
+    continueRequest.current = undefined;
+    // Nothing was sent: the brief waits in the new conversation's message box,
+    // and a toast says so wherever that conversation opens (a tab of its own).
+    if (result.warning) writeDraft(viewState, result.session.id, { text: brief, files: [], operationId: '' });
+    displayHere(result.session.id);
+    if (result.warning) showToast({ id: `continuation:${result.session.id}`, tone: 'failed', title: `${agentTitle(profiles.find(p => p.id === profileId)?.provider, profiles, 'The new agent')} did not get the brief`, body: `It is in the new conversation's message box, ready to send. ${result.warning}` });
   } : undefined;
+  const chooseElsewhere = continueElsewhere ? () => setContinuingElsewhere(true) : undefined;
   // Slash commands: the menu over the message box, and Lazybox's own commands (useSlashCommands.tsx).
   const provider = activeProfile?.provider || session?.provider || launcher.provider;
   const slash = useSlashCommands({
@@ -842,13 +882,13 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
               modelRequested={!!session?.model && !session.modelReported && !transcript.reportedModel}
               detailButton={detailButton} review={!assistant && <ReviewChatButton review={chatReview} keys={keymap['review.start']}/>}
               onContextMenu={contextMenu('session', () => [...chatReview.menuItems, onOpenChat && { label: 'Open in its own window', icon: 'external', run: onOpenChat }, 'separator', ...withHandoff(sessionMenuItems({ session, allowStart,
-                onChangePermission: mode => void changePermission(mode), onRestartWithPermission: setRestartTo, onSwitchSubscription: () => setSwitchingSubscription(true), onGiveBrowser: () => void giveBrowser(),
+                onChangePermission: mode => void changePermission(mode), onRestartWithPermission: setRestartTo, onSwitchSubscription: () => setSwitchingSubscription(true), onGiveBrowser: () => void giveBrowser(), onContinueElsewhere: chooseElsewhere,
                 onNewSession: newSession, onClose: () => void close(), onDelete: () => session && void deletion.remove(session, newSession), activity, models: slash.models, sessionID }), conversationHandoffItems(api, session, info))], { sessionId: sessionID })}
               onPickModel={session && !session.closed ? slash.models.pick : undefined}
               onSwitchSubscription={session && !session.closed ? () => setSwitchingSubscription(true) : undefined}
               menu={<SessionMenu session={session} sessionID={sessionID} accountName={shownAccount} stream={stream} allowStart={allowStart}
                 onChangePermission={mode => void changePermission(mode)} onRestartWithPermission={setRestartTo}
-                onSwitchSubscription={() => setSwitchingSubscription(true)} onGiveBrowser={() => void giveBrowser()}
+                onSwitchSubscription={() => setSwitchingSubscription(true)} onGiveBrowser={() => void giveBrowser()} onContinueElsewhere={chooseElsewhere}
                 onNewSession={newSession} onClose={() => void close()} onDelete={() => session && void deletion.remove(session, newSession)} activity={activity} models={slash.models} extra={chatReview.menuItems}/>}/>
             : <SessionHeader agentName={agentName} session={session} sessionID={sessionID} title={title} status={status} modelLabel={modelLabel} inspection={inspection}
               accountName={shownAccount} lifecycle={<>{detailButton}{lifecycle}</>}/>}
@@ -895,10 +935,12 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
             onContinueTurn={canCompose && continuesAfterError && !session?.busy && !sending && !uncertainSend && !message && !files.length && !missingFiles.length
               ? () => send(undefined, 'Continue from where the turn stopped. Check the existing commands and their results first, then finish the remaining work. Avoid repeating operations that already ran.')
               : undefined}
-            onBranch={canBranch ? selectBranch : undefined} onOpenHandoff={onOpenHandoff} onHandoff={session?.collectionId && onOpenHandoff && !assistant ? setHandoffMessage : undefined} api={api} session={session} sessionID={sessionID} transcript={transcript} scroll={scroll} spoken={spoken} agentName={agentName} limited={limited} nameFor={nameFor}
+            onBranch={canBranch ? selectBranch : undefined} onEdit={canBranch && canEditMessages ? editMessage : undefined} onOpenHandoff={onOpenHandoff} onHandoff={session?.collectionId && onOpenHandoff && !assistant ? setHandoffMessage : undefined} api={api} session={session} sessionID={sessionID} transcript={transcript} scroll={scroll} spoken={spoken} agentName={agentName} limited={limited} nameFor={nameFor}
             enableFullAccess={session?.capabilities?.livePermission && !session.closed && session.permission !== 'yolo' && !assistant ? requestId => changePermission('yolo', requestId) : undefined}
             onOpenFile={session?.collectionId ? openFile : undefined} onError={setError} detail={activity.detail} alwaysShowTime={display.timestamps}
-            subscription={session && <SubscriptionControls session={session} profiles={profileList || []} viewState={viewState} dialogOpen={switchingSubscription} onCloseDialog={() => { setSwitchingSubscription(false); requestAnimationFrame(() => { const active = document.activeElement; if (!active || active === document.body) composer.current?.focus({ preventScroll: true }); }); }} onSession={next => { transcript.reader.session = next; setSession(next); }} onError={setError} onOpenContinuation={id => void openLinkedConversation(id, 0n)} onContinueInCodex={continueInCodex}/>}/></CodeRunContext.Provider>
+            subscription={session && <><SubscriptionControls session={session} profiles={profileList || []} viewState={viewState} dialogOpen={switchingSubscription} onCloseDialog={() => { setSwitchingSubscription(false); requestAnimationFrame(() => { const active = document.activeElement; if (!active || active === document.body) composer.current?.focus({ preventScroll: true }); }); }} onSession={next => { transcript.reader.session = next; setSession(next); }} onError={setError} onOpenContinuation={id => void openLinkedConversation(id, 0n)} onContinueElsewhere={continueElsewhere} onChooseElsewhere={chooseElsewhere}/>
+            {continueElsewhere && continuingElsewhere && <ContinueElsewhereDialog session={session} profiles={profileList || []} onContinue={continueElsewhere}
+              onClose={() => { setContinuingElsewhere(false); requestAnimationFrame(() => { const active = document.activeElement; if (!active || active === document.body) composer.current?.focus({ preventScroll: true }); }); }}/>}</>}/></CodeRunContext.Provider>
           {delivery && !transcript.turnRunning && <DeliveryVerdict outcome={delivery} folded onEvidence={openCommand ? e => openCommand(e.commandId) : undefined}/>}
           {!transcript.error && <LiveBar api={api} session={session} sessionID={sessionID} live={live} disconnected={disconnected} activity={transcript.activity} viewState={viewState} onInterrupt={() => void interrupt()}
             onOpenCommand={openCommand} onOpenFile={session?.collectionId ? openFile : undefined}/>}

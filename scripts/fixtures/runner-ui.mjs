@@ -164,7 +164,7 @@ export async function startRunnerFixture() {
     const state = !program.installed ? 'not_installed' : program.error ? 'unusable' : !best ? 'no_subscription' : best === 'available' || best === 'unverified' ? 'ready' : best;
     return { provider, title: provider === 'claude' ? 'Claude Code' : 'Codex', state, installed: program.installed, path: program.installed ? program.path : '', version: program.installed ? program.version : '', latestVersion: checkUpdates ? program.latestVersion : undefined, source: program.installed ? program.source : '', error: program.installed ? program.error : `${provider === 'claude' ? 'Claude Code' : 'Codex'} is not installed on the Runner's computer.`, installCommand: program.installed ? '' : provider === 'claude' ? 'curl -fsSL https://claude.ai/install.sh | bash' : 'npm install -g @openai/codex', subscriptions, models: availability.models[provider] || [] };
   }).concat(acp.providers()) });
-  const completeEnrollment = id => { const flow = enrollments.get(id); if (!flow) throw new Error('Unknown fixture enrollment'); if (flow.state === 'added') return; flow.state = 'added'; flow.signInUrl = ''; flow.userCode = ''; profiles.push({ id: flow.profileId, provider: flow.provider, label: flow.label, managed:true, isolation: 'environment', availability: flow.provider === 'codex' ? { state: 'available', plan: 'pro', observedAtUnixMillis: String(Date.now()), windows: [{ name: 'codex:primary', durationMinutes: '300', usedPercent: 73, resetAt: String(Math.floor(Date.now()/1000)+3600) }] } : { state: 'unknown' } }); };
+  const completeEnrollment = id => { const flow = enrollments.get(id); if (!flow) throw new Error('Unknown fixture enrollment'); if (flow.state === 'added') return; flow.state = 'added'; flow.signInUrl = ''; flow.userCode = ''; if (flow.signInAgain) { const saved = profiles.find(p => p.id === flow.profileId); saved.availability = { ...saved.availability, state: 'available', reason: '', observedAtUnixMillis: String(Date.now()) }; return; } profiles.push({ id: flow.profileId, provider: flow.provider, label: flow.label, managed:true, isolation: 'environment', availability: flow.provider === 'codex' ? { state: 'available', plan: 'pro', observedAtUnixMillis: String(Date.now()), windows: [{ name: 'codex:primary', durationMinutes: '300', usedPercent: 73, resetAt: String(Math.floor(Date.now()/1000)+3600) }] } : { state: 'unknown' } }); };
   // The provider refused the sign-in: errorCode is what the client offers a way out of.
   const failEnrollment = (id, error, errorCode = '') => { const flow = enrollments.get(id); if (!flow) throw new Error('Unknown fixture enrollment'); Object.assign(flow, { state: 'failed', error, errorCode, signInUrl: '', userCode: '' }); };
 
@@ -176,8 +176,8 @@ export async function startRunnerFixture() {
   // prompt, the terminal echoes what is typed (tty echo), and the prompt
   // shows it again, as zsh's line editor does with typeahead.
   // A line starting `watch ` keeps running until Ctrl+C.
-  const terminals=new Map();let terminalStartDelayMs=0;
-  const terminalStatus=t=>({id:t.id,keyboardControl:t.keyboardControl,collectionId:t.collectionId,directory:t.directory,title:t.title,shell:'/bin/fixture-sh',cols:t.cols,rows:t.rows,offset:String(t.output.length),retained:String(t.output.length),done:t.done,...(t.signal?{signal:t.signal}:t.done?{exitCode:0}:{}),createdAtUnixMillis:String(t.createdAt),...(t.place?{place:t.place,repositoryId:t.repositoryId||'',cwd:t.cwd}:{}),...shellMarks(t)});
+  const terminals=new Map();let terminalCount=0,terminalStartDelayMs=0,refuseRun='',refuseStop='',loseRunReply=false;
+  const terminalStatus=t=>({id:t.id,keyboardControl:t.keyboardControl,collectionId:t.collectionId,directory:t.directory,title:t.title,shell:'/bin/fixture-sh',cols:t.cols,rows:t.rows,offset:String(t.output.length),retained:String(t.output.length),done:t.done,...(t.signal?{signal:t.signal}:t.done?{exitCode:t.exitCode||0}:{}),createdAtUnixMillis:String(t.createdAt),...(t.place?{place:t.place,repositoryId:t.repositoryId||'',cwd:t.cwd}:{}),...(t.run?{run:t.run}:{}),...shellMarks(t)});
   // As the Runner does: the shell's command-end marks (OSC 133;D;<status>) counted, with the latest status; prompts ready (133;B); idle at the last one.
   const shellMarks=t=>{const text=t.output.toString();const ends=[...text.matchAll(/\x1b\]133;D;(\d+)\x07/g)];const marks=[...text.matchAll(/\x1b\]133;([BCD])/g)];const ready=marks.filter(m=>m[1]==='B').length;
     return {promptMarks:true,...(ends.length?{commandEnds:String(ends.length),lastCommandStatus:Number(ends.at(-1)[1])}:{}),...(ready?{promptsReady:String(ready)}:{}),idle:!t.done&&marks.at(-1)?.[1]==='B'};};
@@ -728,8 +728,13 @@ actions:
       case 'AddSubscription': {
         mutations.push({ method, body });
         const id = `enrollment-${body.requestKey}`;
+        // Signing in again (profileId): only a saved subscription whose sign-in is gone, under its own ID and name.
+        const saved = body.profileId ? profiles.find(p => p.id === body.profileId && p.managed) : undefined;
+        if (body.profileId && !saved) return error('not_found', 'Subscription not found');
+        if (saved && !enrollments.has(id) && saved.availability?.state !== 'auth_required') return error('failed_precondition', 'this subscription is still signed in, as far as Lazybox knows; refresh it to check');
+        if (saved) Object.assign(body, { provider: saved.provider, label: saved.label });
         // Codex signs in with the browser unless a device code is asked for (signInMethod "device").
-        if (!enrollments.has(id)) { const device = body.provider === 'codex' && body.signInMethod === 'device'; enrollments.set(id, { id, state: 'awaiting_login', profileId: `saved-${enrollments.size}`, provider: body.provider, label: body.label, signInMethod: device ? 'device' : 'browser', signInUrl: body.provider === 'claude' ? 'https://claude.com/cai/oauth/authorize?state=fixture' : device ? 'https://auth.openai.com/codex/device' : 'https://auth.openai.com/oauth/authorize?state=fixture', userCode: device ? 'AUTH-FIXTURE-CODE' : '' }); }
+        if (!enrollments.has(id)) { const device = body.provider === 'codex' && body.signInMethod === 'device'; enrollments.set(id, { id, state: 'awaiting_login', profileId: saved?.id || `saved-${enrollments.size}`, signInAgain: !!saved, provider: body.provider, label: body.label, signInMethod: device ? 'device' : 'browser', signInUrl: body.provider === 'claude' ? 'https://claude.com/cai/oauth/authorize?state=fixture' : device ? 'https://auth.openai.com/codex/device' : 'https://auth.openai.com/oauth/authorize?state=fixture', userCode: device ? 'AUTH-FIXTURE-CODE' : '' }); }
         return json(enrollments.get(id));
       }
       case 'GetSubscriptionEnrollment': { const id=body.enrollmentId || `enrollment-${body.requestKey}`; return enrollments.has(id) ? json(enrollments.get(id)) : json({id, state:'expired',error:'The sign-in took too long and was stopped. Try again when you’re ready.'}); }
@@ -978,11 +983,21 @@ actions:
         mutations.push({method,body});const collection=collections.find(c=>c.id===body.collectionId);if(!collection)return error('not_found','Workspace missing');
         if(body.directory&&!collection.members.some(m=>m.spec.name===body.directory))return error('failed_precondition','terminal directory must be inside the workspace');
         const existing=[...terminals.values()].find(t=>body.requestKey&&t.requestKey===body.requestKey);if(existing)return json(terminalStatus(existing));
+        // An extension's command (extension_runs.go): no shell; it ends when the test calls t.finish.
+        if(body.run){
+          if(refuseRun)return error('failed_precondition',refuseRun);
+          const title={'disk-cleanup/go':'Clean Go caches','disk-cleanup/all':'Review cleanup targets'}[body.run];if(!title)return error('failed_precondition','unknown extension command');
+          const joined=[...terminals.values()].find(t=>t.run===body.run&&!t.done);if(joined)return json(terminalStatus(joined));
+          for(const t of [...terminals.values()])if(t.run&&t.done)terminals.delete(t.id);
+          const t={id:'terminal-'+(++terminalCount),requestKey:body.requestKey,collectionId:collection.id,run:body.run,place:'extension-run',cwd:'/fixture/home',directory:'',title,cols:body.cols,rows:body.rows,createdAt:Date.now(),output:Buffer.alloc(0),line:'',typeahead:'',ready:true,running:true,input:[],resizes:[],done:false,clients:new Set()};
+          t.finish=code=>{terminalOutput(t,`finished with ${code}\r\n`);t.exitCode=code;t.done=true;for(const client of t.clients)client.end(Buffer.concat([frame({offset:String(t.output.length),status:terminalStatus(t)}),frame({},2)]));};
+          terminals.set(t.id,t);terminalOutput(t,`running ${body.run}\r\n`);if(loseRunReply)return error('unavailable','connection lost');return json(terminalStatus(t));
+        }
         // A shell outside the workspace: a repository's home checkout, or the home folder.
         let place='',cwd='',placeTitle='';
         if(body.repositoryHome){const home=homes.get(body.repositoryHome);if(!home)return error('failed_precondition','this repository has no home checkout yet: create one in Settings → Repositories');const member=collection.members.find(m=>m.spec.repositoryId===body.repositoryHome);place='repository-home';cwd=home.path;placeTitle=(member?.spec.name||body.repositoryHome)+' home';}
         else if(body.userHome){place='user-home';cwd='/fixture/home';placeTitle='~';}
-        const t={id:'terminal-'+(terminals.size+1),requestKey:body.requestKey,collectionId:collection.id,place,repositoryId:body.repositoryHome||'',cwd,directory:place?'':body.directory||'',title:place?placeTitle:collection.name+(body.directory?' / '+body.directory:''),cols:body.cols,rows:body.rows,createdAt:Date.now(),output:Buffer.alloc(0),line:'',typeahead:'',ready:false,running:false,input:[],resizes:[],done:false,clients:new Set()};
+        const t={id:'terminal-'+(++terminalCount),requestKey:body.requestKey,collectionId:collection.id,place,repositoryId:body.repositoryHome||'',cwd,directory:place?'':body.directory||'',title:place?placeTitle:collection.name+(body.directory?' / '+body.directory:''),cols:body.cols,rows:body.rows,createdAt:Date.now(),output:Buffer.alloc(0),line:'',typeahead:'',ready:false,running:false,input:[],resizes:[],done:false,clients:new Set()};
         terminals.set(t.id,t);terminalOutput(t,`fixture shell in ${place?cwd:t.title}\r\n`);
         if(terminalStartDelayMs)setTimeout(()=>shellReady(t),terminalStartDelayMs);else shellReady(t);
         return json(terminalStatus(t));
@@ -1008,7 +1023,7 @@ actions:
       }
       case 'ResizeTerminal': {const t=terminals.get(body.terminalId);if(!t)return error('not_found','Terminal missing');if(t.done)return error('failed_precondition','terminal has exited');Object.assign(t,{cols:body.cols,rows:body.rows});t.resizes.push([body.cols,body.rows]);return json(terminalStatus(t));}
       case 'CloseTerminal': {
-        const t=terminals.get(body.terminalId);if(!t)return error('not_found','Terminal missing');mutations.push({method,body});
+        const t=terminals.get(body.terminalId);if(!t)return error('not_found','Terminal missing');if(t.run&&!t.done&&refuseStop)return error('failed_precondition',refuseStop);mutations.push({method,body});
         if(!t.done)t.signal="SIGHUP";t.done=true;for(const client of t.clients)client.end(Buffer.concat([frame({offset:String(t.output.length),status:terminalStatus(t)}),frame({},2)]));terminals.delete(t.id);return json(terminalStatus(t));
       }
       case 'CreateCollection': {
@@ -1037,7 +1052,14 @@ actions:
         mutations.push({ method, body });
         const session = { id: `assistant-${sessions.length}`, collectionId:body.collectionId||'', profileId: body.profileId, purpose: body.purpose, status: 'ready', capabilities: { images: true, files: body.purpose === 'artifact' }, pending: [] }; sessions.push(session); return json({ session });
       }
-      // Like the Runner: the agent ends between turns and the conversation continues in a new one with that model.
+      // Like the Runner: the agent is stopped and the same conversation continues in a new one, its timeline ending before the edited message.
+      case 'RewindSession': {
+        mutations.push({method,body});const old=sessions.find(s=>s.id===body.sessionId);if(!old)return error('not_found','Fixture session not found');
+        const kept=(eventStreams.get(old.id)?.events||[]).filter(record=>BigInt(record.cursor)<BigInt(body.beforePromptCursor));
+        const next={...old,id:`${old.id}-rewound-${sessions.length}`,conversationId:old.conversationId||old.id,previousExecutionId:old.id,cutCursor:String(body.beforePromptCursor),busy:false,closed:false};sessions.push(next);old.closed=true;old.busy=false;
+        const channel=openEvents(next.id);for(const record of kept)channel.push({...record.event,...(record.receipt?{receipt:record.receipt}:{})},record.capturedAt);
+        return json({session:next});
+      }
       case 'RestartWithModel': case 'RestartWithPermission': {
         mutations.push({method,body});const old=sessions.find(s=>s.id===body.sessionId);if(!old)return error('not_found','Fixture session not found');
         if(old.busy)return error('failed_precondition','wait for the agent to finish its turn, or interrupt it, before restarting it');
@@ -1052,6 +1074,20 @@ actions:
         const session = { id: `started-${sessions.length}`, collectionId: collection.id, workId: collection.id, profileId: body.profileId, model: body.options?.model, effort: body.options?.effort, permission: body.options?.permission, workflow: body.options?.workflow, capabilities: { files: true }, pending: [] }; sessions.push(session); collection.ownerExecutionId = session.id;
         if (runner.journalMessages) openEvents(session.id);
         return json({ session });
+      }
+      // A conversation continued in a new one (ContinueElsewhere): opened in the
+      // source's workspace, both linked, the brief kept as its first message.
+      // A retry with the same request key is the same conversation.
+      case 'ContinueElsewhere': {
+        mutations.push({ method, body });
+        const source = sessions.find(value => value.id === body.sourceSessionId); if (!source) return error('not_found', 'conversation not found');
+        if (!body.requestKey) return error('invalid_argument', 'request_key is required');
+        const again = sessions.find(value => value.continuationKey === body.requestKey && value.continuedFromSessionId === source.id);
+        if (again) return json({ session: again });
+        const session = { id: `continued-${sessions.length}`, collectionId: source.collectionId, workId: source.workId, profileId: body.profileId, workingDirectory: source.workingDirectory, title: source.title, permission: source.permission, workflow: source.workflow, capabilities: { files: true }, pending: [], continuedFromSessionId: source.id, continuationKey: body.requestKey };
+        sessions.push(session); source.continuedInSessionId = session.id;
+        if (runner.journalMessages) openEvents(session.id);
+        return json({ session, warning: runner.continuationWarning || '' });
       }
       case 'ListWorkspaceChanges': {
         const collection=collections.find(c=>c.id===body.collectionId);if(!collection)return error('not_found','Workspace missing');
@@ -1384,14 +1420,20 @@ actions:
         else if(session&&body.message&&runner.journalMessages)eventStreams.get(session.id)?.push({type:'operation_accepted',operationId:body.operationId,text:body.message.text||''});
         return json({ operationId: body.operationId, delivery: 'accepted' });
       }
+      // What a site offers for a link: runner.linkPreviews, by address (a value or a function of the request).
+      case 'PreviewLink': {
+        const found=runner.linkPreviews?.[body.url],preview=typeof found==='function'?await found():found;
+        return preview?json(preview):error('unavailable','the site did not return a page to preview');
+      }
       // Like the Runner: only a retained attachment, only an image a browser displays or text (served as plain text).
       case 'ReadAttachment': {
         const file=attachments.get(body.path);
         if(!file)return error(String(body.path||'').startsWith('/fixture/attachments/')?'not_found':'invalid_argument','not a retained message attachment');
         const image=/^image\/(png|jpeg|gif|webp)$/.test(file.mediaType);
-        if(!image&&!isText(file.data))return error('failed_precondition','only PNG, JPEG, GIF and WebP images and text attachments can be previewed');
+        const pdf=file.data.subarray(0,5).toString('latin1')==='%PDF-';
+        if(!image&&!pdf&&!isText(file.data))return error('failed_precondition','only PNG, JPEG, GIF and WebP images and text attachments can be previewed');
         if(attachmentReadDelayMs)await new Promise(resolve=>setTimeout(resolve,attachmentReadDelayMs));
-        return json({name:file.name,mediaType:image?file.mediaType:'text/plain; charset=utf-8',data:file.data.toString('base64')});
+        return json({name:file.name,mediaType:image?file.mediaType:pdf?'application/pdf':'text/plain; charset=utf-8',data:file.data.toString('base64')});
       }
       // A switch continues the same conversation: the fixture journals what the
       // Runner does (switching, switched with its origin) and clears the limit.
@@ -1484,7 +1526,7 @@ actions:
   const endpoint = join(directory, 'endpoint.json');
   const publish = () => writeFile(endpoint, JSON.stringify({ url, token, runnerId: 'fixturerunneridentity' }), { mode: 0o600 });
   await publish();
-  return { claudeAuth, arrangement, get runnerSettings() { return runnerSettings; }, freezeSession: id => frozenSessions.set(id, structuredClone(sessions.find(value => value.id === id))), thawSession: id => frozenSessions.delete(id), items, versionInfo, reviewBriefs, fileFinding, finishReview, authorFixed, resolveFinding, reopenFinding, exchange, power, config, extensions, browser, artifacts: artifactStore, themeFolder, remote, checkpoints, setCheckpoints, attachments, set telemetry(fn) { telemetry = fn; }, set attachmentReadDelayMs(value) { attachmentReadDelayMs = value; }, set terminalStartDelayMs(value) { terminalStartDelayMs = value; }, terminalOutput, set tailReadDelayMs(value) { tailReadDelayMs = value; }, runner, missions, processes, processHosting, terminals, commands, runtimeCommands, runtimes, runtimeFor, finishSetup, runtimeTiming, previewPort, startRun, startTerminalRun, streamCommand, claimedShares, githubRepositories, unusedBranches, preparationFailures, prepared, startFrom, branchListings, ownership, replacedRepositories, refreshedRepositories, repositoryRequests, workspaceFiles, openEvents, reviews, reviewOf, diffs, workingFiles,
+  return { set refuseRun(message) { refuseRun = message; }, set refuseStop(message) { refuseStop = message; }, set loseRunReply(lose) { loseRunReply = lose; }, claudeAuth, arrangement, get runnerSettings() { return runnerSettings; }, freezeSession: id => frozenSessions.set(id, structuredClone(sessions.find(value => value.id === id))), thawSession: id => frozenSessions.delete(id), items, versionInfo, reviewBriefs, fileFinding, finishReview, authorFixed, resolveFinding, reopenFinding, exchange, power, config, extensions, browser, artifacts: artifactStore, themeFolder, remote, checkpoints, setCheckpoints, attachments, set telemetry(fn) { telemetry = fn; }, set attachmentReadDelayMs(value) { attachmentReadDelayMs = value; }, set terminalStartDelayMs(value) { terminalStartDelayMs = value; }, terminalOutput, set tailReadDelayMs(value) { tailReadDelayMs = value; }, runner, missions, processes, processHosting, terminals, commands, runtimeCommands, runtimes, runtimeFor, finishSetup, runtimeTiming, previewPort, startRun, startTerminalRun, streamCommand, claimedShares, githubRepositories, unusedBranches, preparationFailures, prepared, startFrom, branchListings, ownership, replacedRepositories, refreshedRepositories, repositoryRequests, workspaceFiles, openEvents, reviews, reviewOf, diffs, workingFiles,
     availability, acp, tracked,
     /** A conversation's open journal, without replacing it (openEvents starts a new one). */
     eventsOf: id => eventStreams.get(id),

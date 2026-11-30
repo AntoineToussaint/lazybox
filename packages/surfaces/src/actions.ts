@@ -49,6 +49,8 @@ export type ActionDefinition = {
   hold?: boolean;
   /** Cannot be undone: voice asks before running it (VOICE.md). */
   destructive?: boolean;
+  /** Its default came later than people's own keys: it gives way to a key keys.yaml gives another action. */
+  yields?: boolean;
   /** The default keys on Windows and Linux, where they differ from `keys` (a Mac's ⌃ and ⌘ are both taken there by Ctrl). */
   otherKeys?: string;
   /**
@@ -82,8 +84,8 @@ const head = [
   { id: 'inbox.open', title: 'Open the inbox', group: 'General', icon: 'inbox', keys: '] ] i', scope: 'global', safe: true, keywords: 'attention notifications waiting', menu: { section: 'Go', title: 'Inbox' } },
   { id: 'attention.next', title: 'Next conversation that needs you', group: 'Go to', icon: 'bell', keys: 'Mod+j or ] ] n', scope: 'global', safe: true, keywords: 'agent waiting approval question failed review jump', menu: { section: 'Go', title: 'Next Conversation That Needs You', separatorBefore: true } },
   { id: 'attention.previous', title: 'Previous conversation that needs you', group: 'Go to', icon: 'bell', keys: 'Mod+Shift+j', scope: 'global', safe: true, keywords: 'agent waiting approval question failed review jump back', menu: { section: 'Go', title: 'Previous Conversation That Needs You' } },
-  { id: 'conversation.next', title: 'Next conversation in this workspace', group: 'Go to', icon: 'chevronRight', keys: 'Mod+]', scope: 'global', safe: true, keywords: 'agent down', menu: { section: 'Go', title: 'Next Conversation' } },
-  { id: 'conversation.previous', title: 'Previous conversation in this workspace', group: 'Go to', icon: 'back', keys: 'Mod+[', scope: 'global', safe: true, keywords: 'agent up', menu: { section: 'Go', title: 'Previous Conversation' } },
+  { id: 'conversation.next', title: 'Next conversation in this workspace', group: 'Go to', icon: 'chevronRight', keys: 'Mod+Shift+]', yields: true, scope: 'global', safe: true, keywords: 'agent down', menu: { section: 'Go', title: 'Next Conversation' } },
+  { id: 'conversation.previous', title: 'Previous conversation in this workspace', group: 'Go to', icon: 'back', keys: 'Mod+Shift+[', yields: true, scope: 'global', safe: true, keywords: 'agent up', menu: { section: 'Go', title: 'Previous Conversation' } },
 ] as const satisfies readonly ActionDefinition[];
 type Slot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 const slotDefinitions = workspaceSlots.map((n): ActionDefinition & { id: `workspace.select.${Slot}` } => ({ id: `workspace.select.${n as Slot}`, title: `Go to workspace ${n}`, group: 'Go to', icon: 'collections', keys: `Mod+${n}`, scope: 'global', palette: false, series: 'workspace.select' }));
@@ -115,12 +117,12 @@ const tail = [
   // The page's dock (DockLayout): the active panel is the one last clicked or focused.
   { id: 'layout.split', title: 'Split the active panel', group: 'Layout', icon: 'split-right', keys: 'Mod+\\', scope: 'global', keywords: 'dock pane beside side by side' },
   { id: 'layout.split-down', title: 'Split the active panel down', group: 'Layout', icon: 'split-down', keys: '', scope: 'global', keywords: 'dock pane below stacked' },
-  { id: 'layout.close', title: 'Close the active panel', group: 'Layout', icon: 'close', keys: 'Mod+w', scope: 'global', keywords: 'dock pane hide' },
+  { id: 'layout.close', title: 'Close the active panel', group: 'Layout', icon: 'close', keys: 'Mod+w', scope: 'global', keywords: 'dock pane hide', menu: { section: 'File', title: 'Close Panel', separatorBefore: true } },
   { id: 'layout.maximize', title: 'Maximize or restore the active panel', group: 'Layout', icon: 'maximize', keys: 'Mod+Shift+m or ] ] m', scope: 'global', safe: true, keywords: 'zoom dock pane full screen' },
   // Every tab of the page in turn: the active group's, then the next group's (a group of one tab is one step, as before).
   { id: 'layout.next-group', title: 'Next tab or panel group', group: 'Layout', icon: 'chevronRight', keys: 'Ctrl+Tab', scope: 'global', safe: true, keywords: 'dock pane focus cycle conversation tab' },
   { id: 'layout.previous-group', title: 'Previous tab or panel group', group: 'Layout', icon: 'back', keys: 'Ctrl+Shift+Tab', scope: 'global', safe: true, keywords: 'dock pane focus cycle conversation tab' },
-  { id: 'layout.reopen-tab', title: 'Reopen the last closed conversation tab', group: 'Layout', icon: 'refresh', keys: 'Mod+Shift+t', scope: 'global', keywords: 'undo close restore conversation chat tab back' },
+  { id: 'layout.reopen-tab', title: 'Reopen the last closed conversation tab', group: 'Layout', icon: 'refresh', keys: 'Mod+Shift+t', scope: 'global', keywords: 'undo close restore conversation chat tab back', menu: { section: 'File', title: 'Reopen Closed Tab' } },
   { id: 'layout.float', title: 'Float the active panel over the page', group: 'Layout', icon: 'float', keys: '', scope: 'global', keywords: 'dock pane window overlay' },
   { id: 'layout.window', title: 'Open the active panel in a new window', group: 'Layout', icon: 'external', keys: '', scope: 'global', keywords: 'dock pane pop out detach second screen' },
   // Panels in windows of their own (a chat's window, a popped-out group): back where they came from.
@@ -346,9 +348,13 @@ export function runAction(id: string, argument?: unknown, source: ActionSource =
 /**
  * From the native menu. If the webview already took the key that the menu
  * item names (both saw it), the action ran from the keyboard a moment ago.
+ * In the desktop app the menu takes its keys before the page does, so here too
+ * an open dialog keeps layout actions from changing the panels behind it.
  */
 export function runMenuAction(id: string): boolean {
   if (lastKeyRun.id === id && Date.now() - lastKeyRun.at < 400) return false;
+  const definition = actionDefinition(id);
+  if (id.startsWith('layout.') && !definition?.overDialogs && document.querySelector('dialog[open]')) return false;
   return runAction(id, undefined, 'menu');
 }
 
@@ -375,14 +381,25 @@ export function actionMenuItems(ids: readonly ActionId[], keymap?: Partial<Recor
   return actionsFor({ ids }, keymap).map(action => ({ label: action.title, icon: action.icon, shortcut: action.keys[0] ? displayBinding(action.keys[0]).join(' ') : undefined, disabled: !action.enabled, run: () => action.run() }));
 }
 
-/** What the native menu bar shows: the menu entries with their first chord as the accelerator. */
+const accelerator = (binding: string) => binding.split('+').map((part, i, all) => i < all.length - 1 ? ({ Meta: 'Cmd', Ctrl: 'Ctrl', Alt: 'Alt', Shift: 'Shift' } as Record<string, string>)[part] || part : part.length === 1 ? part.toUpperCase() : part).join('+');
+/**
+ * Every chord the actions use, in the menu or not, alone or to start a sequence. On the desktop the menu
+ * takes a key before the page does, so the host's own items give these up.
+ */
+export function nativeMenuKeys(keymap: Partial<Record<string, string>>): string[] {
+  return [...new Set(actionDefinitions.flatMap(definition => bindings(keymap[definition.id]).map(keys => keys.split(/\s+/)[0]).filter(isChord).map(key => accelerator(canonicalKey(key)))))];
+}
+/**
+ * What the native menu bar shows: the menu entries with their first ⌘ chord as
+ * the accelerator. A Ctrl chord stays with the page, which leaves it to a
+ * focused terminal.
+ */
 export type NativeMenuItem = { id: string; title: string; section: MenuSection; accelerator?: string; separatorBefore: boolean };
 export function nativeMenuItems(keymap: Partial<Record<string, string>>): NativeMenuItem[] {
-  const accelerator = (binding: string) => binding.split('+').map((part, i, all) => i < all.length - 1 ? ({ Meta: 'Cmd', Ctrl: 'Ctrl', Alt: 'Alt', Shift: 'Shift' } as Record<string, string>)[part] || part : part.length === 1 ? part.toUpperCase() : part).join('+');
   return actionDefinitions.flatMap(definition => {
     const menu = (definition as ActionDefinition).menu;
     if (!menu) return [];
-    const chord = bindings(keymap[definition.id]).find(isChord);
+    const chord = bindings(keymap[definition.id]).find(key => isChord(key) && canonicalKey(key).includes('Meta+'));
     return [{ id: `action:${definition.id}`, title: menu.title, section: menu.section, accelerator: chord ? accelerator(chord) : undefined, separatorBefore: !!menu.separatorBefore }];
   });
 }

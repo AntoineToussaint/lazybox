@@ -25,7 +25,7 @@ func TestReadAttachmentServesSentImagesAndTextNeverToAnAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	owner := bearer(ctx, ownerToken)
-	inputs := []*pb.FileAttachment{{Name: "screen shot.png", MediaType: "image/png", Data: pixel}, {Name: "notes.txt", MediaType: "text/plain", Data: []byte("plain text")}, {Name: "archive.bin", Data: []byte{0x1f, 0x8b, 0, 0xff}}}
+	inputs := []*pb.FileAttachment{{Name: "screen shot.png", MediaType: "image/png", Data: pixel}, {Name: "notes.txt", MediaType: "text/plain", Data: []byte("plain text")}, {Name: "archive.bin", Data: []byte{0x1f, 0x8b, 0, 0xff}}, {Name: "report.pdf", Data: []byte("%PDF-1.7\n\x00")}}
 	if _, err := f.client.Apply(owner, &pb.ApplyRequest{SessionId: execution.ID, OperationId: "with-image", Operation: &pb.ApplyRequest_Message{Message: &pb.Message{Text: "look", Attachments: inputs}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestReadAttachmentServesSentImagesAndTextNeverToAnAgent(t *testing.T) {
 		}
 		if event.Type == "operation_accepted" {
 			var data struct{ Files []agent.File }
-			if err := json.Unmarshal(event.Data, &data); err != nil || len(data.Files) != 3 {
+			if err := json.Unmarshal(event.Data, &data); err != nil || len(data.Files) != 4 {
 				t.Fatalf("accepted record lists no files: %s %v", event.Data, err)
 			}
 			files = data.Files
@@ -64,6 +64,9 @@ func TestReadAttachmentServesSentImagesAndTextNeverToAnAgent(t *testing.T) {
 	}
 	if _, err := f.client.ReadAttachment(owner, &pb.ReadAttachmentRequest{Path: files[2].Path}); status.Code(err) != codes.FailedPrecondition {
 		t.Fatalf("a binary attachment was served for preview: %v", err)
+	}
+	if got, err := f.client.ReadAttachment(owner, &pb.ReadAttachmentRequest{Path: files[3].Path}); err != nil || got.MediaType != "application/pdf" || string(got.Data) != "%PDF-1.7\n\x00" {
+		t.Fatalf("owner cannot read the sent PDF: %v", err)
 	}
 	for _, path := range []string{"", "relative.png", filepath.Join(filepath.Dir(files[0].Path), "..", "..", "..", "..", "state.json"), filepath.Dir(files[0].Path)} {
 		if _, err := f.client.ReadAttachment(owner, &pb.ReadAttachmentRequest{Path: path}); status.Code(err) != codes.InvalidArgument {

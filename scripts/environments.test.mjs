@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
-import { environmentPaths, releasePath, includeSource, validateEnvironmentRoot, shareSubscriptions, sharedSubscriptionState, freezeRunnerReload, workingTauriConfig, pruneFailedCandidate, sweepFailedCandidates } from './environments.mjs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { startWorkingDesktop, environmentPaths, releasePath, includeSource, validateEnvironmentRoot, shareSubscriptions, sharedSubscriptionState, freezeRunnerReload, workingTauriConfig, pruneFailedCandidate, sweepFailedCandidates } from './environments.mjs';
 import { startDesktopDevServer, desktopDevConfig, stopProcessGroup, spawnProcessGroup } from './desktop-dev.mjs';
 import { uiWatcher } from './ui-watch.mjs';
 import { spawn } from 'node:child_process';
@@ -42,6 +42,23 @@ test('launcher cleans up a watcher that ignores termination without touching ano
   }
 });
 
+test('the terminal-launched Working desktop can be stopped as an owned group', async () => {
+  const app = await mkdtemp(join(tmpdir(), 'lazybox-working-client-'));
+  const bin = join(app, 'Contents/MacOS');
+  await mkdir(bin, { recursive: true });
+  await writeFile(join(bin, 'lazybox-v2-desktop'), '#!/bin/sh\nexec sleep 30\n', { mode: 0o755 });
+  const desktop = startWorkingDesktop(app, join(app, 'endpoint.json'), process.env);
+  try {
+    await once(desktop, 'spawn');
+    const exited = once(desktop, 'exit');
+    await stopProcessGroup(desktop);
+    assert.equal((await exited)[1], 'SIGTERM');
+  } finally {
+    desktop.kill();
+    await rm(app, { recursive: true, force: true });
+  }
+});
+
 test('working and development identities, state, endpoints, and locks are distinct', () => {
   const working = environmentPaths('/fixture/environments', 'working');
   const dev = environmentPaths('/fixture/environments', 'dev');
@@ -62,7 +79,7 @@ test('source snapshots exclude credentials, runtime state, and mutable build out
 import { mkdtemp, mkdir, writeFile, readFile, rm, rename, symlink, realpath, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { copySource, digestTree, promote, acquireLock, readValidatedRelease, buildCLI, watchCLI, runnerSourceFingerprint, runnerSourceFile } from './environments.mjs';
+import { BUILT_OUTPUTS, builtOutputsDigest, copySource, digestTree, promote, acquireLock, readValidatedRelease, buildCLI, watchCLI, runnerSourceFingerprint, runnerSourceFile } from './environments.mjs';
 
 test('snapshot inside the source excludes runtime credentials and survives subsequent source edits', async t => {
   const root = await mkdtemp(join(tmpdir(), 'lazybox-environments-'));
@@ -123,14 +140,37 @@ test('promotion validates source and app, pins only the next launch, and leaves 
     await assert.rejects(promote(root, 'candidate'), /legacy|receipt/);
     assert.equal(await readFile(pointer, 'utf8'), pinned);
   }
-  await writeFile(join(candidate, 'release.json'), JSON.stringify(metadata));
+  // Working builds its own artifacts. Release gate receipts belong to v2 candidates.
+  const { gateReceipt, ...workingBuild } = metadata;
+  await writeFile(join(candidate, 'release.json'), JSON.stringify({ ...workingBuild, version: 3 }));
+  await promote(root, 'candidate');
+  const workingPointer = await readFile(pointer, 'utf8');
   await writeFile(join(candidate, 'source/workers/claude-sdk/dist/main.js'), '// unvalidated worker');
   await assert.rejects(promote(root, 'candidate'), /Compiled worker changed/);
-  assert.equal(await readFile(pointer, 'utf8'), pinned);
+  assert.equal(await readFile(pointer, 'utf8'), workingPointer);
+  // Version 4: the lazybox command, the browser worker and the phone app are checked too.
+  await writeFile(join(candidate, 'source/workers/claude-sdk/dist/main.js'), '// validated worker');
+  const built = { ...workingBuild, version: 4, workerDigest: await digestTree(join(candidate, 'source/workers/claude-sdk/dist'), () => true) };
+  for (const path of BUILT_OUTPUTS) {
+    await mkdir(join(candidate, 'source', path), { recursive: true });
+    await writeFile(join(candidate, 'source', path, 'output'), 'built');
+  }
+  await writeFile(join(candidate, 'release.json'), JSON.stringify({ ...built, builtDigest: await builtOutputsDigest(join(candidate, 'source')) }));
+  await promote(root, 'candidate');
+  for (const path of BUILT_OUTPUTS) {
+    await writeFile(join(candidate, 'source', path, 'output'), 'changed');
+    await assert.rejects(promote(root, 'candidate'), /changed after validation/, `${path} changed`);
+    await rm(join(candidate, 'source', path), { recursive: true });
+    await assert.rejects(promote(root, 'candidate'), /changed after validation/, `${path} missing`);
+    await mkdir(join(candidate, 'source', path), { recursive: true });
+    await writeFile(join(candidate, 'source', path, 'output'), 'built');
+    await promote(root, 'candidate');
+  }
+  const builtPointer = await readFile(pointer, 'utf8');
   await writeFile(join(candidate, 'source/workers/claude-sdk/dist/main.js'), '// validated worker');
   await writeFile(join(candidate, 'Lazybox.app/binary'), 'unvalidated-app');
   await assert.rejects(promote(root, 'candidate'), /incomplete|changed/);
-  assert.equal(await readFile(pointer, 'utf8'), pinned);
+  assert.equal(await readFile(pointer, 'utf8'), builtPointer);
   for (const channel of ['working', 'dev']) {
     const paths = environmentPaths(root, channel);
     assert.equal(await readFile(join(paths.state, 'history.db'), 'utf8'), channel + '-history');
@@ -164,6 +204,20 @@ test('Working disables Codefly watching in its snapshot without changing develop
   await freezeRunnerReload(root);
   await writeFile(path,'spec: {}');
   await assert.rejects(freezeRunnerReload(root),/explicit Codefly/);
+});
+
+test('packaged desktop pages leave the runtime theme stylesheet permitted', () => {
+  const desktop = new URL('../apps/desktop/', import.meta.url);
+  const pages = ['index.html', ...readdirSync(new URL('public/', desktop)).filter(name => name.endsWith('.html')).map(name => `public/${name}`)];
+  assert.ok(pages.includes('public/popout.html'));
+  assert.ok(existsSync(new URL('public/window-background.css', desktop)), 'the stylesheet the pages link is shipped');
+  for (const page of pages) {
+    const html = readFileSync(new URL(page, desktop), 'utf8');
+    // Tauri adds a nonce for each inline style in a packaged page. WebKit then
+    // ignores unsafe-inline and blocks the theme stylesheet created at runtime.
+    assert.doesNotMatch(html, /<style\b/i, page);
+    assert.match(html, /<link rel="stylesheet" href="\/window-background\.css"/, page);
+  }
 });
 
 test('desktop development CSP uses only its bound loopback origin', () => {
@@ -210,6 +264,8 @@ test('real Vite server watches CSS and refuses runtime-state files', {timeout:15
   t.after(()=>server.close());
   assert.equal(server.httpServer.address().address,'127.0.0.1');
   assert.match(await (await fetch(`${url}/${name}`)).text(),/before/);
+  // Tauri sends no policy for pages Vite serves: the server sends Dev's itself.
+  assert.equal((await fetch(`${url}/${name}.html`)).headers.get('content-security-policy'),desktopDevConfig(environmentPaths('/fixture','dev'),url,nonce).app.security.devCsp);
   const denied=await fetch(`${url}/@fs/${join(source,'services/runner/code/work.go')}`);
   assert.equal(denied.status,403,'development source outside UI must not be served');
   const browser=await chromium.launch({headless:true});t.after(()=>browser.close());

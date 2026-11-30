@@ -151,6 +151,13 @@ service RunnerService {
   // model, for an agent whose running worker cannot switch model live: it is
   // ended between turns and the same provider conversation resumes.
   rpc RestartWithModel(RestartWithModelRequest) returns (SessionResponse);
+  // Owner only. Edits one of the person's messages: replaces the conversation
+  // from that message on, in place. The agent is stopped, and a new one
+  // continues the same conversation from the provider's session as it was
+  // just before the message; the caller then sends the revised message to the
+  // session returned. The replaced messages leave the conversation's
+  // timeline. Workspace files are not changed.
+  rpc RewindSession(RewindSessionRequest) returns (SessionResponse);
   // Owner only. "Give Claude the browser" (BROWSER.md): turns the agent
   // browser back on for the conversation's workspace if the person turned it
   // off there, and, for an agent started without the browser tools, ends it
@@ -167,13 +174,19 @@ service RunnerService {
   rpc SetSessionRotation(SetSessionRotationRequest) returns (SessionResponse);
   rpc GetSession(SessionRequest) returns (SessionResponse);
   rpc Apply(ApplyRequest) returns (Receipt);
-  // The bytes of an image or a text file a sent message carried, so the
+  // The bytes of an image, a PDF or a text file a sent message carried, so the
   // conversation can show it: only a file the Runner retained as a message
   // attachment (the path an operation_accepted record lists), only an image
   // type a browser displays (PNG, JPEG, GIF, WebP) or text (valid UTF-8, no
   // NUL; always served as text/plain), at most 20 MiB. The owner, and a
-  // paired phone reading conversations (REMOTE.md); never an agent.
+  // paired phone reading conversations (REMOTE.md); never an agent. A PDF is
+  // served to the owner only.
   rpc ReadAttachment(ReadAttachmentRequest) returns (AttachmentContent);
+  // The title and picture of a public web page, for a link's card in the
+  // message box. Contacts the site, so a client calls it only when the person
+  // asks for the preview. No cookies, no scripts; never this machine or a
+  // private network. The owner only: never an agent or a paired phone.
+  rpc PreviewLink(PreviewLinkRequest) returns (LinkPreview);
   rpc CloseSession(SessionRequest) returns (SessionResponse);
   rpc StopSessionResources(SessionRequest) returns (SessionResponse);
   rpc DeleteConversation(DeleteConversationRequest) returns (DeleteConversationResponse);
@@ -183,6 +196,12 @@ service RunnerService {
   rpc PreviewWorkspaceDeletion(CollectionRequest) returns (WorkspaceDeletionPreview);
   rpc DeleteWorkspace(DeleteWorkspaceRequest) returns (CollectionResponse);
   rpc ContinueSession(ContinueSessionRequest) returns (SessionResponse);
+  // Opens a new conversation that continues another, in the same workspace,
+  // on any subscription of any agent, and sends it a brief of the source.
+  // Both conversations keep the link (Session.continued_from_session_id,
+  // continued_in_session_id). A retry with the same request_key returns the
+  // conversation it opened.
+  rpc ContinueElsewhere(ContinueElsewhereRequest) returns (SessionResponse);
   rpc WatchEvents(WatchEventsRequest) returns (stream JournalEvent);
   // The latest turns of a conversation in one response, or an earlier page:
   // a window shows the latest at once and reads the rest in a few pages
@@ -732,6 +751,10 @@ message AddSubscriptionRequest {
   // "device" (a one-time code entered on any device; Codex only). Empty is
   // the Runner's default, the browser.
   string sign_in_method = 5;
+  // Signs in again to this saved subscription, whose sign-in is gone, instead
+  // of adding one. It keeps its ID, name, settings and private folder; label
+  // is ignored.
+  string profile_id = 6;
 }
 message SubscriptionEnrollmentRequest {
   string enrollment_id = 1;
@@ -758,9 +781,13 @@ message SubscriptionEnrollment {
   string sign_in_method = 9;
   // Why a sign-in failed, so the client can offer the way out:
   // "device_sign_in_disabled" (the account refuses device codes; the browser
-  // works) or "sign_in_in_progress" (another sign-in holds the provider's
-  // local callback). Empty otherwise.
+  // works), "sign_in_in_progress" (another sign-in holds the provider's
+  // local callback) or "wrong_account" (signing in again used another
+  // account, which was signed out). Empty otherwise.
   string error_code = 10;
+  // This signs in again to the saved subscription profile_id
+  // (AddSubscriptionRequest.profile_id).
+  bool sign_in_again = 11;
 }
 message UsageWindow {
   string name = 1;
@@ -1343,6 +1370,11 @@ message RestartWithPermissionRequest {
 message GiveBrowserRequest {
   string session_id = 1;
 }
+message RewindSessionRequest {
+  string session_id = 1;
+  // Transcript cursor of the person's message to replace.
+  uint64 before_prompt_cursor = 2;
+}
 message RestartWithModelRequest {
   string effort = 3;
   string session_id = 1;
@@ -1483,6 +1515,15 @@ message Session {
   string retryable_operation_id = 47;
   // Selected for following turns, independently of observed provider telemetry.
   string selected_model = 48;
+  // The conversation this one continues (ContinueElsewhere), and the one that
+  // continues this one: attempts, as forked_from_session_id. Empty when none.
+  string continued_from_session_id = 49;
+  string continued_in_session_id = 50;
+  // Set on an attempt that replaced the conversation from one of the person's
+  // messages on (RewindSession): that message's cursor in the timeline of the
+  // attempts before it. The timeline of this attempt is shorter than its
+  // predecessor's from there, so a reader must not keep what it read past it.
+  uint64 cut_cursor = 51;
 }
 // AgentType is one kind of agent: a coding agent, a reviewer, an artifact
 // companion, an Ask Lazybox assistant. Clients read these instead of
@@ -1751,6 +1792,10 @@ message ResolveOwnershipRequest {
 }
 message SessionResponse {
   Session session = 1;
+  // A step after the conversation opened did not happen, though the
+  // conversation stands: ContinueElsewhere's brief was not delivered (the
+  // client keeps it as the new conversation's draft). Empty otherwise.
+  string warning = 2;
 }
 message Image {
   string media_type = 1;
@@ -1790,6 +1835,17 @@ message AttachmentContent {
   // Detected from the bytes, not taken from the sender.
   string media_type = 2;
   bytes data = 3;
+}
+message PreviewLinkRequest { string url = 1; }
+message LinkPreview {
+  // Empty when the page has none.
+  string title = 1;
+  // The page's sharing image, else its icon; empty when neither can be shown.
+  bytes image = 2;
+  // Detected from the bytes, not taken from the site.
+  string image_media_type = 3;
+  // The image is the site's icon rather than a picture of the page.
+  bool icon = 4;
 }
 message Interrupt {}
 message Answers {
@@ -1951,6 +2007,18 @@ message Checkpoint {
   repeated string command_ids = 8;
   repeated string service_references = 9;
   repeated string omitted_context = 10;
+}
+message ContinueElsewhereRequest {
+  // An attempt of the conversation to continue.
+  string source_session_id = 1;
+  // The subscription the new conversation runs on.
+  string profile_id = 2;
+  // The opening message: what the client shows of the source (requests,
+  // replies, queued messages, the draft). Empty: the Runner writes one from
+  // the source's journal. The Runner adds where the work stands (commands,
+  // revisions, working-tree state) either way.
+  string brief = 3;
+  string request_key = 4;
 }
 message ContinueSessionRequest {
   string session_id = 1;
@@ -2237,6 +2305,12 @@ message OpenTerminalRequest {
   // belongs to collection_id (its panel, its credential, its cleanup).
   string repository_home = 6;
   bool user_home = 7;
+  // Instead of a shell: one of the Runner's own commands for an extension's
+  // panel, such as "disk-cleanup/go" (EXTENSIONS.md, "How an extension's
+  // command runs"). The Runner fixes its program and arguments and requires
+  // the extension grant it belongs to. One runs at a time for each panel:
+  // asking again for the one running returns it.
+  string run = 8;
 }
 message TerminalRequest {
   string terminal_id = 1;
@@ -2257,7 +2331,8 @@ message TerminalStatus {
   string signal = 12;
   string error = 13;
   int64 created_at_unix_millis = 14;
-  // "" for a workspace shell; repository-home, user-home or interactive-command.
+  // "" for a workspace shell; repository-home, user-home, extension-run or
+  // interactive-command.
   string place = 15;
   // The repository whose home it runs in (place repository-home).
   string repository_id = 16;
@@ -2280,6 +2355,9 @@ message TerminalStatus {
   bool idle = 22;
   // For interactive commands: agent, person (shared output), or private.
   string keyboard_control = 23;
+  // The extension command this terminal runs (OpenTerminalRequest.run). Its
+  // extension's panel shows it, not the workspace's Terminal panel.
+  string run = 24;
 }
 message ListTerminalsRequest {
   string collection_id = 1;
@@ -4558,6 +4636,10 @@ message ExtensionAccountPolicy {
   // Accounts to try, in order (profile ids); empty is every other signed-in
   // account of the provider, sorted.
   repeated string accounts = 3;
+  // Agents ("codex", "claude", "acp:<id>"), in order, a conversation
+  // continues in, as a new conversation, once no account of its own agent can
+  // take work. Empty: it never leaves its agent.
+  repeated string continue_in = 4;
 }
 message ExtensionPanel {
   string id = 1;

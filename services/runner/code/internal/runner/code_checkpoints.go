@@ -72,6 +72,11 @@ func (b *Bench) watchTurns(e *Execution) {
 		After: func(operation string, ended time.Time) {
 			// Beside the checkpoint, never ahead of it: naming waits on the provider.
 			go b.nameConversation(e)
+			// A turn its dead subscription stopped may continue in another
+			// agent, when an account policy asks (continuation.go).
+			if !agent.IsAssistant(e.Purpose) {
+				go b.continueAfterLimit(e)
+			}
 			if !code {
 				return
 			}

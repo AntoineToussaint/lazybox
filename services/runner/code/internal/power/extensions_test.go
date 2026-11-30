@@ -137,7 +137,7 @@ func TestCheckExtensionHost(t *testing.T) {
 
 func TestBundledExtensionsLoadCleanly(t *testing.T) {
 	examples := ExtensionExamples()
-	if len(examples) != 15 {
+	if len(examples) != 17 {
 		t.Fatalf("examples: %+v", examples)
 	}
 	dir := t.TempDir()
@@ -242,6 +242,66 @@ func TestAccountPolicyIsWhatThePersonApproved(t *testing.T) {
 	snap, _ = e.Reload()
 	if info, _ = snap.Find("subscription-rotation"); !info.SwitchesFor("codex") || info.SwitchesFor("claude") {
 		t.Fatal("narrowing to Codex must stop Claude switching")
+	}
+}
+
+// continueIn names the agents a conversation continues in once none of its
+// own agent's accounts can take work, each with a continue:<agent> grant, so
+// allowing the grant is allowing the move and an edit that adds one is asked
+// again. Only for providers the person approved a switch grant for, never
+// its own agent, and never set by the bundled policy.
+func TestAccountPolicyContinueInIsWhatThePersonApproved(t *testing.T) {
+	m, issues, err := ParseExtension([]byte("lazybox: 1\nname: R\ngrants: [switch:codex, switch:claude, continue:claude, continue:acp:gemini, continue:codex]\naccountPolicy:\n  continueIn: [claude, acp:gemini, codex]\n"))
+	if err != nil || len(issues) != 0 || !slices.Equal(m.AccountPolicy.ContinueIn, []string{"claude", "acp:gemini", "codex"}) || m.AccountPolicy.SwitchOnLimit {
+		t.Fatalf("%v %+v %+v", err, issues, m.AccountPolicy)
+	}
+	for manifest, path := range map[string]string{
+		"lazybox: 1\nname: R\ngrants: [switch:codex]\naccountPolicy: {continueIn: [claude]}\n":                            "accountPolicy.continueIn",
+		"lazybox: 1\nname: R\ngrants: [switch:codex, continue:claude]\naccountPolicy: {switchOnLimit: true}\n":            "grants",
+		"lazybox: 1\nname: R\ngrants: [switch:codex, continue:gemini]\naccountPolicy: {continueIn: [gemini]}\n":           "grants[1]",
+		"lazybox: 1\nname: R\ngrants: [switch:codex, continue:acp:../x]\naccountPolicy: {continueIn: [acp:../x]}\n":       "grants[1]",
+		"lazybox: 1\nname: R\ngrants: [switch:codex, continue:claude]\naccountPolicy: {continueIn: [acp:../x, claude]}\n": "accountPolicy.continueIn",
+	} {
+		_, issues, _ := ParseExtension([]byte(manifest))
+		if i := extIssue(issues, path); i == nil || i.Severity != "error" {
+			t.Errorf("%q: no error at %s: %+v", manifest, path, issues)
+		}
+	}
+	dir := t.TempDir()
+	folder := writeExtension(t, dir, "fallback", "lazybox: 1\nname: Fallback\ngrants: [switch:codex]\naccountPolicy:\n  switchOnLimit: true\n")
+	e := NewExtensions(dir, filepath.Join(t.TempDir(), "extensions.json"))
+	t.Cleanup(e.Close)
+	info, _ := e.Snapshot().Find("fallback")
+	if _, err := e.Approve("fallback", info.Manifest.Grants, info.Manifest.Hosts); err != nil {
+		t.Fatal(err)
+	}
+	// An edit that adds continueIn asks for a grant: until it is allowed, nothing continues.
+	if err := os.WriteFile(filepath.Join(folder, ExtensionManifestName), []byte("lazybox: 1\nname: Fallback\ngrants: [switch:codex, continue:claude, continue:codex]\naccountPolicy:\n  switchOnLimit: true\n  continueIn: [claude, codex]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	snap, _ := e.Reload()
+	if info, _ = snap.Find("fallback"); info.State != ExtensionReview || info.ContinuesFor("codex") != nil || !info.SwitchesFor("codex") {
+		t.Fatalf("an unapproved continueIn moves conversations: %s %v", info.State, info.ContinuesFor("codex"))
+	}
+	if snap, err = e.Approve("fallback", info.Manifest.Grants, info.Manifest.Hosts); err != nil {
+		t.Fatal(err)
+	}
+	info, _ = snap.Find("fallback")
+	if !slices.Equal(info.ContinuesFor("codex"), []string{"claude"}) || info.ContinuesFor("claude") != nil {
+		t.Fatalf("continues %v for codex (its own agent dropped), %v for claude (no switch grant)", info.ContinuesFor("codex"), info.ContinuesFor("claude"))
+	}
+	if snap, _ = e.SetEnabled("fallback", false); func() bool { info, _ = snap.Find("fallback"); return info.ContinuesFor("codex") != nil }() {
+		t.Fatal("an extension turned off still continues")
+	}
+	bundled := t.TempDir()
+	if _, err := WriteExtension(bundled, "subscription-rotation", "", "subscription-rotation"); err != nil {
+		t.Fatal(err)
+	}
+	r := NewExtensions(bundled, filepath.Join(t.TempDir(), "extensions.json"))
+	t.Cleanup(r.Close)
+	rotation, _ := r.Snapshot().Find("subscription-rotation")
+	if len(rotation.Manifest.AccountPolicy.ContinueIn) != 0 || slices.ContainsFunc(rotation.Manifest.Grants, func(g string) bool { return strings.HasPrefix(g, ContinueAgentsPrefix) }) {
+		t.Fatal("the bundled policy must never leave a conversation's agent by default")
 	}
 }
 
@@ -403,5 +463,68 @@ func TestPreviewOnlyReplacementUpdatesCatalog(t *testing.T) {
 	after, changed := e.Reload()
 	if !changed || after.Revision <= before.Revision || !slices.Equal(after.Extensions[0].PreviewJPEG, edited) {
 		t.Fatal("replacement with same size and modification time did not update catalog")
+	}
+}
+
+// A models: grant holds the whole address of the catalog, so nothing but the
+// address the person approved is ever fetched.
+func TestModelCatalogGrantIsTheExactAddress(t *testing.T) {
+	for _, grants := range []string{
+		"[models:http://example.com/m.json]", "[models:https://example.com]", "[models:https://u:p@example.com/m.json]",
+		"[\"models:https://example.com/m.json?who=me\"]", "[\"models:https://*.example.com/m.json\"]",
+		"[\"models:https://example.com/a\u202egnp.json\"]", "[\"models:https://example.com/a\u200b.json\"]", "[models:https://example.com/ok/../m.json]", "[models:https://example.com/ok/%2e%2e/m.json]", "[\"models:\"]",
+	} {
+		_, issues, _ := ParseExtension([]byte("lazybox: 1\nname: M\nnetwork: [https://example.com]\ngrants: " + grants + "\n"))
+		if i := extIssue(issues, "grants[0]"); i == nil || i.Severity != "error" {
+			t.Errorf("%s: %+v", grants, issues)
+		}
+	}
+	for _, manifest := range []string{
+		"grants: [models:https://example.com/m.json]\n",
+		"grants: [models:https://example.com/m.json]\nnetwork: [https://other.example.com]\n",
+		"grants: [models:https://example.com/a.json, models:https://example.com/b.json]\nnetwork: [https://example.com]\n",
+	} {
+		_, issues, _ := ParseExtension([]byte("lazybox: 1\nname: M\n" + manifest))
+		if i := extIssue(issues, "grants"); i == nil || i.Severity != "error" {
+			t.Errorf("%s: %+v", manifest, issues)
+		}
+	}
+
+	dir := t.TempDir()
+	if _, err := WriteExtension(dir, "model-catalog", "", "model-catalog"); err != nil {
+		t.Fatal(err)
+	}
+	e := NewExtensions(dir, filepath.Join(t.TempDir(), "extensions.json"))
+	t.Cleanup(e.Close)
+	info, _ := e.Snapshot().Find("model-catalog")
+	if info.State != ExtensionNew || info.ModelCatalog() != "" {
+		t.Fatalf("installed is not approved: %s %q %s", info.State, info.ModelCatalog(), info.Err)
+	}
+	snap, err := e.Approve("model-catalog", info.Manifest.Grants, info.Manifest.Hosts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, _ = snap.Find("model-catalog")
+	const want = "https://raw.githubusercontent.com/AntoineToussaint/lazybox/main/services/runner/code/internal/runner/modelcatalog/models.json"
+	if info.ModelCatalog() != want {
+		t.Fatalf("approved feed: %q", info.ModelCatalog())
+	}
+	if snap, err = e.SetEnabled("model-catalog", false); err != nil {
+		t.Fatal(err)
+	}
+	if info, _ = snap.Find("model-catalog"); info.ModelCatalog() != "" {
+		t.Fatal("an extension turned off still provides its catalog")
+	}
+	if _, err = e.SetEnabled("model-catalog", true); err != nil {
+		t.Fatal(err)
+	}
+	// Another file on the same approved host is another address.
+	edited := "lazybox: 1\nname: Model catalog\nnetwork: [https://raw.githubusercontent.com]\ngrants: [models:https://raw.githubusercontent.com/someone/else/main/models.json]\n"
+	if err = os.WriteFile(filepath.Join(dir, "model-catalog", ExtensionManifestName), []byte(edited), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	snap, _ = e.Reload()
+	if info, _ = snap.Find("model-catalog"); info.State != ExtensionReview || info.ModelCatalog() != "" {
+		t.Fatalf("an address nobody approved: %s %q", info.State, info.ModelCatalog())
 	}
 }

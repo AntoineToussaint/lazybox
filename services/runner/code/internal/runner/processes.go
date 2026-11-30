@@ -296,7 +296,8 @@ func (b *Bench) stopHeld(ctx context.Context, kind, id string) error {
 		}
 	case "terminal":
 		if status, ok := b.Terminals.Hosted()[id]; ok {
-			return b.CloseTerminal(ctx, status.ID)
+			// Forced, even for an extension's command that ignores an interrupt.
+			return b.hangUpTerminal(ctx, status.ID)
 		}
 	}
 	return errors.New("this process is still starting; try again in a moment")

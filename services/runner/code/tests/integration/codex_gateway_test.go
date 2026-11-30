@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -24,9 +23,7 @@ func TestCodexGatewayUsesHTTPResponsesAndExplicitCredential(t *testing.T) {
 	}
 }
 func codexGatewayFixture(t *testing.T, purpose string) {
-	if _, err := exec.LookPath("codex"); err != nil {
-		t.Skip("installed Codex harness required for gateway protocol fixture")
-	}
+	requireCodex(t)
 	t.Setenv("BENCH_GATEWAY_FIXTURE_TOKEN", "fixture-gateway-token")
 	type observation struct {
 		path, auth, upgrade string

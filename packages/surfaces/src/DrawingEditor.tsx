@@ -1,9 +1,46 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { Excalidraw, convertToExcalidrawElements, exportToBlob, exportToCanvas, getCommonBounds, loadFromBlob, MainMenu } from '@excalidraw/excalidraw';
 import type { BinaryFileData, ExcalidrawImperativeAPI, ExcalidrawInitialDataState } from '@excalidraw/excalidraw/types';
 import '@excalidraw/excalidraw/index.css';
+import { isMac } from './actions';
+import { Icon } from './Icons';
+import { useAppearance } from './appearance/useAppearance';
 import { getAppearance } from './appearance/apply';
 import type { Rendered } from './diagram-svg';
+
+// Excalidraw owns the history stack. Normalize alternate shortcuts to its
+// platform binding while leaving native text editing and composition alone.
+function drawingHistoryShortcut(event: ReactKeyboardEvent<HTMLDivElement>) {
+  const target = event.target;
+  if (!(target instanceof HTMLElement) || target.closest('input, textarea, [contenteditable=true], [role=textbox]') ||
+      event.nativeEvent.isComposing || event.altKey || event.metaKey || !event.ctrlKey) return;
+  const key = event.key.toLowerCase();
+  const redoWithY = key === 'y' && !event.shiftKey;
+  if (!(isMac && key === 'z') && !redoWithY) return;
+  event.preventDefault();
+  event.stopPropagation();
+  target.dispatchEvent(new KeyboardEvent('keydown', {
+    key: 'z', code: 'KeyZ', ctrlKey: !isMac, metaKey: isMac,
+    shiftKey: redoWithY || event.shiftKey, bubbles: true, cancelable: true,
+  }));
+}
+
+/**
+ * Undo and Redo turn off when nothing is left to undo or redo, while they have
+ * the focus: keys then go nowhere, and the tool shortcuts stop until a click on
+ * the canvas. A click gives the focus back to the drawing at once; from the
+ * keyboard the button keeps it for as long as it works.
+ */
+function keepDrawingFocus(event: ReactMouseEvent<HTMLDivElement>) {
+  const drawing = event.currentTarget.querySelector<HTMLElement>('.excalidraw');
+  const button = event.target instanceof Element && event.target.closest<HTMLButtonElement>('.undo-redo-buttons button');
+  if (!drawing || !button) return;
+  const focus = () => drawing.focus({ preventScroll: true });
+  if (event.detail > 0) { focus(); return; }
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (button.disabled && (document.activeElement === button || document.activeElement === document.body)) focus();
+  }));
+}
 
 async function initialScene(diagram?: Rendered, file?: File): Promise<ExcalidrawInitialDataState> {
   if (file?.name.endsWith('.excalidraw.png')) return { ...await loadFromBlob(file, null, null), scrollToContent: true };
@@ -34,8 +71,10 @@ async function initialScene(diagram?: Rendered, file?: File): Promise<Excalidraw
 export default function DrawingEditor({ diagram, file, onAttach, onMask, onError }: {
   diagram?: Rendered; file?: File; onAttach(file: File): void; onMask?(file: File): void; onError(message: string): void;
 }) {
+  const { theme } = useAppearance();
   const [scene, setScene] = useState<ExcalidrawInitialDataState>();
   const [api, setApi] = useState<ExcalidrawImperativeAPI>();
+  const [hasElements, setHasElements] = useState(false);
   const [saving, setSaving] = useState(false);
   const mounted = useRef(false);
   useEffect(() => {
@@ -44,12 +83,14 @@ export default function DrawingEditor({ diagram, file, onAttach, onMask, onError
   }, []);
   useEffect(() => {
     let active = true;
-    initialScene(diagram, file).then(data => { if (active) setScene(data); }, error => { if (active) onError(String(error)); });
+    initialScene(diagram, file).then(data => {
+      if (active) setScene({
+        ...data,
+        appState: { ...data.appState, activeTool: { type: 'freedraw', customType: null, locked: false, lastActiveTool: null } },
+      });
+    }, error => { if (active) onError(String(error)); });
     return () => { active = false; };
   }, [diagram, file, onError]);
-  useEffect(() => {
-    api?.setActiveTool({ type: 'freedraw' });
-  }, [api]);
   async function attach() {
     if (!api || saving) return;
     const elements = api.getSceneElements();
@@ -89,9 +130,9 @@ export default function DrawingEditor({ diagram, file, onAttach, onMask, onError
     } catch (error) { onError(String(error)); }
     finally { URL.revokeObjectURL(original.src); setSaving(false); }
   }
-  return <><div style={{ flex: 1, minHeight: 0 }}>{scene && <Excalidraw initialData={scene} excalidrawAPI={setApi}
-    UIOptions={{ canvasActions: { export: false, saveAsImage: false } }}><MainMenu><MainMenu.DefaultItems.ClearCanvas/></MainMenu></Excalidraw>}</div>
-    {onMask && <button type="button" disabled={!api || saving} onClick={() => void attachMask()}
-      title="Keep the original picture and attach a same-size PNG mask. Marks identify pixels to regenerate.">Attach marks as edit mask</button>}
-    <button type="button" className="primary" disabled={!api || saving} onClick={() => void attach()}>{saving ? 'Preparing image…' : 'Attach drawing'}</button></>;
+  return <><div className="drawing-canvas" onKeyDownCapture={drawingHistoryShortcut} onClick={keepDrawingFocus}>{scene && <Excalidraw autoFocus onChange={elements => setHasElements(elements.some(element => !element.isDeleted))} theme={theme.scheme} initialData={scene} excalidrawAPI={setApi}
+    UIOptions={{ canvasActions: { export: false, saveAsImage: false } }}><MainMenu><MainMenu.DefaultItems.Help/><MainMenu.DefaultItems.ClearCanvas/></MainMenu></Excalidraw>}</div>
+    <div className="drawing-actions">{onMask && <details><summary>Image generation options</summary><button type="button" disabled={!api || saving} onClick={() => void attachMask()}
+      title="Keep the original picture and attach a same-size PNG mask. Marks identify pixels to regenerate.">Attach marks as edit mask</button></details>}
+    <button type="button" className="drawing-attach" disabled={!api || saving || !hasElements} onClick={() => void attach()}><Icon name="attach" size={14}/>{saving ? 'Preparing image…' : 'Attach drawing'}</button></div></>;
 }

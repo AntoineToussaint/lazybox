@@ -6,9 +6,9 @@ import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { loadGateCatalog, selectGates, shardGates, runGateCatalog, validateReleaseReceipt, executeGate, summarizeGateReport, changedFiles } from './release-gates.mjs';
+import { loadGateCatalog, selectGates, shardGates, gateTimings, runGateCatalog, validateReleaseReceipt, executeGate, summarizeGateReport, changedFiles } from './release-gates.mjs';
 import { digestTree } from './environments.mjs';
-import { makefileViolations, nextestViolations, scriptFileViolations, scriptViolations, unitTestTimeoutViolations, workflowViolations } from './unit-test-timeouts.mjs';
+import { makefileViolations, nextestViolations, scriptFileViolations, scriptViolations, unitTestTimeoutViolations, unlistedTestFiles, workflowViolations } from './unit-test-timeouts.mjs';
 
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'lazybox-gates-'));
@@ -39,12 +39,26 @@ test('current catalog admits every npm test and includes previously omitted cont
   assert.throws(() => selectGates(catalog, 'quick'), /Choose/);
 });
 
+test('every unit test file is run by an npm script or a Makefile target', async t => {
+  assert.deepEqual(unlistedTestFiles(fileURLToPath(new URL('..', import.meta.url))), []);
+  const root = await mkdtemp(join(tmpdir(), 'lazybox-unlisted-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'scripts/deep'), { recursive: true });
+  await mkdir(join(root, 'workers/a/src'), { recursive: true });
+  await mkdir(join(root, 'scripts/node_modules/x'), { recursive: true });
+  await writeFile(join(root, 'package.json'), JSON.stringify({ scripts: { 'test:a': 'node --test scripts/listed.test.ts workers/a/src/*.test.ts' } }));
+  await mkdir(join(root, 'tests/coverage'), { recursive: true });
+  await writeFile(join(root, 'Makefile'), '# TODO run scripts/forgotten.test.ts\ncheck:\n\tnode --test scripts/made.test.mjs\n\t# node --test scripts/deep/nested.test.mjs\n');
+  for (const file of ['scripts/listed.test.ts', 'scripts/made.test.mjs', 'scripts/forgotten.test.ts', 'scripts/deep/nested.test.mjs', 'workers/a/src/one.test.ts', 'workers/a/src/sub.test.tsx', 'scripts/node_modules/x/dep.test.js', 'tests/elsewhere.test.mjs', 'tests/coverage/report.test.js']) await writeFile(join(root, file), '');
+  assert.deepEqual(unlistedTestFiles(root), ['scripts/deep/nested.test.mjs', 'scripts/forgotten.test.ts', 'tests/elsewhere.test.mjs', 'workers/a/src/sub.test.tsx']);
+});
+
 test('every unit test suite here runs with a 30 s deadline per test', () => {
   const root = fileURLToPath(new URL('..', import.meta.url));
   assert.deepEqual(unitTestTimeoutViolations(root), []);
   const makefile = readFileSync(join(root, 'Makefile'), 'utf8');
   for (const target of ['test', 'test-outlive', 'test-reboot']) assert.match(makefile, new RegExp(`^${target}:[^\\n]*\\n(\\t[^\\n]*\\n)*\\t[^\\n]*\\$\\(GO_TEST\\)`, 'm'), `make ${target} goes through the Go guard`);
-  assert.match(makefile, /^GO_TEST := node \$\(abspath scripts\/go-test-guard\.mjs\)$/m);
+  assert.match(makefile, /^GO_TEST := node '\$\(abspath scripts\/go-test-guard\.mjs\)'$/m);
   assert.match(makefile, /^check-desktop:[^\n]*\n(\t[^\n]*\n)*\t\$\(NEXTEST\) --manifest-path apps\/desktop\/src-tauri\/Cargo\.toml\n\t\$\(NEXTEST\) --manifest-path tools\/lazybox-snippets\/Cargo\.toml$/m);
 });
 
@@ -186,7 +200,9 @@ test('executor uses argv, records failures, and cancels its owned process group 
   const result = await executeGate({ ...base, args: ['-e', program], timeoutMs: 500 }, options);
   assert.equal(result.status, 'timed-out');
   const pid = Number(await readFile(pidFile, 'utf8'));
-  await new Promise(resolve => setTimeout(resolve, 100));
+  // The kill is sent; the process is gone once the kernel has reaped it.
+  const gone = () => { try { process.kill(pid, 0); return false; } catch (error) { return error.code === 'ESRCH'; } };
+  for (let i = 0; i < 200 && !gone(); i++) await new Promise(resolve => setTimeout(resolve, 25));
   assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' }, 'timed out gate must not leave its child behind');
 });
 
@@ -203,7 +219,7 @@ test('the shards command selects only the named UI gates', () => {
   const shards = (...args) => spawnSync(process.execPath, [script, 'shards', 'ui', '6', ...args], { encoding: 'utf8' });
   const selected = shards('--only', 'workspace,voice');
   assert.equal(selected.status, 0, selected.stderr);
-  assert.deepEqual(JSON.parse(selected.stdout).include.map(shard => shard.gates), ['workspace', 'voice']);
+  assert.deepEqual(JSON.parse(selected.stdout).include.map(shard => shard.gates).sort(), ['voice', 'workspace']);
   const invalid = shards('--only', 'workspace,missing');
   assert.equal(invalid.status, 1);
   assert.match(invalid.stderr, /outside the ui profile.*missing/);
@@ -217,6 +233,17 @@ test('CI shards cover every gate of a profile exactly once and run only named ga
   assert.deepEqual(shards.flat().sort(), [...ui].sort());
   assert.ok(shards.every(shard => shard.length >= Math.floor(ui.length / 3)));
   assert.equal(shardGates(selectGates(catalog, 'native'), 4).length, 1, 'never an empty shard');
+  // Balanced by time, not by count; a gate with no time yet, or a time for a gate that is gone, loses nothing.
+  const timed = shardGates(['slow', 'a', 'b', 'c', 'new'].map(id => ({ id })), 2, { slow: 30, a: 10, b: 10, c: 10, gone: 99 });
+  assert.deepEqual(timed.flat().sort(), ['a', 'b', 'c', 'new', 'slow']);
+  assert.ok(timed.find(shard => shard.includes('slow')).length <= 2, 'the slow gate is not given the rest too');
+  assert.deepEqual(gateTimings([{ results: [
+    { id: 'passed', status: 'passed', durationMs: 4400 }, { id: 'failed', status: 'failed', durationMs: 900 },
+    { id: 'flaky', status: 'flaky', durationMs: 9000, attempts: [{ status: 'failed', durationMs: 2000 }, { status: 'passed', durationMs: 7000 }] },
+  ] }], { failed: 12 }), { failed: 12, flaky: 7, passed: 4 }, 'only a passing attempt is measured');
+  const timings = JSON.parse(readFileSync(new URL('./gate-timings.json', import.meta.url), 'utf8'));
+  const load = shardGates(selectGates(catalog, 'ui'), 10, timings).map(shard => shard.reduce((sum, id) => sum + (timings[id] || 0), 0));
+  assert.ok(Math.max(...load) <= 1.25 * load.reduce((sum, value) => sum + value) / load.length, `unbalanced shards: ${load}`);
   assert.throws(() => shardGates(ui, 0), /positive/);
   assert.deepEqual(selectGates(catalog, 'ui', [ui[1], ui[0]]).map(gate => gate.id), [ui[0], ui[1]], 'catalog order');
   assert.throws(() => selectGates(catalog, 'ui', ['core']), /outside the ui profile/);

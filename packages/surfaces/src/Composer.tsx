@@ -3,6 +3,8 @@ import { Drawing } from './Drawing';
 import { conversationName } from './conversation-model';
 import { ComposerAttachment } from './AttachmentThumbnail';
 import { ErrorBox } from './AttachmentBox';
+import { LinkCards } from './LinkCards';
+import { linksIn, rememberLinks, shownLinks } from './link-cards';
 import { fileKey, pastedFiles } from './attachment-images';
 import { shouldBoxPaste } from './attachment-boxes';
 import type { ComposerAttachments } from './useComposerAttachments';
@@ -98,16 +100,22 @@ export function Composer({ workingTurn, textarea, fileInput, agentName, embedded
     if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'z' && attachments.undoPaste()) { event.preventDefault(); return; }
     if (slash?.onKeyDown(event, vim.mode)) return; if (onRecallKey(event, vim.mode)) return; vim.textareaProps.onKeyDown?.(event);
   };
+  // Links pasted into this conversation's message: each still in it has a card.
+  const [pastedLinks, setPastedLinks] = useState<{ session: string; links: string[] }>({ session: sessionID, links: [] });
+  const changeLinks = (change: (links: string[]) => string[]) => setPastedLinks(current => ({ session: sessionID, links: change(current.session === sessionID ? current.links : []) }));
+  const linkCards = useMemo(() => pastedLinks.session === sessionID ? shownLinks(pastedLinks.links, message) : [], [pastedLinks, sessionID, message]);
   // A pasted image (a screenshot, say) attaches like a dropped file; a large
   // text paste becomes a box; a short one stays a native paste.
   const paste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
-    // A plain-text paste belongs to the next draft while attachments are in flight.
-    if (sending && !pastedFiles(event.clipboardData).length) return;
     const pasted = pastedFiles(event.clipboardData);
     if (!pasted.length) {
       const text = event.clipboardData.getData('text/plain');
       const node = event.currentTarget;
-      if (shouldBoxPaste(text) && attachments.pasteText(text, node.selectionStart, node.selectionEnd)) { event.preventDefault(); return; }
+      // A plain-text paste belongs to the next draft while attachments are in flight, and stays text.
+      if (!sending && shouldBoxPaste(text) && attachments.pasteText(text, node.selectionStart, node.selectionEnd)) { event.preventDefault(); return; }
+      const links = linksIn(text);
+      if (links.length) changeLinks(current => rememberLinks(current, links));
+      if (sending) return;
       vim.textareaProps.onPaste?.(event); return;
     }
     event.preventDefault();
@@ -146,7 +154,7 @@ export function Composer({ workingTurn, textarea, fileInput, agentName, embedded
     if (!attachments.select([mask])) throw new Error('The edit mask exceeds the conversation’s attachment limits.');
     setDrawing(undefined);
   } : undefined} onClose={() => setDrawing(undefined)} onAttach={file => {
-    const index = drawing.file?.name.endsWith('.excalidraw.png') ? files.indexOf(drawing.file) : -1;
+    const index = drawing.file ? files.indexOf(drawing.file) : -1;
     const accepted = index >= 0 ? attachments.replace(index, file) : attachments.select([file]);
     if (!accepted) throw new Error('This drawing exceeds the conversation’s attachment limits.');
     setDrawing(undefined);
@@ -158,6 +166,7 @@ export function Composer({ workingTurn, textarea, fileInput, agentName, embedded
         onReplace={next => attachments.replace(i, next)} onInline={text => attachments.inline(i, text)}/>)}
       {attachments.rejected.map((file, i) => <ErrorBox key={`rejected-${i}-${file.name}`} name={file.name} reason={file.reason} onDismiss={() => attachments.dismiss(i)}/>)}
     </ul>}
+    <LinkCards key={sessionID} links={linkCards} onRemove={link => changeLinks(links => links.filter(value => value !== link))}/>
     {missingFiles.length > 0 && <div className="restore-files" role="group" aria-label="Files to attach again">
       <p>The window reloaded, so {missingFiles.length === 1 ? 'this file needs' : 'these files need'} to be attached again (or removed) before sending:</p>
       <ul>
@@ -196,7 +205,7 @@ export function Composer({ workingTurn, textarea, fileInput, agentName, embedded
       {onOpenPromptHistory && <button type="button" className="icon-button" aria-label="Prompt history" title="Prompt history · ↑ and ↓ recall sent prompts" disabled={sending} onClick={onOpenPromptHistory}><Icon name="history"/></button>}
       <button type="button" className="icon-button" aria-label="Snippets" title={`Snippets · ${keymap['snippets.open']}`} disabled={!canCompose || sending} onClick={onOpenSnippets}><Icon name="snippets"/></button>
       <button type="button" className="attachment" aria-label={embedded ? 'Attach files' : undefined} disabled={!canAttach} onClick={() => fileInput.current?.click()}>{embedded ? <><Icon name="attach"/> <span className="attachment-label">Attach</span></> : '+ Attach files'}</button>
-      <button type="button" disabled={!canAttach} onClick={() => setDrawing({ session: sessionID })}>Draw</button>
+      <button type="button" className={embedded ? 'attachment' : undefined} aria-label={embedded ? 'Draw' : undefined} title="Draw and attach a picture" disabled={!canAttach} onClick={() => setDrawing({ session: sessionID })}>{embedded ? <><Icon name="pencil"/> <span className="attachment-label">Draw</span></> : 'Draw'}</button>
       <input ref={fileInput} hidden aria-label="Attach files" type="file" multiple onChange={e => { onSelectFiles(e.target.files); e.target.value = ''; }}/>
       <small className="composer-hint keyboard-hint">{vim.mode === 'insert' ? `${busyHint || `${sendKey} to send`} · Esc for normal mode` : vim.mode ? vim.hint : busyHint || `${sendKey} to send${newlineHint}`}</small>
       {!interruptInBar && (!embedded || session?.busy) && <button type="button" onClick={onInterrupt} disabled={!session?.busy || session.closed}>Interrupt</button>}

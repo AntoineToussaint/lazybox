@@ -141,6 +141,14 @@ try {
   await expect(message).toHaveValue("Review the current change carefully.");
   assert.equal(f.mutations.filter((m) => m.method === "Apply").length, 0);
   await message.fill("");
+  // Double-clicking a snippet inserts it, and sends nothing.
+  await page.getByRole("button", { name: "Snippets", exact: true }).click();
+  await dialog.getByRole("searchbox").fill("deep");
+  await list.getByRole("option").filter({ hasText: "deepreview" }).dblclick();
+  await expect(dialog).toHaveCount(0);
+  await expect(message).toHaveValue(/Inspect the design and risk\./);
+  assert.equal(f.mutations.filter((m) => m.method === "Apply").length, 0);
+  await message.fill("");
   await page.getByRole("button", { name: "Snippets", exact: true }).click();
   await dialog.getByRole("searchbox").fill("review");
   let firstReviewer;
@@ -184,7 +192,7 @@ try {
   const reviewerTitle = f.reviewOf("alpha").runs[0].reviewerTitle;
   await expect(alphaGroup.locator(".conversation-link").filter({hasText: reviewerTitle})).toBeVisible();
   f.sessions.push({ ...structuredClone(f.sessions[0]), id: "alpha-early", workId: "early", conversationId: "early", title: "Second look", status: "done", busy: false, pending: [], agents: [{ id: "root", status: "done" }] });
-  await expect(page.getByRole("navigation", { name: "Workspace conversations" })).toBeVisible();
+  await expect(alphaGroup.getByRole("navigation", { name: "Workspace conversations" })).toBeVisible();
   await expect(alphaGroup.locator(".conversation-row").filter({hasText: "what is this repo?"}).locator("+ .conversation-row")).toContainText(reviewerTitle);
   await message.focus();
   await message.press("Control+b");

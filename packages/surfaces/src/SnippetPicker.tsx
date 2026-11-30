@@ -1,3 +1,4 @@
+import { doubleClickTo } from './double-click';
 import { isReviewSnippet } from './snippet-usage';
 import { readPreference, writePreference } from "./view-state";
 import { readSnippetUsage, saveSnippetUse, searchSnippets, sortSnippets, type SnippetUsage } from "./snippet-usage";
@@ -176,6 +177,8 @@ export function SnippetPicker({
               aria-selected={selected?.key === s.key}
               key={s.key}
               onClick={() => setIndex(i)}
+              // A double-click inserts, as the Insert button does; it never sends.
+              {...doubleClickTo(selected?.key === s.key ? insert : undefined)}
             >
               <strong>{favorites.includes(s.key)&&<span className="snippet-star" aria-label="Favorite">★</span>}{s.key}</strong>
               <span>{s.description || s.category}</span>

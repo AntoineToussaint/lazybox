@@ -17,14 +17,14 @@ WORKSPACE_MANIFESTS := $(wildcard apps/*/package.json packages/*/package.json wo
 # test (AGENTS.md; scripts/unit-test-timeouts.mjs fails the gate catalog
 # otherwise). go test's -timeout bounds a whole package binary, so Go unit
 # tests run through the guard, which stops a test that runs over and names it.
-GO_TEST := node $(abspath scripts/go-test-guard.mjs)
+GO_TEST := node '$(abspath scripts/go-test-guard.mjs)'
 # cargo test has no per-test deadline; nextest ends a test at 30 s. The crates
 # are separate Cargo workspaces, so the one config is passed, not looked up.
 NEXTEST := cargo nextest run --config-file $(abspath .config/nextest.toml) --locked
 
 .PHONY: help deps generate check check-go check-workspaces build build-go build-worker build-web test test-real test-browser fmt fmt-check run web
 help:
-	@printf '%s\n' 'make install    Build Lazybox from this clone and install it (make update, make uninstall)' 'make dev        Build and run isolated Lazybox Dev' 'make stage      Validate and freeze a Working candidate' 'make promote RELEASE=<id>  Pin a candidate for the next Working launch' 'make working    Run the pinned Working installation' 'make run        Run the Codefly gRPC Runner with temporary ports' 'make desktop    Build and launch the native Tauri agent window' 'make web        Optional browser test client (prints its authenticated URL)' 'make check      Format, vet, typecheck, test, generated-code and workspace checks' 'make check-desktop Native Rust format, tests (the desktop crate and the snippet helper), and clippy' 'make test       Deterministic Go tests' 'make test-outlive  Race-checked tests that agents and commands outlive a Runner restart' 'make stress-go RUN=<test>  Repeat Go tests under GOMAXPROCS=1, -race and CPU load' 'make stress-ui SUITES=<names>  Repeat UI suites, several at once' 'make test-real  Explicit real-provider tests; requires existing provider login' 'make build      Compile the Runner, test CLI, SDK worker, and browser client' 'make browser    Install the Chromium the agent browser runs (BROWSER.md)'
+	@printf '%s\n' 'make install    Build Lazybox from this clone and install it (make update, make uninstall)' 'make dev        Build and run isolated Lazybox Dev' 'make stage      Build and freeze a Working candidate' 'make promote RELEASE=<id>  Pin a candidate for the next Working launch' 'make working    Run the pinned Working installation' 'make run        Run the Codefly gRPC Runner with temporary ports' 'make desktop    Build and launch the native Tauri agent window' 'make web        Optional browser test client (prints its authenticated URL)' 'make check      Format, vet, typecheck, test, generated-code and workspace checks' 'make check-desktop Native Rust format, tests (the desktop crate and the snippet helper), and clippy' 'make test       Deterministic Go tests' 'make test-outlive  Race-checked tests that agents and commands outlive a Runner restart' 'make stress-go RUN=<test>  Repeat Go tests under GOMAXPROCS=1, -race and CPU load' 'make stress-ui SUITES=<names>  Repeat UI suites, several at once' 'make test-real  Explicit real-provider tests; requires existing provider login' 'make build      Compile the Runner, test CLI, SDK worker, and browser client' 'make browser    Install the Chromium the agent browser runs (BROWSER.md)'
 
 # The agent browser's Chromium (BROWSER.md): Playwright's own headless build,
 # in Playwright's cache, matched to the pinned playwright-core. Never the
@@ -66,7 +66,7 @@ build-web: deps
 
 test: build-worker
 	# The remote and terminal tests build their binaries once per package, in TestMain, only when they run.
-	cd $(GO_ROOT) && LAZYBOX_V2_WORKER=$(abspath workers/claude-sdk/dist/main.js) LAZYBOX_V2_BROWSER_WORKER=$(abspath workers/browser/dist/main.js) $(GO_TEST) -timeout 6m ./...
+	cd $(GO_ROOT) && LAZYBOX_V2_WORKER='$(abspath workers/claude-sdk/dist/main.js)' LAZYBOX_V2_BROWSER_WORKER='$(abspath workers/browser/dist/main.js)' $(GO_TEST) -timeout 6m ./...
 test-real: build-worker
 	cd $(GO_ROOT) && LAZYBOX_V2_REAL=1 LAZYBOX_V2_WORKER=$(abspath workers/claude-sdk/dist/main.js) go test -timeout 12m -v ./tests/integration -run TestReal
 
@@ -207,7 +207,7 @@ list-release-gates:
 	node scripts/release-gates.mjs list release
 test-real-dogfood: build-worker
 	cd $(GO_ROOT) && LAZYBOX_V2_REAL=1 LAZYBOX_V2_WORKER=$(abspath workers/claude-sdk/dist/main.js) go test -timeout 6m -v ./tests/integration -run '^TestRealDogfoodContinuity$$'
-OUTLIVE_PACKAGES := ./internal/sessionhost ./internal/redact ./internal/processguard ./internal/agent/... ./internal/runner ./internal/runner/commands ./internal/runner/engine ./internal/runner/rotation ./internal/runner/adapters/...
+OUTLIVE_PACKAGES := ./internal/sessionhost ./internal/redact ./internal/processguard ./internal/agent/... ./internal/runner ./internal/runner/terminals ./internal/runner/commands ./internal/runner/engine ./internal/runner/rotation ./internal/runner/adapters/...
 # Session hosts are re-executed test binaries, so they run with the race
 # detector too; their reports would go to host.log, which a host deletes on
 # exit. GORACE sends every process's reports to RACE_LOGS instead.

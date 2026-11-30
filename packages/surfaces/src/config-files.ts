@@ -13,7 +13,7 @@ import type { ConfigFile } from '@lazybox/protocol';
 
 /** One change to a config file: the value (JSON) at a path of keys; empty json removes the key. */
 export type ConfigEdit = { path: string[]; json: string };
-import { actionDefinition, actionDefinitions, bindings, canonicalBinding, isMac, joinBindings, resolveMod } from './actions';
+import { actionDefinition, actionDefinitions, bindings, canonicalBinding, isMac, joinBindings, resolveMod, type ActionDefinition } from './actions';
 import { keyboardPreset, validateKeymap, withFixedKeys, type Keymap, type MenuEntry, type VimPreferences } from './keyboard';
 import { builtinPresets, restoreTemplate, type LayoutPreset, type TemplateNode } from './layout-presets';
 import { defaultNotificationPreferences, type NotificationPreferences } from './attention';
@@ -61,6 +61,13 @@ export function keymapFromFile(keys: KeysValue, mac = isMac): Keymap {
   for (const binding of keys.bindings) {
     if (!actionDefinition(binding.action)) continue;
     map[binding.action as keyof Keymap] = joinBindings(binding.keys.flatMap(value => bindings(resolve(value, mac))));
+  }
+  // Some defaults give way to a key the file gives another action (`yields`).
+  // The Runner does the same as it checks the file (resolveConflicts).
+  const written = new Set(keys.bindings.map(binding => binding.action));
+  const taken = new Set(keys.bindings.flatMap(binding => bindings(map[binding.action as keyof Keymap] || '').map(canonicalBinding)));
+  for (const { id, yields } of actionDefinitions as readonly ActionDefinition[]) if (yields && !written.has(id)) {
+    map[id as keyof Keymap] = joinBindings(bindings(map[id as keyof Keymap]).filter(value => !taken.has(canonicalBinding(value))));
   }
   return withFixedKeys(map, mac);
 }

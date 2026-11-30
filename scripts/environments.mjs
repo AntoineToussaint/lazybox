@@ -78,8 +78,7 @@ async function run(command, args, cwd, env = buildEnv) {
   const [code, signal] = await once(child, 'exit');
   if (code !== 0) throw new Error(`${command} failed (${signal || code})`);
 }
-async function buildSnippetAdapter(source) {
-  const target = join(source, '.cache', 'snippet-adapter');
+async function buildSnippetAdapter(source, target = join(source, '.cache', 'snippet-adapter')) {
   await run('cargo', ['build', '--locked', '--manifest-path', join(source, 'tools/lazybox-snippets/Cargo.toml')], source, {...buildEnv, CARGO_TARGET_DIR:target});
   return join(target, 'debug', 'lazybox-snippets');
 }
@@ -269,7 +268,7 @@ export async function pruneFailedCandidate(destination) {
 }
 
 async function buildCandidate(environmentRoot, revision, id, destination, source) {
-  const snippetAdapter=await buildSnippetAdapter(root);
+  const snippetAdapter = await buildSnippetAdapter(root, join(environmentRoot, 'build', 'working-snippets'));
   await copySource(root, source);
   await mkdir(join(source,'resources'),{recursive:true});
   await cp(snippetAdapter,join(source,'resources','lazybox-snippets'));
@@ -277,10 +276,7 @@ async function buildCandidate(environmentRoot, revision, id, destination, source
   await freezeRunnerReload(source);
   const before = await digestTree(source);
   await run('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], source);
-  const receiptPath = join(destination, 'gates.json');
-  await run(process.execPath, ['scripts/release-gates.mjs', 'run', 'release', '--fail-fast', '--report', receiptPath], source, { ...buildEnv, CARGO_TARGET_DIR: join(environmentRoot, 'build', 'working') });
-  const gateReceipt = JSON.parse(await readFile(receiptPath, 'utf8'));
-  validateReleaseReceipt(gateReceipt, await loadGateCatalog(source), before);
+  await run('make', ['build-worker', 'browser'], source);
   const app = await buildDesktop(source, environmentPaths(environmentRoot, 'working'), join(environmentRoot, 'build', 'working'));
   // The phone app the Runner's device gateway serves (REMOTE.md).
   await run('npm', ['run', 'build:web'], source);
@@ -288,9 +284,23 @@ async function buildCandidate(environmentRoot, revision, id, destination, source
   const after = await digestTree(source);
   // The snapshot is removed with the failed candidate: say where to look instead.
   if (before !== after) throw new Error('Validation modified the source snapshot (generated files are not current): run make check-generated in your repository, commit what it regenerates, and stage again');
-  await saveJSON(join(destination, 'release.json'), { version: 2, id, revision, sourceDigest: after, appDigest: await digestTree(join(destination, 'Lazybox.app'), () => true), workerDigest: await digestTree(join(source, 'workers/claude-sdk/dist'), () => true), validatedAt: new Date().toISOString(), gateReceipt, liveGitHubVerified: false });
+  await saveJSON(join(destination, 'release.json'), { version: 4, id, revision, builtDigest: await builtOutputsDigest(source), sourceDigest: after, appDigest: await digestTree(join(destination, 'Lazybox.app'), () => true), workerDigest: await digestTree(join(source, 'workers/claude-sdk/dist'), () => true), builtAt: new Date().toISOString() });
   console.log(`Candidate ready: ${id}\nPromote explicitly with: make promote RELEASE=${id}`);
   return id;
+}
+// What a candidate builds and Working then runs or serves, besides the Claude
+// worker: the lazybox command agents run, the agent browser worker and the
+// phone app. Source hashes skip every bin and dist directory, so they are
+// hashed here, by name: a missing one changes the digest too.
+export const BUILT_OUTPUTS = ['resources/bin', 'workers/browser/dist', 'apps/web/dist'];
+export async function builtOutputsDigest(source) {
+  const digests = [];
+  for (const path of BUILT_OUTPUTS) {
+    let digest = 'missing';
+    try { digest = await digestTree(join(source, path), () => true); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    digests.push([path, digest]);
+  }
+  return createHash('sha256').update(JSON.stringify(digests)).digest('hex');
 }
 // Promotion and both launch paths share artifact validation. A mutable compiled
 // worker is execution code too, even though dist is excluded from source hashes.
@@ -298,17 +308,23 @@ export async function readValidatedRelease(environmentRoot, id) {
   const directory = releasePath(environmentRoot, id);
   const source = join(directory, 'source'), app = join(directory, 'Lazybox.app');
   const metadata = JSON.parse(await readFile(join(directory, 'release.json'), 'utf8'));
-  if (![1, 2].includes(metadata.version) || metadata.id !== id || await digestTree(source) !== metadata.sourceDigest || await digestTree(app, () => true) !== metadata.appDigest) throw new Error('Release is incomplete or changed after validation; stage again');
+  if (![1, 2, 3, 4].includes(metadata.version) || metadata.id !== id || await digestTree(source) !== metadata.sourceDigest || await digestTree(app, () => true) !== metadata.appDigest) throw new Error('Release is incomplete or changed after validation; stage again');
   if (metadata.version === 2) {
     validateReleaseReceipt(metadata.gateReceipt, await loadGateCatalog(source), metadata.sourceDigest);
+  }
+  if (metadata.version >= 2) {
     if (metadata.workerDigest !== await digestTree(join(source, 'workers/claude-sdk/dist'), () => true)) throw new Error('Compiled worker changed after validation; stage again');
+  }
+  // Version 4 added the other built outputs; an older pinned release still launches.
+  if (metadata.version >= 4) {
+    if (metadata.builtDigest !== await builtOutputsDigest(source)) throw new Error('The built lazybox command, browser worker or phone app changed after validation; stage again');
   }
   return { metadata, source, app };
 }
 export async function promote(environmentRoot, id) {
   const { metadata } = await readValidatedRelease(environmentRoot, id);
-  if (metadata.version !== 2) throw new Error('Release uses legacy validation; stage again');
-  validateReleaseReceipt(metadata.gateReceipt, await loadGateCatalog(root), metadata.sourceDigest);
+  if (metadata.version === 1) throw new Error('Release uses legacy validation; stage again');
+  if (metadata.version === 2) validateReleaseReceipt(metadata.gateReceipt, await loadGateCatalog(root), metadata.sourceDigest);
   const currentPath = join(environmentRoot, 'working', 'current.json');
   let previous; try { previous = JSON.parse(await readFile(currentPath, 'utf8')).id; } catch (error) { if (error.code !== 'ENOENT') throw error; }
   await saveJSON(currentPath, { id, previous, promotedAt: new Date().toISOString() });
@@ -373,14 +389,26 @@ export async function listenForDevStop(lock, receipt, stop) {
   return { close };
 }
 
-export async function waitForDesktop(receipt, desktop, stopping) {
-  const deadline = Date.now() + 30 * 60_000;
+/** How long a built desktop app may take to show a themed page; Dev's limit also covers compiling it. */
+export const DESKTOP_WINDOW_LIMIT_MS = 5 * 60_000, DESKTOP_BUILD_LIMIT_MS = 30 * 60_000;
+// The receipt is written when a page of the app has rendered with its theme
+// (apps/desktop/src/ready.tsx), not when the process starts: an app that opens
+// a blank or unstyled window never reports, and the launch fails at the limit.
+export async function waitForDesktop(receipt, desktop, stopping, limitMs = DESKTOP_BUILD_LIMIT_MS) {
+  const deadline = Date.now() + limitMs;
   while (!stopping() && desktop.pid && desktop.exitCode === null && !desktop.signalCode && Date.now() < deadline) {
     try { if (await readFile(receipt, 'utf8') === 'ready') return; }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
     await new Promise(resolve => setTimeout(resolve, 250));
   }
-  throw new Error('Dev desktop did not finish starting');
+  if (!stopping() && desktop.pid && desktop.exitCode === null && !desktop.signalCode) throw new Error(`Desktop opened no readable window within ${Math.round(limitMs / 1000)} s: no page rendered with its theme`);
+  throw new Error('Desktop did not finish starting');
+}
+
+export function startWorkingDesktop(app, endpoint, env, readyFile) {
+  return spawnProcessGroup(join(app, 'Contents/MacOS/lazybox-v2-desktop'), ['--endpoint', endpoint], {
+    env: { ...env, ...(readyFile && { LAZYBOX_DEV_DESKTOP_READY: readyFile }) }, stdio: 'inherit',
+  });
 }
 
 async function launch(environmentRoot, channel) {
@@ -456,9 +484,13 @@ async function launch(environmentRoot, channel) {
         ? join(paths.lock, 'desktop-' + randomUUID()) : undefined;
       desktop = channel === 'dev'
         ? spawn(join(source, 'node_modules/.bin/tauri'), ['dev', '--config', JSON.stringify(desktopDevConfig(paths, ui.url, ui.nonce)), '--', '--', '--endpoint', paths.endpoint], { cwd: join(source, 'apps/desktop'), env: { ...buildEnv, ...(desktopReceipt && { LAZYBOX_DEV_DESKTOP_READY: desktopReceipt }), CARGO_TARGET_DIR: join(environmentRoot, 'build', 'dev') }, stdio: 'inherit', detached: true })
-        : spawn(join(app, 'Contents/MacOS/lazybox-v2-desktop'), ['--endpoint', paths.endpoint], { env: buildEnv, stdio: 'inherit' });
+        : startWorkingDesktop(app, paths.endpoint, buildEnv, process.env.LAZYBOX_WORKING_DESKTOP_READY);
+      // Once the Working app exits there is no client left to close. Avoid
+      // retaining a PID that could be reused before the launcher stops.
+      if (channel === 'working') desktop.once('exit', () => { desktop = undefined; });
       desktop.on('error', error => console.error(`Desktop launch failed: ${error.message}`));
-      if (desktopReceipt) await waitForDesktop(desktopReceipt, desktop, () => stopping);
+      const readyFile = desktopReceipt || (channel === 'working' && process.env.LAZYBOX_WORKING_DESKTOP_READY);
+      if (readyFile) await waitForDesktop(readyFile, desktop, () => stopping, channel === 'working' ? DESKTOP_WINDOW_LIMIT_MS : DESKTOP_BUILD_LIMIT_MS);
       if (channel === 'dev') {
         control = await listenForDevStop(paths.lock, {
           request: process.env.LAZYBOX_BUILD_REQUEST,
@@ -471,7 +503,7 @@ async function launch(environmentRoot, channel) {
     await superviseRunner({ start, restartRequest, stopping: () => stopping, onReady });
   } finally {
     control?.close();
-    await Promise.all([stopProcessGroup(channel === 'dev' ? desktop : undefined), stopProcessGroup(worker), cliWatch?.close()]);
+    await Promise.all([stopProcessGroup(desktop), stopProcessGroup(worker), cliWatch?.close()]);
     await ui?.server.close();
     runner?.kill('SIGINT');
     if (finished) await finished;

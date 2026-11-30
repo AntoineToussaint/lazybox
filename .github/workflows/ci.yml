@@ -1,6 +1,7 @@
-# Pull requests run the fast Linux profile: every unit suite, including the
-# Go tests, and the smoke UI gates. Main, release gates and manual full runs
-# add native macOS, race checks and the full Playwright matrix. See
+# Pull requests run the fast Linux profile: the Go, client and worker unit
+# suites and every UI gate. The launcher suite (make test-environments) and the
+# Tauri crate's tests need macOS and run in the full profile only. Main, release
+# gates and manual full runs add native macOS and the race checks. See
 # RELEASE_GATES.md for coverage by profile.
 
 name: CI
@@ -30,11 +31,11 @@ env:
   # Dev's installed LTS; package.json's engines floor is 24.
   NODE_VERSION: "26"
   CI_PROFILE: ${{ github.event_name == 'pull_request' && 'fast' || (github.event_name == 'workflow_dispatch' && inputs.profile) || 'full' }}
-  # Each fast smoke gate gets its own runner. The catalog validates the IDs.
-  FAST_UI_GATES: workspace,inbox,send-recovery,voice
-  # About 20 gates per Linux runner. More shards shorten the UI critical path
-  # at the cost of additional copies of dependency and browser setup.
-  UI_SHARDS: "6"
+  # Every UI gate runs before a merge, as on main. When pull requests ran only a
+  # few, changes that broke the others merged, and main stayed red for days.
+  # The shards are balanced by time (scripts/gate-timings.json); with ten, the UI
+  # gates finish about when the Go suite does, so more would save nothing.
+  UI_SHARDS: "10"
 
 defaults:
   run:
@@ -61,11 +62,7 @@ jobs:
         run: |
           echo "profile=$CI_PROFILE" >> "$GITHUB_OUTPUT"
           node scripts/release-gates.mjs list release
-          if [[ "$CI_PROFILE" == fast ]]; then
-            matrix="$(node scripts/release-gates.mjs shards ui "$UI_SHARDS" --only "$FAST_UI_GATES")"
-          else
-            matrix="$(node scripts/release-gates.mjs shards ui "$UI_SHARDS")"
-          fi
+          matrix="$(node scripts/release-gates.mjs shards ui "$UI_SHARDS")"
           echo "ui=$matrix" >> "$GITHUB_OUTPUT"
           version="$(node -p 'require("./package-lock.json").packages["node_modules/@playwright/test"].version')"
           echo "playwright-image=mcr.microsoft.com/playwright:v${version}-noble" >> "$GITHUB_OUTPUT"
@@ -73,9 +70,14 @@ jobs:
   go:
     needs: plan
     if: needs.plan.outputs.profile == 'full'
+    # One job, though two side by side would be faster: macOS runners are scarce,
+    # and a job that never gets one fails the run.
     name: go (vet, test, race, launcher)
     runs-on: macos-15
     timeout-minutes: 40
+    env:
+      # Within codex.TestedVersions (internal/runner/adapters/codex/version.go).
+      CODEX_VERSION: "0.171.0"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -91,6 +93,14 @@ jobs:
       # coverage silently lost, so it is installed rather than optional.
       - name: Install tmux
         run: command -v tmux || brew install tmux
+      # The Codex restart and gateway tests drive the installed CLI against a
+      # local fixture (no login) and skip without it. Installed here at the
+      # version the adapter is tested with, and required, so a skip fails.
+      - name: Install the Codex CLI
+        run: |
+          npm install --global "@openai/codex@$CODEX_VERSION"
+          codex --version
+          echo "LAZYBOX_V2_REQUIRE_CODEX=1" >> "$GITHUB_ENV"
       # The Makefile defaults to one build job and one P for the shared dev
       # box; a runner is ours alone, so builds use every core.
       - name: Use every core for builds
@@ -320,15 +330,25 @@ jobs:
         run: node scripts/release-gates.mjs run ui --only "$GATES" --report ".cache/gates-ui-$SHARD.json" --retry-flaky
       # The suites drive Playwright as a library and save screenshots (several
       # only on failure) to .cache and /tmp; they record no traces.
-      - name: Upload screenshots and gate report
+      - name: Upload screenshots
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: ui-${{ matrix.shard }}
           path: |
             .cache/*.png
-            .cache/gates-ui-*.json
             /tmp/lazybox-*.png
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
+      # Small, so always kept: it names what was flaky, and its times rebalance
+      # the shards (`release-gates.mjs timings`).
+      - name: Upload the gate report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gates-ui-${{ matrix.shard }}
+          path: .cache/gates-ui-*.json
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 14

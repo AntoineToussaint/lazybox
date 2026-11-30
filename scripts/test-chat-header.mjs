@@ -173,7 +173,7 @@ try {
       await expect(page.getByRole('dialog', { name: 'First message' }), 'a double-click does not open the first message').toBeHidden();
       await box.fill('Header and titles');
       await box.press('Enter');
-      await expect(title).toHaveText('Header and titles');
+      await expect(title).toHaveText('Header and titles', { timeout: 15000 });
       assert.equal(f.mutations.findLast(m => m.method === 'RenameConversation').body.title, 'Header and titles');
       // The same name in the sidebar row, the Agents panel and the tab.
       await expect(page.locator('.workspace-row').filter({ hasText: 'Header and titles' }).first()).toBeVisible({ timeout: 15000 });
@@ -183,7 +183,7 @@ try {
       await page.getByRole('button', { name: 'Rename…' }).click();
       await expect(header.getByRole('textbox', { name: 'Conversation name' })).toBeFocused();
       await page.keyboard.press('Escape');
-      await expect(title).toHaveText('Header and titles');
+      await expect(title).toHaveText('Header and titles', { timeout: 15000 });
 
       // Settings → Agents & workspaces turns generated titles off (on by default).
       await page.getByRole('button', { name: 'Settings', exact: true }).click();

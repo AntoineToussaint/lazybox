@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ModelSwitch } from './model.ts';
+import { ModelSwitch, reportingSignIn, SIGN_IN_LOST } from './model.ts';
 
 test('between turns a model change applies at once', async () => {
   const set: string[] = [];
@@ -73,5 +73,36 @@ test('refused idle selection preserves the prior model; deferred failure blocks 
   await models.turnEnded();
   await assert.rejects(models.beforeMessage(), /unsupported/);
   await models.change('sonnet');
+  await models.beforeMessage();
+});
+
+test('a model change refused because the sign-in is gone reports the account, in words without /login', async () => {
+  let lost = 0;
+  const refuse = (text: string) => new ModelSwitch(() => reportingSignIn(async () => { throw new Error(text); }, () => { lost++; }));
+  const gone = refuse('Unable to validate model: OAuth refresh token is no longer valid; run /login to re-authenticate');
+  await assert.rejects(gone.change('opus'), { message: SIGN_IN_LOST });
+  assert.equal(lost, 1);
+  assert.doesNotMatch(SIGN_IN_LOST, /\/login/);
+  await gone.beforeMessage();
+  // Any other refusal says nothing about the sign-in.
+  for (const text of ["Model 'x' is not in the list of available models", 'Unable to validate model: Network error. Please check your internet connection.']) {
+    await assert.rejects(refuse(text).change('x'), { message: text });
+  }
+  assert.equal(lost, 1);
+  await reportingSignIn(async () => {}, () => { lost++; });
+  assert.equal(lost, 1);
+});
+
+test('a deferred change that finds the sign-in gone holds the next message until the model is chosen again', async () => {
+  let signedIn = false, lost = 0;
+  const models = new ModelSwitch(() => reportingSignIn(async () => { if (!signedIn) throw new Error('Unable to validate model: OAuth refresh token is no longer valid; run /login to re-authenticate'); }, () => { lost++; }));
+  models.turnStarted();
+  assert.equal(await models.change('opus'), 'accepted');
+  await models.turnEnded();
+  assert.equal(lost, 1);
+  await assert.rejects(models.beforeMessage(), { message: SIGN_IN_LOST });
+  assert.match(SIGN_IN_LOST, /choose the model again/);
+  signedIn = true;
+  await models.change('opus');
   await models.beforeMessage();
 });

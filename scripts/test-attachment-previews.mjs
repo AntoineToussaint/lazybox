@@ -115,7 +115,10 @@ try {
   await expect(preview).toHaveCount(0);
 
   // Keyboard: focus shows it, Esc hides it, Enter opens the lightbox, Esc closes it.
-  await composer.focus(); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Shift+Tab');
+  // Back from the message box: Remove, Annotate, then the picture.
+  await composer.focus();
+  for (const name of [/^Remove /, /^Annotate /]) { await page.keyboard.press('Shift+Tab'); await expect(attached.getByRole('button', { name })).toBeFocused(); }
+  await page.keyboard.press('Shift+Tab');
   await expect(thumb).toBeFocused();
   await expect(preview).toBeVisible();
   await page.keyboard.press('Escape');

@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BRIDGE_PROTOCOL, BridgeRefusal, bridgeMethods, createBridgeHost, grantFor, parseBridgeRequest, rateLimiter, type BridgeHandlers } from '../packages/surfaces/src/extension-bridge.ts';
 import { projectAttention, projectConversations, projectUsage } from '../packages/surfaces/src/extension-data.ts';
-import { describeGrant, widening } from '../packages/surfaces/src/extension-grants.ts';
+import { describeGrant, widening, extensionHasGrant } from '../packages/surfaces/src/extension-grants.ts';
 
 const runtime = (name: string) => readFileSync(new URL(`../services/runner/code/internal/power/extensions/runtime/${name}`, import.meta.url), 'utf8');
 const goSource = readFileSync(new URL('../services/runner/code/internal/power/extensions.go', import.meta.url), 'utf8');
@@ -124,7 +124,7 @@ test('the bridge client, its types and the Runner agree on every method and gran
   const bridgeGrants = [...new Set(Object.values(bridgeMethods).filter(g => g && g !== 'do:'))];
   // The Runner itself acts on these, not a panel: it schedules scan:disk and serves its report
   // on the content origin, answers routine questions (Clone Me) and reviews archives (Compound Engineering).
-  const runnerGrants = ['scan:disk', 'answer:preferences', 'review:archives'];
+  const runnerGrants = ['scan:disk', 'answer:preferences', 'review:archives', 'edit:messages'];
   assert.deepEqual(goGrants.sort(), [...bridgeGrants, ...runnerGrants].sort(), 'each fixed grant has a bridge method or a Runner workflow');
   for (const grant of [...bridgeGrants, 'do:']) assert.ok(types.includes(grant), `lazybox.d.ts documents ${grant}`);
   for (const grant of goGrants) assert.notEqual(describeGrant(grant).icon, 'alert', `the sheet describes ${grant}`);
@@ -152,4 +152,13 @@ test('the content policies never loosen: no inline code, no same-origin, network
 
 test('an update that asks for more names exactly what is new', () => {
   assert.deepEqual(widening({ grants: ['read:sessions', 'send:messages'], hosts: ['https://a.com'], approvedGrants: ['read:sessions'], approvedHosts: [] }), { grants: ['send:messages'], hosts: ['https://a.com'] });
+});
+
+test('editing needs a running extension with the requested and approved grant', () => {
+  const extension = { state: 'enabled', grants: ['edit:messages'], approvedGrants: ['edit:messages'] };
+  assert.equal(extensionHasGrant(extension, 'edit:messages'), true);
+  for (const state of ['new', 'disabled', 'broken']) assert.equal(extensionHasGrant({ ...extension, state }, 'edit:messages'), false);
+  assert.equal(extensionHasGrant({ ...extension, state: 'review' }, 'edit:messages'), true);
+  assert.equal(extensionHasGrant({ ...extension, approvedGrants: [] }, 'edit:messages'), false);
+  assert.equal(extensionHasGrant({ ...extension, grants: [] }, 'edit:messages'), false);
 });

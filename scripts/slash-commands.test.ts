@@ -269,3 +269,11 @@ test('typing /rev highlights the most-used matching name across groups', () => {
   assert.equal(best(4, 1), 'lazybox:review');
   assert.equal(best(4, 4), 'snippet:rev');
 });
+
+test('a full model ID is that model: never a longer one, nor another that has its name', () => {
+ const models=[{value:'claude-fable-5-2',displayName:'claude-opus-5-5',description:''},{value:'claude-opus-5-5',displayName:'Opus 5.5',description:''},{value:'gpt-6.1-sol',displayName:'GPT-6.1-Sol',description:''}];
+ assert.equal(resolveModel('claude-opus-5-5',models),'claude-opus-5-5');
+ assert.equal(resolveModel('claude-opus-5',models),'claude-opus-5');
+ assert.equal(resolveModel('gpt-6',models),'gpt-6');
+ assert.equal(resolveModel('Opus 5.5',models),'claude-opus-5-5');assert.equal(resolveModel('opus',models),'claude-opus-5-5');
+});

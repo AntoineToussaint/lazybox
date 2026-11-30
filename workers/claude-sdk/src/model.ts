@@ -5,6 +5,28 @@
  * the turn finishes on the model it started with. The latest change wins.
  */
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
+import { errorText } from './error-text.js';
+
+/**
+ * Claude Code checks a new model with a request on the account. When the
+ * account's sign-in can no longer be renewed, the refusal reads like a model
+ * problem ("Unable to validate model: …") and, unlike a message's failure,
+ * carries no error code. Stopgap until the SDK types it: only Claude Code's
+ * exact words (2.1.330) are recognised. Any other refusal passes as it is.
+ */
+export const signInLost = (error: unknown): boolean => errorText(error).includes('OAuth refresh token is no longer valid');
+
+/** What the person reads instead: Lazybox has no /login. */
+export const SIGN_IN_LOST = 'The model was not changed: this Claude account’s sign-in is no longer valid. Sign in again in Settings → Subscriptions (or where you signed in to Claude Code), or switch this conversation to another account. Then choose the model again.';
+
+/** Runs a model change; a lost sign-in is reported as the account's state, and said in plain words. */
+export async function reportingSignIn(change: () => Promise<void>, lost: () => void): Promise<void> {
+  try { await change(); } catch (error) {
+    if (!signInLost(error)) throw error;
+    lost();
+    throw new Error(SIGN_IN_LOST, { cause: error });
+  }
+}
 
 export class ModelSwitch {
   private running = false;

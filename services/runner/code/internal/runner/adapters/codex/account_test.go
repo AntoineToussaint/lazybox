@@ -139,6 +139,8 @@ for line in sys.stdin:
   result={'account':None if os.environ.get('FIXTURE_LOGGED_OUT') else {'type':'chatgpt','email':'codex-fixture@example.invalid'},'requiresOpenaiAuth':True}
  elif method=='account/rateLimits/read':
   result={'rateLimits':{'planType':'plus','primary':{'usedPercent':45,'windowDurationMins':300,'resetsAt':1234567}}}
+ elif method=='account/logout':
+  assert m.get('params') is None
  elif method!='initialize':
   raise RuntimeError('Unexpected inference or account mutation: '+method)
  print(json.dumps({'id':m['id'],'result':result}),flush=True)
@@ -159,6 +161,12 @@ for line in sys.stdin:
 		t.Fatal(login, err)
 	}
 	if err = native.WaitLogin(ctx, login.ID); err != nil {
+		t.Fatal(err)
+	}
+	if email, err := native.SignedInEmail(ctx); err != nil || email != "codex-fixture@example.invalid" {
+		t.Fatal("signed-in account not reported", email, err)
+	}
+	if err = native.SignOut(ctx); err != nil {
 		t.Fatal(err)
 	}
 

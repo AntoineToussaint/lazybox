@@ -9,6 +9,7 @@ import { getAppearance, subscribeAppearance, MissionWindow, AgentWindow, Artifac
 import type { AddComputerStep, RunnerDirectoryHost, RunnerListing, SshHost } from '@lazybox/platform';
 import type { AppHost, AppInfo, ChatReturn, AttentionDestination, AttentionHost, NotificationPermission, AvailableUpdate, FeedbackDiagnostics, NativeWebViews, RecognitionEvent, RecognizerLanguage, RecognizerStatus, SpeechVoice, SurfaceHost, SurfaceTarget, TitleBarInset, ViewStateStore, UpdateError, UpdateErrorKind, UpdateProgress, VoiceHost, WebViewEvent, WorkspaceHost, ZoomHost } from '@lazybox/platform';
 import { FirstRun } from './FirstRun';
+import { ReportReady } from './ready';
 
 type Bootstrap = { url: string; token: string; workingDirectory: string; target: SurfaceTarget; viewKey: string; viewScope: string; viewRoot: string; applicationName: string; fixedWorkspaceId: string; kind: 'workspace' | 'chat' | 'console' | 'mission' | 'artifact' | 'web'; notice: string; viewState: Record<string,string> };
 // The native window is visible before its page loads. Give the host the resolved theme color.
@@ -19,7 +20,7 @@ void syncWindowBackground();
 
 const openHtmlInBrowser = (html: string) => invoke<void>('open_html_preview_in_browser', { html });
 const saveArtifactExport = (filename: string, content: string) => invoke<boolean>('save_artifact_export', { filename, content });
-const publishMenu = (items: NativeMenuItem[]) => invoke<void>('set_action_menu', { items });
+const publishMenu = (items: NativeMenuItem[], reserved: string[]) => invoke<void>('set_action_menu', { items, reserved });
 const fetchRunner: typeof globalThis.fetch = (input, init) => nativeFetch(input, { ...init, maxRedirections: 0 });
 
 /**
@@ -268,7 +269,7 @@ function DesktopWindow({ bootstrap, followRestart, renew }: { bootstrap: Bootstr
     void listen<string>('desktop-error', event => setError(event.payload)).then(unlisten => { if (disposed) unlisten(); else stop = unlisten; });
     return () => { disposed = true; stop?.(); };
   }, []);
-  // The menu bar's action items run here when this window is in front; the main window keeps the menu current.
+  // The menu bar's action items run here when this window is in front; every workspace window keeps the menu current (the main one may be closed).
   useEffect(() => listenHere<string>('menu-action', id => { runMenuAction(id); }), []);
   const actionRevision = useActionRevision();
   useEffect(() => {
@@ -277,7 +278,7 @@ function DesktopWindow({ bootstrap, followRestart, renew }: { bootstrap: Bootstr
       delete launch.lazyboxCheckUpdatesOnOpen;
     }
   }, [notifies, actionRevision]);
-  useNativeActionMenu(viewState, notifies ? publishMenu : undefined);
+  useNativeActionMenu(viewState, bootstrap.kind === 'workspace' ? publishMenu : undefined);
   const focusMain = useCallback(() => void host.reopenAgent().catch(() => {}), [host]);
   // A web window moved back to the workspace: its page opens in a Web panel here.
   useEffect(() => {
@@ -376,4 +377,5 @@ async function configureWindowTitleBar() {
     doubleClick: popout => invoke<void>('title_bar_double_click', { popout }),
     ...(firstRun ? {} : { zoom: { get: async () => zoom, subscribe: listener => listenHere('ui-zoom', listener) } }) });
 }
-void configureWindowTitleBar().finally(() => createRoot(document.getElementById('root')!).render(<React.StrictMode><WindowErrorBoundary development={import.meta.env.DEV}>{firstRun ? <FirstRun/> : <DesktopApp/>}</WindowErrorBoundary></React.StrictMode>));
+const reportReady = () => invoke<void>('desktop_page_ready');
+void configureWindowTitleBar().finally(() => createRoot(document.getElementById('root')!).render(<React.StrictMode><ReportReady report={reportReady}/><WindowErrorBoundary development={import.meta.env.DEV}>{firstRun ? <FirstRun/> : <DesktopApp/>}</WindowErrorBoundary></React.StrictMode>));

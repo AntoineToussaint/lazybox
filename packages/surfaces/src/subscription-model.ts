@@ -12,6 +12,15 @@ export const isLimitState = (state = ''): state is LimitState => (LIMIT_STATES a
 
 const seconds = (value: bigint | number | undefined) => { const n = Number(value || 0); return Number.isFinite(n) && n > 0 ? n : 0; };
 
+/**
+ * Why a conversation's subscription stopped it, also once it has ended (a
+ * dead sign-in often ends it): what a handoff to another agent says. Unlike
+ * sessionLimit, which is only the live limit the card stands for.
+ */
+export function stoppedBy(session?: Pick<Session, 'fault'>): LimitState | '' {
+  return isLimitState(session?.fault) ? session.fault : '';
+}
+
 /** The limit a running conversation stopped at, or ''. */
 export function sessionLimit(session?: Session): LimitState | '' {
   if (!session || session.closed) return '';
@@ -200,8 +209,12 @@ export function orderSubscriptions<T extends SubscriptionLike>(profiles: readonl
  * order every list uses (orderSubscriptions).
  */
 export function subscriptionChoices(profiles: readonly Profile[], provider: string, currentId: string, now = Date.now()): SubscriptionChoice[] {
-  return orderSubscriptions(profiles.filter(p => p.provider === provider), { currentId, now })
-    .map(p => ({ id: p.id, provider: p.provider, name: subscriptionName(p, p.id), ready: subscriptionReady(p, now), detail: subscriptionDetail(p, now), resetAt: seconds(p.availability?.resetAt), current: p.id === currentId, refreshable: usageRefreshable(p), clear: clearOffer(p, now) }));
+  return orderSubscriptions(profiles.filter(p => p.provider === provider), { currentId, now }).map(p => subscriptionChoice(p, currentId, now));
+}
+
+/** A subscription as a choice of a picker. */
+export function subscriptionChoice(p: Profile, currentId: string, now: number): SubscriptionChoice {
+  return { id: p.id, provider: p.provider, name: subscriptionName(p, p.id), ready: subscriptionReady(p, now), detail: subscriptionDetail(p, now), resetAt: seconds(p.availability?.resetAt), current: p.id === currentId, refreshable: usageRefreshable(p), clear: clearOffer(p, now) };
 }
 
 /** The subscription "Switch to …" offers: the best other one that is ready. */

@@ -1,11 +1,11 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {keyboardPreset,validateKeymap,migrateKeymap,chordBindings,leaderKeys,imeKey} from '../packages/surfaces/src/keyboard';import {actionDefinition,displayBinding} from '../packages/surfaces/src/actions';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {keyboardPreset,validateKeymap,migrateKeymap,chordBindings,leaderKeys,imeKey} from '../packages/surfaces/src/keyboard';import {bindings,actionDefinition,displayBinding} from '../packages/surfaces/src/actions';
 test('Vim, tmux and arrow presets remain valid and hierarchical',()=>{for(const preset of ['vim','tmux','arrows'])for(const mac of [true,false])assert.equal(validateKeymap(keyboardPreset(preset,mac)),'',`${preset} mac=${mac}`);assert.equal(keyboardPreset('tmux')['snippets.open'],'Ctrl+b s');assert.equal(keyboardPreset()['navigation.exit'],'] ]');assert.equal(keyboardPreset('tmux',true)['palette.open'],'Meta+k or Meta+Shift+p or Ctrl+b p');});
 test('shortcut configuration rejects conflicts and unrecognized keys; only required actions need a key',()=>{const map=keyboardPreset();assert.match(validateKeymap({...map,'workspace.new':map['chat.send']}),/conflicts/);assert.match(validateKeymap({...map,'workspace.new':'nonsense'}),/Invalid key/);assert.match(validateKeymap({...map,'navigation.exit':''}),/Set a shortcut/);assert.equal(validateKeymap({...map,'workspace.new':''}),'');
  // An alternative conflicts as much as a whole value, whatever the modifier order.
  // The Mac keymap, where Mod is Meta, whatever platform the test runs on.
  assert.match(validateKeymap({...keyboardPreset('vim',true),'inbox.open':'] ] i or Shift+Meta+P'}),/conflicts with Command palette|Command palette conflicts/);});
 test('Mod+ resolves per platform and chords leave sequence prefixes to the dispatcher',()=>{const mac=keyboardPreset('vim',true),pc=keyboardPreset('vim',false);assert.equal(mac['workspace.select.3'],'Meta+3');assert.equal(pc['workspace.select.3'],'Ctrl+3');assert.equal(mac['files.find'],'] ] f or Meta+p');
- const chords=chordBindings(mac);assert.equal(chords.get('Meta+k'),'palette.open');assert.equal(chords.get('Meta+j'),'attention.next');assert.equal(chords.get('Meta+]'),'conversation.next');
+ const chords=chordBindings(mac);assert.equal(chords.get('Meta+k'),'palette.open');assert.equal(chords.get('Meta+j'),'attention.next');assert.equal(chords.get('Meta+Shift+]'),'conversation.next');
  // tmux: Ctrl+b starts sequences, so it is not a chord action.
  assert.equal(chordBindings(keyboardPreset('tmux',true)).has('Ctrl+b'),false);
  assert.deepEqual(leaderKeys(mac),[']'],'only sequence leaders are reserved from Vim editing');});
@@ -60,3 +60,16 @@ test('an input method keeps its keys: composing, and the Enter that commits its 
  assert.equal(imeKey({isComposing:true,keyCode:13}),true);
  assert.equal(imeKey({isComposing:false,keyCode:229}),true,'the commit Enter sends nothing');
  assert.equal(imeKey({isComposing:false,keyCode:13}),false,'a plain Enter sends');});
+test('⌘[ is Back: the conversation keys that came as ⌘[ and ⌘] move to ⇧⌘[ and ⇧⌘], chosen ones stay',()=>{
+ const mac=keyboardPreset('vim',true);
+ assert.deepEqual([mac['conversation.previous'],mac['conversation.next']],['Meta+Shift+[','Meta+Shift+]']);
+ for(const on of [true,false]){const map=keyboardPreset('vim',on),mod=on?'Meta':'Ctrl';
+  assert.ok(!Object.values(map).some(keys=>bindings(keys).includes(`${mod}+[`)),'nothing takes the key Back uses');
+  const moved=migrateKeymap({...map,'conversation.previous':`${mod}+[`,'conversation.next':`${mod}+]`,__version:10},[],on);
+  assert.deepEqual([moved['conversation.previous'],moved['conversation.next']],[`${mod}+Shift+[`,`${mod}+Shift+]`]);assert.equal(validateKeymap(moved),'');}
+ const chosen=migrateKeymap({...mac,'conversation.previous':'Meta+[ or Meta+u','conversation.next':'',__version:10},[],true);
+ assert.deepEqual([chosen['conversation.previous'],chosen['conversation.next']],['Meta+[ or Meta+u','']);
+ const taken=migrateKeymap({...mac,'conversation.next':'Meta+]','layout.float':'Meta+Shift+]',__version:10},[],true);
+ assert.deepEqual([taken['conversation.next'],taken['layout.float']],['Meta+]','Meta+Shift+]']);
+ const current=migrateKeymap({...mac,'conversation.previous':'Meta+[',__version:11},[],true);
+ assert.equal(current['conversation.previous'],'Meta+[','a key set since stays');});

@@ -2,7 +2,7 @@ import {testViteCache} from './fixtures/vite-cache.mjs';
 import { createServer } from './fixtures/vite-cache.mjs';
 import { drawingAssets } from './drawing-assets.mjs';
 import react from '@vitejs/plugin-react';
-import { chromium, expect } from './fixtures/playwright.mjs';
+import { chromium, webkit, expect } from './fixtures/playwright.mjs';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
@@ -14,11 +14,11 @@ const server = await createServer({...testViteCache(import.meta.url), configFile
 let browser;
 try {
   await server.listen();
-  browser = await chromium.launch({ headless: true });
+  browser = await (process.env.TEST_WEBKIT ? webkit : chromium).launch({ headless: true });
   const errors = [];
   const submissions = [];
   for (const view of ['agent', 'chat', 'workspace']) {
-    const context = await browser.newContext();
+    const context = await browser.newContext({ colorScheme: 'dark' });
     const page = await context.newPage();
     await collectPageErrors(page, errors);
     let drawingLimits = view === 'agent';
@@ -43,8 +43,11 @@ try {
     if (drawingLimits) {
       await chat.getByRole('button', { name: 'Draw', exact: true }).click();
       const editor = page.getByRole('dialog', { name: 'Drawing editor' });
-      await editor.getByRole('button', { name: 'Attach drawing' }).click();
-      await expect(editor.getByRole('alert')).toContainText('Draw something');
+      await expect(editor.locator('canvas.interactive')).toBeVisible();
+      await page.screenshot({ path: '.cache/drawing-editor.png' });
+      const attach = editor.getByRole('button', { name: 'Attach drawing' });
+      await expect(attach).toBeDisabled();
+      await expect(editor.getByRole('radio', { name: /draw/i }).first()).toBeChecked();
       async function drawRectangle() {
         const canvas = editor.locator('canvas.interactive');
         const bounds = await canvas.boundingBox();
@@ -55,7 +58,63 @@ try {
         await page.mouse.move(bounds.x + bounds.width * 0.68, bounds.y + bounds.height * 0.65, { steps: 5 });
         await page.mouse.up();
       }
+      const attachBounds = await editor.getByRole('button', { name: 'Attach drawing' }).boundingBox();
+      const canvasBounds = await editor.locator('canvas.interactive').boundingBox();
+      assert.ok(attachBounds.width < canvasBounds.width / 2);
+      assert.ok(attachBounds.y + attachBounds.height <= canvasBounds.y + 1);
+      // Tool shortcuts work on first open, before clicking the toolbar.
+      for (const [key, label] of [['v', /selection/i], ['r', /rectangle/i], ['d', /diamond/i],
+        ['o', /ellipse/i], ['a', /arrow/i], ['l', /^line/i], ['t', /^text/i], ['e', /eraser/i], ['p', /draw/i]]) {
+        await page.keyboard.press(key);
+        await expect(editor.getByRole('radio', { name: label }).first()).toBeChecked();
+      }
+      const cx = canvasBounds.x + canvasBounds.width / 2;
+      const cy = canvasBounds.y + canvasBounds.height / 2;
+      await page.mouse.move(cx, cy);
+      await page.mouse.down();
+      await page.mouse.move(cx + 60, cy + 25, { steps: 6 });
+      await page.mouse.up();
+      await expect(attach).toBeEnabled();
+      await page.keyboard.press('e');
+      await page.mouse.move(cx + 30, cy - 10);
+      await page.mouse.down();
+      await page.mouse.move(cx + 30, cy + 40, { steps: 10 });
+      await page.mouse.up();
+      await expect(attach).toBeDisabled();
+      await editor.getByRole('button', { name: 'Undo', exact: true }).click();
+      await expect(attach).toBeEnabled();
+      await editor.getByRole('button', { name: 'Redo', exact: true }).click();
+      await expect(attach).toBeDisabled();
+      // Redo is off now. It must not keep the focus, where no shortcut works.
+      assert.deepEqual(await page.evaluate(() => [document.activeElement.matches(':disabled'), !!document.activeElement.closest('.excalidraw')]), [false, true], 'the drawing has the focus after Redo');
+      await page.keyboard.press('t');
+      await expect(editor.getByRole('radio', { name: /^text/i }).first()).toBeChecked();
+      await page.mouse.click(cx, cy);
+      const label = editor.locator('textarea.excalidraw-wysiwyg');
+      await label.pressSequentially('Retry here');
+      await expect(label).toHaveValue('Retry here');
+      await page.keyboard.press('Escape');
+      await expect(attach).toBeEnabled();
+      await page.keyboard.press('Control+z');
+      await expect(attach).toBeDisabled();
       await drawRectangle();
+      const undo = editor.getByRole('button', { name: 'Undo', exact: true });
+      const redo = editor.getByRole('button', { name: 'Redo', exact: true });
+      await expect(undo).toBeEnabled();
+      await page.keyboard.press('Control+z');
+      await expect(redo).toBeEnabled();
+      await expect(attach).toBeDisabled();
+      await page.keyboard.press('Control+Shift+z');
+      await expect(redo).toBeDisabled();
+      await page.keyboard.press('Meta+z');
+      await expect(redo).toBeEnabled();
+      await page.keyboard.press('Control+y');
+      await expect(redo).toBeDisabled();
+      await page.keyboard.press('Meta+a');
+      await page.keyboard.press('Backspace');
+      await expect(attach).toBeDisabled();
+      await page.keyboard.press('Control+z');
+      await expect(attach).toBeEnabled();
       await page.keyboard.press('Escape');
       await expect(editor).toBeVisible();
       await editor.getByRole('button', { name: 'Attach drawing' }).click();
@@ -67,12 +126,14 @@ try {
       const picture = await page.evaluate(() => {
         const canvas = document.createElement('canvas');
         canvas.width = 700; canvas.height = 480;
-        const ctx = canvas.getContext('2d'); ctx.fillRect(0, 0, 700, 480);
+        const ctx = canvas.getContext('2d'); ctx.fillStyle = '#00bb66'; ctx.fillRect(0, 0, 700, 480);
         return canvas.toDataURL().split(',')[1];
       });
       await chat.locator('input[type=file]').setInputFiles({ name: 'original.png', mimeType: 'image/png', buffer: Buffer.from(picture, 'base64') });
       await chat.getByRole('button', { name: 'Annotate original.png' }).click();
       await drawRectangle();
+      await expect(editor.getByRole('button', { name: 'Attach marks as edit mask' })).toBeHidden();
+      await editor.getByText('Image generation options', { exact: true }).click();
       await editor.getByRole('button', { name: 'Attach marks as edit mask' }).click();
       const mask = chat.getByRole('button', { name: /^Open edit-mask.png/ }).locator('img');
       await expect(mask).toBeVisible();
@@ -90,9 +151,25 @@ try {
       await chat.getByRole('button', { name: 'Annotate original.png' }).click();
       await drawRectangle();
       await editor.getByRole('button', { name: 'Attach drawing' }).click();
-      await expect(chat.getByRole('button', { name: 'Annotate original.png' })).toBeVisible();
+      await expect(chat.getByRole('button', { name: 'Annotate original.png' })).toHaveCount(0);
+      await chat.getByRole('button', { name: /^Open drawing.excalidraw.png/ }).hover();
+      const composite = page.locator('.attachment-preview img');
+      const colors = await composite.evaluate(async image => {
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(image, 0, 0);
+        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        let background = false, stroke = false;
+        for (let i = 0; i < pixels.length; i += 4) {
+          background ||= pixels[i] < 20 && pixels[i + 1] > 150 && pixels[i + 2] < 130;
+          stroke ||= pixels[i] > 150 && pixels[i + 1] < 120 && pixels[i + 2] < 120;
+        }
+        return { background, stroke };
+      });
+      assert.deepEqual(colors, { background: true, stroke: true });
       await chat.getByRole('button', { name: 'Remove drawing.excalidraw.png' }).click();
-      await chat.getByRole('button', { name: 'Remove original.png' }).click();
       drawingLimits = false;
       await page.reload();
       await expect(composer).toBeEnabled();

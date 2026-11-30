@@ -9,6 +9,7 @@ import { ACTIVITY_DETAILS } from './tool-lines';
 import { PERMISSION_LABELS, permissionBlocked, shownModelChoices, type SlashChoice } from './slash-commands';
 import { showMenuNotice } from './ContextMenu';
 import { requestRename } from './ConversationTitle';
+import { requestOrchestrate } from './OrchestratorBadge';
 import { conversationHandoffItems, useHandoffMenus } from './handoff';
 import { useRunner } from './RunnerContext';
 import { streamLabel } from './human-error';
@@ -34,6 +35,8 @@ type SessionActions = {
   /** For an agent that cannot change permissions live: ask to restart it in this mode. */
   onRestartWithPermission(mode: string): void;
   onSwitchSubscription(): void;
+  /** "Continue in another agent…": a new conversation with this one's context (ContinueElsewhereDialog). */
+  onContinueElsewhere?(): void;
   /** Give the agent the browser: it restarts with it, the conversation kept (BROWSER.md). */
   onGiveBrowser?(): void;
   onNewSession(): void;
@@ -56,7 +59,7 @@ function choosePermission(session: Session, mode: string, live: (mode: string) =
 }
 
 /** What can be done to a conversation: the chat's ⋯ menu and its header's context menu, one list. */
-export function sessionMenuItems({ session, allowStart, onChangePermission, onRestartWithPermission, onSwitchSubscription, onGiveBrowser, onNewSession, onClose, onDelete, activity, models, sessionID }: SessionActions): MenuItem[] {
+export function sessionMenuItems({ session, allowStart, onChangePermission, onRestartWithPermission, onSwitchSubscription, onContinueElsewhere, onGiveBrowser, onNewSession, onClose, onDelete, activity, models, sessionID }: SessionActions): MenuItem[] {
   return [
     activity && { label: 'Activity detail', icon: 'activity', submenu: [
       ...ACTIVITY_DETAILS.map(detail => ({ label: ACTIVITY_LABELS[detail].label + (detail === activity.fallback ? ' (default)' : ''), checked: activity.detail === detail, run: () => activity.choose(detail) })),
@@ -74,7 +77,11 @@ export function sessionMenuItems({ session, allowStart, onChangePermission, onRe
       models.efforts.map(choice => ({ label: choice.effort || choice.label, checked: !!choice.current, run: () => models.choose(choice.value) })),
     },
     session && !session.closed && { label: 'Switch subscription…', run: onSwitchSubscription },
+    // Also for an ended conversation: a dead subscription often ends it.
+    session && onContinueElsewhere && { label: 'Continue in another agent…', icon: 'agent', run: onContinueElsewhere },
     session && !session.closed && onGiveBrowser && session.browserAccess === 'can_give' && { label: `Give ${agentTitle(session.provider, [], 'the agent')} the browser`, icon: 'globe', run: onGiveBrowser },
+    // Only a coding conversation may run agents (the Runner refuses the others), as for /orchestrate.
+    session && !session.closed && (!session.purpose || session.purpose === 'coding') && session.collectionId && sessionID && !session.lineage?.grantId && { label: 'Let it run agents…', icon: 'subagent', run: () => requestOrchestrate(sessionID) },
     session?.closed ? allowStart && { label: 'New session', run: onNewSession } : { label: 'End session', disabled: !session, run: onClose },
     'separator',
     session && sessionID && { label: 'Rename…', icon: 'pencil', run: () => { if (!requestRename(sessionID)) showMenuNotice('Open the conversation to rename it'); } },
@@ -91,7 +98,7 @@ export function withHandoff(items: MenuItem[], handoff: MenuItem[]): MenuItem[] 
 }
 
 /** The ⋯ menu of a chat: what it runs on, its permissions and subscription, and ending or deleting it. */
-export function SessionMenu({ session, sessionID, accountName, stream, allowStart, onChangePermission, onRestartWithPermission, onSwitchSubscription, onGiveBrowser, onNewSession, onClose, onDelete, activity, models, extra = [] }: {
+export function SessionMenu({ session, sessionID, accountName, stream, allowStart, onChangePermission, onRestartWithPermission, onSwitchSubscription, onContinueElsewhere, onGiveBrowser, onNewSession, onClose, onDelete, activity, models, extra = [] }: {
   session?: Session;
   /** Actions of the header that fold here in a slim panel (Review), listed first. */
   extra?: MenuItem[];
@@ -103,6 +110,7 @@ export function SessionMenu({ session, sessionID, accountName, stream, allowStar
   /** For an agent that cannot change permissions live: ask to restart it in this mode. */
   onRestartWithPermission(mode: string): void;
   onSwitchSubscription(): void;
+  onContinueElsewhere?(): void;
   onGiveBrowser?(): void;
   onNewSession(): void;
   onClose(): void;
@@ -146,7 +154,7 @@ export function SessionMenu({ session, sessionID, accountName, stream, allowStar
     {activity && <ActivityDetailChoice activity={activity}/>}
     {session && !session.closed && session.permissionGrants.length > 0 && <AlwaysAllowed session={session}/>}
     {session?.closed && !allowStart && <span>Saved conversation</span>}
-    <ActionMenuItems items={[...extra, 'separator', ...withHandoff(sessionMenuItems({ session, allowStart, onChangePermission, onRestartWithPermission, onSwitchSubscription, onGiveBrowser, onNewSession, onClose, onDelete, sessionID }).filter(item => !item || item === 'separator' || !item.submenu), handoff)]}/>
+    <ActionMenuItems items={[...extra, 'separator', ...withHandoff(sessionMenuItems({ session, allowStart, onChangePermission, onRestartWithPermission, onSwitchSubscription, onContinueElsewhere, onGiveBrowser, onNewSession, onClose, onDelete, sessionID }).filter(item => !item || item === 'separator' || !item.submenu), handoff)]}/>
   </ActionMenu>;
 }
 

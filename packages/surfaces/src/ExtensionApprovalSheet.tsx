@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Extension } from '@lazybox/protocol';
 import { DraggableDialog, DialogHeader } from './DraggableDialog';
 import { Icon } from './Icons';
+import { agentTitle } from './providers';
 import { CLAUDE_SWITCHING_WARNING, CLAUDE_TERMS_URL, describeGrant, describeHost, extensionNever, switchedProviders, widening } from './extension-grants';
 import { useExtensions } from './useExtensions';
 import './extensions.css';
@@ -46,7 +47,8 @@ export function ExtensionApprovalSheet({ extension, onClose, onApproved }: { ext
     setBusy(false);
     if (failed) setError(failed); else onClose();
   };
-  const workflow = shown.grants.some(grant => grant === 'answer:preferences' || grant === 'review:archives');
+  const workflow = shown.grants.some(grant => grant === 'answer:preferences' || grant === 'review:archives' || grant === 'edit:messages');
+  const modelCatalog = shown.grants.some(grant => grant.startsWith('models:'));
   const grants = shown.grants.map(describeGrant);
   return <DraggableDialog ref={dialog} className="extension-approval" aria-labelledby="extension-approval-title" aria-describedby="extension-approval-summary"
     onCancel={event => { if (busy) event.preventDefault(); else onClose(); }}>
@@ -61,13 +63,15 @@ export function ExtensionApprovalSheet({ extension, onClose, onApproved }: { ext
     <p id="extension-approval-summary" className="extension-approval-summary">
       {shown.description ? <>{shown.description} </> : null}
       {shown.panels.length ? <>It adds {shown.panels.length === 1 ? 'a panel' : `${shown.panels.length} panels`} ({panels}) that runs in a sandbox, apart from Lazybox.</>
-        : workflow ? <>Lazybox runs this workflow on the Runner.</> : <>It has no panel and runs no code: Lazybox follows its account policy.</>}
+        : workflow ? <>Lazybox runs this workflow on the Runner.</> : <>It has no panel and runs no code: Lazybox {modelCatalog && shown.accountPolicy ? 'reads its model catalog and follows its account policy' : modelCatalog ? 'reads its model catalog' : 'follows its account policy'}.</>}
     </p>
     {shown.accountPolicy && <section aria-labelledby="extension-policy" className="extension-policy">
       <h3 id="extension-policy">At a limit</h3>
       <p>{shown.accountPolicy.switchOnLimit
         ? <>Lazybox moves the conversation to {shown.accountPolicy.accounts.length ? <>the first of <strong>{shown.accountPolicy.accounts.join(', ')}</strong> that can take it</> : 'another of your signed-in accounts of the same provider'}. Without it, you choose on the limit card.</>
         : <>It switches nothing: its policy has switchOnLimit off.</>}</p>
+      {/* continueIn moves the work to another agent: the person approves that too, by name. */}
+      {!!shown.accountPolicy.continueIn?.length && <p>When no account of a conversation's agent can take work (limit reached, sign-in gone, billing), Lazybox continues it in a new conversation in the same workspace with <strong>{shown.accountPolicy.continueIn.map(agent => agentTitle(agent)).join(', then ')}</strong>, once, sending it the conversation so far. A short rate limit waits instead.</p>}
       {switchedProviders(shown).includes('claude') && <p className="extension-caution" role="note"><Icon name="alert" size={13}/> <span>{CLAUDE_SWITCHING_WARNING} <a href={CLAUDE_TERMS_URL} target="_blank" rel="noreferrer">Anthropic’s terms</a></span></p>}
     </section>}
     {update && <p className="extension-approval-update" role="note"><Icon name="alert" size={14}/> An update asks for more than you allowed. Until you allow it, it keeps running with what you allowed before. New items are marked.</p>}

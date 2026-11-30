@@ -1,5 +1,6 @@
 import type { Extension } from '@lazybox/protocol';
 import { actionDefinitions } from './actions';
+import { agentTitle } from './providers';
 
 /**
  * What each grant lets an extension do, as the approval sheet says it
@@ -10,6 +11,7 @@ export type GrantTone = 'read' | 'act' | 'send';
 export type GrantText = { grant: string; icon: string; title: string; detail: string; tone: GrantTone };
 
 const fixed: Record<string, Omit<GrantText, 'grant'>> = {
+  'edit:messages': { icon: 'pencil', title: 'Enable editing delivered messages', detail: 'When you edit a Claude or Codex message, stop its current execution and continue the same conversation from your revised prompt, using the current workspace files.', tone: 'act' },
   'manage:reminders': { icon: 'bell', title: 'Manage follow-up reminders', detail: 'Schedule, view and cancel this extension’s reminders on this device', tone: 'act' },
   'answer:preferences': { icon: 'ask', title: 'Reuse your confirmed coding preferences', detail: 'On request, review recent chats with your account to suggest preferences, share confirmed preferences with coding agents and consult your account for matching coding choices. Reuse marked answers on this Runner.', tone: 'act' },
   'review:archives': { icon: 'notes', title: 'Review archived conversations', detail: 'Send recent conversation text and repository AGENTS.md files to a read-only assistant on your account to propose documentation changes. Uses your subscription.', tone: 'act' },
@@ -47,6 +49,13 @@ export const CLAUDE_SWITCHING_WARNING = 'Anthropic’s terms may not allow movin
 /** One grant in plain words. */
 export function describeGrant(grant: string): GrantText {
   if (fixed[grant]) return { grant, ...fixed[grant] };
+  if (grant.startsWith('continue:')) {
+    const agent = agentTitle(grant.slice('continue:'.length), [], grant.slice('continue:'.length));
+    return { grant, icon: 'history', title: `Continue conversations in ${agent}`, detail: `When no account of a conversation's agent can take work, a new ${agent} conversation in the same workspace takes it over`, tone: 'act' };
+  }
+  if (grant.startsWith('models:')) {
+    return { grant, icon: 'sliders', title: 'Update the model list and prices', detail: `Lazybox downloads ${grant.slice('models:'.length)} every six hours. It names and prices models; it never chooses one, and your own prices win`, tone: 'act' };
+  }
   if (grant.startsWith('do:')) {
     const id = grant.slice(3), action = actionDefinitions.find(a => a.id === id);
     return { grant, icon: action?.icon || 'play', title: `Run “${action?.title || id}”`, detail: 'An action that only shows, focuses or arranges the window', tone: 'act' };
@@ -76,3 +85,8 @@ export function widening(ext: Pick<Extension, 'grants' | 'hosts' | 'approvedGran
 }
 
 export const extensionStateLabel: Record<string, string> = { new: 'Needs your approval', enabled: 'On', disabled: 'Off', review: 'Asks for more', broken: 'Does not load' };
+
+/** A Runner workflow needs both a running extension and its approved grant. */
+export function extensionHasGrant(extension: Pick<Extension, 'state' | 'grants' | 'approvedGrants'>, grant: string): boolean {
+  return (extension.state === 'enabled' || extension.state === 'review') && extension.grants.includes(grant) && extension.approvedGrants.includes(grant);
+}

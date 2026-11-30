@@ -97,13 +97,13 @@ const settingsTopics: { id: SettingsTab; label: string; keywords: string; anchor
 const usedText = (percent: number) => `${percent.toLocaleString(undefined, { maximumFractionDigits: 1 })}% used`;
 
 /** The one line a subscription that cannot take work leads with. */
-function comebackLine(back: Comeback, now: number, refreshing: boolean): { text: string; tone: 'warn' | 'bad' | 'muted' } | undefined {
+function comebackLine(back: Comeback, now: number, refreshing: boolean, wrongAccount = false): { text: string; tone: 'warn' | 'bad' | 'muted' } | undefined {
   switch (back.kind) {
     case 'available': return undefined;
     case 'back': { const when = backWhen(back.resetAt, now); return { text: `${when[0].toUpperCase()}${when.slice(1)}`, tone: 'warn' }; }
     case 'due': return { text: refreshing ? 'Should be available again — checking…' : 'Should be available again. Refresh to confirm.', tone: 'muted' };
     case 'unknown': return { text: 'Limit reached · reset time not reported. Refresh to check again.', tone: 'warn' };
-    case 'sign-in': return { text: 'Signed out by the provider.', tone: 'bad' };
+    case 'sign-in': return { text: wrongAccount ? 'Signed in to another account. Sign in again with the address above.' : 'Signed out by the provider.', tone: 'bad' };
     case 'billing': return { text: 'The provider reports a billing problem with this account.', tone: 'bad' };
   }
 }
@@ -111,7 +111,7 @@ function comebackLine(back: Comeback, now: number, refreshing: boolean): { text:
 function SubscriptionCard({ profile, now, refreshing, error, onRefresh, onRename, signIn, footer }: { /** Signs in to this subscription again; absent where Lazybox cannot. */ signIn?: { label: string; disabled: boolean; title?: string; start(): void }; profile: Profile; now: number; refreshing: boolean; error?: string; onRefresh(): void; onRename(): void; footer: ReactNode }) {
   const usage = profile.availability, windows = usage?.windows || [], codex = profile.provider === 'codex';
   const name = profile.label || (codex ? 'Current Codex account' : 'Current Claude account');
-  const back = comeback(profile, now), line = comebackLine(back, now, refreshing);
+  const back = comeback(profile, now), line = comebackLine(back, now, refreshing, usage?.reason === 'wrong_account');
   const state = cardStatus(profile, back);
   const tone = back.kind === 'available' ? (state === 'Available' ? 'ok' : 'muted') : back.kind === 'sign-in' || back.kind === 'billing' ? 'bad' : back.kind === 'due' ? 'muted' : 'warn';
   const passed = (w: UsageWindow) => w.resetAt > 0n && Number(w.resetAt) * 1000 <= now;
@@ -278,7 +278,7 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
     }
     finally { inFlight.current = false; if (!lifetime.current?.signal.aborted) {setSubmitting(false);if(!dialog.current?.open && attempt.current) {setRestoreRequest({key:attempt.current.key,provider:attempt.current.provider,profileId:attempt.current.profileId});attempt.current=undefined;}} }
   };
-  // Signs in to a saved subscription again: the card's one click opens the provider's page.
+  // Signs in to a saved subscription again: the dialog names the account, then the person opens the provider's page.
   const signInAgain = (profile: Pick<Profile, 'id' | 'label' | 'provider'>, how = method) => {
     if (inFlight.current) return;
     if (flowID) { dismissed.current.add(flowID); rememberFlow(''); setFlow(undefined); }
@@ -321,6 +321,11 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
       setCopied(true);
     } catch { setCopyError('Could not copy. Select the code and copy it manually.'); }
   };
+  const copyLink = async () => {
+    if (!flow?.signInUrl) return;
+    setCopied(false); setCopyError('');
+    try { await navigator.clipboard.writeText(flow.signInUrl); setCopied(true); } catch { setCopyError('Could not copy the link.'); }
+  };
   const open = async () => {
     if (!flow?.signInUrl) return;
     try {
@@ -329,7 +334,9 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
     } catch { setError('Could not open the sign-in page in your browser. Open it again to retry.'); }
   };
   useEffect(() => {
-    if (flow?.state === 'awaiting_login' && flow.signInUrl && autoOpen.current) {
+    // Signing in again waits for the person: the browser may be signed in to
+    // another account, so the dialog names the right one first.
+    if (flow?.state === 'awaiting_login' && flow.signInUrl && autoOpen.current && !flow.signInAgain) {
       autoOpen.current = false;
       // Native hosts can open the system browser after the asynchronous RPC.
       // Browser hosts retain the explicit button to avoid popup blockers.
@@ -385,6 +392,9 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
   };
   const profiles = info?.profiles.filter(profile => profile.managed).map(profile => (updated[profile.id]?.availability?.observedAtUnixMillis || 0n) > (profile.availability?.observedAtUnixMillis || 0n) ? { ...profile, availability: updated[profile.id].availability } : profile) || [];
   const pending = !!flowID && !terminal(flow?.state);
+  // Whose sign-in it must be, as the provider last named it.
+  const againEmail = flow?.signInAgain ? profiles.find(profile => profile.id === flow.profileId)?.availability?.email : '';
+  const signInAs = flow?.signInAgain && <p className="sign-in-as">{againEmail ? <>Sign in as <strong>{againEmail}</strong>. </> : null}Your browser may already be signed in to another account. Use a private window, or switch accounts there first.</p>;
   // Where Lazybox can sign in again: an account it signed in itself, and for
   // Claude only while Claude sign-in in Lazybox is on (CLAUDE_COMPLIANCE.md).
   const cardSignIn = (profile: Profile) => {
@@ -553,14 +563,17 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
       </form> : <div className="enrollment-state">
         {flow?.state === 'awaiting_login' && flow.userCode ? <>
           <EnrollmentStatus tone="waiting" icon="pending">Finish signing in with {flow.provider === 'claude' ? 'Claude' : 'ChatGPT'}</EnrollmentStatus>
+          {signInAs}
           <p>Enter this code on the sign-in page:</p>
           <div className="device-code-control"><input className="device-code" aria-label="Sign-in code" readOnly value={flow.userCode} onFocus={event => event.currentTarget.select()}/><button onClick={() => void copyCode()}>{copied ? 'Copied' : 'Copy code'}</button><span className="copy-status" role="status">{copied ? 'Code copied to clipboard' : ''}</span>{copyError && <p role="alert">{copyError}</p>}</div>
           <div className="enrollment-actions"><button className="primary" data-autofocus onClick={() => void open()}>Open sign-in page <Icon name="external"/></button><button className="cancel-sign-in" onClick={() => void cancel()}>Cancel</button></div>
           {local && <p className="sign-in-hint">ChatGPT says device code sign-in is off? <button className="quiet sign-in-other" onClick={() => void signInWith('browser')}>Sign in with the browser instead</button></p>}
         </> : flow?.state === 'awaiting_login' ? <>
           <EnrollmentStatus tone="waiting" icon="pending">Finish signing in in your browser</EnrollmentStatus>
+          {signInAs}
           <p>Lazybox continues when you’re done.</p>
-          <div className="enrollment-actions"><button className="primary" data-autofocus onClick={() => void open()}>Open again <Icon name="external"/></button><button className="cancel-sign-in" onClick={() => void cancel()}>Cancel</button></div>
+          <div className="enrollment-actions">{flow.signInAgain && <button onClick={() => void copyLink()}>{copied ? 'Link copied' : 'Copy link'}</button>}<button className="primary" data-autofocus onClick={() => void open()}>{flow.signInAgain ? 'Open sign-in page' : 'Open again'} <Icon name="external"/></button><button className="cancel-sign-in" onClick={() => void cancel()}>Cancel</button></div>
+          {copyError && <p role="alert">{copyError}</p>}
           {flow.provider === 'codex' && <button className="quiet sign-in-other" onClick={() => void signInWith('device')}>Use a code instead (for another device)</button>}
         </> : flow?.state === 'failed' && flow.errorCode === 'device_sign_in_disabled' ? <>
           <EnrollmentStatus tone="problem" icon="alert">Could not sign in with a code</EnrollmentStatus>

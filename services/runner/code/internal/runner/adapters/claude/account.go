@@ -29,7 +29,7 @@ type AccountClient struct {
 	command               *exec.Cmd
 	done                  chan struct{}
 	err                   error
-	suggested, signedIn   string
+	suggested             string
 	closeOnce             sync.Once
 }
 
@@ -68,8 +68,43 @@ func OpenAccount(ctx context.Context, binary string, env []string, home string) 
 // SuggestEmail fills in the address on Claude's sign-in page; call it before Login.
 func (a *AccountClient) SuggestEmail(email string) { a.suggested = email }
 
-// SignedInEmail is the account WaitLogin confirmed, as Claude reports it.
-func (a *AccountClient) SignedInEmail(context.Context) (string, error) { return a.signedIn, nil }
+// CancelLogin stops the sign-in process; once it returns, it saves nothing more.
+func (a *AccountClient) CancelLogin(ctx context.Context, _ string) error {
+	a.cancel()
+	a.mu.Lock()
+	done := a.done
+	a.mu.Unlock()
+	if done == nil {
+		return nil
+	}
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// SignedInEmail is the account Claude says this private directory is signed in
+// to now, from a fresh process; empty when it is signed out.
+func (a *AccountClient) SignedInEmail(ctx context.Context) (string, error) {
+	cmd := exec.CommandContext(ctx, a.binary, "auth", "status")
+	cmd.Env = a.env
+	cmd.Dir = a.home
+	// Signed out, Claude prints its status and exits non-zero.
+	output, _ := cmd.Output()
+	var status struct {
+		LoggedIn bool
+		Email    string
+	}
+	if json.Unmarshal(output, &status) != nil {
+		return "", errors.New("Claude could not report its account")
+	}
+	if !status.LoggedIn {
+		return "", nil
+	}
+	return strings.TrimSpace(status.Email), nil
+}
 
 // SignOut signs this private directory out with Claude's own command.
 func (a *AccountClient) SignOut(ctx context.Context) error {
@@ -180,8 +215,8 @@ func (a *AccountClient) WaitLogin(ctx context.Context, _ string) error {
 		return errors.New("Claude could not confirm saved authentication")
 	}
 	var status struct {
-		LoggedIn                           bool
-		AuthMethod, ConfigDirectory, Email string
+		LoggedIn                    bool
+		AuthMethod, ConfigDirectory string
 	}
 	if json.Unmarshal(output, &status) != nil || !status.LoggedIn || status.AuthMethod != "claude.ai" {
 		return errors.New("Claude did not confirm a saved subscription login")
@@ -191,7 +226,6 @@ func (a *AccountClient) WaitLogin(ctx context.Context, _ string) error {
 	if err != nil || e != nil || actual != expected {
 		return errors.New("Claude authentication directory did not match the private account")
 	}
-	a.signedIn = strings.TrimSpace(status.Email)
 	return nil
 }
 func (a *AccountClient) Usage(context.Context) (*agent.AccountObservation, error) {

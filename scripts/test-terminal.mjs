@@ -284,9 +284,16 @@ try {
  await expect(expired.locator('pre')).toBeVisible();
  await expect(expired.locator('pre')).toHaveText(longArgv.join(' '));
  await expect(expired.getByRole('button',{name:'Run and take over'})).toHaveCount(0);
+ // Playwright scrolls a button into view before pressing it. Moved up even a little by that, the chat stops
+ // following, as it does for a reader, and a new card waits below: go to it as a person does.
+ const arrived=async shown=>{await expect(async()=>{
+  const jump=page.getByRole('button',{name:'Jump to latest'});
+  if(await jump.count())await jump.first().click({timeout:1000});
+  await expect(shown).toBeVisible({timeout:500});
+ }).toPass({timeout:10000});};
  chatEvents.push({...handoff,requestId:'accepted'});
  const accepted=page.getByRole('article',{name:'Interactive command'}).last();
- await expect(accepted.getByRole('button',{name:'Run and take over'})).toBeVisible();
+ await arrived(accepted.getByRole('button',{name:'Run and take over'}));
  assert.equal(calls('DecideTerminalHandoff').length,1);
  await accepted.getByRole('button',{name:'Run and take over'}).click();
  await expect(screen).toContainText('Enter device code');
@@ -298,17 +305,20 @@ try {
  chatEvents.push({...handoff,requestId:'stale'});
  const stale=page.getByRole('article',{name:'Interactive command'}).last();
  await page.route('**/DecideTerminalHandoff', route=>route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({code:'not_found',message:'Handoff missing'})}),{times:1});
+ await arrived(stale.getByRole('button',{name:'Run and take over'}));
  await stale.getByRole('button',{name:'Run and take over'}).click();
  await expect(stale).toContainText('Check the terminal and conversation history');
  await expect(stale).not.toContainText('did not run');
  chatEvents.push({...handoff,requestId:'private-choice',terminalAgentInput:true});
  const privateChoice=page.getByRole('article',{name:'Interactive command'}).last();
+ await arrived(privateChoice.getByRole('button',{name:'Run privately'}));
  await privateChoice.getByRole('button',{name:'Run privately'}).click();
  await expect(screen).toHaveAttribute('data-terminal-id','interactive-private-choice');
  await expect(panel.getByText(/Private terminal ·/)).toBeVisible();
  await expect(panel.getByRole('button',{name:'Return control to agent'})).toHaveCount(0);
  chatEvents.push({...handoff,requestId:'agent-input',terminalAgentInput:true,providerDataJson:Buffer.from(JSON.stringify(['example','deploy'])).toString('base64')});
  const shared=page.getByRole('article',{name:'Interactive command'}).last();
+ await arrived(shared.getByRole('button',{name:'Run with agent input'}));
  await expect(shared.locator('pre')).toHaveText('example deploy');
  await expect(shared).toContainText('additional commands without asking again');
  const decided=calls('DecideTerminalHandoff').length;

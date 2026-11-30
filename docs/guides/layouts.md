@@ -131,7 +131,8 @@ with either. If you change the shortcut of *Close the active panel*, the new one
 you give it to another action. **Surfaces → Reopen Last Closed Window** brings a window back.
 
 `⌘1`–`⌘9` stay the workspace keys. In a browser tab (the web build), the
-browser keeps `⇧⌘T` and `⌘W` for itself: use the command palette there.
+browser may keep `⇧⌘T`, `⌘W`, `⇧⌘[` and `⇧⌘]` for itself: use the command
+palette there.
 
 In a small window every panel keeps a width it can be read at: the header's
 buttons keep only their icons, Workspaces and Agents stay on screen, and a

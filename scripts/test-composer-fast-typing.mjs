@@ -67,9 +67,9 @@ try {
     // A blank box: what the chat clears when the draft empties runs on every key.
     await burst('a blank box', () => page.keyboard.type(' '.repeat(keys), { delay: 0 }), ' '.repeat(keys));
     // A command being typed: the slash menu is open throughout.
-    await burst('a slash command', () => page.keyboard.type('/' + text.slice(0, 300), { delay: 0 }), '/' + text.slice(0, 300));
+    await burst('a slash command', () => page.keyboard.type('/' + text, { delay: 0 }), '/' + text);
     // Esc closes the menu; typing on keeps it closed and still lands every key.
-    await burst('a dismissed slash menu', async () => { await page.keyboard.type('/mo', { delay: 0 }); await page.keyboard.press('Escape'); await page.keyboard.type(text.slice(0, 300), { delay: 0 }); }, '/mo' + text.slice(0, 300));
+    await burst('a dismissed slash menu', async () => { await page.keyboard.type('/mo', { delay: 0 }); await page.keyboard.press('Escape'); await page.keyboard.type(text, { delay: 0 }); }, '/mo' + text);
     // Dictation and paste write whole words at once, back to back.
     await burst('streamed words', async () => { for (const word of text.split(/(?<= )/)) await page.keyboard.insertText(word); }, text);
     await burst('a paste, then typing', async () => { await page.keyboard.insertText(text.slice(0, keys / 2)); await page.keyboard.type(text.slice(keys / 2), { delay: 0 }); }, text);

@@ -119,3 +119,14 @@ test('layout files: names, the cycle, the palette paste', () => {
   assert.equal(looksLikeLayoutYaml('layout panels'), false);
   assert.equal(layoutNameOf('# x\nname: "Review wide"\nlayout:\n'), 'Review wide');
 });
+
+test('keys.yaml keeps a chosen key that a later default would take', () => {
+  for (const mac of [true, false]) {
+    const { map, problem } = keysFromFile(file([{ action: 'layout.float', keys: ['Mod+Shift+]'], section: 'global', line: 3 }]), mac);
+    const mod = mac ? 'Meta' : 'Ctrl';
+    assert.equal(problem, '');
+    assert.deepEqual([map['layout.float'], map['conversation.next'], map['conversation.previous']], [`${mod}+Shift+]`, '', `${mod}+Shift+[`]);
+  }
+  // Any other default keeps its key: the conflict is said.
+  assert.match(keysFromFile(file([{ action: 'layout.float', keys: ['Mod+k'], section: 'global', line: 3 }]), true).problem, /conflicts/);
+});

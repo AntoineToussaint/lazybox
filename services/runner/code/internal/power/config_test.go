@@ -114,6 +114,15 @@ extra: 1
 	if len(issues) != 0 || len(swapped.Bindings) != 2 {
 		t.Fatalf("swap: %+v %+v", swapped, issues)
 	}
+	// A default that came later (⇧⌘] for the next conversation) gives way to a key already in the file.
+	chosen, issues, _ := ParseKeys([]byte("keys:\n  global:\n    layout.float: Mod+Shift+]\n"))
+	if len(issues) != 0 || len(chosen.Bindings) != 1 {
+		t.Fatalf("a later default took a chosen key: %+v %+v", chosen, issues)
+	}
+	// Two lines of the file that share a key still conflict.
+	if both, issues, _ := ParseKeys([]byte("keys:\n  global:\n    layout.float: Mod+Shift+]\n    conversation.next: Mod+Shift+]\n")); len(both.Bindings) != 1 || len(issues) != 1 {
+		t.Fatalf("conflicting lines: %+v %+v", both, issues)
+	}
 	// Right ⌥ or Right ⌘ alone is a key held to talk, and nothing else.
 	lone, issues, _ := ParseKeys([]byte("keys:\n  global:\n    voice.dictate: [AltRight, Alt+Space]\n    voice.command: MetaRight\n    palette.open: AltRight\n    inbox.open: AltLeft\n"))
 	if len(lone.Bindings) != 2 || !issueAt(issues, 5, "modifier alone") || !issueAt(issues, 6, "is not a key") {

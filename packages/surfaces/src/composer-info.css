@@ -25,6 +25,7 @@
   .composer-info-agent:has(+.composer-info-model-name){display:none}
   /* Every tool and Send on one row. The shell's class outranks the row's usual gap (workspace.css). */
   .workspace-shell .embedded-chat .composer .row{column-gap:2px}
+  .workspace-shell .embedded-chat .composer .attachment-label{display:none}
   .workspace-shell .embedded-chat .composer-info{padding-right:3px}
   .workspace-shell .embedded-chat .composer-send-actions{gap:2px}
   .composer-info>:is(.composer-info-model,.composer-info-context,.composer-info-permission){padding-inline:3px;gap:3px}

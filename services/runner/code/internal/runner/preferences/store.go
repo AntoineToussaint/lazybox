@@ -94,13 +94,15 @@ type Store struct {
 	mu   sync.RWMutex
 	path string
 	data Data
-	base telemetry.RateCard
+	// base are the rates the person's own override, asked for at every read:
+	// the model catalog can change while the Runner runs.
+	base func() telemetry.RateCard
 }
 
 var ErrConflict = errors.New("settings changed in another window; reload before saving")
 
-func Open(path string, base telemetry.RateCard) (*Store, error) {
-	s := &Store{path: path, base: clone(Data{Prices: base}).Prices, data: Data{Revision: 1, Naming: "repositories", Context: DefaultContext, Prices: telemetry.RateCard{}}}
+func Open(path string, base func() telemetry.RateCard) (*Store, error) {
+	s := &Store{path: path, base: base, data: Data{Revision: 1, Naming: "repositories", Context: DefaultContext, Prices: telemetry.RateCard{}}}
 	raw, err := os.ReadFile(path)
 	if err == nil {
 		if len(raw) > 1<<20 {
@@ -207,8 +209,10 @@ func (s *Store) SnapshotRates() (Data, telemetry.RateCard) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	rates := telemetry.RateCard{}
-	for k, v := range s.base {
-		rates[k] = v
+	if s.base != nil {
+		for k, v := range s.base() {
+			rates[k] = v
+		}
 	}
 	for k, v := range s.data.Prices {
 		rates[k] = v

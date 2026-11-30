@@ -12,7 +12,7 @@ import (
 func TestSettingsPersistWithoutMutatingBaseAndRejectLostUpdates(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "private", "settings.json")
 	base := telemetry.DefaultRates()
-	s, err := Open(path, base)
+	s, err := Open(path, func() telemetry.RateCard { return base })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,11 +40,11 @@ func TestSettingsPersistWithoutMutatingBaseAndRejectLostUpdates(t *testing.T) {
 		t.Fatal(rates)
 	}
 	d.Prices["codex/custom-model"] = telemetry.Rate{}
-	delete(base, "codex/gpt-5.4")
+	delete(rates, "codex/gpt-5.4")
 	if s.Rates()["codex/custom-model"].Input != 1000 || s.Rates()["codex/gpt-5.4"].Input == 0 {
 		t.Fatal("caller mutated store")
 	}
-	reopened, err := Open(path, telemetry.DefaultRates())
+	reopened, err := Open(path, telemetry.DefaultRates)
 	if err != nil {
 		t.Fatal(err)
 	}

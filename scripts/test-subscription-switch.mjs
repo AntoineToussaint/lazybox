@@ -89,9 +89,15 @@ try{
  await dialog.getByRole('radio',{name:/Work subscription 3/}).check();
  await page.screenshot({path:'.cache/subscription-switch-dialog.png'});
  await page.emulateMedia({colorScheme:'dark'});await page.waitForTimeout(400);await page.screenshot({path:'.cache/subscription-switch-dialog-dark.png'});await page.emulateMedia({colorScheme:'light'});
- await dialog.getByRole('button',{name:'Switch to Work subscription 3'}).click();
+ // Double-clicking a limited or the current one does nothing; one that can take work switches at once, once, and selects no text.
+ const switchCount=()=>f.mutations.filter(m=>m.method==='SwitchSubscription').length,dialogSwitches=switchCount();
+ for(const name of ['Work subscription 2','Work subscription 1'])await dialog.locator('.subscription-choice').filter({hasText:name}).dblclick({force:true});
+ await expect(dialog).toBeVisible();assert.equal(switchCount(),dialogSwitches);
+ await dialog.locator('.subscription-choice').filter({hasText:'Work subscription 3'}).locator('.subscription-choice-detail').dblclick();
+ assert.equal(await page.evaluate(()=>String(getSelection())),'','a double-click selects no text');
  await expect(dialog).toHaveCount(0);
  assert.deepEqual(f.mutations.findLast(m=>m.method==='SwitchSubscription').body,{sessionId:'alpha-session',profileId:'work-3'});
+ assert.equal(switchCount(),dialogSwitches+1);
  await expect(chat.locator('.subscription-switched')).toHaveCount(2);
  await expect(chat.locator('.subscription-switched').last()).toHaveText('Switched to Work subscription 3');
 
@@ -122,7 +128,9 @@ try{
  await expect(composer).toHaveValue('');
  await expect(card).toContainText('Your message is saved and will be sent once, when the conversation continues.');
  await page.screenshot({path:'.cache/subscription-limit-card.png'});
- await card.getByRole('button',{name:'Switch to Work subscription 1'}).click();
+ // The limit card's list too: double-clicking is its Switch to … button.
+ await expect(card.getByRole('button',{name:'Switch to Work subscription 1'})).toBeEnabled();
+ await card.locator('.subscription-choice').filter({hasText:'Work subscription 1'}).dblclick();
  await expect.poll(()=>f.mutations.findLast(m=>m.method==='SwitchSubscription')?.body).toEqual({sessionId:'beta-session',profileId:'work-1'});
  await expect(chat.locator('.limit-card[aria-label="Subscription limit"]')).toHaveCount(0);
  await expect(chat.locator('.subscription-switched')).toHaveText(new RegExp(`^Switched to Work subscription 1 · Work subscription 2 is back ${backLabel.source}$`));
@@ -233,6 +241,20 @@ try{
  assert.equal(f.mutations.filter(m=>m.method==='OpenSession').length,openedBefore);
  await drainPageErrors(errors);
  await revisit.close();
+ // A window left open reads the Runner's report again every half hour (its models can change: the model catalog).
+ const left=await browser.newPage();
+ await collectPageErrors(left,errors);
+ await left.clock.install();
+ let reports=0;left.on('request',request=>{if(request.url().endsWith('/GetProviderAvailability'))reports++;});
+ await left.goto(`${base}/?view=workspace&collection=alpha&session=alpha-session#token=${f.token}`);
+ await left.clock.runFor(2000);
+ await expect(left.getByRole('textbox',{name:'Message',exact:true}).first()).toBeVisible();
+ await expect.poll(()=>reports).toBeGreaterThan(0);
+ await left.waitForTimeout(300);const reported=reports;
+ await left.clock.fastForward('31:00');
+ await expect.poll(()=>reports).toBeGreaterThan(reported);
+ await drainPageErrors(errors);
+ await left.close();
  // ⋯ → Continue in another agent…: the same handoff, from the menu, to any
  // other subscription of any agent; the limit card offers the picker too.
  const menuPage=await browser.newPage({viewport:{width:1440,height:900}});
@@ -249,7 +271,9 @@ try{
  await expect(elsewhere).not.toContainText('still working');
  await menuPage.screenshot({path:'.cache/continue-elsewhere-dialog.png'});
  const continuedBeforeMenu=f.mutations.filter(m=>m.method==='ContinueElsewhere').length;
- await elsewhere.getByRole('button',{name:'Continue in Codex'}).click();
+ // Double-clicking the one to continue in is the button (the next one, below, uses the button).
+ await expect(elsewhere.getByRole('button',{name:'Continue in Codex'})).toBeEnabled();
+ await elsewhere.locator('.subscription-choice').filter({has:menuPage.getByRole('radio',{checked:true})}).dblclick();
  await expect(elsewhere).toHaveCount(0);
  await expect.poll(()=>f.mutations.filter(m=>m.method==='ContinueElsewhere').length).toBe(continuedBeforeMenu+1);
  const menuHandoff=f.mutations.findLast(m=>m.method==='ContinueElsewhere').body;

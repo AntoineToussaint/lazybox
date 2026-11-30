@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=../extension.schema.json
+#
+# Keeps the models Lazybox names and prices up to date between releases
+# (EXTENSIONS.md, "Model catalog"). Without this extension Lazybox uses the
+# catalog built into the version you installed.
+#
+# It has no panel and no code: the Runner downloads the file named below
+# every six hours, checks it, and keeps the last good copy for when it is
+# offline. The request carries nothing about you. The catalog never chooses a
+# model, and your own prices (Settings → Pricing) always win.
+#
+# To use your own catalog, change the address in grants and its origin in
+# network. Lazybox asks you again before it uses another address.
+lazybox: 1
+category: Agents & conversations
+keywords: [models, prices, claude, codex]
+name: Model catalog
+version: 1.0.0
+description: Keep model names and prices up to date between Lazybox releases.
+author: Lazybox
+grants:
+  - models:https://raw.githubusercontent.com/AntoineToussaint/lazybox/main/services/runner/code/internal/runner/modelcatalog/models.json
+network:
+  - https://raw.githubusercontent.com

@@ -23,6 +23,8 @@ var refused = []*net.IPNet{
 	// (192.0.0.192 is a cloud's metadata service; 2001::/23 includes Teredo,
 	// which embeds an IPv4 address), documentation and 6to4 relays.
 	mustCIDR("192.0.0.0/24"),
+	// Azure's platform endpoint, a public address only its own VMs reach.
+	mustCIDR("168.63.129.16/32"),
 	mustCIDR("192.0.2.0/24"),
 	mustCIDR("192.88.99.0/24"),
 	mustCIDR("198.51.100.0/24"),

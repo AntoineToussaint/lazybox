@@ -73,8 +73,11 @@ export class ImageCache {
   private queue: (() => void)[] = [];
   constructor(private idleLimit = 24, private concurrency = 3, private abandonMs?: number) {}
 
-  /** Load (once) and hold `key` until `release`. */
-  acquire(key: string, fetch: (signal?: AbortSignal) => Promise<Blob>): Promise<LoadedImage> {
+  /**
+   * Load (once) and hold `key` until this holder's `release`: a holder of a
+   * load that failed never lets go of the one that replaced it.
+   */
+  acquire(key: string, fetch: (signal: AbortSignal) => Promise<Blob>): { image: Promise<LoadedImage>; release(): void } {
     let entry = this.entries.get(key);
     if (!entry || entry.failed) {
       const abort = new AbortController();
@@ -87,12 +90,13 @@ export class ImageCache {
     clearTimeout(entry.abandon);
     entry.refs++;
     this.idle = this.idle.filter(value => value !== key);
-    return entry.promise;
+    const held = entry;
+    let released = false;
+    return { image: held.promise, release: () => { if (!released) { released = true; this.release(key, held); } } };
   }
 
-  release(key: string) {
-    const entry = this.entries.get(key);
-    if (!entry || --entry.refs > 0) return;
+  private release(key: string, entry: Entry) {
+    if (--entry.refs > 0 || this.entries.get(key) !== entry) return;
     if (entry.failed) { this.entries.delete(key); return; }
     if (this.abandonMs !== undefined && !entry.value) entry.abandon = setTimeout(() => {
       if (entry.refs > 0 || entry.value || this.entries.get(key) !== entry) return;

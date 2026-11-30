@@ -76,7 +76,9 @@ try {
   await page.keyboard.press('Enter'); // Already loading: not asked again.
   answer.resolve({ title: 'A guide to small sites', image: picture, imageMediaType: 'image/png' });
   await expect(card('A guide to small sites')).toContainText('site.example');
-  await expect(page.getByRole('button', { name: `Remove the card for ${link}` })).toBeFocused();
+  await expect(card('A guide to small sites')).toBeFocused();
+  await page.keyboard.press('Enter'); // One press too many removes nothing.
+  await expect(card('A guide to small sites')).toHaveCount(1);
   const image = cards.locator('.link-card-picture.is-image img');
   await expect.poll(() => image.evaluate(node => node.complete && node.naturalWidth)).toBeGreaterThan(0);
   assert.match(await image.getAttribute('src'), /^blob:/);

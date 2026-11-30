@@ -58,10 +58,15 @@ function load() {
 /** The decoders, character maps and fonts Lazybox ships for pdf.js (scripts/pdf-assets.mjs). */
 const asset = (folder: string) => new URL(`./pdf-assets/${folder}/`, document.baseURI).href;
 
+/** pdf.js names a PDF's fonts after it (g_d0_f1). */
+function releaseFonts(prefix: string) {
+  for (const face of [...document.fonts]) if (face.family.replace(/["']/g, '').startsWith(prefix)) document.fonts.delete(face);
+}
+
 async function draw(file: Blob, signal?: AbortSignal): Promise<PdfPage> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let ended = false, loaded = false, opened = false;
-  let worker: Worker | undefined, destroy: (() => Promise<void>) | undefined;
+  let worker: Worker | undefined, destroy: (() => Promise<void>) | undefined, fonts = '';
   let stop!: (reason: unknown) => void;
   // Covers everything waited for, loading pdf.js too: a stall anywhere must not hold up the next PDF.
   const stopped = new Promise<never>((_, reject) => { stop = reject; });
@@ -88,6 +93,7 @@ async function draw(file: Blob, signal?: AbortSignal): Promise<PdfPage> {
       data, worker: port, enableXfa: false, maxImageSize: MAX_IMAGE_PIXELS, verbosity: VerbosityLevel.ERRORS,
       useWasm: false, wasmUrl: asset('wasm'), cMapUrl: asset('cmaps'), cMapPacked: true, standardFontDataUrl: asset('standard_fonts'),
     });
+    fonts = `g_${task.docId}_`;
     destroy = () => task.destroy().finally(() => port.destroy());
     const pdf = await task.promise;
     opened = true;
@@ -113,8 +119,9 @@ async function draw(file: Blob, signal?: AbortSignal): Promise<PdfPage> {
     signal?.removeEventListener('abort', abort);
     turns.port1.close();
     if (!loaded) library = undefined; // Asked for again by the next PDF.
-    // Its fonts are let go when it can answer; the worker ends either way.
+    // The worker ends whether or not it can answer. pdf.js lets the PDF's
+    // fonts go only after an answer, so they are let go here too.
     const goodbye = new Promise(resolve => setTimeout(resolve, GOODBYE_MS));
-    void Promise.race([destroy?.().catch(() => {}), goodbye]).then(() => worker?.terminate());
+    void Promise.race([destroy?.().catch(() => {}), goodbye]).then(() => { worker?.terminate(); if (fonts) releaseFonts(fonts); });
   }
 }

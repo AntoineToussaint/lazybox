@@ -244,7 +244,19 @@ echo "$line"
 `);
   await chmod(ps, 0o700);
   process.env.PATH = `${bin}:${priorPath}`;
-  try { await activateWorking(root, 'first'); } finally { process.env.PATH = priorPath; }
-  assert.equal(JSON.parse(await readFile(join(working, 'current.json'))).id, 'first');
-  assert.notEqual(await owner(), restored);
+  try {
+    await activateWorking(root, 'first');
+    assert.equal(JSON.parse(await readFile(join(working, 'current.json'))).id, 'first');
+    const replaced = await owner();
+    assert.notEqual(replaced, restored);
+    // The same when the new release then fails: Working was open, so it opens again.
+    await assert.rejects(activateWorking(root, 'broken'), error => { assert.match(error.message, /activation failed/); assert.doesNotMatch(error.message, /Recovery failed/, error.message); return true; });
+    assert.equal(JSON.parse(await readFile(join(working, 'current.json'))).id, 'first');
+    let reopened;
+    for (let i = 0; i < 200 && !reopened; i++) {
+      reopened = await owner().catch(() => undefined);
+      if (!reopened) await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    assert.ok(reopened && reopened !== replaced, 'Working was started again');
+  } finally { process.env.PATH = priorPath; }
 });

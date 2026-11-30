@@ -22,6 +22,11 @@ test('addresses written against each other, or against other punctuation, are se
     ['见 https://a.com/x。然后（https://b.com/y）！', ['https://a.com/x', 'https://b.com/y']],
     ['“https://a.com/x”', ['https://a.com/x']],
     ['https://web.archive.org/web/2020/https://a.com/x', ['https://web.archive.org/web/2020/https://a.com/x']],
+    ['https://a.com/compare?urls=https://b.com/x,https://c.com/y', ['https://a.com/compare?urls=https://b.com/x,https://c.com/y']],
+    ['https://a.com/?u=https%3A%2F%2Fb.com,https://c.com/y', ['https://a.com/?u=https%3A%2F%2Fb.com,https://c.com/y']],
+    ['https://zh.wikipedia.org/wiki/你好，李焕英', [new URL('https://zh.wikipedia.org/wiki/你好，李焕英').href]],
+    ['https://zh.wikipedia.org/wiki/「A」之歌 ok', [new URL('https://zh.wikipedia.org/wiki/「A」之歌').href]],
+    ['（见 https://zh.wikipedia.org/wiki/苹果（公司））。', [new URL('https://zh.wikipedia.org/wiki/苹果（公司）').href]],
     ['https://a.com/?next=https://b.com/y&z=1,2', ['https://a.com/?next=https://b.com/y&z=1,2']],
   ];
   for (const [text, links] of cases) assert.deepEqual(linksIn(text), links, text);

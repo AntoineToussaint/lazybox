@@ -33,7 +33,7 @@ const (
 	// Within the 15 seconds a client waits (LinkCards.tsx).
 	timeout      = 14 * time.Second
 	pageTimeout  = 8 * time.Second
-	imageTimeout = 3 * time.Second
+	iconTimeout  = 3 * time.Second
 	maxRedirects = 5
 	maxURL       = 4096
 	maxPage      = 1 << 20
@@ -68,8 +68,9 @@ type Preview struct {
 type Fetcher struct {
 	client *http.Client
 	check  func(string) (*url.URL, error)
-	// How long one picture may take; imageTimeout unless a test shortens it.
-	imageTimeout time.Duration
+	// How long it all may take, and one icon of it: the page's picture has
+	// what is left but that. The constants unless a test shortens them.
+	timeout, iconTimeout time.Duration
 }
 
 // New is the production fetcher: it connects only to the internet, whatever
@@ -95,7 +96,7 @@ func newFetcher(transport http.RoundTripper, check func(string) (*url.URL, error
 		r.URL = next
 		return nil
 	}}
-	return &Fetcher{client: client, check: check, imageTimeout: imageTimeout}
+	return &Fetcher{client: client, check: check, timeout: timeout, iconTimeout: iconTimeout}
 }
 
 // publicOnly judges the address a connection is made to, after its name was
@@ -125,7 +126,8 @@ func checkURL(raw string) (*url.URL, error) {
 // Fetch contacts the site of raw, and whatever sites its page names for its
 // picture. A page without a usable picture is still a preview.
 func (f *Fetcher) Fetch(ctx context.Context, raw string) (*Preview, error) {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	deadline := time.Now().Add(f.timeout)
+	ctx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	pageCtx, pageDone := context.WithTimeout(ctx, pageTimeout)
 	defer pageDone()
@@ -159,11 +161,11 @@ func (f *Fetcher) Fetch(ctx context.Context, raw string) (*Preview, error) {
 		base = named
 	}
 	preview := &Preview{Title: head.title()}
-	if preview.Image, preview.MediaType = f.image(ctx, base, head.image, maxImage); preview.MediaType != "" {
+	if preview.Image, preview.MediaType = f.image(ctx, deadline.Add(-f.iconTimeout), base, head.image, maxImage); preview.MediaType != "" {
 		return preview, nil
 	}
 	for _, icon := range append(head.icons, response.Request.URL.ResolveReference(&url.URL{Path: "/favicon.ico"}).String()) {
-		if preview.Image, preview.MediaType = f.image(ctx, base, icon, maxIcon); preview.MediaType != "" {
+		if preview.Image, preview.MediaType = f.image(ctx, time.Now().Add(f.iconTimeout), base, icon, maxIcon); preview.MediaType != "" {
 			preview.Icon = true
 			break
 		}
@@ -195,12 +197,13 @@ func (f *Fetcher) get(ctx context.Context, raw, accept string) (*http.Response, 
 	return response, nil
 }
 
-// image is the picture at ref, or no media type when there is none to show.
-func (f *Fetcher) image(ctx context.Context, base *url.URL, ref string, limit int64) ([]byte, string) {
+// image is the picture at ref, or no media type when there is none to show
+// by the deadline.
+func (f *Fetcher) image(ctx context.Context, deadline time.Time, base *url.URL, ref string, limit int64) ([]byte, string) {
 	if ref = strings.TrimSpace(ref); ref == "" {
 		return nil, ""
 	}
-	ctx, cancel := context.WithTimeout(ctx, f.imageTimeout)
+	ctx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	u, err := base.Parse(ref)
 	if err != nil {

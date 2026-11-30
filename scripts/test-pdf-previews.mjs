@@ -209,6 +209,21 @@ try {
       return [outcome, terminated];
     }, [pdfModule, report]);
     assert.deepEqual(stopped, ['stopped', true], 'a busy worker is stopped');
+
+    // Nor does a worker that never answers leave the PDF's fonts behind.
+    const fonts = await page.evaluate(async ([path, report]) => {
+      const { pdfFirstPage } = await import(path);
+      const Real = window.Worker, add = document.fonts.add;
+      const added = [];
+      document.fonts.add = function (face) { added.push(face); return add.call(this, face); };
+      window.Worker = class extends Real { postMessage(message, ...rest) { if (message?.action !== 'Terminate') super.postMessage(message, ...rest); } };
+      try { await pdfFirstPage(new Blob([new Uint8Array(report)]), { urgent: true }); } finally { window.Worker = Real; document.fonts.add = add; }
+      const left = () => added.filter(face => document.fonts.has(face)).length;
+      for (const until = performance.now() + 5000; left() && performance.now() < until;) await new Promise(resolve => setTimeout(resolve, 50));
+      return { added: added.length, left: left() };
+    }, [pdfModule, report]);
+    assert.ok(fonts.added > 0, 'the PDF has fonts of its own');
+    assert.equal(fonts.left, 0, `its fonts are let go: ${JSON.stringify(fonts)}`);
     await page.context().close();
   }
 
@@ -220,7 +235,18 @@ try {
     await expect(attached.locator('img')).toHaveCount(2, DRAWN);
     await composer.fill('Both'); await composer.press('Enter');
     await expect(sent.getByRole('button', { name: /^after\.pdf/ }).locator('img')).toBeVisible(DRAWN);
-    await expect(sent.getByRole('button', { name: /^stalled\.pdf/ }).locator('svg')).toBeVisible();
+    const stalled = page.getByRole('button', { name: /^stalled\.pdf/ });
+    await expect(stalled.locator('svg')).toBeVisible();
+    // Scrolled past while it loads, it is given up; scrolled back to, it is read again.
+    const isRead = request => request.url().endsWith('/ReadAttachment') && !!request.postData()?.includes('stalled.pdf');
+    const givenUp = page.waitForEvent('requestfailed', { predicate: isRead, timeout: 20_000 });
+    fixture.eventsOf('alpha-session').push({ type: 'message_delta', text: Array.from({ length: 80 }, (_, i) => `Paragraph ${i + 1}.`).join('\n\n'), turnId: 'after-pdfs' });
+    await expect(page.getByText('Paragraph 80.')).toHaveCount(1);
+    await page.getByText('Paragraph 80.').scrollIntoViewIfNeeded();
+    await givenUp;
+    const readAgain = page.waitForRequest(isRead, { timeout: 20_000 });
+    await stalled.scrollIntoViewIfNeeded();
+    await readAgain;
     await page.context().close();
   }
 
@@ -257,7 +283,7 @@ try {
   }
   assert.deepEqual(outside, [], 'nothing left the window to draw a PDF');
   await drainPageErrors(errors); assert.deepEqual(errors, []);
-  console.log('PASS: PDF previews — library loaded only for a PDF, first page and true page count in the box, larger on hover, a damaged PDF keeps its icon, sent PDFs read once and drawn, a refused one keeps its icon, scanned pages (JPEG 2000, fax) drawn, no animation frames needed, a stuck file or read does not hold up the next, one being attached goes first, a busy worker is stopped, the window gets its turn while a page is drawn, and in WebKit, under the desktop image, font and worker policy. Fake RPC.');
+  console.log('PASS: PDF previews — library loaded only for a PDF, first page and true page count in the box, larger on hover, a damaged PDF keeps its icon, sent PDFs read once and drawn, a refused one keeps its icon, scanned pages (JPEG 2000, fax) drawn, no animation frames needed, a stuck file or read does not hold up the next, one being attached goes first, a busy worker is stopped and its fonts let go, a sent one scrolled past is given up, the window gets its turn while a page is drawn, and in WebKit, under the desktop image, font and worker policy. Fake RPC.');
 } finally {
   await browser?.close(); await server.close(); await fixture.close();
 }

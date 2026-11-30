@@ -128,13 +128,30 @@ func TestASlowPictureLeavesTimeForTheIcon(t *testing.T) {
 		"/icon.png": send("image/png", pixels),
 	})
 	fetcher := local()
-	fetcher.imageTimeout = 200 * time.Millisecond
+	fetcher.timeout, fetcher.iconTimeout = 2*time.Second, 1500*time.Millisecond
 	got, err := fetcher.Fetch(context.Background(), server.URL)
 	if err != nil || got.Title != "Slow" || !got.Icon || !bytes.Equal(got.Image, pixels) {
 		t.Fatalf("got %+v, %v", got, err)
 	}
-	if pageTimeout+2*imageTimeout > timeout {
+	if pageTimeout+2*iconTimeout > timeout {
 		t.Error("a slow page and a slow picture leave no time for an icon")
+	}
+}
+
+func TestAPictureMayTakeTheTimeThatIsLeft(t *testing.T) {
+	pixels := picture(t)
+	server := serve(t, map[string]http.HandlerFunc{
+		"/": page(`<meta property="og:image" content="/card.png">`),
+		"/card.png": func(w http.ResponseWriter, r *http.Request) {
+			time.Sleep(300 * time.Millisecond)
+			send("image/png", pixels)(w, r)
+		},
+	})
+	fetcher := local()
+	fetcher.timeout, fetcher.iconTimeout = 10*time.Second, 100*time.Millisecond
+	got, err := fetcher.Fetch(context.Background(), server.URL)
+	if err != nil || got.Icon || !bytes.Equal(got.Image, pixels) {
+		t.Fatalf("got %+v, %v", got, err)
 	}
 }
 

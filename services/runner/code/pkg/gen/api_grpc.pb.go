@@ -108,6 +108,7 @@ const (
 	RunnerService_GetSession_FullMethodName                   = "/lazybox.bench.v1.RunnerService/GetSession"
 	RunnerService_Apply_FullMethodName                        = "/lazybox.bench.v1.RunnerService/Apply"
 	RunnerService_ReadAttachment_FullMethodName               = "/lazybox.bench.v1.RunnerService/ReadAttachment"
+	RunnerService_PreviewLink_FullMethodName                  = "/lazybox.bench.v1.RunnerService/PreviewLink"
 	RunnerService_CloseSession_FullMethodName                 = "/lazybox.bench.v1.RunnerService/CloseSession"
 	RunnerService_StopSessionResources_FullMethodName         = "/lazybox.bench.v1.RunnerService/StopSessionResources"
 	RunnerService_DeleteConversation_FullMethodName           = "/lazybox.bench.v1.RunnerService/DeleteConversation"
@@ -437,13 +438,19 @@ type RunnerServiceClient interface {
 	SetSessionRotation(ctx context.Context, in *SetSessionRotationRequest, opts ...grpc.CallOption) (*SessionResponse, error)
 	GetSession(ctx context.Context, in *SessionRequest, opts ...grpc.CallOption) (*SessionResponse, error)
 	Apply(ctx context.Context, in *ApplyRequest, opts ...grpc.CallOption) (*Receipt, error)
-	// The bytes of an image or a text file a sent message carried, so the
+	// The bytes of an image, a PDF or a text file a sent message carried, so the
 	// conversation can show it: only a file the Runner retained as a message
 	// attachment (the path an operation_accepted record lists), only an image
 	// type a browser displays (PNG, JPEG, GIF, WebP) or text (valid UTF-8, no
 	// NUL; always served as text/plain), at most 20 MiB. The owner, and a
-	// paired phone reading conversations (REMOTE.md); never an agent.
+	// paired phone reading conversations (REMOTE.md); never an agent. A PDF is
+	// served to the owner only.
 	ReadAttachment(ctx context.Context, in *ReadAttachmentRequest, opts ...grpc.CallOption) (*AttachmentContent, error)
+	// The title and picture of a public web page, for a link's card in the
+	// message box. Contacts the site, so a client calls it only when the person
+	// asks for the preview. No cookies, no scripts; never this machine or a
+	// private network. The owner only: never an agent or a paired phone.
+	PreviewLink(ctx context.Context, in *PreviewLinkRequest, opts ...grpc.CallOption) (*LinkPreview, error)
 	CloseSession(ctx context.Context, in *SessionRequest, opts ...grpc.CallOption) (*SessionResponse, error)
 	StopSessionResources(ctx context.Context, in *SessionRequest, opts ...grpc.CallOption) (*SessionResponse, error)
 	DeleteConversation(ctx context.Context, in *DeleteConversationRequest, opts ...grpc.CallOption) (*DeleteConversationResponse, error)
@@ -1731,6 +1738,16 @@ func (c *runnerServiceClient) ReadAttachment(ctx context.Context, in *ReadAttach
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AttachmentContent)
 	err := c.cc.Invoke(ctx, RunnerService_ReadAttachment_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) PreviewLink(ctx context.Context, in *PreviewLinkRequest, opts ...grpc.CallOption) (*LinkPreview, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LinkPreview)
+	err := c.cc.Invoke(ctx, RunnerService_PreviewLink_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -3486,13 +3503,19 @@ type RunnerServiceServer interface {
 	SetSessionRotation(context.Context, *SetSessionRotationRequest) (*SessionResponse, error)
 	GetSession(context.Context, *SessionRequest) (*SessionResponse, error)
 	Apply(context.Context, *ApplyRequest) (*Receipt, error)
-	// The bytes of an image or a text file a sent message carried, so the
+	// The bytes of an image, a PDF or a text file a sent message carried, so the
 	// conversation can show it: only a file the Runner retained as a message
 	// attachment (the path an operation_accepted record lists), only an image
 	// type a browser displays (PNG, JPEG, GIF, WebP) or text (valid UTF-8, no
 	// NUL; always served as text/plain), at most 20 MiB. The owner, and a
-	// paired phone reading conversations (REMOTE.md); never an agent.
+	// paired phone reading conversations (REMOTE.md); never an agent. A PDF is
+	// served to the owner only.
 	ReadAttachment(context.Context, *ReadAttachmentRequest) (*AttachmentContent, error)
+	// The title and picture of a public web page, for a link's card in the
+	// message box. Contacts the site, so a client calls it only when the person
+	// asks for the preview. No cookies, no scripts; never this machine or a
+	// private network. The owner only: never an agent or a paired phone.
+	PreviewLink(context.Context, *PreviewLinkRequest) (*LinkPreview, error)
 	CloseSession(context.Context, *SessionRequest) (*SessionResponse, error)
 	StopSessionResources(context.Context, *SessionRequest) (*SessionResponse, error)
 	DeleteConversation(context.Context, *DeleteConversationRequest) (*DeleteConversationResponse, error)
@@ -4160,6 +4183,9 @@ func (UnimplementedRunnerServiceServer) Apply(context.Context, *ApplyRequest) (*
 }
 func (UnimplementedRunnerServiceServer) ReadAttachment(context.Context, *ReadAttachmentRequest) (*AttachmentContent, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReadAttachment not implemented")
+}
+func (UnimplementedRunnerServiceServer) PreviewLink(context.Context, *PreviewLinkRequest) (*LinkPreview, error) {
+	return nil, status.Error(codes.Unimplemented, "method PreviewLink not implemented")
 }
 func (UnimplementedRunnerServiceServer) CloseSession(context.Context, *SessionRequest) (*SessionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CloseSession not implemented")
@@ -6214,6 +6240,24 @@ func _RunnerService_ReadAttachment_Handler(srv interface{}, ctx context.Context,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RunnerServiceServer).ReadAttachment(ctx, req.(*ReadAttachmentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_PreviewLink_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PreviewLinkRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).PreviewLink(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_PreviewLink_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).PreviewLink(ctx, req.(*PreviewLinkRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -9291,6 +9335,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReadAttachment",
 			Handler:    _RunnerService_ReadAttachment_Handler,
+		},
+		{
+			MethodName: "PreviewLink",
+			Handler:    _RunnerService_PreviewLink_Handler,
 		},
 		{
 			MethodName: "CloseSession",

@@ -16,6 +16,8 @@
     { "id": "dialogs", "scope": "ui", "script": "test:dialogs" },
     { "id": "attachments", "scope": "ui", "script": "test:attachments" },
     { "id": "attachment-previews", "scope": "ui", "script": "test:attachment-previews" },
+    { "id": "pdf-previews", "scope": "ui", "script": "test:pdf-previews" },
+    { "id": "link-cards", "scope": "ui", "script": "test:link-cards" },
     { "id": "empty-workspace", "scope": "ui", "script": "test:empty-workspace" },
     { "id": "telemetry", "scope": "ui", "script": "test:telemetry" },
     { "id": "agent-settings", "scope": "ui", "script": "test:agent-settings" },

@@ -157,8 +157,8 @@ func (s *Store) Delete(session string) error {
 	return nil
 }
 
-// ErrNotPreviewable is a retained file that is neither an image a browser
-// displays nor text.
+// ErrNotPreviewable is a retained file that is not an image a browser
+// displays, a PDF or text.
 var ErrNotPreviewable = errors.New("only PNG, JPEG, GIF and WebP images and text attachments can be previewed")
 
 // TextMediaType is the type a previewed text file is served as, whatever its
@@ -171,6 +171,10 @@ var ErrNotAttachment = errors.New("not a retained message attachment")
 // ErrTooLarge is a retained file over the per-file bound, which Put never
 // writes: something else changed the store.
 var ErrTooLarge = fmt.Errorf("attachment is larger than %d MiB", MaxFileBytes>>20)
+
+// PDFMediaType is a PDF's: a client draws its first page. Who may read one is
+// the caller's to decide (transport.ReadAttachment).
+const PDFMediaType = "application/pdf"
 
 // Previewable is the image types a conversation shows from their bytes. SVG is
 // left out on purpose: it is a document that can carry script.
@@ -186,7 +190,7 @@ func Previewable(mediaType string) bool {
 // exactly one Put made (root/<execution>/<sha256>/<name>), nothing on the way
 // links out of the store, the file is a regular file of at most MaxFileBytes
 // whose content still has that digest, and the bytes are an image a browser
-// displays or text (pasted text, a source file: valid UTF-8 without NUL). The
+// displays, a PDF, or text (pasted text, a source file: valid UTF-8 without NUL). The
 // media type is detected from the bytes, never taken from the sender, and
 // text is always TextMediaType. Retention bookkeeping is not consulted, so attachments sent before
 // a Runner restart stay readable until their conversation is deleted.
@@ -240,7 +244,7 @@ func (s *Store) Read(path string) (agent.File, []byte, error) {
 	}
 	mediaType := http.DetectContentType(data)
 	switch {
-	case Previewable(mediaType):
+	case Previewable(mediaType), mediaType == PDFMediaType:
 	case agent.IsText(data):
 		mediaType = TextMediaType
 	default:

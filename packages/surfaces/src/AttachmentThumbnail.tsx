@@ -6,6 +6,7 @@ import { ActionMenu } from './ActionMenu';
 import { CardBox, DetailsPreview, HOVER_DELAY_MS, TextPreview, TextViewer, boxKeys } from './AttachmentBox';
 import { ImageLightbox } from './ImageLightbox';
 import { Icon } from './Icons';
+import { pdfFirstPage } from './pdf-page';
 import { useRunner } from './RunnerContext';
 import './attachments.css';
 
@@ -89,7 +90,8 @@ export function ComposerAttachment({ file, ...actions }: { file: File } & Compos
   const kind = boxKind(file);
   if (kind === 'image') return <ComposerImage file={file} {...actions}/>;
   if (kind === 'text') return <ComposerText file={file} {...actions}/>;
-  return <ComposerFile file={file} kind={kind} {...actions}/>;
+  if (kind === 'pdf') return <ComposerPdf file={file} {...actions}/>;
+  return <ComposerFile file={file} {...actions}/>;
 }
 
 function ComposerImage({ file, item, disabled, onRemove, onMove, onAnnotate }: { file: File } & ComposerBoxActions) {
@@ -152,18 +154,50 @@ function ComposerText({ file, item, disabled, onRemove, onMove, onReplace, onInl
   </li>;
 }
 
-function ComposerFile({ file, kind, item, disabled, onRemove, onMove }: { file: File; kind: 'pdf' | 'file' } & ComposerBoxActions) {
+/** A PDF's preview: its first page and details; its details alone until (or unless) the page is drawn. */
+function pdfPreview(name: string, [subtitle, ...more]: string[], image?: LoadedImage) {
+  const notes = more.filter(Boolean);
+  return {
+    thumb: image?.thumb,
+    previewSize: image && { width: 380, height: Math.round(Math.min(520, Math.max(180, 366 * image.height / image.width + 60))) },
+    preview: image
+      ? <div className="attachment-page-preview"><img src={image.url} alt="First page" decoding="async"/><div className="attachment-preview-caption"><span>{name}</span><small>{subtitle}</small></div>{notes.map(note => <small key={note} className="attachment-page-note">{note}</small>)}</div>
+      : <DetailsPreview name={name} lines={[subtitle, ...notes]}/>,
+  };
+}
+
+function ComposerPdf({ file, item, disabled, onRemove, onMove }: { file: File } & ComposerBoxActions) {
   const [pages, setPages] = useState<number>();
+  const [image, setImage] = useState<LoadedImage>();
   useEffect(() => {
-    if (kind !== 'pdf') return;
-    let alive = true;
-    void file.arrayBuffer().then(buffer => { if (alive) setPages(pdfPageCount(new Uint8Array(buffer))); }, () => {});
-    return () => { alive = false; };
-  }, [file, kind]);
-  const subtitle = boxSubtitle({ name: file.name, size: file.size, kind, pages });
-  return <li {...item} className="attachment-chip box" data-kind={kind}>
-    <CardBox icon={boxIcon(kind, file.name)} title={file.name} subtitle={subtitle} label={`${file.name}, ${subtitle}`} variant="composer"
-      preview={<DetailsPreview name={file.name} lines={[kind === 'pdf' ? subtitle : `${file.type || 'File'} · ${formatBytes(file.size)}`, file.lastModified ? `Modified ${new Date(file.lastModified).toLocaleString()}` : '']}/>}
+    const controller = new AbortController();
+    let loaded: LoadedImage | undefined;
+    setPages(undefined); setImage(undefined);
+    void (async () => {
+      const count = pdfPageCount(new Uint8Array(await file.arrayBuffer()));
+      if (controller.signal.aborted) return;
+      setPages(count);
+      const page = await pdfFirstPage(file, controller.signal);
+      const value = await loadImage(page.image);
+      if (controller.signal.aborted || !value.width) { releaseImage(value); return; }
+      loaded = value;
+      setPages(page.pages); setImage(value);
+    })().catch(() => {}); // No picture: the box keeps its icon, and the file is still sent.
+    return () => { controller.abort(); if (loaded) releaseImage(loaded); };
+  }, [file]);
+  const subtitle = boxSubtitle({ name: file.name, size: file.size, kind: 'pdf', pages });
+  return <li {...item} className="attachment-chip box" data-kind="pdf">
+    <CardBox icon={boxIcon('pdf', file.name)} title={file.name} subtitle={subtitle} label={`${file.name}, ${subtitle}`} variant="composer"
+      {...pdfPreview(file.name, [subtitle, file.lastModified && !image ? `Modified ${new Date(file.lastModified).toLocaleString()}` : ''], image)}
+      onRemove={onRemove} onMove={onMove} removeLabel={`Remove ${file.name}`} disabled={disabled}/>
+  </li>;
+}
+
+function ComposerFile({ file, item, disabled, onRemove, onMove }: { file: File } & ComposerBoxActions) {
+  const subtitle = boxSubtitle({ name: file.name, size: file.size, kind: 'file' });
+  return <li {...item} className="attachment-chip box" data-kind="file">
+    <CardBox icon={boxIcon('file', file.name)} title={file.name} subtitle={subtitle} label={`${file.name}, ${subtitle}`} variant="composer"
+      preview={<DetailsPreview name={file.name} lines={[`${file.type || 'File'} · ${formatBytes(file.size)}`, file.lastModified ? `Modified ${new Date(file.lastModified).toLocaleString()}` : '']}/>}
       onRemove={onRemove} onMove={onMove} removeLabel={`Remove ${file.name}`} disabled={disabled}/>
   </li>;
 }
@@ -248,7 +282,33 @@ function SentText({ file }: { file: SentFile & { path: string } }) {
   </li>;
 }
 
-/** A sent PDF or other file: named, with its size and how the agent received it. */
+/** Sent PDFs' first pages, by Runner path, like sentImages. */
+const sentPages = new ImageCache(24, 1);
+
+/** One PDF a sent message carried: read once it scrolls into view, to draw its first page. A phone may not read it, and shows its icon. */
+function SentPdf({ file }: { file: SentFile & { path: string } }) {
+  const { api } = useRunner();
+  const { holder, visible } = useNearView<HTMLLIElement>();
+  const [image, setImage] = useState<LoadedImage>();
+  useEffect(() => {
+    if (!visible) return;
+    let alive = true;
+    setImage(undefined);
+    sentPages.acquire(file.path, async () => {
+      const content = await api.readAttachment({ path: file.path });
+      return (await pdfFirstPage(new Blob([content.data as Uint8Array<ArrayBuffer>], { type: content.mediaType }))).image;
+    }).then(value => { if (alive && value.width) setImage(value); }, () => {}); // No picture: the box keeps its icon.
+    return () => { alive = false; sentPages.release(file.path); };
+  }, [visible, file.path, api]);
+  const note = deliveryNote(file.delivery);
+  const subtitle = boxSubtitle({ name: file.name, size: file.size, kind: 'pdf' });
+  return <li ref={holder} className="attachment-chip box" data-kind="pdf">
+    <CardBox icon={boxIcon('pdf', file.name)} title={file.name} subtitle={subtitle} label={`${file.name}, ${subtitle}`} variant="sent" note={note}
+      {...pdfPreview(file.name, [subtitle, note], image)}/>
+  </li>;
+}
+
+/** Any other sent file (or a PDF the Runner kept no path for): named, with its size and how the agent received it. */
 function SentFileBox({ file }: { file: SentFile }) {
   const kind = boxKind(file), note = deliveryNote(file.delivery);
   const subtitle = boxSubtitle({ name: file.name, size: file.size, kind });
@@ -264,5 +324,7 @@ export function SentAttachments({ files }: { files: SentFile[] }) {
     ? <SentImage key={i} file={file as SentFile & { path: string }}/>
     : file.path && boxKind(file) === 'text' && file.size <= SENT_TEXT_PREVIEW_BYTES
       ? <SentText key={i} file={file as SentFile & { path: string }}/>
-      : <SentFileBox key={i} file={file}/>)}</ul>;
+      : file.path && boxKind(file) === 'pdf'
+        ? <SentPdf key={i} file={file as SentFile & { path: string }}/>
+        : <SentFileBox key={i} file={file}/>)}</ul>;
 }

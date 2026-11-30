@@ -94,7 +94,7 @@ async function scenario(browser, scheme, full) {
     await expect(catalog.getByRole('button', {name:'Install', exact:true})).toHaveCount(0);
     await status.selectOption('available');
     await expect(catalog.getByRole('listitem', { name: 'Mischief' })).toHaveCount(0);
-    await expect(catalog.locator(':scope > li')).toHaveCount(15);
+    await expect(catalog.locator(':scope > li')).toHaveCount(16);
     await status.selectOption('all');
     await search.fill('coding style');
     await expect(panel.getByText('Clone Me',{exact:true})).toBeVisible();

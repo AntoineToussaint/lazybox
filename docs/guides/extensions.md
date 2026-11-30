@@ -180,3 +180,11 @@ Handoff Brief can include all sources or clear the selection before drafting. Pr
 Install either panel from the Extensions catalog. Select a workspace and a conversation with a provider account. **Explain as artifact** asks that conversation to inspect a tracked PR or the current changes and publish the explanation in workspace Artifacts. **Create draft PR** explicitly requests GitHub publication for the current branch. Read the artifact for examples, interface changes, implementation evidence and verification gaps. Rerunning the explanation requests a new version of the same report.
 
 **Mission Planning** lists workspace conversations in Plan mode. Enter an outcome and choose **Plan for approval** on the Mission orchestrator's conversation. The planner traces the baseline, investigates disproportionate implementation scope, proposes estimates and turns acceptance examples into a versioned delivery spec. Unresolved criteria stay in planning. Configure the Mission grant to require plan approval. Review the spec revision, task boundaries and estimates in the native approval sheet before dispatch. A conversation without a Mission grant can prepare artifacts but cannot submit the Mission proposal.
+
+### Edit messages
+
+Install **Edit messages** and approve its permission to enable editing delivered
+Claude and Codex prompts. Choose **Edit** on a message, revise it, then press Enter.
+The current execution stops and the conversation continues from the revised
+prompt with the current workspace files. Turn the extension off to hide these
+controls and prevent new edits. Earlier edits remain part of the conversation.

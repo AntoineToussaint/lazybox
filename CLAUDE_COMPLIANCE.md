@@ -219,8 +219,8 @@ Anthropic.
    AWS work by setting their variables in the Runner's environment; Settings
    says which one is in effect. Onboarding recommends the API key.
 2. **Lazybox no longer offers a Claude sign-in by default** (R1, R2). Adding a
-   Claude subscription in Settings, and starting or switching a conversation
-   onto one saved there, need **Settings → Agents & workspaces → Claude →
+   Claude subscription in Settings, signing in to a saved one again, and
+   starting or switching a conversation onto one saved there, need **Settings → Agents & workspaces → Claude →
    Claude sign-in in Lazybox**, which is off for new state. Its description
    says why, in a few lines, with a link to the terms; on, a warning stays
    under it. Codex subscriptions are unaffected: OpenAI documents Sign in with

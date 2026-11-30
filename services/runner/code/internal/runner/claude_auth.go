@@ -86,6 +86,12 @@ func (b *Bench) RemoveSubscription(id string) error {
 			return errors.New("a running conversation uses this subscription; switch it or close it first")
 		}
 	}
+	// Held so a sign-in cannot start in the folder being deleted.
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if len(b.signInsAgain(id)) > 0 {
+		return errors.New("this subscription is signing in; finish or cancel that first")
+	}
 	if err := accounts.RemoveProfile(b.Config.SubscriptionState, id); err != nil {
 		return err
 	}

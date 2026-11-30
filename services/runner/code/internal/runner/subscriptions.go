@@ -32,6 +32,19 @@ type LoginCanceller interface {
 	CancelLogin(context.Context, string) error
 }
 
+// EmailSuggester is a native account that can fill in the address on the
+// provider's sign-in page (Claude).
+type EmailSuggester interface {
+	SuggestEmail(string)
+}
+
+// IdentifiedAccount is a native account that says who a finished sign-in
+// belongs to (empty when the provider does not say), and can undo it.
+type IdentifiedAccount interface {
+	SignedInEmail(context.Context) (string, error)
+	SignOut(context.Context) error
+}
+
 // ExpiredSignIn is said of a sign-in that ran out of time, or that this
 // Runner no longer has (a restart ends one that was waiting). A request whose
 // account was saved reads "added" instead (Enrollment checks saved profiles).
@@ -43,6 +56,8 @@ const (
 	ErrorDeviceSignInDisabled = "device_sign_in_disabled"
 	// ErrorSignInInProgress: another sign-in holds the provider's local callback.
 	ErrorSignInInProgress = "sign_in_in_progress"
+	// ErrorWrongAccount: signing in again used another account.
+	ErrorWrongAccount = "wrong_account"
 )
 
 type Enrollment struct {
@@ -52,13 +67,17 @@ type Enrollment struct {
 	Provider  string
 	Label     string
 	// Method is accounts.BrowserSignIn or DeviceSignIn; empty for an imported token.
-	Method      string
-	URL         string
-	UserCode    string
-	Error       string
-	ErrorCode   string
+	Method    string
+	URL       string
+	UserCode  string
+	Error     string
+	ErrorCode string
+	// Again signs in to the saved subscription ProfileID instead of adding one.
+	Again       bool
 	fingerprint [32]byte
 	cancel      context.CancelFunc
+	// released closes when an Again sign-in has closed the provider's process.
+	released chan struct{}
 }
 
 // signInMethod resolves the requested method for provider: the browser by
@@ -166,6 +185,189 @@ func (b *Bench) AddSubscription(key, provider, label, token, method string) (Enr
 	b.mu.Unlock()
 	go b.enrollSubscription(ctx, flow, token)
 	return copy, nil
+}
+
+// SignInAgain starts an idempotent sign-in to a saved subscription whose
+// sign-in is gone. The provider signs in inside the subscription's own private
+// folder, so its ID, name, settings and the conversations on it stay. A
+// working sign-in is refused, so it is never replaced.
+func (b *Bench) SignInAgain(key, profileID, method string) (Enrollment, error) {
+	if key == "" || len(key) > 128 {
+		return Enrollment{}, errors.New("request key required")
+	}
+	// Held from the lookup on: RemoveSubscription cannot delete the folder
+	// between it and the sign-in that uses it.
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if err := b.ReloadProfiles(); err != nil {
+		return Enrollment{}, err
+	}
+	var profile accounts.Profile
+	for _, p := range b.Profiles() {
+		if p.ID == profileID {
+			profile = p
+		}
+	}
+	if profile.ID == "" {
+		return Enrollment{}, os.ErrNotExist
+	}
+	if !profile.Managed || profile.Isolation != "environment" || profile.TokenFile != "" {
+		return Enrollment{}, errors.New("only a subscription signed in through Lazybox can sign in again here")
+	}
+	if err := b.claudeSignInAllowed(profile); err != nil {
+		return Enrollment{}, err
+	}
+	method, err := signInMethod(profile.Provider, method)
+	if err != nil {
+		return Enrollment{}, err
+	}
+	id := subscriptionID(profile.Provider, key)
+	fingerprint := sha256.Sum256([]byte("again\x00" + profile.ID + "\x00" + method))
+	if b.closed {
+		return Enrollment{}, errors.New("Runner closed")
+	}
+	if old := b.enrollments[id]; old != nil {
+		if old.fingerprint != fingerprint {
+			return Enrollment{}, errors.New("enrollment key reused with different input")
+		}
+		return *old, nil
+	}
+	// One that is ending (cancelled to sign in another way, or failed) still
+	// has its process to close: this one starts after it.
+	ending := b.signInsAgain(profile.ID)
+	for _, flow := range ending {
+		if flow.State == "starting" || flow.State == "awaiting_login" {
+			return Enrollment{}, errors.New("this subscription is already signing in; finish or cancel that first")
+		}
+	}
+	if b.Accounts.Observation(profile.ID).State != "auth_required" {
+		return Enrollment{}, errors.New("this subscription is still signed in, as far as Lazybox knows; refresh it to check")
+	}
+	if len(b.enrollments) >= 64 {
+		return Enrollment{}, errors.New("enrollment capacity reached")
+	}
+	ctx, cancel := context.WithTimeout(b.ctx, 10*time.Minute)
+	flow := &Enrollment{ID: id, State: "starting", ProfileID: profile.ID, Provider: profile.Provider, Label: profile.Label, Method: method, Again: true, fingerprint: fingerprint, cancel: cancel, released: make(chan struct{})}
+	b.enrollments[id] = flow
+	b.starts.Add(1)
+	go b.signInAgain(ctx, flow, profile, ending)
+	return *flow, nil
+}
+
+// signInsAgain are the sign-ins still using the saved profile's private
+// folder, their provider's process included; b.mu is held.
+func (b *Bench) signInsAgain(profileID string) []*Enrollment {
+	var using []*Enrollment
+	for _, flow := range b.enrollments {
+		if !flow.Again || flow.ProfileID != profileID {
+			continue
+		}
+		select {
+		case <-flow.released:
+		default:
+			using = append(using, flow)
+		}
+	}
+	return using
+}
+
+// signInAgain never creates, registers or removes a profile: whatever happens,
+// the saved subscription and its folder stay.
+func (b *Bench) signInAgain(ctx context.Context, flow *Enrollment, p accounts.Profile, ending []*Enrollment) {
+	defer b.starts.Done()
+	defer flow.cancel()
+	finish := func(state, message, code string) {
+		b.mu.Lock()
+		flow.State, flow.Error, flow.ErrorCode = state, message, code
+		flow.URL, flow.UserCode = "", ""
+		b.mu.Unlock()
+	}
+	// Runs after the provider's process is closed (deferred below).
+	defer close(flow.released)
+	for _, previous := range ending {
+		// Always closes: its process is stopped once it has ended.
+		<-previous.released
+	}
+	if ctx.Err() != nil {
+		finish("cancelled", "", "")
+		return
+	}
+	// The one that was ending had signed in after all.
+	if len(ending) > 0 && b.Accounts.Observation(p.ID).State != "auth_required" {
+		finish("added", "", "")
+		return
+	}
+	// The provider's process outlives a Cancel until Close, so it can stop its
+	// own sign-in, or say whose sign-in it has just saved.
+	life, stopClient := context.WithCancel(b.ctx)
+	defer stopClient()
+	client, err := b.accountClient(life, p)
+	if err != nil {
+		finish("failed", "Could not start the native account client.", "")
+		return
+	}
+	defer client.Close()
+	expected := b.Accounts.Observation(p.ID).Email
+	if suggester, ok := client.(EmailSuggester); ok && expected != "" {
+		suggester.SuggestEmail(expected)
+	}
+	login, err := client.Login(ctx, flow.Method)
+	if err == nil {
+		b.mu.Lock()
+		if flow.State == "starting" {
+			flow.State, flow.URL, flow.UserCode = "awaiting_login", login.URL, login.Code
+		}
+		b.mu.Unlock()
+		err = client.WaitLogin(ctx, login.ID)
+	}
+	if err != nil {
+		if ctx.Err() == nil {
+			message, code := loginFailure(err, "Provider sign-in did not complete.")
+			finish("failed", message, code)
+			return
+		}
+		if canceller, ok := client.(LoginCanceller); ok && login.ID != "" {
+			stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			_ = canceller.CancelLogin(stop, login.ID)
+			cancel()
+		}
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			finish("expired", ExpiredSignIn, "")
+		} else {
+			finish("cancelled", "", "")
+		}
+		return
+	}
+	// The provider has saved the new sign-in: a late Cancel no longer applies.
+	if identified, ok := client.(IdentifiedAccount); ok && expected != "" {
+		check, stop := context.WithTimeout(b.ctx, 20*time.Second)
+		defer stop()
+		// An account the provider does not name is not read as another one.
+		email, err := identified.SignedInEmail(check)
+		if err == nil && email != "" && !strings.EqualFold(email, expected) {
+			message := "You signed in as " + email + ", but this subscription is " + expected + ". Nothing was kept. Switch accounts in your browser, then try again."
+			if identified.SignOut(check) != nil {
+				message = "You signed in as " + email + ", but this subscription is " + expected + ", and Lazybox could not sign " + email + " out of it. Try again with " + expected + " before using this subscription."
+			}
+			finish("failed", message, ErrorWrongAccount)
+			return
+		}
+	}
+	// Agents may use it at once; the provider's own report follows.
+	if err = b.Accounts.Observe(p.ID, agent.AccountObservation{State: "available"}); err != nil {
+		finish("failed", "Signed in, but Lazybox could not record it. Refresh this subscription.", "")
+		return
+	}
+	finish("added", "", "")
+	if p.Provider == "claude" {
+		_, _ = b.RefreshSubscription(b.ctx, p.ID)
+		return
+	}
+	quotaCtx, stopQuota := context.WithTimeout(b.ctx, 20*time.Second)
+	defer stopQuota()
+	if observation, err := client.Usage(quotaCtx); err == nil {
+		_ = b.Accounts.Observe(p.ID, *observation)
+	}
 }
 func (b *Bench) enrollSubscription(ctx context.Context, flow *Enrollment, token string) {
 	defer b.starts.Done()

@@ -151,6 +151,13 @@ service RunnerService {
   // model, for an agent whose running worker cannot switch model live: it is
   // ended between turns and the same provider conversation resumes.
   rpc RestartWithModel(RestartWithModelRequest) returns (SessionResponse);
+  // Owner only. Edits one of the person's messages: replaces the conversation
+  // from that message on, in place. The agent is stopped, and a new one
+  // continues the same conversation from the provider's session as it was
+  // just before the message; the caller then sends the revised message to the
+  // session returned. The replaced messages leave the conversation's
+  // timeline. Workspace files are not changed.
+  rpc RewindSession(RewindSessionRequest) returns (SessionResponse);
   // Owner only. "Give Claude the browser" (BROWSER.md): turns the agent
   // browser back on for the conversation's workspace if the person turned it
   // off there, and, for an agent started without the browser tools, ends it
@@ -744,6 +751,10 @@ message AddSubscriptionRequest {
   // "device" (a one-time code entered on any device; Codex only). Empty is
   // the Runner's default, the browser.
   string sign_in_method = 5;
+  // Signs in again to this saved subscription, whose sign-in is gone, instead
+  // of adding one. It keeps its ID, name, settings and private folder; label
+  // is ignored.
+  string profile_id = 6;
 }
 message SubscriptionEnrollmentRequest {
   string enrollment_id = 1;
@@ -770,9 +781,13 @@ message SubscriptionEnrollment {
   string sign_in_method = 9;
   // Why a sign-in failed, so the client can offer the way out:
   // "device_sign_in_disabled" (the account refuses device codes; the browser
-  // works) or "sign_in_in_progress" (another sign-in holds the provider's
-  // local callback). Empty otherwise.
+  // works), "sign_in_in_progress" (another sign-in holds the provider's
+  // local callback) or "wrong_account" (signing in again used another
+  // account, which was signed out). Empty otherwise.
   string error_code = 10;
+  // This signs in again to the saved subscription profile_id
+  // (AddSubscriptionRequest.profile_id).
+  bool sign_in_again = 11;
 }
 message UsageWindow {
   string name = 1;
@@ -1355,6 +1370,11 @@ message RestartWithPermissionRequest {
 message GiveBrowserRequest {
   string session_id = 1;
 }
+message RewindSessionRequest {
+  string session_id = 1;
+  // Transcript cursor of the person's message to replace.
+  uint64 before_prompt_cursor = 2;
+}
 message RestartWithModelRequest {
   string effort = 3;
   string session_id = 1;
@@ -1499,6 +1519,11 @@ message Session {
   // continues this one: attempts, as forked_from_session_id. Empty when none.
   string continued_from_session_id = 49;
   string continued_in_session_id = 50;
+  // Set on an attempt that replaced the conversation from one of the person's
+  // messages on (RewindSession): that message's cursor in the timeline of the
+  // attempts before it. The timeline of this attempt is shorter than its
+  // predecessor's from there, so a reader must not keep what it read past it.
+  uint64 cut_cursor = 51;
 }
 // AgentType is one kind of agent: a coding agent, a reviewer, an artifact
 // companion, an Ask Lazybox assistant. Clients read these instead of

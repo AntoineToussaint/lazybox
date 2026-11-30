@@ -24,10 +24,16 @@ func (s *Service) RemoveSubscription(ctx context.Context, r *pb.RemoveSubscripti
 	return s.Info(ctx, &pb.InfoRequest{})
 }
 func wireEnrollment(flow runner.Enrollment) *pb.SubscriptionEnrollment {
-	return &pb.SubscriptionEnrollment{Id: flow.ID, State: flow.State, ProfileId: flow.ProfileID, Provider: flow.Provider, Label: flow.Label, SignInUrl: flow.URL, UserCode: flow.UserCode, Error: flow.Error, SignInMethod: flow.Method, ErrorCode: flow.ErrorCode}
+	return &pb.SubscriptionEnrollment{Id: flow.ID, State: flow.State, ProfileId: flow.ProfileID, Provider: flow.Provider, Label: flow.Label, SignInUrl: flow.URL, UserCode: flow.UserCode, Error: flow.Error, SignInMethod: flow.Method, ErrorCode: flow.ErrorCode, SignInAgain: flow.Again}
 }
 func (s *Service) AddSubscription(ctx context.Context, p *pb.AddSubscriptionRequest) (*pb.SubscriptionEnrollment, error) {
-	flow, err := s.Bench.AddSubscription(p.RequestKey, p.Provider, p.Label, p.SubscriptionToken, p.SignInMethod)
+	var flow runner.Enrollment
+	var err error
+	if p.ProfileId != "" {
+		flow, err = s.Bench.SignInAgain(p.RequestKey, p.ProfileId, p.SignInMethod)
+	} else {
+		flow, err = s.Bench.AddSubscription(p.RequestKey, p.Provider, p.Label, p.SubscriptionToken, p.SignInMethod)
+	}
 	p.SubscriptionToken = ""
 	if err != nil {
 		return nil, rpcError(err)

@@ -170,6 +170,31 @@ Settings reloads the registry live; no Runner restart is required. Existing
 profiles are never overwritten. Credentials stay out of profile metadata,
 journals, RPC responses and checkpoints.
 
+### Signing in again
+
+A card whose sign-in is gone (**Sign-in required**) has **Sign in again**: one
+click starts the provider's sign-in for that subscription
+(`AddSubscriptionRequest.profile_id`; the enrollment says `sign_in_again`). The
+provider signs in inside the subscription's own private folder, so its ID,
+name, settings and the conversations on it stay. Cancelling, failing
+or timing out never removes the subscription or its folder. The Runner:
+
+- refuses a subscription it has not seen signed out (`auth_required`), so a
+  working sign-in is never replaced; CLI sign-ins; and imported tokens;
+- asks for the same Claude gate as adding one
+  ([CLAUDE_COMPLIANCE.md](CLAUDE_COMPLIANCE.md)); with it off the card has no
+  button;
+- runs one sign-in per subscription at a time, and refuses **Remove**
+  meanwhile. One started right after a cancelled one (another sign-in method)
+  waits for that one's process to close;
+- fills in the known address on Claude's page (`auth login --email`), and
+  afterwards compares the address the provider reports (Claude `auth status`,
+  Codex `account/read`) with the one this Runner last saw. Another account is
+  signed out again (`auth logout`, `account/logout`) and the sign-in fails with
+  `wrong_account`, naming both. With either address unknown nothing is compared.
+
+On success the account reads available at once, then its usage is refreshed.
+
 Managed enrollment can live outside execution state through `subscriptionState`.
 Working and Dev can [select one existing account store](ENVIRONMENTS.md#share-saved-subscriptions-between-working-and-dev),
 preserving provider home paths and saved native logins without copying tokens.

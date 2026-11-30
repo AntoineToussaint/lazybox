@@ -49,6 +49,7 @@ leave out.
 
 ### Claude and your accounts
 
+- **Sign in again** A subscription the provider signed out has **Sign in again** on its card in Settings → Subscriptions: one click opens the provider's page, and the subscription keeps its name, settings and conversations. Signing in with another account by mistake is caught and undone. Claude subscriptions need Claude sign-in in Lazybox on.
 - **A locked Keychain is not a sign-out** When the macOS Keychain refuses Claude's renewed sign-in, the conversation asks you to unlock the Keychain and send your message again. Your sign-in is still there, so the subscription is no longer marked as needing a sign-in, switched away from, or left out of reviews.
 - **Renaming a subscription keeps its conversations** Conversations on a renamed subscription resume again. They had stopped with "saved account configuration changed; reconcile before resuming".
 - **Continue in Codex when Claude hits its limit** The limit card offers available accounts and can open a fresh Codex conversation in the same workspace with a draft to review.
@@ -140,6 +141,7 @@ leave out.
 
 - **Finished sub-agents stop showing as running** In a conversation used all day, with hundreds of sub-agents and background commands, the ones started later show as done when they finish, instead of running with a clock that never stops, and they can still be stopped while they run.
 - **Edit sits with a queued message's actions** A queued message's Edit is in its row of buttons, right before Send now, instead of alone on a line below it; Tab reaches the buttons in the order you see them, and in a narrow chat or on a phone the row wraps under the message. Editing a message you just sent with Send now no longer says, 20 seconds later, that the current step has not stopped.
+- **Edit messages extension.** Install and approve Edit messages in Extensions, then click Edit on one of your messages in a Claude or Codex conversation, change it where it stands and press Enter. The agent stops, what came after the message leaves the conversation, and the same conversation continues from your revised message. Files are not changed. Older Claude turns can now be restarted from too.
 - **Restart in a separate workspace.** Press Esc twice in an empty Claude or Codex composer, or click Restart from here on a previous prompt. Review the prompt and restore the captured files from each repository into separate worktrees. The original conversation can keep working. Ignored files are excluded. Older Claude turns can lack the message identifier needed for restart.
 - **No approval by a stray key** A question or approval that appears takes the focus itself, not its Allow button, so a Space or Enter meant for the conversation answers nothing. A request Claude marks default to no cannot be allowed with one key: only N works, and its allow rows show no key. Back from Deny's reason returns to Deny.
 - **Sent means sent** When your message reached the agent but marking the review comments it carried as sent failed, Lazybox says just that and clears the message box, instead of offering to send it again.

@@ -397,3 +397,15 @@ Unsupported CLIs retain available totals, with missing breakdowns marked unknown
 Snapshots are timestamped observations; they do not claim to update while no
 provider event has occurred. Full per-category token-count API queries are not
 silently invoked. The surfaces are consumers; closing them does not stop metering.
+
+## Desktop view-state writes
+
+The desktop keeps draft and preference updates immediately in its in-memory view
+store. Native writes run serially. Consecutive pending saves of the same key
+retain the latest value, while preference sharing preserves its position after
+the corresponding save. Reconnecting a view or returning a detached chat waits
+for the queue to drain. Save failures are reported and later writes continue.
+
+The native `save_view_state` command runs serialization, atomic replacement and
+disk synchronization on a blocking worker. Each completed call still confirms
+that the view-state repository was persisted.

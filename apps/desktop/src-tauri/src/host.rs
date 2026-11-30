@@ -81,11 +81,21 @@ pub struct WindowBootstrap {
 }
 
 #[tauri::command]
-pub fn save_view_state(host: State<'_, Host>, key: String, value: String) -> Result<(), String> {
-    host.views
-        .lock()
-        .map_err(|e| e.to_string())?
-        .save(&key, &value)
+pub async fn save_view_state(
+    app: tauri::AppHandle,
+    key: String,
+    value: String,
+) -> Result<(), String> {
+    // Serialization and fsync must not block native input delivery on the UI thread.
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Host>()
+            .views
+            .lock()
+            .map_err(|e| e.to_string())?
+            .save(&key, &value)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 pub fn authority(connection: &Bootstrap) -> String {

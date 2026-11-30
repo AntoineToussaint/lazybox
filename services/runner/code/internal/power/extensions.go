@@ -531,8 +531,20 @@ func modelFeeds(grants []string) []string {
 // it; "" when it is not a plain https address of a file.
 func feedOrigin(feed string) string {
 	u, err := url.Parse(feed)
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || len(u.Path) < 2 || u.Opaque != "" || strings.ContainsAny(feed, "?#* \t\r\n") {
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || len(u.Path) < 2 || u.Opaque != "" || strings.ContainsAny(feed, "?#*\\") {
 		return ""
+	}
+	// What the sheet shows is what is fetched: plain ASCII (no invisible or
+	// text-reversing characters), and no step up or down in the path.
+	for _, r := range feed {
+		if r <= ' ' || r > '~' {
+			return ""
+		}
+	}
+	for _, part := range strings.Split(u.Path, "/") {
+		if part == "." || part == ".." {
+			return ""
+		}
 	}
 	origin, problem := CheckExtensionHost(u.Scheme + "://" + u.Host)
 	if problem != "" {
@@ -1400,7 +1412,7 @@ func ExtensionSchema() string {
 			"grants": map[string]any{"type": "array", "maxItems": maxExtensionGrants, "uniqueItems": true, "items": map[string]any{"anyOf": []any{
 				map[string]any{"enum": append(append(slices.Clone(ExtensionGrants), AccountPolicyGrants...), doGrants...)},
 				map[string]any{"type": "string", "pattern": "^" + ContinueAgentsPrefix + strings.TrimPrefix(agentPattern.String(), "^"), "description": "Continue conversations in this agent (accountPolicy.continueIn)"},
-				map[string]any{"type": "string", "maxLength": maxGrant, "pattern": `^models:https://[^/?#*@\s]+/[^?#*\s]+$`, "description": "Name and price models from the catalog at this address; its origin is listed in network"},
+				map[string]any{"type": "string", "maxLength": maxGrant, "pattern": `^models:https://[A-Za-z0-9.:-]+/[!-"$-)+->@-\[\]-~]+$`, "description": "Name and price models from the catalog at this address; its origin is listed in network"},
 			}}},
 			"accountPolicy": map[string]any{"type": "object", "additionalProperties": false,
 				"description": "What the Runner does when a conversation reaches a limit (EXTENSIONS.md, Account policy); needs a switch:<provider> grant",

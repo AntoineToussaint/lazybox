@@ -211,7 +211,9 @@ read, Stop, Archive and Delete.
 
 **Questions** show their options as cards: click, or press `1`–`9`; `↑` `↓`,
 `Space` and `Enter` work too. *Other…* lets you answer in your own words.
-Several questions are answered together and sent with `⌘↵`.
+Several questions are answered together and sent with `⌘↵`. Double-click a
+choice of a single-choice question to pick it and send, once every question
+is answered.
 
 **Approvals** show exactly what will run: the command (highlighted) and its
 folder, or the diff of a file edit, with risk hints such as a recursive

@@ -18,9 +18,9 @@ export function useProviderAvailability(enabled = true, checkUpdates = false) {
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
   const latest = useRef(0);
-  const load = useCallback(async (refresh: boolean) => {
+  const load = useCallback(async (refresh: boolean, quiet = false) => {
     const call = ++latest.current;
-    setChecking(true);
+    if (!quiet) setChecking(true);
     try {
       const next = await api.getProviderAvailability({ refresh, checkUpdates });
       if (call === latest.current) { setReport(next); setError(''); }
@@ -36,7 +36,7 @@ export function useProviderAvailability(enabled = true, checkUpdates = false) {
   useEffect(() => { if (enabled && info) void load(false); }, [enabled, !!info, profiles, load]);
   useEffect(() => {
     if (!enabled || !info) return;
-    const timer = setInterval(() => void load(false), REPORT_EVERY_MS);
+    const timer = setInterval(() => void load(false, true), REPORT_EVERY_MS);
     return () => clearInterval(timer);
   }, [enabled, !!info, load]);
   return { report, error, checking, refresh: () => load(true) };

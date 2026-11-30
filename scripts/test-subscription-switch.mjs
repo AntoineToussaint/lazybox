@@ -241,6 +241,18 @@ try{
  assert.equal(f.mutations.filter(m=>m.method==='OpenSession').length,openedBefore);
  await drainPageErrors(errors);
  await revisit.close();
+ // A window left open reads the Runner's report again every half hour (its models can change: the model catalog).
+ const left=await browser.newPage();
+ await left.clock.install();
+ let reports=0;left.on('request',request=>{if(request.url().endsWith('/GetProviderAvailability'))reports++;});
+ await left.goto(`${base}/?view=workspace&collection=alpha&session=alpha-session#token=${f.token}`);
+ await left.clock.runFor(2000);
+ await expect(left.getByRole('textbox',{name:'Message',exact:true}).first()).toBeVisible();
+ await expect.poll(()=>reports).toBeGreaterThan(0);
+ await left.waitForTimeout(300);const reported=reports;
+ await left.clock.fastForward('31:00');
+ await expect.poll(()=>reports).toBeGreaterThan(reported);
+ await left.close();
  // ⋯ → Continue in another agent…: the same handoff, from the menu, to any
  // other subscription of any agent; the limit card offers the picker too.
  const menuPage=await browser.newPage({viewport:{width:1440,height:900}});

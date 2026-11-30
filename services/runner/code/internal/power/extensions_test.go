@@ -471,7 +471,8 @@ func TestPreviewOnlyReplacementUpdatesCatalog(t *testing.T) {
 func TestModelCatalogGrantIsTheExactAddress(t *testing.T) {
 	for _, grants := range []string{
 		"[models:http://example.com/m.json]", "[models:https://example.com]", "[models:https://u:p@example.com/m.json]",
-		"[\"models:https://example.com/m.json?who=me\"]", "[\"models:https://*.example.com/m.json\"]", "[\"models:\"]",
+		"[\"models:https://example.com/m.json?who=me\"]", "[\"models:https://*.example.com/m.json\"]",
+		"[\"models:https://example.com/a\u202egnp.json\"]", "[\"models:https://example.com/a\u200b.json\"]", "[models:https://example.com/ok/../m.json]", "[models:https://example.com/ok/%2e%2e/m.json]", "[\"models:\"]",
 	} {
 		_, issues, _ := ParseExtension([]byte("lazybox: 1\nname: M\nnetwork: [https://example.com]\ngrants: " + grants + "\n"))
 		if i := extIssue(issues, "grants[0]"); i == nil || i.Severity != "error" {

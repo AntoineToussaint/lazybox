@@ -324,6 +324,21 @@ try{
  assert.equal(applied('answer').length,answersBefore);
  session.pending=[colour('one-colour',false)];
  await page.reload();
+ // Two quick presses on different choices (the page moved between them) pick the second and send nothing.
+ const [red,blue]=await Promise.all([/Red/,/Blue/].map(name=>card.getByRole('radio',{name}).boundingBox()));
+ const middle=box=>[box.x+box.width/2,box.y+box.height/2];
+ await page.mouse.move(...middle(red));await page.mouse.down({clickCount:1});await page.mouse.up({clickCount:1});
+ await page.mouse.move(...middle(blue));await page.mouse.down({clickCount:2});await page.mouse.up({clickCount:2});
+ await expect(card.getByRole('radio',{name:/Blue/})).toHaveAttribute('aria-checked','true');
+ await page.waitForTimeout(200);
+ assert.equal(applied('answer').length,answersBefore,'two choices pressed once each are not a double-click');
+ // With Send out of view, choosing scrolls nothing under the pointer.
+ await page.setViewportSize({width:1450,height:420});
+ await card.getByRole('radio',{name:/Red/}).scrollIntoViewIfNeeded();
+ const redBefore=await card.getByRole('radio',{name:/Red/}).boundingBox();
+ await card.getByRole('radio',{name:/Red/}).click();await page.waitForTimeout(200);
+ assert.equal((await card.getByRole('radio',{name:/Red/}).boundingBox()).y,redBefore.y,'choosing moved the choice');
+ await page.setViewportSize({width:1450,height:1050});
  await card.getByRole('radio',{name:/Blue/}).dblclick();
  await expect.poll(()=>applied('answer').slice(answersBefore)).toEqual([{requestId:'one-colour',answers:{'Which colour?':{values:['Blue']}}}]);
  await drainPageErrors(errors);assert.deepEqual(errors,[]);

@@ -17,7 +17,7 @@ import { errorText } from './error-text.js';
 export const signInLost = (error: unknown): boolean => errorText(error).includes('OAuth refresh token is no longer valid');
 
 /** What the person reads instead: Lazybox has no /login. */
-export const SIGN_IN_LOST = 'The model was not changed: this Claude account’s sign-in is no longer valid. Sign in to the account again, or switch this conversation to another account.';
+export const SIGN_IN_LOST = 'The model was not changed: this Claude account’s sign-in is no longer valid. Sign in again in Settings → Subscriptions (or where you signed in to Claude Code), or switch this conversation to another account. Then choose the model again.';
 
 /** Runs a model change; a lost sign-in is reported as the account's state, and said in plain words. */
 export async function reportingSignIn(change: () => Promise<void>, lost: () => void): Promise<void> {

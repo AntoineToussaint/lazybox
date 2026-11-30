@@ -1,8 +1,11 @@
 package runner
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/power"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/availability"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/modelcatalog"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/telemetry"
@@ -30,5 +33,32 @@ func TestAFeedModelIsListedResolvedAndPriced(t *testing.T) {
 	b.Config.MeterPrices = telemetry.RateCard{"claude/claude-opus-9": {Version: "mine", Input: 1, Output: 1}}
 	if got := b.basePrices()["claude/claude-opus-9"].Version; got != "mine" {
 		t.Fatalf("the configured price lost to %q", got)
+	}
+}
+
+// Only an approved, running extension names a feed.
+func TestOnlyAnApprovedExtensionNamesTheFeed(t *testing.T) {
+	b := &Bench{}
+	if b.modelCatalogFeed() != "" {
+		t.Fatal("a feed without extensions")
+	}
+	dir := filepath.Join(t.TempDir(), "extensions")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := power.WriteExtension(dir, "model-catalog", "", "model-catalog"); err != nil {
+		t.Fatal(err)
+	}
+	b.power.Extensions = power.NewExtensions(dir, filepath.Join(t.TempDir(), "extensions.json"))
+	t.Cleanup(b.power.Extensions.Close)
+	if b.modelCatalogFeed() != "" {
+		t.Fatal("a feed nobody approved")
+	}
+	info, _ := b.power.Extensions.Snapshot().Find("model-catalog")
+	if _, err := b.power.Extensions.Approve("model-catalog", info.Manifest.Grants, info.Manifest.Hosts); err != nil {
+		t.Fatal(err)
+	}
+	if b.modelCatalogFeed() == "" {
+		t.Fatal("the approved feed is not used")
 	}
 }

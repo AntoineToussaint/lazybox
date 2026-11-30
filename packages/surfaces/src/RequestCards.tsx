@@ -1,3 +1,4 @@
+import { doubleClickTo } from './double-click';
 import {useExtensions} from './useExtensions';
 import { useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { providerData, type RunnerClient } from '@lazybox/client-core';
@@ -199,11 +200,11 @@ function QuestionCard({ request, api, session, onError, position, canRemember = 
     update(q, a => q.multi ? { ...a, picked: a.picked.includes(label) ? a.picked.filter(l => l !== label) : [...a.picked, label] } : { ...a, picked: [label], otherOn: false });
     return !q.multi;
   };
-  /** After a single choice: the next unanswered question, or Send. */
-  const advance = (from: Question) => requestAnimationFrame(() => {
+  /** After a single choice: the next unanswered question, or Send. A click that goes to Send scrolls nothing: its second click, if any, lands on the same choice. */
+  const advance = (from: Question, pointer = false) => requestAnimationFrame(() => {
     const node = card.current; if (!node) return;
     const next = questions.slice(questions.indexOf(from) + 1).find(q => q.options.length);
-    (next ? node.querySelector<HTMLElement>(`[data-question="${CSS.escape(next.key)}"] [role=radio], [data-question="${CSS.escape(next.key)}"] [role=checkbox]`) : node.querySelector<HTMLElement>('.question-send'))?.focus();
+    (next ? node.querySelector<HTMLElement>(`[data-question="${CSS.escape(next.key)}"] [role=radio], [data-question="${CSS.escape(next.key)}"] [role=checkbox]`) : node.querySelector<HTMLElement>('.question-send'))?.focus({ preventScroll: pointer && !next });
   });
   const questionAt = (target: EventTarget | null) => {
     const key = target instanceof HTMLElement ? target.closest<HTMLElement>('[data-question]')?.dataset.question : undefined;
@@ -229,7 +230,7 @@ function QuestionCard({ request, api, session, onError, position, canRemember = 
     <CardHead eyebrow="Agent question" position={position}/>
     {!questions.length && <p className="approval-description">The agent asked a question Lazybox cannot read. Request details below.</p>}
     {questions.map((q, i) => <QuestionField key={q.key} question={q} index={i} total={questions.length} answer={answers[q.key] || empty} disabled={waiting}
-      onPick={index => { if (pick(q, index)) advance(q); }} onOther={text => update(q, a => ({ ...a, other: text, otherOn: q.options.length ? (text ? true : a.otherOn) : false, picked: q.multi || !text ? a.picked : [] }))}
+      onPick={(index, pointer) => { if (pick(q, index)) advance(q, pointer); }} onOther={text => update(q, a => ({ ...a, other: text, otherOn: q.options.length ? (text ? true : a.otherOn) : false, picked: q.multi || !text ? a.picked : [] }))}
       onSubmit={() => void send()} complete={complete}/>)}
     {/* The raw request is a diagnostic: shown only for a question Lazybox could not read. */}
     {!questions.length && <details className="request-metadata"><summary>Request details</summary><CodeBlock text={JSON.stringify(data, null, 2)} language="json"/><small className="mono">{request.requestId}</small></details>}
@@ -241,7 +242,7 @@ function QuestionCard({ request, api, session, onError, position, canRemember = 
   </article>;
 }
 
-function QuestionField({ question: q, index, total, answer, disabled, onPick, onOther, onSubmit, complete }: { question: Question; index: number; total: number; answer: Answer; disabled: boolean; onPick(index: number): void; onOther(text: string): void; onSubmit(): void; complete: boolean }) {
+function QuestionField({ question: q, index, total, answer, disabled, onPick, onOther, onSubmit, complete }: { question: Question; index: number; total: number; answer: Answer; disabled: boolean; onPick(index: number, pointer?: boolean): void; onOther(text: string): void; onSubmit(): void; complete: boolean }) {
   const [focused, setFocused] = useState(-1);
   const group = useRef<HTMLDivElement>(null);
   const id = `q-${index}-${q.key.length}`;
@@ -274,7 +275,7 @@ function QuestionField({ question: q, index, total, answer, disabled, onPick, on
       <p className="question-text" id={id}>{q.text}{q.multi && <small> · choose any</small>}</p>
       <div ref={group} className="question-options" role={q.multi ? 'group' : 'radiogroup'} aria-labelledby={id}>
         {q.options.map((o, i) => <div key={o.label} role={role} aria-checked={selected(i)} aria-disabled={disabled || undefined} tabIndex={i === tabStop ? 0 : -1} className="question-option"
-          onClick={() => !disabled && onPick(i)} onDoubleClick={() => { if (!disabled && !q.multi && selected(i) && complete) onSubmit(); }} onKeyDown={event => !disabled && move(event, i)} onFocus={() => setFocused(i)} onMouseEnter={() => setFocused(i)} onMouseLeave={() => setFocused(-1)}>
+          onClick={() => !disabled && onPick(i, true)} {...doubleClickTo(!disabled && !q.multi && selected(i) && complete ? onSubmit : undefined)} onKeyDown={event => !disabled && move(event, i)} onFocus={() => setFocused(i)} onMouseEnter={() => setFocused(i)} onMouseLeave={() => setFocused(-1)}>
           <Kbd>{i + 1}</Kbd><span className="question-mark" data-multi={q.multi || undefined} aria-hidden="true"/>
           <span className="question-option-text"><span>{o.label}</span>{o.description && <small>{o.description}</small>}</span>
         </div>)}

@@ -31,14 +31,16 @@ func (b *Bench) modelCatalogFeed() string {
 }
 
 func (b *Bench) watchModelCatalog() {
-	feed := &modelcatalog.Feed{Current: &b.Models, Path: filepath.Join(b.Config.State, "model-catalog.json")}
+	feed := &modelcatalog.Feed{Current: &b.Models, Path: filepath.Join(b.Config.State, "model-catalog.json"), Address: b.modelCatalogFeed}
+	// What is saved is in use before anything resolves a name or prices usage.
+	feed.Follow()
 	b.watchers.Add(1)
 	go func() {
 		defer b.watchers.Done()
 		ticker := time.NewTicker(modelCatalogPoll)
 		defer ticker.Stop()
 		for {
-			feed.Sync(b.ctx, b.modelCatalogFeed())
+			feed.Sync(b.ctx)
 			select {
 			case <-b.ctx.Done():
 				return

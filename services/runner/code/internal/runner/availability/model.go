@@ -11,17 +11,30 @@ import (
 
 var claudeVersionedShorthand = regexp.MustCompile(`^(?:opus|sonnet|haiku|fable)[ .-]+[0-9]+(?:[ .-]+[0-9]+)*$`)
 
-// ResolveModel maps the display names and versioned shorthand of the
-// catalog's models to provider IDs. Full IDs and provider aliases can come from an account's own catalog.
+// dottedClaude is a Claude ID written with the name's dot ("claude-fable-5.2").
+var dottedClaude = regexp.MustCompile(`^claude-[a-z]+-[0-9]+\.[0-9]+$`)
+
+// ResolveModel maps a model's name, or a versioned shorthand of it, to its
+// provider ID: the catalog's names, then the built-in ones, so a name this
+// build knows still works when a feed no longer lists it.
+//
+// What is not written as a name (an exact ID, an alias, another backend's ID)
+// is returned as it is, whatever the catalog says: a saved conversation's
+// model is resolved again when it resumes, and no catalog may change it.
 func ResolveModel(catalog *modelcatalog.Catalog, provider, requested string) (string, error) {
 	model := strings.TrimSpace(requested)
 	if model == "" {
 		return "", nil
 	}
-	key := modelKey(model)
-	for _, choice := range catalog.Choices(provider) {
-		if key == modelKey(choice.Value) || key == modelKey(choice.DisplayName) {
-			return choice.Value, nil
+	if !writtenAsName(provider, model) || catalog.Has(provider, model) {
+		return model, agent.ValidModel(model)
+	}
+	key := modelcatalog.Key(model)
+	for _, known := range []*modelcatalog.Catalog{catalog, modelcatalog.Builtin()} {
+		for _, choice := range known.Choices(provider) {
+			if key == modelcatalog.Key(choice.Value) || key == modelcatalog.Key(choice.DisplayName) {
+				return choice.Value, nil
+			}
 		}
 	}
 	if provider == "claude" && claudeVersionedShorthand.MatchString(strings.ToLower(model)) {
@@ -30,8 +43,19 @@ func ResolveModel(catalog *modelcatalog.Catalog, provider, requested string) (st
 	return model, agent.ValidModel(model)
 }
 
-func modelKey(name string) string {
-	return strings.Join(strings.FieldsFunc(strings.ToLower(name), func(r rune) bool {
-		return r == ' ' || r == '-' || r == '.'
-	}), "-")
+// writtenAsName reports whether text is a model's name rather than an ID:
+// several words, a versioned Claude shorthand or dotted ID, or a GPT name in
+// capitals ("GPT-6.1-Sol"; its ID is lowercase).
+func writtenAsName(provider, text string) bool {
+	if len(strings.Fields(text)) > 1 {
+		return true
+	}
+	lower := strings.ToLower(text)
+	switch provider {
+	case "claude":
+		return claudeVersionedShorthand.MatchString(lower) || dottedClaude.MatchString(lower)
+	case "codex":
+		return lower != text && strings.HasPrefix(lower, "gpt-")
+	}
+	return false
 }

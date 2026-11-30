@@ -10,6 +10,7 @@ import { Icon } from './Icons';
 import { bestOtherAgent, cardStatus, continuationChoices, groupByProvider, subscriptionGroups } from './subscription-groups';
 import { agentTitle } from './providers';
 import { ProviderGroups } from './SubscriptionGroups';
+import { doubleClickTo } from './double-click';
 import './subscription-switch.css';
 
 const askedKey = 'auto-switch-asked';
@@ -81,7 +82,7 @@ function ChoiceList({ choices, value, onChange, onActivate, name, disabled, acti
       const extra = action?.(choice);
       const off = disabled || choice.current || !choice.ready;
       const row = <label key={choice.id} className="subscription-choice" data-ready={choice.ready} data-current={choice.current || undefined}
-        onDoubleClick={off ? undefined : () => onActivate(choice)}>
+        {...doubleClickTo(off ? undefined : () => onActivate(choice))}>
         <input type="radio" name={name} value={choice.id} checked={value === choice.id} disabled={off} onChange={() => onChange(choice.id)}/>
         <span className="subscription-choice-name">{choice.name}{choice.current && <small> · current</small>}</span>
         <small className="subscription-choice-detail">{choice.detail}</small>

@@ -92,3 +92,17 @@ test('a model change refused because the sign-in is gone reports the account, in
   await reportingSignIn(async () => {}, () => { lost++; });
   assert.equal(lost, 1);
 });
+
+test('a deferred change that finds the sign-in gone holds the next message until the model is chosen again', async () => {
+  let signedIn = false, lost = 0;
+  const models = new ModelSwitch(() => reportingSignIn(async () => { if (!signedIn) throw new Error('Unable to validate model: OAuth refresh token is no longer valid; run /login to re-authenticate'); }, () => { lost++; }));
+  models.turnStarted();
+  assert.equal(await models.change('opus'), 'accepted');
+  await models.turnEnded();
+  assert.equal(lost, 1);
+  await assert.rejects(models.beforeMessage(), { message: SIGN_IN_LOST });
+  assert.match(SIGN_IN_LOST, /choose the model again/);
+  signedIn = true;
+  await models.change('opus');
+  await models.beforeMessage();
+});

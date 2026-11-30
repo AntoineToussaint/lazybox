@@ -254,7 +254,7 @@ What each part of a model depends on:
 | --- | --- | --- |
 | Codex's list | the installed Codex (`model/list`) | a Codex update, if Codex needs one |
 | Claude's list in a conversation | the catalog, then what the running Claude Code lists | the catalog |
-| Names such as "Opus 5.5" in `/model` and `--model` | the catalog | the catalog |
+| Names such as "Opus 5.5" in `/model` and `--model` | the catalog, then the built-in one | the catalog |
 | Prices | the catalog | the catalog |
 | An exact model ID (`/model claude-…`) | passed to the provider as typed | nothing |
 
@@ -262,7 +262,8 @@ A catalog cannot make an agent support a model: the provider, the account and
 the installed agent still decide. Claude Code is the build the pinned Agent SDK
 ships, so a model that needs a newer Claude Code waits for a Lazybox release.
 
-- **The grant is the exact address.** Its origin must be in `network`, so the
+- **The grant is the exact address**, in plain ASCII with no `.` or `..` step, so
+  what the sheet shows is what is asked for. Its origin must be in `network`, so the
   sheet shows both. A manifest that names another file, even on the same host,
   is *Asks for more* and is not downloaded until reviewed. One catalog per
   extension; with several extensions, the first by id is used.
@@ -272,22 +273,35 @@ ships, so a model that needs a newer Claude Code waits for a Lazybox release.
   extension.
 - **A catalog is checked whole** (`modelcatalog.Parse`). One mistake (an unknown
   schema, provider or effort level, a duplicate, text with control characters, a
-  price out of range) refuses all of it. Fields it does not know are ignored.
+  price out of range, a name that is also another model's name or ID, or an alias
+  such as `opus`) refuses all of it. Fields it does not know are ignored.
 - **The last good one stays.** When the feed fails, the Runner keeps the
-  catalog it has, asks again after 15 minutes, and logs each new reason once.
-  The last good one is saved in `<state>/model-catalog.json` with its address,
-  for a restart offline.
+  catalog it has, asks again after 15 minutes, and logs the first failure of
+  an outage. The last good one is saved in `<state>/model-catalog.json` with its
+  address, and is in use before conversations are recovered after a restart.
+  A release with another built-in catalog ignores what an older one saved until
+  the feed answers.
 - **It goes over the built-in catalog.** A provider the feed lists models for is
   listed as the feed lists it, so a retired model can go; another provider
   keeps the built-in list. A price the feed leaves out keeps the built-in one.
   `meterPrices` goes over both, and **Settings → Pricing** overrides go over
   everything. Recorded prices are never rewritten.
-- **Turning it off** goes back to the built-in catalog within seconds.
+- **An ID is never renamed.** Only text written as a name (several words, a
+  Claude shorthand such as `opus-5.5`, a GPT name in capitals) is looked up. An
+  exact ID, an alias or another backend's ID goes to the provider as it is, so a
+  saved conversation keeps its model when it resumes. A name this build knows
+  still resolves when a feed drops it; one only a feed knew stops resolving
+  with that feed.
+- **Turning it off** ends a download under way, which is neither used nor saved,
+  and takes the Runner back to the built-in catalog within seconds. A window
+  already open shows the change when it next reads the Runner's report.
 
 **What a hostile or mistaken catalog can do:** give a model a misleading name,
 so choosing "Opus" by name runs another model, hide models from the list, or
 make cost estimates, and any budget that reads them, wrong. It cannot start an agent, run code, read anything,
-or change the model of a conversation. Only allow a catalog you trust.
+or change the model an existing conversation is saved with. Only allow a catalog
+you trust. The address may be on your own network (a team's catalog can be), and
+the Runner's proxy settings apply.
 
 To add a model, add a line to `models.json`: the exact ID, a `name` to list it
 (one without a name is only priced), and a `price` in nanodollars per token (USD
@@ -471,6 +485,7 @@ command as an ordinary terminal.
 |---|---|
 | `internal/power/extensions.go` | Manifest parser (with `accountPolicy`), folder scan and limits, approvals, sessions and credentials, examples and the starter, the schema |
 | `internal/runner/account_policy.go`, `internal/accounts/policy.go` | Account policies from enabled extensions, the pool they give, the one-time notices |
+| `internal/runner/modelcatalog/`, `internal/runner/model_catalog.go` | The built-in model catalog and its checks, the feed and its last good copy, which extension names it |
 | `internal/power/extensions/examples/subscription-rotation/` | The first-party Subscription rotation policy |
 | `internal/power/extension_content.go` | The content origin and its two policies |
 | `internal/power/extensions/runtime/` | `shell.html/js/css`, `lazybox.js` (the bridge client), `lazybox.css`, `lazybox.d.ts`, `policy.json` |
@@ -482,6 +497,12 @@ command as an ordinary terminal.
 
 ## Verification
 
+- Model catalog: `internal/power` (`TestModelCatalogGrantIsTheExactAddress`),
+  `internal/runner/modelcatalog` (a mistake refuses the whole catalog, what a
+  feed leaves out, the last good copy, upgrades, redirects, size, approval
+  withdrawn during a download), `internal/runner/availability`
+  (`TestACatalogNeverRedirectsAnID`, `TestANameTheFeedDropsStillResolves`).
+  `test:extensions` checks the sheet shows the whole address.
 - Account policy: `internal/power` (`TestAccountPolicyIsWhatThePersonApproved`:
   policy and grants agree, a panel-less policy loads, nothing switches before
   approval or once off, a narrowed manifest stops a provider at once),

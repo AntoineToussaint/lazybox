@@ -7,10 +7,12 @@
 package modelcatalog
 
 import (
+	"crypto/sha256"
 	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync/atomic"
 	"unicode"
 	"unicode/utf8"
@@ -72,6 +74,9 @@ var parsed = func() *Catalog {
 	return c
 }()
 
+// builtinDigest names the built-in catalog.
+var builtinDigest = fmt.Sprintf("%x", sha256.Sum256(builtin))
+
 // Builtin is the catalog this build ships.
 func Builtin() *Catalog { return parsed }
 
@@ -92,6 +97,8 @@ func Parse(data []byte) (*Catalog, error) {
 		return nil, fmt.Errorf("a catalog names 1 to %d models", maxModels)
 	}
 	seen, listed := map[string]bool{}, map[string]int{}
+	// Who a name or an ID stands for, as a person may write it.
+	owner := map[string]string{}
 	for i, m := range c.Models {
 		if err := m.check(); err != nil {
 			return nil, fmt.Errorf("models[%d]: %w", i, err)
@@ -101,14 +108,49 @@ func Parse(data []byte) (*Catalog, error) {
 			return nil, fmt.Errorf("models[%d]: %s is listed twice", i, key)
 		}
 		seen[key] = true
+		if by, taken := owner[m.Provider+"/"+Key(m.ID)]; taken {
+			return nil, fmt.Errorf("models[%d]: %s reads the same as %s", i, m.ID, by)
+		}
+		owner[m.Provider+"/"+Key(m.ID)] = m.ID
 		if m.Name != "" {
 			if listed[m.Provider]++; listed[m.Provider] > maxListed {
 				return nil, fmt.Errorf("at most %d listed models for %s", maxListed, m.Provider)
 			}
 		}
 	}
+	// Once every ID is known: a name is one model's, never another's ID.
+	for i, m := range c.Models {
+		if m.Name == "" {
+			continue
+		}
+		key := m.Provider + "/" + Key(m.Name)
+		if by, taken := owner[key]; taken && by != m.ID {
+			return nil, fmt.Errorf("models[%d]: the name %q also stands for %s", i, m.Name, by)
+		}
+		owner[key] = m.ID
+	}
 	return &c, nil
 }
+
+// Key is how a name or an ID is compared: "Opus 5.5" and "opus-5-5" are one.
+func Key(name string) string {
+	return strings.Join(strings.FieldsFunc(strings.ToLower(name), func(r rune) bool {
+		return r == ' ' || r == '-' || r == '.'
+	}), "-")
+}
+
+// Has reports whether the catalog names or prices exactly this ID.
+func (c *Catalog) Has(provider, id string) bool {
+	for _, m := range c.Models {
+		if m.Provider == provider && m.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+// aliases are the words Claude Code resolves itself: no model may be named one.
+var aliases = map[string]bool{"default": true, "best": true, "opusplan": true, "opus": true, "sonnet": true, "haiku": true, "fable": true}
 
 func (m Model) check() error {
 	if m.Provider != "claude" && m.Provider != "codex" {
@@ -121,12 +163,18 @@ func (m Model) check() error {
 		return errors.New("a model id is at most 128 bytes")
 	}
 	for _, r := range m.ID {
-		if r == '/' {
-			return errors.New("a model id has no slash")
+		if r <= ' ' || r > '~' || r == '/' {
+			return errors.New("a model id is plain ASCII with no slash")
 		}
 	}
 	if !line(m.Name, 80) || !line(m.Description, 300) {
 		return errors.New("a name (80 bytes) and a description (300) are one line of text")
+	}
+	if m.Name != "" && Key(m.Name) == "" {
+		return errors.New("a name has letters or digits")
+	}
+	if m.Provider == "claude" && aliases[Key(m.Name)] {
+		return fmt.Errorf("%q is an alias of Claude Code, not a name", m.Name)
 	}
 	if len(m.Efforts) > 8 {
 		return errors.New("at most 8 effort levels")
@@ -203,32 +251,40 @@ func (c *Current) Set(catalog *Catalog) {
 }
 
 // over is feed with what it leaves out of base. A provider feed lists any
-// model for is listed as feed lists it (a retired model goes away); another
-// keeps base's list. A price feed does not give keeps base's, so recorded
-// usage stays priced.
+// model for is listed as feed lists it, in its order (a retired model goes
+// away); another keeps base's list and order. A price feed does not give
+// keeps base's, so recorded usage stays priced.
 func over(base, feed *Catalog) *Catalog {
-	out := &Catalog{Schema: feed.Schema, Models: append([]Model(nil), feed.Models...)}
-	at, lists := map[string]int{}, map[string]bool{}
-	for i, m := range out.Models {
-		at[m.Provider+"/"+m.ID] = i
+	out := &Catalog{Schema: feed.Schema}
+	lists, given, built := map[string]bool{}, map[string]Model{}, map[string]Model{}
+	for _, m := range feed.Models {
+		given[m.Provider+"/"+m.ID] = m
 		lists[m.Provider] = lists[m.Provider] || m.Name != ""
 	}
 	for _, m := range base.Models {
+		key := m.Provider + "/" + m.ID
+		built[key] = m
+		fed, ok := given[key]
 		if lists[m.Provider] {
-			m.Name, m.Description, m.Efforts = "", "", nil
+			if !ok && m.Price != nil {
+				out.Models = append(out.Models, Model{Provider: m.Provider, ID: m.ID, Price: m.Price})
+			}
+			continue
 		}
-		if i, ok := at[m.Provider+"/"+m.ID]; !ok {
-			if m.Name != "" || m.Price != nil {
-				out.Models = append(out.Models, m)
-			}
-		} else {
-			if out.Models[i].Price == nil {
-				out.Models[i].Price = m.Price
-			}
-			if out.Models[i].Name == "" {
-				out.Models[i].Name, out.Models[i].Description, out.Models[i].Efforts = m.Name, m.Description, m.Efforts
-			}
+		if ok && fed.Price != nil {
+			m.Price = fed.Price
 		}
+		out.Models = append(out.Models, m)
+	}
+	for _, m := range feed.Models {
+		known, ok := built[m.Provider+"/"+m.ID]
+		if ok && !lists[m.Provider] {
+			continue
+		}
+		if m.Price == nil {
+			m.Price = known.Price
+		}
+		out.Models = append(out.Models, m)
 	}
 	return out
 }

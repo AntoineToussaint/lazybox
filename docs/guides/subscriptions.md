@@ -106,7 +106,7 @@ Both conversations link to each other on every device. To have this happen by
 itself when every account of an agent is used up, see the
 [account policy's `continueIn`](extensions.md#account-policies).
 
-Double-click a subscription in either dialog, or on the limit card, to use it
+Double-click a subscription that can take work in either dialog, or on the limit card, to use it
 at once.
 
 In **Switch subscription…**, the refresh icon beside the close button asks the

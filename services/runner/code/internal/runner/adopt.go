@@ -80,6 +80,7 @@ func (b *Bench) sessionOpen(e *Execution, contextText, resume string) agent.Open
 	open := agent.Open{ID: e.ID, Cwd: e.Cwd, Purpose: e.Purpose, Isolated: e.Profile.Isolation == "environment", Context: contextText, Model: e.Options.Model, Effort: e.Options.Effort, Permission: e.Options.Permission, Workflow: e.Options.Workflow, ClaudeAIConnectors: b.Preferences.Snapshot().ClaudeAIConnectors, Gateway: e.Options.Gateway, Profile: e.Profile.ID, Env: e.Env, Resume: resume, Host: &agent.Hosting{Root: b.Config.HostRoot, Backend: b.hosting}}
 	open.Tools = b.executionTools(e, e.Env)
 	open.Browser = e.browserTools
+	open.MCPServers = b.mcpServersFor(e.Purpose, e.Profile.Provider)
 	return open
 }
 

@@ -15,6 +15,9 @@ type Type struct {
 	Workspace bool
 	// Delegates: it may start other agents, conversations and missions.
 	Delegates bool
+	// Integrations: it is given the person's MCP servers (Settings → MCP
+	// servers). A reviewer is not: it reads, and files findings.
+	Integrations bool
 	// Reviewable: its turns can be reviewed. A reviewer's own are not.
 	Reviewable bool
 	// Listed: it is a conversation of its own in the sidebar, tabs and lists.
@@ -42,13 +45,13 @@ const (
 )
 
 var types = map[string]Type{
-	Coding: {Name: Coding, Label: "Coding agent", Workspace: true, Delegates: true, Reviewable: true, Listed: true, ReachesInbox: true, UI: "chat"},
+	Coding: {Name: Coding, Label: "Coding agent", Workspace: true, Integrations: true, Delegates: true, Reviewable: true, Listed: true, ReachesInbox: true, UI: "chat"},
 	// A reviewer reads a conversation's work and files findings. It belongs
 	// to its review: its card in the author's conversation and the review
 	// tray open it.
 	Reviewer: {Name: Reviewer, Label: "Reviewer", Workspace: true, ReachesInbox: true, CloseWhenDelivered: true, UI: "reviewer"},
 	// An artifact companion works beside one artifact, opened from it.
-	Artifact: {Name: Artifact, Label: "Artifact companion", Workspace: true, Reviewable: true, ReachesInbox: true, UI: "companion"},
+	Artifact: {Name: Artifact, Label: "Artifact companion", Workspace: true, Integrations: true, Reviewable: true, ReachesInbox: true, UI: "companion"},
 	Help:     {Name: Help, Label: "Ask Lazybox", Assistant: true, UI: "assistant"},
 	Planning: {Name: Planning, Label: "Planning assistant", Assistant: true, UI: "assistant"},
 	Summary:  {Name: Summary, Label: "Summary assistant", Assistant: true, UI: "assistant"},

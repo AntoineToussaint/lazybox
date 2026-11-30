@@ -91,6 +91,27 @@ func TestAFullQueueStillTakesAnswers(t *testing.T) {
 	}
 }
 
+// An MCP server action names its server and one of the actions the Runner
+// knows; anything else is refused before it reaches the agent.
+func TestMcpServerActionIsCheckedBeforeItReachesTheAgent(t *testing.T) {
+	e, native, _, _ := durableEngine(t)
+	ctx := contextFor(t)
+	for name, op := range map[string]agent.Operation{
+		"no server":         {ID: "a", Kind: agent.McpServerAction, Action: agent.MCPReconnect},
+		"an unknown action": {ID: "b", Kind: agent.McpServerAction, Server: "tracker", Action: "delete"},
+	} {
+		if _, err := e.Apply(ctx, op); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+	if _, err := e.Apply(ctx, agent.Operation{ID: "c", Kind: agent.McpServerAction, Server: "tracker", Action: agent.MCPDisable}); err != nil {
+		t.Fatal(err)
+	}
+	if op := applied(t, native); op.Server != "tracker" || op.Action != agent.MCPDisable {
+		t.Fatalf("the agent was given %+v", op)
+	}
+}
+
 func TestOperationIdentitiesKeepTheLatestAndWhatIsQueued(t *testing.T) {
 	previous := opWindow
 	opWindow = 16

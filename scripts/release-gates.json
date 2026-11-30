@@ -22,6 +22,7 @@
     { "id": "telemetry", "scope": "ui", "script": "test:telemetry" },
     { "id": "agent-settings", "scope": "ui", "script": "test:agent-settings" },
     { "id": "acp", "scope": "ui", "script": "test:acp" },
+    { "id": "mcp", "scope": "ui", "script": "test:mcp" },
     { "id": "activity-review", "scope": "ui", "script": "test:activity-review" },
     { "id": "activity-presentation", "scope": "ui", "script": "test:activity-presentation" },
     { "id": "rich-activity", "scope": "ui", "script": "test:rich-activity" },

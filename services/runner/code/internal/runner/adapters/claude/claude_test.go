@@ -72,6 +72,46 @@ func TestStopAgentReachesOnlyAWorkerThatSupportsIt(t *testing.T) {
 	}
 }
 
+// An MCP server action (reconnect, off, on) reaches a worker that takes them,
+// with the server and the action. An older worker is never asked, and Claude
+// Code signs in to a server only in its own CLI.
+func TestMcpServerActionReachesOnlyAWorkerThatTakesIt(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	script := func(features string) string {
+		return `read -r line
+printf '%s\n' '{"id":"lazybox-1","result":{"reference":"ref","features":` + features + `}}'
+while IFS= read -r line; do
+  case "$line" in
+    *'"method":"mcp_server"'*'"server":"tracker"'*'"action":"reconnect"'*) printf '%s\n' '{"id":"lazybox-2","result":{"delivery":"acknowledged"}}' ;;
+    *) printf '%s\n' '{"id":"lazybox-2","error":{"message":"unexpected"}}' ;;
+  esac
+done
+`
+	}
+	for _, tc := range []struct {
+		features, action string
+		works            bool
+	}{{`["mcp_actions"]`, agent.MCPReconnect, true}, {`["permission"]`, agent.MCPReconnect, false}, {`["mcp_actions"]`, agent.MCPSignIn, false}} {
+		worker := filepath.Join(t.TempDir(), "worker.sh")
+		if err := os.WriteFile(worker, []byte(script(tc.features)), 0700); err != nil {
+			t.Fatal(err)
+		}
+		session, err := Adapter{Node: "/bin/sh", Worker: worker}.Open(ctx, agent.Open{Cwd: t.TempDir()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := session.Apply(ctx, agent.Operation{ID: "act", Kind: agent.McpServerAction, Server: "tracker", Action: tc.action})
+		if tc.works && (err != nil || r.Delivery != "acknowledged" || r.ID != "act") {
+			t.Fatalf("%s %s: not acknowledged: %+v %v", tc.features, tc.action, r, err)
+		}
+		if !tc.works && !errors.Is(err, agent.ErrUnsupported) {
+			t.Fatalf("%s %s: got %v, want unsupported", tc.features, tc.action, err)
+		}
+		_ = session.Close()
+	}
+}
+
 // A conversation is named by the worker that offers it (Claude Code's own
 // title generator); an older worker is not asked.
 func TestTitleReachesOnlyAWorkerThatSupportsIt(t *testing.T) {
@@ -137,6 +177,29 @@ while IFS= read -r line; do :; done
 		}
 		_ = session.Close()
 	}
+}
+
+// The person's MCP servers reach the worker at open, values included: the
+// worker hands them to the SDK beside its own.
+func TestOpenGivesTheWorkerThePersonsMCPServers(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	worker := filepath.Join(t.TempDir(), "worker.sh")
+	script := `read -r line
+case "$line" in
+  *'"mcpServers":[{"name":"tracker","transport":"http","url":"https://mcp.example/mcp","headers":{"Authorization":"Bearer t"}}]'*) printf '%s\n' '{"id":"lazybox-1","result":{"reference":"ref","features":[]}}' ;;
+  *) printf '%s\n' '{"id":"lazybox-1","error":{"message":"MCP servers missing"}}' ;;
+esac
+while IFS= read -r line; do :; done
+`
+	if err := os.WriteFile(worker, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	session, err := Adapter{Node: "/bin/sh", Worker: worker}.Open(ctx, agent.Open{Cwd: t.TempDir(), MCPServers: []agent.MCPServer{{Name: "tracker", Transport: agent.MCPHTTP, URL: "https://mcp.example/mcp", Headers: map[string]string{"Authorization": "Bearer t"}}}})
+	if err != nil {
+		t.Fatalf("the worker was not given the servers: %v", err)
+	}
+	_ = session.Close()
 }
 
 // A worker line the Runner cannot read is skipped, never the end of

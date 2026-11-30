@@ -97,6 +97,14 @@ try{
  await folder.locator(':scope > summary').focus();
  await page.keyboard.press('Enter');
  await expect(child).toBeVisible();
+ // The workspace's only conversation, once reviewed, is listed under its card like any author, and its
+ // review hangs off it (not off the workspace) and says which conversation it reviews.
+ const listed=nav.getByRole('navigation',{name:'Workspace conversations'}).filter({has:page.locator('[data-review-child]').filter({hasText:first.title})});
+ await expect(listed.locator('.conversation-row .conversation-label strong')).toHaveText([author.title,first.title]);
+ await expect(listed.locator('.conversation-row').first()).not.toHaveAttribute('data-review-child','true');
+ await expect(child.locator('.conversation-link')).toHaveAttribute('title',new RegExp(`Reviews “${author.title}”`));
+ await expect(nav.locator('.workspace-agent').filter({hasText:author.title})).toHaveCount(0);
+ await page.screenshot({path:'.cache/review-from-chat-sidebar.png'});
  await child.getByRole('button').first().click();
  await expect(activeTab().filter({hasText:'Review · Codex'})).toHaveCount(1);
  await nav.getByText('Harden the handler',{exact:true}).first().click();

@@ -394,8 +394,11 @@ function WorkspaceList({
             const parent = reviewParent(s);
             return parent && (parent === author.id || parent === author.conversationId);
           });
+          // A workspace's only conversation speaks on its card, unless it has
+          // reviews: then it is listed under the card like any author, so each
+          // review hangs off the conversation it reviews, not off the workspace.
           const single =
-            index.complete && rows.length === 1 ? rows[0] : undefined;
+            index.complete && rows.length === 1 && !reviewsOf(rows[0]).length ? rows[0] : undefined;
           return (
             <div key={collection.id} className="collection-group" {...reorder.itemProps(collection.id)}>
               <WorkspaceRow
@@ -430,13 +433,9 @@ function WorkspaceList({
                 onManage={() => setManaging(collection)}
                 onSaved={refresh}
                 fold={rows.length > 1 ? { folded: folded.includes(collection.id), count: rows.length, toggle: () => toggleFold(collection.id) } : undefined}
+                listedBelow={!single && rows.length === 1}
                 hover={{ sessions: rows, summary: git.byWorkspace.get(collection.id), links: tracked.links, onOpenConversation: (sessionId) => onTarget({ collectionId: collection.id, sessionId, commandId: "" }) }}
               />
-              {single && reviewsOf(single).length > 0 && (
-                <div className="workspace-conversations">
-                  <ConversationList sessions={reviewsOf(single)} nestedReviews compact collectionId={collection.id} target={target} onTarget={onTarget}/>
-                </div>
-              )}
               {!single && rows.length > 0 && (rows.length === 1 || !folded.includes(collection.id)) && (
                 <div className="workspace-conversations">
                   <ConversationList

@@ -38,6 +38,11 @@ const (
 	RunnerService_GetProviderAvailability_FullMethodName      = "/lazybox.bench.v1.RunnerService/GetProviderAvailability"
 	RunnerService_SaveAcpAgent_FullMethodName                 = "/lazybox.bench.v1.RunnerService/SaveAcpAgent"
 	RunnerService_RemoveAcpAgent_FullMethodName               = "/lazybox.bench.v1.RunnerService/RemoveAcpAgent"
+	RunnerService_GetMcpCatalog_FullMethodName                = "/lazybox.bench.v1.RunnerService/GetMcpCatalog"
+	RunnerService_SaveMcpServer_FullMethodName                = "/lazybox.bench.v1.RunnerService/SaveMcpServer"
+	RunnerService_RemoveMcpServer_FullMethodName              = "/lazybox.bench.v1.RunnerService/RemoveMcpServer"
+	RunnerService_SetMcpServerEnabled_FullMethodName          = "/lazybox.bench.v1.RunnerService/SetMcpServerEnabled"
+	RunnerService_ImportMcpServer_FullMethodName              = "/lazybox.bench.v1.RunnerService/ImportMcpServer"
 	RunnerService_GetTelemetry_FullMethodName                 = "/lazybox.bench.v1.RunnerService/GetTelemetry"
 	RunnerService_RenameCollection_FullMethodName             = "/lazybox.bench.v1.RunnerService/RenameCollection"
 	RunnerService_AddSubscription_FullMethodName              = "/lazybox.bench.v1.RunnerService/AddSubscription"
@@ -313,6 +318,19 @@ type RunnerServiceClient interface {
 	// Owner only. Removes a custom ACP agent, or restores a built-in one's
 	// command. Running conversations keep their agent.
 	RemoveAcpAgent(ctx context.Context, in *RemoveAcpAgentRequest, opts ...grpc.CallOption) (*ProviderAvailability, error)
+	// Owner only. The MCP servers Lazybox gives every coding agent, whichever
+	// provider and subscription runs it, and the ones found in the person's own
+	// Claude Code and Codex configuration (MCP.md). Each change answers with
+	// the catalog after it, and reaches the agents started afterwards.
+	GetMcpCatalog(ctx context.Context, in *McpCatalogRequest, opts ...grpc.CallOption) (*McpCatalog, error)
+	// Adds a server, or changes the one of its name.
+	SaveMcpServer(ctx context.Context, in *SaveMcpServerRequest, opts ...grpc.CallOption) (*McpCatalog, error)
+	RemoveMcpServer(ctx context.Context, in *RemoveMcpServerRequest, opts ...grpc.CallOption) (*McpCatalog, error)
+	// Keeps a server without giving it to new agents, or gives it again.
+	SetMcpServerEnabled(ctx context.Context, in *SetMcpServerEnabledRequest, opts ...grpc.CallOption) (*McpCatalog, error)
+	// Copies a found server into Lazybox, with its environment and header
+	// values: the Runner reads them, and no client sees them.
+	ImportMcpServer(ctx context.Context, in *ImportMcpServerRequest, opts ...grpc.CallOption) (*McpCatalog, error)
 	GetTelemetry(ctx context.Context, in *TelemetryRequest, opts ...grpc.CallOption) (*TelemetryReport, error)
 	RenameCollection(ctx context.Context, in *RenameCollectionRequest, opts ...grpc.CallOption) (*CollectionResponse, error)
 	AddSubscription(ctx context.Context, in *AddSubscriptionRequest, opts ...grpc.CallOption) (*SubscriptionEnrollment, error)
@@ -1038,6 +1056,56 @@ func (c *runnerServiceClient) RemoveAcpAgent(ctx context.Context, in *RemoveAcpA
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ProviderAvailability)
 	err := c.cc.Invoke(ctx, RunnerService_RemoveAcpAgent_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) GetMcpCatalog(ctx context.Context, in *McpCatalogRequest, opts ...grpc.CallOption) (*McpCatalog, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(McpCatalog)
+	err := c.cc.Invoke(ctx, RunnerService_GetMcpCatalog_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) SaveMcpServer(ctx context.Context, in *SaveMcpServerRequest, opts ...grpc.CallOption) (*McpCatalog, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(McpCatalog)
+	err := c.cc.Invoke(ctx, RunnerService_SaveMcpServer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) RemoveMcpServer(ctx context.Context, in *RemoveMcpServerRequest, opts ...grpc.CallOption) (*McpCatalog, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(McpCatalog)
+	err := c.cc.Invoke(ctx, RunnerService_RemoveMcpServer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) SetMcpServerEnabled(ctx context.Context, in *SetMcpServerEnabledRequest, opts ...grpc.CallOption) (*McpCatalog, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(McpCatalog)
+	err := c.cc.Invoke(ctx, RunnerService_SetMcpServerEnabled_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) ImportMcpServer(ctx context.Context, in *ImportMcpServerRequest, opts ...grpc.CallOption) (*McpCatalog, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(McpCatalog)
+	err := c.cc.Invoke(ctx, RunnerService_ImportMcpServer_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -3378,6 +3446,19 @@ type RunnerServiceServer interface {
 	// Owner only. Removes a custom ACP agent, or restores a built-in one's
 	// command. Running conversations keep their agent.
 	RemoveAcpAgent(context.Context, *RemoveAcpAgentRequest) (*ProviderAvailability, error)
+	// Owner only. The MCP servers Lazybox gives every coding agent, whichever
+	// provider and subscription runs it, and the ones found in the person's own
+	// Claude Code and Codex configuration (MCP.md). Each change answers with
+	// the catalog after it, and reaches the agents started afterwards.
+	GetMcpCatalog(context.Context, *McpCatalogRequest) (*McpCatalog, error)
+	// Adds a server, or changes the one of its name.
+	SaveMcpServer(context.Context, *SaveMcpServerRequest) (*McpCatalog, error)
+	RemoveMcpServer(context.Context, *RemoveMcpServerRequest) (*McpCatalog, error)
+	// Keeps a server without giving it to new agents, or gives it again.
+	SetMcpServerEnabled(context.Context, *SetMcpServerEnabledRequest) (*McpCatalog, error)
+	// Copies a found server into Lazybox, with its environment and header
+	// values: the Runner reads them, and no client sees them.
+	ImportMcpServer(context.Context, *ImportMcpServerRequest) (*McpCatalog, error)
 	GetTelemetry(context.Context, *TelemetryRequest) (*TelemetryReport, error)
 	RenameCollection(context.Context, *RenameCollectionRequest) (*CollectionResponse, error)
 	AddSubscription(context.Context, *AddSubscriptionRequest) (*SubscriptionEnrollment, error)
@@ -3973,6 +4054,21 @@ func (UnimplementedRunnerServiceServer) SaveAcpAgent(context.Context, *SaveAcpAg
 }
 func (UnimplementedRunnerServiceServer) RemoveAcpAgent(context.Context, *RemoveAcpAgentRequest) (*ProviderAvailability, error) {
 	return nil, status.Error(codes.Unimplemented, "method RemoveAcpAgent not implemented")
+}
+func (UnimplementedRunnerServiceServer) GetMcpCatalog(context.Context, *McpCatalogRequest) (*McpCatalog, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetMcpCatalog not implemented")
+}
+func (UnimplementedRunnerServiceServer) SaveMcpServer(context.Context, *SaveMcpServerRequest) (*McpCatalog, error) {
+	return nil, status.Error(codes.Unimplemented, "method SaveMcpServer not implemented")
+}
+func (UnimplementedRunnerServiceServer) RemoveMcpServer(context.Context, *RemoveMcpServerRequest) (*McpCatalog, error) {
+	return nil, status.Error(codes.Unimplemented, "method RemoveMcpServer not implemented")
+}
+func (UnimplementedRunnerServiceServer) SetMcpServerEnabled(context.Context, *SetMcpServerEnabledRequest) (*McpCatalog, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetMcpServerEnabled not implemented")
+}
+func (UnimplementedRunnerServiceServer) ImportMcpServer(context.Context, *ImportMcpServerRequest) (*McpCatalog, error) {
+	return nil, status.Error(codes.Unimplemented, "method ImportMcpServer not implemented")
 }
 func (UnimplementedRunnerServiceServer) GetTelemetry(context.Context, *TelemetryRequest) (*TelemetryReport, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetTelemetry not implemented")
@@ -4980,6 +5076,96 @@ func _RunnerService_RemoveAcpAgent_Handler(srv interface{}, ctx context.Context,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RunnerServiceServer).RemoveAcpAgent(ctx, req.(*RemoveAcpAgentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_GetMcpCatalog_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(McpCatalogRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).GetMcpCatalog(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_GetMcpCatalog_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).GetMcpCatalog(ctx, req.(*McpCatalogRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_SaveMcpServer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SaveMcpServerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).SaveMcpServer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_SaveMcpServer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).SaveMcpServer(ctx, req.(*SaveMcpServerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_RemoveMcpServer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RemoveMcpServerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).RemoveMcpServer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_RemoveMcpServer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).RemoveMcpServer(ctx, req.(*RemoveMcpServerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_SetMcpServerEnabled_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetMcpServerEnabledRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).SetMcpServerEnabled(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_SetMcpServerEnabled_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).SetMcpServerEnabled(ctx, req.(*SetMcpServerEnabledRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_ImportMcpServer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ImportMcpServerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ImportMcpServer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ImportMcpServer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ImportMcpServer(ctx, req.(*ImportMcpServerRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -9055,6 +9241,26 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RemoveAcpAgent",
 			Handler:    _RunnerService_RemoveAcpAgent_Handler,
+		},
+		{
+			MethodName: "GetMcpCatalog",
+			Handler:    _RunnerService_GetMcpCatalog_Handler,
+		},
+		{
+			MethodName: "SaveMcpServer",
+			Handler:    _RunnerService_SaveMcpServer_Handler,
+		},
+		{
+			MethodName: "RemoveMcpServer",
+			Handler:    _RunnerService_RemoveMcpServer_Handler,
+		},
+		{
+			MethodName: "SetMcpServerEnabled",
+			Handler:    _RunnerService_SetMcpServerEnabled_Handler,
+		},
+		{
+			MethodName: "ImportMcpServer",
+			Handler:    _RunnerService_ImportMcpServer_Handler,
 		},
 		{
 			MethodName: "GetTelemetry",

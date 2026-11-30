@@ -125,6 +125,7 @@ func configureRunnerAt(ctx context.Context, config *adapters.Configuration, addr
 	}
 	// The ACP agents installed on this computer are offered (ACP.md).
 	cfg.ACPLookPath = exec.LookPath
+	cfg.MCPEnvironment = os.Getenv
 	if root := os.Getenv("LAZYBOX_V2_WORKTREE_ROOT"); root != "" {
 		cfg.WorktreeRoot = root
 	}

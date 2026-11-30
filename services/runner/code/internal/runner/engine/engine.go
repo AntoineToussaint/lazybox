@@ -306,6 +306,15 @@ func validate(op agent.Operation, c agent.Capabilities) error {
 		default:
 			return errors.New("unknown provider catalog")
 		}
+	case agent.McpServerAction:
+		if op.Server == "" || len(op.Server) > 256 {
+			return errors.New("MCP server name required")
+		}
+		switch op.Action {
+		case agent.MCPReconnect, agent.MCPEnable, agent.MCPDisable, agent.MCPSignIn:
+		default:
+			return errors.New("unknown MCP server action")
+		}
 	case agent.Interrupt, agent.ListMcpServers, agent.CompactContext:
 	case agent.RevokeGrant:
 		if op.GrantID == "" || len(op.GrantID) > 128 {

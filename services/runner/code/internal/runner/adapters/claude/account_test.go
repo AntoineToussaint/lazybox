@@ -27,14 +27,17 @@ import os,sys,json,subprocess,shlex,time
 home=os.environ['CLAUDE_CONFIG_DIR']
 assert os.path.realpath(os.getcwd())==os.path.realpath(home)
 assert not os.environ.get('DISABLE_LOGIN_COMMAND')
-if sys.argv[1:]==['auth','login','--claudeai']:
+if sys.argv[1:]==['auth','login','--claudeai','--email=work@example.invalid']:
  subprocess.run([os.environ['BROWSER']]+['https://claude.com/cai/oauth/authorize?state=fixture&redirect_uri=http%3A%2F%2Flocalhost%3A54321%2Fcallback'],check=True)
  if os.environ['FIXTURE_MODE']=='cancel':time.sleep(60)
  time.sleep(.2)
  open(home+'/fixture-auth','w').write('fixture-private-login')
 elif sys.argv[1:]==['auth','status']:
  assert os.path.isfile(home+'/fixture-auth')
- print(json.dumps({'loggedIn':True,'authMethod':'claude.ai','configDirectory':'/wrong' if os.environ['FIXTURE_MODE']=='wrong-store' else home}))
+ print(json.dumps({'loggedIn':True,'authMethod':'claude.ai','configDirectory':'/wrong' if os.environ['FIXTURE_MODE']=='wrong-store' else home,'email':'work@example.invalid'}))
+elif sys.argv[1:]==['auth','logout']:
+ assert not os.environ.get('DISABLE_LOGOUT_COMMAND')
+ os.remove(home+'/fixture-auth')
 else:raise Exception('unexpected CLI command')
 `
 			if err := os.WriteFile(binary, []byte(source), 0700); err != nil {
@@ -42,11 +45,12 @@ else:raise Exception('unexpected CLI command')
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			client, err := OpenAccount(ctx, binary, []string{"PATH=" + os.Getenv("PATH"), "CLAUDE_CONFIG_DIR=" + home, "DISABLE_LOGIN_COMMAND=1", "FIXTURE_MODE=" + mode}, home)
+			client, err := OpenAccount(ctx, binary, []string{"PATH=" + os.Getenv("PATH"), "CLAUDE_CONFIG_DIR=" + home, "DISABLE_LOGIN_COMMAND=1", "DISABLE_LOGOUT_COMMAND=1", "FIXTURE_MODE=" + mode}, home)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer client.Close()
+			client.SuggestEmail("work@example.invalid")
 			login, err := client.Login(ctx, accounts.BrowserSignIn)
 			if err != nil || !strings.HasPrefix(login.URL, "https://claude.com/") || login.Code != "" {
 				t.Fatal("missing browser callback URL", err)
@@ -60,6 +64,17 @@ else:raise Exception('unexpected CLI command')
 			err = client.WaitLogin(ctx, login.ID)
 			if (mode == "success") != (err == nil) {
 				t.Fatalf("unexpected completion: %v", err)
+			}
+			if mode == "success" {
+				if email, err := client.SignedInEmail(ctx); err != nil || email != "work@example.invalid" {
+					t.Fatal("signed-in account not reported", email, err)
+				}
+				if err = client.SignOut(ctx); err != nil {
+					t.Fatal(err)
+				}
+				if _, err = os.Stat(filepath.Join(home, "fixture-auth")); !os.IsNotExist(err) {
+					t.Fatal("sign-out left the login", err)
+				}
 			}
 			client.Close()
 			paths, _ := filepath.Glob(filepath.Join(home, ".login-*"))

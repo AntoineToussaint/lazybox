@@ -15,6 +15,7 @@ import { DraggableDialog, DialogHeader } from './DraggableDialog';
 import { Fragment, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { Profile, SubscriptionEnrollment, UsageWindow } from '@lazybox/protocol';
 import type { AppHost, ViewStateStore, ZoomHost } from '@lazybox/platform';
+import { Code, ConnectError } from '@lazybox/client-core';
 import { useRunner } from './RunnerContext';
 import { backWhen, comeback, resetTime, signInDefault, subscriptionName, untilText, type Comeback, type SignInMethod } from './subscription-model';
 import { showToast } from './toasts';
@@ -102,12 +103,12 @@ function comebackLine(back: Comeback, now: number, refreshing: boolean): { text:
     case 'back': { const when = backWhen(back.resetAt, now); return { text: `${when[0].toUpperCase()}${when.slice(1)}`, tone: 'warn' }; }
     case 'due': return { text: refreshing ? 'Should be available again — checking…' : 'Should be available again. Refresh to confirm.', tone: 'muted' };
     case 'unknown': return { text: 'Limit reached · reset time not reported. Refresh to check again.', tone: 'warn' };
-    case 'sign-in': return { text: 'Signed out by the provider. Add the subscription again to sign in.', tone: 'bad' };
+    case 'sign-in': return { text: 'Signed out by the provider.', tone: 'bad' };
     case 'billing': return { text: 'The provider reports a billing problem with this account.', tone: 'bad' };
   }
 }
 
-function SubscriptionCard({ profile, now, refreshing, error, onRefresh, onRename, footer }: { profile: Profile; now: number; refreshing: boolean; error?: string; onRefresh(): void; onRename(): void; footer: ReactNode }) {
+function SubscriptionCard({ profile, now, refreshing, error, onRefresh, onRename, signIn, footer }: { /** Signs in to this subscription again; absent where Lazybox cannot. */ signIn?: { label: string; disabled: boolean; title?: string; start(): void }; profile: Profile; now: number; refreshing: boolean; error?: string; onRefresh(): void; onRename(): void; footer: ReactNode }) {
   const usage = profile.availability, windows = usage?.windows || [], codex = profile.provider === 'codex';
   const name = profile.label || (codex ? 'Current Codex account' : 'Current Claude account');
   const back = comeback(profile, now), line = comebackLine(back, now, refreshing);
@@ -123,6 +124,7 @@ function SubscriptionCard({ profile, now, refreshing, error, onRefresh, onRename
       <div className="subscription-identity"><div className="subscription-name"><h3 title={name}>{name}</h3><button type="button" className="icon-button" onClick={onRename} aria-label="Rename subscription" title="Rename subscription"><Icon name="pencil" size={13}/></button></div>{usage?.email && <small className="subscription-email">{usage.email}</small>}<div className="subscription-meta"><span>{codex ? 'Codex' : 'Claude'}{usage?.plan ? ` · ${usage.plan[0].toUpperCase()}${usage.plan.slice(1)}` : ''}</span><span className={`account-state tone-${tone}`}>{state}</span></div></div>
     </header>
     {line && <p className={`subscription-back tone-${line.tone}`} role="status" title={back.kind === 'back' || back.kind === 'due' ? new Date(back.resetAt * 1000).toLocaleString() : undefined}>{line.text}</p>}
+    {back.kind === 'sign-in' && signIn && <button type="button" className="primary subscription-sign-in" disabled={signIn.disabled} title={signIn.title} aria-label={`${signIn.label}: ${name}`} onClick={signIn.start}>{signIn.label}</button>}
     <div className="subscription-usage">{windows.length ? windows.map(window => {
       const label = windowName(window), stale = passed(window), known = Number.isFinite(window.usedPercent);
       return <div className={`usage-window${stale ? ' is-reset' : ''}${known && window.usedPercent >= 100 && !stale ? ' is-full' : ''}`} key={window.name} title={window.resetAt > 0n ? `${stale ? 'Reset' : 'Resets'} ${new Date(Number(window.resetAt) * 1000).toLocaleString()}` : 'Reset time not reported'}>
@@ -188,9 +190,11 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
   const tab = shownTab || ownTab, setTab = (next: SettingsTab) => { setOwnTab(next); onTab?.(next); };
   const storageKey = `${viewState?.scope || viewState?.key}:subscription-enrollment`;
   const [flowID, setFlowID] = useState(() => { try { return viewState?.getItem(storageKey) || ''; } catch { return ''; } });
-  const [restoreRequest, setRestoreRequest] = useState<{ key: string; provider: string } | undefined>(() => { try { const value = JSON.parse(viewState?.getItem(`${storageKey}:request`) || 'null'); return value && typeof value.key === 'string' && ['codex', 'claude'].includes(value.provider) ? value : undefined; } catch { return undefined; } });
+  const [restoreRequest, setRestoreRequest] = useState<{ key: string; provider: string; profileId?: string } | undefined>(() => { try { const value = JSON.parse(viewState?.getItem(`${storageKey}:request`) || 'null'); return value && typeof value.key === 'string' && ['codex', 'claude'].includes(value.provider) ? value : undefined; } catch { return undefined; } });
   const [flow, setFlow] = useState<SubscriptionEnrollment>();
   const [adding, setAdding] = useState(initialAddSubscription);
+  // The saved subscription the dialog signs in to again; undefined when it adds one.
+  const [again, setAgain] = useState<Pick<Profile, 'id' | 'label' | 'provider'>>();
   const [provider, setProvider] = useState<'claude' | 'codex'>('codex');
   // Codex: the browser from this computer (its callback reaches Codex on the Runner's computer), a code from anywhere else.
   const [local] = useState(() => signInDefault(typeof location === 'undefined' ? '' : location.hostname) === 'browser');
@@ -207,7 +211,7 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
   const [refreshErrors, setRefreshErrors] = useState<Record<string, string>>({});
   const [updated, setUpdated] = useState<Record<string, Profile>>({});
   const dialog = useRef<HTMLDialogElement>(null), labelInput = useRef<HTMLInputElement>(null);
-  const attempt = useRef<{ key: string; provider: string; label: string; method: SignInMethod | '' } | undefined>(undefined);
+  const attempt = useRef<{ key: string; provider: string; label: string; method: SignInMethod | ''; profileId: string } | undefined>(undefined);
   const inFlight = useRef(false);
   const autoOpen = useRef(false);
   const dismissed = useRef(new Set<string>());
@@ -232,7 +236,7 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
       if (controller.signal.aborted) return;
       setFlow(next);
       if (next.id) rememberFlow(next.id);
-      else { setAdding(true); setError(next.error || 'Sign-in request not found.'); }
+      else { if (!restoreRequest.profileId) setAdding(true); setError(next.error || 'Sign-in request not found.'); }
       setRestoreRequest(undefined);
       try { viewState?.setItem(`${storageKey}:request`, ''); } catch { /* the non-secret request reference can be retried */ }
     }).catch(() => { if (!controller.signal.aborted) setError('Could not recover the previous enrollment. Reconnect before adding another account.'); });
@@ -254,20 +258,32 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
     void update(); const timer = setInterval(() => void update(), 1500);
     return () => { controller.abort(); clearInterval(timer); };
   }, [api, flowID]);
-  const start = async (kind: 'claude' | 'codex', name: string, how: SignInMethod) => {
-    if (inFlight.current || !name.trim()) return;
+  const start = async (kind: 'claude' | 'codex', name: string, how: SignInMethod, profileId = '') => {
+    if (inFlight.current || (!name.trim() && !profileId)) return;
     inFlight.current = true; autoOpen.current = true; setSubmitting(true); setError('');
     // Claude signs in only in the browser: its request names no method (the Runner's default).
     const signInMethod: SignInMethod | '' = kind === 'codex' ? how : '';
     const old = attempt.current;
-    const next = old?.provider === kind && old.label === name && old.method === signInMethod ? old : { key: crypto.randomUUID(), provider: kind, label: name, method: signInMethod };
+    const next = old?.provider === kind && old.label === name && old.method === signInMethod && old.profileId === profileId ? old : { key: crypto.randomUUID(), provider: kind, label: name, method: signInMethod, profileId };
     attempt.current = next;
-    try { viewState?.setItem(`${storageKey}:request`, JSON.stringify({ key: next.key, provider: kind })); } catch { setError('Could not retain the sign-in request reference.'); }
+    try { viewState?.setItem(`${storageKey}:request`, JSON.stringify({ key: next.key, provider: kind, profileId })); } catch { setError('Could not retain the sign-in request reference.'); }
     try {
-      const result = await api.addSubscription({ requestKey: next.key, provider: kind, label: name.trim(), subscriptionToken: '', signInMethod }, { signal: lifetime.current!.signal, timeoutMs: 30000 });
+      const result = await api.addSubscription({ requestKey: next.key, provider: kind, label: name.trim(), subscriptionToken: '', signInMethod, profileId }, { signal: lifetime.current!.signal, timeoutMs: 30000 });
       if (!lifetime.current?.signal.aborted) { setFlow(result); rememberFlow(result.id); attempt.current = undefined; viewState?.setItem(`${storageKey}:request`, ''); }
-    } catch { if (!lifetime.current?.signal.aborted) setError('Could not confirm the subscription request. Retry unchanged to check the same request.'); }
-    finally { inFlight.current = false; if (!lifetime.current?.signal.aborted) {setSubmitting(false);if(!dialog.current?.open && attempt.current) {setRestoreRequest({key:attempt.current.key,provider:attempt.current.provider});attempt.current=undefined;}} }
+    } catch (failure) {
+      // A refusal says why (it is still signed in, or another sign-in has it); nothing started.
+      const refused = !!profileId && [Code.FailedPrecondition, Code.NotFound].includes(ConnectError.from(failure).code);
+      if (refused) { attempt.current = undefined; try { viewState?.setItem(`${storageKey}:request`, ''); } catch { /* the non-secret request reference can be retried */ } }
+      if (!lifetime.current?.signal.aborted) setError(refused ? settingsError(failure, 'sign in') : 'Could not confirm the subscription request. Retry unchanged to check the same request.');
+    }
+    finally { inFlight.current = false; if (!lifetime.current?.signal.aborted) {setSubmitting(false);if(!dialog.current?.open && attempt.current) {setRestoreRequest({key:attempt.current.key,provider:attempt.current.provider,profileId:attempt.current.profileId});attempt.current=undefined;}} }
+  };
+  // Signs in to a saved subscription again: the card's one click opens the provider's page.
+  const signInAgain = (profile: Pick<Profile, 'id' | 'label' | 'provider'>, how = method) => {
+    if (inFlight.current) return;
+    if (flowID) { dismissed.current.add(flowID); rememberFlow(''); setFlow(undefined); }
+    setAgain(profile); setAdding(true);
+    void start(profile.provider === 'claude' ? 'claude' : 'codex', profile.label, how, profile.id);
   };
   const add = (event: FormEvent) => { event.preventDefault(); void start(provider, label, method); };
   // The same account another way (a code for another device, or the browser):
@@ -276,15 +292,17 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
     setMethod(how);
     if (!flowID) return;
     const name = flow?.label || label, kind = flow?.provider === 'claude' ? 'claude' : 'codex';
+    const profileId = flow?.signInAgain ? flow.profileId : '';
     setSwitching(true); setError('');
     try {
       if (!terminal(flow?.state)) await api.cancelSubscriptionEnrollment({ enrollmentId: flowID }, { signal: lifetime.current!.signal, timeoutMs: 10000 });
     } catch { if (!lifetime.current?.signal.aborted) { setSwitching(false); setError('Could not stop the current sign-in. Cancel it, then try again.'); } return; }
-    dismissed.current.add(flowID); rememberFlow(''); setFlow(undefined); attempt.current = undefined; setProvider(kind); setLabel(name);
-    try { await start(kind, name, how); } finally { if (!lifetime.current?.signal.aborted) setSwitching(false); }
+    dismissed.current.add(flowID); rememberFlow(''); setFlow(undefined); attempt.current = undefined;
+    if (profileId) setAgain({ id: profileId, label: name, provider: kind }); else { setProvider(kind); setLabel(name); }
+    try { await start(kind, name, how, profileId); } finally { if (!lifetime.current?.signal.aborted) setSwitching(false); }
   };
-  const close = () => { setAdding(false); if (!inFlight.current && attempt.current) {setRestoreRequest({key:attempt.current.key,provider:attempt.current.provider});attempt.current=undefined;} };
-  const clear = () => { setRestoreRequest(undefined); try {viewState?.setItem(`${storageKey}:request`, '');} catch {} dismissed.current.add(flowID); rememberFlow(''); setFlow(undefined); setLabel(''); attempt.current = undefined; setError(''); close(); };
+  const close = () => { setAdding(false); if (!inFlight.current && attempt.current) {setRestoreRequest({key:attempt.current.key,provider:attempt.current.provider,profileId:attempt.current.profileId});attempt.current=undefined;} };
+  const clear = () => { setRestoreRequest(undefined); try {viewState?.setItem(`${storageKey}:request`, '');} catch {} dismissed.current.add(flowID); rememberFlow(''); setFlow(undefined); setAgain(undefined); setLabel(''); attempt.current = undefined; setError(''); close(); };
   const cancel = async () => {
     if (!flowID) return;
     try {
@@ -328,7 +346,7 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
   // Signed in: the dialog closes by itself and the subscription is in the list.
   useEffect(() => {
     if (flow?.state !== 'added' || !flowID) return;
-    showToast({ id: `subscription-added:${flow.id}`, tone: 'info', title: `${flow.label || 'Subscription'} added`, body: 'Agents can run on it now.' });
+    showToast({ id: `subscription-added:${flow.id}`, tone: 'info', title: flow.signInAgain ? `Signed in to ${flow.label || 'the subscription'} again` : `${flow.label || 'Subscription'} added`, body: 'Agents can run on it now.' });
     clear();
   }, [flow?.state, flow?.id, flowID]);
   const updateUsage = async (profile: Profile) => {
@@ -367,6 +385,14 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
   };
   const profiles = info?.profiles.filter(profile => profile.managed).map(profile => (updated[profile.id]?.availability?.observedAtUnixMillis || 0n) > (profile.availability?.observedAtUnixMillis || 0n) ? { ...profile, availability: updated[profile.id].availability } : profile) || [];
   const pending = !!flowID && !terminal(flow?.state);
+  // Where Lazybox can sign in again: an account it signed in itself, and for
+  // Claude only while Claude sign-in in Lazybox is on (CLAUDE_COMPLIANCE.md).
+  const cardSignIn = (profile: Profile) => {
+    if (profile.isolation !== 'environment' || profile.tokenImported) return undefined;
+    if (profile.provider === 'claude' && !runnerSettings?.claudeSubscriptionSignIn) return undefined;
+    if (pending && flow?.signInAgain && flow.profileId === profile.id) return { label: 'Continue sign-in', disabled: false, start: () => setAdding(true) };
+    return { label: 'Sign in again', disabled: pending || submitting || switching, title: pending ? 'Finish or cancel the sign-in that is open first' : undefined, start: () => signInAgain(profile) };
+  };
   const now = useNow(30_000);
   const visibleGroups = subscriptionCardGroups(profiles, statusFilter, cardOrder, now);
   // A limit whose reported reset has passed is checked once, by itself: the
@@ -473,7 +499,7 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
     {panel('repositories', <><SettingsHeader title="Repositories" description="Repositories you can add to a workspace: the ones on this machine, and those your GitHub connection can see."/><RepositoryBrowser chooseRepositoryFolder={chooseRepositoryFolder}/><RepositoryHomesSettings chooseFolder={chooseRepositoryFolder}/></>)}
     <section hidden={tab !== 'subscriptions'} role="tabpanel" className="settings-panel" id="subscriptions-panel" aria-labelledby="subscriptions-tab">
       <SettingsHeader title="Subscriptions" description={info?.sharedSubscriptions ? 'Claude and Codex accounts agents run on. Shared with your other Lazybox environments.' : 'Claude and Codex accounts agents run on, kept separate from your own CLI sign-ins.'}
-        actions={<button className="primary" onClick={() => { setError(''); setAdding(true); }}><Icon name="plus" size={14}/> {pending ? 'Continue sign-in' : 'Add subscription'}</button>}/>
+        actions={<button className="primary" onClick={() => { setError(''); if (!submitting) setAgain(undefined); setAdding(true); }}><Icon name="plus" size={14}/> {pending ? 'Continue sign-in' : 'Add subscription'}</button>}/>
       {error && <p className="settings-error" role="alert">{error}</p>}
       {pending && !adding && <div className="sign-in-banner"><span>{flow?.label || 'Subscription'} · sign-in pending</span><button onClick={() => setAdding(true)}>Continue sign-in</button></div>}
       {!info && <p className="settings-empty" role="status">Loading subscriptions…</p>}
@@ -490,7 +516,7 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
           {included.length === 1 && ' This account has no other included account to switch to.'}</p>;
       })}
       {profiles.length > 0 && !visibleGroups.length && <p role="status">No subscriptions match this status.</p>}
-      <ProviderGroups groups={visibleGroups} className="subscription-grid">{items => items.map(profile => <SubscriptionCard key={profile.id} profile={profile} now={now} refreshing={refreshing.has(profile.id)} error={refreshErrors[profile.id]} onRefresh={() => void updateUsage(profile)} onRename={() => setRenaming(profile)}
+      <ProviderGroups groups={visibleGroups} className="subscription-grid">{items => items.map(profile => <SubscriptionCard key={profile.id} profile={profile} now={now} refreshing={refreshing.has(profile.id)} error={refreshErrors[profile.id]} onRefresh={() => void updateUsage(profile)} onRename={() => setRenaming(profile)} signIn={cardSignIn(profile)}
         footer={profile.tokenImported ? <span className="subscription-imported"><small className="subscription-gated" title="Lazybox no longer imports subscription tokens: Anthropic does not allow apps to store Claude.ai credentials. Sign in again, or use an API key.">Imported token; not recommended</small><button type="button" className="quiet" onClick={() => setRemoving(profile)}>Remove</button></span>
           : profile.provider === 'claude' && profile.isolation === 'environment' && runnerSettings && !runnerSettings.claudeSubscriptionSignIn
           ? <small className="subscription-gated" title="Claude sign-in in Lazybox is off (Settings → Agents & workspaces → Claude)">Not used: Claude sign-in in Lazybox is off</small>
@@ -507,9 +533,11 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
     </div>
    </div>
     <DraggableDialog ref={dialog} className="subscription-dialog" onCancel={() => close()} onClose={() => setAdding(false)} aria-labelledby="add-subscription-title">
-      <DialogHeader><h2 id="add-subscription-title">{flowID ? 'Add subscription' : 'Connect a subscription'}</h2><button aria-label="Close subscription dialog" onClick={close}>×</button></DialogHeader>
+      <DialogHeader><h2 id="add-subscription-title">{flow?.signInAgain || (!flowID && again) ? `Sign in to ${(flow?.signInAgain ? flow.label : again?.label) || 'this subscription'} again` : flowID ? 'Add subscription' : 'Connect a subscription'}</h2><button aria-label="Close subscription dialog" onClick={close}>×</button></DialogHeader>
       {error && <p className="settings-error" role="alert">{error}</p>}
-      {!flowID ? switching ? <div className="enrollment-state"><p role="status">Preparing sign-in…</p></div> : <form onSubmit={add}>
+      {!flowID ? switching ? <div className="enrollment-state"><p role="status">Preparing sign-in…</p></div> : again ? <div className="enrollment-state">
+        {submitting ? <p role="status">Preparing sign-in…</p> : <div className="enrollment-actions"><button className="primary" data-autofocus onClick={() => signInAgain(again)}>Try again</button><button onClick={clear}>Close</button></div>}
+      </div> : <form onSubmit={add}>
         <label>Provider<select aria-label="Provider" value={provider} disabled={submitting} onChange={e => setProvider(e.target.value as 'claude' | 'codex')}><option value="codex">Codex</option><option value="claude">Claude</option></select></label>
         <label>Account name<input ref={labelInput} autoComplete="off" maxLength={64} placeholder="e.g. Personal or Work" value={label} disabled={submitting} onChange={e => setLabel(e.target.value)} required/></label>
         {provider === 'claude' && claudeGated
@@ -543,9 +571,9 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
           <p>{flow.error}</p>
           <div className="enrollment-actions"><button className="primary" data-autofocus onClick={() => void signInWith('browser')}>Try again</button><button onClick={() => void signInWith('device')}>Use a code instead</button><button onClick={clear}>Close</button></div>
         </> : flow?.state === 'failed' || flow?.state === 'cancelled' || flow?.state === 'expired' ? <>
-          <EnrollmentStatus tone={flow.state === 'failed' ? 'problem' : 'stopped'} icon={flow.state === 'failed' ? 'alert' : 'pending'}>{flow.state === 'cancelled' ? 'Sign-in cancelled' : flow.state === 'expired' ? 'Sign-in timed out' : 'Could not add subscription'}</EnrollmentStatus>
+          <EnrollmentStatus tone={flow.state === 'failed' ? 'problem' : 'stopped'} icon={flow.state === 'failed' ? 'alert' : 'pending'}>{flow.state === 'cancelled' ? 'Sign-in cancelled' : flow.state === 'expired' ? 'Sign-in timed out' : flow.errorCode === 'wrong_account' ? 'That is another account' : flow.signInAgain ? 'Could not sign in' : 'Could not add subscription'}</EnrollmentStatus>
           {flow.error && <p>{flow.error}</p>}
-          <div className="enrollment-actions"><button className="primary" data-autofocus onClick={() => { const label0 = flow.label || label; clear(); setLabel(label0); setAdding(true); }}>Try again</button><button onClick={clear}>Close</button></div>
+          <div className="enrollment-actions"><button className="primary" data-autofocus onClick={() => { if (flow.signInAgain || again) { signInAgain(again || { id: flow.profileId, label: flow.label, provider: flow.provider }); return; } const label0 = flow.label || label; clear(); setLabel(label0); setAdding(true); }}>Try again</button><button onClick={clear}>Close</button></div>
         </> : <p role="status">{flow?.state === 'cancelling' ? 'Cancelling sign-in…' : flow?.state === 'added' ? 'Subscription added' : 'Preparing sign-in…'}</p>}
         {(!flow || flow.state === 'starting' || flow.state === 'cancelling') && <button className="cancel-sign-in" disabled={flow?.state === 'cancelling'} onClick={() => void cancel()}>Cancel</button>}
       </div>}

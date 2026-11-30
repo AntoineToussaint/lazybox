@@ -745,6 +745,10 @@ message AddSubscriptionRequest {
   // "device" (a one-time code entered on any device; Codex only). Empty is
   // the Runner's default, the browser.
   string sign_in_method = 5;
+  // Signs in again to this saved subscription, whose sign-in is gone, instead
+  // of adding one. It keeps its ID, name, settings and private folder; label
+  // is ignored.
+  string profile_id = 6;
 }
 message SubscriptionEnrollmentRequest {
   string enrollment_id = 1;
@@ -771,9 +775,13 @@ message SubscriptionEnrollment {
   string sign_in_method = 9;
   // Why a sign-in failed, so the client can offer the way out:
   // "device_sign_in_disabled" (the account refuses device codes; the browser
-  // works) or "sign_in_in_progress" (another sign-in holds the provider's
-  // local callback). Empty otherwise.
+  // works), "sign_in_in_progress" (another sign-in holds the provider's
+  // local callback) or "wrong_account" (signing in again used another
+  // account, which was signed out). Empty otherwise.
   string error_code = 10;
+  // This signs in again to the saved subscription profile_id
+  // (AddSubscriptionRequest.profile_id).
+  bool sign_in_again = 11;
 }
 message UsageWindow {
   string name = 1;

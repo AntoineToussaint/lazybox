@@ -110,6 +110,25 @@ func (a *AccountClient) CancelLogin(ctx context.Context, id string) error {
 	_, err := a.p.Call(ctx, "account/login/cancel", map[string]string{"loginId": id})
 	return err
 }
+
+// SignedInEmail is the account this CODEX_HOME is signed in to.
+func (a *AccountClient) SignedInEmail(ctx context.Context) (string, error) {
+	raw, err := a.p.Call(ctx, "account/read", map[string]bool{"refreshToken": false})
+	if err != nil {
+		return "", err
+	}
+	var response struct{ Account *struct{ Email string } }
+	if err = json.Unmarshal(raw, &response); err != nil || response.Account == nil {
+		return "", err
+	}
+	return strings.TrimSpace(response.Account.Email), nil
+}
+
+// SignOut signs this CODEX_HOME out.
+func (a *AccountClient) SignOut(ctx context.Context) error {
+	_, err := a.p.Call(ctx, "account/logout", nil)
+	return err
+}
 func (a *AccountClient) WaitLogin(ctx context.Context, id string) error {
 	for {
 		event, err := a.p.Receive(ctx)

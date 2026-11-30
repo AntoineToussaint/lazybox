@@ -123,6 +123,7 @@ p.settings-empty[role=status]{border-style:solid;border-color:transparent;text-a
 .account-state.tone-warn{color:var(--s-warn);background:var(--s-warn-bg)}
 .account-state.tone-bad{color:var(--s-bad);background:var(--s-bad-bg)}
 .subscription-back{margin:0 14px 6px;padding:8px 10px;border-radius:6px;font-size:calc(12.5px * var(--text-scale));font-weight:500;line-height:1.4;font-variant-numeric:tabular-nums}
+.subscription-sign-in{align-self:flex-start;margin:0 14px 8px}
 .subscription-back.tone-warn{color:var(--s-warn);background:var(--s-warn-bg)}
 .subscription-back.tone-bad{color:var(--s-bad);background:var(--s-bad-bg)}
 .subscription-back.tone-muted{color:var(--s-text-2);background:var(--s-raised)}

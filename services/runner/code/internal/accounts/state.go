@@ -13,9 +13,19 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 )
 
-// WrongAccount is the reason of an account whose provider login belongs to
-// another address than the one first seen for it.
+// WrongAccount is the reason of an account whose provider login is another
+// address's than the one first seen for it, or could not be confirmed as that
+// address's nor undone.
 const WrongAccount = "wrong_account"
+
+// loginGone reports a provider that says it has no login at all, unlike an
+// agent's request that was refused on one.
+func loginGone(o agent.AccountObservation) bool {
+	return o.State == "auth_required" && (o.Reason == NotSignedIn || o.Reason == "native_account_read")
+}
+
+// NotSignedIn is the reason of an account with no provider login.
+const NotSignedIn = "not_signed_in"
 
 // State retains provider identity and availability metadata; authentication stays in provider
 // credential stores or private token files, never in this JSON document.
@@ -50,9 +60,9 @@ func (s *State) Observe(id string, observation agent.AccountObservation) error {
 			// Another account's login is in this subscription's folder. Its
 			// report is not this subscription's, and never renames it.
 			observation = agent.AccountObservation{State: "auth_required", Reason: WrongAccount}
-		case known.Reason == WrongAccount && observation.Email == "" && observation.State != "auth_required":
-			// Only a report that names the account says the right one is back;
-			// an agent still running on the other one does not.
+		case known.Reason == WrongAccount && observation.Email == "" && !loginGone(observation):
+			// Only a report that names the right account, or no login at all,
+			// clears it; an agent still running on the other one does not.
 			return nil
 		}
 	}

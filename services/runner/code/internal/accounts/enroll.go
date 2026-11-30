@@ -214,6 +214,28 @@ func RenameProfile(state, id, label string) (Profile, error) {
 	return Profile{}, os.ErrNotExist
 }
 
+// ErrSigningIn refuses to use a subscription's folder while a sign-in has it.
+var ErrSigningIn = errors.New("another Lazybox is signing in to this subscription; finish or cancel that first")
+
+// LockSignIn holds a saved subscription's private folder for one sign-in,
+// across every Runner that shares the account store, until release. The lock
+// file is beside the folder, so it outlives a removal; a Runner that dies
+// lets go of it.
+func LockSignIn(state, id string) (release func(), err error) {
+	if !filepath.IsAbs(state) || !profileID.MatchString(id) {
+		return nil, errors.New("invalid subscription")
+	}
+	lock, err := os.OpenFile(filepath.Join(state, "accounts", id+".sign-in.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		lock.Close()
+		return nil, ErrSigningIn
+	}
+	return func() { lock.Close() }, nil
+}
+
 // StoreProfile commits an already authenticated isolated profile. Existing
 // metadata is never replaced by a login completion or retry.
 // RemoveProfile forgets a saved account: its registry entry and its private
@@ -224,6 +246,11 @@ func RemoveProfile(state, id string) error {
 		return errors.New("invalid subscription")
 	}
 	dir := filepath.Join(state, "accounts")
+	release, err := LockSignIn(state, id)
+	if err != nil {
+		return err
+	}
+	defer release()
 	lock, err := os.OpenFile(filepath.Join(dir, "enrollment.lock"), os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return err

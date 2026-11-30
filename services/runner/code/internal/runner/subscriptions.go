@@ -38,11 +38,36 @@ type EmailSuggester interface {
 	SuggestEmail(string)
 }
 
-// IdentifiedAccount is a native account that says who a finished sign-in
-// belongs to (empty when the provider does not say), and can undo it.
+// IdentifiedAccount is a native account that says whether it is signed in now
+// and to which address (empty when the provider does not say), and can sign
+// out: no error means no login is left.
 type IdentifiedAccount interface {
-	SignedInEmail(context.Context) (string, error)
+	SignedInAccount(context.Context) (email string, signedIn bool, err error)
 	SignOut(context.Context) error
+}
+
+// identityTimeout bounds each question to the provider after a sign-in. Each
+// has its own, and a Runner shutting down still asks, so a slow answer never
+// leaves another account signed in.
+const identityTimeout = 10 * time.Second
+
+func signedInAccount(ctx context.Context, client IdentifiedAccount) (string, bool, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), identityTimeout)
+	defer cancel()
+	return client.SignedInAccount(ctx)
+}
+
+// undoSignIn signs the subscription's folder out. When it cannot, the
+// subscription is kept out of use (accounts.WrongAccount).
+func (b *Bench) undoSignIn(ctx context.Context, id string, client IdentifiedAccount) bool {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), identityTimeout)
+	defer cancel()
+	reason := accounts.NotSignedIn
+	if client.SignOut(ctx) != nil {
+		reason = accounts.WrongAccount
+	}
+	_ = b.Accounts.Observe(id, agent.AccountObservation{State: "auth_required", Reason: reason})
+	return reason == accounts.NotSignedIn
 }
 
 // ExpiredSignIn is said of a sign-in that ran out of time, or that this
@@ -297,16 +322,41 @@ func (b *Bench) signInAgain(ctx context.Context, flow *Enrollment, p accounts.Pr
 		finish("added", "", "")
 		return
 	}
-	// The provider's process outlives a Cancel until Close, so it can stop its
-	// own sign-in, or say whose sign-in it has just saved.
-	life, stopClient := context.WithCancel(b.ctx)
+	release, err := accounts.LockSignIn(b.Config.SubscriptionState, p.ID)
+	if errors.Is(err, accounts.ErrSigningIn) {
+		finish("failed", "Another Lazybox is signing in to this subscription. Finish or cancel that first, then try again.", "")
+		return
+	}
+	if err != nil {
+		finish("failed", "Could not open this subscription's private storage.", "")
+		return
+	}
+	defer release()
+	// What this Runner last saw may be old: another one sharing the
+	// subscription can have signed in since. A login that works is kept.
+	if _, err = b.RefreshSubscription(ctx, p.ID); err == nil && b.Accounts.Observation(p.ID).State != "auth_required" {
+		finish("added", "", "")
+		return
+	}
+	// Once started, the provider's process outlives a Cancel or a shutdown
+	// until Close, so it can stop its own sign-in, or say whose sign-in it has
+	// just saved.
+	life, stopClient := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopClient()
+	cancelStart := context.AfterFunc(ctx, stopClient)
 	client, err := b.accountClient(life, p)
+	started := cancelStart()
+	if err == nil {
+		defer client.Close()
+	}
+	if !started {
+		finish("cancelled", "", "")
+		return
+	}
 	if err != nil {
 		finish("failed", "Could not start the native account client.", "")
 		return
 	}
-	defer client.Close()
 	expected := b.Accounts.Observation(p.ID).Email
 	if suggester, ok := client.(EmailSuggester); ok && expected != "" {
 		suggester.SuggestEmail(expected)
@@ -330,10 +380,8 @@ func (b *Bench) signInAgain(ctx context.Context, flow *Enrollment, p accounts.Pr
 		// The provider may have saved a login before this ended: another
 		// account's is undone here too. Nothing signs in after CancelLogin.
 		if identifies && expected != "" && login.ID != "" {
-			check, stop := context.WithTimeout(b.ctx, 20*time.Second)
-			defer stop()
-			if email, e := identified.SignedInEmail(check); e == nil && email != "" && !strings.EqualFold(email, expected) && identified.SignOut(check) != nil {
-				_ = b.Accounts.Observe(p.ID, agent.AccountObservation{State: "available", Email: email}) // recorded as accounts.WrongAccount
+			if email, signedIn, e := signedInAccount(ctx, identified); e != nil || (signedIn && !strings.EqualFold(email, expected)) {
+				b.undoSignIn(ctx, p.ID, identified)
 			}
 		}
 		if ctx.Err() == nil {
@@ -350,21 +398,16 @@ func (b *Bench) signInAgain(ctx context.Context, flow *Enrollment, p accounts.Pr
 	}
 	// The provider has saved the new sign-in: a late Cancel no longer applies.
 	if identifies && expected != "" {
-		check, stop := context.WithTimeout(b.ctx, 20*time.Second)
-		defer stop()
-		email, err := identified.SignedInEmail(check)
-		if err != nil || !strings.EqualFold(email, expected) {
+		email, signedIn, err := signedInAccount(ctx, identified)
+		if err != nil || !signedIn || !strings.EqualFold(email, expected) {
 			message, code := "Your browser signed in as "+email+", but this subscription is "+expected+".", ErrorWrongAccount
-			if err != nil || email == "" {
+			if err != nil || !signedIn || email == "" {
 				message, code = "Lazybox could not confirm that this sign-in is "+expected+".", ""
 			}
-			if identified.SignOut(check) == nil {
+			if b.undoSignIn(ctx, p.ID, identified) {
 				message += " That sign-in was not kept. Open the sign-in link in a private window, or switch accounts in your browser, and try again."
 			} else {
 				message += " Lazybox could not undo that sign-in. Do not use this subscription until you have signed in to it as " + expected + "."
-				if email != "" {
-					_ = b.Accounts.Observe(p.ID, agent.AccountObservation{State: "available", Email: email}) // recorded as accounts.WrongAccount
-				}
 			}
 			finish("failed", message, code)
 			return

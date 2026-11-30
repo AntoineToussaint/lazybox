@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ConnectError } from '@lazybox/client-core';
 import type { Profile, Session } from '@lazybox/protocol';
 import type { ViewStateStore } from '@lazybox/platform';
 import { useRunner } from './RunnerContext';
@@ -12,6 +13,9 @@ import { agentTitle } from './providers';
 import { ProviderGroups } from './SubscriptionGroups';
 import { doubleClickTo } from './double-click';
 import './subscription-switch.css';
+
+/** What the Runner said, without the transport's error name and code. */
+const failureText = (error: unknown) => ConnectError.from(error).rawMessage || String(error);
 
 const askedKey = 'auto-switch-asked';
 const waitKey = (session: string) => `subscription-wait:${session}`;
@@ -136,7 +140,7 @@ function SubscriptionStatusDialog({ profiles, provider, currentId, currentLimit,
   const pick = async (id: string, pending: string, work: () => Promise<void>) => {
     if (busy) return;
     setPicked({ id, pending }); setError('');
-    try { await work(); onClose(); } catch (e) { setError(String(e)); setPicked(undefined); }
+    try { await work(); onClose(); } catch (e) { setError(failureText(e)); setPicked(undefined); }
   };
   return <DraggableDialog ref={dialog} className="switch-subscription-dialog" aria-label="All subscriptions" onCancel={event => { if (picked) event.preventDefault(); else onClose(); }}>
     <DialogHeader><h2>All subscriptions</h2><button type="button" disabled={!!picked} onClick={onClose} aria-label="Close subscription status">×</button></DialogHeader>
@@ -284,12 +288,12 @@ export function ContinueElsewhereDialog({ session, profiles, onClose, onContinue
   const go = async (to = target) => {
     if (!to || busy) return;
     setChoice(to.id); setBusy(true); setError('');
-    try { await onContinue(to.id); onClose(); } catch (e) { setError(String(e)); setBusy(false); }
+    try { await onContinue(to.id); onClose(); } catch (e) { setError(failureText(e)); setBusy(false); }
   };
   return <DraggableDialog ref={dialog} className="switch-subscription-dialog" aria-labelledby="continue-elsewhere-title" onCancel={event => { if (busy) event.preventDefault(); else onClose(); }}>
     <DialogHeader><h2 id="continue-elsewhere-title">Continue in another agent</h2><span className="switch-subscription-tools">
       {targets.length > 0 && <button type="button" className={checking ? 'is-refreshing' : undefined} aria-label="Refresh usage" title="Refresh usage" aria-busy={checking || undefined} disabled={busy || checking}
-        onClick={() => { setChecking(true); setError(''); void usage.check(targets).catch(e => setError(String(e))).finally(() => setChecking(false)); }}><Icon name="refresh" size={15}/></button>}
+        onClick={() => { setChecking(true); setError(''); void usage.check(targets).catch(e => setError(failureText(e))).finally(() => setChecking(false)); }}><Icon name="refresh" size={15}/></button>}
       <button type="button" disabled={busy} aria-label="Close continue in another agent" onClick={onClose}>×</button>
     </span></DialogHeader>
     <p>Starts a new conversation in this workspace and sends it this one’s context: the requests, the answers and tool results, queued messages and your draft. The files are shared, so it picks up the work where it is. This conversation stays as it is.</p>
@@ -323,7 +327,7 @@ function SwitchDialog({ session, profiles, provider, automatic, onClose, onSessi
   const go = async (to = target) => {
     if (!to || busy) return;
     setChoice(to.id); setBusy(true); setError('');
-    try { await switchTo(to.id, false); onClose(); } catch (e) { setError(String(e)); setBusy(false); }
+    try { await switchTo(to.id, false); onClose(); } catch (e) { setError(failureText(e)); setBusy(false); }
   };
   // A usage check or a cleared limit in flight: 'refresh', or the subscription being marked.
   const [pending, setPending] = useState('');
@@ -332,7 +336,7 @@ function SwitchDialog({ session, profiles, provider, automatic, onClose, onSessi
   const work = async (label: string, task: () => Promise<void>) => {
     if (pending) return;
     setPending(label); setError('');
-    try { await task(); } catch (e) { setError(String(e)); } finally { setPending(''); }
+    try { await task(); } catch (e) { setError(failureText(e)); } finally { setPending(''); }
   };
   const markAvailable = (row: SubscriptionChoice) => work(row.id, async () => {
     setConfirming('');
@@ -344,7 +348,7 @@ function SwitchDialog({ session, profiles, provider, automatic, onClose, onSessi
   const toggle = async (enabled: boolean) => {
     setBusy(true); setError(''); setRotating(enabled);
     try { const result = await api.setSessionRotation({ sessionId: session.id, enabled }); if (result.session) onSession(result.session); refresh(); }
-    catch (e) { setRotating(!enabled); setError(String(e)); } finally { setBusy(false); }
+    catch (e) { setRotating(!enabled); setError(failureText(e)); } finally { setBusy(false); }
   };
   // "Mark available" clears a recorded limit: at once when its reset has passed, after a word when it has not.
   const rowAction = (row: SubscriptionChoice) => {
@@ -369,7 +373,7 @@ function SwitchDialog({ session, profiles, provider, automatic, onClose, onSessi
       {targets.length > 0 && <button type="button" className={pending === 'refresh' ? 'is-refreshing' : undefined} aria-label="Refresh usage" title="Refresh usage" aria-busy={pending === 'refresh' || undefined} disabled={busy || !!pending} onClick={() => void work('refresh', () => usage.check(targets))}><Icon name="refresh" size={15}/></button>}
       <button type="button" disabled={busy} aria-label="Close switch subscription" onClick={onClose}>×</button>
     </span></DialogHeader>
-    <p>The conversation continues on the subscription you choose, with everything so far. {session.busy ? 'The current turn moves with it.' : 'Your next message goes to the new subscription.'}</p>
+    <p>The conversation continues on the subscription you choose, with everything so far. {session.busy ? 'The current turn moves with it.' : session.fault === 'model_required' && session.queued > 0 ? 'Your held message is sent there at once.' : 'Your next message goes to the new subscription.'}</p>
     {(choices.length > 1 || choices.some(c => c.clear)) && <ChoiceList choices={choices} value={target?.id || ''} onChange={setChoice} onActivate={to => void go(to)} name={`switch-${session.id}`} disabled={busy} action={rowAction}/>}
     {choices.length <= 1 && <p className="limit-card-detail">No other {providerName(provider)} subscription is signed in. Add one in Settings → Subscriptions.</p>}
     {automatic ? <label className="limit-card-auto"><input type="checkbox" checked={rotating} disabled={busy || (!rotating && others.every(c => profiles.find(p => p.id === c.id)?.isolation !== 'environment'))} onChange={event => void toggle(event.target.checked)}/>Switch automatically when a subscription reaches its limit</label>

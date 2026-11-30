@@ -156,3 +156,25 @@ func TestModelRefusalPreservesConcurrentTransportFault(t *testing.T) {
 		t.Fatalf("transport fault replaced with %q", got)
 	}
 }
+
+// A switch is decided while the agent reports activity: run with -race.
+func TestSwitchReadsAgentsUnderTheLock(t *testing.T) {
+	e, s := bench(t, false)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 200 {
+			s.Events <- agent.Event{Type: "activity", Status: "working"}
+		}
+	}()
+	for running := true; running; {
+		select {
+		case <-done:
+			running = false
+		default:
+		}
+		if err := e.SwitchProfile("other"); err == nil {
+			t.Fatal("switched a provider that cannot")
+		}
+	}
+}

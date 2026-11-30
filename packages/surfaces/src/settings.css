@@ -107,6 +107,10 @@ p.settings-empty[role=status]{border-style:solid;border-color:transparent;text-a
 .subscription-controls label{display:flex;align-items:center;gap:6px}
 .subscription-meta{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;color:var(--s-muted,var(--text-muted));font-size:calc(11px * var(--text-scale))}
 .subscription-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,272px),1fr));gap:12px;align-items:start}
+/* One card size: rows share the tallest card's height, and the minimum, which
+   fits a status line and three limits, keeps the providers' grids alike. */
+#subscriptions-panel .subscription-grid{grid-auto-rows:1fr;align-items:stretch}
+#subscriptions-panel .subscription-card{min-height:calc(300px * var(--text-scale))}
 #subscriptions-panel .provider-group{gap:8px}
 #subscriptions-panel .provider-group+.provider-group{margin-top:18px}
 #subscriptions-panel .provider-group-heading{font-size:calc(12px * var(--text-scale))}

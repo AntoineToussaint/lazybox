@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -45,8 +46,44 @@ func OpenState(path string) (*State, error) {
 		if err = json.Unmarshal(data, &s.observations); err != nil {
 			return nil, err
 		}
+		// Reports saved before the names were reconciled hold both.
+		for id, value := range s.observations {
+			value.Windows = oneWindowPerLimit(value.Windows)
+			s.observations[id] = value
+		}
 	}
 	return s, nil
+}
+
+// Claude reports one limit, Fable's weekly allowance, under two names: a usage
+// query names it by model, a live rate-limit event by its internal type
+// ("Fable limit" in Claude Code). Kept apart, a refresh never updates the
+// event's copy, which also reads as a second limit on the whole account.
+const (
+	fableEventWindow = "seven_day_overage_included"
+	fableWindow      = "model:Fable"
+)
+
+// oneWindowPerLimit names every limit once. When both names are present, the
+// event's copy wins only if both say when they reset and its period is the
+// later one: the two reset times of one period differ by a second.
+func oneWindowPerLimit(windows []agent.UsageWindow) []agent.UsageWindow {
+	queried := slices.IndexFunc(windows, func(w agent.UsageWindow) bool { return w.Name == fableWindow })
+	result := make([]agent.UsageWindow, 0, len(windows))
+	for i, window := range windows {
+		if queried >= 0 {
+			event := slices.IndexFunc(windows, func(w agent.UsageWindow) bool { return w.Name == fableEventWindow })
+			later := event >= 0 && windows[queried].ResetAt > 0 && windows[event].ResetAt > windows[queried].ResetAt+60
+			if i == event && !later || i == queried && later {
+				continue
+			}
+		}
+		if window.Name == fableEventWindow {
+			window.Name = fableWindow
+		}
+		result = append(result, window)
+	}
+	return result
 }
 func (s *State) Observe(id string, observation agent.AccountObservation) error {
 	if observation.State != "available" && observation.State != "exhausted" && observation.State != "throttled" && observation.State != "auth_required" && observation.State != "billing_error" {
@@ -93,7 +130,7 @@ func (s *State) Observe(id string, observation agent.AccountObservation) error {
 	for _, window := range old.Windows {
 		windows[window.Name] = window
 	}
-	for _, window := range observation.Windows {
+	for _, window := range oneWindowPerLimit(observation.Windows) {
 		windows[window.Name] = window
 	}
 	observation.Windows = nil

@@ -89,6 +89,16 @@ try{
  await dialog.getByRole('radio',{name:/Work subscription 3/}).check();
  await page.screenshot({path:'.cache/subscription-switch-dialog.png'});
  await page.emulateMedia({colorScheme:'dark'});await page.waitForTimeout(400);await page.screenshot({path:'.cache/subscription-switch-dialog-dark.png'});await page.emulateMedia({colorScheme:'light'});
+ // A message held for a working model goes as soon as the switch is done, and the dialog says so.
+ const alpha=f.sessions.find(s=>s.id==='alpha-session'),alphaWas={busy:alpha.busy,fault:alpha.fault,queued:alpha.queued,status:alpha.status};
+ Object.assign(alpha,{busy:false,fault:'model_required',queued:1,status:'failed'});
+ await expect(dialog).toContainText('Your held message is sent there at once.');
+ // A refusal reads as a sentence, without the transport's error name and code.
+ await page.route('**/SwitchSubscription',route=>route.fulfill({status:400,contentType:'application/json',body:JSON.stringify({code:'failed_precondition',message:'the conversation is already switching subscription'})}));
+ await dialog.getByRole('button',{name:'Switch to Work subscription 3'}).click();
+ await expect(dialog.getByRole('alert')).toHaveText('the conversation is already switching subscription');
+ await page.unroute('**/SwitchSubscription');
+ Object.assign(alpha,alphaWas);
  // Double-clicking a limited or the current one does nothing; one that can take work switches at once, once, and selects no text.
  const switchCount=()=>f.mutations.filter(m=>m.method==='SwitchSubscription').length,dialogSwitches=switchCount();
  for(const name of ['Work subscription 2','Work subscription 1'])await dialog.locator('.subscription-choice').filter({hasText:name}).dblclick({force:true});

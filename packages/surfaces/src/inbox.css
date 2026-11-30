@@ -118,5 +118,8 @@
 .recently-deleted small{color:var(--text-muted)}
 .recently-deleted small[role=status]{grid-column:1/-1}
 
-.conversation-row[data-review-child]{margin-inline-start:1rem;position:relative}
-.conversation-row[data-review-child]::before{content:'';position:absolute;inset-inline-start:-.65rem;top:0;height:50%;width:.55rem;border-inline-start:1px solid currentColor;border-bottom:1px solid currentColor;opacity:.45;pointer-events:none}
+.conversation-reviews{margin-inline-start:.5rem}
+.conversation-reviews>summary{display:flex;align-items:center;gap:6px;width:fit-content;padding:4px 6px;color:var(--text-muted);cursor:pointer;list-style:none}
+.conversation-reviews>summary::-webkit-details-marker{display:none}
+.conversation-reviews[open]>summary>svg:first-child{transform:rotate(90deg)}
+.conversation-review-contents{margin-inline-start:12px;padding-inline-start:6px;border-inline-start:1px solid var(--border)}

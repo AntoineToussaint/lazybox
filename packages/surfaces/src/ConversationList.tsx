@@ -6,7 +6,7 @@ import { ActionMenu } from './ActionMenu';
 import { ActionMenuItems } from './ActionMenuItems';
 import { contextMenu } from './ContextMenu';
 import { Icon } from './Icons';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Code, ConnectError } from '@lazybox/client-core';
 import type { Session } from '@lazybox/protocol';
 import { useRunner } from './RunnerContext';
@@ -90,18 +90,13 @@ export function ConversationList({ collectionId = '', target, onTarget, compact 
     grip: '.conversation-link', arrange,
     onError: body => showToast({ tone: 'failed', title: 'Conversations not reordered', body }),
   });
-  if(hideWhenEmpty&&!visible.length&&!search&&!error)return null;
-  return <div className="conversation-navigation" data-peek-list>
-    {heading&&<div className="explorer-heading"><span>{heading}</span></div>}
-    {error && !connectionError && <p className="error" role="alert">Could not load saved conversations.</p>}
-    {unsupported && !collectionId && <p className="module-empty">Live conversations · saved history requires a Runner update.</p>}
-    {allWorkspaces && <input autoFocus type="search" className="conversation-filter" aria-label="Search all conversation titles" placeholder="Search all conversation titles…" maxLength={120} value={search} onChange={event => { setSearch(event.target.value); setPageCount(1); }}/> }
-    <nav {...(arrange ? reorder.listProps : {})} aria-keyshortcuts={arrange ? "Alt+Shift+ArrowUp Alt+Shift+ArrowDown" : undefined} aria-label={allWorkspaces ? 'All conversations' : collectionId ? 'Workspace conversations' : 'Conversations'}>
-      {arrange && <span className="sr-only" role="status" aria-live="polite">{reorder.announcement}</span>}
-      {reorder.items.flatMap(({session}) => [
-        { session, nested: nestedReviews },
-        ...(reviewsOf?.(session) || []).filter(child => !deleted.has(child.id)).map(session => ({ session, nested: true })),
-      ]).map(({session, nested}) => {
+  function reviewFolder(children: Session[]) {
+    return <details className="conversation-reviews" open>
+      <summary><Icon name="chevronRight" size={12}/><Icon name="folder" size={14}/>Reviews</summary>
+      <div className="conversation-review-contents">{children.map(child => conversationRow(child, true))}</div>
+    </details>;
+  }
+  function conversationRow(session: Session, nested: boolean) {
       const dragProps = arrange && !nested ? reorder.itemProps(session.conversationId || session.id) : undefined;
       const marker = unread(session), title = conversationName(session), status = sessionStatus(session), archived = archivedAt(session) > 0, pinned = isPinned(session);
       const items = actions.items(session, { rename: () => setRenaming(session.id) }), at = activityAt(session);
@@ -126,7 +121,20 @@ export function ConversationList({ collectionId = '', target, onTarget, compact 
               <time className="conversation-age" dateTime={at ? new Date(at).toISOString() : undefined}>{ageLabel(at, now)}</time>
             </button>}
         <ActionMenu className="conversation-actions" label={`Actions for conversation ${session.title||session.id}`}><ActionMenuItems items={items}/></ActionMenu>
-      </div>; })}</nav>
+      </div>;
+  }
+  if(hideWhenEmpty&&!visible.length&&!search&&!error)return null;
+  return <div className="conversation-navigation" data-peek-list>
+    {heading&&<div className="explorer-heading"><span>{heading}</span></div>}
+    {error && !connectionError && <p className="error" role="alert">Could not load saved conversations.</p>}
+    {unsupported && !collectionId && <p className="module-empty">Live conversations · saved history requires a Runner update.</p>}
+    {allWorkspaces && <input autoFocus type="search" className="conversation-filter" aria-label="Search all conversation titles" placeholder="Search all conversation titles…" maxLength={120} value={search} onChange={event => { setSearch(event.target.value); setPageCount(1); }}/> }
+    <nav {...(arrange ? reorder.listProps : {})} aria-keyshortcuts={arrange ? "Alt+Shift+ArrowUp Alt+Shift+ArrowDown" : undefined} aria-label={allWorkspaces ? 'All conversations' : collectionId ? 'Workspace conversations' : 'Conversations'}>
+      {arrange && <span className="sr-only" role="status" aria-live="polite">{reorder.announcement}</span>}
+      {nestedReviews ? reviewFolder(reorder.items.map(row => row.session)) : reorder.items.map(({ session }) => {
+        const children = (reviewsOf?.(session) || []).filter(child => !deleted.has(child.id));
+        return <Fragment key={session.id}>{conversationRow(session, false)}{children.length > 0 && reviewFolder(children)}</Fragment>;
+      })}</nav>
     {!error && !loading && !visible.length && <p className="module-empty">{search ? 'No conversation titles match this search.' : collectionId ? 'No conversations in this workspace yet.' : 'No standalone conversations yet.'}</p>}
     {actions.dialogs}
     {more && <button onClick={() => setPageCount(value => value + 1)}>Show more conversations</button>}

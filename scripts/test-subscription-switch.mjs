@@ -188,7 +188,10 @@ try{
  await expect(deltaCard.getByRole('button',{name:/Switch to/})).toHaveCount(0);
  await deltaCard.getByRole('button',{name:'Show all subscriptions'}).click();
  const statusDialog=page.getByRole('dialog',{name:'All subscriptions'});
- await expect(statusDialog.locator('dt')).toHaveCount(f.profiles.length);
+ await expect(statusDialog.locator('.subscription-status-name')).toHaveCount(f.profiles.length);
+ // A limited subscription is only a status; a ready one of another agent continues in a new conversation from here.
+ await expect(statusDialog.getByRole('region',{name:'Claude'}).getByRole('button')).toHaveCount(0);
+ await expect(statusDialog.getByRole('region',{name:'Codex'}).getByRole('button',{name:/New Codex conversation/}).first()).toBeEnabled();
  await expect(statusDialog.getByRole('region',{name:'Claude'})).toContainText('Limit reached');
  await expect(statusDialog.getByRole('region',{name:'Codex'})).toBeVisible();
  await expect(statusDialog).toContainText('· current');

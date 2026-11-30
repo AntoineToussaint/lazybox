@@ -49,7 +49,13 @@
 .switch-subscription-dialog footer{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
 .switch-subscription-dialog footer button{padding:8px 12px;font-size:calc(12.5px * var(--text-scale));border-radius:6px;line-height:calc(18px * var(--text-scale))}
 
-.subscription-status-list{margin:0 0 12px}
-.subscription-status-list>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:8px 0;border-bottom:1px solid var(--line)}
-.subscription-status-list dt{font-weight:500;overflow-wrap:anywhere}
-.subscription-status-list dd,.subscription-status-list small{margin:0;color:var(--text-muted)}
+.subscription-status-list{margin:0 0 12px;padding:0;list-style:none}
+.subscription-status-list>li{border-bottom:1px solid var(--line)}
+.subscription-status-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;width:100%;padding:8px 6px;margin:0;border:0;border-radius:6px;background:none;color:inherit;font:inherit;text-align:start}
+.subscription-status-name{flex:1 1 auto;font-weight:500;overflow-wrap:anywhere}
+.subscription-status-row small{margin:0;color:var(--text-muted)}
+button.subscription-status-row{cursor:pointer}
+button.subscription-status-row:hover,button.subscription-status-row:focus-visible{background:var(--surface-hover)}
+.subscription-status-action{font-size:12px;color:var(--accent);opacity:0;transition:opacity .1s}
+button.subscription-status-row:hover .subscription-status-action,button.subscription-status-row:focus-visible .subscription-status-action{opacity:1}
+@media (hover:none){.subscription-status-action{opacity:1}}

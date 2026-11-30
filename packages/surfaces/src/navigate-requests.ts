@@ -42,6 +42,35 @@ export function useNavigationRequests(root: string, enabled: boolean, show: (tar
   }, [root, enabled]);
 }
 
+/**
+ * An artifact's own window is reused when that artifact is opened again
+ * (one window per artifact), yet its list may have moved it to another
+ * artifact: the opener says which it asked for, and that window shows it again.
+ */
+const artifactWindowKey = (root: string) => `${root}:artifact-window-request`;
+export type ArtifactWindowRequest = { collectionId: string; artifactId: string };
+export function requestArtifactWindow(root: string, target: ArtifactWindowRequest) {
+  try { localStorage.setItem(artifactWindowKey(root), JSON.stringify({ collectionId: target.collectionId, artifactId: target.artifactId, at: Date.now(), nonce: crypto.randomUUID() })); } catch { /* storage unavailable: the window keeps what it shows */ }
+}
+/** An artifact window: hears that an artifact was asked for in its own window. */
+export function useArtifactWindowRequests(root: string, show: (target: ArtifactWindowRequest) => void) {
+  const ref = useRef(show); ref.current = show;
+  useEffect(() => {
+    if (!root) return;
+    const key = artifactWindowKey(root);
+    const listener = (event: StorageEvent) => {
+      if (event.key !== key || !event.newValue) return;
+      try {
+        const value = JSON.parse(event.newValue);
+        const age = Date.now() - value.at;
+        if (typeof value?.collectionId === 'string' && typeof value.artifactId === 'string' && age >= 0 && age < fresh) ref.current({ collectionId: value.collectionId, artifactId: value.artifactId });
+      } catch { /* malformed request */ }
+    };
+    window.addEventListener('storage', listener);
+    return () => window.removeEventListener('storage', listener);
+  }, [root]);
+}
+
 const PAGE = 'lazybox-missions-page';
 /** Ask the workspace to show the missions board as a page of its own. */
 export function showMissionsPage() { window.dispatchEvent(new CustomEvent(PAGE)); }

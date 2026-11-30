@@ -67,6 +67,7 @@ The page follows new versions by itself. Rename by double-clicking the title.
 - **Agent companion** opens a chat beside the artifact, or below it in a narrow panel. The draft includes the displayed version and any selected excerpt. You choose when to send. The companion opens the artifact’s source conversation when available. You can choose another conversation in the artifact’s workspace or start a new one. This also works when browsing **All workspaces**. A retained artifact from a deleted workspace offers **Copy artifact reference**.
 - **Review update** compares a new revision with the version you started discussing and keeps the companion beside the diff. **Read latest** returns to the updated document.
 - **Open in its own window** moves reading and discussion to a second screen. Use the same button again to bring that window forward.
+- That window lists every artifact of the workspace on its left: click one to read it there. **⌘B** (or the list's button) hides and shows the list; drag its edge to resize it. On a narrow window the list covers the page until you choose an artifact or press Esc.
 - In a chat you moved to its own window, an artifact opens **beside the chat,
   in that window**. Drag its edge to resize it; × or Esc closes it, and **Open
   in main window** shows it in the workspace.

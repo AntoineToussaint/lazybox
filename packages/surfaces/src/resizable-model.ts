@@ -119,6 +119,8 @@ export const SPLITS = {
   artifactHistory: { name: 'artifact-history', side: 'end', min: 240, max: 520, keep: 360 },
   /** A chat in its own window: the artifacts shown beside it. */
   detachedArtifacts: { name: 'detached-artifacts', side: 'end', min: 320, max: 1400, keep: 320 },
+  /** An artifact's own window: the list of its workspace's artifacts beside the page (hidden and shown by ArtifactWindow, not folded). */
+  artifactWindowList: { name: 'artifact-window-list', side: 'start', min: 200, max: 520, keep: 420 },
   artifactChat: { name: 'artifact-chat', side: 'end', min: 320, max: 760, keep: 360 },
   settingsNav: { name: 'settings-nav', side: 'start', min: 160, max: 360, keep: 420 },
   docsNav: { name: 'docs-nav', side: 'start', min: 160, max: 440, keep: 360, collapsible: true },

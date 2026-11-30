@@ -387,6 +387,18 @@ The page follows new versions by itself.
   desktop (`open_artifact`, one window per artifact) or browser window on
   the web (`?view=artifact`). Opening the same artifact again focuses its
   existing window and preserves the version and reading position.
+- **The artifact window's list** (`ArtifactWindow.tsx`): beside the page,
+  every artifact of that workspace (none of another), newest first, the shown
+  one marked. A row shows that artifact in the same window, with its title in
+  the window's title; the window stays the one of the artifact it was opened
+  for, so opening that artifact again from elsewhere shows it again there
+  (`requestArtifactWindow`). ⌘B (Ctrl+Shift+B off a Mac; rebindable as *Show
+  or hide the artifact list*) or the list's button hides it; hidden, its
+  button leads the page's toolbar. It is resized from its edge; its width and
+  whether it is shown are kept for the window, and a new artifact window
+  starts from the last choice. Narrower than 1024 px it starts hidden and
+  covers the page while open: choosing a row or Esc closes it. Deleting the
+  shown artifact shows the next one in the list instead of closing the window.
 - **⋯** has Rename, Open source message (opens the conversation and scrolls
   to the message, with the usual highlight), Open source file, Stop syncing
   with file, Retire (or Restore, when retired), and Delete… (asks first).

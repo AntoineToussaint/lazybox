@@ -42,7 +42,7 @@ function useSeenVersions(viewState: ViewStateStore | undefined, workspaceId: str
 
 type Scope = 'workspace' | 'all';
 const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
-const matches = (artifact: Artifact, q: string) => !q || artifact.title.toLowerCase().includes(q) || artifact.kind.includes(q) || artifact.trackedPath.toLowerCase().includes(q);
+export const artifactMatches = (artifact: Artifact, q: string) => !q || artifact.title.toLowerCase().includes(q) || artifact.kind.includes(q) || artifact.trackedPath.toLowerCase().includes(q);
 
 /**
  * The Artifacts panel: a workspace's plans, reports, specs and notes, or
@@ -108,9 +108,9 @@ export function ArtifactsPanel({ workspaceId, collections, viewState, target, on
   const collection = collections.find(value => value.id === workspaceId);
   const q = query.trim().toLowerCase();
   const all = (scope === 'all' || !workspaceId) && several;
-  const here = useMemo(() => artifacts.filter(a => matches(a, q) && (!fromChat || fromConversation(a, fromChat))), [artifacts, q, fromChat]);
-  const hereRetired = useMemo(() => showRetired ? retired.filter(a => matches(a, q) && (!fromChat || fromConversation(a, fromChat))) : [], [showRetired, retired, q, fromChat]);
-  const groups = useMemo(() => all ? groupByWorkspace(everywhere.items.filter(item => matches(item.artifact, q))) : [], [all, everywhere.items, q]);
+  const here = useMemo(() => artifacts.filter(a => artifactMatches(a, q) && (!fromChat || fromConversation(a, fromChat))), [artifacts, q, fromChat]);
+  const hereRetired = useMemo(() => showRetired ? retired.filter(a => artifactMatches(a, q) && (!fromChat || fromConversation(a, fromChat))) : [], [showRetired, retired, q, fromChat]);
+  const groups = useMemo(() => all ? groupByWorkspace(everywhere.items.filter(item => artifactMatches(item.artifact, q))) : [], [all, everywhere.items, q]);
   const total = all ? everywhere.items.length : artifacts.length;
   const other = elsewhere ? others.find(o => o.collectionId === elsewhere.collectionId && o.artifact.id === elsewhere.id) : undefined;
   // A retired artifact stays readable: chosen from "Show retired", a chat card or a banner, it opens with its banner.
@@ -164,7 +164,7 @@ export function ArtifactsPanel({ workspaceId, collections, viewState, target, on
   // One row is in the Tab order: the open one when it is listed, else the first (a filter, or the scope, can hide the open one).
   const activeListed = (all ? groups.flatMap(group => group.items.map(item => item.artifact)) : [...here, ...hereRetired]).some(isActive);
   const row = (artifact: Artifact, first: boolean) => {
-    const kind = asKind(artifact.kind), mine = artifact.collectionId === workspaceId;
+    const mine = artifact.collectionId === workspaceId;
     const active = isActive(artifact);
     const unread = mine && !active && !artifact.retired && updatedSinceSeen(artifact, seen[artifact.id]);
     const successor = artifact.retired?.supersededBy ? [...artifacts, ...retired].find(a => a.id === artifact.retired!.supersededBy) : undefined;
@@ -172,17 +172,7 @@ export function ArtifactsPanel({ workspaceId, collections, viewState, target, on
       className={`artifact-row${unread ? ' is-unread' : ''}${artifact.retired ? ' is-retired' : ''}`} onClick={() => choose(artifact.collectionId, artifact.id)}
       onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); choose(artifact.collectionId, artifact.id); } if (mine && (event.key === 'Delete' || event.key === 'Backspace')) { event.preventDefault(); setDeleting(artifact); } if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) { event.preventDefault(); const r = event.currentTarget.getBoundingClientRect(); rowMenu(artifact, { x: r.left + 24, y: r.bottom - 4 }, event.currentTarget); } }}
       onContextMenu={event => { if (event.shiftKey) return; event.preventDefault(); rowMenu(artifact, menuPoint(event), event.currentTarget); }}>
-      <span className={`artifact-kind-icon kind-${kind}`} title={kindLabel[kind]}><Icon name={kindIcon[kind]} size={16}/></span>
-      <span className="artifact-row-text">
-        <strong>{artifact.title}</strong>
-        <small title={updatedLine(artifact)}>{kindLabel[kind]} · v{artifact.versions.at(-1)?.number ?? 1} · {authorShort(artifact.versions.at(-1))}</small>
-        {artifact.retired && <small className="artifact-row-retired"><Icon name="archive" size={11}/>{successor ? `Retired · superseded by “${successor.title}”` : 'Retired'}</small>}
-        {(artifact.trackedPath || artifact.trackingProblem) && <small className={artifact.trackingProblem ? 'artifact-row-problem' : 'artifact-row-file'}>{artifact.trackingProblem ? <><Icon name="alert" size={11}/>{artifact.trackingProblem}</> : <><Icon name="refresh" size={11}/>{artifact.trackedPath}</>}</small>}
-      </span>
-      <span className="artifact-row-aside">
-        <time dateTime={new Date(Number(artifact.updatedAtUnixMillis)).toISOString()}>{ago(artifact.updatedAtUnixMillis)}</time>
-        {unread && <span className="artifact-unread" role="img" aria-label="Updated since you last looked" title="Updated since you last looked"/>}
-      </span>
+      <ArtifactRowBody artifact={artifact} successor={successor} unread={unread}/>
     </li>;
   };
   const shownCount = all ? groups.reduce((n, g) => n + g.items.length, 0) : here.length;
@@ -251,4 +241,22 @@ export function ArtifactsPanel({ workspaceId, collections, viewState, target, on
     {menu && <ContextMenu menu={menu} onClose={() => setMenu(undefined)}/>}
     {deleting && <DeleteArtifactDialog artifact={deleting} onClose={() => setDeleting(undefined)} onDeleted={() => { if (deleting.id === selected) setSelected(''); setDeleting(undefined); }}/>}
   </div>;
+}
+
+/** What a row of an artifact list shows: its kind, title, version and author, retired or tracked state, and age. */
+export function ArtifactRowBody({ artifact, successor, unread }: { artifact: Artifact; /** The artifact that superseded a retired one. */ successor?: Artifact; unread?: boolean }) {
+  const kind = asKind(artifact.kind);
+  return <>
+    <span className={`artifact-kind-icon kind-${kind}`} title={kindLabel[kind]}><Icon name={kindIcon[kind]} size={16}/></span>
+    <span className="artifact-row-text">
+      <strong>{artifact.title}</strong>
+      <small title={updatedLine(artifact)}>{kindLabel[kind]} · v{artifact.versions.at(-1)?.number ?? 1} · {authorShort(artifact.versions.at(-1))}</small>
+      {artifact.retired && <small className="artifact-row-retired"><Icon name="archive" size={11}/>{successor ? `Retired · superseded by “${successor.title}”` : 'Retired'}</small>}
+      {(artifact.trackedPath || artifact.trackingProblem) && <small className={artifact.trackingProblem ? 'artifact-row-problem' : 'artifact-row-file'}>{artifact.trackingProblem ? <><Icon name="alert" size={11}/>{artifact.trackingProblem}</> : <><Icon name="refresh" size={11}/>{artifact.trackedPath}</>}</small>}
+    </span>
+    <span className="artifact-row-aside">
+      <time dateTime={new Date(Number(artifact.updatedAtUnixMillis)).toISOString()}>{ago(artifact.updatedAtUnixMillis)}</time>
+      {unread && <span className="artifact-unread" role="img" aria-label="Updated since you last looked" title="Updated since you last looked"/>}
+    </span>
+  </>;
 }

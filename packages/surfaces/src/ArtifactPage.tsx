@@ -5,7 +5,7 @@ import { roadmapMarkdown, typedMissionPlan, type Roadmap } from './roadmap';
 import { ArtifactSource, useArtifactSourceDraft } from './ArtifactSource';
 import { artifactFormat } from './artifact-formats';
 import { ArtifactExportContext, documentSnapshot, exportDocumentHTML, type DocumentHeading } from './artifact-export';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import type { Artifact, ArtifactVersion, Collection } from '@lazybox/protocol';
 import { ActionMenu } from './ActionMenu';
 import { RoadmapDialog, CreateIssueDialog, DeleteArtifactDialog, DiffStats, DiffView, SaveToRepositoryDialog } from './ArtifactDialogs';
@@ -52,6 +52,8 @@ type Props = {
   onDeleted?(): void;
   /** In its own window: the window is the page, so there is no "open in window". */
   standalone?: boolean;
+  /** Placed first in the toolbar (in its own window: the button that shows the list of artifacts). */
+  toolbarStart?: ReactNode;
   /** A version to show, compared with another (a chat card's "Compare with v2"); a new `at` applies it again. */
   onNavigateRelated?(next: RelatedPage, fromVersion: number): void;
   focus?: { version?: number; pinned?: boolean; compareWith?: number; at: number };
@@ -91,7 +93,7 @@ export function ArtifactPage(props: Props) {
     onRelated={props.onNavigateRelated ?? navigate}/>;
 }
 
-function ArtifactDocument({ collectionId, artifactId, summary, collection, onBack, onShowSession, conversationId, conversationTitle, onDeleted, onDiscuss, chatOpen, standalone, focus, onRelated }: Props & { onRelated(target: RelatedPage, fromVersion: number): void }) {
+function ArtifactDocument({ collectionId, artifactId, summary, collection, onBack, onShowSession, conversationId, conversationTitle, onDeleted, onDiscuss, chatOpen, standalone, toolbarStart, focus, onRelated }: Props & { onRelated(target: RelatedPage, fromVersion: number): void }) {
   const { api, info, connection } = useRunner();
   const host = useContext(ArtifactHostContext);
   const saveArtifactExport = useContext(ArtifactExportContext);
@@ -298,8 +300,9 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
     requestAnimationFrame(() => exportNow.current(pendingExport));
   }, [pendingExport, view, reading]);
 
-  if (missing) return <div className="artifact-page is-empty"><p className="module-empty">This artifact was deleted.</p>{onBack && <button onClick={onBack}>Back to artifacts</button>}</div>;
-  if (!artifact) return <div className="artifact-page is-empty">{error ? <p className="artifact-error" role="alert">{error}<button onClick={() => setPoll(value => value + 1)}>Retry</button></p> : <p className="module-empty" role="status">Opening artifact…</p>}</div>;
+  const lead = toolbarStart && <header className="artifact-toolbar">{toolbarStart}</header>;
+  if (missing) return <div className="artifact-page is-empty">{lead}<p className="module-empty">This artifact was deleted.</p>{onBack && <button onClick={onBack}>Back to artifacts</button>}</div>;
+  if (!artifact) return <div className="artifact-page is-empty">{lead}{error ? <p className="artifact-error" role="alert">{error}<button onClick={() => setPoll(value => value + 1)}>Retry</button></p> : <p className="module-empty" role="status">Opening artifact…</p>}</div>;
 
   const kind = asKind(artifact.kind);
   const update = async (change: { title?: string; kind?: string; stopTracking?: boolean }, said: string) => {
@@ -443,6 +446,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
 
   return <article ref={measureRef} className={`artifact-page${historyOpen ? ' has-history' : ''}${wide ? ' is-wide' : ''}${scrolled ? ' is-scrolled' : ''}`} aria-label={artifact.title} onKeyDown={toggleKey}>
     <header className="artifact-toolbar">
+      {toolbarStart}
       {onBack && <button type="button" className="icon-button artifact-back" aria-label="Back to artifacts" title="Back to artifacts" onClick={onBack}><Icon name="back"/></button>}
       {/* The toolbar names the kind, and is where it changes: the title block has no kind pill to repeat it. */}
       <div className="artifact-crumb">

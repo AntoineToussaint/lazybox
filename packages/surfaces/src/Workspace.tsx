@@ -7,7 +7,7 @@ import { LeaderMenu } from './LeaderMenu';
 import { WorkspaceNavigator } from './WorkspaceNavigator';
 import { resetKeymap, useKeyboardAction, useKeyboardNavigation, useKeymap } from './keyboard';
 import { RepositoryHostContext } from './RepositoryBrowser';
-import { ArtifactHostContext } from './ArtifactPage';
+import { ArtifactHostContext, type ArtifactHost } from './ArtifactPage';
 import { useOpenArtifactRequests } from './artifact-events';
 import { WorkspaceRepositories } from './WorkspaceRepositories';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -79,7 +79,7 @@ import { ReviewActions } from './ReviewActions';
 import { useConversationRequests, useReviewHost } from './review-client';
 import { useWorkspaceReview } from './useWorkspaceReview';
 import { reviewTabBadge } from './review-model';
-import { useMissionsPageHost } from './navigate-requests';
+import { requestArtifactWindow, useMissionsPageHost } from './navigate-requests';
 import { PAGE_LIMIT } from './workspace-model';
 import { Icon } from './Icons';
 
@@ -141,10 +141,16 @@ function ActiveRunner(props: Props) {
   const viewState = useMemo(() => own || !props.viewState ? props.viewState : runnerViewState(props.viewState, id), [own, props.viewState, id]);
   const host = useMemo(() => own || !props.host ? props.host : remote ? remoteHost(props.host) : foreignHost(props.host), [own, remote, props.host]);
   useLayoutEffect(() => { setPageFilesHere(!remote); return () => setPageFilesHere(true); }, [remote]);
+  // An artifact asked for again comes back in its own window, whichever artifact that window's list moved to.
+  const root = props.viewState?.root || props.connection.baseUrl;
+  const artifactHost = useMemo<ArtifactHost>(() => {
+    const open = host?.openArtifact;
+    return { ...host, openArtifact: open && (target => { requestArtifactWindow(root, target); return open(target); }) };
+  }, [host, root]);
   if (directory.launching) return <main className="workspace-shell workspace-launching" aria-busy="true"><p className="module-empty" role="status">Connecting to your Runners…</p></main>;
   return <RunnerScope runner={id} fallback={<main className="workspace-shell"><p className="module-empty" role="status">Connecting…</p></main>}>
     <RepositoryHostContext.Provider value={host || {}}>
-      <ArtifactHostContext.Provider value={host || {}}>
+      <ArtifactHostContext.Provider value={artifactHost}>
         <WebViewsContext.Provider value={host?.webViews}>
           <WebWindowContext.Provider value={host?.openWebWindow}>
             <WorkspaceView key={id} {...props} viewState={viewState} host={host} ownWindows={own}

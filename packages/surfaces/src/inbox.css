@@ -123,3 +123,6 @@
 .conversation-reviews>summary::-webkit-details-marker{display:none}
 .conversation-reviews[open]>summary>svg:first-child{transform:rotate(90deg)}
 .conversation-review-contents{margin-inline-start:12px;padding-inline-start:6px;border-inline-start:1px solid var(--border)}
+.conversation-reviews-unread{width:6px;height:6px;margin-inline-start:6px;border-radius:50%;background:var(--accent)}
+.conversation-reviews[data-unread=failed] .conversation-reviews-unread{background:var(--danger,var(--warn-strong))}
+.conversation-reviews[open] .conversation-reviews-unread{display:none}

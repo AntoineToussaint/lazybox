@@ -124,17 +124,18 @@ function useUsageCheck(profiles: readonly Profile[]) {
  * own switches this conversation to it; another agent's continues in a new
  * conversation with this one's context (ContinueElsewhere).
  */
-function SubscriptionStatusDialog({ profiles, provider, currentId, currentLimit, now, onSwitch, onContinueElsewhere, onClose }: { profiles: readonly Profile[]; provider: string; currentId: string; currentLimit?: string; now: number; onSwitch(id: string): Promise<void>; onContinueElsewhere?(id: string): Promise<void>; onClose(): void }) {
+function SubscriptionStatusDialog({ profiles, provider, currentId, currentLimit, now, busy: cardBusy, onSwitch, onContinueElsewhere, onClose }: { profiles: readonly Profile[]; provider: string; currentId: string; currentLimit?: string; now: number; /** The card's own action in flight: nothing here starts meanwhile. */ busy: string; onSwitch(id: string): Promise<void>; onContinueElsewhere?(id: string): Promise<void>; onClose(): void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { dialog.current?.showModal(); }, []);
-  const [busy, setBusy] = useState(''), [error, setError] = useState('');
-  const pick = async (id: string, work: () => Promise<void>) => {
+  const [picked, setPicked] = useState<{ id: string; pending: string }>(), [error, setError] = useState('');
+  const busy = picked?.id || cardBusy;
+  const pick = async (id: string, pending: string, work: () => Promise<void>) => {
     if (busy) return;
-    setBusy(id); setError('');
-    try { await work(); onClose(); } catch (e) { setError(String(e)); setBusy(''); }
+    setPicked({ id, pending }); setError('');
+    try { await work(); onClose(); } catch (e) { setError(String(e)); setPicked(undefined); }
   };
-  return <DraggableDialog ref={dialog} className="switch-subscription-dialog" aria-label="All subscriptions" onCancel={event => { if (busy) event.preventDefault(); else onClose(); }}>
-    <DialogHeader><h2>All subscriptions</h2><button type="button" disabled={!!busy} onClick={onClose} aria-label="Close subscription status">×</button></DialogHeader>
+  return <DraggableDialog ref={dialog} className="switch-subscription-dialog" aria-label="All subscriptions" onCancel={event => { if (picked) event.preventDefault(); else onClose(); }}>
+    <DialogHeader><h2>All subscriptions</h2><button type="button" disabled={!!picked} onClick={onClose} aria-label="Close subscription status">×</button></DialogHeader>
     <ProviderGroups groups={subscriptionGroups(profiles, { currentId, now })}>{items => <ul className="subscription-status-list">{items.map(profile => {
       const status = cardStatus(profile, comeback(profile, now));
       const name = subscriptionName(profile, profile.id);
@@ -142,12 +143,12 @@ function SubscriptionStatusDialog({ profiles, provider, currentId, currentLimit,
       const detail = current && currentLimit || (status === 'Not checked' ? status : subscriptionDetail(profile, now));
       const own = profile.provider === provider;
       const action = current || !subscriptionReady(profile, now) || status === 'Not checked' ? undefined
-        : own ? { label: 'Switch', title: `Continue this conversation on ${name}`, run: () => onSwitch(profile.id) }
-        : onContinueElsewhere ? { label: `New ${agentTitle(profile.provider, profiles)} conversation`, title: `Continue in a new ${agentTitle(profile.provider, profiles)} conversation on ${name}, with this one's context`, run: () => onContinueElsewhere(profile.id) }
+        : own ? { label: 'Switch', title: `Continue this conversation on ${name}`, pending: `Switching to ${name}…`, run: () => onSwitch(profile.id) }
+        : onContinueElsewhere ? { label: `New ${agentTitle(profile.provider, profiles)} conversation`, title: `Continue in a new ${agentTitle(profile.provider, profiles)} conversation on ${name}, with this one's context`, pending: `Sending context to ${agentTitle(profile.provider, profiles)}…`, run: () => onContinueElsewhere(profile.id) }
         : undefined;
-      const body = <><span className="subscription-status-name">{name}{current && <small> · current</small>}</span><small className="subscription-status-detail">{busy === profile.id ? 'Switching…' : detail}</small></>;
+      const body = <><span className="subscription-status-name">{name}{current && <small> · current</small>}</span><small className="subscription-status-detail">{picked?.id === profile.id ? picked.pending : detail}</small></>;
       return <li key={profile.id}>{action
-        ? <button type="button" className="subscription-status-row" title={action.title} disabled={!!busy} onClick={() => void pick(profile.id, action.run)}>{body}<span className="subscription-status-action">{action.label}</span></button>
+        ? <button type="button" className="subscription-status-row" title={action.title} disabled={!!busy} onClick={() => void pick(profile.id, action.pending, action.run)}>{body}<span className="subscription-status-action">{action.label}</span></button>
         : <div className="subscription-status-row" data-current={current || undefined}>{body}</div>}</li>;
     })}</ul>}</ProviderGroups>
     {!profiles.length && <p>No subscriptions reported.</p>}
@@ -187,6 +188,12 @@ function LimitCard({ session, profiles, provider, automatic, viewState, switchTo
     setBusy(label); onError('');
     try { await work(); } catch (error) { onError(String(error)); } finally { setBusy(''); }
   };
+  // act() for the status dialog: it shows the failure itself, so the error comes back to it.
+  const guarded = async (label: string, work: () => Promise<void>) => {
+    if (busy) throw new Error('Another subscription action is in progress.');
+    setBusy(label); onError('');
+    try { await work(); } finally { setBusy(''); }
+  };
   const forgetWait = () => { try { writePreference(viewState, waitKey(session.id), ''); } catch { /* nothing kept */ } };
   const checkUsage = () => usage.check(targets);
   const refreshButton = targets.length > 0 && <button type="button" disabled={!!busy} onClick={() => void act('refresh', checkUsage)}>
@@ -219,8 +226,10 @@ function LimitCard({ session, profiles, provider, automatic, viewState, switchTo
   const statusControl = <>
     <button type="button" aria-haspopup="dialog" onClick={() => setShowStatus(true)}>Show all subscriptions</button>
     {showStatus && <SubscriptionStatusDialog profiles={currentProfiles} provider={provider} currentId={session.profileId} currentLimit={currentLimit} now={now} onClose={() => setShowStatus(false)}
-      onSwitch={async id => { forgetWait(); setWaiting(false); await switchTo(id, false); }}
-      onContinueElsewhere={onContinueElsewhere && (async id => { forgetWait(); setWaiting(false); await onContinueElsewhere(id); })}/>}
+      busy={busy}
+      // The card's own Switch, in every respect: one action at a time, and its "Always switch automatically".
+      onSwitch={id => guarded('switch', async () => { forgetWait(); setWaiting(false); await switchTo(id, automatic && always && !rotating); })}
+      onContinueElsewhere={onContinueElsewhere && (id => guarded('elsewhere', async () => { forgetWait(); setWaiting(false); await onContinueElsewhere(id); }))}/>}
   </>;
   if (waiting && !currentReady) return <section className="limit-card is-waiting" aria-label="Subscription limit" data-limit={limit}>
     <p className="limit-card-line"><strong>Waiting for {current}: {backWhen(session.account?.resetAt, now)}.</strong> The conversation continues on its own then.</p>

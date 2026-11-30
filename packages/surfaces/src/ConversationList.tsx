@@ -91,8 +91,11 @@ export function ConversationList({ collectionId = '', target, onTarget, compact 
     onError: body => showToast({ tone: 'failed', title: 'Conversations not reordered', body }),
   });
   function reviewFolder(children: Session[]) {
-    return <details className="conversation-reviews" open>
-      <summary><Icon name="chevronRight" size={12}/><Icon name="folder" size={14}/>Reviews</summary>
+    if (!children.length) return null;
+    // Collapsed, the folder still says a review inside finished or failed unread.
+    const marker = children.map(child => unread(child)).find(Boolean);
+    return <details className="conversation-reviews" open data-unread={marker || undefined}>
+      <summary><Icon name="chevronRight" size={12}/><Icon name="folder" size={14}/>Reviews{marker && <span className="conversation-reviews-unread" title={marker === 'failed' ? 'A review failed · unread' : 'A review is ready · unread'} aria-label={marker === 'failed' ? 'a review failed, unread' : 'a review is ready, unread'}/>}</summary>
       <div className="conversation-review-contents">{children.map(child => conversationRow(child, true))}</div>
     </details>;
   }
@@ -133,7 +136,7 @@ export function ConversationList({ collectionId = '', target, onTarget, compact 
       {arrange && <span className="sr-only" role="status" aria-live="polite">{reorder.announcement}</span>}
       {nestedReviews ? reviewFolder(reorder.items.map(row => row.session)) : reorder.items.map(({ session }) => {
         const children = (reviewsOf?.(session) || []).filter(child => !deleted.has(child.id));
-        return <Fragment key={session.id}>{conversationRow(session, false)}{children.length > 0 && reviewFolder(children)}</Fragment>;
+        return <Fragment key={session.id}>{conversationRow(session, false)}{reviewFolder(children)}</Fragment>;
       })}</nav>
     {!error && !loading && !visible.length && <p className="module-empty">{search ? 'No conversation titles match this search.' : collectionId ? 'No conversations in this workspace yet.' : 'No standalone conversations yet.'}</p>}
     {actions.dialogs}

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { subscriptionGroups } from './subscription-groups';
 import { ProviderGroups } from './SubscriptionGroups';
+import { agentTitle } from './providers';
 import { subscriptionDetail, subscriptionName, subscriptionReady } from './subscription-model';
 import { createPortal } from 'react-dom';
 import { ConnectError } from '@lazybox/client-core';
@@ -191,7 +192,7 @@ export function GrantDialog({ session: given, onClose, missionId, candidates, co
           <div className="grant-subscription-list"><ProviderGroups groups={subscriptionGroups(profiles, { currentId: session?.profileId, now })}>{items => items.map(p => {
             const ready = subscriptionReady(p, now);
             return <label key={p.id} data-ready={ready}><input type="checkbox" checked={draft.profileIds.includes(p.id)} onChange={() => toggle(p.id)}/>
-              <span className="grant-subscription-name">{subscriptionName(p, p.id)}{p.id === session?.profileId && <small> · this one</small>}</span>
+              <span className="grant-subscription-name">{p.label || p.isolation === 'inherited' ? subscriptionName(p, p.id) : agentTitle(p.provider, profiles)}{p.id === session?.profileId && <small> · this one</small>}</span>
               <small className="grant-subscription-detail">{subscriptionDetail(p, now)}</small></label>;
           })}</ProviderGroups></div>
         </div>

@@ -91,6 +91,12 @@ try{
  const nav=page.getByRole('navigation',{name:'Workspaces'});
  const child = nav.locator('[data-review-child]').filter({hasText:first.title});
  await expect(child).toBeVisible();
+ const folder = nav.locator('details.conversation-reviews').filter({has:page.locator('[data-review-child]').filter({hasText:first.title})});
+ await folder.locator(':scope > summary').click();
+ await expect(child).toBeHidden();
+ await folder.locator(':scope > summary').focus();
+ await page.keyboard.press('Enter');
+ await expect(child).toBeVisible();
  await child.getByRole('button').first().click();
  await expect(activeTab().filter({hasText:'Review · Codex'})).toHaveCount(1);
  await nav.getByText('Harden the handler',{exact:true}).first().click();

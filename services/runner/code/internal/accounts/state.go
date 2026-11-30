@@ -18,9 +18,9 @@ import (
 // address's nor undone.
 const WrongAccount = "wrong_account"
 
-// loginGone reports a provider that says it has no login at all, unlike an
+// LoginGone reports a provider that says it has no login at all, unlike an
 // agent's request that was refused on one.
-func loginGone(o agent.AccountObservation) bool {
+func LoginGone(o agent.AccountObservation) bool {
 	return o.State == "auth_required" && (o.Reason == NotSignedIn || o.Reason == "native_account_read")
 }
 
@@ -60,7 +60,7 @@ func (s *State) Observe(id string, observation agent.AccountObservation) error {
 			// Another account's login is in this subscription's folder. Its
 			// report is not this subscription's, and never renames it.
 			observation = agent.AccountObservation{State: "auth_required", Reason: WrongAccount}
-		case known.Reason == WrongAccount && observation.Email == "" && !loginGone(observation):
+		case known.Reason == WrongAccount && observation.Email == "" && !LoginGone(observation):
 			// Only a report that names the right account, or no login at all,
 			// clears it; an agent still running on the other one does not.
 			return nil

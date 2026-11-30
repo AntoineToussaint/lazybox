@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -58,13 +59,19 @@ func signedInAccount(ctx context.Context, client IdentifiedAccount) (string, boo
 }
 
 // undoSignIn signs the subscription's folder out. When it cannot, the
-// subscription is kept out of use (accounts.WrongAccount).
+// subscription is kept out of use (accounts.WrongAccount) here, and on every
+// Runner that shares it (accounts.MarkUnconfirmed).
 func (b *Bench) undoSignIn(ctx context.Context, id string, client IdentifiedAccount) bool {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), identityTimeout)
 	defer cancel()
 	reason := accounts.NotSignedIn
 	if client.SignOut(ctx) != nil {
 		reason = accounts.WrongAccount
+	}
+	if reason == accounts.WrongAccount {
+		_ = accounts.MarkUnconfirmed(b.Config.SubscriptionState, id)
+	} else {
+		_ = accounts.ClearUnconfirmed(b.Config.SubscriptionState, id)
 	}
 	_ = b.Accounts.Observe(id, agent.AccountObservation{State: "auth_required", Reason: reason})
 	return reason == accounts.NotSignedIn
@@ -332,9 +339,27 @@ func (b *Bench) signInAgain(ctx context.Context, flow *Enrollment, p accounts.Pr
 		return
 	}
 	defer release()
+	// Another Runner sharing the subscriptions may have removed it: its
+	// folder is gone, and a login written now would be in a folder nothing
+	// lists. This Runner's list only learns of additions.
+	saved, err := accounts.LoadProfiles(b.Config.SubscriptionState)
+	if err != nil {
+		finish("failed", "Could not read your saved subscriptions.", "")
+		return
+	}
+	if !slices.ContainsFunc(saved, func(s accounts.Profile) bool { return s.ID == p.ID }) {
+		finish("failed", "This subscription was removed. Add it again in Settings → Subscriptions.", "")
+		return
+	}
 	// What this Runner last saw may be old: another one sharing the
 	// subscription can have signed in since. A login that works is kept.
-	if _, err = b.RefreshSubscription(ctx, p.ID); err == nil && b.Accounts.Observation(p.ID).State != "auth_required" {
+	_, err = b.RefreshSubscription(ctx, p.ID)
+	if errors.Is(err, errRefreshBusy) {
+		// Not the provider's answer: this Runner did not ask.
+		finish("failed", "Lazybox is busy checking your subscriptions. Try again in a moment.", "")
+		return
+	}
+	if err == nil && b.Accounts.Observation(p.ID).State != "auth_required" {
 		finish("added", "", "")
 		return
 	}
@@ -412,6 +437,11 @@ func (b *Bench) signInAgain(ctx context.Context, flow *Enrollment, p accounts.Pr
 			finish("failed", message, code)
 			return
 		}
+	}
+	// Confirmed as its own: every Runner may use it again.
+	if err = accounts.ClearUnconfirmed(b.Config.SubscriptionState, p.ID); err != nil {
+		finish("failed", "Signed in, but Lazybox could not record it. Refresh this subscription.", "")
+		return
 	}
 	// Agents may use it at once; the provider's own report follows.
 	if err = b.Accounts.Observe(p.ID, agent.AccountObservation{State: "available", Email: expected}); err != nil {
@@ -606,6 +636,10 @@ func (b *Bench) RenameSubscription(id, label string) (accounts.Profile, error) {
 	return profile, nil
 }
 
+// errRefreshBusy: this Runner did not ask the provider (it is closing, or
+// already asking about four subscriptions).
+var errRefreshBusy = errors.New("Runner closed or quota refresh capacity reached")
+
 // RefreshSubscription reads native quota without creating an agent conversation.
 // Both adapters use native account/usage queries; no model prompt is submitted.
 func (b *Bench) RefreshSubscription(ctx context.Context, id string) (accounts.Profile, error) {
@@ -627,7 +661,7 @@ func (b *Bench) RefreshSubscription(ctx context.Context, id string) (accounts.Pr
 	b.mu.Lock()
 	if b.closed || b.probes >= 4 {
 		b.mu.Unlock()
-		return profile, errors.New("Runner closed or quota refresh capacity reached")
+		return profile, errRefreshBusy
 	}
 	b.probes++
 	b.starts.Add(1)
@@ -659,8 +693,16 @@ func (b *Bench) RefreshSubscription(ctx context.Context, id string) (accounts.Pr
 	if observation.State == "unknown" && len(observation.Windows) == 0 {
 		return profile, errors.New("Provider did not report subscription quota; retained observations were kept")
 	}
+	known := b.Accounts.Observation(id).Email
 	if err = b.Accounts.Observe(id, *observation); err != nil {
 		return profile, err
+	}
+	// The provider's own word on the folder: no login, or the subscription's
+	// own address. Either lifts a mark another Runner may have set.
+	if accounts.LoginGone(*observation) || (known != "" && strings.EqualFold(observation.Email, known)) {
+		if err = accounts.ClearUnconfirmed(b.Config.SubscriptionState, id); err != nil {
+			return profile, err
+		}
 	}
 	return profile, nil
 }

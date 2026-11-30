@@ -186,7 +186,12 @@ or timing out never removes the subscription or its folder. The Runner:
   sign-ins, and imported tokens;
 - reads the subscription's usage first, since another Runner sharing it (Dev
   and Working) may have signed in meanwhile: a login that works is kept and
-  nothing opens. When the provider cannot be asked, the sign-in goes on;
+  nothing opens. When the provider cannot be asked, the sign-in goes on; when
+  this Runner did not ask (it is closing, or already checking four
+  subscriptions), the sign-in stops and asks to try again;
+- refuses a subscription another Runner sharing the account store has
+  removed: it re-reads the saved list once it holds the folder, since this
+  Runner's own list only learns of additions;
 - asks for the same Claude gate as adding one
   ([CLAUDE_COMPLIANCE.md](CLAUDE_COMPLIANCE.md)); with it off the card has no
   button;
@@ -204,7 +209,11 @@ or timing out never removes the subscription or its folder. The Runner:
   Each question to the provider has its own time limit and is still asked while
   the Runner shuts down. Signed out means Claude reports no login left, however
   `auth logout` exits (it can remove the login and fail to confirm the
-  revocation). A login that cannot be undone is recorded as `wrong_account`.
+  revocation). A login that cannot be undone is recorded as `wrong_account`,
+  and marked beside the folder (`accounts.MarkUnconfirmed`,
+  `<id>.unconfirmed`) so every Runner sharing it starts no agent on it. A
+  sign-in confirmed as the subscription's address, a sign-out, or a usage
+  report naming that address or no login lifts the mark.
 
 The first address seen for a subscription stays its address
 (`accounts.State.Observe`). A report naming another one, from any source, is

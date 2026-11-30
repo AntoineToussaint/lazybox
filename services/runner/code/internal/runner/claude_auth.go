@@ -69,7 +69,7 @@ func (b *Bench) claudeSignInAllowed(p accounts.Profile) error {
 // startAllowed refuses a new agent process on p: the Claude gate, and a saved
 // subscription whose login is not confirmed as its own address's.
 func (b *Bench) startAllowed(p accounts.Profile) error {
-	if p.Managed && b.Accounts != nil && b.Accounts.Observation(p.ID).Reason == accounts.WrongAccount {
+	if p.Managed && ((b.Accounts != nil && b.Accounts.Observation(p.ID).Reason == accounts.WrongAccount) || (p.Isolation == "environment" && accounts.Unconfirmed(b.Config.SubscriptionState, p.ID))) {
 		return errors.New("this subscription may be signed in to another account; sign in again in Settings → Subscriptions")
 	}
 	return b.claudeSignInAllowed(p)

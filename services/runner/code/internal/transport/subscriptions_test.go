@@ -1047,3 +1047,92 @@ func TestNoAgentStartsOnAnotherAccountsLogin(t *testing.T) {
 		t.Fatalf("an agent started on another account: %v", err)
 	}
 }
+
+// sharedRunners opens Working and Dev on one account store, and saves a Codex
+// subscription in it that both last saw signed out as work@example.invalid.
+func sharedRunners(t *testing.T) (work, dev *Service, profile accounts.Profile) {
+	t.Helper()
+	shared := t.TempDir()
+	open := func() *Service {
+		bench, err := runner.New(runner.Config{State: t.TempDir(), SubscriptionState: shared})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = bench.Close() })
+		return &Service{Bench: bench}
+	}
+	work, dev = open(), open()
+	profile, err := accounts.PrepareLogin(shared, "codex-shared", "codex", "Shared")
+	if err == nil {
+		err = accounts.StoreProfile(shared, profile)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []*Service{work, dev} {
+		if err = s.Bench.ReloadProfiles(); err != nil {
+			t.Fatal(err)
+		}
+		for _, report := range []agent.AccountObservation{{State: "available", Email: "work@example.invalid"}, {State: "auth_required", Reason: "authentication_failed"}} {
+			if err = s.Bench.Accounts.Observe(profile.ID, report); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	return work, dev, profile
+}
+
+// A login Working could not undo starts no agent on Dev either, which shares
+// the folder but not Working's record of it.
+func TestALoginThatCouldNotBeUndoneBlocksEveryRunner(t *testing.T) {
+	work, dev, profile := sharedRunners(t)
+	other := &identifiedAccount{fakeNativeAccount: goneAccount(make(chan struct{})), email: "other@example.invalid", keepsLogin: true}
+	close(other.authorize)
+	work.Bench.AccountFactory = func(context.Context, accounts.Profile) (runner.NativeAccount, error) { return other, nil }
+	flow, err := work.AddSubscription(context.Background(), &pb.AddSubscriptionRequest{RequestKey: "kept", ProfileId: profile.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if failed := enrollmentState(t, work, flow.Id, "failed"); !strings.Contains(failed.Error, "could not undo") {
+		t.Fatal(failed.Error)
+	}
+	// Dev's last word on it is an agent's, which names nobody.
+	if err = dev.Bench.Accounts.Observe(profile.ID, agent.AccountObservation{State: "available"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = dev.OpenSession(context.Background(), &pb.OpenSessionRequest{ProfileId: profile.ID, Cwd: t.TempDir()}); err == nil || !strings.Contains(err.Error(), "another account") {
+		t.Fatalf("Dev started an agent on another account's login: %v", err)
+	}
+	// The provider names the subscription's own address: usable again.
+	right := &fakeNativeAccount{authorize: make(chan struct{})}
+	right.usage.Store(&agent.AccountObservation{State: "available", Email: "work@example.invalid"})
+	dev.Bench.AccountFactory = func(context.Context, accounts.Profile) (runner.NativeAccount, error) { return right, nil }
+	if _, err = dev.Bench.RefreshSubscription(context.Background(), profile.ID); err != nil {
+		t.Fatal(err)
+	}
+	if accounts.Unconfirmed(dev.Bench.Config.SubscriptionState, profile.ID) {
+		t.Fatal("still blocked once the provider named the right account")
+	}
+}
+
+// A subscription Dev removed is not signed in to, nor brought back, by
+// Working, whose list still has it.
+func TestSignInAgainRefusesASubscriptionAnotherRunnerRemoved(t *testing.T) {
+	work, dev, profile := sharedRunners(t)
+	if _, err := dev.RemoveSubscription(context.Background(), &pb.RemoveSubscriptionRequest{ProfileId: profile.ID}); err != nil {
+		t.Fatal(err)
+	}
+	native := goneAccount(make(chan struct{}))
+	close(native.authorize)
+	work.Bench.AccountFactory = func(context.Context, accounts.Profile) (runner.NativeAccount, error) { return native, nil }
+	flow, err := work.AddSubscription(context.Background(), &pb.AddSubscriptionRequest{RequestKey: "late", ProfileId: profile.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if failed := enrollmentState(t, work, flow.Id, "failed"); !strings.Contains(failed.Error, "removed") || native.method.Load() != nil {
+		t.Fatalf("signed in to a removed subscription: %+v", failed)
+	}
+	if _, err = os.Stat(profile.Home); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("removed folder came back: %v", err)
+	}
+}

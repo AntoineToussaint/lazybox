@@ -236,6 +236,51 @@ func LockSignIn(state, id string) (release func(), err error) {
 	return func() { lock.Close() }, nil
 }
 
+// unconfirmedPath marks a saved subscription whose folder may hold another
+// account's login that Lazybox could not undo. It is beside the folder, in
+// the shared account store, so every Runner sharing the subscription keeps
+// it out of use, not only the one that signed in.
+func unconfirmedPath(state, id string) (string, error) {
+	if !filepath.IsAbs(state) || !profileID.MatchString(id) {
+		return "", errors.New("invalid subscription")
+	}
+	return filepath.Join(state, "accounts", id+".unconfirmed"), nil
+}
+
+// MarkUnconfirmed keeps a subscription out of use on every Runner until a
+// sign-in is confirmed as its own address's, or its login is undone.
+func MarkUnconfirmed(state, id string) error {
+	path, err := unconfirmedPath(state, id)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, nil, 0600)
+}
+
+// ClearUnconfirmed lifts MarkUnconfirmed.
+func ClearUnconfirmed(state, id string) error {
+	path, err := unconfirmedPath(state, id)
+	if err != nil {
+		return err
+	}
+	if err = os.Remove(path); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+// Unconfirmed reports MarkUnconfirmed. A mark that cannot be read counts as
+// set: an agent never starts on a login nobody could vouch for. A
+// subscription outside the account store has no mark.
+func Unconfirmed(state, id string) bool {
+	path, err := unconfirmedPath(state, id)
+	if err != nil {
+		return false
+	}
+	_, err = os.Stat(path)
+	return !errors.Is(err, os.ErrNotExist)
+}
+
 // StoreProfile commits an already authenticated isolated profile. Existing
 // metadata is never replaced by a login completion or retry.
 // RemoveProfile forgets a saved account: its registry entry and its private
@@ -276,7 +321,10 @@ func RemoveProfile(state, id string) error {
 	if err = writeProfiles(dir, kept); err != nil {
 		return err
 	}
-	return os.RemoveAll(filepath.Join(dir, id))
+	if err = os.RemoveAll(filepath.Join(dir, id)); err != nil {
+		return err
+	}
+	return ClearUnconfirmed(state, id)
 }
 
 func StoreProfile(state string, p Profile) error {

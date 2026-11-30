@@ -34,25 +34,36 @@ function load() {
   return library;
 }
 
+/** The decoders, character maps and fonts Lazybox ships for pdf.js (scripts/pdf-assets.mjs). */
+const asset = (folder: string) => new URL(`./pdf-assets/${folder}/`, document.baseURI).href;
+
 async function draw(file: Blob, signal?: AbortSignal): Promise<PdfPage> {
-  const { getDocument, VerbosityLevel } = await load();
-  const data = new Uint8Array(await file.arrayBuffer());
-  signal?.throwIfAborted();
-  const task = getDocument({ data, enableXfa: false, useWasm: false, maxImageSize: MAX_IMAGE_PIXELS, verbosity: VerbosityLevel.ERRORS });
   let timer: ReturnType<typeof setTimeout> | undefined, abort: (() => void) | undefined;
+  let ended = false, loaded = false, destroy: (() => Promise<void>) | undefined;
+  // Covers everything waited for, loading pdf.js too: a stall anywhere must not hold up the next PDF.
   const stopped = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error('This PDF took too long to draw')), DEADLINE_MS);
     abort = () => reject(signal!.reason);
     signal?.addEventListener('abort', abort);
   });
   const drawn = (async () => {
+    const { getDocument, VerbosityLevel } = await load();
+    loaded = true;
+    const data = new Uint8Array(await file.arrayBuffer());
+    if (ended) throw new Error('This PDF is no longer needed');
+    const task = getDocument({
+      data, enableXfa: false, maxImageSize: MAX_IMAGE_PIXELS, verbosity: VerbosityLevel.ERRORS,
+      useWasm: false, wasmUrl: asset('wasm'), cMapUrl: asset('cmaps'), cMapPacked: true, standardFontDataUrl: asset('standard_fonts'),
+    });
+    destroy = () => task.destroy();
     const pdf = await task.promise;
     const page = await pdf.getPage(1);
     const natural = page.getViewport({ scale: 1 });
     const viewport = page.getViewport({ scale: PAGE_EDGE / Math.max(natural.width, natural.height) });
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(viewport.width)); canvas.height = Math.max(1, Math.round(viewport.height));
-    await page.render({ canvas, viewport, background: '#ffffff' }).promise;
+    // As printed: 'display' waits for animation frames, which a hidden window never gets.
+    await page.render({ canvas, viewport, background: '#ffffff', intent: 'print' }).promise;
     const image = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
     if (!image) throw new Error('This PDF could not be drawn');
     return { image, pages: pdf.numPages };
@@ -61,9 +72,11 @@ async function draw(file: Blob, signal?: AbortSignal): Promise<PdfPage> {
   try {
     return await Promise.race([drawn, stopped]);
   } finally {
+    ended = true;
     clearTimeout(timer);
     if (abort) signal?.removeEventListener('abort', abort);
+    if (!loaded) library = undefined; // Asked for again by the next PDF.
     // Ends the PDF's worker, whatever it is doing.
-    void task.destroy().catch(() => {});
+    void destroy?.().catch(() => {});
   }
 }

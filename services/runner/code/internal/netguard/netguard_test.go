@@ -22,3 +22,29 @@ func TestPublic(t *testing.T) {
 		}
 	}
 }
+
+// A machine's own address can be a public one: a global IPv6 address, or a
+// server's IPv4.
+func TestThisMachinesPublicAddressesAndNetworksAreNotPublic(t *testing.T) {
+	own := []net.Addr{
+		&net.IPNet{IP: net.ParseIP("2600:1f18::5"), Mask: net.CIDRMask(64, 128)},
+		&net.IPNet{IP: net.ParseIP("93.184.215.14"), Mask: net.CIDRMask(32, 32)},
+	}
+	for address, want := range map[string]bool{
+		"2600:1f18::5": false, "2600:1f18::6": false, "2600:1f18:0:1::6": true,
+		"93.184.215.14": false, "::ffff:93.184.215.14": false, "93.184.215.15": true,
+	} {
+		if got := public(net.ParseIP(address), own); got != want {
+			t.Errorf("%s: got %v, want %v", address, got, want)
+		}
+	}
+	addresses, err := net.InterfaceAddrs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, address := range addresses {
+		if n, ok := address.(*net.IPNet); ok && Public(n.IP) {
+			t.Errorf("this machine's %s is public", n.IP)
+		}
+	}
+}

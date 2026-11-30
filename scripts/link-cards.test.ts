@@ -8,6 +8,11 @@ test('public web links are found once each, without the sentence around them', (
   assert.deepEqual(linksIn('example.com, ftp://example.com, javascript:alert(1), https://user:pw@example.com'), []);
 });
 
+test('an apostrophe belongs to its link, unless the link is quoted with it', () => {
+  assert.deepEqual(linksIn("https://example.com/Moore's_law"), ["https://example.com/Moore's_law"]);
+  assert.deepEqual(linksIn("'https://example.com/a','https://example.com/b' https://example.com/c'"), ['a', 'b', 'c'].map(path => `https://example.com/${path}`));
+});
+
 test('an address on this machine or a private network has no card', () => {
   for (const host of ['localhost:3000', 'app.localhost', '127.0.0.1:8080', '2130706433', '10.1.2.3', '172.20.0.1', '192.168.1.1', '169.254.169.254', '100.100.1.1', 'nas.local', 'nas.local.', 'intranet', '[::1]', '[fd00::1]', '[fe80::1]', '[::ffff:10.0.0.1]'])
     assert.deepEqual(linksIn(`http://${host}/`), [], host);

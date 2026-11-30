@@ -122,6 +122,18 @@ try {
   await expect.poll(() => fixture.calls.some(call => call.method === 'Apply' && call.body.message?.text === text)).toBe(true);
   const sent = fixture.calls.find(call => call.method === 'Apply' && call.body.message?.text === text);
   assert.ok(!sent.body.message.attachments?.length, 'a card is not an attachment');
+
+  // A link pasted into the next draft while a message is on its way has its card.
+  const release = Promise.withResolvers();
+  await page.route('**/Apply', async route => { await release.promise; await route.continue(); });
+  await composer.fill('First'); await composer.press('Enter');
+  await expect(page.getByRole('button', { name: 'Sending…' })).toBeVisible();
+  await paste("https://next.example/Moore's_law");
+  await expect(card('next.example')).toContainText("/Moore's_law");
+  release.resolve();
+  await expect(page.getByRole('button', { name: 'Sending…' })).toHaveCount(0);
+  await expect(composer).toHaveValue("https://next.example/Moore's_law");
+  await expect(card('next.example')).toHaveCount(1);
   assert.deepEqual(outside, [], 'the window itself never contacts a site');
 
   await drainPageErrors(errors); assert.deepEqual(errors, []);

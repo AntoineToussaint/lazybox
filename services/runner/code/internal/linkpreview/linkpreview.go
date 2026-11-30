@@ -7,6 +7,7 @@ package linkpreview
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
@@ -37,6 +38,9 @@ const (
 	// A small file can hold a huge picture: this bounds what a client decodes.
 	maxPixels = 40_000_000
 	maxTitle  = 300
+	// How many of a page's icons are tried, and how many pictures one may hold.
+	maxIcons       = 3
+	maxIconEntries = 32
 )
 
 var (
@@ -139,14 +143,18 @@ func (f *Fetcher) Fetch(ctx context.Context, raw string) (*Preview, error) {
 	if err != nil {
 		return nil, ErrUnavailable
 	}
-	// Relative addresses are relative to where the redirects ended.
+	// Relative addresses are relative to where the redirects ended, or to the
+	// base the page names; each is still checked before it is fetched.
 	base := response.Request.URL
 	head := readHead(body)
+	if named, err := base.Parse(strings.TrimSpace(head.base)); err == nil && (named.Scheme == "http" || named.Scheme == "https") {
+		base = named
+	}
 	preview := &Preview{Title: head.title()}
 	if preview.Image, preview.MediaType = f.image(ctx, base, head.image, maxImage); preview.MediaType != "" {
 		return preview, nil
 	}
-	for _, icon := range []string{head.icon, "/favicon.ico"} {
+	for _, icon := range append(head.icons, response.Request.URL.ResolveReference(&url.URL{Path: "/favicon.ico"}).String()) {
 		if preview.Image, preview.MediaType = f.image(ctx, base, icon, maxIcon); preview.MediaType != "" {
 			preview.Icon = true
 			break
@@ -215,22 +223,58 @@ func readImage(r io.Reader, limit int64) ([]byte, string) {
 	case "image/webp":
 		width, height = webpSize(data)
 	case "image/x-icon":
-		// At most 256 px a side, unless an entry is a PNG, which says its own size.
-		width, height = 256, 256
-		if at := bytes.Index(data, []byte("\x89PNG\r\n\x1a\n")); at >= 0 {
-			config, _, err := image.DecodeConfig(bytes.NewReader(data[at:]))
-			if err != nil {
-				return nil, ""
-			}
-			width, height = config.Width, config.Height
+		if !boundedIcon(data) {
+			return nil, ""
 		}
+		return data, kind
 	default:
 		return nil, ""
 	}
-	if width <= 0 || height <= 0 || width > maxPixels/height {
+	if !bounded(width, height) {
 		return nil, ""
 	}
 	return data, kind
+}
+
+func bounded(width, height int) bool {
+	return width > 0 && height > 0 && width <= maxPixels/height
+}
+
+// boundedIcon checks every picture an ICO holds, since the client chooses
+// which to decode: by what each says of itself (a PNG, or a bitmap's header),
+// not by the directory, whose sizes nothing enforces.
+func boundedIcon(data []byte) bool {
+	if len(data) < 6 {
+		return false
+	}
+	count := int(binary.LittleEndian.Uint16(data[4:]))
+	if count == 0 || count > maxIconEntries || len(data) < 6+16*count {
+		return false
+	}
+	for i := range count {
+		entry := data[6+16*i:]
+		size, offset := uint64(binary.LittleEndian.Uint32(entry[8:])), uint64(binary.LittleEndian.Uint32(entry[12:]))
+		if offset+size > uint64(len(data)) {
+			return false
+		}
+		picture := data[offset : offset+size]
+		if bytes.HasPrefix(picture, []byte("\x89PNG\r\n\x1a\n")) {
+			config, _, err := image.DecodeConfig(bytes.NewReader(picture))
+			if err != nil || !bounded(config.Width, config.Height) {
+				return false
+			}
+			continue
+		}
+		if len(picture) < 40 || binary.LittleEndian.Uint32(picture) < 40 {
+			return false
+		}
+		// A bitmap's height counts its mask too; negative is top-down.
+		width, height := int(int32(binary.LittleEndian.Uint32(picture[4:]))), int(int32(binary.LittleEndian.Uint32(picture[8:])))
+		if !bounded(width, max(height, -height)) {
+			return false
+		}
+	}
+	return true
 }
 
 // webpSize reads a WebP picture's size from its first chunk (RFC 9649); zero
@@ -252,7 +296,10 @@ func webpSize(data []byte) (width, height int) {
 	return 0, 0
 }
 
-type head struct{ shared, named, image, icon string }
+type head struct {
+	shared, named, image, base string
+	icons                      []string
+}
 
 // title is the page's sharing title, else its own, on one line.
 func (h head) title() string {
@@ -265,7 +312,8 @@ func (h head) title() string {
 }
 
 // readHead reads what a page says about itself, as far as its body. The
-// first of each kind counts. Nothing on the page runs.
+// first of each kind counts, and the first few icons that are not SVG.
+// Nothing on the page runs.
 func readHead(r io.Reader) (h head) {
 	set := func(field *string, value string) {
 		if *field == "" {
@@ -309,10 +357,17 @@ func readHead(r io.Reader) (h head) {
 				case "og:image", "og:image:url", "og:image:secure_url", "twitter:image":
 					set(&h.image, attributes["content"])
 				}
+			case "base":
+				set(&h.base, attributes["href"])
 			case "link":
+				href, _, _ := strings.Cut(strings.ToLower(attributes["href"]), "?")
+				if href == "" || strings.HasSuffix(href, ".svg") || strings.Contains(strings.ToLower(attributes["type"]), "svg") {
+					continue
+				}
 				for _, rel := range strings.Fields(strings.ToLower(attributes["rel"])) {
-					if rel == "icon" || rel == "apple-touch-icon" {
-						set(&h.icon, attributes["href"])
+					if (rel == "icon" || rel == "apple-touch-icon") && len(h.icons) < maxIcons {
+						h.icons = append(h.icons, attributes["href"])
+						break
 					}
 				}
 			}

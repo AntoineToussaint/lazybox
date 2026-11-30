@@ -105,6 +105,37 @@ func TestFetchRefusesWhatIsNotAPage(t *testing.T) {
 	}
 }
 
+func TestFetchSkipsSVGIconsAndUsesThePagesBase(t *testing.T) {
+	pixels := picture(t)
+	server := serve(t, map[string]http.HandlerFunc{
+		"/app/items/42": page(`<base href="/app/"><link rel="icon" href="/icon.svg"><link rel="icon" type="image/svg+xml" href="/icon">
+			<link rel="icon" href="gone.png"><link rel="apple-touch-icon" href="touch.png">`),
+		"/icon.svg":      func(http.ResponseWriter, *http.Request) { t.Error("asked for an SVG icon") },
+		"/app/touch.png": send("image/png", pixels),
+	})
+	got, err := local().Fetch(context.Background(), server.URL+"/app/items/42")
+	if err != nil || !got.Icon || !bytes.Equal(got.Image, pixels) {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+// ico is an icon file holding pictures, its directory calling each 16 × 16.
+func ico(pictures ...[]byte) []byte {
+	out := []byte{0, 0, 1, 0, byte(len(pictures)), 0}
+	offset := 6 + 16*len(pictures)
+	for _, p := range pictures {
+		entry := make([]byte, 16)
+		entry[0], entry[1] = 16, 16
+		binary.LittleEndian.PutUint32(entry[8:], uint32(len(p)))
+		binary.LittleEndian.PutUint32(entry[12:], uint32(offset))
+		out, offset = append(out, entry...), offset+len(p)
+	}
+	for _, p := range pictures {
+		out = append(out, p...)
+	}
+	return out
+}
+
 func TestImagesAreBoundedByBytesAndPixels(t *testing.T) {
 	small := picture(t)
 	if _, kind := readImage(bytes.NewReader(small), int64(len(small))); kind != "image/png" {
@@ -118,9 +149,18 @@ func TestImagesAreBoundedByBytesAndPixels(t *testing.T) {
 	binary.BigEndian.PutUint32(huge[16:], 50_000)
 	binary.BigEndian.PutUint32(huge[20:], 50_000)
 	binary.BigEndian.PutUint32(huge[29:], crc32.ChecksumIEEE(huge[12:29]))
-	icon := append([]byte{0, 0, 1, 0, 1, 0}, make([]byte, 16)...)
+	bitmap := make([]byte, 40)
+	bitmap[0], bitmap[4], bitmap[8] = 40, 16, 32
+	hugeBitmap := bytes.Clone(bitmap)
+	binary.LittleEndian.PutUint32(hugeBitmap[4:], 50_000)
+	binary.LittleEndian.PutUint32(hugeBitmap[8:], 100_000)
+	outside := ico(bitmap)
+	binary.LittleEndian.PutUint32(outside[18:], 1<<31)
+	if _, kind := readImage(bytes.NewReader(ico(small, bitmap)), maxIcon); kind != "image/x-icon" {
+		t.Errorf("an ordinary icon: %q", kind)
+	}
 	webp := append([]byte("RIFF\x16\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00\x00\x00\x00\x00"), 0xff, 0xff, 0, 0xff, 0xff, 0)
-	for name, data := range map[string][]byte{"png": huge, "png in an icon": append(icon, huge...), "webp": webp} {
+	for name, data := range map[string][]byte{"png": huge, "png second in an icon": ico(small, huge), "bitmap in an icon": ico(small, hugeBitmap), "offset in an icon": outside, "icon with no pictures": ico(), "webp": webp} {
 		if _, kind := readImage(bytes.NewReader(data), maxImage); kind != "" {
 			t.Errorf("a huge %s was accepted as %s", name, kind)
 		}

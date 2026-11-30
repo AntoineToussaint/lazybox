@@ -23,7 +23,10 @@ function localHost(host: string): boolean {
 /** The public web pages `text` links to, in order, each once. */
 export function linksIn(text: string): string[] {
   const links = new Set<string>();
-  for (const [written] of text.matchAll(/\bhttps?:\/\/[^\s<>"'`]+/gi)) {
+  // An apostrophe is part of an address (/Moore's_law), unless one opened a
+  // quote around it. (No lookbehind: the WebKit of macOS 12 cannot parse it.)
+  for (const [, quoted, plain] of text.matchAll(/'(https?:\/\/[^\s<>"'`]+)|\b(https?:\/\/[^\s<>"`]+)/gi)) {
+    const written = quoted ?? plain;
     const page = webPage(trimLink(written));
     if (page && !originOf(page)?.local && !localHost(new URL(page).hostname.replace(/\.$/, ''))) links.add(page);
   }

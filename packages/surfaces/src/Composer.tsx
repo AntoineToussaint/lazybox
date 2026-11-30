@@ -107,15 +107,15 @@ export function Composer({ workingTurn, textarea, fileInput, agentName, embedded
   // A pasted image (a screenshot, say) attaches like a dropped file; a large
   // text paste becomes a box; a short one stays a native paste.
   const paste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
-    // A plain-text paste belongs to the next draft while attachments are in flight.
-    if (sending && !pastedFiles(event.clipboardData).length) return;
     const pasted = pastedFiles(event.clipboardData);
     if (!pasted.length) {
       const text = event.clipboardData.getData('text/plain');
       const node = event.currentTarget;
-      if (shouldBoxPaste(text) && attachments.pasteText(text, node.selectionStart, node.selectionEnd)) { event.preventDefault(); return; }
+      // A plain-text paste belongs to the next draft while attachments are in flight, and stays text.
+      if (!sending && shouldBoxPaste(text) && attachments.pasteText(text, node.selectionStart, node.selectionEnd)) { event.preventDefault(); return; }
       const links = linksIn(text);
       if (links.length) changeLinks(current => rememberLinks(current, links));
+      if (sending) return;
       vim.textareaProps.onPaste?.(event); return;
     }
     event.preventDefault();

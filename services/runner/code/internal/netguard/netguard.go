@@ -30,14 +30,27 @@ func mustCIDR(cidr string) *net.IPNet {
 }
 
 // Public reports whether ip is an address on the internet: never this
-// machine, the local network or the tailnet. Check the address a connection
-// is made to (net.Dialer.Control), not a name looked up before it.
+// machine (its globally routable addresses included), a network it is on or
+// the tailnet. Check the address a connection is made to
+// (net.Dialer.Control), not a name looked up before it. The machine's
+// addresses are read every time, because they change; when they cannot be
+// read, nothing is public.
 func Public(ip net.IP) bool {
+	own, err := net.InterfaceAddrs()
+	return err == nil && public(ip, own)
+}
+
+func public(ip net.IP, own []net.Addr) bool {
 	if ip == nil || ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() || ip.IsMulticast() {
 		return false
 	}
 	for _, n := range refused {
 		if n.Contains(ip) {
+			return false
+		}
+	}
+	for _, address := range own {
+		if n, ok := address.(*net.IPNet); ok && (n.IP.Equal(ip) || n.Contains(ip)) {
 			return false
 		}
 	}

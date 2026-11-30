@@ -28,9 +28,11 @@ type RegistryAction struct {
 	Fixed    bool    `json:"fixed,omitempty"`
 	Hold     bool    `json:"hold,omitempty"`
 	// Safe: a hook may run it (it only shows, focuses or arranges).
-	Safe        bool   `json:"safe,omitempty"`
-	Destructive bool   `json:"destructive,omitempty"`
-	Argument    string `json:"argument,omitempty"`
+	Safe        bool `json:"safe,omitempty"`
+	Destructive bool `json:"destructive,omitempty"`
+	// Yields: its default gives way to a key keys.yaml gives another action.
+	Yields   bool   `json:"yields,omitempty"`
+	Argument string `json:"argument,omitempty"`
 }
 
 // Manifest is the registry with its keymap presets and the layout panel kinds.

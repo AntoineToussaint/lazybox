@@ -13,6 +13,8 @@
 /* Keep the model picker and context reading visible when space is tight. */
 .composer-notices{display:flex;align-items:center;gap:6px;margin-top:4px}
 .composer-send-actions{display:flex;align-items:center;gap:5px;margin-left:auto;flex:none}
+/* Its separator goes with it when a slim box hides the agent's name. */
+.composer-info-agent{white-space:pre}
 .composer-info-model-name{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .composer-info-model svg{flex:none}
 @container (max-width:540px){
@@ -21,7 +23,12 @@
 }
 @container (max-width:360px){
   .composer-info-agent:has(+.composer-info-model-name){display:none}
-  .embedded-chat .composer .row{column-gap:4px}
+  /* Every tool and Send on one row. The shell's class outranks the row's usual gap (workspace.css). */
+  .workspace-shell .embedded-chat .composer .row{column-gap:2px}
+  .workspace-shell .embedded-chat .composer .attachment-label{display:none}
+  .workspace-shell .embedded-chat .composer .attachment{justify-content:center;min-width:28px}
+  .workspace-shell .embedded-chat .composer-info{padding-right:3px}
+  .workspace-shell .embedded-chat .composer-send-actions{gap:2px}
   .composer-info>:is(.composer-info-model,.composer-info-context,.composer-info-permission){padding-inline:3px;gap:3px}
 }
 

@@ -192,7 +192,7 @@ try {
   const reviewerTitle = f.reviewOf("alpha").runs[0].reviewerTitle;
   await expect(alphaGroup.locator(".conversation-link").filter({hasText: reviewerTitle})).toBeVisible();
   f.sessions.push({ ...structuredClone(f.sessions[0]), id: "alpha-early", workId: "early", conversationId: "early", title: "Second look", status: "done", busy: false, pending: [], agents: [{ id: "root", status: "done" }] });
-  await expect(page.getByRole("navigation", { name: "Workspace conversations" })).toBeVisible();
+  await expect(alphaGroup.getByRole("navigation", { name: "Workspace conversations" })).toBeVisible();
   await expect(alphaGroup.locator(".conversation-row").filter({hasText: "what is this repo?"}).locator("+ .conversation-row")).toContainText(reviewerTitle);
   await message.focus();
   await message.press("Control+b");

@@ -195,6 +195,9 @@ test('the focused editor keeps its own chords: tabs with ⌥⌘← / ⌥⌘→, 
   const inside = (...selectors: string[]) => ({ closest: (selector: string) => selectors.includes(selector) ? {} as Element : null });
   assert.equal(ownedByFocus('Meta+Alt+ArrowLeft', inside('.editor-area')), true);
   assert.equal(ownedByFocus('Meta+Alt+Shift+ArrowRight', inside('.editor-area')), true);
+  assert.equal(ownedByFocus('Ctrl+Shift+[', inside('.monaco-editor')), true, 'fold, off a Mac');
+  assert.equal(ownedByFocus('Meta+Shift+[', inside('.monaco-editor')), false, 'a Mac folds with ⌥⌘');
+  assert.equal(ownedByFocus('Ctrl+Shift+]', inside('.xterm')), false);
   assert.equal(ownedByFocus('Meta+Alt+ArrowUp', inside('.editor-area')), false, 'up and down are the layout\'s outside the code itself');
   assert.equal(ownedByFocus('Meta+Alt+ArrowUp', inside('.editor-area', '.monaco-editor')), true);
   assert.equal(ownedByFocus('Alt+Shift+ArrowDown', inside('.monaco-editor')), true, 'copy line, off a Mac');

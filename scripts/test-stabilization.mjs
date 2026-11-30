@@ -41,9 +41,13 @@ try {
  await expect(page.getByRole('button',{name:'Show earlier messages'})).toHaveCount(0);
  await pane.evaluate(node=>{node.scrollTop=100;node.dispatchEvent(new Event('scroll'));});
  const scroll=await pane.evaluate(node=>node.scrollTop);
- channel.push({type:'message_delta',text:'NEW_LIVE_CHUNK'});await expect(pane).toContainText('NEW_LIVE_CHUNK');
+ channel.push({type:'message_delta',text:'NEW_LIVE_CHUNK'});
+ // Reading earlier messages, what arrives waits below: it neither shows nor moves them until Jump to latest.
+ await page.waitForTimeout(500);
+ await expect(pane).not.toContainText('NEW_LIVE_CHUNK');
  assert.ok(Math.abs(await pane.evaluate(node=>node.scrollTop)-scroll)<2,'incoming output preserves reading position');
  await page.getByRole('button',{name:'Jump to latest'}).click();
+ await expect(pane).toContainText('NEW_LIVE_CHUNK');
  await expect.poll(()=>pane.evaluate(node=>node.scrollHeight-node.scrollTop-node.clientHeight)).toBeLessThan(5);
  await page.getByRole('button',{name:'Conversation history',exact:true}).click();
  const history=page.getByRole('dialog',{name:'Conversation history',exact:true});await history.getByRole('searchbox').fill('Retained deleted');

@@ -49,6 +49,8 @@ export type ActionDefinition = {
   hold?: boolean;
   /** Cannot be undone: voice asks before running it (VOICE.md). */
   destructive?: boolean;
+  /** Its default came later than people's own keys: it gives way to a key keys.yaml gives another action. */
+  yields?: boolean;
   /** The default keys on Windows and Linux, where they differ from `keys` (a Mac's ⌃ and ⌘ are both taken there by Ctrl). */
   otherKeys?: string;
   /**
@@ -82,8 +84,8 @@ const head = [
   { id: 'inbox.open', title: 'Open the inbox', group: 'General', icon: 'inbox', keys: '] ] i', scope: 'global', safe: true, keywords: 'attention notifications waiting', menu: { section: 'Go', title: 'Inbox' } },
   { id: 'attention.next', title: 'Next conversation that needs you', group: 'Go to', icon: 'bell', keys: 'Mod+j or ] ] n', scope: 'global', safe: true, keywords: 'agent waiting approval question failed review jump', menu: { section: 'Go', title: 'Next Conversation That Needs You', separatorBefore: true } },
   { id: 'attention.previous', title: 'Previous conversation that needs you', group: 'Go to', icon: 'bell', keys: 'Mod+Shift+j', scope: 'global', safe: true, keywords: 'agent waiting approval question failed review jump back', menu: { section: 'Go', title: 'Previous Conversation That Needs You' } },
-  { id: 'conversation.next', title: 'Next conversation in this workspace', group: 'Go to', icon: 'chevronRight', keys: 'Mod+]', scope: 'global', safe: true, keywords: 'agent down', menu: { section: 'Go', title: 'Next Conversation' } },
-  { id: 'conversation.previous', title: 'Previous conversation in this workspace', group: 'Go to', icon: 'back', keys: 'Mod+[', scope: 'global', safe: true, keywords: 'agent up', menu: { section: 'Go', title: 'Previous Conversation' } },
+  { id: 'conversation.next', title: 'Next conversation in this workspace', group: 'Go to', icon: 'chevronRight', keys: 'Mod+Shift+]', yields: true, scope: 'global', safe: true, keywords: 'agent down', menu: { section: 'Go', title: 'Next Conversation' } },
+  { id: 'conversation.previous', title: 'Previous conversation in this workspace', group: 'Go to', icon: 'back', keys: 'Mod+Shift+[', yields: true, scope: 'global', safe: true, keywords: 'agent up', menu: { section: 'Go', title: 'Previous Conversation' } },
 ] as const satisfies readonly ActionDefinition[];
 type Slot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 const slotDefinitions = workspaceSlots.map((n): ActionDefinition & { id: `workspace.select.${Slot}` } => ({ id: `workspace.select.${n as Slot}`, title: `Go to workspace ${n}`, group: 'Go to', icon: 'collections', keys: `Mod+${n}`, scope: 'global', palette: false, series: 'workspace.select' }));

@@ -86,6 +86,8 @@ try {
   const base = `http://127.0.0.1:${server.httpServer.address().port}`;
   const errors = [];
   const audit = async (page, scheme, name) => {
+    // A colour part-way through a transition is no token: the audit reads where it ends.
+    await page.evaluate(() => Promise.allSettled(document.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished)));
     await page.screenshot({ path: `.cache/appearance-${scheme}-${name}.png` });
     assert.equal(await page.evaluate(() => document.documentElement.dataset.scheme), scheme, `${name} is ${scheme}`);
     assert.deepEqual(await untokenizedColours(page), [], `${scheme} ${name}: every colour is a theme token`);

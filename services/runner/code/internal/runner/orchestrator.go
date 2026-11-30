@@ -29,7 +29,7 @@ import (
 
 // Errors the transport maps to a refusal an agent can read.
 var (
-	ErrNoGrant = errors.New("grant_required: ask the person to select Authorize this coordinator in this conversation, then retry with the same request key")
+	ErrNoGrant = errors.New("grant_required: ask the person to choose “Let it run agents…” in this conversation's ⋯ menu, then retry with the same request key")
 	ErrNoChild = errors.New("no such agent: you reach only the agents you started, and your own parent (lazybox agents ls)")
 )
 

@@ -76,11 +76,11 @@ try{
  await expect(strip).toBeVisible({timeout:5000});
  // ── The delivered message's turn: the agent working.
  pushAll(latest.slice(workingAt));
- // Earlier turns can already display “2 commands” while the latest events
+ // Earlier turns can already display “2 steps” while the latest events
  // are still arriving. Open the completed run after this delivered prompt.
  const latestCommands=async()=>{
   const run=said('QUEUED_DELIVERED').locator('xpath=following-sibling::*[@aria-label="Tool calls"][1]');
-  const summary=run.locator('.tool-run[data-state="completed"]').getByRole('button',{name:/2 commands/});
+  const summary=run.locator('.tool-turn').getByRole('button',{name:/^Worked.*2 steps/});
   await expect(summary).toBeVisible({timeout:10000});
   await summary.click();
   await expect(run).toContainText(/lazybox artifact put plan\.md/i);

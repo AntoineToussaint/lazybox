@@ -193,9 +193,15 @@ try {
       await expect(picker.getByRole('option').nth(1)).toHaveText(/feat\/v2-command-output/);
       await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowUp');
       await expect(picker.getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
+      // However late the next frame is, the message keeps the focus the person gave it.
+      await page.evaluate(() => { const frame = window.requestAnimationFrame.bind(window); window.keptFrame = frame; window.requestAnimationFrame = run => setTimeout(() => frame(run), 300); });
       await page.keyboard.press('Enter');
       await expect(apiStart).toHaveText(/from\s*main/);
       await expect(apiStart).toHaveAttribute('data-default');
+      await prompt.focus();
+      await page.waitForTimeout(600);
+      await expect(prompt).toBeFocused();
+      await page.evaluate(() => { window.requestAnimationFrame = window.keptFrame; });
       // Escape keeps an unsent message for next time.
       await prompt.fill('Write the migration notes');
       await page.keyboard.press('Escape');

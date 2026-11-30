@@ -380,6 +380,10 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
   };
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
+      // ⌘[ and ⌘] are a browser's Back and Forward, which would leave Lazybox: with nowhere to go back to, they do nothing.
+      if (event.metaKey && !event.altKey && !event.ctrlKey && !event.shiftKey && (event.key === '[' || event.key === ']') && !event.defaultPrevented) {
+        if (event.key === ']' || !canGoBack || document.querySelector('dialog[open]')) { event.preventDefault(); return; }
+      }
       if (!canGoBack || !isNavigationBack(event) || document.querySelector('dialog[open]')) return;
       if (event.altKey && (event.target as HTMLElement)?.closest?.('input, textarea, [contenteditable=true], .monaco-editor, .xterm')) return;
       event.preventDefault();

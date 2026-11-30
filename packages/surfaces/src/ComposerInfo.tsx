@@ -38,7 +38,7 @@ export function ComposerInfo({ agentName, modelLabel, modelRequested, sessionID,
   const permissionHint = [scope, native && `${agentName} reported: ${native}`, onPickPermissions && 'Change permissions (/permissions)'].filter(Boolean).join('\n');
   const percent = context?.percent;
   const label = percent === undefined ? context?.tokensLabel : percentLabel(percent);
-  const words = <><span className="composer-info-agent">{agentName}</span>{model && <span className="composer-info-model-name"> · {model}</span>}</>;
+  const words = <><span className="composer-info-agent">{agentName}{model && ' · '}</span>{model && <span className="composer-info-model-name">{model}</span>}</>;
   return <div className="composer-info" role="group" aria-label="Agent and context">
     {onPickModel
       // tabIndex: WebKit (the desktop app) leaves buttons out of Tab unless they ask; this one is /model from the keyboard.

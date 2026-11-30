@@ -55,12 +55,15 @@ export function WorkspaceRow({
   onNewConversation,
   onDeleteConversation,
   fold,
+  listedBelow = false,
   hover,
 }: {
   /** What its hover card shows beyond the row (WorkspaceHover.tsx); without it, no card. */
   hover?: { sessions: readonly Session[]; summary?: WorkspaceGitSummary; links: readonly ItemLink[]; onOpenConversation(sessionId: string): void };
   /** Its conversations listed under it, and whether they are folded away. */
   fold?: { folded: boolean; count: number; toggle(): void };
+  /** Its one conversation is listed under it (it has reviews nested under it), so the card does not repeat it. */
+  listedBelow?: boolean;
   /** The workspace's only conversation, which the row's menu can delete. */
   conversation?: Session;
   /** The conversation the agent line speaks for (WorkspaceRow model: attention, then work, then newest). */
@@ -209,7 +212,7 @@ export function WorkspaceRow({
             <strong>{workspace.name}{workspace.state === "archived" && <small> · Archived</small>}</strong>
             <RepositorySummary names={repositoryNames} />
             <GitLine git={git} fallback={branchSummary(workspace)} empty={!workspace.members.length} />
-            {fold && !fold.folded ? null : featured && line ? (
+            {(fold && !fold.folded) || listedBelow ? null : featured && line ? (
               // Its conversations listed under the card say this line already; folded, it speaks for them.
               <small className="workspace-agent" title={line.tooltip}>
                 <SessionMark session={featured} unread={marker} />

@@ -16,6 +16,7 @@ import { tailPage } from './session-tail.mjs';
 import { createExtensionsFake, extensionAllows } from './extensions-fake.mjs';
 import { createBrowserFake } from './browser-fake.mjs';
 import { createAcpFake } from './acp-ui-fake.mjs';
+import { createMcpFake } from './mcp-ui-fake.mjs';
 import { artifactFixture } from './artifacts.mjs';
 
 const frame = (value, flag = 0) => { const data = Buffer.from(JSON.stringify(value)); const head = Buffer.alloc(5); head[0] = flag; head.writeUInt32BE(data.length, 1); return Buffer.concat([head, data]); };
@@ -156,6 +157,7 @@ export async function startRunnerFixture() {
   const availabilityRank = { available: 0, unverified: 1, limited: 2, billing: 3, sign_in: 4 };
   // ACP agents (acp-ui-fake.mjs): none installed until a test says so.
   const acp = createAcpFake({ profiles, mutations });
+  const mcp = createMcpFake({ mutations });
   const availabilityReport = (checkUpdates = false) => ({ checkedAtUnixMillis: String(Date.now()), providers: ['claude', 'codex'].map(provider => {
     const program = availability[provider];
     const subscriptions = profiles.filter(p => p.provider === provider).map(p => { const s = availability.states[p.id] || { state: 'available', detail: 'Signed in' }; return { profileId: p.id, label: p.label || '', isolation: p.isolation, managed: !!p.managed, state: s.state, resetAt: String(s.resetAt || 0), detail: s.detail || '' }; })
@@ -1321,7 +1323,9 @@ actions:
         // Like the Runner: a live model switch is a setting, recorded as one line in the conversation.
         if(session&&body.listProviderCatalog){eventStreams.get(session.id)?.push({type:'provider_catalog',text:`Codex ${body.listProviderCatalog.section}: fixture`});return json({operationId:body.operationId,delivery:'acknowledged'});}
         if(session&&body.compactContext){eventStreams.get(session.id)?.push({type:'compacted',status:'manual'});return json({operationId:body.operationId,delivery:'acknowledged'});}
-        if(session&&body.listMcpServers){eventStreams.get(session.id)?.push({type:'mcp_servers',text:'MCP servers: fixture (2 tools)'});return json({operationId:body.operationId,delivery:'acknowledged'});}
+        // Like the agents: the servers as a line, and (once a test gives the fake a list) as data for the card.
+        if(session&&body.listMcpServers){eventStreams.get(session.id)?.push(mcp.statusEvent());return json({operationId:body.operationId,delivery:'acknowledged'});}
+        if(session&&body.mcpServer){const answer=mcp.act(body.mcpServer);if(answer.error)return json({operationId:body.operationId,delivery:'failed',error:answer.error});for(const event of answer.events)eventStreams.get(session.id)?.push(event);return json({operationId:body.operationId,delivery:'acknowledged'});}
         if(session&&body.model){if(!session.capabilities?.liveModel)return error('unimplemented','operation unsupported by adapter');session.model=body.model.model;if(body.model.effort)session.effort=body.model.effort;session.modelReported=true;eventStreams.get(session.id)?.push({type:'model_changed',text:body.model.model,status:'live'});return json({operationId:body.operationId,delivery:'acknowledged'});}
         // Like the Runner: an "always allow" taken back leaves the conversation's list.
         if(session&&body.revokeGrant){const grants=session.permissionGrants||[];if(!grants.some(g=>g.id===body.revokeGrant.grantId))return error('failed_precondition','this conversation has no such grant');session.permissionGrants=grants.filter(g=>g.id!==body.revokeGrant.grantId);return json({operationId:body.operationId,delivery:'acknowledged'});}
@@ -1515,7 +1519,7 @@ actions:
         runtimeSettings = { revision: String(Number(runtimeSettings.revision) + 1), portRangeStart: body.portRangeStart, portRangeEnd: body.portRangeEnd, repositories };
         return json(runtimeSettingsView());
       }
-      default: { const answer = missions.handle(method, body) || items.handle(method, body) || acp.handle(method, body, availabilityReport) || browser.handle(method, body, res) || config.handle(method, body) || await extensions.handle(method, body) || await power.handle(method, body, res); if (answer === true) return; if (answer) return answer.error ? error(answer.error.code, answer.error.message) : json(answer.value); return error('unimplemented', `Unsupported fixture RPC ${method}`); }
+      default: { const answer = missions.handle(method, body) || items.handle(method, body) || acp.handle(method, body, availabilityReport) || (device ? undefined : mcp.handle(method, body)) || browser.handle(method, body, res) || config.handle(method, body) || await extensions.handle(method, body) || await power.handle(method, body, res); if (answer === true) return; if (answer) return answer.error ? error(answer.error.code, answer.error.message) : json(answer.value); return error('unimplemented', `Unsupported fixture RPC ${method}`); }
     }
   };
   const listen = async () => { const next = createServer(handle); await new Promise(resolve => next.listen(0, '127.0.0.1', resolve)); return next; };
@@ -1527,7 +1531,7 @@ actions:
   const publish = () => writeFile(endpoint, JSON.stringify({ url, token, runnerId: 'fixturerunneridentity' }), { mode: 0o600 });
   await publish();
   return { set refuseRun(message) { refuseRun = message; }, set refuseStop(message) { refuseStop = message; }, set loseRunReply(lose) { loseRunReply = lose; }, claudeAuth, arrangement, get runnerSettings() { return runnerSettings; }, freezeSession: id => frozenSessions.set(id, structuredClone(sessions.find(value => value.id === id))), thawSession: id => frozenSessions.delete(id), items, versionInfo, reviewBriefs, fileFinding, finishReview, authorFixed, resolveFinding, reopenFinding, exchange, power, config, extensions, browser, artifacts: artifactStore, themeFolder, remote, checkpoints, setCheckpoints, attachments, set telemetry(fn) { telemetry = fn; }, set attachmentReadDelayMs(value) { attachmentReadDelayMs = value; }, set terminalStartDelayMs(value) { terminalStartDelayMs = value; }, terminalOutput, set tailReadDelayMs(value) { tailReadDelayMs = value; }, runner, missions, processes, processHosting, terminals, commands, runtimeCommands, runtimes, runtimeFor, finishSetup, runtimeTiming, previewPort, startRun, startTerminalRun, streamCommand, claimedShares, githubRepositories, unusedBranches, preparationFailures, prepared, startFrom, branchListings, ownership, replacedRepositories, refreshedRepositories, repositoryRequests, workspaceFiles, openEvents, reviews, reviewOf, diffs, workingFiles,
-    availability, acp, tracked,
+    availability, acp, mcp, tracked,
     /** A conversation's open journal, without replacing it (openEvents starts a new one). */
     eventsOf: id => eventStreams.get(id),
     get url() { return url; }, get token() { return token; }, get runnerSettings() { return runnerSettings; }, endpoint, calls, mutations, pins, collections, sessions, homes, profiles, enrollments, completeEnrollment, failEnrollment, github, completeGitHub, library, ship, shipState,

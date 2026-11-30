@@ -37,6 +37,7 @@ func fixtureAppServer() {
 					Text string `json:"text"`
 				} `json:"input"`
 				ThreadID       string `json:"threadId"`
+				Name           string `json:"name"`
 				TurnID         string
 				LastTurnID     string          `json:"lastTurnId"`
 				Cwd            string          `json:"cwd"`
@@ -172,6 +173,14 @@ func fixtureAppServer() {
 				continue
 			}
 			send(map[string]any{"id": m.ID, "result": json.RawMessage(`{"data":[{"name":"fixture","runtimeStatus":"connected","tools":{"one":{},"two":{}}},{"name":"private","runtimeStatus":"authenticationRequired","httpOrigin":"https://fixture.invalid"}],"nextCursor":null}`)})
+		case "mcpServer/oauth/login":
+			// The page to open, then (the browser came back) how it ended.
+			if m.Params.Name != "private" || m.Params.ThreadID != "thread-1" {
+				send(map[string]any{"id": m.ID, "error": map[string]any{"code": -32602, "message": "no such server"}})
+				continue
+			}
+			send(map[string]any{"id": m.ID, "result": map[string]string{"authorizationUrl": "https://auth.fixture.invalid/authorize?state=1", "loginId": "login-1"}})
+			send(map[string]any{"method": "mcpServer/oauthLogin/completed", "params": map[string]any{"name": "private", "success": true, "threadId": "thread-1", "loginId": "login-1"}})
 		case "model/list":
 			// Two pages, a hidden preset and a repeat: the picker gets three models.
 			if os.Getenv("FIXTURE_NO_MODEL_LIST") != "" {

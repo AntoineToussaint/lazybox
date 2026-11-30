@@ -29,7 +29,7 @@ The person-facing guide is
 ACP agent (New conversation, the agent picker, Settings → Agents, the guide)
 labels it Preview. The gaps behind the label are below: launch commands come
 from the registry, not the installed version (checked, below, not enforced);
-protocol v1 only; `mcpServers: []`; questions are not mapped.
+protocol v1 only; questions are not mapped.
 
 Built-in agents (`adapters/acp/catalog.go`), found on the Runner's PATH:
 Gemini CLI (`gemini --acp`), Google Antigravity (`agy acp`), Hermes Agent
@@ -126,7 +126,7 @@ machine's installed agents never change a test's providers.
 
 | ACP | Lazybox |
 | --- | --- |
-| `session/new` (`cwd`, no MCP servers) | the conversation; `sessionId` is its reference |
+| `session/new` (`cwd`, the person's MCP servers, [MCP.md](MCP.md)) | the conversation; `sessionId` is its reference |
 | `systemPrompt` (when the agent advertises it) | the conversation's context; otherwise the context is the first message's leading block |
 | `session/prompt` | a turn: `turn_started` before it is written, `turn_ended` when its reply arrives |
 | prompt content | the person's text, then each attachment in order: an `image` block (only when `promptCapabilities.image`), a text file or pasted text as an embedded `resource` (when `embeddedContext`, else a fenced `text` block), anything else as a `resource_link` |
@@ -236,8 +236,10 @@ commands outlived the Runner too).
 - **Cost.** Only the agent's own cumulative USD figure is recorded; tokens are
   not reported by ACP, so the rate card cannot price them. A resumed session
   whose agent reports its lifetime cost may count earlier spending again.
-- **MCP servers and Lazybox tools.** No MCP servers are passed; the agent uses
-  the `lazybox` CLI through its shell (the briefing) rather than Lazybox tools.
+- **MCP servers and Lazybox tools.** The person's MCP servers are passed
+  ([MCP.md](MCP.md)): stdio ones always, HTTP and SSE ones when the agent's
+  `mcpCapabilities` name them. Lazybox's own tools are not MCP servers for an
+  ACP agent: it uses the `lazybox` CLI through its shell (the briefing).
 - **Agents outside the PATH.** Detection is the Runner's PATH; an agent in a
   folder the service's PATH does not include is added by absolute path.
 - **ACP v2** (`state_update`, multiple sessions per connection) is not spoken.

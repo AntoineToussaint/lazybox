@@ -220,6 +220,10 @@ func (a Adapter) Open(ctx context.Context, o agent.Open) (agent.Session, error) 
 				Resume json.RawMessage `json:"resume"`
 				System json.RawMessage `json:"systemPrompt"`
 			} `json:"sessionCapabilities"`
+			MCP struct {
+				HTTP bool `json:"http"`
+				SSE  bool `json:"sse"`
+			} `json:"mcpCapabilities"`
 		} `json:"agentCapabilities"`
 		AuthMethods []authMethod `json:"authMethods"`
 		Info        *struct {
@@ -237,7 +241,7 @@ func (a Adapter) Open(ctx context.Context, o agent.Open) (agent.Session, error) 
 	s.mu.Lock()
 	s.state.Agent = agentFacts{Title: title, Image: c.Prompt.Image, Embedded: c.Prompt.Embedded, Load: c.Load, Resume: present(c.Session.Resume), System: present(c.Session.System)}
 	s.mu.Unlock()
-	params := map[string]any{"cwd": o.Cwd, "mcpServers": []any{}}
+	params := map[string]any{"cwd": o.Cwd, "mcpServers": mcpServers(o.MCPServers, c.MCP.HTTP, c.MCP.SSE)}
 	method := "session/new"
 	if o.Resume != "" {
 		params["sessionId"] = o.Resume

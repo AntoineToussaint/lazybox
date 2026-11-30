@@ -37,3 +37,9 @@
 .prompt-editor-actions .primary{background:var(--accent-solid);border-color:var(--accent-solid);color:var(--on-accent-solid)}
 .prompt-editor-actions .primary:hover:not(:disabled){background:var(--accent-solid-hover)}
 .prompt-editor-error{margin:0;color:var(--danger,var(--warn));font-size:calc(12px * var(--text-scale));overflow-wrap:anywhere}
+/* An agent's words and the work around them read as one sequence: a sentence, the line of
+   work it led to, the next sentence. The space a message keeps is for a change of speaker. */
+.messages .message.message_delta:has(+.tool-lines){padding-bottom:6px}
+.messages .tool-lines+.message.message_delta{padding-top:4px}
+/* A reply's time shows on hover; until it always shows, it takes no line of its own. */
+@media(hover:hover){.messages .message.message_delta:not([data-time-visible])>.message-byline{height:0;align-items:flex-end}}

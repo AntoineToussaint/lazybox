@@ -49,6 +49,19 @@ service RunnerService {
   // Owner only. Removes a custom ACP agent, or restores a built-in one's
   // command. Running conversations keep their agent.
   rpc RemoveAcpAgent(RemoveAcpAgentRequest) returns (ProviderAvailability);
+  // Owner only. The MCP servers Lazybox gives every coding agent, whichever
+  // provider and subscription runs it, and the ones found in the person's own
+  // Claude Code and Codex configuration (MCP.md). Each change answers with
+  // the catalog after it, and reaches the agents started afterwards.
+  rpc GetMcpCatalog(McpCatalogRequest) returns (McpCatalog);
+  // Adds a server, or changes the one of its name.
+  rpc SaveMcpServer(SaveMcpServerRequest) returns (McpCatalog);
+  rpc RemoveMcpServer(RemoveMcpServerRequest) returns (McpCatalog);
+  // Keeps a server without giving it to new agents, or gives it again.
+  rpc SetMcpServerEnabled(SetMcpServerEnabledRequest) returns (McpCatalog);
+  // Copies a found server into Lazybox, with its environment and header
+  // values: the Runner reads them, and no client sees them.
+  rpc ImportMcpServer(ImportMcpServerRequest) returns (McpCatalog);
   rpc GetTelemetry(TelemetryRequest) returns (TelemetryReport);
   rpc RenameCollection(RenameCollectionRequest) returns (CollectionResponse);
   rpc AddSubscription(AddSubscriptionRequest) returns (SubscriptionEnrollment);
@@ -930,6 +943,74 @@ message SaveAcpAgentRequest {
 }
 message RemoveAcpAgentRequest {
   string id = 1;
+}
+// An MCP server as Settings → MCP servers shows it.
+message McpServer {
+  // What agents call it: its tools are mcp__<name>__<tool>.
+  string name = 1;
+  // "stdio" (a program the agent starts), "http" or "sse" (a URL).
+  string transport = 2;
+  string command = 3;
+  repeated string args = 4;
+  // The names of its environment variables and HTTP headers. Their values
+  // never leave the Runner.
+  repeated string env_names = 5;
+  string url = 6;
+  repeated string header_names = 7;
+  // Kept, and not given to new agents.
+  bool disabled = 8;
+  // The providers whose agents are given it ("claude", "codex",
+  // "acp:gemini"…). Empty: every agent.
+  repeated string agents = 9;
+}
+// An MCP server found in a tool's own configuration, not managed by Lazybox.
+message McpFoundServer {
+  McpServer server = 1;
+  // "claude" (Claude Code's configuration), "codex" (config.toml) or
+  // "project" (a project's .mcp.json).
+  string source = 2;
+  // The file it was read from, and the project directory it is configured
+  // for (empty: every project).
+  string file = 3;
+  string project = 4;
+  // What of its definition Lazybox cannot carry over; empty when nothing.
+  string note = 5;
+  // Names it to ImportMcpServer.
+  string key = 6;
+  // Lazybox already manages a server of this name.
+  bool managed = 7;
+}
+message McpCatalog {
+  repeated McpServer servers = 1;
+  repeated McpFoundServer found = 2;
+}
+message McpCatalogRequest {}
+message McpPair {
+  string name = 1;
+  // Empty keeps the value saved before under this name.
+  string value = 2;
+}
+message SaveMcpServerRequest {
+  string name = 1;
+  string transport = 2;
+  string command = 3;
+  repeated string args = 4;
+  repeated McpPair env = 5;
+  string url = 6;
+  repeated McpPair headers = 7;
+  bool disabled = 8;
+  // The providers whose agents are given it; empty is every agent.
+  repeated string agents = 9;
+}
+message RemoveMcpServerRequest {
+  string name = 1;
+}
+message SetMcpServerEnabledRequest {
+  string name = 1;
+  bool enabled = 2;
+}
+message ImportMcpServerRequest {
+  string key = 1;
 }
 message SubscriptionAvailability {
   string profile_id = 1;
@@ -1892,9 +1973,24 @@ message ApplyRequest {
     RetryTurn retry_turn = 16;
     // Accept a message into the priority FIFO and interrupt only an ordinary turn.
     Message send_now = 17;
+    // Reconnects, turns on or off, or signs in to one of the running agent's
+    // MCP servers; the agent then lists its servers again.
+    McpServerAction mcp_server = 18;
   }
 }
-// Lists the running agent’s MCP servers without starting a turn.
+message McpServerAction {
+  // The server, as the agent's list names it.
+  string name = 1;
+  // "reconnect", "enable", "disable" or "sign_in". The list an agent
+  // answers ListMcpServers with says which of them each server takes.
+  string action = 2;
+}
+// Lists the running agent’s MCP servers without starting a turn. The answer
+// is an `mcp_servers` event: a one-line summary as its text, and as its data
+// {"servers":[{name,status,group,tools,toolNames,error,url,actions}]}, with
+// status "connected", "starting", "needs-auth", "failed" or "disabled", and
+// group where the server is configured ("lazybox", "builtin", "project",
+// "user", "claudeai", "plugin", "managed", "provider").
 message ListMcpServers {}
 // Requests native context compaction once the conversation is idle.
 message CompactContext {}

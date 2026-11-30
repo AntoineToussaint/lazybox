@@ -1,3 +1,4 @@
+import { McpCardControls } from '../McpServersCard';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { agentTitle } from '../providers';
 import { ConnectError, DeviceRequestError, DeviceRevoked, indexedDBDeviceStore, openDeviceSession, pairDevice, parsePairingFragment, type DeviceSession, type DeviceStore, type PairingOffer, type StoredDevice } from '@lazybox/client-core';
@@ -240,7 +241,7 @@ function PhoneShell({ device, onForget }: { device: DeviceSession['device']; onF
   const offline = !!error && !info;
   return <>
     {route.screen === 'settings' ? <PhoneSettings device={device} pins={pins} onBack={() => go({})} onForget={onForget}/>
-      : route.session ? <PhoneConversation key={route.session} sessionId={route.session} commandId={route.command} device={device} collections={collections} go={go}/>
+      : route.session ? <McpCardControls.Provider value={false}><PhoneConversation key={route.session} sessionId={route.session} commandId={route.command} device={device} collections={collections} go={go}/></McpCardControls.Provider>
       : <PhoneInbox device={device} collections={collections} pins={pins} go={go} onRefresh={onRefresh}/>}
     {!online ? <div className="remote-offline" role="status"><Icon name="cloud" size={15}/>This phone is offline. What you see was loaded earlier.</div>
       : error && <div className="remote-offline" role="status"><span className="remote-spinner" aria-hidden="true"/>{offline ? 'Connecting to your computer…' : 'Can’t reach your computer · retrying'}<button type="button" onClick={refresh}>Retry now</button></div>}

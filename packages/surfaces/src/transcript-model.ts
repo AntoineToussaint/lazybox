@@ -8,6 +8,7 @@ import { answerNote, requestNote, type AnswerNote, type RequestNote } from './re
 import { commandLine, emptyCatalog, mergeCatalog, parseSlash, COMMAND_NAME, type CommandCatalog } from './slash-commands';
 import { legacyOrigin, messageOrigin, type MessageOrigin, type RunnerNotice } from './system-events';
 import { LINEAGE_EVENTS } from './orchestration-model';
+import { MCP_CARD_OPERATION, parseMcpStatusList, type McpStatusList } from './mcp-model';
 
 /**
  * `agentId` names the sub-agent whose card a `subagent` message is.
@@ -18,6 +19,10 @@ export type TranscriptMessage = { id: string; type: string; text: string; turnId
   /** A message Lazybox wrote to the agent (operation_accepted): an event of the conversation, never the person's words. */
   origin?: MessageOrigin;
   compaction?: boolean;
+  /** A `command` line that is the agent's MCP servers (/mcp): the latest one shows as a card. */
+  mcp?: McpStatusList;
+  /** A `command` line with a page to open (an MCP server's sign-in). */
+  link?: { url: string; label: string };
   promptModel?: string;
   promptContext?: { used: number; capacity?: number };
   /** A `notice`: what a Runner restart (or a revert) left to know. */
@@ -263,6 +268,34 @@ export function foldTranscript(state: Transcript, records: readonly JournalEvent
       continue;
     }
     if (event.type === 'command_catalog') { next.catalog = mergeCatalog(next.catalog ?? emptyCatalog(), providerData(event.providerDataJson)); continue; }
+    // /mcp: the agent's MCP servers as a card, and one card only, since an
+    // earlier list is no longer how the servers stand. A list the card asked
+    // for (its Refresh, an action, a finished sign-in) updates it where it
+    // is; one the person asked for again moves it to the end.
+    if (event.type === 'mcp_servers') {
+      const mcp = parseMcpStatusList(providerData(event.providerDataJson));
+      const all = list(), previous = mcp ? all.findLastIndex(m => !!m.mcp) : -1;
+      if (mcp && previous >= 0) {
+        if (!event.operationId || event.operationId.startsWith(MCP_CARD_OPERATION)) { replaceAt(previous, { ...all[previous], text: event.text, mcp }); continue; }
+        all.splice(previous, 1);
+        if (next.turnStart !== undefined && previous < next.turnStart) next.turnStart--;
+      }
+      add({ id: record.cursor.toString(), type: 'command', text: event.text, turnId: event.turnId, ...(mcp && { mcp }) });
+      next.appendToLast = false;
+      continue;
+    }
+    // A sign-in the agent started for an MCP server: the page to open, then how it ended.
+    if (event.type === 'mcp_sign_in') {
+      const url = providerData(event.providerDataJson).url;
+      add({ id: record.cursor.toString(), type: 'command', text: event.text || `Sign in to ${event.name}`, turnId: event.turnId, ...(typeof url === 'string' && /^https?:\/\//.test(url) && { link: { url, label: 'Open the sign-in page' } }) });
+      next.appendToLast = false;
+      continue;
+    }
+    if (event.type === 'mcp_signed_in') {
+      add({ id: record.cursor.toString(), type: 'command', text: event.status === 'completed' ? `Signed in to ${event.name}` : `Sign-in to ${event.name} did not finish${event.text ? `: ${event.text}` : ''}`, turnId: event.turnId });
+      next.appendToLast = false;
+      continue;
+    }
     // A command run (a model or permission switch, a compaction) is one quiet line.
     const ran = commandLine(event.type, event.text, event.status, event.type === 'compacted' ? providerData(event.providerDataJson) : {});
     if (ran) {

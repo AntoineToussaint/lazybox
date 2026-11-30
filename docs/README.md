@@ -41,6 +41,7 @@ Task by task:
 | Keep plans and reports as versioned pages | [Artifacts](guides/artifacts.md) |
 | Use several Claude or Codex accounts, and survive limits | [Subscriptions and limits](guides/subscriptions.md) |
 | Run Gemini CLI, Goose, OpenCode or any other ACP agent | [Gemini CLI, Goose and other agents](guides/other-agents.md) |
+| Give every agent the same MCP servers, whichever provider runs it | [MCP servers](guides/mcp-servers.md) |
 | Answer my agents from my phone | [Pair your phone](guides/phone.md) |
 | See Dev, Working and my other Runners in one window | [Several Runners in one window](guides/several-runners.md) |
 | Arrange panels, pages and windows | [Layouts and docking](guides/layouts.md) |

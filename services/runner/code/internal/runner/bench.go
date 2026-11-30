@@ -33,6 +33,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/engine"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/githubconnection"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/journal"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/mcpservers"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/modelcatalog"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/preferences"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/repositories"
@@ -116,6 +117,11 @@ type Config struct {
 	// the agents the person added, so what a test machine has installed
 	// never changes a test's providers.
 	ACPLookPath func(string) (string, error) `json:"-"`
+	// MCPEnvironment locates the person's own Claude Code and Codex
+	// configuration, whose MCP servers Settings offers to import (HOME,
+	// CLAUDE_CONFIG_DIR, CODEX_HOME); the service sets os.Getenv. Nil finds
+	// none, so what a test machine has configured never reaches a test.
+	MCPEnvironment func(string) string `json:"-"`
 	// Node runs the Claude SDK worker. Empty is `node` on the Runner's PATH
 	// (Dev, Working); an installed release names the Node it ships
 	// (INSTALL.md), so a launchd service with a minimal PATH still finds one.
@@ -246,6 +252,9 @@ type Bench struct {
 	Adapters map[string]agent.Adapter
 	// ACP lists the ACP agents the Runner runs (acp_agents.go).
 	ACP *acp.Registry
+	// MCP is the person's MCP servers, given to every coding agent
+	// (mcp_servers.go).
+	MCP *mcpservers.Registry
 	// agentKey derives each execution's scoped credential (agent_credentials.go).
 	agentKey []byte
 	// hosting starts every agent, command and terminal host (hosting.go).
@@ -441,6 +450,10 @@ func New(cfg Config) (*Bench, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	b := &Bench{History: history, archives: map[string]*Execution{}, Config: cfg, profiles: append([]accounts.Profile(nil), cfg.Profiles...), Accounts: accountState, Commands: manager, Attachments: files, Collections: groups, ctx: ctx, cancel: cancel, pending: map[string]bool{}, enrollments: map[string]*Enrollment{}, items: map[string]*Execution{}, agentKey: agentKey, hosting: hosts, Adapters: map[string]agent.Adapter{"codex": codex.Adapter{Binary: cfg.CodexBinary}, "claude": claude.Adapter{Worker: cfg.Worker, Binary: claudeProgram(cfg), Node: cfg.Node}}}
 	if b.ACP, err = openACP(cfg.State); err != nil {
+		_ = b.Detach()
+		return nil, err
+	}
+	if b.MCP, err = mcpservers.Open(filepath.Join(cfg.State, "mcp-servers.json")); err != nil {
 		_ = b.Detach()
 		return nil, err
 	}

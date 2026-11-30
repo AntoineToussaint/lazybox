@@ -31,6 +31,7 @@ import { isSystemEvent } from './system-events';
 import { LineageLine } from './AgentMessages';
 import { splitItemContext } from './item-context';
 import { QuotedItemChip } from './WorkItems';
+import { McpServersCard } from './McpServersCard';
 
 const ownName = (id: string) => id;
 /** The start of a message, for its accessible name. */
@@ -69,6 +70,8 @@ const MessageRow = memo(function MessageRow({ message: m, agentName, onOpenFile,
   if (m.type === 'subagent' && m.agentId) return <div className="subagent-anchor" data-message-id={m.id}><SubagentCard id={m.agentId}/></div>;
   if (m.type === 'tools') return m.tools ? <ToolLines entries={m.tools} turn={turn}/> : null;
   if (m.type === 'answered' && m.answered) return <AnsweredLine note={m.answered}/>;
+  if (m.type === 'command' && m.mcp) return <div className="mcp-card-anchor" data-message-id={m.id}><McpServersCard list={m.mcp} sessionId={sessionId} agentName={agentName}/></div>;
+  if (m.type === 'command' && m.link) return <div className="command-line" role="note" data-message-id={m.id}><Icon name="external" size={12}/><span>{m.text} · <a href={m.link.url} target="_blank" rel="noreferrer">{m.link.label}</a></span></div>;
   if (m.type === 'command') return <div className="command-line" role="note" data-message-id={m.id}><Icon name="check" size={12}/><span>{m.text}</span></div>;
   // A turn Send now stopped: one quiet line, not an error.
   if (m.type === 'stopped') return <div className="command-line stopped-line" role="note" data-message-id={m.id}><Icon name="stop" size={12}/><span>{m.text}</span></div>;

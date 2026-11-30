@@ -178,7 +178,10 @@ the menu highlights the one you use most. For example, typing `/rev` can select
   `/permissions ask|read-only|yolo`, `/subscription`, `/compact` (the agent
   summarizes its context; the conversation shows "Compacted context: 156k → 61k
   tokens"), `/clear` (a new conversation in this workspace; this one is kept),
-  `/cost` and `/context` (the usage popover), `/review [codex|claude] [focus…]`
+  `/cost` and `/context` (the usage popover), `/mcp` (a card with the
+  [MCP servers](mcp-servers.md) of a running Claude or Codex conversation:
+  their state, tools, reconnect, on/off and sign-in; elsewhere it opens
+  Settings → MCP servers), `/review [codex|claude] [focus…]`
   (another agent reviews the workspace's changes; `/review tray` opens the tray),
   `/artifact` (track the agent's last message), `/mission`, `/run` (the last
   command block), `/stop`, `/detail quiet|verbose`, `/rename <title>` and
@@ -432,7 +435,7 @@ opens a panel with its script and the output the agent last read.
 ## Continue in Claude Code or Codex
 
 When you need something of the provider's own CLI that Lazybox does not map
-(`/mcp`, a plugin, its own plan mode), **Continue in Claude Code…** (or
+(a plugin, its own plan mode), **Continue in Claude Code…** (or
 **Continue in Codex…**) in the conversation's ⋯ menu and its right-click menu
 copies its resume command, in its folder — `cd <folder> && claude --resume
 <id>` or `codex resume <id>` — to paste in your terminal. Let the agent finish

@@ -86,6 +86,11 @@ button.workspace-pulls-overflow{display:none}
   .workspace-shell .workspace-header>nav button{padding:0 10px}
   .workspace-header .workspace-tool-name{display:none}
 }
+/* Below 900 px the brand, the page tabs and the workspace tools no longer fit side by side (768 px ran
+   31 px past the window): the brand goes, as it does on a phone. */
+@media(min-width:761px) and (max-width:900px){
+  .workspace-shell .workspace-brand{display:none}
+}
 @media(max-width:760px){
   .workspace-shell .workspace-header{gap:6px;padding:0 8px;flex-shrink:0}
   .workspace-shell .mobile-navigation-button{display:inline-flex!important;width:36px;height:36px}

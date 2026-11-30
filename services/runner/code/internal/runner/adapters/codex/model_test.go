@@ -3,9 +3,12 @@ package codex
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 )
@@ -137,5 +140,66 @@ func TestListMcpServersUsesTheCurrentThread(t *testing.T) {
 	event := receive(t, s, "mcp_servers")
 	if event.OperationID != "inventory" || event.Text != "MCP servers: fixture (2 tools) · private (sign-in required)" {
 		t.Fatalf("unexpected inventory: %+v", event)
+	}
+	// The same list as data, for the card: state, where each is configured,
+	// its tools by name, a remote server's origin, and what it takes.
+	var list agent.MCPStatusList
+	if err = json.Unmarshal(event.Data, &list); err != nil || len(list.Servers) != 2 {
+		t.Fatalf("inventory data: %s, %v", event.Data, err)
+	}
+	fixture, private := list.Servers[0], list.Servers[1]
+	if fixture.Status != "connected" || fixture.Group != "provider" || fixture.Tools != 2 || strings.Join(fixture.ToolNames, ",") != "one,two" || len(fixture.Actions) != 0 {
+		t.Fatalf("a connected server: %+v", fixture)
+	}
+	if private.Status != "needs-auth" || private.URL != "https://fixture.invalid" || len(private.Actions) != 1 || private.Actions[0] != agent.MCPSignIn {
+		t.Fatalf("a server that wants a sign-in: %+v", private)
+	}
+}
+
+// Codex signs in to a remote MCP server: the Runner passes on the page to
+// open, then how the sign-in ended and the servers as they stand after it.
+// It has no reconnect or switch for one thread.
+func TestMcpServerSignInGivesThePageAndThenTheServers(t *testing.T) {
+	self, _ := os.Executable()
+	s, err := Adapter{Binary: self}.Open(context.Background(), agent.Open{Cwd: t.TempDir(), MCPServers: []agent.MCPServer{{Name: "fixture", Transport: agent.MCPStdio, Command: "x"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err = s.Apply(context.Background(), agent.Operation{ID: "sign-in", Kind: agent.McpServerAction, Server: "private", Action: agent.MCPSignIn}); err != nil {
+		t.Fatal(err)
+	}
+	// The fixture's browser comes back at once, so the end of the sign-in
+	// can be read before the page that started it.
+	seen := map[string]agent.Event{}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	for len(seen) < 3 {
+		ev, err := s.Receive(ctx)
+		if err != nil {
+			t.Fatalf("waiting for the sign-in (saw %d of 3 events): %v", len(seen), err)
+		}
+		switch ev.Type {
+		case "mcp_sign_in", "mcp_signed_in", "mcp_servers":
+			seen[ev.Type] = ev
+		}
+	}
+	page := seen["mcp_sign_in"]
+	var data struct{ Name, URL string }
+	if err = json.Unmarshal(page.Data, &data); err != nil || data.Name != "private" || data.URL != "https://auth.fixture.invalid/authorize?state=1" || page.OperationID != "sign-in" {
+		t.Fatalf("sign-in page: %+v %s", page, page.Data)
+	}
+	if done := seen["mcp_signed_in"]; done.Name != "private" || done.Status != "completed" {
+		t.Fatalf("sign-in end: %+v", done)
+	}
+	var list agent.MCPStatusList
+	if after := seen["mcp_servers"]; json.Unmarshal(after.Data, &list) != nil || len(list.Servers) != 2 || list.Servers[0].Group != "lazybox" {
+		t.Fatalf("the servers after the sign-in: %s", after.Data)
+	}
+	if _, err = s.Apply(context.Background(), agent.Operation{ID: "missing", Kind: agent.McpServerAction, Server: "nothing", Action: agent.MCPSignIn}); err == nil {
+		t.Fatal("signed in to a server Codex does not have")
+	}
+	if _, err = s.Apply(context.Background(), agent.Operation{ID: "reconnect", Kind: agent.McpServerAction, Server: "private", Action: agent.MCPReconnect}); !errors.Is(err, agent.ErrUnsupported) {
+		t.Fatalf("a reconnect got %v, want unsupported", err)
 	}
 }

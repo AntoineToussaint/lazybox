@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ModelSwitch } from './model.ts';
+import { ModelSwitch, reportingSignIn, SIGN_IN_LOST } from './model.ts';
 
 test('between turns a model change applies at once', async () => {
   const set: string[] = [];
@@ -74,4 +74,21 @@ test('refused idle selection preserves the prior model; deferred failure blocks 
   await assert.rejects(models.beforeMessage(), /unsupported/);
   await models.change('sonnet');
   await models.beforeMessage();
+});
+
+test('a model change refused because the sign-in is gone reports the account, in words without /login', async () => {
+  let lost = 0;
+  const refuse = (text: string) => new ModelSwitch(() => reportingSignIn(async () => { throw new Error(text); }, () => { lost++; }));
+  const gone = refuse('Unable to validate model: OAuth refresh token is no longer valid; run /login to re-authenticate');
+  await assert.rejects(gone.change('opus'), { message: SIGN_IN_LOST });
+  assert.equal(lost, 1);
+  assert.doesNotMatch(SIGN_IN_LOST, /\/login/);
+  await gone.beforeMessage();
+  // Any other refusal says nothing about the sign-in.
+  for (const text of ["Model 'x' is not in the list of available models", 'Unable to validate model: Network error. Please check your internet connection.']) {
+    await assert.rejects(refuse(text).change('x'), { message: text });
+  }
+  assert.equal(lost, 1);
+  await reportingSignIn(async () => {}, () => { lost++; });
+  assert.equal(lost, 1);
 });

@@ -320,8 +320,20 @@ Claude reports Fable's weekly limit under two names: `model:Fable` in a usage
 query and `seven_day_overage_included` in a live event (Claude Code labels it
 "Fable limit"). The Runner keeps it once, as `model:Fable`, in new reports and
 in those already saved, so a refresh updates it and its usage never counts as the
-whole account's. A request Claude rejects at any limit, this one included,
-still records the account as exhausted until the next report. The one-line summary ("61% used") is the most-used
+whole account's.
+
+A request Claude rejects at one model's limit (Fable, Opus or Sonnet; the
+event names it) fills that limit and leaves the account available to other
+models. Any limit or billing problem the whole account already had stands.
+The conversation still stops as `exhausted`. The Runner gives that limit and
+its reset to the vaguer errors that follow (sub-agents' too) until a request
+gets through or the turn ends, and the conversation keeps them until it
+switches or another model is chosen. For it, automatic
+switching, `continueIn` and the limit card count that limit like the whole
+account's (`AccountObservation.ModelLimit`, `modelLimit`). Automatic switching never uses a subscription out of the same model, so two
+of them never switch back and forth. Switch subscription marks such a
+subscription and still lets the person choose it.
+The one-line summary ("61% used") is the most-used
 account-wide window that has not reset since it was reported.
 The experimental method may change on an SDK upgrade and must be revalidated.
 Live queries on two isolated saved accounts returned weekly quota successfully.

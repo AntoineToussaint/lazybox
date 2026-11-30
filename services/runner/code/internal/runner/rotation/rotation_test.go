@@ -3,6 +3,7 @@ package rotation
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -92,7 +93,7 @@ func TestRotationUsesAuthenticatedProfileAndRetainsExecution(t *testing.T) {
 	if !strings.Contains(handoff.Text, "Finish the build") || !strings.Contains(handoff.Text, "build-1") || !strings.Contains(handoff.Text, "Previous approvals are invalid") || handoff.ID == "one" {
 		t.Fatal("handoff lost context or replayed operation")
 	}
-	if state.Eligible("a", time.Now()) {
+	if state.Eligible("a", time.Now(), "") {
 		t.Fatal("exhausted account selected again")
 	}
 }
@@ -141,7 +142,7 @@ func TestAKeychainRefusalNeitherRotatesNorMarksTheAccount(t *testing.T) {
 	if first.closed.Load() || len(a.opened) != 0 {
 		t.Fatal("a Keychain refusal switched the subscription")
 	}
-	if got := state.Observation("a"); got.State == "auth_required" || !state.Eligible("a", time.Now()) {
+	if got := state.Observation("a"); got.State == "auth_required" || !state.Eligible("a", time.Now(), "") {
 		t.Fatalf("a Keychain refusal marked the account: %+v", got)
 	}
 }
@@ -418,5 +419,83 @@ func TestRotationPrefersReportedCapacityAndSkipsFullWindows(t *testing.T) {
 	second.Events <- agent.Event{Type: "failure", Account: &agent.AccountObservation{State: "exhausted"}}
 	if ev := receive(t, s, "profile_changed"); ev.Text != "c" {
 		t.Fatalf("rotation selected %q, want c", ev.Text)
+	}
+}
+
+// Two subscriptions out of Fable: the conversation moves once, stops with the
+// limit at the second, and never goes back. Both still serve other models.
+func TestModelLimitNeverSwitchesBackAndForth(t *testing.T) {
+	s, a, state := fixture(t, []string{"a", "b"})
+	refused := agent.Event{Type: "failure", Status: "exhausted", Account: &agent.AccountObservation{State: "exhausted", Reason: agent.FableEventWindow, ResetAt: time.Now().Add(time.Hour).Unix()}}
+	first := <-a.opened
+	first.Events <- refused
+	// The switch says what stopped it and until when, though a itself is available.
+	if ev := receive(t, s, "profile_changed"); ev.Text != "b" || !strings.Contains(string(ev.Data), `"fromState":"exhausted"`) || !strings.Contains(string(ev.Data), fmt.Sprintf(`"resetAt":%d`, refused.Account.ResetAt)) {
+		t.Fatalf("%+v %s", ev, ev.Data)
+	}
+	second := <-a.opened
+	second.Events <- refused
+	if ev := receive(t, s, "failure"); ev.Status != "exhausted" || ev.Account.ModelLimit() != agent.FableWindow {
+		t.Fatalf("the conversation did not stop at its limit: %+v", ev)
+	}
+	if len(a.opened) != 0 || second.closed.Load() {
+		t.Fatal("switched back to a subscription out of the same model")
+	}
+	for _, id := range []string{"a", "b"} {
+		if !state.Eligible(id, time.Now(), "") || state.Eligible(id, time.Now(), agent.FableWindow) {
+			t.Fatalf("%s: %+v", id, state.Observation(id))
+		}
+	}
+}
+
+// Claude's errors after a refusal at a model's limit name neither the limit nor
+// its reset, also from sub-agents and from agents started before it was named.
+func TestErrorsAfterAModelRefusalKeepItsLimit(t *testing.T) {
+	reset := time.Now().Add(time.Hour).Unix()
+	refusal := agent.Event{Type: "failure", Status: "exhausted", Account: &agent.AccountObservation{State: "exhausted", Reason: agent.FableEventWindow, ResetAt: reset}}
+	vague := func(id, state, reason string) agent.Event {
+		return agent.Event{Type: "failure", AgentID: id, Status: state, Account: &agent.AccountObservation{State: state, Reason: reason}}
+	}
+	for name, later := range map[string]agent.Event{
+		"main agent":            vague("", "exhausted", "rate_limit"),
+		"out of credits":        vague("", "exhausted", "credits_required"),
+		"sub-agent throttled":   vague("child", "throttled", "rate_limit"),
+		"sub-agent out of them": vague("child", "exhausted", "credits_required"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, a, state := fixture(t, nil)
+			n := <-a.opened
+			n.Events <- refusal
+			receive(t, s, "failure")
+			n.Events <- later
+			if ev := receive(t, s, "failure"); ev.Account.ModelLimit() != agent.FableWindow || ev.Account.ResetAt != reset {
+				t.Fatalf("%+v", ev.Account)
+			}
+			if !state.Eligible("a", time.Now(), "") || state.Eligible("a", time.Now(), agent.FableWindow) {
+				t.Fatalf("%+v", state.Observation("a"))
+			}
+		})
+	}
+	// Once a request got through, or the turn ended, an error is its own.
+	for name, recovered := range map[string]agent.Event{
+		"allowed":  {Type: "capacity_observation", Status: "available", Account: &agent.AccountObservation{State: "available", Reason: "five_hour"}},
+		"replied":  {Type: "message_delta", Text: "Done on another model."},
+		"next one": {Type: "turn_ended", Status: "failed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, a, state := fixture(t, nil)
+			n := <-a.opened
+			n.Events <- refusal
+			receive(t, s, "failure")
+			n.Events <- recovered
+			receive(t, s, recovered.Type)
+			n.Events <- vague("", "exhausted", "credits_required")
+			if ev := receive(t, s, "failure"); ev.Account.ModelLimit() != "" || ev.Account.Reason != "credits_required" {
+				t.Fatalf("%+v", ev.Account)
+			}
+			if state.Eligible("a", time.Now(), "") {
+				t.Fatal("a limit of the whole account was taken for the model's")
+			}
+		})
 	}
 }

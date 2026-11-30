@@ -576,6 +576,12 @@ func (e *Engine) applyLocked(ctx context.Context, op agent.Operation, fingerprin
 	}
 	if op.Kind == agent.Model && err == nil && r.Delivery != "failed" {
 		e.modelOperationID = op.ID
+		if e.state.Account != nil && e.state.Account.ModelLimit() != "" {
+			// The limit was the previous model's: it says nothing of this one.
+			account := *e.state.Account
+			account.Reason = ""
+			e.state.Account = &account
+		}
 		if e.state.Fault == agent.ModelRequiredFault {
 			e.state.Fault = ""
 			go e.dispatch()

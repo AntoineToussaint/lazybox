@@ -51,7 +51,7 @@ func (b *Bench) SwitchSubscription(ctx context.Context, e *Execution, profileID 
 	if err = b.startAllowed(target); err != nil {
 		return err
 	}
-	if target.ID != live.Snapshot().Profile && !b.Accounts.Eligible(target.ID, time.Now()) {
+	if target.ID != live.Snapshot().Profile && !b.Accounts.Eligible(target.ID, time.Now(), "") {
 		return errors.New("this subscription is unavailable right now; refresh usage or choose another subscription")
 	}
 	if enableRotation {

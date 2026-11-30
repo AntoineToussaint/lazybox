@@ -41,6 +41,8 @@ const AUTH_CODES = ['authentication_failed', 'oauth_org_not_allowed', 'cloud_cre
 // again cannot help while the Keychain refuses. (Since Claude Code 2.1.329 its
 // coarse error is invalid_request.)
 const LOCAL_CAUSES = ['oauth_refresh_store_refused'];
+/** Limits of one model, not of the account (UsageWindow.AccountWide, AccountObservation.ModelLimit). */
+const MODEL_LIMITS = ['seven_day_overage_included', 'seven_day_opus', 'seven_day_sonnet'];
 export function limitState(code: string): string {
   if (AUTH_CODES.includes(code)) return 'auth_required';
   if (code === 'rate_limit') return 'throttled';
@@ -159,8 +161,10 @@ export class NativeStatus {
     } else if (m.type === 'rate_limit_event') {
       const limit = m.rate_limit_info;
       const state = limit.status === 'rejected' ? (limit.rateLimitType || limit.errorCode === 'credits_required' ? 'exhausted' : 'throttled') : 'available';
+      // A model's own limit says more than "credits_required": the account still serves other models.
+      const reason = MODEL_LIMITS.includes(limit.rateLimitType || '') ? limit.rateLimitType : limit.errorCode || limit.rateLimitType;
       if (limit.status === 'rejected') this.failure = state;
-      emit({ type: limit.status === 'rejected' ? 'failure' : 'capacity_observation', status: state, account: { state, reason: limit.errorCode || limit.rateLimitType, resetAt: limit.resetsAt,
+      emit({ type: limit.status === 'rejected' ? 'failure' : 'capacity_observation', status: state, account: { state, reason, resetAt: limit.resetsAt,
         windows: typeof limit.utilization === 'number' && Number.isFinite(limit.utilization) && limit.utilization >= 0 && limit.rateLimitType ? [{ name: limit.rateLimitType, usedPercent: limit.utilization * 100, resetAt: limit.resetsAt, durationMinutes: limit.rateLimitType === 'five_hour' ? 300 : limit.rateLimitType.startsWith('seven_day') ? 10080 : undefined }] : undefined }, data: limit });
     } else if (m.type === 'auth_status' && m.error) {
       this.failure = 'auth_required'; emit({ type: 'failure', status: this.failure, account: { state: this.failure, reason: 'auth_status' } });

@@ -73,7 +73,7 @@ func TestRequestedSwitchContinuesTheInterruptedRequest(t *testing.T) {
 	if len(second.Applied) != 0 || len(first.Applied) != 0 {
 		t.Fatal("request delivered twice")
 	}
-	if state.Eligible("a", time.Now()) {
+	if state.Eligible("a", time.Now(), "") {
 		t.Fatal("the exhausted subscription lost its observation")
 	}
 	// Later events come from the new subscription, as attempt 1.

@@ -27,6 +27,30 @@ export function sessionLimit(session?: Session): LimitState | '' {
   return isLimitState(session.fault) ? session.fault : '';
 }
 
+// The limits of one model Claude can refuse a request at (AccountObservation.ModelLimit in the Runner).
+const MODEL_LIMITS: Record<string, { window: string; model: string }> = {
+  seven_day_overage_included: { window: 'model:Fable', model: 'Fable' },
+  seven_day_opus: { window: 'seven_day_opus', model: 'Opus' },
+  seven_day_sonnet: { window: 'seven_day_sonnet', model: 'Sonnet' },
+};
+
+/** The one model's limit a conversation stopped at; undefined for a limit of the whole subscription. */
+export function modelLimit(session?: Session): { window: string; model: string } | undefined {
+  return sessionLimit(session) === 'exhausted' ? MODEL_LIMITS[session?.account?.reason || ''] : undefined;
+}
+
+/**
+ * The subscriptions as a conversation stopped at one model's limit can use
+ * them: for it, that limit counts like one of the whole subscription. Others,
+ * and Mark available, read the profiles as they are.
+ */
+export function profilesFor(session: Session | undefined, profiles: readonly Profile[]): Profile[] {
+  const limit = modelLimit(session);
+  if (!limit) return [...profiles];
+  return profiles.map(p => p.availability?.windows.some(w => w.name === limit.window)
+    ? { ...p, availability: { ...p.availability, windows: p.availability.windows.map(w => w.name === limit.window ? { ...w, name: `this conversation's ${limit.model}` } : w) } } : p);
+}
+
 /** A reset as its day ('' today, "tomorrow", "Mon", "Nov 20") and time of day; undefined for none or one passed. */
 function resetParts(resetAt: bigint | number | undefined, now: number, locale?: string): { day: string; time: string; date: boolean } | undefined {
   const at = seconds(resetAt) * 1000;
@@ -116,10 +140,10 @@ export function subscriptionName(profile: Omit<SubscriptionLike, 'id'> | undefin
 }
 
 /** The one sentence a stopped conversation leads with. */
-export function limitHeadline(name: string, state: LimitState, resetAt: bigint | number | undefined, now = Date.now()): string {
+export function limitHeadline(name: string, state: LimitState, resetAt: bigint | number | undefined, now = Date.now(), model = ''): string {
   const back = backWhen(resetAt, now);
   switch (state) {
-    case 'exhausted': return `${name} reached its limit${back ? ` · ${back}` : ''}`;
+    case 'exhausted': return `${name} reached its ${model && `${model} `}limit${back ? ` · ${back}` : ''}`;
     case 'throttled': return `${name} is rate limited${back ? ` · ${back}` : ''}`;
     case 'auth_required': return `${name} needs you to sign in again`;
     case 'billing_error': return `${name} has a billing problem`;

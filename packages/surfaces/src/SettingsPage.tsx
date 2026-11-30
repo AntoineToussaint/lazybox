@@ -39,6 +39,7 @@ import { AboutSettings } from './AboutSettings';
 import { Resizer } from './Resizer';
 import { runAction } from './actions';
 import { SPLITS } from './resizable-model';
+import { useCardHeight } from './useCardHeight';
 
 
 function bareWindowName(window: UsageWindow) {
@@ -186,6 +187,8 @@ function RenameSubscriptionDialog({ profile, onClose }: { profile: Profile; onCl
 }
 
 export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPanel, app, zoom, viewState, openSignIn, copySignInCode, chooseRepositoryFolder, tab: shownTab, onTab, onShowProcesses, onRunInShell }: { initialAddSubscription?: boolean; /** The desktop app: version and updates (Settings → About & updates). */ app?: AppHost; onOpenExtensionPanel?(choice?: import('./PanelRegistry').ExtensionPanelChoice): void; zoom?: ZoomHost; onShowProcesses?(): void; /** Types a command into a workspace's shell panel and shows it (Install Claude Code). */ onRunInShell?(command: string): Promise<void>; chooseRepositoryFolder?(): Promise<string | null>; viewState?: ViewStateStore; openSignIn?(url: string): Promise<void>; copySignInCode?(code: string): Promise<void>; tab?: SettingsTab; onTab?(tab: SettingsTab): void }) {
+  const subscriptionsPanel = useRef<HTMLElement>(null);
+  useCardHeight(subscriptionsPanel);
   const { api, info, refresh } = useRunner();
   const [query, setQuery] = useState('');
   const [ownTab, setOwnTab] = useState<SettingsTab>('subscriptions');
@@ -510,7 +513,7 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
     {panel('devices', <DevicesSettings/>)}
     {panel('pricing', <PricingSettings/>)}
     {panel('repositories', <><SettingsHeader title="Repositories" description="Repositories you can add to a workspace: the ones on this machine, and those your GitHub connection can see."/><RepositoryBrowser chooseRepositoryFolder={chooseRepositoryFolder}/><RepositoryHomesSettings chooseFolder={chooseRepositoryFolder}/></>)}
-    <section hidden={tab !== 'subscriptions'} role="tabpanel" className="settings-panel" id="subscriptions-panel" aria-labelledby="subscriptions-tab">
+    <section ref={subscriptionsPanel} hidden={tab !== 'subscriptions'} role="tabpanel" className="settings-panel" id="subscriptions-panel" aria-labelledby="subscriptions-tab">
       <SettingsHeader title="Subscriptions" description={info?.sharedSubscriptions ? 'Claude and Codex accounts agents run on. Shared with your other Lazybox environments.' : 'Claude and Codex accounts agents run on, kept separate from your own CLI sign-ins.'}
         actions={<button className="primary" onClick={() => { setError(''); if (!submitting) setAgain(undefined); setAdding(true); }}><Icon name="plus" size={14}/> {pending ? 'Continue sign-in' : 'Add subscription'}</button>}/>
       {error && <p className="settings-error" role="alert">{error}</p>}

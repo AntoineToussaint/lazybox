@@ -290,19 +290,24 @@ func (b *Bench) continuationTarget(e *Execution, now time.Time) (accounts.Profil
 	if len(agents) == 0 || b.Accounts == nil {
 		return accounts.Profile{}, false
 	}
+	// The conversation's own agent must take it past the limit it stopped at.
+	modelLimit := ""
+	if account := e.Engine.Snapshot().Account; account != nil {
+		modelLimit = account.ModelLimit()
+	}
 	profiles := b.Profiles()
 	for _, p := range profiles {
-		if p.Provider == provider && p.ID != current.ID && b.Accounts.Eligible(p.ID, now) {
+		if p.Provider == provider && p.ID != current.ID && b.Accounts.Eligible(p.ID, now, modelLimit) {
 			return accounts.Profile{}, false
 		}
 	}
 	for _, name := range agents {
 		candidates := slices.DeleteFunc(slices.Clone(profiles), func(p accounts.Profile) bool {
-			return p.Provider != name || !b.Accounts.Eligible(p.ID, now) || b.claudeSignInAllowed(p) != nil
+			return p.Provider != name || !b.Accounts.Eligible(p.ID, now, "") || b.claudeSignInAllowed(p) != nil
 		})
 		// Reported capacity first, then the rest, by id: the same account each time.
 		sort.SliceStable(candidates, func(i, j int) bool {
-			ci, cj := b.Accounts.RotationCapacity(candidates[i].ID, now), b.Accounts.RotationCapacity(candidates[j].ID, now)
+			ci, cj := b.Accounts.RotationCapacity(candidates[i].ID, now, ""), b.Accounts.RotationCapacity(candidates[j].ID, now, "")
 			if ci != cj {
 				return ci > cj
 			}

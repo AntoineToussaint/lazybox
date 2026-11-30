@@ -131,6 +131,38 @@ try{
  await expect(card.getByRole('button',{name:'Wait for reset'})).toBeVisible();
  // No account policy: the person chooses; nothing offers to switch by itself.
  await expect(card.getByRole('checkbox',{name:'Always switch automatically'})).toHaveCount(0);
+ // Stopped at one model's limit: the card names it and skips a subscription out of that model, though it is available.
+ const beta=f.sessions.find(s=>s.id==='beta-session'),betaAccount=beta.account,roomy=f.profiles.find(p=>p.id==='work-1'),roomyWas=roomy.availability;
+ beta.account={...betaAccount,reason:'seven_day_overage_included'};
+ roomy.availability={...roomyWas,windows:[...roomyWas.windows,{name:'model:Fable',durationMinutes:'10080',usedPercent:100,resetAt:String(reset)}]};
+ await expect(card.getByRole('heading')).toContainText('Work subscription 2 reached its Fable limit');
+ await expect(card.getByRole('radio',{name:/Work subscription 1/})).toHaveCount(0);
+ await expect(card.getByRole('button',{name:/^Switch to Work subscription 3/})).toBeVisible();
+ await page.screenshot({path:'.cache/subscription-model-limit.png'});
+ // Switch subscription says so and picks another by default, but still lets the person choose it.
+ await chat.locator('summary[aria-label="Session actions"]').click();
+ await page.getByRole('button',{name:'Switch subscription…'}).click();
+ const byHand=page.getByRole('dialog',{name:'Switch subscription'});
+ await expect(byHand.locator('.subscription-choice').filter({hasText:'Work subscription 1'})).toContainText('Fable limit reached');
+ await expect(byHand.getByRole('radio',{name:/Work subscription 3/})).toBeChecked();
+ await byHand.getByRole('radio',{name:/Work subscription 1/}).check();
+ await expect(byHand.getByRole('button',{name:'Switch to Work subscription 1'})).toBeEnabled();
+ await byHand.getByRole('button',{name:'Cancel'}).click();
+ beta.account=betaAccount;roomy.availability=roomyWas;
+ await expect(card.getByRole('radio',{name:/Work subscription 1/})).toHaveCount(1);
+ await expect(card.getByRole('heading')).toContainText('reached its limit');
+ await card.getByRole('radio',{name:/Work subscription 1/}).check();
+ // The card's and All subscriptions' refusals read as sentences too.
+ const refusal='the conversation is already switching subscription';
+ await page.route('**/SwitchSubscription',route=>route.fulfill({status:400,contentType:'application/json',body:JSON.stringify({code:'failed_precondition',message:refusal})}));
+ await card.getByRole('button',{name:'Switch to Work subscription 1'}).click();
+ await expect(chat.getByText(refusal)).toBeVisible();await expect(chat).not.toContainText('ConnectError');
+ await card.getByRole('button',{name:'Show all subscriptions'}).click();
+ const allSubscriptions=page.getByRole('dialog',{name:'All subscriptions'});
+ await allSubscriptions.getByRole('button',{name:/Work subscription 1/}).click();
+ await expect(allSubscriptions.getByRole('alert')).toHaveText(refusal);
+ await allSubscriptions.getByRole('button',{name:'Close subscription status'}).click();
+ await page.unroute('**/SwitchSubscription');
  // A message sent while waiting is kept, and goes once.
  const composer=chat.getByRole('textbox',{name:'Message',exact:true});
  await expect(composer).toHaveAttribute('placeholder',/sent when the conversation continues/);

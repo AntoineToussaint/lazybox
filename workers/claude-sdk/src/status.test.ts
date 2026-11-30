@@ -39,6 +39,14 @@ test('native quota remains distinct from context and local budget failures', () 
   assert.equal(result.filter(e => e.type === 'failure').length, 0);
   assert.equal(limitState('error_max_turns'), 'budget_exceeded'); assert.equal(limitState('context_length_exceeded'), 'context_full'); assert.equal(limitState('authentication_failed'), 'auth_required');
 });
+test('a rejection at a model limit names that limit, whatever else the refusal says', () => {
+  for (const extra of [{}, { errorCode: 'credits_required' }]) for (const rateLimitType of ['seven_day_overage_included', 'seven_day_opus', 'seven_day_sonnet']) {
+    const [event] = new NativeStatus().normalize(message({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType, resetsAt: 100, ...extra } }));
+    assert.deepEqual([event.status, event.account?.reason, event.account?.resetAt], ['exhausted', rateLimitType, 100]);
+  }
+  const [account] = new NativeStatus().normalize(message({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'seven_day', errorCode: 'credits_required' } }));
+  assert.equal(account.account?.reason, 'credits_required');
+});
 test('background membership reconciles a missing terminal event', () => {
   const status = new NativeStatus();
   status.normalize(message({ type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'task', task_type: 'local_agent', description: 'Test' }] }));

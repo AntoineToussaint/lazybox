@@ -141,7 +141,12 @@ func (e *Engine) observe(ev agent.Event) {
 	}
 	a.UpdatedAt = now
 	e.state.Agents[id] = a
-	if ev.Account != nil && (ev.Account.State != "unknown" || e.state.Account == nil || e.state.Account.State == "unknown") {
+	// While a conversation is stopped at one model's limit, only its own named
+	// limit replaces that: usage reports and vaguer errors do not say why it
+	// stopped. A switch or another model clears it.
+	held := e.state.Fault == "exhausted" && e.state.Account != nil && e.state.Account.ModelLimit() != "" &&
+		(ev.Type != "failure" || id != "root" || ev.Account == nil || ev.Account.ResetAt == 0)
+	if ev.Account != nil && !held && (ev.Account.State != "unknown" || e.state.Account == nil || e.state.Account.State == "unknown") {
 		observation := *ev.Account
 		e.state.Account = &observation
 	}

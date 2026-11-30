@@ -72,6 +72,29 @@ type AccountObservation struct {
 	RetryAfterSeconds int64         `json:"retryAfterSeconds,omitempty"`
 }
 
+// Claude reports one limit, Fable's weekly allowance, under two names: a usage
+// query names it by model, a live rate-limit event by its internal type
+// ("Fable limit" in Claude Code). Saved reports use FableWindow.
+const (
+	FableEventWindow = "seven_day_overage_included"
+	FableWindow      = "model:Fable"
+)
+
+// ModelLimit is the window of the one model whose limit this report was
+// refused at, or "". The account itself still serves other models.
+func (o AccountObservation) ModelLimit() string {
+	if o.State != "exhausted" {
+		return ""
+	}
+	switch o.Reason {
+	case FableEventWindow:
+		return FableWindow
+	case "seven_day_opus", "seven_day_sonnet":
+		return o.Reason
+	}
+	return ""
+}
+
 func LimitState(code string) string {
 	switch code {
 	case "usageLimitExceeded", "usage_limit_exceeded", "credits_required", "subscription_exhausted":

@@ -130,10 +130,9 @@ function SubscriptionCard({ profile, now, refreshing, error, onRefresh, onRename
     {back.kind === 'sign-in' && signIn && <button type="button" className="primary subscription-sign-in" disabled={signIn.disabled} title={signIn.title} aria-label={`${signIn.label}: ${name}`} onClick={signIn.start}>{signIn.label}</button>}
     <div className="subscription-usage">{windows.length ? windows.map(window => {
       const label = windowName(window), stale = passed(window), known = Number.isFinite(window.usedPercent);
-      return <div className={`usage-window${stale ? ' is-reset' : ''}${known && window.usedPercent >= 100 && !stale ? ' is-full' : ''}`} key={window.name} title={window.resetAt > 0n ? `${stale ? 'Reset' : 'Resets'} ${new Date(Number(window.resetAt) * 1000).toLocaleString()}` : 'Reset time not reported'}>
+      return <div className={`usage-window${stale ? ' is-reset' : ''}${known && window.usedPercent >= 100 && !stale ? ' is-full' : ''}`} key={window.name} title={window.resetAt > 0n ? `${label}: ${stale ? 'reset' : 'resets'} ${new Date(Number(window.resetAt) * 1000).toLocaleString()}${stale ? '. Refresh for current usage.' : ''}` : 'Reset time not reported'}>
         <div><span>{label}</span><strong>{stale ? 'Reset' : known ? usedText(window.usedPercent) : 'Unavailable'}</strong></div>
         <progress max="100" value={stale || !known ? 0 : Math.max(0, Math.min(100, window.usedPercent))} aria-label={`${label} used`}/>
-        {stale && <small>Reset since the last report — refresh for current usage</small>}
       </div>;
     }) : <div className="usage-unavailable"><span>Usage not reported yet</span><small>Refresh to read this account’s current usage.</small></div>}
     {busiest && <small className="subscription-next-reset">{windowName(busiest)} resets {resetTime(busiest.resetAt, now)} ({untilText(busiest.resetAt, now)})</small>}

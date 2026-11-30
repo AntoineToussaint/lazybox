@@ -191,6 +191,99 @@ func TestSwitchSubscriptionContinuesTheSameConversationAndSendsOnce(t *testing.T
 	}
 }
 
+// A model change the subscription refused (its limit on that model, say) holds
+// the next message. Another subscription may run the model: switching starts
+// it there and sends the held message once, with no "continue" turn before it.
+// A switch that is refused leaves automatic switching as it was.
+func TestSwitchSubscriptionDeliversTheMessageHeldForAModel(t *testing.T) {
+	service, _ := collectionService(t)
+	b := service.Bench
+	adapter := twoSubscriptions(t, b)
+	adapter.prepare = func(n *rotatingNative) { n.LiveModel = true }
+	b.Adapters["codex"] = adapter
+	enableAccountPolicy(t, b)
+	ctx := context.Background()
+	opened, err := service.OpenSession(ctx, &pb.OpenSessionRequest{ProfileId: "a", Cwd: t.TempDir(), Options: &pb.RunnerOptions{NoRotation: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := opened.Session.Id
+	first := <-adapter.opened
+	e, err := b.Get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	apply := func(op agent.Operation) {
+		t.Helper()
+		if _, err := e.Engine.Apply(ctx, op); err != nil {
+			t.Fatal(err)
+		}
+	}
+	apply(agent.Operation{ID: "ask", Kind: agent.Message, Text: "Fix the flaky login test"})
+	if op := delivered(t, first); op.ID != "ask" {
+		t.Fatalf("%+v", op)
+	}
+	first.Events <- agent.Event{Type: "turn_started"}
+	// Chosen during the turn, so accepted now and applied when it ends.
+	apply(agent.Operation{ID: "choose", Kind: agent.Model, Model: "chosen-model"})
+	if op := delivered(t, first); op.Kind != agent.Model {
+		t.Fatalf("%+v", op)
+	}
+	released := make(chan struct{})
+	close(released)
+	first.Hold(agent.Message, released, agent.ErrModelRequired)
+	first.Events <- agent.Event{Type: "turn_ended", Status: "interrupted"}
+	until(t, "turn not ended", func() bool { return !e.Engine.Snapshot().Busy })
+	apply(agent.Operation{ID: "held", Kind: agent.Message, Text: "Now check the CI logs"})
+	until(t, "message not held", func() bool {
+		s := e.Engine.Snapshot()
+		return s.Fault == agent.ModelRequiredFault && !s.Busy && s.Queued == 1
+	})
+	for len(first.Applied) > 0 {
+		<-first.Applied // The refused attempt.
+	}
+
+	// Refused by the engine, or failed later: c's credentials cannot be resolved.
+	if err = accounts.StoreProfile(b.Config.State, accounts.Profile{ID: "c", Provider: "codex", Isolation: "environment", Home: filepath.Join(b.Config.State, "accounts", "c", "codex"), EnvRefs: map[string]string{"PROFILE_MARKER": "LAZYBOX_TEST_UNSET_CREDENTIAL"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err = b.ReloadProfiles(); err != nil {
+		t.Fatal(err)
+	}
+	for profile, want := range map[string]string{"a": "choose another model", "c": "credential context unavailable"} {
+		if _, err = service.SwitchSubscription(ctx, &pb.SwitchSubscriptionRequest{SessionId: id, ProfileId: profile, EnableRotation: true}); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("switching to %s: %v, want %q", profile, err, want)
+		}
+		saved, err := b.History.Get(ctx, id)
+		if err != nil || !saved.Options.NoRotation || len(saved.Options.RotationProfiles) != 0 || first.stopped.Load() {
+			t.Fatalf("a failed switch to %s changed the conversation: %+v %v", profile, saved.Options, err)
+		}
+	}
+
+	if _, err = service.SwitchSubscription(ctx, &pb.SwitchSubscriptionRequest{SessionId: id, ProfileId: "b"}); err != nil {
+		t.Fatal(err)
+	}
+	second := <-adapter.opened
+	if !first.stopped.Load() || second.Open.Model != "chosen-model" {
+		t.Fatalf("two writers, or not the chosen model: %q", second.Open.Model)
+	}
+	op := delivered(t, second)
+	if op.ID != "held" || op.Text != "Now check the CI logs" || !strings.Contains(op.Context, "Fix the flaky login test") {
+		t.Fatalf("the held message was not first, with the conversation so far: %+v", op)
+	}
+	until(t, "fault kept", func() bool {
+		s := e.Engine.Snapshot()
+		return s.Profile == "b" && s.Fault == "" && s.Queued == 0
+	})
+	second.Events <- agent.Event{Type: "turn_started"}
+	second.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
+	until(t, "turn not ended on the new subscription", func() bool { return !e.Engine.Snapshot().Busy })
+	time.Sleep(50 * time.Millisecond)
+	if len(first.Applied) != 0 || len(second.Applied) != 0 {
+		t.Fatal("the held message was sent twice")
+	}
+}
+
 // Turning automatic switching on for one conversation, or for every running
 // conversation of the provider (which also takes its subscriptions back into
 // Settings → Subscriptions), and off again.

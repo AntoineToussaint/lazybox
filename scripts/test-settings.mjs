@@ -364,9 +364,22 @@ try {
  const cards=page.locator('.provider-group[data-provider="codex"] .subscription-card');await expect(cards).not.toHaveCount(0);
  const first=await cards.nth(0).boundingBox(),third=await cards.nth(2).boundingBox();
  assert.equal(first.y,third.y,'wide Settings view should fit three accounts per row');
- const compact=await cards.filter({has:page.getByRole('heading',{name:/^Account [0-9]+$/})}).first().boundingBox();
- // Room for the card's padding to change; not for another row of text.
- assert.ok(compact.height<=260,`two-window card with a short identity too tall: ${compact.height}`);
+ // Every card is one size, whatever it has to say: a limit and its banner, three windows, one that has reset, or no report.
+ const inSeconds=s=>String(Math.floor(Date.now()/1000)+s),window=(name,usedPercent,reset,durationMinutes='10080')=>({name,usedPercent,durationMinutes,resetAt:inSeconds(reset)});
+ const sizes=[...fixture.profiles.filter(profile=>profile.managed)];
+ const reports=[{state:'available',windows:[window('five_hour',100,7200,'300'),window('model:Fable',21,90000),window('seven_day',11,90000)]},{state:'available',windows:[window('five_hour',93,-600,'300'),window('seven_day',61,90000)]},{state:'unknown',windows:[]}];
+ reports.forEach((report,index)=>{sizes[index].availability={...sizes[index].availability,reason:'',resetAt:'0',...report,observedAtUnixMillis:String(Date.now()+60_000)};});
+ await page.route('**/RefreshSubscription',route=>route.fulfill({json:fixture.profiles.find(profile=>profile.id===route.request().postDataJSON().profileId)}));
+ await page.reload();await page.getByRole('button',{name:'Settings',exact:true}).click();
+ await expect(page.locator('#subscriptions-panel .usage-window').filter({hasText:'Weekly · Fable'})).toContainText('21% used');
+ await expect(page.locator('#subscriptions-panel .usage-window.is-reset')).toHaveAttribute('title',/^5-hour limit: reset .+\. Refresh for current usage\.$/);
+ for(const width of [1440,900]){
+  await page.setViewportSize({width,height:1050});
+  const heights=await page.locator('#subscriptions-panel .subscription-card').evaluateAll(all=>all.map(card=>Math.round(card.getBoundingClientRect().height)));
+  console.log(`subscription cards at ${width}px: ${heights.join(' ')}`);
+  assert.equal(new Set(heights).size,1,`subscription cards differ in height at ${width}px: ${heights.join(', ')}`);
+ }
+ await page.setViewportSize({width:1440,height:1050});
  await page.screenshot({path:'.cache/settings-ten-subscriptions.png',fullPage:true});
  await page.setViewportSize({width:480,height:850});
  const narrowFirst=await cards.nth(0).boundingBox(),narrowSecond=await cards.nth(1).boundingBox();

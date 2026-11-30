@@ -167,7 +167,9 @@ export function subscriptionDetail(profile: SubscriptionLike, now: number): stri
     return back ? `${label} · ${back}` : label;
   }
   if (resets.length) return 'Reset elapsed · usage unconfirmed';
-  const used = Math.max(-1, ...accountWindows(usage).map(w => Number.isFinite(w.usedPercent) ? w.usedPercent : -1));
+  // A window that has reset since says nothing about what is used now.
+  const current = accountWindows(usage).filter(w => Number.isFinite(w.usedPercent) && !(w.resetAt > 0n && seconds(w.resetAt) * 1000 <= now));
+  const used = Math.max(-1, ...current.map(w => w.usedPercent));
   const prefix = rank === 0 ? 'Available' : 'Ready';
   return used >= 0 ? `${prefix} · ${Math.min(99, Math.round(used))}% used` : prefix;
 }
@@ -264,7 +266,7 @@ const codeSentences: Record<string, string> = {
   error_max_budget_usd: 'This conversation reached its spending limit.',
   provider_process_exit: 'The agent process stopped unexpectedly.',
   delivery_failed: 'Your message could not be delivered to the agent.',
-  model_required: 'Your prompt is still queued. Choose a working model or reasoning effort in the composer to send it.',
+  model_required: 'Your prompt is still queued. Choose a working model or reasoning effort in the composer to send it, or switch subscription.',
   delivery_rejected: 'The agent refused your message. Send a message to continue the conversation.',
   account_state_write_failed: 'Lazybox could not save the subscription status.',
   authentication_failed: 'The subscription needs you to sign in again.',

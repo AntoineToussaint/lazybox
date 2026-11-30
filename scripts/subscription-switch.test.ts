@@ -31,6 +31,13 @@ test('a full Fable window leaves the subscription available', () => {
   assert.equal(subscriptionDetail(account, noon), 'Available · 52% used');
 });
 
+test('usage from a window that has since reset is not shown as used now', () => {
+  const old = { name: 'five_hour', usedPercent: 93, resetAt: BigInt(at(11)) };
+  const week = { name: 'seven_day', usedPercent: 11, resetAt: BigInt(at(18)) };
+  assert.equal(subscriptionDetail(profile('a', 'A', { state: 'available', windows: [old, week] }), noon), 'Available · 11% used');
+  assert.equal(subscriptionDetail(profile('a', 'A', { state: 'available', windows: [old] }), noon), 'Available');
+});
+
 test('reset times read as a person says them', () => {
   assert.equal(resetTime(BigInt(at(18)), noon), time(at(18)));
   assert.equal(resetTime(at(9) + 86400, noon), `tomorrow ${time(at(9))}`);

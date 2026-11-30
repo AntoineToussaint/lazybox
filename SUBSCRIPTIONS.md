@@ -88,6 +88,14 @@ still accepts messages: they are journaled once, wait in the queue and are
 delivered after the switch or the retry, after the interrupted request. No
 operation is replayed. Other faults still refuse messages until reconciled.
 
+A message held because a model change failed (`model_required`) was never
+sent, so a switch interrupts nothing: the new subscription starts on the
+chosen model and the held message goes to it first, once, with the checkpoint.
+The current subscription cannot be chosen; that takes another model. Claude
+reports why a model change failed only as text, so such a failure, even a 429,
+records no limit and starts no automatic switch. Automatic switching asked for
+with a switch is saved only once the switch succeeds.
+
 `SetSessionRotation` (refused without an account policy when turning it on)
 turns automatic switching on or off for a running conversation (its pool is resolved as for a new conversation on its current
 subscription, honouring Settings exclusions, and saved with it). With
@@ -307,6 +315,14 @@ required** instead of "Available" with a failed refresh; its windows are kept.
 An unknown identity is never read as signed out. Primary allowance exhaustion
 marks the profile exhausted unless the provider reports extra usage enabled;
 model-specific limits remain separate.
+
+Claude reports Fable's weekly limit under two names: `model:Fable` in a usage
+query and `seven_day_overage_included` in a live event (Claude Code labels it
+"Fable limit"). The Runner keeps it once, as `model:Fable`, in new reports and
+in those already saved, so a refresh updates it and its usage never counts as the
+whole account's. A request Claude rejects at any limit, this one included,
+still records the account as exhausted until the next report. The one-line summary ("61% used") is the most-used
+account-wide window that has not reset since it was reported.
 The experimental method may change on an SDK upgrade and must be revalidated.
 Live queries on two isolated saved accounts returned weekly quota successfully.
 The earlier `/usage` slash-command probe reported session costs, but did not

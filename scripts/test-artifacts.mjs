@@ -318,6 +318,13 @@ try{
  await expect(trackWrote).toHaveCount(0);
  assert.equal(fileTracks(),tracksBefore+1);assert.equal(fixture.mutations.filter(m=>m.method==='TrackArtifactFile').at(-1).body.path,'docs/PLAN.md');
  await expect(planPage.locator('.doc-title-block')).toContainText('Synced with docs/PLAN.md');
+ // Double-clicking a file's row tracks it, also when choosing it hides the fields below.
+ await planLink.click({button:'right'});
+ await page.getByRole('menuitem',{name:'Track this message as artifact…'}).click();
+ await expect(trackWrote.getByRole('radio',{name:/this message’s text/})).toBeChecked();
+ await trackWrote.locator('label').filter({has:page.getByRole('radio',{name:/^Track docs\/PLAN\.md/})}).dblclick();
+ await expect(trackWrote).toHaveCount(0);
+ assert.equal(fileTracks(),tracksBefore+2);
 
  // Density: a report whose first heading nearly repeats its title, in its own window.
  const report=seedReport(fixture);

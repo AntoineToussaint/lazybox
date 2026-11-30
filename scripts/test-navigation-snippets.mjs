@@ -141,6 +141,14 @@ try {
   await expect(message).toHaveValue("Review the current change carefully.");
   assert.equal(f.mutations.filter((m) => m.method === "Apply").length, 0);
   await message.fill("");
+  // Double-clicking a snippet inserts it, and sends nothing.
+  await page.getByRole("button", { name: "Snippets", exact: true }).click();
+  await dialog.getByRole("searchbox").fill("deep");
+  await list.getByRole("option").filter({ hasText: "deepreview" }).dblclick();
+  await expect(dialog).toHaveCount(0);
+  await expect(message).toHaveValue(/Inspect the design and risk\./);
+  assert.equal(f.mutations.filter((m) => m.method === "Apply").length, 0);
+  await message.fill("");
   await page.getByRole("button", { name: "Snippets", exact: true }).click();
   await dialog.getByRole("searchbox").fill("review");
   let firstReviewer;

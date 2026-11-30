@@ -36,7 +36,7 @@ var accountEnv = []string{"CODEX_HOME=", "OPENAI_API_KEY=", "CODEX_API_KEY="}
 // account: Codex's app-server in a scratch CODEX_HOME, removed afterwards, so
 // the listing never reads or refreshes a sign-in. Claude Code lists its models
 // only in a running session (the worker's command_catalog); the report offers
-// the built-in list for it.
+// the model catalog's list for it.
 func programModels(ctx context.Context, provider, program string) ([]agent.ModelChoice, error) {
 	if provider != "codex" {
 		return nil, errors.New("only Codex lists its models outside a session")
@@ -64,5 +64,5 @@ func (b *Bench) ProviderAvailability(ctx context.Context, refresh bool) (availab
 	}
 	programs, checked := b.Availability.Programs(ctx, refresh)
 	subscriptions := availability.Subscriptions(b.Profiles(), b.Accounts.Observation, os.Environ(), time.Now())
-	return availability.Build(programs, subscriptions, checked, b.ACPAgents()...), nil
+	return availability.Build(b.Models.Get(), programs, subscriptions, checked, b.ACPAgents()...), nil
 }

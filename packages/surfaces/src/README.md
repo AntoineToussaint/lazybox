@@ -79,6 +79,8 @@ The **Recent** view in the Agents sidebar orders conversations by their
 latest observed activity with timestamps and the latest status or message.
 The **Priority** view groups conversations by what needs attention.
 
+**Double-click to choose.** Where picking one row is the whole decision, double-clicking it does what the main button does: the subscription lists (Continue in another agent, Switch subscription, the limit card), repositories, a file to track, a single-choice agent question (once every question is answered) and a snippet (inserted, never sent). Rows that cannot be chosen ignore it, and their text is not selected. Approvals, grants and forms with other fields always take their button.
+
 **Continue in another agent…** (⋯ menu, header context menu, limit card; `ContinueElsewhereDialog` in `SubscriptionSwitch.tsx`, choices from `continuationChoices`) opens a new conversation in the same workspace on any other subscription and sends the handoff from `continuation-prompt.ts`. The Runner opens and links the new conversation (`ContinueElsewhere`), so at a limit the source shows **Open continued conversation** on every device (`Session.continuedInSessionId`), and its "Continued in …" line opens it too.
 
 On a subscription limit card, **Show all subscriptions** opens the latest reported account states grouped by provider, including the current account and reported reset times.

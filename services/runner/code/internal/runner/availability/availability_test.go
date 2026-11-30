@@ -13,6 +13,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/adapters/acp"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/modelcatalog"
 )
 
 func program(t *testing.T, path string) string {
@@ -80,7 +81,7 @@ func TestProgramsSayWhatIsMissingOrBroken(t *testing.T) {
 	if c := got["codex"]; c.Installed || !strings.Contains(c.Error, "Codex is not installed") {
 		t.Fatalf("codex missing: %+v", c)
 	}
-	report := Build(got, nil, time.Now())
+	report := Build(modelcatalog.Builtin(), got, nil, time.Now())
 	if report.Providers[0].State != "not_installed" || report.Providers[0].InstallCommand != InstallCommands["claude"] || report.Providers[1].InstallCommand != InstallCommands["codex"] {
 		t.Fatalf("report: %+v", report.Providers)
 	}
@@ -111,7 +112,7 @@ func TestProgramsSayWhatIsMissingOrBroken(t *testing.T) {
 	if !c.Installed || c.Source != "configured" || !strings.Contains(c.Error, "does not run") {
 		t.Fatalf("broken codex: %+v", c)
 	}
-	if state := Build(map[string]Program{"codex": c}, map[string][]Subscription{"codex": {{ProfileID: "codex-default", State: "available"}}}, time.Now()).Providers[1].State; state != "unusable" {
+	if state := Build(modelcatalog.Builtin(), map[string]Program{"codex": c}, map[string][]Subscription{"codex": {{ProfileID: "codex-default", State: "available"}}}, time.Now()).Providers[1].State; state != "unusable" {
 		t.Fatalf("broken codex state %s", state)
 	}
 	probe.ClaudeBinary = filepath.Join(root, "nowhere", "claude")
@@ -138,16 +139,16 @@ func TestReportOffersListedModelsElseBuiltIn(t *testing.T) {
 	if len(asked) != 1 || asked[0] != "codex codex" {
 		t.Fatalf("listed %v: once, Codex only", asked)
 	}
-	report := Build(programs, nil, at)
+	report := Build(modelcatalog.Builtin(), programs, nil, at)
 	if got := report.Providers[1].Models; len(got) != 2 || got[0].Value != "gpt-6.1-sol" {
 		t.Fatalf("codex models: %+v", got)
 	}
 	// Claude lists its models only in a session: the built-in ones.
-	if got := report.Providers[0].Models; len(got) != len(BuiltinModels["claude"]) || got[0].Value != "claude-opus-5-5" {
+	if got := report.Providers[0].Models; len(got) != len(modelcatalog.Builtin().Choices("claude")) || got[0].Value != "claude-opus-5-5" {
 		t.Fatalf("claude models: %+v", got)
 	}
 	names := []string{}
-	for _, m := range BuiltinModels["claude"] {
+	for _, m := range modelcatalog.Builtin().Choices("claude") {
 		names = append(names, m.Value)
 	}
 	if strings.Join(names, " ") != "claude-opus-5-5 claude-sonnet-5-5 claude-haiku-5-5 claude-fable-5-2" {
@@ -161,12 +162,12 @@ func TestReportOffersListedModelsElseBuiltIn(t *testing.T) {
 	if codex.Error != "" || codex.Models != nil {
 		t.Fatalf("codex after a failed listing: %+v", codex)
 	}
-	if got := Build(map[string]Program{"codex": codex}, nil, at).Providers[1].Models; len(got) != len(BuiltinModels["codex"]) {
+	if got := Build(modelcatalog.Builtin(), map[string]Program{"codex": codex}, nil, at).Providers[1].Models; len(got) != len(modelcatalog.Builtin().Choices("codex")) {
 		t.Fatalf("codex fallback models: %+v", got)
 	}
 	// The report's list is its own: changing it never changes the built-in one.
 	report.Providers[0].Models[0].Value = "changed"
-	if BuiltinModels["claude"][0].Value != "claude-opus-5-5" {
+	if modelcatalog.Builtin().Choices("claude")[0].Value != "claude-opus-5-5" {
 		t.Fatal("a report shares the built-in list")
 	}
 }
@@ -250,7 +251,7 @@ func TestSubscriptionsSayWhichCanTakeWorkBestFirst(t *testing.T) {
 	if later := got["codex"][2]; later.ResetAt != now.Unix()+7200 {
 		t.Fatalf("a limit lasts until its full windows reset: %+v", later)
 	}
-	report := Build(map[string]Program{"claude": {Installed: true}, "codex": {Installed: true}}, got, now)
+	report := Build(modelcatalog.Builtin(), map[string]Program{"claude": {Installed: true}, "codex": {Installed: true}}, got, now)
 	if report.Providers[0].State != "ready" || report.Providers[1].State != "ready" {
 		t.Fatalf("states: %+v", report.Providers)
 	}
@@ -258,14 +259,14 @@ func TestSubscriptionsSayWhichCanTakeWorkBestFirst(t *testing.T) {
 	// Every Codex subscription at a limit: the provider is limited; none signed in: sign_in.
 	delete(observations, "codex-reset")
 	observations["codex-reset"] = agent.AccountObservation{State: "throttled", ResetAt: now.Unix() + 30}
-	report = Build(map[string]Program{"claude": {Installed: true}, "codex": {Installed: true}}, Subscriptions(profiles[1:], observe, env, now), now)
+	report = Build(modelcatalog.Builtin(), map[string]Program{"claude": {Installed: true}, "codex": {Installed: true}}, Subscriptions(profiles[1:], observe, env, now), now)
 	if report.Providers[1].State != "limited" || report.Providers[1].Subscriptions[0].ProfileID != "codex-reset" {
 		t.Fatalf("limited: %+v", report.Providers[1])
 	}
 	if report.Providers[0].State != "no_subscription" {
 		t.Fatalf("claude without profiles: %+v", report.Providers[0])
 	}
-	report = Build(map[string]Program{"codex": {Installed: true}}, Subscriptions(profiles[1:2], observe, env, now), now)
+	report = Build(modelcatalog.Builtin(), map[string]Program{"codex": {Installed: true}}, Subscriptions(profiles[1:2], observe, env, now), now)
 	if report.Providers[1].State != "sign_in" {
 		t.Fatalf("signed out: %+v", report.Providers[1])
 	}
@@ -285,7 +286,7 @@ func TestUnverifiedSubscriptionsAreUsable(t *testing.T) {
 	if s := got["codex"][0]; s.State != "unverified" || !s.Usable() {
 		t.Fatalf("keyring: %+v", s)
 	}
-	if state := Build(map[string]Program{"codex": {Installed: true}}, got, time.Now()).Providers[1].State; state != "ready" {
+	if state := Build(modelcatalog.Builtin(), map[string]Program{"codex": {Installed: true}}, got, time.Now()).Providers[1].State; state != "ready" {
 		t.Fatalf("state %s", state)
 	}
 }
@@ -337,7 +338,7 @@ func TestACPAgentLaunchFlagsAreCheckedAgainstTheirHelp(t *testing.T) {
 			t.Fatal("[--acp] is named")
 		}
 	}
-	report := Build(got, nil, time.Now(), probe.Agents()...)
+	report := Build(modelcatalog.Builtin(), got, nil, time.Now(), probe.Agents()...)
 	found := false
 	for _, p := range report.Providers {
 		if p.ACP != nil && p.ACP.ID == "gemini" {

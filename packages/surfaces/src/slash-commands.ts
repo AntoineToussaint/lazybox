@@ -457,13 +457,20 @@ export function modelRestartText(provider: string, agentName: string, label: str
     : `Switch to ${label}? ${agentName} cannot change models mid-conversation, so switching restarts it${when} and your conversation continues.`;
 }
 
+/** A provider's full model ID: "claude-opus-5", "gpt-6", "gpt-6.1-sol". */
+const FULL_ID = /^(?:claude-[a-z]+-\d+(?:-\d+)*(?:\[1m\])?|gpt-\d+(?:\.\d+)?(?:-[a-z]+)*)$/;
+
 /** The model a typed argument names: a listed one by id or name, else the text itself (an id the list lacks). */
 export function resolveModel(args: string, models: readonly ProviderModel[]): string {
   const q = args.trim();
   if (!q) return '';
   const lower = q.toLowerCase();
+  // An exact ID is that model, whatever the list calls another; a full ID the list lacks is sent as typed.
+  const exact = models.find(m => m.value.toLowerCase() === lower);
+  if (exact) return exact.value;
+  if (FULL_ID.test(q) && !models.some(m => m.displayName.toLowerCase() === lower)) return q;
   const byWord = models.filter(model => model.value.toLowerCase().split(/[-_.]/).includes(lower));
-  return (models.find(m => m.value.toLowerCase() === lower || m.displayName.toLowerCase() === lower) || models.find(m => m.displayName.toLowerCase().startsWith(lower) || m.value.toLowerCase().startsWith(lower)) || (byWord.length === 1 ? byWord[0] : undefined))?.value || q;
+  return (models.find(m => m.displayName.toLowerCase() === lower) || models.find(m => m.displayName.toLowerCase().startsWith(lower) || m.value.toLowerCase().startsWith(lower)) || (byWord.length === 1 ? byWord[0] : undefined))?.value || q;
 }
 
 /**

@@ -26,6 +26,7 @@ Open **Extensions** in the main navigation to browse installed and available ext
 | Compound Engineering | Archive a conversation or workspace, then review the proposed documentation edits in Artifacts. Long instruction files are excerpted and marked for verification. |
 | Cost dashboard | Filter spend by period, workspace, or model. Search the conversation breakdown by title or workspace. **Inspect peak spend** ranks conversations in the most expensive interval. |
 | Disk Cleanup | Review the saved scan, then choose which build directories and caches to clean. |
+| Model catalog | Keep model names and prices up to date between Lazybox releases. It has no panel: the Runner downloads the file the sheet names. |
 | Subscription rotation | Choose **Manage rotation accounts** to select which signed-in accounts may take over at a limit. |
 | Mailbox | Select a repository or use **Needs you** to find review requests, assignments and mentions. Open the item on GitHub. |
 | Release Watch | Switch between approvals, failures and all release activity. Open the deployment or failing check. |

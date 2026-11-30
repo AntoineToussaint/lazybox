@@ -409,3 +409,7 @@ for the queue to drain. Save failures are reported and later writes continue.
 The native `save_view_state` command runs serialization, atomic replacement and
 disk synchronization on a blocking worker. Each completed call still confirms
 that the view-state repository was persisted.
+
+The Edit Messages callback retains its identity while using the current
+conversation and handlers. Editing availability can change, but typing a draft
+does not invalidate the memoized message list just because editing is enabled.

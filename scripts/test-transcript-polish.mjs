@@ -61,7 +61,15 @@ const usage={groups:[
 // The groups' nanos add up their parts.
 usage.groups[0].nanos=String(Object.values(usage.groups[0].costs).reduce((s,v)=>s+Number(v),0));
 
-const server=await createServer({...testViteCache(import.meta.url),configFile:false,logLevel:'error',root:fileURLToPath(new URL('../apps/web',import.meta.url)),plugins:[react()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:f.url}}}});let browser;
+// Count list renders without adding instrumentation to the shipped app. A typing
+// regression is an amount of unnecessary work, not a machine-dependent deadline.
+const countMessageRenders={name:'count-message-list-renders',enforce:'pre',transform(source,id){
+ if(!id.endsWith('/MessageList.tsx'))return;
+ const entry='  const end = Math.min(requestedEnd, messages.length);';
+ assert.ok(source.includes(entry),'message-list render instrumentation must attach');
+ return source.replace(entry,`  performance.mark('test:message-list-render');\n${entry}`);
+}};
+const server=await createServer({...testViteCache(import.meta.url),configFile:false,logLevel:'error',root:fileURLToPath(new URL('../apps/web',import.meta.url)),plugins:[countMessageRenders,react()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:f.url}}}});let browser;
 try{
  await server.listen();await mkdir('.cache',{recursive:true});browser=await (process.env.TEST_CHROMIUM?chromium:webkit).launch();
  const page=await browser.newPage({viewport:{width:1440,height:960},colorScheme:'dark'});page.setDefaultTimeout(15000);
@@ -216,6 +224,18 @@ try{
   await expect(prompt.getByRole('button',{name:'Edit message'})).toHaveCount(0);
   await f.extensions.handle('ApproveExtension',{id:'edit-messages',grants:['edit:messages'],hosts:[]});
   await expect(prompt.getByRole('button',{name:'Edit message'})).toBeVisible();
+  // Typing with Edit enabled must not re-render the entire transcript for
+  // each character. Allow incidental session/fixture updates, but not one
+  // render per key (StrictMode doubles that work in this fixture).
+  const composer=chat.locator('textarea[data-agent-composer]');
+  await composer.fill('typing ');
+  await editPage.evaluate(()=>performance.clearMarks('test:message-list-render'));
+  const characters='Character insertion stays independent of the existing transcript. '.repeat(2);
+  await composer.pressSequentially(characters);
+  await expect(composer).toHaveValue('typing '+characters);
+  const listRenders=await editPage.evaluate(()=>performance.getEntriesByName('test:message-list-render').length);
+  assert.ok(listRenders<characters.length/4,`typing ${characters.length} characters rendered the message list ${listRenders} times`);
+  await composer.fill('');
   const cursor=await prompt.getAttribute('data-message-id');
   const editor=chat.getByRole('textbox',{name:'Edit message'});
   await prompt.click({button:'right'});
@@ -249,6 +269,16 @@ try{
   await expect(chat.locator('article.message.message_delta').filter({hasText:'Shipped.'})).toHaveCount(0);
   await expect(editPage.getByText('Conversation could not be loaded')).toHaveCount(0);
   await expect(editPage.getByRole('button',{name:'Open previous conversation'})).toHaveCount(0);
+  // A stable handler must still use the successor, not the session it first captured.
+  const retainedPrompt=chat.locator('article.message.operation_accepted').filter({hasText:'Draft the plan.'});
+  await retainedPrompt.getByRole('button',{name:'Edit message'}).click();
+  await editor.fill('Draft a smaller plan.');
+  await editor.press('Enter');
+  await expect.poll(()=>f.mutations.findLast(m=>m.method==='Apply')?.body?.message?.text).toBe('Draft a smaller plan.');
+  assert.equal(f.mutations.findLast(m=>m.method==='RewindSession').body.sessionId,rewound.id);
+  const editedAgain=f.sessions.find(s=>s.previousExecutionId===rewound.id);
+  assert.equal(f.mutations.findLast(m=>m.method==='Apply').body.sessionId,editedAgain.id);
+  await expect(editor).toHaveCount(0);
   await drainPageErrors(editErrors);assert.deepEqual(editErrors,[]);
   await f.extensions.handle('SetExtensionEnabled',{id:'edit-messages',enabled:false});
   await expect(chat.getByRole('button',{name:'Edit message'})).toHaveCount(0);

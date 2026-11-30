@@ -144,7 +144,7 @@ leave out.
 
 ### Chat and Send now
 
-- **Responsive character-by-character input** Desktop draft saves run in the background and combine pending versions during rapid typing, including text entered by dictation tools.
+- **Responsive character-by-character input** Desktop draft saves run in the background and combine pending versions during rapid typing. Enabling Edit Messages no longer makes every character re-render the conversation list.
 
 - **Switch models mid-turn** Let the current reply finish or stop and resend its original prompt and attachments on the newly selected model.
 

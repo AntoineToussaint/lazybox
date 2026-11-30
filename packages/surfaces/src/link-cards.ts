@@ -20,14 +20,28 @@ function localHost(host: string): boolean {
   return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b < 128) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b < 32) || (a === 192 && b === 168) || a >= 224;
 }
 
+/**
+ * Where one address ends and the next begins with no space between them:
+ * Markdown's `](`, a separator right before another address, and the
+ * full-width stops and quotes that follow an address in Chinese or Japanese.
+ * A URL inside another's path or query stays part of it.
+ */
+const BOUNDARY = /\]\(|[,;|](?=https?:\/\/)|[。，「」『』“”]/gi;
+/** Full-width punctuation that ends a sentence, not an address. */
+const WIDE_END = /[、！？；：】》’…]+$/;
+function trimWritten(written: string): string {
+  const url = trimLink(written.replace(WIDE_END, ''));
+  return url.endsWith('）') && !url.includes('（') ? trimLink(url.slice(0, -1).replace(WIDE_END, '')) : url;
+}
+
 /** The public web pages `text` links to, in order, each once. */
 export function linksIn(text: string): string[] {
   const links = new Set<string>();
   // An apostrophe is part of an address (/Moore's_law), unless one opened a
   // quote around it. (No lookbehind: the WebKit of macOS 12 cannot parse it.)
-  for (const [, quoted, plain] of text.matchAll(/'(https?:\/\/[^\s<>"'`]+)|\b(https?:\/\/[^\s<>"`]+)/gi)) {
+  for (const [, quoted, plain] of text.replace(BOUNDARY, ' ').matchAll(/'(https?:\/\/[^\s<>"'`]+)|\b(https?:\/\/[^\s<>"`]+)/gi)) {
     const written = quoted ?? plain;
-    const page = webPage(trimLink(written));
+    const page = webPage(trimWritten(written));
     if (page && !originOf(page)?.local && !localHost(new URL(page).hostname.replace(/\.$/, ''))) links.add(page);
   }
   return [...links];
@@ -36,6 +50,18 @@ export function linksIn(text: string): string[] {
 /** The remembered links after a paste: its links are the latest. */
 export function rememberLinks(remembered: readonly string[], pasted: readonly string[]): string[] {
   return [...remembered.filter(link => !pasted.includes(link)), ...pasted].slice(-MAX_REMEMBERED);
+}
+
+/** How many conversations' pasted links this window remembers. */
+const MAX_CONVERSATIONS = 50;
+// Not in the message box: showing another conversation makes a new one.
+const pasted = new Map<string, string[]>();
+export const pastedLinks = (session: string): readonly string[] => pasted.get(session) ?? [];
+/** Keeps a conversation's pasted links until the window reloads, the latest conversations first. */
+export function keepPastedLinks(session: string, links: string[]) {
+  pasted.delete(session);
+  if (links.length) pasted.set(session, links);
+  if (pasted.size > MAX_CONVERSATIONS) pasted.delete(pasted.keys().next().value!);
 }
 
 /** The links that have a card now: pasted, and still in the message. */

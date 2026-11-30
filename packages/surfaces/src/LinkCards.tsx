@@ -31,6 +31,8 @@ function LinkCard({ link, onRemove }: { link: string; onRemove(): void }) {
   const [preview, setPreview] = useState<Preview>({ state: 'idle' });
   const [broken, setBroken] = useState(false);
   const request = useRef<AbortController>(undefined);
+  const remove = useRef<HTMLButtonElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   useEffect(() => () => request.current?.abort(), []);
   const image = preview.state === 'ready' ? preview.image : undefined;
   useEffect(() => image && (() => releaseImage(image)), [image]);
@@ -42,6 +44,8 @@ function LinkCard({ link, onRemove }: { link: string; onRemove(): void }) {
       const found = await api.previewLink({ url: link }, { signal: controller.signal, timeoutMs: 15_000 });
       const loaded = found.image.length ? await loadImage(new Blob([found.image as Uint8Array<ArrayBuffer>], { type: found.imageMediaType })) : undefined;
       if (controller.signal.aborted) { if (loaded) releaseImage(loaded); return; }
+      // Show preview goes away: the keyboard stays on this card.
+      if (document.activeElement === button.current) remove.current?.focus();
       setBroken(false);
       setPreview({ state: 'ready', title: found.title, icon: found.icon, image: loaded });
     } catch (error) {
@@ -58,9 +62,9 @@ function LinkCard({ link, onRemove }: { link: string; onRemove(): void }) {
       {picture ? <img src={picture.thumb} alt="" decoding="async" draggable={false} onError={() => setBroken(true)}/> : <Icon name="globe" size={20}/>}
     </span>
     <span className="attachment-box-text" role="status"><span className="attachment-box-title">{title}</span>{detail && <small>{detail}</small>}</span>
-    {preview.state !== 'ready' && <button type="button" className="text-button link-card-show" aria-label={`${preview.state === 'failed' ? 'Try again' : 'Show preview'}: ${link}`} title={`Contacts ${host}`}
-      disabled={preview.state === 'loading'} onClick={() => void show()}>{preview.state === 'failed' ? 'Try again' : 'Show preview'}</button>}
-    <button type="button" className="attachment-remove" aria-label={`Remove the card for ${link}`} title="Remove the card (the link stays in your message)"
+    {preview.state !== 'ready' && <button ref={button} type="button" className="text-button link-card-show" aria-label={`${preview.state === 'failed' ? 'Try again' : 'Show preview'}: ${link}`} title={`Contacts ${host}`}
+      aria-disabled={preview.state === 'loading' || undefined} onClick={() => { if (preview.state !== 'loading') void show(); }}>{preview.state === 'failed' ? 'Try again' : 'Show preview'}</button>}
+    <button ref={remove} type="button" className="attachment-remove" aria-label={`Remove the card for ${link}`} title="Remove the card (the link stays in your message)"
       onClick={event => { const message = event.currentTarget.closest('form')?.querySelector<HTMLTextAreaElement>('textarea'); onRemove(); message?.focus(); }}><Icon name="close" size={12}/></button>
   </li>;
 }

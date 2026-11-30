@@ -20,20 +20,27 @@ const server = await createServer({ ...testViteCache(import.meta.url), configFil
 const reads = () => fixture.calls.filter(call => call.method === 'ReadAttachment' && call.body.path.endsWith('.pdf')).length;
 // A scanned page as scanners write one: a red JPEG 2000 picture (its top half)
 // and a black fax (CCITT G4) one. pdf.js reads both with decoders it loads.
-function scan() {
-  const jpx = Buffer.from('AAAADGpQICANCocKAAAAFGZ0eXBqcDIgAAAAAGpwMiAAAAAtanAyaAAAABZpaGRyAAAAIAAAACAAAwcHAAAAAAAPY29scgEAAAAAABAAAACvanAyY/9P/1EALwAAAAAAIAAAACAAAAAAAAAAAAAAACAAAAAgAAAAAAAAAAAAAwcBAQcBAQcBAf9SAAwAAAABAQUEBAAB/1wAE0BASEhQSEhQSEhQSEhQSEhQ/2QAJQABQ3JlYXRlZCBieSBPcGVuSlBFRyB2ZXJzaW9uIDIuNS40/5AACgAAAAAAKAAB/5PH1AQIe4DfgBADb4CAgICAgICAgICAgICAgP/Z', 'base64');
-  const fax = Buffer.from('JqB4b/////////////////////gAgAg=', 'base64');
-  const stream = (dictionary, data) => Buffer.concat([Buffer.from(`<< ${dictionary} /Length ${data.length} >>\nstream\n`), data, Buffer.from('\nendstream')]);
-  const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R /Resources << /XObject << /J 5 0 R /F 6 0 R >> >> >>',
-    stream('', Buffer.from('q 200 0 0 100 0 100 cm /J Do Q q 200 0 0 100 0 0 cm /F Do Q')),
-    stream('/Type /XObject /Subtype /Image /Width 32 /Height 32 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /JPXDecode', jpx),
-    stream('/Type /XObject /Subtype /Image /Width 64 /Height 64 /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns 64 /Rows 64 >>', fax)];
+const stream = (dictionary, data) => Buffer.concat([Buffer.from(`<< ${dictionary} /Length ${data.length} >>\nstream\n`), data, Buffer.from('\nendstream')]);
+/** A one-page PDF: `page` is its page's entries, `rest` its objects from 4 on. */
+function pdf(rest, page) {
+  const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] ${page} >>`, ...rest];
   let out = Buffer.from('%PDF-1.7\n');
   const offsets = objects.map((object, i) => { const at = out.length; out = Buffer.concat([out, Buffer.from(`${i + 1} 0 obj\n`), Buffer.from(object), Buffer.from('\nendobj\n')]); return at; });
   const xref = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map(at => `${String(at).padStart(10, '0')} 00000 n \n`).join('')}trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${out.length}\n%%EOF`;
   return [...Buffer.concat([out, Buffer.from(xref)])];
 }
+function scan() {
+  const jpx = Buffer.from('AAAADGpQICANCocKAAAAFGZ0eXBqcDIgAAAAAGpwMiAAAAAtanAyaAAAABZpaGRyAAAAIAAAACAAAwcHAAAAAAAPY29scgEAAAAAABAAAACvanAyY/9P/1EALwAAAAAAIAAAACAAAAAAAAAAAAAAACAAAAAgAAAAAAAAAAAAAwcBAQcBAQcBAf9SAAwAAAABAQUEBAAB/1wAE0BASEhQSEhQSEhQSEhQSEhQ/2QAJQABQ3JlYXRlZCBieSBPcGVuSlBFRyB2ZXJzaW9uIDIuNS40/5AACgAAAAAAKAAB/5PH1AQIe4DfgBADb4CAgICAgICAgICAgICAgP/Z', 'base64');
+  const fax = Buffer.from('JqB4b/////////////////////gAgAg=', 'base64');
+  return pdf([
+    stream('', Buffer.from('q 200 0 0 100 0 100 cm /J Do Q q 200 0 0 100 0 0 cm /F Do Q')),
+    stream('/Type /XObject /Subtype /Image /Width 32 /Height 32 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /JPXDecode', jpx),
+    stream('/Type /XObject /Subtype /Image /Width 64 /Height 64 /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns 64 /Rows 64 >>', fax),
+  ], '/Contents 4 0 R /Resources << /XObject << /J 5 0 R /F 6 0 R >> >>');
+}
+// A page may take as long to draw as the app allows (pdf-page.ts, 15 s): a
+// loaded machine takes over 5 s, the default wait, to draw one.
+const DRAWN = { timeout: 20_000 };
 let browser;
 try {
   await server.listen(); await mkdir('.cache', { recursive: true });
@@ -45,14 +52,18 @@ try {
   await printer.close();
 
   const errors = [], outside = [];
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  await collectContextPageErrors(context, errors);
-  await context.route(base + '/?*', async route => {
-    const response = await route.fetch();
-    await route.fulfill({ response, headers: { ...response.headers(), 'content-security-policy': policy } });
-  });
-  context.on('request', request => { if (/^https?:/.test(request.url()) && !request.url().startsWith(base)) outside.push(request.url()); });
+  const pdfModule = `/@fs${fileURLToPath(new URL('../packages/surfaces/src/pdf-page.ts', import.meta.url))}`;
+  // A context each: a draft one page leaves unsent is restored by the next page that shares its storage.
   const open = async () => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await collectContextPageErrors(context, errors);
+    await context.route(base + '/?*', async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, headers: { ...response.headers(), 'content-security-policy': policy } });
+    });
+    context.on('request', request => { if (/^https?:/.test(request.url()) && !request.url().startsWith(base)) outside.push(request.url()); });
+    // The WebKit macOS 12 came with has neither.
+    await context.addInitScript(() => { delete AbortSignal.prototype.throwIfAborted; delete AbortSignal.prototype.reason; });
     const page = await context.newPage(); page.setDefaultTimeout(20000);
     await page.goto(`${base}/?view=chat&session=alpha-session&collection=alpha#token=${fixture.token}`);
     const composer = page.getByRole('textbox', { name: 'Message', exact: true });
@@ -83,7 +94,7 @@ try {
   // A damaged PDF first: it keeps its icon, and does not hold up the one after it.
   await drop(composer, [['damaged.pdf', [...Buffer.from('%PDF-1.7\nnot really\x00')]], ['report.pdf', report]]);
   const box = attached.getByRole('button', { name: /^report\.pdf, PDF · 2 pages · / });
-  await expect(box.locator('img')).toBeVisible();
+  await expect(box.locator('img')).toBeVisible(DRAWN);
   assert.ok(isRed(await pixel(box.locator('img'))), 'the first page is in the box');
   assert.ok(pdfRequests.length > 0, 'the PDF library was loaded for it');
   const damaged = attached.getByRole('button', { name: /^damaged\.pdf, PDF/ });
@@ -108,8 +119,8 @@ try {
   // Sent: read back once, and drawn again; the damaged one is still there with its icon.
   await composer.fill('Read these'); await composer.press('Enter');
   await expect(attached).toHaveCount(0);
-  const sentBox = sent.getByRole('button', { name: /^report\.pdf, PDF/ });
-  await expect(sentBox.locator('img')).toBeVisible();
+  const sentBox = sent.getByRole('button', { name: /^report\.pdf, PDF · 2 pages · / });
+  await expect(sentBox.locator('img')).toBeVisible(DRAWN);
   assert.ok(isRed(await pixel(sentBox.locator('img'))), 'the first page is in the sent message');
   await expect(sent.getByRole('button', { name: /^damaged\.pdf, PDF/ }).locator('svg')).toBeVisible();
   assert.equal(reads(), 2, 'each sent PDF is read once');
@@ -118,14 +129,14 @@ try {
   await expect(preview).toContainText('report.pdf');
   await page.waitForTimeout(200);
   await page.screenshot({ path: '.cache/pdf-preview-sent.png' });
-  await page.close();
+  await page.context().close();
 
   // A scanned page is its pictures: both are drawn, not a blank sheet.
   {
     const { page, composer, attached } = await open();
     await drop(composer, [['scan.pdf', scan()]]);
     const image = attached.locator('img');
-    await expect(image).toBeVisible();
+    await expect(image).toBeVisible(DRAWN);
     const top = await pixel(image, 0.25), bottom = await pixel(image, 0.75);
     assert.ok(isRed(top), `the JPEG 2000 picture is drawn: ${top}`);
     assert.ok(bottom.every(value => value < 40), `the fax picture is drawn: ${bottom}`);
@@ -137,13 +148,80 @@ try {
       window.requestAnimationFrame = () => 0;
       const stuck = new Blob(), removed = new AbortController();
       stuck.arrayBuffer = () => new Promise(() => {});
-      const first = pdfFirstPage(stuck, removed.signal).then(() => 'drawn', () => 'stopped');
+      const first = pdfFirstPage(stuck, { signal: removed.signal }).then(() => 'drawn', () => 'stopped');
       const second = pdfFirstPage(new Blob([new Uint8Array(report)]));
       setTimeout(() => removed.abort(), 300);
-      return [await first, (await Promise.race([second, new Promise((_, reject) => setTimeout(() => reject(new Error('the next PDF was held up')), 8000))])).pages];
-    }, [`/@fs${fileURLToPath(new URL('../packages/surfaces/src/pdf-page.ts', import.meta.url))}`, report]);
+      return [await first, (await Promise.race([second, new Promise((_, reject) => setTimeout(() => reject(new Error('the next PDF was held up')), 20000))])).pages];
+    }, [pdfModule, report]);
     assert.deepEqual(pages, ['stopped', 2]);
-    await page.close();
+    await page.context().close();
+  }
+
+  // One being attached goes before those waiting (the conversation's own sent
+  // PDFs may be drawing too); a worker too busy to answer
+  // is stopped; drawing gives the window (and so typing) its turn between slices.
+  {
+    const { page } = await open();
+    const order = await page.evaluate(async ([path, report]) => {
+      const { pdfFirstPage } = await import(path);
+      const done = [], file = () => new Blob([new Uint8Array(report)]);
+      await Promise.all([['first', true], ['sent'], ['attached', true]].map(([name, urgent]) => pdfFirstPage(file(), { urgent }).then(() => done.push(name))));
+      return done;
+    }, [pdfModule, report]);
+    assert.deepEqual(order, ['first', 'attached', 'sent']);
+
+    const many = pdf([stream('', Buffer.from('1 0 0 rg 10 10 50 50 re f\n'.repeat(600)))], '/Contents 4 0 R');
+    const slices = await page.evaluate(async ([path, many]) => {
+      const { pdfFirstPage } = await import(path);
+      // The window's turns, counted by a message it keeps sending itself, and
+      // the turn each shape is drawn in. Not timed: a busy machine is slow.
+      let turn = 0, counting = true;
+      const turns = new MessageChannel(), drawnIn = [];
+      turns.port1.onmessage = () => { turn++; if (counting) turns.port2.postMessage(null); };
+      turns.port2.postMessage(null);
+      const fill = CanvasRenderingContext2D.prototype.fill;
+      CanvasRenderingContext2D.prototype.fill = function (...args) {
+        drawnIn.push(turn);
+        const until = performance.now() + 2; while (performance.now() < until);
+        return fill.apply(this, args);
+      };
+      try { await pdfFirstPage(new Blob([new Uint8Array(many)])); } finally { counting = false; CanvasRenderingContext2D.prototype.fill = fill; }
+      // The shapes are the last 600: something else may be drawn first.
+      return { fills: drawnIn.length, turns: new Set(drawnIn.slice(-600)).size };
+    }, [pdfModule, many]);
+    assert.ok(slices.fills >= 600, `every shape is drawn: ${JSON.stringify(slices)}`);
+    assert.ok(slices.turns > 10, `the window gets its turn while the page is drawn: ${JSON.stringify(slices)}`);
+
+    const stopped = await page.evaluate(async ([path, report]) => {
+      const { pdfFirstPage } = await import(path);
+      const Real = window.Worker;
+      let terminated = false, started;
+      const busy = new Promise(resolve => { started = resolve; });
+      window.Worker = class extends Real {
+        constructor() { super(URL.createObjectURL(new Blob(['postMessage("busy"); for (;;);'], { type: 'text/javascript' }))); this.addEventListener('message', event => { if (event.data === 'busy') { event.stopImmediatePropagation(); started(); } }); }
+        terminate() { terminated = true; super.terminate(); }
+      };
+      const removed = new AbortController();
+      const result = pdfFirstPage(new Blob([new Uint8Array(report)]), { signal: removed.signal }).then(() => 'drawn', () => 'stopped');
+      await busy; window.Worker = Real; removed.abort();
+      const outcome = await result;
+      for (const until = performance.now() + 5000; !terminated && performance.now() < until;) await new Promise(resolve => setTimeout(resolve, 50));
+      return [outcome, terminated];
+    }, [pdfModule, report]);
+    assert.deepEqual(stopped, ['stopped', true], 'a busy worker is stopped');
+    await page.context().close();
+  }
+
+  // A sent PDF whose read never ends does not hold up the one after it.
+  {
+    const { page, composer, attached, sent } = await open();
+    await page.route('**/ReadAttachment', route => route.request().postData()?.includes('stalled.pdf') ? undefined : route.continue());
+    await drop(composer, [['stalled.pdf', [...report, 10]], ['after.pdf', [...report, 10, 10]]]);
+    await expect(attached.locator('img')).toHaveCount(2, DRAWN);
+    await composer.fill('Both'); await composer.press('Enter');
+    await expect(sent.getByRole('button', { name: /^after\.pdf/ }).locator('img')).toBeVisible(DRAWN);
+    await expect(sent.getByRole('button', { name: /^stalled\.pdf/ }).locator('svg')).toBeVisible();
+    await page.context().close();
   }
 
   // A Runner that refuses the file (as it does a phone): the icon, and no error.
@@ -151,14 +229,14 @@ try {
     const { page, composer, attached, sent } = await open();
     await page.route('**/ReadAttachment', route => route.fulfill({ status: 400, json: { code: 'failed_precondition', message: 'cannot be previewed' } }));
     await drop(composer, [['refused.pdf', report]]);
-    await expect(attached.locator('img')).toBeVisible();
+    await expect(attached.locator('img')).toBeVisible(DRAWN);
     const asked = page.waitForResponse('**/ReadAttachment');
     await composer.fill('Read this'); await composer.press('Enter');
     await asked;
     const refused = sent.getByRole('button', { name: /^refused\.pdf, PDF/ });
     await expect(refused.locator('svg')).toBeVisible();
     await expect(refused.locator('img')).toHaveCount(0);
-    await page.close();
+    await page.context().close();
   }
   // WebKit, the desktop app's engine: a printed page and a scanned one.
   {
@@ -171,7 +249,7 @@ try {
       await expect(composer).toBeEnabled();
       await drop(composer, [['report.pdf', report], ['scan.pdf', scan()]]);
       const box = name => page.getByRole('list', { name: 'Attached files' }).getByRole('listitem').filter({ hasText: name }).locator('img');
-      await expect(box('report.pdf')).toBeVisible(); await expect(box('scan.pdf')).toBeVisible();
+      await expect(box('report.pdf')).toBeVisible(DRAWN); await expect(box('scan.pdf')).toBeVisible(DRAWN);
       assert.ok(isRed(await pixel(box('report.pdf'))), 'WebKit draws the printed page');
       assert.ok(isRed(await pixel(box('scan.pdf'), 0.25)), 'WebKit draws the JPEG 2000 picture');
       assert.ok((await pixel(box('scan.pdf'), 0.75)).every(value => value < 40), 'WebKit draws the fax picture');
@@ -179,7 +257,7 @@ try {
   }
   assert.deepEqual(outside, [], 'nothing left the window to draw a PDF');
   await drainPageErrors(errors); assert.deepEqual(errors, []);
-  console.log('PASS: PDF previews — library loaded only for a PDF, first page and true page count in the box, larger on hover, a damaged PDF keeps its icon, sent PDFs read once and drawn, a refused one keeps its icon, scanned pages (JPEG 2000, fax) drawn, no animation frames needed, a stuck file does not hold up the next, and in WebKit, under the desktop image, font and worker policy. Fake RPC.');
+  console.log('PASS: PDF previews — library loaded only for a PDF, first page and true page count in the box, larger on hover, a damaged PDF keeps its icon, sent PDFs read once and drawn, a refused one keeps its icon, scanned pages (JPEG 2000, fax) drawn, no animation frames needed, a stuck file or read does not hold up the next, one being attached goes first, a busy worker is stopped, the window gets its turn while a page is drawn, and in WebKit, under the desktop image, font and worker policy. Fake RPC.');
 } finally {
   await browser?.close(); await server.close(); await fixture.close();
 }

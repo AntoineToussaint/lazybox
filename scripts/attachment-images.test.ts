@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PREVIEWABLE, fitWithin, formatBytes, isLocalImage, pastedFiles, placePreview } from '../packages/surfaces/src/attachment-images.ts';
+import { ImageCache, PREVIEWABLE, fitWithin, formatBytes, isLocalImage, pastedFiles, placePreview } from '../packages/surfaces/src/attachment-images.ts';
 
 const viewport = { width: 1280, height: 800 };
 const rect = (left: number, top: number, size = 56) => ({ left, top, right: left + size, bottom: top + size });
@@ -73,4 +73,24 @@ test('a file copied in Finder attaches under its own name; a spreadsheet copy st
   assert.deepEqual(pastedFiles(clipboard([report], 'report.pdf'), at).map(file => file.name), ['report.pdf']);
   // A spreadsheet puts a picture of the cells beside their text: the text wins.
   assert.deepEqual(pastedFiles(clipboard([new File(['x'], 'image.png', { type: 'image/png' })], 'a\tb\n1\t2'), at), []);
+});
+
+test('a load nothing shows any more is aborted and made again later; one shown again in time is kept', async () => {
+  const cache = new ImageCache(24, 1, 20);
+  const signals: AbortSignal[] = [];
+  const stalled = (signal?: AbortSignal) => { signals.push(signal!); return new Promise<Blob>((_, reject) => signal!.addEventListener('abort', () => reject(new Error('aborted')))); };
+  const first = cache.acquire('a', stalled).catch(() => 'aborted');
+  let queuedStarted = false;
+  const queued = cache.acquire('b', async () => { queuedStarted = true; return new Blob(); }).catch(() => 'never started');
+  // React's double effect: released and shown again at once.
+  cache.release('a'); void cache.acquire('a', stalled).catch(() => {});
+  await new Promise(resolve => setTimeout(resolve, 60));
+  assert.equal(signals.length, 1); assert.ok(!signals[0].aborted, 'a load shown again goes on');
+  cache.release('b'); cache.release('a');
+  assert.equal(await first, 'aborted'); assert.equal(await queued, 'never started'); assert.ok(!queuedStarted);
+  assert.equal(cache.size, 0);
+  void cache.acquire('a', stalled).catch(() => {});
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(signals.length, 2, 'shown later, it is loaded again');
+  cache.release('a');
 });

@@ -29,7 +29,11 @@ import (
 )
 
 const (
-	timeout      = 10 * time.Second
+	// A slow page, then a slow picture, still leave time for the site's icon.
+	// Within the 15 seconds a client waits (LinkCards.tsx).
+	timeout      = 14 * time.Second
+	pageTimeout  = 8 * time.Second
+	imageTimeout = 3 * time.Second
 	maxRedirects = 5
 	maxURL       = 4096
 	maxPage      = 1 << 20
@@ -64,6 +68,8 @@ type Preview struct {
 type Fetcher struct {
 	client *http.Client
 	check  func(string) (*url.URL, error)
+	// How long one picture may take; imageTimeout unless a test shortens it.
+	imageTimeout time.Duration
 }
 
 // New is the production fetcher: it connects only to the internet, whatever
@@ -89,7 +95,7 @@ func newFetcher(transport http.RoundTripper, check func(string) (*url.URL, error
 		r.URL = next
 		return nil
 	}}
-	return &Fetcher{client: client, check: check}
+	return &Fetcher{client: client, check: check, imageTimeout: imageTimeout}
 }
 
 // publicOnly judges the address a connection is made to, after its name was
@@ -121,7 +127,9 @@ func checkURL(raw string) (*url.URL, error) {
 func (f *Fetcher) Fetch(ctx context.Context, raw string) (*Preview, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	response, err := f.get(ctx, raw, "text/html,application/xhtml+xml,image/*;q=0.8")
+	pageCtx, pageDone := context.WithTimeout(ctx, pageTimeout)
+	defer pageDone()
+	response, err := f.get(pageCtx, raw, "text/html,application/xhtml+xml,image/*;q=0.8")
 	if err != nil {
 		return nil, err
 	}
@@ -192,6 +200,8 @@ func (f *Fetcher) image(ctx context.Context, base *url.URL, ref string, limit in
 	if ref = strings.TrimSpace(ref); ref == "" {
 		return nil, ""
 	}
+	ctx, cancel := context.WithTimeout(ctx, f.imageTimeout)
+	defer cancel()
 	u, err := base.Parse(ref)
 	if err != nil {
 		return nil, ""

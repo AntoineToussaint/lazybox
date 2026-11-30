@@ -57,29 +57,34 @@ export function releaseImage(image: LoadedImage) {
   URL.revokeObjectURL(image.url);
 }
 
-type Entry = { promise: Promise<LoadedImage>; refs: number; value?: LoadedImage; failed?: boolean };
+type Entry = { promise: Promise<LoadedImage>; refs: number; value?: LoadedImage; failed?: boolean; abort: AbortController; abandon?: ReturnType<typeof setTimeout> };
 
 /**
  * Sent images by Runner path, shared by every row and the lightbox of a
  * window. An image no row shows any more stays in a small idle cache, so
  * scrolling back does not fetch it again, and is revoked when it falls out.
+ * With `abandonMs`, one still loading that nothing has shown for that long is
+ * aborted, and loaded again if it is shown later.
  */
 export class ImageCache {
   private entries = new Map<string, Entry>();
   private idle: string[] = [];
   private active = 0;
   private queue: (() => void)[] = [];
-  constructor(private idleLimit = 24, private concurrency = 3) {}
+  constructor(private idleLimit = 24, private concurrency = 3, private abandonMs?: number) {}
 
   /** Load (once) and hold `key` until `release`. */
   acquire(key: string, fetch: (signal?: AbortSignal) => Promise<Blob>): Promise<LoadedImage> {
     let entry = this.entries.get(key);
     if (!entry || entry.failed) {
-      const created: Entry = { refs: 0, promise: this.limit(() => fetch()).then(loadImage) };
+      const abort = new AbortController();
+      const load = () => abort.signal.aborted ? Promise.reject(new DOMException('No longer shown', 'AbortError')) : fetch(abort.signal);
+      const created: Entry = { refs: 0, abort, promise: this.limit(load).then(loadImage) };
       created.promise.then(value => { created.value = value; if (this.entries.get(key) !== created) releaseImage(value); }, () => { created.failed = true; });
       this.entries.set(key, created);
       entry = created;
     }
+    clearTimeout(entry.abandon);
     entry.refs++;
     this.idle = this.idle.filter(value => value !== key);
     return entry.promise;
@@ -89,10 +94,17 @@ export class ImageCache {
     const entry = this.entries.get(key);
     if (!entry || --entry.refs > 0) return;
     if (entry.failed) { this.entries.delete(key); return; }
+    if (this.abandonMs !== undefined && !entry.value) entry.abandon = setTimeout(() => {
+      if (entry.refs > 0 || entry.value || this.entries.get(key) !== entry) return;
+      this.entries.delete(key);
+      this.idle = this.idle.filter(value => value !== key);
+      entry.abort.abort();
+    }, this.abandonMs);
     this.idle.push(key);
     while (this.idle.length > this.idleLimit) {
       const evicted = this.idle.shift()!, gone = this.entries.get(evicted);
       this.entries.delete(evicted);
+      if (this.abandonMs !== undefined && gone && !gone.value) { clearTimeout(gone.abandon); gone.abort.abort(); }
       if (gone?.value) releaseImage(gone.value);
     }
   }

@@ -177,7 +177,7 @@ function ComposerPdf({ file, item, disabled, onRemove, onMove }: { file: File } 
       const count = pdfPageCount(new Uint8Array(await file.arrayBuffer()));
       if (controller.signal.aborted) return;
       setPages(count);
-      const page = await pdfFirstPage(file, controller.signal);
+      const page = await pdfFirstPage(file, { signal: controller.signal, urgent: true });
       const value = await loadImage(page.image);
       if (controller.signal.aborted || !value.width) { releaseImage(value); return; }
       loaded = value;
@@ -282,8 +282,12 @@ function SentText({ file }: { file: SentFile & { path: string } }) {
   </li>;
 }
 
-/** Sent PDFs' first pages, by Runner path, like sentImages. */
-const sentPages = new ImageCache(24, 1);
+/** How long reading a sent PDF may take: a stalled read must not hold up the others. */
+const PDF_READ_MS = 60_000;
+/** Sent PDFs' first pages, by Runner path, like sentImages; one scrolled past before it is drawn is given up. */
+const sentPages = new ImageCache(24, 2, 500);
+/** How many pages each has, known once its first is drawn. */
+const sentPageCounts = new Map<string, number>();
 
 /** One PDF a sent message carried: read once it scrolls into view, to draw its first page. A phone may not read it, and shows its icon. */
 function SentPdf({ file }: { file: SentFile & { path: string } }) {
@@ -294,14 +298,16 @@ function SentPdf({ file }: { file: SentFile & { path: string } }) {
     if (!visible) return;
     let alive = true;
     setImage(undefined);
-    sentPages.acquire(file.path, async () => {
-      const content = await api.readAttachment({ path: file.path });
-      return (await pdfFirstPage(new Blob([content.data as Uint8Array<ArrayBuffer>], { type: content.mediaType }))).image;
+    sentPages.acquire(file.path, async signal => {
+      const content = await api.readAttachment({ path: file.path }, { signal, timeoutMs: PDF_READ_MS });
+      const page = await pdfFirstPage(new Blob([content.data as Uint8Array<ArrayBuffer>], { type: content.mediaType }), { signal });
+      sentPageCounts.set(file.path, page.pages);
+      return page.image;
     }).then(value => { if (alive && value.width) setImage(value); }, () => {}); // No picture: the box keeps its icon.
     return () => { alive = false; sentPages.release(file.path); };
   }, [visible, file.path, api]);
   const note = deliveryNote(file.delivery);
-  const subtitle = boxSubtitle({ name: file.name, size: file.size, kind: 'pdf' });
+  const subtitle = boxSubtitle({ name: file.name, size: file.size, kind: 'pdf', pages: image && sentPageCounts.get(file.path) });
   return <li ref={holder} className="attachment-chip box" data-kind="pdf">
     <CardBox icon={boxIcon('pdf', file.name)} title={file.name} subtitle={subtitle} label={`${file.name}, ${subtitle}`} variant="sent" note={note}
       {...pdfPreview(file.name, [subtitle, note], image)}/>

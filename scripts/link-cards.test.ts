@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MAX_LINK_CARDS, linkLabel, linksIn, rememberLinks, shownLinks } from '../packages/surfaces/src/link-cards.ts';
+import { MAX_LINK_CARDS, keepPastedLinks, pastedLinks, linkLabel, linksIn, rememberLinks, shownLinks } from '../packages/surfaces/src/link-cards.ts';
 
 test('public web links are found once each, without the sentence around them', () => {
   assert.deepEqual(linksIn('See https://example.com/a(b), (https://docs.example.com/x?y=1#z). Again: https://example.com/a(b)'),
@@ -11,6 +11,20 @@ test('public web links are found once each, without the sentence around them', (
 test('an apostrophe belongs to its link, unless the link is quoted with it', () => {
   assert.deepEqual(linksIn("https://example.com/Moore's_law"), ["https://example.com/Moore's_law"]);
   assert.deepEqual(linksIn("'https://example.com/a','https://example.com/b' https://example.com/c'"), ['a', 'b', 'c'].map(path => `https://example.com/${path}`));
+});
+
+test('addresses written against each other, or against other punctuation, are separate', () => {
+  const cases: [string, string[]][] = [
+    ['[https://a.com/x](https://a.com/x)', ['https://a.com/x']],
+    ['[https://a.com](https://a.com)', ['https://a.com/']],
+    ['[a page](https://a.com/x_(y)), then', ['https://a.com/x_(y)']],
+    ['https://a.com/x,https://b.com/y|https://c.com/z', ['https://a.com/x', 'https://b.com/y', 'https://c.com/z']],
+    ['见 https://a.com/x。然后（https://b.com/y）！', ['https://a.com/x', 'https://b.com/y']],
+    ['“https://a.com/x”', ['https://a.com/x']],
+    ['https://web.archive.org/web/2020/https://a.com/x', ['https://web.archive.org/web/2020/https://a.com/x']],
+    ['https://a.com/?next=https://b.com/y&z=1,2', ['https://a.com/?next=https://b.com/y&z=1,2']],
+  ];
+  for (const [text, links] of cases) assert.deepEqual(linksIn(text), links, text);
 });
 
 test('an address on this machine or a private network has no card', () => {
@@ -34,6 +48,13 @@ test('the latest pasted links are the ones shown', () => {
   assert.equal(MAX_LINK_CARDS, 3);
   const many = Array.from({ length: 30 }, (_, i) => `https://example.com/${i}`);
   assert.equal(rememberLinks([], many).length, 20);
+});
+
+test('each conversation keeps its own pasted links, for the latest conversations', () => {
+  keepPastedLinks('a', ['https://a.com/']); keepPastedLinks('b', ['https://b.com/']);
+  assert.deepEqual([pastedLinks('a'), pastedLinks('b'), pastedLinks('c')], [['https://a.com/'], ['https://b.com/'], []]);
+  for (let i = 0; i < 49; i++) keepPastedLinks(`later-${i}`, ['https://c.com/']);
+  assert.deepEqual([pastedLinks('a'), pastedLinks('b')], [[], ['https://b.com/']]);
 });
 
 test('a card names the site, then the page', () => {

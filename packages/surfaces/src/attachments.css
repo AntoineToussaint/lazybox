@@ -53,6 +53,7 @@
 .link-card small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px;color:var(--text-muted);font-size:calc(10.5px * var(--text-scale))}
 .link-card[data-state=failed] small{white-space:normal;color:var(--danger)}
 .link-card-show{flex:none;white-space:nowrap}
+.link-card-show[aria-disabled=true]{cursor:default;opacity:.5}
 
 /* A PDF's first page, whole, in its box and larger in its preview. */
 .attachment-box-page{display:block;flex:none;box-sizing:border-box;max-width:64px;height:46px;object-fit:contain;border:1px solid var(--line-strong);border-radius:3px}

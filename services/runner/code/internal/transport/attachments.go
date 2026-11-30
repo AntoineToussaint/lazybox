@@ -9,10 +9,11 @@ import (
 	"google.golang.org/grpc/codes"
 )
 
-// ReadAttachment serves the bytes of an image or a text file a sent message
+// ReadAttachment serves the bytes of an image, a PDF or a text file a sent message
 // carried, for the conversation's attachment boxes and their previews. Agent and terminal credentials cannot call it
-// (auth.go); a paired phone can, with its read grant (device_auth.go).
-func (s *Service) ReadAttachment(_ context.Context, r *pb.ReadAttachmentRequest) (*pb.AttachmentContent, error) {
+// (auth.go); a paired phone can, with its read grant
+// (device_auth.go), except a PDF, which only the owner reads.
+func (s *Service) ReadAttachment(ctx context.Context, r *pb.ReadAttachmentRequest) (*pb.AttachmentContent, error) {
 	file, data, err := s.Bench.Attachments.Read(r.Path)
 	switch {
 	case errors.Is(err, attachments.ErrNotAttachment):
@@ -21,6 +22,9 @@ func (s *Service) ReadAttachment(_ context.Context, r *pb.ReadAttachmentRequest)
 		return nil, grpcError(codes.ResourceExhausted, err)
 	case err != nil:
 		return nil, rpcError(err)
+	}
+	if who, _ := ctx.Value(principalKey{}).(principal); file.MediaType == attachments.PDFMediaType && !who.owner {
+		return nil, rpcError(attachments.ErrNotPreviewable)
 	}
 	return &pb.AttachmentContent{Name: file.Name, MediaType: file.MediaType, Data: data}, nil
 }

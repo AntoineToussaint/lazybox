@@ -439,7 +439,7 @@ func TestDeviceReadsSentImagesAndTextWithinTheStoresBounds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	inputs := []*pb.FileAttachment{{Name: "screen.png", MediaType: "image/png", Data: pixel}, {Name: "notes.txt", MediaType: "text/plain", Data: []byte("plain")}, {Name: "archive.bin", Data: []byte{0x1f, 0x8b, 0, 0xff}}}
+	inputs := []*pb.FileAttachment{{Name: "screen.png", MediaType: "image/png", Data: pixel}, {Name: "notes.txt", MediaType: "text/plain", Data: []byte("plain")}, {Name: "archive.bin", Data: []byte{0x1f, 0x8b, 0, 0xff}}, {Name: "report.pdf", Data: []byte("%PDF-1.7\n\x00")}}
 	if _, err = f.authorityFixture.client.Apply(bearer(ctx, ownerToken), &pb.ApplyRequest{SessionId: execution.ID, OperationId: "with-image", Operation: &pb.ApplyRequest_Message{Message: &pb.Message{Text: "look", Attachments: inputs}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -454,7 +454,7 @@ func TestDeviceReadsSentImagesAndTextWithinTheStoresBounds(t *testing.T) {
 		var event agent.Event
 		if json.Unmarshal(record.Value, &event) == nil && event.Type == "operation_accepted" {
 			var data struct{ Files []agent.File }
-			if err := json.Unmarshal(event.Data, &data); err != nil || len(data.Files) != 3 {
+			if err := json.Unmarshal(event.Data, &data); err != nil || len(data.Files) != 4 {
 				t.Fatalf("accepted record lists no files: %s %v", event.Data, err)
 			}
 			files = data.Files
@@ -470,6 +470,9 @@ func TestDeviceReadsSentImagesAndTextWithinTheStoresBounds(t *testing.T) {
 	}
 	_, err = f.client.ReadAttachment(bearer(ctx, phone), &pb.ReadAttachmentRequest{Path: files[2].Path})
 	expectCode(t, "a binary attachment served to a phone", err, codes.FailedPrecondition)
+	// A PDF is the owner's to read: its preview did not widen what a phone reads.
+	_, err = f.client.ReadAttachment(bearer(ctx, phone), &pb.ReadAttachmentRequest{Path: files[3].Path})
+	expectCode(t, "a PDF served to a phone", err, codes.FailedPrecondition)
 	_, err = f.client.ReadAttachment(bearer(ctx, phone), &pb.ReadAttachmentRequest{Path: filepath.Join(filepath.Dir(files[0].Path), "..", "..", "..", "..", "devices.json")})
 	expectCode(t, "a path outside the attachment store", err, codes.InvalidArgument)
 }

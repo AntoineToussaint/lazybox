@@ -2,7 +2,8 @@
  * Attachment boxes: one model for everything a message carries, whatever its
  * kind and whatever agent receives it. A large paste becomes a text file in a
  * box rather than a wall of text in the message box; an image keeps its
- * thumbnail; a PDF and any other file are named boxes. The Runner decides how
+ * thumbnail; a PDF is a named box with its first page (pdf-page.ts), and any
+ * other file is a named box. The Runner decides how
  * each reaches the agent, by one rule for every provider (agent.Delivery):
  * the bubble says which.
  */

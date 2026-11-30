@@ -20,6 +20,10 @@ extend-ignore-re = [
     '"[A-Za-z0-9_-]{64,}"',
 ]
 
+[default.extend-identifiers]
+# The PDF format's own key for a filter's parameters (ISO 32000), in a test PDF.
+DecodeParms = "DecodeParms"
+
 [default.extend-words]
 # Apple's device identifier (xcrun simctl), in the iPhone app's README.
 udid = "udid"

@@ -333,9 +333,10 @@ try{
  await page.waitForTimeout(200);
  assert.equal(applied('answer').length,answersBefore,'two choices pressed once each are not a double-click');
  // With Send out of view, choosing does not scroll the choice from under the pointer.
- await page.setViewportSize({width:1450,height:520});
+ await page.setViewportSize({width:1450,height:440});
  await card.getByRole('radio',{name:/Red/}).scrollIntoViewIfNeeded();
- const at=middle(await card.getByRole('radio',{name:/Red/}).boundingBox());
+ // Pressed near its start: the floating Jump to latest sits over the middle of a full-width choice.
+ const at=(box=>[box.x+24,box.y+box.height/2])(await card.getByRole('radio',{name:/Red/}).boundingBox());
  const under=()=>page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.closest('[role=radio]')?.textContent||'no choice',at);
  assert.match(await under(),/Red/,'the choice can be pressed');
  assert.equal(await card.getByRole('button',{name:'Send answer'}).evaluate(send=>{const box=send.getBoundingClientRect();return send.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));}),false,'Send is out of view');

@@ -156,7 +156,9 @@ workspace it works in, but no longer act as the person.
 ### PDF and link previews
 
 A PDF's first page is drawn in the window by pdf.js, in a worker. Its scripts
-and XFA forms never run. The decoders, character maps and fonts it needs are
+and XFA forms never run. The worker is stopped when the page is drawn, or after 15
+seconds even if it is too busy to answer; drawing itself gives the window its
+turn between slices. The decoders, character maps and fonts it needs are
 bundled in `pdf-assets/` and read from the app's own origin; the decoders are
 JavaScript, so the content policy does not allow WebAssembly. Only the owner
 reads a sent PDF back, never a paired phone.
@@ -165,7 +167,8 @@ A link's preview is fetched by the Runner, only when the owner asks
 (`internal/linkpreview`). Every connection is judged by the address it is made
 to, after the name is resolved and on every redirect: never this machine
 (including its globally routable addresses), a network it is on, a private
-network or the tailnet. It sends no cookies or referrer, runs nothing on the
+network, the tailnet, or a range IANA's special-purpose registries reserve
+(cloud metadata and Teredo addresses among them). It sends no cookies or referrer, runs nothing on the
 page, and bounds the bytes it reads and the dimensions of every picture.
 
 ### Desktop drawing assets

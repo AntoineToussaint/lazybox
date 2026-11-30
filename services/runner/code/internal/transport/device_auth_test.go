@@ -473,6 +473,9 @@ func TestDeviceReadsSentImagesAndTextWithinTheStoresBounds(t *testing.T) {
 	// A PDF is the owner's to read: its preview did not widen what a phone reads.
 	_, err = f.client.ReadAttachment(bearer(ctx, phone), &pb.ReadAttachmentRequest{Path: files[3].Path})
 	expectCode(t, "a PDF served to a phone", err, codes.FailedPrecondition)
+	if !strings.Contains(status.Convert(err).Message(), "only the owner") {
+		t.Errorf("a phone is not told why: %v", err)
+	}
 	_, err = f.client.ReadAttachment(bearer(ctx, phone), &pb.ReadAttachmentRequest{Path: filepath.Join(filepath.Dir(files[0].Path), "..", "..", "..", "..", "devices.json")})
 	expectCode(t, "a path outside the attachment store", err, codes.InvalidArgument)
 }

@@ -27,6 +27,7 @@ leave out.
 
 ### Install and updates
 
+- **Working comes back after a failed update** When a new Working build fails to open, the previous one is restored even if the failed launcher exits while it is being stopped.
 - **Editor themes** Choose from seven editor-inspired presets, including Dracula. Saved selections for retired palettes move to a supported preset.
 - **Select text in a panel** Select All stays inside the active panel when copying text.
 
@@ -159,8 +160,8 @@ leave out.
 - **Context follows active agents** The main agent appears first. Each subagent drops out when its work ends, while its token cost remains in the conversation total.
 - **The context popover stays open** Opening context and cost as a conversation loads no longer closes it a moment later or empties it: its figures and what you unfolded stay until the conversation's own come in. Folding a group of its transcript sizes keeps the breakdown, and a window that opens another conversation never shows the usage of the one it left.
 - **The ⋯ menu shows what is current** A conversation's permission mode and model are shown selected, like Activity detail: YOLO no longer looks unavailable when it is the mode in use, and only a mode the agent cannot take (YOLO in plan mode) is greyed, with why. A conversation on its agent's default model shows Default as current, a Codex conversation names its model from the start, and a long list of models shows the first few, then More.
-- **Preview a pasted link** Paste a link to a public web page and choose Show preview to see its title and picture above your message. The site is contacted only when you ask, and × keeps the link.
-- **See a PDF's first page** PDFs show their first page in the message box and in sent messages; hover to see it larger. It is drawn on your device, and a paired phone keeps the icon.
+- **Preview a pasted link** Paste a link to a public web page and choose Show preview to see its title and picture above your message. The site is contacted only when you ask, and × keeps the link. Markdown links and links written against each other each get their own card, and each conversation keeps its cards.
+- **See a PDF's first page** PDFs show their first page and page count in the message box and in sent messages; hover to see it larger. It is drawn on your device, and a paired phone keeps the icon.
 - **Attachments are boxes** Files, images, PDFs and big pastes sit above the message as boxes you preview, reorder and remove. Claude, Codex and ACP agents all receive them.
 - **A quieter conversation** What Lazybox tells an agent is one event line, a restart is a small mark, background work is counted, and the usage popover breaks down what tokens cost.
 - **Long conversations open at once** The latest turns show first; earlier ones load behind them.

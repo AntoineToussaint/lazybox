@@ -230,4 +230,33 @@ test('Working activation replaces a running launcher, waits for its desktop and 
     await new Promise(resolve => setTimeout(resolve, 25));
   }
   assert.ok(restored && restored !== before, 'the previous release was started again after the blank one was stopped');
+
+  // A launcher can stop and release its lock just after ps finds it, before
+  // its receipt is checked. This ps makes it do so then, every time.
+  const bin = join(root, 'bin'), ps = join(bin, 'ps'), priorPath = process.env.PATH;
+  await mkdir(bin);
+  await writeFile(ps, `#!/bin/sh
+[ "$1" = -ww ] || exec /bin/ps "$@"
+line=$(/bin/ps "$@")
+kill -TERM "$3"
+while [ -e '${lock}' ]; do sleep 0.05; done
+echo "$line"
+`);
+  await chmod(ps, 0o700);
+  process.env.PATH = `${bin}:${priorPath}`;
+  try {
+    await activateWorking(root, 'first');
+    assert.equal(JSON.parse(await readFile(join(working, 'current.json'))).id, 'first');
+    const replaced = await owner();
+    assert.notEqual(replaced, restored);
+    // The same when the new release then fails: Working was open, so it opens again.
+    await assert.rejects(activateWorking(root, 'broken'), error => { assert.match(error.message, /activation failed/); assert.doesNotMatch(error.message, /Recovery failed/, error.message); return true; });
+    assert.equal(JSON.parse(await readFile(join(working, 'current.json'))).id, 'first');
+    let reopened;
+    for (let i = 0; i < 200 && !reopened; i++) {
+      reopened = await owner().catch(() => undefined);
+      if (!reopened) await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    assert.ok(reopened && reopened !== replaced, 'Working was started again');
+  } finally { process.env.PATH = priorPath; }
 });

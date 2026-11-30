@@ -4,7 +4,7 @@ import { conversationName } from './conversation-model';
 import { ComposerAttachment } from './AttachmentThumbnail';
 import { ErrorBox } from './AttachmentBox';
 import { LinkCards } from './LinkCards';
-import { linksIn, rememberLinks, shownLinks } from './link-cards';
+import { keepPastedLinks, linksIn, pastedLinks, rememberLinks, shownLinks } from './link-cards';
 import { fileKey, pastedFiles } from './attachment-images';
 import { shouldBoxPaste } from './attachment-boxes';
 import type { ComposerAttachments } from './useComposerAttachments';
@@ -100,10 +100,10 @@ export function Composer({ workingTurn, textarea, fileInput, agentName, embedded
     if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'z' && attachments.undoPaste()) { event.preventDefault(); return; }
     if (slash?.onKeyDown(event, vim.mode)) return; if (onRecallKey(event, vim.mode)) return; vim.textareaProps.onKeyDown?.(event);
   };
-  // Links pasted into this conversation's message: each still in it has a card.
-  const [pastedLinks, setPastedLinks] = useState<{ session: string; links: string[] }>({ session: sessionID, links: [] });
-  const changeLinks = (change: (links: string[]) => string[]) => setPastedLinks(current => ({ session: sessionID, links: change(current.session === sessionID ? current.links : []) }));
-  const linkCards = useMemo(() => pastedLinks.session === sessionID ? shownLinks(pastedLinks.links, message) : [], [pastedLinks, sessionID, message]);
+  // Links pasted into each conversation's message: each still in it has a card.
+  const [linksChanged, setLinksChanged] = useState(0);
+  const changeLinks = (change: (links: readonly string[]) => string[]) => { keepPastedLinks(sessionID, change(pastedLinks(sessionID))); setLinksChanged(count => count + 1); };
+  const linkCards = useMemo(() => shownLinks(pastedLinks(sessionID), message), [linksChanged, sessionID, message]);
   // A pasted image (a screenshot, say) attaches like a dropped file; a large
   // text paste becomes a box; a short one stays a native paste.
   const paste = (event: ClipboardEvent<HTMLTextAreaElement>) => {

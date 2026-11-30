@@ -177,7 +177,7 @@ function ComposerPdf({ file, item, disabled, onRemove, onMove }: { file: File } 
       const count = pdfPageCount(new Uint8Array(await file.arrayBuffer()));
       if (controller.signal.aborted) return;
       setPages(count);
-      const page = await pdfFirstPage(file, controller.signal);
+      const page = await pdfFirstPage(file, { signal: controller.signal, urgent: true });
       const value = await loadImage(page.image);
       if (controller.signal.aborted || !value.width) { releaseImage(value); return; }
       loaded = value;
@@ -207,16 +207,23 @@ export type SentFile = { name: string; size: number; mediaType?: string; path?: 
 /** Sent images of every conversation in this window, by Runner path. */
 const sentImages = new ImageCache();
 
-/** Whether a holder has scrolled near the view: a sent attachment is read from the Runner only then. */
-function useNearView<T extends Element>() {
+/**
+ * Whether a holder has scrolled near the view: a sent attachment is read from
+ * the Runner only then. With `follow` it also says when the holder has left.
+ */
+function useNearView<T extends Element>(follow = false) {
   const holder = useRef<T>(null);
   const [visible, setVisible] = useState(false);
+  const watching = follow || !visible;
   useEffect(() => {
-    const node = holder.current; if (!node || visible) return;
-    const observer = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) setVisible(true); }, { rootMargin: '200px 0px' });
+    const node = holder.current; if (!node || !watching) return;
+    const observer = new IntersectionObserver(entries => {
+      if (follow) setVisible(entries[entries.length - 1].isIntersecting);
+      else if (entries.some(entry => entry.isIntersecting)) setVisible(true);
+    }, { rootMargin: '200px 0px' });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [visible]);
+  }, [watching, follow]);
   return { holder, visible };
 }
 
@@ -228,11 +235,12 @@ function SentImage({ file }: { file: SentFile & { path: string } }) {
   useEffect(() => {
     if (!visible) return;
     let alive = true;
-    sentImages.acquire(file.path, async () => {
+    const held = sentImages.acquire(file.path, async () => {
       const content = await api.readAttachment({ path: file.path });
       return new Blob([content.data as Uint8Array<ArrayBuffer>], { type: content.mediaType });
-    }).then(image => { if (alive) setLoading(image.width ? { state: 'ready', image } : { state: 'failed', reason: 'the image could not be decoded' }); }, error => { if (alive) setLoading({ state: 'failed', reason: error instanceof Error ? error.message : String(error) }); });
-    return () => { alive = false; sentImages.release(file.path); };
+    });
+    held.image.then(image => { if (alive) setLoading(image.width ? { state: 'ready', image } : { state: 'failed', reason: 'the image could not be decoded' }); }, error => { if (alive) setLoading({ state: 'failed', reason: error instanceof Error ? error.message : String(error) }); });
+    return () => { alive = false; held.release(); };
   }, [visible, file.path, api]);
   const note = deliveryNote(file.delivery);
   if (loading.state === 'failed') return <li ref={holder} className="attachment-chip box" data-kind="file" title={`Preview unavailable: ${loading.reason}`}>
@@ -282,26 +290,36 @@ function SentText({ file }: { file: SentFile & { path: string } }) {
   </li>;
 }
 
-/** Sent PDFs' first pages, by Runner path, like sentImages. */
-const sentPages = new ImageCache(24, 1);
+/** How long reading a sent PDF may take: a stalled read must not hold up the others. */
+const PDF_READ_MS = 60_000;
+/** Sent PDFs' first pages, by Runner path, like sentImages; one scrolled past before it is drawn is given up. */
+const sentPages = new ImageCache(24, 2, 500);
+/** How many pages each has, known once its first is drawn. */
+const sentPageCounts = new Map<string, number>();
 
 /** One PDF a sent message carried: read once it scrolls into view, to draw its first page. A phone may not read it, and shows its icon. */
 function SentPdf({ file }: { file: SentFile & { path: string } }) {
   const { api } = useRunner();
-  const { holder, visible } = useNearView<HTMLLIElement>();
+  // Until it is drawn (or cannot be), scrolling away lets the next one load.
+  const [settled, setSettled] = useState(false);
+  const { holder, visible } = useNearView<HTMLLIElement>(!settled);
   const [image, setImage] = useState<LoadedImage>();
   useEffect(() => {
     if (!visible) return;
     let alive = true;
     setImage(undefined);
-    sentPages.acquire(file.path, async () => {
-      const content = await api.readAttachment({ path: file.path });
-      return (await pdfFirstPage(new Blob([content.data as Uint8Array<ArrayBuffer>], { type: content.mediaType }))).image;
-    }).then(value => { if (alive && value.width) setImage(value); }, () => {}); // No picture: the box keeps its icon.
-    return () => { alive = false; sentPages.release(file.path); };
+    const held = sentPages.acquire(file.path, async signal => {
+      const content = await api.readAttachment({ path: file.path }, { signal, timeoutMs: PDF_READ_MS });
+      const page = await pdfFirstPage(new Blob([content.data as Uint8Array<ArrayBuffer>], { type: content.mediaType }), { signal });
+      sentPageCounts.set(file.path, page.pages);
+      return page.image;
+    });
+    // No picture: the box keeps its icon.
+    held.image.then(value => { if (alive) { if (value.width) setImage(value); setSettled(true); } }, () => { if (alive) setSettled(true); });
+    return () => { alive = false; held.release(); };
   }, [visible, file.path, api]);
   const note = deliveryNote(file.delivery);
-  const subtitle = boxSubtitle({ name: file.name, size: file.size, kind: 'pdf' });
+  const subtitle = boxSubtitle({ name: file.name, size: file.size, kind: 'pdf', pages: image && sentPageCounts.get(file.path) });
   return <li ref={holder} className="attachment-chip box" data-kind="pdf">
     <CardBox icon={boxIcon('pdf', file.name)} title={file.name} subtitle={subtitle} label={`${file.name}, ${subtitle}`} variant="sent" note={note}
       {...pdfPreview(file.name, [subtitle, note], image)}/>

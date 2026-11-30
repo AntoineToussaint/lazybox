@@ -56,6 +56,6 @@
 .subscription-status-row small{margin:0;color:var(--text-muted)}
 button.subscription-status-row{cursor:pointer}
 button.subscription-status-row:hover,button.subscription-status-row:focus-visible{background:var(--surface-hover)}
-.subscription-status-action{font-size:12px;color:var(--accent);opacity:0;transition:opacity .1s}
+.subscription-status-action{font-size:calc(12px * var(--text-scale));color:var(--accent);opacity:0;transition:opacity .1s}
 button.subscription-status-row:hover .subscription-status-action,button.subscription-status-row:focus-visible .subscription-status-action{opacity:1}
 @media (hover:none){.subscription-status-action{opacity:1}}

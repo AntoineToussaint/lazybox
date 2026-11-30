@@ -115,7 +115,8 @@ try {
   await expect(preview).toHaveCount(0);
 
   // Keyboard: focus shows it, Esc hides it, Enter opens the lightbox, Esc closes it.
-  await composer.focus(); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Shift+Tab');
+  // Back from the message box: Remove, Edit, then the thumbnail.
+  await composer.focus(); for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+Tab');
   await expect(thumb).toBeFocused();
   await expect(preview).toBeVisible();
   await page.keyboard.press('Escape');

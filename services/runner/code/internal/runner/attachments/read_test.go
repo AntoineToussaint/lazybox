@@ -35,6 +35,17 @@ func TestReadReturnsOnlyRetainedDisplayableImages(t *testing.T) {
 			t.Fatalf("%s: text not previewable as plain text: %+v %v", path, file, err)
 		}
 	}
+	// A PDF is one by its bytes, not its name or what its sender called it.
+	pdfs, err := store.Put("execution", []Input{{Name: "report.bin", MediaType: "text/plain", Data: []byte("%PDF-1.7\n\x00")}, {Name: "fake.pdf", MediaType: PDFMediaType, Data: []byte{0x1f, 0x8b, 0, 0xff, 1}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if file, _, err := store.Read(pdfs[0].Path); err != nil || file.MediaType != PDFMediaType {
+		t.Fatalf("PDF not readable: %+v %v", file, err)
+	}
+	if _, _, err := store.Read(pdfs[1].Path); !errors.Is(err, ErrNotPreviewable) {
+		t.Fatalf("a file only named .pdf was readable: %v", err)
+	}
 	if _, _, err := store.Read(files[3].Path); !errors.Is(err, ErrNotPreviewable) {
 		t.Fatalf("binary readable for preview: %v", err)
 	}

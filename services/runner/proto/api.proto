@@ -174,13 +174,19 @@ service RunnerService {
   rpc SetSessionRotation(SetSessionRotationRequest) returns (SessionResponse);
   rpc GetSession(SessionRequest) returns (SessionResponse);
   rpc Apply(ApplyRequest) returns (Receipt);
-  // The bytes of an image or a text file a sent message carried, so the
+  // The bytes of an image, a PDF or a text file a sent message carried, so the
   // conversation can show it: only a file the Runner retained as a message
   // attachment (the path an operation_accepted record lists), only an image
   // type a browser displays (PNG, JPEG, GIF, WebP) or text (valid UTF-8, no
   // NUL; always served as text/plain), at most 20 MiB. The owner, and a
-  // paired phone reading conversations (REMOTE.md); never an agent.
+  // paired phone reading conversations (REMOTE.md); never an agent. A PDF is
+  // served to the owner only.
   rpc ReadAttachment(ReadAttachmentRequest) returns (AttachmentContent);
+  // The title and picture of a public web page, for a link's card in the
+  // message box. Contacts the site, so a client calls it only when the person
+  // asks for the preview. No cookies, no scripts; never this machine or a
+  // private network. The owner only: never an agent or a paired phone.
+  rpc PreviewLink(PreviewLinkRequest) returns (LinkPreview);
   rpc CloseSession(SessionRequest) returns (SessionResponse);
   rpc StopSessionResources(SessionRequest) returns (SessionResponse);
   rpc DeleteConversation(DeleteConversationRequest) returns (DeleteConversationResponse);
@@ -1829,6 +1835,17 @@ message AttachmentContent {
   // Detected from the bytes, not taken from the sender.
   string media_type = 2;
   bytes data = 3;
+}
+message PreviewLinkRequest { string url = 1; }
+message LinkPreview {
+  // Empty when the page has none.
+  string title = 1;
+  // The page's sharing image, else its icon; empty when neither can be shown.
+  bytes image = 2;
+  // Detected from the bytes, not taken from the site.
+  string image_media_type = 3;
+  // The image is the site's icon rather than a picture of the page.
+  bool icon = 4;
 }
 message Interrupt {}
 message Answers {

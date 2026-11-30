@@ -52,8 +52,8 @@ var deviceRPCs = map[string]deviceRule{
 	pb.RunnerService_ReadWorkspaceDiff_FullMethodName:    {grant: devices.GrantRead},
 	pb.RunnerService_ListCommands_FullMethodName:         {grant: devices.GrantRead},
 	pb.RunnerService_ReadCommand_FullMethodName:          {grant: devices.GrantRead},
-	// Images a sent message carried are part of reading its conversation; the
-	// attachment store serves only retained message images, at most 20 MiB.
+	// Images and text a sent message carried are part of reading its
+	// conversation, at most 20 MiB each. A PDF is refused (attachments.go).
 	pb.RunnerService_ReadAttachment_FullMethodName: {grant: devices.GrantRead},
 	// The latest turns of a conversation, and earlier pages: what WatchEvents
 	// replays, in fewer, larger reads.

@@ -56,8 +56,11 @@ it did.
   microphone in the message box — see [Voice](voice.md).
 - **Attach** files with the paperclip, by dropping them on the chat, or by
   pasting a screenshot. Up to four files, 20 MiB per message. Each file is a
-  box above the message: an image as its thumbnail, a PDF with its page
-  count, any other file by name and size. Hover a box (or Tab to it) to
+  box above the message: an image as its thumbnail, a PDF with its first page
+  and page count, any other file by name and size. A PDF's page is drawn in
+  the Lazybox window; one that is damaged, needs a password or takes too long
+  keeps its icon, and is still sent. Sent PDFs show their first page too,
+  except on a paired phone. Hover a box (or Tab to it) to
   preview it; click it, or press Enter, to open it. Delete or Backspace
   removes the focused box, ⌥← and ⌥→ (or a drag) reorder them, and × removes
   one too. On a phone, tap a box to open it. A file over a limit stays out as
@@ -71,6 +74,17 @@ it did.
   message instead. A pasted box counts as one of the four files, and it is
   kept with your draft if the window reloads. Large pasted boxes use the local
   attachment store and can still be edited after reloading.
+- **Paste a link** to a public web page and it gets a card above the message;
+  the link itself stays in the text. Choose **Show preview** for the page's
+  title and its own sharing image, or the site's icon when it has none. Lazybox
+  contacts the site only when you choose it, not when you paste, because
+  opening some links (a one-time sign-in or invitation) uses them up. The
+  preview is loaded by your Runner, without your browser's cookies and without
+  running the page's scripts, so a page you must sign in to may only show its
+  sign-in page. Addresses on your computer or a private network have no
+  preview. × removes the card and keeps the link. Cards are not attachments:
+  they don't count toward the four files and aren't sent. The last three pasted
+  links are shown, and reloading the window clears the cards.
 - Attached files, including screenshots, are saved with the draft on this device.
   The composer remembers their names immediately. Binary files and large pasted
   boxes finish saving in the background. Closing or reloading the window before

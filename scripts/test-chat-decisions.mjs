@@ -333,13 +333,17 @@ try{
  await page.waitForTimeout(200);
  assert.equal(applied('answer').length,answersBefore,'two choices pressed once each are not a double-click');
  // With Send out of view, choosing does not scroll the choice from under the pointer.
- await page.setViewportSize({width:1450,height:420});
+ await page.setViewportSize({width:1450,height:520});
  await card.getByRole('radio',{name:/Red/}).scrollIntoViewIfNeeded();
- // (A pixel of layout rounding is fine: the second press must land on the same choice.)
  const at=middle(await card.getByRole('radio',{name:/Red/}).boundingBox());
- await page.mouse.click(...at);await page.waitForTimeout(200);
- const under=await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.closest('[role=radio]')?.textContent||'nothing',at);
- assert.match(under,/Red/,'choosing moved the choice');
+ const under=()=>page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.closest('[role=radio]')?.textContent||'no choice',at);
+ assert.match(await under(),/Red/,'the choice can be pressed');
+ assert.equal(await card.getByRole('button',{name:'Send answer'}).evaluate(send=>{const box=send.getBoundingClientRect();return send.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));}),false,'Send is out of view');
+ await page.mouse.click(...at);
+ await expect(card.getByRole('radio',{name:/Red/})).toHaveAttribute('aria-checked','true');
+ await expect(card.getByRole('button',{name:'Send answer'})).toBeFocused();
+ await page.waitForTimeout(200);
+ assert.match(await under(),/Red/,'choosing moved the choice');
  await page.setViewportSize({width:1450,height:1050});
  await card.getByRole('radio',{name:/Blue/}).dblclick();
  await expect.poll(()=>applied('answer').slice(answersBefore)).toEqual([{requestId:'one-colour',answers:{'Which colour?':{values:['Blue']}}}]);

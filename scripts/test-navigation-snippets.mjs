@@ -162,8 +162,10 @@ try {
   await dialog.getByRole("button", {name: "Close snippets"}).click();
   await page.getByRole("button", {name: "Send message", exact: true}).click();
   await expect(message).toHaveValue("");
-  const starts = f.mutations.filter(m => m.method === "StartReview");
-  assert.equal(starts.length, 2);
+  // The box empties as the review is asked for; the request reaches the Runner after.
+  const startReviews = () => f.mutations.filter(m => m.method === "StartReview");
+  await expect.poll(() => startReviews().length).toBe(2);
+  const starts = startReviews();
   assert.equal(starts[0].body.focus, "Review the current change carefully.");
   const reviewCard = page.locator(".review-card:visible").last();
   await expect(reviewCard).toContainText("Snippet: review");

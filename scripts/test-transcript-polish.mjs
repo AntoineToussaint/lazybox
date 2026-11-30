@@ -211,6 +211,11 @@ try{
   await editPage.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=beta&session=beta-session#token=${f.token}`);
   const chat=editPage.locator('.embedded-chat:visible').first();
   const prompt=chat.locator('article.message.operation_accepted').filter({hasText:'Now ship it.'});
+  await expect(prompt.getByRole('button',{name:'Edit message'})).toHaveCount(0);
+  await f.extensions.handle('InstallExampleExtension',{example:'edit-messages'});
+  await expect(prompt.getByRole('button',{name:'Edit message'})).toHaveCount(0);
+  await f.extensions.handle('ApproveExtension',{id:'edit-messages',grants:['edit:messages'],hosts:[]});
+  await expect(prompt.getByRole('button',{name:'Edit message'})).toBeVisible();
   const cursor=await prompt.getAttribute('data-message-id');
   const editor=chat.getByRole('textbox',{name:'Edit message'});
   await prompt.click({button:'right'});
@@ -245,6 +250,8 @@ try{
   await expect(editPage.getByText('Conversation could not be loaded')).toHaveCount(0);
   await expect(editPage.getByRole('button',{name:'Open previous conversation'})).toHaveCount(0);
   await drainPageErrors(editErrors);assert.deepEqual(editErrors,[]);
+  await f.extensions.handle('SetExtensionEnabled',{id:'edit-messages',enabled:false});
+  await expect(chat.getByRole('button',{name:'Edit message'})).toHaveCount(0);
   await editPage.close();
  }
 

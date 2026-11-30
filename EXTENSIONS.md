@@ -500,3 +500,21 @@ last scheduled scan. Opening the panel from the low-disk alert hides the alert
 in that window until the disk's state changes. Lazybox owns the buttons, outside
 the sandboxed frame. The scan grant exposes no shell
 input or deletion method to an extension.
+
+## Edit messages
+
+Install **Edit messages** from Extensions and approve `edit:messages`. This bundled,
+panel-less workflow enables **Edit** on delivered Claude and Codex messages. Submit
+the inline editor to stop the current execution and continue the same conversation
+from the revised prompt using the current workspace files.
+
+The Runner owns the history cut and provider fork. It checks that an extension is
+running and both requests and holds approval for `edit:messages` on every rewind.
+Disabling or removing the extension hides the editor and refuses new rewinds.
+Previously edited timelines remain readable and resumable. Installation alone
+leaves the workflow off until approved. Queued-message editing continues through
+its existing controls.
+
+This grant enables the person's native conversation controls. It grants no RPC
+or conversation-text access to sandboxed extension JavaScript. The manifest is
+in `internal/power/extensions/examples/edit-messages/extension.yaml`.

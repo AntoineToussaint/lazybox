@@ -29,6 +29,13 @@ func TestRealClaudeEditedMessageKeepsOnlyEarlierTurns(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = b.Close() })
+	if _, err := b.Extensions().InstallExample("edit-messages"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Extensions().Approve("edit-messages", []string{"edit:messages"}, nil); err != nil {
+		t.Fatal(err)
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	// ended is the provider's id of the last message of each turn, by prompt.

@@ -30,6 +30,13 @@ func editingRewindsInPlace(t *testing.T, provider string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { b.Close() })
+	if _, err := b.Extensions().InstallExample("edit-messages"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Extensions().Approve("edit-messages", []string{"edit:messages"}, nil); err != nil {
+		t.Fatal(err)
+	}
+
 	fake := &agenttest.Adapter{}
 	b.Adapters[provider] = fake
 	first, err := b.OpenEmptyWorkspace(provider+"-default", accounts.Options{}, "direct")
@@ -195,6 +202,13 @@ func rewindBench(t *testing.T) (b *Bench, fake *agenttest.Adapter, first *Execut
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { b.Close() })
+	if _, err := b.Extensions().InstallExample("edit-messages"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Extensions().Approve("edit-messages", []string{"edit:messages"}, nil); err != nil {
+		t.Fatal(err)
+	}
+
 	fake = &agenttest.Adapter{}
 	b.Adapters["claude"] = fake
 	if first, err = b.OpenEmptyWorkspace("claude-default", accounts.Options{}, "direct"); err != nil {
@@ -342,5 +356,52 @@ func TestATurnThatNamesNothingIsNoBoundary(t *testing.T) {
 	}
 	if first.Engine.Snapshot().Closed {
 		t.Fatal("the agent was stopped for an edit that was refused")
+	}
+}
+
+func TestEditingRequiresAnApprovedEnabledExtension(t *testing.T) {
+	b, _, first, say := rewindBench(t)
+	say(first, "keep", "first-turn")
+	before := say(first, "replace", "second-turn")
+	refuse := func() {
+		t.Helper()
+		if _, err := b.RewindConversation(context.Background(), first.ID, before); err == nil || !strings.Contains(err.Error(), "Edit messages extension") {
+			t.Fatalf("edit without approval: %v", err)
+		}
+		if first.Engine.Snapshot().Closed {
+			t.Fatal("refused edit stopped the conversation")
+		}
+		if _, err := b.History.Successor(context.Background(), first.ID); err == nil {
+			t.Fatal("refused edit created a successor")
+		}
+	}
+	if _, err := b.Extensions().SetEnabled("edit-messages", false); err != nil {
+		t.Fatal(err)
+	}
+	refuse()
+	if _, err := b.Extensions().Remove("edit-messages"); err != nil {
+		t.Fatal(err)
+	}
+	refuse()
+	if _, err := b.Extensions().InstallExample("edit-messages"); err != nil {
+		t.Fatal(err)
+	}
+	refuse()
+	if _, err := b.Extensions().Approve("edit-messages", []string{"edit:messages"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	next, err := b.RewindConversation(context.Background(), first.ID, before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Extensions().SetEnabled("edit-messages", false); err != nil {
+		t.Fatal(err)
+	}
+	timeline, err := b.OpenTimeline(next.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if timeline.Retained() == 0 {
+		t.Fatal("disabling the extension hid the retained conversation")
 	}
 }

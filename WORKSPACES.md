@@ -991,7 +991,7 @@ Codex requires bounded thread forks. Claude uses the saved native assistant mess
 boundaries of another provider or account and retry prompts with attachments
 are currently unavailable.
 
-**Edit** on one of your messages (or **Edit message** in its menu) changes it
+After installing and approving **Edit messages** in Extensions, **Edit** on one of your messages (or **Edit message** in its menu) changes it
 in the same conversation instead of starting another one: the message becomes
 a text box where it stands, Enter sends and Escape gives up. Sending stops the
 agent and cancels the commands it was running, removes what came after the

@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/power"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/commands"
 )
 
@@ -20,6 +21,9 @@ import (
 // drops its cut and stands as an ordinary failed resume of the conversation
 // as it was (openWithID): nothing is lost, and it can be resumed.
 func (b *Bench) RewindConversation(ctx context.Context, id string, before uint64) (*Execution, error) {
+	if !b.workflowEnabled(power.GrantEditMessages) {
+		return nil, errors.New("editing delivered messages requires the Edit messages extension; install and approve it in Extensions")
+	}
 	if id == "" || before == 0 {
 		return nil, errors.New("select the message to replace")
 	}
@@ -60,7 +64,7 @@ func (b *Bench) RewindConversation(ctx context.Context, id string, before uint64
 	if e.RecoveryRequired {
 		return nil, errors.New("previous process ownership is unconfirmed; stop/reconcile its agent and commands before editing")
 	}
-	if _, _, err := b.continuable(ctx, e); err != nil {
+	if _, _, err := b.successorSource(ctx, e); err != nil {
 		return nil, err
 	}
 	// Whatever the agent and its commands are doing came after the message

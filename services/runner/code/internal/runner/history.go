@@ -123,11 +123,11 @@ func (b *Bench) Resume(ctx context.Context, id string, processesStopped bool) (*
 // errConversationMoved: the attempt already has a successor other than the one asked for.
 var errConversationMoved = errors.New("the conversation has moved on; reload it and edit the message again")
 
-// continuable checks that e's conversation can go on in a successor, and
+// successorSource checks that e's conversation can go on in a successor, and
 // returns what that successor starts from: the attempt's record as saved
 // (the engine may have observed a later account or reference) and its
 // account profile. Nothing is stopped or started.
-func (b *Bench) continuable(ctx context.Context, e *Execution) (sessionstore.Record, accounts.Profile, error) {
+func (b *Bench) successorSource(ctx context.Context, e *Execution) (sessionstore.Record, accounts.Profile, error) {
 	var profile accounts.Profile
 	if e.Saved.ResumeBlocked != "" {
 		return sessionstore.Record{}, profile, errors.New(e.Saved.ResumeBlocked)
@@ -216,7 +216,7 @@ func (b *Bench) succeed(ctx context.Context, id string, processesStopped bool, r
 	if rewind == nil && (state.Reference == "" || !state.Capabilities.Resume) {
 		return nil, errors.New("provider conversation reference is unavailable; start a new conversation")
 	}
-	saved, profile, err := b.continuable(ctx, e)
+	saved, profile, err := b.successorSource(ctx, e)
 	if err != nil {
 		return nil, err
 	}

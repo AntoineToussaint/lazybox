@@ -53,6 +53,8 @@ export default scenario({
       say('FAIL', { into: textbox('Search output') }),
       wait(1.4),
       caption('The agent’s view: two failing tests, their lines, the full log’s path'),
+      // The turn folds into one line that says what failed; its steps are a click away.
+      click(role('button', /^Worked for .*1 failed$/).in(transcript()).first()),
       click(role('button', /^Run all the API tests .*Failed$/).in(transcript()).first()),
       expect.text(transcript(), 'refund(10.005) = 10.00, want 10.01'),
       wait(1.4),

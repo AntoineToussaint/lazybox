@@ -88,7 +88,7 @@ these codes:
 
 `lazybox agents spawn` requires a live grant. The Runner returns
 `grant_required` (exit 4) and creates nothing when authorization is missing.
-Select **Authorize this coordinator** in the requesting conversation, review
+Choose **Let it run agents…** in the requesting conversation's **⋯** menu, review
 its mission and limits, then retry the spawn with the same `--key`.
 Use `lazybox agents ls` to inspect the grant and its managed children.
 

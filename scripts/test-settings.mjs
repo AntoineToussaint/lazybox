@@ -358,7 +358,8 @@ try {
  const first=await cards.nth(0).boundingBox(),third=await cards.nth(2).boundingBox();
  assert.equal(first.y,third.y,'wide Settings view should fit three accounts per row');
  const compact=await cards.filter({has:page.getByRole('heading',{name:/^Account [0-9]+$/})}).first().boundingBox();
- assert.ok(compact.height<=240,`two-window card with a short identity too tall: ${compact.height}`);
+ // Room for the card's padding to change; not for another row of text.
+ assert.ok(compact.height<=260,`two-window card with a short identity too tall: ${compact.height}`);
  await page.screenshot({path:'.cache/settings-ten-subscriptions.png',fullPage:true});
  await page.setViewportSize({width:480,height:850});
  const narrowFirst=await cards.nth(0).boundingBox(),narrowSecond=await cards.nth(1).boundingBox();

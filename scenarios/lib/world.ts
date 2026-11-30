@@ -447,7 +447,9 @@ export class ConversationHandle {
   receives(kind: 'message' | 'answer' | 'approval', matching?: string | RegExp): Step {
     return step('expect', `agent receives the ${kind}${matching ? ` ${matching}` : ''}`, async ctx => {
       const id = this.resolve(ctx), key = `${id}:${kind}`;
-      const sent = () => ctx.fixture.mutations.filter(m => m.method === 'Apply' && m.body.sessionId === id && m.body[kind]);
+      // A message goes with Send, or with Send now (⌘↵).
+      const given = (body: any) => body[kind] ?? (kind === 'message' ? body.sendNow : undefined);
+      const sent = () => ctx.fixture.mutations.filter(m => m.method === 'Apply' && m.body.sessionId === id && given(m.body));
       const used = ctx.world.consumed.get(key) || 0;
       await ctx.check(`the Runner got the ${kind}`, async () => {
         const { expect } = await import('@playwright/test');
@@ -456,7 +458,7 @@ export class ConversationHandle {
       const body = sent()[used].body;
       ctx.world.consumed.set(key, used + 1);
       if (matching !== undefined) {
-        const value = JSON.stringify(body[kind]);
+        const value = JSON.stringify(given(body));
         await ctx.check(`the ${kind} matches ${matching}`, async () => { if (typeof matching === 'string' ? !value.includes(matching) : !matching.test(value)) throw new Error(`${kind} was ${value}`); });
       }
       const live = ctx.world.live(ctx, this);

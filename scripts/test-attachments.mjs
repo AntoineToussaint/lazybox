@@ -86,6 +86,7 @@ try {
       await editor.getByRole('button', { name: 'Redo', exact: true }).click();
       await expect(attach).toBeDisabled();
       await page.keyboard.press('t');
+      await expect(editor.getByRole('radio', { name: /^text/i }).first()).toBeChecked();
       await page.mouse.click(cx, cy);
       const label = editor.locator('textarea.excalidraw-wysiwyg');
       await label.pressSequentially('Retry here');

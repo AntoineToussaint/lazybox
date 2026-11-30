@@ -17,7 +17,7 @@ import './orchestration.css';
 const message = (error: unknown) => ConnectError.from(error).rawMessage || String(error);
 const ORCHESTRATE = 'lazybox-orchestrate';
 
-/** Ask a conversation's header to open its "Let it run agents" sheet (the palette, `/orchestrate`). */
+/** Ask a conversation's header to open its "Let it run agents" sheet (its ⋯ menu, the palette, `/orchestrate`). */
 export function requestOrchestrate(sessionId: string) {
   window.dispatchEvent(new CustomEvent<string>(ORCHESTRATE, { detail: sessionId }));
 }
@@ -26,7 +26,8 @@ export function requestOrchestrate(sessionId: string) {
  * Where a conversation sits in an agent tree, in its header: the Orchestrator
  * badge (its grant, its agents, Revoke) when the person let it run agents, a
  * crumb to its parent when an orchestrator started it, and nothing otherwise.
- * It also hosts the grant sheet the palette and `/orchestrate` open.
+ * It also hosts the grant sheet the ⋯ menu, the palette and `/orchestrate`
+ * open: a button for it here took the title's room in every conversation.
  */
 export function OrchestratorBadge({ session, sessionID }: { session?: Session; sessionID: string }) {
   const [granting, setGranting] = useState(false);
@@ -38,7 +39,6 @@ export function OrchestratorBadge({ session, sessionID }: { session?: Session; s
   const lineage = session?.lineage;
   const open = useOpenConversation();
   return <>
-    {session && !lineage?.grantId && <button type="button" className="text-button" onClick={() => setGranting(true)}>Authorize this coordinator</button>}
     {lineage?.grantId && session && <OrchestratorChip session={session}/>}
     {lineage?.missionId && lineage.parentConversationId && <button type="button" className="lineage-crumb" title={`Started by the orchestrator “${lineage.parentTitle || 'Orchestrator'}” for the mission “${lineage.missionTitle}”${lineage.role ? ` as its ${lineage.role}` : ''}. Its approvals and questions still come to you.`}
       aria-label={`Started by ${lineage.parentTitle || 'an orchestrator'}: open it`} onClick={() => open(lineage.parentConversationId)}>

@@ -15,7 +15,7 @@
 .limit-card.is-waiting .limit-card-line,.limit-card.is-question .limit-card-line{margin-bottom:8px}
 
 .subscription-choices{display:grid;gap:6px;margin:4px 0 12px}
-.subscription-choice{display:grid;flex-direction:initial;gap:0;grid-template-columns:auto 1fr;align-items:center;column-gap:10px;row-gap:1px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);cursor:pointer}
+.subscription-choice{display:grid;flex-direction:initial;gap:0;grid-template-columns:auto 1fr;align-items:center;column-gap:10px;row-gap:1px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);cursor:pointer;-webkit-user-select:none;user-select:none}
 .subscription-choice:has(input:checked){border-color:var(--accent,var(--accent));background:var(--accent-bg)}
 .subscription-choice[data-current]{cursor:default;opacity:.7}
 .subscription-choice input{grid-row:span 2;margin:0;accent-color:var(--accent,var(--accent))}

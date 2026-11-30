@@ -40,6 +40,11 @@ try{
  // A question Lazybox reads shows no raw request: that is a diagnostic for one it cannot.
  await expect(card.locator('.request-metadata')).toHaveCount(0);
  await expect(card.getByRole('button',{name:'Send answer'})).toBeDisabled();
+ // Double-clicking a choice sends nothing while another question waits.
+ await card.getByRole('radio',{name:/Postgres/}).dblclick();
+ await expect(card.getByRole('radio',{name:/Postgres/})).toHaveAttribute('aria-checked','true');
+ assert.equal(applied('answer').length,0);
+ await card.focus();await page.reload();
  // Keyboard: focus starts on the card itself, never a choice; 2 picks SQLite and moves on, showing its preview.
  await expect(card).toBeFocused();
  // From the card, ↑ and ↓ go to the last and first option (the transcript does not scroll).
@@ -308,6 +313,19 @@ try{
  const exitStart=fixture.mutations.length;
  await fullAccess.click();
  await expect.poll(()=>fixture.mutations.slice(exitStart).filter(m=>m.method==='Apply').map(m=>m.body.permission||m.body.approval?.requestId)).toEqual([{mode:'yolo',exitPlanRequestId:'exit-plan-in-plan-workflow'},'exit-plan-in-plan-workflow']);
+ // One question: double-clicking its choice answers it, once. A choose-any question only toggles.
+ session.workflow='';
+ const colour=(requestId,multiSelect)=>({type:'question',requestId,text:'AskUserQuestion',providerDataJson:b64({tool:'AskUserQuestion',input:{questions:[{question:'Which colour?',header:'Colour',multiSelect,options:[{label:'Red',description:'Warm'},{label:'Blue',description:'Cool'}]}]}})});
+ session.pending=[colour('any-colour',true)];session.status='waiting_input';
+ await page.reload();
+ const answersBefore=applied('answer').length;
+ await card.getByRole('checkbox',{name:/Blue/}).dblclick();
+ await expect(card.getByRole('checkbox',{name:/Blue/})).toHaveAttribute('aria-checked','false');
+ assert.equal(applied('answer').length,answersBefore);
+ session.pending=[colour('one-colour',false)];
+ await page.reload();
+ await card.getByRole('radio',{name:/Blue/}).dblclick();
+ await expect.poll(()=>applied('answer').slice(answersBefore)).toEqual([{requestId:'one-colour',answers:{'Which colour?':{values:['Blue']}}}]);
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
  console.log('PASS: always-allowed choices listed in the session menu after a restart, with Remove; question cards (single, multi, Other…, preview, 1–9/arrows/Space/⌘↵, echo), approvals (command, cwd, risk hints, 1 of N and header count, Deny with reason via n, Always allow at the workspace scope, y from the chat) and inline tool lines (grouped reads/edits, exit/duration, failure line, running spinner, ANSI output, diff, full details), inline edit diffs, a quiet thinking line and the latest plan as a live checklist. Fixture only.');
 }finally{await browser?.close();await server.close();await fixture.close();}

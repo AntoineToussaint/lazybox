@@ -32,6 +32,8 @@
 .artifact-dialog{width:min(620px,calc(100vw - 32px));padding:22px;border-color:var(--line-strong);font-family:var(--font-ui);font-size:calc(13px * var(--text-scale))}
 .artifact-dialog.is-wide{width:min(860px,calc(100vw - 32px))}
 .artifact-dialog.is-narrow{width:min(440px,calc(100vw - 32px))}
+/* Choosing what to track shows or hides the fields below: the top stays put, so the row stays under the pointer (a double-click's second click lands on it). */
+.artifact-dialog:has(.artifact-source-choice){margin-top:7dvh}
 .artifact-dialog h2{display:flex;align-items:center;gap:9px;margin:0;font-size:calc(17px * var(--text-scale));font-weight:600;letter-spacing:-.2px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .artifact-dialog h2 svg{flex:none;color:var(--accent)}
 .artifact-dialog>[data-dialog-drag-handle]>button{width:28px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:0;background:transparent;color:var(--text-muted)}
@@ -56,7 +58,7 @@
 .artifact-check small{display:block;margin-top:2px;font-size:calc(11px * var(--text-scale));color:var(--text-muted)}
 .artifact-source-choice{display:flex;flex-direction:column;gap:10px;min-width:0;margin:0;padding:0;border:0}
 .artifact-source-choice legend{padding:0;margin-bottom:8px;font-size:calc(11px * var(--text-scale));font-weight:600;color:var(--text-subtle);letter-spacing:.2px}
-.artifact-source-choice .artifact-check{flex-direction:row;align-items:flex-start;gap:9px;margin:0}
+.artifact-source-choice .artifact-check{-webkit-user-select:none;user-select:none;flex-direction:row;align-items:flex-start;gap:9px;margin:0}
 .artifact-source-choice .artifact-check input{width:auto;flex:none;margin:2px 0}
 .artifact-source-choice .artifact-check>span{display:block;flex:1;min-width:0}
 .artifact-source-choice code{font-family:var(--font-mono);font-size:calc(12px * var(--code-scale));color:var(--text);overflow-wrap:anywhere}

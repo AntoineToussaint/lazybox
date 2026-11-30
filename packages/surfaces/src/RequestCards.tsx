@@ -257,7 +257,7 @@ function QuestionField({ question: q, index, total, answer, disabled, onPick, on
       group.current?.querySelectorAll<HTMLElement>(`[role=${role}]`)[(i + (event.key === 'ArrowDown' ? 1 : -1) + rows) % rows]?.focus();
     } else if (event.key === ' ' || (event.key === 'Enter' && !event.metaKey && !event.ctrlKey)) {
       event.preventDefault();
-      // Enter on a chosen single answer, once everything is answered, sends.
+      // Enter on a chosen single answer, once everything is answered, sends; so does double-clicking it.
       if (event.key === 'Enter' && !q.multi && selected(i) && complete) { onSubmit(); return; }
       onPick(i);
     }
@@ -274,7 +274,7 @@ function QuestionField({ question: q, index, total, answer, disabled, onPick, on
       <p className="question-text" id={id}>{q.text}{q.multi && <small> · choose any</small>}</p>
       <div ref={group} className="question-options" role={q.multi ? 'group' : 'radiogroup'} aria-labelledby={id}>
         {q.options.map((o, i) => <div key={o.label} role={role} aria-checked={selected(i)} aria-disabled={disabled || undefined} tabIndex={i === tabStop ? 0 : -1} className="question-option"
-          onClick={() => !disabled && onPick(i)} onKeyDown={event => !disabled && move(event, i)} onFocus={() => setFocused(i)} onMouseEnter={() => setFocused(i)} onMouseLeave={() => setFocused(-1)}>
+          onClick={() => !disabled && onPick(i)} onDoubleClick={() => { if (!disabled && !q.multi && selected(i) && complete) onSubmit(); }} onKeyDown={event => !disabled && move(event, i)} onFocus={() => setFocused(i)} onMouseEnter={() => setFocused(i)} onMouseLeave={() => setFocused(-1)}>
           <Kbd>{i + 1}</Kbd><span className="question-mark" data-multi={q.multi || undefined} aria-hidden="true"/>
           <span className="question-option-text"><span>{o.label}</span>{o.description && <small>{o.description}</small>}</span>
         </div>)}

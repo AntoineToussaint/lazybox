@@ -176,6 +176,8 @@ export function SnippetPicker({
               aria-selected={selected?.key === s.key}
               key={s.key}
               onClick={() => setIndex(i)}
+              // Inserts, as the Insert button does; it never sends.
+              onDoubleClick={() => { if (selected?.key === s.key) insert(); }}
             >
               <strong>{favorites.includes(s.key)&&<span className="snippet-star" aria-label="Favorite">★</span>}{s.key}</strong>
               <span>{s.description || s.category}</span>

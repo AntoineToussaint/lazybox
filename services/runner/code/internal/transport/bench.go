@@ -528,6 +528,8 @@ func (s *Service) apply(ctx context.Context, r *pb.ApplyRequest, origin *agent.O
 		op.Kind = agent.CompactContext
 	case *pb.ApplyRequest_ListMcpServers:
 		op.Kind = agent.ListMcpServers
+	case *pb.ApplyRequest_McpServer:
+		op.Kind, op.Server, op.Action = agent.McpServerAction, o.McpServer.GetName(), o.McpServer.GetAction()
 	case *pb.ApplyRequest_StopAgent:
 		op.Kind = agent.StopAgent
 		op.AgentID = o.StopAgent.GetAgentId()

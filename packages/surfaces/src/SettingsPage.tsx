@@ -28,6 +28,7 @@ import './settings.css';
 import { RepositoryBrowser } from './RepositoryBrowser';
 import { RepositoryHomesSettings } from './home-checkouts';
 import { AcpAgentsSettings } from './AcpAgentsSettings';
+import { McpSettings } from './McpSettings';
 import { SharedCredentials } from './SharedCredentials';
 import { ClaudeAuthSettings } from './ClaudeAuthSettings';
 import { AgentSettings, PricingSettings, useRunnerSettings } from './RunnerSettings';
@@ -60,13 +61,14 @@ const terminal = (state = '') => ['added', 'failed', 'cancelled', 'expired'].inc
 function EnrollmentStatus({ tone, icon, children }: { tone: 'waiting' | 'problem' | 'stopped'; icon: string; children: ReactNode }) {
   return <p className={`enrollment-status tone-${tone}`}><Icon name={icon} size={15}/><span>{children}</span></p>;
 }
-export type SettingsTab = 'appearance' | 'chat' | 'subscriptions' | 'repositories' | 'agents' | 'workspaces' | 'pricing' | 'notifications' | 'voice' | 'web' | 'browser' | 'devices' | 'keyboard' | 'runners' | 'runner' | 'process' | 'power' | 'extensions' | 'about';
+export type SettingsTab = 'appearance' | 'chat' | 'subscriptions' | 'repositories' | 'agents' | 'mcp' | 'workspaces' | 'pricing' | 'notifications' | 'voice' | 'web' | 'browser' | 'devices' | 'keyboard' | 'runners' | 'runner' | 'process' | 'power' | 'extensions' | 'about';
 /** The sections, in the order and groups the sidebar shows them. */
 export const settingsTabs: { id: SettingsTab; label: string; icon: string; group: string }[] = [
   { id: 'subscriptions', label: 'Subscriptions', icon: 'card', group: 'Accounts' },
   { id: 'pricing', label: 'Pricing', icon: 'tag', group: 'Accounts' },
   { id: 'repositories', label: 'Repositories', icon: 'repository', group: 'Work' },
   { id: 'agents', label: 'Agents & workspaces', icon: 'sliders', group: 'Work' },
+  { id: 'mcp', label: 'MCP servers', icon: 'puzzle', group: 'Work' },
   { id: 'workspaces', label: 'Workspaces', icon: 'folder', group: 'Work' },
   { id: 'process', label: 'Process', icon: 'activity', group: 'Work' },
   { id: 'appearance', label: 'Appearance', icon: 'palette', group: 'Preferences' },
@@ -89,6 +91,7 @@ const settingsTopics: { id: SettingsTab; label: string; keywords: string; anchor
   { id: 'chat', label: 'Conversation tabs', anchor: 'chat-conversation-tabs', keywords: 'open close preview conversations chat tabs' },
   { id: 'appearance', label: 'Display and zoom', keywords: 'theme dark light font text size zoom scale colour color' },
   { id: 'extensions', label: 'Extensions', keywords: 'plugin plugins installed panels' },
+  { id: 'mcp', label: 'MCP servers and connectors', keywords: 'mcp model context protocol server servers tool tools integration integrations connector connectors import claude codex stdio http' },
   { id: 'agents', label: 'Agent configuration', keywords: 'claude codex model effort permissions acp terminal updates update version upgrade' },
   { id: 'subscriptions', label: 'Subscription accounts', keywords: 'sign in login account claude codex usage limit rotation switch rename name label' },
   { id: 'repositories', label: 'Repository home checkouts', keywords: 'git checkout clone home folder github' },
@@ -503,6 +506,7 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
     {panel('process', <OrchestrationProcessSettings/>)}
     {panel('about', <AboutSettings app={app}/>)}
     {panel('agents', <><ProviderUpdates onOpenAbout={() => select('about', true)}/><AgentSettings/><ClaudeAuthSettings onRunInShell={onRunInShell}/><AcpAgentsSettings/><TerminalSettings/></>)}
+    {panel('mcp', <McpSettings onOpenAgents={() => select('agents', true)}/>)}
     {panel('workspaces', <RuntimeSettings/>)}
     {panel('devices', <DevicesSettings/>)}
     {panel('pricing', <PricingSettings/>)}

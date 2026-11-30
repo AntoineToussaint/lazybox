@@ -86,6 +86,21 @@ const (
 	// RunnerServiceRemoveAcpAgentProcedure is the fully-qualified name of the RunnerService's
 	// RemoveAcpAgent RPC.
 	RunnerServiceRemoveAcpAgentProcedure = "/lazybox.bench.v1.RunnerService/RemoveAcpAgent"
+	// RunnerServiceGetMcpCatalogProcedure is the fully-qualified name of the RunnerService's
+	// GetMcpCatalog RPC.
+	RunnerServiceGetMcpCatalogProcedure = "/lazybox.bench.v1.RunnerService/GetMcpCatalog"
+	// RunnerServiceSaveMcpServerProcedure is the fully-qualified name of the RunnerService's
+	// SaveMcpServer RPC.
+	RunnerServiceSaveMcpServerProcedure = "/lazybox.bench.v1.RunnerService/SaveMcpServer"
+	// RunnerServiceRemoveMcpServerProcedure is the fully-qualified name of the RunnerService's
+	// RemoveMcpServer RPC.
+	RunnerServiceRemoveMcpServerProcedure = "/lazybox.bench.v1.RunnerService/RemoveMcpServer"
+	// RunnerServiceSetMcpServerEnabledProcedure is the fully-qualified name of the RunnerService's
+	// SetMcpServerEnabled RPC.
+	RunnerServiceSetMcpServerEnabledProcedure = "/lazybox.bench.v1.RunnerService/SetMcpServerEnabled"
+	// RunnerServiceImportMcpServerProcedure is the fully-qualified name of the RunnerService's
+	// ImportMcpServer RPC.
+	RunnerServiceImportMcpServerProcedure = "/lazybox.bench.v1.RunnerService/ImportMcpServer"
 	// RunnerServiceGetTelemetryProcedure is the fully-qualified name of the RunnerService's
 	// GetTelemetry RPC.
 	RunnerServiceGetTelemetryProcedure = "/lazybox.bench.v1.RunnerService/GetTelemetry"
@@ -800,6 +815,19 @@ type RunnerServiceClient interface {
 	// Owner only. Removes a custom ACP agent, or restores a built-in one's
 	// command. Running conversations keep their agent.
 	RemoveAcpAgent(context.Context, *connect.Request[gen.RemoveAcpAgentRequest]) (*connect.Response[gen.ProviderAvailability], error)
+	// Owner only. The MCP servers Lazybox gives every coding agent, whichever
+	// provider and subscription runs it, and the ones found in the person's own
+	// Claude Code and Codex configuration (MCP.md). Each change answers with
+	// the catalog after it, and reaches the agents started afterwards.
+	GetMcpCatalog(context.Context, *connect.Request[gen.McpCatalogRequest]) (*connect.Response[gen.McpCatalog], error)
+	// Adds a server, or changes the one of its name.
+	SaveMcpServer(context.Context, *connect.Request[gen.SaveMcpServerRequest]) (*connect.Response[gen.McpCatalog], error)
+	RemoveMcpServer(context.Context, *connect.Request[gen.RemoveMcpServerRequest]) (*connect.Response[gen.McpCatalog], error)
+	// Keeps a server without giving it to new agents, or gives it again.
+	SetMcpServerEnabled(context.Context, *connect.Request[gen.SetMcpServerEnabledRequest]) (*connect.Response[gen.McpCatalog], error)
+	// Copies a found server into Lazybox, with its environment and header
+	// values: the Runner reads them, and no client sees them.
+	ImportMcpServer(context.Context, *connect.Request[gen.ImportMcpServerRequest]) (*connect.Response[gen.McpCatalog], error)
 	GetTelemetry(context.Context, *connect.Request[gen.TelemetryRequest]) (*connect.Response[gen.TelemetryReport], error)
 	RenameCollection(context.Context, *connect.Request[gen.RenameCollectionRequest]) (*connect.Response[gen.CollectionResponse], error)
 	AddSubscription(context.Context, *connect.Request[gen.AddSubscriptionRequest]) (*connect.Response[gen.SubscriptionEnrollment], error)
@@ -1451,6 +1479,36 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+RunnerServiceRemoveAcpAgentProcedure,
 			connect.WithSchema(runnerServiceMethods.ByName("RemoveAcpAgent")),
+			connect.WithClientOptions(opts...),
+		),
+		getMcpCatalog: connect.NewClient[gen.McpCatalogRequest, gen.McpCatalog](
+			httpClient,
+			baseURL+RunnerServiceGetMcpCatalogProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("GetMcpCatalog")),
+			connect.WithClientOptions(opts...),
+		),
+		saveMcpServer: connect.NewClient[gen.SaveMcpServerRequest, gen.McpCatalog](
+			httpClient,
+			baseURL+RunnerServiceSaveMcpServerProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("SaveMcpServer")),
+			connect.WithClientOptions(opts...),
+		),
+		removeMcpServer: connect.NewClient[gen.RemoveMcpServerRequest, gen.McpCatalog](
+			httpClient,
+			baseURL+RunnerServiceRemoveMcpServerProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("RemoveMcpServer")),
+			connect.WithClientOptions(opts...),
+		),
+		setMcpServerEnabled: connect.NewClient[gen.SetMcpServerEnabledRequest, gen.McpCatalog](
+			httpClient,
+			baseURL+RunnerServiceSetMcpServerEnabledProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("SetMcpServerEnabled")),
+			connect.WithClientOptions(opts...),
+		),
+		importMcpServer: connect.NewClient[gen.ImportMcpServerRequest, gen.McpCatalog](
+			httpClient,
+			baseURL+RunnerServiceImportMcpServerProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ImportMcpServer")),
 			connect.WithClientOptions(opts...),
 		),
 		getTelemetry: connect.NewClient[gen.TelemetryRequest, gen.TelemetryReport](
@@ -2820,6 +2878,11 @@ type runnerServiceClient struct {
 	getProviderAvailability      *connect.Client[gen.ProviderAvailabilityRequest, gen.ProviderAvailability]
 	saveAcpAgent                 *connect.Client[gen.SaveAcpAgentRequest, gen.ProviderAvailability]
 	removeAcpAgent               *connect.Client[gen.RemoveAcpAgentRequest, gen.ProviderAvailability]
+	getMcpCatalog                *connect.Client[gen.McpCatalogRequest, gen.McpCatalog]
+	saveMcpServer                *connect.Client[gen.SaveMcpServerRequest, gen.McpCatalog]
+	removeMcpServer              *connect.Client[gen.RemoveMcpServerRequest, gen.McpCatalog]
+	setMcpServerEnabled          *connect.Client[gen.SetMcpServerEnabledRequest, gen.McpCatalog]
+	importMcpServer              *connect.Client[gen.ImportMcpServerRequest, gen.McpCatalog]
 	getTelemetry                 *connect.Client[gen.TelemetryRequest, gen.TelemetryReport]
 	renameCollection             *connect.Client[gen.RenameCollectionRequest, gen.CollectionResponse]
 	addSubscription              *connect.Client[gen.AddSubscriptionRequest, gen.SubscriptionEnrollment]
@@ -3134,6 +3197,31 @@ func (c *runnerServiceClient) SaveAcpAgent(ctx context.Context, req *connect.Req
 // RemoveAcpAgent calls lazybox.bench.v1.RunnerService.RemoveAcpAgent.
 func (c *runnerServiceClient) RemoveAcpAgent(ctx context.Context, req *connect.Request[gen.RemoveAcpAgentRequest]) (*connect.Response[gen.ProviderAvailability], error) {
 	return c.removeAcpAgent.CallUnary(ctx, req)
+}
+
+// GetMcpCatalog calls lazybox.bench.v1.RunnerService.GetMcpCatalog.
+func (c *runnerServiceClient) GetMcpCatalog(ctx context.Context, req *connect.Request[gen.McpCatalogRequest]) (*connect.Response[gen.McpCatalog], error) {
+	return c.getMcpCatalog.CallUnary(ctx, req)
+}
+
+// SaveMcpServer calls lazybox.bench.v1.RunnerService.SaveMcpServer.
+func (c *runnerServiceClient) SaveMcpServer(ctx context.Context, req *connect.Request[gen.SaveMcpServerRequest]) (*connect.Response[gen.McpCatalog], error) {
+	return c.saveMcpServer.CallUnary(ctx, req)
+}
+
+// RemoveMcpServer calls lazybox.bench.v1.RunnerService.RemoveMcpServer.
+func (c *runnerServiceClient) RemoveMcpServer(ctx context.Context, req *connect.Request[gen.RemoveMcpServerRequest]) (*connect.Response[gen.McpCatalog], error) {
+	return c.removeMcpServer.CallUnary(ctx, req)
+}
+
+// SetMcpServerEnabled calls lazybox.bench.v1.RunnerService.SetMcpServerEnabled.
+func (c *runnerServiceClient) SetMcpServerEnabled(ctx context.Context, req *connect.Request[gen.SetMcpServerEnabledRequest]) (*connect.Response[gen.McpCatalog], error) {
+	return c.setMcpServerEnabled.CallUnary(ctx, req)
+}
+
+// ImportMcpServer calls lazybox.bench.v1.RunnerService.ImportMcpServer.
+func (c *runnerServiceClient) ImportMcpServer(ctx context.Context, req *connect.Request[gen.ImportMcpServerRequest]) (*connect.Response[gen.McpCatalog], error) {
+	return c.importMcpServer.CallUnary(ctx, req)
 }
 
 // GetTelemetry calls lazybox.bench.v1.RunnerService.GetTelemetry.
@@ -4303,6 +4391,19 @@ type RunnerServiceHandler interface {
 	// Owner only. Removes a custom ACP agent, or restores a built-in one's
 	// command. Running conversations keep their agent.
 	RemoveAcpAgent(context.Context, *connect.Request[gen.RemoveAcpAgentRequest]) (*connect.Response[gen.ProviderAvailability], error)
+	// Owner only. The MCP servers Lazybox gives every coding agent, whichever
+	// provider and subscription runs it, and the ones found in the person's own
+	// Claude Code and Codex configuration (MCP.md). Each change answers with
+	// the catalog after it, and reaches the agents started afterwards.
+	GetMcpCatalog(context.Context, *connect.Request[gen.McpCatalogRequest]) (*connect.Response[gen.McpCatalog], error)
+	// Adds a server, or changes the one of its name.
+	SaveMcpServer(context.Context, *connect.Request[gen.SaveMcpServerRequest]) (*connect.Response[gen.McpCatalog], error)
+	RemoveMcpServer(context.Context, *connect.Request[gen.RemoveMcpServerRequest]) (*connect.Response[gen.McpCatalog], error)
+	// Keeps a server without giving it to new agents, or gives it again.
+	SetMcpServerEnabled(context.Context, *connect.Request[gen.SetMcpServerEnabledRequest]) (*connect.Response[gen.McpCatalog], error)
+	// Copies a found server into Lazybox, with its environment and header
+	// values: the Runner reads them, and no client sees them.
+	ImportMcpServer(context.Context, *connect.Request[gen.ImportMcpServerRequest]) (*connect.Response[gen.McpCatalog], error)
 	GetTelemetry(context.Context, *connect.Request[gen.TelemetryRequest]) (*connect.Response[gen.TelemetryReport], error)
 	RenameCollection(context.Context, *connect.Request[gen.RenameCollectionRequest]) (*connect.Response[gen.CollectionResponse], error)
 	AddSubscription(context.Context, *connect.Request[gen.AddSubscriptionRequest]) (*connect.Response[gen.SubscriptionEnrollment], error)
@@ -4950,6 +5051,36 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		RunnerServiceRemoveAcpAgentProcedure,
 		svc.RemoveAcpAgent,
 		connect.WithSchema(runnerServiceMethods.ByName("RemoveAcpAgent")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceGetMcpCatalogHandler := connect.NewUnaryHandler(
+		RunnerServiceGetMcpCatalogProcedure,
+		svc.GetMcpCatalog,
+		connect.WithSchema(runnerServiceMethods.ByName("GetMcpCatalog")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceSaveMcpServerHandler := connect.NewUnaryHandler(
+		RunnerServiceSaveMcpServerProcedure,
+		svc.SaveMcpServer,
+		connect.WithSchema(runnerServiceMethods.ByName("SaveMcpServer")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceRemoveMcpServerHandler := connect.NewUnaryHandler(
+		RunnerServiceRemoveMcpServerProcedure,
+		svc.RemoveMcpServer,
+		connect.WithSchema(runnerServiceMethods.ByName("RemoveMcpServer")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceSetMcpServerEnabledHandler := connect.NewUnaryHandler(
+		RunnerServiceSetMcpServerEnabledProcedure,
+		svc.SetMcpServerEnabled,
+		connect.WithSchema(runnerServiceMethods.ByName("SetMcpServerEnabled")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceImportMcpServerHandler := connect.NewUnaryHandler(
+		RunnerServiceImportMcpServerProcedure,
+		svc.ImportMcpServer,
+		connect.WithSchema(runnerServiceMethods.ByName("ImportMcpServer")),
 		connect.WithHandlerOptions(opts...),
 	)
 	runnerServiceGetTelemetryHandler := connect.NewUnaryHandler(
@@ -6334,6 +6465,16 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceSaveAcpAgentHandler.ServeHTTP(w, r)
 		case RunnerServiceRemoveAcpAgentProcedure:
 			runnerServiceRemoveAcpAgentHandler.ServeHTTP(w, r)
+		case RunnerServiceGetMcpCatalogProcedure:
+			runnerServiceGetMcpCatalogHandler.ServeHTTP(w, r)
+		case RunnerServiceSaveMcpServerProcedure:
+			runnerServiceSaveMcpServerHandler.ServeHTTP(w, r)
+		case RunnerServiceRemoveMcpServerProcedure:
+			runnerServiceRemoveMcpServerHandler.ServeHTTP(w, r)
+		case RunnerServiceSetMcpServerEnabledProcedure:
+			runnerServiceSetMcpServerEnabledHandler.ServeHTTP(w, r)
+		case RunnerServiceImportMcpServerProcedure:
+			runnerServiceImportMcpServerHandler.ServeHTTP(w, r)
 		case RunnerServiceGetTelemetryProcedure:
 			runnerServiceGetTelemetryHandler.ServeHTTP(w, r)
 		case RunnerServiceRenameCollectionProcedure:
@@ -6861,6 +7002,26 @@ func (UnimplementedRunnerServiceHandler) SaveAcpAgent(context.Context, *connect.
 
 func (UnimplementedRunnerServiceHandler) RemoveAcpAgent(context.Context, *connect.Request[gen.RemoveAcpAgentRequest]) (*connect.Response[gen.ProviderAvailability], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.RemoveAcpAgent is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) GetMcpCatalog(context.Context, *connect.Request[gen.McpCatalogRequest]) (*connect.Response[gen.McpCatalog], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.GetMcpCatalog is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) SaveMcpServer(context.Context, *connect.Request[gen.SaveMcpServerRequest]) (*connect.Response[gen.McpCatalog], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.SaveMcpServer is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) RemoveMcpServer(context.Context, *connect.Request[gen.RemoveMcpServerRequest]) (*connect.Response[gen.McpCatalog], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.RemoveMcpServer is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) SetMcpServerEnabled(context.Context, *connect.Request[gen.SetMcpServerEnabledRequest]) (*connect.Response[gen.McpCatalog], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.SetMcpServerEnabled is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ImportMcpServer(context.Context, *connect.Request[gen.ImportMcpServerRequest]) (*connect.Response[gen.McpCatalog], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ImportMcpServer is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) GetTelemetry(context.Context, *connect.Request[gen.TelemetryRequest]) (*connect.Response[gen.TelemetryReport], error) {

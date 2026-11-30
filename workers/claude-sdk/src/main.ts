@@ -19,6 +19,7 @@ import { steerPriority, userMessage } from './steer.js';
 import { endOfTurn } from './fork.js';
 import { errorText } from './error-text.js';
 import { route, type Request } from './wire.js';
+import { serverList, serversLine, withPersonServers } from './mcp.js';
 import { SettingsWatch, asksBySettings } from './settings-effect.js';
 
 let session: Query | undefined;
@@ -89,6 +90,15 @@ export function mcpServers(purpose: string, browser = false, call: typeof callRu
   return { lazybox: createSdkMcpServer({ name: 'lazybox', version: '0.1.0', tools: [commandTool, reviewFinding] }), ...(browser ? { [browserServerName]: browserServer(call) } : {}) };
 }
 
+/** The MCP servers this worker serves itself, and the ones Lazybox keeps for the person (mcp.ts). */
+let ownServers = new Set<string>(), personServerNames = new Set<string>();
+/** Says how the session's MCP servers stand: a summary line, and the list as data. */
+async function listServers(operationId?: string) {
+  if (!session) throw new Error("session not opened");
+  const list = serverList(await session.mcpServerStatus(), ownServers, personServerNames);
+  event({ type: 'mcp_servers', sessionId: reference, operationId, text: serversLine(list.servers), data: list });
+}
+
 async function open(options: any) {
   reviewer = options.purpose === 'reviewer';
   permission = options.permission || '';
@@ -109,9 +119,13 @@ async function open(options: any) {
   // After a fork, so the options name the forked session.
   const native = nativeOptions(options, process.env);
   asks = asksBySettings(native);
+  const own = mcpServers(options.purpose, options.browser === true && !readOnlyReviewer(options.purpose, permission));
+  const servers = withPersonServers(own, options.mcpServers);
+  ownServers = new Set(Object.keys(own));
+  personServerNames = new Set(Object.keys(servers).filter(name => !ownServers.has(name)));
   session = query({ prompt: input(), options: {
     ...native,
-    mcpServers: mcpServers(options.purpose, options.browser === true && !readOnlyReviewer(options.purpose, permission)),
+    mcpServers: servers,
     canUseTool: async (name, original, context): Promise<PermissionResult> => {
       if (name === 'mcp__lazybox__review_finding') return { behavior: 'allow', updatedInput: original };
       if (readOnlyReviewer(options.purpose, permission) && name !== 'AskUserQuestion') {
@@ -153,7 +167,7 @@ async function open(options: any) {
   void session.initializationResult().then(init => sayCatalog(catalog.fromInitialize(init))).catch(() => { /* Each turn's init message still names the commands. */ });
   // Operations added after the original protocol. A running worker outlives
   // Runner upgrades, so the Runner asks this worker rather than assuming.
-  return { reference: options.resume || '', features: ['permission', 'context', 'stop_agent', 'model', 'model_effort', 'title', 'parts', 'steer', 'grants'] };
+  return { reference: options.resume || '', features: ['permission', 'context', 'stop_agent', 'model', 'model_effort', 'title', 'parts', 'steer', 'grants', 'mcp_actions'] };
 }
 
 async function receive(q: Query) {
@@ -241,10 +255,21 @@ async function handle(request: Request) {
         reply(request.id, { delivery: 'acknowledged' }); break;
       }
       case 'list_mcp_servers': {
-        const servers = await session.mcpServerStatus();
-        const labels = servers.map(server => `${server.name} (${server.status === 'needs-auth' ? 'sign-in required' : server.status})`);
-        event({ type: 'mcp_servers', sessionId: reference, operationId: p.id,
-          text: labels.length ? `MCP servers: ${labels.join(' · ')}` : 'No MCP servers are configured for this conversation.' });
+        await listServers(p.id);
+        reply(request.id, { delivery: 'acknowledged' });
+        break;
+      }
+      case 'mcp_server': {
+        // Reconnect one server, or turn it off or on for this session; then say how the servers stand.
+        const name = String(p.server || ''), action = String(p.action || '');
+        if (ownServers.has(name)) throw new Error(`${name} is Lazybox's own: the conversation needs it`);
+        if (action !== 'reconnect' && action !== 'enable' && action !== 'disable') throw new Error('Claude signs in to an MCP server in its own CLI; give the server a token header in Settings → MCP servers instead');
+        // An action that fails still changed what the server says of itself (a new error): list either way.
+        try {
+          if (action === 'reconnect') await session.reconnectMcpServer(name);
+          else await session.toggleMcpServer(name, action === 'enable');
+        } catch (error) { await listServers(p.id).catch(() => {}); throw error; }
+        await listServers(p.id);
         reply(request.id, { delivery: 'acknowledged' });
         break;
       }

@@ -12,9 +12,10 @@ commands it runs are in the conversation's console.
 > agent, not against each real one, so New conversation, the agent picker and
 > Settings mark them **Preview**. Known limits: Lazybox starts each built-in
 > agent the way the ACP registry says (`gemini --acp`…), whatever version you
-> have installed; it speaks ACP version 1 only; it passes the agent no MCP
-> servers; and an agent's questions arrive as its message, not as question
-> cards.
+> have installed; it speaks ACP version 1 only; and an agent's questions
+> arrive as its message, not as question cards. Your
+> [MCP servers](mcp-servers.md) are passed to it: local ones always, remote
+> ones when the agent says it supports them.
 
 ## Install and sign in
 

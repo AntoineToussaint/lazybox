@@ -76,7 +76,7 @@ export function AgentSettings() {
       </SettingsRow>
     </SettingsGroup>
     <SettingsGroup title="Documents and connectors" description="Plans, design docs, specs and reports agents write become Lazybox artifacts: versioned pages you read, compare and export here.">
-      <SettingsRow label="Use my claude.ai connectors in Lazybox sessions" htmlFor="setting-claude-connectors" description={<>Off: new Claude agents do not load the connectors of your claude.ai account (Claude Docs, Gmail, Notion…), so their documents stay in Lazybox. MCP servers configured on this computer are not affected. Applies to conversations started afterwards.</>}>
+      <SettingsRow label="Use my claude.ai connectors in Lazybox sessions" htmlFor="setting-claude-connectors" description={<>Off: new Claude agents do not load the connectors of your claude.ai account (Claude Docs, Gmail, Notion…), so their documents stay in Lazybox. The servers in Settings → MCP servers are not affected. Applies to conversations started afterwards.</>}>
         <span className="settings-switch"><input id="setting-claude-connectors" type="checkbox" role="switch" checked={settings.claudeAiConnectors} onChange={e => change({ claudeAiConnectors: e.target.checked })}/></span>
       </SettingsRow>
     </SettingsGroup>

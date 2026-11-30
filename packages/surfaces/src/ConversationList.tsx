@@ -31,7 +31,7 @@ import './inbox.css';
  * are the tooltip. Selecting a conversation attaches a reader; it never
  * starts execution. The row's menu is every conversation's (ConversationActions).
  */
-export function ConversationList({ collectionId = '', target, onTarget, compact = false, hideWhenEmpty = false, heading, allWorkspaces = false, sessions: supplied, workspaceName, order, arrange, reviewsOf, nestedReviews = false }: { nestedReviews?: boolean; reviewsOf?(author: Session): Session[]; order?: readonly string[]; arrange?(ids: string[]): Promise<void>; sessions?: Session[]; allWorkspaces?: boolean; compact?: boolean; hideWhenEmpty?: boolean; heading?: string; collectionId?: string; target: ViewTarget; onTarget(target: ViewTarget): void; workspaceName?(id: string): string }) {
+export function ConversationList({ collectionId = '', target, onTarget, compact = false, hideWhenEmpty = false, heading, allWorkspaces = false, sessions: supplied, workspaceName, order, arrange, reviewsOf }: { reviewsOf?(author: Session): Session[]; order?: readonly string[]; arrange?(ids: string[]): Promise<void>; sessions?: Session[]; allWorkspaces?: boolean; compact?: boolean; hideWhenEmpty?: boolean; heading?: string; collectionId?: string; target: ViewTarget; onTarget(target: ViewTarget): void; workspaceName?(id: string): string }) {
   const { api, info, revision, error:connectionError } = useRunner();
   const [search, setSearch] = useState('');
   const [deleted,setDeleted]=useState<Set<string>>(()=>new Set());
@@ -90,16 +90,18 @@ export function ConversationList({ collectionId = '', target, onTarget, compact 
     grip: '.conversation-link', arrange,
     onError: body => showToast({ tone: 'failed', title: 'Conversations not reordered', body }),
   });
-  function reviewFolder(children: Session[]) {
+  function reviewFolder(author: Session, children: Session[]) {
     if (!children.length) return null;
     // Collapsed, the folder still says a review inside finished or failed unread.
     const marker = children.map(child => unread(child)).find(Boolean);
     return <details className="conversation-reviews" open data-unread={marker || undefined}>
       <summary><Icon name="chevronRight" size={12}/><Icon name="folder" size={14}/>Reviews{marker && <span className="conversation-reviews-unread" title={marker === 'failed' ? 'A review failed · unread' : 'A review is ready · unread'} aria-label={marker === 'failed' ? 'a review failed, unread' : 'a review is ready, unread'}/>}</summary>
-      <div className="conversation-review-contents">{children.map(child => conversationRow(child, true))}</div>
+      <div className="conversation-review-contents">{children.map(child => conversationRow(child, author))}</div>
     </details>;
   }
-  function conversationRow(session: Session, nested: boolean) {
+  /** A conversation's row; a review's names the conversation it reviews (`reviewing`). */
+  function conversationRow(session: Session, reviewing?: Session) {
+      const nested = !!reviewing, reviews = reviewing ? `Reviews “${conversationName(reviewing)}”` : '';
       const dragProps = arrange && !nested ? reorder.itemProps(session.conversationId || session.id) : undefined;
       const marker = unread(session), title = conversationName(session), status = sessionStatus(session), archived = archivedAt(session) > 0, pinned = isPinned(session);
       const items = actions.items(session, { rename: () => setRenaming(session.id) }), at = activityAt(session);
@@ -110,10 +112,10 @@ export function ConversationList({ collectionId = '', target, onTarget, compact 
         {renaming === session.id
           ? <div className="conversation-renaming"><SessionMark session={session} unread={marker}/><InlineConversationRename session={session} onDone={() => setRenaming('')}/></div>
           : <button className="conversation-link" {...peekProps({ kind: 'conversation', sessionId: session.id, workspaceId: session.collectionId, title: session.title })} aria-current={target.sessionId===session.id?'page':undefined}
-              title={[title, `${status} · ${details}`, ROW_HINT].join('\n')}
+              title={[title, reviews, `${status} · ${details}`, ROW_HINT].filter(Boolean).join('\n')}
               {...conversationRowGestures({ collectionId: session.collectionId, sessionId: session.id, commandId: '' }, () => open(session))}>
               <SessionMark session={session} unread={marker} title={marker ? (marker === 'failed' ? 'Failed · unread' : 'Ready for review · unread') : status}/>
-              <span className="sr-only">{marker ? (marker === 'failed' ? 'Failed, unread' : 'Ready for review, unread') : status}{pinned ? ', pinned' : ''}{archived ? ', archived' : ''}: </span>
+              <span className="sr-only">{marker ? (marker === 'failed' ? 'Failed, unread' : 'Ready for review, unread') : status}{pinned ? ', pinned' : ''}{archived ? ', archived' : ''}{reviews ? `, ${reviews}` : ''}: </span>
               <ConversationProviderIcon session={session}/>
               <span className="conversation-label">
                 <strong>{title}</strong>
@@ -134,9 +136,9 @@ export function ConversationList({ collectionId = '', target, onTarget, compact 
     {allWorkspaces && <input autoFocus type="search" className="conversation-filter" aria-label="Search all conversation titles" placeholder="Search all conversation titles…" maxLength={120} value={search} onChange={event => { setSearch(event.target.value); setPageCount(1); }}/> }
     <nav {...(arrange ? reorder.listProps : {})} aria-keyshortcuts={arrange ? "Alt+Shift+ArrowUp Alt+Shift+ArrowDown" : undefined} aria-label={allWorkspaces ? 'All conversations' : collectionId ? 'Workspace conversations' : 'Conversations'}>
       {arrange && <span className="sr-only" role="status" aria-live="polite">{reorder.announcement}</span>}
-      {nestedReviews ? reviewFolder(reorder.items.map(row => row.session)) : reorder.items.map(({ session }) => {
+      {reorder.items.map(({ session }) => {
         const children = (reviewsOf?.(session) || []).filter(child => !deleted.has(child.id));
-        return <Fragment key={session.id}>{conversationRow(session, false)}{reviewFolder(children)}</Fragment>;
+        return <Fragment key={session.id}>{conversationRow(session)}{reviewFolder(session, children)}</Fragment>;
       })}</nav>
     {!error && !loading && !visible.length && <p className="module-empty">{search ? 'No conversation titles match this search.' : collectionId ? 'No conversations in this workspace yet.' : 'No standalone conversations yet.'}</p>}
     {actions.dialogs}

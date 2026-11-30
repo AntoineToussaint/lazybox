@@ -1408,14 +1408,20 @@ actions:
         else if(session&&body.message&&runner.journalMessages)eventStreams.get(session.id)?.push({type:'operation_accepted',operationId:body.operationId,text:body.message.text||''});
         return json({ operationId: body.operationId, delivery: 'accepted' });
       }
+      // What a site offers for a link: runner.linkPreviews, by address (a value or a function of the request).
+      case 'PreviewLink': {
+        const found=runner.linkPreviews?.[body.url],preview=typeof found==='function'?await found():found;
+        return preview?json(preview):error('unavailable','the site did not return a page to preview');
+      }
       // Like the Runner: only a retained attachment, only an image a browser displays or text (served as plain text).
       case 'ReadAttachment': {
         const file=attachments.get(body.path);
         if(!file)return error(String(body.path||'').startsWith('/fixture/attachments/')?'not_found':'invalid_argument','not a retained message attachment');
         const image=/^image\/(png|jpeg|gif|webp)$/.test(file.mediaType);
-        if(!image&&!isText(file.data))return error('failed_precondition','only PNG, JPEG, GIF and WebP images and text attachments can be previewed');
+        const pdf=file.data.subarray(0,5).toString('latin1')==='%PDF-';
+        if(!image&&!pdf&&!isText(file.data))return error('failed_precondition','only PNG, JPEG, GIF and WebP images and text attachments can be previewed');
         if(attachmentReadDelayMs)await new Promise(resolve=>setTimeout(resolve,attachmentReadDelayMs));
-        return json({name:file.name,mediaType:image?file.mediaType:'text/plain; charset=utf-8',data:file.data.toString('base64')});
+        return json({name:file.name,mediaType:image?file.mediaType:pdf?'application/pdf':'text/plain; charset=utf-8',data:file.data.toString('base64')});
       }
       // A switch continues the same conversation: the fixture journals what the
       // Runner does (switching, switched with its origin) and clears the limit.

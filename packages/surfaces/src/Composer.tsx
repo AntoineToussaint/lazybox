@@ -3,6 +3,8 @@ import { Drawing } from './Drawing';
 import { conversationName } from './conversation-model';
 import { ComposerAttachment } from './AttachmentThumbnail';
 import { ErrorBox } from './AttachmentBox';
+import { LinkCards } from './LinkCards';
+import { linksIn, rememberLinks, shownLinks } from './link-cards';
 import { fileKey, pastedFiles } from './attachment-images';
 import { shouldBoxPaste } from './attachment-boxes';
 import type { ComposerAttachments } from './useComposerAttachments';
@@ -98,6 +100,10 @@ export function Composer({ workingTurn, textarea, fileInput, agentName, embedded
     if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'z' && attachments.undoPaste()) { event.preventDefault(); return; }
     if (slash?.onKeyDown(event, vim.mode)) return; if (onRecallKey(event, vim.mode)) return; vim.textareaProps.onKeyDown?.(event);
   };
+  // Links pasted into this conversation's message: each still in it has a card.
+  const [pastedLinks, setPastedLinks] = useState<{ session: string; links: string[] }>({ session: sessionID, links: [] });
+  const changeLinks = (change: (links: string[]) => string[]) => setPastedLinks(current => ({ session: sessionID, links: change(current.session === sessionID ? current.links : []) }));
+  const linkCards = useMemo(() => pastedLinks.session === sessionID ? shownLinks(pastedLinks.links, message) : [], [pastedLinks, sessionID, message]);
   // A pasted image (a screenshot, say) attaches like a dropped file; a large
   // text paste becomes a box; a short one stays a native paste.
   const paste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
@@ -108,6 +114,8 @@ export function Composer({ workingTurn, textarea, fileInput, agentName, embedded
       const text = event.clipboardData.getData('text/plain');
       const node = event.currentTarget;
       if (shouldBoxPaste(text) && attachments.pasteText(text, node.selectionStart, node.selectionEnd)) { event.preventDefault(); return; }
+      const links = linksIn(text);
+      if (links.length) changeLinks(current => rememberLinks(current, links));
       vim.textareaProps.onPaste?.(event); return;
     }
     event.preventDefault();
@@ -158,6 +166,7 @@ export function Composer({ workingTurn, textarea, fileInput, agentName, embedded
         onReplace={next => attachments.replace(i, next)} onInline={text => attachments.inline(i, text)}/>)}
       {attachments.rejected.map((file, i) => <ErrorBox key={`rejected-${i}-${file.name}`} name={file.name} reason={file.reason} onDismiss={() => attachments.dismiss(i)}/>)}
     </ul>}
+    <LinkCards key={sessionID} links={linkCards} onRemove={link => changeLinks(links => links.filter(value => value !== link))}/>
     {missingFiles.length > 0 && <div className="restore-files" role="group" aria-label="Files to attach again">
       <p>The window reloaded, so {missingFiles.length === 1 ? 'this file needs' : 'these files need'} to be attached again (or removed) before sending:</p>
       <ul>

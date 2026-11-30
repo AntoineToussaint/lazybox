@@ -291,6 +291,9 @@ const (
 	// RunnerServiceReadAttachmentProcedure is the fully-qualified name of the RunnerService's
 	// ReadAttachment RPC.
 	RunnerServiceReadAttachmentProcedure = "/lazybox.bench.v1.RunnerService/ReadAttachment"
+	// RunnerServicePreviewLinkProcedure is the fully-qualified name of the RunnerService's PreviewLink
+	// RPC.
+	RunnerServicePreviewLinkProcedure = "/lazybox.bench.v1.RunnerService/PreviewLink"
 	// RunnerServiceCloseSessionProcedure is the fully-qualified name of the RunnerService's
 	// CloseSession RPC.
 	RunnerServiceCloseSessionProcedure = "/lazybox.bench.v1.RunnerService/CloseSession"
@@ -912,13 +915,19 @@ type RunnerServiceClient interface {
 	SetSessionRotation(context.Context, *connect.Request[gen.SetSessionRotationRequest]) (*connect.Response[gen.SessionResponse], error)
 	GetSession(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.SessionResponse], error)
 	Apply(context.Context, *connect.Request[gen.ApplyRequest]) (*connect.Response[gen.Receipt], error)
-	// The bytes of an image or a text file a sent message carried, so the
+	// The bytes of an image, a PDF or a text file a sent message carried, so the
 	// conversation can show it: only a file the Runner retained as a message
 	// attachment (the path an operation_accepted record lists), only an image
 	// type a browser displays (PNG, JPEG, GIF, WebP) or text (valid UTF-8, no
 	// NUL; always served as text/plain), at most 20 MiB. The owner, and a
-	// paired phone reading conversations (REMOTE.md); never an agent.
+	// paired phone reading conversations (REMOTE.md); never an agent. A PDF is
+	// served to the owner only.
 	ReadAttachment(context.Context, *connect.Request[gen.ReadAttachmentRequest]) (*connect.Response[gen.AttachmentContent], error)
+	// The title and picture of a public web page, for a link's card in the
+	// message box. Contacts the site, so a client calls it only when the person
+	// asks for the preview. No cookies, no scripts; never this machine or a
+	// private network. The owner only: never an agent or a paired phone.
+	PreviewLink(context.Context, *connect.Request[gen.PreviewLinkRequest]) (*connect.Response[gen.LinkPreview], error)
 	CloseSession(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.SessionResponse], error)
 	StopSessionResources(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.SessionResponse], error)
 	DeleteConversation(context.Context, *connect.Request[gen.DeleteConversationRequest]) (*connect.Response[gen.DeleteConversationResponse], error)
@@ -1846,6 +1855,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+RunnerServiceReadAttachmentProcedure,
 			connect.WithSchema(runnerServiceMethods.ByName("ReadAttachment")),
+			connect.WithClientOptions(opts...),
+		),
+		previewLink: connect.NewClient[gen.PreviewLinkRequest, gen.LinkPreview](
+			httpClient,
+			baseURL+RunnerServicePreviewLinkProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("PreviewLink")),
 			connect.WithClientOptions(opts...),
 		),
 		closeSession: connect.NewClient[gen.SessionRequest, gen.SessionResponse](
@@ -2858,6 +2873,7 @@ type runnerServiceClient struct {
 	getSession                   *connect.Client[gen.SessionRequest, gen.SessionResponse]
 	apply                        *connect.Client[gen.ApplyRequest, gen.Receipt]
 	readAttachment               *connect.Client[gen.ReadAttachmentRequest, gen.AttachmentContent]
+	previewLink                  *connect.Client[gen.PreviewLinkRequest, gen.LinkPreview]
 	closeSession                 *connect.Client[gen.SessionRequest, gen.SessionResponse]
 	stopSessionResources         *connect.Client[gen.SessionRequest, gen.SessionResponse]
 	deleteConversation           *connect.Client[gen.DeleteConversationRequest, gen.DeleteConversationResponse]
@@ -3446,6 +3462,11 @@ func (c *runnerServiceClient) Apply(ctx context.Context, req *connect.Request[ge
 // ReadAttachment calls lazybox.bench.v1.RunnerService.ReadAttachment.
 func (c *runnerServiceClient) ReadAttachment(ctx context.Context, req *connect.Request[gen.ReadAttachmentRequest]) (*connect.Response[gen.AttachmentContent], error) {
 	return c.readAttachment.CallUnary(ctx, req)
+}
+
+// PreviewLink calls lazybox.bench.v1.RunnerService.PreviewLink.
+func (c *runnerServiceClient) PreviewLink(ctx context.Context, req *connect.Request[gen.PreviewLinkRequest]) (*connect.Response[gen.LinkPreview], error) {
+	return c.previewLink.CallUnary(ctx, req)
 }
 
 // CloseSession calls lazybox.bench.v1.RunnerService.CloseSession.
@@ -4378,13 +4399,19 @@ type RunnerServiceHandler interface {
 	SetSessionRotation(context.Context, *connect.Request[gen.SetSessionRotationRequest]) (*connect.Response[gen.SessionResponse], error)
 	GetSession(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.SessionResponse], error)
 	Apply(context.Context, *connect.Request[gen.ApplyRequest]) (*connect.Response[gen.Receipt], error)
-	// The bytes of an image or a text file a sent message carried, so the
+	// The bytes of an image, a PDF or a text file a sent message carried, so the
 	// conversation can show it: only a file the Runner retained as a message
 	// attachment (the path an operation_accepted record lists), only an image
 	// type a browser displays (PNG, JPEG, GIF, WebP) or text (valid UTF-8, no
 	// NUL; always served as text/plain), at most 20 MiB. The owner, and a
-	// paired phone reading conversations (REMOTE.md); never an agent.
+	// paired phone reading conversations (REMOTE.md); never an agent. A PDF is
+	// served to the owner only.
 	ReadAttachment(context.Context, *connect.Request[gen.ReadAttachmentRequest]) (*connect.Response[gen.AttachmentContent], error)
+	// The title and picture of a public web page, for a link's card in the
+	// message box. Contacts the site, so a client calls it only when the person
+	// asks for the preview. No cookies, no scripts; never this machine or a
+	// private network. The owner only: never an agent or a paired phone.
+	PreviewLink(context.Context, *connect.Request[gen.PreviewLinkRequest]) (*connect.Response[gen.LinkPreview], error)
 	CloseSession(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.SessionResponse], error)
 	StopSessionResources(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.SessionResponse], error)
 	DeleteConversation(context.Context, *connect.Request[gen.DeleteConversationRequest]) (*connect.Response[gen.DeleteConversationResponse], error)
@@ -5308,6 +5335,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		RunnerServiceReadAttachmentProcedure,
 		svc.ReadAttachment,
 		connect.WithSchema(runnerServiceMethods.ByName("ReadAttachment")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServicePreviewLinkHandler := connect.NewUnaryHandler(
+		RunnerServicePreviewLinkProcedure,
+		svc.PreviewLink,
+		connect.WithSchema(runnerServiceMethods.ByName("PreviewLink")),
 		connect.WithHandlerOptions(opts...),
 	)
 	runnerServiceCloseSessionHandler := connect.NewUnaryHandler(
@@ -6404,6 +6437,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceApplyHandler.ServeHTTP(w, r)
 		case RunnerServiceReadAttachmentProcedure:
 			runnerServiceReadAttachmentHandler.ServeHTTP(w, r)
+		case RunnerServicePreviewLinkProcedure:
+			runnerServicePreviewLinkHandler.ServeHTTP(w, r)
 		case RunnerServiceCloseSessionProcedure:
 			runnerServiceCloseSessionHandler.ServeHTTP(w, r)
 		case RunnerServiceStopSessionResourcesProcedure:
@@ -7065,6 +7100,10 @@ func (UnimplementedRunnerServiceHandler) Apply(context.Context, *connect.Request
 
 func (UnimplementedRunnerServiceHandler) ReadAttachment(context.Context, *connect.Request[gen.ReadAttachmentRequest]) (*connect.Response[gen.AttachmentContent], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ReadAttachment is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) PreviewLink(context.Context, *connect.Request[gen.PreviewLinkRequest]) (*connect.Response[gen.LinkPreview], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.PreviewLink is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) CloseSession(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.SessionResponse], error) {

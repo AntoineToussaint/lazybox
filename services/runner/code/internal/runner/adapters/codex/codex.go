@@ -24,7 +24,9 @@ type pending struct {
 	answered bool
 }
 type session struct {
-	cwd             string
+	cwd string
+	// mcp names the MCP servers Lazybox gave the thread (Open.MCPServers).
+	mcp             map[string]bool
 	mu              sync.Mutex
 	p               *jsonl.Process
 	ref, turn       string
@@ -155,7 +157,14 @@ func (a Adapter) Open(ctx context.Context, o agent.Open) (agent.Session, error) 
 			config["model_reasoning_effort"] = o.Effort
 		}
 		for name := range resolved.Config.MCP {
-			config["mcp_servers."+strconv.Quote(name)+".enabled"] = false
+			// Bare, as mcpConfig writes a name: app-server reads no quoting in
+			// an override's key, so a quoted name turns off a server that
+			// does not exist. A name with a dot cannot be written either way.
+			if strings.Contains(name, ".") {
+				config["mcp_servers."+strconv.Quote(name)+".enabled"] = false
+				continue
+			}
+			config["mcp_servers."+name+".enabled"] = false
 		}
 		for name := range resolved.Config.Plugins {
 			config["plugins."+strconv.Quote(name)+".enabled"] = false
@@ -203,7 +212,7 @@ func (a Adapter) Open(ctx context.Context, o agent.Open) (agent.Session, error) 
 			return fail(errors.Join(err, archiveErr))
 		}
 	}
-	s := &session{p: p, cwd: o.Cwd, ref: response.Thread.ID, model: response.Model, workflow: o.Workflow, permission: o.Permission, ctx: life, cancel: cancel, requests: map[string]pending{}, events: make(chan agent.Event, 256), ended: make(chan struct{}), tools: o.Tools, purpose: o.Purpose}
+	s := &session{p: p, cwd: o.Cwd, ref: response.Thread.ID, model: response.Model, workflow: o.Workflow, permission: o.Permission, ctx: life, cancel: cancel, requests: map[string]pending{}, events: make(chan agent.Event, 256), ended: make(chan struct{}), tools: o.Tools, purpose: o.Purpose, mcp: mcpNames(o.MCPServers)}
 	s.titler = newTitler(binary, o, s.currentModel)
 	settings := map[string]json.RawMessage{}
 	for key, value := range map[string]json.RawMessage{"approvalPolicy": response.Approval, "approvalsReviewer": response.Reviewer, "sandboxPolicy": response.Sandbox} {
@@ -266,6 +275,9 @@ type durable struct {
 	Model     string                     `json:"model,omitempty"`
 	Settings  json.RawMessage            `json:"settings,omitempty"`
 	Overrides map[string]json.RawMessage `json:"overrides,omitempty"`
+	// MCP names the person's servers the thread was started with (the
+	// registry may have changed since): /mcp files them under "yours".
+	MCP []string `json:"mcp"`
 }
 
 // runTool runs an approved dynamic tool call and answers the app-server. An
@@ -321,7 +333,7 @@ func attach(ctx context.Context, o agent.Open, binary string) (agent.Session, er
 			return nil, err
 		}
 	}
-	s := &session{p: p, cwd: o.Cwd, ref: o.Host.Attach.Reference, turn: state.Turn, turnModel: state.TurnModel, model: state.Model, workflow: o.Workflow, permission: o.Permission, settings: state.Settings, overrides: state.Overrides, ctx: life, cancel: cancel, requests: map[string]pending{}, events: make(chan agent.Event, 256), ended: make(chan struct{}), tools: o.Tools, purpose: o.Purpose, responded: o.Host.Attach.Responded}
+	s := &session{p: p, cwd: o.Cwd, ref: o.Host.Attach.Reference, turn: state.Turn, turnModel: state.TurnModel, model: state.Model, workflow: o.Workflow, permission: o.Permission, settings: state.Settings, overrides: state.Overrides, ctx: life, cancel: cancel, requests: map[string]pending{}, events: make(chan agent.Event, 256), ended: make(chan struct{}), tools: o.Tools, purpose: o.Purpose, mcp: startedWith(state.MCP, o.MCPServers), responded: o.Host.Attach.Responded}
 	s.titler = newTitler(binary, o, s.currentModel)
 	go s.read()
 	return s, nil
@@ -333,7 +345,7 @@ func (s *session) DurableState() json.RawMessage {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	data, _ := json.Marshal(durable{Host: s.p.HostID(), Turn: s.turn, TurnModel: s.turnModel, Model: s.model, Settings: s.settings, Overrides: s.overrides})
+	data, _ := json.Marshal(durable{Host: s.p.HostID(), Turn: s.turn, TurnModel: s.turnModel, Model: s.model, Settings: s.settings, Overrides: s.overrides, MCP: sortedNames(s.mcp)})
 	return data
 }
 
@@ -418,8 +430,12 @@ func threadParams(o agent.Open) map[string]any {
 	if o.Model != "" {
 		params["model"] = o.Model
 	}
+	config := mcpConfig(o.MCPServers)
 	if o.Effort != "" {
-		params["config"] = map[string]any{"model_reasoning_effort": o.Effort}
+		config["model_reasoning_effort"] = o.Effort
+	}
+	if len(config) > 0 {
+		params["config"] = config
 	}
 	return params
 }
@@ -590,11 +606,26 @@ func (s *session) Apply(ctx context.Context, op agent.Operation) (agent.Receipt,
 	case agent.ListMcpServers:
 		ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 		defer cancel()
-		text, err := listMcpServers(ctx, s.p, ref)
+		list, err := listMcpServers(ctx, s.p, ref, s.mcp)
 		if err != nil {
 			return r, err
 		}
-		s.emit(agent.Event{Type: "mcp_servers", Text: text, OperationID: op.ID})
+		s.emit(mcpServersEvent(list, op.ID))
+		return r, nil
+	case agent.McpServerAction:
+		// app-server signs in to a remote server; it has no reconnect or
+		// switch for one thread.
+		if op.Action != agent.MCPSignIn {
+			return r, agent.ErrUnsupported
+		}
+		ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		page, err := signInMcpServer(ctx, s.p, ref, op.Server)
+		if err != nil {
+			return r, err
+		}
+		data, _ := json.Marshal(map[string]string{"name": op.Server, "url": page})
+		s.emit(agent.Event{Type: "mcp_sign_in", Text: "Sign in to " + op.Server, Name: op.Server, Data: data, OperationID: op.ID})
 		return r, nil
 	case agent.Model:
 		model, err := json.Marshal(op.Model)
@@ -1086,6 +1117,20 @@ func (s *session) read() {
 					ev.Type = "provider_retry"
 				}
 				ev.Data = m.Params
+			case "mcpServer/oauthLogin/completed":
+				// The sign-in the person finished in the browser: say how it
+				// ended, and list the servers again.
+				var done struct {
+					Name    string `json:"name"`
+					Success bool   `json:"success"`
+					Error   string `json:"error"`
+				}
+				_ = json.Unmarshal(m.Params, &done)
+				ev.Type, ev.Name, ev.Status, ev.Text = "mcp_signed_in", done.Name, "failed", done.Error
+				if done.Success {
+					ev.Status, ev.Text = "completed", ""
+				}
+				go s.relistMcpServers()
 			case "thread/status/changed":
 				ev.Type, ev.Status = "agent_status", threadStatus(m.Params)
 			case "thread/started":

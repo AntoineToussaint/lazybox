@@ -50,6 +50,10 @@ type Open struct {
 	// ClaudeAIConnectors: a Claude session may load the person's claude.ai
 	// connectors (cloud MCP servers). False turns them off for the session.
 	ClaudeAIConnectors bool
+	// MCPServers are the person's MCP servers (Settings → MCP servers), given
+	// to the agent whichever provider runs it. Like Env they are private
+	// child-process state: environment and header values are credentials.
+	MCPServers []MCPServer
 	// Host asks a native adapter to run its process under a detached session
 	// host so it survives the Runner. Nil keeps a Runner-owned local pipe.
 	Host *Hosting
@@ -60,6 +64,88 @@ type Open struct {
 	// without a native id: the provider's id of the turn's last message, for
 	// an adapter that can find where that turn ended in the native history.
 	ForkAfterMessage string
+}
+
+// MCPServer is one MCP server an agent is given: a program the provider
+// starts and talks to over its standard streams ("stdio"), or a URL it
+// connects to ("http", "sse").
+type MCPServer struct {
+	Name      string            `json:"name"`
+	Transport string            `json:"transport"`
+	Command   string            `json:"command,omitempty"`
+	Args      []string          `json:"args,omitempty"`
+	Env       map[string]string `json:"env,omitempty"`
+	URL       string            `json:"url,omitempty"`
+	Headers   map[string]string `json:"headers,omitempty"`
+}
+
+// MCP transports.
+const (
+	MCPStdio = "stdio"
+	MCPHTTP  = "http"
+	MCPSSE   = "sse"
+)
+
+// What a McpServerAction operation does to a server.
+const (
+	MCPReconnect = "reconnect"
+	MCPEnable    = "enable"
+	MCPDisable   = "disable"
+	MCPSignIn    = "sign_in"
+)
+
+// MCPStatus is one MCP server of a running agent, as an `mcp_servers` event
+// lists it (its data is MCPStatusList).
+type MCPStatus struct {
+	Name string `json:"name"`
+	// Status is "connected", "starting", "needs-auth", "failed" or "disabled".
+	Status string `json:"status"`
+	// Group is where the server is configured: "lazybox" (the person's
+	// servers, Open.MCPServers), "builtin" (Lazybox's own tools), "project",
+	// "user", "claudeai", "plugin", "managed" or "provider".
+	Group     string   `json:"group"`
+	Tools     int      `json:"tools"`
+	ToolNames []string `json:"toolNames,omitempty"`
+	Error     string   `json:"error,omitempty"`
+	// URL is a remote server's origin; never its path, query or credentials.
+	URL string `json:"url,omitempty"`
+	// Actions are the McpServerAction actions the server takes now.
+	Actions []string `json:"actions,omitempty"`
+}
+
+// MCPStatusList is the data of an `mcp_servers` event.
+type MCPStatusList struct {
+	Servers []MCPStatus `json:"servers"`
+	// More: the provider had more servers than the list carries.
+	More bool `json:"more,omitempty"`
+}
+
+// MCPSummary is the one line an `mcp_servers` event carries as its text, for
+// a client that does not read the list.
+func MCPSummary(list MCPStatusList) string {
+	if len(list.Servers) == 0 {
+		return "No MCP servers are configured for this conversation. Add them in Settings → MCP servers."
+	}
+	labels := make([]string, 0, len(list.Servers))
+	for _, s := range list.Servers {
+		label := s.Name + " (" + s.Status + ")"
+		switch s.Status {
+		case "connected":
+			noun := "tools"
+			if s.Tools == 1 {
+				noun = "tool"
+			}
+			label = fmt.Sprintf("%s (%d %s)", s.Name, s.Tools, noun)
+		case "needs-auth":
+			label = s.Name + " (sign-in required)"
+		}
+		labels = append(labels, label)
+	}
+	text := "MCP servers: " + strings.Join(labels, " · ")
+	if list.More {
+		text += " · additional results omitted"
+	}
+	return text
 }
 
 // Hosting selects session hosts under Root. A non-nil Attach re-attaches to
@@ -181,8 +267,11 @@ const (
 	// StopAgent stops one running sub-agent; the main agent's turn continues.
 	StopAgent Kind = "stop_agent"
 	// Model switches the running session's model for its following turns.
-	Model               Kind = "model"
-	ListMcpServers      Kind = "list_mcp_servers"
+	Model          Kind = "model"
+	ListMcpServers Kind = "list_mcp_servers"
+	// McpServerAction acts on one of the running agent's MCP servers
+	// (Operation.Server, Operation.Action).
+	McpServerAction     Kind = "mcp_server"
 	CompactContext      Kind = "compact_context"
 	ListProviderCatalog Kind = "list_provider_catalog"
 	// RevokeGrant takes back one "always allow" of the conversation (Grant).
@@ -274,6 +363,10 @@ type Operation struct {
 	// Model is the new model of a Model operation.
 	Model  string `json:"model,omitempty"`
 	Effort string `json:"effort,omitempty"`
+	// Server and Action are the MCP server a McpServerAction operation acts
+	// on, and what it does (MCPReconnect…).
+	Server string `json:"server,omitempty"`
+	Action string `json:"action,omitempty"`
 	// Section is the inventory requested by ListProviderCatalog.
 	Section string `json:"section,omitempty"`
 	// Origin, on a Message, marks one Lazybox wrote rather than the person.

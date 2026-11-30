@@ -290,6 +290,8 @@ export type SlashContext = {
   browser?: string;
 };
 
+/** The agent can say which MCP servers it connected to: a running Claude or Codex conversation. */
+export const listsMcpServers = (ctx: { provider: string; live: boolean }) => ctx.live && (ctx.provider === 'codex' || ctx.provider === 'claude');
 const unless = (...reasons: (string | false | undefined)[]) => reasons.find(Boolean) || undefined;
 /** Lazybox's own commands, each with why it cannot run now (when it cannot). */
 export function lazyboxCommands(ctx: SlashContext): SlashCommand[] {
@@ -316,7 +318,9 @@ export function lazyboxCommands(ctx: SlashContext): SlashCommand[] {
     { key: 'lazybox:clear', name: 'clear', group: 'lazybox', icon: 'plus', description: 'New conversation in this workspace (this one is kept)', aliases: ['new'], disabled: unless(!ctx.workspace && 'Only in a workspace'), keywords: 'reset fresh start' },
     { key: 'lazybox:pr-cost', name: 'pr-cost', group: 'lazybox', icon: 'activity', description: 'Show workspace and pull request cost estimates', keywords: 'dashboard spend' },
     { key: 'lazybox:cost', name: 'cost', group: 'lazybox', icon: 'activity', description: 'Token cost of this conversation', aliases: ['usage'], keywords: 'tokens price money spend' },
-    ...((ctx.provider === 'codex' || ctx.provider === 'claude') && ctx.live ? [{ key: 'lazybox:mcp', name: 'mcp', group: 'lazybox' as const, icon: 'puzzle', description: 'List MCP servers in this conversation', disabled: unless(notLive), keywords: 'tools integrations servers' }] : []),
+    // Claude and Codex report what a running conversation connected to; the
+    // servers themselves are Lazybox's, the same for every agent (MCP.md).
+    { key: 'lazybox:mcp', name: 'mcp', group: 'lazybox', icon: 'puzzle', description: listsMcpServers(ctx) ? 'List the MCP servers of this conversation' : 'Manage MCP servers in Settings…', keywords: 'tools integrations servers connectors' },
     ...(ctx.provider === 'codex' && ctx.live ? (['skills', 'apps', 'plugins'] as const).map(name => ({
       key: `lazybox:${name}`, name, group: 'lazybox' as const, icon: 'puzzle', description: `List Codex ${name}`,
     })) : []),
@@ -547,7 +551,7 @@ export function shortTokens(n: number): string {
  * "Compacted context: 156k → 61k tokens". Empty for anything else.
  */
 export function commandLine(type: string, text: string, status: string, data: Record<string, unknown>): string {
-  if (type === 'mcp_servers' || type === 'provider_catalog') return text;
+  if (type === 'provider_catalog') return text;
   if (type === 'model_changed' && text) return `Switched model to ${text}${status === 'restart' ? ' · the agent restarted' : status === 'next_turn' ? ' · from the next turn' : ''}`;
   if (type === 'permission_changed' && text) return `Permissions: ${PERMISSION_LABELS[text as PermissionMode] || text}${status === 'restart' ? ' · the agent restarted' : ''}`;
   if (type === 'compacted') {

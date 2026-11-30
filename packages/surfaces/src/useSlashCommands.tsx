@@ -15,7 +15,7 @@ import { SlashMenu, SLASH_MENU_ID, slashOptionId } from './SlashMenu';
 import { useDismiss } from './dismiss';
 import { useConfirmCard } from './confirm-card';
 import {
-  boxAfterCommand, decideSend, findCommand, lazyboxCommands, mergeModels, orderedModelChoices, modelRestartText, paletteCommand, reviewRequest, providerCommands, resolveModel, sameModel, slashCommandList, slashMenu, snippetCommands,
+  boxAfterCommand, decideSend, findCommand, lazyboxCommands, listsMcpServers, mergeModels, orderedModelChoices, modelRestartText, paletteCommand, reviewRequest, providerCommands, resolveModel, sameModel, slashCommandList, slashMenu, snippetCommands,
   type CommandCatalog, type ProviderModel, type SlashChoice, type SlashCommand, type SlashContext, type SlashMenuState,
 } from './slash-commands';
 import { useProviderAvailability } from './useProviderAvailability';
@@ -311,6 +311,7 @@ export function useSlashCommands(o: Options) {
           .catch(e => onError(humanError(e)));
         break;
       case 'mcp':
+        if (!listsMcpServers({ provider, live: !!latest.current.session && !latest.current.session.closed })) { if (!runAction('settings.open', 'mcp')) notice('MCP servers are in Settings → MCP servers'); break; }
         void api.apply({ sessionId: latest.current.sessionID, operationId: crypto.randomUUID(), operation: { case: 'listMcpServers', value: {} } })
           .then(receipt => { if (receipt.delivery === 'failed') onError(receipt.error || 'Could not list MCP servers.'); })
           .catch(e => onError(humanError(e)));

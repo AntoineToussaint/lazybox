@@ -30,6 +30,7 @@ import assert from 'node:assert/strict';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import {monacoVimCompat} from './monaco-vim-compat.mjs';
 import { collectContextPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
+import { logFocus } from './fixtures/focus-log.mjs';
 
 const fixture=await startRunnerFixture();
 // Five conversations in Alpha, so the sidebar lists them under the workspace, and the review of the first.
@@ -124,7 +125,7 @@ async function tabsOn(){
  const errors=await collectContextPageErrors(context);
  const reload=reloader(()=>page);
  await context.addInitScript(([key,a,b])=>{if(sessionStorage.getItem('seeded'))return;sessionStorage.setItem('seeded','1');localStorage.setItem(`${key}:workspace:alpha:pages`,a);localStorage.setItem(`${key}:workspace:beta:pages`,b);},[scope,JSON.stringify(alpha),JSON.stringify(beta)]);
- const page=await context.newPage();page.setDefaultTimeout(15000);
+ const page=await context.newPage();page.setDefaultTimeout(15000);await logFocus(page);
  const {chatTabs,tab,titles,previews,row,inFront,workspace}=tabsOf(page);
  const all=['Review of the main conversation','Main alpha conversation','Second alpha conversation','Third alpha conversation','Fourth alpha conversation','Fifth alpha conversation'];
  await page.goto(`${origin}/?view=workspace&collection=alpha#token=${fixture.token}`);

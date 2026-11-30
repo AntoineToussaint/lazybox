@@ -99,8 +99,9 @@ try{
  await expect(page.locator('html.is-dragging')).toHaveCount(1);
  await page.mouse.move(edge.x+edge.width/2+60,edge.y+edge.height/2,{steps:6});
  // Wait for the final move to reach the layout before releasing the pointer.
- // WebKit can otherwise end the drag with the preceding interpolated move.
- await expect.poll(sidebarWidth).toBeGreaterThan(330);
+ // WebKit can drop the last of a burst of moves (the width then stays at the
+ // one before it): a hand goes on sending them, so the final one is sent again.
+ await expect.poll(async()=>{await page.mouse.move(edge.x+edge.width/2+60,edge.y+edge.height/2);return sidebarWidth();}).toBeGreaterThan(330);
  await page.mouse.up();
  await expect.poll(sidebarWidth).toBeGreaterThan(330);
  await expect.poll(()=>page.getByRole('separator',{name:'Resize Workspaces sidebar'}).getAttribute('aria-valuenow')).toBe(String(await sidebarWidth()));

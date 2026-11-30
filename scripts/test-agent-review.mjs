@@ -161,9 +161,11 @@ try{
  await menu.getByRole('menuitem',{name:'Review the changes with Codex'}).click();
  await expect.poll(()=>starts().length).toBe(2);
  assert.equal(starts()[1].sourceSessionId,author.id,'the reviewer conversation is never itself reviewed');
- fixture.finishReview(fixture.reviewOf('alpha').runs.at(-1).id);
+ const listed=fixture.reviewOf('alpha').runs.at(-1).id;
+ fixture.finishReview(listed);
  fixture.runnerSettings.review.loop='ask';
- await page.waitForResponse(response=>response.url().endsWith('/ListReviewComments') && response.ok());
+ // Not just the next reply, which may have left before the review finished: while one runs, starting again only shows it.
+ await page.waitForResponse(async response=>response.url().endsWith('/ListReviewComments')&&response.ok()&&(await response.json()).runs?.find(run=>run.id===listed)?.state==='done');
 
  // 8. ⌘K: "Review changes with Claude".
  await page.keyboard.press(`${mod}+k`);

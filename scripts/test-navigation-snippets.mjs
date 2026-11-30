@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { startRunnerFixture } from "./fixtures/runner-ui.mjs";
 import { collectPageErrors, drainPageErrors } from "./fixtures/page-errors.mjs";
+import { logFocus } from "./fixtures/focus-log.mjs";
 const f = await startRunnerFixture();
 f.openEvents(f.sessions[0].id);
 Object.assign(f.library[0], {
@@ -39,6 +40,7 @@ try {
   page.setDefaultTimeout(10000);
   const errors = [];
   await collectPageErrors(page, errors);
+  await logFocus(page);
   await page.route("**/ListSnippets", async route => {
     const response = await route.fetch();
     const { snippets } = await response.json();

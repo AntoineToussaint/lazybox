@@ -22,6 +22,7 @@ import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
+import { logFocus } from './fixtures/focus-log.mjs';
 
 const listen = handler => new Promise(resolve => { const s = createHttp(handler); s.listen(0, '127.0.0.1', () => resolve(s)); });
 // Where a malicious extension would send what it read: nothing may arrive.
@@ -55,7 +56,7 @@ async function scenario(browser, scheme, full) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
-  const errors = []; await collectPageErrors(page, errors);
+  const errors = []; await collectPageErrors(page, errors); await logFocus(page);
   const shot = name => page.screenshot({ path: `.cache/extensions-${name}-${scheme}.png` });
   await page.goto(url);
   await expect(page.locator('.page-layout .panel-chat').getByRole('textbox', { name: 'Message', exact: true })).toBeEnabled();
@@ -97,6 +98,19 @@ async function scenario(browser, scheme, full) {
     await expect(catalog.locator(':scope > li')).toHaveCount(17);
     await status.selectOption('all');
     await search.fill('coding style');
+    // However late the next frame is, a panel just opened never takes the focus from someone already using it.
+    const late = await context.newPage(); late.setDefaultTimeout(10000); await collectPageErrors(late, errors);
+    await late.goto(url);
+    await expect(late.locator('.page-layout .panel-chat').getByRole('textbox', { name: 'Message', exact: true })).toBeEnabled();
+    await late.locator('summary[aria-label="Panels"]').click();
+    await late.evaluate(() => { const frame = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = run => setTimeout(() => frame(run), 600); window.taken = []; });
+    await late.getByRole('button', { name: 'New Extensions panel', exact: true }).click();
+    const lateStatus = late.getByRole('combobox', { name: 'Installation status' });
+    await lateStatus.selectOption('available');
+    await late.evaluate(() => { const focus = HTMLElement.prototype.focus; HTMLElement.prototype.focus = function (...args) { window.taken.push(this.getAttribute('aria-label') || this.className); return focus.apply(this, args); }; });
+    await late.waitForTimeout(2200);
+    assert.deepEqual(await late.evaluate(() => window.taken), [], 'the app moved the focus under someone using the panel');
+    await drainPageErrors(errors); await late.close();
     await expect(panel.getByText('Clone Me',{exact:true})).toBeVisible();
     await category.selectOption('Code & documentation');
     await expect(panel.getByText('No matching extensions.',{exact:false})).toBeVisible();

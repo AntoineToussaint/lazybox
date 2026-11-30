@@ -59,3 +59,26 @@ test('owners keep their own requests, and an unmounted owner leaves none waiting
   assert.equal(focusWaiting(), false, 'an owner off the page no longer holds the palette back');
   offDock();
 });
+
+// Regression: focus alone missed a person who had gone on. In WebKit a pressed
+// button takes no focus and a menu's choice can come without any, so a panel
+// took the keyboard from someone already using it (extensions).
+test('using the page drops a waiting focus, even when no focus moves; a key press keeps it', async () => {
+  const listeners = new Map<string, { run: () => void; capture: unknown }>();
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { addEventListener: (type: string, run: () => void, capture: unknown) => listeners.set(type, { run, capture }) } });
+  try {
+    // A copy of the module of its own: it listens once per page.
+    const fresh = await import(`../packages/surfaces/src/pending-focus.ts?page=${Date.now()}`) as typeof import('../packages/surfaces/src/pending-focus.ts');
+    const focus = new fresh.PendingFocus<string>(), untrack = fresh.trackFocus(focus);
+    for (const type of ['focusin', 'pointerdown', 'input', 'change']) {
+      focus.ask('panel');
+      assert.ok(listeners.has(type), `${type} is heard`);
+      assert.equal(listeners.get(type)!.capture, true, `${type} is heard before the page acts on it, so what it asks for stays`);
+      listeners.get(type)!.run();
+      assert.equal(focus.waiting, null, `${type} drops it`);
+    }
+    assert.equal(listeners.has('keydown'), false, 'typing right after opening a conversation still reaches its message box');
+    untrack();
+  } finally { if (before) Object.defineProperty(globalThis, 'document', before); else delete (globalThis as { document?: unknown }).document; }
+});

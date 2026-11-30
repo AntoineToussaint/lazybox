@@ -58,11 +58,12 @@ try{
  await expect(composer).toBeVisible();
  const menu=page.locator('.context-menu[data-depth="0"]');
  const item=name=>menu.getByRole('menuitem',{name,exact:true});
- const lastPrevented=async()=>{await page.waitForTimeout(30);return page.evaluate(()=>window.__menus.at(-1)?.prevented);};
+ // The verdict on the next press: recorded a task after it, however late that is on a busy machine.
+ const pressed=async press=>{const before=await page.evaluate(()=>window.__menus.length);await press();await expect.poll(()=>page.evaluate(()=>window.__menus.length)).toBeGreaterThan(before);return page.evaluate(()=>window.__menus.at(-1).prevented);};
  const copied=()=>page.evaluate(()=>window.__copied.at(-1));
  const labels=()=>menu.locator('.context-menu-label').allTextContents();
  const close=async()=>{await page.keyboard.press('Escape');await expect(menu).toHaveCount(0);};
- const open=async(locator,options={})=>{await locator.click({button:'right',...options});await expect(menu).toBeVisible();assert.equal(await lastPrevented(),true,'the browser menu never shows');};
+ const open=async(locator,options={})=>{assert.equal(await pressed(()=>locator.click({button:'right',...options})),true,'the browser menu never shows');await expect(menu).toBeVisible();};
 
  // A chat message: quote, copy, find the prompt.
  const agentMessage=chat.locator('article.message.message_delta').filter({hasText:'The parser fails'});
@@ -208,8 +209,7 @@ try{
  }
 
  // Text fields keep the native menu (spelling, paste, emoji).
- await composer.click({button:'right'});
- assert.equal(await lastPrevented(),false,'the composer keeps the native menu');await expect(menu).toHaveCount(0);
+ assert.equal(await pressed(()=>composer.click({button:'right'})),false,'the composer keeps the native menu');await expect(menu).toHaveCount(0);
  await page.keyboard.press('Escape');
 
  // Nowhere in particular: Reload window, and the inspector in development.
@@ -264,7 +264,7 @@ try{
  await item('Rename workspace').click();
  await expect(page.getByRole('textbox',{name:'Workspace name'})).toBeFocused();
  // The rename field keeps the native menu.
- await page.getByRole('textbox',{name:'Workspace name'}).click({button:'right'});assert.equal(await lastPrevented(),false);
+ assert.equal(await pressed(()=>page.getByRole('textbox',{name:'Workspace name'}).click({button:'right'})),false);
  await page.getByRole('textbox',{name:'Workspace name'}).press('Escape');await expect(page.getByRole('textbox',{name:'Workspace name'})).toHaveCount(0);
  await row.getByLabel('Actions for Alpha feature',{exact:true}).click();
  const dots=row.locator('.action-popover');

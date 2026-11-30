@@ -900,7 +900,7 @@ func (b *Bench) openWithID(id, profile, cwd, resume string, options accounts.Opt
 	if err = options.Validate(); err != nil {
 		return nil, err
 	}
-	if err = b.claudeSignInAllowed(selected); err != nil {
+	if err = b.startAllowed(selected); err != nil {
 		return nil, err
 	}
 	env, err := b.profileEnv(selected)

@@ -111,17 +111,17 @@ func (a *AccountClient) CancelLogin(ctx context.Context, id string) error {
 	return err
 }
 
-// SignedInEmail is the account this CODEX_HOME is signed in to.
-func (a *AccountClient) SignedInEmail(ctx context.Context) (string, error) {
+// SignedInAccount is the account this CODEX_HOME is signed in to now.
+func (a *AccountClient) SignedInAccount(ctx context.Context) (string, bool, error) {
 	raw, err := a.p.Call(ctx, "account/read", map[string]bool{"refreshToken": false})
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	var response struct{ Account *struct{ Email string } }
 	if err = json.Unmarshal(raw, &response); err != nil || response.Account == nil {
-		return "", err
+		return "", false, err
 	}
-	return strings.TrimSpace(response.Account.Email), nil
+	return strings.TrimSpace(response.Account.Email), true, nil
 }
 
 // SignOut signs this CODEX_HOME out.

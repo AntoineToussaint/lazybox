@@ -47,7 +47,7 @@ func (b *Bench) SwitchSubscription(ctx context.Context, e *Execution, profileID 
 	if target.Provider != e.Profile.Provider {
 		return errors.New("a conversation can only switch to a subscription of its own provider")
 	}
-	if err = b.claudeSignInAllowed(target); err != nil {
+	if err = b.startAllowed(target); err != nil {
 		return err
 	}
 	if target.ID != live.Snapshot().Profile && !b.Accounts.Eligible(target.ID, time.Now()) {

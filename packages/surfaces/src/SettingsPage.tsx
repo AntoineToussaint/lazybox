@@ -106,7 +106,7 @@ function comebackLine(back: Comeback, now: number, refreshing: boolean, wrongAcc
     case 'back': { const when = backWhen(back.resetAt, now); return { text: `${when[0].toUpperCase()}${when.slice(1)}`, tone: 'warn' }; }
     case 'due': return { text: refreshing ? 'Should be available again — checking…' : 'Should be available again. Refresh to confirm.', tone: 'muted' };
     case 'unknown': return { text: 'Limit reached · reset time not reported. Refresh to check again.', tone: 'warn' };
-    case 'sign-in': return { text: wrongAccount ? 'Signed in to another account. Sign in again with the address above.' : 'Signed out by the provider.', tone: 'bad' };
+    case 'sign-in': return { text: wrongAccount ? 'This sign-in is not confirmed as the address above. Sign in again with that address.' : 'Signed out by the provider.', tone: 'bad' };
     case 'billing': return { text: 'The provider reports a billing problem with this account.', tone: 'bad' };
   }
 }

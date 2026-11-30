@@ -33,11 +33,14 @@ if sys.argv[1:]==['auth','login','--claudeai','--email=work@example.invalid']:
  time.sleep(.2)
  open(home+'/fixture-auth','w').write('fixture-private-login')
 elif sys.argv[1:]==['auth','status']:
- assert os.path.isfile(home+'/fixture-auth')
+ if not os.path.isfile(home+'/fixture-auth'):
+  print(json.dumps({'loggedIn':False}));sys.exit(1)
  print(json.dumps({'loggedIn':True,'authMethod':'claude.ai','configDirectory':'/wrong' if os.environ['FIXTURE_MODE']=='wrong-store' else home,'email':'work@example.invalid'}))
 elif sys.argv[1:]==['auth','logout']:
  assert not os.environ.get('DISABLE_LOGOUT_COMMAND')
+ if os.path.exists(home+'/keep-login'):sys.exit(0)
  os.remove(home+'/fixture-auth')
+ sys.exit(1) # removed here; the server did not confirm the revocation
 else:raise Exception('unexpected CLI command')
 `
 			if err := os.WriteFile(binary, []byte(source), 0700); err != nil {
@@ -66,8 +69,18 @@ else:raise Exception('unexpected CLI command')
 				t.Fatalf("unexpected completion: %v", err)
 			}
 			if mode == "success" {
-				if email, err := client.SignedInEmail(ctx); err != nil || email != "work@example.invalid" {
+				if email, signedIn, err := client.SignedInAccount(ctx); err != nil || !signedIn || email != "work@example.invalid" {
 					t.Fatal("signed-in account not reported", email, err)
+				}
+				keep := filepath.Join(home, "keep-login")
+				if err = os.WriteFile(keep, nil, 0600); err != nil {
+					t.Fatal(err)
+				}
+				if client.SignOut(ctx) == nil {
+					t.Fatal("a login that is still there was reported signed out")
+				}
+				if err = os.Remove(keep); err != nil {
+					t.Fatal(err)
 				}
 				if err = client.SignOut(ctx); err != nil {
 					t.Fatal(err)

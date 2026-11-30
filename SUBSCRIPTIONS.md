@@ -182,12 +182,21 @@ provider signs in inside the subscription's own private folder, so its ID,
 name, settings and the conversations on it stay. Cancelling, failing
 or timing out never removes the subscription or its folder. The Runner:
 
-- refuses a subscription it has not seen signed out (`auth_required`), so a
-  working sign-in is never replaced; CLI sign-ins; and imported tokens;
+- refuses a subscription it has not seen signed out (`auth_required`), CLI
+  sign-ins, and imported tokens;
+- reads the subscription's usage first, since another Runner sharing it (Dev
+  and Working) may have signed in meanwhile: a login that works is kept and
+  nothing opens. When the provider cannot be asked, the sign-in goes on; when
+  this Runner did not ask (it is closing, or already checking four
+  subscriptions), the sign-in stops and asks to try again;
+- refuses a subscription another Runner sharing the account store has
+  removed: it re-reads the saved list once it holds the folder, since this
+  Runner's own list only learns of additions;
 - asks for the same Claude gate as adding one
   ([CLAUDE_COMPLIANCE.md](CLAUDE_COMPLIANCE.md)); with it off the card has no
   button;
-- runs one sign-in per subscription at a time, and refuses **Remove**
+- runs one sign-in per subscription at a time, across every Runner sharing it
+  (`accounts.LockSignIn`, a file lock beside the folder), and refuses **Remove**
   meanwhile. One started right after a cancelled one (another sign-in method)
   waits for that one's process to close;
 - passes the known address to Claude (`auth login --email`, a hint), and
@@ -197,12 +206,23 @@ or timing out never removes the subscription or its folder. The Runner:
   `wrong_account`, naming both; so is one the provider does not name. A sign-in
   that was cancelled, timed out or could not be confirmed is checked too, since
   the provider may have saved it. With no known address nothing is compared.
+  Each question to the provider has its own time limit and is still asked while
+  the Runner shuts down. Signed out means Claude reports no login left, however
+  `auth logout` exits (it can remove the login and fail to confirm the
+  revocation). A login that cannot be undone is recorded as `wrong_account`,
+  and marked beside the folder (`accounts.MarkUnconfirmed`,
+  `<id>.unconfirmed`) so every Runner sharing it starts no agent on it. A
+  sign-in confirmed as the subscription's address, a sign-out, or a usage
+  report naming that address or no login lifts the mark.
 
 The first address seen for a subscription stays its address
 (`accounts.State.Observe`). A report naming another one, from any source, is
 not recorded as this subscription's: the card keeps its address and usage and
 reads **Sign-in required** (`wrong_account`) until a report names the right
-address. An account whose address changes at the provider is added as a new
+address or the provider reports no login at all. Until then no new agent process
+starts on it (a new conversation, a resume or a switch); one already running
+goes on. Addresses are compared, not organizations: one address in two
+organizations is not told apart. An account whose address changes at the provider is added as a new
 subscription.
 
 On success the account reads available at once, then its usage is refreshed.

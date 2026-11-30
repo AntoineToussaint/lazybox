@@ -85,6 +85,8 @@ try {
       await expect(attach).toBeEnabled();
       await editor.getByRole('button', { name: 'Redo', exact: true }).click();
       await expect(attach).toBeDisabled();
+      // Redo is off now. It must not keep the focus, where no shortcut works.
+      assert.deepEqual(await page.evaluate(() => [document.activeElement.matches(':disabled'), !!document.activeElement.closest('.excalidraw')]), [false, true], 'the drawing has the focus after Redo');
       await page.keyboard.press('t');
       await expect(editor.getByRole('radio', { name: /^text/i }).first()).toBeChecked();
       await page.mouse.click(cx, cy);

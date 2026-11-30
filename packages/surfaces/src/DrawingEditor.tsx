@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { Excalidraw, convertToExcalidrawElements, exportToBlob, exportToCanvas, getCommonBounds, loadFromBlob, MainMenu } from '@excalidraw/excalidraw';
 import type { BinaryFileData, ExcalidrawImperativeAPI, ExcalidrawInitialDataState } from '@excalidraw/excalidraw/types';
 import '@excalidraw/excalidraw/index.css';
@@ -22,6 +22,23 @@ function drawingHistoryShortcut(event: ReactKeyboardEvent<HTMLDivElement>) {
   target.dispatchEvent(new KeyboardEvent('keydown', {
     key: 'z', code: 'KeyZ', ctrlKey: !isMac, metaKey: isMac,
     shiftKey: redoWithY || event.shiftKey, bubbles: true, cancelable: true,
+  }));
+}
+
+/**
+ * Undo and Redo turn off when nothing is left to undo or redo, while they have
+ * the focus: keys then go nowhere, and the tool shortcuts stop until a click on
+ * the canvas. A click gives the focus back to the drawing at once; from the
+ * keyboard the button keeps it for as long as it works.
+ */
+function keepDrawingFocus(event: ReactMouseEvent<HTMLDivElement>) {
+  const drawing = event.currentTarget.querySelector<HTMLElement>('.excalidraw');
+  const button = event.target instanceof Element && event.target.closest<HTMLButtonElement>('.undo-redo-buttons button');
+  if (!drawing || !button) return;
+  const focus = () => drawing.focus({ preventScroll: true });
+  if (event.detail > 0) { focus(); return; }
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (button.disabled && (document.activeElement === button || document.activeElement === document.body)) focus();
   }));
 }
 
@@ -113,7 +130,7 @@ export default function DrawingEditor({ diagram, file, onAttach, onMask, onError
     } catch (error) { onError(String(error)); }
     finally { URL.revokeObjectURL(original.src); setSaving(false); }
   }
-  return <><div className="drawing-canvas" onKeyDownCapture={drawingHistoryShortcut}>{scene && <Excalidraw autoFocus onChange={elements => setHasElements(elements.some(element => !element.isDeleted))} theme={theme.scheme} initialData={scene} excalidrawAPI={setApi}
+  return <><div className="drawing-canvas" onKeyDownCapture={drawingHistoryShortcut} onClick={keepDrawingFocus}>{scene && <Excalidraw autoFocus onChange={elements => setHasElements(elements.some(element => !element.isDeleted))} theme={theme.scheme} initialData={scene} excalidrawAPI={setApi}
     UIOptions={{ canvasActions: { export: false, saveAsImage: false } }}><MainMenu><MainMenu.DefaultItems.Help/><MainMenu.DefaultItems.ClearCanvas/></MainMenu></Excalidraw>}</div>
     <div className="drawing-actions">{onMask && <details><summary>Image generation options</summary><button type="button" disabled={!api || saving} onClick={() => void attachMask()}
       title="Keep the original picture and attach a same-size PNG mask. Marks identify pixels to regenerate.">Attach marks as edit mask</button></details>}

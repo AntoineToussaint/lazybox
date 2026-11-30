@@ -128,9 +128,7 @@ or by the push to `main`. What a packaged desktop build does to the pages it
 serves is checked on every pull request by the `packaged-pages` gate
 (`scripts/test-packaged-pages.mjs`): it builds the desktop UI, serves it under
 the app's Content-Security-Policy as Tauri rewrites it, and fails when the
-theme does not apply. The full profile adds native and cross-platform behavior.
-Its macOS Go job is two, side by side: the suite, and the restart race checks
-with the launcher. The release workflow always calls the full profile.
+theme does not apply. The full profile adds native and cross-platform behavior. The release workflow always calls the full profile.
 The TypeScript and UI jobs use the same Playwright image, matched to the
 lockfile, for Chromium and its system libraries.
 

@@ -70,15 +70,11 @@ jobs:
   go:
     needs: plan
     if: needs.plan.outputs.profile == 'full'
-    # The longest job by far when it was one: the suite, and the race checks
-    # with the launcher, run side by side.
-    name: go macOS (${{ matrix.part }})
+    # One job, though two side by side would be faster: macOS runners are scarce,
+    # and a job that never gets one fails the run.
+    name: go (vet, test, race, launcher)
     runs-on: macos-15
     timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [suite, restart and launcher]
     env:
       # Within codex.TestedVersions (internal/runner/adapters/codex/version.go).
       CODEX_VERSION: "0.171.0"
@@ -110,26 +106,21 @@ jobs:
       - name: Use every core for builds
         run: echo "GO_BUILD_JOBS=$(sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
       - name: Vet
-        if: matrix.part == 'suite'
         run: make check-go GOMAXPROCS="$GO_BUILD_JOBS"
       - name: Test (GOMAXPROCS = cores)
-        if: matrix.part == 'suite'
         run: make test GOMAXPROCS="$GO_BUILD_JOBS"
       # The packages that keep agents and commands alive across a Runner
       # restart, under the race detector (session hosts included, via GORACE),
       # on one P: the configuration the release gate runs everything in.
       - name: Race-check the restart packages (GOMAXPROCS=1)
-        if: matrix.part != 'suite'
         run: make test-outlive GOMAXPROCS=1
       # The launcher (environments, service, restart, gates): macOS-only, as
       # the launcher refuses other hosts. The race target installed npm deps.
       - uses: ./.github/actions/playwright
-        if: matrix.part != 'suite'
         with:
           browsers: chromium
           chromium-shell-only: 'true'
       - run: make test-environments
-        if: matrix.part != 'suite'
 
   # The Runner on a Linux machine: the same Go suite and race run as `go`, on
   # Linux. The tests that need systemd (a service whose stop kills its cgroup,

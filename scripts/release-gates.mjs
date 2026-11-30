@@ -252,7 +252,9 @@ async function main() {
   process.on('SIGINT', cancel); process.on('SIGTERM', cancel);
   let report;
   try {
-    const progress = ({ gate, phase, result }) => console.log(`[${gate.id}] ${phase === 'start' ? 'running' : phase === 'retry' ? `${result.status}; running it once more (--retry-flaky)` : result.status === 'flaky' ? 'flaky (passed on retry)' : result.status}`);
+    // A gate ended by a signal, or that could not start, gives no reason of its own.
+    const outcome = ({ status, signal, error }) => status + (signal || error ? ` (${signal || error})` : '');
+    const progress = ({ gate, phase, result }) => console.log(`[${gate.id}] ${phase === 'start' ? 'running' : phase === 'retry' ? `${outcome(result)}; running it once more (--retry-flaky)` : result.status === 'flaky' ? 'flaky (passed on retry)' : outcome(result)}`);
     report = await runGateCatalog(root, profile, { only, retryFlaky: !!options['retry-flaky'], failFast: !!options['fail-fast'], snapshot, signal: controller.signal, onProgress: progress });
     if (report.sourceDigest !== report.finalSourceDigest) report.sourceChanged = changedFiles(snapshots[0], snapshots.at(-1));
     const path = resolve(options.report || join(root, '.cache', `gates-${profile}.json`));

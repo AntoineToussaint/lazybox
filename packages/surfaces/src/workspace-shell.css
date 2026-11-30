@@ -50,7 +50,7 @@
 .workspace-header .workspace-tools{display:flex;align-items:center;gap:4px;min-width:0;padding-inline:8px;border-inline:1px solid var(--line)}
 .workspace-header .workspace-tool-name{min-width:0;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-size:calc(12px * var(--text-scale));font-weight:600}
 button.workspace-pulls-overflow{display:none}
-@media(max-width:1100px){
+@media(max-width:1200px){
   .workspace-header .workspace-tools .pr-pills{display:none}
   button.workspace-pulls-overflow{display:flex}
 }
@@ -69,13 +69,13 @@ button.workspace-pulls-overflow{display:none}
 .workspace-navigator>header{display:flex;align-items:center;justify-content:space-between;min-height:48px;padding:0 16px;border-bottom:1px solid var(--line);font-size:calc(12px * var(--text-scale));color:var(--muted)}
 .workspace-navigator>header>button{width:36px;height:36px;font-size:calc(22px * var(--text-scale));padding:0}
 .workspace-navigator .collection-panel{flex:1;min-height:0;overscroll-behavior:contain}
-@media(min-width:761px) and (max-width:1100px){
+@media(min-width:761px) and (max-width:1200px){
   .workspace-shell .workspace-header{gap:14px}.workspace-shell .workspace-brand{min-width:88px}
   .workspace-shell .workspace-header .runner-indicator{display:none}
 }
 /* Half a laptop screen (a window snapped to one side): the header's tools become icons with their
    tooltips, so the page tabs and the page menu stay on screen and the page never scrolls sideways. */
-@media(min-width:761px) and (max-width:1040px){
+@media(min-width:761px) and (max-width:1080px){
   .workspace-shell .workspace-header{gap:8px}
   .workspace-shell .workspace-header-actions{gap:2px}
   .workspace-shell .toolbar-action{width:34px;height:34px;padding:0;justify-content:center}
@@ -86,10 +86,17 @@ button.workspace-pulls-overflow{display:none}
   .workspace-shell .workspace-header>nav button{padding:0 10px}
   .workspace-header .workspace-tool-name{display:none}
 }
-/* Below 900 px the brand, the page tabs and the workspace tools no longer fit side by side (768 px ran
-   31 px past the window): the brand goes, as it does on a phone. */
-@media(min-width:761px) and (max-width:900px){
+/* Below 940 px the brand, the page tabs and the workspace tools, with the Run control that arrives once
+   the workspace's actions are read, no longer fit side by side: the brand goes, as it does on a phone,
+   Run keeps its icon (its name stays in its tooltip and label), and everything sits closer. If something
+   still makes the header wider, the page tabs scroll inside it, so the page never scrolls sideways. */
+@media(min-width:761px) and (max-width:940px){
   .workspace-shell .workspace-brand{display:none}
+  .workspace-shell .workspace-header{padding:0 8px}
+  .workspace-shell .workspace-header>nav{flex:1 1 auto;min-width:0}
+  .workspace-shell .workspace-header>nav button{flex:none;padding:0 7px}
+  .workspace-header .workspace-tools{padding-inline:4px}
+  .workspace-shell .run-control .run-start .run-text{display:none}
 }
 @media(max-width:760px){
   .workspace-shell .workspace-header{gap:6px;padding:0 8px;flex-shrink:0}

@@ -966,6 +966,12 @@ func (c *Command) reattach(when string) *sessionhost.Client {
 	seq := c.seq
 	c.mu.Unlock()
 	host, err := c.hostBackend.Attach(ctx, c.hostRoot, c.hostID, seq)
+	// A host that dies as it is attached to drops the connection, and one that
+	// is fine can: neither says the command must be stopped. Ask again.
+	for i := 0; i < attachRetries && sessionhost.Dropped(err); i++ {
+		time.Sleep(attachRetryDelay)
+		host, err = c.hostBackend.Attach(ctx, c.hostRoot, c.hostID, seq)
+	}
 	var cause string
 	switch {
 	case err == nil && host.Spawned():
@@ -974,10 +980,7 @@ func (c *Command) reattach(when string) *sessionhost.Client {
 		_ = host.Detach()
 		cause = "command did not start before the Runner restarted"
 	case sessionhost.Gone(err):
-		// A host's exit kills the command's group (processguard): the command
-		// is gone, and its exit status with it.
-		_ = c.hostBackend.Forget(c.hostRoot, c.hostID)
-		c.finish(nil, "", errors.New("command outcome unknown: its session host exited while no Runner was attached"))
+		c.finishGone()
 		return nil
 	default:
 		cause = "command stopped: its session host could not be adopted " + when
@@ -986,10 +989,30 @@ func (c *Command) reattach(when string) *sessionhost.Client {
 	return nil
 }
 
+// How often, and how far apart, a dropped connection to a host is made again.
+const (
+	attachRetries    = 5
+	attachRetryDelay = 50 * time.Millisecond
+)
+
+// finishGone finishes a command whose host no longer exists. A host's exit
+// kills the command's group (processguard): the command is gone, and its exit
+// status with it.
+func (c *Command) finishGone() {
+	_ = c.hostBackend.Forget(c.hostRoot, c.hostID)
+	c.finish(nil, "", errors.New("command outcome unknown: its session host exited while no Runner was attached"))
+}
+
 // stopHost stops a command this Runner cannot supervise and finishes it with
-// cause, or as unconfirmed if the stop is not confirmed.
+// cause, as of unknown outcome if its host was gone already, or as
+// unconfirmed if the stop is not confirmed.
 func (c *Command) stopHost(ctx context.Context, cause string) {
-	if c.hostBackend.Stop(ctx, c.hostRoot, c.hostID) != nil {
+	err := c.hostBackend.Stop(ctx, c.hostRoot, c.hostID)
+	if sessionhost.Gone(err) {
+		c.finishGone()
+		return
+	}
+	if err != nil {
 		cause = processguard.ErrCleanupUnconfirmed.Error()
 	}
 	c.finish(nil, "", errors.New(cause))

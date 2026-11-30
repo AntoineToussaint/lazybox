@@ -166,7 +166,7 @@
 /* A tablet-width window: the header's tools become icons (their names stay in
    their tooltips and accessible names), so Panels, Layout and Help fit beside
    them without the header running off the page. */
-@media (min-width: 761px) and (max-width: 1100px) {
+@media (min-width: 761px) and (max-width: 1200px) {
   .workspace-shell .workspace-header-actions{gap:2px;min-width:0}
   .workspace-shell .workspace-header-actions .toolbar-action{padding:0 8px}
   .workspace-shell .workspace-header-actions .toolbar-action>span{display:none}

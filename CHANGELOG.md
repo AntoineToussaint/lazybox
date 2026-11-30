@@ -49,7 +49,7 @@ leave out.
 
 ### Claude and your accounts
 
-- **Sign in again** A subscription the provider signed out has **Sign in again** on its card in Settings → Subscriptions: one click opens the provider's page, and the subscription keeps its name, settings and conversations. Signing in with another account by mistake is caught and undone. Claude subscriptions need Claude sign-in in Lazybox on.
+- **Sign in again** A subscription the provider signed out has **Sign in again** on its card in Settings → Subscriptions: it names the address to sign in with, and opens the provider's page (or copies its link, for a private window) when you ask. The subscription keeps its name, settings and conversations. Another account's sign-in is undone, and a refresh never moves a subscription to another account. Claude subscriptions need Claude sign-in in Lazybox on.
 - **A locked Keychain is not a sign-out** When the macOS Keychain refuses Claude's renewed sign-in, the conversation asks you to unlock the Keychain and send your message again. Your sign-in is still there, so the subscription is no longer marked as needing a sign-in, switched away from, or left out of reviews.
 - **Renaming a subscription keeps its conversations** Conversations on a renamed subscription resume again. They had stopped with "saved account configuration changed; reconcile before resuming".
 - **Continue in Codex when Claude hits its limit** The limit card offers available accounts and can open a fresh Codex conversation in the same workspace with a draft to review.
@@ -157,6 +157,8 @@ leave out.
 - **Context follows active agents** The main agent appears first. Each subagent drops out when its work ends, while its token cost remains in the conversation total.
 - **The context popover stays open** Opening context and cost as a conversation loads no longer closes it a moment later or empties it: its figures and what you unfolded stay until the conversation's own come in. Folding a group of its transcript sizes keeps the breakdown, and a window that opens another conversation never shows the usage of the one it left.
 - **The ⋯ menu shows what is current** A conversation's permission mode and model are shown selected, like Activity detail: YOLO no longer looks unavailable when it is the mode in use, and only a mode the agent cannot take (YOLO in plan mode) is greyed, with why. A conversation on its agent's default model shows Default as current, a Codex conversation names its model from the start, and a long list of models shows the first few, then More.
+- **Preview a pasted link** Paste a link to a public web page and choose Show preview to see its title and picture above your message. The site is contacted only when you ask, and × keeps the link.
+- **See a PDF's first page** PDFs show their first page in the message box and in sent messages; hover to see it larger. It is drawn on your device, and a paired phone keeps the icon.
 - **Attachments are boxes** Files, images, PDFs and big pastes sit above the message as boxes you preview, reorder and remove. Claude, Codex and ACP agents all receive them.
 - **A quieter conversation** What Lazybox tells an agent is one event line, a restart is a small mark, background work is counted, and the usage popover breaks down what tokens cost.
 - **Long conversations open at once** The latest turns show first; earlier ones load behind them.

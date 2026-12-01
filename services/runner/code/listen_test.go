@@ -43,7 +43,7 @@ func TestRunnerListenersAnswerOnlyOnLoopback(t *testing.T) {
 	if host != "localhost" {
 		t.Fatalf("a native run binds %q, not its carrier's host", host)
 	}
-	grpcPort, connectPort := freePort(t), freePort(t)
+	grpcPort, connectPort := freePorts(t)
 	config := &adapters.Configuration{EndpointGrpcPort: grpcPort, EndpointGrpcHost: host, EndpointConnectPort: &connectPort, EndpointConnectHost: host}
 	if err := requireLoopbackListeners(context.Background(), config); err != nil {
 		t.Fatal(err)
@@ -73,14 +73,21 @@ func TestRunnerListenersAnswerOnlyOnLoopback(t *testing.T) {
 	}
 }
 
-func freePort(t *testing.T) uint16 {
+// freePorts returns two different free ports. Both are held open until both
+// are known: a port asked for after the first was released can be that same
+// port again, and the two listeners then collide ("address already in use").
+func freePorts(t *testing.T) (uint16, uint16) {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	var ports [2]uint16
+	for i := range ports {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer l.Close()
+		ports[i] = uint16(l.Addr().(*net.TCPAddr).Port)
 	}
-	defer l.Close()
-	return uint16(l.Addr().(*net.TCPAddr).Port)
+	return ports[0], ports[1]
 }
 
 func answers(t *testing.T, host string, port uint16, within time.Duration) {

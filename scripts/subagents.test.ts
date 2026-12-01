@@ -669,3 +669,48 @@ test('a retained tail starting at a command lifecycle frame never creates a revi
     assert.ok(!ended.messages.some(message => message.type === 'subagent'));
   }
 });
+
+test('background work of an agent lost across a restart ends with it, and a resumed conversation does not count it as running', () => {
+  cursor = 0n;
+  const agentId = 'attempt-0:claude-tool:toolu_bg', shellId = 'attempt-0:claude-tool:toolu_sh';
+  let t = fold(emptyTranscript(),
+    record(0, { type: 'operation_accepted', text: 'Confirm the baselines' }),
+    record(10, { type: 'tool_activity', data: call('toolu_bg', 'Agent', 'running', { input: { description: 'Confirming baselines', prompt: 'Run the checker.', run_in_background: true } }) }),
+    record(20, { type: 'agent_status', agentId, parentAgentId: 'root', nativeId: 'task-bg', status: 'running', name: 'Confirming baselines', agentKind: 'local_agent', data: { toolUseId: 'toolu_bg', backgrounded: true } }),
+    record(30, { type: 'tool_activity', data: call('toolu_sh', 'Bash', 'running', { input: { command: 'until false; do sleep 8; done', run_in_background: true } }) }),
+    record(40, { type: 'agent_status', agentId: shellId, parentAgentId: 'root', nativeId: 'bash-1', status: 'running', name: 'until false; do sleep 8; done', agentKind: 'local_bash', data: { toolUseId: 'toolu_sh', backgrounded: true, taskType: 'local_bash' } }),
+    record(50, { type: 'turn_ended', status: 'completed' }),
+  );
+  const running = () => Object.values(t.subagents.byId).filter(agent => ['starting', 'running', 'waiting'].includes(agent.status));
+  // Background work outlives the turn.
+  assert.equal(running().length, 2);
+  // The machine restarted; the Runner found the agent's host gone and said so (runner/adopt.go endInterrupted).
+  t = fold(t, record(3_600_000, { type: 'agent_lost', status: 'host_gone_after_restart', text: 'Lazybox restarted after this agent stopped.' }));
+  assert.deepEqual(running(), [], 'an agent that is gone runs nothing');
+  for (const agent of Object.values(t.subagents.byId)) {
+    assert.equal(agent.status, 'unknown');
+    // Its time ends at its last own event, not hours later, nor now.
+    assert.ok(agentElapsed(agent, T0 + 600 * 3_600_000)! <= 40, `${agent.id}: ${agentElapsed(agent, T0 + 600 * 3_600_000)}`);
+  }
+  // The successor execution continues the same timeline: the old work stays ended.
+  t = fold(t, record(3_600_100, { type: 'operation_accepted', text: 'Continue' }), record(3_600_200, { type: 'turn_ended', status: 'completed' }));
+  assert.deepEqual(running(), []);
+});
+
+test('a successor execution owns none of its predecessor\'s background work, even when the predecessor\'s end was never journaled', () => {
+  cursor = 0n;
+  const shellId = 'attempt-0:claude-tool:toolu_sh';
+  let t = fold(emptyTranscript(),
+    record(0, { type: 'execution_context' }),
+    record(10, { type: 'tool_activity', data: call('toolu_sh', 'Bash', 'running', { input: { command: 'lazybox run -- make dev', run_in_background: true } }) }),
+    record(20, { type: 'agent_status', agentId: shellId, parentAgentId: 'root', nativeId: 'bash-1', status: 'running', name: 'lazybox run -- make dev', agentKind: 'local_bash', data: { toolUseId: 'toolu_sh', backgrounded: true, taskType: 'local_bash' } }),
+    record(30, { type: 'turn_ended', status: 'completed' }),
+  );
+  assert.equal(t.subagents.byId[shellId].status, 'running');
+  // The Runner closed that execution on restart without writing to it (runner/history.go restore);
+  // the conversation's successor opens the next stretch of the same timeline.
+  t = fold(t, record(500 * 3_600_000, { type: 'execution_context' }), record(500 * 3_600_000 + 10, { type: 'session_opened' }));
+  const shell = t.subagents.byId[shellId];
+  assert.equal(shell.status, 'unknown');
+  assert.equal(agentElapsed(shell, T0 + 600 * 3_600_000), 0, 'its time ends at its last own event');
+});

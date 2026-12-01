@@ -416,7 +416,10 @@ then *Stopped by you*. A skill Claude runs in a sub-agent of its own (a forked
 `/code-review`) has no stop of its own: interrupt the turn to end it. A
 sub-agent the turn waited on cannot outlive the turn: if its end was never
 reported, its card says *Ended without a report*, its clock stopped at its
-last step. A step Claude did not run because you interrupted reads
+last step. Background work ends with the agent that ran it: when the agent
+exits, or Lazybox restarts and finds it gone, its background sub-agents and
+commands read *Status unknown*, their clocks stopped at their last step, and
+they stay ended when the conversation resumes. A step Claude did not run because you interrupted reads
 *Stopped*, and one you declined *Denied*; Claude's own words are in its
 details.
 

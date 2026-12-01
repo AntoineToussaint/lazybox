@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
+import { controlAnswered, keyboardControlOf, listAskedAt } from './terminal-control';
 import { Code, ConnectError, type RunnerClient } from '@lazybox/client-core';
 import type { Collection, TerminalStatus } from '@lazybox/protocol';
 import type { ViewStateStore } from '@lazybox/platform';
@@ -86,18 +87,6 @@ function exitText(status: TerminalStatus) {
   return status.error || (status.signal ? `${program} ended by ${status.signal}` : status.exitCode === undefined ? `${program} ended` : `${program} exited with code ${status.exitCode}`);
 }
 
-/**
- * Who controls a terminal's keyboard, as the Runner last answered this window,
- * and when. A list asked for before that answer can still say who had it
- * earlier, so `withControl` keeps the answer over such a list.
- */
-const controls = new Map<string, { keyboardControl: string; at: number }>();
-const withControl = (terminal: TerminalStatus, askedAt: number): TerminalStatus => {
-  const answered = controls.get(terminal.id);
-  if (!answered || answered.at < askedAt) return terminal;
-  return { ...terminal, keyboardControl: answered.keyboardControl };
-};
-
 export function TerminalPanel({ workspaceId, collections, viewState, onClosePanel, initialTerminalId, initialInput, sessionId = '', onShowSession }: { workspaceId: string; collections: Collection[]; viewState?: ViewStateStore; initialTerminalId?: string; initialInput?: string; onClosePanel?(): void; /** The page's conversation: where Add selection to draft goes. */ sessionId?: string; onShowSession?(target: ViewTarget): void }) {
   const conversation = useWorkConversation(workspaceId, sessionId);
   // A terminal's selection goes to the work conversation's message box, as a block to review and send.
@@ -126,7 +115,8 @@ export function TerminalPanel({ workspaceId, collections, viewState, onClosePane
     const result = await api.listTerminals({ collectionId: workspaceId }, { signal });
     // An extension's command is shown in its own panel: never a tab here, nor switched to, until asked for.
     if (signal?.aborted) return;
-    const shown = result.terminals.filter(listedInTerminalPanel).map(terminal => withControl(terminal, askedAt));
+    const shown = result.terminals.filter(listedInTerminalPanel);
+    listAskedAt(shown, askedAt);
     setTerminals(shown); listed.current = shown;
     const ids = shown.map(value => value.id);
     // A terminal that appeared since the last look was just opened: show it.
@@ -245,10 +235,9 @@ function TerminalView({ api, terminal, initialCommand, focusRef, autoFocus = tru
   const [status, setStatus] = useState<TerminalStatus>(terminal);
   const [connection, setConnection] = useState('Connecting');
   const id = terminal.id;
-  const [keyboard, setKeyboard] = useState(terminal.keyboardControl);
+  const keyboard = keyboardControlOf(terminal);
+  const [, redraw] = useState(0);
   const [transferring, setTransferring] = useState(false);
-  // In the list's own commit: run later, it could undo the answer to Take control.
-  useLayoutEffect(() => { setKeyboard(terminal.keyboardControl); }, [terminal]);
   const watching = keyboard === 'agent';
   const watchRef = useRef(watching);
   watchRef.current = watching;
@@ -259,9 +248,9 @@ function TerminalView({ api, terminal, initialCommand, focusRef, autoFocus = tru
     setTransferring(true);
     try {
       const result = await api.setTerminalControl({ terminalId: id, personControls: watching });
-      controls.set(id, { keyboardControl: result.keyboardControl, at: performance.now() });
+      controlAnswered(id, result.keyboardControl, performance.now());
       // The terminal takes the focus below, so it must accept typing by then.
-      flushSync(() => setKeyboard(result.keyboardControl));
+      flushSync(() => redraw(count => count + 1));
       onError('');
       if (result.keyboardControl === 'person') xterm.current?.focus();
     } catch (error) { onError(String(error)); }

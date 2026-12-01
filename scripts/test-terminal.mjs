@@ -334,18 +334,22 @@ try {
  await expect(panel.getByText('Agent controls the keyboard')).toBeVisible();
  await screen.click();
  await page.keyboard.type('blocked');
- // A list asked for before taking control, but answered after it, still says
- // the agent has the keyboard. Hold one until the person has typed.
- let releaseList,heldList,listsAfter=0;
- const listHeld=new Promise(resolve=>{heldList=resolve;}),listReleased=new Promise(resolve=>{releaseList=resolve;});
- let holding=true;
+ // Lists asked for before taking control, and answered after it, still say the
+ // agent has the keyboard. Cards ask for lists too, and nothing tells the
+ // requests apart, so hold them all. Only the panel shows a terminal's name, so
+ // the name these lists give it says when the panel has applied its own.
+ let releaseLists;
+ const listsReleased=new Promise(resolve=>{releaseLists=resolve;});
  const holdList=async route=>{
-  if(!holding){listsAfter++;return route.continue();}
-  holding=false;
-  const response=await route.fetch();heldList();await listReleased;await route.fulfill({response});
+  const response=await route.fetch(),body=await response.json();
+  for(const terminal of body.terminals||[])if(terminal.id==='interactive-agent-input')Object.assign(terminal,{keyboardControl:'agent',title:'older-list',cwd:'/older-list',directory:'older-list'});
+  await listsReleased;
+  await route.fulfill({response,json:body}).catch(()=>{});
  };
  await page.route('**/ListTerminals',holdList);
- await listHeld;
+ // The panel asks every 2 s, unless it waits for a list. After three ticks of a
+ // timer as long in the same page, the list it waits for is one of those held.
+ await page.evaluate(()=>new Promise(resolve=>{let ticks=0;const timer=setInterval(()=>{if(++ticks===3){clearInterval(timer);resolve();}},2000);}));
  // A letter typed as soon as the panel says the person has the keyboard must
  // arrive. The observer types it right after React's commit, before any effect
  // React runs later.
@@ -366,15 +370,26 @@ try {
  await page.keyboard.type('mine');
  await expect.poll(()=>fixture.terminals.get('interactive-agent-input').input.join(''),{message:'the first letter after taking control arrives'}).toBe('!mine');
  assert.deepEqual(await page.evaluate(()=>({...window.firstLetter,readOnlyAtFocus:window.readOnlyAtFocus})),{focused:true,readOnly:false,readOnlyAtFocus:false});
+ // Another tab and back: the panel has drawn no newer list, but knows the answer.
+ const ownTab=panel.locator('.terminal-tab.selected').getByRole('tab'),otherTab=panel.locator('.terminal-tab:not(.selected)').getByRole('tab').first();
+ const ownName=await ownTab.textContent();
+ await otherTab.click();
+ await expect(screen).not.toHaveAttribute('data-terminal-id','interactive-agent-input');
+ await panel.getByRole('tab',{name:ownName,exact:true}).last().click();
+ await expect(screen).toHaveAttribute('data-terminal-id','interactive-agent-input');
+ await expect(panel.getByText('You control the keyboard')).toBeVisible();
  await panel.evaluate(node=>{
-  window.backToAgent=false;
-  new MutationObserver(()=>{if(node.textContent.includes('Agent controls the keyboard'))window.backToAgent=true;}).observe(node,{childList:true,characterData:true,subtree:true});
+  window.olderList='';
+  const observer=new MutationObserver(()=>{
+   if(!node.querySelector('.terminal-tabs').innerHTML.includes('older-list'))return;
+   observer.disconnect();
+   window.olderList=node.querySelector('.terminal-control').textContent;
+  });
+  observer.observe(node,{childList:true,characterData:true,attributes:true,subtree:true});
  });
- releaseList();
- // The next list is asked for only once the held one has been applied.
- await expect.poll(()=>listsAfter).toBeGreaterThan(0);
+ releaseLists();
+ await expect.poll(()=>page.evaluate(()=>window.olderList),{message:'the panel applies its older list, and the person keeps the keyboard'}).toContain('You control the keyboard');
  await page.unroute('**/ListTerminals',holdList);
- assert.equal(await page.evaluate(()=>window.backToAgent),false,'an older list must not give the keyboard back to the agent');
  await panel.getByRole('button',{name:'Return control to agent'}).click();
  await expect(panel.getByText('Agent controls the keyboard')).toBeVisible();
  const lateResize=page.waitForResponse(response=>response.url().endsWith('/ResizeTerminal') && response.request().postDataJSON().terminalId==='interactive-agent-input');

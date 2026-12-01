@@ -1177,8 +1177,13 @@ permanently deletes the item. For a workspace, this removes the entire folder,
 including all worktrees and any approved ignored or outside-repository files.
 If an expected worktree is still registered at its verified path and its
 `.git` link is missing, deletion requires discard consent. The Runner asks Git
-to restore the link before validating and removing the worktree. If cleanup
-fails, Recently deleted shows the failure until you dismiss it.
+to restore the link before validating and removing the worktree. Discarding
+removes read-only trees too (Go makes its module cache read-only): the Runner
+makes their folders writable first, never following links. If cleanup
+fails, the workspace stays out of the live list: Recently deleted shows the
+failure until you dismiss it, which gives the workspace back. Each Runner that
+starts tries a failed cleanup once more, so one whose cause is gone finishes
+by itself.
 
 **Workspace actions → Delete workspace** uses a confirmation button without name
 typing. It previews active executions and local

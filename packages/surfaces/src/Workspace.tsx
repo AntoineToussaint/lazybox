@@ -14,7 +14,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { createPortal } from 'react-dom';
 import type { Collection } from '@lazybox/protocol';
 import type { ChatReturn, ViewStateStore, WorkspaceHost } from '@lazybox/platform';
-import { RunnerProvider, useRunner, type RunnerConnection } from './RunnerContext';
+import { RUNNER_DOWN_AFTER_MS, RunnerProvider, useRunner, type RunnerConnection } from './RunnerContext';
 import { RunnerDirectoryProvider, RunnerScope, useRunnerDirectory, useRunnerIdentity } from './RunnerDirectory';
 import { elsewhere, localTarget, OWN_RUNNER, type RunnerTarget } from './runner-directory';
 import { AppearanceSync } from './appearance/AppearanceSync';
@@ -194,7 +194,7 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
   const webPopouts = !!host?.webViews?.reclaim;
   const keyboardHint = useKeyboardNavigation(viewState);
   const keymap = useKeymap(viewState);
-  const { api, info, error: connectionError, slow: runnerSlow, authFailed, refresh: refreshRunner, restart } = useRunner();
+  const { api, info, error: connectionError, authFailed, down: runnerDown, refresh: refreshRunner, restart } = useRunner();
   // Which Runner this page shows; a target naming another one switches the window to it.
   const directory = useRunnerDirectory();
   const { id: here } = useRunnerIdentity();
@@ -270,6 +270,9 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
   const refresh = () => { refreshCatalog(); refreshRunner(); };
   // The connection banner, once dismissed, stays hidden until the Runner answers again: the next outage shows it anew.
   const [connectionDismissed, setConnectionDismissed] = useState(false);
+  // Red only for what the window cannot ride out: no Runner for minutes (useRunner().down). A shorter
+  // outage is the header indicator's quiet "Reconnecting…"; a restart the person asked for has its own notice.
+  const alarm = !!connectionError && runnerDown && restart.phase !== 'restarting' && !connectionDismissed;
   // The banner is one line; what the connection error says is one click away.
   const [connectionDetails, setConnectionDetails] = useState(false);
   // The next outage starts as one line again, shown.
@@ -1202,9 +1205,9 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
     {/* Retry asks the Runner again at once, so it is offered for a dropped connection only. It never reloads the window:
         the window already follows its Runner's locator, and a reload would drop what is open for a Runner that is only slow.
         × hides the banner until the connection is back; the header's Runner indicator keeps saying how it is. */}
-    {(error || (connectionError && restart.phase !== 'restarting' && !connectionDismissed)) && (connectionError && restart.phase !== 'restarting' && !connectionDismissed
+    {(error || alarm) && (alarm
       ? <div className="error connection-error" role="alert">
-        <div className="connection-error-text"><strong>{runnerSlow && !authFailed ? 'Runner is not responding.' : 'Runner disconnected.'}</strong> {runnerSlow && !authFailed ? 'Still trying; nothing open here is lost.' : 'Reconnecting automatically…'}</div>
+        <div className="connection-error-text"><strong>{authFailed ? 'The Runner refuses this window.' : 'Runner unreachable.'}</strong> {`No answer for ${Math.round(RUNNER_DOWN_AFTER_MS / 60_000)} minutes; still trying, and nothing open here is lost.`}</div>
         <button type="button" className="link-button connection-error-more" aria-expanded={connectionDetails} onClick={() => setConnectionDetails(open => !open)}>{connectionDetails ? 'Hide details' : 'Details'}</button>
         <button type="button" className="connection-error-retry" onClick={refresh}>Retry now</button>
         <button type="button" className="icon-button" aria-label="Dismiss" title="Hide until the Runner is back" onClick={() => setConnectionDismissed(true)}><Icon name="close" size={14}/></button>

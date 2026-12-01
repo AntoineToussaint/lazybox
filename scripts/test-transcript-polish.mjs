@@ -6,6 +6,7 @@
 import {testViteCache} from './fixtures/vite-cache.mjs';
 import {createServer} from './fixtures/vite-cache.mjs';import react from '@vitejs/plugin-react';import {webkit,chromium,expect} from './fixtures/playwright.mjs';import {fileURLToPath} from 'node:url';import {mkdir} from 'node:fs/promises';import assert from 'node:assert/strict';import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
+import { logFocus } from './fixtures/focus-log.mjs';
 
 const f=await startRunnerFixture();
 const b64=value=>Buffer.from(JSON.stringify(value)).toString('base64');
@@ -207,7 +208,7 @@ try{
    ['operation_accepted',{text:'Now ship it.',operationId:'b2'}],['turn_started',{}],['message_delta',{text:'Shipped.'}],['turn_ended',{status:'completed',turnId:'b2-end'}]]
    .forEach(([type,event],i)=>beta.push({type,...event},at(-9000+i*1000)));
   const editPage=await browser.newPage({viewport:{width:1440,height:960}});
-  const editErrors=[];await collectPageErrors(editPage, editErrors);
+  const editErrors=[];await collectPageErrors(editPage, editErrors);await logFocus(editPage);
   await editPage.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=beta&session=beta-session#token=${f.token}`);
   const chat=editPage.locator('.embedded-chat:visible').first();
   const prompt=chat.locator('article.message.operation_accepted').filter({hasText:'Now ship it.'});

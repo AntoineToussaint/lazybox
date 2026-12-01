@@ -1,9 +1,12 @@
 /**
  * A focus the app asks for once the layout it needs is shown (a conversation
  * opened, a panel docked). That can take a while: a task started on another
- * Runner shows once that Runner's page loads. If focus moves meanwhile, the
- * person has gone on, so the request is dropped rather than taking the
- * keyboard back from them.
+ * Runner shows once that Runner's page loads. If the person goes on meanwhile
+ * (focus moves, they press something, choose or type), the request is dropped
+ * rather than taking the keyboard back from them. Focus alone does not say so:
+ * in WebKit, the desktop app's engine, pressing a button moves none, and a
+ * menu's choice can come without any. A key press keeps the request: typed
+ * right after opening a conversation, it waits for that message box.
  *
  * Each owner (a workspace view, the dock) keeps its own request, so one never
  * takes or replaces another's; `trackFocus` puts it on the page's list, which
@@ -33,8 +36,10 @@ let listening = false;
 export function trackFocus(focus: PendingFocus<unknown>): () => void {
   if (!listening && typeof document !== 'undefined') {
     listening = true;
-    // Focus moved by anything else (the person, another part of the app) drops every waiting request.
-    document.addEventListener('focusin', () => { for (const owner of tracked) owner.moved(); });
+    // Focus moved by anything else (the person, another part of the app), or the page used without moving it,
+    // drops every waiting request. Heard first (capture): what the press or choice itself asks for is asked after.
+    const moved = () => { for (const owner of tracked) owner.moved(); };
+    for (const type of ['focusin', 'pointerdown', 'input', 'change']) document.addEventListener(type, moved, true);
   }
   tracked.add(focus);
   return () => { tracked.delete(focus); };

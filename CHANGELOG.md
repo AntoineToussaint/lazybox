@@ -65,6 +65,7 @@ leave out.
 
 ### Workspaces and tabs
 
+- **A panel never takes the keyboard back** When a panel you just opened is slow to appear and you have already pressed, chosen or typed something, Lazybox leaves the focus where you put it.
 - **The header fits narrow windows** With a Run control, a window 761 to 1200 px wide no longer scrolls sideways. Tools become icons a little sooner, and below 940 px Run shows its icon; every button keeps its name in its tooltip.
 - **Double-click to choose** Double-click a subscription, a file to track, a snippet or a single-choice answer to use it at once. A snippet is inserted, never sent, and an answer is sent once every question has one.
 - **One menu for each thing** The Mac menu bar shows File first and each menu once. Zoom In, Zoom Out and Actual Size are in View.

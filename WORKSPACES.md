@@ -418,7 +418,8 @@ dot, agent and model, and state (Working, Needs you, Done; four, then
 on a port); and the token cost so far. Its footer has Open, New conversation,
 Open in Terminal, Reveal in Finder (desktop app) and Copy path. The pointer can
 cross into it (it stays 220 ms after leaving the row or the card); Esc closes
-it, and Tab goes round its links and buttons. Space on the row still peeks.
+it, and Tab goes round its links and buttons. A modal dialog the row is not in
+closes the card and has Escape, and no card opens under or over it. Space on the row still peeks.
 While it is the row's, the row's own tooltips stay quiet. What the sidebar
 holds shows at once; line counts (`ListWorkspaceGitSummaries` with `changes`:
 one `git diff --numstat` against the merge base with the default branch,

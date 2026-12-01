@@ -213,8 +213,15 @@ try {
   // Mark as read (m) clears the unread dot.
   const review = agents.locator('li', {hasText: 'Refactor the parser'});
   await expect(review.locator('.unread-dot')).toBeVisible();
+  // Read, it goes to Done, folded here: the focus goes to the row that was next, so the keyboard goes on.
+  await agents.locator('[data-group="idle"] .agents-group-title').click();
   await review.locator('.agent-row').focus();
   await page.keyboard.press('m');
+  await expect(review).toHaveCount(0);
+  await expect(working.locator('.agent-row')).toBeFocused();
+  await page.keyboard.press('k');
+  await expect(working.locator('.agent-row')).not.toBeFocused();
+  await agents.locator('[data-group="idle"] .agents-group-title').click();
   await expect(review.locator('.unread-dot')).toHaveCount(0);
 
   // Rename in place (F2).
@@ -232,8 +239,52 @@ try {
   await page.keyboard.press('p');
   await expect(agents.locator('[data-group="pinned"] .agent-row')).toHaveCount(1);
   await expect(agents.locator('[data-group="pinned"] .agent-row')).toContainText('Ship release notes');
+  // The row is a new one in its new group: the focus goes with it, so the keyboard keeps its place.
+  await expect(agents.locator('[data-group="pinned"] .agent-row')).toBeFocused();
+  // Also when the window is not the one in front: that blurs the row, which keeps the focus in its document.
+  await agents.locator('[data-group="pinned"] .agent-row').evaluate(row => row.dispatchEvent(new FocusEvent('focusout', {bubbles: true})));
+  await page.keyboard.press('p');
+  await expect(agents.locator('[data-group="pinned"]')).toHaveCount(0);
+  await expect(agents.locator('.agent-row', {hasText: 'Ship release notes'})).toBeFocused();
+  // Focus left for nothing while the change is on its way is left there.
+  let dropped; const pinLate = new Promise(resolve => { dropped = resolve; });
+  await page.route('**/PinConversation', async route => { await pinLate; await route.continue(); });
+  await page.keyboard.press('p');
+  await page.evaluate(() => document.activeElement.blur());
+  dropped();
+  await expect(agents.locator('[data-group="pinned"] .agent-row')).toHaveCount(1);
+  assert.equal(await page.evaluate(() => document.activeElement === document.body), true, 'a moved row took the focus back');
+  await page.unroute('**/PinConversation');
+  // A sub-agent of the row that moves keeps it too.
+  await working.locator('.agent-row').focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('j');
+  await expect(working.locator('.agent-subagent')).toBeFocused();
+  await page.keyboard.press('p');
+  await expect(agents.locator('[data-group="pinned"] .agent-subagent')).toBeFocused();
+  await page.keyboard.press('p');
+  await expect(agents.locator('[data-group="pinned"] .agent-subagent')).toHaveCount(0);
+  await expect(working.locator('.agent-subagent')).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(working.locator('.agent-subagent')).toHaveCount(0);
+  await agents.locator('[data-group="pinned"] .agent-row').focus();
+  // Nor does a row that moves take it from where it went.
+  let saved; const pinHeld = new Promise(resolve => { saved = resolve; });
+  await page.route('**/PinConversation', async route => { await pinHeld; await route.continue(); });
+  await page.keyboard.press('p');
+  await agents.getByRole('searchbox', {name: 'Filter agents'}).click();
+  saved();
+  await expect(agents.locator('[data-group="pinned"]')).toHaveCount(0);
+  await expect(agents.getByRole('searchbox', {name: 'Filter agents'})).toBeFocused();
+  await page.unroute('**/PinConversation');
+  f.pins.length = 0;
+  await agents.locator('.agent-row', {hasText: 'Ship release notes'}).focus();
+  await page.keyboard.press('p');
+  await expect(agents.locator('[data-group="pinned"] .agent-row')).toBeFocused();
   assert.deepEqual(f.pins.map(p => [p.method, p.body]), [['PinConversation', {sessionId: 'beta-session', pinned: true}]]);
   assert.ok(Number(session('beta-session').pinnedAtUnixMillis) > 0, 'the Runner keeps the pin');
+  // Focused, a row shows its buttons, as it does hovered: neither here.
+  await page.evaluate(() => document.activeElement.blur());
   await page.mouse.move(1430, 890);
   const pinnedRow = agents.locator('[data-group="pinned"] li');
   const [age, pin] = await Promise.all([pinnedRow.locator('.agent-age').boundingBox(), pinnedRow.locator('.agent-pin').boundingBox()]);

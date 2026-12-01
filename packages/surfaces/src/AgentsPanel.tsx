@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import type { Collection, Session } from '@lazybox/protocol';
 import type { ViewStateStore } from '@lazybox/platform';
 import { Icon } from './Icons';
@@ -90,6 +90,41 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
   const focusFirst = () => { const first = panel.current?.querySelector<HTMLElement>('.inbox-missions .inbox-task-actions button, .agent-row'); (first || filterInput.current)?.focus({ preventScroll: false }); first?.scrollIntoView({ block: 'nearest' }); };
   useAgentsFocusRequests(focusFirst);
 
+  // A row that moves to another group (pinned, or its state changed) is a new
+  // element there, and the focus it had is lost with the old one: it goes to
+  // the new one, or, when that group is folded, to the row that was next. Only
+  // that loss counts: focus moved or left by the person, even while the change
+  // is on its way, stays where they put it.
+  const focused = useRef<{ element: HTMLElement; key: string; order: string[] } | undefined>(undefined);
+  const itemsIn = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('[data-key]')];
+  const rowFocus = (event: FocusEvent<HTMLElement>) => {
+    const key = event.target.matches('.agent-row, .agent-tools button, .agent-subagents-toggle, .agent-subagent') ? event.target.closest<HTMLElement>('[data-key]')?.dataset.key : undefined;
+    focused.current = key && panel.current ? { element: event.target, key, order: itemsIn(panel.current).map(item => item.dataset.key!) } : undefined;
+  };
+  const rowBlur = (event: FocusEvent<HTMLElement>) => {
+    // The window losing its focus blurs the row too, which keeps its own: it is still the document's active element.
+    // Some engines also blur an element as it is removed; that one is read after the render that removed it.
+    const left = event.target;
+    queueMicrotask(() => { if (left.isConnected && left.ownerDocument.activeElement !== left && focused.current?.element === left) focused.current = undefined; });
+  };
+  useLayoutEffect(() => {
+    const was = focused.current;
+    if (!was || !panel.current) return;
+    const items = itemsIn(panel.current);
+    if (was.element.isConnected) { was.order = items.map(item => item.dataset.key!); return; }
+    focused.current = undefined;
+    const doc = panel.current.ownerDocument;
+    if (doc.activeElement && doc.activeElement !== doc.body) return;
+    const find = (key?: string) => items.find(item => item.dataset.key === key);
+    const at = was.order.indexOf(was.key), { element } = was;
+    const item = find(was.key);
+    const same = element.matches('.agent-subagent') ? [...item?.querySelectorAll<HTMLElement>('.agent-subagent') || []].find(other => other.dataset.agent === element.dataset.agent)
+      : element.matches('.agent-subagents-toggle') ? item?.querySelector<HTMLElement>('.agent-subagents-toggle') : undefined;
+    const near = item || [...was.order.slice(at + 1), ...was.order.slice(0, at).reverse()].map(find).find(Boolean);
+    // The button pressed with the pointer does not scroll the list to the row.
+    (same || near?.querySelector<HTMLElement>('.agent-row'))?.focus({ preventScroll: element.matches('.agent-tools button') });
+  });
+
   const keyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const element = event.target as HTMLElement;
@@ -121,7 +156,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
   // Three grouping choices leave less room: the short form says the same.
   const pulls = usePullInboxCount(), github = useGitHubInboxCount();
   const summary = filtering ? `${visibleCount} of ${inbox.rows.length}` : waiting ? `${waiting} waiting${inbox.multi ? '' : ' for you'}` : unread.length ? `${unread.length} to review` : pulls ? `${pulls} ${pulls === 1 ? 'pull request' : 'pull requests'} to look at` : github ? `${github} GitHub items` : inbox.rows.length ? 'Nothing needs you' : '';
-  return <div ref={panel} className="agents-panel" onKeyDown={keyDown} data-peek-list>
+  return <div ref={panel} className="agents-panel" onKeyDown={keyDown} onFocus={rowFocus} onBlur={rowBlur} data-peek-list>
     <header className="agents-heading">
       <label className="agents-filter">
         <Icon name="search" size={13}/>
@@ -187,7 +222,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
               <Icon name={open_ ? 'chevron' : 'chevronRight'} size={10}/><Icon name="subagent" size={11}/>{subagents.length} {subagents.length === 1 ? 'sub-agent' : 'sub-agents'} working
             </button>}
             {open_ && subagents.length > 0 && <ul className="agent-subagents" aria-label={`Sub-agents of ${title}`}>{subagents.map(agent =>
-              <li key={agent.id}><button className="agent-subagent" title={`${agent.name}\n${agent.detail}`} onClick={() => open(row)}>
+              <li key={agent.id}><button className="agent-subagent" data-agent={agent.id} title={`${agent.name}\n${agent.detail}`} onClick={() => open(row)}>
                 <LiveIndicator tone={agent.tone}/><span className="agent-subagent-name">{agent.name}</span><span className="agent-subagent-detail">{agent.detail}</span>{agent.since > 0 && <time>{ageLabel(agent.since, now)}</time>}
               </button></li>)}</ul>}
           </li>;

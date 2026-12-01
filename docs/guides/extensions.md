@@ -187,5 +187,6 @@ Install either panel from the Extensions catalog. Select a workspace and a conve
 Install **Edit messages** and approve its permission to enable editing delivered
 Claude and Codex prompts. Choose **Edit** on a message, revise it, then press Enter.
 The current execution stops and the conversation continues from the revised
-prompt with the current workspace files. Turn the extension off to hide these
+prompt with the current workspace files. If you have not changed the text,
+nothing is sent. Turn the extension off to hide these
 controls and prevent new edits. Earlier edits remain part of the conversation.

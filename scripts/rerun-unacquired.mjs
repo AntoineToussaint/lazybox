@@ -1,6 +1,6 @@
 // Runs CI's jobs that never got a machine again (.github/workflows/rerun-unacquired.yml).
 //
-// GitHub gives up on a job it finds no runner for after about 15 minutes and
+// GitHub gives up on a job it finds no runner for after 15 to 20 minutes and
 // cancels it ("The job was not acquired by Runner"). None of its steps ran, so
 // nothing was tested, yet the run fails. macOS runners are the scarce ones.
 //
@@ -13,20 +13,24 @@ import { pathToFileURL } from 'node:url';
 export const MAX_ATTEMPTS = 4;
 /** CI's last job: it only sums up the others, so it fails with them. */
 export const SUMMARY_JOB = 'ci';
+/** The only workflow, and the only events, whose runs may run again. */
+export const WORKFLOW = '.github/workflows/ci.yml';
+export const EVENTS = ['push', 'workflow_dispatch'];
 
 export const notAcquired = (job, annotations) => job.conclusion === 'cancelled'
-  && !(job.steps || []).some(step => step.conclusion && step.conclusion !== 'skipped' && step.conclusion !== 'cancelled')
+  && !job.steps?.length
   && annotations.some(note => /^The job was not acquired by Runner\b/.test(note.message || ''));
 
 /**
  * Whether to run `run`'s unacquired jobs again, and why. `newer` are the runs
- * started after it on its branch: they share its concurrency group, where a
+ * started after it on its branch, whatever their state: they share its concurrency group, where a
  * rerun would take the place of one still waiting.
  */
 export function decide(run, jobs, annotationsOf, newer) {
   if (run.status !== 'completed' || run.conclusion !== 'failure') return { rerun: false, why: `the run is ${run.conclusion || run.status}` };
-  if (run.event === 'pull_request') return { rerun: false, why: 'pull request runs use no macOS runner' };
-  const others = jobs.filter(job => job.name !== SUMMARY_JOB && job.conclusion !== 'success' && job.conclusion !== 'skipped');
+  // GitHub may add the ref: `.github/workflows/ci.yml@main`.
+  if (run.path?.split('@')[0] !== WORKFLOW || !EVENTS.includes(run.event)) return { rerun: false, why: `not for ${run.path} on ${run.event}` };
+  const others = jobs.filter(job => !(job.name === SUMMARY_JOB && job.conclusion === 'failure') && job.conclusion !== 'success' && job.conclusion !== 'skipped');
   if (!others.length) return { rerun: false, why: 'no job was left without a machine' };
   const failed = others.filter(job => !notAcquired(job, annotationsOf(job)));
   if (failed.length) return { rerun: false, why: `not only missing machines: ${failed.map(job => `${job.name} (${job.conclusion})`).join(', ')}` };

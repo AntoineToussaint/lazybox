@@ -86,6 +86,18 @@ function exitText(status: TerminalStatus) {
   return status.error || (status.signal ? `${program} ended by ${status.signal}` : status.exitCode === undefined ? `${program} ended` : `${program} exited with code ${status.exitCode}`);
 }
 
+/**
+ * Who controls a terminal's keyboard, as the Runner last answered this window,
+ * and when. A list asked for before that answer can still say who had it
+ * earlier, so `withControl` keeps the answer over such a list.
+ */
+const controls = new Map<string, { keyboardControl: string; at: number }>();
+const withControl = (terminal: TerminalStatus, askedAt: number): TerminalStatus => {
+  const answered = controls.get(terminal.id);
+  if (!answered || answered.at < askedAt) return terminal;
+  return { ...terminal, keyboardControl: answered.keyboardControl };
+};
+
 export function TerminalPanel({ workspaceId, collections, viewState, onClosePanel, initialTerminalId, initialInput, sessionId = '', onShowSession }: { workspaceId: string; collections: Collection[]; viewState?: ViewStateStore; initialTerminalId?: string; initialInput?: string; onClosePanel?(): void; /** The page's conversation: where Add selection to draft goes. */ sessionId?: string; onShowSession?(target: ViewTarget): void }) {
   const conversation = useWorkConversation(workspaceId, sessionId);
   // A terminal's selection goes to the work conversation's message box, as a block to review and send.
@@ -110,10 +122,11 @@ export function TerminalPanel({ workspaceId, collections, viewState, onClosePane
   const size = useRef({ cols: 80, rows: 24 });
   const choose = (id: string) => { setSelected(id); if (key) try { viewState?.setItem(key, id); } catch { /* the choice is a convenience */ } };
   const refresh = async (signal?: AbortSignal) => {
+    const askedAt = performance.now();
     const result = await api.listTerminals({ collectionId: workspaceId }, { signal });
     // An extension's command is shown in its own panel: never a tab here, nor switched to, until asked for.
     if (signal?.aborted) return;
-    const shown = result.terminals.filter(listedInTerminalPanel);
+    const shown = result.terminals.filter(listedInTerminalPanel).map(terminal => withControl(terminal, askedAt));
     setTerminals(shown); listed.current = shown;
     const ids = shown.map(value => value.id);
     // A terminal that appeared since the last look was just opened: show it.
@@ -234,7 +247,8 @@ function TerminalView({ api, terminal, initialCommand, focusRef, autoFocus = tru
   const id = terminal.id;
   const [keyboard, setKeyboard] = useState(terminal.keyboardControl);
   const [transferring, setTransferring] = useState(false);
-  useEffect(() => { setKeyboard(terminal.keyboardControl); }, [terminal]);
+  // In the list's own commit: run later, it could undo the answer to Take control.
+  useLayoutEffect(() => { setKeyboard(terminal.keyboardControl); }, [terminal]);
   const watching = keyboard === 'agent';
   const watchRef = useRef(watching);
   watchRef.current = watching;
@@ -245,6 +259,7 @@ function TerminalView({ api, terminal, initialCommand, focusRef, autoFocus = tru
     setTransferring(true);
     try {
       const result = await api.setTerminalControl({ terminalId: id, personControls: watching });
+      controls.set(id, { keyboardControl: result.keyboardControl, at: performance.now() });
       // The terminal takes the focus below, so it must accept typing by then.
       flushSync(() => setKeyboard(result.keyboardControl));
       onError('');

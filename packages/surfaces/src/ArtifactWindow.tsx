@@ -110,7 +110,7 @@ function StandalonePage({ collectionId, artifactId: own, viewState }: ArtifactVi
   const keys = first ? displayBinding(first).join('') : '';
 
   // A link followed inside the page (a related artifact, a roadmap item) shows that artifact in this window: the list,
-  // the title and the companion follow it, and Back returns to where the link was, at the version it was read at.
+  // and the title follow it, the companion stays open beside it, and Back returns to where the link was, at the version it was read at.
   const [trail, setTrail] = useState<{ id: string; version?: number }[]>([]);
   const [focus, setFocus] = useState<{ artifactId: string; version?: number; pinned: boolean; at: number }>();
   const related = (next: { id: string; version?: number }, fromVersion: number) => {
@@ -142,7 +142,10 @@ function StandalonePage({ collectionId, artifactId: own, viewState }: ArtifactVi
   const deleted = (id: string) => setArtifactId(neighbour(id)?.id || '');
   // The page's own state (its companion's draft and conversation, its reading choices) is per artifact:
   // the window's own keeps the window's keys, another shown here has keys of its own.
-  const pageStore = useMemo(() => !viewState || artifactId === own ? viewState : { ...viewState, key: `${viewState.key}:shown:${artifactId}` }, [viewState, artifactId, own]);
+  // A link followed from an artifact keeps that artifact's companion (its open conversation and its draft) beside the
+  // linked page, so the keys are those of the artifact the reading started from.
+  const startId = trail[0]?.id ?? artifactId;
+  const pageStore = useMemo(() => !viewState || startId === own ? viewState : { ...viewState, key: `${viewState.key}:shown:${startId}` }, [viewState, startId, own]);
 
   // Hidden, the list comes back from the first button of the page's toolbar.
   const showButton = !open && <button ref={showRef} type="button" className="artifact-tool artifact-list-toggle" aria-label="Show the artifact list" aria-expanded={false}
@@ -156,7 +159,7 @@ function StandalonePage({ collectionId, artifactId: own, viewState }: ArtifactVi
     {open && narrow && <div className="artifact-window-scrim" aria-hidden="true" onClick={() => setOpen(false)}/>}
     <div className="artifact-window-page">
       {artifactId
-        ? <ArtifactCompanion key={artifactId} collectionId={collectionId} artifactId={artifactId} summary={current} collection={collection}
+        ? <ArtifactCompanion key={startId} collectionId={collectionId} artifactId={artifactId} summary={current} collection={collection}
           viewState={pageStore} standalone onDeleted={() => deleted(artifactId)} toolbarStart={showButton}
           onNavigateRelated={related} onBack={trail.length ? back : undefined} focus={focus?.artifactId === artifactId ? focus : undefined}/>
         : <div className="artifact-page is-placeholder">{showButton && <header className="artifact-toolbar">{showButton}</header>}<p className="module-empty">{artifacts.length ? 'Choose an artifact to read it.' : 'This workspace has no artifacts left.'}</p></div>}

@@ -53,6 +53,11 @@ function useThemeRevision(): number {
 
 const HEADING_SELECTOR = 'h1, h2, h3, h4, h5, h6';
 
+/** A frame taller than this is not sized to its page: 100 000 px is some 120 screens of text. */
+const MAX_FRAME_HEIGHT = 100_000;
+/** More resizes than this within the window is a page fighting the frame, not a details opened or a picture loaded. */
+const RESIZE_BUDGET = 12, RESIZE_WINDOW_MS = 2000;
+
 /** Whether the content grows with the frame (a page sized in `vh`): measured with the frame 200 px taller, then put back. */
 function followsFrame(frame: HTMLIFrameElement, doc: Document, height: number): boolean {
   const before = frame.style.height;
@@ -105,7 +110,11 @@ export function HtmlDocument({ source, artifactTitle = '', headings = [], title 
   useEffect(() => {
     const node = frame.current;
     if (!node || !page) return;
-    let observer: ResizeObserver | undefined, scrolls = false;
+    let observer: ResizeObserver | undefined, scrolls = false, last = 0;
+    // When the frame's height last changed. A page whose height depends on the frame's in any other way than
+    // growing with it (a media query on the height, an animation of it) would resize the frame, and lay the
+    // reader out again, on every frame for as long as it is open.
+    const changes: number[] = [];
     const measure = () => {
       const doc = node.contentDocument;
       if (!doc?.documentElement || !doc.body) return;
@@ -114,6 +123,14 @@ export function HtmlDocument({ source, artifactTitle = '', headings = [], title 
       // Taller than the frame: is that because it follows the frame's height (100vh)? Asked directly, with
       // the frame a little taller for one layout: content that grows with it would grow the frame forever.
       if (!scrolls && height > node.clientHeight + 1 && followsFrame(node, doc, height)) { scrolls = true; root.style.overflowY = 'auto'; }
+      if (!scrolls && height !== last) {
+        const now = performance.now();
+        changes.push(now);
+        while (changes.length && now - changes[0] > RESIZE_WINDOW_MS) changes.shift();
+        // Too tall to be a page of the reader, or resized again and again: it keeps a bounded height and scrolls in place.
+        if (height > MAX_FRAME_HEIGHT || changes.length > RESIZE_BUDGET) { scrolls = true; root.style.overflowY = 'auto'; }
+      }
+      last = height;
       if (scrolls) height = Math.round(Math.max(320, (node.closest<HTMLElement>('.artifact-scroll')?.clientHeight || innerHeight) * 0.85));
       const scrolled = scrolls ? root.scrollTop : 0;
       // A heading not laid out (in a closed details, hidden by the page) has no anchor: the outline cannot jump to it.

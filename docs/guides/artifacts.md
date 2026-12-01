@@ -80,17 +80,24 @@ The page follows new versions by itself. Rename by double-clicking the title.
 
 Workspace deletion keeps artifacts and their version history by default. Find them under **Artifacts → All workspaces**. Select **Permanently delete workspace artifacts and all their versions** to remove them when the undo period ends. Deleting a conversation keeps its artifacts.
 
-## Preview an HTML artifact
+## Read an HTML artifact
 
 Publish a self-contained page with
 `lazybox artifact put preview.html --title "Deploy walkthrough" --format html`.
 Update it with `lazybox artifact put preview.html --id ID`. The format is fixed
-at creation and independent of the kind. Select a version to preview or
+at creation and independent of the kind. Select a version to read or
 download its original HTML. **Changes** shows a source diff.
 
-The preview supports inline styles, embedded raster images, and native HTML
-controls such as expandable details. It runs in a sandbox with scripts and
-external resources blocked. Repository file tracking uses Markdown.
+An HTML artifact reads like a Markdown one: the same column, title block,
+reading time and **On this page** outline (from its headings), set in the
+reader's typeface and colours, light or dark. It has no box or scrollbar of its
+own: the page is as tall as its content and scrolls with the reader. A leading
+heading that only repeats the title is not shown twice. The page's own styles
+apply on top, so a designed page keeps its look; inline styles, embedded
+raster images, and native HTML controls such as expandable details work. It
+runs isolated, with scripts and external resources blocked. A page sized to
+the window (slides at full height) scrolls in place instead. Repository file
+tracking uses Markdown.
 
 For artifacts managed
 directly in Lazybox, select an older revision and choose **Republish vN** to

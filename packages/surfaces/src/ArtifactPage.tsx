@@ -14,6 +14,7 @@ import { TodoList, todoMarkdown, todoProgress } from './TodoList';
 import { ARTIFACT_KINDS, agentReference, ago, asKind, kindIcon, kindLabel, lineDiff, pinnedArtifactReference, roadmapMissionPlan, slug, structuredMarkdown, versionOrigin } from './artifact-model';
 import { extractToc, readingMinutes, tocOutline, withoutRepeatedTitle } from './artifact-reader';
 import { DocumentBody, RenderedDiff, TableOfContents, useScrollSpy } from './ArtifactReader';
+import { htmlHeadings, htmlText, readableHtml } from './artifact-html';
 import { openArtifact, revealMessage } from './artifact-events';
 import { OTHER_ARTIFACTS_POLL_MS, retiredStamp, useArtifacts } from './useArtifacts';
 import { DiagramAnnotation } from './Drawing';
@@ -271,7 +272,9 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
   // ("(final)", a subtitle), is hidden and the artifact's title shows (repeatsTitle).
   const { Preview, extension, mime, label: formatLabel } = artifactFormat(artifact?.format ?? '');
   const reading = useMemo(() => content === undefined || !artifact ? undefined : structured ? currentText : Preview ? content : withoutRepeatedTitle(content, artifact.title), [content, currentText, structured, artifact?.title, Preview]);
-  const headings = useMemo(() => roadmap ? roadmapOutline(roadmap) : reading === undefined || Preview ? [] : extractToc(reading), [reading, Preview, roadmap]);
+  // An HTML artifact reads like the others: its headings are the outline, its words the reading time.
+  const html = useMemo(() => Preview && reading !== undefined && artifact ? readableHtml(reading, artifact.title) : undefined, [Preview, reading, artifact?.title]);
+  const headings = useMemo(() => roadmap ? roadmapOutline(roadmap) : html ? htmlHeadings(html) : reading === undefined || Preview ? [] : extractToc(reading), [reading, Preview, roadmap, html]);
   const outline = useMemo(() => tocOutline(headings), [headings]);
   const active = useScrollSpy(scroller, view === 'document' ? outline.map(entry => entry.id) : []);
   useEffect(() => {
@@ -439,7 +442,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
   };
   const pick = (number: number) => { setSelected(number === latestNumber ? 0 : number); setBase(0); };
   const compare = (number: number) => { pick(number); setView('changes'); if (!wide) setHistoryOpen(false); };
-  const minutes = reading === undefined || Preview ? 0 : readingMinutes(reading);
+  const minutes = html ? readingMinutes(htmlText(html)) : reading === undefined || Preview ? 0 : readingMinutes(reading);
   const discussLabel = chatOpen ? (excerpt ? 'Add selection to companion' : 'Add to companion') : (excerpt ? 'Discuss selection with agent companion' : 'Agent companion');
   const progress = artifact.kind === 'todo-list' && content ? todoProgress(content) : undefined;
   const historyLabel = `History · ${versions.length} version${versions.length === 1 ? '' : 's'}`;
@@ -458,7 +461,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
         {(scrolled || collection?.name) && <span className="artifact-crumb-text" aria-hidden="true">{scrolled ? artifact.title : collection?.name}</span>}
       </div>
       <div className="artifact-segmented" role="tablist" aria-label="View">
-        <button type="button" role="tab" aria-selected={view === 'document'} onClick={() => setView('document')}>{Preview ? 'Preview' : 'Document'}</button>
+        <button type="button" role="tab" aria-selected={view === 'document'} onClick={() => setView('document')}>Document</button>
         <button type="button" role="tab" aria-selected={view === 'source'} onClick={() => { if (!selected && sourceDraft) setSelected(sourceDraft.version); setView('source'); }}>Source</button>
         <button type="button" role="tab" aria-selected={view === 'changes'} disabled={versions.length < 2 && shown <= 1} onClick={() => setView('changes')}>Changes</button>
       </div>
@@ -579,7 +582,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
               <DiagramAnnotation.Provider value={onDiscuss || (conversationId && onShowSession) ? annotateDiagram : undefined}><div key={`${artifact.id}:${shown}:${view}`} ref={documentRef} className="artifact-document">{reading === undefined ? <p role="status" className="module-empty">Loading v{shown}…</p> : view === 'source' ? <ArtifactSource content={content ?? ''} language={structured ? 'json' : Preview ? 'html' : 'markdown'}
                 version={shown} latest={latestNumber} editable={!!collection && collection.state !== 'deleted' && collection.state !== 'deleting' && !artifact.retired && !artifact.trackedPath} saving={republishing}
                 draft={sourceDraft} onDraft={setSourceDraft} onPick={setSelected}
-                onSave={(body, expectedVersion) => saveRevision(body, 'Saved a new version.', expectedVersion)}/> : artifact.kind === 'todo-list' && content ? <TodoList content={content} disabled={republishing || shown !== latestNumber || !!artifact.retired || !!artifact.trackedPath} onSave={body => void saveRevision(body, 'Updated TODO list.')}/> : Preview ? <Preview source={reading}/> : roadmap ? <RoadmapDocument plan={roadmap} headings={headings} scroller={scroller} onReviewShell={reviewShell}/> : <DocumentBody markdown={reading} sections={fieldDocument?.sections} headings={headings} scroller={scroller} onReviewShell={reviewShell}/>}</div></DiagramAnnotation.Provider>
+                onSave={(body, expectedVersion) => saveRevision(body, 'Saved a new version.', expectedVersion)}/> : artifact.kind === 'todo-list' && content ? <TodoList content={content} disabled={republishing || shown !== latestNumber || !!artifact.retired || !!artifact.trackedPath} onSave={body => void saveRevision(body, 'Updated TODO list.')}/> : Preview ? <Preview source={reading} artifactTitle={artifact.title} headings={headings}/> : roadmap ? <RoadmapDocument plan={roadmap} headings={headings} scroller={scroller} onReviewShell={reviewShell}/> : <DocumentBody markdown={reading} sections={fieldDocument?.sections} headings={headings} scroller={scroller} onReviewShell={reviewShell}/>}</div></DiagramAnnotation.Provider>
             </div>
             {view === 'document' && outline.length > 0 && <aside className="doc-toc-rail"><TableOfContents entries={outline} active={active} scroller={scroller}/></aside>}
           </div>

@@ -15,7 +15,7 @@ Each artifact has:
 | Field | What it holds |
 | --- | --- |
 | `id`, `title`, `kind` | `kind` is plan, report, spec, notes or other. The title and kind can change at any time. |
-| `format` | Markdown by default. HTML has a sandboxed preview and structured artifacts use JSON. |
+| `format` | Markdown by default. HTML reads in the same reader as Markdown, rendered isolated (see *HTML artifacts*), and structured artifacts use JSON. |
 | `versions` | Append-only, oldest first. Each version has a number, a time, a sha256 digest, a size, an **author** and a **source**. The author is `person`, `agent` (with its execution) or `file` (the tracked file changed on disk). The source is `message` (execution, conversation, message cursor, turn), `file` (workspace path), `agent` or `edit`. |
 | `origin_session_id`, `origin_conversation_id` | The conversation the artifact was first taken from. Later messages of that conversation offer "Update from this message". |
 | `tracked_path`, `tracking_problem` | The workspace file the Runner follows, and why it could not follow it lately (removed, not text, larger than 1 MiB). |
@@ -459,6 +459,23 @@ agent reads only live workspaces, not one being deleted.
   all-workspaces `ListArtifacts` (additive in the proto).
 - **A workspace window fixed to one workspace** opens another workspace in its
   own window from ⌘K; that window does not open the artifact chosen.
+- **HTML artifacts** read in the reader's column like Markdown
+  (`HtmlDocument`, `artifact-html.ts`): the same title block, reading time and
+  outline (their headings, anchored in the reader at each heading's height so
+  the scroll-spy and jumps work), and no box: a frame as tall as its page,
+  without a scrollbar, that starts from the reader's computed typography,
+  colours and bundled faces, every base rule in `:where()` so the author's own
+  styles win. A leading `<h1>` repeating the title is dropped. The markup is
+  filtered to inert elements and attributes; the frame is
+  `sandbox="allow-same-origin"` (no scripts: the sandbox and its CSP both
+  forbid them; same-origin only so the reader measures it), loading nothing
+  but embedded images and the reader's own fonts. The frame's height is the
+  extent of the page's content, never its root's box (a page that sets
+  `height: 100%` fills whatever it is given). A page whose height follows the
+  frame's (`100vh` slides) would grow it forever: when the content is taller
+  than the frame, the reader tries the frame 200 px taller for one layout; if
+  the content grows with it, the frame keeps a bounded height and scrolls in
+  place. Headings not laid out (in a closed details) have no anchor.
 - **HTML artifacts** export their original HTML. The print action is
   available for rendered documents, including structured documents.
 - **Desktop export** opens the system Save dialog for Markdown, HTML or JSON.

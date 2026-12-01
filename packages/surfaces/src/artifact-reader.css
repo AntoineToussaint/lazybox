@@ -60,6 +60,8 @@ html[data-scheme=light] .artifact-page,html[data-scheme=light] .doc-diff{--reade
 /* Body text. */
 .doc-body{font-family:var(--font-reading);font-size:1em;line-height:1.72;color:var(--reader-text);letter-spacing:-.003em;font-feature-settings:'cv11','ss03';overflow-wrap:break-word;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}
 .doc-layout .doc-title-block,.doc-layout .artifact-old-version,.doc-layout .doc-body>*:not(.mermaid-block,.doc-table,.code-block){max-inline-size:var(--measure)}
+/* An HTML artifact fills the column; its prose keeps the measure inside (artifact-html.ts). */
+.doc-layout .doc-body.doc-html>*{max-inline-size:none}
 .doc-body>:first-child{margin-top:0}
 .doc-body p{margin:0 0 1.15em}
 .doc-body strong{font-weight:620;color:var(--reader-heading)}
@@ -224,6 +226,10 @@ html[data-motion=reduce] .doc-anchor,html[data-motion=reduce] .doc-toc li a{tran
 
 .doc-toc details>summary{cursor:pointer}
 .doc-toc details>summary::marker{color:var(--text-muted)}
+
+.doc-html{position:relative}
+.artifact-html-document{display:block;width:100%;min-height:3em;border:0;background:transparent}
+.doc-html-anchor{position:absolute;left:0;width:1px;height:1px;pointer-events:none;scroll-margin-top:24px}
 
 .artifact-html-preview {
   display: block;

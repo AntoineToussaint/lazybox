@@ -6,12 +6,13 @@
 // note, a search, an edited message (the old text was then sent). It
 // did not reproduce on demand: not with late frames, late replies, a late
 // insertion, a cold cache or a busy machine, nor in a page without the app.
-// The next failure says what happened. This changes no outcome: it retries
-// nothing, and prints nothing for a gate that passes.
+// The next failure says what happened. It retries nothing, and prints nothing
+// for a gate that passes. Reading where a press's target is can lay the page
+// out a little earlier than it would have been.
 //
 // A click did nothing in rare runs of two others (chat-polish's "Delete local
-// branch…", terminal's "View command"). A browser drops a click whose target
-// moves between the press and the release: each is logged with where its
+// branch…", terminal's "View command"). When its target moves between the press and
+// the release, a click goes to what both share, or nowhere: each is logged with where its
 // target is, so a move shows.
 //
 // Each event is sent as it happens, so the log is there however the gate ends

@@ -92,27 +92,37 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
 
   // A row that moves to another group (pinned, or its state changed) is a new
   // element there, and the focus it had is lost with the old one: it goes to
-  // the new one. Only that loss counts: focus moved or left by the person, even
-  // while the change is on its way, stays where they put it.
-  const focused = useRef<{ element: HTMLElement; key: string } | undefined>(undefined);
+  // the new one, or, when that group is folded, to the row that was next. Only
+  // that loss counts: focus moved or left by the person, even while the change
+  // is on its way, stays where they put it.
+  const focused = useRef<{ element: HTMLElement; key: string; order: string[] } | undefined>(undefined);
+  const itemsIn = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('[data-key]')];
   const rowFocus = (event: FocusEvent<HTMLElement>) => {
-    const key = event.target.matches('.agent-row, .agent-tools button') ? event.target.closest<HTMLElement>('[data-key]')?.dataset.key : undefined;
-    focused.current = key ? { element: event.target, key } : undefined;
+    const key = event.target.matches('.agent-row, .agent-tools button, .agent-subagents-toggle, .agent-subagent') ? event.target.closest<HTMLElement>('[data-key]')?.dataset.key : undefined;
+    focused.current = key && panel.current ? { element: event.target, key, order: itemsIn(panel.current).map(item => item.dataset.key!) } : undefined;
   };
   const rowBlur = (event: FocusEvent<HTMLElement>) => {
+    // The window losing its focus blurs the row too, which keeps its own: it is still the document's active element.
     // Some engines also blur an element as it is removed; that one is read after the render that removed it.
     const left = event.target;
-    queueMicrotask(() => { if (left.isConnected && focused.current?.element === left) focused.current = undefined; });
+    queueMicrotask(() => { if (left.isConnected && left.ownerDocument.activeElement !== left && focused.current?.element === left) focused.current = undefined; });
   };
   useLayoutEffect(() => {
     const was = focused.current;
-    if (!was || was.element.isConnected || !panel.current) return;
+    if (!was || !panel.current) return;
+    const items = itemsIn(panel.current);
+    if (was.element.isConnected) { was.order = items.map(item => item.dataset.key!); return; }
     focused.current = undefined;
     const doc = panel.current.ownerDocument;
     if (doc.activeElement && doc.activeElement !== doc.body) return;
-    const row = [...panel.current.querySelectorAll<HTMLElement>('[data-key]')].find(item => item.dataset.key === was.key);
-    // Pressed with the pointer, its button does not scroll the list to the row.
-    row?.querySelector<HTMLElement>('.agent-row')?.focus({ preventScroll: !was.element.matches('.agent-row') });
+    const find = (key?: string) => items.find(item => item.dataset.key === key);
+    const at = was.order.indexOf(was.key), { element } = was;
+    const item = find(was.key);
+    const same = element.matches('.agent-subagent') ? [...item?.querySelectorAll<HTMLElement>('.agent-subagent') || []].find(other => other.dataset.agent === element.dataset.agent)
+      : element.matches('.agent-subagents-toggle') ? item?.querySelector<HTMLElement>('.agent-subagents-toggle') : undefined;
+    const near = item || [...was.order.slice(at + 1), ...was.order.slice(0, at).reverse()].map(find).find(Boolean);
+    // The button pressed with the pointer does not scroll the list to the row.
+    (same || near?.querySelector<HTMLElement>('.agent-row'))?.focus({ preventScroll: element.matches('.agent-tools button') });
   });
 
   const keyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -212,7 +222,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
               <Icon name={open_ ? 'chevron' : 'chevronRight'} size={10}/><Icon name="subagent" size={11}/>{subagents.length} {subagents.length === 1 ? 'sub-agent' : 'sub-agents'} working
             </button>}
             {open_ && subagents.length > 0 && <ul className="agent-subagents" aria-label={`Sub-agents of ${title}`}>{subagents.map(agent =>
-              <li key={agent.id}><button className="agent-subagent" title={`${agent.name}\n${agent.detail}`} onClick={() => open(row)}>
+              <li key={agent.id}><button className="agent-subagent" data-agent={agent.id} title={`${agent.name}\n${agent.detail}`} onClick={() => open(row)}>
                 <LiveIndicator tone={agent.tone}/><span className="agent-subagent-name">{agent.name}</span><span className="agent-subagent-detail">{agent.detail}</span>{agent.since > 0 && <time>{ageLabel(agent.since, now)}</time>}
               </button></li>)}</ul>}
           </li>;

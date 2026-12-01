@@ -1,3 +1,4 @@
+import { imeKey } from './keyboard';
 import { canEditPrompt, canRestartPrompt } from './transcript-model';
 import { ActivityTime, exactTime, localDay, validActivityTime } from './ActivityTime';
 import type { OpenModifiers } from './file-links';
@@ -131,13 +132,15 @@ function PromptEditor({ text, onCancel, onSubmit }: { text: string; onCancel(): 
   // The caret starts after the text, once.
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { const area = field.current; if (area) { area.focus(); area.setSelectionRange(area.value.length, area.value.length); } }, []);
-  const unchanged = (value: string) => value.trim() === text.trim();
+  // A field's line breaks are always \n, whatever the message's are (a paste or a file can bring \r\n).
+  const plain = (value: string) => value.replace(/\r\n?/g, '\n').trim();
+  const unchanged = (value: string) => plain(value) === plain(text);
   const submit = async () => {
     if (busy) return;
     // What the person sees is what goes, whatever this render holds.
     const shown = field.current?.value ?? draft;
     if (!shown.trim()) return;
-    if (shown !== draft) setDraft(shown);
+    if (plain(shown) !== plain(draft)) setDraft(shown);
     if (unchanged(shown)) { setError('Nothing was sent: the message has not changed. Edit it, or cancel.'); return; }
     setBusy(true); setError('');
     try { await onSubmit(shown); }
@@ -147,8 +150,10 @@ function PromptEditor({ text, onCancel, onSubmit }: { text: string; onCancel(): 
     <textarea aria-label="Edit message" ref={field} disabled={busy} value={draft} rows={Math.min(12, Math.max(2, draft.split('\n').length))}
       onChange={event => { setDraft(event.target.value); setError(''); }}
       onKeyDown={event => {
+        // An input method's own keys: the Enter that accepts its text sends nothing, its Escape closes nothing.
+        if (imeKey(event.nativeEvent)) return;
         if (event.key === 'Escape') { event.stopPropagation(); if (!busy) onCancel(); }
-        else if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void submit(); }
+        else if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void submit(); }
       }}/>
     {error && <p className="prompt-editor-error" role="alert">{error}</p>}
     <div className="prompt-editor-actions">

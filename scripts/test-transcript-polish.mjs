@@ -212,7 +212,7 @@ try{
  {
   Object.assign(f.sessions[1],{provider:'claude',status:'ready',busy:false});
   const beta=f.openEvents('beta-session');
-  [['operation_accepted',{text:'Draft the plan.',operationId:'b1'}],['turn_started',{}],['message_delta',{text:'The plan.'}],['turn_ended',{status:'completed',turnId:'b1-end'}],
+  [['operation_accepted',{text:'Draft the plan.\r\nThen stop.',operationId:'b1'}],['turn_started',{}],['message_delta',{text:'The plan.'}],['turn_ended',{status:'completed',turnId:'b1-end'}],
    ['operation_accepted',{text:'Now ship it.',operationId:'b2'}],['turn_started',{}],['message_delta',{text:'Shipped.'}],['turn_ended',{status:'completed',turnId:'b2-end'}]]
    .forEach(([type,event],i)=>beta.push({type,...event},at(-9000+i*1000)));
   const editPage=await browser.newPage({viewport:{width:1440,height:960}});
@@ -250,7 +250,22 @@ try{
   await chat.getByRole('button',{name:'Cancel',exact:true}).click();
   await expect(editor).toHaveCount(0);
   assert.equal(f.mutations.filter(m=>m.method==='RewindSession').length,0);
-  // Unchanged, it is never sent: sending would remove everything after it.
+  // Unchanged, it is never sent: sending would remove everything after it. A field's line breaks are \n,
+  // whatever the message's are.
+  const earlier=chat.locator('article.message.operation_accepted').filter({hasText:'Draft the plan.'});
+  await earlier.getByRole('button',{name:'Edit message'}).click();
+  await expect(editor).toHaveValue('Draft the plan.\nThen stop.');
+  await expect(chat.locator('.prompt-editor').getByRole('button',{name:'Send',exact:true})).toBeDisabled();
+  await editor.press('Enter');
+  await expect(chat.locator('.prompt-editor').getByRole('alert')).toBeVisible();
+  // An input method's Enter and Escape (keyCode 229) are its own: they send nothing and close nothing.
+  await editor.fill('Draft');
+  for(const key of ['Enter','Escape'])await editor.evaluate((node,key)=>node.dispatchEvent(new KeyboardEvent('keydown',{key,keyCode:229,bubbles:true,cancelable:true})),key);
+  await editPage.waitForTimeout(200);
+  await expect(editor).toHaveValue('Draft');
+  assert.equal(f.mutations.filter(m=>m.method==='RewindSession').length,0);
+  await editor.press('Escape');
+  await expect(editor).toHaveCount(0);
   await prompt.getByRole('button',{name:'Edit message'}).click();
   await expect(editor).toHaveValue('Now ship it.');
   const sendEdit=chat.locator('.prompt-editor').getByRole('button',{name:'Send',exact:true});
@@ -266,7 +281,9 @@ try{
   await editor.press('Escape');
   await expect(editor).toHaveCount(0);
   await prompt.getByRole('button',{name:'Edit message'}).click();
-  await editor.fill('Run the tests first.');
+  await editor.fill('Run the tests');
+  // What the field shows is what is sent, even if the page missed a change to it.
+  await editor.evaluate(node=>Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(node,'Run the tests first.'));
   await editor.press('Enter');
   await expect.poll(()=>f.mutations.findLast(m=>m.method==='Apply')?.body?.message?.text).toBe('Run the tests first.');
   const rewinds=f.mutations.filter(m=>m.method==='RewindSession');

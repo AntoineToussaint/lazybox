@@ -49,37 +49,32 @@ func OpenState(path string) (*State, error) {
 		// Reports saved before the names were reconciled hold both.
 		for id, value := range s.observations {
 			value.Windows = oneWindowPerLimit(value.Windows)
+			// Saved when one model's limit still marked the whole account.
+			if value.ModelLimit() != "" {
+				value = modelLimited(agent.AccountObservation{State: "available", Email: value.Email, Plan: value.Plan, Windows: value.Windows}, value)
+			}
 			s.observations[id] = value
 		}
 	}
 	return s, nil
 }
 
-// Claude reports one limit, Fable's weekly allowance, under two names: a usage
-// query names it by model, a live rate-limit event by its internal type
-// ("Fable limit" in Claude Code). Kept apart, a refresh never updates the
-// event's copy, which also reads as a second limit on the whole account.
-const (
-	fableEventWindow = "seven_day_overage_included"
-	fableWindow      = "model:Fable"
-)
-
 // oneWindowPerLimit names every limit once. When both names are present, the
 // event's copy wins only if both say when they reset and its period is the
 // later one: the two reset times of one period differ by a second.
 func oneWindowPerLimit(windows []agent.UsageWindow) []agent.UsageWindow {
-	queried := slices.IndexFunc(windows, func(w agent.UsageWindow) bool { return w.Name == fableWindow })
+	queried := slices.IndexFunc(windows, func(w agent.UsageWindow) bool { return w.Name == agent.FableWindow })
 	result := make([]agent.UsageWindow, 0, len(windows))
 	for i, window := range windows {
 		if queried >= 0 {
-			event := slices.IndexFunc(windows, func(w agent.UsageWindow) bool { return w.Name == fableEventWindow })
+			event := slices.IndexFunc(windows, func(w agent.UsageWindow) bool { return w.Name == agent.FableEventWindow })
 			later := event >= 0 && windows[queried].ResetAt > 0 && windows[event].ResetAt > windows[queried].ResetAt+60
 			if i == event && !later || i == queried && later {
 				continue
 			}
 		}
-		if window.Name == fableEventWindow {
-			window.Name = fableWindow
+		if window.Name == agent.FableEventWindow {
+			window.Name = agent.FableWindow
 		}
 		result = append(result, window)
 	}
@@ -102,6 +97,9 @@ func (s *State) Observe(id string, observation agent.AccountObservation) error {
 			// clears it; an agent still running on the other one does not.
 			return nil
 		}
+	}
+	if observation.ModelLimit() != "" {
+		observation = modelLimited(s.observations[id], observation)
 	}
 	if observation.State == "throttled" && observation.ResetAt == 0 {
 		delay := observation.RetryAfterSeconds
@@ -145,6 +143,31 @@ func (s *State) Observe(id string, observation agent.AccountObservation) error {
 	}
 	next[id] = observation
 	return s.save(next)
+}
+
+// modelLimited records a refusal at one model's limit: that limit is full, and
+// any limit or billing problem of the whole account stands as it did. Reaching
+// a limit took a working sign-in, so a lost one does not.
+func modelLimited(old, refused agent.AccountObservation) agent.AccountObservation {
+	full := agent.UsageWindow{Name: refused.ModelLimit(), UsedPercent: 100, ResetAt: refused.ResetAt, DurationMinutes: 7 * 24 * 60}
+	for _, window := range oneWindowPerLimit(append(slices.Clone(old.Windows), refused.Windows...)) {
+		if window.Name == full.Name && full.ResetAt == 0 && window.ResetAt > time.Now().Unix() {
+			full.ResetAt = window.ResetAt
+		}
+	}
+	result := refused
+	result.State, result.Reason, result.ResetAt, result.RetryAfterSeconds = old.State, old.Reason, old.ResetAt, old.RetryAfterSeconds
+	if result.State != "exhausted" && result.State != "throttled" && result.State != "billing_error" {
+		result.State, result.Reason, result.ResetAt, result.RetryAfterSeconds = "available", "", 0, 0
+	}
+	windows := []agent.UsageWindow{full}
+	for _, window := range oneWindowPerLimit(refused.Windows) {
+		if window.Name != full.Name {
+			windows = append(windows, window)
+		}
+	}
+	result.Windows = windows
+	return result
 }
 
 // ErrNotLimited is a Clear on an account with no limit on record.
@@ -237,7 +260,10 @@ const (
 
 // RotationCapacity considers both the account status and its usage windows.
 // An elapsed reset permits a probe because the provider has yet to confirm capacity.
-func (s *State) RotationCapacity(id string, now time.Time) Capacity {
+// modelLimit, when given, is the model's limit a conversation was refused at
+// (AccountObservation.ModelLimit): for it, that limit counts like an account's.
+// Without it, accounts all full for one model would be switched between forever.
+func (s *State) RotationCapacity(id string, now time.Time, modelLimit string) Capacity {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	value, ok := s.observations[id]
@@ -257,7 +283,7 @@ func (s *State) RotationCapacity(id string, now time.Time) Capacity {
 		return Unavailable
 	}
 	for _, window := range value.Windows {
-		if window.AccountWide() && window.UsedPercent >= 100 {
+		if (window.AccountWide() || window.Name == modelLimit) && window.UsedPercent >= 100 {
 			if window.ResetAt <= 0 || window.ResetAt > unix {
 				return Unavailable
 			}
@@ -267,7 +293,8 @@ func (s *State) RotationCapacity(id string, now time.Time) Capacity {
 	return capacity
 }
 
-// Eligible reports whether automatic rotation may try the account.
-func (s *State) Eligible(id string, now time.Time) bool {
-	return s.RotationCapacity(id, now) != Unavailable
+// Eligible reports whether automatic rotation may try the account, for a
+// conversation refused at modelLimit when one is given.
+func (s *State) Eligible(id string, now time.Time, modelLimit string) bool {
+	return s.RotationCapacity(id, now, modelLimit) != Unavailable
 }

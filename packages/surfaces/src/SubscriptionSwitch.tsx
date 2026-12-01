@@ -6,7 +6,7 @@ import { useRunner } from './RunnerContext';
 import { DraggableDialog, DialogHeader } from './DraggableDialog';
 import { readPreference, writePreference } from './view-state';
 import { useRunnerSettings } from './RunnerSettings';
-import { backAt, backWhen, comeback, bestChoice, isLimitState, limitHeadline, resetTime, sessionLimit, subscriptionChoices, subscriptionDetail, subscriptionName, subscriptionReady, switchesItself, switchLabel, usageRefreshable, type SubscriptionChoice } from './subscription-model';
+import { backAt, backWhen, comeback, bestChoice, isLimitState, limitHeadline, modelLimit, profilesFor, resetTime, sessionLimit, subscriptionChoices, subscriptionDetail, subscriptionName, subscriptionReady, switchesItself, switchLabel, usageRefreshable, type SubscriptionChoice } from './subscription-model';
 import { Icon } from './Icons';
 import { bestOtherAgent, cardStatus, continuationChoices, groupByProvider, subscriptionGroups } from './subscription-groups';
 import { agentTitle } from './providers';
@@ -68,7 +68,7 @@ export function SubscriptionControls({ session, profiles, viewState, dialogOpen,
         setAskEverywhere(false);
         if (!everywhere) return;
         try { const result = await api.setSessionRotation({ sessionId: session.id, enabled: true, allSessions: true }); if (result.session) onSession(result.session); refresh(); }
-        catch (error) { onError(String(error)); }
+        catch (error) { onError(failureText(error)); }
       }}/> : null}
     {dialogOpen && <SwitchDialog session={session} profiles={profiles} provider={provider} automatic={automatic} onClose={onCloseDialog} onSession={onSession} switchTo={switchTo}/>}
   </>;
@@ -166,7 +166,8 @@ function SubscriptionStatusDialog({ profiles, provider, currentId, currentLimit,
 
 function LimitCard({ session, profiles, provider, automatic, viewState, switchTo, onError, onContinueElsewhere, onChooseElsewhere }: Pick<Props, 'session' | 'profiles' | 'viewState' | 'onError' | 'onContinueElsewhere' | 'onChooseElsewhere'> & { provider: string; automatic: boolean; switchTo(id: string, always: boolean): Promise<void> }) {
   const usage = useUsageCheck(profiles);
-  const { profiles: currentProfiles, updated } = usage;
+  const { updated } = usage;
+  const currentProfiles = useMemo(() => profilesFor(session, usage.profiles), [session, usage.profiles]);
   const [showStatus, setShowStatus] = useState(false);
   const currentProfile = currentProfiles.find(profile => profile.id === session.profileId);
   const checkedCurrent = updated[session.profileId] && currentProfile;
@@ -186,7 +187,10 @@ function LimitCard({ session, profiles, provider, automatic, viewState, switchTo
   const [always, setAlways] = useState(true);
   const [busy, setBusy] = useState('');
   const current = subscriptionName(profiles.find(p => p.id === session.profileId), session.profileId);
-  const reportedReset = checkedCurrent?.availability?.resetAt || session.account?.resetAt;
+  // At one model's limit, that limit's reset, or the whole subscription's when it is limited too and later.
+  const stoppedModel = modelLimit(session), currentBack = comeback(checkedCurrent || undefined, now);
+  const reportedReset = !stoppedModel ? checkedCurrent?.availability?.resetAt || session.account?.resetAt
+    : BigInt(Math.max(Number(session.account?.resetAt || 0n), 'resetAt' in currentBack ? currentBack.resetAt : 0, isLimitState(checkedCurrent?.availability?.state) ? Number(checkedCurrent?.availability?.resetAt || 0n) : 0));
   const resetAt = Number(reportedReset || 0n) * 1000;
   const reset = resetTime(reportedReset, now);
   const waitable = (limit === 'exhausted' || limit === 'throttled') && !!reset;
@@ -194,7 +198,7 @@ function LimitCard({ session, profiles, provider, automatic, viewState, switchTo
   const act = async (label: string, work: () => Promise<void>) => {
     if (busy) return;
     setBusy(label); onError('');
-    try { await work(); } catch (error) { onError(String(error)); } finally { setBusy(''); }
+    try { await work(); } catch (error) { onError(failureText(error)); } finally { setBusy(''); }
   };
   // act() for the status dialog: it shows the failure itself, so the error comes back to it.
   const guarded = async (label: string, work: () => Promise<void>) => {
@@ -222,7 +226,7 @@ function LimitCard({ session, profiles, provider, automatic, viewState, switchTo
     const timer = setTimeout(resume, Math.min(delay, 2 ** 31 - 1));
     return () => clearTimeout(timer);
   }, [waiting, resetAt]);
-  const headline = currentReady ? `${current} is available again` : limitHeadline(current, limit, reportedReset, now);
+  const headline = currentReady ? `${current} is available again` : limitHeadline(current, limit, reportedReset, now, stoppedModel?.model);
   const switchNow = (to: SubscriptionChoice) => { setChoice(to.id); void act('switch', async () => { forgetWait(); await switchTo(to.id, automatic && always && !rotating); }); };
   const continueWith = selected && <button type="button" className="primary" disabled={!!busy} onClick={() => switchNow(selected)}>{busy === 'switch' ? `Switching to ${selected.name}…` : switchLabel(selected.name)}</button>;
   const elsewhereAgent = elsewhere && agentTitle(elsewhere.provider, profiles);
@@ -241,7 +245,7 @@ function LimitCard({ session, profiles, provider, automatic, viewState, switchTo
       onContinueElsewhere={onContinueElsewhere && (id => guarded('elsewhere', async () => { forgetWait(); setWaiting(false); await onContinueElsewhere(id); }))}/>}
   </>;
   if (waiting && !currentReady) return <section className="limit-card is-waiting" aria-label="Subscription limit" data-limit={limit}>
-    <p className="limit-card-line"><strong>Waiting for {current}: {backWhen(session.account?.resetAt, now)}.</strong> The conversation continues on its own then.</p>
+    <p className="limit-card-line"><strong>Waiting for {current}: {backWhen(reportedReset, now)}.</strong> The conversation continues on its own then.</p>
     {queued}
     <div className="limit-card-actions">{continueWith}{continueElsewhere}{refreshButton}{statusControl}<button type="button" disabled={!!busy} onClick={() => { forgetWait(); setWaiting(false); }}>Don’t wait</button></div>
   </section>;
@@ -319,10 +323,15 @@ function SwitchDialog({ session, profiles, provider, automatic, onClose, onSessi
   const usage = useUsageCheck(profiles);
   // Where the conversation is now comes first, then where it can go (subscriptionChoices).
   const now = Date.now();
-  const choices = subscriptionChoices(usage.profiles, provider, session.profileId, now);
+  // One out of the model this conversation was refused at says so and is never the default, but the person may still pick it.
+  const stoppedModel = modelLimit(session);
+  const able = subscriptionChoices(profilesFor(session, usage.profiles), provider, session.profileId, now).filter(c => c.ready);
+  const choices = subscriptionChoices(usage.profiles, provider, session.profileId, now)
+    .map(c => stoppedModel && c.ready && !able.some(a => a.id === c.id) ? { ...c, detail: `${c.detail} · ${stoppedModel.model} limit reached` } : c);
   const others = choices.filter(c => !c.current);
-  const [choice, setChoice] = useState(() => bestChoice(choices)?.id || '');
-  const target = others.find(c => c.id === choice && c.ready) || bestChoice(choices);
+  const best = bestChoice(able) || bestChoice(choices);
+  const [choice, setChoice] = useState(() => best?.id || '');
+  const target = others.find(c => c.id === choice && c.ready) || best;
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const go = async (to = target) => {
     if (!to || busy) return;

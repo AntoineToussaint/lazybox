@@ -244,7 +244,7 @@ func TestClearSubscriptionLimitIsTheOwnersWordAndOwnerOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if profile.Availability.GetState() != "available" || profile.Availability.GetResetAt() != 0 || !service.Bench.Accounts.Eligible("claude-default", time.Now()) {
+	if profile.Availability.GetState() != "available" || profile.Availability.GetResetAt() != 0 || !service.Bench.Accounts.Eligible("claude-default", time.Now(), "") {
 		t.Fatalf("limit kept: %+v", profile.Availability)
 	}
 	if _, err = service.ClearSubscriptionLimit(ctx, &pb.ClearSubscriptionLimitRequest{ProfileId: "claude-default"}); status.Code(err) != codes.FailedPrecondition {

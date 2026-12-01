@@ -26,7 +26,7 @@ func TestAvailabilityPersistsAndOnlyReprobesAfterReset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if state.Eligible("a", time.Now()) || state.Eligible("b", time.Now()) || state.Eligible("d", time.Now()) || !state.Eligible("a", time.Unix(reset, 0)) || !state.Eligible("c", time.Now()) {
+	if state.Eligible("a", time.Now(), "") || state.Eligible("b", time.Now(), "") || state.Eligible("d", time.Now(), "") || !state.Eligible("a", time.Unix(reset, 0), "") || !state.Eligible("c", time.Now(), "") {
 		t.Fatal("wrong eligibility")
 	}
 	if state.Observation("b").State != "auth_required" || state.Observation("missing").State != "unknown" {
@@ -75,10 +75,10 @@ func TestRotationCapacityChecksAllWindows(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	if state.Eligible("a", now) {
+	if state.Eligible("a", now, "") {
 		t.Fatal("the weekly limit still blocks rotation")
 	}
-	if got := state.RotationCapacity("a", now.Add(time.Hour)); got != ProbeAllowed {
+	if got := state.RotationCapacity("a", now.Add(time.Hour), ""); got != ProbeAllowed {
 		t.Fatalf("after both windows reset, capacity = %v, want probe allowed", got)
 	}
 	if err = state.Observe("a", agent.AccountObservation{State: "available", Windows: []agent.UsageWindow{
@@ -86,7 +86,7 @@ func TestRotationCapacityChecksAllWindows(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	if state.Eligible("a", now.Add(time.Hour)) {
+	if state.Eligible("a", now.Add(time.Hour), "") {
 		t.Fatal("a full window without a reset still blocks rotation")
 	}
 }
@@ -128,7 +128,7 @@ func TestClearForgetsALimitButNotSignInOrBilling(t *testing.T) {
 	if cleared.State != "available" || cleared.ResetAt != 0 || cleared.Plan != "max" || cleared.Email != "kept@example.invalid" || len(cleared.Windows) != 1 || cleared.Windows[0].Name != "weekly" || cleared.ObservedAt == 0 {
 		t.Fatalf("%+v", cleared)
 	}
-	if state.RotationCapacity("limited", now) != CapacityReported || state.RotationCapacity("full", now) != CapacityReported {
+	if state.RotationCapacity("limited", now, "") != CapacityReported || state.RotationCapacity("full", now, "") != CapacityReported {
 		t.Fatal("a cleared limit still blocks rotation")
 	}
 	if state.Observation("signin").State != "auth_required" {
@@ -147,7 +147,7 @@ func TestModelLimitLeavesAccountAvailable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if state.RotationCapacity("a", time.Now()) != CapacityReported {
+	if state.RotationCapacity("a", time.Now(), "") != CapacityReported {
 		t.Fatal("model limit blocked account rotation")
 	}
 	if !errors.Is(state.Clear("a"), ErrNotLimited) {
@@ -192,7 +192,7 @@ func TestFableLimitIsKeptOnceUnderEitherName(t *testing.T) {
 			if got := state.Observation("a").Windows; len(got) != 1 || got[0] != test.want {
 				t.Fatalf("saved report: %+v, want %+v", got, test.want)
 			}
-			if state.RotationCapacity("a", time.Now()) != CapacityReported {
+			if state.RotationCapacity("a", time.Now(), "") != CapacityReported {
 				t.Fatal("one model's limit blocked the account")
 			}
 			// Neither name brings the second row back.
@@ -205,5 +205,74 @@ func TestFableLimitIsKeptOnceUnderEitherName(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A refusal at one model's limit fills that limit, for conversations refused
+// at it. Other models, and what is known of the whole account, stay as they were.
+func TestModelRefusalBlocksOnlyThatModel(t *testing.T) {
+	now := time.Now()
+	reset := now.Add(time.Hour).Unix()
+	refused := func(reason string, resetAt int64) agent.AccountObservation {
+		return agent.AccountObservation{State: "exhausted", Reason: reason, ResetAt: resetAt, Windows: []agent.UsageWindow{{Name: reason, UsedPercent: 99, ResetAt: resetAt, DurationMinutes: 10080}}}
+	}
+	for reason, window := range map[string]string{"seven_day_overage_included": "model:Fable", "seven_day_opus": "seven_day_opus", "seven_day_sonnet": "seven_day_sonnet"} {
+		for name, test := range map[string]struct {
+			old    agent.AccountObservation
+			state  string
+			others Capacity
+		}{
+			"first report":  {agent.AccountObservation{}, "available", CapacityReported},
+			"available":     {agent.AccountObservation{State: "available", Windows: []agent.UsageWindow{{Name: "seven_day", UsedPercent: 52}}}, "available", CapacityReported},
+			"account limit": {agent.AccountObservation{State: "exhausted", Reason: "five_hour", ResetAt: reset}, "exhausted", Unavailable},
+			"lost sign-in":  {agent.AccountObservation{State: "auth_required", Reason: "authentication_failed"}, "available", CapacityReported},
+			"billing":       {agent.AccountObservation{State: "billing_error"}, "billing_error", Unavailable},
+		} {
+			t.Run(reason+"/"+name, func(t *testing.T) {
+				state, err := OpenState(filepath.Join(t.TempDir(), "state.json"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err = errors.Join(state.Observe("a", test.old), state.Observe("a", refused(reason, reset))); err != nil {
+					t.Fatal(err)
+				}
+				// The coarse error that follows says no reset: the known one stays.
+				if err = state.Observe("a", agent.AccountObservation{State: "exhausted", Reason: reason}); err != nil {
+					t.Fatal(err)
+				}
+				got := state.Observation("a")
+				full := agent.UsageWindow{}
+				for _, w := range got.Windows {
+					if w.Name == window {
+						full = w
+					}
+				}
+				if got.State != test.state || full.UsedPercent != 100 || full.ResetAt != reset {
+					t.Fatalf("%+v", got)
+				}
+				if c := state.RotationCapacity("a", now, ""); c != test.others {
+					t.Fatalf("other models: %v, want %v", c, test.others)
+				}
+				if state.Eligible("a", now, window) {
+					t.Fatal("offered to a conversation refused at the same limit")
+				}
+				if c := state.RotationCapacity("a", now.Add(2*time.Hour), window); test.state == "available" && c != ProbeAllowed {
+					t.Fatalf("after its reset: %v", c)
+				}
+			})
+		}
+	}
+	// A report saved while a model's limit still marked the whole account.
+	path := filepath.Join(t.TempDir(), "state.json")
+	data, _ := json.Marshal(map[string]agent.AccountObservation{"a": refused("seven_day_overage_included", reset)})
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	state, err := OpenState(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !state.Eligible("a", now, "") || state.Eligible("a", now, "model:Fable") {
+		t.Fatalf("saved: %+v", state.Observation("a"))
 	}
 }

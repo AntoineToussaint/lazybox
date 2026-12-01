@@ -337,3 +337,36 @@ func TestContinueElsewhereRetryDeliversTheKeptBriefAndRefusesAssistants(t *testi
 		t.Fatal("an assistant conversation was continued as a coding one")
 	}
 }
+
+// A subscription out of the model a conversation was refused at cannot take
+// it, though it still serves other models: the policy continues elsewhere.
+func TestContinueInLooksPastSubscriptionsOutOfTheSameModel(t *testing.T) {
+	for used, continues := range map[float64]bool{100: true, 40: false} {
+		service, _ := collectionService(t)
+		b := service.Bench
+		codex, claude := codexAndClaude(t, b)
+		if err := b.Accounts.Observe("codex-default", agent.AccountObservation{State: "available", Windows: []agent.UsageWindow{{Name: agent.FableWindow, UsedPercent: used, ResetAt: time.Now().Add(time.Hour).Unix()}}}); err != nil {
+			t.Fatal(err)
+		}
+		policyContinuesIn(t, b, "claude")
+		r, err := service.OpenSession(context.Background(), &pb.OpenSessionRequest{ProfileId: "a", Cwd: t.TempDir()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := opened(t, codex)
+		oneTurn(t, service, r.Session.Id, n, "Migrate the billing tables", "Wrote the migration.")
+		n.Events <- agent.Event{Type: "turn_started"}
+		n.Events <- agent.Event{Type: "failure", Status: "exhausted", Account: &agent.AccountObservation{State: "exhausted", Reason: agent.FableEventWindow, ResetAt: time.Now().Add(time.Hour).Unix()}}
+		n.Events <- agent.Event{Type: "turn_ended", Status: "failed"}
+		select {
+		case <-claude.opened:
+			if !continues {
+				t.Fatal("moved to another agent while a subscription with room was left")
+			}
+		case <-time.After(2 * time.Second):
+			if continues {
+				t.Fatal("a subscription out of the same model kept the conversation waiting")
+			}
+		}
+	}
+}

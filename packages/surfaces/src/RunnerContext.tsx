@@ -10,7 +10,16 @@ import type { InfoResponse } from '@lazybox/protocol';
 export type RunnerConnection = { baseUrl: string; token: string; fetch?: typeof globalThis.fetch; renew?(): Promise<RunnerAuthority | undefined> };
 /** A restart the person asked for, from request until a new Runner process serves. */
 export type RunnerRestart = { phase: 'idle' } | { phase: 'restarting' } | { phase: 'restarted' } | { phase: 'failed'; message: string };
-export type RunnerState = { connection: RunnerConnection; api: RunnerClient; info?: InfoResponse; connecting: boolean; slow: boolean; error: string; authFailed: boolean; refresh(): void; revision: number; restart: RunnerRestart; restartRunner(): Promise<void>; dismissRestart(): void };
+/**
+ * How long the window may go without reaching its Runner before that is an
+ * alarm. A shorter outage (a restart, a laptop waking, a slow answer) is the
+ * header's quiet "Reconnecting…": the window reconnects by itself and loses
+ * nothing, so it is never a red banner.
+ */
+export const RUNNER_DOWN_AFTER_MS = 120_000;
+export type RunnerState = { connection: RunnerConnection; api: RunnerClient; info?: InfoResponse; connecting: boolean; slow: boolean; error: string; authFailed: boolean;
+  /** Unreachable for RUNNER_DOWN_AFTER_MS in a row: nothing in the window works. The only connection state worth an alarm. */
+  down: boolean; refresh(): void; revision: number; restart: RunnerRestart; restartRunner(): Promise<void>; dismissRestart(): void };
 const Context = createContext<RunnerState | null>(null);
 
 // The launcher waits up to three minutes for a Runner to serve; Dev may also
@@ -130,7 +139,19 @@ export function useRunnerState(connection: RunnerConnection, expectRestart?: () 
   // A refused bearer anywhere in the window is a connection fault, not a panel's.
   const shown = error || (authFailure ? `The Runner refused this window's credentials (${authFailure}). Reconnecting…` : '');
   const authFailed = !!authFailure || error.includes('[unauthenticated]');
-  return useMemo(() => ({ connection, api, info, connecting, slow, error: shown, authFailed, refresh, revision, restart, restartRunner, dismissRestart }), [connection, api, info, connecting, slow, shown, authFailed, refresh, revision, restart, restartRunner, dismissRestart]);
+  // Since when the window has not reached its Runner, and whether that has lasted long enough to say so.
+  const failing = !!shown;
+  const [outageSince, setOutageSince] = useState<number>();
+  useEffect(() => { setOutageSince(failing ? since => since ?? Date.now() : undefined); }, [failing]);
+  const [down, setDown] = useState(false);
+  useEffect(() => {
+    if (outageSince === undefined) { setDown(false); return; }
+    const left = outageSince + RUNNER_DOWN_AFTER_MS - Date.now();
+    if (left <= 0) { setDown(true); return; }
+    const timer = setTimeout(() => setDown(true), left);
+    return () => clearTimeout(timer);
+  }, [outageSince]);
+  return useMemo(() => ({ connection, api, info, connecting, slow, error: shown, authFailed, down: failing && down, refresh, revision, restart, restartRunner, dismissRestart }), [connection, api, info, connecting, slow, shown, authFailed, failing, down, refresh, revision, restart, restartRunner, dismissRestart]);
 }
 
 export function useRunner(): RunnerState {

@@ -315,8 +315,12 @@ shows as **Not authorized** in the header. The workspace list keeps the last lis
 the Runner gave while it is unreachable and says it is reconnecting; a window
 that has not heard from the Runner yet says so instead of showing no workspaces.
 Dev polls Info with a bounded timeout every three seconds and retries automatically.
-The workspace displays one connection banner while the Runner is unavailable.
-**Retry now** asks the Runner again at once and never reloads the window: the
+A Runner that does not answer is not an alarm: the header's indicator says
+**Reconnecting…** in amber while the window retries, which covers restarts,
+a laptop waking and slow answers. Only after two minutes in a row without a
+Runner (`RUNNER_DOWN_AFTER_MS`) does the indicator turn red and the workspace
+show one slim red banner, *Runner unreachable* (or *The Runner refuses this
+window* for refused credentials), with **Details**. **Retry now** asks the Runner again at once and never reloads the window: the
 window already follows its Runner's locator, and a Runner that is only slow
 answers at the same address. **×** hides the banner until the Runner answers;
 the header's Runner indicator keeps saying how it is. A locator the window

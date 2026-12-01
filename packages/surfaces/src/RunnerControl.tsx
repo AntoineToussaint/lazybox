@@ -16,7 +16,9 @@ function runnerState(runner: ReturnType<typeof useRunner>): { label: string; ton
   if (restart.phase === 'restarted') return { label: 'Restarted', tone: 'ok' };
   if (restart.phase === 'failed') return { label: 'Restart failed', tone: 'bad' };
   if (connecting) return { label: 'Connecting', tone: 'busy' };
+  // An outage the window rides out by itself is quiet; only one that has lasted (runner.down) is an alarm.
   // Header says so when the Runner refuses this window's bearer, even while Info itself answered.
+  if (error && !runner.down) return { label: 'Reconnecting…', tone: 'busy' };
   if (error) return { label: runner.authFailed ? 'Not authorized' : runner.slow ? 'Not responding' : 'Disconnected', tone: 'bad' };
   if (runner.slow) return { label: 'Slow to respond', tone: 'busy' };
   return { label: 'Connected', tone: 'ok' };

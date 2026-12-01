@@ -48,14 +48,16 @@ try {
   });
   await expect(indicator).toHaveText('Slow to respond');
   await expect(page.getByText('Could not refresh conversation history.', { exact: true })).toHaveCount(0);
-  await expect(page.getByText('Runner disconnected.', { exact: true })).toHaveCount(0);
+  await expect(page.locator('.connection-error')).toHaveCount(0);
   await page.screenshot({ path: '.cache/runner-health-slow.png' });
-  await expect(page.getByText('Runner is not responding.', { exact: true })).toBeVisible({ timeout: 10000 });
+  // Not answering for a while is the header's quiet Reconnecting…, never a red banner (that waits for minutes without a Runner).
+  await expect(indicator).toHaveText('Reconnecting…', { timeout: 10000 });
+  await expect(page.locator('.connection-error')).toHaveCount(0);
   await page.unroute(infoRpc);
   const resumedHistory = page.waitForRequest(request => request.url().endsWith('/ListHistory') && request.postDataJSON()?.limit === 50);
   await expect(indicator).toHaveText('Connected');
   await resumedHistory;
-  await expect(page.getByText('Runner is not responding.', { exact: true })).toHaveCount(0);
+  await expect(page.locator('.connection-error')).toHaveCount(0);
   await expect(message).toHaveValue('draft that survives a Runner restart');
 
   await indicator.click();
@@ -86,7 +88,7 @@ try {
   // While the Runner is down the expected outage is explained, not alarmed about.
   await expect.poll(() => fixture.runner.down).toBe(true);
   await page.waitForTimeout(1200);
-  await expect(page.getByText('Runner disconnected.', { exact: true })).toHaveCount(0);
+  await expect(page.locator('.connection-error')).toHaveCount(0);
   await page.screenshot({ path: '.cache/runner-restart-restarting.png' });
   await expect(page.getByRole('status').filter({ hasText: 'Runner restarted.' })).toBeVisible({ timeout: 10000 });
   await expect(indicator).toHaveText('Restarted');

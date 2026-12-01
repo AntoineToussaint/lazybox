@@ -15,6 +15,8 @@ try{
  await page.route('**/GetTelemetry',route=>route.fulfill({json:{groups:[{scope:{workspace:'alpha',execution:'alpha-session',profile:'Account one'},source:'gateway',model:'fixture',records:'2',unpriced:'1',incomplete:'1',nanos:'12300000',tokens:{input:'1200',cacheRead:'800',output:'100'}}],contexts:[...['worker-one','worker-two'].map(agent=>({scope:{execution:'alpha-session'},agent,used:'10',capacity:'100'})),{scope:{execution:'alpha-session'},agent:'root',used:'80000',capacity:'1000000',reserve:'33000',source:'sdk_summary_estimate',observedAt:'2026-11-02T12:00:00Z',categories:[{name:'messages',tokens:'24500',kind:'used',included:true},{name:'system_tools',tokens:'20600',kind:'used',included:true},{name:'mcp_tools',tokens:'16800',kind:'used',included:true},{name:'system_prompt',tokens:'11500',kind:'used',included:true},{name:'skills',tokens:'6600',kind:'used',included:true},{name:'mcp_tools_deferred',tokens:'50000',kind:'deferred',included:false}]}]}}));
  const lifecycle=fixture.openEvents('alpha-session');
 
+ // A controllable clock (time still flows): the outage checks jump past the two minutes an alarm waits for.
+ await page.clock.install();
  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace#token=${fixture.token}`);
  await page.getByRole('combobox',{name:'Workspace',exact:true}).selectOption('alpha');await page.getByRole('combobox',{name:'Session',exact:true}).selectOption('alpha-session');
  const trigger=page.getByRole('button',{name:'Context and token cost'});await expect(trigger).toContainText('8%');
@@ -45,8 +47,16 @@ try{
  const more=page.getByRole('button',{name:/^More details/});await expect(more).toBeVisible();await more.click();
  await trigger.click();await expect(panel).toBeVisible();const bounds=await panel.boundingBox();assert.ok(bounds.x>=0&&bounds.x+bounds.width<=420);await page.screenshot({path:'.cache/telemetry-context-narrow.png'});await page.keyboard.press('Escape');await page.setViewportSize({width:1500,height:1100});
  await page.route('**/Info',route=>route.fulfill({status:503,json:{code:'unavailable',message:'Fixture Runner restarting'}}));
- await expect(page.getByText('Runner disconnected.',{exact:true})).toBeVisible({timeout:10000});await expect(page.getByRole('button',{name:'Retry now',exact:true})).toBeVisible();
+ // A Runner that does not answer is not an alarm: the header says Reconnecting…, quietly, and nothing turns red.
+ const status=page.locator('.workspace-header .runner-indicator');
+ await expect(page.getByRole('button',{name:/^Runner status: Reconnecting…/})).toBeVisible({timeout:10000});
+ await expect(status).not.toHaveClass(/offline/);
+ await expect(page.locator('.connection-error')).toHaveCount(0);
  await expect(page.getByText('Could not load saved conversations.',{exact:true})).toHaveCount(0);
+ // Two minutes without a Runner is: nothing in the window works. Then, and only then, the banner.
+ await page.clock.fastForward('02:05');
+ await expect(page.getByText('Runner unreachable.',{exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Retry now',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:/^Runner status: Disconnected/})).toBeVisible();
  // One slim line: the message, Details, Retry now and ×; what the connection error says only when asked.
  const strip=page.locator('.connection-error');
  assert.ok((await strip.boundingBox()).height<=36,`a one-line banner (${(await strip.boundingBox()).height}px)`);
@@ -62,12 +72,14 @@ try{
  await page.screenshot({path:'.cache/connection-banner.png',clip:{x:0,y:0,width:1500,height:120}});
  // × hides the banner for this outage only: the header keeps saying how the Runner is, and the next outage shows it again.
  const unavailable=route=>route.fulfill({status:503,json:{code:'unavailable',message:'Fixture Runner restarting'}});
- const banner=page.getByText('Runner disconnected.',{exact:true});
+ const banner=page.getByText('Runner unreachable.',{exact:true});
  await page.evaluate(()=>{window.__sameWindow=true;});
  await page.locator('.connection-error').getByRole('button',{name:'Dismiss',exact:true}).click();await expect(banner).toHaveCount(0);
  await expect(page.getByRole('button',{name:/^Runner status: Disconnected/})).toBeVisible();
  await page.unroute('**/Info');await expect(page.getByRole('button',{name:/^Runner status: Connected/})).toBeVisible({timeout:10000});
- await page.route('**/Info',unavailable);await expect(banner).toBeVisible({timeout:10000});
+ await page.route('**/Info',unavailable);await expect(page.getByRole('button',{name:/^Runner status: Reconnecting…/})).toBeVisible({timeout:10000});
+ await expect(banner).toHaveCount(0);
+ await page.clock.fastForward('02:05');await expect(banner).toBeVisible();
  await expect(strip.getByRole('button',{name:'Details',exact:true})).toHaveAttribute('aria-expanded','false');
  assert.ok((await strip.boundingBox()).height<=36,'the next outage starts as one line');
  // Retry now asks the Runner again at once, in the same window: nothing reloads.

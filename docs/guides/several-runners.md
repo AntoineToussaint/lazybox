@@ -64,8 +64,10 @@ them side by side, and the page shows one of them at a time.
 ## When a Runner goes away
 
 When the page's Runner misses a response deadline, the header says *Slow to
-respond* and Lazybox keeps checking. After three consecutive timeouts, the
-window says *Runner is not responding*. A successful poll clears the notice.
+respond* and Lazybox keeps checking. While it does not answer, the header
+says *Reconnecting…* in amber: nothing turns red and nothing open is lost.
+Only after two minutes in a row without a Runner does the window show a red
+*Runner unreachable* banner. A successful poll clears both.
 Conversation history also retries a single timeout and keeps the entries it
 already loaded.
 

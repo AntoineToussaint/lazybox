@@ -10,7 +10,7 @@
 //   Lazybox_<version>_aarch64.dmg               the disk image (drag to Applications)
 //   Lazybox_<version>_aarch64.app.tar.gz(.sig)  the updater's archive and its signature
 //   latest.json                                 the update feed entry
-//   lazybox-v2.rb                               the Homebrew cask
+//   lazybox.rb                               the Homebrew cask
 //   RELEASE_NOTES.md, SHA256SUMS, release.json  notes, checksums, what was signed how
 //   THIRD_PARTY_NOTICES.txt                     every bundled component's licence (also in the app and the DMG)
 //   lazybox-runner-<version>-linux-{x64,arm64}.tar.gz   the Runner for a Linux machine (no desktop app)
@@ -45,7 +45,7 @@ import { writeNotices, NOTICES_FILE } from './notices.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const REPOSITORY = 'AntoineToussaint/lazybox';
-/** The release tag of a version: its own namespace, so V1's cargo-dist tags (v0.1.21) never collide. */
+/** The release tag of a version: its own namespace, so the retired terminal app's tags (v0.1.21) never collide. */
 export const tagOf = version => `v2-v${version}`;
 /** The rolling release whose latest.json every installed app polls. */
 export const UPDATES_TAG = 'v2-updates';
@@ -76,7 +76,7 @@ export function sumsText(entries) {
 
 export function artifactNames(version) {
   const base = `Lazybox_${version}_${ARCH.file}`;
-  return { dmg: `${base}.dmg`, updater: `${base}.app.tar.gz`, signature: `${base}.app.tar.gz.sig`, latest: 'latest.json', cask: 'lazybox-v2.rb', notes: 'RELEASE_NOTES.md', notices3p: NOTICES_FILE, sums: 'SHA256SUMS', manifest: 'release.json' };
+  return { dmg: `${base}.dmg`, updater: `${base}.app.tar.gz`, signature: `${base}.app.tar.gz.sig`, latest: 'latest.json', cask: 'lazybox.rb', notes: 'RELEASE_NOTES.md', notices3p: NOTICES_FILE, sums: 'SHA256SUMS', manifest: 'release.json' };
 }
 
 export function downloadURL(version, file) {
@@ -102,7 +102,7 @@ export function latestJson({ version, notes, signature, releases = [], date = ne
   };
 }
 
-/** The cask, rendered from packaging/homebrew/lazybox-v2.rb.tmpl like V1's lazybox-desktop cask. */
+/** The cask, rendered from packaging/homebrew/lazybox.rb.tmpl. */
 export function renderCask(template, version, sha256) {
   if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Error('invalid SHA-256');
   return template.replaceAll('__VERSION__', version).replaceAll('__SHA256__', sha256);
@@ -618,7 +618,7 @@ async function main() {
   const signature = await readFile(join(out, names.signature), 'utf8');
   await writeFile(join(out, names.latest), JSON.stringify(latestJson({ version, notes: updaterNotes(releases, noteVersion), releases: updaterReleases(releases, noteVersion), signature }), null, 2) + '\n');
   const dmgSum = await sha256(dmg);
-  await writeFile(join(out, names.cask), renderCask(await readFile(join(root, 'packaging/homebrew/lazybox-v2.rb.tmpl'), 'utf8'), version, dmgSum));
+  await writeFile(join(out, names.cask), renderCask(await readFile(join(root, 'packaging/homebrew/lazybox.rb.tmpl'), 'utf8'), version, dmgSum));
   await writeFile(join(out, names.notes), releaseBody(releases, noteVersion, { unsigned: !plan.notarize }));
   const sums = [];
   for (const file of [names.dmg, names.updater, names.signature, names.latest, names.cask, names.notices3p]) sums.push(`${await sha256(join(out, file))}  ${file}`);

@@ -47,8 +47,6 @@ an interrupt you sent at 16:59"*, *"a message has been queued behind the running
 turn for 5m"* or *"no event for 12m while a turn runs"*. `lazybox watch
 <conversation>` then follows it live.
 
-(V1 — the terminal app — has its own troubleshooting; it does not apply here.)
-
 ## Ask Lazybox says no agent is ready
 
 **You see** *No agent is ready to answer* in the Ask Lazybox panel, with what

@@ -81,7 +81,7 @@ and a `test:` script that is not fails the catalog. Run a few by name with
   records otherwise.
 - Docs are code: the pull request that changes behaviour updates the page in
   [`docs/`](docs/README.md) that describes it.
-- Nothing from lazybox-v1 is reused without the review in
+- Nothing from the retired terminal app's code is reused without the review in
   [REUSE_AUDIT.md](REUSE_AUDIT.md).
 
 ## The changelog

@@ -103,7 +103,7 @@ window is closed), and offers to add the `lazybox` command to your terminal.
 Choose **Set up Lazybox**; when it says the Runner is running, choose **Open
 Lazybox**. If another `lazybox` comes first on your PATH, the window says
 what it is and how to fix it; for an older Lazybox installed by Homebrew, it
-offers to remove it (`brew uninstall lazybox`, shown before it runs). More in
+offers to remove it (`brew uninstall --formula lazybox`, shown before it runs). More in
 [Install → First run](install.md#first-run). `make install` has already
 done this, and Dev and Working skip this window too (their launcher runs the
 Runner), so they open straight to the welcome below.
@@ -243,7 +243,7 @@ lazybox inbox                            # what needs you
 ```
 
 If you also have an older Lazybox installed, mind which `lazybox` comes first
-on your `PATH` (`brew uninstall lazybox` removes one Homebrew installed).
+on your `PATH` (`brew uninstall --formula lazybox` removes one Homebrew installed).
 Agents always get this one. Working on Lazybox itself? Build the CLI from your
 checkout with `make build-go` (it writes `bin/lazybox`); it finds the
 running Working or Dev Runner by itself. See [the CLI reference](reference/cli.md).

@@ -28,8 +28,6 @@ export type SiteSources = {
   repository: string;
   /** The branch or tag source links name. */
   ref: string;
-  /** Where links that leave v2/ (the monorepo's V1 files) go. */
-  outsideRepository: string;
 };
 
 const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
@@ -45,11 +43,8 @@ export function sourceLink(sources: SiteSources, page: string, href: string): st
   const fragment = rest.length ? '#' + rest.join('#') : '';
   const target = resolve(dirname(page), decodeURIComponent(pathPart));
   const inRoot = relative(sources.root, target).split('\\').join('/');
-  if (inRoot.startsWith('../')) {
-    // Only in the monorepo: the standalone export already rewrote these to absolute URLs.
-    const inMonorepo = relative(resolve(sources.root, '..'), target).split('\\').join('/');
-    return `${sources.outsideRepository}/blob/main/${encodeURI(inMonorepo)}${fragment}`;
-  }
+  // The repository is the whole product: a link above its root has nowhere to go.
+  if (inRoot.startsWith('../')) throw new Error(`${page}: ${href} leaves the repository`);
   if (sources.isPage(inRoot)) return undefined;
   const kind = existsSync(target) && statSync(target).isDirectory() ? 'tree' : 'blob';
   return `${sources.repository}/${kind}/${sources.ref}/${encodeURI(inRoot)}${fragment}`;

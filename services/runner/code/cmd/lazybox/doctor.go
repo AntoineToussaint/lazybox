@@ -80,7 +80,7 @@ func (c *cli) diagnose(ctx context.Context) []check {
 	in, err := c.setup().installer()
 	if err != nil {
 		add(check{ID: "release", Title: "Release", Status: checkFail, Detail: err.Error(), Fix: platformFix(
-			"Install Lazybox from its disk image or `brew install --cask lazybox-v2`, then run the `lazybox` it ships",
+			"Install Lazybox from its disk image or `brew install --cask lazybox`, then run the `lazybox` it ships",
 			"Unpack a Lazybox Runner release (docs/install.md, \"Runner on a Linux machine\"), then run the `lazybox` it ships")})
 		return checks
 	}

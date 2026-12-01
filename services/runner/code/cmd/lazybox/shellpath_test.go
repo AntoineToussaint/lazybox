@@ -15,7 +15,7 @@ import (
 // olderFormula lays out an older Lazybox installed by Homebrew's `lazybox`
 // formula under home: the Cellar binary, the bin link Homebrew puts first on
 // PATH, and a stand-in brew that records its arguments in brew.args and, for
-// `uninstall lazybox`, removes the formula as Homebrew would. The real brew
+// `uninstall --formula lazybox`, removes the formula as Homebrew would. The real brew
 // never runs.
 func olderFormula(t *testing.T, home string) (bin, lazybox string) {
 	t.Helper()
@@ -33,7 +33,7 @@ func olderFormula(t *testing.T, home string) (bin, lazybox string) {
 	}
 	writeScript(t, filepath.Join(bin, "brew"), `here=$(dirname "$0")
 echo "$@" >> "$here/brew.args"
-if [ "$1 $2" = "uninstall lazybox" ]; then
+if [ "$1 $2 $3" = "uninstall --formula lazybox" ]; then
   rm -f "$here/lazybox"; rm -rf "$here/../Cellar/lazybox"
   echo "Uninstalling $here/../Cellar/lazybox/0.1.21... (3 files, 9MB)"
 fi`)
@@ -90,9 +90,9 @@ func TestLinkAndDoctorJudgeThePathByTheLoginShellAndNameTheOlderLazybox(t *testi
 		t.Errorf("%s is on the login shell's PATH, but link says it is not: %+v", local, res)
 	}
 	problem := "Another `lazybox` (an older Lazybox, installed by Homebrew, at " + older + ") comes first on your PATH, so `lazybox` runs it."
-	fix := "`brew uninstall lazybox` (removes the older Lazybox), or put " + local + " before " + brew + " in your shell's PATH."
+	fix := "`brew uninstall --formula lazybox` (removes the older Lazybox), or put " + local + " before " + brew + " in your shell's PATH."
 	s := res.Shadow
-	if s == nil || s.Path != older || s.Kind != shadowHomebrew || s.Problem != problem || s.Fix != fix || s.RemoveCommand != "brew uninstall lazybox" || strings.Join(s.Remove, " ") != realPath(t, filepath.Join(brew, "brew"))+" uninstall lazybox" {
+	if s == nil || s.Path != older || s.Kind != shadowHomebrew || s.Problem != problem || s.Fix != fix || s.RemoveCommand != "brew uninstall --formula lazybox" || strings.Join(s.Remove, " ") != realPath(t, filepath.Join(brew, "brew"))+" uninstall --formula lazybox" {
 		t.Errorf("the older Lazybox shadows the link, but: %+v", s)
 	}
 	hints := strings.Join(res.Hints, "\n")
@@ -109,7 +109,7 @@ func TestLinkAndDoctorJudgeThePathByTheLoginShellAndNameTheOlderLazybox(t *testi
 	}
 	// Linking where the formula's own `lazybox` is (Homebrew's bin on an
 	// Intel Mac is /usr/local/bin) replaces nothing and names the fix.
-	if got := r.run("", false, "link", "--dir", brew); got.code == 0 || !strings.Contains(got.err.Error(), "is an older Lazybox, installed by Homebrew: remove it with `brew uninstall lazybox`") {
+	if got := r.run("", false, "link", "--dir", brew); got.code == 0 || !strings.Contains(got.err.Error(), "is an older Lazybox, installed by Homebrew: remove it with `brew uninstall --formula lazybox`") {
 		t.Errorf("linking over the formula: %+v", got)
 	}
 	if brewRan(brew) != "" {
@@ -132,7 +132,7 @@ func TestLinkAndDoctorJudgeThePathByTheLoginShellAndNameTheOlderLazybox(t *testi
 	}
 }
 
-// `lazybox link --remove-older` runs `brew uninstall lazybox` only for an
+// `lazybox link --remove-older` runs `brew uninstall --formula lazybox` only for an
 // older Lazybox installed by Homebrew, only once confirmed, and says what
 // `lazybox` runs afterwards.
 func TestRemoveOlderRunsBrewUninstallOnlyOnceConfirmed(t *testing.T) {
@@ -148,10 +148,10 @@ func TestRemoveOlderRunsBrewUninstallOnlyOnceConfirmed(t *testing.T) {
 	if got := r.run("", false, "link", "--remove-older"); got.code != exitUsage || !strings.Contains(got.err.Error(), "--yes") {
 		t.Errorf("no terminal, no --yes: %+v", got)
 	}
-	if got := r.run("n\n", true, "link", "--remove-older"); got.code == 0 || !strings.Contains(got.stdout, realPath(t, filepath.Join(brew, "brew"))+" uninstall lazybox") {
+	if got := r.run("n\n", true, "link", "--remove-older"); got.code == 0 || !strings.Contains(got.stdout, realPath(t, filepath.Join(brew, "brew"))+" uninstall --formula lazybox") {
 		t.Errorf("declined: %+v", got)
 	}
-	if got := r.run("", false, "link", "--remove-older", "--dry-run"); got.code != 0 || !strings.Contains(got.stdout, "Would run: "+realPath(t, filepath.Join(brew, "brew"))+" uninstall lazybox") {
+	if got := r.run("", false, "link", "--remove-older", "--dry-run"); got.code != 0 || !strings.Contains(got.stdout, "Would run: "+realPath(t, filepath.Join(brew, "brew"))+" uninstall --formula lazybox") {
 		t.Errorf("dry run: %+v", got)
 	}
 	if ran := brewRan(brew); ran != "" {
@@ -166,10 +166,10 @@ func TestRemoveOlderRunsBrewUninstallOnlyOnceConfirmed(t *testing.T) {
 	if err := json.Unmarshal([]byte(got.stdout), &res); err != nil {
 		t.Fatalf("%v: %s", err, got.stdout)
 	}
-	if brewRan(brew) != "uninstall lazybox\n" {
+	if brewRan(brew) != "uninstall --formula lazybox\n" {
 		t.Errorf("brew ran %q", brewRan(brew))
 	}
-	if !res.Removed || res.Command != "brew uninstall lazybox" || !strings.Contains(res.Output, "Uninstalling") || !res.Ours || res.Runs != filepath.Join(local, "lazybox") || res.Shadow != nil {
+	if !res.Removed || res.Command != "brew uninstall --formula lazybox" || !strings.Contains(res.Output, "Uninstalling") || !res.Ours || res.Runs != filepath.Join(local, "lazybox") || res.Shadow != nil {
 		t.Errorf("%+v", res)
 	}
 	if _, err := os.Lstat(older); err == nil {
@@ -187,7 +187,7 @@ func TestRemoveOlderRunsBrewUninstallOnlyOnceConfirmed(t *testing.T) {
 	got = r.run("", false, "link", "--remove-older", "--yes", "--json")
 	res = removeOlderResult{}
 	_ = json.Unmarshal([]byte(got.stdout), &res)
-	if got.code != exitFailure || res.Removed || !strings.Contains(res.Output, "Refusing") || !strings.Contains(res.Error, "brew uninstall lazybox") || res.Shadow == nil {
+	if got.code != exitFailure || res.Removed || !strings.Contains(res.Output, "Refusing") || !strings.Contains(res.Error, "brew uninstall --formula lazybox") || res.Shadow == nil {
 		t.Errorf("failed brew: %+v %+v", got, res)
 	}
 }
@@ -237,7 +237,7 @@ func TestIdentifyShadowTellsAnOlderLazyboxFromAShimOrAnotherProgram(t *testing.T
 		{other, shadowOther, []string{"a program that is not this Lazybox"}, []string{"Put " + dir + " before " + filepath.Dir(other), "or rename or remove " + other}, false},
 		{slow, shadowOther, []string{"a program that is not this Lazybox"}, []string{"rename or remove " + slow}, false},
 		{copy, shadowCopy, []string{"another copy of Lazybox, in " + filepath.Join(home, "Old.app")}, []string{"`" + cli + " link --dir " + filepath.Dir(copy) + "` points it at this copy"}, false},
-		{brewless, shadowHomebrew, []string{"an older Lazybox, installed by Homebrew"}, []string{"`brew uninstall lazybox`"}, false},
+		{brewless, shadowHomebrew, []string{"an older Lazybox, installed by Homebrew"}, []string{"`brew uninstall --formula lazybox`"}, false},
 	} {
 		start := time.Now()
 		s := identifyShadow(context.Background(), c.found, cli, dir, true)

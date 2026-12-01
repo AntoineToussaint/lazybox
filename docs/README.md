@@ -7,9 +7,7 @@ anything marked **Preview** works but is incomplete or not yet packaged.
 
 > **Lazybox is an early preview.** You install it from a clone with one
 > command, `make install` ([Install from source](install.md#install-from-source)).
-> Testing it? Start with [the testers' guide](testers.md). The `lazybox`
-> formula on Homebrew is the older terminal inbox — its docs are at
-> [lazybox.ai/docs](https://lazybox.ai/docs/).
+> Testing it? Start with [the testers' guide](testers.md).
 
 ## Start
 
@@ -71,5 +69,5 @@ Task by task:
 
 ## Contributing
 
-The design notes, audits, plans and test evidence behind V2 are indexed in
+The design notes, audits, plans and test evidence behind Lazybox are indexed in
 [internal docs](internal/README.md).

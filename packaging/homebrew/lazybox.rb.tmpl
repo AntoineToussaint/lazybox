@@ -2,12 +2,12 @@
 #
 # Rendered by scripts/release/build.mjs (__VERSION__ and __SHA256__ are
 # substituted; #{version} stays Ruby interpolation) and pushed to the
-# AntoineToussaint/homebrew-lazybox tap as Casks/lazybox-v2.rb by
-# .github/workflows/release.yml, beside V1's `lazybox` formula, which it
-# does not touch.
+# AntoineToussaint/homebrew-lazybox tap as Casks/lazybox.rb by
+# .github/workflows/release.yml (scripts/release/publish-cask.sh), which
+# removes the tap's older `lazybox` formula in the same commit.
 #
-#   brew install --cask AntoineToussaint/lazybox/lazybox-v2
-cask "lazybox-v2" do
+#   brew install --cask AntoineToussaint/lazybox/lazybox
+cask "lazybox" do
   version "__VERSION__"
   sha256 "__SHA256__"
 
@@ -15,7 +15,7 @@ cask "lazybox-v2" do
       verified: "github.com/AntoineToussaint/lazybox/"
   name "Lazybox"
   desc "Run and supervise coding agents across your repositories"
-  homepage "https://github.com/AntoineToussaint/lazybox"
+  homepage "https://lazybox.ai"
 
   livecheck do
     url "https://github.com/AntoineToussaint/lazybox/releases/download/v2-updates/latest.json"
@@ -42,8 +42,10 @@ cask "lazybox-v2" do
   #
   # No `conflicts_with` either: Homebrew accepts only `cask:` there, so
   # `conflicts_with formula: "lazybox"` would make this cask fail to load.
-  # The older formula is named in the caveats, and setup and `lazybox doctor`
-  # detect it and offer `brew uninstall lazybox`.
+  # The older formula (no longer in the tap, possibly still installed) is
+  # named in the caveats, and setup and `lazybox doctor` detect it and offer
+  # `brew uninstall --formula lazybox`: --formula, since a bare `lazybox`
+  # also names this cask.
 
   # Removing the cask stops the Runner service; agents it ran stop by
   # themselves within a day. `zap` also deletes conversations and settings.
@@ -67,10 +69,10 @@ cask "lazybox-v2" do
     puts the `lazybox` command on your PATH. `lazybox doctor` checks the
     installation.
 
-    If an older Lazybox is installed from this tap's `lazybox` formula, it
-    comes first on your PATH, so `lazybox` in your terminal runs it. Remove
+    If an older Lazybox is still installed from this tap's former `lazybox`
+    formula, it comes first on your PATH, so `lazybox` in your terminal runs it. Remove
     it with:
-      brew uninstall lazybox
+      brew uninstall --formula lazybox
     Setup offers to do this for you, after showing you the command.
 
     A release not yet signed by Apple (its title says "unsigned") does not

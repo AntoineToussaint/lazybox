@@ -21,9 +21,9 @@ case "$(uname -s)" in
     flags=(--formula)
     ;;
   Darwin)
-    package="$tap/lazybox-v2"
+    package="$tap/lazybox"
     mkdir -p "$tapdir/Casks"
-    cp "$dist/lazybox-v2.rb" "$tapdir/Casks/"
+    cp "$dist/lazybox.rb" "$tapdir/Casks/"
     assets=("$dist"/Lazybox_*_aarch64.dmg)
     flags=(--cask)
     ;;

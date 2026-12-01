@@ -10,12 +10,12 @@ What people do with it is in [docs/install.md](docs/install.md).
 
 | | |
 | --- | --- |
-| Tag | `v2-v<x.y.z>` (a prefix from the monorepo V2 was developed in, where it kept V2's tags apart from V1's `v0.1.21`-style tags; [below](#what-v2-reuses-from-v1)) |
+| Tag | `v2-v<x.y.z>` (the prefix keeps these tags apart from the retired terminal app's `v0.1.x` tags and their releases) |
 | Workflow | [`.github/workflows/release.yml`](.github/workflows/release.yml) |
 | Local equivalent | `make release VERSION=x.y.z` → `dist/<x.y.z>/` beside the Makefile |
 | Notes | [`CHANGELOG.md`](CHANGELOG.md), also the app's What's new |
 | Update feed | `latest.json` on the rolling `v2-updates` GitHub release |
-| Apple Silicon cask | `lazybox-v2` in `AntoineToussaint/homebrew-lazybox` |
+| Apple Silicon cask | `lazybox` in `AntoineToussaint/homebrew-lazybox` |
 | Linux formula | `lazybox-runner` in the same tap (x64 and ARM64) |
 
 ## Cut a release
@@ -42,7 +42,7 @@ What people do with it is in [docs/install.md](docs/install.md).
    git tag v2-v0.2.0 && git push origin v2-v0.2.0
    ```
 
-The workflow then runs the gates (the same jobs as V2 CI), builds and signs on
+The workflow then runs the gates (the same jobs as CI), builds and signs on
 macOS, smoke-tests the built Runner and CLI, and publishes: a GitHub release
 for the tag (never marked *Latest*), `latest.json` on `v2-updates` (installed
 apps pick it up within six hours), and the cask. A tag with a prerelease
@@ -71,7 +71,7 @@ builds require the production updater key. Only a tag push publishes.
 | `Lazybox_<v>_aarch64.dmg` | The disk image: drag to Applications (background, arrow, volume icon) |
 | `Lazybox_<v>_aarch64.app.tar.gz` and `.sig` | The updater's archive and its minisign signature |
 | `latest.json` | The feed entry: version, notes, date, archive URL and signature, plus the changelog's sections (below) |
-| `lazybox-v2.rb` | The cask for this version (the workflow pushes it to the tap) |
+| `lazybox.rb` | The cask for this version (the workflow pushes it to the tap) |
 | `lazybox-runner.rb` | The Linux formula with checksums for both Runner bundles |
 | `RELEASE_NOTES.md` | The GitHub release body, from the changelog |
 | `THIRD_PARTY_NOTICES.txt` | Every bundled component's licence (below); also in the app and on the disk image |
@@ -192,13 +192,45 @@ in the release title (*Lazybox 0.2.0 (unsigned)*).
 | + `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID` | Also notarized and stapled: the app (by Tauri), then the disk image (`notarytool`, `stapler`). The build fails unless `stapler validate` and `spctl --assess` accept them. |
 | or + `APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_API_KEY_P8` | The same, with an App Store Connect API key instead of an Apple ID (`APPLE_API_KEY_P8` is the `.p8` file, base64). |
 
-The names are V1's ([docs/desktop-release-signing.md](https://github.com/AntoineToussaint/lazybox-v1/blob/28a9a73d1a44e7797d1285597257123a1db0a13f/docs/desktop-release-signing.md)),
-so one set of repository secrets signs both. That runbook is how to get the
-Developer ID certificate, derive `APPLE_SIGNING_IDENTITY`/`APPLE_TEAM_ID`
-from the `.p12` (`scripts/preflight-desktop-signing.sh identity cert.p12`)
-and create the app-specific password. Locally, `APPLE_APP_PASSWORD` is
-accepted for `APPLE_PASSWORD`, and an identity in your login keychain needs
-no `APPLE_CERTIFICATE`.
+### Get the Apple secrets
+
+Once, with an Apple Developer Program membership:
+
+1. **Developer ID certificate.** In Keychain Access, Certificate Assistant →
+   Request a Certificate From a Certificate Authority (saved to disk). On
+   developer.apple.com → Certificates, create a **Developer ID Application**
+   certificate from that request, download it and open it: it joins your
+   login keychain with its private key.
+2. **Export it.** In Keychain Access, export the certificate with its key as
+   `cert.p12`, with a password.
+3. **Identity and team.** `security find-identity -v -p codesigning` lists
+   `Developer ID Application: <Name> (<TEAMID>)`: the quoted name is
+   `APPLE_SIGNING_IDENTITY`, the ten characters in parentheses `APPLE_TEAM_ID`.
+4. **Notarization credentials**, one of:
+   - an app-specific password (appleid.apple.com → Sign-In and Security →
+     App-Specific Passwords) for `APPLE_PASSWORD`, with your Apple ID as
+     `APPLE_ID`;
+   - an App Store Connect API key (Users and Access → Integrations → Keys,
+     Developer role): its Key ID is `APPLE_API_KEY`, the Issuer ID
+     `APPLE_API_ISSUER`, and the downloaded `.p8` `APPLE_API_KEY_P8`.
+5. **Store them** (an account with admin rights on the repository):
+
+   ```sh
+   base64 -i cert.p12 | gh secret set APPLE_CERTIFICATE
+   gh secret set APPLE_CERTIFICATE_PASSWORD
+   gh secret set APPLE_SIGNING_IDENTITY --body "Developer ID Application: <Name> (<TEAMID>)"
+   gh secret set APPLE_TEAM_ID --body "<TEAMID>"
+   gh secret set APPLE_ID --body "<apple id>"
+   gh secret set APPLE_PASSWORD                     # the app-specific password
+   # or, with an API key instead of APPLE_ID/APPLE_PASSWORD:
+   gh secret set APPLE_API_KEY --body "<key id>"
+   gh secret set APPLE_API_ISSUER --body "<issuer id>"
+   base64 -i AuthKey_<key id>.p8 | gh secret set APPLE_API_KEY_P8
+   ```
+
+Delete `cert.p12` and the `.p8` once they are stored somewhere safe. Locally,
+`APPLE_APP_PASSWORD` is accepted for `APPLE_PASSWORD`, and an identity in
+your login keychain needs no `APPLE_CERTIFICATE`.
 
 Node and Claude Code keep their publishers' Developer ID signatures; the
 build checks each one is valid and has the hardened runtime, and records the
@@ -278,7 +310,7 @@ One-time setup:
 ```sh
 node_modules/.bin/tauri signer generate -w ~/.tauri/lazybox-updater.key   # choose a password
 cp ~/.tauri/lazybox-updater.key.pub packaging/updater.pub
-git add packaging/updater.pub && git commit -m "chore(v2): the updater's public key"
+git add packaging/updater.pub && git commit -m "chore(release): the updater's public key"
 gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/lazybox-updater.key
 gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD                        # the password you chose
 ```
@@ -303,7 +335,7 @@ locally needs (`release.json` records `"updaterKey": "test"`).
   key until they reach it.
 - **Updater key lost or leaked**: installed apps cannot be moved to a new key
   through the updater. Ship a release with the new key and ask people to
-  reinstall it from the disk image or `brew reinstall --cask lazybox-v2`.
+  reinstall it from the disk image or `brew reinstall --cask lazybox`.
 - **`HOMEBREW_TAP_TOKEN`**: a fine-grained token with contents write on the
   tap repository only; replace the secret. Without it the cask is attached to
   the release but not pushed.
@@ -330,7 +362,7 @@ locally needs (`release.json` records `"updaterKey": "test"`).
    unless this test ran and passed on its runner.
 8. Tag `v2-v0.1.0` and push the tag.
 9. **Publish the public site.** Run `npm run site:build` to assemble the
-   homepage, VitePress guides and V1 archive in `.cache/site` and check
+   homepage and VitePress guides in `.cache/site` and check
    local links and anchors. See [the site build and domain cutover](site/README.md).
    For live documentation edits run `npm run docs:dev`. The **Docs**
    workflow (`.github/workflows/docs.yml`) uploads the combined site.
@@ -349,7 +381,7 @@ locally needs (`release.json` records `"updaterKey": "test"`).
      is published; to never publish, leave Pages off or disable the workflow.
 10. On a clean Mac: install from the disk image, check the first run, `lazybox
     doctor`, then (a stable release only: a prerelease does not reach the
-    tap) `brew install --cask AntoineToussaint/lazybox/lazybox-v2` on
+    tap) `brew install --cask AntoineToussaint/lazybox/lazybox` on
     another. Install the next stable release over it to see the update flow.
 
 ## Verification
@@ -368,37 +400,6 @@ locally needs (`release.json` records `"updaterKey": "test"`).
 | Help → Send feedback: preview equals what is saved, copied and put in the issue; redaction | `npm run test:feedback` |
 | Resume after a reboot (Runner and every session host killed) | `make test-reboot` (SESSION_HOSTS.md, "After a reboot") |
 | Workflows | `actionlint .github/workflows/release.yml .github/workflows/ci.yml .github/workflows/docs.yml` |
-
-## What V2 reuses from V1
-
-- **Secret names and the signing runbook**:
-  [docs/desktop-release-signing.md](https://github.com/AntoineToussaint/lazybox-v1/blob/28a9a73d1a44e7797d1285597257123a1db0a13f/docs/desktop-release-signing.md),
-  `scripts/preflight-desktop-signing.sh`, and V1's certificate import step
-  (`apple-actions/import-codesign-certs`).
-- **The workflow's shape** from `release-desktop.yml`: resolve the version
-  from the tag, fail fast on missing secrets, build and sign on macOS, assert
-  notarization with `stapler validate` and `spctl --assess`, upload the
-  artifact, publish from Linux; a manual run against an existing tag is a dry
-  run.
-- **The tap and its publisher**: the cask goes to the same
-  `AntoineToussaint/homebrew-lazybox` tap as V1's `lazybox` formula (today
-  the only package there), through V1's tested `scripts/publish-desktop-cask.sh`,
-  copied with its regression test to `scripts/release/publish-cask.sh` so
-  this repository carries it (its commit names the cask it publishes;
-  `make test-environments` runs the test). The template follows
-  V1's `lazybox-desktop.rb.tmpl` (`__VERSION__`/`__SHA256__`, `verified:`).
-- **Release notes conventions**: a curated changelog, newest first, versions
-  with dates, written for people using the product (V1's `CHANGELOG.md`),
-  here also the source of the app's What's new.
-- **Artifact naming and checksums**: `<Product>_<version>_<arch>.dmg` and a
-  SHA-256 per artifact, as V1's DMG job writes.
-
-V1's own release workflows (cargo-dist's `release.yml` and
-`release-desktop.yml`) stay in
-[lazybox-v1](https://github.com/AntoineToussaint/lazybox-v1); this repository
-has only the workflow above. The `v2-v` tag prefix dates from when both lived
-in one repository, where V1's `**[0-9]+.[0-9]+.[0-9]+*` tag pattern had to be
-kept away from V2's tags.
 
 ## Not done
 
@@ -473,7 +474,9 @@ Homebrew download cache with the candidate release files. Homebrew evaluates
 the actual tap definitions. The Linux formula installs the complete runtime
 under libexec and links the CLI into bin.
 
-A stable release publishes the Mac cask and Linux formula in one tap commit.
+A stable release publishes the Mac cask (`lazybox`) and Linux formula in one
+tap commit, which also removes the tap's older `lazybox` formula (the retired
+terminal app, whose downloads no longer exist) while it is still there.
 The Linux package name is `AntoineToussaint/lazybox/lazybox-runner`. After
 installation or upgrade, run `lazybox service install` and `lazybox doctor`
 to register and verify the user service. Prereleases carry the rendered packages

@@ -88,7 +88,7 @@ today. What a release adds depends on its kind:
 | --- | --- | --- |
 | On the [releases page](https://github.com/AntoineToussaint/lazybox/releases) | Yes, marked *Pre-release*: the disk image, the Linux tarballs, checksums | Yes, the same files |
 | Signed and notarized by Apple | Only if the title does not say *(unsigned)*: see [Unsigned builds](#unsigned-builds) | The same |
-| Homebrew (`lazybox-v2` cask, `lazybox-runner` formula) | No: the tap is not touched | Yes |
+| Homebrew (`lazybox` cask, `lazybox-runner` formula) | No: the tap is not touched | Yes |
 | Updates in the app | No: it offers the next *stable* release, once there is one | Yes ([Updates](#updates)) |
 
 No release has been published yet; the first ones will be prereleases. Until
@@ -102,21 +102,21 @@ Lazybox from Applications.
 **Homebrew** (from the first stable release):
 
 ```sh
-brew install --cask AntoineToussaint/lazybox/lazybox-v2
+brew install --cask AntoineToussaint/lazybox/lazybox
 ```
 
-Until then this command finds no `lazybox-v2` cask: the tap holds only V1's
-`lazybox` formula.
+Until the first stable release the cask is not published, so this command
+finds nothing.
 
 Either way, open Lazybox from Applications once afterwards: the first launch
 sets up the Runner and puts the `lazybox` command on your PATH (below).
 
-If you installed an older Lazybox with this tap's `lazybox` formula, remove
-it: its `lazybox` in `/opt/homebrew/bin` comes first on your PATH, so
+If you installed an older Lazybox with the `lazybox` formula this tap used to
+carry, remove it: its `lazybox` in `/opt/homebrew/bin` comes first on your PATH, so
 `lazybox` in a terminal would run it. Setup offers to do it for you.
 
 ```sh
-brew uninstall lazybox
+brew uninstall --formula lazybox
 ```
 
 ### Unsigned builds
@@ -224,7 +224,7 @@ install`; agents keep running). Lazybox also does this by itself the next
 time it starts.
 
 Homebrew installs (from the first stable release) update the same way (the cask is marked `auto_updates`);
-`brew upgrade --greedy --cask lazybox-v2` also works.
+`brew upgrade --greedy --cask lazybox` also works.
 
 | Message in Settings → About & updates | What it means |
 | --- | --- |
@@ -279,7 +279,7 @@ Your terminal runs the first `lazybox` on your PATH. When that is not this
 Lazybox's, setup and `lazybox doctor` say what it is, where, and the fix:
 
 - **An older Lazybox, installed by Homebrew** (the `lazybox` formula, in
-  `/opt/homebrew/bin`). Remove it with `brew uninstall lazybox`. Setup offers
+  `/opt/homebrew/bin`). Remove it with `brew uninstall --formula lazybox`. Setup offers
   **Remove the older Lazybox…**, which shows you that exact command, runs it
   only once you confirm, and shows what Homebrew printed;
   `lazybox link --remove-older` does the same from a terminal. Or put the
@@ -346,7 +346,7 @@ lazybox uninstall --remove-data # also conversations, subscriptions, workspaces,
 ```
 
 Then drag Lazybox from Applications to the Trash (or, for the Homebrew cask,
-`brew uninstall --cask lazybox-v2`; `brew uninstall --zap` also deletes your
+`brew uninstall --cask lazybox`; `brew uninstall --zap` also deletes your
 data). Without `--remove-data` your conversations and settings stay, so a
 reinstall picks up where you left off. `--remove-data` deletes the
 workspaces' worktrees too: anything uncommitted or unpushed in them is lost,

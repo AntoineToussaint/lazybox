@@ -54,11 +54,9 @@ native iPhone app are delivery work. Check behaviour against the code and
 
 ### Scope and authority
 
-These documents describe V2. V1 and its documentation live in
-[lazybox-v1](https://github.com/AntoineToussaint/lazybox-v1). The V1
-[positioning](https://github.com/AntoineToussaint/lazybox-v1/blob/28a9a73d1a44e7797d1285597257123a1db0a13f/docs/positioning.md) and
-[desktop boundary](https://github.com/AntoineToussaint/lazybox-v1/blob/28a9a73d1a44e7797d1285597257123a1db0a13f/docs/desktop-spike.md) are historical inputs to
-this redesign; their product assumptions do not settle V2 decisions.
+These documents describe V2. The earlier terminal-era design (V1), including
+its positioning and desktop-boundary notes, is not published; it was an input
+to this redesign, and its product assumptions do not settle V2 decisions.
 
 Repository [AGENTS.md](../../AGENTS.md), area instructions and the resolved
 agent policies govern implementation and tracker operations. Local roadmap

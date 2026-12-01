@@ -19,16 +19,6 @@ minimal shell on the Runner, there as an escape hatch. From your own terminal
 it currently needs the Runner and workspace spelled out; see
 [Run your app](guides/run-your-app.md#send-your-terminals-output-to-lazybox).
 
-### What is the difference between V1 and V2?
-
-**V1** (the `lazybox` you install with Homebrew) is a terminal inbox for pull
-requests and issues, with an embedded terminal per task — documented at
-[lazybox.ai/docs](https://lazybox.ai/docs/). **V2**, documented here, is a
-desktop app for running many agents and checking their work: it owns the
-conversations, workspaces span several repositories, and agents keep running
-when the app or its Runner restarts. V2 is a preview built from source; it
-does not read V1's data.
-
 ### Which agents does it support?
 
 Claude (through the Claude Agent SDK) and Codex (through `codex app-server`).
@@ -81,4 +71,3 @@ defaults: [Keyboard shortcuts](reference/keyboard-shortcuts.md).
 
 **Help → Documentation** opens these pages inside Lazybox, offline, with
 search; they are bundled with the app, so they match the version you have.
-lazybox.ai documents V1.

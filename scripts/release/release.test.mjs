@@ -28,7 +28,7 @@ test('a release built --without-claude-code ships no Claude Code program', () =>
   assert.equal(parseArgs(['--version', '1.0.0', '--with-claude-code'], { LAZYBOX_RELEASE_CLAUDE_CODE: 'omit' }).claudeCode, true);
 });
 
-test('a V2 tag never looks like a V1 tag', () => {
+test('a release tag never looks like the retired terminal app\'s tags', () => {
   assert.equal(tagOf('0.1.0'), 'v2-v0.1.0');
   assert.equal(downloadURL('0.1.0', 'x.dmg'), 'https://github.com/AntoineToussaint/lazybox/releases/download/v2-v0.1.0/x.dmg');
 });
@@ -47,10 +47,10 @@ test('the update feed names the archive on this release and its signature', () =
 });
 
 test('the cask is the template with the version and the disk image checksum', async () => {
-  const template = await readFile(resolve(root, 'packaging/homebrew/lazybox-v2.rb.tmpl'), 'utf8');
+  const template = await readFile(resolve(root, 'packaging/homebrew/lazybox.rb.tmpl'), 'utf8');
   const sha = 'a'.repeat(64);
   const cask = renderCask(template, '0.2.0', sha);
-  assert.match(cask, /cask "lazybox-v2" do/);
+  assert.match(cask, /cask "lazybox" do/);
   assert.match(cask, /version "0\.2\.0"/);
   assert.match(cask, new RegExp(`sha256 "${sha}"`));
   assert.ok(!cask.includes('__'), 'a placeholder was left');
@@ -68,12 +68,12 @@ test('the cask is the template with the version and the disk image checksum', as
   // Caveats: the older formula and its fix, and how to open an unsigned
   // build; no product generations.
   const caveats = /caveats <<~EOS\n([^]*?)\n {2}EOS/.exec(cask)?.[1] || '';
-  for (const words of ['`lazybox` in your terminal runs it', 'brew uninstall lazybox', 'lazybox doctor', 'Privacy & Security', 'Open Anyway', 'xattr -dr com.apple.quarantine /Applications/Lazybox.app']) assert.ok(caveats.includes(words), `the caveats lack ${words}`);
+  for (const words of ['`lazybox` in your terminal runs it', 'brew uninstall --formula lazybox', 'lazybox doctor', 'Privacy & Security', 'Open Anyway', 'xattr -dr com.apple.quarantine /Applications/Lazybox.app']) assert.ok(caveats.includes(words), `the caveats lack ${words}`);
   for (const words of ['lazybox-v2', 'V1', 'V2']) assert.ok(!caveats.includes(words), `the caveats say ${words}`);
   // Homebrew's conflicts_with takes only cask:, and the tap has no
-  // lazybox-desktop cask; V1's site is not this app's home.
+  // lazybox-desktop cask. The home page is the product site.
   assert.ok(!/^\s*conflicts_with/m.test(cask));
-  assert.match(cask, /homepage "https:\/\/github\.com\/AntoineToussaint\/lazybox"/);
+  assert.match(cask, /homepage "https:\/\/lazybox\.ai"/);
 });
 
 test('signing follows the secrets present, never a flag', () => {

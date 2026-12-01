@@ -2,6 +2,10 @@
 #
 # Publish the rendered Mac cask and optional Linux formula in one tap commit.
 #
+# The same commit removes the tap's older `lazybox` formula (the terminal app,
+# whose downloads no longer exist): the cask is now `lazybox`, and a formula
+# of that name beside it would leave `brew install lazybox` broken.
+#
 # The bug this guards: on the FIRST release the cask does not yet exist in the
 # tap, so it is untracked. `git diff --quiet <path>` ignores untracked files
 # and reports "no change", which would silently skip the very first publish —
@@ -18,7 +22,7 @@ template="${1:?usage: $0 TEMPLATE VERSION SHA256 TAP_URL [CASK_SUBPATH] [FORMULA
 version="${2:?usage: $0 TEMPLATE VERSION SHA256 TAP_URL [CASK_SUBPATH] [FORMULA_FILE]}"
 sha256="${3:?usage: $0 TEMPLATE VERSION SHA256 TAP_URL [CASK_SUBPATH] [FORMULA_FILE]}"
 tap_url="${4:?usage: $0 TEMPLATE VERSION SHA256 TAP_URL [CASK_SUBPATH] [FORMULA_FILE]}"
-cask_subpath="${5:-Casks/lazybox-v2.rb}"
+cask_subpath="${5:-Casks/lazybox.rb}"
 
 [ -f "$template" ] || { echo "::error::template not found: $template" >&2; exit 1; }
 
@@ -45,6 +49,9 @@ if [ -n "${6:-}" ]; then
 	mkdir -p "$tapdir/Formula"
 	cp "$6" "$tapdir/Formula/lazybox-runner.rb"
 	git -C "$tapdir" add Formula/lazybox-runner.rb
+fi
+if [ -e "$tapdir/Formula/lazybox.rb" ]; then
+	git -C "$tapdir" rm -q Formula/lazybox.rb
 fi
 if git -C "$tapdir" diff --cached --quiet; then
 	echo "Cask already at ${version}; nothing to publish."

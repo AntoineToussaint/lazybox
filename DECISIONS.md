@@ -95,8 +95,8 @@ These defaults make the plan concrete. They remain proposals until their validat
 
 **Status:** source layout selected and scaffolded. **Needed for:** V2 007.
 
-**2026-11-16: own repository.** V2 moved out of the V1 repository (now
-[lazybox-v1](https://github.com/AntoineToussaint/lazybox-v1)) into this one, imported without history, with the
+**2026-11-16: own repository.** V2 moved out of the V1 repository (since
+retired and not published) into this one, imported without history, with the
 former `v2/` folder as the repository root; `v2/` in older records means this
 root. Native identifiers (`ai.lazybox.v2.*`), `LAZYBOX_V2_*` settings, the
 wire namespace and every state location are unchanged, so existing Dev and

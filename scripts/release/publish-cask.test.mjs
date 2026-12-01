@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
-// publish-cask_test.sh (copied from V1 with the publisher) is one sequential
+// publish-cask_test.sh is one sequential
 // test: its cases share the taps the first one creates. node --test runs it so
 // it has the 30 s deadline every unit test has; when the deadline cancels
 // the test, its signal stops the script.

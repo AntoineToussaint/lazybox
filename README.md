@@ -90,9 +90,6 @@ of your own · [missions](docs/guides/missions.md) and
 - **Builds from source update with `make update`**, not in the app, and are signed
   for your Mac only. A disk image, Homebrew and in-app updates come with
   published releases ([Install](docs/install.md#install-a-published-release)).
-- **The `lazybox` Homebrew formula is not this app.** It installs
-  [V1](https://github.com/AntoineToussaint/lazybox-v1), the older terminal
-  inbox.
 - More in the testers' guide: [what not to rely on yet](docs/testers.md#what-not-to-rely-on-yet).
 
 ## Documentation

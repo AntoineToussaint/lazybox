@@ -1,4 +1,4 @@
-# Builds the public homepage, V2 guides and frozen V1 archive together.
+# Builds the public homepage and the guides together.
 name: Docs
 
 on:

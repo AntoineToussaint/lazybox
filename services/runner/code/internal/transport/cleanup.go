@@ -103,13 +103,7 @@ func (s *Service) wirePendingDeletion(entry runner.PendingDeletion) *pb.PendingD
 }
 
 func (s *Service) hiddenWorkspaces() map[string]bool {
-	hidden := map[string]bool{}
-	for _, entry := range s.Bench.PendingDeletions() {
-		if entry.SessionID == "" && entry.Failure == "" {
-			hidden[entry.WorkspaceID] = true
-		}
-	}
-	return hidden
+	return s.Bench.HiddenWorkspaces()
 }
 
 func (s *Service) hiddenConversations() map[string]bool {

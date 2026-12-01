@@ -665,3 +665,58 @@ func TestRemoveRepositoryMemberRefusesMergeInProgress(t *testing.T) {
 		t.Fatal("worktree removed", err)
 	}
 }
+
+// Go makes its module cache read-only (directories 0555, files 0444). A
+// workspace whose checkout holds one (GOMODCACHE inside the workspace, as the
+// Makefile sets it) must still delete, never stay "deleting" with a
+// permission error.
+func TestDeletionRemovesReadOnlyTrees(t *testing.T) {
+	ctx := context.Background()
+	repo := repoTest(t)
+	m := newTest(t, t.TempDir(), repo)
+	c, err := m.Create(ctx, "readonly", specTest(repo.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	module := filepath.Join(c.Members[0].Path, ".cache", "go-mod", "example.com", "mod@v1.0.0")
+	if err := os.MkdirAll(module, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(module, "mod.go"), []byte("package mod\n"), 0444); err != nil {
+		t.Fatal(err)
+	}
+	// A link out of the workspace is removed, never followed: its target keeps its permissions.
+	outside := t.TempDir()
+	if err := os.Chmod(outside, 0555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(outside, 0700) })
+	if err := os.Symlink(outside, filepath.Join(module, "outside")); err != nil {
+		t.Fatal(err)
+	}
+	for dir := module; dir != c.Members[0].Path; dir = filepath.Dir(dir) {
+		if filepath.Base(dir) == ".cache" {
+			break
+		}
+		if err := os.Chmod(dir, 0555); err != nil {
+			t.Fatal(err)
+		}
+	}
+	inactive := func(string) bool { return false }
+	if _, err := m.BeginDeletion(ctx, c.ID, c.Name, true, false, false, inactive); err != nil {
+		t.Fatal(err)
+	}
+	deleted, err := m.FinishDeletion(ctx, c.ID, true, inactive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deleted.State != "deleted" || deleted.Error != "" {
+		t.Fatalf("state %q, error %q", deleted.State, deleted.Error)
+	}
+	if _, err := os.Stat(c.Root); !os.IsNotExist(err) {
+		t.Fatalf("workspace folder remains: %v", err)
+	}
+	if info, err := os.Stat(outside); err != nil || info.Mode().Perm() != 0555 {
+		t.Fatalf("the link's target changed: %v %v", info.Mode(), err)
+	}
+}

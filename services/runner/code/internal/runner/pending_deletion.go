@@ -46,6 +46,16 @@ func openPendingDeletions(path string) (*pendingDeletions, error) {
 	if store.entries == nil {
 		return nil, errors.New("invalid pending deletions")
 	}
+	// A cleanup that failed is tried again by each Runner that starts: its
+	// cause (a read-only tree an older Runner could not remove, a process
+	// since ended) may be gone. Otherwise it fails the same way and shows its
+	// failure again in Recently deleted.
+	for id, entry := range store.entries {
+		if entry.Failure != "" {
+			entry.Failure = ""
+			store.entries[id] = entry
+		}
+	}
 	return store, nil
 }
 
@@ -85,6 +95,20 @@ func (b *Bench) PendingDeletions() []PendingDeletion {
 		return strings.Compare(a.ID, b.ID)
 	})
 	return out
+}
+
+// HiddenWorkspaces are the workspaces out of the live lists while their
+// deletion is pending. Failed or not: one whose cleanup failed is listed in
+// Recently deleted with its failure (dismissing it there gives it back),
+// never back among the live workspaces as if nothing had been asked.
+func (b *Bench) HiddenWorkspaces() map[string]bool {
+	hidden := map[string]bool{}
+	for _, entry := range b.PendingDeletions() {
+		if entry.SessionID == "" {
+			hidden[entry.WorkspaceID] = true
+		}
+	}
+	return hidden
 }
 
 func (b *Bench) ScheduleDeletion(ctx context.Context, entry PendingDeletion) (PendingDeletion, error) {

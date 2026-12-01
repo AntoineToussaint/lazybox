@@ -194,3 +194,52 @@ func TestFailedDeletionCanBeDismissedAfterDeadline(t *testing.T) {
 		t.Fatalf("unexpected pending deletions after reopening: %+v", reopened.entries)
 	}
 }
+
+// A workspace whose cleanup failed stays out of the live lists (Recently
+// deleted shows its failure), and the next Runner tries the cleanup again:
+// once its cause is gone, the workspace is deleted instead of coming back.
+func TestFailedWorkspaceCleanupStaysHiddenAndIsRetriedByTheNextRunner(t *testing.T) {
+	ctx := context.Background()
+	source := upstreamOn(t, "main")
+	b := freshBench(t, collections.Repository{ID: "fixture", Name: "fixture", Path: source})
+	workspace, err := b.Collections.Create(ctx, "zombie", collections.Spec{
+		Name: "Zombie", Members: []collections.MemberSpec{{Name: "fixture", RepositoryID: "fixture", BaseRef: "main"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, err := b.ScheduleDeletion(ctx, PendingDeletion{WorkspaceID: workspace.ID, Title: workspace.Name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Changed during the undo window, without consent to discard: the cleanup refuses.
+	changed := filepath.Join(workspace.Members[0].Path, "late-edit.txt")
+	if err := os.WriteFile(changed, []byte("unsaved"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	b.finishPendingDeletions(ctx, entry.Expires)
+	pending := b.PendingDeletions()
+	if len(pending) != 1 || pending[0].Failure == "" {
+		t.Fatalf("expected a failed cleanup, got %+v", pending)
+	}
+	if !b.HiddenWorkspaces()[workspace.ID] {
+		t.Fatal("a workspace whose cleanup failed is back among the live workspaces")
+	}
+	// The cause goes away; a new Runner (the store read again) tries once more.
+	if err := os.Remove(changed); err != nil {
+		t.Fatal(err)
+	}
+	if b.pendingDeletions, err = openPendingDeletions(b.pendingDeletions.path); err != nil {
+		t.Fatal(err)
+	}
+	b.finishPendingDeletions(ctx, entry.Expires)
+	if pending := b.PendingDeletions(); len(pending) != 0 {
+		t.Fatalf("the retried cleanup did not finish: %+v", pending)
+	}
+	if _, err := os.Lstat(workspace.Root); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("workspace root remains: %v", err)
+	}
+	if deleted, err := b.Collections.Get(workspace.ID); err == nil && deleted.State != "deleted" {
+		t.Fatalf("workspace state %q", deleted.State)
+	}
+}

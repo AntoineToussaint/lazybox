@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -264,6 +265,13 @@ func (m *Manager) FinishDeletion(ctx context.Context, id string, discard bool, a
 	if err != nil {
 		return Collection{}, err
 	}
+	// Discarding removes whatever is in the folder, read-only trees included
+	// (a Go module cache), before Git removes the worktrees inside it.
+	if discard {
+		if err = makeRemovable(c.Root); err != nil {
+			return fail(err)
+		}
+	}
 	for _, member := range c.Members {
 		m.mu.Lock()
 		repo, ok := m.repos[member.RepositoryID]
@@ -426,4 +434,35 @@ func (m *Manager) removeRegisteredWorktree(ctx context.Context, repo Repository,
 		return err
 	}
 	return nil
+}
+
+// makeRemovable gives the owner write and search permission on every
+// directory under root that lacks them, so removing the tree can unlink its
+// entries: Go makes its module cache read-only (a GOMODCACHE inside a
+// checkout), and `go clean -modcache` does the same before removing one.
+// Links are never followed, so nothing outside root changes.
+func makeRemovable(root string) error {
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			return err
+		}
+		if !entry.IsDir() {
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if perm := info.Mode().Perm(); perm&0o700 != 0o700 {
+			return os.Chmod(path, perm|0o700)
+		}
+		return nil
+	})
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
 }

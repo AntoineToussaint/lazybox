@@ -299,6 +299,23 @@ try {
   await expect(slideFrame).toHaveAttribute('data-scrolls', 'true');
   const settled = await slideFrame.evaluate(frame => frame.clientHeight);
   assert.ok(settled > 300 && settled < 2000, `a bounded frame (${settled}px)`);
+  // A page whose height answers the frame's the other way round (short in a tall frame, tall in a short one) would
+  // resize the frame on every frame for ever: after a few turns it keeps a bounded height too.
+  const flapping = fixture.artifacts.agentPut({ collectionId: 'alpha', sessionId: session.id, title: 'Flapping', format: 'html',
+    content: '<style>div{height:900px}@media (min-height:500px){div{height:100px}}</style><div>Flaps</div>' });
+  await page.goto(standalone.replace(doc.id, flapping.id));
+  const flapFrame = page.locator('iframe[title="HTML artifact"]');
+  await expect(flapFrame).toBeVisible();
+  // Whichever way it ends (bounded and scrolling in place, or at rest), the frame stops resizing: ten readings alike.
+  const readings = async () => { const seen = new Set(); for (let i = 0; i < 10; i++) { seen.add(await flapFrame.evaluate(frame => frame.clientHeight)); await page.waitForTimeout(60); } return seen.size; };
+  await expect.poll(readings, { message: 'the frame stopped resizing', timeout: 15000 }).toBe(1);
+  // A page millions of pixels tall is not sized to: it scrolls in place.
+  const endless = fixture.artifacts.agentPut({ collectionId: 'alpha', sessionId: session.id, title: 'Endless', format: 'html',
+    content: '<div style="height:30000000px">Endless</div>' });
+  await page.goto(standalone.replace(doc.id, endless.id));
+  const endlessFrame = page.locator('iframe[title="HTML artifact"]');
+  await expect(endlessFrame).toHaveAttribute('data-scrolls', 'true');
+  assert.ok(await endlessFrame.evaluate(frame => frame.clientHeight) < 2000, 'a bounded frame for an endless page');
 
   // An artifact without an originating conversation uses the workspace’s new-chat form.
   const standaloneNote = fixture.artifacts.agentPut({ collectionId: 'alpha', title: 'Workspace note', content: 'Notes for a new discussion.' });

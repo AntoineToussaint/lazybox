@@ -53,6 +53,13 @@ function useThemeRevision(): number {
 
 const HEADING_SELECTOR = 'h1, h2, h3, h4, h5, h6';
 
+/** A frame taller than this is not sized to its page: 100 000 px is some 120 screens of text. */
+const MAX_FRAME_HEIGHT = 100_000;
+/** More resizes than this within the window is a page fighting the frame, not a details opened or a picture loaded. */
+const RESIZE_BUDGET = 12, RESIZE_WINDOW_MS = 2000;
+/** A height the frame comes back to this many times, untouched, is a page that answers the frame's height. */
+const RETURNS = 3;
+
 /** Whether the content grows with the frame (a page sized in `vh`): measured with the frame 200 px taller, then put back. */
 function followsFrame(frame: HTMLIFrameElement, doc: Document, height: number): boolean {
   const before = frame.style.height;
@@ -105,7 +112,14 @@ export function HtmlDocument({ source, artifactTitle = '', headings = [], title 
   useEffect(() => {
     const node = frame.current;
     if (!node || !page) return;
-    let observer: ResizeObserver | undefined, scrolls = false;
+    let observer: ResizeObserver | undefined, scrolls = false, last = 0;
+    // When the frame's height last changed. A page whose height depends on the frame's in any other way than
+    // growing with it (a media query on the height, an animation of it) would resize the frame, and lay the
+    // reader out again, on every frame for as long as it is open.
+    const changes: number[] = [];
+    /** How often the frame came to each height since the person last touched the page. */
+    const returns = new Map<number, number>();
+    let width = node.clientWidth;
     const measure = () => {
       const doc = node.contentDocument;
       if (!doc?.documentElement || !doc.body) return;
@@ -114,6 +128,19 @@ export function HtmlDocument({ source, artifactTitle = '', headings = [], title 
       // Taller than the frame: is that because it follows the frame's height (100vh)? Asked directly, with
       // the frame a little taller for one layout: content that grows with it would grow the frame forever.
       if (!scrolls && height > node.clientHeight + 1 && followsFrame(node, doc, height)) { scrolls = true; root.style.overflowY = 'auto'; }
+      // The reader's column changed width: the page is laid out anew, and what was counted no longer says anything.
+      if (node.clientWidth !== width) { width = node.clientWidth; changes.length = 0; returns.clear(); }
+      if (!scrolls && height !== last) {
+        const now = performance.now();
+        changes.push(now);
+        while (changes.length && now - changes[0] > RESIZE_WINDOW_MS) changes.shift();
+        const back = (returns.get(height) || 0) + 1;
+        returns.set(height, back);
+        // Too tall to be a page of the reader, resized again and again, or back at the same height a third time with
+        // nobody touching the page (however slowly, on a busy machine): it keeps a bounded height and scrolls in place.
+        if (height > MAX_FRAME_HEIGHT || changes.length > RESIZE_BUDGET || back >= RETURNS) { scrolls = true; root.style.overflowY = 'auto'; }
+      }
+      last = height;
       if (scrolls) height = Math.round(Math.max(320, (node.closest<HTMLElement>('.artifact-scroll')?.clientHeight || innerHeight) * 0.85));
       const scrolled = scrolls ? root.scrollTop : 0;
       // A heading not laid out (in a closed details, hidden by the page) has no anchor: the outline cannot jump to it.
@@ -134,10 +161,12 @@ export function HtmlDocument({ source, artifactTitle = '', headings = [], title 
       mutations = new MutationObserver(() => measure());
       mutations.observe(doc.body, { subtree: true, childList: true, attributes: true, characterData: true });
       const loaded = () => measure();
+      // A details the person opens and closes brings the frame back to the same heights: that is their doing.
+      const touched = () => { changes.length = 0; returns.clear(); measure(); };
       doc.addEventListener('load', loaded, true);
-      doc.addEventListener('toggle', loaded, true);
+      doc.addEventListener('toggle', touched, true);
       void doc.fonts?.ready.then(loaded);
-      detach = () => { doc.removeEventListener('load', loaded, true); doc.removeEventListener('toggle', loaded, true); };
+      detach = () => { doc.removeEventListener('load', loaded, true); doc.removeEventListener('toggle', touched, true); };
       measure();
     };
     node.addEventListener('load', attach);

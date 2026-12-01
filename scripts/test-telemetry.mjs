@@ -47,7 +47,17 @@ try{
  await page.route('**/Info',route=>route.fulfill({status:503,json:{code:'unavailable',message:'Fixture Runner restarting'}}));
  await expect(page.getByText('Runner disconnected.',{exact:true})).toBeVisible({timeout:10000});await expect(page.getByRole('button',{name:'Retry now',exact:true})).toBeVisible();
  await expect(page.getByText('Could not load saved conversations.',{exact:true})).toHaveCount(0);
- await page.unroute('**/Info');await page.getByRole('button',{name:'Retry now',exact:true}).click();await expect(page.getByText('Runner disconnected.',{exact:true})).toHaveCount(0);
+ // × hides the banner for this outage only: the header keeps saying how the Runner is, and the next outage shows it again.
+ const unavailable=route=>route.fulfill({status:503,json:{code:'unavailable',message:'Fixture Runner restarting'}});
+ const banner=page.getByText('Runner disconnected.',{exact:true});
+ await page.evaluate(()=>{window.__sameWindow=true;});
+ await page.locator('.connection-error').getByRole('button',{name:'Dismiss',exact:true}).click();await expect(banner).toHaveCount(0);
+ await expect(page.getByRole('button',{name:/^Runner status: Disconnected/})).toBeVisible();
+ await page.unroute('**/Info');await expect(page.getByRole('button',{name:/^Runner status: Connected/})).toBeVisible({timeout:10000});
+ await page.route('**/Info',unavailable);await expect(banner).toBeVisible({timeout:10000});
+ // Retry now asks the Runner again at once, in the same window: nothing reloads.
+ await page.unroute('**/Info');await page.getByRole('button',{name:'Retry now',exact:true}).click();await expect(banner).toHaveCount(0);
+ assert.equal(await page.evaluate(()=>window.__sameWindow),true,'Retry now keeps the window');
  // Codex has token types for its latest request instead of semantic categories.
  const channel=fixture.openEvents('alpha-session');
  channel.push({type:'message_delta',text:'Before compaction'});

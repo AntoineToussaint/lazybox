@@ -180,6 +180,12 @@
 .workspace-shell>.workspace-error>span{flex:1;min-width:0}
 .workspace-shell>.workspace-error>.icon-button{float:none;flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin:0;padding:0;border:0;background:transparent;color:var(--danger-strong)}
 .workspace-shell>.workspace-error>.icon-button:hover{background:var(--danger-bg-strong)}
+/* The connection banner: what happened, then Retry now and × at its end, on one line. */
+.workspace-shell>.connection-error{display:flex;align-items:flex-start;gap:12px}
+.workspace-shell>.connection-error>.connection-error-text{flex:1;min-width:0}
+.workspace-shell>.connection-error>button{float:none;flex:none;margin:0}
+.workspace-shell>.connection-error>.icon-button{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;background:transparent;color:var(--danger-strong)}
+.workspace-shell>.connection-error>.icon-button:hover{background:var(--danger-bg-strong)}
 /* Saved pages that could not be read: the layout is held until the person resets or imports one. */
 .layout-locked{display:flex;align-items:center;gap:10px;padding:8px 16px;border-bottom:1px solid var(--warn-line);background:var(--warn-bg);color:var(--warn-strong);font-size:calc(12px * var(--text-scale));line-height:1.5;flex-shrink:0}
 .layout-locked>svg{flex:none}

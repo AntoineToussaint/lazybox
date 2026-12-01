@@ -316,9 +316,13 @@ the Runner gave while it is unreachable and says it is reconnecting; a window
 that has not heard from the Runner yet says so instead of showing no workspaces.
 Dev polls Info with a bounded timeout every three seconds and retries automatically.
 The workspace displays one connection banner while the Runner is unavailable.
-**Retry now** in native Dev rereads the same private endpoint locator and reloads
-the window with its saved target. Requests that mutate agents are never replayed
-by connection retry.
+**Retry now** asks the Runner again at once and never reloads the window: the
+window already follows its Runner's locator, and a Runner that is only slow
+answers at the same address. **×** hides the banner until the Runner answers;
+the header's Runner indicator keeps saying how it is. Only a Runner with no
+identity that moved to a new address needs **Reconnect this window**, which
+reloads the window with its saved target. Requests that mutate agents are never
+replayed by connection retry.
 
 Lazybox Dev (`ai.lazybox.v2.dev`) and Lazybox (Working, `ai.lazybox.v2.working`)
 are separate applications with separate Runners and separate workspace stores

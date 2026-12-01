@@ -224,7 +224,6 @@ function DesktopWindow({ bootstrap, followRestart, renew }: { bootstrap: Bootstr
     ...(notifies ? desktopAttention : {}),
     ...(notifies ? { runners: desktopRunners } : {}),
     zoom: desktopZoom,
-    reconnect: async () => { await writer.flush(); await invoke<void>('reconnect_view'); },
     // Arm the host to adopt the restarted Runner's locator (possibly a new port)
     // and reread it promptly; the window keeps its state, nothing reloads.
     expectRunnerRestart: async () => { await invoke<void>('expect_runner_restart'); followRestart(); },

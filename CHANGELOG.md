@@ -27,6 +27,7 @@ leave out.
 
 ### Install and updates
 
+- **Retry now keeps your window** When the Runner is slow or restarting, Retry now asks it again without reloading the window, and × hides the banner until the Runner is back.
 - **Working comes back after a failed update** When a new Working build fails to open, the previous one is restored even if the failed launcher exits while it is being stopped.
 - **Editor themes** Choose from seven editor-inspired presets, including Dracula. Saved selections for retired palettes move to a supported preset.
 - **Select text in a panel** Select All stays inside the active panel when copying text.

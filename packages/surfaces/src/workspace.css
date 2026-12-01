@@ -181,8 +181,14 @@
 .workspace-shell>.workspace-error>.icon-button{float:none;flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin:0;padding:0;border:0;background:transparent;color:var(--danger-strong)}
 .workspace-shell>.workspace-error>.icon-button:hover{background:var(--danger-bg-strong)}
 /* The connection banner: what happened, then Retry now and × at its end, on one line. */
-.workspace-shell>.connection-error{display:flex;align-items:flex-start;gap:12px}
-.workspace-shell>.connection-error>.connection-error-text{flex:1;min-width:0}
+.workspace-shell>.connection-error{display:flex;align-items:center;gap:10px;padding:4px 8px 4px 14px;line-height:1.45;max-height:none}
+.workspace-shell>.connection-error>.connection-error-text{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.workspace-shell>.connection-error:has(.connection-error-detail){align-items:flex-start}
+.workspace-shell>.connection-error:has(.connection-error-detail)>.connection-error-text{white-space:normal}
+.connection-error .connection-error-more{float:none;margin-left:6px;padding:0;border:0;background:none;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:2px;opacity:.8;cursor:pointer}
+.connection-error .connection-error-more:hover{opacity:1}
+.connection-error .connection-error-detail{margin:4px 0 2px;max-height:120px;overflow:auto;white-space:pre-wrap;font-family:var(--font-mono);font-size:.95em;opacity:.9}
+.workspace-shell>.connection-error>.connection-error-retry{padding:2px 8px}
 .workspace-shell>.connection-error>button{float:none;flex:none;margin:0}
 .workspace-shell>.connection-error>.icon-button{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;background:transparent;color:var(--danger-strong)}
 .workspace-shell>.connection-error>.icon-button:hover{background:var(--danger-bg-strong)}

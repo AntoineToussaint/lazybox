@@ -47,6 +47,16 @@ try{
  await page.route('**/Info',route=>route.fulfill({status:503,json:{code:'unavailable',message:'Fixture Runner restarting'}}));
  await expect(page.getByText('Runner disconnected.',{exact:true})).toBeVisible({timeout:10000});await expect(page.getByRole('button',{name:'Retry now',exact:true})).toBeVisible();
  await expect(page.getByText('Could not load saved conversations.',{exact:true})).toHaveCount(0);
+ // One slim line: the message, Details, Retry now and ×; what the connection error says only when asked.
+ const strip=page.locator('.connection-error');
+ assert.ok((await strip.boundingBox()).height<=36,`a one-line banner (${(await strip.boundingBox()).height}px)`);
+ await expect(strip).not.toContainText('Fixture Runner restarting');
+ await strip.getByRole('button',{name:'Details',exact:true}).click();
+ await expect(strip.locator('.connection-error-detail')).toContainText('Fixture Runner restarting');
+ await expect(strip.getByRole('button',{name:'Hide details',exact:true})).toHaveAttribute('aria-expanded','true');
+ await strip.getByRole('button',{name:'Hide details',exact:true}).click();
+ assert.ok((await strip.boundingBox()).height<=36);
+ await page.screenshot({path:'.cache/connection-banner.png',clip:{x:0,y:0,width:1500,height:120}});
  // × hides the banner for this outage only: the header keeps saying how the Runner is, and the next outage shows it again.
  const unavailable=route=>route.fulfill({status:503,json:{code:'unavailable',message:'Fixture Runner restarting'}});
  const banner=page.getByText('Runner disconnected.',{exact:true});

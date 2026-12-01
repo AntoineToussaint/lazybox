@@ -109,7 +109,24 @@ function StandalonePage({ collectionId, artifactId: own, viewState }: ArtifactVi
   const first = bindings(keymap['artifacts.sidebar'])[0];
   const keys = first ? displayBinding(first).join('') : '';
 
+  // A link followed inside the page (a related artifact, a roadmap item) shows that artifact in this window: the list,
+  // the title and the companion follow it, and Back returns to where the link was, at the version it was read at.
+  const [trail, setTrail] = useState<{ id: string; version?: number }[]>([]);
+  const [focus, setFocus] = useState<{ artifactId: string; version?: number; pinned: boolean; at: number }>();
+  const related = (next: { id: string; version?: number }, fromVersion: number) => {
+    setTrail(pages => [...pages, { id: artifactId, version: fromVersion }]);
+    setFocus(next.version ? { artifactId: next.id, version: next.version, pinned: true, at: Date.now() } : undefined);
+    setArtifactId(next.id);
+  };
+  const back = () => {
+    const last = trail.at(-1);
+    if (!last) return;
+    setTrail(pages => pages.slice(0, -1));
+    setFocus({ artifactId: last.id, version: last.version, pinned: true, at: Date.now() });
+    setArtifactId(last.id);
+  };
   const show = (id: string) => {
+    setTrail([]); setFocus(undefined);
     setArtifactId(id);
     if (narrow) setOpen(false, false);
   };
@@ -140,7 +157,8 @@ function StandalonePage({ collectionId, artifactId: own, viewState }: ArtifactVi
     <div className="artifact-window-page">
       {artifactId
         ? <ArtifactCompanion key={artifactId} collectionId={collectionId} artifactId={artifactId} summary={current} collection={collection}
-          viewState={pageStore} standalone onDeleted={() => deleted(artifactId)} toolbarStart={showButton}/>
+          viewState={pageStore} standalone onDeleted={() => deleted(artifactId)} toolbarStart={showButton}
+          onNavigateRelated={related} onBack={trail.length ? back : undefined} focus={focus?.artifactId === artifactId ? focus : undefined}/>
         : <div className="artifact-page is-placeholder">{showButton && <header className="artifact-toolbar">{showButton}</header>}<p className="module-empty">{artifacts.length ? 'Choose an artifact to read it.' : 'This workspace has no artifacts left.'}</p></div>}
     </div>
   </div>;

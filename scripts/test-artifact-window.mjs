@@ -22,7 +22,9 @@ const session = fixture.sessions[0];
 Object.assign(session, { busy: false, status: 'done' });
 const put = (collectionId, title, kind, content) => fixture.artifacts.agentPut({ collectionId, sessionId: collectionId === 'alpha' ? session.id : undefined, title, kind, content });
 const plan = put('alpha', 'Rollout plan', 'plan', '# Rollout plan\n\nShip the reads first.\n');
-put('alpha', 'Load test report', 'report', '# Load test report\n\nNo regressions.\n');
+const report = put('alpha', 'Load test report', 'report', '# Load test report\n\nNo regressions.\n');
+// The report names the plan as its source design: a link the page offers.
+fixture.artifacts.artifacts.get(report.id).meta.links = [{ kind: 'artifact', id: plan.id, version: 1, role: 'design' }];
 put('alpha', 'Design notes', 'notes', '# Design notes\n\nKeep the list short.\n');
 put('beta', 'Beta only', 'notes', '# Beta only\n\nAnother workspace.\n');
 
@@ -71,6 +73,17 @@ try {
   await expect(win).toHaveTitle('Load test report · Alpha feature');
   assert.equal(win.url(), url);
   assert.equal(context.pages().length, 2);
+
+  // A link followed inside the page shows that artifact in this window: the list and the title follow it, and Back returns.
+  await win.getByRole('button', { name: /Source design · Rollout plan/ }).click();
+  await expect(heading('Rollout plan')).toBeVisible();
+  await expect(row('Rollout plan')).toHaveAttribute('aria-selected', 'true');
+  await expect(row('Load test report')).toHaveAttribute('aria-selected', 'false');
+  await expect(win).toHaveTitle('Rollout plan · Alpha feature');
+  await win.getByRole('button', { name: 'Back to artifacts' }).click();
+  await expect(heading('Load test report')).toBeVisible();
+  await expect(row('Load test report')).toHaveAttribute('aria-selected', 'true');
+  await expect(win).toHaveTitle('Load test report · Alpha feature');
 
   // The window's own artifact, opened again from the main window, is shown again there.
   await openOwnWindow('Rollout plan');

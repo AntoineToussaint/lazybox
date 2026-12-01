@@ -83,23 +83,34 @@ function ExtensionPanel({ viewState, collections, workspaceId, onShowPanel, onPa
   const key = viewState ? `${viewState.key}:extension` : '';
   const [choice, setChoiceState] = useState<Choice | undefined>(() => extensionRequest ? extensionRequest.choice : readChoice(viewState, key));
   const setChoice = (next?: Choice) => { setChoiceState(next); try { viewState?.setItem(key, next ? JSON.stringify(next) : ''); } catch { /* a convenience */ } };
+  const { value, error, refresh } = useExtensions();
+  // An extension asked for from outside (an alert's Open, a command) may have been installed since the list was last
+  // read (it is polled every two seconds): read it again before deciding the extension is not there.
+  // True from the first render of a panel opened by a request, so nothing gives the extension up before the read.
+  const [checking, setChecking] = useState(!!extensionRequest);
+  const checks = useRef(0);
   useEffect(() => {
     if (!extensionRequest) return;
     setChoice(extensionRequest.choice);
     extensionRequest.onOpened();
+    // Twice: the first may join a read that began before the extension was installed. The request is cleared by
+    // onOpened, so the check ends by its own count, not by this effect's cleanup.
+    const check = ++checks.current;
+    setChecking(true);
+    void refresh().then(refresh).finally(() => { if (checks.current === check) setChecking(false); });
   }, [extensionRequest]);
-  const { value, error } = useExtensions();
   const extension = choice ? value?.extensions.find(e => e.id === choice.id) : undefined;
   useEffect(() => {
     // Keep the install sheet mounted until the person approves a bundled example.
-    if (choice && !extension && value?.examples.some(example => example.id === choice.id && !example.installed)) setChoice(undefined);
-  }, [choice, extension, value]);
+    if (!checking && choice && !extension && value?.examples.some(example => example.id === choice.id && !example.installed)) setChoice(undefined);
+  }, [checking, choice, extension, value]);
   const panel = extension?.panels.find(p => p.id === choice?.panel) || extension?.panels[0];
   useEffect(() => {
     onPanelTitle?.(extension && panel ? { text: panel.title, tooltip: `${panel.title} · ${extension.name || extension.id} (extension)` } : undefined);
     return () => onPanelTitle?.(undefined);
   }, [extension?.id, panel?.id, panel?.title]);
   if (!value) return <div className="extension-state" role="status">{error ? <><Icon name="alert" size={18}/><p>Extensions are not available: {error}</p></> : <p>Loading extensions…</p>}</div>;
+  if (checking && choice && !extension) return <div className="extension-state" role="status"><p>Loading extensions…</p></div>;
   if (!choice || !extension || !panel) return <div className="extension-home">
     {choice && !extension && <p role="status">The extension this panel showed ({choice.id}) is no longer in your extensions folder.</p>}
     <ExtensionsSettings onOpenPanel={setChoice} openAfterApproval onManageAccounts={() => runAction('settings.open', 'subscriptions')}/>

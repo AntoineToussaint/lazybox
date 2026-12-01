@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { ConnectError, type RunnerClient } from '@lazybox/client-core';
 import type { Extensions } from '@lazybox/protocol';
 import { useRunner } from './RunnerContext';
@@ -62,12 +62,16 @@ export type ExtensionsStore = {
 export function useExtensions(): ExtensionsStore {
   const { api } = useRunner();
   const store = storeFor(api);
-  const snapshot = useSyncExternalStore(listener => {
+  // One subscription for as long as the component shows the same Runner's extensions. A subscribe function made anew
+  // on each render makes React unsubscribe and subscribe again after every render: the last listener left, the first
+  // one came back, and that asked the Runner again, so each answer that changed the list asked for the next at once.
+  const subscribe = useCallback((listener: () => void) => {
     store.listeners.add(listener);
     if (store.listeners.size === 1) { void load(api, store); schedule(api, store); }
     return () => { store.listeners.delete(listener); if (!store.listeners.size) clearTimeout(store.timer); };
-  }, () => store.value);
-  const error = useSyncExternalStore(listener => { store.listeners.add(listener); return () => store.listeners.delete(listener); }, () => store.error);
+  }, [api, store]);
+  const snapshot = useSyncExternalStore(subscribe, () => store.value);
+  const error = useSyncExternalStore(subscribe, () => store.error);
   useEffect(() => {
     const focus = () => void load(api, store);
     window.addEventListener('focus', focus);

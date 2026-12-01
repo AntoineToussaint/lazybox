@@ -319,9 +319,10 @@ The workspace displays one connection banner while the Runner is unavailable.
 **Retry now** asks the Runner again at once and never reloads the window: the
 window already follows its Runner's locator, and a Runner that is only slow
 answers at the same address. **×** hides the banner until the Runner answers;
-the header's Runner indicator keeps saying how it is. Only a Runner with no
-identity that moved to a new address needs **Reconnect this window**, which
-reloads the window with its saved target. Requests that mutate agents are never
+the header's Runner indicator keeps saying how it is. A locator the window
+cannot follow (a Runner with no identity that moved to a new address, for one)
+shows its own banner with **Reconnect this window**, which reloads the window
+with its saved target. Requests that mutate agents are never
 replayed by connection retry.
 
 Lazybox Dev (`ai.lazybox.v2.dev`) and Lazybox (Working, `ai.lazybox.v2.working`)

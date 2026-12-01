@@ -223,6 +223,12 @@ export type RunnerDirectoryHost = {
   removeComputer?(name: string): Promise<void>;
 };
 
+/**
+ * A workspace window is never reloaded to reach its Runner again: it follows the Runner's locator in place, and
+ * the connection banner's Retry now only asks again. Typecheck fails here if a WorkspaceHost is given `reconnect` back.
+ */
+export type WorkspaceHostNeverReloads = 'reconnect' extends keyof WorkspaceHost ? never : true;
+const workspaceHostNeverReloads: WorkspaceHostNeverReloads = true; void workspaceHostNeverReloads;
 export type WorkspaceHost = AttentionHost & PowerHost & {
   /** The other Runners this window can show (MULTI_RUNNER.md); absent where there are none to find. */
   runners?: RunnerDirectoryHost;

@@ -367,9 +367,11 @@ try{
  // Below 900 px of reader the outline is a toggle, and the text takes its room.
  await reader.setViewportSize({width:820,height:800});
  await expect(reportPage.getByRole('navigation',{name:'On this page'})).toBeHidden();
+ // The window's own artifact list leaves the page's side a moment after the resize (it follows a media query
+ // from an effect), so the column is read once it has its room rather than in the same instant.
+ await expect.poll(async()=>(await layout()).text,{message:`the text column without the outline (${wide.text}px beside it)`}).toBeGreaterThanOrEqual(820-2*50);
  const narrow=await layout();
  assert.equal(narrow.rail,0);
- assert.ok(narrow.text>=820-2*50,`the text column is ${narrow.text}px without the outline (${wide.text}px beside it)`);
  await reportPage.locator('.doc-contents-menu > summary').click();
  const outline=reader.getByRole('group',{name:'On this page menu'});
  await expect(outline.getByRole('button')).toHaveCount(7);

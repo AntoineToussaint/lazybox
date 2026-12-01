@@ -286,7 +286,8 @@ func (m *Manager) takeOne(ctx context.Context, rec *Record, repo Repository, nam
 		point.Error = err.Error()
 		return point
 	}
-	if _, err = git(ctx, w.Top, "update-ref", ref(rec.Conversation, name), point.Commit); err != nil {
+	// Not cut off with the request: a stopped update-ref can leave its lock behind.
+	if _, err = git(context.WithoutCancel(ctx), w.Top, "update-ref", ref(rec.Conversation, name), point.Commit); err != nil {
 		point.Error = err.Error()
 		return point
 	}
@@ -600,17 +601,12 @@ func (m *Manager) Revert(ctx context.Context, conversation string, seq int, guar
 	if err != nil {
 		return Revert{}, err
 	}
-	r, err := m.restorePoint(ctx, rec, t.Before, guard)
-	if err != nil {
-		return Revert{}, err
-	}
-	r.Kind, r.Turn = "revert", seq
 	what := "turn " + strconv.Itoa(seq)
 	if t.Prompt != "" {
 		what += " (“" + t.Prompt + "”)"
 	}
-	rec.Note = "[Lazybox] The person reverted the workspace's files to how they were before " + what + ". Edits made from that turn on are no longer on disk; branch history was not changed, so any commits made since remain and the revert shows as uncommitted changes. Re-read files before relying on what you remember of them."
-	return m.record(ctx, rec, r)
+	note := "[Lazybox] The person reverted the workspace's files to how they were before " + what + ". Edits made from that turn on are no longer on disk; branch history was not changed, so any commits made since remain and the revert shows as uncommitted changes. Re-read files before relying on what you remember of them."
+	return m.restorePoint(ctx, rec, t.Before, guard, note, func(r *Revert) { r.Kind, r.Turn = "revert", seq })
 }
 
 // Undo restores the files a revert replaced. Only the latest revert can be
@@ -638,36 +634,56 @@ func (m *Manager) Undo(ctx context.Context, conversation, id string, guard func(
 	if undone.UndoneBy != "" {
 		return Revert{}, errors.New("that revert was already undone")
 	}
-	r, err := m.restorePoint(ctx, rec, undone.Safety, guard)
-	if err != nil {
-		return Revert{}, err
+	// The revert left a repository it could not save as it was: nothing to undo there.
+	target := undone.Safety
+	target.Repos = nil
+	for _, point := range undone.Safety.Repos {
+		if point.ok() {
+			target.Repos = append(target.Repos, point)
+		}
 	}
-	r.Kind, r.Turn, r.UndoOf = "undo", undone.Turn, undone.ID
-	undone = &rec.Reverts[n-1]
-	undone.UndoneBy = r.ID
-	rec.Note = "[Lazybox] The person undid their last revert: the workspace's files were put back as they were just before it. Re-read files before relying on what you remember of them."
-	return m.record(ctx, rec, r)
+	note := "[Lazybox] The person undid their last revert: the workspace's files were put back as they were just before it. Re-read files before relying on what you remember of them."
+	return m.restorePoint(ctx, rec, target, guard, note, func(r *Revert) {
+		r.Kind, r.Turn, r.UndoOf = "undo", undone.Turn, undone.ID
+		undone.UndoneBy = r.ID
+	})
 }
 
-// notedProblems bounds the problems the agent's note lists.
-const notedProblems = 10
+// notedProblems and notedBytes bound the problems the agent's note lists.
+const (
+	notedProblems = 10
+	notedBytes    = 300
+)
 
-func (m *Manager) record(ctx context.Context, rec *Record, r Revert) (Revert, error) {
-	// The undone revert is updated in place; append after reading it.
-	rec.Reverts = append(rec.Reverts, r)
-	if len(r.Problems) > 0 {
-		rec.Note += " Not everything was restored: " + strings.Join(r.Problems[:min(len(r.Problems), notedProblems)], "; ") + "."
+// errUnfinished is the problem of a restore whose result was never saved.
+const errUnfinished = "the Runner stopped before this finished; some files may not be restored"
+
+// noteProblems adds to the agent's note what was not restored.
+func noteProblems(note string, problems []string) string {
+	if len(problems) == 0 {
+		return note
 	}
-	// The files have changed: the request ending must not leave old refs behind.
-	m.prune(context.WithoutCancel(ctx), rec)
-	return r, m.save(rec)
+	listed := []string{}
+	for _, p := range problems[:min(len(problems), notedProblems)] {
+		if len(p) > notedBytes {
+			p = strings.ToValidUTF8(p[:notedBytes], "") + "…"
+		}
+		listed = append(listed, p)
+	}
+	note += " But not everything was restored: " + strings.Join(listed, "; ")
+	if more := len(problems) - len(listed); more > 0 {
+		note += fmt.Sprintf("; and %d more problems", more)
+	}
+	return note + "."
 }
 
 // restorePoint saves the current files as a safety checkpoint, then restores
 // target in every repository it covers, and checks the result. When ctx ends
 // before the first file changes, nothing changes and it fails; after that it
-// finishes whatever ctx does, so no request leaves the files half restored.
-func (m *Manager) restorePoint(ctx context.Context, rec *Record, target Point, guard func() error) (Revert, error) {
+// finishes whatever ctx does. The revert, as describe completes it, and the
+// agent's note are saved before the first file changes, so that a Runner
+// stopped part-way still has the safety checkpoint to undo it with.
+func (m *Manager) restorePoint(ctx context.Context, rec *Record, target Point, guard func() error, note string, describe func(*Revert)) (Revert, error) {
 	release := m.lockRepositories(pointPaths(target))
 	defer release()
 	if guard != nil {
@@ -711,12 +727,24 @@ func (m *Manager) restorePoint(ctx context.Context, rec *Record, target Point, g
 	if !saved {
 		return Revert{}, errors.New("the current files could not be saved first, so nothing was reverted: " + strings.Join(r.Problems, "; "))
 	}
+	if !differs && len(r.Problems) > 0 {
+		return Revert{}, errors.New("nothing was reverted: the other files already match, but not every repository could be checked: " + strings.Join(r.Problems, "; "))
+	}
 	if !differs {
 		return Revert{}, ErrNothingToRevert
 	}
 	// Each Git command still has its own time limit.
 	ctx = context.WithoutCancel(ctx)
 	rec.NextRevert = id
+	describe(&r)
+	pending := r
+	pending.Problems = append(append([]string{}, r.Problems...), errUnfinished)
+	// The undone revert is updated in place; append after describing.
+	rec.Reverts = append(rec.Reverts, pending)
+	rec.Note = noteProblems(note, pending.Problems)
+	if err := m.save(rec); err != nil {
+		return Revert{}, fmt.Errorf("nothing was changed, because it could not be recorded first: %w", err)
+	}
 	scratch := filepath.Join(m.root, "tmp")
 	for _, safety := range r.Safety.Repos {
 		if !safety.ok() {
@@ -739,7 +767,10 @@ func (m *Manager) restorePoint(ctx context.Context, rec *Record, target Point, g
 			continue
 		}
 		if now.Tree != point.Tree {
-			left, _ := rawDiff(ctx, safety.Path, point.Tree, now.Tree)
+			left, err := rawDiff(ctx, safety.Path, point.Tree, now.Tree)
+			if err != nil || len(left) == 0 {
+				r.Problems = append(r.Problems, safety.Member+": some files differ from the checkpoint")
+			}
 			for i, e := range left {
 				if i == skippedListed {
 					r.Problems = append(r.Problems, fmt.Sprintf("%s: %d more files differ", safety.Member, len(left)-i))
@@ -749,7 +780,10 @@ func (m *Manager) restorePoint(ctx context.Context, rec *Record, target Point, g
 			}
 		}
 	}
-	return r, nil
+	rec.Reverts[len(rec.Reverts)-1] = r
+	rec.Note = noteProblems(note, r.Problems)
+	m.prune(ctx, rec)
+	return r, m.save(rec)
 }
 
 // Note is what the agent should be told with its next message, or "".

@@ -168,7 +168,7 @@ func TestTurnCheckpointsRevertAndUndoAcrossAWorkspace(t *testing.T) {
 	}
 
 	undo, err := s.UndoRevertCode(timeout(t), &pb.UndoRevertCodeRequest{SessionId: id, RevertId: revert.Id})
-	if err != nil || undo.Kind != "undo" || undo.UndoOf != revert.Id {
+	if err != nil || undo.Kind != "undo" || undo.UndoOf != revert.Id || len(undo.Problems) != 0 {
 		t.Fatalf("undo = %v %v", undo, err)
 	}
 	for _, back := range []string{filepath.Join(api, "parser.go"), filepath.Join(api, "more.go"), filepath.Join(next, "web/app.ts")} {

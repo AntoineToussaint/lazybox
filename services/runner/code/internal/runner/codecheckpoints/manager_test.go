@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func run(t *testing.T, dir string, args ...string) string {
@@ -600,7 +601,7 @@ func TestRevertLeavesFilesTheSafetyCheckpointSkipped(t *testing.T) {
 	if !strings.Contains(strings.Join(r.Problems, "\n"), "notes.txt: left as it is") {
 		t.Fatalf("problems = %q", r.Problems)
 	}
-	if note := m.Note("conv"); !strings.Contains(note, "Not everything was restored: app: notes.txt: left as it is") {
+	if note := m.Note("conv"); !strings.Contains(note, "But not everything was restored: app: notes.txt: left as it is") {
 		t.Fatalf("the agent was not told what was left: %q", note)
 	}
 	if got := read(t, filepath.Join(dir, "README.md")); got != "# Project\n" {
@@ -674,7 +675,7 @@ func TestMessageReadsCommittedNoteDuringCheckpoint(t *testing.T) {
 // repositories, reverted since, and an undo of that revert whose request is
 // cancelled while Git runs filter ("smudge" writes a file, "clean" reads one)
 // in the repository at index slow. The filter waits for the cancellation.
-func interrupted(t *testing.T, filter string, slow int) (m *Manager, added []string, undo func() (Revert, error), again func() (Revert, error)) {
+func interrupted(t *testing.T, filter string, slow int, during func(*Manager)) (m *Manager, added []string, undo func() (Revert, error), again func() (Revert, error)) {
 	t.Helper()
 	dirs := []string{newRepo(t), newRepo(t)}
 	repos := []Repository{{Member: "api", Path: dirs[0]}, {Member: "web", Path: dirs[1]}}
@@ -703,21 +704,41 @@ func interrupted(t *testing.T, filter string, slow int) (m *Manager, added []str
 	undo = func() (Revert, error) {
 		request, cancel := context.WithCancel(ctx(t))
 		defer cancel()
+		done := make(chan struct{})
 		go func() {
+			defer close(done)
 			for !exists(started) && request.Err() == nil {
 				time.Sleep(5 * time.Millisecond)
+			}
+			if during != nil {
+				during(m)
 			}
 			cancel()
 			_ = os.WriteFile(proceed, nil, 0600)
 		}()
-		return m.Undo(request, "conv", revert.ID, nil)
+		r, err := m.Undo(request, "conv", revert.ID, nil)
+		cancel()
+		<-done
+		if !exists(started) {
+			t.Fatal("the filter never ran, so nothing was interrupted")
+		}
+		return r, err
 	}
 	return m, added, undo, again
 }
 
 func TestAnUndoThatStartedWritingFinishesWhenItsRequestEnds(t *testing.T) {
-	_, added, undo, _ := interrupted(t, "smudge", 0)
+	var saved *Record
+	m, added, undo, _ := interrupted(t, "smudge", 0, func(m *Manager) { saved, _ = m.load("conv") })
 	r, err := undo()
+	// What a Runner stopped here would find: the undo, with its safety checkpoint.
+	if saved == nil || len(saved.Reverts) != 2 || saved.Reverts[0].UndoneBy != r.ID || saved.Reverts[1].Kind != "undo" ||
+		!saved.Reverts[1].Safety.Repos[0].ok() || !strings.Contains(strings.Join(saved.Reverts[1].Problems, ";"), errUnfinished) || !strings.Contains(saved.Note, errUnfinished) {
+		t.Fatalf("saved while restoring = %+v", saved)
+	}
+	if rec, err := m.List("conv"); err != nil || len(rec.Reverts) != 2 || len(rec.Reverts[1].Problems) != 0 || strings.Contains(m.Note("conv"), errUnfinished) {
+		t.Fatalf("saved once restored = %+v %v", rec, err)
+	}
 	if err != nil || len(r.Problems) != 0 {
 		t.Fatalf("undo = %+v %v", r, err)
 	}
@@ -729,7 +750,7 @@ func TestAnUndoThatStartedWritingFinishesWhenItsRequestEnds(t *testing.T) {
 }
 
 func TestAnUndoInterruptedBeforeItWritesChangesNothingAndCanRunAgain(t *testing.T) {
-	m, added, undo, again := interrupted(t, "clean", 1)
+	m, added, undo, again := interrupted(t, "clean", 1, nil)
 	if r, err := undo(); err == nil {
 		t.Fatalf("an interrupted undo succeeded: %+v", r)
 	}
@@ -749,5 +770,86 @@ func TestAnUndoInterruptedBeforeItWritesChangesNothingAndCanRunAgain(t *testing.
 		if !exists(path) {
 			t.Fatalf("%s not restored", path)
 		}
+	}
+}
+
+// twoRepos is a conversation whose only turn added a file to both
+// repositories, and a way to make a repository unreadable and readable again.
+func twoRepos(t *testing.T) (m *Manager, api, web string, broken func(dir string, yes bool)) {
+	t.Helper()
+	api, web = newRepo(t), newRepo(t)
+	m = manager(t, Limits{})
+	repos := []Repository{{Member: "api", Path: api}, {Member: "web", Path: web}}
+	if _, err := m.BeginTurn(ctx(t), "conv", repos, "op-1", "both"); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{api, web} {
+		write(t, filepath.Join(dir, "added.txt"), "added by the turn\n")
+	}
+	if err := m.EndTurn(ctx(t), "conv", repos, "", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	return m, api, web, func(dir string, yes bool) {
+		from, to := filepath.Join(dir, ".git"), filepath.Join(dir, "git-moved")
+		if !yes {
+			from, to = to, from
+		}
+		if err := os.Rename(from, to); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestARepositoryThatCannotBeReadIsNeverCalledUnchanged(t *testing.T) {
+	m, api, web, broken := twoRepos(t)
+	if err := os.Remove(filepath.Join(api, "added.txt")); err != nil {
+		t.Fatal(err)
+	}
+	broken(web, true)
+	_, err := m.Revert(ctx(t), "conv", 1, nil)
+	if err == nil || errors.Is(err, ErrNothingToRevert) || !strings.Contains(err.Error(), "web: current files could not be saved") {
+		t.Fatalf("revert = %v", err)
+	}
+}
+
+func TestUndoHasNoProblemWithARepositoryTheRevertLeftAlone(t *testing.T) {
+	m, api, web, broken := twoRepos(t)
+	broken(web, true)
+	revert, err := m.Revert(ctx(t), "conv", 1, nil)
+	if err != nil || len(revert.Problems) != 1 || exists(filepath.Join(api, "added.txt")) {
+		t.Fatalf("revert = %+v %v", revert, err)
+	}
+	broken(web, false)
+	undo, err := m.Undo(ctx(t), "conv", revert.ID, nil)
+	if err != nil || len(undo.Problems) != 0 || !exists(filepath.Join(api, "added.txt")) || !exists(filepath.Join(web, "added.txt")) {
+		t.Fatalf("undo = %+v %v", undo, err)
+	}
+	if note := m.Note("conv"); strings.Contains(note, "not everything was restored") {
+		t.Fatalf("note = %q", note)
+	}
+}
+
+func TestAGitChildThatHoldsItsOutputDoesNotOutlastTheLimit(t *testing.T) {
+	dir := newRepo(t)
+	short, cancel := context.WithTimeout(ctx(t), time.Second)
+	defer cancel()
+	began := time.Now()
+	_, _, err := gitCall{dir: dir}.run(short, "-c", "alias.hang=!sleep 12", "hang")
+	if took := time.Since(began); err == nil || took > 9*time.Second {
+		t.Fatalf("returned after %s: %v", took, err)
+	}
+}
+
+func TestTheAgentsNoteListsProblemsWithinBounds(t *testing.T) {
+	if got := noteProblems("Done.", nil); got != "Done." {
+		t.Fatalf("note = %q", got)
+	}
+	problems := []string{strings.Repeat("é", notedBytes)}
+	for i := 0; i < notedProblems+1; i++ {
+		problems = append(problems, "api: file")
+	}
+	got := noteProblems("Done.", problems)
+	if !strings.HasPrefix(got, "Done. But not everything was restored: é") || !strings.HasSuffix(got, "; and 2 more problems.") || len(got) > 2*notedBytes || !utf8.ValidString(got) {
+		t.Fatalf("note (%d bytes) = %q", len(got), got)
 	}
 }

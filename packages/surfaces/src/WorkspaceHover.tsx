@@ -49,6 +49,17 @@ function closeWorkspaceHover() { set(null); }
 /** While a row is dragged to a new place (useListReorder), no card opens, and an open one closes. */
 let held = false;
 export function holdWorkspaceHover(on: boolean) { held = on; if (on) { clearTimeout(openTimer); set(null); } }
+/**
+ * Whether a modal dialog is open over this row: one the row is not in. Its
+ * card then neither opens nor stays, and Escape is the dialog's.
+ */
+function underModal(anchor: HTMLElement): boolean {
+  const modals = [...document.querySelectorAll('dialog:modal')];
+  if (!modals.length) return false;
+  // The focus is in the dialog in front, when several are open.
+  const front = document.activeElement?.closest('dialog:modal');
+  return front ? !front.contains(anchor) : !modals.some(dialog => dialog.contains(anchor));
+}
 const keep = () => clearTimeout(closeTimer);
 const leave = () => { clearTimeout(openTimer); clearTimeout(closeTimer); if (current) closeTimer = setTimeout(() => set(null), GRACE_MS); };
 
@@ -70,7 +81,7 @@ export function useWorkspaceHover(id: string) {
       clearTimeout(openTimer);
       if (current?.id === id) { keep(); return; }
       const anchor = rowOf(event.currentTarget);
-      openTimer = setTimeout(() => { if (anchor.isConnected && !held) set({ id, anchor, via: 'pointer' }); }, current ? SWITCH_DELAY_MS : OPEN_DELAY_MS);
+      openTimer = setTimeout(() => { if (anchor.isConnected && !held && !underModal(anchor)) set({ id, anchor, via: 'pointer' }); }, current ? SWITCH_DELAY_MS : OPEN_DELAY_MS);
     },
     onPointerLeave() { if (suppressed === id) suppressed = ''; leave(); },
     onPointerDown() { suppressed = id; set(null); },
@@ -172,9 +183,12 @@ export function WorkspaceHoverCard({ open, workspace, repositoryNames, sessions,
     const outside = (event: Event) => { const target = event.target as Node | null; if (target && !card.current?.contains(target) && !open.anchor.contains(target)) closeWorkspaceHover(); };
     const scrolled = (event: Event) => { const target = event.target; if (target instanceof Node && !card.current?.contains(target) && target.contains(open.anchor)) closeWorkspaceHover(); };
     // Esc closes the card first, as it would a menu: whatever is under it (a navigator, a dialog) stays.
-    const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented && !card.current?.contains(event.target as Node)) { event.preventDefault(); event.stopPropagation(); closeWorkspaceHover(); } };
+    // A dialog opened over it comes first, though: the card goes, and Escape stays the dialog's.
+    const covered = () => { if (underModal(open.anchor)) closeWorkspaceHover(); };
+    const key = (event: KeyboardEvent) => { if (underModal(open.anchor)) { closeWorkspaceHover(); return; } if (event.key === 'Escape' && !event.defaultPrevented && !card.current?.contains(event.target as Node)) { event.preventDefault(); event.stopPropagation(); closeWorkspaceHover(); } };
     document.addEventListener('pointerdown', outside, true);
     document.addEventListener('contextmenu', closeWorkspaceHover, true);
+    document.addEventListener('focusin', covered, true);
     window.addEventListener('keydown', key, true);
     window.addEventListener('scroll', scrolled, true);
     window.addEventListener('resize', place);
@@ -182,6 +196,7 @@ export function WorkspaceHoverCard({ open, workspace, repositoryNames, sessions,
     return () => {
       document.removeEventListener('pointerdown', outside, true);
       document.removeEventListener('contextmenu', closeWorkspaceHover, true);
+      document.removeEventListener('focusin', covered, true);
       window.removeEventListener('keydown', key, true);
       window.removeEventListener('scroll', scrolled, true);
       window.removeEventListener('resize', place);

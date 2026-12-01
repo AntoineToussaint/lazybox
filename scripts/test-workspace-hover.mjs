@@ -185,6 +185,23 @@ try {
   await page.keyboard.press('Escape');
   await expect(card).toHaveCount(0);
 
+  // A window opened over a card has Escape: the first one closes the window, never a card under it. The card
+  // leaves with the pointer a moment (GRACE_MS) after the window covers its row: the clock is held inside it.
+  const sheet = page.getByRole('dialog', {name: /^New task/});
+  const message = sheet.getByRole('textbox', {name: 'First message'});
+  const hold = async () => page.clock.pauseAt(await page.evaluate(() => Date.now() + 50));
+  await page.mouse.move(1200, 600);
+  await page.mouse.move(box.x + 40, box.y + 12);
+  await expect(card).toBeVisible();
+  await hold();
+  await page.keyboard.press('Meta+n');
+  await expect(message).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(card).toHaveCount(0);
+  await page.clock.resume();
+  await page.mouse.move(1200, 600);
+
   // 7. Light.
   await page.emulateMedia({colorScheme: 'light'});
   await page.mouse.move(box.x + 40, box.y + 12);

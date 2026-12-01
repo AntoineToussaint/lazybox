@@ -120,7 +120,9 @@ const MessageRow = memo(function MessageRow({ message: m, agentName, onOpenFile,
 /**
  * One of the person's messages being edited, where it stands. Sending
  * replaces it and everything after it (AgentWindow `editMessage`); Enter
- * sends, Shift+Enter breaks the line, Escape gives up.
+ * sends, Shift+Enter breaks the line, Escape gives up. Sending cannot be
+ * undone, so it never sends the message unchanged, nor anything but what the
+ * field shows.
  */
 function PromptEditor({ text, onCancel, onSubmit }: { text: string; onCancel(): void; onSubmit(text: string): Promise<void> }) {
   const [draft, setDraft] = useState(text);
@@ -129,15 +131,21 @@ function PromptEditor({ text, onCancel, onSubmit }: { text: string; onCancel(): 
   // The caret starts after the text, once.
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { const area = field.current; if (area) { area.focus(); area.setSelectionRange(area.value.length, area.value.length); } }, []);
+  const unchanged = (value: string) => value.trim() === text.trim();
   const submit = async () => {
-    if (busy || !draft.trim()) return;
+    if (busy) return;
+    // What the person sees is what goes, whatever this render holds.
+    const shown = field.current?.value ?? draft;
+    if (!shown.trim()) return;
+    if (shown !== draft) setDraft(shown);
+    if (unchanged(shown)) { setError('Nothing was sent: the message has not changed. Edit it, or cancel.'); return; }
     setBusy(true); setError('');
-    try { await onSubmit(draft); }
+    try { await onSubmit(shown); }
     catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); setBusy(false); }
   };
   return <form className="prompt-editor" onSubmit={event => { event.preventDefault(); void submit(); }}>
     <textarea aria-label="Edit message" ref={field} disabled={busy} value={draft} rows={Math.min(12, Math.max(2, draft.split('\n').length))}
-      onChange={event => setDraft(event.target.value)}
+      onChange={event => { setDraft(event.target.value); setError(''); }}
       onKeyDown={event => {
         if (event.key === 'Escape') { event.stopPropagation(); if (!busy) onCancel(); }
         else if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void submit(); }
@@ -146,7 +154,7 @@ function PromptEditor({ text, onCancel, onSubmit }: { text: string; onCancel(): 
     <div className="prompt-editor-actions">
       <small>Sending replaces this message and removes what came after it from the conversation. Files are not changed.</small>
       <button type="button" disabled={busy} onClick={onCancel}>Cancel</button>
-      <button type="submit" className="primary" disabled={busy || !draft.trim()}>{busy ? 'Sending…' : 'Send'}</button>
+      <button type="submit" className="primary" disabled={busy || !draft.trim() || unchanged(draft)} title={unchanged(draft) ? 'Change the message to send it' : undefined}>{busy ? 'Sending…' : 'Send'}</button>
     </div>
   </form>;
 }

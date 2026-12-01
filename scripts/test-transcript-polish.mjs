@@ -250,6 +250,21 @@ try{
   await chat.getByRole('button',{name:'Cancel',exact:true}).click();
   await expect(editor).toHaveCount(0);
   assert.equal(f.mutations.filter(m=>m.method==='RewindSession').length,0);
+  // Unchanged, it is never sent: sending would remove everything after it.
+  await prompt.getByRole('button',{name:'Edit message'}).click();
+  await expect(editor).toHaveValue('Now ship it.');
+  const sendEdit=chat.locator('.prompt-editor').getByRole('button',{name:'Send',exact:true});
+  await expect(sendEdit).toBeDisabled();
+  await editor.press('Enter');
+  await expect(chat.locator('.prompt-editor').getByRole('alert')).toHaveText('Nothing was sent: the message has not changed. Edit it, or cancel.');
+  await editor.fill('  Now ship it.\n');
+  await expect(chat.locator('.prompt-editor').getByRole('alert')).toHaveCount(0);
+  await expect(sendEdit).toBeDisabled();
+  await editor.press('Enter');
+  await expect(chat.locator('.prompt-editor').getByRole('alert')).toBeVisible();
+  assert.equal(f.mutations.filter(m=>m.method==='RewindSession'||m.method==='Apply').length,0);
+  await editor.press('Escape');
+  await expect(editor).toHaveCount(0);
   await prompt.getByRole('button',{name:'Edit message'}).click();
   await editor.fill('Run the tests first.');
   await editor.press('Enter');

@@ -1,5 +1,6 @@
 import { conversationName } from './conversation-model';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
@@ -237,12 +238,15 @@ function TerminalView({ api, terminal, initialCommand, focusRef, autoFocus = tru
   const watching = keyboard === 'agent';
   const watchRef = useRef(watching);
   watchRef.current = watching;
-  useEffect(() => { if (xterm.current) xterm.current.options.disableStdin = watching; }, [watching]);
+  // With the status that says who has the keyboard, not after it: xterm drops
+  // what is typed while its input is disabled.
+  useLayoutEffect(() => { if (xterm.current) xterm.current.options.disableStdin = watching; }, [watching]);
   async function transfer() {
     setTransferring(true);
     try {
       const result = await api.setTerminalControl({ terminalId: id, personControls: watching });
-      setKeyboard(result.keyboardControl);
+      // The terminal takes the focus below, so it must accept typing by then.
+      flushSync(() => setKeyboard(result.keyboardControl));
       onError('');
       if (result.keyboardControl === 'person') xterm.current?.focus();
     } catch (error) { onError(String(error)); }

@@ -334,10 +334,26 @@ try {
  await expect(panel.getByText('Agent controls the keyboard')).toBeVisible();
  await screen.click();
  await page.keyboard.type('blocked');
+ // A letter typed as soon as the panel says the person has the keyboard must
+ // arrive. The observer types it right after React's commit, before any effect
+ // React runs later.
+ await panel.evaluate(node=>{
+  const observer=new MutationObserver(()=>{
+   if(!node.textContent.includes('You control the keyboard'))return;
+   observer.disconnect();
+   const input=node.querySelector('.xterm-helper-textarea');
+   window.firstLetter={focused:document.activeElement===input,readOnly:input.readOnly};
+   input.dispatchEvent(new InputEvent('input',{data:'!',inputType:'insertText',bubbles:true}));
+  });
+  observer.observe(node,{childList:true,characterData:true,subtree:true});
+  // It must accept typing by the time it takes the focus, too.
+  node.querySelector('.xterm-helper-textarea').addEventListener('focus',event=>{window.readOnlyAtFocus=event.target.readOnly;},{once:true});
+ });
  await panel.getByRole('button',{name:'Take control'}).click();
  await expect(panel.getByText('You control the keyboard')).toBeVisible();
  await page.keyboard.type('mine');
- await expect.poll(()=>fixture.terminals.get('interactive-agent-input').input.join('')).toBe('mine');
+ await expect.poll(()=>fixture.terminals.get('interactive-agent-input').input.join(''),{message:'the first letter after taking control arrives'}).toBe('!mine');
+ assert.deepEqual(await page.evaluate(()=>({...window.firstLetter,readOnlyAtFocus:window.readOnlyAtFocus})),{focused:true,readOnly:false,readOnlyAtFocus:false});
  await panel.getByRole('button',{name:'Return control to agent'}).click();
  await expect(panel.getByText('Agent controls the keyboard')).toBeVisible();
  const lateResize=page.waitForResponse(response=>response.url().endsWith('/ResizeTerminal') && response.request().postDataJSON().terminalId==='interactive-agent-input');

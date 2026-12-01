@@ -138,6 +138,7 @@ leave out.
 ### Home checkouts and your terminal
 
 - **Interactive terminal control** See who has the keyboard, take over from the agent, or return control. Choose Run privately for a sign-in.
+- **Take control keeps your first letter** When you take over a terminal from the agent, what you type arrives from the moment it says you control the keyboard. The first letter could be lost.
 
 - **Review interactive commands** Read the command with shell quoting and expand its working directory to inspect the full path.
 - **Terminals stay through a Runner restart** An open terminal keeps its tab, its screen and its scrollback when the Runner restarts on a new port or with a new credential, and goes on where it was.

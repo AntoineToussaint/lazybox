@@ -1,4 +1,4 @@
-import { scenario, caption, say, press, click, expect, highlight, wait, css, role, textbox, transcript } from './lib/dsl.ts';
+import { custom, scenario, caption, say, press, click, expect, highlight, wait, css, role, textbox, transcript } from './lib/dsl.ts';
 
 const packages = ['auth', 'billing', 'catalog', 'http', 'invoices', 'ledger', 'mail', 'search', 'tenants', 'users'];
 /** What `go test ./...` prints for a mid-sized service: hundreds of passing lines, two failures. */
@@ -58,6 +58,11 @@ export default scenario({
       click(role('button', /^Run all the API tests .*Failed$/).in(transcript()).first()),
       expect.text(transcript(), 'refund(10.005) = 10.00, want 10.01'),
       wait(1.4),
+      // Reading the steps can leave the chat above its latest message (a click scrolls its target into view), where new ones wait.
+      custom('go to the latest message', async ({ page }) => {
+        const jump = page.getByRole('button', { name: 'Jump to latest' });
+        if (await jump.count()) await jump.first().click();
+      }),
       conv.writes('Two failures, both in `ledger`: `math.Floor` drops the half cent. I’ll round half to even.'),
       conv.edits('api/ledger/round.go', { from: 'math.Floor(v*100) / 100', to: 'math.RoundToEven(v*100) / 100' }),
       caption('It runs the suite again; the console stays on what you are reading'),

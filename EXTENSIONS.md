@@ -597,7 +597,9 @@ input or deletion method to an extension.
 Install **Edit messages** from Extensions and approve `edit:messages`. This bundled,
 panel-less workflow enables **Edit** on delivered Claude and Codex messages. Submit
 the inline editor to stop the current execution and continue the same conversation
-from the revised prompt using the current workspace files.
+from the revised prompt using the current workspace files. The client sends what
+the editor's field shows, and never the message unchanged (surrounding space
+aside): a rewind removes what came after it.
 
 The Runner owns the history cut and provider fork. It checks that an extension is
 running and both requests and holds approval for `edit:messages` on every rewind.

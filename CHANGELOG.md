@@ -67,6 +67,8 @@ leave out.
 
 ### Workspaces and tabs
 
+- **Pinning keeps your place** When a conversation in the Agents list moves to another group, because you pinned it or its state changed, the keyboard focus moves with it.
+- **Escape closes the window in front** With a workspace's details card open, the first Escape after you open New task, or another window, closes that window instead of the card behind it.
 - **A panel never takes the keyboard back** When a panel you just opened is slow to appear and you have already pressed, chosen or typed something, Lazybox leaves the focus where you put it.
 - **The header fits narrow windows** With a Run control, a window 761 to 1200 px wide no longer scrolls sideways. Tools become icons a little sooner, and below 940 px Run shows its icon; every button keeps its name in its tooltip.
 - **Double-click to choose** Double-click a subscription, a file to track, a snippet or a single-choice answer to use it at once. A snippet is inserted, never sent, and an answer is sent once every question has one.
@@ -242,6 +244,7 @@ leave out.
 
 ### Extensions
 
+- **An unchanged message is never sent** Editing a delivered message removes what came after it. If the text has not changed, Lazybox sends nothing and says so.
 - **New models without an update** The Model catalog extension keeps model names and prices current between Lazybox releases. It shows the exact address it downloads, and your own prices always win.
 - **Find work beyond the first page** Agent board and Runner Radar can browse older conversations. Cost dashboard includes workspaces beyond the first twenty, Mailbox shows the notifications returned by the Runner, and Release Watch can open individual failed checks. Preview Desk can open the Actions controls for an idle service.
 - **Extensions stay beside your work** Opening an extension no longer hides your other panels. Commands you start from one run in its own panel with their progress and result, never take over your terminal, and keep running if you close the panel.

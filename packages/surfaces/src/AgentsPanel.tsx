@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import type { Collection, Session } from '@lazybox/protocol';
 import type { ViewStateStore } from '@lazybox/platform';
 import { Icon } from './Icons';
@@ -90,6 +90,31 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
   const focusFirst = () => { const first = panel.current?.querySelector<HTMLElement>('.inbox-missions .inbox-task-actions button, .agent-row'); (first || filterInput.current)?.focus({ preventScroll: false }); first?.scrollIntoView({ block: 'nearest' }); };
   useAgentsFocusRequests(focusFirst);
 
+  // A row that moves to another group (pinned, or its state changed) is a new
+  // element there, and the focus it had is lost with the old one: it goes to
+  // the new one. Only that loss counts: focus moved or left by the person, even
+  // while the change is on its way, stays where they put it.
+  const focused = useRef<{ element: HTMLElement; key: string } | undefined>(undefined);
+  const rowFocus = (event: FocusEvent<HTMLElement>) => {
+    const key = event.target.matches('.agent-row, .agent-tools button') ? event.target.closest<HTMLElement>('[data-key]')?.dataset.key : undefined;
+    focused.current = key ? { element: event.target, key } : undefined;
+  };
+  const rowBlur = (event: FocusEvent<HTMLElement>) => {
+    // Some engines also blur an element as it is removed; that one is read after the render that removed it.
+    const left = event.target;
+    queueMicrotask(() => { if (left.isConnected && focused.current?.element === left) focused.current = undefined; });
+  };
+  useLayoutEffect(() => {
+    const was = focused.current;
+    if (!was || was.element.isConnected || !panel.current) return;
+    focused.current = undefined;
+    const doc = panel.current.ownerDocument;
+    if (doc.activeElement && doc.activeElement !== doc.body) return;
+    const row = [...panel.current.querySelectorAll<HTMLElement>('[data-key]')].find(item => item.dataset.key === was.key);
+    // Pressed with the pointer, its button does not scroll the list to the row.
+    row?.querySelector<HTMLElement>('.agent-row')?.focus({ preventScroll: !was.element.matches('.agent-row') });
+  });
+
   const keyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const element = event.target as HTMLElement;
@@ -121,7 +146,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
   // Three grouping choices leave less room: the short form says the same.
   const pulls = usePullInboxCount(), github = useGitHubInboxCount();
   const summary = filtering ? `${visibleCount} of ${inbox.rows.length}` : waiting ? `${waiting} waiting${inbox.multi ? '' : ' for you'}` : unread.length ? `${unread.length} to review` : pulls ? `${pulls} ${pulls === 1 ? 'pull request' : 'pull requests'} to look at` : github ? `${github} GitHub items` : inbox.rows.length ? 'Nothing needs you' : '';
-  return <div ref={panel} className="agents-panel" onKeyDown={keyDown} data-peek-list>
+  return <div ref={panel} className="agents-panel" onKeyDown={keyDown} onFocus={rowFocus} onBlur={rowBlur} data-peek-list>
     <header className="agents-heading">
       <label className="agents-filter">
         <Icon name="search" size={13}/>

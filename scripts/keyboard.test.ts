@@ -73,3 +73,10 @@ test('⌘[ is Back: the conversation keys that came as ⌘[ and ⌘] move to ⇧
  assert.deepEqual([taken['conversation.next'],taken['layout.float']],['Meta+]','Meta+Shift+]']);
  const current=migrateKeymap({...mac,'conversation.previous':'Meta+[',__version:11},[],true);
  assert.equal(current['conversation.previous'],'Meta+[','a key set since stays');});
+test('a version 11 keymap that already uses ⌘B keeps every saved key: the artifact list takes ⌘B only where it is free',()=>{
+ const saved=Object.fromEntries(Object.entries(keyboardPreset('vim',true)).filter(([id])=>id!=='artifacts.sidebar'));
+ const taken=migrateKeymap({...saved,'console.toggle':'Meta+b','inbox.open':'] ] i or Ctrl+Alt+F9',__version:11},[],true);
+ assert.equal(validateKeymap(taken),'','the migrated keymap is valid, so the saved one is not replaced by the preset');
+ assert.equal(taken['console.toggle'],'Meta+b');assert.equal(taken['inbox.open'],'] ] i or Ctrl+Alt+F9');
+ assert.equal(bindings(taken['artifacts.sidebar']).includes('Meta+b'),false);
+ assert.equal(migrateKeymap({...saved,__version:11},[],true)['artifacts.sidebar'],'Meta+b');});

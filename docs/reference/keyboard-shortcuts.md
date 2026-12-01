@@ -84,6 +84,7 @@ Open the parts of the workspace in front.
 | Open a terminal | — | — |
 | Open in Terminal | — | — |
 | Show artifacts | `]] a` | `]] a` |
+| Show or hide the artifact list | `⌘B` | `Ctrl+Shift+B` |
 | Open a web page | `]] b` | `]] b` |
 | Show or hide command output | `]] o` | `]] o` |
 | Open this workspace in a new window | — | — |

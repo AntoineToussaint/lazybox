@@ -77,9 +77,11 @@ const storageKey = "keyboard:v2";
  * (next layout); version 8 predates Right ⌥ alone for dictation and ⌘↵ to send;
  * version 9 predates Send now, which took ⌘↵ from Send message (idle, it still sends);
  * version 10 had ⌘[ and ⌘] change the conversation: ⌘[ is Back, and both are the
- * file editor's, so those are ⇧⌘[ and ⇧⌘], as for tabs in other Mac apps.
+ * file editor's, so those are ⇧⌘[ and ⇧⌘], as for tabs in other Mac apps; version 11
+ * predates ⌘B (the artifact list of an artifact's own window), which a saved keymap
+ * may already use: it takes ⌘B only where nothing saved has it.
  */
-const keymapVersion = 11;
+const keymapVersion = 12;
 /**
  * A saved keymap, brought up to date. Saved keys always win. An action the
  * save predates takes its default keys, in the saved leader (`Ctrl+b p` for a

@@ -259,6 +259,19 @@
 /* Its own window. */
 .artifact-window{height:100dvh;container-type:inline-size;container-name:artifacts}
 .desktop-root>.artifact-window{height:auto;flex:1;min-height:0}
+/* Its list: every artifact of the workspace beside the page; hidden, a button leads the page's toolbar; narrow, it covers the page while open. */
+.artifact-window-split{position:relative;display:flex;height:100%;min-width:0;min-height:0}
+.artifact-window-page{flex:1;display:flex;min-width:0;min-height:0}
+.artifact-window-page>*{flex:1;min-width:0}
+.artifact-window-list{width:var(--split-artifact-window-list,280px);background:var(--canvas,var(--surface))}
+.artifact-window-list .artifacts-list-header .icon-button{flex:none;width:28px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:6px;background:transparent;color:var(--text-tertiary)}
+.artifact-window-list .artifacts-list-header .icon-button:hover{background:var(--surface-hover);color:var(--text)}
+.artifact-window-list .icon-button:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.artifact-window-list .artifacts-list-header strong small{font-weight:500}
+.artifact-window-list .artifacts-none{padding:8px 10px;color:var(--text-muted);font-size:calc(12px * var(--text-scale))}
+.artifact-window-split.is-narrow>.artifact-window-list{position:absolute;inset:0 auto 0 0;z-index:21;width:min(320px,86vw);box-shadow:0 8px 28px color-mix(in srgb,var(--shadow) calc(45% * var(--shadow-strength)),transparent)}
+.artifact-page .artifact-tool.artifact-list-toggle{width:30px;padding:0!important;flex:none}
+.artifact-window-scrim{position:absolute;inset:0;z-index:20;background:color-mix(in srgb,var(--canvas,var(--surface)) 45%,transparent)}
 .artifact-chat-host{flex:1;min-width:0;min-height:0;height:100%;container:artifact-companion / inline-size}
 .artifact-chat-document>.artifact-page{height:100%}
 .artifact-chat-layout{position:relative;display:flex;min-width:0;min-height:0;height:100%}

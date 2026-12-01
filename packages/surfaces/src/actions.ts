@@ -109,6 +109,8 @@ const tail = [
   // The person's own terminal app at the workspace's folder (handoff.tsx); a browser copies the cd.
   { id: 'terminal.external', title: 'Open in Terminal', group: 'Workspace', icon: 'terminal', keys: '', scope: 'global', keywords: 'your own terminal app iterm ghostty wezterm warp cd folder worktree external shell lazybox run' },
   { id: 'artifacts.open', title: 'Show artifacts', group: 'Workspace', icon: 'artifact', keys: '] ] a', scope: 'global', safe: true, keywords: 'documents reports' },
+  // An artifact's own window (ArtifactWindow.tsx): the list of its workspace's artifacts beside the page.
+  { id: 'artifacts.sidebar', title: 'Show or hide the artifact list', group: 'Workspace', icon: 'sidebar', keys: 'Mod+b', otherKeys: 'Ctrl+Shift+b', yields: true, scope: 'global', safe: true, keywords: 'artifact window sidebar list collapse expand hide' },
   { id: 'web.open', title: 'Open a web page', group: 'Workspace', icon: 'globe', keys: '] ] b', scope: 'global', keywords: 'browser web viewer url link site preview', menu: { section: 'File', title: 'New Web Panel' } },
   { id: 'console.toggle', title: 'Show or hide command output', group: 'Workspace', icon: 'output', keys: '] ] o', scope: 'global', safe: true, keywords: 'console close open log run tests' },
   { id: 'workspace.window', title: 'Open this workspace in a new window', group: 'Workspace', icon: 'external', keys: '', scope: 'global', keywords: 'detach' },

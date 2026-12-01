@@ -10,6 +10,7 @@ import type { AddComputerStep, RunnerDirectoryHost, RunnerListing, SshHost } fro
 import type { AppHost, AppInfo, ChatReturn, AttentionDestination, AttentionHost, NotificationPermission, AvailableUpdate, FeedbackDiagnostics, NativeWebViews, RecognitionEvent, RecognizerLanguage, RecognizerStatus, SpeechVoice, SurfaceHost, SurfaceTarget, TitleBarInset, ViewStateStore, UpdateError, UpdateErrorKind, UpdateProgress, VoiceHost, WebViewEvent, WorkspaceHost, ZoomHost } from '@lazybox/platform';
 import { FirstRun } from './FirstRun';
 import { ReportReady } from './ready';
+import { ViewStateWriter } from './view-state-writer';
 
 type Bootstrap = { url: string; token: string; workingDirectory: string; target: SurfaceTarget; viewKey: string; viewScope: string; viewRoot: string; applicationName: string; fixedWorkspaceId: string; kind: 'workspace' | 'chat' | 'console' | 'mission' | 'artifact' | 'web'; notice: string; viewState: Record<string,string> };
 // The native window is visible before its page loads. Give the host the resolved theme color.
@@ -192,26 +193,30 @@ const desktopRunners: RunnerDirectoryHost = {
 type Renew = () => Promise<{ baseUrl: string; token: string } | undefined>;
 function DesktopWindow({ bootstrap, followRestart, renew }: { bootstrap: Bootstrap; followRestart(): void; renew: Renew }) {
   const [error, setError] = useState(bootstrap.notice);
+  const [writer] = useState(() => new ViewStateWriter(
+    (key, value) => invoke<void>('save_view_state', { key, value }),
+    (key, value) => invoke<void>('share_preference', { key, value }),
+    error => setError(`Could not save this window: ${String(error)}`),
+  ));
   const host = useMemo<SurfaceHost>(() => ({
     saveTarget: target => invoke<void>('save_surface', { target }),
     reopenAgent: () => invoke<void>('reopen_agent'),
     reopenClosed: () => invoke<void>('reopen_closed'),
-    reconnect: () => invoke<void>('reconnect_view'),
+    reconnect: async () => { await writer.flush(); await invoke<void>('reconnect_view'); },
     // A chat's window only: the host closes it and tells the window it came from (host.rs `return_chat`).
-    putBack: () => invoke<void>('return_chat'),
-  }), []);
+    putBack: async () => { await writer.flush(); await invoke<void>('return_chat'); },
+  }), [writer]);
   const retained = useRef(new Map(Object.entries(bootstrap.viewState)));
-  const pendingWrites = useRef(Promise.resolve());
   const viewState = useMemo<ViewStateStore>(() => ({ key: bootstrap.viewKey, scope: bootstrap.viewScope, root: bootstrap.viewRoot,
     getItem: key => retained.current.get(key) ?? localStorage.getItem(key),
     setItem: (key, value) => {
       if (value.length > 256 * 1024) throw new Error('Saved view is too large');
       retained.current.set(key, value);
-      pendingWrites.current = pendingWrites.current.then(() => invoke<void>('save_view_state', { key, value })).catch(error => setError(`Could not save this window: ${String(error)}`));
+      writer.save(key, value);
     },
     // Other windows reread an app-wide preference (appearance, shortcuts) once it is saved.
-    share: (key, value) => { pendingWrites.current = pendingWrites.current.then(() => invoke<void>('share_preference', { key, value })).catch(() => {}); },
-  }), [bootstrap.viewKey, bootstrap.viewScope, bootstrap.viewRoot]);
+    share: (key, value) => writer.share(key, value),
+  }), [bootstrap.viewKey, bootstrap.viewScope, bootstrap.viewRoot, writer]);
   const saveTarget = useCallback((target: SurfaceTarget) => host.saveTarget(target), [host]);
   // The main window alone notifies and owns the dock badge; every other window shows the inbox only.
   const notifies = bootstrap.kind === 'workspace' && !bootstrap.fixedWorkspaceId;
@@ -219,7 +224,7 @@ function DesktopWindow({ bootstrap, followRestart, renew }: { bootstrap: Bootstr
     ...(notifies ? desktopAttention : {}),
     ...(notifies ? { runners: desktopRunners } : {}),
     zoom: desktopZoom,
-    reconnect: () => invoke<void>('reconnect_view'),
+    reconnect: async () => { await writer.flush(); await invoke<void>('reconnect_view'); },
     // Arm the host to adopt the restarted Runner's locator (possibly a new port)
     // and reread it promptly; the window keeps its state, nothing reloads.
     expectRunnerRestart: async () => { await invoke<void>('expect_runner_restart'); followRestart(); },
@@ -252,7 +257,7 @@ function DesktopWindow({ bootstrap, followRestart, renew }: { bootstrap: Bootstr
       captureWindow: async (rect?: { x: number; y: number; width: number; height: number }) =>
         new Uint8Array(await invoke<ArrayBuffer>('capture_window', { region: rect ? { ...rect, viewportWidth: window.innerWidth } : null })),
     } : {}),
-  }), [followRestart, notifies]);
+  }), [followRestart, notifies, writer]);
   const saveSelection = useCallback((target: { collectionId: string; sessionId: string; commandId: string }) => host.saveTarget({ ...target, commandsOpen: false }), [host]);
   const openViewer = useCallback((sessionId: string, commandId: string) => invoke<void>('open_console', { sessionId, commandId }), []);
   // A preference another window saved: keep its value and let this window's views reread it.

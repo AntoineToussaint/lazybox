@@ -76,7 +76,7 @@ function commandViolations(line, where) {
     const command = clip(full);
     if (runsNodeTest(full) && !words(full).includes(NODE_TEST_TIMEOUT_FLAG)) found.push(`${where}: node --test without ${NODE_TEST_TIMEOUT_FLAG}: ${command}`);
     if (runsCargoTest(full)) found.push(`${where}: cargo test has no per-test deadline; use cargo nextest run --config-file ${NEXTEST_CONFIG}: ${command}`);
-    if (runsNextest(full) && !/--config-file\s+(\$\(abspath\s+)?\S*\.config\/nextest\.toml\)?(\s|$)/.test(full)) found.push(`${where}: cargo nextest run without --config-file ${NEXTEST_CONFIG}: ${command}`);
+    if (runsNextest(full) && !/--config-file\s+(['"]?)(\$\(abspath\s+)?[^\s'"]*\.config\/nextest\.toml\)?\1(\s|$)/.test(full)) found.push(`${where}: cargo nextest run without --config-file ${NEXTEST_CONFIG}: ${command}`);
     if (!runsNodeTest(full) && words(full).some(testFile)) found.push(`${where}: a test file run outside node --test ${NODE_TEST_TIMEOUT_FLAG}, so its tests have no per-test deadline: ${command}`);
     if (usesGuard(full) && /--limit-ms/.test(full)) found.push(`${where}: the Go guard's deadline is ${UNIT_TEST_TIMEOUT_MS / 1000} s; --limit-ms is for its own tests: ${command}`);
   }

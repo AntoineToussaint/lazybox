@@ -20,7 +20,7 @@ WORKSPACE_MANIFESTS := $(wildcard apps/*/package.json packages/*/package.json wo
 GO_TEST := node '$(abspath scripts/go-test-guard.mjs)'
 # cargo test has no per-test deadline; nextest ends a test at 30 s. The crates
 # are separate Cargo workspaces, so the one config is passed, not looked up.
-NEXTEST := cargo nextest run --config-file $(abspath .config/nextest.toml) --locked
+NEXTEST := cargo nextest run --config-file '$(abspath .config/nextest.toml)' --locked
 
 .PHONY: help deps generate check check-go check-workspaces build build-go build-worker build-web test test-real test-browser fmt fmt-check run web
 help:

@@ -1,4 +1,4 @@
-// Entry point for the Rebuild Dev and Stage Working workspace actions.
+// Entry point for the latest-to-dev and latest-to-working workspace actions: each takes the latest origin/main first.
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';

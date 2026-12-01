@@ -445,8 +445,8 @@ func TestManagedBuildActionUsesApprovedHomeAndRoot(t *testing.T) {
 		return err
 	}
 	builds := []struct{ key, channel string }{
-		{"lazybox/rebuild-dev", "Dev"},
-		{"lazybox/stage-working", "Working"},
+		{"lazybox/latest-to-dev", "Dev"},
+		{"lazybox/latest-to-working", "Working"},
 	}
 	for _, build := range builds {
 		if err := start(build.key); err == nil {

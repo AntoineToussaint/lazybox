@@ -1,8 +1,9 @@
 version: 1
 actions:
-  rebuild-dev:
+  # Both take the latest origin/main first: they fast-forward the repository home's clean main, then build from it.
+  latest-to-dev:
     run: node scripts/managed-build.mjs dev
     concurrent: true
-  stage-working:
+  latest-to-working:
     run: node scripts/managed-build.mjs working
     concurrent: true

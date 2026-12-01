@@ -36,7 +36,10 @@ never touches your real work ([ENVIRONMENTS.md](ENVIRONMENTS.md)):
 | **Installed** | `Lazybox.app` in `/Applications` with its Runner as a launchd service, as testers get it | `make install` |
 
 Agents outlive the Runner in all three: `Ctrl+C` in a launcher stops the
-Runner, and the next one picks the agents up again.
+Runner, and the next one picks the agents up again. Keep the launcher's
+terminal open; closing the window leaves the Runner running. In `make dev`, a
+Go change that does not compile stops the launcher: fix it and run `make dev`
+again ([ENVIRONMENTS.md](ENVIRONMENTS.md)).
 
 ## Test
 
@@ -57,6 +60,12 @@ make check-desktop                # the Tauri crate: fmt, tests (nextest), clipp
 make check-release                # the full release catalog, every UI suite included
 npm run docs:check                # build the docs site and check its links
 ```
+
+`make test-personality` compares the [behavior profiles](docs/guides/chat.md#conversation-templates-and-behavior-profiles)
+against live models: first-turn answers, whether the agent asks for input,
+elapsed time, and whether the read-only workspace changed. It uses your live
+subscriptions and temporary Runner state. Set `LAZYBOX_V2_REAL_CODEX_MODEL`
+or `LAZYBOX_V2_REAL_CLAUDE_MODEL` to choose the model.
 
 UI suites drive the real interface against a fake Runner in headless
 Chromium; install it once with `node_modules/.bin/playwright install chromium`.

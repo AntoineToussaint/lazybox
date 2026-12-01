@@ -57,7 +57,7 @@ if git -C "$tapdir" diff --cached --quiet; then
 	echo "Cask already at ${version}; nothing to publish."
 	exit 0
 fi
-git -C "$tapdir" commit -m "$(basename "$cask_subpath" .rb) ${version}"
+git -C "$tapdir" commit -m "lazybox ${version}"
 
 # A concurrent release may have pushed between our clone and push; rebase our
 # single cask commit onto the advanced tap and retry rather than failing.
@@ -66,6 +66,7 @@ for attempt in 1 2 3; do
 		echo "Published cask for ${version}."
 		exit 0
 	fi
+	[ "$attempt" -lt 3 ] || break
 	echo "push rejected (attempt ${attempt}/3); rebasing on the remote and retrying…" >&2
 	git -C "$tapdir" pull --rebase --no-edit
 done

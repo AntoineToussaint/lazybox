@@ -393,7 +393,7 @@ func TestSignInChecksSayWhetherEachAgentCanStartWork(t *testing.T) {
 		words  []string
 	}{
 		{"ready", &pb.ProviderStatus{Provider: "claude", Installed: true, State: "ready", Subscriptions: []*pb.SubscriptionAvailability{sub("Local CLI sign-in", "available", ""), sub("Work", "unverified", "")}}, true, checkOK, []string{"Local CLI sign-in", "Work (not checked yet)"}},
-		{"signed out", &pb.ProviderStatus{Provider: "claude", Installed: true, State: "sign_in", Subscriptions: []*pb.SubscriptionAvailability{sub("Local CLI sign-in", "sign_in", "Needs you to sign in again")}}, true, checkWarn, []string{"not signed in", "Needs you to sign in again", "/login"}},
+		{"signed out", &pb.ProviderStatus{Provider: "claude", Installed: true, State: "sign_in", Subscriptions: []*pb.SubscriptionAvailability{sub("Local CLI sign-in", "sign_in", "Needs you to sign in again")}}, true, checkWarn, []string{"not signed in", "Needs you to sign in again", "/login", "Anthropic API key"}},
 		{"no subscription", &pb.ProviderStatus{Provider: "codex", Installed: true, State: "no_subscription"}, true, checkWarn, []string{"not signed in", "codex login"}},
 		{"limited", &pb.ProviderStatus{Provider: "codex", Installed: true, State: "limited", Subscriptions: []*pb.SubscriptionAvailability{sub("Pro", "limited", "Reached its limit")}}, true, checkWarn, []string{"at its limit", "Reached its limit"}},
 		{"not installed", &pb.ProviderStatus{Provider: "codex", State: "not_installed"}, false, "", nil},
@@ -415,6 +415,10 @@ func TestSignInChecksSayWhetherEachAgentCanStartWork(t *testing.T) {
 			if !strings.Contains(text, w) {
 				t.Errorf("%s: %q lacks %q", tc.name, text, w)
 			}
+		}
+		// Claude sign-in in Lazybox is off on a new install: the fix never sends people to it.
+		if tc.p.GetProvider() == "claude" && strings.Contains(text, "Add subscription") {
+			t.Errorf("%s: %q offers a Claude sign-in in Lazybox", tc.name, text)
 		}
 	}
 }

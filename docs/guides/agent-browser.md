@@ -7,10 +7,10 @@ ones made in it stay in its workspace.
 
 **For now the agent browser is a developer-build feature.** The installed
 Lazybox app does not include it yet: Settings → Browser says so, and an agent
-that tries to browse is told it cannot. To use it, run Lazybox from source
-and start it with `make dev` or `make working`. If its Chromium
-is missing, Settings → Browser says so and **Install Chromium** installs it
-in one click, its output shown there (or run `make browser`).
+that tries to browse is told it cannot. To use it, run a developer build
+([CONTRIBUTING.md](../../CONTRIBUTING.md#set-up)). If its Chromium is missing,
+Settings → Browser says so and **Install Chromium** installs it in one click,
+its output shown there.
 
 Every new Claude or Codex conversation gets the browser, unless you turned it
 off (Settings → Browser, everywhere or per workspace). Its agent is told so

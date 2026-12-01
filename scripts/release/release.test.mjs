@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { artifactNames, latestJson, renderCask, signingPlan, tagOf, tauriReleaseConfig, downloadURL, bundleVersion, parseArgs, workerPackages, LINUX_ARCHES, linuxArtifactNames, sumsText } from './build.mjs';
+import { artifactNames, latestJson, renderCask, signingPlan, tagOf, tauriReleaseConfig, downloadURL, bundleVersion, parseArgs, workerPackages, LINUX_ARCHES, linuxArtifactNames, sumsText, verifyUpdaterSignature } from './build.mjs';
 import { productionPackages, isClaudeCodePackage } from './packages.mjs';
 import { renderNotices, needsAttention, NOTICES_FILE } from './notices.mjs';
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, realpathSync } from 'node:fs';
@@ -74,6 +74,30 @@ test('the cask is the template with the version and the disk image checksum', as
   // lazybox-desktop cask. The home page is the product site.
   assert.ok(!/^\s*conflicts_with/m.test(cask));
   assert.match(cask, /homepage "https:\/\/lazybox\.ai"/);
+});
+
+test('an updater archive must verify against the committed public key', async () => {
+  const { createHash, generateKeyPairSync, sign } = await import('node:crypto');
+  // What Tauri writes: base64 of a minisign file, the signature over the archive's BLAKE2b-512.
+  const pair = id => {
+    const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+    const raw = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32);
+    const file = lines => Buffer.from(lines.join('\n') + '\n').toString('base64');
+    return {
+      pub: file(['untrusted comment: minisign public key', Buffer.concat([Buffer.from('Ed'), id, raw]).toString('base64')]),
+      sign: data => file(['untrusted comment: signature', Buffer.concat([Buffer.from('ED'), id, sign(null, createHash('blake2b512').update(data).digest(), privateKey)]).toString('base64'), 'trusted comment: file:Lazybox.app.tar.gz', '']),
+    };
+  };
+  const release = pair(Buffer.from('0102030405060708', 'hex'));
+  const other = pair(Buffer.from('1112131415161718', 'hex'));
+  const archive = Buffer.from('the app archive');
+  const signature = release.sign(archive);
+  verifyUpdaterSignature(release.pub, signature, { data: archive });
+  verifyUpdaterSignature(release.pub, signature, { digest: createHash('blake2b512').update(archive).digest() });
+  // The secret is another pair than packaging/updater.pub: no installed app could take the update.
+  assert.throws(() => verifyUpdaterSignature(other.pub, signature, { data: archive }), /signed with another key \(0807060504030201\) than the committed public key \(1817161514131211\)/);
+  assert.throws(() => verifyUpdaterSignature(release.pub, signature, { data: Buffer.from('another archive') }), /does not verify/);
+  assert.throws(() => verifyUpdaterSignature('bm90IGEga2V5', signature, { data: archive }), /not a minisign public key/);
 });
 
 test('signing follows the secrets present, never a flag', () => {

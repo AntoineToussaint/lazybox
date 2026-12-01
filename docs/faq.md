@@ -47,19 +47,22 @@ OS user, so this is a guard against mistakes, not a sandbox.)
 
 ### Where is my data?
 
-On your machine, in the Runner's state folder: for a Working install from a
-checkout, `.cache/environments/working/` (`make environments` prints
-the paths). Dev keeps its own, separately.
+On your Mac, in `~/Library/Application Support/Lazybox`: conversations and
+subscriptions in `state`, each workspace's git worktrees in `workspaces`. The
+Runner's log is in `~/Library/Logs/Lazybox`, and your actions and hooks in
+`~/.config/lazybox`. On a Linux Runner it is
+`~/.local/share/lazybox`. See [Install](install.md#first-run).
 
 ### Does it work on Linux or Windows?
 
-Not yet as a desktop app: it is built and tested on macOS only. The interface
-also runs in a browser (`make web`, a test host), and your phone can
-[pair](guides/phone.md) over Tailscale.
+Not as a desktop app: that is for Apple Silicon Macs. The Runner does run on
+Linux ([Runner on a Linux machine](install.md#runner-on-a-linux-machine)), and
+the app on your Mac can [connect to it](guides/remote-computers.md). Your phone
+can [pair](guides/phone.md) over Tailscale.
 
 ### Is there a light theme?
 
-Yes: Settings → Appearance offers System, Light or Dark, four built-in themes,
+Yes: Settings → Appearance offers System, Light or Dark, twelve built-in themes,
 and your own theme files. See [Appearance](guides/appearance.md).
 
 ### How do I find a key?

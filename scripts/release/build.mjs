@@ -34,7 +34,7 @@
 // one CHANGELOG.md names.
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { createHash } from 'node:crypto';
+import { createHash, createPublicKey, verify as verifySignature } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { cp, mkdir, readFile, rm, writeFile, readdir, stat, chmod, rename, access } from 'node:fs/promises';
 import { resolve, dirname, join, relative, basename } from 'node:path';
@@ -220,11 +220,43 @@ export function parseArgs(argv, env = process.env) {
   return options;
 }
 
+/**
+ * Checks the updater archive's signature against the public key the app was
+ * built with, as an installed app will: a TAURI_SIGNING_PRIVATE_KEY that is
+ * not the pair of packaging/updater.pub would ship an app no later release
+ * can update. Both are what Tauri writes: base64 of a minisign file. Pass the
+ * archive's bytes as `data`, or its BLAKE2b-512 as `digest`.
+ */
+export function verifyUpdaterSignature(pubkey, signature, { data, digest }) {
+  const line = (text, n) => Buffer.from(Buffer.from(String(text).trim(), 'base64').toString('utf8').split('\n')[n] || '', 'base64');
+  const pub = line(pubkey, 1);
+  const sig = line(signature, 1);
+  if (pub.length !== 42) throw new Error('the updater public key is not a minisign public key');
+  if (sig.length !== 74) throw new Error('the updater signature is not a minisign signature');
+  const id = bytes => Buffer.from(bytes.subarray(2, 10)).reverse().toString('hex').toUpperCase();
+  if (id(pub) !== id(sig)) throw new Error(`the updater archive is signed with another key (${id(sig)}) than the committed public key (${id(pub)}): TAURI_SIGNING_PRIVATE_KEY and packaging/updater.pub are not one pair (RELEASING.md, "Updater key")`);
+  // "ED" signs the BLAKE2b-512 of the file (what Tauri writes); "Ed" the file itself.
+  const prehashed = sig.subarray(0, 2).toString('latin1') === 'ED';
+  const message = prehashed ? (digest || createHash('blake2b512').update(data).digest()) : data;
+  if (!message) throw new Error('the updater signature signs the file itself: pass its bytes');
+  const key = createPublicKey({ key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), pub.subarray(10)]), format: 'der', type: 'spki' });
+  if (!verifySignature(null, message, key, sig.subarray(10))) throw new Error('the updater archive does not verify against the committed public key: installed apps would refuse it');
+}
+
+async function blake2b(file) {
+  const hash = createHash('blake2b512');
+  for await (const chunk of createReadStream(file)) hash.update(chunk);
+  return hash.digest();
+}
+
 async function updaterKey(publishable) {
   const pubPath = join(root, 'packaging', 'updater.pub');
   if (process.env.TAURI_SIGNING_PRIVATE_KEY) {
     if (!await exists(pubPath)) throw new Error('TAURI_SIGNING_PRIVATE_KEY is set but packaging/updater.pub is missing: commit the public key of that pair (RELEASING.md)');
-    return { pubkey: (await readFile(pubPath, 'utf8')).trim(), env: {}, kind: 'release' };
+    // A rotation release is signed with the key installed apps trust and carries the next one (RELEASING.md, "Rotate").
+    const previous = join(root, 'packaging', 'updater.previous.pub');
+    const pubkey = (await readFile(pubPath, 'utf8')).trim();
+    return { pubkey, signedBy: await exists(previous) ? (await readFile(previous, 'utf8')).trim() : pubkey, env: {}, kind: 'release' };
   }
   if (publishable) throw new Error('A publishable release needs the updater signing key: set TAURI_SIGNING_PRIVATE_KEY (and _PASSWORD) and commit packaging/updater.pub (RELEASING.md)');
   // A local build only: a throwaway pair under .cache, which no installed app trusts.
@@ -234,7 +266,8 @@ async function updaterKey(publishable) {
     await run(join(root, 'node_modules/.bin/tauri'), ['signer', 'generate', '--ci', '--force', '-p', '', '-w', key], { capture: true });
   }
   console.log('  Updater: a local test key (.cache/release/updater-test.key). Installed releases will not accept this build as an update.');
-  return { pubkey: (await readFile(key + '.pub', 'utf8')).trim(), env: { TAURI_SIGNING_PRIVATE_KEY: await readFile(key, 'utf8'), TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '' }, kind: 'test' };
+  const pubkey = (await readFile(key + '.pub', 'utf8')).trim();
+  return { pubkey, signedBy: pubkey, env: { TAURI_SIGNING_PRIVATE_KEY: await readFile(key, 'utf8'), TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '' }, kind: 'test' };
 }
 
 async function buildGo(runtime, version, { goos = 'darwin', goarch = ARCH.go } = {}) {
@@ -616,6 +649,7 @@ async function main() {
   writeNotices({ out: linuxNotices, version, nodeLicense: join(runtime, 'node', 'LICENSE'), nodeVersion, omit: isClaudeCodePackage, desktop: false });
   const linux = await buildLinuxBundles({ version, out, stage, notices: linuxNotices });
   const signature = await readFile(join(out, names.signature), 'utf8');
+  verifyUpdaterSignature(key.signedBy, signature, { digest: await blake2b(join(out, names.updater)) });
   await writeFile(join(out, names.latest), JSON.stringify(latestJson({ version, notes: updaterNotes(releases, noteVersion), releases: updaterReleases(releases, noteVersion), signature }), null, 2) + '\n');
   const dmgSum = await sha256(dmg);
   await writeFile(join(out, names.cask), renderCask(await readFile(join(root, 'packaging/homebrew/lazybox.rb.tmpl'), 'utf8'), version, dmgSum));

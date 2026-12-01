@@ -16,7 +16,6 @@ something — then ask `lazybox doctor` (the installation) or `lazybox debug`
 - [Pull requests are unavailable](#pull-requests-are-unavailable)
 - [The CLI cannot find the Runner](#the-cli-cannot-find-the-runner)
 - [An agent says `unknown command` for a lazybox command](#an-agent-says-unknown-command-for-a-lazybox-command)
-- [The launcher exited after a Go edit (Dev)](#the-launcher-exited-after-a-go-edit-dev)
 
 ## The installation: `lazybox doctor`
 
@@ -142,8 +141,8 @@ the notice offers **Attach again…** or **Send without it**.
 The Runner restarted or the window lost it. Your agents are not affected — they
 keep running and the Runner re-attaches to them. The window follows a
 restarted Runner by itself and keeps your drafts. If it stays disconnected,
-check the launcher's terminal (`make working` or `dev`) is still running;
-start it again if not.
+run `lazybox service status`, then `lazybox service start` if the Runner is
+not running; `lazybox doctor` names anything else.
 
 ## An agent seems stuck
 
@@ -175,8 +174,8 @@ each organization on GitHub.
 ## The CLI cannot find the Runner
 
 `lazybox: no Lazybox Runner found` means no Runner is registered: open the
-Lazybox app once (or `lazybox service install`), start `make working`
-(or `dev`) from a checkout, or pass `--endpoint <state>/endpoint.json`. `lazybox runners` lists the Runners it knows
+Lazybox app once (or `lazybox service install`), or pass
+`--endpoint <state>/endpoint.json`. `lazybox runners` lists the Runners it knows
 and which is live. Inside an agent or a workspace terminal, the CLI only uses
 that place's own limited credential; your own commands there fail with exit 4.
 
@@ -203,10 +202,3 @@ files from putting its directory before the others. A conversation started
 before Lazybox had the integration keeps its old environment: its agent gets
 the full path with its next message ("Instructions updated"), and a new
 conversation gets the integration.
-
-## The launcher exited after a Go edit (Dev)
-
-Only for `make dev`: a Go change that does not compile stops the
-launcher instead of waiting for the fix (a limitation of Codefly's reloader).
-Fix the compile error and run `make dev` again. Your agents kept running
-meanwhile.

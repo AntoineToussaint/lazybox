@@ -318,6 +318,11 @@ gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD                        # the pa
 Keep the private key file somewhere safe as well (a password manager): losing
 it means installed apps can no longer update themselves. Never commit it.
 
+Every build checks the archive's signature against `packaging/updater.pub`,
+as an installed app will (`verifyUpdaterSignature` in
+`scripts/release/build.mjs`): a secret that is not the pair of the committed
+public key fails the build instead of shipping an app no release can update.
+
 A local build without `TAURI_SIGNING_PRIVATE_KEY` generates a throwaway pair
 in `.cache/release/updater-test.key` and says so; its app updates only
 from builds signed with that throwaway key, which is what testing the updater
@@ -328,17 +333,20 @@ locally needs (`release.json` records `"updaterKey": "test"`).
 - **Apple certificate or password**: replace the secrets. Already installed
   apps do not care which Developer ID signed an update (the updater checks
   its own key), and Gatekeeper accepts any valid Developer ID.
-- **Updater key**, still in your hands: release once more signed with the
-  old key but carrying the new public key (`packaging/updater.pub`) — build
-  that release with the old `TAURI_SIGNING_PRIVATE_KEY` — then switch the
-  secrets to the new key. Apps that skipped that release update with the old
-  key until they reach it.
+- **Updater key**, still in your hands: release once, signed with the old
+  key but carrying the new public key. For that release, commit the old
+  public key as `packaging/updater.previous.pub` and the new one as
+  `packaging/updater.pub`, and keep the old `TAURI_SIGNING_PRIVATE_KEY`: the
+  build then checks the signature against the previous key, the one
+  installed apps trust. After it, delete `updater.previous.pub` and switch
+  the secrets to the new key. Apps that skipped that release update with the
+  old key until they reach it.
 - **Updater key lost or leaked**: installed apps cannot be moved to a new key
   through the updater. Ship a release with the new key and ask people to
   reinstall it from the disk image or `brew reinstall --cask lazybox`.
 - **`HOMEBREW_TAP_TOKEN`**: a fine-grained token with contents write on the
-  tap repository only; replace the secret. Without it the cask is attached to
-  the release but not pushed.
+  tap repository only; replace the secret. A stable release refuses to build
+  without it (a prerelease does not need it).
 
 ## First release checklist
 
@@ -346,40 +354,51 @@ locally needs (`release.json` records `"updaterKey": "test"`).
 2. Set `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 3. Optional, for a signed release: the `APPLE_*` secrets (above). Without
    them the first release ships unsigned and says so.
-4. Check `HOMEBREW_TAP_TOKEN` can push to `AntoineToussaint/homebrew-lazybox`.
+4. Set `HOMEBREW_TAP_TOKEN` and check it can push to
+   `AntoineToussaint/homebrew-lazybox`. A stable release refuses to build
+   without it; a prerelease does not need it.
 5. Keep the repository **public** (it is): the disk image, the cask URL and
    the updater's `latest.json` are plain HTTPS downloads from GitHub
    releases, which a private repository does not serve to anyone signed out.
-6. Date the release's section of the changelog (`0.1.0-pre.1` for the first
+6. Allow release tags to deploy the site, once (an account with admin
+   rights): Settings → Environments → `github-pages` → Deployment branches
+   and tags → add the tag rule `v2-v*`. Until then only `main` may deploy and
+   the Docs workflow's deploy job is rejected on a tag. Or:
+
+   ```sh
+   gh api -X POST repos/AntoineToussaint/lazybox/environments/github-pages/deployment-branch-policies \
+     -f name='v2-v*' -f type=tag
+   ```
+7. Date the release's section of the changelog (`0.1.0-pre.1` for the first
    prerelease: one curated section, its items under `### Group` headings),
    fold into it any dated sections merged above it since (the build refuses
    a version with dated sections above its own), `make release-notes`,
    commit.
-7. Dry run: `make release VERSION=0.1.0 LAUNCHD=1` (the second smoke
+8. Say the release exists. Until a release is published the entry pages say
+   there is none and that Lazybox is installed from source: `README.md`,
+   `docs/README.md`, `docs-site/index.md`, `docs/getting-started.md`,
+   `docs/install.md`, `docs/testers.md`, `docs/faq.md` and `site/index.html`.
+   In the commit you tag, put the disk image first (marked as a prerelease,
+   and unsigned if it is), then installing from source.
+9. Dry run, with the version you are about to tag:
+   `make release VERSION=0.1.0-pre.1 LAUNCHD=1` (the second smoke
    test installs a uniquely named test launchd job, updates it to a second
    copy of the build, checks a terminal survived, and removes it). The
    release workflow passes `LAUNCHD=1` too, so a tag is not published
    unless this test ran and passed on its runner.
-8. Tag `v2-v0.1.0` and push the tag.
-9. **Publish the public site.** Run `npm run site:build` to assemble the
-   homepage and VitePress guides in `.cache/site` and check
-   local links and anchors. See [the site build and domain cutover](site/README.md).
-   For live documentation edits run `npm run docs:dev`. The **Docs**
-   workflow (`.github/workflows/docs.yml`) uploads the combined site.
-   It runs only on a `v2-v*` tag and by hand, never on a push to `main`.
-   - Once, before the first deployment: make the repository public (step 5),
-     then Settings → Pages → Build and deployment → Source: **GitHub
-     Actions**. The site is then served at
-     `https://antoinetoussaint.github.io/lazybox/` (the workflow takes the
-     base path from Pages, so a custom domain set there later needs no
-     change here).
-   - If Pages was enabled before step 8, the tag already deployed it: check
-     the run under Actions → Docs. Otherwise, Actions → Docs → **Run
-     workflow** on the tag.
-   - Then link the site from the release notes and the repository's About
-     box. Until Pages is enabled the workflow's deploy job fails and nothing
-     is published; to never publish, leave Pages off or disable the workflow.
-10. On a clean Mac: install from the disk image, check the first run, `lazybox
+10. Tag `v2-v0.1.0-pre.1` and push the tag: a GitHub prerelease only, no
+    update feed and no Homebrew. The first stable release, `0.1.0`, needs its
+    own section in the changelog (the build refuses a version without one),
+    then the same steps and the tag `v2-v0.1.0`.
+11. **The public site.** The tag also runs the **Docs** workflow
+    (`.github/workflows/docs.yml`), which builds the homepage and the guides
+    (`npm run site:build`, into `.cache/site`, checking links and anchors) and
+    deploys them to `https://lazybox.ai/`, this repository's Pages site
+    ([site/README.md](site/README.md)). It runs only on a `v2-v*` tag and by
+    hand (Actions → Docs → **Run workflow**), never on a push to `main`, so
+    the site describes the last release, not `main`. Check the run under
+    Actions → Docs. For live documentation edits run `npm run docs:dev`.
+12. On a clean Mac: install from the disk image, check the first run, `lazybox
     doctor`, then (a stable release only: a prerelease does not reach the
     tap) `brew install --cask AntoineToussaint/lazybox/lazybox` on
     another. Install the next stable release over it to see the update flow.

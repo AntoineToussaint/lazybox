@@ -80,7 +80,7 @@ of your own · [missions](docs/guides/missions.md) and
 
 ## Known limitations
 
-- **Desktop app:** Apple Silicon Mac. The separate [Linux Runner](REMOTE_RUNNERS.md) supports remote execution.
+- **Desktop app:** Apple Silicon Mac. The separate [Linux Runner](docs/install.md#runner-on-a-linux-machine) supports remote execution.
 - **Self-hosted.** The Runner and agents run on your Mac or on a Linux machine you manage.
 - **The phone is a web page**, reached over [Tailscale](docs/guides/phone.md);
   there is no phone app.

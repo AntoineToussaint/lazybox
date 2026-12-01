@@ -268,7 +268,7 @@ func signInCheck(p *pb.ProviderStatus) (check, bool) {
 	}
 	k := check{ID: "signin-" + p.GetProvider(), Title: title, Status: checkWarn}
 	signIn := map[string]string{
-		"claude": "Settings → Subscriptions → Add subscription → Claude, or `claude` then /login in a terminal",
+		"claude": "Settings → Agents & workspaces → Claude → paste an Anthropic API key, or `claude` then /login in a terminal",
 		"codex":  "Settings → Subscriptions → Add subscription → Codex, or `codex login` in a terminal",
 	}[p.GetProvider()]
 	var usable, others []string

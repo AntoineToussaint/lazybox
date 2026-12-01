@@ -234,7 +234,7 @@ chatLineHeight = 1.4
 | --- | --- |
 | `name` | What Settings shows. |
 | `appearance` | `dark` or `light`. |
-| `extends` | Optional built-in theme ID to start from, such as `dracula`, `one-dark-pro`, `tokyo-night`, `catppuccin-mocha`, `catppuccin-latte`, `github-dark-default` or `github-light-default`. |
+| `extends` | Optional built-in theme ID to start from, such as `dark` or `dracula` ([the list](#settingsyaml-settings-you-may-keep-in-a-file)). |
 | `[tokens]` | Colour tokens by name. Set the base ones (marked in Settings → Appearance → **Token reference**, which lists every token with its meaning and current value); the others derive from them. |
 | `[typography]` | Optional suggestions such as `density` and `chatLineHeight`. |
 
@@ -324,8 +324,8 @@ notifications:
   sound-done: false
 appearance:                  # Settings → Appearance and Settings → Chat (chat text)
   mode: system               # system, light or dark
-  dark-theme: dark           # dark, dark-high-contrast, or user:<file> for one of your themes
-  light-theme: light         # light, solarized-light, or user:<file>
+  dark-theme: dark           # a built-in dark theme (below), or user:<file> for one of your themes
+  light-theme: light         # a built-in light theme (below), or user:<file>
   accent: "#7fb0f0"          # #rgb, #rrggbb, #rrggbbaa, rgb() or hsl(); quote it
   min-contrast: 4.5          # 0 (off), 3, 4.5 or 7; any value 0–21
   motion: system             # system, reduce or full
@@ -341,6 +341,20 @@ appearance:                  # Settings → Appearance and Settings → Chat (ch
   chat-line-width: 0         # characters per line, centred; 0 for the full width
   zoom: 1                    # the desktop app, every window: 0.5–2
 ```
+
+The built-in themes, by the ID `dark-theme` and `light-theme` take:
+
+| Dark | Light |
+| --- | --- |
+| `dark` | `light` |
+| `dark-high-contrast` | `light-high-contrast` |
+| `dracula` | `solarized-light` |
+| `one-dark-pro` | `catppuccin-latte` |
+| `tokyo-night` | `github-light-default` |
+| `catppuccin-mocha` | |
+| `github-dark-default` | |
+
+A dark theme under `light-theme` (or the reverse) is reported as a mistake.
 
 Settings → Notifications writes `notifications`; Settings → Appearance and
 Settings → Chat write `appearance`, a value at a time, keeping your comments (a

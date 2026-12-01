@@ -41,7 +41,7 @@ Task by task:
 | Run Gemini CLI, Goose, OpenCode or any other ACP agent | [Gemini CLI, Goose and other agents](guides/other-agents.md) |
 | Give every agent the same MCP servers, whichever provider runs it | [MCP servers](guides/mcp-servers.md) |
 | Answer my agents from my phone | [Pair your phone](guides/phone.md) |
-| See Dev, Working and my other Runners in one window | [Several Runners in one window](guides/several-runners.md) |
+| See several Runners in one window | [Several Runners in one window](guides/several-runners.md) |
 | Arrange panels, pages and windows | [Layouts and docking](guides/layouts.md) |
 | Switch to light, make my own theme, change fonts, zoom, notifications | [Appearance and notifications](guides/appearance.md) |
 | Talk instead of typing: dictate, say commands, hear replies | [Voice](guides/voice.md) |
@@ -69,5 +69,5 @@ Task by task:
 
 ## Contributing
 
-The design notes, audits, plans and test evidence behind Lazybox are indexed in
-[internal docs](internal/README.md).
+To work on Lazybox itself, see
+[CONTRIBUTING.md](../CONTRIBUTING.md).

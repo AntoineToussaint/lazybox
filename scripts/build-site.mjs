@@ -49,7 +49,9 @@ for (const path of files(docs)) {
     redirect(join(out, name), name.slice(0, -5));
   }
 }
-writeFileSync(join(out, '404.html'), '<!doctype html><html lang="en"><meta charset="utf-8"><title>Page not found · Lazybox</title><h1>Page not found</h1><a href="' + base + '">Lazybox home</a></html>');
+writeFileSync(join(out, '404.html'), '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found · Lazybox</title>' +
+  '<link rel="icon" type="image/svg+xml" href="' + base + 'product/logo.svg"><link rel="stylesheet" href="' + base + 'product/style.css">' +
+  '<main><h1>Page not found</h1><p><a href="' + base + '">Lazybox home</a> · <a href="' + guideBase + '">Guides</a></p></main></html>');
 // The sitemap keeps the address search engines already know.
 const siteUrl = new URL(process.env.SITE_URL || base, 'https://lazybox.ai');
 if (!siteUrl.pathname.endsWith('/')) siteUrl.pathname += '/';

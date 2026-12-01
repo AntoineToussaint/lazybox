@@ -3,9 +3,11 @@
 Lazybox is a Mac app (Apple Silicon, macOS 13.5 or later). It brings everything
 it runs: its background service (the **Runner**), the Claude worker and the
 Node that runs it, Claude Code, and the `lazybox` command. Claude Code only
-needs you to sign in: the account your `claude` command already uses, or one
-you add in Settings → Subscriptions. Codex, if you use it, is installed and
-signed in as usual. You also need `git`.
+needs a way to sign in: an Anthropic API key you paste in Settings, or the
+account your `claude` command already uses. Adding a Claude account inside
+Lazybox is off by default
+([Subscriptions](guides/subscriptions.md#claude-an-api-key-or-your-own-claude-code-sign-in)).
+Codex, if you use it, is installed and signed in as usual. You also need `git`.
 
 During the preview, Lazybox is installed [from source](#install-from-source):
 one command builds the app from a clone and installs it. The disk image and
@@ -50,8 +52,8 @@ prints the command that installs it. Then it:
 needs for its Rust tests ([CONTRIBUTING.md](../CONTRIBUTING.md#set-up)) and
 installing it does not: a missing one does not fail the check.
 
-The agents themselves are not part of the build: Lazybox brings Claude Code,
-and Codex is installed and signed in as usual.
+The build includes Claude Code, so there is nothing to install for it. Codex
+is not part of the build: install it and sign in as usual.
 
 **Options.**
 
@@ -175,7 +177,7 @@ Where things are:
 | Runner settings (`runner.config.json`) | `~/Library/Application Support/Lazybox/` |
 | Workspaces' git worktrees | `~/Library/Application Support/Lazybox/workspaces` |
 | Runner log | `~/Library/Logs/Lazybox/runner.log` |
-| Your actions and hooks, CLI Runner list | `~/.config/lazybox/` (shared with Dev and Working) |
+| Your actions and hooks, CLI Runner list | `~/.config/lazybox/` |
 
 ## Updates
 
@@ -358,9 +360,10 @@ day, or are re-attached if you install again before then.
 ## Runner on a Linux machine
 
 For remote use: a Runner on a Linux server, VM or cloud box, so agents keep
-working there with your laptop closed. The desktop app connects to it once the
-SSH link ships ([REMOTE_RUNNERS.md](../REMOTE_RUNNERS.md)); until then you use
-it with the `lazybox` command on that machine. There is no Linux desktop app.
+working there with your laptop closed. The desktop app on your Mac connects to
+it over SSH (a preview: [Runners on your other
+computers](guides/remote-computers.md)), and the `lazybox` command works on
+that machine. There is no Linux desktop app.
 
 **Needs:** Linux on x64 or arm64 with glibc 2.28 or newer (Ubuntu 20.04,
 Debian 11, RHEL 8 and later), the libraries the bundled Node needs
@@ -462,10 +465,3 @@ install`) and `lazybox link`. Running agents are kept.
 
 **Uninstall.** `lazybox uninstall` (add `--remove-data` to delete state and
 workspaces), then delete `~/.local/share/lazybox/runner`.
-
-## Dev and Working
-
-The installed app is separate from the [Dev and Working environments](../ENVIRONMENTS.md)
-used to develop Lazybox: its own app identity (`ai.lazybox.app`), state,
-Runner and launchd job. `lazybox runners` lists every Runner the CLI can
-reach; with several, it uses the installed one, then Working.

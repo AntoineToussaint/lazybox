@@ -28,18 +28,16 @@ leave out.
 ### Install and updates
 
 - **Retry now keeps your window** When the Runner is slow or restarting, Retry now asks it again without reloading the window, and × hides the banner until the Runner is back.
-- **Working comes back after a failed update** When a new Working build fails to open, the previous one is restored even if the failed launcher exits while it is being stopped.
 - **Editor themes** Choose from seven editor-inspired presets, including Dracula. Saved selections for retired palettes move to a supported preset.
 - **Select text in a panel** Select All stays inside the active panel when copying text.
 
 - **Open source under Apache 2.0** Lazybox's code is licensed under the Apache License 2.0; versions published since 2026-09-02 are relicensed under it too.
 - **Dictation keeps the start of your sentence** If the browser sends an empty speech result during a pause, the message box keeps the words already heard.
-- **Faster pull request checks** CI spreads UI suites across six runners and uses a Playwright image with browsers and system libraries ready to go.
 - **Track never covers the message** The Track button is an icon in a gutter the message keeps free, so hovering a message no longer hides its text.
 - **A Mac app with everything inside** Download the disk image, open it and drag Lazybox to Applications. It brings its Runner, the Claude worker, Node and Claude Code: you only sign in.
 - **Install from a clone** make install checks what the build needs and names the command for anything missing, builds Lazybox on your Mac with no keys or secrets, installs it in Applications and sets up its Runner and the lazybox command. make update pulls and reinstalls, keeping your data; make uninstall removes it. A build from source never checks for updates. Settings → About & updates shows the source checkout and the update command.
 - **Agents keep working when the window is closed** The first launch sets up the Runner, a background service that starts when you log in. Quit Lazybox and your agents keep going.
-- **A Runner on a Linux machine** The release includes the Runner and the lazybox command for Linux (x64 and arm64), checksummed. Unpack it on a server or VM and run lazybox service install: it runs as a systemd user service, and its agents keep running when it restarts or updates. lazybox doctor checks it. The desktop app connects to it once the SSH link ships.
+- **A Runner on a Linux machine** The release includes the Runner and the lazybox command for Linux (x64 and arm64), checksummed. Unpack it on a server or VM and run lazybox service install: it runs as a systemd user service, and its agents keep running when it restarts or updates. lazybox doctor checks it. The desktop app on your Mac connects to it over SSH (Settings → Runners → Add a computer, a preview).
 - **The lazybox command** Setup links lazybox into your PATH with completions, no password needed. If an older Lazybox installed by Homebrew comes first on your PATH, setup says so and offers to remove it, showing you brew uninstall --formula lazybox first. lazybox doctor checks the service, versions, agents' sign-in and your PATH, and names the fix.
 - **Updates you choose** The header says when a version is out and what changed. Install and restart moves the app and its Runner together without stopping agents; skip a version or be reminded later.
 - **A Codex account in your browser** Settings → Subscriptions → Add subscription → Codex signs in on ChatGPT's page and continues by itself; a one-time code is there for another device.
@@ -114,8 +112,8 @@ leave out.
 
 - **No separate title bar** On a Mac every window's own header is its title bar, as in VS Code or Slack: the close, minimize and zoom buttons sit at its left, its empty parts move the window, and a double-click there does what System Settings says. Full screen gives the room back.
 - **Runners on your other computers (preview)** Settings → Runners → Add a computer lists your ~/.ssh/config hosts, installs and starts Lazybox's Runner there over your own ssh, and adds this Mac as its owner with a key of its own. Its workspaces then open here as the whole page, the sidebar groups Runners by computer with the round trip and Reconnecting…, and its agents keep working while your laptop sleeps. From a terminal: lazybox remote add, ls and rm.
-- **Each window shows its own Runner** Dev's window no longer lists Working's workspaces and agents by default, or the reverse, so the two never look as if they shared state. The brand says Dev or Working, a hint says once when another Lazybox runs on this Mac, and Settings → Runners → Show in this window brings it in. A computer you added still shows.
-- **New workspace on any Runner** When the window shows several Runners, each one's header in Workspaces has its own +, and a Runner with no workspaces offers Create one: both open New task on that Runner, not the one the page shows. New task names its Runner in its title (New task on Dev ▾), and choosing it picks another; the + at the top says which Runner it starts on.
+- **Each window shows its own Runner** A window lists only its own Runner's workspaces and agents by default. A hint says once when another Lazybox runs on this Mac, and Settings → Runners → Show in this window brings it in. A computer you added still shows.
+- **New workspace on any Runner** When the window shows several Runners, each one's header in Workspaces has its own +, and a Runner with no workspaces offers Create one: both open New task on that Runner, not the one the page shows. New task names its Runner in its title, and choosing it picks another; the + at the top says which Runner it starts on.
 - **Conversations are tabs** A workspace opens with its conversations as tabs, most recent first. A click brings one forward, ⌘-click opens one behind, and a tab you close stays closed. Prefer one preview tab? Settings → Chat.
 - **Split, move, put back** Drag a tab to split, or right-click for Open beside, below or in a new window. Put back in main window (⇧⌘D) returns a panel exactly where it was.
 - **Panels from the keyboard** ⌥⌘ and an arrow moves between panels, ⌃1 to ⌃9 pick a tab, ⌘T opens a conversation in the group you are in, and ⌃⌥⇧Esc puts back the default layout and shortcuts.
@@ -266,8 +264,6 @@ leave out.
 - **A command adopted by another Runner stays there** When a second Runner takes over a command, the first is always told before its connection ends, instead of sometimes reconnecting and taking the command back. Session hosts started by an earlier release keep the old behaviour until they are next started.
 - **A command stays with the Runner that took it over** When a new Runner takes over a running command or agent, the previous one is always told and lets go, instead of sometimes taking it for lost and taking it back.
 - **Gentler reconnecting** While the Runner is away, live conversations and command output try again after about a second, then less often, up to every 30 seconds, so windows do not all knock at once; once it answers, the next drop starts again at a second.
-- **Dev opens past the white screen** The desktop launcher allows React’s startup script under Dev’s content security policy.
-- **Resume Codex after restarting Dev** A Runner launched from an agent shell ignores that agent's sign-in overrides when it selects its own accounts.
 - **Slow Runners have their own status** Lazybox retries a late Runner response or history refresh and reconnects automatically.
 - **Agents outlive the Runner** Restarting or updating the Runner leaves agents, commands and terminals running; the new Runner picks them back up within seconds, and an approval that was waiting stays waiting.
 - **Back after your Mac restarts** A conversation whose agent was running keeps its checkpoints, commands and queued messages, and resumes the agent's own session with your next message.

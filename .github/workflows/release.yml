@@ -131,6 +131,21 @@ jobs:
             exit 1
           fi
 
+      - name: Require the Homebrew tap token for a stable release
+        if: github.event_name == 'push' || inputs.tag != ''
+        # A stable release pushes the cask and the Linux formula to the tap.
+        # Found here, before a two-hour build, rather than as a release whose
+        # Homebrew packages silently stayed behind.
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          if [ "$PRERELEASE" != true ] && [ -z "${TAP_TOKEN:-}" ]; then
+            echo "::error::HOMEBREW_TAP_TOKEN is not set: a stable release publishes the cask and the Linux formula to $TAP_REPO (RELEASING.md)."
+            exit 1
+          fi
+
       - name: Report how this release will be signed
         run: |
           if [ "$HAS_CERT" = true ] && [ "$HAS_NOTARY" = true ]; then
@@ -307,8 +322,8 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${TAP_TOKEN:-}" ]; then
-            echo "::warning::HOMEBREW_TAP_TOKEN is not set: Homebrew packages were attached to the release but not published to the tap."
-            exit 0
+            echo "::error::HOMEBREW_TAP_TOKEN is not set: Homebrew packages were attached to the release but not published to the tap."
+            exit 1
           fi
           sha="$(awk '/\.dmg$/ { print $1 }' dist/SHA256SUMS)"
           # Tested by scripts/release/publish-cask_test.sh: first publish, no-op,

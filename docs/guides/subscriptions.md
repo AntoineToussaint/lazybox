@@ -31,7 +31,7 @@ without its approval. So for Claude:
 is off, Settings → Subscriptions offers no Claude sign-in, and Claude
 subscriptions saved there do not start (their card says *Not used*). Turning it
 on brings both back, at your own risk with your own accounts;
-[what Anthropic's terms say](../../CLAUDE_COMPLIANCE.md).
+[what Anthropic's terms say](https://code.claude.com/docs/en/legal-and-compliance).
 
 If you already had Claude subscriptions saved in Lazybox, it stays **on** for
 you, so they keep working, and Lazybox says so once. An account you imported

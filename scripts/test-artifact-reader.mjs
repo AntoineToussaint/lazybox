@@ -193,17 +193,19 @@ try {
   await expect(page.getByRole('button', { name: /remaining tasks/i })).toHaveCount(0);
   await expect(checkbox).not.toBeChecked();
   await page.goto(standalone.replace(doc.id, html.id));
-  const preview = page.frameLocator('iframe[title="HTML artifact preview"]');
+  const preview = page.frameLocator('iframe[title="HTML artifact"]');
   await expect(preview.getByRole('heading', { name: 'Deploy preview' })).toHaveCSS('color', 'rgb(12, 34, 56)');
   await preview.getByText('Metrics').click();
   await expect(preview.getByText('Throughput')).toBeVisible();
   await expect(preview.locator('script, iframe, [href], [src]')).toHaveCount(0);
-  await expect(page.locator('iframe[title="HTML artifact preview"]')).toHaveAttribute('sandbox', '');
+  // Isolated: no script may run (the sandbox omits allow-scripts, and its policy forbids them); same-origin only so the reader measures it.
+  await expect(page.locator('iframe[title="HTML artifact"]')).toHaveAttribute('sandbox', 'allow-same-origin');
+  await expect(preview.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveAttribute('content', /default-src 'none'/);
   await page.getByRole('tab', { name: 'Source' }).click();
   await expect(page.locator('.artifact-source-pane pre')).toContainText('<script>');
   await page.getByRole('tab', { name: 'Changes' }).click();
   await expect(page.getByRole('region', { name: 'Changes from v1 to v2' })).toContainText('Throughput');
-  await page.getByRole('tab', { name: 'Preview' }).click();
+  await page.getByRole('tab', { name: 'Document' }).click();
   await page.getByLabel('Version', { exact: true }).selectOption('1');
   await expect(preview.getByText('Latency')).toHaveCount(1);
   await page.getByRole('tab', { name: 'Source' }).click();
@@ -229,7 +231,7 @@ try {
   await expect(chat).toHaveCount(0);
   await expect(page.getByLabel('Version', { exact: true })).toHaveValue('1');
   assert.equal(fixture.mutations.filter(call => call.method === 'Apply').length, sendsBefore, 'opening artifact chat must not send a prompt');
-  await page.getByRole('tab', { name: 'Preview' }).click();
+  await page.getByRole('tab', { name: 'Document' }).click();
   await page.getByLabel('Export', { exact: true }).click();
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download .html' }).click();
@@ -240,6 +242,46 @@ try {
   await expect(page.getByLabel('Version', { exact: true })).toHaveValue('3');
   await page.getByRole('tab', { name: 'Source' }).click();
   await expect(page.locator('.artifact-source-pane pre')).toHaveText(htmlSource);
+
+  // An HTML artifact reads like a Markdown one: the same column, no box or scroll of its own, the
+  // reader's face and colours, its repeated title dropped, its headings the outline, a reading time.
+  const sectionText = (name) => `<h2>${name}</h2>` + Array.from({ length: 6 }, (_, i) => `<p>${name} paragraph ${i + 1}: ${'the release keeps every workspace running while it upgrades. '.repeat(4)}</p>`).join('');
+  const notes = fixture.artifacts.agentPut({ collectionId: 'alpha', sessionId: session.id, title: 'Release notes', format: 'html',
+    content: `<h1>Release notes</h1><p>What changed in this release.</p>${sectionText('Highlights')}${sectionText('Fixes')}${sectionText('Upgrade')}` });
+  await page.goto(standalone.replace(doc.id, notes.id));
+  const notesFrame = page.locator('iframe[title="HTML artifact"]');
+  const notesDoc = page.frameLocator('iframe[title="HTML artifact"]');
+  await expect(notesDoc.getByText('What changed in this release.')).toBeVisible();
+  await expect(notesDoc.locator('h1')).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'Release notes' })).toHaveCount(1);
+  await expect(page.locator('.doc-meta')).toContainText('min read');
+  await expect.poll(() => notesFrame.evaluate(frame => {
+    const root = frame.contentDocument.documentElement;
+    return frame.clientHeight > 900 && root.scrollHeight <= frame.clientHeight + 1;
+  }), { message: 'the frame is as tall as its page, with no scroll of its own' }).toBe(true);
+  const look = await notesFrame.evaluate(frame => {
+    const body = frame.contentDocument.body, reader = getComputedStyle(frame.parentElement);
+    const inside = frame.contentWindow.getComputedStyle(body), root = frame.contentWindow.getComputedStyle(frame.contentDocument.documentElement);
+    return { font: inside.fontFamily, color: inside.color, reader: reader.color, background: root.backgroundColor, frame: getComputedStyle(frame).borderTopWidth };
+  });
+  assert.match(look.font, /Inter/, 'the reader\'s face');
+  assert.equal(look.color, look.reader, 'the reader\'s text colour');
+  assert.equal(look.background, 'rgba(0, 0, 0, 0)', 'no box of its own');
+  assert.equal(look.frame, '0px');
+  const htmlToc = page.getByRole('navigation', { name: 'On this page' });
+  await expect(htmlToc.getByRole('link')).toHaveText(['Highlights', 'Fixes', 'Upgrade']);
+  await htmlToc.getByRole('link', { name: 'Upgrade' }).click();
+  await expect(htmlToc.getByRole('link', { name: 'Upgrade' })).toHaveAttribute('aria-current', 'location');
+  await expect.poll(() => page.locator('.artifact-scroll').evaluate(node => node.scrollTop)).toBeGreaterThan(400);
+  await page.screenshot({ path: '.cache/artifact-reader-html.png' });
+  // A page as tall as its frame (slides at 100vh) cannot grow it forever: it scrolls in place instead.
+  const slides = fixture.artifacts.agentPut({ collectionId: 'alpha', sessionId: session.id, title: 'Slides', format: 'html',
+    content: '<style>section{min-height:100vh;padding-bottom:40px}</style><section><h2>One</h2></section><section><h2>Two</h2></section>' });
+  await page.goto(standalone.replace(doc.id, slides.id));
+  const slideFrame = page.locator('iframe[title="HTML artifact"]');
+  await expect(slideFrame).toHaveAttribute('data-scrolls', 'true');
+  const settled = await slideFrame.evaluate(frame => frame.clientHeight);
+  assert.ok(settled > 300 && settled < 2000, `a bounded frame (${settled}px)`);
 
   // An artifact without an originating conversation uses the workspace’s new-chat form.
   const standaloneNote = fixture.artifacts.agentPut({ collectionId: 'alpha', title: 'Workspace note', content: 'Notes for a new discussion.' });

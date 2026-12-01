@@ -54,8 +54,11 @@ try{
  await strip.getByRole('button',{name:'Details',exact:true}).click();
  await expect(strip.locator('.connection-error-detail')).toContainText('Fixture Runner restarting');
  await expect(strip.getByRole('button',{name:'Hide details',exact:true})).toHaveAttribute('aria-expanded','true');
- await strip.getByRole('button',{name:'Hide details',exact:true}).click();
- assert.ok((await strip.boundingBox()).height<=36);
+ // Narrow, the message gives way: Details, Retry now and × stay whole on the line.
+ await page.setViewportSize({width:420,height:850});
+ for(const name of ['Hide details','Retry now','Dismiss']){const box=await strip.getByRole('button',{name,exact:true}).boundingBox();assert.ok(box&&box.width>0&&box.x+box.width<=420,`${name} is on screen at 420 px`);}
+ await page.setViewportSize({width:1500,height:1100});
+ // Left open, the details do not come back open with the next outage (checked below, after the reconnect).
  await page.screenshot({path:'.cache/connection-banner.png',clip:{x:0,y:0,width:1500,height:120}});
  // × hides the banner for this outage only: the header keeps saying how the Runner is, and the next outage shows it again.
  const unavailable=route=>route.fulfill({status:503,json:{code:'unavailable',message:'Fixture Runner restarting'}});
@@ -65,6 +68,8 @@ try{
  await expect(page.getByRole('button',{name:/^Runner status: Disconnected/})).toBeVisible();
  await page.unroute('**/Info');await expect(page.getByRole('button',{name:/^Runner status: Connected/})).toBeVisible({timeout:10000});
  await page.route('**/Info',unavailable);await expect(banner).toBeVisible({timeout:10000});
+ await expect(strip.getByRole('button',{name:'Details',exact:true})).toHaveAttribute('aria-expanded','false');
+ assert.ok((await strip.boundingBox()).height<=36,'the next outage starts as one line');
  // Retry now asks the Runner again at once, in the same window: nothing reloads.
  await page.unroute('**/Info');await page.getByRole('button',{name:'Retry now',exact:true}).click();await expect(banner).toHaveCount(0);
  assert.equal(await page.evaluate(()=>window.__sameWindow),true,'Retry now keeps the window');

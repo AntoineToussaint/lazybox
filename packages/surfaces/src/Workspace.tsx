@@ -272,7 +272,8 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
   const [connectionDismissed, setConnectionDismissed] = useState(false);
   // The banner is one line; what the connection error says is one click away.
   const [connectionDetails, setConnectionDetails] = useState(false);
-  useEffect(() => { if (!connectionError) setConnectionDismissed(false); }, [connectionError]);
+  // The next outage starts as one line again, shown.
+  useEffect(() => { if (!connectionError) { setConnectionDismissed(false); setConnectionDetails(false); } }, [connectionError]);
   // Open in Terminal and Continue in… in this window's menus, and the palette's Open in Terminal.
   useHandoffMenus();
   useTerminalAction(workspaceID, page.selection.collectionId === workspaceID ? page.selection.sessionId : '');
@@ -1203,10 +1204,11 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
         × hides the banner until the connection is back; the header's Runner indicator keeps saying how it is. */}
     {(error || (connectionError && restart.phase !== 'restarting' && !connectionDismissed)) && (connectionError && restart.phase !== 'restarting' && !connectionDismissed
       ? <div className="error connection-error" role="alert">
-        <div className="connection-error-text"><strong>{runnerSlow && !authFailed ? 'Runner is not responding.' : 'Runner disconnected.'}</strong> {runnerSlow && !authFailed ? 'Still trying; nothing open here is lost.' : 'Reconnecting automatically…'} <button type="button" className="link-button connection-error-more" aria-expanded={connectionDetails} onClick={() => setConnectionDetails(open => !open)}>{connectionDetails ? 'Hide details' : 'Details'}</button>
-          {connectionDetails && <p className="connection-error-detail">{connectionError}</p>}</div>
+        <div className="connection-error-text"><strong>{runnerSlow && !authFailed ? 'Runner is not responding.' : 'Runner disconnected.'}</strong> {runnerSlow && !authFailed ? 'Still trying; nothing open here is lost.' : 'Reconnecting automatically…'}</div>
+        <button type="button" className="link-button connection-error-more" aria-expanded={connectionDetails} onClick={() => setConnectionDetails(open => !open)}>{connectionDetails ? 'Hide details' : 'Details'}</button>
         <button type="button" className="connection-error-retry" onClick={refresh}>Retry now</button>
         <button type="button" className="icon-button" aria-label="Dismiss" title="Hide until the Runner is back" onClick={() => setConnectionDismissed(true)}><Icon name="close" size={14}/></button>
+        {connectionDetails && <p className="connection-error-detail">{connectionError}</p>}
       </div>
       : <div className="error workspace-error" role="alert">
         <span>{error}</span>

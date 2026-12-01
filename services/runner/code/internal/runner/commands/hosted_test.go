@@ -3,11 +3,15 @@ package commands
 import (
 	"bufio"
 	"context"
+	"fmt"
+	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -551,6 +555,94 @@ func TestACommandWhoseHostDiesWhileAttachedIsReportedUnknown(t *testing.T) {
 	state := finished(t, c)
 	if state.ExitCode != nil || !strings.Contains(state.Error, "outcome unknown") {
 		t.Fatalf("dead host: %+v", state)
+	}
+}
+
+// droppingBackend ends the next connections to a host mid-handshake, as a
+// host that dies while it is attached to does; stopGone also has the host gone
+// by the time it is stopped.
+type droppingBackend struct {
+	sessionhost.Backend
+	drops    atomic.Int32
+	stops    atomic.Int32
+	stopGone bool
+}
+
+func (b *droppingBackend) Attach(ctx context.Context, root, id string, ack uint64) (*sessionhost.Client, error) {
+	if b.drops.Add(-1) >= 0 {
+		return nil, fmt.Errorf("session host %s refused the connection: %w", id, io.EOF)
+	}
+	return b.Backend.Attach(ctx, root, id, ack)
+}
+
+func (b *droppingBackend) Stop(ctx context.Context, root, id string) error {
+	b.stops.Add(1)
+	if b.stopGone {
+		return &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}
+	}
+	return b.Backend.Stop(ctx, root, id)
+}
+
+func TestAHostThatDiesWhileItIsAttachedToIsReportedUnknown(t *testing.T) {
+	for name, stopGone := range map[string]bool{"found gone when asked again": false, "gone only when stopped": true} {
+		t.Run(name, func(t *testing.T) {
+			f := newHosted(t)
+			m := f.open(t)
+			defer m.Close()
+			b := &droppingBackend{Backend: m.backend, stopGone: stopGone}
+			m.backend = b
+			c, err := m.Start(Spec{SessionID: "s", Title: "build", Cwd: t.TempDir(), Argv: []string{"/bin/sh", "-c", f.script()}, Env: os.Environ()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			waitFor(t, "no output", func() bool { return c.Status().Offset > 0 })
+			record, err := sessionhost.ReadRecord(filepath.Join(f.hosts, c.hostID))
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.drops.Store(1)
+			if stopGone {
+				b.drops.Store(1000)
+			}
+			_ = syscall.Kill(record.PID, syscall.SIGKILL)
+			state := finished(t, c)
+			if state.ExitCode != nil || !strings.Contains(state.Error, "outcome unknown") || state.CleanupUnconfirmed() {
+				t.Fatalf("dead host: %q", state.Error)
+			}
+			if !stopGone && b.stops.Load() != 0 {
+				t.Error("a host already gone was stopped")
+			}
+		})
+	}
+}
+
+// A connection that drops while the host is fine must not stop its command.
+func TestADroppedHandshakeDoesNotStopAHealthyCommand(t *testing.T) {
+	f := newHosted(t)
+	m := f.open(t)
+	defer m.Close()
+	b := &droppingBackend{Backend: m.backend}
+	m.backend = b
+	c, err := m.Start(Spec{SessionID: "s", Title: "build", Cwd: t.TempDir(), Argv: []string{"/bin/sh", "-c", f.script()}, Env: os.Environ()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "no output", func() bool { return c.Status().Offset > 0 })
+	c.mu.Lock()
+	lost := c.host
+	c.mu.Unlock()
+	b.drops.Store(2)
+	_ = lost.Detach() // The connection ends; this Runner did not detach.
+	waitFor(t, "the command was not re-attached", func() bool { c.mu.Lock(); defer c.mu.Unlock(); return c.host != lost || c.status.Done })
+	if err = os.WriteFile(f.gate, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	state := finished(t, c)
+	if state.ExitCode == nil || *state.ExitCode != 4 || state.Error != "" || b.stops.Load() != 0 {
+		t.Fatalf("a healthy command was stopped (%d stops): %q", b.stops.Load(), state.Error)
+	}
+	if got := output(t, c); got != "beforeafterwarn" && got != "beforewarnafter" {
+		t.Fatalf("output across the dropped connections is %q: nothing may be lost or repeated", got)
 	}
 }
 

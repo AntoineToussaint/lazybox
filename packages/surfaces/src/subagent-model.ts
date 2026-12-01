@@ -497,7 +497,12 @@ export class SubagentFold {
           return;
         }
         case 'session_closed': case 'profile_switching': this.endAll('stopped', at); return;
-        case 'process_exit': this.endAll('unknown', at); return;
+        // The Runner found the agent gone after a restart (runner/adopt.go): nothing it started runs on,
+        // and a conversation resumed from it continues this timeline with that work ended.
+        case 'process_exit': case 'agent_lost': this.endAll('unknown', at); return;
+        // The next execution of the conversation opens (runner/bench.go): a new agent process, which
+        // owns none of the previous one's work, even when no end of it was journaled (runner/history.go restore).
+        case 'execution_context': this.endAll('unknown', at); return;
         case 'turn_ended': this.endTurn(at); return;
       }
       return;
@@ -717,7 +722,7 @@ export class SubagentFold {
 export function subagentRelevant(event: JournalEvent['event']): boolean {
   if (!event) return false;
   if (event.agentId && event.agentId !== 'root') return true;
-  return event.type === 'tool_activity' || event.type === 'session_closed' || event.type === 'process_exit' || event.type === 'profile_switching' || event.type === 'turn_ended';
+  return event.type === 'tool_activity' || event.type === 'session_closed' || event.type === 'process_exit' || event.type === 'agent_lost' || event.type === 'execution_context' || event.type === 'profile_switching' || event.type === 'turn_ended';
 }
 
 const shortPath = (path: string) => {

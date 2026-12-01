@@ -27,6 +27,8 @@ leave out.
 
 ### Install and updates
 
+- **Retry now keeps your window** When the Runner is slow or restarting, Retry now asks it again without reloading the window, and × hides the banner until the Runner is back.
+- **Working comes back after a failed update** When a new Working build fails to open, the previous one is restored even if the failed launcher exits while it is being stopped.
 - **Editor themes** Choose from seven editor-inspired presets, including Dracula. Saved selections for retired palettes move to a supported preset.
 - **Select text in a panel** Select All stays inside the active panel when copying text.
 
@@ -50,7 +52,10 @@ leave out.
 ### Claude and your accounts
 
 - **A model switch that finds you signed out says so** When Claude refuses a model change because its sign-in expired, Lazybox marks the account as needing a sign-in and tells you to sign in again or switch accounts.
-- **Sign in again** A subscription the provider signed out has **Sign in again** on its card in Settings → Subscriptions: it names the address to sign in with, and opens the provider's page (or copies its link, for a private window) when you ask. The subscription keeps its name, settings and conversations. Another account's sign-in is undone, and a refresh never moves a subscription to another account. Claude subscriptions need Claude sign-in in Lazybox on.
+- **Sign in again** A subscription the provider signed out has **Sign in again** on its card in Settings → Subscriptions: it names the address to sign in with, and opens the provider's page (or copies its link, for a private window) when you ask. The subscription keeps its name, settings and conversations. Another account's sign-in is undone, a refresh never moves a subscription to another account, and no new agent starts on a sign-in that is not the subscription's own. A sign-in that still works, or that another Lazybox sharing your subscriptions has open, is left alone. A wrong sign-in Lazybox could not undo stops new agents in every Lazybox sharing the subscription, and a subscription removed in one is not signed in to from the other. Claude subscriptions need Claude sign-in in Lazybox on.
+- **Usage you can trust** A Claude subscription shows its Fable limit once, no longer also as a second Weekly limit. The usage in Switch subscription no longer counts the Fable limit, or a limit that has since reset. In Settings → Subscriptions, every card is one height, with the buttons lined up.
+- **Switch when a model is refused** When a model change fails and your message is held, you can switch to another subscription. It starts on the model you chose and sends the held message once. A switch that fails no longer turns on automatic switching.
+- **A used-up model no longer blocks the subscription** When Claude refuses a request at its Fable, Opus or Sonnet limit, the subscription stays available for other models. The limit card names the model. It, automatic switching and moving to another agent skip subscriptions out of that model.
 - **A locked Keychain is not a sign-out** When the macOS Keychain refuses Claude's renewed sign-in, the conversation asks you to unlock the Keychain and send your message again. Your sign-in is still there, so the subscription is no longer marked as needing a sign-in, switched away from, or left out of reviews.
 - **Renaming a subscription keeps its conversations** Conversations on a renamed subscription resume again. They had stopped with "saved account configuration changed; reconcile before resuming".
 - **Continue in Codex when Claude hits its limit** The limit card offers available accounts and can open a fresh Codex conversation in the same workspace with a draft to review.
@@ -62,6 +67,8 @@ leave out.
 
 ### Workspaces and tabs
 
+- **A panel never takes the keyboard back** When a panel you just opened is slow to appear and you have already pressed, chosen or typed something, Lazybox leaves the focus where you put it.
+- **The header fits narrow windows** With a Run control, a window 761 to 1200 px wide no longer scrolls sideways. Tools become icons a little sooner, and below 940 px Run shows its icon; every button keeps its name in its tooltip.
 - **Double-click to choose** Double-click a subscription, a file to track, a snippet or a single-choice answer to use it at once. A snippet is inserted, never sent, and an answer is sent once every question has one.
 - **One menu for each thing** The Mac menu bar shows File first and each menu once. Zoom In, Zoom Out and Actual Size are in View.
 - **⌘W closes a panel, ⇧⌘W a window** File lists Close Panel (⌘W) and Close Window (⇧⌘W). ⌘W never closes a workspace window, and still closes a chat's or other detached window. ⇧⌘T is Reopen Closed Tab, also in File; Surfaces can reopen a window.
@@ -141,6 +148,8 @@ leave out.
 
 ### Chat and Send now
 
+- **Responsive character-by-character input** Desktop draft saves run in the background and combine pending versions during rapid typing. Enabling Edit Messages no longer makes every character re-render the conversation list.
+
 - **Switch models mid-turn** Let the current reply finish or stop and resend its original prompt and attachments on the newly selected model.
 
 - **Follow the newest reply** Scrolling to the bottom resumes following when new turns arrived while you were reading earlier messages.
@@ -159,8 +168,8 @@ leave out.
 - **Context follows active agents** The main agent appears first. Each subagent drops out when its work ends, while its token cost remains in the conversation total.
 - **The context popover stays open** Opening context and cost as a conversation loads no longer closes it a moment later or empties it: its figures and what you unfolded stay until the conversation's own come in. Folding a group of its transcript sizes keeps the breakdown, and a window that opens another conversation never shows the usage of the one it left.
 - **The ⋯ menu shows what is current** A conversation's permission mode and model are shown selected, like Activity detail: YOLO no longer looks unavailable when it is the mode in use, and only a mode the agent cannot take (YOLO in plan mode) is greyed, with why. A conversation on its agent's default model shows Default as current, a Codex conversation names its model from the start, and a long list of models shows the first few, then More.
-- **Preview a pasted link** Paste a link to a public web page and choose Show preview to see its title and picture above your message. The site is contacted only when you ask, and × keeps the link.
-- **See a PDF's first page** PDFs show their first page in the message box and in sent messages; hover to see it larger. It is drawn on your device, and a paired phone keeps the icon.
+- **Preview a pasted link** Paste a link to a public web page and choose Show preview to see its title and picture above your message. The site is contacted only when you ask, and × keeps the link. Markdown links and links written against each other each get their own card, and each conversation keeps its cards.
+- **See a PDF's first page** PDFs show their first page and page count in the message box and in sent messages; hover to see it larger. It is drawn on your device, and a paired phone keeps the icon.
 - **Attachments are boxes** Files, images, PDFs and big pastes sit above the message as boxes you preview, reorder and remove. Claude, Codex and ACP agents all receive them.
 - **A quieter conversation** What Lazybox tells an agent is one event line, a restart is a small mark, background work is counted, and the usage popover breaks down what tokens cost.
 - **Long conversations open at once** The latest turns show first; earlier ones load behind them.
@@ -248,6 +257,7 @@ leave out.
 
 ### Runner reliability
 
+- **A dropped connection no longer stops a command** The Runner asks a command's host again before stopping it. A command whose host died meanwhile says its outcome is unknown, not that its cleanup is unconfirmed.
 - **No red flashes while the Runner is busy** A conversation's refresh that is slow or cancelled while reconnecting no longer flashes a red error; only refreshes that keep failing for 15 seconds say so, in words. The Runner's own "context deadline exceeded" and "context canceled" are never shown raw.
 - **A restart no longer reports a running command as cancelled** If the Runner restarts while an agent waits for a command, the agent is never told the command was cancelled because of the restart.
 - **A command adopted by another Runner stays there** When a second Runner takes over a command, the first is always told before its connection ends, instead of sometimes reconnecting and taking the command back. Session hosts started by an earlier release keep the old behaviour until they are next started.

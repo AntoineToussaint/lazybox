@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PREVIEWABLE, fitWithin, formatBytes, isLocalImage, pastedFiles, placePreview } from '../packages/surfaces/src/attachment-images.ts';
+import { ImageCache, PREVIEWABLE, fitWithin, formatBytes, isLocalImage, pastedFiles, placePreview } from '../packages/surfaces/src/attachment-images.ts';
 
 const viewport = { width: 1280, height: 800 };
 const rect = (left: number, top: number, size = 56) => ({ left, top, right: left + size, bottom: top + size });
@@ -73,4 +73,42 @@ test('a file copied in Finder attaches under its own name; a spreadsheet copy st
   assert.deepEqual(pastedFiles(clipboard([report], 'report.pdf'), at).map(file => file.name), ['report.pdf']);
   // A spreadsheet puts a picture of the cells beside their text: the text wins.
   assert.deepEqual(pastedFiles(clipboard([new File(['x'], 'image.png', { type: 'image/png' })], 'a\tb\n1\t2'), at), []);
+});
+
+test('a load nothing shows any more is aborted and made again later; one shown again in time is kept', async () => {
+  const cache = new ImageCache(24, 1, 20);
+  const signals: AbortSignal[] = [];
+  const stalled = (signal?: AbortSignal) => { signals.push(signal!); return new Promise<Blob>((_, reject) => signal!.addEventListener('abort', () => reject(new Error('aborted')))); };
+  const hold = (key: string, fetch: (signal: AbortSignal) => Promise<Blob> = stalled) => { const held = cache.acquire(key, fetch); return { release: held.release, outcome: held.image.then(() => 'loaded', () => 'stopped') }; };
+  const first = hold('a');
+  let queuedStarted = false;
+  const queued = hold('b', async () => { queuedStarted = true; return new Blob(); });
+  // React's double effect: released and shown again at once.
+  first.release(); const again = hold('a');
+  await new Promise(resolve => setTimeout(resolve, 60));
+  assert.equal(signals.length, 1); assert.ok(!signals[0].aborted, 'a load shown again goes on');
+  first.release(); // Twice: it holds nothing any more.
+  await new Promise(resolve => setTimeout(resolve, 60));
+  assert.ok(!signals[0].aborted, 'a second release is not another holder\'s');
+  queued.release(); again.release();
+  assert.equal(await first.outcome, 'stopped'); assert.equal(await queued.outcome, 'stopped'); assert.ok(!queuedStarted);
+  assert.equal(cache.size, 0);
+  const later = hold('a');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(signals.length, 2, 'shown later, it is loaded again');
+  later.release(); await later.outcome;
+});
+
+test('a holder of a failed load does not let go of the load that replaced it', async () => {
+  const cache = new ImageCache(24, 1, 20);
+  const failed = cache.acquire('a', () => Promise.reject(new Error('offline')));
+  await assert.rejects(failed.image);
+  let signal: AbortSignal | undefined;
+  const retry = cache.acquire('a', given => { signal = given; return new Promise<Blob>((_, reject) => given.addEventListener('abort', () => reject(new Error('aborted')))); });
+  const stopped = retry.image.catch(() => {});
+  await new Promise(resolve => setTimeout(resolve, 0));
+  failed.release();
+  await new Promise(resolve => setTimeout(resolve, 60));
+  assert.ok(signal && !signal.aborted, 'the retry goes on');
+  retry.release(); await stopped;
 });

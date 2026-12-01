@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func picture(t *testing.T) []byte {
@@ -115,6 +116,41 @@ func TestFetchSkipsSVGIconsAndUsesThePagesBase(t *testing.T) {
 	})
 	got, err := local().Fetch(context.Background(), server.URL+"/app/items/42")
 	if err != nil || !got.Icon || !bytes.Equal(got.Image, pixels) {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+func TestASlowPictureLeavesTimeForTheIcon(t *testing.T) {
+	pixels := picture(t)
+	server := serve(t, map[string]http.HandlerFunc{
+		"/":         page(`<title>Slow</title><meta property="og:image" content="/slow.png"><link rel="icon" href="/icon.png">`),
+		"/slow.png": func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() },
+		"/icon.png": send("image/png", pixels),
+	})
+	fetcher := local()
+	fetcher.timeout, fetcher.iconTimeout = 2*time.Second, 1500*time.Millisecond
+	got, err := fetcher.Fetch(context.Background(), server.URL)
+	if err != nil || got.Title != "Slow" || !got.Icon || !bytes.Equal(got.Image, pixels) {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	if pageTimeout+2*iconTimeout > timeout {
+		t.Error("a slow page and a slow picture leave no time for an icon")
+	}
+}
+
+func TestAPictureMayTakeTheTimeThatIsLeft(t *testing.T) {
+	pixels := picture(t)
+	server := serve(t, map[string]http.HandlerFunc{
+		"/": page(`<meta property="og:image" content="/card.png">`),
+		"/card.png": func(w http.ResponseWriter, r *http.Request) {
+			time.Sleep(300 * time.Millisecond)
+			send("image/png", pixels)(w, r)
+		},
+	})
+	fetcher := local()
+	fetcher.timeout, fetcher.iconTimeout = 10*time.Second, 100*time.Millisecond
+	got, err := fetcher.Fetch(context.Background(), server.URL)
+	if err != nil || got.Icon || !bytes.Equal(got.Image, pixels) {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 }

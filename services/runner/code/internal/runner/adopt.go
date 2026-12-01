@@ -38,7 +38,7 @@ func (b *Bench) sessionAdapter(e *Execution, selected accounts.Profile, options 
 			// A new attempt on a saved Claude subscription needs Claude sign-in
 			// in Lazybox; re-attaching to a running one starts nothing.
 			if open.Host == nil || open.Host.Attach == nil {
-				if err := b.claudeSignInAllowed(p); err != nil {
+				if err := b.startAllowed(p); err != nil {
 					return open, err
 				}
 			}

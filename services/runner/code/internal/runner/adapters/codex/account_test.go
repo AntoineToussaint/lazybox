@@ -163,7 +163,7 @@ for line in sys.stdin:
 	if err = native.WaitLogin(ctx, login.ID); err != nil {
 		t.Fatal(err)
 	}
-	if email, err := native.SignedInEmail(ctx); err != nil || email != "codex-fixture@example.invalid" {
+	if email, signedIn, err := native.SignedInAccount(ctx); err != nil || !signedIn || email != "codex-fixture@example.invalid" {
 		t.Fatal("signed-in account not reported", email, err)
 	}
 	if err = native.SignOut(ctx); err != nil {

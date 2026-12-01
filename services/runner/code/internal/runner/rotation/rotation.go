@@ -45,16 +45,19 @@ func (a Adapter) profiles() []accounts.Profile {
 }
 
 type session struct {
-	attempt       uint64
-	mu            sync.Mutex
-	adapter       Adapter
-	current       agent.Session
-	open          agent.Open
-	profile       accounts.Profile
-	ctx           context.Context
-	cancel        context.CancelFunc
-	attemptCtx    context.Context
-	attemptCancel context.CancelFunc
+	// refused is the refusal at one model's limit the turn's next errors
+	// belong to; stoppedAt the last one, until a turn, a switch or a new model.
+	refused, stoppedAt *agent.AccountObservation
+	attempt            uint64
+	mu                 sync.Mutex
+	adapter            Adapter
+	current            agent.Session
+	open               agent.Open
+	profile            accounts.Profile
+	ctx                context.Context
+	cancel             context.CancelFunc
+	attemptCtx         context.Context
+	attemptCancel      context.CancelFunc
 	// checkpoint: the conversation moved to this attempt between requests, so
 	// the handoff checkpoint travels with the next message instead of a turn.
 	checkpoint bool
@@ -290,6 +293,7 @@ func (s *session) Apply(ctx context.Context, op agent.Operation) (agent.Receipt,
 		// A later subscription attempt runs the model now in force, including
 		// when the provider's carried settings name the model they started on.
 		s.open.Model = op.Model
+		s.refused, s.stoppedAt = nil, nil
 		if op.Effort != "" {
 			s.open.Effort = op.Effort
 		}
@@ -362,6 +366,9 @@ func (s *session) run() {
 		}
 		s.mu.Unlock()
 		root := ev.AgentID == "" || ev.AgentID == "root"
+		s.mu.Lock()
+		s.nameRefusal(&ev, root)
+		s.mu.Unlock()
 		if ev.Account != nil {
 			s.mu.Lock()
 			id := s.profile.ID
@@ -406,7 +413,7 @@ func (s *session) run() {
 			if !s.emit(observed) {
 				return
 			}
-			if err = s.rotate(ev.Account.State); err == nil {
+			if err = s.rotate(ev.Account.State, ev.Account.ModelLimit()); err == nil {
 				continue
 			}
 			ev.Text = err.Error()
@@ -416,10 +423,39 @@ func (s *session) run() {
 		}
 	}
 }
+
+// nameRefusal gives the errors that follow a refusal at one model's limit that
+// limit and its reset. A provider's later errors for the same request (its
+// sub-agents' too) say only "rate limited" or "out of credits", which would
+// read as the whole account's. Holds s.mu.
+func (s *session) nameRefusal(ev *agent.Event, root bool) {
+	account := ev.Account
+	switch {
+	case account != nil && account.ModelLimit() != "":
+		refused := *account
+		if refused.ResetAt == 0 && s.stoppedAt != nil && s.stoppedAt.ModelLimit() == refused.ModelLimit() {
+			refused.ResetAt = s.stoppedAt.ResetAt
+		}
+		s.refused, s.stoppedAt = &refused, &refused
+	case ev.Type == "failure" && s.refused != nil && account != nil && account.ResetAt == 0 && (account.State == "exhausted" || account.State == "throttled"):
+		named := *s.refused
+		named.Windows = nil
+		ev.Account = &named
+	case account != nil && account.State == "available", root && ev.Type == "message_delta", root && ev.Type == "turn_ended":
+		// A request got through, or the turn is over: a later error is its own.
+		s.refused = nil
+	case root && ev.Type == "turn_started":
+		s.refused, s.stoppedAt = nil, nil
+	}
+}
+
 func rotatable(state string) bool {
 	return state == "exhausted" || state == "throttled" || state == "auth_required"
 }
-func (s *session) rotate(reason string) error {
+
+// rotate switches to a subscription with capacity; modelLimit is the model's
+// limit the conversation was refused at, or "".
+func (s *session) rotate(reason, modelLimit string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tried := map[string]bool{s.profile.ID: true}
@@ -432,7 +468,7 @@ func (s *session) rotate(reason string) error {
 				continue
 			}
 			tried[id] = true
-			switch s.adapter.State.RotationCapacity(id, now) {
+			switch s.adapter.State.RotationCapacity(id, now, modelLimit) {
 			case accounts.CapacityReported:
 				available = append(available, p)
 			case accounts.ProbeAllowed:
@@ -444,7 +480,7 @@ func (s *session) rotate(reason string) error {
 	if len(candidates) == 0 {
 		return errors.New("no enabled subscription has available capacity; authenticate or wait for reset")
 	}
-	return s.switchLocked(reason, candidates, true, false)
+	return s.switchLocked(reason, modelLimit, candidates, true, false)
 }
 
 // SwitchProfile moves the conversation to profile id because the person asked
@@ -468,7 +504,7 @@ func (s *session) SwitchProfile(id string, continueTurn bool) error {
 			if p.Provider != s.profile.Provider {
 				return errors.New("a conversation can only switch to a subscription of its own provider")
 			}
-			return s.switchLocked("requested", []accounts.Profile{p}, continueTurn, true)
+			return s.switchLocked("requested", "", []accounts.Profile{p}, continueTurn, true)
 		}
 	}
 	return errors.New("subscription not found")
@@ -503,6 +539,10 @@ func (s *session) retryLocked() error {
 // what that subscription last reported, so a client can say when it resets.
 func (s *session) switchData(from, reason string, requested bool) json.RawMessage {
 	observed := s.adapter.State.Observation(from)
+	if s.stoppedAt != nil {
+		// The account serves other models; this conversation stopped at one's limit.
+		observed.State, observed.ResetAt = s.stoppedAt.State, s.stoppedAt.ResetAt
+	}
 	data, _ := json.Marshal(map[string]any{"from": from, "reason": reason, "requested": requested, "fromState": observed.State, "resetAt": observed.ResetAt})
 	return data
 }
@@ -535,7 +575,7 @@ func (s *session) handoffPrompt(continueTurn bool) string {
 // starts. The old process is closed before any replacement starts, so there is
 // never a second writer. continueTurn delivers the checkpoint now as a turn;
 // otherwise it waits for the next message. Holds s.mu.
-func (s *session) switchLocked(reason string, candidates []accounts.Profile, continueTurn, requested bool) error {
+func (s *session) switchLocked(reason, modelLimit string, candidates []accounts.Profile, continueTurn, requested bool) error {
 	// Resolve credentials first: a candidate that cannot start must not cost
 	// the running agent.
 	type prepared struct {
@@ -572,7 +612,7 @@ func (s *session) switchLocked(reason string, candidates []accounts.Profile, con
 		if s.ctx.Err() != nil {
 			return s.ctx.Err()
 		}
-		if !requested && !s.adapter.State.Eligible(p.ID, time.Now()) {
+		if !requested && !s.adapter.State.Eligible(p.ID, time.Now(), modelLimit) {
 			failures = append(failures, fmt.Errorf("%s: capacity no longer available", p.ID))
 			continue
 		}
@@ -590,6 +630,7 @@ func (s *session) switchLocked(reason string, candidates []accounts.Profile, con
 		prompt := s.handoffPrompt(true)
 		s.attempt++
 		s.current = native
+		s.refused, s.stoppedAt = nil, nil
 		s.replayed = nil // A new native session: its lines are not the replayed one.
 		s.attemptCtx, s.attemptCancel = attempt, stop
 		s.profile = p

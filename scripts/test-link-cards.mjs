@@ -72,8 +72,13 @@ try {
   await show.focus(); await page.keyboard.press('Enter');
   await expect(card('site.example')).toContainText('Loading preview…');
   await expect(show).toBeDisabled();
+  await expect(show).toBeFocused();
+  await page.keyboard.press('Enter'); // Already loading: not asked again.
   answer.resolve({ title: 'A guide to small sites', image: picture, imageMediaType: 'image/png' });
   await expect(card('A guide to small sites')).toContainText('site.example');
+  await expect(card('A guide to small sites')).toBeFocused();
+  await page.keyboard.press('Enter'); // One press too many removes nothing.
+  await expect(card('A guide to small sites')).toHaveCount(1);
   const image = cards.locator('.link-card-picture.is-image img');
   await expect.poll(() => image.evaluate(node => node.complete && node.naturalWidth)).toBeGreaterThan(0);
   assert.match(await image.getAttribute('src'), /^blob:/);
@@ -134,10 +139,25 @@ try {
   await expect(page.getByRole('button', { name: 'Sending…' })).toHaveCount(0);
   await expect(composer).toHaveValue("https://next.example/Moore's_law");
   await expect(card('next.example')).toHaveCount(1);
+  // Each conversation keeps its cards while another is shown, in the main window.
+  {
+    const page = await context.newPage(); page.setDefaultTimeout(15000);
+    await page.goto(`${base}/?view=workspace&session=alpha-session&collection=alpha#token=${fixture.token}`);
+    const box = page.locator('.embedded-chat:visible').first().getByRole('textbox', { name: 'Message', exact: true });
+    const shown = page.locator('.link-card:visible');
+    const go = name => page.locator('.workspace-row').filter({ hasText: name }).locator('button').first().click();
+    const put = async url => { await expect(box).toBeEnabled(); await box.fill(''); await page.evaluate(value => navigator.clipboard.writeText(value), url); await box.focus(); await page.keyboard.press('ControlOrMeta+V'); };
+    await put('https://alpha.example/a'); await expect(shown).toContainText('alpha.example');
+    await go('Beta release'); await expect(box).not.toHaveValue(/alpha\.example/); await expect(shown).toHaveCount(0);
+    await put('https://beta.example/b'); await expect(shown).toContainText('beta.example');
+    await go('Alpha feature'); await expect(box).toHaveValue('https://alpha.example/a');
+    await expect(shown).toHaveCount(1); await expect(shown).toContainText('alpha.example');
+    await page.close();
+  }
   assert.deepEqual(outside, [], 'the window itself never contacts a site');
 
   await drainPageErrors(errors); assert.deepEqual(errors, []);
-  console.log('PASS: link cards — nothing asked on paste, picture and title on Show preview, icon, no picture, failure and retry, removal keeps the link, narrow window, sent as text alone. Fake RPC, isolated clipboard.');
+  console.log('PASS: link cards — nothing asked on paste, picture and title on Show preview, icon, no picture, failure and retry, removal keeps the link, narrow window, sent as text alone, a link pasted during a send, cards kept per conversation, keyboard focus kept. Fake RPC, isolated clipboard.');
 } finally {
   await browser?.close(); await server.close(); await fixture.close();
 }

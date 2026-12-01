@@ -211,7 +211,8 @@ accountPolicy:
   started. The account checked is the one the conversation runs on now
   (after a switch), not the one it opened on. When a turn ends with the conversation stopped by
   `exhausted`, `auth_required` or `billing_error` (a rate limit, `throttled`,
-  waits instead) and every other account of its agent is limited, the Runner
+  waits instead) and every other account of its agent is limited (or, when it
+  stopped at one model's limit, out of that model), the Runner
   opens a new conversation in the same workspace on the first ready account of
   the first agent listed, and delivers a brief it writes from the journal plus
   where the work stands (`internal/runner/continuation.go`). Once per

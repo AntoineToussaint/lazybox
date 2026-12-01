@@ -159,7 +159,10 @@ func (s *Store) Delete(session string) error {
 
 // ErrNotPreviewable is a retained file that is not an image a browser
 // displays, a PDF or text.
-var ErrNotPreviewable = errors.New("only PNG, JPEG, GIF and WebP images and text attachments can be previewed")
+var ErrNotPreviewable = errors.New("only PNG, JPEG, GIF and WebP images, PDFs and text attachments can be previewed")
+
+// ErrOwnerOnly is a PDF asked for by anyone but the owner.
+var ErrOwnerOnly = errors.New("only the owner can preview a PDF, on their own computer")
 
 // TextMediaType is the type a previewed text file is served as, whatever its
 // bytes resemble (HTML, SVG): a client shows it as text, never renders it.

@@ -223,6 +223,12 @@ export type RunnerDirectoryHost = {
   removeComputer?(name: string): Promise<void>;
 };
 
+/**
+ * A workspace window is never reloaded to reach its Runner again: it follows the Runner's locator in place, and
+ * the connection banner's Retry now only asks again. Typecheck fails here if a WorkspaceHost is given `reconnect` back.
+ */
+export type WorkspaceHostNeverReloads = 'reconnect' extends keyof WorkspaceHost ? never : true;
+const workspaceHostNeverReloads: WorkspaceHostNeverReloads = true; void workspaceHostNeverReloads;
 export type WorkspaceHost = AttentionHost & PowerHost & {
   /** The other Runners this window can show (MULTI_RUNNER.md); absent where there are none to find. */
   runners?: RunnerDirectoryHost;
@@ -237,7 +243,7 @@ export type WorkspaceHost = AttentionHost & PowerHost & {
   webViews?: NativeWebViews;
   /** Opens a web page in its own window, with the viewer's toolbar. */
   openWebWindow?(target: WebWindowTarget): Promise<void>;
- reconnect?(): Promise<void>; /** Before Restart Runner: follow the restarted Runner, even on a new port, without reloading. */ expectRunnerRestart?(): Promise<void>;  openWorkspace?(collectionId: string): Promise<void>; chooseRepositoryFolder?(): Promise<string | null>; openSignIn?(url: string): Promise<void>; copySignInCode?(code: string): Promise<void>; openChat(target: ChatTarget): Promise<void>; /** An artifact page in its own window; reuses that artifact's window when open. */ openMission?(missionId: string): Promise<void>; openArtifact?(target: ArtifactTarget): Promise<void>;
+ /** Before Restart Runner: follow the restarted Runner, even on a new port, without reloading. */ expectRunnerRestart?(): Promise<void>;  openWorkspace?(collectionId: string): Promise<void>; chooseRepositoryFolder?(): Promise<string | null>; openSignIn?(url: string): Promise<void>; copySignInCode?(code: string): Promise<void>; openChat(target: ChatTarget): Promise<void>; /** An artifact page in its own window; reuses that artifact's window when open. */ openMission?(missionId: string): Promise<void>; openArtifact?(target: ArtifactTarget): Promise<void>;
   /** Closes a chat's own window and brings this window forward, where the chat now is. */
   dockChat(panelId: string): Promise<void>;
   /** Chats of this window whose own window asks to come back, or closed; returns the unsubscribe. */

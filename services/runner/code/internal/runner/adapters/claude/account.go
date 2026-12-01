@@ -85,9 +85,9 @@ func (a *AccountClient) CancelLogin(ctx context.Context, _ string) error {
 	}
 }
 
-// SignedInEmail is the account Claude says this private directory is signed in
-// to now, from a fresh process; empty when it is signed out.
-func (a *AccountClient) SignedInEmail(ctx context.Context) (string, error) {
+// SignedInAccount is the account Claude says this private directory is signed
+// in to now, from a fresh process.
+func (a *AccountClient) SignedInAccount(ctx context.Context) (string, bool, error) {
 	cmd := exec.CommandContext(ctx, a.binary, "auth", "status")
 	cmd.Env = a.env
 	cmd.Dir = a.home
@@ -98,15 +98,17 @@ func (a *AccountClient) SignedInEmail(ctx context.Context) (string, error) {
 		Email    string
 	}
 	if json.Unmarshal(output, &status) != nil {
-		return "", errors.New("Claude could not report its account")
+		return "", false, errors.New("Claude could not report its account")
 	}
 	if !status.LoggedIn {
-		return "", nil
+		return "", false, nil
 	}
-	return strings.TrimSpace(status.Email), nil
+	return strings.TrimSpace(status.Email), true, nil
 }
 
-// SignOut signs this private directory out with Claude's own command.
+// SignOut signs this private directory out with Claude's own command. Claude
+// can remove the login and still fail, when its server does not confirm the
+// token's revocation, so what is left decides, not how the command exits.
 func (a *AccountClient) SignOut(ctx context.Context) error {
 	cmd := exec.CommandContext(ctx, a.binary, "auth", "logout")
 	for _, value := range a.env {
@@ -115,10 +117,12 @@ func (a *AccountClient) SignOut(ctx context.Context) error {
 		}
 	}
 	cmd.Dir = a.home
-	if cmd.Run() != nil {
-		return errors.New("Claude could not sign out")
+	_ = cmd.Run()
+	_, signedIn, err := a.SignedInAccount(ctx)
+	if err == nil && signedIn {
+		err = errors.New("Claude could not sign out")
 	}
-	return nil
+	return err
 }
 
 // Login starts Claude's browser sign-in; Claude has no device-code sign-in.

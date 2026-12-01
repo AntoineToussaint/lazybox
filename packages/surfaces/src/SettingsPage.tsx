@@ -39,6 +39,7 @@ import { AboutSettings } from './AboutSettings';
 import { Resizer } from './Resizer';
 import { runAction } from './actions';
 import { SPLITS } from './resizable-model';
+import { useCardHeight } from './useCardHeight';
 
 
 function bareWindowName(window: UsageWindow) {
@@ -106,7 +107,7 @@ function comebackLine(back: Comeback, now: number, refreshing: boolean, wrongAcc
     case 'back': { const when = backWhen(back.resetAt, now); return { text: `${when[0].toUpperCase()}${when.slice(1)}`, tone: 'warn' }; }
     case 'due': return { text: refreshing ? 'Should be available again — checking…' : 'Should be available again. Refresh to confirm.', tone: 'muted' };
     case 'unknown': return { text: 'Limit reached · reset time not reported. Refresh to check again.', tone: 'warn' };
-    case 'sign-in': return { text: wrongAccount ? 'Signed in to another account. Sign in again with the address above.' : 'Signed out by the provider.', tone: 'bad' };
+    case 'sign-in': return { text: wrongAccount ? 'This sign-in is not confirmed as the address above. Sign in again with that address.' : 'Signed out by the provider.', tone: 'bad' };
     case 'billing': return { text: 'The provider reports a billing problem with this account.', tone: 'bad' };
   }
 }
@@ -130,10 +131,9 @@ function SubscriptionCard({ profile, now, refreshing, error, onRefresh, onRename
     {back.kind === 'sign-in' && signIn && <button type="button" className="primary subscription-sign-in" disabled={signIn.disabled} title={signIn.title} aria-label={`${signIn.label}: ${name}`} onClick={signIn.start}>{signIn.label}</button>}
     <div className="subscription-usage">{windows.length ? windows.map(window => {
       const label = windowName(window), stale = passed(window), known = Number.isFinite(window.usedPercent);
-      return <div className={`usage-window${stale ? ' is-reset' : ''}${known && window.usedPercent >= 100 && !stale ? ' is-full' : ''}`} key={window.name} title={window.resetAt > 0n ? `${stale ? 'Reset' : 'Resets'} ${new Date(Number(window.resetAt) * 1000).toLocaleString()}` : 'Reset time not reported'}>
+      return <div className={`usage-window${stale ? ' is-reset' : ''}${known && window.usedPercent >= 100 && !stale ? ' is-full' : ''}`} key={window.name} title={window.resetAt > 0n ? `${label}: ${stale ? 'reset' : 'resets'} ${new Date(Number(window.resetAt) * 1000).toLocaleString()}${stale ? '. Refresh for current usage.' : ''}` : 'Reset time not reported'}>
         <div><span>{label}</span><strong>{stale ? 'Reset' : known ? usedText(window.usedPercent) : 'Unavailable'}</strong></div>
         <progress max="100" value={stale || !known ? 0 : Math.max(0, Math.min(100, window.usedPercent))} aria-label={`${label} used`}/>
-        {stale && <small>Reset since the last report — refresh for current usage</small>}
       </div>;
     }) : <div className="usage-unavailable"><span>Usage not reported yet</span><small>Refresh to read this account’s current usage.</small></div>}
     {busiest && <small className="subscription-next-reset">{windowName(busiest)} resets {resetTime(busiest.resetAt, now)} ({untilText(busiest.resetAt, now)})</small>}
@@ -187,6 +187,8 @@ function RenameSubscriptionDialog({ profile, onClose }: { profile: Profile; onCl
 }
 
 export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPanel, app, zoom, viewState, openSignIn, copySignInCode, chooseRepositoryFolder, tab: shownTab, onTab, onShowProcesses, onRunInShell }: { initialAddSubscription?: boolean; /** The desktop app: version and updates (Settings → About & updates). */ app?: AppHost; onOpenExtensionPanel?(choice?: import('./PanelRegistry').ExtensionPanelChoice): void; zoom?: ZoomHost; onShowProcesses?(): void; /** Types a command into a workspace's shell panel and shows it (Install Claude Code). */ onRunInShell?(command: string): Promise<void>; chooseRepositoryFolder?(): Promise<string | null>; viewState?: ViewStateStore; openSignIn?(url: string): Promise<void>; copySignInCode?(code: string): Promise<void>; tab?: SettingsTab; onTab?(tab: SettingsTab): void }) {
+  const subscriptionsPanel = useRef<HTMLElement>(null);
+  useCardHeight(subscriptionsPanel);
   const { api, info, refresh } = useRunner();
   const [query, setQuery] = useState('');
   const [ownTab, setOwnTab] = useState<SettingsTab>('subscriptions');
@@ -511,7 +513,7 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
     {panel('devices', <DevicesSettings/>)}
     {panel('pricing', <PricingSettings/>)}
     {panel('repositories', <><SettingsHeader title="Repositories" description="Repositories you can add to a workspace: the ones on this machine, and those your GitHub connection can see."/><RepositoryBrowser chooseRepositoryFolder={chooseRepositoryFolder}/><RepositoryHomesSettings chooseFolder={chooseRepositoryFolder}/></>)}
-    <section hidden={tab !== 'subscriptions'} role="tabpanel" className="settings-panel" id="subscriptions-panel" aria-labelledby="subscriptions-tab">
+    <section ref={subscriptionsPanel} hidden={tab !== 'subscriptions'} role="tabpanel" className="settings-panel" id="subscriptions-panel" aria-labelledby="subscriptions-tab">
       <SettingsHeader title="Subscriptions" description={info?.sharedSubscriptions ? 'Claude and Codex accounts agents run on. Shared with your other Lazybox environments.' : 'Claude and Codex accounts agents run on, kept separate from your own CLI sign-ins.'}
         actions={<button className="primary" onClick={() => { setError(''); if (!submitting) setAgain(undefined); setAdding(true); }}><Icon name="plus" size={14}/> {pending ? 'Continue sign-in' : 'Add subscription'}</button>}/>
       {error && <p className="settings-error" role="alert">{error}</p>}

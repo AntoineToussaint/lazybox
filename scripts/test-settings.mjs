@@ -364,9 +364,50 @@ try {
  const cards=page.locator('.provider-group[data-provider="codex"] .subscription-card');await expect(cards).not.toHaveCount(0);
  const first=await cards.nth(0).boundingBox(),third=await cards.nth(2).boundingBox();
  assert.equal(first.y,third.y,'wide Settings view should fit three accounts per row');
- const compact=await cards.filter({has:page.getByRole('heading',{name:/^Account [0-9]+$/})}).first().boundingBox();
- // Room for the card's padding to change; not for another row of text.
- assert.ok(compact.height<=260,`two-window card with a short identity too tall: ${compact.height}`);
+ // Every card is one size, whatever it has to say: a limit and its banner, three windows, one that has reset, or no report.
+ const inSeconds=s=>String(Math.floor(Date.now()/1000)+s),window=(name,usedPercent,reset,durationMinutes='10080')=>({name,usedPercent,durationMinutes,resetAt:inSeconds(reset)});
+ const sizes=[...fixture.profiles.filter(profile=>profile.managed)];
+ const reports=[{state:'available',windows:[window('five_hour',100,7200,'300'),window('model:Fable',21,90000),window('seven_day',11,90000)]},{state:'available',windows:[window('five_hour',93,-600,'300'),window('seven_day',61,90000)]},{state:'unknown',windows:[]}];
+ reports.forEach((report,index)=>{sizes[index].availability={...sizes[index].availability,reason:'',resetAt:'0',...report,observedAtUnixMillis:String(Date.now()+60_000)};});
+ await page.route('**/RefreshSubscription',route=>route.fulfill({json:fixture.profiles.find(profile=>profile.id===route.request().postDataJSON().profileId)}));
+ await page.reload();await page.getByRole('button',{name:'Settings',exact:true}).click();
+ await expect(page.locator('#subscriptions-panel .usage-window').filter({hasText:'Weekly · Fable'})).toContainText('21% used');
+ await expect(page.locator('#subscriptions-panel .usage-window.is-reset')).toHaveAttribute('title',/^5-hour limit: reset .+\. Refresh for current usage\.$/);
+ for(const width of [1440,900]){
+  await page.setViewportSize({width,height:1050});
+  const heights=await page.locator('#subscriptions-panel .subscription-card').evaluateAll(all=>all.map(card=>Math.round(card.getBoundingClientRect().height)));
+  console.log(`subscription cards at ${width}px: ${heights.join(' ')}`);
+  assert.equal(new Set(heights).size,1,`subscription cards differ in height at ${width}px: ${heights.join(', ')}`);
+ }
+ await page.setViewportSize({width:1440,height:1050});
+ // Also across providers: one tall Claude card sets every card's height, and gives it back.
+ const cardHeights=()=>page.locator('#subscriptions-panel .subscription-card').evaluateAll(all=>all.map(card=>Math.round(card.getBoundingClientRect().height)));
+ const tall=fixture.profiles.find(profile=>profile.managed&&profile.provider==='claude'),tallWas=tall.availability;
+ const showReport=async report=>{tall.availability={...tallWas,...report,observedAtUnixMillis:String(Date.now()+120_000)};await page.reload();await page.getByRole('button',{name:'Settings',exact:true}).click();await expect(page.locator('.subscription-card')).toHaveCount(10);};
+ await showReport({state:'available',windows:[window('five_hour',100,7200,'300'),window('model:Fable',21,90000),window('seven_day',11,90000),window('seven_day_opus',5,90000),window('seven_day_sonnet',6,90000),window('seven_day_oauth_apps',7,90000)]});
+ await expect(page.locator('#subscriptions-panel .usage-window').filter({hasText:'Weekly · OAuth apps'})).toBeVisible();
+ await expect.poll(async()=>new Set(await cardHeights()).size).toBe(1);
+ const grown=(await cardHeights())[0];assert.ok(grown>320,`the tall card is not tall: ${grown}`);
+ assert.ok(await page.locator('.provider-group').count()>=2,'two providers are needed to compare');
+ await showReport(tallWas);
+ // Without a reload: larger text grows every card alike, and normal text gives the height back, with no resize loop.
+ await expect.poll(async()=>[...new Set(await cardHeights())]).toEqual([300]);
+ await page.evaluate(()=>{window.__resizeLoops=0;window.addEventListener('error',event=>{if(/ResizeObserver loop/.test(event.message))window.__resizeLoops++;});});
+ const panel=page.locator('#subscriptions-panel');
+ const textScale=await page.evaluate(()=>getComputedStyle(document.querySelector('#subscriptions-panel')).getPropertyValue('--text-scale').trim()||'1');
+ await panel.evaluate((node,scale)=>node.style.setProperty('--text-scale',String(Number(scale)*1.5)),textScale);
+ await expect.poll(async()=>{const all=await cardHeights();return new Set(all).size===1&&all[0]>=440;}).toBe(true);
+ await panel.evaluate(node=>node.style.removeProperty('--text-scale'));
+ await expect.poll(async()=>[...new Set(await cardHeights())]).toEqual([300]);
+ // One card growing on its own takes every card with it, across providers.
+ await page.locator('.provider-group[data-provider="claude"] .subscription-usage').first().evaluate(node=>{const extra=document.createElement('div');extra.id='extra-height';extra.style.height='260px';node.append(extra);});
+ await expect.poll(async()=>{const all=await cardHeights();return new Set(all).size===1&&all[0]>400;}).toBe(true);
+ await page.evaluate(()=>document.querySelector('#extra-height').remove());
+ await expect.poll(async()=>[...new Set(await cardHeights())]).toEqual([300]);
+ await page.setViewportSize({width:900,height:1050});await page.setViewportSize({width:1440,height:1050});
+ await expect.poll(async()=>new Set(await cardHeights()).size).toBe(1);
+ assert.equal(await page.evaluate(()=>window.__resizeLoops),0,'measuring the cards caused a resize loop');
+ await expect.poll(async()=>[...new Set(await cardHeights())]).toEqual([300]);
  await page.screenshot({path:'.cache/settings-ten-subscriptions.png',fullPage:true});
  await page.setViewportSize({width:480,height:850});
  const narrowFirst=await cards.nth(0).boundingBox(),narrowSecond=await cards.nth(1).boundingBox();

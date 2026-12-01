@@ -576,6 +576,12 @@ func (e *Engine) applyLocked(ctx context.Context, op agent.Operation, fingerprin
 	}
 	if op.Kind == agent.Model && err == nil && r.Delivery != "failed" {
 		e.modelOperationID = op.ID
+		if e.state.Account != nil && e.state.Account.ModelLimit() != "" {
+			// The limit was the previous model's: it says nothing of this one.
+			account := *e.state.Account
+			account.Reason = ""
+			e.state.Account = &account
+		}
 		if e.state.Fault == agent.ModelRequiredFault {
 			e.state.Fault = ""
 			go e.dispatch()
@@ -1406,22 +1412,28 @@ func (e *Engine) persistLocked() error {
 
 // SwitchProfile continues the conversation on another subscription of its
 // provider, or on the same one after its limit reset. It is refused for an
-// ended conversation and for a fault other than an account limit, which must
-// be reconciled first. Delivery waits for the switch: nothing queued reaches
+// ended conversation, and for a fault that must be reconciled first: any but
+// an account limit, or a model the current subscription refused, which
+// another one may run. Delivery waits for the switch: nothing queued reaches
 // the old subscription once it begins.
 func (e *Engine) SwitchProfile(id string) error {
 	e.opMu.Lock()
 	defer e.opMu.Unlock()
 	e.mu.Lock()
 	state := e.state
+	// The copy shares the live Agents map, which only e.mu guards.
+	root := e.state.Agents["root"].Status
 	detaching := e.detaching
 	e.mu.Unlock()
+	held := state.Fault == agent.ModelRequiredFault
 	switch {
 	case state.Closed || detaching:
 		return errors.New("the conversation has ended; resume it to continue")
-	case state.Fault != "" && !agent.LimitFault(state.Fault):
+	case held && id == state.Profile:
+		return errors.New("choose another model to send the held message on this subscription")
+	case state.Fault != "" && !held && !agent.LimitFault(state.Fault):
 		return errors.New("the conversation must be reconciled before it can continue: " + state.Fault)
-	case state.Agents["root"].Status == agent.Switching:
+	case root == agent.Switching:
 		return errors.New("the conversation is already switching subscription")
 	case id == state.Profile && state.Fault == "":
 		// Retrying in place is for a request a limit interrupted, never a running turn.
@@ -1432,8 +1444,9 @@ func (e *Engine) SwitchProfile(id string) error {
 		return agent.ErrUnsupported
 	}
 	// An interrupted or running request continues now; an idle conversation
-	// hands over with the next message.
-	return switcher.SwitchProfile(id, state.Fault != "" || state.Busy)
+	// hands over with the next message. A message held for a working model was
+	// never sent: no request was interrupted, and that message is the next one.
+	return switcher.SwitchProfile(id, state.Fault != "" && !held || state.Busy)
 }
 
 // SetRotation replaces the subscriptions this conversation switches to

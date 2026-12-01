@@ -92,6 +92,10 @@ test('a unit test without its per-test deadline fails admission, wherever it is 
   assert.match(make('\tcd code && $(GO_TEST) ./... ; \\\n\tstatus=$$?; node --test a.test.mjs')[0], /node --test without/, 'continued lines are one command line');
   assert.match(make('\tcargo test --manifest-path a/Cargo.toml --locked')[0], /cargo test has no per-test deadline/);
   assert.match(make('\tcargo nextest run --manifest-path a/Cargo.toml')[0], /without --config-file \.config\/nextest\.toml/);
+  for (const quote of ["'", '"']) {
+    assert.deepEqual(make(`\tcargo nextest run --config-file ${quote}$(abspath .config/nextest.toml)${quote} --locked`), []);
+    assert.match(make(`\tcargo nextest run --config-file ${quote}$(abspath .config/other.toml)${quote} --locked`)[0], /without --config-file/);
+  }
   assert.match(make('\t$(GO_TEST) --limit-ms=60000 ./...')[0], /--limit-ms is for its own tests/);
   assert.deepEqual(makefileViolations('test-real: build-worker\n\tcd code && LAZYBOX_V2_REAL=1 go test -timeout 12m -v ./tests/integration\n'), [], 'real-provider targets are not unit tests');
   for (const bare of ['\tgo -C services/runner/code test ./...', '\tgo -C=services/runner/code test ./...', '\t$$GO test ./...', '\t$(GO) test ./...', '\t/usr/local/go/bin/go test ./...', '\tcd code && GOFLAGS=-p=1 go vet ./... && go test ./...'])

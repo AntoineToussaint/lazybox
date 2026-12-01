@@ -24,7 +24,7 @@ func (s *Service) ReadAttachment(ctx context.Context, r *pb.ReadAttachmentReques
 		return nil, rpcError(err)
 	}
 	if who, _ := ctx.Value(principalKey{}).(principal); file.MediaType == attachments.PDFMediaType && !who.owner {
-		return nil, rpcError(attachments.ErrNotPreviewable)
+		return nil, grpcError(codes.FailedPrecondition, attachments.ErrOwnerOnly)
 	}
 	return &pb.AttachmentContent{Name: file.Name, MediaType: file.MediaType, Data: data}, nil
 }

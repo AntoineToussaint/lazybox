@@ -2,7 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { JournalEventSchema, ProfileSchema, SessionSchema, type Profile, type Session } from '@lazybox/protocol';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { backAt, backWhen, bestChoice, clearOffer, comeback, exitFault, failureSentence, faultSentence, limitHeadline, limitStatus, resetTime, sessionLimit, signInDefault, stoppedBy, subscriptionChoices, subscriptionDetail, subscriptionName, switchedLine, switchesItself, switchLabel, switchNote, transportFault, turnFault, untilText } from '../packages/surfaces/src/subscription-model.ts';
+import { backAt, backWhen, bestChoice, clearOffer, comeback, exitFault, failureSentence, faultSentence, limitHeadline, limitStatus, modelLimit, profilesFor, resetTime, sessionLimit, signInDefault, stoppedBy, subscriptionChoices, subscriptionDetail, subscriptionName, switchedLine, switchesItself, switchLabel, switchNote, transportFault, turnFault, untilText } from '../packages/surfaces/src/subscription-model.ts';
 import { foldTranscript, emptyTranscript } from '../packages/surfaces/src/transcript-model.ts';
 import { liveStatus } from '../packages/surfaces/src/live-status.ts';
 import { continuationPrompt } from '../packages/surfaces/src/continuation-prompt.ts';
@@ -29,6 +29,29 @@ test('a full Fable window leaves the subscription available', () => {
   ] });
   assert.deepEqual(comeback(account, noon), { kind: 'available' });
   assert.equal(subscriptionDetail(account, noon), 'Available · 52% used');
+});
+
+test('a conversation stopped at one model limit skips subscriptions out of that model, and only it does', () => {
+  const windows = (fable: number) => [{ name: 'model:Fable', usedPercent: fable, resetAt: BigInt(at(18)) }, { name: 'seven_day', usedPercent: 30, resetAt: BigInt(at(18)) }];
+  const all = [profile('full', 'Full', { state: 'available', windows: windows(100) }), profile('room', 'Room', { state: 'available', windows: windows(40) })];
+  const stopped = session({ fault: 'exhausted', profileId: 'full', account: { state: 'exhausted', reason: 'seven_day_overage_included', resetAt: BigInt(at(18)) } as any });
+  assert.equal(modelLimit(stopped)?.model, 'Fable');
+  const own = subscriptionChoices(profilesFor(stopped, all), 'claude', '', noon);
+  assert.deepEqual(own.map(c => [c.id, c.ready]), [['room', true], ['full', false]]);
+  assert.match(own[1].detail, /^Limit reached · back at/);
+  // The same conversation at an account's own limit, and any other, read them as they are.
+  for (const other of [session({ fault: 'exhausted', account: { state: 'exhausted', reason: 'five_hour' } as any }), session({ fault: '', account: { state: 'available', reason: 'seven_day_overage_included' } as any }), undefined]) {
+    assert.ok(subscriptionChoices(profilesFor(other, all), 'claude', '', noon).every(c => c.ready));
+  }
+  assert.equal(all[0].availability?.windows[0].name, 'model:Fable', 'the profiles themselves are untouched');
+  assert.equal(limitHeadline('Full', 'exhausted', 0n, noon, 'Fable'), 'Full reached its Fable limit');
+});
+
+test('usage from a window that has since reset is not shown as used now', () => {
+  const old = { name: 'five_hour', usedPercent: 93, resetAt: BigInt(at(11)) };
+  const week = { name: 'seven_day', usedPercent: 11, resetAt: BigInt(at(18)) };
+  assert.equal(subscriptionDetail(profile('a', 'A', { state: 'available', windows: [old, week] }), noon), 'Available · 11% used');
+  assert.equal(subscriptionDetail(profile('a', 'A', { state: 'available', windows: [old] }), noon), 'Available');
 });
 
 test('reset times read as a person says them', () => {

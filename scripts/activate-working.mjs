@@ -15,6 +15,7 @@ async function optionalJSON(path) {
   try { return JSON.parse(await readFile(path, 'utf8')); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
 }
+/** Stops Working's launcher. True when it was running, even if it exited by itself meanwhile: a rollback then starts Working again. */
 async function stopLauncher(lock) {
   const ownerPath = join(lock, 'owner.json');
   const owner = await optionalJSON(ownerPath);
@@ -30,12 +31,19 @@ async function stopLauncher(lock) {
   catch (error) {
     // A launcher that was just told to stop can exit between the two checks: ps then finds no such process.
     for (let i = 0; i < 20 && alive(); i++) await delay(100);
-    if (!alive()) return false;
+    if (!alive()) return true;
     throw error;
   }
   const match = /^(.{24})\s+.*\bnode\s+(?:.*\/)?scripts\/environments\.mjs working$/.exec(stdout.trim());
-  if (!match || !(Date.parse(match[1]) <= (await stat(ownerPath)).mtimeMs)) throw new Error('Working launcher no longer matches its owner receipt');
-  try { process.kill(pid, 'SIGINT'); } catch (error) { if (error.code === 'ESRCH') return false; throw error; }
+  let receipt;
+  try { receipt = await stat(ownerPath); }
+  catch (error) {
+    // It can also stop after ps found it: a launcher releases its lock as it exits.
+    if (error.code === 'ENOENT') return !!match;
+    throw error;
+  }
+  if (!match || !(Date.parse(match[1]) <= receipt.mtimeMs)) throw new Error('Working launcher no longer matches its owner receipt');
+  try { process.kill(pid, 'SIGINT'); } catch (error) { if (error.code === 'ESRCH') return true; throw error; }
   for (let i = 0; i < 300; i++) {
     if (!(await optionalJSON(ownerPath))) return true;
     // It died without releasing its lock: it is stopped all the same.

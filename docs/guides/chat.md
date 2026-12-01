@@ -59,8 +59,8 @@ it did.
   box above the message: an image as its thumbnail, a PDF with its first page
   and page count, any other file by name and size. A PDF's page is drawn in
   the Lazybox window; one that is damaged, needs a password or takes too long
-  keeps its icon, and is still sent. Sent PDFs show their first page too,
-  except on a paired phone. Hover a box (or Tab to it) to
+  keeps its icon, and is still sent. Sent PDFs show their first page and
+  page count too, except on a paired phone. Hover a box (or Tab to it) to
   preview it; click it, or press Enter, to open it. Delete or Backspace
   removes the focused box, ⌥← and ⌥→ (or a drag) reorder them, and × removes
   one too. On a phone, tap a box to open it. A file over a limit stays out as
@@ -84,7 +84,8 @@ it did.
   sign-in page. Addresses on your computer or a private network have no
   preview. × removes the card and keeps the link. Cards are not attachments:
   they don't count toward the four files and aren't sent. The last three pasted
-  links are shown, and reloading the window clears the cards.
+  links are shown. Each conversation keeps its own while you visit another;
+  reloading the window clears the cards.
 - Attached files, including screenshots, are saved with the draft on this device.
   The composer remembers their names immediately. Binary files and large pasted
   boxes finish saving in the background. Closing or reloading the window before
@@ -415,7 +416,10 @@ then *Stopped by you*. A skill Claude runs in a sub-agent of its own (a forked
 `/code-review`) has no stop of its own: interrupt the turn to end it. A
 sub-agent the turn waited on cannot outlive the turn: if its end was never
 reported, its card says *Ended without a report*, its clock stopped at its
-last step. A step Claude did not run because you interrupted reads
+last step. Background work ends with the agent that ran it: when the agent
+exits, or Lazybox restarts and finds it gone, its background sub-agents and
+commands read *Status unknown*, their clocks stopped at their last step, and
+they stay ended when the conversation resumes. A step Claude did not run because you interrupted reads
 *Stopped*, and one you declined *Denied*; Claude's own words are in its
 details.
 

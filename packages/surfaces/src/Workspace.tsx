@@ -118,7 +118,7 @@ function runnerViewState(store: ViewStateStore, runner: string): ViewStateStore 
 }
 /** The host as another Runner's page sees it: windows the host opens are the window's own Runner's, so they are not offered. */
 function foreignHost(host: WorkspaceHost): WorkspaceHost {
-  const { openWorkspace: _w, openMission: _m, openArtifact: _a, focusWindow: _f, captureWindow: _c, expectRunnerRestart: _e, reconnect: _r, ...rest } = host;
+  const { openWorkspace: _w, openMission: _m, openArtifact: _a, focusWindow: _f, captureWindow: _c, expectRunnerRestart: _e, ...rest } = host;
   return rest;
 }
 /** Another computer's Runner: a folder picked on this computer means nothing there. */
@@ -268,6 +268,9 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
   const hasDetached = layout.pages.some(page => allPanels(page).some(panel => panel.detached));
   const page = layout.pages.find(value => value.id === layout.selectedPage)!;
   const refresh = () => { refreshCatalog(); refreshRunner(); };
+  // The connection banner, once dismissed, stays hidden until the Runner answers again: the next outage shows it anew.
+  const [connectionDismissed, setConnectionDismissed] = useState(false);
+  useEffect(() => { if (!connectionError) setConnectionDismissed(false); }, [connectionError]);
   // Open in Terminal and Continue in… in this window's menus, and the palette's Open in Terminal.
   useHandoffMenus();
   useTerminalAction(workspaceID, page.selection.collectionId === workspaceID ? page.selection.sessionId : '');
@@ -1193,11 +1196,14 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
       onQuickStart={() => setQuickStart(true)} onClose={() => { setNewSession(false); conversationGroup.current = ''; }} onStarted={showNewSession}/>
     <RestartNotice/>
     {/* A restart the person asked for explains the dropped connection; RestartNotice says so instead. */}
-    {/* Retry reconnects the Runner, so it is offered for a dropped connection only; any other error is dismissed with ×. */}
-    {(error || (connectionError && restart.phase !== 'restarting')) && (connectionError && restart.phase !== 'restarting'
-      ? <div className="error" role="alert">
-        <strong>{runnerSlow && !authFailed ? 'Runner is not responding.' : 'Runner disconnected.'}</strong> Reconnecting automatically… <details><summary>Connection details</summary>{connectionError}</details>
-        <button onClick={() => { if (host?.reconnect) void host.reconnect().catch(e => setError(String(e))); else refresh(); }}>Retry now</button>
+    {/* Retry asks the Runner again at once, so it is offered for a dropped connection only. It never reloads the window:
+        the window already follows its Runner's locator, and a reload would drop what is open for a Runner that is only slow.
+        × hides the banner until the connection is back; the header's Runner indicator keeps saying how it is. */}
+    {(error || (connectionError && restart.phase !== 'restarting' && !connectionDismissed)) && (connectionError && restart.phase !== 'restarting' && !connectionDismissed
+      ? <div className="error connection-error" role="alert">
+        <div className="connection-error-text"><strong>{runnerSlow && !authFailed ? 'Runner is not responding.' : 'Runner disconnected.'}</strong> {runnerSlow && !authFailed ? 'Still trying; nothing open here is lost.' : 'Reconnecting automatically…'} <details><summary>Connection details</summary>{connectionError}</details></div>
+        <button onClick={refresh}>Retry now</button>
+        <button type="button" className="icon-button" aria-label="Dismiss" title="Hide until the Runner is back" onClick={() => setConnectionDismissed(true)}><Icon name="close" size={14}/></button>
       </div>
       : <div className="error workspace-error" role="alert">
         <span>{error}</span>

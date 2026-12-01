@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { startRunnerFixture } from "./fixtures/runner-ui.mjs";
 import { collectPageErrors, drainPageErrors } from "./fixtures/page-errors.mjs";
+import { logFocus } from "./fixtures/focus-log.mjs";
 const f = await startRunnerFixture();
 f.openEvents(f.sessions[0].id);
 Object.assign(f.library[0], {
@@ -39,6 +40,7 @@ try {
   page.setDefaultTimeout(10000);
   const errors = [];
   await collectPageErrors(page, errors);
+  await logFocus(page);
   await page.route("**/ListSnippets", async route => {
     const response = await route.fetch();
     const { snippets } = await response.json();
@@ -162,8 +164,10 @@ try {
   await dialog.getByRole("button", {name: "Close snippets"}).click();
   await page.getByRole("button", {name: "Send message", exact: true}).click();
   await expect(message).toHaveValue("");
-  const starts = f.mutations.filter(m => m.method === "StartReview");
-  assert.equal(starts.length, 2);
+  // The box empties as the review is asked for; the request reaches the Runner after.
+  const startReviews = () => f.mutations.filter(m => m.method === "StartReview");
+  await expect.poll(() => startReviews().length).toBe(2);
+  const starts = startReviews();
   assert.equal(starts[0].body.focus, "Review the current change carefully.");
   const reviewCard = page.locator(".review-card:visible").last();
   await expect(reviewCard).toContainText("Snippet: review");
@@ -193,7 +197,8 @@ try {
   await expect(alphaGroup.locator(".conversation-link").filter({hasText: reviewerTitle})).toBeVisible();
   f.sessions.push({ ...structuredClone(f.sessions[0]), id: "alpha-early", workId: "early", conversationId: "early", title: "Second look", status: "done", busy: false, pending: [], agents: [{ id: "root", status: "done" }] });
   await expect(alphaGroup.getByRole("navigation", { name: "Workspace conversations" })).toBeVisible();
-  await expect(alphaGroup.locator(".conversation-row").filter({hasText: "what is this repo?"}).locator("+ .conversation-row")).toContainText(reviewerTitle);
+  // The review sits in the Reviews folder right under the conversation it reviews, before any later conversation.
+  await expect(alphaGroup.locator(".conversation-row").filter({hasText: "what is this repo?"}).locator("+ .conversation-reviews")).toContainText(reviewerTitle);
   await message.focus();
   await message.press("Control+b");
   await expect(alpha.locator(".workspace-link")).toBeFocused();

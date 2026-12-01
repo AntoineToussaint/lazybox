@@ -759,7 +759,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   // Edit a message in place: the Runner stops the agent and continues the
   // same conversation from just before the message; the revised text is then
   // sent as that conversation's next message.
-  const editMessage = async (message: TranscriptMessage, text: string) => {
+  const editMessageNow = async (message: TranscriptMessage, text: string) => {
     const rewound = await api.rewindSession({ sessionId: sessionID, beforePromptCursor: BigInt(message.id) }, { timeoutMs: 90_000 });
     const next = rewound.session;
     if (!next) throw new Error('Runner did not return the conversation');
@@ -776,6 +776,10 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
       setError(`The conversation was rewound, but your edited message was not sent (recall it from the prompt history): ${error instanceof Error ? error.message : String(error)}`);
     }
   };
+  // Like file links, message editing is an event handler, not changing row data.
+  // Keep its identity stable while using the latest conversation and callbacks.
+  const editMessageRef = useRef(editMessageNow); editMessageRef.current = editMessageNow;
+  const editMessage = useCallback((message: TranscriptMessage, text: string) => editMessageRef.current(message, text), []);
   const openLinkedConversation = async (id: string, cursor: bigint) => {
     try {
       const { session: source } = await api.getSession({ sessionId: id });

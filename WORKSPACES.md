@@ -742,7 +742,8 @@ layout; a layout that cannot be read is left untouched, with a notice and
 the workspace is switched to: the workspace opens on the default layout,
 locked (the dock draws it and saves no rearrangement) until it is reset or a
 layout is imported. The error banner offers **Retry now** only for a dropped
-Runner connection; any other error has × to dismiss it. Opening Changes or
+Runner connection (it asks again without reloading the window, and × hides the
+banner until the Runner is back); any other error has × to dismiss it. Opening Changes or
 Missions on a page of its own when the workspace has eight pages says to
 remove one first.
 

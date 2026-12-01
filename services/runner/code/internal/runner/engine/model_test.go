@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent/agenttest"
@@ -154,5 +155,59 @@ func TestModelRefusalPreservesConcurrentTransportFault(t *testing.T) {
 	eventually(t, "queued after refusal", func() bool { return e.Snapshot().Queued == 1 })
 	if got := e.Snapshot().Fault; got != fault {
 		t.Fatalf("transport fault replaced with %q", got)
+	}
+}
+
+// A switch is decided while the agent reports activity: run with -race.
+func TestSwitchReadsAgentsUnderTheLock(t *testing.T) {
+	e, s := bench(t, false)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 200 {
+			s.Events <- agent.Event{Type: "activity", Status: "working"}
+		}
+	}()
+	for running := true; running; {
+		select {
+		case <-done:
+			running = false
+		default:
+		}
+		if err := e.SwitchProfile("other"); err == nil {
+			t.Fatal("switched a provider that cannot")
+		}
+	}
+}
+
+// What stopped the conversation stays known until it can continue otherwise:
+// a usage report or a vaguer error does not replace it; another model does.
+func TestModelLimitIsKeptUntilAnotherModelIsChosen(t *testing.T) {
+	e, s := bench(t, false)
+	e.mu.Lock()
+	e.state.Capabilities.LiveModel = true
+	e.mu.Unlock()
+	reset := time.Now().Add(time.Hour).Unix()
+	limit := func() string {
+		if account := e.Snapshot().Account; account != nil {
+			return account.ModelLimit()
+		}
+		return ""
+	}
+	s.Events <- agent.Event{Type: "failure", Status: "exhausted", Account: &agent.AccountObservation{State: "exhausted", Reason: agent.FableEventWindow, ResetAt: reset}}
+	eventually(t, "limit", func() bool { return limit() == agent.FableWindow })
+	s.Events <- agent.Event{Type: "capacity_observation", Status: "available", Account: &agent.AccountObservation{State: "available", Reason: "five_hour"}}
+	s.Events <- agent.Event{Type: "failure", AgentID: "child", Status: "throttled", Account: &agent.AccountObservation{State: "throttled", ResetAt: 1}}
+	s.Events <- agent.Event{Type: "failure", Status: "exhausted", Account: &agent.AccountObservation{State: "exhausted", Reason: "rate_limit"}}
+	s.Events <- agent.Event{Type: "activity", Status: "working"}
+	eventually(t, "events read", func() bool { return e.Snapshot().Agents["root"].Phase == "working" })
+	if got := e.Snapshot(); limit() != agent.FableWindow || got.Account.ResetAt != reset || got.Fault != "exhausted" {
+		t.Fatalf("%+v %q", got.Account, got.Fault)
+	}
+	if _, err := e.Apply(contextFor(t), agent.Operation{ID: "other", Kind: agent.Model, Model: "opus"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.Snapshot(); limit() != "" || got.Account.State != "exhausted" || got.Fault != "exhausted" {
+		t.Fatalf("still held to the previous model's limit: %+v %q", got.Account, got.Fault)
 	}
 }

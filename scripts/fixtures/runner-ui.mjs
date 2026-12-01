@@ -978,7 +978,8 @@ actions:
         if(!body.accept){channel.push({...request,status:'declined',text:''});return json({});}
         const t={id:'interactive-'+body.handoffId,keyboardControl:body.allowAgentInput?'agent':'private',collectionId:request.name,place:'interactive-command',cwd:request.text,directory:'',title:'Interactive command',cols:100,rows:30,createdAt:Date.now(),output:Buffer.alloc(0),line:'',ready:true,input:[],resizes:[],done:false,clients:new Set()};
         terminals.set(t.id,t);terminalOutput(t,'Enter device code: ');
-        channel.push({...request,status:'running',text:t.id});
+        // As the Runner (terminal_handoff.go): the request already said the command; repeated here, it would be a second card.
+        channel.push({...request,status:'running',text:t.id,providerDataJson:''});
         return json(terminalStatus(t));
       }
       case 'OpenTerminal': {
@@ -1435,7 +1436,7 @@ actions:
         if(!file)return error(String(body.path||'').startsWith('/fixture/attachments/')?'not_found':'invalid_argument','not a retained message attachment');
         const image=/^image\/(png|jpeg|gif|webp)$/.test(file.mediaType);
         const pdf=file.data.subarray(0,5).toString('latin1')==='%PDF-';
-        if(!image&&!pdf&&!isText(file.data))return error('failed_precondition','only PNG, JPEG, GIF and WebP images and text attachments can be previewed');
+        if(!image&&!pdf&&!isText(file.data))return error('failed_precondition','only PNG, JPEG, GIF and WebP images, PDFs and text attachments can be previewed');
         if(attachmentReadDelayMs)await new Promise(resolve=>setTimeout(resolve,attachmentReadDelayMs));
         return json({name:file.name,mediaType:image?file.mediaType:pdf?'application/pdf':'text/plain; charset=utf-8',data:file.data.toString('base64')});
       }

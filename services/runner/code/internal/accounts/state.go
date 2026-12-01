@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -13,9 +14,19 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 )
 
-// WrongAccount is the reason of an account whose provider login belongs to
-// another address than the one first seen for it.
+// WrongAccount is the reason of an account whose provider login is another
+// address's than the one first seen for it, or could not be confirmed as that
+// address's nor undone.
 const WrongAccount = "wrong_account"
+
+// LoginGone reports a provider that says it has no login at all, unlike an
+// agent's request that was refused on one.
+func LoginGone(o agent.AccountObservation) bool {
+	return o.State == "auth_required" && (o.Reason == NotSignedIn || o.Reason == "native_account_read")
+}
+
+// NotSignedIn is the reason of an account with no provider login.
+const NotSignedIn = "not_signed_in"
 
 // State retains provider identity and availability metadata; authentication stays in provider
 // credential stores or private token files, never in this JSON document.
@@ -35,8 +46,39 @@ func OpenState(path string) (*State, error) {
 		if err = json.Unmarshal(data, &s.observations); err != nil {
 			return nil, err
 		}
+		// Reports saved before the names were reconciled hold both.
+		for id, value := range s.observations {
+			value.Windows = oneWindowPerLimit(value.Windows)
+			// Saved when one model's limit still marked the whole account.
+			if value.ModelLimit() != "" {
+				value = modelLimited(agent.AccountObservation{State: "available", Email: value.Email, Plan: value.Plan, Windows: value.Windows}, value)
+			}
+			s.observations[id] = value
+		}
 	}
 	return s, nil
+}
+
+// oneWindowPerLimit names every limit once. When both names are present, the
+// event's copy wins only if both say when they reset and its period is the
+// later one: the two reset times of one period differ by a second.
+func oneWindowPerLimit(windows []agent.UsageWindow) []agent.UsageWindow {
+	queried := slices.IndexFunc(windows, func(w agent.UsageWindow) bool { return w.Name == agent.FableWindow })
+	result := make([]agent.UsageWindow, 0, len(windows))
+	for i, window := range windows {
+		if queried >= 0 {
+			event := slices.IndexFunc(windows, func(w agent.UsageWindow) bool { return w.Name == agent.FableEventWindow })
+			later := event >= 0 && windows[queried].ResetAt > 0 && windows[event].ResetAt > windows[queried].ResetAt+60
+			if i == event && !later || i == queried && later {
+				continue
+			}
+		}
+		if window.Name == agent.FableEventWindow {
+			window.Name = agent.FableWindow
+		}
+		result = append(result, window)
+	}
+	return result
 }
 func (s *State) Observe(id string, observation agent.AccountObservation) error {
 	if observation.State != "available" && observation.State != "exhausted" && observation.State != "throttled" && observation.State != "auth_required" && observation.State != "billing_error" {
@@ -50,11 +92,14 @@ func (s *State) Observe(id string, observation agent.AccountObservation) error {
 			// Another account's login is in this subscription's folder. Its
 			// report is not this subscription's, and never renames it.
 			observation = agent.AccountObservation{State: "auth_required", Reason: WrongAccount}
-		case known.Reason == WrongAccount && observation.Email == "" && observation.State != "auth_required":
-			// Only a report that names the account says the right one is back;
-			// an agent still running on the other one does not.
+		case known.Reason == WrongAccount && observation.Email == "" && !LoginGone(observation):
+			// Only a report that names the right account, or no login at all,
+			// clears it; an agent still running on the other one does not.
 			return nil
 		}
+	}
+	if observation.ModelLimit() != "" {
+		observation = modelLimited(s.observations[id], observation)
 	}
 	if observation.State == "throttled" && observation.ResetAt == 0 {
 		delay := observation.RetryAfterSeconds
@@ -83,7 +128,7 @@ func (s *State) Observe(id string, observation agent.AccountObservation) error {
 	for _, window := range old.Windows {
 		windows[window.Name] = window
 	}
-	for _, window := range observation.Windows {
+	for _, window := range oneWindowPerLimit(observation.Windows) {
 		windows[window.Name] = window
 	}
 	observation.Windows = nil
@@ -98,6 +143,31 @@ func (s *State) Observe(id string, observation agent.AccountObservation) error {
 	}
 	next[id] = observation
 	return s.save(next)
+}
+
+// modelLimited records a refusal at one model's limit: that limit is full, and
+// any limit or billing problem of the whole account stands as it did. Reaching
+// a limit took a working sign-in, so a lost one does not.
+func modelLimited(old, refused agent.AccountObservation) agent.AccountObservation {
+	full := agent.UsageWindow{Name: refused.ModelLimit(), UsedPercent: 100, ResetAt: refused.ResetAt, DurationMinutes: 7 * 24 * 60}
+	for _, window := range oneWindowPerLimit(append(slices.Clone(old.Windows), refused.Windows...)) {
+		if window.Name == full.Name && full.ResetAt == 0 && window.ResetAt > time.Now().Unix() {
+			full.ResetAt = window.ResetAt
+		}
+	}
+	result := refused
+	result.State, result.Reason, result.ResetAt, result.RetryAfterSeconds = old.State, old.Reason, old.ResetAt, old.RetryAfterSeconds
+	if result.State != "exhausted" && result.State != "throttled" && result.State != "billing_error" {
+		result.State, result.Reason, result.ResetAt, result.RetryAfterSeconds = "available", "", 0, 0
+	}
+	windows := []agent.UsageWindow{full}
+	for _, window := range oneWindowPerLimit(refused.Windows) {
+		if window.Name != full.Name {
+			windows = append(windows, window)
+		}
+	}
+	result.Windows = windows
+	return result
 }
 
 // ErrNotLimited is a Clear on an account with no limit on record.
@@ -190,7 +260,10 @@ const (
 
 // RotationCapacity considers both the account status and its usage windows.
 // An elapsed reset permits a probe because the provider has yet to confirm capacity.
-func (s *State) RotationCapacity(id string, now time.Time) Capacity {
+// modelLimit, when given, is the model's limit a conversation was refused at
+// (AccountObservation.ModelLimit): for it, that limit counts like an account's.
+// Without it, accounts all full for one model would be switched between forever.
+func (s *State) RotationCapacity(id string, now time.Time, modelLimit string) Capacity {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	value, ok := s.observations[id]
@@ -210,7 +283,7 @@ func (s *State) RotationCapacity(id string, now time.Time) Capacity {
 		return Unavailable
 	}
 	for _, window := range value.Windows {
-		if window.AccountWide() && window.UsedPercent >= 100 {
+		if (window.AccountWide() || window.Name == modelLimit) && window.UsedPercent >= 100 {
 			if window.ResetAt <= 0 || window.ResetAt > unix {
 				return Unavailable
 			}
@@ -220,7 +293,8 @@ func (s *State) RotationCapacity(id string, now time.Time) Capacity {
 	return capacity
 }
 
-// Eligible reports whether automatic rotation may try the account.
-func (s *State) Eligible(id string, now time.Time) bool {
-	return s.RotationCapacity(id, now) != Unavailable
+// Eligible reports whether automatic rotation may try the account, for a
+// conversation refused at modelLimit when one is given.
+func (s *State) Eligible(id string, now time.Time, modelLimit string) bool {
+	return s.RotationCapacity(id, now, modelLimit) != Unavailable
 }

@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -47,24 +48,28 @@ func (b *Bench) SwitchSubscription(ctx context.Context, e *Execution, profileID 
 	if target.Provider != e.Profile.Provider {
 		return errors.New("a conversation can only switch to a subscription of its own provider")
 	}
-	if err = b.claudeSignInAllowed(target); err != nil {
+	if err = b.startAllowed(target); err != nil {
 		return err
 	}
-	if target.ID != live.Snapshot().Profile && !b.Accounts.Eligible(target.ID, time.Now()) {
+	if target.ID != live.Snapshot().Profile && !b.Accounts.Eligible(target.ID, time.Now(), "") {
 		return errors.New("this subscription is unavailable right now; refresh usage or choose another subscription")
 	}
 	if enableRotation {
 		if _, ok := b.AccountPolicy(target.Provider); !ok {
 			return ErrNoAccountPolicy
 		}
-		if err = b.setRotation(ctx, e, live, target, true); err != nil {
-			return err
-		}
 	}
 	if err = b.Record(e, map[string]any{"type": "subscription_switch_requested", "profile": profileID}); err != nil {
 		return err
 	}
-	return live.SwitchProfile(profileID)
+	if err = live.SwitchProfile(profileID); err != nil || !enableRotation {
+		return err
+	}
+	// Only once switched: a switch that fails leaves the setting as it was.
+	if err = b.setRotation(ctx, e, live, target, true); err != nil {
+		return fmt.Errorf("switched subscription, but automatic switching was not turned on: %w", err)
+	}
+	return nil
 }
 
 // SetSessionRotation turns automatic switching at a limit on or off for a

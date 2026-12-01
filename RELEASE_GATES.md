@@ -291,6 +291,27 @@ flaky gate is still a bug to fix, as above. What has held on a slow runner:
 - a fixture answers as the Runner does: proto3 JSON leaves out a field at its
   zero value, which the Runner saves as that value.
 
+### Jobs that never got a machine
+
+GitHub cancels a job it finds no runner for after about 15 minutes ("The job was
+not acquired by Runner"), which fails the run though nothing was tested. In 30
+full runs in late 2026, 8 of 50 macOS jobs ended that way.
+`.github/workflows/rerun-unacquired.yml` runs after each failed CI run that is
+not a pull request's, and reruns its unsuccessful jobs
+(`scripts/rerun-unacquired.mjs`) only when:
+
+- every job that did not succeed was cancelled with that message, before any of
+  its steps ran. The `ci` job, which only sums up the others, does not count;
+- the run has had fewer than four attempts;
+- no newer run waits on its branch, whose place a rerun would take.
+
+This retries no failure: one job that failed, timed out or was cancelled for
+another reason, and nothing runs again. A run still without a machine stays
+failed: a job that never ran is not a pass. The workflow's log says what it
+decided and why. Its token can rerun workflows, so it runs the default branch's
+script, never the script of the branch that failed. Release runs (`release.yml`)
+are not covered.
+
 ## Watcher diagnostic
 
 ```sh

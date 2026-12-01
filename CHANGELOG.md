@@ -90,6 +90,7 @@ leave out.
 - **Check all in the delete dialog** Check all selects artifact deletion, stopping active sessions and discarding workspace files together. Review your selections, then choose Delete workspace.
 - **Deleting a workspace keeps commits on no branch** A repository with commits only a detached HEAD reaches, or a rebase, merge, cherry-pick or bisect stopped part-way, counts as changed: deleting the workspace asks you to discard first instead of losing them.
 - **Reverting files keeps what the checkpoint could not save** A file the safety checkpoint skipped (ignored, too large, past the untracked limit, in a nested repository) is left as it is and named, instead of being overwritten where undo could not bring it back. Ignored files in a folder the revert would replace with a file stay too.
+- **A cut-off revert or undo no longer stops half-way** If the request ends before any file changes, nothing changes and you can try again. After that, it carries on. If some files could not be restored, the conversation and the agent's note say so, and one cut short by the Runner stopping can still be undone.
 - **A deleted workspace stays deleted** Retrying an add-repositories request no longer brings back a workspace that is being deleted or was deleted.
 - **Re-adding a removed repository from another clone** The new clone gets an entry of its own, so workspaces made from the removed clone can still be deleted.
 - **A missing repository folder does not stop the Runner** A registered repository whose folder was moved, deleted or unmounted is marked unavailable; every workspace still loads, and creating a workspace from that repository says why it cannot.
@@ -137,6 +138,7 @@ leave out.
 ### Home checkouts and your terminal
 
 - **Interactive terminal control** See who has the keyboard, take over from the agent, or return control. Choose Run privately for a sign-in.
+- **Take control keeps your first letter** When you take over a terminal from the agent, what you type arrives from the moment it says you control the keyboard. The first letter could be lost, and an older list of terminals could briefly give the keyboard back to the agent.
 
 - **Review interactive commands** Read the command with shell quoting and expand its working directory to inspect the full path.
 - **Terminals stay through a Runner restart** An open terminal keeps its tab, its screen and its scrollback when the Runner restarts on a new port or with a new credential, and goes on where it was.

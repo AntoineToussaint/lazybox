@@ -65,10 +65,11 @@ func waitTurns(t *testing.T, s *Service, session string, ended int) *pb.TurnChec
 
 func TestTurnCheckpointsRevertAndUndoAcrossAWorkspace(t *testing.T) {
 	s, a := collectionService(t)
-	ctx := timeout(t)
+	// Each request gets its own deadline: one for them all ran out part-way on
+	// a busy machine.
 	c := createTestCollection(t, s)
 	api, next := c.Members[0].Path, c.Members[1].Path
-	opened, err := s.OpenSession(ctx, &pb.OpenSessionRequest{ProfileId: "claude-default", CollectionId: c.Id})
+	opened, err := s.OpenSession(timeout(t), &pb.OpenSessionRequest{ProfileId: "claude-default", CollectionId: c.Id})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,26 +91,26 @@ func TestTurnCheckpointsRevertAndUndoAcrossAWorkspace(t *testing.T) {
 	if len(list.Turns) != 1 || list.Turns[0].OperationId != "op-1" || list.Turns[0].Files != 2 || len(list.Turns[0].Before) != 2 {
 		t.Fatalf("turns = %v", list)
 	}
-	changes, err := s.ListTurnChanges(ctx, &pb.TurnChangesRequest{SessionId: id, Turn: 1})
+	changes, err := s.ListTurnChanges(timeout(t), &pb.TurnChangesRequest{SessionId: id, Turn: 1})
 	if err != nil || changes.InProgress || len(changes.Repositories) != 2 || changes.Repositories[0].Files[0].Path != "parser.go" || changes.Repositories[1].Files[0].Path != "web/app.ts" {
 		t.Fatalf("changes = %v %v", changes, err)
 	}
-	diff, err := s.ReadTurnDiff(ctx, &pb.TurnDiffRequest{SessionId: id, Turn: 1, Member: "api", Path: "parser.go"})
+	diff, err := s.ReadTurnDiff(timeout(t), &pb.TurnDiffRequest{SessionId: id, Turn: 1, Member: "api", Path: "parser.go"})
 	if err != nil || !strings.Contains(diff.Text, "+package api") {
 		t.Fatalf("diff = %v %v", diff, err)
 	}
 
 	// Mid-turn: the preview says why, and the revert is refused, files untouched.
-	if _, err = s.Apply(ctx, &pb.ApplyRequest{SessionId: id, OperationId: "op-2", Operation: &pb.ApplyRequest_Message{Message: &pb.Message{Text: "Do more"}}}); err != nil {
+	if _, err = s.Apply(timeout(t), &pb.ApplyRequest{SessionId: id, OperationId: "op-2", Operation: &pb.ApplyRequest_Message{Message: &pb.Message{Text: "Do more"}}}); err != nil {
 		t.Fatal(err)
 	}
 	<-a.Session.Applied
 	write(filepath.Join(api, "more.go"), "package api // more\n")
-	preview, err := s.PreviewRevertCode(ctx, &pb.RevertCodeRequest{SessionId: id, Turn: 1})
+	preview, err := s.PreviewRevertCode(timeout(t), &pb.RevertCodeRequest{SessionId: id, Turn: 1})
 	if err != nil || !strings.Contains(preview.Blocked, "agent is working") || len(preview.Repositories[0].Files) != 2 {
 		t.Fatalf("preview mid-turn = %v %v", preview, err)
 	}
-	if _, err = s.RevertCode(ctx, &pb.RevertCodeRequest{SessionId: id, Turn: 1}); status.Code(err) != codes.FailedPrecondition {
+	if _, err = s.RevertCode(timeout(t), &pb.RevertCodeRequest{SessionId: id, Turn: 1}); status.Code(err) != codes.FailedPrecondition {
 		t.Fatalf("revert mid-turn = %v", err)
 	}
 	if _, err = os.Stat(filepath.Join(api, "parser.go")); err != nil {
@@ -118,11 +119,11 @@ func TestTurnCheckpointsRevertAndUndoAcrossAWorkspace(t *testing.T) {
 	a.Session.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
 	waitTurns(t, s, id, 2)
 
-	preview, err = s.PreviewRevertCode(ctx, &pb.RevertCodeRequest{SessionId: id, Turn: 1})
+	preview, err = s.PreviewRevertCode(timeout(t), &pb.RevertCodeRequest{SessionId: id, Turn: 1})
 	if err != nil || preview.Blocked != "" {
 		t.Fatalf("preview = %v %v", preview, err)
 	}
-	revert, err := s.RevertCode(ctx, &pb.RevertCodeRequest{SessionId: id, Turn: 1})
+	revert, err := s.RevertCode(timeout(t), &pb.RevertCodeRequest{SessionId: id, Turn: 1})
 	if err != nil || revert.Kind != "revert" || revert.Files != 3 || len(revert.Problems) != 0 {
 		t.Fatalf("revert = %v %v", revert, err)
 	}
@@ -141,7 +142,7 @@ func TestTurnCheckpointsRevertAndUndoAcrossAWorkspace(t *testing.T) {
 	}
 	found := false
 	for cursor := uint64(0); cursor < e.Retained(); cursor++ {
-		record, err := e.Engine.Events(ctx, cursor)
+		record, err := e.Engine.Events(timeout(t), cursor)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -153,7 +154,7 @@ func TestTurnCheckpointsRevertAndUndoAcrossAWorkspace(t *testing.T) {
 		t.Fatal("revert not recorded in the conversation")
 	}
 	// The agent hears about it with the next message, once.
-	list, _ = s.ListTurnCheckpoints(ctx, &pb.TurnCheckpointsRequest{SessionId: id})
+	list, _ = s.ListTurnCheckpoints(timeout(t), &pb.TurnCheckpointsRequest{SessionId: id})
 	if !list.NotePending {
 		t.Fatal("no note pending for the agent")
 	}
@@ -162,12 +163,12 @@ func TestTurnCheckpointsRevertAndUndoAcrossAWorkspace(t *testing.T) {
 		t.Fatalf("agent was not told: %q", applied.Context)
 	}
 	waitTurns(t, s, id, 3)
-	if list, _ = s.ListTurnCheckpoints(ctx, &pb.TurnCheckpointsRequest{SessionId: id}); list.NotePending {
+	if list, _ = s.ListTurnCheckpoints(timeout(t), &pb.TurnCheckpointsRequest{SessionId: id}); list.NotePending {
 		t.Fatal("note still pending after delivery")
 	}
 
-	undo, err := s.UndoRevertCode(ctx, &pb.UndoRevertCodeRequest{SessionId: id, RevertId: revert.Id})
-	if err != nil || undo.Kind != "undo" || undo.UndoOf != revert.Id {
+	undo, err := s.UndoRevertCode(timeout(t), &pb.UndoRevertCodeRequest{SessionId: id, RevertId: revert.Id})
+	if err != nil || undo.Kind != "undo" || undo.UndoOf != revert.Id || len(undo.Problems) != 0 {
 		t.Fatalf("undo = %v %v", undo, err)
 	}
 	for _, back := range []string{filepath.Join(api, "parser.go"), filepath.Join(api, "more.go"), filepath.Join(next, "web/app.ts")} {
@@ -175,11 +176,11 @@ func TestTurnCheckpointsRevertAndUndoAcrossAWorkspace(t *testing.T) {
 			t.Fatalf("%s not restored by undo", back)
 		}
 	}
-	list, _ = s.ListTurnCheckpoints(ctx, &pb.TurnCheckpointsRequest{SessionId: id})
+	list, _ = s.ListTurnCheckpoints(timeout(t), &pb.TurnCheckpointsRequest{SessionId: id})
 	if len(list.Reverts) != 2 || list.Reverts[0].UndoneBy != undo.Id {
 		t.Fatalf("reverts = %v", list.Reverts)
 	}
-	if _, err = s.ListTurnChanges(ctx, &pb.TurnChangesRequest{SessionId: id, Turn: 99}); status.Code(err) != codes.NotFound {
+	if _, err = s.ListTurnChanges(timeout(t), &pb.TurnChangesRequest{SessionId: id, Turn: 99}); status.Code(err) != codes.NotFound {
 		t.Fatalf("unknown turn = %v", err)
 	}
 	// Branch history is the person's: no commit was made on the branch.
@@ -191,10 +192,10 @@ func TestTurnCheckpointsRevertAndUndoAcrossAWorkspace(t *testing.T) {
 	}
 
 	// Deleting the conversation removes its checkpoint refs.
-	if _, err = s.CloseSession(ctx, &pb.SessionRequest{SessionId: id}); err != nil {
+	if _, err = s.CloseSession(timeout(t), &pb.SessionRequest{SessionId: id}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.DeleteConversation(ctx, &pb.DeleteConversationRequest{SessionId: id, StopSessions: true}); err != nil {
+	if _, err = s.DeleteConversation(timeout(t), &pb.DeleteConversationRequest{SessionId: id, StopSessions: true}); err != nil {
 		t.Fatal(err)
 	}
 	if out, _ := exec.Command("git", "-C", api, "for-each-ref", "refs/lazybox/").Output(); len(out) != 0 {

@@ -1,8 +1,10 @@
 import { conversationName } from './conversation-model';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
+import { controlAnswered, keyboardControlOf, listAskedAt } from './terminal-control';
 import { Code, ConnectError, type RunnerClient } from '@lazybox/client-core';
 import type { Collection, TerminalStatus } from '@lazybox/protocol';
 import type { ViewStateStore } from '@lazybox/platform';
@@ -109,10 +111,12 @@ export function TerminalPanel({ workspaceId, collections, viewState, onClosePane
   const size = useRef({ cols: 80, rows: 24 });
   const choose = (id: string) => { setSelected(id); if (key) try { viewState?.setItem(key, id); } catch { /* the choice is a convenience */ } };
   const refresh = async (signal?: AbortSignal) => {
+    const askedAt = performance.now();
     const result = await api.listTerminals({ collectionId: workspaceId }, { signal });
     // An extension's command is shown in its own panel: never a tab here, nor switched to, until asked for.
     if (signal?.aborted) return;
     const shown = result.terminals.filter(listedInTerminalPanel);
+    listAskedAt(shown, askedAt);
     setTerminals(shown); listed.current = shown;
     const ids = shown.map(value => value.id);
     // A terminal that appeared since the last look was just opened: show it.
@@ -231,18 +235,22 @@ function TerminalView({ api, terminal, initialCommand, focusRef, autoFocus = tru
   const [status, setStatus] = useState<TerminalStatus>(terminal);
   const [connection, setConnection] = useState('Connecting');
   const id = terminal.id;
-  const [keyboard, setKeyboard] = useState(terminal.keyboardControl);
+  const keyboard = keyboardControlOf(terminal);
+  const [, redraw] = useState(0);
   const [transferring, setTransferring] = useState(false);
-  useEffect(() => { setKeyboard(terminal.keyboardControl); }, [terminal]);
   const watching = keyboard === 'agent';
   const watchRef = useRef(watching);
   watchRef.current = watching;
-  useEffect(() => { if (xterm.current) xterm.current.options.disableStdin = watching; }, [watching]);
+  // With the status that says who has the keyboard, not after it: xterm drops
+  // what is typed while its input is disabled.
+  useLayoutEffect(() => { if (xterm.current) xterm.current.options.disableStdin = watching; }, [watching]);
   async function transfer() {
     setTransferring(true);
     try {
       const result = await api.setTerminalControl({ terminalId: id, personControls: watching });
-      setKeyboard(result.keyboardControl);
+      controlAnswered(id, result.keyboardControl, performance.now());
+      // The terminal takes the focus below, so it must accept typing by then.
+      flushSync(() => redraw(count => count + 1));
       onError('');
       if (result.keyboardControl === 'person') xterm.current?.focus();
     } catch (error) { onError(String(error)); }

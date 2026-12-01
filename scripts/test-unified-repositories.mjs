@@ -113,6 +113,11 @@ try {
   const created = f.collections.find((c) => c.name === "Datasource work");
   assert.equal(created.members.length, 2);
   await expect.poll(() => f.mutations.filter(m => m.method === "OpenSession" && m.body.collectionId === created.id).length).toBe(1);
+  // The extensions list is polled every two seconds, never once per render: the page goes idle between polls.
+  const asked = () => f.calls.filter((c) => c.method === "ListExtensions").length;
+  const askedBefore = asked();
+  await page.waitForTimeout(2500);
+  assert.ok(asked() - askedBefore <= 3, `ListExtensions asked ${asked() - askedBefore} times in 2.5 s`);
   await page.waitForLoadState("networkidle");
   await page.reload();
   const row = page

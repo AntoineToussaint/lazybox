@@ -40,6 +40,8 @@ try {
 
   // From the main window's Artifacts panel: Open in its own window.
   const palette = main.getByRole('dialog', { name: 'Command palette' });
+  // The page takes keys once it has drawn the conversation: a chord pressed before that goes nowhere.
+  await expect(main.getByRole('textbox', { name: 'Message', exact: true })).toBeEnabled();
   await main.keyboard.press('Meta+k'); await expect(palette).toBeVisible();
   await palette.getByRole('combobox', { name: 'Search commands' }).fill('Show artifacts'); await main.keyboard.press('Enter');
   const panel = main.getByRole('region', { name: 'Artifacts' });

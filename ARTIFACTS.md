@@ -469,9 +469,13 @@ agent reads only live workspaces, not one being deleted.
   filtered to inert elements and attributes; the frame is
   `sandbox="allow-same-origin"` (no scripts: the sandbox and its CSP both
   forbid them; same-origin only so the reader measures it), loading nothing
-  but embedded images and the reader's own fonts. A page whose height follows
-  the frame's (`100vh`) would grow forever: after six growths in a row the
-  frame keeps a bounded height and scrolls in place.
+  but embedded images and the reader's own fonts. The frame's height is the
+  extent of the page's content, never its root's box (a page that sets
+  `height: 100%` fills whatever it is given). A page whose height follows the
+  frame's (`100vh` slides) would grow it forever: when the content is taller
+  than the frame, the reader tries the frame 200 px taller for one layout; if
+  the content grows with it, the frame keeps a bounded height and scrolls in
+  place. Headings not laid out (in a closed details) have no anchor.
 - **HTML artifacts** export their original HTML. The print action is
   available for rendered documents, including structured documents.
 - **Desktop export** opens the system Save dialog for Markdown, HTML or JSON.

@@ -274,6 +274,23 @@ try {
   await expect(htmlToc.getByRole('link', { name: 'Upgrade' })).toHaveAttribute('aria-current', 'location');
   await expect.poll(() => page.locator('.artifact-scroll').evaluate(node => node.scrollTop)).toBeGreaterThan(400);
   await page.screenshot({ path: '.cache/artifact-reader-html.png' });
+  // A page that sets html, body { height: 100% } is measured by its content, never by the frame it fills.
+  const full = fixture.artifacts.agentPut({ collectionId: 'alpha', sessionId: session.id, title: 'Full height', format: 'html',
+    content: `<style>html,body{height:100%}</style>${sectionText('Alpha')}${sectionText('Beta')}<details><summary>Appendix</summary>${'<p>Appendix line.</p>'.repeat(30)}</details><p>The last line.</p>` });
+  await page.goto(standalone.replace(doc.id, full.id));
+  const fullFrame = page.locator('iframe[title="HTML artifact"]');
+  await expect(page.frameLocator('iframe[title="HTML artifact"]').getByText('The last line.')).toBeAttached();
+  await expect.poll(() => fullFrame.evaluate(frame => {
+    const last = [...frame.contentDocument.querySelectorAll('p')].at(-1).getBoundingClientRect();
+    return frame.clientHeight > 900 && last.bottom <= frame.clientHeight;
+  }), { message: 'the whole page shows, its last line inside the frame' }).toBe(true);
+  assert.equal(await fullFrame.getAttribute('data-scrolls'), null, 'a page that fills its frame is not a runaway');
+  // Its content grows past its 100% body when a details opens, and the frame follows; closed again, it gives the room back.
+  const closedHeight = await fullFrame.evaluate(frame => frame.clientHeight);
+  await page.frameLocator('iframe[title="HTML artifact"]').getByText('Appendix', { exact: true }).click();
+  await expect.poll(() => fullFrame.evaluate(frame => frame.clientHeight)).toBeGreaterThan(closedHeight + 300);
+  await page.frameLocator('iframe[title="HTML artifact"]').getByText('Appendix', { exact: true }).click();
+  await expect.poll(() => fullFrame.evaluate(frame => frame.clientHeight)).toBeLessThan(closedHeight + 5);
   // A page as tall as its frame (slides at 100vh) cannot grow it forever: it scrolls in place instead.
   const slides = fixture.artifacts.agentPut({ collectionId: 'alpha', sessionId: session.id, title: 'Slides', format: 'html',
     content: '<style>section{min-height:100vh;padding-bottom:40px}</style><section><h2>One</h2></section><section><h2>Two</h2></section>' });

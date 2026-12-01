@@ -600,6 +600,9 @@ func TestRevertLeavesFilesTheSafetyCheckpointSkipped(t *testing.T) {
 	if !strings.Contains(strings.Join(r.Problems, "\n"), "notes.txt: left as it is") {
 		t.Fatalf("problems = %q", r.Problems)
 	}
+	if note := m.Note("conv"); !strings.Contains(note, "Not everything was restored: app: notes.txt: left as it is") {
+		t.Fatalf("the agent was not told what was left: %q", note)
+	}
 	if got := read(t, filepath.Join(dir, "README.md")); got != "# Project\n" {
 		t.Fatalf("other files not reverted: %q", got)
 	}
@@ -664,5 +667,87 @@ func TestMessageReadsCommittedNoteDuringCheckpoint(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("reading a committed note waited for checkpoint capture")
+	}
+}
+
+// interrupted is a conversation whose only turn added a file to each of two
+// repositories, reverted since, and an undo of that revert whose request is
+// cancelled while Git runs filter ("smudge" writes a file, "clean" reads one)
+// in the repository at index slow. The filter waits for the cancellation.
+func interrupted(t *testing.T, filter string, slow int) (m *Manager, added []string, undo func() (Revert, error), again func() (Revert, error)) {
+	t.Helper()
+	dirs := []string{newRepo(t), newRepo(t)}
+	repos := []Repository{{Member: "api", Path: dirs[0]}, {Member: "web", Path: dirs[1]}}
+	for _, dir := range dirs {
+		write(t, filepath.Join(dir, ".gitattributes"), "*.slow filter=slow\n")
+		write(t, filepath.Join(dir, "kept.slow"), "untracked since before the turn\n")
+		added = append(added, filepath.Join(dir, "added.slow"))
+	}
+	m = manager(t, Limits{})
+	if _, err := m.BeginTurn(ctx(t), "conv", repos, "op-1", "both"); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range added {
+		write(t, path, "added by the turn\n")
+	}
+	if err := m.EndTurn(ctx(t), "conv", repos, "", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	revert, err := m.Revert(ctx(t), "conv", 1, nil)
+	if err != nil || len(revert.Problems) != 0 {
+		t.Fatalf("revert = %+v %v", revert, err)
+	}
+	started, proceed := filepath.Join(t.TempDir(), "started"), filepath.Join(t.TempDir(), "proceed")
+	run(t, dirs[slow], "config", "filter.slow."+filter, "touch '"+started+"'; while [ ! -e '"+proceed+"' ]; do sleep 0.02; done; cat")
+	again = func() (Revert, error) { return m.Undo(ctx(t), "conv", revert.ID, nil) }
+	undo = func() (Revert, error) {
+		request, cancel := context.WithCancel(ctx(t))
+		defer cancel()
+		go func() {
+			for !exists(started) && request.Err() == nil {
+				time.Sleep(5 * time.Millisecond)
+			}
+			cancel()
+			_ = os.WriteFile(proceed, nil, 0600)
+		}()
+		return m.Undo(request, "conv", revert.ID, nil)
+	}
+	return m, added, undo, again
+}
+
+func TestAnUndoThatStartedWritingFinishesWhenItsRequestEnds(t *testing.T) {
+	_, added, undo, _ := interrupted(t, "smudge", 0)
+	r, err := undo()
+	if err != nil || len(r.Problems) != 0 {
+		t.Fatalf("undo = %+v %v", r, err)
+	}
+	for _, path := range added {
+		if !exists(path) {
+			t.Fatalf("%s not restored", path)
+		}
+	}
+}
+
+func TestAnUndoInterruptedBeforeItWritesChangesNothingAndCanRunAgain(t *testing.T) {
+	m, added, undo, again := interrupted(t, "clean", 1)
+	if r, err := undo(); err == nil {
+		t.Fatalf("an interrupted undo succeeded: %+v", r)
+	}
+	for _, path := range added {
+		if exists(path) {
+			t.Fatalf("%s restored by an undo that failed", path)
+		}
+	}
+	rec, err := m.List("conv")
+	if err != nil || len(rec.Reverts) != 1 || rec.Reverts[0].UndoneBy != "" {
+		t.Fatalf("the failed undo was recorded: %+v %v", rec.Reverts, err)
+	}
+	if r, err := again(); err != nil || len(r.Problems) != 0 {
+		t.Fatalf("undo again = %+v %v", r, err)
+	}
+	for _, path := range added {
+		if !exists(path) {
+			t.Fatalf("%s not restored", path)
+		}
 	}
 }

@@ -645,19 +645,28 @@ func (m *Manager) Undo(ctx context.Context, conversation, id string, guard func(
 	r.Kind, r.Turn, r.UndoOf = "undo", undone.Turn, undone.ID
 	undone = &rec.Reverts[n-1]
 	undone.UndoneBy = r.ID
-	rec.Note = "[Lazybox] The person undid their last revert: the workspace's files are back as they were just before it. Re-read files before relying on what you remember of them."
+	rec.Note = "[Lazybox] The person undid their last revert: the workspace's files were put back as they were just before it. Re-read files before relying on what you remember of them."
 	return m.record(ctx, rec, r)
 }
+
+// notedProblems bounds the problems the agent's note lists.
+const notedProblems = 10
 
 func (m *Manager) record(ctx context.Context, rec *Record, r Revert) (Revert, error) {
 	// The undone revert is updated in place; append after reading it.
 	rec.Reverts = append(rec.Reverts, r)
-	m.prune(ctx, rec)
+	if len(r.Problems) > 0 {
+		rec.Note += " Not everything was restored: " + strings.Join(r.Problems[:min(len(r.Problems), notedProblems)], "; ") + "."
+	}
+	// The files have changed: the request ending must not leave old refs behind.
+	m.prune(context.WithoutCancel(ctx), rec)
 	return r, m.save(rec)
 }
 
 // restorePoint saves the current files as a safety checkpoint, then restores
-// target in every repository it covers, and checks the result.
+// target in every repository it covers, and checks the result. When ctx ends
+// before the first file changes, nothing changes and it fails; after that it
+// finishes whatever ctx does, so no request leaves the files half restored.
 func (m *Manager) restorePoint(ctx context.Context, rec *Record, target Point, guard func() error) (Revert, error) {
 	release := m.lockRepositories(pointPaths(target))
 	defer release()
@@ -687,6 +696,9 @@ func (m *Manager) restorePoint(ctx context.Context, rec *Record, target Point, g
 			r.Problems = append(r.Problems, safety.Member+": current files could not be saved, so it was left as it is: "+safety.Error)
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		return Revert{}, fmt.Errorf("stopped before any file changed, so it can be tried again: %w", err)
+	}
 	saved, differs := false, false
 	for _, safety := range r.Safety.Repos {
 		if safety.ok() {
@@ -702,6 +714,8 @@ func (m *Manager) restorePoint(ctx context.Context, rec *Record, target Point, g
 	if !differs {
 		return Revert{}, ErrNothingToRevert
 	}
+	// Each Git command still has its own time limit.
+	ctx = context.WithoutCancel(ctx)
 	rec.NextRevert = id
 	scratch := filepath.Join(m.root, "tmp")
 	for _, safety := range r.Safety.Repos {

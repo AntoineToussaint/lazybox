@@ -342,18 +342,20 @@ termination. This prevents orphaned watchers from rebuilding a window against
 an old Vite origin. Dependency changes still require a Dev relaunch; avoid
 reinstalling dependencies underneath a running development environment.
 
-### Rebuild Dev and stage Working from a conversation
+### Latest main to Dev and to Working, from a conversation
 
-In the Lazybox workspace Actions panel, run **Rebuild Dev**
-(`lazybox/rebuild-dev`) to build and launch Dev, or **Stage Working**
-(`lazybox/stage-working`) to build and open Working from main. Each action
-fast-forwards the configured repository home's clean `main` and uses its
-existing environment root. Run one action at a time so both can safely update
+In the Lazybox workspace Actions panel, run **latest-to-dev**
+(`lazybox/latest-to-dev`) to build and launch Dev from the latest main, or
+**latest-to-working** (`lazybox/latest-to-working`) to build and open Working
+from it. Each action pulls first: it fetches `origin/main` and fast-forwards
+the configured repository home's clean `main`, so nobody pulls by hand, and
+uses its existing environment root. A home that is not a clean checkout of
+`main`, or that has local commits, is refused with the reason. Run one action at a time so both can safely update
 the same checkout.
 
 Dev reports readiness when its Runner answers and the rebuilt desktop opens.
 If a launcher predates the managed shutdown receipt, close it yourself before
-the first managed rebuild. Stage Working builds from a Git archive of the selected commit while the old
+the first managed rebuild. latest-to-working builds from a Git archive of the selected commit while the old
 Working app runs. After the build succeeds, the action promotes the candidate,
 restarts the Working Runner and opens its desktop. It reports the running
 candidate ID and revision after Runner and desktop readiness. A Codefly-managed

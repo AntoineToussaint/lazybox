@@ -584,6 +584,12 @@ func Forget(root, id string) error {
 	return os.RemoveAll(filepath.Join(root, id))
 }
 
+// Dropped reports whether err from Attach is a connection that was made and
+// then ended: the host may be dying (asking again finds it Gone) or fine.
+func Dropped(err error) bool {
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)
+}
+
 // Gone reports whether err from Attach, Probe or Stop shows the host no longer
 // exists: its record is missing or nothing listens at its address.
 func Gone(err error) bool {

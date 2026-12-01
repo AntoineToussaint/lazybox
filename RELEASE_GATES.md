@@ -269,8 +269,8 @@ request while staying in sight, CI's UI shards run the gate runner with
   flaky and failed gates with their attempts.
 
 `fixtures/focus-log.mjs` (`logFocus(page)`) prints, only when a gate fails, what
-moved the focus and where typed text landed. `conversation-tabs`, `extensions`
-and `navigation-snippets` use it: each has rarely lost text it typed, in WebKit,
+moved the focus and where typed text landed. `conversation-tabs`, `extensions`,
+`navigation-snippets` and `transcript-polish` use it: each has rarely lost text it typed, in WebKit,
 for a cause not found yet. It retries nothing.
 
 Staging and `make check-release` never retry: `--retry-flaky` is refused for

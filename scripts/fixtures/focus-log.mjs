@@ -1,7 +1,8 @@
 // What moved the focus and where typed text landed, printed when a gate fails.
 //
-// Text filled into a field was lost in rare runs of three WebKit gates
-// (conversation-tabs, extensions, navigation-snippets): a note, a search. It
+// Text filled into a field was lost in rare runs of four WebKit gates
+// (conversation-tabs, extensions, navigation-snippets, transcript-polish): a
+// note, a search, an edited message (the old text was then sent). It
 // did not reproduce on demand: not with late frames, late replies, a late
 // insertion, a cold cache or a busy machine, nor in a page without the app.
 // The next failure says what happened. This changes no outcome: it retries

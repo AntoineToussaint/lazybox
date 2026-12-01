@@ -66,6 +66,7 @@ leave out.
 ### Workspaces and tabs
 
 - **A panel never takes the keyboard back** When a panel you just opened is slow to appear and you have already pressed, chosen or typed something, Lazybox leaves the focus where you put it.
+- **The header fits narrow windows** With a Run control, a window 761 to 1200 px wide no longer scrolls sideways. Tools become icons a little sooner, and below 940 px Run shows its icon; every button keeps its name in its tooltip.
 - **Double-click to choose** Double-click a subscription, a file to track, a snippet or a single-choice answer to use it at once. A snippet is inserted, never sent, and an answer is sent once every question has one.
 - **One menu for each thing** The Mac menu bar shows File first and each menu once. Zoom In, Zoom Out and Actual Size are in View.
 - **⌘W closes a panel, ⇧⌘W a window** File lists Close Panel (⌘W) and Close Window (⇧⌘W). ⌘W never closes a workspace window, and still closes a chat's or other detached window. ⇧⌘T is Reopen Closed Tab, also in File; Surfaces can reopen a window.
@@ -252,6 +253,7 @@ leave out.
 
 ### Runner reliability
 
+- **A dropped connection no longer stops a command** The Runner asks a command's host again before stopping it. A command whose host died meanwhile says its outcome is unknown, not that its cleanup is unconfirmed.
 - **No red flashes while the Runner is busy** A conversation's refresh that is slow or cancelled while reconnecting no longer flashes a red error; only refreshes that keep failing for 15 seconds say so, in words. The Runner's own "context deadline exceeded" and "context canceled" are never shown raw.
 - **A restart no longer reports a running command as cancelled** If the Runner restarts while an agent waits for a command, the agent is never told the command was cancelled because of the restart.
 - **A command adopted by another Runner stays there** When a second Runner takes over a command, the first is always told before its connection ends, instead of sometimes reconnecting and taking the command back. Session hosts started by an earlier release keep the old behaviour until they are next started.

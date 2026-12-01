@@ -25,6 +25,21 @@ try {
  const streams=fixture.calls.filter(c=>c.method==='WatchEvents').length;
  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
  await page.screenshot({path:'/tmp/lazybox-polish-desktop.png',animations:'disabled'});
+ // Run arrives once the workspace's actions are read: the header is only as wide as it gets with it.
+ const run=toolbar.getByRole('button',{name:/^Run /});
+ await expect(run.first()).toBeVisible();
+ // Around each width the header changes at, and with text a little wider, as other systems' fonts are.
+ for(const spacing of ['0','.35px']) {
+  const wider=await page.addStyleTag({content:`.workspace-header,.workspace-header *{letter-spacing:${spacing}}`});
+  for(const width of [1201,1200,1081,1080,941,940,900,820,768,761]) {
+   await page.setViewportSize({width,height:844});
+   await expect(run.first()).toBeVisible();
+   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),{message:`no horizontal page overflow at ${width} px (letter spacing ${spacing})`}).toBeLessThanOrEqual(0);
+   // The page tabs may scroll when something is wider, but with icons for tools (1200 px and below) every one is on screen.
+   if(spacing==='0'&&width<=1200)assert.ok(await toolbar.locator(':scope > nav').evaluate(nav=>nav.scrollWidth<=nav.clientWidth+1),`every page tab fits at ${width} px`);
+  }
+  await wider.evaluate(node=>node.remove());
+ }
  for(const width of [1024,768,390]) {
   await page.setViewportSize({width,height:844});
   await expect(composer).toHaveValue('Keep this draft through navigation and resizing');

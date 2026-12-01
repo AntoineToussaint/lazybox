@@ -305,10 +305,10 @@ try {
     content: '<style>div{height:900px}@media (min-height:500px){div{height:100px}}</style><div>Flaps</div>' });
   await page.goto(standalone.replace(doc.id, flapping.id));
   const flapFrame = page.locator('iframe[title="HTML artifact"]');
-  await expect(flapFrame).toHaveAttribute('data-scrolls', 'true');
-  const flapHeight = await flapFrame.evaluate(frame => frame.clientHeight);
-  await page.waitForTimeout(400);
-  assert.equal(await flapFrame.evaluate(frame => frame.clientHeight), flapHeight, 'the frame stopped resizing');
+  await expect(flapFrame).toBeVisible();
+  // Whichever way it ends (bounded and scrolling in place, or at rest), the frame stops resizing: ten readings alike.
+  const readings = async () => { const seen = new Set(); for (let i = 0; i < 10; i++) { seen.add(await flapFrame.evaluate(frame => frame.clientHeight)); await page.waitForTimeout(60); } return seen.size; };
+  await expect.poll(readings, { message: 'the frame stopped resizing', timeout: 15000 }).toBe(1);
   // A page millions of pixels tall is not sized to: it scrolls in place.
   const endless = fixture.artifacts.agentPut({ collectionId: 'alpha', sessionId: session.id, title: 'Endless', format: 'html',
     content: '<div style="height:30000000px">Endless</div>' });

@@ -1282,7 +1282,8 @@ Resuming preserves the mounted transcript and its projected messages. The succes
 A workspace with exactly one known conversation is one sidebar entry. Clicking it
 opens that saved conversation; it never starts an execution. Multiple
 conversations appear as children only in the selected workspace. Repository names
-stay on the workspace row. The plus icon beside its name opens a new conversation;
+stay on the workspace row. Selecting another workspace preserves the sidebar’s
+scroll position. The plus icon beside its name opens a new conversation;
 the row menu distinguishes deleting the conversation from deleting the workspace.
 The sidebar loads one paginated history index independently of selection, merging
 live execution updates and retaining its last complete history on refresh failure.

@@ -242,13 +242,25 @@ func (b *Bench) UndoRevertCode(ctx context.Context, id, revert string) (codechec
 	return r, err
 }
 
-// noteRevert puts the revert in the conversation, where the person reads
-// what happened to the files. The agent is told with the next message.
-func (b *Bench) noteRevert(e *Execution, r codecheckpoints.Revert) {
+// revertText tells the person what happened to the files, and never that all
+// of them are back when some are not.
+func revertText(r codecheckpoints.Revert) string {
 	text := fmt.Sprintf("Files reverted to before turn %d.", r.Turn)
 	if r.Kind == "undo" {
 		text = fmt.Sprintf("Revert to before turn %d undone; files are back as they were.", r.Turn)
 	}
+	if n := len(r.Problems); n > 0 {
+		text = fmt.Sprintf("Files reverted to before turn %d, but not all of them (problems: %d).", r.Turn, n)
+		if r.Kind == "undo" {
+			text = fmt.Sprintf("Revert to before turn %d undone, but not all files are back as they were (problems: %d).", r.Turn, n)
+		}
+	}
+	return text
+}
+
+// noteRevert puts the revert in the conversation, where the person reads
+// what happened to the files. The agent is told with the next message.
+func (b *Bench) noteRevert(e *Execution, r codecheckpoints.Revert) {
 	head, err := b.latest(e)
 	if err != nil || head.Archived {
 		return
@@ -256,7 +268,7 @@ func (b *Bench) noteRevert(e *Execution, r codecheckpoints.Revert) {
 	if s := head.Engine.Snapshot(); s.Closed {
 		return
 	}
-	_ = b.Record(head, agent.Event{Type: "code_reverted", Text: text, Status: r.Kind, RequestID: r.ID})
+	_ = b.Record(head, agent.Event{Type: "code_reverted", Text: revertText(r), Status: r.Kind, RequestID: r.ID})
 }
 
 // latest is the newest attempt of e's conversation.

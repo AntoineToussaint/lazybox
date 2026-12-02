@@ -153,7 +153,7 @@ func (c *cli) link(args []string) error {
 	noCompletions := f.Bool("no-completions", false, "do not install shell completions")
 	force := f.Bool("force", false, "replace a lazybox in that directory that is not a Lazybox release's")
 	dryRun := f.Bool("dry-run", false, "say what would change, change nothing")
-	removeOlder := f.Bool("remove-older", false, "remove an older Lazybox installed by Homebrew that comes first on your PATH: runs `brew uninstall lazybox`, after asking")
+	removeOlder := f.Bool("remove-older", false, "remove an older Lazybox installed by Homebrew that comes first on your PATH: runs `brew uninstall --formula lazybox`, after asking")
 	yes := f.Bool("yes", false, "with --remove-older: do not ask for confirmation")
 	if _, err := c.parse(f, args); err != nil {
 		return err
@@ -184,7 +184,7 @@ func (c *cli) link(args []string) error {
 				kind = "link"
 			}
 			if resolved, err := filepath.EvalSymlinks(res.Link); err == nil && homebrewPrefix(resolved) != "" {
-				return fail(exitFailure, "%s is an older Lazybox, installed by Homebrew: remove it with `brew uninstall lazybox` (or `lazybox link --remove-older`), then link again; or pass --dir to link elsewhere", res.Link)
+				return fail(exitFailure, "%s is an older Lazybox, installed by Homebrew: remove it with `brew uninstall --formula lazybox` (or `lazybox link --remove-older`), then link again; or pass --dir to link elsewhere", res.Link)
 			}
 			return fail(exitFailure, "%s is already a %s that is not this Lazybox's (perhaps an older Lazybox); pass --force to replace it, or --dir to link elsewhere", res.Link, kind)
 		}
@@ -445,7 +445,7 @@ func (c *cli) uninstall(args []string) error {
 		c.out("  Your conversations, subscriptions and settings are kept in %s.\n", in.Paths.Support)
 	}
 	if app != "" {
-		c.out("  To remove the app itself, drag %s to the Trash (or `brew uninstall --cask lazybox-v2`).\n", app)
+		c.out("  To remove the app itself, drag %s to the Trash (or `brew uninstall --cask lazybox`).\n", app)
 	} else if in.Paths.OS == "linux" && !strings.HasPrefix(in.Layout.Root, in.Paths.Support+string(filepath.Separator)) {
 		c.out("  To remove the release itself, delete %s.\n", in.Layout.Root)
 	}

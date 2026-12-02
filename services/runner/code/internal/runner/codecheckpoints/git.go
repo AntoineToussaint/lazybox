@@ -15,6 +15,9 @@ import (
 // gitTimeout bounds one Git invocation; a whole snapshot is bounded by its caller.
 const gitTimeout = 60 * time.Second
 
+// gitWaitDelay bounds the wait for a stopped Git's output to close.
+const gitWaitDelay = 2 * time.Second
+
 // diffLimit bounds a diff shown to a person, like workspace review does.
 const diffLimit = 1 << 20
 
@@ -72,6 +75,8 @@ func (c gitCall) command(ctx context.Context, args []string) *exec.Cmd {
 	base := []string{"-c", "core.fsmonitor=false", "-c", "core.safecrlf=false", "-c", "gc.auto=0", "-c", "advice.addEmbeddedRepo=false", "-c", "core.quotePath=false", "-C", c.dir}
 	cmd := exec.CommandContext(ctx, "git", append(base, args...)...)
 	cmd.Env = gitEnv(c.index)
+	// A filter Git started can outlive it and hold its output open.
+	cmd.WaitDelay = gitWaitDelay
 	if c.stdin != nil {
 		cmd.Stdin = bytes.NewReader(c.stdin)
 	}

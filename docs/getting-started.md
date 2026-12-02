@@ -3,7 +3,6 @@
 Ten minutes from a clone to an agent working in its own workspace.
 
 - [Install](#install)
-- [Build from source](#build-from-source)
 - [First launch](#first-launch)
 - [Your first workspace](#your-first-workspace)
 - [Your first agent](#your-first-agent)
@@ -37,54 +36,8 @@ Once releases are published on the
 install the disk image instead; from the first stable release, Homebrew too,
 and updates arrive in the app
 ([Install a published release](install.md#install-a-published-release)). To
-work on Lazybox itself, see [Build from source](#build-from-source) below.
-
-## Build from source
-
-This is for working **on** Lazybox: Dev and Working run straight from your
-checkout, each with its own Runner and data. To use Lazybox, `make install`
-(above) is all you need. On **macOS** (the desktop app has only been built
-and tested there).
-
-**You need**
-
-| Tool | Version | Why |
-| --- | --- | --- |
-| Git | any recent | worktrees for every workspace |
-| Go | 1.27 or newer | the Runner and the `lazybox` CLI |
-| Node.js / npm | 24+ / 11+ | the app's interface and the Claude worker |
-| Rust | 1.90 or newer | the native desktop app (Tauri) |
-| [Codefly](https://github.com/codefly-dev) CLI | current | builds and supervises the Runner |
-| Claude Code and/or Codex | installed | the agents themselves; sign in once, or add accounts later in Settings |
-| Tailscale | optional | only to [pair your phone](guides/phone.md) |
-
-**Build and launch**
-
-```sh
-git clone https://github.com/AntoineToussaint/lazybox.git
-cd lazybox
-make deps                                # npm dependencies, once
-
-# Freeze a build you will use day to day ("Working"):
-make stage                               # builds the Working snapshot and prints its candidate ID
-make promote RELEASE=<that id>
-make working                             # opens Lazybox; keep this terminal open
-```
-
-Run `make check-release` separately when qualifying a release.
-To try Lazybox straight from your checkout instead, run `make dev`: it
-opens **Lazybox Dev**, a separate app with its own Runner and data, which
-reloads as the source changes.
-
-Check **Settings → About & updates → Versions** for the build time of the running desktop app.
-
-Keep the launcher's terminal open. Closing the window leaves the Runner — and
-your agents — running; `Ctrl+C` in the launcher stops the Runner. Agents keep
-running even then, and the next Runner picks them up again.
-
-> **Working and Dev are separate.** Each has its own workspaces, conversations
-> and GitHub connection, so experimenting in Dev never disturbs your real work.
-> See [the internal notes](../ENVIRONMENTS.md) for where each keeps its data.
+work on Lazybox itself, see
+[CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## First launch
 
@@ -103,10 +56,9 @@ window is closed), and offers to add the `lazybox` command to your terminal.
 Choose **Set up Lazybox**; when it says the Runner is running, choose **Open
 Lazybox**. If another `lazybox` comes first on your PATH, the window says
 what it is and how to fix it; for an older Lazybox installed by Homebrew, it
-offers to remove it (`brew uninstall lazybox`, shown before it runs). More in
+offers to remove it (`brew uninstall --formula lazybox`, shown before it runs). More in
 [Install → First run](install.md#first-run). `make install` has already
-done this, and Dev and Working skip this window too (their launcher runs the
-Runner), so they open straight to the welcome below.
+done this, so the app opens straight to the welcome.
 
 ![The first-run welcome: connect a subscription, start a task, five keys](images/welcome.webp)
 
@@ -243,10 +195,8 @@ lazybox inbox                            # what needs you
 ```
 
 If you also have an older Lazybox installed, mind which `lazybox` comes first
-on your `PATH` (`brew uninstall lazybox` removes one Homebrew installed).
-Agents always get this one. Working on Lazybox itself? Build the CLI from your
-checkout with `make build-go` (it writes `bin/lazybox`); it finds the
-running Working or Dev Runner by itself. See [the CLI reference](reference/cli.md).
+on your `PATH` (`brew uninstall --formula lazybox` removes one Homebrew installed).
+Agents always get this one. See [the CLI reference](reference/cli.md).
 
 ## Next steps
 

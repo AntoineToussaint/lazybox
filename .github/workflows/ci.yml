@@ -71,7 +71,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.profile == 'full'
     # One job, though two side by side would be faster: macOS runners are scarce,
-    # and a job that never gets one fails the run.
+    # and a job that never gets one fails the run (rerun-unacquired.yml then
+    # runs it again).
     name: go (vet, test, race, launcher)
     runs-on: macos-15
     timeout-minutes: 40

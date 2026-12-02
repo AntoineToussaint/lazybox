@@ -6,7 +6,7 @@ Lazybox V2 helps humans and agents deliver complex work together while preservin
 
 One initiative can involve several repositories, agents, applications, reviewers, and machines. The human has to understand ownership, dependencies, decisions, and integration while the underlying work keeps changing. Opening another session increases available execution without necessarily making the whole effort easier to direct.
 
-V1 already contains substantial coordination machinery. Its [epic implementation](https://github.com/AntoineToussaint/lazybox-v1/blob/28a9a73d1a44e7797d1285597257123a1db0a13f/crates/server/src/epics.rs), [work model](https://github.com/AntoineToussaint/lazybox-v1/blob/28a9a73d1a44e7797d1285597257123a1db0a13f/crates/core/src/work.rs), and [review model](https://github.com/AntoineToussaint/lazybox-v1/blob/28a9a73d1a44e7797d1285597257123a1db0a13f/crates/core/src/review.rs) are relevant inputs. V2 needs a coherent product experience around these concerns, with all reused implementation reviewed against its new responsibility.
+V1 already contains substantial coordination machinery. Its epic implementation (`crates/server/src/epics.rs`), work model (`crates/core/src/work.rs`), and review model (`crates/core/src/review.rs`) are relevant inputs. V2 needs a coherent product experience around these concerns, with all reused implementation reviewed against its new responsibility.
 
 The user's reported pain includes the terminal interaction model, difficult UI development workflows, ineffective multi-window use, and supervising many agents. V2 must make that work visible and actionable without requiring continual reconstruction of individual conversations.
 

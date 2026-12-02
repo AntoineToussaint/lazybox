@@ -7,9 +7,7 @@ anything marked **Preview** works but is incomplete or not yet packaged.
 
 > **Lazybox is an early preview.** You install it from a clone with one
 > command, `make install` ([Install from source](install.md#install-from-source)).
-> Testing it? Start with [the testers' guide](testers.md). The `lazybox`
-> formula on Homebrew is the older terminal inbox — its docs are at
-> [lazybox.ai/docs](https://lazybox.ai/docs/).
+> Testing it? Start with [the testers' guide](testers.md).
 
 ## Start
 
@@ -43,7 +41,7 @@ Task by task:
 | Run Gemini CLI, Goose, OpenCode or any other ACP agent | [Gemini CLI, Goose and other agents](guides/other-agents.md) |
 | Give every agent the same MCP servers, whichever provider runs it | [MCP servers](guides/mcp-servers.md) |
 | Answer my agents from my phone | [Pair your phone](guides/phone.md) |
-| See Dev, Working and my other Runners in one window | [Several Runners in one window](guides/several-runners.md) |
+| See several Runners in one window | [Several Runners in one window](guides/several-runners.md) |
 | Arrange panels, pages and windows | [Layouts and docking](guides/layouts.md) |
 | Switch to light, make my own theme, change fonts, zoom, notifications | [Appearance and notifications](guides/appearance.md) |
 | Talk instead of typing: dictate, say commands, hear replies | [Voice](guides/voice.md) |
@@ -71,5 +69,5 @@ Task by task:
 
 ## Contributing
 
-The design notes, audits, plans and test evidence behind V2 are indexed in
-[internal docs](internal/README.md).
+To work on Lazybox itself, see
+[CONTRIBUTING.md](../CONTRIBUTING.md).

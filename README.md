@@ -80,7 +80,7 @@ of your own · [missions](docs/guides/missions.md) and
 
 ## Known limitations
 
-- **Desktop app:** Apple Silicon Mac. The separate [Linux Runner](REMOTE_RUNNERS.md) supports remote execution.
+- **Desktop app:** Apple Silicon Mac. The separate [Linux Runner](docs/install.md#runner-on-a-linux-machine) supports remote execution.
 - **Self-hosted.** The Runner and agents run on your Mac or on a Linux machine you manage.
 - **The phone is a web page**, reached over [Tailscale](docs/guides/phone.md);
   there is no phone app.
@@ -90,9 +90,6 @@ of your own · [missions](docs/guides/missions.md) and
 - **Builds from source update with `make update`**, not in the app, and are signed
   for your Mac only. A disk image, Homebrew and in-app updates come with
   published releases ([Install](docs/install.md#install-a-published-release)).
-- **The `lazybox` Homebrew formula is not this app.** It installs
-  [V1](https://github.com/AntoineToussaint/lazybox-v1), the older terminal
-  inbox.
 - More in the testers' guide: [what not to rely on yet](docs/testers.md#what-not-to-rely-on-yet).
 
 ## Documentation

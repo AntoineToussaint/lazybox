@@ -3,7 +3,7 @@
 Guidance for any coding agent working in this repository (Claude Code, Codex,
 Cursor, …). This file is the canonical source; `CLAUDE.md` points here.
 
-## What is Lazybox V2?
+## What is Lazybox?
 
 A development environment across phone, iPad, laptop and several displays. A
 **Runner** (Go, a Codefly `go-grpc` service) executes agents, commands,
@@ -12,9 +12,10 @@ by Tauri on the desktop and by a browser on the phone) show the same state. The
 coordinating **Hub** is planned, not built. Start with [README.md](README.md);
 it indexes every design document.
 
-V1 (the Rust TUI and daemon) lives in
-[lazybox-v1](https://github.com/AntoineToussaint/lazybox-v1). Nothing from V1
-is imported without the review in [REUSE_AUDIT.md](REUSE_AUDIT.md).
+There is one Lazybox: this repository. The earlier terminal app (the Rust TUI
+and daemon, "V1") is retired and its repository is not published: never link
+to it. Nothing from its code is imported without the review in
+[REUSE_AUDIT.md](REUSE_AUDIT.md).
 
 ## How to behave
 

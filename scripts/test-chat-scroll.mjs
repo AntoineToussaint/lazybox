@@ -239,9 +239,12 @@ async function run(name,engine){
   await pane.evaluate(node=>{
    const box=node.getBoundingClientRect(),hit=document.elementFromPoint(box.left+node.clientWidth/2,box.top+1);
    if(!hit?.closest('[data-message-id]'))throw new Error('expected a transcript anchor');
-   hit.replaceWith(hit.cloneNode(true));
+   const copy=hit.cloneNode(true);hit.replaceWith(copy);window.__replaced={hit,copy};
   });
   await shift('240px','An earlier row growing after the anchored element is replaced');
+  // React still writes to the node it made, not to the copy. Put its node back:
+  // when the hit is the streaming reply, the copy never shows another line.
+  await pane.evaluate(()=>{const{hit,copy}=window.__replaced;copy.replaceWith(hit);});
   await expect(latest).toBeVisible();
   // Sending mid-stream, while reading, returns to the bottom and follows.
   await page.getByRole('textbox',{name:'Message',exact:true}).fill('One more thing');await page.getByRole('button',{name:'Send message',exact:true}).click();

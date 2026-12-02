@@ -80,7 +80,7 @@ func (c *cli) diagnose(ctx context.Context) []check {
 	in, err := c.setup().installer()
 	if err != nil {
 		add(check{ID: "release", Title: "Release", Status: checkFail, Detail: err.Error(), Fix: platformFix(
-			"Install Lazybox from its disk image or `brew install --cask lazybox-v2`, then run the `lazybox` it ships",
+			"Install Lazybox from its disk image or `brew install --cask lazybox`, then run the `lazybox` it ships",
 			"Unpack a Lazybox Runner release (docs/install.md, \"Runner on a Linux machine\"), then run the `lazybox` it ships")})
 		return checks
 	}
@@ -268,7 +268,7 @@ func signInCheck(p *pb.ProviderStatus) (check, bool) {
 	}
 	k := check{ID: "signin-" + p.GetProvider(), Title: title, Status: checkWarn}
 	signIn := map[string]string{
-		"claude": "Settings → Subscriptions → Add subscription → Claude, or `claude` then /login in a terminal",
+		"claude": "Settings → Agents & workspaces → Claude → paste an Anthropic API key, or `claude` then /login in a terminal",
 		"codex":  "Settings → Subscriptions → Add subscription → Codex, or `codex login` in a terminal",
 	}[p.GetProvider()]
 	var usable, others []string

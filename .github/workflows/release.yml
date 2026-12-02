@@ -13,13 +13,12 @@
 #   3. publish  — a GitHub release for the tag with every artifact (never
 #                 marked Latest). A stable version (no `-suffix`) also updates
 #                 latest.json on the rolling `v2-updates` release every
-#                 installed app polls, and pushes Casks/lazybox-v2.rb and the
+#                 installed app polls, and pushes Casks/lazybox.rb and the
 #                 lazybox-runner formula to the AntoineToussaint/homebrew-lazybox
-#                 tap (beside V1's `lazybox` formula, which it leaves alone).
+#                 tap, removing the tap's older `lazybox` formula in the same commit.
 #                 A prerelease (`v2-v0.1.0-pre.1`) is the GitHub release only.
 #
-# Signing follows the secrets that exist (the names V1 used, so one set signs
-# both; lazybox-v1's docs/desktop-release-signing.md is the runbook):
+# Signing follows the secrets that exist (RELEASING.md, "Get the Apple secrets"):
 #   APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY  → Developer ID signing
 #   + APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID (or APPLE_API_KEY, APPLE_API_ISSUER,
 #     APPLE_API_KEY_P8 base64)                                            → notarization + stapling
@@ -132,6 +131,22 @@ jobs:
             exit 1
           fi
 
+      - name: Require the Homebrew tap token for a stable release
+        # Only a tag push publishes; a dry run of a tag needs no token.
+        if: github.event_name == 'push'
+        # A stable release pushes the cask and the Linux formula to the tap.
+        # Found here, before a two-hour build, rather than as a release whose
+        # Homebrew packages silently stayed behind.
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          if [ "$PRERELEASE" != true ] && [ -z "${TAP_TOKEN:-}" ]; then
+            echo "::error::HOMEBREW_TAP_TOKEN is not set: a stable release publishes the cask and the Linux formula to $TAP_REPO (RELEASING.md)."
+            exit 1
+          fi
+
       - name: Report how this release will be signed
         run: |
           if [ "$HAS_CERT" = true ] && [ "$HAS_NOTARY" = true ]; then
@@ -161,7 +176,7 @@ jobs:
         with:
           workspaces: apps/desktop/src-tauri -> ../../../.cache/release/target
 
-      # V1's import step (release-desktop.yml): a temporary keychain holding
+      # A temporary keychain holding
       # only the Developer ID certificate, removed with the runner.
       # Third-party actions in this job, which holds the signing secrets, are
       # pinned to a commit (the version in the comment), never a movable tag.
@@ -214,7 +229,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: lazybox-v2-${{ steps.version.outputs.version }}
+          name: lazybox-${{ steps.version.outputs.version }}
           path: dist/${{ steps.version.outputs.version }}/
           if-no-files-found: error
           retention-days: 30
@@ -238,7 +253,7 @@ jobs:
       - uses: Homebrew/actions/setup-homebrew@b4c226ae32acab42c7c2c0745ad224a1e9958022
       - uses: actions/download-artifact@v8
         with:
-          name: lazybox-v2-${{ needs.build.outputs.version }}
+          name: lazybox-${{ needs.build.outputs.version }}
           path: dist
       - run: bash scripts/release/test-brew-install.sh dist
 
@@ -262,7 +277,7 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: lazybox-v2-${{ needs.build.outputs.version }}
+          name: lazybox-${{ needs.build.outputs.version }}
           path: dist
 
       - name: Verify the checksums
@@ -282,7 +297,7 @@ jobs:
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "$title" --notes-file dist/RELEASE_NOTES.md "${flags[@]}" \
             dist/Lazybox_*.dmg dist/Lazybox_*.app.tar.gz dist/Lazybox_*.app.tar.gz.sig \
-            dist/latest.json dist/lazybox-v2.rb dist/lazybox-runner.rb dist/SHA256SUMS dist/release.json \
+            dist/latest.json dist/lazybox.rb dist/lazybox-runner.rb dist/SHA256SUMS dist/release.json \
             dist/lazybox-runner-*-linux-*.tar.gz dist/lazybox-runner-*-linux-*.tar.gz.sha256 \
             dist/lazybox-cli-*-linux-*.tar.gz dist/lazybox-cli-*-linux-*.tar.gz.sha256
 
@@ -308,11 +323,11 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${TAP_TOKEN:-}" ]; then
-            echo "::warning::HOMEBREW_TAP_TOKEN is not set: Homebrew packages were attached to the release but not published to the tap."
-            exit 0
+            echo "::error::HOMEBREW_TAP_TOKEN is not set: Homebrew packages were attached to the release but not published to the tap."
+            exit 1
           fi
           sha="$(awk '/\.dmg$/ { print $1 }' dist/SHA256SUMS)"
-          # V1's tested publisher, copied (scripts/release/publish-cask_test.sh): first
-          # publish, no-op and push-race handling, for another cask path.
-          scripts/release/publish-cask.sh packaging/homebrew/lazybox-v2.rb.tmpl \
-            "$VERSION" "$sha" "https://x-access-token:${TAP_TOKEN}@github.com/${TAP_REPO}.git" Casks/lazybox-v2.rb dist/lazybox-runner.rb
+          # Tested by scripts/release/publish-cask_test.sh: first publish, no-op,
+          # push-race handling and removal of the older `lazybox` formula.
+          scripts/release/publish-cask.sh packaging/homebrew/lazybox.rb.tmpl \
+            "$VERSION" "$sha" "https://x-access-token:${TAP_TOKEN}@github.com/${TAP_REPO}.git" Casks/lazybox.rb dist/lazybox-runner.rb

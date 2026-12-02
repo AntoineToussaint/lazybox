@@ -282,7 +282,7 @@ pub async fn link_cli(app: tauri::AppHandle, window: tauri::Webview) -> Result<V
 
 /// Removes an older Lazybox installed by Homebrew that comes first on the
 /// person's PATH: `lazybox link --remove-older --yes`, which runs
-/// `brew uninstall lazybox` and reports its output. The setup window calls it
+/// `brew uninstall --formula lazybox` and reports its output. The setup window calls it
 /// only after the person confirmed the exact command it showed; the CLI finds
 /// what to remove itself and refuses anything but Homebrew's formula.
 #[tauri::command]

@@ -977,7 +977,15 @@ could not restore. A path where something the safety checkpoint left out sits
 now (an ignored file, one too large or past the untracked limit, a nested
 repository, or a folder still holding ignored files that the revert would
 replace with a file) is left as it is and named: undo could not bring it back. **Undo revert** (in the toast, and on the reverted turn's
-marker) restores the safety checkpoint; an undo is itself undoable. The
+marker) restores the safety checkpoint; an undo is itself undoable. A request
+that ends (a timeout, a closed window) before the first file changes changes
+nothing, and can be tried again; once files change, the request ending no longer
+stops it. The revert and its safety checkpoint are recorded before the first file
+changes, so one the Runner stopped part-way is listed as unfinished and can be
+undone. When some files could not be restored, the notice (in an open
+conversation) and the agent's note say so. A repository whose files could not be
+saved first is left as it is while the others are restored; an undo that left one
+out cannot be run again for it. The
 conversation is kept, not truncated: a Runner notice records the revert, and the
 agent is told with the next message (through the same path as instruction
 updates) that files were reverted and must be re-read. In a Codex coding conversation, **Fork after this turn…** opens a separate

@@ -82,10 +82,18 @@ node scripts/release-gates.mjs run ui --only <ids>   # selected UI gates
 catalog CI runs; [RUNNING.md](RUNNING.md) covers launching and options;
 [ENVIRONMENTS.md](ENVIRONMENTS.md) covers Dev, Working, staging and promotion.
 
+**Fast tests here, long tests in CI.** Before a push, run what is quick: the
+tests of the code you changed, the typecheck, formatting and vet. Then push
+and let CI run the long suites (the full Go suite, the race-checked restart
+tests, the UI gate catalog), read its result and fix what it flags. Do not run
+the long suites here first: CI runs them again on machines that are not
+loaded, so running them twice costs the wait twice and slows every other agent
+on this box. Run a long suite here only to reproduce a CI failure, or when CI
+does not run it. A pull request still merges only on green CI.
+
 **This box is shared with other agents.** The Makefile defaults to one Go
 build job, `GOMAXPROCS=1` and one Cargo job. Sample the load (`uptime` against
-the core count) before raising them. Throttling changes how hard you build,
-never whether the full gate runs before you push.
+the core count) before raising them.
 
 ## Conventions
 

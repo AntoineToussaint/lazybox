@@ -153,16 +153,18 @@ whenever they switch projects. Requiring one would make "it starts at login"
 depend on the shell setup of each machine. The bundled Node (about 110 MB,
 the official build, keeping the Node.js Foundation's own Developer ID
 signature) lives in its own directory, never on an agent's PATH: agents keep
-the person's `node`. The same reasoning ships the Claude Code binary the
-pinned SDK resolves (Anthropic's signature kept), so the worker and the CLI
-it drives are the versions the gates ran.
+the person's `node`. A build that includes Claude Code (from source, or a
+local `make release`) takes the binary the pinned SDK resolves (Anthropic's
+signature kept), so the worker and the CLI it drives are the versions the
+gates ran; a published release does not include it (below).
 
 ### Building without Claude Code
 
 Anthropic's terms say that preinstalling Claude Code in a product needs their
 Commercial Terms, and its licence grants no redistribution
-([CLAUDE_COMPLIANCE.md](CLAUDE_COMPLIANCE.md), R4). Whether a public release
-ships it is the publisher's decision; the build can leave it out either way:
+([CLAUDE_COMPLIANCE.md](CLAUDE_COMPLIANCE.md), R4). **Published releases
+leave it out**: the release workflow passes `--without-claude-code` for every
+build, candidates included. A local build chooses:
 
 ```sh
 make release VERSION=0.2.0 RELEASE_FLAGS=--without-claude-code

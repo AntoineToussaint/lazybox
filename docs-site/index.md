@@ -21,13 +21,15 @@ hero:
 
 <div class="lb-install">
 
+[Download the Mac preview](https://github.com/AntoineToussaint/lazybox/releases) for an Apple Silicon Mac running macOS 13.5 or later: open the disk image and drag Lazybox onto Applications. Or build it from source:
+
 ```sh
 git clone https://github.com/AntoineToussaint/lazybox.git
 cd lazybox
 make install
 ```
 
-Build the preview on an Apple Silicon Mac running macOS 13.5 or later. See [Install](/install) for prerequisites.
+See [Install](/install) for both ways, and for opening a prerelease that is not yet signed by Apple.
 
 </div>
 

@@ -102,6 +102,8 @@ export function modelName(id: string): string {
   if (claude) return `${claude[1][0].toUpperCase()}${claude[1].slice(1)} ${claude[2]}${claude[3] ? '.' + claude[3] : ''}${claude[4] ? ' (1M)' : ''}`;
   const gpt = /^gpt-(\d+(?:\.\d+)?)((?:-[a-z]+)*)$/i.exec(raw);
   if (gpt) return `GPT-${gpt[1]}${gpt[2].split('-').filter(Boolean).map(word => ' ' + word[0].toUpperCase() + word.slice(1)).join('')}`;
+  // A family alias on its own ("fable", before the provider says which Fable) is still a name.
+  if (/^(opus|sonnet|haiku|fable)$/.test(raw)) return raw[0].toUpperCase() + raw.slice(1);
   return raw;
 }
 /** "Claude · Opus 5.5", or the agent alone before a model is known: the chat header and the message box say the same. */

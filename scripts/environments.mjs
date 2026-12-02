@@ -1,10 +1,11 @@
 // Independent native applications and Runner state, with explicit promotion of
 // frozen source/build snapshots. This is the local macOS dogfooding launcher.
 import { watch } from 'node:fs';
-import { spawn } from 'node:child_process';
+import { spawn, execFile } from 'node:child_process';
 import { once } from 'node:events';
 import { cp, mkdir, readFile, writeFile, rename, rm, readdir, lstat, realpath } from 'node:fs/promises';
 import { resolve, dirname, join, relative, isAbsolute } from 'node:path';
+import { devNull } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { randomUUID, createHash } from 'node:crypto';
 import { runnerArguments, runnerLaunchEnvironment } from './runner-command.mjs';
@@ -86,6 +87,29 @@ async function buildSnippetAdapter(source, target = join(source, '.cache', 'snip
 // source as the Runner. It is built beside its final path and renamed over
 // it, so an agent never executes a half-written binary.
 const goBuildCLI = (source, output) => run('go', ['build', '-o', output, './cmd/lazybox'], join(source, 'services/runner/code'));
+// The Runner is compiled here, before anything waits on it or stops the one it
+// replaces. Codefly builds it again when it runs the service, with the same
+// Go environment and flags, so every package comes from Go's build cache and
+// only the link is repeated: a slow compile (a loaded machine, a cold cache)
+// is then not charged to the Runner's start limit, and a compile failure is
+// reported as one while the previous Runner still serves.
+const goBuildRunner = source => run('go', ['build', '-o', devNull, '.'], join(source, 'services/runner/code'));
+export async function prebuildRunner(source, build = goBuildRunner) {
+  try { await build(source); }
+  catch (error) { throw new Error(`Runner build failed: ${error.message}`, { cause: error }); }
+}
+// The worker's TypeScript watcher compiles workers/claude-sdk and reads
+// node_modules, yet it watches the whole checkout and compiles again on a
+// change anywhere in it: a Go build, a test's cache, an agent's worktree being
+// deleted. Under a busy checkout it never rests. It is told to leave every
+// other directory of the checkout alone, and the ones that only appear later.
+export async function workerWatchExclusions(source) {
+  const names = new Set(['.cache', '.claude', '.git']);
+  for (const entry of await readdir(source, { withFileTypes: true })) {
+    if (entry.isDirectory() && entry.name !== 'workers' && entry.name !== 'node_modules') names.add(entry.name);
+  }
+  return [...names].sort().map(name => join(source, name));
+}
 export async function buildCLI(source, directory, build = goBuildCLI) {
   await mkdir(directory, { recursive: true });
   const temporary = join(directory, `.lazybox-${randomUUID()}`);
@@ -304,11 +328,15 @@ export async function builtOutputsDigest(source) {
 }
 // Promotion and both launch paths share artifact validation. A mutable compiled
 // worker is execution code too, even though dist is excluded from source hashes.
+export const RELEASE_FORMATS = [1, 2, 3, 4];
 export async function readValidatedRelease(environmentRoot, id) {
   const directory = releasePath(environmentRoot, id);
   const source = join(directory, 'source'), app = join(directory, 'Lazybox.app');
   const metadata = JSON.parse(await readFile(join(directory, 'release.json'), 'utf8'));
-  if (![1, 2, 3, 4].includes(metadata.version) || metadata.id !== id || await digestTree(source) !== metadata.sourceDigest || await digestTree(app, () => true) !== metadata.appDigest) throw new Error('Release is incomplete or changed after validation; stage again');
+  // A release staged by a newer checkout is intact, not damaged: say which
+  // launcher cannot read it, rather than asking for a stage that changes nothing.
+  if (!RELEASE_FORMATS.includes(metadata.version)) throw new Error(`Release ${id} uses release format ${metadata.version}, and this launcher (${root}) reads formats ${RELEASE_FORMATS[0]} to ${RELEASE_FORMATS.at(-1)}. Launch it from the checkout that staged it, or update this checkout.`);
+  if (metadata.id !== id || await digestTree(source) !== metadata.sourceDigest || await digestTree(app, () => true) !== metadata.appDigest) throw new Error('Release is incomplete or changed after validation; stage again');
   if (metadata.version === 2) {
     validateReleaseReceipt(metadata.gateReceipt, await loadGateCatalog(source), metadata.sourceDigest);
   }
@@ -320,6 +348,33 @@ export async function readValidatedRelease(environmentRoot, id) {
     if (metadata.builtDigest !== await builtOutputsDigest(source)) throw new Error('The built lazybox command, browser worker or phone app changed after validation; stage again');
   }
   return { metadata, source, app };
+}
+// Every staged release holds a Lazybox.app with Working's bundle identifier.
+// macOS (LaunchServices) remembers each one it has seen and opens whichever it
+// prefers when something opens the app by identifier: a notification, a link,
+// the Dock. That opened an old release beside the current one. Only the pinned
+// No release's own app stays registered, only the one path Working runs from
+// (workingAppPath): whoever changes the pin of a real environment (make
+// promote, a managed update and its rollback) or launches Working calls this.
+const LSREGISTER = '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister';
+const lsregister = args => new Promise((done, fail) => execFile(LSREGISTER, args, error => error ? fail(error) : done()));
+export async function registerOnlyCurrentApp(environmentRoot, id, register = lsregister) {
+  try { await registerApps(environmentRoot, id, register); }
+  catch (error) { console.error(`Could not update the Lazybox app registered with macOS: ${error.message}`); }
+}
+async function registerApps(environmentRoot, id, register) {
+  const releases = join(environmentRoot, 'releases');
+  for (const entry of (await readdir(releases, { withFileTypes: true })).sort((a, b) => a.name < b.name ? -1 : 1)) {
+    if (!entry.isDirectory()) continue;
+    const app = join(releases, entry.name, 'Lazybox.app');
+    try { await lstat(app); } catch (error) { if (error.code === 'ENOENT') continue; throw error; }
+    // Unregistering an app macOS never saw fails; that is the wanted state.
+    await register(['-u', app]).catch(() => {});
+  }
+  // Working runs from one path (workingAppPath); it is there once Working has been launched.
+  const installed = workingAppPath(environmentPaths(environmentRoot, 'working'));
+  try { await lstat(installed); } catch (error) { if (error.code === 'ENOENT') return; throw error; }
+  await register(['-f', installed]);
 }
 export async function promote(environmentRoot, id) {
   const { metadata } = await readValidatedRelease(environmentRoot, id);
@@ -405,6 +460,75 @@ export async function waitForDesktop(receipt, desktop, stopping, limitMs = DESKT
   throw new Error('Desktop did not finish starting');
 }
 
+// One place for Working's app, whatever release it is.
+//
+// Each release holds its own Lazybox.app, and the desktop used to run from
+// there. macOS knows an app by its path: after an update the old release's
+// app had exited but kept its Dock tile (macOS keeps the tile of an app whose
+// launcher's other processes, the agents, still run), and a click on that
+// tile started the old release again, beside the new one. Run from one path,
+// an update replaces the app where the Dock already has it: one tile, and a
+// click on it brings the running app forward.
+export function workingAppPath(paths) { return join(paths.directory, 'app', 'Lazybox.app'); }
+// Puts the release's app at that path and returns it. Already there (same
+// content): nothing is written. Otherwise the copy is checked against the
+// release's digest and swapped in by renames, so the path never holds half an app.
+export async function installWorkingApp(paths, releaseApp, appDigest) {
+  const target = workingAppPath(paths), parent = dirname(target);
+  const wanted = appDigest || await digestTree(releaseApp, () => true);
+  try { if (await digestTree(target, () => true) === wanted) return target; }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
+  await mkdir(parent, { recursive: true, mode: 0o700 });
+  const staged = join(parent, `.staged-${randomUUID()}.app`);
+  try {
+    await cp(releaseApp, staged, { recursive: true, force: false, errorOnExist: true, preserveTimestamps: true });
+    if (await digestTree(staged, () => true) !== wanted) throw new Error('The Working app changed while it was being installed; stage again');
+    const replaced = join(parent, `.replaced-${randomUUID()}.app`);
+    let old = true;
+    try { await rename(target, replaced); } catch (error) { if (error.code !== 'ENOENT') throw error; old = false; }
+    await rename(staged, target);
+    if (old) await rm(replaced, { recursive: true, force: true }).catch(() => {});
+  } finally { await rm(staged, { recursive: true, force: true }).catch(() => {}); }
+  return target;
+}
+// A Dev desktop can outlive the launcher that opened it: the launcher was
+// killed, or the window was reopened by hand. The next launch then starts a
+// second one, which hands its arguments to the first and exits; the first
+// refuses another Runner's endpoint, and the launch fails with "Desktop did
+// not finish starting". A launch first closes the Dev desktops still open on
+// this environment's endpoint: this build tree's binary, that exact endpoint,
+// nothing else.
+export function leftoverDevDesktops(processList, environmentRoot, paths) {
+  const command = `${join(environmentRoot, 'build', 'dev', 'debug', 'lazybox-v2-desktop')} --endpoint ${paths.endpoint}`;
+  const pids = [];
+  for (const line of processList.split('\n')) {
+    const match = /^\s*(\d+)\s+(.+)$/.exec(line);
+    if (match && match[2].trim() === command) pids.push(Number(match[1]));
+  }
+  return pids;
+}
+/** Asks each process to stop and waits until all are gone; throws naming those still running after `limitMs`. */
+export async function stopProcesses(pids, limitMs = 10_000) {
+  const left = new Set();
+  for (const pid of pids) {
+    try { process.kill(pid, 'SIGTERM'); left.add(pid); }
+    catch (error) { if (error.code !== 'ESRCH') throw error; }
+  }
+  for (const deadline = Date.now() + limitMs; left.size && Date.now() < deadline;) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+    for (const pid of left) {
+      try { process.kill(pid, 0); }
+      catch (error) { if (error.code !== 'ESRCH') throw error; left.delete(pid); }
+    }
+  }
+  if (left.size) throw new Error(`An earlier desktop is still open (pid ${[...left].join(', ')}); quit it and launch again`);
+}
+async function closeLeftoverDevDesktops(environmentRoot, paths) {
+  const stdout = await new Promise((done, fail) => execFile('ps', ['-Aww', '-o', 'pid=', '-o', 'command='], { maxBuffer: 16 * 1024 * 1024 }, (error, out) => error ? fail(error) : done(out)));
+  const pids = leftoverDevDesktops(stdout, environmentRoot, paths);
+  if (pids.length) console.log(`Closing ${pids.length === 1 ? 'a Dev window' : `${pids.length} Dev windows`} left open by an earlier launch.`);
+  await stopProcesses(pids);
+}
 export function startWorkingDesktop(app, endpoint, env, readyFile) {
   return spawnProcessGroup(join(app, 'Contents/MacOS/lazybox-v2-desktop'), ['--endpoint', endpoint], {
     env: { ...env, ...(readyFile && { LAZYBOX_DEV_DESKTOP_READY: readyFile }) }, stdio: 'inherit',
@@ -425,7 +549,10 @@ async function launch(environmentRoot, channel) {
       if ((await serviceStatus(environmentRoot)).installed) throw new Error('Working is managed by Codefly. Use make working-client to attach, or runner-service-stop/uninstall before using the terminal launcher.');
       let id; try { ({ id } = JSON.parse(await readFile(join(paths.directory, 'current.json'), 'utf8'))); }
       catch { throw new Error('No working release is pinned. Run make stage, then make promote RELEASE=<id>.'); }
-      ({ source, app } = await readValidatedRelease(environmentRoot, id));
+      let releaseApp, metadata;
+      ({ source, app: releaseApp, metadata } = await readValidatedRelease(environmentRoot, id));
+      app = await installWorkingApp(paths, releaseApp, metadata.appDigest);
+      await registerOnlyCurrentApp(environmentRoot, id);
       snippetAdapter=join(source,'resources','lazybox-snippets');
       cliDir=join(source,'resources','bin');
     } else {
@@ -435,7 +562,7 @@ async function launch(environmentRoot, channel) {
       cliWatch = watchCLI({ source, directory: cliDir, since: cliSource });
       await run('make', ['deps', 'build-worker', 'build-web'], source);
       ui = await startDesktopDevServer(source);
-      worker = spawn(join(source, 'node_modules/.bin/tsc'), ['-p', 'workers/claude-sdk', '--watch', '--preserveWatchOutput'], { cwd: source, env: buildEnv, stdio: 'inherit', detached: true });
+      worker = spawn(join(source, 'node_modules/.bin/tsc'), ['-p', 'workers/claude-sdk', '--watch', '--preserveWatchOutput', '--excludeDirectories', (await workerWatchExclusions(source)).join(',')], { cwd: source, env: buildEnv, stdio: 'inherit', detached: true });
       worker.on('error', error => { console.error(`Worker watcher failed: ${error.message}`); stop(); });
     }
     await mkdir(paths.state, { recursive: true });
@@ -445,6 +572,7 @@ async function launch(environmentRoot, channel) {
     const restartRequest = restartRequestPath(paths);
     const args = runnerArguments({ paths, source, snippetAdapter, snippetDirectory: source, subscriptionState, cliDir, restartRequest, actionsFile: userActionsFile() });
     const runnerEnv = runnerLaunchEnvironment(buildEnv);
+    await prebuildRunner(source);
     process.on('SIGINT', stop); process.on('SIGTERM', stop);
     // One Runner process: spawn it and wait until its new endpoint answers Info.
     const start = async () => {
@@ -456,6 +584,7 @@ async function launch(environmentRoot, channel) {
         runner.once('error', error => { failure = error; exited = true; resolve({ code: 1, failure }); });
       });
       if (stopping) runner.kill('SIGINT');
+      // The limit is for starting: the Runner was compiled before this (prebuildRunner).
       const deadline = Date.now() + 180_000;
       let ready = false;
       while (Date.now() < deadline && !exited && !stopping) {
@@ -482,6 +611,7 @@ async function launch(environmentRoot, channel) {
       registerRunner(channel, paths).catch(error => console.error(`The lazybox CLI will not find this Runner by name: ${error.message}`));
       const desktopReceipt = channel === 'dev' && process.env.LAZYBOX_BUILD_REQUEST
         ? join(paths.lock, 'desktop-' + randomUUID()) : undefined;
+      if (channel === 'dev') await closeLeftoverDevDesktops(environmentRoot, paths);
       desktop = channel === 'dev'
         ? spawn(join(source, 'node_modules/.bin/tauri'), ['dev', '--config', JSON.stringify(desktopDevConfig(paths, ui.url, ui.nonce)), '--', '--', '--endpoint', paths.endpoint], { cwd: join(source, 'apps/desktop'), env: { ...buildEnv, ...(desktopReceipt && { LAZYBOX_DEV_DESKTOP_READY: desktopReceipt }), CARGO_TARGET_DIR: join(environmentRoot, 'build', 'dev') }, stdio: 'inherit', detached: true })
         : startWorkingDesktop(app, paths.endpoint, buildEnv, process.env.LAZYBOX_WORKING_DESKTOP_READY);
@@ -523,7 +653,7 @@ async function main() {
     process.send?.({ id, revision });
     return;
   }
-  if (command === 'promote') return promote(canonical, process.argv[3] || '');
+  if (command === 'promote') { await promote(canonical, process.argv[3] || ''); return registerOnlyCurrentApp(canonical, process.argv[3]); }
   if (command === 'share-subscriptions') return shareSubscriptions(canonical, process.argv[3] || '');
   if (['dev', 'working'].includes(command)) return launch(canonical, command);
   if (command === 'status') {

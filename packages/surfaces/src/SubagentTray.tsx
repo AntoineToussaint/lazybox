@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { Icon } from './Icons';
 import { LiveIndicator, useNow } from './LiveIndicator';
 import { elapsedLabel, type LiveStatus } from './live-status';
-import { SUBAGENT_LIMIT, activeSubagent, agentElapsed, backgroundCommands, commandTitle, currentAction, finishedWork, hiddenFromWork, mergedStatus, newestFirstTree, recentWork, runningSummary, statusWord, subagentTree, workCounts, workSummary, workTotals, type Subagent, type SubagentStatus, type Subagents } from './subagent-model';
+import { SUBAGENT_LIMIT, activeSubagent, agentElapsed, backgroundCommands, commandTitle, currentAction, finishedWork, hiddenFromWork, mergedStatus, newestFirstTree, recentWork, runningSummary, statusWord, subagentTree, waitsOnly, workCounts, workSummary, workTotals, type Subagent, type SubagentStatus, type Subagents } from './subagent-model';
 import { usePresentation, useSubagentIndex, useSubagentView, type SubagentView } from './subagent-view';
 import { StopSubagent, stopKeys, SubagentMark, SubagentName, subagentTitle } from './SubagentCard';
 import './subagents.css';
@@ -177,12 +177,14 @@ export function SubagentTray({ live, rootBusy, fallback = null }: { live: LiveSt
       })}
       {commandsRunning.map(agent => {
         const elapsed = agentElapsed(agent, now), title = subagentTitle(agent, view), status = statusOf(view, agent);
+        // A command that only waits for something else is not work: it says so, and looks it.
+        const waits = waitsOnly(agent);
         return <span key={agent.id} className="subagent-chip-item">
-          <button type="button" className="subagent-chip command" data-status={status} title={agent.command || title}
-            aria-label={`Background command ${title}, running${elapsed !== undefined ? `, ${elapsedLabel(elapsed)}` : ''}. Show its output.`}
+          <button type="button" className="subagent-chip command" data-status={status} data-waits={waits || undefined} title={waits ? `Only waiting, not working: ${agent.command || title}` : agent.command || title}
+            aria-label={`Background command ${title}, ${waits ? 'only waiting' : 'running'}${elapsed !== undefined ? `, ${elapsedLabel(elapsed)}` : ''}. Show its output.`}
             aria-keyshortcuts={view.canStopAgent(agent, status) ? 'Delete Backspace' : undefined}
             onClick={() => view.open(agent.id)} onKeyDown={stopKeys(view, agent, status)} onContextMenu={menuFor(view, agent, title)}>
-            <Icon name="terminal" size={12}/>
+            <Icon name={waits ? 'pending' : 'terminal'} size={12}/>{waits && <span className="subagent-chip-waits">waiting</span>}
             <code className="subagent-chip-name">{title}</code>
             {elapsed !== undefined && <time>{elapsedLabel(elapsed)}</time>}
           </button>

@@ -385,6 +385,20 @@ export function sameModel(model: ProviderModel, current: string): boolean {
 const ALIAS = /^[a-z]+$/;
 
 /**
+ * The one name a conversation's model goes by, wherever it is shown. A model
+ * chosen by a family alias ("fable") is named as the provider reported it
+ * ("claude-fable-5-2", shown as "Fable 5.2") once it has, and as the list
+ * names it until then, so the header and the message box never differ by how
+ * the model was picked.
+ */
+export function shownModel(selected: string, observed: string, models: readonly ProviderModel[]): string {
+  if (!selected) return observed;
+  const listed = models.find(model => model.value === selected);
+  if (observed && sameModel(listed || { value: selected, displayName: selected, description: '' }, observed)) return observed;
+  return ALIAS.test(selected) && listed?.displayName ? listed.displayName : selected;
+}
+
+/**
  * The models `/model` and the picker list: the Runner's list for the
  * provider first (Claude's current models by id, or what Codex lists), then
  * whatever else the running agent listed — Claude Code's older models and

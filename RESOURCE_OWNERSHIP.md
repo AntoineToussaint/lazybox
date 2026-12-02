@@ -181,7 +181,8 @@ The private Runner JSON configuration accepts:
 ```json
 {
   "maxLiveAgents": 4,
-  "maxLiveCommands": 16
+  "maxLiveCommands": 16,
+  "commandMemoryBudget": 17179869184
 }
 ```
 
@@ -192,6 +193,17 @@ startup; failed admission releases its reservation. Confirmed closure frees a
 slot. Command admission is atomic across concurrent requests. Limits apply to one
 Runner; they are not a distributed Hub budget or a limit on provider-internal
 subagents. Restart is required to adopt changed Runner configuration.
+
+`commandMemoryBudget` (bytes; omitted or zero: half of the machine's physical
+memory) is the memory the Runner's managed commands may hold between them. A
+command asked for while they hold it, or while the machine's kernel is at its
+critical memory pressure level, is registered and waits, queued with the
+reason and the heaviest command named, and starts when there is room. A queued
+command holds a `maxLiveCommands` slot. Nothing that runs is ever stopped or
+slowed for it; the person stops the heaviest command (Processes shows each
+command's memory). The rule, what it does not cover (pipes, memory outside a
+command's process tree, commands started in one burst) and the missing wire
+field are in [DECISIONS.md](DECISIONS.md) D17.
 
 ## Remaining P03 work
 

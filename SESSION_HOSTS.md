@@ -265,7 +265,17 @@ notices in the conversation.
   longer run, and the program would only spend quota or hold ports for no one.
   The conversation still resumes natively when its Runner returns.
 - A host whose directory was deleted (its state is gone) stops its program and
-  exits. A host removes its directory when it exits.
+  exits. Deleted is asked of the directory itself, which the host holds open:
+  it no longer holds the host's record. A state root that is renamed, moved
+  within its volume or briefly replaced by a link is the same state; the host
+  keeps running and a Runner finds it again once the path is back. A move
+  across volumes copies and deletes, which is a deletion. A host removes its
+  directory when it exits.
+- A host that ends itself (state deleted, orphaned, a stop nobody collected,
+  never used, SIGTERM) appends why to `host-exits.jsonl` beside the host
+  directories: time, host, kind, PID and reason. A host a Runner stopped or
+  released records nothing, and one that vanished without a line was killed
+  from outside or crashed.
 - A host told to stop whose program is still not stopped a minute past its
   stop grace, with no Runner attached, abandons the program and exits: the
   Runner that asked went away, and nothing else would ever end the host.

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyTranscript, foldTranscript, type Transcript } from '../packages/surfaces/src/transcript-model.ts';
 import { describeGroup, describeTool } from '../packages/surfaces/src/tool-lines.ts';
-import { SUBAGENT_LIMIT, actionLabel, agentElapsed, ancestry, backgroundCommands, canStopSubagent, commandTitle, currentAction, panelAgent, endsWithTurn, finishedWork, hiddenFromWork, mergedStatus, resultPreview, statusWord, stepRows, subagentLabel, subagentTree, tokenLabel, toolTotal, type Subagent } from '../packages/surfaces/src/subagent-model.ts';
+import { SUBAGENT_LIMIT, actionLabel, agentElapsed, ancestry, backgroundCommands, canStopSubagent, commandTitle, currentAction, panelAgent, endsWithTurn, finishedWork, hiddenFromWork, mergedStatus, movedToBackground, outlastedWaitNote, resultPreview, statusWord, stepRows, subagentLabel, subagentTree, tokenLabel, toolTotal, type Subagent } from '../packages/surfaces/src/subagent-model.ts';
 import { noteStops } from '../packages/surfaces/src/tool-stops.ts';
 
 let cursor = 0n;
@@ -247,6 +247,39 @@ test('background commands are named by what runs, never by the whole script', ()
 });
 
 /** A sub-agent with only what a test names; the rest as the fold starts it. */
+// A foreground command that takes longer than the agent waits is moved to the
+// background by Claude, whose notice begins "did not complete within its 600s
+// timeout". Shown as the command's output, cut to a line, it read as a command
+// that had timed out, beside a status that said Running.
+test('a command that outlasts the agent\'s wait is still running: the notice is not its output', () => {
+  cursor = 0n;
+  const notice = 'Command did not complete within its 600s timeout and was moved to the background (ID: bkwvtvfvn). Output is being written to: /tmp/tasks/bkwvtvfvn.output. You will be notified when it completes. If it is still running after 30m in the background, it will be stopped and you will be notified. It is running now: do not start a second copy while it runs.';
+  const start = (id: string, at: number) => [
+    record(at, { type: 'tool_activity', data: call(id, 'Bash', 'running', { input: { command: 'go build ./... && go test ./...', description: 'Write and run tests' } }) }),
+    record(at + 5, { type: 'agent_status', agentId: `claude-tool:${id}`, parentAgentId: 'root', nativeId: id, status: 'running', name: 'go build ./... && go test ./...', agentKind: 'local_bash', data: { toolUseId: id, backgrounded: false, taskType: 'local_bash' } }),
+  ];
+  let t = fold(emptyTranscript(), ...start('toolu_quiet', 0), ...start('toolu_printed', 1),
+    record(600, { type: 'tool_activity', data: { type: 'tool_call', id: 'toolu_quiet', status: 'completed', output: notice } }),
+    record(601, { type: 'tool_activity', data: { type: 'tool_call', id: 'toolu_printed', status: 'completed', output: 'go: downloading golang.org/x/net v0.61.0\n\n' + notice.replace('600s', '120s') } }),
+  );
+  const quiet = t.subagents.byId['claude-tool:toolu_quiet'], printed = t.subagents.byId['claude-tool:toolu_printed'];
+  assert.equal(quiet.status, 'running');
+  assert.equal(quiet.output, '', 'the notice is not what the command printed');
+  assert.deepEqual(quiet.outlastedWait, { waitedSeconds: 600, stoppedAfterMinutes: 30 });
+  assert.equal(outlastedWaitNote(quiet.outlastedWait!), 'Still running. It took longer than the 10 min the agent waits for a command, so it continues in the background and the agent is told when it ends. Claude stops it if it is still running after 30 min there.');
+  assert.equal(printed.output, 'go: downloading golang.org/x/net v0.61.0', 'what it printed before stays');
+  assert.deepEqual(printed.outlastedWait, { waitedSeconds: 120, stoppedAfterMinutes: 30 });
+  // Ordinary output that mentions a timeout is output.
+  assert.equal(movedToBackground('FAIL: TestX did not complete within its 600s timeout'), undefined);
+  // The agent reads it later: that is its output, and it still outlasted the wait.
+  t = fold(t,
+    record(700, { type: 'tool_activity', data: call('toolu_read2', 'BashOutput', 'running', { input: { bash_id: 'toolu_quiet' } }) }),
+    record(701, { type: 'tool_activity', data: { type: 'tool_call', id: 'toolu_read2', status: 'completed', output: 'ok  example/pkg 4.2s' } }),
+  );
+  assert.equal(t.subagents.byId['claude-tool:toolu_quiet'].output, 'ok  example/pkg 4.2s');
+  assert.equal(t.subagents.byId['claude-tool:toolu_quiet'].outlastedWait?.waitedSeconds, 600);
+});
+
 const bare = (fields: Partial<Subagent>): Subagent => ({ ...fold(emptyTranscript(), record(0, { type: 'agent_status', agentId: 'claude-tool:bare', status: 'running', name: 'x' })).subagents.byId['claude-tool:bare'], name: '', ...fields });
 
 test('a sub-agent is called by its kind and task; a placeholder is never its title', () => {

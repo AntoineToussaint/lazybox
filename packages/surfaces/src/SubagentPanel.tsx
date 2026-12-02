@@ -5,7 +5,7 @@ import { CodeBlock } from './RichContent';
 import { elapsedLabel } from './live-status';
 import { useNow } from './LiveIndicator';
 import { titleWhenTruncated } from './truncated-title';
-import { activeSubagent, type Subagent, type SubagentStatus } from './subagent-model';
+import { activeSubagent, outlastedWaitNote, type Subagent, type SubagentStatus } from './subagent-model';
 import { usePresentation, useSubagent, useSubagentView } from './subagent-view';
 import { StopSubagent, SubagentMark, SubagentName, SubagentOutcome, SubagentPrompt, SubagentStats, SubagentTimeline, subagentTitle, useAgentStatus } from './SubagentCard';
 import './subagents.css';
@@ -163,6 +163,7 @@ function CommandDetails({ agent, status }: { agent: Subagent; status: SubagentSt
   const copy = async () => { try { await navigator.clipboard.writeText(agent.outputFile); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* the path stays selectable */ } };
   return <div className="background-command">
     <CodeBlock text={agent.command || agent.name} language="bash" label="Command"/>
+    {activeSubagent(status) && agent.outlastedWait && <p className="background-command-note" role="status">{outlastedWaitNote(agent.outlastedWait)}</p>}
     <h4>Output</h4>
     {agent.output ? <CodeBlock text={agent.output} label="Output"/> : <p className="subagent-empty">{activeSubagent(status) ? 'The agent has not read its output yet.' : 'The agent did not read its output.'}{agent.summary ? ` ${agent.summary}` : ''}</p>}
     {agent.outputFile && <p className="background-command-file"><span>Full output</span><code title={agent.outputFile}>{agent.outputFile}</code><button type="button" className="icon-button" aria-label="Copy the output file path" title={copied ? 'Copied' : 'Copy path'} onClick={() => void copy()}><Icon name={copied ? 'check' : 'snippets'} size={13}/></button></p>}

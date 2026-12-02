@@ -332,9 +332,12 @@ function WorkspaceList({
           </button>
         </div>
       </div>}
-      {error && !connectionError && (
-        <p className="error" role="alert">
-          Workspaces unavailable: {error}
+      {/* A refresh that kept failing while the Runner answers otherwise: said
+          quietly and in words, over the last list, which stays. Never an
+          alarm, and never the transport's own error text. */}
+      {loaded && error && !connectionError && (
+        <p className="collection-status" role="status">
+          The workspace list has not refreshed. {error}
         </p>
       )}
       {/* Never an empty list for a Runner this window cannot reach: an absent
@@ -346,11 +349,8 @@ function WorkspaceList({
             : "Loading workspaces…"}
         </p>
       )}
-      {loaded && (error || connectionError) && collections.length > 0 && (
-        <p className="collection-status" role="status">
-          Reconnecting to the Runner… These are the workspaces it last listed.
-        </p>
-      )}
+      {/* With a list to show, nothing is said here: the last list stays as it
+          is, and the header's indicator alone says the window is reconnecting. */}
       {index.unsupported&&<p className="module-empty">Live conversations · saved history requires a Runner update.</p>}
       {(creating || copy) && (
         <WorkspaceRepositoryDialog

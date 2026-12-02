@@ -136,6 +136,25 @@ The pointer records the previous release; selecting an older binary is **not**
 a database rollback. A backwards-compatible storage version or an explicit
 backup/migration procedure is required before downgrading a used environment.
 
+A release records the format of its `release.json`. A launcher that predates a
+release's format says so, naming the format and the range it reads, instead of
+reporting a damaged release: launch from the checkout that staged it, or update
+the older checkout.
+
+Working's app runs from one path, `working/app/Lazybox.app`, whatever release
+is pinned: a launch puts the pinned release's app there (checked against the
+release's digest, swapped in by renames) and starts it from there. macOS knows
+an app by its path. Run from each release's own copy, an update left the old
+release's app as a dead tile in the Dock, and a click on it started the old
+release again. Only that one path is registered with macOS (`lsregister`);
+`make promote`, a managed update, its rollback and every Working launch forget
+each release's own copy.
+
+A Dev launch first closes any Dev window still open on this environment's
+endpoint from an earlier launch (one whose launcher was killed, or reopened by
+hand). Left open, it made the new window hand over to it and exit, and the
+launch failed with *Desktop did not finish starting*.
+
 ## Codefly-managed Working Runner
 
 The independent service path has passed an isolated macOS native lifecycle
@@ -247,7 +266,121 @@ login; isolated environments do not imply separate subscriptions or quotas.
 
 The earlier `make run` / `make desktop` prototype remains separate under its
 existing identity and chosen state. These commands do not adopt, move or
-modify its sessions or workspaces. Never copy a live state directory.
+modify its sessions or workspaces. Never copy a live state directory. To move
+the environment root, see [Move the environments](#move-the-environments).
+
+## Move the environments
+
+The environment root is recorded by absolute path in many places: every
+workspace record (its folder, each member's worktree, the source repository's
+Git directory), Git itself on both sides of each worktree, the source copies'
+ownership records, conversations, checkpoints and saved subscriptions. The
+Runner also refuses a path that is reached through a symlink, by design. So a
+root moved by hand, even with a symlink left at the old path, does not start:
+the Runner stops with `invalid collection record; preserve it for inspection`.
+
+Move it with:
+
+```sh
+make relocate FROM=/absolute/old/environments TO=/absolute/new/environments
+```
+
+Run it from a checkout that is not itself inside `FROM`. It runs `lazybox
+relocate --from … --to …`, which does the move and the rewrite with the
+Runner's own packages; no record is edited as text.
+
+**It refuses, and changes nothing, while the root is in use**: a running
+Dev or Working launcher (or a stage or managed build in progress), a running
+Runner, or any session host that still runs under either environment. A
+session host is an agent, a managed command or a terminal that outlived its
+Runner ([SESSION_HOSTS.md](SESSION_HOSTS.md)); the refusal lists each one
+with its environment, kind, id, label and process id, so you know what would
+be left pointing at folders that moved. There is no option that stops them
+for you: end them in the app or stop the environment, then run it again. It
+also refuses when Working is a [Codefly-managed
+service](#codefly-managed-working-runner) (the service is installed under a
+label and with paths made from the root: uninstall it, relocate, install it
+again with the new root).
+
+**It refuses unsafe paths**: `TO` must not exist or must be an empty folder;
+neither path may be a symlink or inside the other; `TO` must be a place a
+root may be (outside the source tree, or under an excluded folder such as
+`.cache`); and both must be on the same volume. The move is one atomic
+`rename`, which exists only within a volume. Moving to another disk is not
+supported: there is no verified copy, and a root is never copied while its
+records name the old path.
+
+What it does, in order:
+
+1. Takes each Runner's lock and each environment's launcher lock, so nothing
+   starts there meanwhile, and writes `relocation.json` in the root (`from`,
+   `to`, and the steps finished).
+2. Renames `FROM` to `TO`.
+3. For Dev and for Working, rewrites the stores whose paths the Runner opens
+   again, each through the package that owns it:
+   - `runner.config.json`: only the settings that named a moved path; the
+     rest of the file is kept as written.
+   - `state/repositories/*/source.git/lazybox-source.json`: the source
+     copies' ownership records.
+   - `collections/.lazybox-collections`: the repository library and every
+     workspace record. Then `git worktree repair` runs in each source
+     repository for its worktrees (this fixes both sides, whether the
+     repository moved with the root or lives outside it), the store is opened
+     as a starting Runner opens it, and every worktree is checked as a
+     session's start checks it.
+   - `state/accounts/profiles.json`: the saved subscriptions' provider homes.
+   - `state/sessions.db`: each conversation's working directory. Its last
+     activity is not touched, so the conversation list keeps its order.
+   - `state/code-checkpoints`: the worktree each checkpoint restores into.
+   - `state/repository-requests.json` and `state/conversation-starts.json`.
+4. Rewrites `subscriptions.json` when the [shared subscription
+   store](#share-saved-subscriptions-between-working-and-dev) was inside the
+   root. A store outside the root does not move and is left alone.
+5. On macOS, forgets the apps registered at the old root and registers the
+   pinned release at the new one.
+
+It prints what it rewrote, anything that needs your attention, and what it
+left alone. Afterwards use the new root for every command:
+`LAZYBOX_V2_ENVIRONMENTS=/absolute/new/environments`, unless `TO` is the
+checkout's default `.cache/environments`.
+
+**If it fails after the rename**, the root is at `TO`, partly rewritten, with
+`relocation.json` saying how far it got. Do not start an environment there.
+Fix the cause and run the same command again: it sees that `FROM` is gone and
+that `TO` holds the journal of this move, and continues from the step that
+failed. Every step can be repeated. A failure before the rename leaves
+everything as it was. Running the command again after it finished changes
+nothing.
+
+**Left as it was.** These record a path as history; the Runner shows it and
+does not open it when it starts:
+
+- Command journals and output (`commands/`, `command-output/`). A
+  verification checkout that a finished command recorded under the old path
+  is not removed automatically.
+- Conversation journals (`sessions/*.jsonl`). A file attached to an earlier
+  message is recorded under its old path, so its preview in that message is
+  unavailable. Messages a stopped agent had queued with an attached file
+  (`sessions/*.attach.json`, `*.carried.json`) name the old path too.
+- Records of ended terminals (`terminals/`); the next Runner forgets them.
+- Scan results (`repository-discovery/`, `repository-catalog.json`,
+  `disk-scan.json`); the next scan replaces them.
+- Missions and their evidence (`work/`).
+- The branch remembered for a repository with no GitHub source whose own
+  folder moved (`start-from.json`).
+- `releases/` (a staged release holds no absolute path) and `build/` (caches
+  are rebuilt as needed).
+
+Two things a relocation cannot carry over. A provider that ties its sign-in
+to the provider home's path asks you to sign in again when the saved
+subscriptions were inside the root; a shared store outside the root avoids
+this. And anything outside Lazybox that names the old path (a shell alias, an
+editor's recent folders) is yours to update.
+
+Workspace records still hold absolute paths. Deriving them from the root when
+a record is loaded would make a later move need no rewrite, but a pinned
+older release must keep reading the records a newer one writes, so that
+format change is a separate decision and is not made here.
 
 ## Share saved subscriptions between Working and Dev
 
@@ -312,9 +445,16 @@ that could not complete is not repeated, since it may have run. All of a window'
 streams and cached conversation readers, send the current bearer, never an empty
 one; streams reconnect from their own cursor. A bearer the Runner keeps refusing
 shows as **Not authorized** in the header. The workspace list keeps the last list
-the Runner gave while it is unreachable and says it is reconnecting; a window
+the Runner gave while it is unreachable, with no banner over it (the header's
+indicator says the window is reconnecting); a window
 that has not heard from the Runner yet says so instead of showing no workspaces.
 Dev polls Info with a bounded timeout every three seconds and retries automatically.
+Info reads every conversation the Runner holds, so on a busy machine it can
+arrive late while the Runner answers everything else. A late Info is therefore
+not a lost Runner: the window then asks the Runner one thing it answers without
+reading anything (`Version`), and an answer means **Slow to respond**, with
+nothing called reconnecting. Only a Runner that answers neither, three times in
+a row, or that refuses the connection, is unreachable (`runner-liveness.ts`).
 A Runner that does not answer is not an alarm: the header's indicator says
 **Reconnecting…** in amber while the window retries, which covers restarts,
 a laptop waking and slow answers. Only after two minutes in a row without a
@@ -357,17 +497,33 @@ uses its existing environment root. A home that is not a clean checkout of
 `main`, or that has local commits, is refused with the reason. Run one action at a time so both can safely update
 the same checkout.
 
+Dev's worker watcher (`tsc --watch` on `workers/claude-sdk`) is told to leave
+every other directory of the checkout alone (`workerWatchExclusions`): left to
+itself it compiles again on a change anywhere in the checkout, such as a Go
+build, a test's `.cache` or an agent's worktree under `.claude/worktrees` being
+deleted. Spotlight needs no exclusion: it does not index `.cache` or `.claude`,
+which are hidden directories.
+
 Dev reports readiness when its Runner answers and the rebuilt desktop opens.
 If a launcher predates the managed shutdown receipt, close it yourself before
 the first managed rebuild. latest-to-working builds from a Git archive of the selected commit while the old
 Working app runs. After the build succeeds, the action promotes the candidate,
 restarts the Working Runner and opens its desktop. It reports the running
 candidate ID and revision after Runner and desktop readiness. A Codefly-managed
-Runner is updated through its service installation. A failed activation attempts
+Runner is updated through its service installation. The candidate's Runner is
+compiled before anything is stopped: however long that takes on a busy machine,
+the current Working keeps serving, and a candidate that does not compile leaves
+it untouched. The launcher compiles the Runner the same way before it starts
+it, so the three minutes a Runner has to answer are spent starting, never
+compiling. A failed activation attempts
 to restore the previous pin and running installation. The command-line
 `make stage` still builds a candidate for explicit promotion.
 
 An interrupted action can leave `managed-build.lock` in the environment root.
-Confirm the build has ended before moving that lock aside and retrying.
+The next managed build sets it aside by itself (as
+`managed-build.lock.stale-<pid>-<time>`, kept for inspection) once the build
+that left it is over: its owner process is gone, or never recorded itself. The
+lock of a build that is still running is never touched, and that build's
+request is refused as before.
 
 Managed Dev stop requests are durable files addressed to the launcher nonce in its control receipt. The launcher checks that exact file every 100 ms rather than relying on filesystem notification delivery; closing the control listener stops the checks. A request for another launcher generation has no effect.

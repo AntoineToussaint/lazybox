@@ -138,6 +138,10 @@ export function liveStatus(session: Session | undefined, now: number, events?: r
     const status = timed(phaseLabel(step.phase, step.tool), step.at, now);
     return step.phase === 'tool' ? { ...status, toolPhase: true } : status;
   }
+  // Its turn ended and only background commands remain: the agent itself is
+  // doing nothing until one finishes (or the person writes), however long the
+  // command runs. Nothing moves, and the line says so; a sub-agent is work.
+  if (!children && commands) return fixed('idle', `Idle · ${commands} background ${commands === 1 ? 'command' : 'commands'} still running`);
   if (children || commands) return fixed('busy', ['Running', !subagentsShown && children && `${children} ${children === 1 ? 'sub-agent' : 'sub-agents'}`, commands && `${commands} background ${commands === 1 ? 'command' : 'commands'}`].filter(Boolean).join(' · '));
   if (session.status === 'starting') return fixed('busy', 'Starting…');
   if (session.status === 'running' && !ended) return fixed('busy', 'Working…');

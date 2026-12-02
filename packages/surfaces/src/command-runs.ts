@@ -35,9 +35,12 @@ export function isRuntimeRun(command: Pick<CommandStatus, 'origin'>): boolean {
 /**
  * A running command in words: "Running in the background · port 3000" for a
  * `lazybox run` that went on there (a server, a watcher), "Running · port 3000"
- * for another that listens, else "Running".
+ * for another that listens, else "Running". A command that waits for memory
+ * has not started: "Queued · …", never "Running".
  */
-export function runningLabel(command: Pick<CommandStatus, 'background' | 'ports'>): string {
+export function runningLabel(command: Pick<CommandStatus, 'background' | 'ports'> & { queued?: string }): string {
+  // Not started yet: it waits for memory, and says for what (DECISIONS.md D17).
+  if (command.queued) return `Queued · ${command.queued}`;
   const port = command.ports.length ? ` · port ${command.ports.join(', ')}` : '';
   return command.background ? `Running in the background${port}` : `Running${port}`;
 }

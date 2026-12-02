@@ -2,7 +2,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, open, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -125,17 +125,55 @@ async function working({ home, root, revision, env }) {
     return 'running ' + candidate.id;
   } finally { await rm(temp, { recursive: true, force: true }); }
 }
+/** How long a lock without an owner record is taken to be a build that has just begun. */
+export const OWNERLESS_LOCK_GRACE_MS = 30_000;
+/**
+ * Whether the build that left `lock` is over: its owner process is gone (or
+ * its PID now names a process that started after the build did), or it never
+ * recorded an owner and is older than a build takes to do so. A lock that
+ * cannot be judged is held.
+ */
+export async function buildLockIsStale(lock, now = Date.now()) {
+  let owner;
+  try { owner = JSON.parse(await readFile(join(lock, 'owner.json'), 'utf8')); }
+  catch (error) {
+    if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) return false;
+    try { return now - (await stat(lock)).mtimeMs > OWNERLESS_LOCK_GRACE_MS; } catch { return false; }
+  }
+  if (!Number.isSafeInteger(owner.pid) || owner.pid <= 0) return true;
+  try { process.kill(owner.pid, 0); }
+  catch (error) { return error.code === 'ESRCH'; }
+  // Alive: the same build only if that process began before the lock was written.
+  try {
+    const { stdout } = await exec('ps', ['-p', String(owner.pid), '-o', 'lstart='], { env: { ...process.env, LC_ALL: 'C' } });
+    const began = Date.parse(stdout.trim()), recorded = Date.parse(owner.started);
+    return Number.isFinite(began) && Number.isFinite(recorded) && began > recorded + 1000;
+  } catch { return false; }
+}
+/**
+ * One managed build at a time. A build that was interrupted (its launcher
+ * killed, the machine restarted) leaves its lock behind; it used to refuse
+ * every later build until a person moved the lock aside. The lock of a build
+ * that is over is set aside here, by a rename only one contender can win, and
+ * kept for inspection. The lock of a running build is never touched.
+ */
+export async function takeBuildLock(lock, report = console.log) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try { await mkdir(lock, { mode: 0o700 }); return; }
+    catch (error) { if (error.code !== 'EEXIST') throw error; }
+    if (attempt || !(await buildLockIsStale(lock))) break;
+    const aside = `${lock}.stale-${process.pid}-${Date.now()}`;
+    try { await rename(lock, aside); report(`An earlier managed build was interrupted; its lock was set aside as ${aside}.`); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; /* another build set it aside first */ }
+  }
+  throw new Error('A managed build already holds ' + lock);
+}
 export async function rebuild({ home, root, channel, channels = { Dev: dev, Working: working }, report = console.log }) {
   if (!home || !root || !isAbsolute(home) || !isAbsolute(root)) throw new Error('The Runner must supply the repository home and environment root');
   const selected = Object.entries(channels).filter(([name]) => channel === undefined || name.toLowerCase() === channel);
   if (!selected.length) throw new Error('Choose a managed build channel: dev or working');
   const lock = join(root, 'managed-build.lock');
-  // Fail closed after an interrupted build. Two contenders must never both reclaim a stale lock.
-  try { await mkdir(lock, { mode: 0o700 }); }
-  catch (error) {
-    if (error.code === 'EEXIST') throw new Error('A managed build already holds ' + lock);
-    throw error;
-  }
+  await takeBuildLock(lock);
   try {
     await writeFile(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid, started: new Date().toISOString() }));
     let revision;

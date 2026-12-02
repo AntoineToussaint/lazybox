@@ -96,6 +96,12 @@ origin instead (`internal/runner/start_from.go`):
   lists nothing; a typed branch still works.
 - **Add repository** and **New workspace** show the same chips under the
   repository list, with the same picker and `⌥B`.
+- **Cloning a workspace** offers each repository the branch the source
+  workspace started from, checked with origin first. A workspace outlives that
+  branch (merged, then deleted): when origin no longer has it, the copy starts
+  from the default branch and the sheet says so, with *Choose another branch*
+  beside it. When origin cannot be asked, the choice stands and the Runner
+  decides with what it last fetched.
 - **Default every time.** A new workspace starts from the repository's
   default branch, typically `main`. A branch chosen in an earlier workspace
   appears under *Recent* and must be selected again to use it. A repository

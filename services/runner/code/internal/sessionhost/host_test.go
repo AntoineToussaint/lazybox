@@ -2,6 +2,7 @@ package sessionhost
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -594,6 +595,60 @@ func TestHostWhoseStateWasDeletedStopsItsAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	eventually(t, "an unreachable host kept its agent running", func() bool { return !alive(pid) })
+	// It says why it ended itself, beside the directory it no longer has.
+	eventually(t, "a host that ended itself left no reason", func() bool {
+		data, _ := os.ReadFile(filepath.Join(dir, ExitLog))
+		var exit HostExit
+		return json.Unmarshal(bytes.TrimSpace(data), &exit) == nil && exit.ID == c.ID() && strings.HasPrefix(exit.Reason, "state deleted")
+	})
+}
+
+// A state root that is moved away and put back (a relocation, a restore, a
+// link swapped in for it) is the same state. A host that took one failed look
+// at its path for deletion stopped its agent there, with nothing to say why.
+func TestAHostSurvivesItsStateRootMovedAwayAndRestored(t *testing.T) {
+	dir := root(t)
+	c, pid := started(t, dir)
+	_ = c.Detach()
+	away := dir + "-moved"
+	if err := os.Rename(dir, away); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Rename(away, dir) })
+	// Longer than two of the host's looks at its directory, with nothing at the path.
+	time.Sleep(5 * time.Second)
+	if !alive(pid) {
+		t.Fatal("the host stopped its agent while its state root was moved away")
+	}
+	// A link in its place, as a move that keeps the old path working leaves.
+	if err := os.Symlink(away, dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(away, dir); err != nil {
+		t.Fatal(err)
+	}
+	again, err := Attach(deadline(t), dir, c.ID(), 0)
+	if err != nil {
+		t.Fatalf("the restored host could not be attached: %v", err)
+	}
+	defer again.Detach()
+	if !alive(pid) {
+		t.Fatal("the agent did not survive the move")
+	}
+	if _, err := os.Stat(filepath.Join(dir, ExitLog)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a surviving host recorded an exit: %v", err)
+	}
+	// Stopped by a Runner, it still removes its directory at its restored path.
+	if err = Stop(deadline(t), dir, c.ID()); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "a stopped host kept its directory", func() bool {
+		_, err := os.Stat(filepath.Join(dir, c.ID()))
+		return errors.Is(err, os.ErrNotExist)
+	})
 }
 
 func TestReplayMarksOnlyLinesAPreviousClientReceived(t *testing.T) {

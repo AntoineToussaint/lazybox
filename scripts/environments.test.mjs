@@ -76,9 +76,10 @@ test('source snapshots exclude credentials, runtime state, and mutable build out
   for (const file of ['services/runner/code/work.go', 'services/runner/code/go.sum', 'package-lock.json', 'workers/claude-sdk/src/main.ts', 'apps/desktop/src-tauri/Cargo.lock', '.env.example']) assert.equal(includeSource(file), true, file);
 });
 
-import { mkdtemp, mkdir, writeFile, readFile, rm, rename, symlink, realpath, readdir } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rm, rename, symlink, realpath, readdir, lstat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { leftoverDevDesktops, stopProcesses, workerWatchExclusions, installWorkingApp, workingAppPath, registerOnlyCurrentApp } from './environments.mjs';
 import { BUILT_OUTPUTS, builtOutputsDigest, copySource, digestTree, promote, acquireLock, readValidatedRelease, buildCLI, watchCLI, runnerSourceFingerprint, runnerSourceFile } from './environments.mjs';
 
 test('snapshot inside the source excludes runtime credentials and survives subsequent source edits', async t => {
@@ -131,6 +132,15 @@ test('promotion validates source and app, pins only the next launch, and leaves 
   } };
   await writeFile(join(candidate, 'release.json'), JSON.stringify(metadata));
   assert.equal((await readValidatedRelease(root, 'candidate')).metadata.id, 'candidate');
+  // A release staged by a newer checkout is intact: the launcher names the
+  // format it cannot read, not a damaged release that staging again would fix.
+  await writeFile(join(candidate, 'release.json'), JSON.stringify({ ...metadata, version: 5 }));
+  await assert.rejects(readValidatedRelease(root, 'candidate'), error => {
+    assert.match(error.message, /^Release candidate uses release format 5, and this launcher \(.+\) reads formats 1 to 4\. Launch it from the checkout that staged it, or update this checkout\.$/);
+    assert.doesNotMatch(error.message, /stage again/);
+    return true;
+  });
+  await writeFile(join(candidate, 'release.json'), JSON.stringify(metadata));
   await promote(root, 'candidate');
   const pointer = join(root, 'working/current.json');
   const pinned = await readFile(pointer, 'utf8');
@@ -502,4 +512,85 @@ test('a stage sweeps what earlier stages left, never a release that can run', as
   assert.deepEqual(await list(interrupted), ['gates.json']);
   for (const kept of [passed, pinnedOld, previous]) assert.ok((await list(kept)).includes('source'), kept);
   await sweepFailedCandidates(joinPath(root, 'nowhere'));
+});
+
+test('the worker watcher is kept to its own sources: every other directory of the checkout is excluded', async t => {
+  const source = await mkdtemp(join(tmpdir(), 'lazybox-watch-'));
+  t.after(() => rm(source, { recursive: true, force: true }));
+  for (const name of ['workers', 'node_modules', 'services', 'apps', '.cache', 'docs']) await mkdir(join(source, name));
+  await writeFile(join(source, 'README.md'), 'a file is not a directory');
+  // .claude (agents' worktrees) and .git are not there yet: they are excluded before they appear.
+  assert.deepEqual(await workerWatchExclusions(source), ['.cache', '.claude', '.git', 'apps', 'docs', 'services'].map(name => join(source, name)));
+  // This checkout: nothing but the worker's own tree and its dependencies is watched.
+  const here = fileURLToPath(new URL('..', import.meta.url));
+  const excluded = new Set(await workerWatchExclusions(here));
+  for (const name of ['services', 'apps', 'packages', 'scripts', '.cache', '.claude']) assert.ok(excluded.has(join(here, name)), name);
+  for (const name of ['workers', 'node_modules']) assert.ok(!excluded.has(join(here, name)), name);
+});
+
+// After an update the old release's app kept its Dock tile, and a click on it
+// started the old release again beside the new one. Working runs from one path.
+test('Working\'s app runs from one path that an update replaces in place, the only one registered with macOS', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'lazybox-working-app-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const paths = environmentPaths(root, 'working');
+  const release = async (id, binary) => {
+    const app = join(releasePath(root, id), 'Lazybox.app');
+    await mkdir(join(app, 'Contents/MacOS'), { recursive: true });
+    await writeFile(join(app, 'Contents/MacOS/lazybox-v2-desktop'), binary, { mode: 0o755 });
+    await writeFile(join(app, 'Contents/Info.plist'), '<plist/>');
+    return { app, digest: await digestTree(app, () => true) };
+  };
+  const first = await release('first', 'first-binary'), second = await release('second', 'second-binary');
+  const installed = await installWorkingApp(paths, first.app, first.digest);
+  assert.equal(installed, workingAppPath(paths));
+  assert.equal(installed, join(root, 'working/app/Lazybox.app'), 'the same path whatever the release');
+  const binary = join(installed, 'Contents/MacOS/lazybox-v2-desktop');
+  assert.equal(await readFile(binary, 'utf8'), 'first-binary');
+  assert.equal((await lstat(binary)).mode & 0o111, 0o111, 'still executable');
+  // The same release again writes nothing.
+  const before = (await lstat(binary)).ino;
+  await installWorkingApp(paths, first.app, first.digest);
+  assert.equal((await lstat(binary)).ino, before);
+  // An update replaces it where it is, whole, and leaves nothing beside it.
+  assert.equal(await installWorkingApp(paths, second.app), installed);
+  assert.equal(await readFile(binary, 'utf8'), 'second-binary');
+  assert.equal(await digestTree(installed, () => true), second.digest);
+  assert.deepEqual(await readdir(join(root, 'working/app')), ['Lazybox.app']);
+  // A release that changed after it was validated is not installed; the app in place stays.
+  await assert.rejects(installWorkingApp(paths, first.app, 'not-its-digest'), /changed while it was being installed/);
+  assert.equal(await readFile(binary, 'utf8'), 'second-binary');
+  assert.deepEqual(await readdir(join(root, 'working/app')), ['Lazybox.app']);
+  // macOS is told about that one path only; every release's own copy is forgotten.
+  const calls = [];
+  await registerOnlyCurrentApp(root, 'second', async args => { calls.push(args.join(' ')); });
+  assert.deepEqual(calls, ['-u ' + first.app, '-u ' + second.app, '-f ' + installed]);
+});
+
+// A Dev window that outlived its launcher made the next launch fail: the new
+// window handed over to it and exited, and it refused the new Runner.
+test('a launch closes the Dev windows an earlier launch left open, and only those', async () => {
+  const root = '/fixture/environments', paths = environmentPaths(root, 'dev'), working = environmentPaths(root, 'working');
+  const binary = `${root}/build/dev/debug/lazybox-v2-desktop`;
+  const list = [
+    `  101 ${binary} --endpoint ${paths.endpoint}`,
+    `  102 ${binary} --endpoint ${working.endpoint}`,
+    `  103 ${root}/releases/r1/Lazybox.app/Contents/MacOS/lazybox-v2-desktop --endpoint ${working.endpoint}`,
+    `  104 /elsewhere/build/dev/debug/lazybox-v2-desktop --endpoint ${paths.endpoint}`,
+    `  105 /bin/zsh -c echo ${binary} --endpoint ${paths.endpoint}`,
+    `  106 ${binary} --endpoint ${paths.endpoint} --session abc`,
+    `107 ${binary} --endpoint ${paths.endpoint}`,
+  ].join('\n');
+  assert.deepEqual(leftoverDevDesktops(list, root, paths), [101, 107]);
+  // It is asked to stop and waited for; one that ignores the request is named, not left to break the launch silently.
+  const { spawn } = await import('node:child_process');
+  const { once } = await import('node:events');
+  const polite = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)']);
+  const stubborn = spawn(process.execPath, ['-e', 'process.on("SIGTERM", () => {}); console.log("ready"); setInterval(() => {}, 1000)'], { stdio: ['ignore', 'pipe', 'ignore'] });
+  await once(stubborn.stdout, 'data');
+  try {
+    await stopProcesses([polite.pid, 999_999_999]);
+    assert.throws(() => process.kill(polite.pid, 0), { code: 'ESRCH' });
+    await assert.rejects(stopProcesses([stubborn.pid], 500), new RegExp(`still open \\(pid ${stubborn.pid}\\)`));
+  } finally { stubborn.kill('SIGKILL'); polite.kill('SIGKILL'); }
 });

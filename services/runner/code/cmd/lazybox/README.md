@@ -186,6 +186,11 @@ this CLI: the Runner enforces the allowlists (`internal/transport/auth.go`,
 
 ## Other verbs
 
+`lazybox relocate --from OLD_ROOT --to NEW_ROOT` moves a Dev and Working
+environment root and rewrites the records that name it. It talks to no
+Runner and refuses while one runs there; `make relocate` runs it
+(`ENVIRONMENTS.md`, "Move the environments").
+
 In a Lazybox workspace terminal no flag is needed: `cmd 2>&1 | lazybox log
 [--title CMD] [--to CONVERSATION]` and `lazybox run [--to CONVERSATION] --
 cmd` publish to the workspace's console with the terminal's own credential.

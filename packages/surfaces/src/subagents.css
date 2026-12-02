@@ -171,12 +171,15 @@
 .subagent-tree-more>.subagent-tree-earlier:hover{color:var(--text)!important}
 .subagent-tree-name>code,code.subagent-chip-name,.subagent-panel-title code{font-family:var(--font-mono,ui-monospace,monospace);font-size:calc(11.5px * var(--code-scale));color:var(--text-soft);background:none;padding:0}
 .subagent-chip.command>svg{flex:none;color:var(--text-subtle)}
+.subagent-chip.command[data-waits]{border-style:dashed;color:var(--text-muted)}
+.subagent-chip-waits{flex:none;font-size:calc(10px * var(--text-scale));text-transform:uppercase;letter-spacing:.04em;color:var(--text-subtle)}
 .background-work{position:relative;display:inline-flex}
 /* Wider than an icon button: its icon and words must not spill out of it. */
 .embedded-chat .background-work-button,.background-work-button{display:inline-flex;align-items:center;gap:5px;width:auto;min-width:28px;padding:4px 8px!important;font-size:calc(11px * var(--text-scale))!important;color:var(--text-subtle);font-variant-numeric:tabular-nums;white-space:nowrap}
 .background-work-button:hover{background:var(--surface-active);color:var(--text)}
 .background-work-button[data-running]{color:var(--attention-working,var(--running))!important}
 .background-work-button[data-failed]:not([data-running]){color:var(--attention-failed,var(--danger))!important}.background-command h4{margin:14px 0 6px;font-size:calc(11px * var(--text-scale));font-weight:600;color:var(--text-subtle)}
+.background-command-note{margin:10px 0 0;padding:8px 10px;border:1px solid var(--line);border-radius:6px;font-size:calc(12px * var(--text-scale));line-height:1.45;color:var(--text-secondary)}
 .background-command-file{display:flex;align-items:center;gap:8px;margin:10px 0 0;font-size:calc(11px * var(--text-scale));color:var(--text-muted);min-width:0}
 .background-command-file>code{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;user-select:all;color:var(--text-secondary)}
 

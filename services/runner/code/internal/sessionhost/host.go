@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -85,6 +87,10 @@ type host struct {
 	mu   sync.Mutex
 	cond *sync.Cond
 	cfg  launch
+	// The host's directory, held open: its state is that directory, wherever
+	// its path leads at the moment. reason is why the host ends itself, if it does.
+	state  *os.Root
+	reason string
 
 	// Agent output not yet acknowledged, in sequence order, and agent requests
 	// acknowledged but not yet answered (they are replayed on re-attachment).
@@ -231,6 +237,9 @@ func serve() int {
 	if err = writeRecord(cfg.Dir, record); err != nil {
 		return 125
 	}
+	if h.state, err = os.OpenRoot(cfg.Dir); err != nil {
+		return 125
+	}
 	if h.console == nil {
 		// Readiness: the launcher reads one line, then the host owns nothing of it.
 		_ = json.NewEncoder(os.Stdout).Encode(record)
@@ -241,7 +250,7 @@ func serve() int {
 	}
 	terminated := make(chan os.Signal, 1)
 	signal.Notify(terminated, syscall.SIGTERM)
-	go func() { <-terminated; h.terminate() }()
+	go func() { <-terminated; h.because("terminated: the host received SIGTERM"); h.terminate() }()
 	go h.watchdog()
 	// The watchdog ends the process, removing the host's files first.
 	for {
@@ -265,15 +274,20 @@ func (h *host) finished() bool {
 //
 // A host left unattached longer than its orphan limit stops its program and exits.
 //
-// A host whose directory was removed has lost its owner for good (its state was
+// A host whose directory was deleted has lost its owner for good (its state was
 // deleted): no Runner can ever find it again, so it stops its agent and exits.
+// Deleted is asked of the directory itself, which the host holds open, not of
+// what its path leads to at one instant: a state root that is renamed, moved within its
+// volume or briefly replaced by a link is the same state, and a Runner finds
+// the host there again once the path is back.
 func (h *host) watchdog() {
 	start, checked := time.Now(), time.Now()
 	for {
 		time.Sleep(50 * time.Millisecond)
 		if time.Since(checked) > 2*time.Second {
 			checked = time.Now()
-			if _, err := os.Stat(h.cfg.Dir); errors.Is(err, os.ErrNotExist) {
+			if h.stateDeleted() {
+				h.because("state deleted: the host's directory was removed")
 				h.abandon()
 			}
 		}
@@ -287,8 +301,8 @@ func (h *host) watchdog() {
 		if done {
 			// Nothing here is needed once the host is gone; a Runner looking for
 			// it finds no record, which is what a vanished host looks like.
-			_ = os.Remove(recordPath(h.cfg.Dir))
-			_ = os.RemoveAll(h.cfg.Dir)
+			h.recordExit()
+			h.removeState()
 			os.Exit(0)
 		}
 	}
@@ -303,17 +317,99 @@ func (h *host) watchdog() {
 // Runner is attached: the Runner that asked went away, and nothing else would
 // ever end the host.
 func (h *host) verdictLocked(now, start time.Time) (done, abandon bool) {
-	done = h.finished() || (!h.spawned && h.client == nil && now.Sub(start) > 30*time.Second)
-	if done || h.client != nil {
-		return done, false
+	if h.finished() {
+		return true, false
+	}
+	if !h.spawned && h.client == nil && now.Sub(start) > 30*time.Second {
+		h.becauseLocked("never used: no Runner attached within 30s of its launch")
+		return true, false
+	}
+	if h.client != nil {
+		return false, false
 	}
 	if h.spawned && !h.stopping && now.Sub(h.unattached) > h.cfg.OrphanAfter {
 		// Claimed under the lock, so no later tick decides it again.
 		h.stopping, h.stoppingSince = true, now
+		h.becauseLocked(fmt.Sprintf("orphaned: no Runner attached for %s", h.cfg.OrphanAfter))
 		return false, true
 	}
 	limit := h.grace + abandonStopAfter
-	return false, h.stopping && !h.released && now.Sub(h.unattached) > limit && now.Sub(h.stoppingSince) > limit
+	if h.stopping && !h.released && now.Sub(h.unattached) > limit && now.Sub(h.stoppingSince) > limit {
+		h.becauseLocked("stop unanswered: its program outlived a stop and no Runner came back")
+		return false, true
+	}
+	return false, false
+}
+
+// because records why the host is ending itself, the first cause only. A host
+// a Runner stops or releases has no cause of its own and records nothing.
+func (h *host) because(reason string) {
+	h.mu.Lock()
+	h.becauseLocked(reason)
+	h.mu.Unlock()
+}
+
+func (h *host) becauseLocked(reason string) {
+	if h.reason == "" {
+		h.reason = reason
+	}
+}
+
+// stateDeleted reports whether the host's state was deleted: its directory,
+// held open since it started, no longer holds its record. That is asked of
+// the directory itself, so it is true of a removed directory wherever it was
+// and false of one that only moved.
+func (h *host) stateDeleted() bool {
+	_, err := h.state.Lstat(filepath.Base(recordPath(h.cfg.Dir)))
+	return errors.Is(err, os.ErrNotExist)
+}
+
+// removeState removes the host's files as it exits, only where its path still
+// leads to its own directory: after a move, something else may live there.
+func (h *host) removeState() {
+	held, err := h.state.Stat(".")
+	if err != nil {
+		return
+	}
+	if now, err := os.Stat(h.cfg.Dir); err != nil || !os.SameFile(now, held) {
+		return
+	}
+	_ = os.Remove(recordPath(h.cfg.Dir))
+	_ = os.RemoveAll(h.cfg.Dir)
+}
+
+// ExitLog is the file beside the host directories of one root where a host
+// that ended itself leaves the reason, one JSON line each: its own directory
+// is removed as it exits, and a host that vanished without a line here was
+// killed from outside or crashed.
+const ExitLog = "host-exits.jsonl"
+
+// HostExit is one line of ExitLog.
+type HostExit struct {
+	Time   time.Time `json:"time"`
+	ID     string    `json:"id"`
+	Kind   string    `json:"kind,omitempty"`
+	PID    int       `json:"pid"`
+	Reason string    `json:"reason"`
+}
+
+func (h *host) recordExit() {
+	h.mu.Lock()
+	reason := h.reason
+	h.mu.Unlock()
+	if reason == "" {
+		return
+	}
+	line, err := json.Marshal(HostExit{Time: time.Now().UTC(), ID: h.cfg.ID, Kind: h.cfg.Kind, PID: os.Getpid(), Reason: reason})
+	if err != nil {
+		return
+	}
+	f, err := os.OpenFile(filepath.Join(filepath.Dir(h.cfg.Dir), ExitLog), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return
+	}
+	_, _ = f.Write(append(line, '\n'))
+	_ = f.Close()
 }
 
 // helloLimit bounds what a connection may send before authenticating.

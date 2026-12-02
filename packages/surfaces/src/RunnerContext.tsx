@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Code, ConnectError, RunnerLink, type RunnerAuthority, type RunnerClient } from '@lazybox/client-core';
 import type { InfoResponse } from '@lazybox/protocol';
+import { afterSnapshotFailure } from './runner-liveness';
 
 /**
  * The window's Runner. `renew` rereads where the Runner serves now (the
@@ -91,10 +92,13 @@ export function useRunnerState(connection: RunnerConnection, expectRestart?: () 
       }
       catch (error) {
         if (!control.signal.aborted) {
-          const timedOut = ConnectError.from(error).code === Code.DeadlineExceeded;
-          timeouts = timedOut ? timeouts + 1 : 0;
-          setSlow(timedOut);
-          if (!timedOut || timeouts >= 3) setError(String(error));
+          // A snapshot that came too late is a busy Runner unless it answers nothing at all (runner-liveness.ts).
+          const liveness = await afterSnapshotFailure(timeouts, error, () => api.version({}, { signal: control.signal, timeoutMs: 5000 }));
+          if (control.signal.aborted) return;
+          timeouts = liveness.timeouts;
+          setSlow(liveness.slow);
+          if (liveness.unreachable) setError(String(error));
+          else if (liveness.answered) setError('');
         }
       }
       finally {

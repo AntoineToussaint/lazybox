@@ -89,10 +89,12 @@ try {
   await expect(screen).toContainText('ran: pwd');
   await mkdir('.cache', { recursive: true }); await page.screenshot({ path: '.cache/runner-follow-moved.png' });
 
-  // 3. The Runner is unreachable after the list was known: the list stays, and says it is reconnecting.
+  // 3. The Runner is unreachable after the list was known: the list stays as it is. Only the
+  // header's indicator says so; no banner is put over the workspaces.
   fixture.runner.down = true;
-  await expect(page.getByRole('status').filter({ hasText: 'Reconnecting to the Runner… These are the workspaces it last listed.' })).toBeVisible({ timeout: 8000 });
+  await expect(indicator).not.toHaveText('Connected', { timeout: 8000 });
   await watchList(1000, 'while the Runner was down');
+  await expect(page.getByRole('status').filter({ hasText: 'Reconnecting to the Runner' })).toHaveCount(0);
   await page.screenshot({ path: '.cache/runner-follow-down.png' });
   fixture.runner.down = false;
   await expect(page.getByRole('status').filter({ hasText: 'Reconnecting to the Runner' })).toHaveCount(0, { timeout: 8000 });
@@ -106,6 +108,17 @@ try {
   await page.screenshot({ path: '.cache/runner-follow-reconnecting.png' });
   fixture.runner.down = false;
   for (const name of names) await expect(list.getByText(name, { exact: true })).toBeVisible({ timeout: 8000 });
+
+  // 4b. The Runner answers everything but the list, late, a few times in a row (a busy machine):
+  // the list stays and nothing is said. Never an alarm, and never the transport's own words.
+  let failed = 0;
+  await page.route('**/ListCollections', route => { failed++; return route.fulfill({ status: 504, contentType: 'application/json', body: JSON.stringify({ code: 'deadline_exceeded', message: 'the operation timed out' }) }); });
+  await expect.poll(() => failed, { timeout: 15000 }).toBeGreaterThanOrEqual(2);
+  for (const name of names) await expect(list.getByText(name, { exact: true })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: /Workspaces unavailable|ConnectError|deadline_exceeded/ })).toHaveCount(0);
+  await expect(page.getByText(/ConnectError|deadline_exceeded|Workspaces unavailable/)).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'The workspace list has not refreshed' })).toHaveCount(0);
+  await page.unroute('**/ListCollections');
 
   // 5. A slow first answer is loading, not empty.
   fixture.runner.listDelayMs = 2500;

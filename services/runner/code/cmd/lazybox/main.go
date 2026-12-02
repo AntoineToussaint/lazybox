@@ -124,6 +124,10 @@ func run() error {
 		fmt.Fprintf(os.Stdout, "\nEnrolled %s (%s). Restart the Runner to load this profile.\n", p.ID, p.Provider)
 		return nil
 	}
+	if args[0] == "relocate" {
+		// Not interruptible: a relocation stopped between its steps is finished by running it again.
+		return relocateVerb(context.Background(), args[1:], os.Stdout, os.Stderr)
+	}
 	if args[0] == "run" {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()

@@ -148,7 +148,7 @@ test('client checks authenticated readiness then detaches without stopping the s
     assert.equal(init.headers.Authorization, 'Bearer private-bearer');
     assert.equal(init.redirect, 'error');
     return { ok: true, json: async () => ({}) };
-  }, launch: async (command, args) => { launched++; assert.deepEqual(args, ['--endpoint', f.paths.endpoint]); assert.ok(command.startsWith(f.app)); } };
+  }, launch: async (command, args) => { launched++; assert.deepEqual(args, ['--endpoint', f.paths.endpoint]); assert.equal(command, join(f.paths.directory, 'app/Lazybox.app/Contents/MacOS/lazybox-v2-desktop'), 'the one path Working runs from, not the release\'s own copy'); } };
   await attachClient(f.root, options);
   assert.equal(launched, 1);
   assert.deepEqual(f.calls.map(c => c.args[1]), ['status']);
@@ -234,7 +234,8 @@ test('the Working action replaces an installed Codefly service and waits for its
   process.env.LAZYBOX_V2_CODEFLY = f.executable;
   process.env.LAZYBOX_BUILD_REVISION = 'fixture';
   try {
-    await activateWorking(f.root, 'candidate');
+    // The fixture release holds no Go source, and macOS is not told about its app.
+    await activateWorking(f.root, 'candidate', { build: async () => {}, register: async () => {} });
     assert.equal(await readFile(calls, 'utf8'), 'stop\ninstall\nstart\n');
   } finally {
     for (const [index, key] of ['LAZYBOX_V2_CODEFLY', 'LAZYBOX_BUILD_REVISION'].entries()) {

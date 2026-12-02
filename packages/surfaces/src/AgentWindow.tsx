@@ -10,7 +10,7 @@ import { SnippetPicker } from './SnippetPicker';
 import { useKeyboardNavigation, useKeyboardAction, useKeymap, useMenuSnippet, type KeyHint } from './keyboard';
 import { continueConversation, conversationReader, confirmMessage } from './transcript-cache';
 import { useChatScroll } from './useChatScroll';
-import { sameModel } from './slash-commands';
+import { sameModel, shownModel } from './slash-commands';
 import { sessionModelLabel, sessionAccountLabel, conversationProvider, conversationTitle, titleFromMessage, branchSummary } from './conversation-model';
 import { useDeleteConversation } from './useDeleteConversation';
 import { useFileOpener, type OpenModifiers } from './file-links';
@@ -583,9 +583,11 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   const selectedModel = transcript.selectedModel || session?.selectedModel;
   const observedModel = transcript.lastObservedModel || (session?.modelReported ? session.model : '');
   const pendingModel = selectedModel && !sameModel(transcript.catalog.models.find(m => m.value === selectedModel) || { value: selectedModel, displayName: selectedModel, description: '' }, observedModel) && (session?.busy || session?.fault === 'model_required' || transcript.lastObservedModel);
-  const displayModel = pendingModel ? observedModel || 'Model unreported' : selectedModel || sessionModelLabel(session, transcript.reportedModel);
+  // One name for the model everywhere (shownModel): an alias is named as the provider reported it.
+  const chosenModel = selectedModel ? shownModel(selectedModel, pendingModel ? '' : observedModel, transcript.catalog.models) : '';
+  const displayModel = pendingModel ? observedModel || 'Model unreported' : chosenModel || sessionModelLabel(session, transcript.reportedModel);
   const modelLabel = [displayModel, !pendingModel && session?.effort].filter(Boolean).join(' · ');
-  const composerModelLabel = [selectedModel || displayModel, session?.effort, session?.fault === 'model_required' ? 'unavailable' : pendingModel ? 'selected for next turn' : ''].filter(Boolean).join(' · ');
+  const composerModelLabel = [chosenModel || displayModel, session?.effort, session?.fault === 'model_required' ? 'unavailable' : pendingModel ? 'selected for next turn' : ''].filter(Boolean).join(' · ');
   const accountName = sessionAccountLabel(session, activeProfile);
   const profileList = info?.profiles;
   const nameFor = useCallback((id: string) => subscriptionName(profileList?.find(p => p.id === id), id), [profileList]);

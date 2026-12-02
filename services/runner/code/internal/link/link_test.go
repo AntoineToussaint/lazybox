@@ -467,7 +467,9 @@ func TestTheAgentServesLoopbackWithItsTokenAndReconnects(t *testing.T) {
 	done := make(chan struct{})
 	go func() { _ = agent.Run(ctx); close(done) }()
 	t.Cleanup(func() { cancel(); <-done })
-	waitFor(t, func() bool { return agent.Status().State == "connected" })
+	// Connected is published before the first round trip is measured (hold):
+	// a reader waits for both, as `lazybox link` does before it calls a link up.
+	waitFor(t, func() bool { s := agent.Status(); return s.State == "connected" && s.RTTMillis != 0 })
 	if agent.Status().RTTMillis == 0 || agent.Status().Machine != "build-box" {
 		t.Fatalf("status %+v", agent.Status())
 	}

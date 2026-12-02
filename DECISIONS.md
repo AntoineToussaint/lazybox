@@ -67,6 +67,61 @@ integration. No framework replacement or external Hub API was selected by this r
   is deferred to the native app, where the Runner key can be pinned in signed
   code. Reopen if Tailscale is unacceptable as a dependency. See [Remote](REMOTE.md).
 
+## Memory admission for managed commands — 2026-12-01
+
+- **D17 (agent proposal answering a user requirement; implemented in the
+  Runner and on the wire; the owner confirms the defaults):** a Runner
+  starts a managed command only while there is memory for it.
+  *Evidence.* An agent started a 40-service stack through one managed command
+  (104 Postgres backends, 52 Python processes, 8.4 GB in the container VM,
+  swap nearly full) and the machine stopped answering, the Runner environments
+  with it. The Makefile throttles builds; nothing bounded what agents launch.
+  *Chosen behaviour.* Before starting a command with an argv
+  (`commands.Manager.Start`), the Runner asks two things: is the machine's
+  kernel at its **critical** memory pressure level, and do this Runner's
+  unfinished managed commands already hold the **command memory budget**
+  between them (the resident memory of each command's process tree, measured
+  when asked). If either, the command is registered and listed but not
+  started: its status says `queued` with the reason, naming the heaviest
+  command and what it holds. Queued commands start first-asked-first, one each
+  time the queue is looked at (when a command ends, and every five seconds),
+  so the one just started shows its memory before the next goes. Stopping a
+  queued command ends it without running it. A command still queued when its
+  Runner goes away is finished as never started (its environment is not
+  journalled, so no later Runner can start it). The budget is
+  `commandMemoryBudget` in the Runner configuration, in bytes; omitted or
+  zero, it is half of the machine's physical memory. A measurement that fails
+  holds nothing back.
+  *What it never does.* It never stops, signals or slows a command that runs:
+  agents and their commands outlive the Runner
+  ([Session hosts](SESSION_HOSTS.md)), and a limit that kills work to protect
+  the machine would trade one outage for another. The person stops the
+  heaviest command, which the queue reason and the process inventory name.
+  *Alternatives rejected.* (1) Kill or freeze the heaviest command under
+  pressure: breaks the boundary above and loses work. (2) A count limit only
+  (`maxLiveCommands`): one command was enough to take the machine down.
+  (3) Refuse the command with an error: the agent retries in a loop, and the
+  person sees nothing waiting. (4) Reserve a declared size per command: no
+  caller knows it, and a wrong guess either blocks light work or admits heavy.
+  (5) Queue at the kernel's *warning* level: a development laptop sits there
+  for hours, and all commands would wait.
+  *Known limits, stated so nobody takes this for more.* Memory is measured,
+  not predicted: commands started together are each admitted before any of
+  them has grown. Memory a command causes outside its process tree (a
+  container VM, a database daemon it talks to) is not attributed to it; only
+  the machine's critical level catches that, and only for the commands that
+  come after. So this would not have stopped the stack in the evidence from
+  starting; it stops the Runner from adding to it. A pipe (`lazybox run`,
+  `lazybox log`) is not admitted this way: its program is started by the CLI,
+  not by the Runner. Pipes need the same check in the CLI before it runs the
+  program; open.
+  *On the wire.* `CommandStatus.queued` (field 23, additive) carries the
+  reason; the console says *Queued · …* for such a command, never *Running*.
+  *Reopen if* queued commands are seen to wait while the machine has memory
+  (the budget default is wrong), or a machine goes down again with commands
+  admitted in a burst (then admission needs a reservation, not a measurement).
+  Affected: Runner execution (V2 008), [resource ownership](RESOURCE_OWNERSHIP.md#admission-configuration).
+
 ## Proposed implementation defaults
 
 These defaults make the plan concrete. They remain proposals until their validation gates pass.

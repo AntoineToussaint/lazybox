@@ -82,6 +82,12 @@ export function stepWait(step: RootStep): string | undefined {
   return waitsOnly(work) ? waitSubject(work) : undefined;
 }
 
+/** The tool call the main agent is in, when all it does is wait: on what, and since when. */
+export function waitingCall(events?: readonly JournalEvent[]): { on: string; startedAt?: number } | undefined {
+  const call = events ? rootStep(events) : undefined, on = call ? stepWait(call) : undefined;
+  return on ? { on, startedAt: call!.startedAt } : undefined;
+}
+
 function shellBody(script: string): string {
   // Providers display shell -c argv as a quoted string. Only unwrap a single
   // script argument; trailing commands outside the quotes belong to the caller.

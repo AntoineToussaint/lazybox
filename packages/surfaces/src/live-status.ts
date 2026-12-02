@@ -1,6 +1,5 @@
 import type { JournalEvent, Session } from '@lazybox/protocol';
 import { awaitingFirstMessage, backgroundWork, statusLabel } from './agent-status';
-import { rootStep, stepWait } from './live-step';
 import { limitStatus } from './subscription-model';
 
 /**
@@ -115,8 +114,12 @@ export function turnEndedInJournal(events: readonly JournalEvent[]): boolean {
  * step when supplied; rows pass only the session the Runner lists.
  */
 /** `subagentsShown`: the place showing this status lists the sub-agents itself (the Agents list's nested row), so it does not count them. */
-/** `activity`: the conversation's retained tool calls, where the running call is found even after many newer events; else `events` is searched. */
-export function liveStatus(session: Session | undefined, now: number, events?: readonly JournalEvent[], { subagentsShown = false, activity }: { subagentsShown?: boolean; activity?: readonly JournalEvent[] } = {}): LiveStatus {
+/**
+ * `wait`: the tool call the agent is in, when all it does is wait, and on what
+ * (`stepWait` of `live-step.ts`; the caller reads it from the journal, so this
+ * model stays free of the transcript's code).
+ */
+export function liveStatus(session: Session | undefined, now: number, events?: readonly JournalEvent[], { subagentsShown = false, wait }: { subagentsShown?: boolean; wait?: { on: string; startedAt?: number } } = {}): LiveStatus {
   if (!session) return fixed('busy', 'Connecting…');
   if (session.fault === 'native_exit_unconfirmed') return fixed('failed', 'Status unknown');
   if (session.historical && session.status === 'interrupted') return fixed('failed', 'Interrupted');
@@ -146,8 +149,7 @@ export function liveStatus(session: Session | undefined, now: number, events?: r
     const step: Phase = journal || { phase: root?.phase || (session.status === 'starting' ? 'starting' : 'working'), tool: root?.tool || '', at: millis(root?.phaseSinceUnixMillis) || millis(root?.turnStartedAtUnixMillis) || undefined };
     if (step.phase === 'tool') {
       // A tool call that only waits (on CI, on a command) is not the agent working, for as long as it lasts.
-      const calls = activity?.length ? activity : events, call = calls ? rootStep(calls) : undefined, subject = call ? stepWait(call) : undefined;
-      if (subject) return { ...timed(`Waiting on ${subject}`, call!.startedAt ?? step.at, now, 'external'), toolPhase: true };
+      if (wait) return { ...timed(`Waiting on ${wait.on}`, wait.startedAt ?? step.at, now, 'external'), toolPhase: true };
       return { ...timed(phaseLabel(step.phase, step.tool), step.at, now), toolPhase: true };
     }
     const status = timed(phaseLabel(step.phase, step.tool), step.at, now);

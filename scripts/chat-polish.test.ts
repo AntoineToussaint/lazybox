@@ -6,6 +6,7 @@ import { humanError, isCancellation, isTransient, refreshFailure, REFRESH_FAILUR
 import assert from 'node:assert/strict';
 import { elapsedLabel, liveStatus, phaseFromEvents } from '../packages/surfaces/src/live-status.ts';
 import { awaitingFirstMessage, sessionStatus } from '../packages/surfaces/src/agent-status.ts';
+import { waitingCall } from '../packages/surfaces/src/live-step.ts';
 import { deriveAttention } from '../packages/surfaces/src/attention.ts';
 import { caretOnFirstLine, caretOnLastLine, parsePromptHistory, recallOrder, recordPrompt } from '../packages/surfaces/src/prompt-history.ts';
 import { parseSnippetUsage, recordSnippetUse, searchSnippets, sortSnippets } from '../packages/surfaces/src/snippet-usage.ts';
@@ -198,19 +199,22 @@ test('a tool call that only waits is not the agent working: it says what it wait
   const call = (at: number, name: string, input: unknown, id = 'call-1') => event('tool_activity', at, { providerDataJson: new TextEncoder().encode(JSON.stringify({ type: 'tool_call', id, name, status: 'running', input })) });
   const s = session({ busy: true, status: 'running', agents: [{ phase: 'tool', tool: 'Bash', since: 2_000 }] });
   const turn = [event('turn_started', 1_000), event('activity', 2_000, { status: 'tool', name: 'Bash' })];
-  const watching = liveStatus(s, 62_000, [...turn, call(2_000, 'Bash', { command: 'gh pr checks 256 --watch' })]);
+  // As the chat reads it: the call from the journal, then the status.
+  const status = (of: Session, now: number, events: JournalEvent[]) => liveStatus(of, now, events, { wait: waitingCall(events) });
+  const watching = status(s, 62_000, [...turn, call(2_000, 'Bash', { command: 'gh pr checks 256 --watch' })]);
   assert.deepEqual([watching.tone, watching.label, watching.text], ['external', 'Waiting on CI', 'Waiting on CI · 1m 00s']);
   // What the agent said the command does decides, as for a background command.
-  assert.equal(liveStatus(s, 5_000, [...turn, call(2_000, 'Bash', { command: 'until curl -sf localhost:8080; do sleep 5; done', description: 'Wait for the server to answer' })]).label, 'Waiting on a command');
-  assert.equal(liveStatus(s, 5_000, [...turn, call(2_000, 'Bash', { command: 'for i in 1 2 3; do make flaky && break; sleep 1; done', description: 'Rebuild until the flaky step passes' })]).tone, 'busy', 'work that loops is still work');
-  assert.equal(liveStatus(s, 5_000, [...turn, call(2_000, 'Bash', { command: 'make test' })]).label, 'Running a command');
+  assert.equal(status(s, 5_000, [...turn, call(2_000, 'Bash', { command: 'until curl -sf localhost:8080; do sleep 5; done', description: 'Wait for the server to answer' })]).label, 'Waiting on a command');
+  assert.equal(status(s, 5_000, [...turn, call(2_000, 'Bash', { command: 'for i in 1 2 3; do make flaky && break; sleep 1; done', description: 'Rebuild until the flaky step passes' })]).tone, 'busy', 'work that loops is still work');
+  assert.equal(status(s, 5_000, [...turn, call(2_000, 'Bash', { command: 'make test' })]).label, 'Running a command');
+  assert.equal(waitingCall([...turn, call(2_000, 'Bash', { command: 'gh run watch 1', run_in_background: true })]), undefined, 'a call sent to the background is not a step the agent waits in');
+  assert.equal(waitingCall([...turn, call(2_000, 'Bash', { command: 'gh run watch 1' }), event('turn_ended', 3_000)]), undefined, 'an ended turn waits in no call');
   // A wait on a Lazybox-managed command, and a blocking read of a background task.
   const managed = session({ busy: true, status: 'running', agents: [{ phase: 'tool', tool: 'mcp__lazybox__command', since: 2_000 }] });
   const managedTurn = [event('turn_started', 1_000), event('activity', 2_000, { status: 'tool', name: 'mcp__lazybox__command' })];
-  assert.equal(liveStatus(managed, 5_000, [...managedTurn, call(2_000, 'mcp__lazybox__command', { action: 'wait', id: 'X' })]).label, 'Waiting on a command');
-  assert.equal(liveStatus(managed, 5_000, [...managedTurn, call(2_000, 'mcp__lazybox__command', { action: 'start', argv: ['make', 'test'] })]).tone, 'busy');
-  // The retained tool calls are searched when given: the call is found however many newer events there are.
-  assert.equal(liveStatus(s, 5_000, turn, { activity: [call(2_000, 'Bash', { command: 'gh run watch 1' })] }).label, 'Waiting on CI');
+  assert.equal(status(managed, 5_000, [...managedTurn, call(2_000, 'mcp__lazybox__command', { action: 'wait', id: 'X' })]).label, 'Waiting on a command');
+  assert.equal(status(managed, 5_000, [...managedTurn, call(2_000, 'mcp__lazybox__command', { action: 'start', argv: ['make', 'test'] })]).tone, 'busy');
+  assert.deepEqual(waitingCall([call(2_000, 'TaskOutput', { task_id: 't' })]), { on: 'background work', startedAt: 2_000 });
   // Without the journal (a sidebar row) the tool is all that is known.
   assert.equal(liveStatus(s, 5_000).label, 'Running a command');
 });

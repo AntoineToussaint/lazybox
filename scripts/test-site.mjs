@@ -30,7 +30,12 @@ try {
   const page = await browser.newPage();
   const errors = await collectPageErrors(page);
   await page.goto(url);
-  assert.equal(await page.locator('h1').innerText(), 'A workspace for\nyour coding agents.');
+  assert.equal(await page.locator('h1').innerText(), 'One app for all\nyour coding agents.');
+  // What the page leads with, in this order: every agent the same way, subscriptions, workspaces.
+  assert.deepEqual(await page.locator('.feature h2').allInnerTexts().then(titles => titles.slice(0, 3)),
+    ['Every agent, the same way.', 'All your subscriptions, managed.', 'Many repositories, one workspace.']);
+  assert.equal(await page.locator('main video').count(), 0, 'the homepage leads with no demo of one small feature');
+  for (const img of await page.locator('main img').all()) { await img.scrollIntoViewIfNeeded(); await page.waitForFunction(el => el.complete && el.naturalWidth > 0, await img.elementHandle()); }
   assert.ok(await page.locator('.hero img').evaluate(img => img.complete && img.naturalWidth > 0));
   async function playDrawingDemo() {
     const video = page.locator('video[src$="annotate-diagram.mp4"]');
@@ -38,7 +43,6 @@ try {
     await page.waitForFunction(() => document.querySelector('video[src$="annotate-diagram.mp4"]')?.currentTime > 0);
     assert.ok(await video.evaluate(el => el.videoWidth > 0 && el.controls));
   }
-  await playDrawingDemo();
   await page.getByRole('link', { name: 'Guides', exact: true }).click();
   await page.waitForURL(url + 'guide/');
   await page.goto(url + 'guides/chat#conversation');

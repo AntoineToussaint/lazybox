@@ -749,6 +749,56 @@ func TestAnUndoThatStartedWritingFinishesWhenItsRequestEnds(t *testing.T) {
 	}
 }
 
+// A Runner that stops while an undo is restoring files leaves the revert marked
+// undone and the undo unfinished. Undoing that revert again used to be refused
+// ("already undone"), and nothing else in the window could finish it.
+func TestAnUndoTheRunnerStoppedDuringIsFinishedByUndoingAgain(t *testing.T) {
+	for _, partly := range []bool{true, false} {
+		var saved *Record
+		m, added, undo, _ := interrupted(t, "smudge", 0, func(m *Manager) { saved, _ = m.load("conv") })
+		if _, err := undo(); err != nil || saved == nil {
+			t.Fatalf("undo = %v, intermediate record %v", err, saved)
+		}
+		// What the stopped Runner left: the record as it was while restoring,
+		// and (partly) a file the undo had not put back yet.
+		if err := m.save(saved); err != nil {
+			t.Fatal(err)
+		}
+		if partly {
+			if err := os.Remove(added[1]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		restarted, err := Open(m.root, Limits{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec, err := restarted.List("conv")
+		if err != nil || len(rec.Reverts) != 2 || !rec.Reverts[1].StoppedMidway() || rec.Reverts[0].UndoneBy == "" {
+			t.Fatalf("what the next Runner finds = %+v %v", rec.Reverts, err)
+		}
+		// The way the window asks: undo the revert.
+		r, err := restarted.Undo(ctx(t), "conv", rec.Reverts[0].ID, nil)
+		if err != nil || r.Kind != "undo" || r.UndoOf != rec.Reverts[0].ID || r.StoppedMidway() || len(r.Problems) != 0 {
+			t.Fatalf("finishing the undo (partly=%v) = %+v %v", partly, r, err)
+		}
+		for _, path := range added {
+			if !exists(path) {
+				t.Fatalf("%s not restored (partly=%v)", path, partly)
+			}
+		}
+		rec, err = restarted.List("conv")
+		last := rec.Reverts[len(rec.Reverts)-1]
+		if err != nil || last.ID != r.ID || last.StoppedMidway() || rec.Reverts[0].UndoneBy != r.ID || strings.Contains(restarted.Note("conv"), errUnfinished) {
+			t.Fatalf("after finishing (partly=%v) = %+v %v", partly, rec.Reverts, err)
+		}
+		// Finished, it is an undo like any other: its revert cannot be undone twice.
+		if _, err := restarted.Undo(ctx(t), "conv", rec.Reverts[0].ID, nil); err == nil {
+			t.Fatal("a finished undo was run again")
+		}
+	}
+}
+
 func TestAnUndoInterruptedBeforeItWritesChangesNothingAndCanRunAgain(t *testing.T) {
 	m, added, undo, again := interrupted(t, "clean", 1, nil)
 	if r, err := undo(); err == nil {

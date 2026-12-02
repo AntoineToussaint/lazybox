@@ -37,6 +37,17 @@ export function lineCounts(additions: number, deletions: number): string {
   return [additions ? `+${additions.toLocaleString()}` : '', deletions ? `−${deletions.toLocaleString()}` : ''].filter(Boolean).join(' ');
 }
 
+/**
+ * The revert whose undo the Runner stopped in the middle of: its files are
+ * partly put back, and undoing it again finishes the job. Undefined otherwise.
+ */
+export function stoppedUndo(reverts: readonly CodeRevert[]): CodeRevert | undefined {
+  const last = reverts.at(-1);
+  if (!last || last.kind !== 'undo' || !last.unfinished) return undefined;
+  const undone = reverts.at(-2);
+  return undone && undone.id === last.undoOf ? undone : undefined;
+}
+
 /** The latest revert, while it can still be undone. */
 export function undoable(reverts: readonly CodeRevert[]): CodeRevert | undefined {
   const last = reverts.at(-1);

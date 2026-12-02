@@ -92,6 +92,8 @@ try{
  const child = nav.locator('[data-review-child]').filter({hasText:first.title});
  await expect(child).toBeVisible();
  const folder = nav.locator('details.conversation-reviews').filter({has:page.locator('[data-review-child]').filter({hasText:first.title})});
+ // One disclosure arrow on the folder: its own chevron. A leftover rule of the workspace list drew a second "›" before every summary in a workspace.
+ assert.deepEqual(await folder.locator('summary').first().evaluate(node => ({ before: getComputedStyle(node, '::before').content, chevrons: node.querySelectorAll('svg').length })), { before: 'none', chevrons: 2 }, 'the Reviews folder shows its chevron and folder icon, and no second arrow');
  await folder.locator(':scope > summary').click();
  await expect(child).toBeHidden();
  await folder.locator(':scope > summary').focus();

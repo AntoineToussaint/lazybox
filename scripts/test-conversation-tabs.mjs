@@ -160,6 +160,16 @@ async function tabsOn(){
     await tabIcon.locator('path').evaluateAll(paths=>paths.map(p=>p.getAttribute('d'))));
   await expect(tab(title).locator('.dock-tab-status')).toBeVisible();
  }
+ // A workspace row restores the conversation that was active when leaving.
+ await row('Second alpha conversation').click();
+ await expect.poll(()=>inFront('Second alpha conversation')).toBe(true);
+ await workspace('Beta release').click();
+ await expect.poll(()=>inFront('Prepare Beta release')).toBe(true);
+ await workspace('Alpha feature').click();
+ await expect.poll(()=>inFront('Second alpha conversation')).toBe(true);
+ await expect(chatTabs).toHaveCount(6);
+ await row('Main alpha conversation').click();
+ await expect.poll(()=>inFront('Main alpha conversation')).toBe(true);
  // Put selected text into another chat, after its draft. Only this workspace is offered.
  const composer=page.locator('textarea[data-agent-composer]:visible');
  await row('Second alpha conversation').click();

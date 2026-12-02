@@ -15,19 +15,10 @@ go test ./... 2>&1 | lazybox log --title "go test ./..."
 ```
 
 That works with no flag in a Lazybox workspace terminal — a deliberately
-minimal shell on the Runner, there as an escape hatch. From your own terminal
-it currently needs the Runner and workspace spelled out; see
+minimal shell on the Runner, there as an escape hatch — and from your own
+terminal when the current directory is in a workspace (its folder or one of
+its worktrees). Anywhere else, name the workspace with `--collection`; see
 [Run your app](guides/run-your-app.md#send-your-terminals-output-to-lazybox).
-
-### What is the difference between V1 and V2?
-
-**V1** (the `lazybox` you install with Homebrew) is a terminal inbox for pull
-requests and issues, with an embedded terminal per task — documented at
-[lazybox.ai/docs](https://lazybox.ai/docs/). **V2**, documented here, is a
-desktop app for running many agents and checking their work: it owns the
-conversations, workspaces span several repositories, and agents keep running
-when the app or its Runner restarts. V2 is a preview built from source; it
-does not read V1's data.
 
 ### Which agents does it support?
 
@@ -57,19 +48,22 @@ OS user, so this is a guard against mistakes, not a sandbox.)
 
 ### Where is my data?
 
-On your machine, in the Runner's state folder: for a Working install from a
-checkout, `.cache/environments/working/` (`make environments` prints
-the paths). Dev keeps its own, separately.
+On your Mac, in `~/Library/Application Support/Lazybox`: conversations and
+subscriptions in `state`, each workspace's git worktrees in `workspaces`. The
+Runner's log is in `~/Library/Logs/Lazybox`, and your actions and hooks in
+`~/.config/lazybox`. On a Linux Runner it is
+`~/.local/share/lazybox`. See [Install](install.md#first-run).
 
 ### Does it work on Linux or Windows?
 
-Not yet as a desktop app: it is built and tested on macOS only. The interface
-also runs in a browser (`make web`, a test host), and your phone can
-[pair](guides/phone.md) over Tailscale.
+Not as a desktop app: that is for Apple Silicon Macs. The Runner does run on
+Linux ([Runner on a Linux machine](install.md#runner-on-a-linux-machine)), and
+the app on your Mac can [connect to it](guides/remote-computers.md). Your phone
+can [pair](guides/phone.md) over Tailscale.
 
 ### Is there a light theme?
 
-Yes: Settings → Appearance offers System, Light or Dark, four built-in themes,
+Yes: Settings → Appearance offers System, Light or Dark, twelve built-in themes,
 and your own theme files. See [Appearance](guides/appearance.md).
 
 ### How do I find a key?
@@ -81,4 +75,3 @@ defaults: [Keyboard shortcuts](reference/keyboard-shortcuts.md).
 
 **Help → Documentation** opens these pages inside Lazybox, offline, with
 search; they are bundled with the app, so they match the version you have.
-lazybox.ai documents V1.

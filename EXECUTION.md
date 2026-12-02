@@ -19,7 +19,7 @@ Terminal rendering is appropriate for shell output and interactive shell program
 
 ## Preserve the log workflow
 
-The V1 [log command](https://github.com/AntoineToussaint/lazybox-v1/blob/28a9a73d1a44e7797d1285597257123a1db0a13f/crates/tui-boot/src/main.rs) registers a log window, drains piped stdin into a temporary file, and displays it through a `LogTail` terminal. Its [agent briefing](https://github.com/AntoineToussaint/lazybox-v1/blob/28a9a73d1a44e7797d1285597257123a1db0a13f/crates/agents/src/session_context.rs) teaches agents how to publish noisy command output. These are reuse candidates and require an audit.
+The V1 log command (`crates/tui-boot/src/main.rs`) registers a log window, drains piped stdin into a temporary file, and displays it through a `LogTail` terminal. Its agent briefing (`crates/agents/src/session_context.rs`) teaches agents how to publish noisy command output. These are reuse candidates and require an audit.
 
 V2 preserves the agent's ability to publish command output with a simple shell invocation. The CLI name and syntax remain to be decided; the required behavior is:
 

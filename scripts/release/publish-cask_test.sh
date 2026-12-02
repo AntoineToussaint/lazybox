@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Regression test for scripts/release/publish-cask.sh (V1's publish-desktop-cask_test.sh).
+# Regression test for scripts/release/publish-cask.sh.
 #
 # Runs the real script against throwaway bare "tap" repos. The headline case is
 # the first publish: the original workflow's `git diff --quiet` on an untracked
@@ -16,14 +16,15 @@ set -euo pipefail
 
 SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/publish-cask.sh"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-TMPL="$ROOT/packaging/homebrew/lazybox-v2.rb.tmpl"
+TMPL="$ROOT/packaging/homebrew/lazybox.rb.tmpl"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 # A bare repo with one initial commit (README) on the default branch, so the
-# clone the script makes has a tracking upstream to push to.
+# clone the script makes has a tracking upstream to push to. With a second
+# argument the tap also holds the older `lazybox` formula, as the real one does.
 make_tap() {
 	local bare="$1" seed="$WORK/seed-$$-${RANDOM}"
 	git init -q --bare --initial-branch=main "$bare"
@@ -32,6 +33,10 @@ make_tap() {
 	git -C "$seed" config user.name t
 	git -C "$seed" checkout -q -B main
 	printf '# tap\n' > "$seed/README.md"
+	if [ -n "${2:-}" ]; then
+		mkdir -p "$seed/Formula"
+		echo 'class Lazybox < Formula; end' > "$seed/Formula/lazybox.rb"
+	fi
 	git -C "$seed" add -A
 	git -C "$seed" commit -qm seed
 	git -C "$seed" push -q origin main
@@ -40,21 +45,24 @@ make_tap() {
 
 # Read the committed cask back out of the bare repo (empty if absent).
 cask_in_tap() {
-	git -C "$1" show "main:Casks/lazybox-v2.rb" 2>/dev/null || true
+	git -C "$1" show "main:Casks/lazybox.rb" 2>/dev/null || true
 }
 commits_in_tap() { git -C "$1" rev-list --count main 2>/dev/null || echo 0; }
 
 # ── Case 1: FIRST publish — untracked cask must still be committed + pushed ────
-bare1="$WORK/tap1.git"; make_tap "$bare1"
+bare1="$WORK/tap1.git"; make_tap "$bare1" with-older-formula
 bash "$SCRIPT" "$TMPL" "0.1.9" "deadbeefsha" "$bare1" >/dev/null 2>&1 \
 	|| fail "case 1: first publish exited non-zero"
+[ "$(commits_in_tap "$bare1")" -eq 2 ] || fail "case 1: the cask and the removal need one commit"
+! git -C "$bare1" cat-file -e main:Formula/lazybox.rb 2>/dev/null \
+	|| fail "case 1: the older lazybox formula is still in the tap (its downloads are gone and the cask has its name)"
 body="$(cask_in_tap "$bare1")"
 [ -n "$body" ] || fail "case 1: cask was NOT pushed on the first release (the original bug)"
 grep -q 'version "0.1.9"' <<<"$body" || fail "case 1: version not substituted"
 grep -q 'sha256 "deadbeefsha"' <<<"$body" || fail "case 1: sha not substituted"
 grep -q 'Lazybox_#{version}_aarch64.dmg' <<<"$body" \
 	|| fail "case 1: Ruby #{version} interpolation was clobbered"
-echo "PASS case 1: first publish commits + pushes a brand-new cask"
+echo "PASS case 1: first publish commits + pushes a brand-new cask and removes the older formula"
 
 # ── Case 2: re-publish the SAME version+sha — no new commit ───────────────────
 before="$(commits_in_tap "$bare1")"
@@ -109,7 +117,8 @@ echo "PASS case 4: rejected first push is rebased and retried, keeping both chan
 formula="$WORK/lazybox-runner.rb"
 echo 'class LazyboxRunner < Formula; end' > "$formula"
 before="$(commits_in_tap "$bare1")"
-bash "$SCRIPT" "$TMPL" "0.3.1" "ffeeaa" "$bare1" Casks/lazybox-v2.rb "$formula" >/dev/null
+bash "$SCRIPT" "$TMPL" "0.3.1" "ffeeaa" "$bare1" Casks/lazybox.rb "$formula" >/dev/null
 git -C "$bare1" show main:Formula/lazybox-runner.rb | cmp - "$formula"
 [ "$(commits_in_tap "$bare1")" -eq "$((before + 1))" ] || fail "packages need one commit"
+
 echo "OK: publish-cask.sh regression tests passed"

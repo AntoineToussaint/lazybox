@@ -128,6 +128,29 @@ timestamp to see the exact date and time. Date dividers stay visible, and
 Command history shows when each run started. Select a run to inspect its exact
 time in the output toolbar.
 
+## Restart from an earlier prompt
+
+To try a prompt again another way, in a Claude or Codex conversation:
+
+- Press `Esc` twice in the empty message box. **Restart from a prompt** lists
+  your prompts, newest first; type to filter and choose one.
+- Or click **Restart from here…** under one of your earlier prompts.
+
+**Edit and restart here** shows the prompt for you to revise, and asks which
+files the restart works on:
+
+- **New workspace from this turn** (the default in a workspace) restores each
+  repository as it was at that prompt into worktrees of a separate workspace,
+  and starts the revised prompt there. The original conversation keeps
+  working. Ignored files are not copied.
+- **Use current workspace files** stops what followed the prompt and sends
+  your revised prompt in the same workspace. What it replaces stays in
+  History.
+
+**Restart with revised prompt** starts it. A prompt you sent while the agent
+was working, one with attachments, or an older one Lazybox has no identifier
+for cannot be restarted from, and the list says why.
+
 ## Hand off to another conversation
 
 The workspace sidebar and chat tabs show an agent icon next to each conversation.
@@ -538,13 +561,6 @@ Runner administrators can set `defaults.behaviorProfile` to `balanced-v2`,
 `hands-on-v2`, or `check-in-first-v1`. Existing conversations keep the
 guidance they started with. Profiles guide the model's judgment and tool
 permissions enforce the read-only start.
-
-To compare live model behavior, run `make test-personality`. The same fixtures
-measure first-turn answers, whether the agent asks for input, elapsed time,
-and whether the read-only workspace changed. Set
-`LAZYBOX_V2_REAL_CODEX_MODEL=gpt-6-astra` to test Astra explicitly or
-`LAZYBOX_V2_REAL_CLAUDE_MODEL` to select a Claude model. The test uses live
-subscriptions and temporary Runner state.
 
 ### Review recent work
 

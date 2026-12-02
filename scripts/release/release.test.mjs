@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { artifactNames, latestJson, renderCask, signingPlan, tagOf, tauriReleaseConfig, downloadURL, bundleVersion, parseArgs, workerPackages, LINUX_ARCHES, linuxArtifactNames, sumsText } from './build.mjs';
+import { artifactNames, latestJson, renderCask, signingPlan, tagOf, tauriReleaseConfig, downloadURL, bundleVersion, parseArgs, workerPackages, LINUX_ARCHES, linuxArtifactNames, sumsText, verifyUpdaterSignature, checkRotation } from './build.mjs';
 import { productionPackages, isClaudeCodePackage } from './packages.mjs';
 import { renderNotices, needsAttention, NOTICES_FILE } from './notices.mjs';
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, realpathSync } from 'node:fs';
@@ -28,7 +28,7 @@ test('a release built --without-claude-code ships no Claude Code program', () =>
   assert.equal(parseArgs(['--version', '1.0.0', '--with-claude-code'], { LAZYBOX_RELEASE_CLAUDE_CODE: 'omit' }).claudeCode, true);
 });
 
-test('a V2 tag never looks like a V1 tag', () => {
+test('a release tag never looks like the retired terminal app\'s tags', () => {
   assert.equal(tagOf('0.1.0'), 'v2-v0.1.0');
   assert.equal(downloadURL('0.1.0', 'x.dmg'), 'https://github.com/AntoineToussaint/lazybox/releases/download/v2-v0.1.0/x.dmg');
 });
@@ -47,10 +47,10 @@ test('the update feed names the archive on this release and its signature', () =
 });
 
 test('the cask is the template with the version and the disk image checksum', async () => {
-  const template = await readFile(resolve(root, 'packaging/homebrew/lazybox-v2.rb.tmpl'), 'utf8');
+  const template = await readFile(resolve(root, 'packaging/homebrew/lazybox.rb.tmpl'), 'utf8');
   const sha = 'a'.repeat(64);
   const cask = renderCask(template, '0.2.0', sha);
-  assert.match(cask, /cask "lazybox-v2" do/);
+  assert.match(cask, /cask "lazybox" do/);
   assert.match(cask, /version "0\.2\.0"/);
   assert.match(cask, new RegExp(`sha256 "${sha}"`));
   assert.ok(!cask.includes('__'), 'a placeholder was left');
@@ -65,15 +65,50 @@ test('the cask is the template with the version and the disk image checksum', as
   // bin/lazybox would make fail to install.
   assert.ok(!/^\s*binary /m.test(cask), 'the cask links a binary');
   assert.ok(!cask.includes('target: "lazybox-v2"'));
+  // Removing the cask takes back the link and completions setup made: the
+  // bundled CLI does it, and cannot block the removal.
+  // Homebrew refuses a script whose executable is missing, so /bin/sh runs
+  // the CLI only when the app is still there (not already in the Trash).
+  assert.match(cask, /script:\s+\{\s+executable:\s+"\/bin\/sh",\s+args:\s+\["-c", 'if \[ -x "\$0" \]; then "\$0" uninstall; fi',\s+"#\{appdir\}\/Lazybox\.app\/Contents\/Resources\/runtime\/bin\/lazybox"\],\s+must_succeed: false,/);
+  assert.match(cask, /uninstall quit:\s+"ai\.lazybox\.app"/);
   // Caveats: the older formula and its fix, and how to open an unsigned
   // build; no product generations.
   const caveats = /caveats <<~EOS\n([^]*?)\n {2}EOS/.exec(cask)?.[1] || '';
-  for (const words of ['`lazybox` in your terminal runs it', 'brew uninstall lazybox', 'lazybox doctor', 'Privacy & Security', 'Open Anyway', 'xattr -dr com.apple.quarantine /Applications/Lazybox.app']) assert.ok(caveats.includes(words), `the caveats lack ${words}`);
+  for (const words of ['`lazybox` in your terminal runs it', 'brew uninstall --formula lazybox', 'lazybox doctor', 'Privacy & Security', 'Open Anyway', 'xattr -dr com.apple.quarantine /Applications/Lazybox.app']) assert.ok(caveats.includes(words), `the caveats lack ${words}`);
   for (const words of ['lazybox-v2', 'V1', 'V2']) assert.ok(!caveats.includes(words), `the caveats say ${words}`);
   // Homebrew's conflicts_with takes only cask:, and the tap has no
-  // lazybox-desktop cask; V1's site is not this app's home.
+  // lazybox-desktop cask. The home page is the product site.
   assert.ok(!/^\s*conflicts_with/m.test(cask));
-  assert.match(cask, /homepage "https:\/\/github\.com\/AntoineToussaint\/lazybox"/);
+  assert.match(cask, /homepage "https:\/\/lazybox\.ai"/);
+});
+
+test('an updater archive must verify against the committed public key', async () => {
+  const { createHash, generateKeyPairSync, sign } = await import('node:crypto');
+  // What Tauri writes: base64 of a minisign file, the signature over the archive's BLAKE2b-512.
+  const pair = id => {
+    const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+    const raw = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32);
+    const file = lines => Buffer.from(lines.join('\n') + '\n').toString('base64');
+    return {
+      pub: file(['untrusted comment: minisign public key', Buffer.concat([Buffer.from('Ed'), id, raw]).toString('base64')]),
+      sign: data => file(['untrusted comment: signature', Buffer.concat([Buffer.from('ED'), id, sign(null, createHash('blake2b512').update(data).digest(), privateKey)]).toString('base64'), 'trusted comment: file:Lazybox.app.tar.gz', '']),
+    };
+  };
+  const release = pair(Buffer.from('0102030405060708', 'hex'));
+  const other = pair(Buffer.from('1112131415161718', 'hex'));
+  const archive = Buffer.from('the app archive');
+  const signature = release.sign(archive);
+  verifyUpdaterSignature(release.pub, signature, { data: archive });
+  verifyUpdaterSignature(release.pub, signature, { digest: createHash('blake2b512').update(archive).digest() });
+  // The secret is another pair than packaging/updater.pub: no installed app could take the update.
+  assert.throws(() => verifyUpdaterSignature(other.pub, signature, { data: archive }), /signed with another key \(0807060504030201\) than the committed public key \(1817161514131211\)/);
+  assert.throws(() => verifyUpdaterSignature(release.pub, signature, { data: Buffer.from('another archive') }), /does not verify/);
+  assert.throws(() => verifyUpdaterSignature('bm90IGEga2V5', signature, { data: archive }), /not a minisign public key/);
+  assert.throws(() => verifyUpdaterSignature(release.pub, signature, {}), /pass the updater archive's bytes/);
+  // A rotation release is signed with the previous key: the next one, in the app, is a key and another one.
+  checkRotation(other.pub, release.pub);
+  assert.throws(() => checkRotation(release.pub, release.pub), /are the same key/);
+  assert.throws(() => checkRotation(release.pub.slice(0, 40), release.pub), /not a minisign public key/);
 });
 
 test('signing follows the secrets present, never a flag', () => {

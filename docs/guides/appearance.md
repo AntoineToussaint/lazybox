@@ -9,9 +9,15 @@ every window, and is kept on this device.
 ## Light, dark, or your system
 
 **Settings → Appearance → Appearance:** *System* follows your computer's light
-or dark mode; *Light* and *Dark* fix it. Pick the theme used for each mode:
-**Dark**, **Dark high contrast**, **Light**, **Solarized light**, or one of
-yours. The command palette's *Switch between light and dark* flips it in one go.
+or dark mode; *Light* and *Dark* fix it. Pick the theme used for each mode,
+or one of yours:
+
+- **Dark mode:** Dark, Dark high contrast, Dracula, One Dark Pro, Tokyo Night,
+  Catppuccin Mocha, GitHub Dark.
+- **Light mode:** Light, Light high contrast, Solarized light, Catppuccin
+  Latte, GitHub Light.
+
+The command palette's *Switch between light and dark* flips it in one go.
 
 ![The same workspace in the Light theme](../images/hero-light.webp)
 

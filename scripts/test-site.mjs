@@ -1,4 +1,4 @@
-// Browser smoke test for a built Pages artifact, including the legacy JS search.
+// Browser smoke test for a built Pages artifact: the homepage, the guides and their redirects.
 import assert from 'node:assert/strict';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -44,17 +44,12 @@ try {
   await page.goto(url + 'guides/chat#conversation');
   await page.waitForURL(url + 'guide/guides/chat#conversation');
   await playDrawingDemo();
-  await page.goto(url + 'docs/tutorials/quickstart/');
-  await page.locator('button[data-open-modal]').click();
-  await page.locator('#starlight__search input').fill('workspace');
-  const result = page.locator('#starlight__search a[href]').first();
-  await result.waitFor();
-  const href = await result.evaluate(a => a.href);
-  assert.ok(href.startsWith(url + 'docs/'), href);
-  assert.equal((await page.goto(href)).status(), 200);
+  await page.goto(url + 'docs/');
+  await page.waitForURL(url + 'guide/');
+  assert.equal((await page.goto(url + 'v1/')).status(), 404, 'there is one Lazybox: no archived site');
   await drainPageErrors(errors);
   assert.deepEqual(errors, [], 'no page errors');
-  console.log('Homepage, V2 guides, legacy redirect and archive search passed at ' + base);
+  console.log('Homepage, guides and redirects passed at ' + base);
 } finally {
   await browser?.close();
   await new Promise(resolve => server.close(resolve));

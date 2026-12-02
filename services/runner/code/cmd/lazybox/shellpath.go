@@ -86,7 +86,7 @@ func shadowedBefore(path, dir, cli string) string {
 // The kinds of other `lazybox` a terminal can find first.
 const (
 	// shadowHomebrew is an older Lazybox installed by Homebrew's `lazybox`
-	// formula: the one Lazybox offers to remove, with `brew uninstall lazybox`.
+	// formula: the one Lazybox offers to remove, with `brew uninstall --formula lazybox`.
 	shadowHomebrew = "homebrew"
 	// shadowOlder is an older Lazybox installed some other way (cargo install).
 	shadowOlder = "older"
@@ -143,11 +143,13 @@ func identifyShadow(ctx context.Context, found, cli, dir string, onPath bool) sh
 	switch {
 	case homebrewPrefix(resolved) != "":
 		s.Kind, s.What = shadowHomebrew, "an older Lazybox, installed by Homebrew"
-		s.RemoveCommand = "brew uninstall lazybox"
+		// --formula: the app's own cask is also named `lazybox`, and a bare
+		// `brew uninstall lazybox` could remove the app instead.
+		s.RemoveCommand = "brew uninstall --formula lazybox"
 		if brew := filepath.Join(homebrewPrefix(resolved), "bin", "brew"); isExecutable(brew) {
-			s.Remove = []string{brew, "uninstall", "lazybox"}
+			s.Remove = []string{brew, "uninstall", "--formula", "lazybox"}
 		}
-		s.Fix = "`brew uninstall lazybox` (removes the older Lazybox), or " + order + "."
+		s.Fix = "`brew uninstall --formula lazybox` (removes the older Lazybox), or " + order + "."
 	case strings.HasSuffix(resolved, "/Contents/Resources/runtime/bin/lazybox"):
 		s.Kind, s.What = shadowCopy, "another copy of Lazybox, in "+appOf(resolved)
 		s.Fix = "`" + cli + " link --dir " + foundDir + "` points it at this copy, or " + order + "."
@@ -284,7 +286,7 @@ type removeOlderResult struct {
 }
 
 // removeOlder removes an older Lazybox installed by Homebrew that comes
-// first on the person's PATH, with `brew uninstall lazybox`, after asking
+// first on the person's PATH, with `brew uninstall --formula lazybox`, after asking
 // (or --yes, which the setup window passes once the person confirmed the
 // command it showed). It acts only on what it finds itself, never on a
 // path it is given, and only on Homebrew's `lazybox` formula: anything else

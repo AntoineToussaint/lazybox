@@ -6,9 +6,9 @@ screenshot, run your actions. Every command below takes `--json` and exits
 with a [documented code](#exit-codes).
 
 The installed app puts it on your `PATH` when you ask (first run, Settings →
-About, or `lazybox link`); from a checkout, `make build-go` builds it into
-`bin/lazybox`. Agents in Lazybox already have it on their `PATH`. Run `lazybox` with no arguments for the
-list. The complete, contributor-level reference is
+About, or `lazybox link`). Agents in Lazybox already have it on their `PATH`.
+Run `lazybox` with no arguments for the list. The complete, contributor-level
+reference is
 [`cmd/lazybox/README.md`](../../services/runner/code/cmd/lazybox/README.md).
 
 ## Which Runner it talks to
@@ -20,11 +20,11 @@ You rarely need to say. In order, it uses:
    terminal, a hook);
 3. `--runner NAME` or `LAZYBOX_RUNNER=NAME` — a registered Runner;
 4. the Runners registered in `~/.config/lazybox/runners/` — the installed
-   app's (`lazybox`) and the Dev and Working launchers': the only one, or
-   `lazybox`, then `working`, when several run.
+   app's (`lazybox`) and any other on this computer: the only one, or
+   `lazybox` when several run.
 
 `lazybox runners` shows them and which one is live. `--endpoint` and `--runner`
-go **before** the command: `lazybox --runner dev ls`.
+go **before** the command: `lazybox --runner lazybox ls`.
 
 A command's own flags may come before or after its other arguments. A `--`
 ends them: every word after it is text or an ID, even one that begins with
@@ -37,10 +37,12 @@ computers](../guides/remote-computers.md)):
 
 | Command | What it does |
 | --- | --- |
-| `lazybox remote add <host> [--name N] [--bundle FILE]` | Checks the computer, installs and starts its Runner if needed (the computer verifies the SHA-256 first), adds this computer's key to its owners and pins its Runner's key. `--progress json` prints one line per step. |
+| `lazybox remote add <host> [--name N] [--bundle FILE [--sha256 HEX]]` | Checks the computer, installs and starts its Runner if needed (the computer verifies the SHA-256 first), adds this computer's key to its owners and pins its Runner's key. `--bundle` installs that Runner bundle (`.tar.gz`) instead of this release's, and `--sha256` is the checksum it must have; `--upgrade` installs it even when the computer has a Runner. `--progress json` prints one line per step. |
+| `lazybox remote add-kubernetes --name N --context C --namespace NS --workload KIND/NAME --container C` | Adds a Runner deployed in a Kubernetes cluster, reached through `kubectl exec`, with the same owner handshake and pinned key as SSH. |
 | `lazybox remote ls` · `remote rm <name>` · `remote hosts` | The computers added and how each link is; forget one (and revoke this computer's key there; `--keep-on-host` does not); the hosts of `~/.ssh/config`. |
 | `lazybox link connect <name>` | Keeps the link to that computer's Runner open and serves it on this computer, so `lazybox --runner <name> …` works. The app runs one per computer by itself. |
-| `lazybox link owners [ls\|revoke -- KEY]` | **On the other computer**: the computers with owner access to its Runner; a revoke ends their links within a second. |
+| `lazybox link owners [ls\|add\|revoke -- KEY]` | **On the other computer**: the computers with owner access to its Runner; a revoke ends their links within a second. `add --name N --channel-key K --identity-key K` adds one by its keys, which `remote add` does for you. |
+| `lazybox link serve --stdio` | **On the other computer**: serves one link on stdin and stdout. It is what `ssh` runs for `link connect`; you do not run it yourself. |
 | `lazybox link up` | **On the other computer**: start its Runner if it is not running. |
 
 ## Follow and answer
@@ -48,6 +50,7 @@ computers](../guides/remote-computers.md)):
 | Command | What it does |
 | --- | --- |
 | `lazybox ls [--all]` | Workspaces, their conversations and agents, with live state (needs input, failed, working, review, idle, ended). `--all` covers every registered Runner. |
+| `lazybox runners` | The Runners this CLI can reach, and which one is live. |
 | `lazybox inbox [--all]` | What needs you, in order — needs input › failed › working › ready for review — with the `approve` / `deny` line for each pending approval. |
 | `lazybox send <conversation> [text\|-]` | Send a message (text from arguments, or stdin with `-` or a pipe). From a person’s CLI, an ended conversation resumes first and `--steer` steers the running turn. From an agent, this sends a labelled message to a direct child or to `parent`. |
 | `lazybox approve <request\|conversation>` / `deny …` | Answer a pending approval, by request id, or by conversation when it has exactly one. Questions are answered in the app. |
@@ -70,6 +73,10 @@ workspace. An ambiguous name lists the candidates and exits 2.
 | `lazybox new --from <url\|owner/name#N> [MESSAGE]` | [Start from an issue](../guides/start-from-an-issue.md): the workspace in the issue's repository on a branch named after it (`812-fix-refund-rounding`), and the agent with your message and the issue quoted after it. The agent starts in Ask; `--permission ask\|read-only\|yolo` chooses. `--name`, `--branch`, `--repo` (instead of the issue's repository) and `--profile` override; `--no-comments` leaves the comments out. An issue that already has a workspace says which and exits 1; `--another` starts one more. Prints the workspace's id (`--json`: with its branch and conversation). |
 | `lazybox do <action> [argument] [--workspace W] [--conversation C]` | Run any action of the app in the window, as its key or ⌘K would: `lazybox do layout.maximize`, `lazybox do settings.open keyboard`. Your own actions' ids work too. |
 | `lazybox do --list [WORDS…]` | Every action of the app by group, with its default keys, its argument, and **safe** when a hook may run it. |
+
+| `lazybox workspace rename NAME` · `repos` · `request-repo <name\|owner/repo\|path> --reason WHY` | Rename the workspace you are in, list its repositories, or (an agent) ask you to add one; `--no-wait` does not wait for your answer. |
+| `lazybox repos` | Your repositories and the [home checkout](../guides/home-checkouts.md) of each. |
+| `lazybox repo home <name\|owner/repo> [--create [--path P] \| --adopt PATH \| --forget \| --update]` | Print a repository's home checkout; create one, use a folder you already have, forget it, or update it to the latest default branch. |
 
 Panels for `--panel` and `shot`: `chat`, `console`, `terminal`, `assistant`,
 `changes`, `usage`, `sessions`, `missions`, `pulls`, `processes`, `actions`, `preview`,
@@ -94,6 +101,20 @@ Panels for `--panel` and `shot`: `chat`, `console`, `terminal`, `assistant`,
 | `lazybox link URL [--role delivers\|mentions] [--workspace W]` | Track a [pull request](../guides/review-agent-work.md#pull-requests-your-agents-open) this workspace delivers (the default for a pull request URL), or list an item it only mentions. An agent links to its own workspace; you name one with `--workspace`. |
 | `lazybox items [--workspace W \| --all]` | The workspace's tracked pull requests: state, checks (failing ones with their links), review, and what it mentions. `--all` is every workspace's (your credential). |
 
+## Commands agents run
+
+Agents in Lazybox use these on their own; you rarely type them.
+
+| Command | What it does |
+| --- | --- |
+| `lazybox review add --file F --line N[-M] --severity blocker\|major\|minor\|nit --title T [--body B]` · `list` · `resolve ID` · `reopen ID` · `cancel [ID]` | A reviewer agent files its findings in your [Review tray](../guides/review-agent-work.md) and settles them in later rounds. `review cancel` is yours: it stops a review under way. |
+| `lazybox ask author\|reviewer "question" [--timeout 90s] [--no-wait]` | The author and the reviewer of a review ask each other; the reply comes back. |
+| `lazybox conversation new --title T (--brief B\|-\|--brief-artifact ID) [--workspace same\|new [--start-from B]] [--provider P] [--model M]` | An agent asks you to start a conversation; you approve it in a card. |
+| `lazybox agents spawn\|ls\|send\|wait\|watch\|stop\|report …` | An [orchestrator](../guides/orchestrator.md) starts and drives its own agents, within the grant you gave it; they report back. |
+| `lazybox mission plan <file\|->` · `approve\|reject <mission> [--plan ID] [--cap $] [--wip N] [--note …]` · `budget <mission> --cap $` | An orchestrator proposes its plan; you approve it with a budget, reject it, or raise the budget. |
+| `lazybox lease claim <path> [--exclusive] [--ttl 2h] [--task ID]` · `release <id\|path>` · `ls` | An agent's advisory lease on the paths its task changes. Overlaps are recorded; nothing is locked. |
+| `lazybox delivery bind <spec-id>@<version>` · `status` · `publish` · `review <criterion> passed\|failed` | Bind a delivery spec to a conversation, so `lazybox run --check <criterion> -- cmd` records evidence against it; see or publish the verdict. |
+
 ## Command output
 
 | Command | What it does |
@@ -113,12 +134,12 @@ For the installed app ([Install](../install.md)):
 
 | Command | What it does |
 | --- | --- |
-| `lazybox --version` | The release. The app, the CLI and the Runner always share it. |
+| `lazybox --version` · `lazybox version` | The release. The app, the CLI and the Runner always share it. |
 | `lazybox doctor` | Checks everything the app needs and prints the fix beside each problem. |
-| `lazybox service [status\|install\|start\|stop\|restart\|logs [-f]\|plan\|uninstall]` | The Runner's launchd service. `install` also repairs it and refreshes the PATH agents get; a restart or update keeps agents running. |
-| `lazybox link [--dir DIR]` | Puts this `lazybox` on your PATH with completions, no password, and says when another `lazybox` comes first on your PATH, with the fix. (`lazybox link URL` tracks a pull request instead, above.) |
-| `lazybox link --remove-older [--yes] [--dry-run]` | Removes an older Lazybox installed by Homebrew that comes first on your PATH: shows `brew uninstall lazybox`, runs it once you confirm, and says which `lazybox` your terminal runs afterwards. Anything else (a version manager's shim, another program) gets its fix, never a removal. See [Another `lazybox` comes first](../install.md#another-lazybox-comes-first). |
-| `lazybox uninstall [--dry-run] [--remove-data]` | Removes the service, link and completions; `--remove-data` also your conversations and workspaces, after asking. |
+| `lazybox service [status\|install\|start\|stop\|restart\|logs [-f]\|plan\|uninstall]` | The Runner's service (launchd on a Mac, systemd on Linux). `install` also repairs it and refreshes the PATH agents get; a restart or update keeps agents running. |
+| `lazybox link [--dir DIR] [--shell zsh\|bash\|fish]` | Puts this `lazybox` on your PATH with completions (for your login shell, or `--shell`), no password, and says when another `lazybox` comes first on your PATH, with the fix. (`lazybox link URL` tracks a pull request instead, above.) |
+| `lazybox link --remove-older [--yes] [--dry-run]` | Removes an older Lazybox installed by Homebrew that comes first on your PATH: shows `brew uninstall --formula lazybox`, runs it once you confirm, and says which `lazybox` your terminal runs afterwards. Anything else (a version manager's shim, another program) gets its fix, never a removal. See [Another `lazybox` comes first](../install.md#another-lazybox-comes-first). |
+| `lazybox uninstall [--dry-run] [--remove-data [--yes]]` | Removes the service, link and completions; `--remove-data` also your conversations and workspaces, after asking (`--yes` does not ask). |
 | `lazybox schema [actions\|process\|workspace\|keys\|settings\|layout\|theme] [--write DIR]` | The JSON Schemas of the files you write, for your editor; they ship with the CLI, nothing is fetched. |
 
 ## Exit codes

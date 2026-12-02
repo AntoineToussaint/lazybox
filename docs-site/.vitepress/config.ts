@@ -1,8 +1,7 @@
-// The Lazybox V2 documentation site: npm run docs:dev, docs:build, docs:preview,
-// docs:check; deployed by the standalone repository's Docs workflow (RELEASING.md,
-// "Publish the docs").
+// The Lazybox documentation site: npm run docs:dev, docs:build, docs:preview,
+// docs:check; deployed by the Docs workflow (RELEASING.md).
 //
-// It renders the docs in place, never a copy: srcDir is v2 itself; every file
+// It renders the docs in place, never a copy: srcDir is the repository root; every file
 // but docs/ (without docs/internal), CHANGELOG.md and this folder's home page
 // is excluded; and rewrites give the pages short URLs (docs/guides/chat.md →
 // /guides/chat, docs/README.md → /overview, CHANGELOG.md → /changelog).
@@ -18,7 +17,6 @@ const docs = join(v2, 'docs');
 const site = 'docs-site';
 
 const REPOSITORY = 'https://github.com/AntoineToussaint/lazybox';
-const V1_REPOSITORY = 'https://github.com/AntoineToussaint/lazybox-v1';
 /** GitHub Pages serves a project site under /<repository>/: the deploy workflow sets DOCS_BASE from configure-pages. */
 const base = (process.env.DOCS_BASE || '/').replace(/\/?$/, '/');
 /** The branch or tag that links to repository files name: the release tag when one is built. "Edit this page" always edits main. */
@@ -45,7 +43,7 @@ const docPages = markdownFiles(docs).map(path => relative(docs, path).split('\\'
 const unlisted = missingFromSidebar(docPages);
 if (unlisted.length) throw new Error(`Add these pages to docs-site/.vitepress/sidebar.ts: ${unlisted.join(', ')}`);
 
-const sources: SiteSources = { root: v2, isPage, repository: REPOSITORY, ref, outsideRepository: V1_REPOSITORY };
+const sources: SiteSources = { root: v2, isPage, repository: REPOSITORY, ref };
 
 export default defineConfig({
   title: 'Lazybox',
@@ -101,7 +99,7 @@ export default defineConfig({
     editLink: { pattern: `${REPOSITORY}/edit/main/:path`, text: 'Edit this page on GitHub' },
     externalLinkIcon: true,
     footer: {
-      message: 'Lazybox V2 is a preview. Looking for V1, the terminal PR inbox? <a href="https://lazybox.ai/docs/">lazybox.ai/docs</a>.',
+      message: 'Lazybox is a preview.',
     },
   },
 });

@@ -21,9 +21,9 @@ case "$(uname -s)" in
     flags=(--formula)
     ;;
   Darwin)
-    package="$tap/lazybox-v2"
+    package="$tap/lazybox"
     mkdir -p "$tapdir/Casks"
-    cp "$dist/lazybox-v2.rb" "$tapdir/Casks/"
+    cp "$dist/lazybox.rb" "$tapdir/Casks/"
     assets=("$dist"/Lazybox_*_aarch64.dmg)
     flags=(--cask)
     ;;
@@ -41,4 +41,14 @@ if [[ "$(uname -s)" == Linux ]]; then
 else
   "/Applications/Lazybox.app/Contents/Resources/runtime/bin/lazybox" --version
 fi
+if [[ "$(uname -s)" == Darwin ]]; then
+  # Removing the cask takes back the `lazybox` link setup makes.
+  links="$(mktemp -d)"
+  "/Applications/Lazybox.app/Contents/Resources/runtime/bin/lazybox" link --dir "$links" --no-completions
+  [[ -L "$links/lazybox" ]]
+fi
 brew uninstall "${flags[@]}" "$package"
+if [[ "$(uname -s)" == Darwin ]]; then
+  [[ ! -e "$links/lazybox" && ! -L "$links/lazybox" ]] || { echo "brew uninstall left $links/lazybox behind" >&2; exit 1; }
+  [[ ! -e /Applications/Lazybox.app ]]
+fi

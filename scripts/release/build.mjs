@@ -10,7 +10,7 @@
 //   Lazybox_<version>_aarch64.dmg               the disk image (drag to Applications)
 //   Lazybox_<version>_aarch64.app.tar.gz(.sig)  the updater's archive and its signature
 //   latest.json                                 the update feed entry
-//   lazybox-v2.rb                               the Homebrew cask
+//   lazybox.rb                               the Homebrew cask
 //   RELEASE_NOTES.md, SHA256SUMS, release.json  notes, checksums, what was signed how
 //   THIRD_PARTY_NOTICES.txt                     every bundled component's licence (also in the app and the DMG)
 //   lazybox-runner-<version>-linux-{x64,arm64}.tar.gz   the Runner for a Linux machine (no desktop app)
@@ -34,7 +34,7 @@
 // one CHANGELOG.md names.
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { createHash } from 'node:crypto';
+import { createHash, createPublicKey, verify as verifySignature } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { cp, mkdir, readFile, rm, writeFile, readdir, stat, chmod, rename, access } from 'node:fs/promises';
 import { resolve, dirname, join, relative, basename } from 'node:path';
@@ -45,7 +45,7 @@ import { writeNotices, NOTICES_FILE } from './notices.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const REPOSITORY = 'AntoineToussaint/lazybox';
-/** The release tag of a version: its own namespace, so V1's cargo-dist tags (v0.1.21) never collide. */
+/** The release tag of a version: its own namespace, so the retired terminal app's tags (v0.1.21) never collide. */
 export const tagOf = version => `v2-v${version}`;
 /** The rolling release whose latest.json every installed app polls. */
 export const UPDATES_TAG = 'v2-updates';
@@ -76,7 +76,7 @@ export function sumsText(entries) {
 
 export function artifactNames(version) {
   const base = `Lazybox_${version}_${ARCH.file}`;
-  return { dmg: `${base}.dmg`, updater: `${base}.app.tar.gz`, signature: `${base}.app.tar.gz.sig`, latest: 'latest.json', cask: 'lazybox-v2.rb', notes: 'RELEASE_NOTES.md', notices3p: NOTICES_FILE, sums: 'SHA256SUMS', manifest: 'release.json' };
+  return { dmg: `${base}.dmg`, updater: `${base}.app.tar.gz`, signature: `${base}.app.tar.gz.sig`, latest: 'latest.json', cask: 'lazybox.rb', notes: 'RELEASE_NOTES.md', notices3p: NOTICES_FILE, sums: 'SHA256SUMS', manifest: 'release.json' };
 }
 
 export function downloadURL(version, file) {
@@ -102,7 +102,7 @@ export function latestJson({ version, notes, signature, releases = [], date = ne
   };
 }
 
-/** The cask, rendered from packaging/homebrew/lazybox-v2.rb.tmpl like V1's lazybox-desktop cask. */
+/** The cask, rendered from packaging/homebrew/lazybox.rb.tmpl. */
 export function renderCask(template, version, sha256) {
   if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Error('invalid SHA-256');
   return template.replaceAll('__VERSION__', version).replaceAll('__SHA256__', sha256);
@@ -220,11 +220,61 @@ export function parseArgs(argv, env = process.env) {
   return options;
 }
 
+/**
+ * Checks the updater archive's signature against the public key the app was
+ * built with, as an installed app will: a TAURI_SIGNING_PRIVATE_KEY that is
+ * not the pair of packaging/updater.pub would ship an app no later release
+ * can update. Both are what Tauri writes: base64 of a minisign file. Pass the
+ * archive's bytes as `data`, or its BLAKE2b-512 as `digest`.
+ */
+const minisignLine = (text, n) => Buffer.from(Buffer.from(String(text).trim(), 'base64').toString('utf8').split('\n')[n] || '', 'base64');
+const minisignId = bytes => Buffer.from(bytes.subarray(2, 10)).reverse().toString('hex').toUpperCase();
+function minisignPublicKey(pubkey) {
+  const pub = minisignLine(pubkey, 1);
+  if (pub.length !== 42 || pub.subarray(0, 2).toString('latin1') !== 'Ed') throw new Error('the updater public key is not a minisign public key');
+  return pub;
+}
+
+/**
+ * A rotation release carries the next public key and is signed with the
+ * previous one: the next key, which the signature cannot vouch for, must at
+ * least be a key, and another one than the key being retired.
+ */
+export function checkRotation(next, previous) {
+  if (minisignId(minisignPublicKey(next)) === minisignId(minisignPublicKey(previous))) throw new Error('packaging/updater.pub and packaging/updater.previous.pub are the same key: a rotation release carries the new public key (RELEASING.md, "Rotate")');
+}
+
+export function verifyUpdaterSignature(pubkey, signature, { data, digest }) {
+  const pub = minisignPublicKey(pubkey);
+  const sig = minisignLine(signature, 1);
+  if (sig.length !== 74) throw new Error('the updater signature is not a minisign signature');
+  const id = minisignId;
+  if (id(pub) !== id(sig)) throw new Error(`the updater archive is signed with another key (${id(sig)}) than the committed public key (${id(pub)}): TAURI_SIGNING_PRIVATE_KEY and packaging/updater.pub are not one pair (RELEASING.md, "Updater key")`);
+  // "ED" signs the BLAKE2b-512 of the file (what Tauri writes); "Ed" the file itself.
+  const prehashed = sig.subarray(0, 2).toString('latin1') === 'ED';
+  if (!data && !(prehashed && digest)) throw new Error(prehashed ? 'pass the updater archive\'s bytes or its BLAKE2b-512' : 'the updater signature signs the file itself: pass its bytes');
+  const message = prehashed ? (digest || createHash('blake2b512').update(data).digest()) : data;
+  const key = createPublicKey({ key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), pub.subarray(10)]), format: 'der', type: 'spki' });
+  if (!verifySignature(null, message, key, sig.subarray(10))) throw new Error('the updater archive does not verify against the committed public key: installed apps would refuse it');
+}
+
+async function blake2b(file) {
+  const hash = createHash('blake2b512');
+  for await (const chunk of createReadStream(file)) hash.update(chunk);
+  return hash.digest();
+}
+
 async function updaterKey(publishable) {
   const pubPath = join(root, 'packaging', 'updater.pub');
   if (process.env.TAURI_SIGNING_PRIVATE_KEY) {
     if (!await exists(pubPath)) throw new Error('TAURI_SIGNING_PRIVATE_KEY is set but packaging/updater.pub is missing: commit the public key of that pair (RELEASING.md)');
-    return { pubkey: (await readFile(pubPath, 'utf8')).trim(), env: {}, kind: 'release' };
+    // A rotation release is signed with the key installed apps trust and carries the next one (RELEASING.md, "Rotate").
+    const previous = join(root, 'packaging', 'updater.previous.pub');
+    const pubkey = (await readFile(pubPath, 'utf8')).trim();
+    if (!await exists(previous)) return { pubkey, signedBy: pubkey, env: {}, kind: 'release' };
+    const signedBy = (await readFile(previous, 'utf8')).trim();
+    checkRotation(pubkey, signedBy);
+    return { pubkey, signedBy, env: {}, kind: 'release' };
   }
   if (publishable) throw new Error('A publishable release needs the updater signing key: set TAURI_SIGNING_PRIVATE_KEY (and _PASSWORD) and commit packaging/updater.pub (RELEASING.md)');
   // A local build only: a throwaway pair under .cache, which no installed app trusts.
@@ -234,7 +284,8 @@ async function updaterKey(publishable) {
     await run(join(root, 'node_modules/.bin/tauri'), ['signer', 'generate', '--ci', '--force', '-p', '', '-w', key], { capture: true });
   }
   console.log('  Updater: a local test key (.cache/release/updater-test.key). Installed releases will not accept this build as an update.');
-  return { pubkey: (await readFile(key + '.pub', 'utf8')).trim(), env: { TAURI_SIGNING_PRIVATE_KEY: await readFile(key, 'utf8'), TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '' }, kind: 'test' };
+  const pubkey = (await readFile(key + '.pub', 'utf8')).trim();
+  return { pubkey, signedBy: pubkey, env: { TAURI_SIGNING_PRIVATE_KEY: await readFile(key, 'utf8'), TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '' }, kind: 'test' };
 }
 
 async function buildGo(runtime, version, { goos = 'darwin', goarch = ARCH.go } = {}) {
@@ -616,9 +667,10 @@ async function main() {
   writeNotices({ out: linuxNotices, version, nodeLicense: join(runtime, 'node', 'LICENSE'), nodeVersion, omit: isClaudeCodePackage, desktop: false });
   const linux = await buildLinuxBundles({ version, out, stage, notices: linuxNotices });
   const signature = await readFile(join(out, names.signature), 'utf8');
+  verifyUpdaterSignature(key.signedBy, signature, { digest: await blake2b(join(out, names.updater)) });
   await writeFile(join(out, names.latest), JSON.stringify(latestJson({ version, notes: updaterNotes(releases, noteVersion), releases: updaterReleases(releases, noteVersion), signature }), null, 2) + '\n');
   const dmgSum = await sha256(dmg);
-  await writeFile(join(out, names.cask), renderCask(await readFile(join(root, 'packaging/homebrew/lazybox-v2.rb.tmpl'), 'utf8'), version, dmgSum));
+  await writeFile(join(out, names.cask), renderCask(await readFile(join(root, 'packaging/homebrew/lazybox.rb.tmpl'), 'utf8'), version, dmgSum));
   await writeFile(join(out, names.notes), releaseBody(releases, noteVersion, { unsigned: !plan.notarize }));
   const sums = [];
   for (const file of [names.dmg, names.updater, names.signature, names.latest, names.cask, names.notices3p]) sums.push(`${await sha256(join(out, file))}  ${file}`);

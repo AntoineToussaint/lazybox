@@ -164,7 +164,7 @@ starts with `LAZYBOX_RUNNER` naming this app's Runner, so `lazybox run` and
 In a browser, it copies the `cd` to paste instead.
 
 **From your own terminal** (iTerm, Ghostty…) `lazybox log` and `lazybox run`
-find the Runner by themselves (the installed app's, or Working's), and publish
+find the Runner by themselves, and publish
 to the workspace your current directory is in — its folder or one of its
 worktrees:
 

@@ -68,7 +68,8 @@ them side by side, drag them anywhere.
 - **A workspace opens with its conversations as tabs**: the open ones (not
   ended or archived), most recent first, six at most; the others are a click
   away in the sidebar. A tab you close stays closed the next time the
-  workspace loads, until you open that conversation again.
+  workspace loads, until you open that conversation again. Clicking the workspace
+  row for a workspace with several conversations returns to its saved page and active tab.
 - **A single click** on a conversation (in Workspaces, Agents, ⌘K, ⌘J) brings
   its tab forward, or opens it in a tab of its own. A new conversation opens in
   a regular tab even when previews are enabled, including one started from

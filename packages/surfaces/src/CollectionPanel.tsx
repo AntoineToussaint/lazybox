@@ -301,12 +301,13 @@ function WorkspaceList({
   });
   const choose = (collection: Collection) => {
     const rows = index.sessions.filter((s) => s.collectionId === collection.id && isListed(s) && !reviewParent(s) && !isArchivedAway(s));
+    // A multi-conversation workspace row leaves the saved tab selection to the layout.
     const sessionId =
       index.complete && rows.length === 1
         ? rows[0].id
         : target.collectionId === collection.id
           ? target.sessionId
-          : rows[0]?.id || "";
+          : "";
     onTarget({ collectionId: collection.id, sessionId, commandId: "" });
   };
   return (

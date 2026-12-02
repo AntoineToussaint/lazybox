@@ -53,12 +53,15 @@ cask "lazybox" do
   # app: the `lazybox` link and the shell completions (data stays). It also
   # runs on `brew upgrade`, where the next launch finds no service and shows
   # setup again, which links the command again. It must not block removing
-  # a broken app, so its failure is not the cask's.
+  # a broken app or one already dragged to the Trash: Homebrew refuses a
+  # script whose executable is missing, so /bin/sh runs it only when it is
+  # there, and its failure is not the cask's.
   uninstall quit:      "ai.lazybox.app",
             launchctl: "ai.lazybox.runner",
             script:    {
-              executable:   "#{appdir}/Lazybox.app/Contents/Resources/runtime/bin/lazybox",
-              args:         ["uninstall"],
+              executable:   "/bin/sh",
+              args:         ["-c", 'if [ -x "$0" ]; then "$0" uninstall; fi',
+                             "#{appdir}/Lazybox.app/Contents/Resources/runtime/bin/lazybox"],
               must_succeed: false,
             },
             delete:    [

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { artifactNames, latestJson, renderCask, signingPlan, tagOf, tauriReleaseConfig, downloadURL, bundleVersion, parseArgs, workerPackages, LINUX_ARCHES, linuxArtifactNames, sumsText, verifyUpdaterSignature } from './build.mjs';
+import { artifactNames, latestJson, renderCask, signingPlan, tagOf, tauriReleaseConfig, downloadURL, bundleVersion, parseArgs, workerPackages, LINUX_ARCHES, linuxArtifactNames, sumsText, verifyUpdaterSignature, checkRotation } from './build.mjs';
 import { productionPackages, isClaudeCodePackage } from './packages.mjs';
 import { renderNotices, needsAttention, NOTICES_FILE } from './notices.mjs';
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, realpathSync } from 'node:fs';
@@ -67,7 +67,9 @@ test('the cask is the template with the version and the disk image checksum', as
   assert.ok(!cask.includes('target: "lazybox-v2"'));
   // Removing the cask takes back the link and completions setup made: the
   // bundled CLI does it, and cannot block the removal.
-  assert.match(cask, /script:\s+\{\s+executable:\s+"#\{appdir\}\/Lazybox\.app\/Contents\/Resources\/runtime\/bin\/lazybox",\s+args:\s+\["uninstall"\],\s+must_succeed: false,/);
+  // Homebrew refuses a script whose executable is missing, so /bin/sh runs
+  // the CLI only when the app is still there (not already in the Trash).
+  assert.match(cask, /script:\s+\{\s+executable:\s+"\/bin\/sh",\s+args:\s+\["-c", 'if \[ -x "\$0" \]; then "\$0" uninstall; fi',\s+"#\{appdir\}\/Lazybox\.app\/Contents\/Resources\/runtime\/bin\/lazybox"\],\s+must_succeed: false,/);
   assert.match(cask, /uninstall quit:\s+"ai\.lazybox\.app"/);
   // Caveats: the older formula and its fix, and how to open an unsigned
   // build; no product generations.
@@ -102,6 +104,11 @@ test('an updater archive must verify against the committed public key', async ()
   assert.throws(() => verifyUpdaterSignature(other.pub, signature, { data: archive }), /signed with another key \(0807060504030201\) than the committed public key \(1817161514131211\)/);
   assert.throws(() => verifyUpdaterSignature(release.pub, signature, { data: Buffer.from('another archive') }), /does not verify/);
   assert.throws(() => verifyUpdaterSignature('bm90IGEga2V5', signature, { data: archive }), /not a minisign public key/);
+  assert.throws(() => verifyUpdaterSignature(release.pub, signature, {}), /pass the updater archive's bytes/);
+  // A rotation release is signed with the previous key: the next one, in the app, is a key and another one.
+  checkRotation(other.pub, release.pub);
+  assert.throws(() => checkRotation(release.pub, release.pub), /are the same key/);
+  assert.throws(() => checkRotation(release.pub.slice(0, 40), release.pub), /not a minisign public key/);
 });
 
 test('signing follows the secrets present, never a flag', () => {

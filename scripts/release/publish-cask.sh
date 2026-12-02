@@ -54,10 +54,10 @@ if [ -e "$tapdir/Formula/lazybox.rb" ]; then
 	git -C "$tapdir" rm -q Formula/lazybox.rb
 fi
 if git -C "$tapdir" diff --cached --quiet; then
-	echo "Cask already at ${version}; nothing to publish."
+	echo "The tap already has ${version} (cask, formula, no older lazybox formula); nothing to publish."
 	exit 0
 fi
-git -C "$tapdir" commit -m "lazybox ${version}"
+git -C "$tapdir" commit -m "$(basename "$cask_subpath" .rb) ${version}"
 
 # A concurrent release may have pushed between our clone and push; rebase our
 # single cask commit onto the advanced tap and retry rather than failing.

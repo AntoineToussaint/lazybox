@@ -339,8 +339,12 @@ locally needs (`release.json` records `"updaterKey": "test"`).
   `packaging/updater.pub`, and keep the old `TAURI_SIGNING_PRIVATE_KEY`: the
   build then checks the signature against the previous key, the one
   installed apps trust. After it, delete `updater.previous.pub` and switch
-  the secrets to the new key. Apps that skipped that release update with the
-  old key until they reach it.
+  the secrets to the new key. The feed names only the newest release, so
+  keep the rotation release the newest one long enough for installed apps to
+  take it (they check every six hours): an app that never installed it
+  refuses later releases, signed with a key it does not know, and has to be
+  reinstalled from the disk image or Homebrew. The build also checks that
+  `updater.pub` is a key, and another one than `updater.previous.pub`.
 - **Updater key lost or leaked**: installed apps cannot be moved to a new key
   through the updater. Ship a release with the new key and ask people to
   reinstall it from the disk image or `brew reinstall --cask lazybox`.

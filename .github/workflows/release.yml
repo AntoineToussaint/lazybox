@@ -132,7 +132,8 @@ jobs:
           fi
 
       - name: Require the Homebrew tap token for a stable release
-        if: github.event_name == 'push' || inputs.tag != ''
+        # Only a tag push publishes; a dry run of a tag needs no token.
+        if: github.event_name == 'push'
         # A stable release pushes the cask and the Linux formula to the tap.
         # Found here, before a two-hour build, rather than as a release whose
         # Homebrew packages silently stayed behind.

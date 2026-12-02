@@ -227,18 +227,33 @@ export function parseArgs(argv, env = process.env) {
  * can update. Both are what Tauri writes: base64 of a minisign file. Pass the
  * archive's bytes as `data`, or its BLAKE2b-512 as `digest`.
  */
+const minisignLine = (text, n) => Buffer.from(Buffer.from(String(text).trim(), 'base64').toString('utf8').split('\n')[n] || '', 'base64');
+const minisignId = bytes => Buffer.from(bytes.subarray(2, 10)).reverse().toString('hex').toUpperCase();
+function minisignPublicKey(pubkey) {
+  const pub = minisignLine(pubkey, 1);
+  if (pub.length !== 42 || pub.subarray(0, 2).toString('latin1') !== 'Ed') throw new Error('the updater public key is not a minisign public key');
+  return pub;
+}
+
+/**
+ * A rotation release carries the next public key and is signed with the
+ * previous one: the next key, which the signature cannot vouch for, must at
+ * least be a key, and another one than the key being retired.
+ */
+export function checkRotation(next, previous) {
+  if (minisignId(minisignPublicKey(next)) === minisignId(minisignPublicKey(previous))) throw new Error('packaging/updater.pub and packaging/updater.previous.pub are the same key: a rotation release carries the new public key (RELEASING.md, "Rotate")');
+}
+
 export function verifyUpdaterSignature(pubkey, signature, { data, digest }) {
-  const line = (text, n) => Buffer.from(Buffer.from(String(text).trim(), 'base64').toString('utf8').split('\n')[n] || '', 'base64');
-  const pub = line(pubkey, 1);
-  const sig = line(signature, 1);
-  if (pub.length !== 42) throw new Error('the updater public key is not a minisign public key');
+  const pub = minisignPublicKey(pubkey);
+  const sig = minisignLine(signature, 1);
   if (sig.length !== 74) throw new Error('the updater signature is not a minisign signature');
-  const id = bytes => Buffer.from(bytes.subarray(2, 10)).reverse().toString('hex').toUpperCase();
+  const id = minisignId;
   if (id(pub) !== id(sig)) throw new Error(`the updater archive is signed with another key (${id(sig)}) than the committed public key (${id(pub)}): TAURI_SIGNING_PRIVATE_KEY and packaging/updater.pub are not one pair (RELEASING.md, "Updater key")`);
   // "ED" signs the BLAKE2b-512 of the file (what Tauri writes); "Ed" the file itself.
   const prehashed = sig.subarray(0, 2).toString('latin1') === 'ED';
+  if (!data && !(prehashed && digest)) throw new Error(prehashed ? 'pass the updater archive\'s bytes or its BLAKE2b-512' : 'the updater signature signs the file itself: pass its bytes');
   const message = prehashed ? (digest || createHash('blake2b512').update(data).digest()) : data;
-  if (!message) throw new Error('the updater signature signs the file itself: pass its bytes');
   const key = createPublicKey({ key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), pub.subarray(10)]), format: 'der', type: 'spki' });
   if (!verifySignature(null, message, key, sig.subarray(10))) throw new Error('the updater archive does not verify against the committed public key: installed apps would refuse it');
 }
@@ -256,7 +271,10 @@ async function updaterKey(publishable) {
     // A rotation release is signed with the key installed apps trust and carries the next one (RELEASING.md, "Rotate").
     const previous = join(root, 'packaging', 'updater.previous.pub');
     const pubkey = (await readFile(pubPath, 'utf8')).trim();
-    return { pubkey, signedBy: await exists(previous) ? (await readFile(previous, 'utf8')).trim() : pubkey, env: {}, kind: 'release' };
+    if (!await exists(previous)) return { pubkey, signedBy: pubkey, env: {}, kind: 'release' };
+    const signedBy = (await readFile(previous, 'utf8')).trim();
+    checkRotation(pubkey, signedBy);
+    return { pubkey, signedBy, env: {}, kind: 'release' };
   }
   if (publishable) throw new Error('A publishable release needs the updater signing key: set TAURI_SIGNING_PRIVATE_KEY (and _PASSWORD) and commit packaging/updater.pub (RELEASING.md)');
   // A local build only: a throwaway pair under .cache, which no installed app trusts.

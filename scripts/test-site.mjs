@@ -31,9 +31,9 @@ try {
   const errors = await collectPageErrors(page);
   await page.goto(url);
   assert.equal(await page.locator('h1').innerText(), 'One app for all\nyour coding agents.');
-  // What the page leads with, in this order: every agent the same way, subscriptions, workspaces.
-  assert.deepEqual(await page.locator('.feature h2').allInnerTexts().then(titles => titles.slice(0, 3)),
-    ['Every agent, the same way.', 'All your subscriptions, managed.', 'Many repositories, one workspace.']);
+  // What the page leads with, in this order: every agent the same way, subscriptions, workspaces, agents working together.
+  assert.deepEqual(await page.locator('.feature h2').allInnerTexts().then(titles => titles.slice(0, 4)),
+    ['Every agent, the same way.', 'All your subscriptions, managed.', 'Many repositories, one workspace.', 'Agents that check each other.']);
   assert.equal(await page.locator('main video').count(), 0, 'the homepage leads with no demo of one small feature');
   for (const img of await page.locator('main img').all()) { await img.scrollIntoViewIfNeeded(); await page.waitForFunction(el => el.complete && el.naturalWidth > 0, await img.elementHandle()); }
   assert.ok(await page.locator('.hero img').evaluate(img => img.complete && img.naturalWidth > 0));

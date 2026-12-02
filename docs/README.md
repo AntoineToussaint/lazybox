@@ -5,8 +5,10 @@ place you check their work before it lands. These pages are for people **using**
 Lazybox. They describe what is on `main` today;
 anything marked **Preview** works but is incomplete or not yet packaged.
 
-> **Lazybox is an early preview.** You install it from a clone with one
-> command, `make install` ([Install from source](install.md#install-from-source)).
+> **Lazybox is an early preview.** Install the disk image of the latest
+> prerelease ([Install a published release](install.md#install-a-published-release)),
+> or build it from a clone with one command, `make install`
+> ([Install from source](install.md#install-from-source)).
 > Testing it? Start with [the testers' guide](testers.md).
 
 ## Start

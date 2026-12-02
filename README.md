@@ -5,8 +5,9 @@ place you check their work before it lands.** Run Claude Code and Codex side
 by side, see what each one actually did, and keep them running when you close
 the window or restart Lazybox.
 
-> **Status: early preview.** No release is published yet: Lazybox installs
-> from this repository with one command ([below](#install-from-source)).
+> **Status: early preview.** Download the disk image of the latest prerelease
+> from the [releases page](https://github.com/AntoineToussaint/lazybox/releases) ([Install](#install)), or build
+> it from this repository with one command ([below](#install-from-source)).
 > Expect rough edges, and please [tell us about them](#feedback). What to try
 > first, and what not to rely on yet: the [testers' guide](docs/testers.md).
 
@@ -20,8 +21,21 @@ the window or restart Lazybox.
 - An **Apple Silicon Mac** with **macOS 13.5** or later.
 - A **Claude Code** and/or **Codex** account. Lazybox brings Claude Code, which
   only needs you to sign in; Codex is installed and signed in as usual.
-- To build: Xcode Command Line Tools, Go, Node.js and Rust. `make install`
-  checks them and prints the command for anything missing.
+- To build from source only: Xcode Command Line Tools, Go, Node.js and Rust.
+  `make install` checks them and prints the command for anything missing.
+
+## Install
+
+Download `Lazybox_<version>_aarch64.dmg` from the
+[releases page](https://github.com/AntoineToussaint/lazybox/releases), open it, drag
+**Lazybox** onto **Applications**, and open it from there. The first launch
+sets up its background service and the `lazybox` command.
+
+The releases so far are prereleases. One whose title says *(unsigned)* is not
+signed by Apple yet, and macOS asks you to confirm before it opens the first
+time: [how to open it](docs/install.md#unsigned-builds). Homebrew and updates
+in the app start with the first stable release
+([Install a published release](docs/install.md#install-a-published-release)).
 
 ## Install from source
 
@@ -87,9 +101,10 @@ of your own · [missions](docs/guides/missions.md) and
 - **Gemini CLI, Goose and other ACP agents are a Preview**
   ([guide](docs/guides/other-agents.md)); Claude Code and Codex are the agents
   Lazybox is tested with.
-- **Builds from source update with `make update`**, not in the app, and are signed
-  for your Mac only. A disk image, Homebrew and in-app updates come with
-  published releases ([Install](docs/install.md#install-a-published-release)).
+- **Updates are by hand for now.** A prerelease does not update itself:
+  install the next disk image over it. A build from source updates with
+  `make update`. Homebrew and updates in the app start with the first stable
+  release ([Install](docs/install.md#install-a-published-release)).
 - More in the testers' guide: [what not to rely on yet](docs/testers.md#what-not-to-rely-on-yet).
 
 ## Documentation

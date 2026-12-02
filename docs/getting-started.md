@@ -12,8 +12,14 @@ Ten minutes from a clone to an agent working in its own workspace.
 
 ## Install
 
-Lazybox is a Mac app for Apple Silicon (macOS 13.5 or later). During the
-preview you build and install it from a clone, with one command:
+Lazybox is a Mac app for Apple Silicon (macOS 13.5 or later). Download
+`Lazybox_<version>_aarch64.dmg` from the
+[releases page](https://github.com/AntoineToussaint/lazybox/releases), open it, drag
+**Lazybox** onto **Applications**, and open it from there. The releases so far
+are prereleases; if macOS refuses to open one, it is not yet signed by Apple:
+see [Unsigned builds](install.md#unsigned-builds).
+
+Or build and install it from a clone, with one command:
 
 ```sh
 git clone https://github.com/AntoineToussaint/lazybox.git
@@ -31,10 +37,8 @@ use it. `make update` gets a newer version, `make uninstall`
 removes it. Everything else — the prerequisites, where things are,
 uninstalling — is in [Install](install.md#install-from-source).
 
-Once releases are published on the
-[releases page](https://github.com/AntoineToussaint/lazybox/releases), you can
-install the disk image instead; from the first stable release, Homebrew too,
-and updates arrive in the app
+From the first stable release you can install with Homebrew too, and updates
+arrive in the app
 ([Install a published release](install.md#install-a-published-release)). To
 work on Lazybox itself, see
 [CONTRIBUTING.md](../CONTRIBUTING.md).

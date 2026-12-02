@@ -5,8 +5,10 @@ what to try, how to tell us what went wrong, and what not to count on yet.
 
 ## Before you start
 
-- **Install it.** In a clone of the repository, `make install`
-  ([Install from source](install.md#install-from-source)). It checks what the
+- **Install it.** Download the disk image of the latest prerelease
+  ([Install a published release](install.md#install-a-published-release)).
+  Or, in a clone of the repository, `make install`
+  ([Install from source](install.md#install-from-source)): it checks what the
   build needs and tells you how to get anything missing; the first build takes
   5 to 10 minutes.
 - **Have an agent account.** Claude Code and/or Codex. If `claude` or `codex`
@@ -78,8 +80,9 @@ yourself, with:
 
 - **What you did, what you expected, what happened**, and a screenshot for
   anything you can see.
-- **The output of `lazybox doctor`**, and the commit you built
-  (`git rev-parse --short HEAD` in your clone; Settings → About & updates shows it too).
+- **The output of `lazybox doctor`**, and the version you run (Settings →
+  About & updates shows it; for a build from source, also the commit:
+  `git rev-parse --short HEAD` in your clone).
 - **For a conversation that misbehaves:** `lazybox debug "<its title>"`
   explains its state in plain words; paste that.
 - **For an install that failed:** the end of the terminal output of
@@ -109,7 +112,8 @@ before you attach them. Security problems go privately, as
 - **YOLO and full access.** An agent with full access runs anything without
   asking. Lazybox is not a sandbox; use it only in workspaces you can throw
   away.
-- **Updates.** A build from source never updates itself: `make update`.
+- **Updates.** A prerelease does not update itself: install the next disk
+  image over it. A build from source never updates itself either: `make update`.
   Because it is signed for your Mac only, macOS may ask again for the
   microphone or notifications after an update.
 - **Platforms.** Apple Silicon Macs only; nothing runs in a cloud.

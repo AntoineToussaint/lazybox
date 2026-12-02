@@ -9,10 +9,10 @@ Lazybox is off by default
 ([Subscriptions](guides/subscriptions.md#claude-an-api-key-or-your-own-claude-code-sign-in)).
 Codex, if you use it, is installed and signed in as usual. You also need `git`.
 
-During the preview, Lazybox is installed [from source](#install-from-source):
-one command builds the app from a clone and installs it. The disk image and
-Homebrew are for [published releases](#install-a-published-release); none is
-published yet, and Homebrew and in-app updates start with the first stable one. For a Runner on a Linux machine,
+Install the disk image of a [published release](#install-a-published-release),
+or build the app [from source](#install-from-source) with one command. The
+releases so far are prereleases; Homebrew and in-app updates start with the
+first stable one. For a Runner on a Linux machine,
 see [Runner on a Linux machine](#runner-on-a-linux-machine).
 
 ## Install from source
@@ -83,8 +83,7 @@ verify, so after an update Lazybox may ask for them again.
 
 ## Install a published release
 
-Building [from source](#install-from-source) is the way to install Lazybox
-today. What a release adds depends on its kind:
+What a release gives you depends on its kind:
 
 | | A prerelease (`0.1.0-pre.1`, `0.2.0-rc.1`) | A stable release (`0.1.0`) |
 | --- | --- | --- |
@@ -93,8 +92,8 @@ today. What a release adds depends on its kind:
 | Homebrew (`lazybox` cask, `lazybox-runner` formula) | No: the tap is not touched | Yes |
 | Updates in the app | No: it offers the next *stable* release, once there is one | Yes ([Updates](#updates)) |
 
-No release has been published yet; the first ones will be prereleases. Until
-a stable release, use the disk image of a prerelease, or build from source.
+The releases so far are prereleases. Until a stable release, use the disk
+image of a prerelease, or build from source.
 
 **Disk image.** Download `Lazybox_<version>_aarch64.dmg` from the
 [releases](https://github.com/AntoineToussaint/lazybox/releases), open it,

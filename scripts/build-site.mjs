@@ -27,7 +27,7 @@ function files(dir) {
 cpSync(docs, join(out, 'guide'), { recursive: true });
 cpSync('site/index.html', join(out, 'index.html'));
 mkdirSync(join(out, 'product'));
-for (const image of ['hero.webp', 'hero-light.webp', 'chat-decisions.webp', 'agent-review.webp']) {
+for (const image of ['hero', 'chat-decisions', 'subscriptions', 'new-workspace', 'agent-review', 'inbox'].flatMap(name => [name + '.webp', name + '-light.webp'])) {
   cpSync(join('docs/images', image), join(out, 'product', image));
 }
 cpSync('site/style.css', join(out, 'product/style.css'));

@@ -53,6 +53,7 @@
 }
 .workspace-agent-elapsed{flex:none;white-space:pre}
 .workspace-agent-status[data-tone=busy]{color:var(--attention-working,var(--running))}
+.workspace-agent-status[data-tone=external]{color:var(--attention-external,var(--info,var(--text-muted)))}
 .workspace-agent-status[data-tone=waiting]{color:var(--attention-input,var(--warn))}
 .workspace-agent-status[data-tone=failed]{color:var(--attention-failed,var(--danger))}
 /* An empty workspace: "No repositories" with "Add…" in the same slot. */

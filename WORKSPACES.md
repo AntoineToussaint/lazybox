@@ -1168,6 +1168,33 @@ breathes; nothing moves under reduced motion. Rows use the Runner's
 `AgentActivity.phase`, `tool` and `phase_since_unix_millis`; the open chat
 refines them from its journal.
 
+The mark answers one question at a glance: is anything being done, and by whom.
+
+| Mark | Meaning | Examples |
+| --- | --- | --- |
+| Turning ring | The agent itself works, or a sub-agent does | `Thinking · 4s`, `Running a command · 12s`, `2 sub-agents working` |
+| Still, dashed ring | Nobody works here. The conversation waits on something that ends without you, and carries on by itself then | `Waiting on CI · 4m 10s`, `Waiting on a deploy`, `1 background command running` |
+| Breathing dot | The agent waits for you | `Waiting for approval`, `Waiting for your answer` |
+| Still dot | Nothing happens until you write | `Turn done`, `Ready` |
+
+A step that only waits never shows the turning ring, however long it lasts.
+That is the agent's own call that watches or sleeps (`gh pr checks --watch`, an
+`until … sleep` loop), a wait on a Lazybox-managed command, a blocking read of
+a background task, and a background command left after the turn ended. What
+the agent said the command does decides ("Wait for CI on #256"), then its
+script; the subject is named when it can be told (CI, a deploy, a pull
+request), else "a command" (`waits.ts`). A background command that does work
+(a build, a test run) reads `1 background command running`: the agent is told
+when it ends, and does nothing until then. The header pill says the same
+words, never a bare "Running in the background". A sidebar row has no journal,
+so inside a turn it knows only the tool (`Running a command`); the open chat
+knows the call and says what it waits on.
+
+Outside a tool call the agent reports as it goes. When a turn has reported
+nothing for two minutes there, the line adds it: `Waiting for the model ·
+3m 10s · nothing new for 3m 10s`. A long command is not silence: its own
+output and clock say how it goes.
+
 Activity appears beside the composer while a turn runs: Thinking, Running a tool,
 Writing, Waiting for the model, or Compacting context when the provider reports
 that phase. Unknown

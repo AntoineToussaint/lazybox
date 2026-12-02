@@ -27,7 +27,7 @@ export function useNow(ticking: boolean): number {
 }
 
 /** A conversation's live status, moving while the agent works. */
-export function useLiveStatus(session: Session | undefined, events?: readonly JournalEvent[], options?: { subagentsShown?: boolean }): LiveStatus {
+export function useLiveStatus(session: Session | undefined, events?: readonly JournalEvent[], options?: { subagentsShown?: boolean; activity?: readonly JournalEvent[] }): LiveStatus {
   const [ticking, setTicking] = useState(false);
   const now = useNow(ticking);
   const status = liveStatus(session, now, events, options);
@@ -36,7 +36,7 @@ export function useLiveStatus(session: Session | undefined, events?: readonly Jo
   return status;
 }
 
-/** Spins while busy, pulses while waiting for the person; still otherwise and under reduced motion. */
+/** Turns while the agent works, stands dashed while it waits on something else, pulses while it waits for the person; still otherwise and under reduced motion. */
 export function LiveIndicator({ tone }: { tone: LiveTone }) {
   return <span className="live-indicator" data-tone={tone} aria-hidden="true"/>;
 }

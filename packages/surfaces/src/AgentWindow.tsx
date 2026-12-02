@@ -480,7 +480,8 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
       if (result.session?.collectionId) refreshWorkspaceReview(result.session.collectionId);
     } catch (e) { setError(humanError(e)); }
   };
-  const live = useLiveStatus(session, events);
+  const liveOptions = useMemo(() => ({ activity: transcript.activity }), [transcript.activity]);
+  const live = useLiveStatus(session, events, liveOptions);
   // Send now from the keyboard (⌘↵): the typed message, or with an empty box
   // the oldest queued one, interrupting the turn in progress. Idle, it is a send.
   // What waits behind the turn: the Runner's queue and the transcript's, merged (transcript-model.ts).
@@ -1002,7 +1003,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
             onOpenSnippets={() => setSnippetsOpen(true)}
             onSelectFiles={selectFiles}
             onInterrupt={() => void interrupt()}
-            interruptInBar={!transcript.error && !disconnected && !!session?.busy && live.tone === 'busy'}
+            interruptInBar={!transcript.error && !disconnected && !!session?.busy && (live.tone === 'busy' || live.tone === 'external')}
             onError={setError}/>
           {showCommands && !assistant && <SessionCommands api={api} session={session} sessionID={sessionID} commands={commands} currentCommand={currentCommand} open={commandsOpen} viewState={viewState}
             onToggle={setCommandsOpen} onSelect={setCommand} onError={setError} onOpenViewer={onOpenViewer}

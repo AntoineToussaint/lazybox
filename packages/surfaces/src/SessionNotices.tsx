@@ -45,6 +45,6 @@ export function TranscriptNotice({ error, onRetry }: { error: string; onRetry():
 /** The line above the composer while the agent works, or while the connection recovers. */
 export function LiveActivity({ disconnected, live, session }: { disconnected: boolean; live: LiveStatus; session?: Session }) {
   if (disconnected) return <div key="reconnecting" className="live-activity" data-tone="busy" role="status"><LiveIndicator tone="busy"/>Connection interrupted · reconnecting…</div>;
-  if (live.tone === 'busy' && session && !session.closed) return <div key="working" className="live-activity" data-tone="busy" aria-hidden="true"><LiveIndicator tone="busy"/>{live.text}</div>;
+  if ((live.tone === 'busy' || live.tone === 'external') && session && !session.closed) return <div key="working" className="live-activity" data-tone={live.tone} aria-hidden="true"><LiveIndicator tone={live.tone}/>{live.text}</div>;
   return null;
 }

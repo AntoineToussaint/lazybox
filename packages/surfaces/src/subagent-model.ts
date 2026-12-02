@@ -2,6 +2,7 @@ import type { JournalEvent } from '@lazybox/protocol';
 import type { ToolCall } from './tool-activity';
 import { applyToolPayload, groupTools, type ToolEntry, type ToolItem } from './tool-lines';
 import { toolLabel } from './live-status';
+import { waitsOnly } from './waits';
 import { stoppedEntry, stopText } from './tool-stops';
 
 /**
@@ -1001,23 +1002,7 @@ export function newestFirstTree(state: Subagents): { agent: Subagent; depth: num
   return roots.reverse().flat();
 }
 
-/**
- * A background command that does no work of its own: it only waits for
- * something else to finish (CI, a deploy, another command) and then reports.
- * Shown as a running command it read as the agent working, for as long as
- * the thing it waited for took. What the agent said the command does decides
- * ("Wait for CI on the ops branch"); with nothing said, the script does: a
- * loop that sleeps between looks, or a command whose whole job is to watch.
- */
-export function waitsOnly(agent: Pick<Subagent, 'command' | 'description'>): boolean {
-  const said = (agent.description || '').trim();
-  if (said) return /^(wait(s|ing)?\b|poll(s|ing)?\b|watch(es|ing)?\b|monitor(s|ing)?\b|sleep(s|ing)?\b)/i.test(said);
-  const script = agent.command.split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('#')).join('\n');
-  if (!script) return false;
-  if (/\b(until|while)\b[\s\S]*?\bdo\b[\s\S]*?\bsleep\s+[\d.$]/.test(script)) return true;
-  if (/^sleep\s+[\d.]+\w?\s*($|[;&\n])/.test(script)) return true;
-  return /\b(gh\s+run\s+watch|gh\s+pr\s+checks\b[^\n]*--watch|kubectl\s+(wait|rollout\s+status)|lazybox\s+wait)\b/.test(script);
-}
+export { waitsOnly } from './waits';
 
 /** What runs in a conversation's background, counted apart: never "19 sub-agents and commands". `commandsWaiting` are the running commands that only wait (waitsOnly). */
 export type WorkCounts = { agents: number; commands: number; agentsRunning: number; commandsRunning: number; commandsWaiting: number; running: number; agentsFailed: number; commandsFailed: number; failed: number };

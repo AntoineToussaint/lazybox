@@ -1,18 +1,28 @@
 import type { JournalEvent, Session } from '@lazybox/protocol';
-import { awaitingFirstMessage, runningChild, statusLabel } from './agent-status';
+import { awaitingFirstMessage, backgroundWork, statusLabel } from './agent-status';
+import { rootStep, stepWait } from './live-step';
 import { limitStatus } from './subscription-model';
 
 /**
  * What a conversation is doing right now, in one short phrase that moves while
  * the agent works: "Thinking · 4s", "Running · Bash · 12s", "Waiting for approval".
  *
- * - `busy`: the agent is on a step; the indicator animates.
- * - `waiting`: the agent is blocked on the person; the indicator pulses.
- * - `idle`, `failed`, `saved`: nothing moves.
+ * Each tone answers "is anything being done, and by whom?" at a glance:
+ * - `busy`: the agent itself is on a step; the ring turns.
+ * - `external`: nobody works here; the conversation waits on something that
+ *   ends without the person (CI, a deploy, a background command) and carries
+ *   on by itself then. A still, dashed ring: never the turning one.
+ * - `waiting`: the agent is blocked on the person; the dot pulses.
+ * - `idle`, `failed`, `saved`: nothing moves, and nothing will until the person acts.
  */
-export type LiveTone = 'busy' | 'waiting' | 'idle' | 'failed' | 'saved';
-/** `label` is stable while a step lasts (for assistive technology); `text` adds the moving elapsed time. */
-export type LiveStatus = { tone: LiveTone; label: string; text: string; since?: number; toolPhase?: boolean };
+export type LiveTone = 'busy' | 'external' | 'waiting' | 'idle' | 'failed' | 'saved';
+/**
+ * `label` is stable while a step lasts (for assistive technology); `text` adds the moving elapsed time.
+ * `quietFor`: how long the agent has reported nothing new in a step that should report (set once it is long).
+ */
+export type LiveStatus = { tone: LiveTone; label: string; text: string; since?: number; toolPhase?: boolean; quietFor?: number };
+/** A turn that reports nothing for this long, outside a tool call, says so: "nothing new for 3m 10s". */
+export const SILENT_MS = 120_000;
 const fixed = (tone: LiveTone, label: string): LiveStatus => ({ tone, label, text: label });
 
 const millis = (value: bigint | number | undefined) => { const n = Number(value || 0); return Number.isFinite(n) && n > 0 ? n : 0; };
@@ -105,7 +115,8 @@ export function turnEndedInJournal(events: readonly JournalEvent[]): boolean {
  * step when supplied; rows pass only the session the Runner lists.
  */
 /** `subagentsShown`: the place showing this status lists the sub-agents itself (the Agents list's nested row), so it does not count them. */
-export function liveStatus(session: Session | undefined, now: number, events?: readonly JournalEvent[], { subagentsShown = false }: { subagentsShown?: boolean } = {}): LiveStatus {
+/** `activity`: the conversation's retained tool calls, where the running call is found even after many newer events; else `events` is searched. */
+export function liveStatus(session: Session | undefined, now: number, events?: readonly JournalEvent[], { subagentsShown = false, activity }: { subagentsShown?: boolean; activity?: readonly JournalEvent[] } = {}): LiveStatus {
   if (!session) return fixed('busy', 'Connecting…');
   if (session.fault === 'native_exit_unconfirmed') return fixed('failed', 'Status unknown');
   if (session.historical && session.status === 'interrupted') return fixed('failed', 'Interrupted');
@@ -126,31 +137,46 @@ export function liveStatus(session: Session | undefined, now: number, events?: r
   if (session.status === 'switching_profile') return timed('Switching subscription', millis(session.agents.find(a => a.id === 'root')?.phaseSinceUnixMillis), now);
   if (awaitingFirstMessage(session)) return fixed('idle', 'Ready');
   const root = session.agents.find(agent => agent.id === 'root');
-  // A background shell command (Claude's run_in_background) is not a sub-agent.
-  const working = session.agents.filter(runningChild);
-  const commands = working.filter(agent => agent.kind === 'local_bash').length, children = working.length - commands;
+  const background = backgroundWork(session, { subagentsShown });
   // The journal is fresher than the polled session: a turn it saw end is over.
   const ended = !!events && turnEndedInJournal(events);
   const rootWorking = !ended && (session.busy || root?.status === 'running' || (!root && session.status === 'running'));
   if (rootWorking) {
     const journal = events ? phaseFromEvents(events) : undefined;
     const step: Phase = journal || { phase: root?.phase || (session.status === 'starting' ? 'starting' : 'working'), tool: root?.tool || '', at: millis(root?.phaseSinceUnixMillis) || millis(root?.turnStartedAtUnixMillis) || undefined };
+    if (step.phase === 'tool') {
+      // A tool call that only waits (on CI, on a command) is not the agent working, for as long as it lasts.
+      const calls = activity?.length ? activity : events, call = calls ? rootStep(calls) : undefined, subject = call ? stepWait(call) : undefined;
+      if (subject) return { ...timed(`Waiting on ${subject}`, call!.startedAt ?? step.at, now, 'external'), toolPhase: true };
+      return { ...timed(phaseLabel(step.phase, step.tool), step.at, now), toolPhase: true };
+    }
     const status = timed(phaseLabel(step.phase, step.tool), step.at, now);
-    return step.phase === 'tool' ? { ...status, toolPhase: true } : status;
+    // Outside a tool call the agent reports as it goes; a long silence is worth saying.
+    const last = events ? lastReportAt(events) : 0, quietFor = last ? now - last : 0;
+    return quietFor >= SILENT_MS ? { ...status, text: `${status.text} · nothing new for ${elapsedLabel(quietFor)}`, quietFor } : status;
   }
-  // Its turn ended and only background commands remain: the agent itself is
-  // doing nothing until one finishes (or the person writes), however long the
-  // command runs. Nothing moves, and the line says so; a sub-agent is work.
-  if (!children && commands) return fixed('idle', `Idle · ${commands} background ${commands === 1 ? 'command' : 'commands'} still running`);
-  if (children || commands) return fixed('busy', ['Running', !subagentsShown && children && `${children} ${children === 1 ? 'sub-agent' : 'sub-agents'}`, commands && `${commands} background ${commands === 1 ? 'command' : 'commands'}`].filter(Boolean).join(' · '));
+  // Its turn ended. Sub-agents are work, and the ring turns for them. Background
+  // commands are not the agent working: it does nothing until one ends (or the
+  // person writes), so nothing turns, and the line says what it waits on.
+  if (background.working) return fixed('busy', background.label);
+  if (background.commands) return fixed('external', background.label);
   if (session.status === 'starting') return fixed('busy', 'Starting…');
   if (session.status === 'running' && !ended) return fixed('busy', 'Working…');
   if (ended && ['running', 'starting'].includes(session.status)) return fixed('idle', 'Turn done');
   return fixed(session.status === 'interrupted' ? 'failed' : 'idle', statusLabel(session.status || 'ready'));
 }
 
-function timed(text: string, at: number | undefined, now: number): LiveStatus {
+/** When anything in the conversation last reported (any agent): 0 when no event carries a time. */
+function lastReportAt(events: readonly JournalEvent[]): number {
+  for (let i = events.length - 1; i >= 0 && i >= events.length - 50; i--) {
+    const at = Date.parse(events[i].capturedAt);
+    if (Number.isFinite(at)) return at;
+  }
+  return 0;
+}
+
+function timed(text: string, at: number | undefined, now: number, tone: LiveTone = 'busy'): LiveStatus {
   // A step that started after the shared clock's last tick is still a timed step ("0s"): whether a status
   // is timed must not depend on the instant it is read at, or the ticker that reads it turns itself off and on.
-  return at ? { tone: 'busy', label: text, text: `${text} · ${elapsedLabel(Math.max(0, now - at))}`, since: at } : { tone: 'busy', label: text, text: `${text}…` };
+  return at ? { tone, label: text, text: `${text} · ${elapsedLabel(Math.max(0, now - at))}`, since: at } : { tone, label: text, text: `${text}…` };
 }

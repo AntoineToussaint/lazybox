@@ -91,7 +91,9 @@ export function LiveBar({ api, session, sessionID, live, disconnected, activity,
   /** Opens a file the output names (`main.go:42`). */
   onOpenFile?(link: FileLink, how: OpenModifiers): void;
 }) {
-  const rootBusy = !!session?.busy && !session.closed && live.tone === 'busy';
+  // In a turn: working (busy), or in a call that only waits on something else (external).
+  const rootBusy = !!session?.busy && !session.closed && (live.tone === 'busy' || live.tone === 'external');
+  const tone = live.tone === 'external' ? 'external' : 'busy';
   const background = useBackgroundRunning();
   const candidate = useMemo(() => rootBusy ? rootStep(activity) : undefined, [rootBusy, activity]);
   const commands = useSessionCommands(api, sessionID, rootBusy);
@@ -194,9 +196,9 @@ export function LiveBar({ api, session, sessionID, live, disconnected, activity,
       if (tailHidden) { showOutput(true); expand(true); }
       else expand(!expanded);
     }}>
-      <LiveIndicator tone="busy"/>
-      {/* The step and its time, as the status line says them. */}
-      <span className="live-activity" data-tone="busy" aria-hidden="true">{detail.code ? label : detail.words || label}{startedAt !== undefined && now >= startedAt ? ` · ${elapsedLabel(now - startedAt)}` : live.text.slice(live.label.length) || '…'}</span>
+      <LiveIndicator tone={tone}/>
+      {/* The step and its time, as the status line says them. A step that only waits says what it waits on, not the tool. */}
+      <span className="live-activity" data-tone={tone} aria-hidden="true">{detail.code || tone === 'external' ? label : detail.words || label}{startedAt !== undefined && now >= startedAt ? ` · ${elapsedLabel(now - startedAt)}` : live.text.slice(live.label.length) || '…'}</span>
       {detail.code && (openOutput
         ? <button type="button" className="live-bar-code live-bar-command" aria-label={`View command output: ${detail.code}`} title={detail.full} onClick={openOutput}>{detail.code}</button>
         : <code className="live-bar-code" title={detail.full}>{detail.code}</code>)}

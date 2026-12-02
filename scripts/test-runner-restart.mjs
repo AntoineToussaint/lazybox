@@ -50,9 +50,20 @@ try {
   await expect(page.getByText('Could not refresh conversation history.', { exact: true })).toHaveCount(0);
   await expect(page.locator('.connection-error')).toHaveCount(0);
   await page.screenshot({ path: '.cache/runner-health-slow.png' });
-  // Not answering for a while is the header's quiet Reconnecting…, never a red banner (that waits for minutes without a Runner).
-  await expect(indicator).toHaveText('Reconnecting…', { timeout: 10000 });
+  // A snapshot that stays late while the Runner answers everything else is a busy Runner, however long it
+  // lasts: still "Slow to respond", never reconnecting (on a loaded machine Info took 5 to 33 s while the
+  // Runner answered Version in 0.1 s, and the window called it gone).
+  let lateSnapshots = 0;
+  page.on('request', request => { if (request.url().endsWith('/Info')) lateSnapshots++; });
+  await expect.poll(() => lateSnapshots, { timeout: 20000 }).toBeGreaterThanOrEqual(4);
+  await expect(indicator).toHaveText('Slow to respond');
   await expect(page.locator('.connection-error')).toHaveCount(0);
+  // A Runner that answers nothing at all is the header's quiet Reconnecting…, never a red banner (that waits for minutes without a Runner).
+  const versionRpc = '**/Version';
+  await page.route(versionRpc, route => route.fulfill({ status: 504, json: { code: 'deadline_exceeded', message: 'Fixture Runner did not answer' } }));
+  await expect(indicator).toHaveText('Reconnecting…', { timeout: 20000 });
+  await expect(page.locator('.connection-error')).toHaveCount(0);
+  await page.unroute(versionRpc);
   await page.unroute(infoRpc);
   const resumedHistory = page.waitForRequest(request => request.url().endsWith('/ListHistory') && request.postDataJSON()?.limit === 50);
   await expect(indicator).toHaveText('Connected');

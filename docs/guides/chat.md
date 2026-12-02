@@ -602,6 +602,8 @@ Lazybox’s command approvals stay in effect. Hover over the shield to see the
 agent’s last report. The existing `/permissions yolo` shortcut selects Full
 access.
 
+When you return to a conversation, its open sub-agent panel reappears in the same docked or floating mode. Closing the panel keeps it closed when you return.
+
 In the sub-agent panel, the timer shows elapsed run time. After a minute without a reported event, **Last update** shows how long it has been since Lazybox heard from that sub-agent. Hover over it for the timestamp.
 
 If the provider stops responding during a turn, the chat reports any background work still running. With an empty composer, choose **Continue from here** to ask the agent to check existing commands and results before finishing the task. Once the Runner accepts the continuation, the button shows a delivery confirmation while the chat waits for updated turn status. You can also send your own follow-up.

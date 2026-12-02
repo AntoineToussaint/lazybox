@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { create } from '@bufbuild/protobuf';
 import { CodeRevertSchema, JournalEventSchema, TurnCheckpointSchema } from '@lazybox/protocol';
 import { appendTranscript, emptyTranscript } from '../packages/surfaces/src/transcript-model.ts';
-import { lineCounts, parseTurnCompare, revertAction, turnCompare, turnEnds, turnSummary, undoable } from '../packages/surfaces/src/turn-checkpoints.ts';
+import { lineCounts, parseTurnCompare, revertAction, turnCompare, turnEnds, turnSummary, stoppedUndo, undoable } from '../packages/surfaces/src/turn-checkpoints.ts';
 
 const transcript = (records: { type: string; text?: string; operationId?: string }[]) => {
   let state = emptyTranscript();
@@ -47,5 +47,11 @@ test('turns are Changes comparisons, and only the latest revert is undoable', ()
   assert.equal(undoable([revert])?.id, 'r1');
   assert.equal(undoable([{ ...revert, undoneBy: 'r2' }, create(CodeRevertSchema, { id: 'r2', kind: 'undo', undoOf: 'r1' })])?.id, 'r2');
   assert.equal(undoable([{ ...revert, undoneBy: 'r2' }]), undefined);
+  // An undo the Runner stopped in the middle of: its revert is the one to undo again, to finish it.
+  const undone = { ...revert, undoneBy: 'r2' };
+  assert.equal(stoppedUndo([undone, create(CodeRevertSchema, { id: 'r2', kind: 'undo', undoOf: 'r1', unfinished: true })])?.id, 'r1');
+  assert.equal(stoppedUndo([undone, create(CodeRevertSchema, { id: 'r2', kind: 'undo', undoOf: 'r1' })]), undefined, 'a finished undo needs nothing');
+  assert.equal(stoppedUndo([create(CodeRevertSchema, { id: 'r1', kind: 'revert', turn: 2, unfinished: true })]), undefined, 'a stopped revert is undone or reverted again as usual');
+  assert.equal(stoppedUndo([]), undefined);
   assert.deepEqual(['A', 'D', 'M', 'R'].map(revertAction), ['Restored', 'Removed', 'Put back', 'Renamed back']);
 });

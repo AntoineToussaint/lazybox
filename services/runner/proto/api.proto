@@ -3311,6 +3311,10 @@ message CodeRevert {
   uint32 files = 7;
   // Files or repositories that could not be restored, said plainly.
   repeated string problems = 8;
+  // The Runner stopped while this restore ran: some files may not be
+  // restored. An undo left like this is finished by undoing its revert
+  // (undo_of) again.
+  bool unfinished = 9;
 }
 message TurnCheckpoints {
   repeated TurnCheckpoint turns = 1;

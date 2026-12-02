@@ -25783,7 +25783,11 @@ type CodeRevert struct {
 	// Files written or deleted.
 	Files uint32 `protobuf:"varint,7,opt,name=files,proto3" json:"files,omitempty"`
 	// Files or repositories that could not be restored, said plainly.
-	Problems      []string `protobuf:"bytes,8,rep,name=problems,proto3" json:"problems,omitempty"`
+	Problems []string `protobuf:"bytes,8,rep,name=problems,proto3" json:"problems,omitempty"`
+	// The Runner stopped while this restore ran: some files may not be
+	// restored. An undo left like this is finished by undoing its revert
+	// (undo_of) again.
+	Unfinished    bool `protobuf:"varint,9,opt,name=unfinished,proto3" json:"unfinished,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -25872,6 +25876,13 @@ func (x *CodeRevert) GetProblems() []string {
 		return x.Problems
 	}
 	return nil
+}
+
+func (x *CodeRevert) GetUnfinished() bool {
+	if x != nil {
+		return x.Unfinished
+	}
+	return false
 }
 
 type TurnCheckpoints struct {
@@ -43396,7 +43407,7 @@ const file_api_proto_rawDesc = "" +
 	"\x05files\x18\x06 \x01(\rR\x05files\x12\x1c\n" +
 	"\tadditions\x18\a \x01(\rR\tadditions\x12\x1c\n" +
 	"\tdeletions\x18\b \x01(\rR\tdeletions\x12>\n" +
-	"\x06before\x18\t \x03(\v2&.lazybox.bench.v1.RepositoryCheckpointR\x06before\"\xd2\x01\n" +
+	"\x06before\x18\t \x03(\v2&.lazybox.bench.v1.RepositoryCheckpointR\x06before\"\xf2\x01\n" +
 	"\n" +
 	"CodeRevert\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -43406,7 +43417,10 @@ const file_api_proto_rawDesc = "" +
 	"\tundone_by\x18\x05 \x01(\tR\bundoneBy\x12$\n" +
 	"\x0eat_unix_millis\x18\x06 \x01(\x03R\fatUnixMillis\x12\x14\n" +
 	"\x05files\x18\a \x01(\rR\x05files\x12\x1a\n" +
-	"\bproblems\x18\b \x03(\tR\bproblems\"\xfa\x01\n" +
+	"\bproblems\x18\b \x03(\tR\bproblems\x12\x1e\n" +
+	"\n" +
+	"unfinished\x18\t \x01(\bR\n" +
+	"unfinished\"\xfa\x01\n" +
 	"\x0fTurnCheckpoints\x126\n" +
 	"\x05turns\x18\x01 \x03(\v2 .lazybox.bench.v1.TurnCheckpointR\x05turns\x126\n" +
 	"\areverts\x18\x02 \x03(\v2\x1c.lazybox.bench.v1.CodeRevertR\areverts\x12!\n" +

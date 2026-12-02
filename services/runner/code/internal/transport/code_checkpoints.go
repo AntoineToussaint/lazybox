@@ -18,7 +18,7 @@ func checkpointError(err error) error {
 }
 
 func wireRevert(r codecheckpoints.Revert) *pb.CodeRevert {
-	return &pb.CodeRevert{Id: r.ID, Kind: r.Kind, Turn: uint32(r.Turn), UndoOf: r.UndoOf, UndoneBy: r.UndoneBy, AtUnixMillis: r.At.UnixMilli(), Files: uint32(r.Files), Problems: r.Problems}
+	return &pb.CodeRevert{Id: r.ID, Kind: r.Kind, Turn: uint32(r.Turn), UndoOf: r.UndoOf, UndoneBy: r.UndoneBy, AtUnixMillis: r.At.UnixMilli(), Files: uint32(r.Files), Problems: r.Problems, Unfinished: r.StoppedMidway()}
 }
 
 func wireTurnFiles(files []codecheckpoints.FileChange) []*pb.TurnFile {

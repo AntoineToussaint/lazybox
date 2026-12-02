@@ -584,13 +584,12 @@ func claim(root string) (*holds, error) {
 	if len(refused.Reasons) > 0 || len(refused.Hosts) > 0 {
 		return fail(refused)
 	}
+	if beforeLaunchers != nil {
+		beforeLaunchers()
+	}
 	for _, channel := range present {
 		lock := filepath.Join(root, channel, "launch.lock")
-		// A lock whose owner is gone is taken over, as the launcher does.
-		if err := os.RemoveAll(lock); err != nil {
-			return fail(err)
-		}
-		if err := os.Mkdir(lock, 0o755); err != nil {
+		if err := takeLauncherLock(lock); err != nil {
 			return fail(fmt.Errorf("the %s launcher started meanwhile; nothing was changed: %w", channel, err))
 		}
 		held.launchers = append(held.launchers, channel)
@@ -600,6 +599,104 @@ func claim(root string) (*holds, error) {
 		}
 	}
 	return held, nil
+}
+
+// beforeLaunchers runs, in tests, after everything was read and before the
+// launcher locks are taken: where a launcher can start meanwhile.
+var beforeLaunchers func()
+
+// abandonedTakeover is how old an empty ".stale-" folder must be before it is
+// taken to be left by a contender that died mid-takeover.
+const abandonedTakeover = 30 * time.Second
+
+// takeLauncherLock takes a launcher's lock folder, which nobody held when it
+// was read. It never removes a lock it did not judge: "remove whatever is
+// there, then mkdir" deleted the lock of a launcher that started in between
+// and took its place, and the root was then moved under a running launcher.
+//
+// The steps are those of scripts/directory-lock.mjs, which the launchers
+// follow; change both together. A missing lock is made (mkdir is atomic). A
+// lock whose owner is gone is moved aside by the one contender that makes
+// "<lock>.stale-<inode>", and only if it is still that folder and still
+// ownerless-by-death; then the lock is made, which fails if a launcher made
+// it first.
+func takeLauncherLock(lock string) error {
+	held := errors.New("its lock is held")
+	for attempt := 0; attempt < 2; attempt++ {
+		err := os.Mkdir(lock, 0o755)
+		if err == nil {
+			return nil
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return err
+		}
+		if attempt == 1 {
+			break
+		}
+		seen, err := os.Lstat(lock)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if pid, err := lockOwner(lock); err != nil || pid != 0 {
+			return held
+		}
+		aside := fmt.Sprintf("%s.stale-%d", lock, inode(seen))
+		if !claimTakeover(aside) {
+			return held
+		}
+		now, err := os.Lstat(lock)
+		pid, ownerErr := 0, error(nil)
+		if err == nil {
+			pid, ownerErr = lockOwner(lock)
+		}
+		if err != nil || inode(now) != inode(seen) || ownerErr != nil || pid != 0 {
+			_ = os.Remove(aside)
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			return held
+		}
+		if err := os.Rename(lock, filepath.Join(aside, "lock")); err != nil {
+			_ = os.Remove(aside)
+			return err
+		}
+		if err := os.Mkdir(lock, 0o755); err != nil {
+			return held
+		}
+		_ = os.RemoveAll(aside)
+		return nil
+	}
+	return held
+}
+
+// claimTakeover makes aside, the right to move one lock folder. An empty one
+// left long ago is removed first; removing a fresh one only makes its maker
+// fail, never two contenders succeed.
+func claimTakeover(aside string) bool {
+	for attempt := 0; attempt < 2; attempt++ {
+		err := os.Mkdir(aside, 0o700)
+		if err == nil {
+			return true
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return false
+		}
+		info, err := os.Lstat(aside)
+		if err != nil || time.Since(info.ModTime()) < abandonedTakeover || os.Remove(aside) != nil {
+			return false
+		}
+	}
+	return false
+}
+
+func inode(info os.FileInfo) uint64 {
+	if st, ok := info.Sys().(*syscall.Stat_t); ok {
+		return uint64(st.Ino)
+	}
+	return 0
 }
 
 // liveHosts lists the session hosts under root whose process runs. A host

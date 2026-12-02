@@ -49,8 +49,18 @@ cask "lazybox" do
 
   # Removing the cask stops the Runner service; agents it ran stop by
   # themselves within a day. `zap` also deletes conversations and settings.
+  # The bundled `lazybox uninstall` takes back what setup made outside the
+  # app: the `lazybox` link and the shell completions (data stays). It also
+  # runs on `brew upgrade`, where the next launch finds no service and shows
+  # setup again, which links the command again. It must not block removing
+  # a broken app, so its failure is not the cask's.
   uninstall quit:      "ai.lazybox.app",
             launchctl: "ai.lazybox.runner",
+            script:    {
+              executable:   "#{appdir}/Lazybox.app/Contents/Resources/runtime/bin/lazybox",
+              args:         ["uninstall"],
+              must_succeed: false,
+            },
             delete:    [
               "~/.config/lazybox/runners/lazybox.json",
               "~/Library/LaunchAgents/ai.lazybox.runner.plist",

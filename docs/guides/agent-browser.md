@@ -12,8 +12,8 @@ that tries to browse is told it cannot. To use it, run a developer build
 Settings → Browser says so and **Install Chromium** installs it in one click,
 its output shown there.
 
-Every new Claude or Codex conversation gets the browser, unless you turned it
-off (Settings → Browser, everywhere or per workspace). Its agent is told so
+Where the browser is available, every new Claude or Codex conversation gets
+it, unless you turned it off (Settings → Browser, everywhere or per workspace). Its agent is told so
 in its briefing, and told to use it rather than a headless browser of its own
 that you cannot see.
 

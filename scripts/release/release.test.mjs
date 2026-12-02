@@ -65,6 +65,10 @@ test('the cask is the template with the version and the disk image checksum', as
   // bin/lazybox would make fail to install.
   assert.ok(!/^\s*binary /m.test(cask), 'the cask links a binary');
   assert.ok(!cask.includes('target: "lazybox-v2"'));
+  // Removing the cask takes back the link and completions setup made: the
+  // bundled CLI does it, and cannot block the removal.
+  assert.match(cask, /script:\s+\{\s+executable:\s+"#\{appdir\}\/Lazybox\.app\/Contents\/Resources\/runtime\/bin\/lazybox",\s+args:\s+\["uninstall"\],\s+must_succeed: false,/);
+  assert.match(cask, /uninstall quit:\s+"ai\.lazybox\.app"/);
   // Caveats: the older formula and its fix, and how to open an unsigned
   // build; no product generations.
   const caveats = /caveats <<~EOS\n([^]*?)\n {2}EOS/.exec(cask)?.[1] || '';

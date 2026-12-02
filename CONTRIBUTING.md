@@ -41,6 +41,15 @@ terminal open; closing the window leaves the Runner running. In `make dev`, a
 Go change that does not compile stops the launcher: fix it and run `make dev`
 again ([ENVIRONMENTS.md](ENVIRONMENTS.md)).
 
+**One window, several of them.** A window shows its own Runner, and the brand
+at the top left says which Lazybox it is when it is not the installed app:
+*Dev* or *Working*. Each of the three registers its Runner in
+`~/.config/lazybox/runners/` (`lazybox runners`), so the first time another
+one is found running a hint offers it (*Lazybox Working is also running on
+this Mac*), and **Settings → Runners → Show in this window** shows Dev and
+Working side by side
+([Several Runners in one window](docs/guides/several-runners.md)).
+
 ## Test
 
 Every behaviour change lands with a test; every bug fix with one that fails

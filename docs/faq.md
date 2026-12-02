@@ -15,8 +15,9 @@ go test ./... 2>&1 | lazybox log --title "go test ./..."
 ```
 
 That works with no flag in a Lazybox workspace terminal — a deliberately
-minimal shell on the Runner, there as an escape hatch. From your own terminal
-it currently needs the Runner and workspace spelled out; see
+minimal shell on the Runner, there as an escape hatch — and from your own
+terminal when the current directory is in a workspace (its folder or one of
+its worktrees). Anywhere else, name the workspace with `--collection`; see
 [Run your app](guides/run-your-app.md#send-your-terminals-output-to-lazybox).
 
 ### Which agents does it support?

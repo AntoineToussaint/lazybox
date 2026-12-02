@@ -27,10 +27,11 @@ function files(dir) {
 cpSync(docs, join(out, 'guide'), { recursive: true });
 cpSync('site/index.html', join(out, 'index.html'));
 mkdirSync(join(out, 'product'));
-for (const image of ['hero', 'chat-decisions', 'subscriptions', 'new-workspace', 'agent-review', 'inbox'].flatMap(name => [name + '.webp', name + '-light.webp'])) {
-  cpSync(join('docs/images', image), join(out, 'product', image));
-}
+cpSync('docs/images/hero.webp', join(out, 'product/hero.webp'));
+// The recordings (scripts/site-demos.mjs makes them from the scenarios) and their posters.
+cpSync('site/demos', join(out, 'product/demos'), { recursive: true });
 cpSync('site/style.css', join(out, 'product/style.css'));
+cpSync('site/site.js', join(out, 'product/site.js'));
 cpSync('docs-site/public/logo.svg', join(out, 'product/logo.svg'));
 
 function redirect(path, route) {

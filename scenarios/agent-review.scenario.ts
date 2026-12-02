@@ -143,7 +143,7 @@ export default scenario({
       live.ensureTurn(); live.phase('tool', 'Read');
       await ctx.nudge();
       await ctx.pause(1.2);
-      for (const finding of ctx.fixture.reviewOf(orders.id).comments.filter(c => c.reviewId === review.id && notes[c.title])) {
+      for (const finding of ctx.fixture.reviewOf(orders.id).comments.filter((c: { reviewId: string; title: string }) => c.reviewId === review.id && notes[c.title])) {
         ctx.fixture.resolveFinding(finding.id, notes[finding.title]);
         await ctx.nudge();
         await ctx.pause(0.8);

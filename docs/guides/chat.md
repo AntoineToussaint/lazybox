@@ -503,7 +503,8 @@ Select text in a workspace shell beside your chat and click **Send to agent** to
 - **Recall:** `↑` in an empty message box brings back what you sent, newest
   first — this conversation's, then every other's — like a shell; `↓` walks back.
 - **Jump to a prompt:** the top of the transcript shows a one-line preview of
-  the prompt you’re reading. Click it to jump to your full message. The marker
+  the prompt you’re reading. Click it to jump to your full message. A very
+  short window hides the preview to keep its lines for the transcript. The marker
   rail and `⌥↑` / `⌥↓` also move between your messages.
 - **Copy a prompt:** click **Copy message** on any of your sent message bubbles.
 - **Snippets** (`]] s`, or the snippet icon in the message box): a searchable

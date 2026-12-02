@@ -62,6 +62,11 @@ try{
  await pane.evaluate(node=>{node.scrollTop+=150;});
  await expect.poll(async()=> (await prompt.boundingBox()).y < (await pane.boundingBox()).y).toBe(true);
  assert.equal((await pinned.boundingBox()).y,previewTop);
+ // A short window keeps its few lines for the transcript: the preview hides, and comes back.
+ await page.setViewportSize({width:1300,height:440});
+ await expect(pinned).toBeHidden();
+ await page.setViewportSize({width:1300,height:850});
+ await expect(pinned).toBeVisible();
  await pinned.click();
  await atTop('Question 3:');
  await prompt.getByRole('button',{name:'Copy message',exact:true}).click();

@@ -427,7 +427,7 @@ func (b *Bench) Spawn(ctx context.Context, r SpawnRequest) (LineageView, error) 
 	if len(role) > 32 {
 		return LineageView{}, fmt.Errorf("%w: a role is a short label", work.ErrRefused)
 	}
-	options := accounts.Options{Model: firstOf(r.Model, parent.Options.Model), Permission: permission, NoRotation: true}
+	options := accounts.Options{Model: firstOf(r.Model, parent.Options.Model), ModelTyped: strings.TrimSpace(r.Model) != "", Permission: permission, NoRotation: true}
 	// A pinned task enters execution only after the person approves the plan.
 	// Permission still comes from the parent and grant ceilings above.
 	if parent.Options.Workflow == "plan" && len(r.baseline) == 0 {

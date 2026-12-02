@@ -284,4 +284,6 @@ test('a full model ID is that model: never a longer one, nor another that has it
  assert.equal(resolveModel('claude-opus-5',models),'claude-opus-5');
  assert.equal(resolveModel('gpt-6',models),'gpt-6');
  assert.equal(resolveModel('Opus 5.5',models),'claude-opus-5-5');assert.equal(resolveModel('opus',models),'claude-opus-5-5');
+ // A full ID the list lacks is sent as typed, even when a listed model is named like it.
+ assert.equal(resolveModel('claude-opus-9',[{value:'claude-opus-9-1',displayName:'claude-opus-9',description:''}]),'claude-opus-9');
 });

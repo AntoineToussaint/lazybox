@@ -907,7 +907,14 @@ func (b *Bench) openWithID(id, profile, cwd, resume string, options accounts.Opt
 	if err := agent.ValidEffort(selected.Provider, options.Effort); err != nil {
 		return nil, err
 	}
-	if options.Model, err = availability.ResolveModel(b.Models.Get(), selected.Provider, options.Model); err != nil {
+	// Only what was typed is looked up; a chosen or saved ID stays that model.
+	if options.ModelTyped {
+		options.Model, err = availability.ResolveModel(b.Models.Get(), selected.Provider, options.Model)
+	} else {
+		options.Model, err = availability.LiteralModel(options.Model)
+	}
+	options.ModelTyped = false
+	if err != nil {
 		return nil, err
 	}
 	if err = options.Validate(); err != nil {

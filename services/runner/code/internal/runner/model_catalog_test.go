@@ -1,10 +1,14 @@
 package runner
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent/agenttest"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/power"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/availability"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/modelcatalog"
@@ -60,5 +64,56 @@ func TestOnlyAnApprovedExtensionNamesTheFeed(t *testing.T) {
 	}
 	if b.modelCatalogFeed() == "" {
 		t.Fatal("the approved feed is not used")
+	}
+}
+
+// A model chosen by its ID stays that model when the feed changes: a later feed
+// whose ID normalizes to the same key never takes over a saved conversation.
+func TestASavedModelIDSurvivesAFeedThatRenamesIt(t *testing.T) {
+	ctx := context.Background()
+	b, err := New(Config{State: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	fake := &agenttest.Adapter{}
+	b.Adapters["claude"] = fake
+	feed := func(id string) *modelcatalog.Catalog {
+		c, err := modelcatalog.Parse([]byte(`{"schema":1,"models":[{"provider":"claude","id":"` + id + `","name":"Opus 9.1"}]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	b.Models.Set(feed("claude-opus-9.1"))
+	e, err := b.OpenEmptyWorkspace("claude-default", accounts.Options{Model: "claude-opus-9.1", ModelTyped: true}, "direct")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.Options.Model != "claude-opus-9.1" || e.Options.ModelTyped {
+		t.Fatalf("opened with %+v", e.Options)
+	}
+	if _, err = e.Engine.Apply(ctx, agent.Operation{ID: "one", Kind: agent.Message, Text: "hello"}); err != nil {
+		t.Fatal(err)
+	}
+	<-fake.Session.Applied
+	fake.Session.Events <- agent.Event{Type: "message_delta", Text: "hi", SessionID: "native-thread"}
+	fake.Session.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
+	waitHistory(t, func() bool { return e.Engine.Snapshot().Reference != "" && !e.Engine.Snapshot().Busy })
+	if err = e.Engine.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// The next feed lists the same model under another ID with the same key.
+	b.Models.Set(feed("claude-opus-9-1"))
+	resumed, err := b.Resume(ctx, e.ID, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resumed.Options.Model != "claude-opus-9.1" || fake.Session.Open.Model != "claude-opus-9.1" {
+		t.Fatalf("resumed on %q, started with %q", resumed.Options.Model, fake.Session.Open.Model)
+	}
+	// Typed, the same text is a name the current feed resolves.
+	if got, err := availability.ResolveModel(b.Models.Get(), "claude", "claude-opus-9.1"); err != nil || got != "claude-opus-9-1" {
+		t.Fatalf("typed: %q %v", got, err)
 	}
 }

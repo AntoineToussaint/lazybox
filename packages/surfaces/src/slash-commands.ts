@@ -483,10 +483,11 @@ export function resolveModel(args: string, models: readonly ProviderModel[]): st
   const q = args.trim();
   if (!q) return '';
   const lower = q.toLowerCase();
-  // An exact ID is that model, whatever the list calls another; a full ID the list lacks is sent as typed.
+  // An exact ID is that model, whatever the list calls another. A full ID the
+  // list lacks is sent as typed, even when a listed model is named like it.
   const exact = models.find(m => m.value.toLowerCase() === lower);
   if (exact) return exact.value;
-  if (FULL_ID.test(q) && !models.some(m => m.displayName.toLowerCase() === lower)) return q;
+  if (FULL_ID.test(q)) return q;
   const byWord = models.filter(model => model.value.toLowerCase().split(/[-_.]/).includes(lower));
   return (models.find(m => m.displayName.toLowerCase() === lower) || models.find(m => m.displayName.toLowerCase().startsWith(lower) || m.value.toLowerCase().startsWith(lower)) || (byWord.length === 1 ? byWord[0] : undefined))?.value || q;
 }

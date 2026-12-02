@@ -281,6 +281,7 @@ func (s *Service) OpenSession(ctx context.Context, r *pb.OpenSessionRequest) (*p
 	gateway := ""
 	if p.Options != nil {
 		options.Model, options.Effort = p.Options.Model, p.Options.Effort
+		options.ModelTyped = true
 		options.Instructions = p.Options.Instructions
 		options.BehaviorProfile = p.Options.BehaviorProfile
 		options.Workflow = p.Options.Workflow
@@ -314,6 +315,7 @@ func (s *Service) OpenAssistant(ctx context.Context, p *pb.OpenAssistantRequest)
 	gateway := ""
 	if p.Options != nil {
 		options.Model, options.Effort = p.Options.Model, p.Options.Effort
+		options.ModelTyped = true
 		options.Instructions = p.Options.Instructions
 		options.RotationProfiles = p.Options.RotationProfileIds
 		options.NoRotation = p.Options.NoRotation

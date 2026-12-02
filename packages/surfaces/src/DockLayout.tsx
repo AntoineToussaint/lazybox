@@ -305,6 +305,7 @@ export const DockLayout = forwardRef<DockHandle, Props>(function DockLayout(prop
     // A maximized group stays maximized through any change of the arrangement (a rebuild, a
     // tab brought forward in another group): only the person, or navigation, moves the zoom.
     const zoomed = dock.hasMaximizedGroup() ? dock.groups.find(group => group.api.isMaximized())?.id : undefined;
+    let sidebarScroll: { element: HTMLElement; top: number }[] = [];
     if (structureKey(current) !== structureKey(target) || (!popped && !sameSizes(current.layout, target.layout))) {
       // A rebuild with the same panels keeps their content where it is; a window
       // of its own would close, so then only what changed is done in place.
@@ -313,6 +314,11 @@ export const DockLayout = forwardRef<DockHandle, Props>(function DockLayout(prop
         // one: whatever had it (a message box being typed in) gets it back once drawn.
         const focused = document.activeElement instanceof HTMLElement && document.activeElement.closest('.dock-panel-content') ? document.activeElement : undefined;
         // The active group (the target of keyboard commands) stays the active one, too.
+        // Rebuilding the dock detaches the workspace lists and can reset their scroll.
+        sidebarScroll = dock.panels.flatMap(panel => {
+          const element = contents.current.get(panel.id)?.querySelector<HTMLElement>('.collection-panel');
+          return element?.scrollTop ? [{ element, top: element.scrollTop }] : [];
+        });
         const activeGroup = dock.activeGroup?.id;
         silently(() => dock.fromJSON(toDockview(target, geometry()), { reuseExistingPanels: true }));
         silently(() => { const group = activeGroup ? dock.getGroup(activeGroup) : undefined; if (group && dock.activeGroup !== group) group.api.setActive(); });
@@ -349,6 +355,7 @@ export const DockLayout = forwardRef<DockHandle, Props>(function DockLayout(prop
     applyConstraints();
     restoreSizes(before);
     decorateSashes();
+    for (const { element, top } of sidebarScroll) element.scrollTop = top;
     bump();
     // Anything dockview could not place exactly is reported back as it now is.
     const after = read();

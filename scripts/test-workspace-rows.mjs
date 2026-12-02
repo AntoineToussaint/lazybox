@@ -177,6 +177,21 @@ await nav.screenshot({path:'.cache/workspace-rows-narrow.png'});
  // Only the owner's window asks, once for every workspace.
  const asks=fixture.calls.filter(c=>c.method==='ListWorkspaceGitSummaries');
  assert.ok(asks.length>=4&&asks.every(c=>!c.body.collectionIds?.length),'one request covers every workspace');
+
+ // Picking a workspace in a long list keeps the sidebar where the person left it.
+ const fillers=Array.from({length:24},(_,i)=>({id:`scroll-${i}`,name:`Scroll workspace ${i}`,state:'ready',members:[]}));
+ fixture.collections.push(...fillers);
+ await page.reload();
+ const deep=nav.getByRole('button',{name:/^Scroll workspace 18\b/});
+ await deep.evaluate(node=>node.scrollIntoView({block:'center'}));
+ const sidebar=page.locator('.collection-panel').filter({has:nav});
+ const scrollTop=()=>sidebar.evaluate(node=>node.scrollTop);
+ const before=await scrollTop();
+ assert.ok(before>0);
+ await deep.click();
+ await expect(deep).toHaveAttribute('aria-current','page');
+ await expect.poll(scrollTop).toBe(before);
+
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
  console.log('workspace rows: git state, task titles, equal heights, live refresh — ok');
 }finally{await browser?.close();await server.close();await fixture.close();}

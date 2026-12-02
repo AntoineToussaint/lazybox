@@ -2,6 +2,7 @@ import type { CommandStatus, JournalEvent } from '@lazybox/protocol';
 import { actionLabel } from './subagent-model';
 import { serverLike, serverLikeArgv } from './code-run';
 import { plainLazybox } from './lazybox-cli';
+import { waitSubject, waitsOnly } from './waits';
 
 /** The main agent's tool call in progress, from its journal. */
 export type RootStep = { id: string; name: string; input: unknown; startedAt?: number };
@@ -60,6 +61,31 @@ export function stepDetail(step: RootStep): { code?: string; where?: string; ful
   }
   if (!script.length) return MANAGED.has(step.name) ? { words: input.action === 'wait' ? 'Waiting for its command' : 'Reading command output' } : step.name === 'Task' || step.name === 'Agent' ? {} : { words: actionLabel(step.name, step.input) };
   return { ...commandParts(script), full: typeof script === 'string' ? script : script.join(' ') };
+}
+
+/**
+ * What a step waits on when waiting is all it does ("CI", "a command"), else
+ * nothing: the agent's own shell call that only watches or sleeps
+ * (`gh pr checks --watch`, an until-loop), a wait on a Lazybox-managed
+ * command, or a blocking read of a background task. Such a step is not the
+ * agent working, however long it lasts.
+ */
+export function stepWait(step: RootStep): string | undefined {
+  const input = step.input && typeof step.input === 'object' && !Array.isArray(step.input) ? step.input as Record<string, any> : {};
+  if (MANAGED.has(step.name)) return input.action === 'wait' ? 'a command' : undefined;
+  if (step.name === 'TaskOutput' || step.name === 'BashOutput') return input.block === false ? undefined : 'background work';
+  if (!SHELL.has(step.name)) return;
+  const command = stepDetail(step).full || '', description = typeof input.description === 'string' ? input.description : '';
+  // A call the agent sends to the background itself is not a step it waits in.
+  if (!command || input.run_in_background === true) return;
+  const work = { command: shellBody(command), description };
+  return waitsOnly(work) ? waitSubject(work) : undefined;
+}
+
+/** The tool call the main agent is in, when all it does is wait: on what, and since when. */
+export function waitingCall(events?: readonly JournalEvent[]): { on: string; startedAt?: number } | undefined {
+  const call = events ? rootStep(events) : undefined, on = call ? stepWait(call) : undefined;
+  return on ? { on, startedAt: call!.startedAt } : undefined;
 }
 
 function shellBody(script: string): string {

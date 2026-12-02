@@ -104,6 +104,7 @@
 
 /* The line under the conversation while the agent works: same words as the header. */
 .live-activity{display:flex;align-items:center;gap:8px;padding:6px 24px;font-size:calc(12px * var(--text-scale));color:var(--attention-working,var(--running));font-variant-numeric:tabular-nums;flex-shrink:0}
+.live-activity[data-tone=external]{color:var(--attention-external,var(--info,var(--text-muted)))}
 .live-activity>i{display:none}
 .chat-heading .conversation-title .conversation-name-it{min-height:0;padding:0 7px}
 .chat-branch{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%;color:var(--text)}

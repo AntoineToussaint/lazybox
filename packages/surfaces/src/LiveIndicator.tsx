@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { JournalEvent, Session } from '@lazybox/protocol';
 import { liveStatus, type LiveStatus, type LiveTone } from './live-status';
+import { waitingCall } from './live-step';
 import './live-status.css';
 import { Icon } from './Icons';
 import { useRunner } from './RunnerContext';
@@ -26,17 +27,23 @@ export function useNow(ticking: boolean): number {
   return ticking ? now : Date.now();
 }
 
-/** A conversation's live status, moving while the agent works. */
-export function useLiveStatus(session: Session | undefined, events?: readonly JournalEvent[], options?: { subagentsShown?: boolean }): LiveStatus {
+/**
+ * A conversation's live status, moving while the agent works. `activity`: the
+ * conversation's retained tool calls, where the running call is found however
+ * many newer events there are; else `events` is searched.
+ */
+export function useLiveStatus(session: Session | undefined, events?: readonly JournalEvent[], options?: { subagentsShown?: boolean; activity?: readonly JournalEvent[] }): LiveStatus {
   const [ticking, setTicking] = useState(false);
   const now = useNow(ticking);
-  const status = liveStatus(session, now, events, options);
+  const calls = options?.activity?.length ? options.activity : events;
+  const wait = useMemo(() => waitingCall(calls), [calls]);
+  const status = liveStatus(session, now, events, { subagentsShown: options?.subagentsShown, wait });
   const timed = status.since !== undefined;
   useEffect(() => setTicking(timed), [timed]);
   return status;
 }
 
-/** Spins while busy, pulses while waiting for the person; still otherwise and under reduced motion. */
+/** Turns while the agent works, stands dashed while it waits on something else, pulses while it waits for the person; still otherwise and under reduced motion. */
 export function LiveIndicator({ tone }: { tone: LiveTone }) {
   return <span className="live-indicator" data-tone={tone} aria-hidden="true"/>;
 }

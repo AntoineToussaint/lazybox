@@ -59,7 +59,7 @@ try {
   const reviewRow = page.locator('.page-layout .conversation-row').filter({hasText: 'Refactor the parser'});
   const reviewer = { id: 'claude-reviewer', parentId: 'root', kind: 'local_agent', status: 'running' };
   session('review-session').agents.push(reviewer);
-  await expect(reviewRow).toContainText('Running in the background');
+  await expect(reviewRow).toContainText('1 sub-agent working');
   await expect(reviewRow.locator('.session-mark .live-indicator[data-tone="busy"]')).toBeVisible();
   reviewer.status = 'done';
   Object.assign(session('failing-session'), {status: 'failed', busy: false, fault: 'provider delivery failed; reconcile before continuing', agents: root('failed', Date.now())});

@@ -34,7 +34,7 @@ try {
   await expect(chat).toContainText('Retained conversation for alpha-session');
   await expect(page.locator('.workspace-row').filter({hasText:'Alpha feature'})).toContainText('fixture-team/api');
   await expect(page.locator('.workspace-row').filter({hasText:'Alpha feature'})).not.toContainText(internalRepoID);
-  await expect(chat.locator('.chat-status')).toContainText('Running');
+  await expect(chat.locator('.chat-status')).toContainText('1 sub-agent working');
   // A sub-agent is a card of its own, named as the Runner names it; its prose stays inside it.
   await expect(chat.locator('.subagent-card[data-agent-id="child-review"] .subagent-name')).toHaveText('Review');
   await expect(chat.locator('.messages:visible .message').filter({ hasText: 'CHILD_PRIVATE_TRANSCRIPT' })).toHaveCount(0);

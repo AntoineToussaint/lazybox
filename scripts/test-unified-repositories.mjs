@@ -118,7 +118,9 @@ try {
   const askedBefore = asked();
   await page.waitForTimeout(2500);
   assert.ok(asked() - askedBefore <= 3, `ListExtensions asked ${asked() - askedBefore} times in 2.5 s`);
-  await page.waitForLoadState("networkidle");
+  // The page polls the Runner every few seconds, so it is never idle for long:
+  // on a slow machine, never for the half second "networkidle" waits for.
+  // Nothing below needs it. The workspace is saved, as checked above.
   await page.reload();
   const row = page
     .locator(".workspace-row")

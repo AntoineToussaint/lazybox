@@ -288,6 +288,9 @@ flaky gate is still a bug to fix, as above. What has held on a slow runner:
   (a `MutationObserver`), not read twice from the test;
 - a reload or a closed context cuts in-flight polls, which WebKit reports as
   page errors ("access control checks"): ignore those while leaving, only;
+- never wait for `networkidle`: the app polls the Runner every few seconds, so a
+  slow runner may never be idle for the half second it needs. Wait for the state
+  the next step needs;
 - a fixture answers as the Runner does: proto3 JSON leaves out a field at its
   zero value, which the Runner saves as that value.
 

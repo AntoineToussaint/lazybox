@@ -425,16 +425,19 @@ func TestManagedBuildActionUsesApprovedHomeAndRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	script, err := os.ReadFile("../../../../../scripts/managed-build.mjs")
-	if err != nil {
-		t.Fatal(err)
-	}
 	dir := filepath.Join(c.Members[0].Path, "scripts")
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "managed-build.mjs"), script, 0o600); err != nil {
-		t.Fatal(err)
+	// The action's script and what it imports.
+	for _, name := range []string{"managed-build.mjs", "directory-lock.mjs"} {
+		script, err := os.ReadFile(filepath.Join("../../../../../scripts", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), script, 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := os.WriteFile(filepath.Join(repo, "local-edit"), []byte("keep"), 0o600); err != nil {
 		t.Fatal(err)

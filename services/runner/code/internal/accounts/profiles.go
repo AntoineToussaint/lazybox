@@ -56,6 +56,10 @@ type Options struct {
 	Model      string         `json:"model,omitempty"`
 	Permission string         `json:"permission,omitempty"`
 	Gateway    *agent.Gateway `json:"gateway,omitempty"`
+	// ModelTyped marks Model as text a person or an agent wrote, which may name
+	// a model ("Opus 9"); otherwise it is an ID, kept as it is. Never saved, so
+	// a saved conversation's model is never looked up again.
+	ModelTyped bool `json:"-"`
 }
 
 func (o Options) Validate() error {

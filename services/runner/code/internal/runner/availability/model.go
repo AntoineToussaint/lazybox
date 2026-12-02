@@ -43,6 +43,16 @@ func ResolveModel(catalog *modelcatalog.Catalog, provider, requested string) (st
 	return model, agent.ValidModel(model)
 }
 
+// LiteralModel is a model ID kept exactly as it was chosen or saved: no
+// catalog, now or later, may turn it into another model.
+func LiteralModel(model string) (string, error) {
+	model = strings.TrimSpace(model)
+	if model == "" {
+		return "", nil // the agent's default model
+	}
+	return model, agent.ValidModel(model)
+}
+
 // writtenAsName reports whether text is a model's name rather than an ID:
 // several words, a versioned Claude shorthand or dotted ID, or a GPT name in
 // capitals ("GPT-6.1-Sol"; its ID is lowercase).

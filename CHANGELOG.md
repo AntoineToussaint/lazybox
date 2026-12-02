@@ -247,6 +247,7 @@ leave out.
 
 - **An unchanged message is never sent** Editing a delivered message removes what came after it. If the text has not changed, Lazybox sends nothing and says so. The Enter that accepts Japanese, Chinese or Korean text as you type no longer sends the edit.
 - **New models without an update** The Model catalog extension keeps model names and prices current between Lazybox releases. It shows the exact address it downloads, and your own prices always win.
+- **A conversation keeps the model it started on** When the model catalog changes, resuming or continuing a conversation starts the same model, never one the new catalog names alike. In `/model`, a full model ID you type is used as typed, even if a listed model has that name.
 - **Find work beyond the first page** Agent board and Runner Radar can browse older conversations. Cost dashboard includes workspaces beyond the first twenty, Mailbox shows the notifications returned by the Runner, and Release Watch can open individual failed checks. Preview Desk can open the Actions controls for an idle service.
 - **Extensions stay beside your work** Opening an extension no longer hides your other panels. Commands you start from one run in its own panel with their progress and result, never take over your terminal, and keep running if you close the panel.
 - **Safer Go cache cleanup** Disk Cleanup asks in a dialog that warns about running builds and tests. Opening it from the low-disk alert hides the alert.

@@ -398,10 +398,13 @@ func (b *Bench) RequestConversationStart(ctx context.Context, ask ConversationSt
 		return ConversationStart{}, err
 	}
 	r.Profile, r.Provider, r.Model = profile.ID, profile.Provider, strings.TrimSpace(ask.Model)
-	if r.Model == "" && profile.Provider == e.Profile.Provider {
-		r.Model = e.Options.Model
+	// A model asked for may be a name; the asking conversation's own is an ID.
+	if r.Model != "" {
+		r.Model, err = availability.ResolveModel(b.Models.Get(), r.Provider, r.Model)
+	} else if profile.Provider == e.Profile.Provider {
+		r.Model, err = availability.LiteralModel(e.Options.Model)
 	}
-	if r.Model, err = availability.ResolveModel(b.Models.Get(), r.Provider, r.Model); err != nil {
+	if err != nil {
 		return ConversationStart{}, err
 	}
 	if id := strings.TrimSpace(ask.Artifact); id != "" {
@@ -648,10 +651,10 @@ func (b *Bench) editConversationStart(r *ConversationStart, a ConversationStartA
 		}
 		r.Profile, r.Provider = profile.ID, profile.Provider
 	}
-	if a.Model != "" {
-		r.Model = a.Model
+	if a.Model == "" {
+		return nil
 	}
-	model, err := availability.ResolveModel(b.Models.Get(), r.Provider, r.Model)
+	model, err := availability.ResolveModel(b.Models.Get(), r.Provider, a.Model)
 	if err != nil {
 		return err
 	}

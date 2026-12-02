@@ -296,8 +296,20 @@ try{
  await expect(left.getByRole('textbox',{name:'Message',exact:true}).first()).toBeVisible();
  await expect.poll(()=>reports).toBeGreaterThan(0);
  await left.waitForTimeout(300);const reported=reports;
+ // What it reads is used: a model the Runner lists only from then on reaches
+ // the open conversation's /model, without a reload.
+ const leftMessage=left.getByRole('textbox',{name:'Message',exact:true}).first(),leftModels=left.getByRole('listbox',{name:'/model choices'});
+ await leftMessage.click();await left.keyboard.type('/model ');
+ await expect(leftModels.getByRole('option').first()).toBeVisible();
+ await expect(leftModels.getByRole('option',{name:/Opus 9/})).toHaveCount(0);
+ await leftMessage.fill('');
+ f.availability.models.claude.push({value:'claude-opus-9',displayName:'Opus 9',description:'Listed by a newer catalog'});
  await left.clock.fastForward('31:00');
  await expect.poll(()=>reports).toBeGreaterThan(reported);
+ await leftMessage.click();await left.keyboard.type('/model ');
+ await expect(leftModels.getByRole('option',{name:/Opus 9/})).toBeVisible();
+ await leftMessage.fill('');
+ f.availability.models.claude.pop();
  await drainPageErrors(errors);
  await left.close();
  // ⋯ → Continue in another agent…: the same handoff, from the menu, to any

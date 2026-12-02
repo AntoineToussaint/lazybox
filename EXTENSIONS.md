@@ -257,7 +257,13 @@ What each part of a model depends on:
 | Claude's list in a conversation | the catalog, then what the running Claude Code lists | the catalog |
 | Names such as "Opus 5.5" in `/model` and `--model` | the catalog, then the built-in one | the catalog |
 | Prices | the catalog | the catalog |
-| An exact model ID (`/model claude-…`) | passed to the provider as typed | nothing |
+| An exact model ID (`/model claude-…`) | passed to the provider as typed, even when a listed model is named like it | nothing |
+| A conversation's model once chosen | saved as its ID, and never looked up again | nothing |
+
+A later catalog never renames a saved conversation's model: resuming,
+forking or continuing it starts the same ID, even if the new catalog lists a
+model whose ID differs only by its punctuation (`claude-opus-9.1` and
+`claude-opus-9-1`). Only text someone types is looked up by name.
 
 A catalog cannot make an agent support a model: the provider, the account and
 the installed agent still decide. Claude Code is the build the pinned Agent SDK

@@ -145,12 +145,20 @@ try {
   // A notification opens another conversation while one is shown: the first leaves at once, and a
   // reply goes to the one on screen. Both are read with GetSession (not in the live list), and the
   // second one's answer is held, so for a moment the phone knows nothing about it.
+  // Hidden from the live list before they exist: a list read after they were
+  // added, but asked for before the route, would make them known and show the
+  // composer. So no list asked for before the route may still be on its way.
+  const earlier = new Set(['earlier-a', 'earlier-b']);
+  const unfiltered = new Set(), track = request => { if (request.url().endsWith('/Info')) unfiltered.add(request); }, done = request => unfiltered.delete(request);
+  phone.on('request', track); phone.on('requestfinished', done); phone.on('requestfailed', done);
+  await phone.route('**/Info', async route => { const response = await route.fetch(); const body = await response.json(); body.sessions = (body.sessions || []).filter(s => !earlier.has(s.id)); await route.fulfill({ response, json: body }); });
+  phone.off('request', track);
+  await expect.poll(() => unfiltered.size, { message: 'lists asked for before the route have arrived' }).toBe(0);
+  phone.off('requestfinished', done); phone.off('requestfailed', done);
   f.sessions.push(
     { ...base, id: 'earlier-a', collectionId: 'alpha', title: 'Old design notes', status: 'ready', createdAtUnixMillis: ms(now - 9_000_000), agents: root('ready', now - 9_000_000) },
     { ...base, id: 'earlier-b', collectionId: 'alpha', title: 'Old release plan', status: 'ready', createdAtUnixMillis: ms(now - 9_500_000), agents: root('ready', now - 9_500_000) },
   );
-  const earlier = new Set(['earlier-a', 'earlier-b']);
-  await phone.route('**/Info', async route => { const response = await route.fetch(); const body = await response.json(); body.sessions = (body.sessions || []).filter(s => !earlier.has(s.id)); await route.fulfill({ response, json: body }); });
   const heldB = Promise.withResolvers();
   await phone.route('**/GetSession', async route => { if (route.request().postDataJSON()?.sessionId === 'earlier-b') await heldB.promise; await route.continue(); });
   const notificationOpens = id => phone.evaluate(url => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'lazybox-open', url } })), `/?view=remote&session=${id}`);

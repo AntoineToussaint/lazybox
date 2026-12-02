@@ -47,6 +47,9 @@ func ResolveModel(catalog *modelcatalog.Catalog, provider, requested string) (st
 // catalog, now or later, may turn it into another model.
 func LiteralModel(model string) (string, error) {
 	model = strings.TrimSpace(model)
+	if model == "" {
+		return "", nil // the agent's default model
+	}
 	return model, agent.ValidModel(model)
 }
 

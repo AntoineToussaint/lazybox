@@ -112,6 +112,10 @@ func TestASavedModelIDSurvivesAFeedThatRenamesIt(t *testing.T) {
 	if resumed.Options.Model != "claude-opus-9.1" || fake.Session.Open.Model != "claude-opus-9.1" {
 		t.Fatalf("resumed on %q, started with %q", resumed.Options.Model, fake.Session.Open.Model)
 	}
+	// No model is the agent's default, as before.
+	if got, err := availability.LiteralModel("  "); err != nil || got != "" {
+		t.Fatalf("no model: %q %v", got, err)
+	}
 	// Typed, the same text is a name the current feed resolves.
 	if got, err := availability.ResolveModel(b.Models.Get(), "claude", "claude-opus-9.1"); err != nil || got != "claude-opus-9-1" {
 		t.Fatalf("typed: %q %v", got, err)

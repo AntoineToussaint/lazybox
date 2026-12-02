@@ -1,7 +1,8 @@
 # Public site
 
 This directory owns the Lazybox product homepage. Edit its semantic HTML and
-CSS here. Screenshots and the logo come from the same files the guides use.
+CSS here, with `site.js` for what moves. The hero screenshot and the logo come
+from the same files the guides use.
 
 Run `npm ci` and `npm run site:build` from the repository root. The single
 Pages artifact in `.cache/site` contains the homepage at `/` and the
@@ -21,6 +22,26 @@ Pages, HTTPS enforced), deployed by the Docs workflow
 (`.github/workflows/docs.yml`). The domain lives in the repository settings,
 so the artifact carries no `CNAME` file.
 
-The homepage and chat guide share the drawing demo in `docs-site/public/demos/`.
-With Chromium installed for Playwright and `ffmpeg` and `cwebp` on PATH,
-run `node scripts/record-drawing-demo.mjs` to record it again against fixture data.
+## Recordings
+
+Every video on the homepage is a scenario (`scenarios/*.scenario.ts`): a user
+story played on the real app against the fake Runner, which is also an
+end-to-end test (see [scenarios/README.md](../scenarios/README.md)). Nobody
+screen-records. `site/demos/` holds each one encoded for the web, with the
+poster shown before it plays.
+
+With Chromium installed for Playwright and `ffmpeg` on PATH:
+
+```sh
+node scripts/site-demos.mjs                # record every demo again, then encode
+node scripts/site-demos.mjs agent-review   # only this one
+node scripts/site-demos.mjs --encode-only  # encode what .cache/scenarios holds
+```
+
+Record a demo again when the screen it shows changes, and commit the new
+files. To add one, write its scenario, list it in `scripts/site-demos.mjs`,
+and give it a `<video>` in `index.html` (a headline) or a tab under "Watch it
+work". The page is dark only, because the recordings are.
+
+The chat guide's drawing demo lives in `docs-site/public/demos/`;
+`node scripts/record-drawing-demo.mjs` records it again (it also needs `cwebp`).

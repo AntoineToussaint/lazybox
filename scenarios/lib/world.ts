@@ -405,10 +405,10 @@ export class ConversationHandle {
       live.turn.text += markdown;
       // What the agent wrote is on screen: its last words, as a person reads them.
       const tail = markdown.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[`*]|^#+\s|^>\s?/gm, '').trim().split('\n').filter(Boolean).at(-1)?.trim().slice(-40);
-      // Checked when this conversation is the one on screen (the page's session).
+      // Checked when this conversation is the one on screen (the page's session); with several tabs open, only one is visible.
       const url = new URL(ctx.page.url()), shown = url.searchParams.get('session');
       const onScreen = shown ? shown === live.session.id : url.searchParams.get('view') !== 'remote' && ctx.world.currentSessionId(ctx) === live.session.id;
-      if (tail && onScreen) await ctx.check(`the conversation shows “…${tail}”`, () => import('@playwright/test').then(({ expect }) => expect(ctx.page.locator('.messages, .remote-transcript').last()).toContainText(tail, { timeout: ctx.timeout })));
+      if (tail && onScreen) await ctx.check(`the conversation shows “…${tail}”`, () => import('@playwright/test').then(({ expect }) => expect(ctx.page.locator('.messages:visible, .remote-transcript:visible').last()).toContainText(tail, { timeout: ctx.timeout })));
       await ctx.pause(0.4);
     });
   }

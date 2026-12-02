@@ -34,7 +34,20 @@ try {
   // What the page leads with, in this order: every agent the same way, subscriptions, workspaces, agents working together.
   assert.deepEqual(await page.locator('.feature h2').allInnerTexts().then(titles => titles.slice(0, 4)),
     ['Every agent, the same way.', 'All your subscriptions, managed.', 'Many repositories, one workspace.', 'Agents that check each other.']);
-  assert.equal(await page.locator('main video').count(), 0, 'the homepage leads with no demo of one small feature');
+  // Each headline has its recording, made from a scenario (scripts/site-demos.mjs): it loads, and it plays.
+  assert.equal(await page.locator('.feature video').count(), 4, 'a recording for each headline');
+  for (const video of await page.locator('main video').all()) {
+    for (const name of ['src', 'poster']) assert.equal((await page.request.get(new URL(await video.getAttribute(name), url).href)).status(), 200, name + ' of ' + await video.getAttribute('src'));
+  }
+  const first = page.locator('.feature video').first();
+  await first.evaluate(async el => { el.muted = true; await el.play(); });
+  await page.waitForFunction(el => el.currentTime > 0 && el.videoWidth > 0, await first.elementHandle());
+  // The demos share one player: a tab changes what it plays.
+  await page.getByRole('tab', { name: 'Failing checks to merged' }).click();
+  assert.match(await page.locator('#demo-video').getAttribute('src'), /pr-checks-loop\.mp4$/);
+  assert.equal(await page.locator('#demo-caption').innerText(), 'From failing checks to a merged pull request');
+  await page.waitForFunction(() => document.getElementById('demo-video').currentTime > 0);
+  for (const tab of await page.getByRole('tab').all()) assert.equal((await page.request.get(new URL('product/demos/' + await tab.getAttribute('data-demo') + '.mp4', url).href)).status(), 200);
   for (const img of await page.locator('main img').all()) { await img.scrollIntoViewIfNeeded(); await page.waitForFunction(el => el.complete && el.naturalWidth > 0, await img.elementHandle()); }
   assert.ok(await page.locator('.hero img').evaluate(img => img.complete && img.naturalWidth > 0));
   async function playDrawingDemo() {
@@ -43,7 +56,7 @@ try {
     await page.waitForFunction(() => document.querySelector('video[src$="annotate-diagram.mp4"]')?.currentTime > 0);
     assert.ok(await video.evaluate(el => el.videoWidth > 0 && el.controls));
   }
-  await page.getByRole('link', { name: 'Guides', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Guides', exact: true }).click();
   await page.waitForURL(url + 'guide/');
   await page.goto(url + 'guides/chat#conversation');
   await page.waitForURL(url + 'guide/guides/chat#conversation');

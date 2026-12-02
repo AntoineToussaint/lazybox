@@ -184,6 +184,8 @@ func TestClaudeSDKWithDeterministicGateway(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
 	cursor := uint64(0)
+	// What a timeout reports: which prompt waited, after which event, and when.
+	started, last := time.Now(), "none"
 	var beforeQuestion uint64
 	questions, approvals := 0, 0
 	for _, prompt := range []string{"Say hello without tools.", "BENCH_FIXTURE_QUESTION", "BENCH_FIXTURE_COMMAND"} {
@@ -194,11 +196,12 @@ func TestClaudeSDKWithDeterministicGateway(t *testing.T) {
 		for {
 			r, err := e.Engine.Events(ctx, cursor)
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("prompt %q: no event after %s, %s after the first prompt: %v", prompt, last, time.Since(started).Round(time.Millisecond), err)
 			}
 			cursor = r.Sequence
 			var ev agent.Event
 			_ = json.Unmarshal(r.Value, &ev)
+			last = fmt.Sprintf("%s %s (event %d, %s)", ev.Type, ev.Status, cursor, time.Since(started).Round(time.Millisecond))
 			if ev.Type == "operation_accepted" && ev.Text == "BENCH_FIXTURE_QUESTION" {
 				beforeQuestion = cursor
 			}

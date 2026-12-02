@@ -212,3 +212,33 @@ test('spec.v2 keeps named criteria in the specialized acceptance section', async
     ['problem', '## Problem'], ['requirements', '## Requirements'], ['acceptanceCriteria', '## Acceptance criteria'],
   ]);
 });
+
+test('requirements.v1 reads as one table per group with the criteria that verify each requirement', async () => {
+  const { requirementsMarkdown } = await import('../packages/surfaces/src/requirements.ts');
+  const text = requirementsMarkdown({ schema: 'requirements.v1', problem: 'Govern model calls', groups: [{ id: 'A', title: 'Access' }, { id: 'B', title: 'Cost' }, { id: 'C', title: 'Empty' }],
+    requirements: [
+      { id: 'A1', group: 'A', level: 'must', statement: 'Forward a|b\nunchanged', rationale: 'No lock-in', verifiedBy: ['passthrough'] },
+      { id: 'A2', group: 'A', level: 'should', statement: 'Record the serving model', verifiedBy: [] },
+      { id: 'B1', group: 'B', level: 'may', statement: 'Stop a response in progress', verifiedBy: ['passthrough'] },
+    ],
+    acceptanceCriteria: [{ id: 'passthrough', expected: 'Bytes match', required: true }, { id: 'unused', expected: 'Nothing', required: false }] });
+  assert.match(text, /^## Problem\n\nGovern model calls\n\n## Requirements\n\n1 must · 1 should · 1 may · 1 not yet verified by a criterion/);
+  assert.match(text, /### A\. Access\n\n\| ID \| Level \| Requirement \| Rationale \| Verified by \|\n\| --- \| --- \| --- \| --- \| --- \|\n\| A1 \| must \| Forward a\\\|b unchanged \| No lock-in \| passthrough \|\n\| A2 \| should \| Record the serving model \|  \| — \|/);
+  assert.match(text, /### B\. Cost\n\n\| ID \| Level \| Requirement \| Verified by \|/);
+  assert.doesNotMatch(text, /### C\./);
+  assert.match(text, /\| passthrough \| Bytes match \| yes \| A1, B1 \|\n\| unused \| Nothing \| no \| — \|$/);
+});
+
+test('requirements.v1 nests groups as deeper headings and child requirements under their parent', async () => {
+  const { nested, requirementsMarkdown } = await import('../packages/surfaces/src/requirements.ts');
+  assert.deepEqual(nested([{ id: 'b', parent: 'a' }, { id: 'c' }, { id: 'a' }, { id: 'd', parent: 'b' }]).map(n => n.row.id + n.depth), ['c0', 'a0', 'b1', 'd2']);
+  const text = requirementsMarkdown({ schema: 'requirements.v1', problem: 'P', groups: [{ id: 'D', title: 'Cost' }, { id: 'D-2', parent: 'D-1', title: 'Per run' }, { id: 'D-1', parent: 'D', title: 'Budgets' }, { id: 'E', title: 'Empty' }, { id: 'E-1', parent: 'E', title: 'Also empty' }],
+    requirements: [
+      { id: 'D2-1', group: 'D-2', parent: 'D2', level: 'should', statement: 'Child', verifiedBy: [] },
+      { id: 'D2', group: 'D-2', level: 'must', statement: 'Parent', verifiedBy: [] },
+      { id: 'D2-1-1', group: 'D-2', parent: 'D2-1', level: 'may', statement: 'Grandchild', verifiedBy: [] },
+    ], acceptanceCriteria: [] });
+  assert.match(text, /\n\n### D\. Cost\n\n#### D-1\. Budgets\n\n##### D-2\. Per run\n\n\| ID \|/);
+  assert.match(text, /\| D2 \| must \| Parent \| — \|\n\| ↳ D2-1 \| should \| Child \| — \|\n\| ↳ ↳ D2-1-1 \| may \| Grandchild \| — \|$/);
+  assert.doesNotMatch(text, /Empty|empty/);
+});

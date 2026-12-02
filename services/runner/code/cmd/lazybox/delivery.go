@@ -30,8 +30,8 @@ const deliveryUsage = `Usage:
   lazybox delivery publish [--id ARTIFACT] [--mission ID --task ID]
   lazybox delivery review <criterion> passed|failed
 
-bind pins a published spec.v2 version to this conversation (start one with
-lazybox artifact template delivery-spec). Then its runs record evidence:
+bind pins a published spec.v2 or requirements.v1 version to this conversation
+(start one with lazybox artifact template delivery-spec or requirements). Then its runs record evidence:
   lazybox run --check <criterion> -- <command>   exit 0 records a pass, any other exit a failure
   lazybox run --needs <criterion> -- <command>   a non-zero exit records a failed prerequisite (blocked)
 A conversation working a Mission task checks against the plan's approved

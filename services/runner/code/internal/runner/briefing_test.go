@@ -27,7 +27,7 @@ func TestEachBuiltinSectionTextIsPinnedToItsVersion(t *testing.T) {
 	}{
 		"workspace":     {11, "d6eba099de5cacae"},
 		"run":           {8, "70c6d5ef7dce40ce"},
-		"documents":     {7, "7fa2c44bc2f1f4c3"},
+		"documents":     {8, "89a35751cfd3d47f"},
 		"conversations": {2, "9eef1f6b082a54f4"},
 	}
 	if len(pins) != len(builtinBriefings) {

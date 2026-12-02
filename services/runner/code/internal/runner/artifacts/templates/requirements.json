@@ -1,0 +1,35 @@
+{
+  "schema": "requirements.v1",
+  "problem": "Describe the need these requirements answer",
+  "groups": [
+    {
+      "id": "A",
+      "title": "Name the first area"
+    }
+  ],
+  "requirements": [
+    {
+      "id": "A1",
+      "group": "A",
+      "level": "must",
+      "statement": "Describe one required behavior",
+      "rationale": "",
+      "verifiedBy": ["observable-outcome"]
+    },
+    {
+      "id": "A1-1",
+      "group": "A",
+      "parent": "A1",
+      "level": "should",
+      "statement": "Describe a behavior that refines its parent; groups nest the same way",
+      "verifiedBy": []
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "observable-outcome",
+      "expected": "Describe an observable outcome a check can confirm",
+      "required": true
+    }
+  ]
+}

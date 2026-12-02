@@ -467,3 +467,48 @@ func TestOutcomeReadsTheCurrentFilesOnEveryLookup(t *testing.T) {
 		t.Fatalf("the checked files are not kept as earlier: %+v", after.Candidates)
 	}
 }
+
+// A requirements.v1 spec binds like a spec.v2 one: its acceptance criteria
+// carry the IDs a check names.
+func TestRequirementsSpecBindsItsCriteria(t *testing.T) {
+	ctx := context.Background()
+	source := upstreamOn(t, "main")
+	b := freshBench(t, collections.Repository{ID: "api", Name: "api", Path: source})
+	ws, err := b.Collections.Create(ctx, "fixture", collections.Spec{Name: "catalog", Members: []collections.MemberSpec{{Name: "api", RepositoryID: "api", BaseRef: gitIn(t, source, "rev-parse", "HEAD")}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Adapters["codex"] = &agenttest.Adapter{}
+	e, err := b.OpenCollection("codex-default", ws.ID, "", accounts.Options{}, "direct", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := artifacts.Template("requirements")
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := b.Artifacts.Put(ws.ID, artifacts.Put{Title: "Requirements", Content: body})
+	if err != nil || spec.Kind != "spec" {
+		t.Fatal(spec.Kind, err)
+	}
+	binding, err := b.BindDelivery(e, spec.ID, 1)
+	if err != nil || len(binding.Contract.Criteria) != 1 || binding.Contract.Criteria[0].ID != "observable-outcome" {
+		t.Fatal(binding, err)
+	}
+	if _, err := b.RegisterPipe(e, "go test", false, &PipeCheck{Criterion: "docs"}); err == nil || !strings.Contains(err.Error(), "observable-outcome") {
+		t.Fatalf("checked an unknown criterion: %v", err)
+	}
+	unchecked, err := b.Artifacts.Put(ws.ID, artifacts.Put{Title: "No criteria", Content: strings.NewReplacer(`"verifiedBy": ["observable-outcome"]`, `"verifiedBy": []`, `"acceptanceCriteria": [
+    {
+      "id": "observable-outcome",
+      "expected": "Describe an observable outcome a check can confirm",
+      "required": true
+    }
+  ]`, `"acceptanceCriteria": []`).Replace(body)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.BindDelivery(e, unchecked.ID, 1); err == nil || !strings.Contains(err.Error(), "no acceptance criteria") {
+		t.Fatalf("bound a requirement set with nothing to check: %v", err)
+	}
+}

@@ -44,6 +44,16 @@ const verdict = fixture.artifacts.agentPut({ collectionId: 'alpha', sessionId: s
       { id: 'storage', expected: 'Duplicate inserts keep one item', required: true, state: 'passed', evidence: [{ id: 'run:e/1', source: 'command', reference: 'run:e/1', command: '1', exitCode: 0, assertion: 'passed', state: 'passed', output: 'available' }] },
       { id: 'generate', expected: 'The catalog service is generated', required: true, state: 'blocked', evidence: [{ id: 'run:e/2', source: 'command', reference: 'run:e/2', command: '2', exitCode: 1, prerequisite: 'failed', state: 'blocked', output: 'unavailable' }] },
     ] }] }) });
+// A requirement set (lazybox artifact template requirements): schema requirements.v1, groups and requirements nested by parent.
+const requirementSet = fixture.artifacts.agentPut({ collectionId: 'alpha', sessionId: session.id, title: 'Gateway requirements', kind: 'spec', format: 'json',
+  content: JSON.stringify({ schema: 'requirements.v1', problem: 'Govern model calls',
+    groups: [{ id: 'D', title: 'Cost control' }, { id: 'D-1', parent: 'D', title: 'Budgets' }],
+    requirements: [
+      { id: 'D1', group: 'D', level: 'must', statement: 'Meter every call', rationale: 'Budgets need it', verifiedBy: ['metered'] },
+      { id: 'D2', group: 'D-1', level: 'must', statement: 'Refuse a call over budget', verifiedBy: ['metered'] },
+      { id: 'D2-1', group: 'D-1', parent: 'D2', level: 'should', statement: 'Stop a response in progress', verifiedBy: [] },
+    ],
+    acceptanceCriteria: [{ id: 'metered', expected: 'Every call has a cost record', required: true }] }) });
 const structuredDocs = [];
 for (const kind of ['plan', 'spec', 'report', 'notes', 'other']) {
   const content = await readFile(new URL('../services/runner/code/internal/runner/artifacts/templates/' + kind + '.json', import.meta.url), 'utf8');
@@ -131,6 +141,13 @@ try {
     await page.goto(standalone.replace(doc.id, record.id));
     await expect(page.getByRole('heading', { name: field[0].toUpperCase() + field.slice(1), exact: true })).toBeVisible();
   }
+  await page.goto(standalone.replace(doc.id, requirementSet.id));
+  await expect(page.getByText('2 must · 1 should · 0 may · 1 not yet verified by a criterion')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'D. Cost control', exact: true, level: 3 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'D-1. Budgets', exact: true, level: 4 })).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: 'Meter every call' })).toContainText('Budgets need it');
+  await expect(page.getByRole('row').filter({ hasText: 'Stop a response in progress' })).toContainText('↳ D2-1');
+  await expect(page.getByRole('row').filter({ hasText: 'Every call has a cost record' })).toContainText('D1, D2');
   const planPage = structuredDocs.find(item => item.record.kind === 'plan').record;
   await page.goto(standalone.replace(doc.id, planPage.id));
   await expect(page.getByRole('region', { name: 'Steps' }).locator('ol > li')).toHaveText(['Verify the build']);

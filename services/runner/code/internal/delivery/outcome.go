@@ -58,7 +58,9 @@ type Contract struct {
 func (c Contract) Name() string { return specName(c.Title, c.Artifact, c.Version) }
 
 // Bound reports whether observations can be attributed to the contract's criteria.
-func (c Contract) Bound() bool { return c.Schema == "spec.v2" && len(c.Criteria) > 0 }
+func (c Contract) Bound() bool {
+	return (c.Schema == "spec.v2" || c.Schema == RequirementsSchema) && len(c.Criteria) > 0
+}
 
 // CandidateID names the files under test: each workspace repository and its
 // revision (its commit, and its uncommitted tree when it has one). The same

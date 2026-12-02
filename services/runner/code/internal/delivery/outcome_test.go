@@ -258,7 +258,16 @@ func TestContractFromSpec(t *testing.T) {
 	if err != nil || legacy.Bound() || len(legacy.Lines()) != 1 || legacy.Lines()[0] != "One row" {
 		t.Fatal(legacy, err)
 	}
-	for _, bad := range []string{`{"schema":"spec.v1","acceptanceCriteria":[]}`, `{"schema":"spec.v3"}`, `not json`} {
+	const set = `{"schema":"requirements.v1","problem":"p","groups":[{"id":"A","title":"Area"}],"requirements":[{"id":"A1","group":"A","level":"must","statement":"Keep one item","verifiedBy":["storage"]}],"acceptanceCriteria":[{"id":"storage","expected":"One row","required":true}]}`
+	bound, err := ContractFromSpec("spec", 1, "digest", set)
+	if err != nil || !bound.Bound() || bound.Schema != RequirementsSchema || bound.Lines()[0] != "[storage, required] One row" {
+		t.Fatal(bound, err)
+	}
+	unchecked := strings.NewReplacer(`"verifiedBy":["storage"]`, `"verifiedBy":[]`, `[{"id":"storage","expected":"One row","required":true}]`, `[]`).Replace(set)
+	if _, err := ParseRequirementsV1(unchecked); err != nil {
+		t.Fatal("a requirement set with no criteria yet is a valid document:", err)
+	}
+	for _, bad := range []string{unchecked, strings.Replace(set, `"id":"storage"`, `"id":"Storage"`, 1), `{"schema":"spec.v1","acceptanceCriteria":[]}`, `{"schema":"spec.v3"}`, `not json`} {
 		if _, err := ContractFromSpec("spec", 1, "digest", bad); err == nil {
 			t.Fatalf("accepted %s", bad)
 		}

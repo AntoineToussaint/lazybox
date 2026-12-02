@@ -242,3 +242,15 @@ test('requirements.v1 nests groups as deeper headings and child requirements und
   assert.match(text, /\| D2 \| must \| Parent \| — \|\n\| ↳ D2-1 \| should \| Child \| — \|\n\| ↳ ↳ D2-1-1 \| may \| Grandchild \| — \|$/);
   assert.doesNotMatch(text, /Empty|empty/);
 });
+
+// The Runner accepts exactly the property names the reader reads: the starter
+// it validates (requirements_test.go) is the document rendered here.
+test('the requirements starter the Runner validates renders in the reader', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { requirementsMarkdown } = await import('../packages/surfaces/src/requirements.ts');
+  const starter = JSON.parse(await readFile(new URL('../services/runner/code/internal/runner/artifacts/templates/requirements.json', import.meta.url), 'utf8'));
+  const text = requirementsMarkdown(starter);
+  assert.match(text, /1 must · 1 should · 0 may · 1 not yet verified by a criterion/);
+  assert.match(text, /\| A1 \| must \| Describe one required behavior \| observable-outcome \|\n\| ↳ A1-1 \| should \|/);
+  assert.match(text, /\| observable-outcome \| Describe an observable outcome a check can confirm \| yes \| A1 \|$/);
+});

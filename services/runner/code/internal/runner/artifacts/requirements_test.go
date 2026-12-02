@@ -39,12 +39,22 @@ func TestRequirementsSchema(t *testing.T) {
       "parent"`, 1),
 		"group cycle":          strings.Replace(body, `"groups": [`, `"groups": [{"id":"B","parent":"C","title":"B"},{"id":"C","parent":"B","title":"C"},`, 1),
 		"unknown group parent": strings.Replace(body, `"groups": [`, `"groups": [{"id":"B","parent":"Z","title":"B"},`, 1),
-		"unknown field":        strings.Replace(body, `"level": "must"`, `"level": "must", "priority": 1`, 1),
-		"wrong kind":           "",
+		// encoding/json matches field names without regard to case; the reader does not.
+		"miscased verifiedBy":      strings.Replace(body, `"verifiedBy": []`, `"VerifiedBy": []`, 1),
+		"miscased requirement id":  strings.Replace(body, `"id": "A1-1"`, `"ID": "A1-1"`, 1),
+		"miscased group title":     strings.Replace(body, `"title": "Name the first area"`, `"Title": "Name the first area"`, 1),
+		"miscased criterion field": strings.Replace(body, `"expected": "Describe`, `"Expected": "Describe`, 1),
+		"miscased document field":  strings.Replace(body, `"problem": "Describe`, `"Problem": "Describe`, 1),
+		"miscased list":            strings.Replace(body, `"acceptanceCriteria": [`, `"AcceptanceCriteria": [`, 1),
+		"unknown field":            strings.Replace(body, `"level": "must"`, `"level": "must", "priority": 1`, 1),
+		"wrong kind":               "",
 	} {
 		kind := "spec"
 		if name == "wrong kind" {
 			kind, invalid = "plan", body
+		}
+		if invalid == body && kind == "spec" {
+			t.Fatal("the case changes nothing in the starter:", name)
 		}
 		if err := validateStructured(kind, invalid); err == nil {
 			t.Fatal("accepted invalid requirements:", name)

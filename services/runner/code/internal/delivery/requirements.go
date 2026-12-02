@@ -56,6 +56,9 @@ func ParseRequirementsV1(content string) ([]Criterion, error) {
 	if err := decoder.Decode(&set); err != nil {
 		return nil, fmt.Errorf("requirements.v1: %v", err)
 	}
+	if err := exactNames(content); err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(set.Problem) == "" {
 		return nil, fmt.Errorf("problem needs text")
 	}
@@ -143,6 +146,48 @@ func validateNesting(what string, parent map[string]string) error {
 				return fmt.Errorf("%s %s is its own ancestor", what, id)
 			}
 			at = next
+		}
+	}
+	return nil
+}
+
+// exactNames rejects a property whose name differs from the schema's only by
+// case. encoding/json matches struct fields case-insensitively, so
+// "VerifiedBy" would decode here, while a reader that parses the stored
+// document finds no verifiedBy.
+func exactNames(content string) error {
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(content), &doc); err != nil {
+		return fmt.Errorf("requirements.v1: %v", err)
+	}
+	check := func(where string, fields map[string]json.RawMessage, names ...string) error {
+		for name := range fields {
+			known := false
+			for _, n := range names {
+				known = known || n == name
+			}
+			if !known {
+				return fmt.Errorf("requirements.v1: unknown field %q in %s (names are case-sensitive)", name, where)
+			}
+		}
+		return nil
+	}
+	if err := check("the document", doc, "schema", "problem", "groups", "requirements", "acceptanceCriteria"); err != nil {
+		return err
+	}
+	for list, names := range map[string][]string{
+		"groups":             {"id", "parent", "title"},
+		"requirements":       {"id", "group", "parent", "level", "statement", "rationale", "verifiedBy"},
+		"acceptanceCriteria": {"id", "expected", "required"},
+	} {
+		var rows []map[string]json.RawMessage
+		if err := json.Unmarshal(doc[list], &rows); err != nil {
+			return fmt.Errorf("requirements.v1: %s: %v", list, err)
+		}
+		for _, row := range rows {
+			if err := check(list, row, names...); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

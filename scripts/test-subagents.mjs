@@ -79,6 +79,7 @@ for(let n=0;n<80;n++){const id='claude-tool:fan'+n;pushMany({type:'operation_acc
  pushMany({type:'message_delta',text:`Batch ${n} reviewed.`});}
 many.complete();
 
+f.collections.push({id:"spare",name:"Spare workspace",state:"ready",members:[]});
 const server=await createServer({...testViteCache(import.meta.url),configFile:false,logLevel:'error',root:fileURLToPath(new URL('../apps/web',import.meta.url)),plugins:[react()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:f.url}}}});let browser;
 try{
  await server.listen();await mkdir('.cache',{recursive:true});browser=await webkit.launch();const page=await browser.newPage({viewport:{width:1440,height:960}});page.setDefaultTimeout(15000);
@@ -281,6 +282,26 @@ try{
  await page.screenshot({path:'.cache/subagents-panel-float.png'});
  await page.keyboard.press('Escape');
  await expect(panel).toHaveCount(0);
+
+ // Switching workspaces restores the same sub-agent and its presentation.
+ const workspaces=page.getByRole('navigation',{name:'Workspaces'});
+ const switchAway=()=>workspaces.getByRole('button',{name:/^Spare workspace/}).click();
+ const switchBack=()=>workspaces.getByRole('button',{name:/^Alpha feature/}).click();
+ await card(A).getByRole('button',{name:'Open Map the transcript pipeline in a panel'}).click();
+ await switchAway();
+ await expect(chat.locator('.subagent-panel')).toHaveCount(0);
+ await switchBack();
+ await expect(panel).toHaveAttribute('data-mode','dock');
+ await panel.getByRole('button',{name:'Float the panel'}).click();
+ await switchAway();
+ await expect(chat.locator('.subagent-panel')).toHaveCount(0);
+ await switchBack();
+ await expect(panel).toHaveAttribute('data-mode','float');
+ await panel.getByRole('button',{name:'Close sub-agent panel'}).click();
+ await switchAway();
+ await switchBack();
+ await expect(card(A)).toBeVisible();
+ await expect(chat.locator('.subagent-panel')).toHaveCount(0);
 
  // ■ Stop on a running card, in its header beside the panel button: one click sends it to the Runner.
  const stop=card(A).getByRole('button',{name:'Stop sub-agent Map the transcript pipeline'});

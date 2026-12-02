@@ -5,6 +5,17 @@ import type { FileLink } from './file-reference';
 import type { OpenModifiers } from './file-links';
 
 export type SubagentPanelMode = 'float' | 'dock';
+type PanelSelection = { agentId: string; mode: SubagentPanelMode };
+const panelKey = (conversation: string) => `lazybox.background-work.panel.${conversation}`;
+function loadPanel(conversation: string): PanelSelection | null {
+  if (!conversation) return null;
+  try {
+    const panel = JSON.parse(localStorage.getItem(panelKey(conversation)) || 'null');
+    if (typeof panel?.agentId === 'string' && panel.agentId && (panel.mode === 'dock' || panel.mode === 'float')) return panel;
+  } catch { /* storage unavailable or the saved selection is invalid */ }
+  return null;
+}
+
 export type StopOutcome = 'stopping' | 'gone' | 'failed';
 /** Cleared and seen items remembered per conversation: the newest. */
 const CLEARED_LIMIT = 1000;
@@ -46,7 +57,7 @@ export class SubagentView {
   seen = new Set<string>();
   /** Sub-agents the person asked to stop here: Stopping… until they end, then Stopped by you. */
   stopping = new Set<string>();
-  panel: { agentId: string; mode: SubagentPanelMode } | null = null;
+  panel: PanelSelection | null = null;
   /** A nested card to scroll to once its parent is open. */
   flash: { agentId: string; nonce: number } | null = null;
   runner: Record<string, string> = {};
@@ -104,15 +115,15 @@ export class SubagentView {
   }
   /**
    * A different conversation (by its conversation id, which a resume or a
-   * restart keeps): its own cleared and seen items, nothing else carried
-   * over. True when it changed.
+   * restart keeps): restore its panel and its cleared and seen items.
    */
-  setConversation(conversation: string): boolean {
-    if (conversation === this.conversation) return false;
+  setConversation(conversation: string) {
+    if (conversation === this.conversation) return;
     this.conversation = conversation; this.gone.clear(); this.stopping.clear(); this.lastCleared = [];
     this.cleared = load(clearedKey(conversation));
     this.seen = load(seenKey(conversation));
-    return true;
+    this.expanded.clear(); this.results.clear(); this.flash = null;
+    this.panel = loadPanel(conversation);
   }
   private saveCleared() { save(clearedKey(this.conversation), this.cleared); }
   private see(id: string) { if (this.seen.has(id)) return; this.seen.add(id); save(seenKey(this.conversation), this.seen); }
@@ -134,9 +145,21 @@ export class SubagentView {
     this.notify();
   }
   toggleResult(id: string) { if (this.results.has(id)) this.results.delete(id); else { this.results.add(id); this.see(id); } this.notify(); }
-  open(id: string, mode?: SubagentPanelMode) { this.panel = { agentId: id, mode: mode || this.panel?.mode || 'dock' }; this.see(id); this.notify(); }
-  closePanel() { this.panel = null; this.notify(); }
-  setMode(mode: SubagentPanelMode) { if (this.panel) { this.panel = { ...this.panel, mode }; this.notify(); } }
+  private savePanel(panel: PanelSelection | null) {
+    this.panel = panel;
+    if (this.conversation) try {
+      const key = panelKey(this.conversation);
+      if (panel) localStorage.setItem(key, JSON.stringify(panel));
+      else localStorage.removeItem(key);
+    } catch { /* the panel still works without storage */ }
+    this.notify();
+  }
+  open(id: string, mode?: SubagentPanelMode) {
+    this.see(id);
+    this.savePanel({ agentId: id, mode: mode || this.panel?.mode || 'dock' });
+  }
+  closePanel() { this.savePanel(null); }
+  setMode(mode: SubagentPanelMode) { if (this.panel) this.savePanel({ ...this.panel, mode }); }
   markSeen(ids: string[]) { for (const id of ids) this.see(id); this.notify(); }
   /** Scroll to a sub-agent's card, opening every card on the way so it can be seen. */
   reveal(id: string) {

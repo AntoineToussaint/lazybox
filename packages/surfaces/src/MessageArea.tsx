@@ -11,7 +11,7 @@ import { MessageScopeProvider } from './MessageArtifactActions';
 import { useFileLinkTracking } from './FileArtifactActions';
 import { revealMessage, useRevealRequests, type RevealMessageRequest } from './artifact-events';
 import { useBackgroundRunning } from './SubagentTray';
-import { PromptNavigator } from './PromptNavigator';
+import { PinnedPrompt, PromptNavigator } from './PromptNavigator';
 import { RequestCard } from './session-parts';
 import { ToolLineContext } from './ToolLine';
 import { latestPlanId, type ActivityDetail } from './tool-lines';
@@ -115,6 +115,7 @@ export function MessageArea({ api, session, sessionID, transcript, scroll, spoke
   const checkpoints = useMemo(() => coding ? { sessionId: sessionID, workspaceId: session!.collectionId, busy: !!session!.busy, provider: session!.provider, profileId: session!.profileId } : undefined, [coding, sessionID, session?.collectionId, session?.busy, session?.provider, session?.profileId]);
   return <>
     <div className="messages-frame">
+      <PinnedPrompt messages={spoken ? conversation : []} paneRef={scroll.paneRef} onReveal={scroll.revealMessage}/>
       <PromptNavigator messages={conversation} paneRef={scroll.paneRef} onReveal={scroll.revealMessage}/>
       <div className="messages" tabIndex={-1} ref={scroll.paneRef} onScroll={scroll.onScroll}>
         <div className="messages-content" ref={scroll.contentRef}>

@@ -27,6 +27,11 @@ f.sessions.push(
   { ...base, id: 'failing-session', collectionId: 'beta', title: 'Deploy preview', model: 'claude-fable-5', status: 'failed', fault: 'provider delivery failed; reconcile before continuing', createdAtUnixMillis: ms(now - 7_200_000), agents: root('failed', now - 20_000) },
   { ...base, id: 'review-session', collectionId: 'alpha', title: 'Refactor the parser', model: 'claude-fable-5', status: 'running', busy: true, createdAtUnixMillis: ms(now - 3_600_000), agents: root('running', now - 10_000) },
 );
+const approvalEvents = f.openEvents('approval-session');
+approvalEvents.push({ type: 'message_delta', text: 'Retained conversation for approval-session' });
+approvalEvents.push({ type: 'operation_accepted', text: 'Check the dependency changes.' });
+approvalEvents.push({ type: 'message_delta', text: Array.from({ length: 30 }, (_, i) => `Dependency ${i} has an update.`).join('\n\n') });
+approvalEvents.complete();
 f.remote.tailscale = { ...f.remote.tailscale, enabled: true, state: 'serving' };
 
 const proxy = { '/lazybox.bench.v1.RunnerService/': { target: f.url }, '/remote/v1/': { target: f.url } };
@@ -86,6 +91,14 @@ try {
   const approval = phone.locator('.request').filter({ hasText: 'Approval required' });
   await expect(approval).toContainText('npm update');
   await expect(phone.locator('.message').first()).toContainText('Retained conversation for approval-session');
+  const pinned = phone.getByRole('button', { name: 'Jump to prompt: Check the dependency changes.' });
+  const prompt = phone.getByRole('article', { name: 'You: Check the dependency changes.' });
+  await expect(pinned).toBeInViewport();
+  await expect(prompt).not.toBeInViewport();
+  await pinned.click();
+  await expect(prompt).toBeInViewport();
+  await expect(prompt.getByRole('button', { name: 'Copy message' })).toBeVisible();
+  await approval.scrollIntoViewIfNeeded();
   const composer = phone.getByRole('textbox', { name: 'Message' });
   const composerBox = await composer.boundingBox();
   assert.ok(composerBox.y + composerBox.height <= 844, 'the composer stays on screen');

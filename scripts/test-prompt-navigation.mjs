@@ -24,6 +24,9 @@ try{
  browser=await webkit.launch({headless:true});
  const page=await browser.newPage({viewport:{width:1300,height:850}});page.setDefaultTimeout(30000);
  const errors=[];await collectPageErrors(page, errors);
+ await page.addInitScript(() => {
+  Object.defineProperty(navigator, 'clipboard', {value: {writeText: async text => { window.copiedPrompt = text; }}});
+ });
  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=${session.id}#token=${fixture.token}`);
  const pane=page.locator('.messages:visible');
  await expect(pane).toContainText(`ANSWER_END_${turns-1}`,{timeout:60000});
@@ -51,6 +54,19 @@ try{
  await page.keyboard.press('Enter');
  await expect(list).toHaveCount(0);
  await atTop('Question 3:');
+ // The prompt stays within reach while the transcript scrolls under its preview.
+ const pinned=page.getByRole('button',{name:/^Jump to prompt: Question 3:/});
+ await expect(pinned).toBeVisible();
+ const previewTop=(await pinned.boundingBox()).y;
+ const prompt=pane.getByRole('article',{name:/^You: Question 3:/});
+ await pane.evaluate(node=>{node.scrollTop+=150;});
+ await expect.poll(async()=> (await prompt.boundingBox()).y < (await pane.boundingBox()).y).toBe(true);
+ assert.equal((await pinned.boundingBox()).y,previewTop);
+ await pinned.click();
+ await atTop('Question 3:');
+ await prompt.getByRole('button',{name:'Copy message',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>window.copiedPrompt)).toBe('Question 3: please continue with the next step of the refactor and explain it.');
+ await expect(pane.locator('.message.operation_accepted .message-copy')).toHaveCount(await pane.locator('.message.operation_accepted').count());
  // Alt+↓ / Alt+↑ step through prompts from anywhere in the chat, an empty composer included.
  await pane.click({position:{x:40,y:200}});
  await page.keyboard.press('Alt+ArrowDown');await atTop('Question 4:');

@@ -4,7 +4,7 @@ import { ActivityTime, exactTime, localDay, validActivityTime } from './Activity
 import type { OpenModifiers } from './file-links';
 import { Fragment, memo, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { HandoffMessage } from './ConversationHandoff';
-import { contextMenu, type ContextMenuContext } from './ContextMenu';
+import { contextMenu, copyText, type ContextMenuContext } from './ContextMenu';
 import type { MenuItem } from './context-menu-model';
 import { messageItems, messageRole, promptBefore, type MessageMenuDetail } from './chat-context-menu';
 import { SnippetChip, useSnippetParts } from './SnippetPrompt';
@@ -104,7 +104,7 @@ const MessageRow = memo(function MessageRow({ message: m, agentName, onOpenFile,
               event.currentTarget.querySelector('summary')?.focus();
               event.stopPropagation();
             }
-          }}><summary aria-label="Prompt details">Details</summary><p>{info}</p></details> {turnControl}</div></>
+          }}><summary aria-label="Prompt details">Details</summary><p>{info}</p></details> {turnControl}{m.text && <button type="button" className="icon-button message-copy" aria-label="Copy message" title="Copy message" onClick={() => void copyText(m.text, 'Copied message')}><Icon name="copy" size={14}/></button>}</div></>
       : (!reply || at !== undefined) && <div className="message-byline">
         {!reply && <span className="eyebrow">{m.type === 'failure' ? 'Stopped' : agentName}</span>}
         {reply && at !== undefined && <ActivityTime at={at} className="message-time"/>}

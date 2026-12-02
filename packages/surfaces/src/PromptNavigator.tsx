@@ -7,12 +7,68 @@ import './prompt-navigator.css';
 
 const firstLine = (text: string) => text.trim().split('\n', 1)[0].slice(0, 120);
 
+const isPrompt = (message: TranscriptMessage) =>
+ message.type === 'operation_accepted' && !message.origin && !message.command && !!message.text.trim();
+
+/** Keep a one-line preview of the prompt for the part of the transcript in view. */
+export const PinnedPrompt = memo(function PinnedPrompt({ messages, paneRef, onReveal }: {
+ messages: TranscriptMessage[];
+ paneRef: RefObject<HTMLDivElement | null>;
+ /** Without a reveal callback, the phone chat scrolls the page to a mounted prompt. */
+ onReveal?(id: string): void;
+}) {
+ const prompts = useMemo(() => messages.filter(isPrompt), [messages]);
+ const [currentId, setCurrentId] = useState('');
+ const button = useRef<HTMLButtonElement>(null);
+ useLayoutEffect(() => {
+  const pane = paneRef.current;
+  if (!pane || !prompts.length) return;
+  const indices = new Map(prompts.map((prompt, index) => [prompt.id, index]));
+  const scroller = onReveal ? pane : window;
+  let frame = 0;
+  const measure = () => {
+   frame = 0;
+   const top = (onReveal ? pane.getBoundingClientRect().top : button.current?.getBoundingClientRect().bottom ?? 0) + 16;
+   let current: string | undefined;
+   for (const row of pane.querySelectorAll<HTMLElement>('.message.operation_accepted[data-message-id]')) {
+    const index = indices.get(row.dataset.messageId || '');
+    if (index === undefined) continue;
+    if (row.getBoundingClientRect().top > top) {
+     current ??= prompts[Math.max(0, index - (onReveal ? 1 : 0))].id;
+     break;
+    }
+    current = prompts[index].id;
+   }
+   setCurrentId(current || '');
+  };
+  const schedule = () => { if (!frame) frame = requestAnimationFrame(measure); };
+  const resize = new ResizeObserver(schedule);
+  resize.observe(pane);
+  const content = pane.querySelector('.messages-content');
+  if (content) resize.observe(content);
+  scroller.addEventListener('scroll', schedule, { passive: true });
+  measure();
+  return () => { scroller.removeEventListener('scroll', schedule); resize.disconnect(); cancelAnimationFrame(frame); };
+ }, [paneRef, prompts, !!onReveal]);
+
+ const prompt = prompts.find(message => message.id === currentId) || prompts[0];
+ if (!prompt) return null;
+ const jump = () => {
+  if (onReveal) { onReveal(prompt.id); return; }
+  const row = paneRef.current?.querySelector(`[data-message-id="${CSS.escape(prompt.id)}"]`);
+  if (row && button.current) window.scrollBy({ top: row.getBoundingClientRect().top - button.current.getBoundingClientRect().bottom - 12 });
+ };
+ return <button type="button" ref={button} className="pinned-prompt" aria-label={`Jump to prompt: ${firstLine(prompt.text)}`} title="Jump to this prompt" onClick={jump}>
+  <Icon name="chat" size={14}/><span>{firstLine(prompt.text)}</span>
+ </button>;
+});
+
 /**
  * Jump between your prompts without scrolling: a rail of markers on the
  * conversation's edge, a searchable list, and Alt+↑ / Alt+↓.
  */
 export const PromptNavigator = memo(function PromptNavigator({ messages, paneRef, onReveal }: { messages: TranscriptMessage[]; paneRef: RefObject<HTMLDivElement | null>; onReveal(id: string): void }) {
- const prompts = useMemo(() => messages.map((message, index) => ({ message, index })).filter(({ message }) => message.type === 'operation_accepted' && !message.origin && message.text.trim()), [messages]);
+ const prompts = useMemo(() => messages.map((message, index) => ({ message, index })).filter(({ message }) => isPrompt(message)), [messages]);
  const [open, setOpen] = useState(false), [query, setQuery] = useState(''), [active, setActive] = useState(0);
  const search = useRef<HTMLInputElement>(null), panel = useRef<HTMLDivElement>(null), toggle = useRef<HTMLButtonElement>(null);
  // The chip belongs to the chat's header, where it covers nothing; floating over the transcript it sat on

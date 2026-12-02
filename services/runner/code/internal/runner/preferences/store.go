@@ -49,6 +49,128 @@ type Data struct {
 
 	// Review is agent review (GITHUB.md, "Agent review").
 	Review Review `json:"review,omitzero"`
+
+	// About is the person agents work for (ABOUT_YOU.md): every new
+	// coding agent is told it, and running ones hear a change.
+	About About `json:"about,omitzero"`
+}
+
+// About describes the person, not the agent: who they are, what they know
+// well and less well, and how they want to be spoken to. Agents calibrate to
+// it; it never grants a permission or lowers the standard of their work.
+type About struct {
+	Background    string      `json:"background,omitempty"`
+	Expertise     []Expertise `json:"expertise,omitempty"`
+	Strengths     string      `json:"strengths,omitempty"`
+	Growing       string      `json:"growing,omitempty"`
+	Communication string      `json:"communication,omitempty"`
+	// ReviewedAt is when the person last changed the profile or confirmed it
+	// still holds. The Runner sets it; a client never does.
+	ReviewedAt time.Time `json:"reviewedAt,omitzero"`
+	// Confirm: this save says the profile is still accurate. Never stored.
+	Confirm bool `json:"-"`
+}
+
+// Expertise is how well the person knows one area.
+type Expertise struct {
+	Area  string `json:"area"`
+	Level string `json:"level"`
+	// Since is when the person gave the area this level. The Runner sets it.
+	Since time.Time `json:"since,omitzero"`
+}
+
+// StaleAfter is how long a profile holds without the person looking at it
+// again: skills change, and a profile nobody reviews misleads (ABOUT_YOU.md).
+const StaleAfter = 180 * 24 * time.Hour
+
+// Empty: the profile says nothing.
+func (a About) Empty() bool {
+	return strings.TrimSpace(a.Background+a.Strengths+a.Growing+a.Communication) == "" && len(a.Expertise) == 0
+}
+
+// Stale: the person has not changed or confirmed the profile for StaleAfter.
+func (a About) Stale(now time.Time) bool {
+	return !a.Empty() && !a.ReviewedAt.IsZero() && now.Sub(a.ReviewedAt) > StaleAfter
+}
+
+// said is what the profile says, dates apart.
+func (a About) said() string {
+	parts := []string{a.Background, a.Strengths, a.Growing, a.Communication}
+	for _, e := range a.Expertise {
+		parts = append(parts, e.Area, e.Level)
+	}
+	return strings.Join(parts, "\x00")
+}
+
+// stamped is next as the Runner saves it over prev: an area keeps its date
+// while its level does, and the profile is reviewed now when it changed or
+// the person confirmed it. A client's own dates are never kept.
+func stamped(prev, next About, now time.Time) About {
+	since := map[string]time.Time{}
+	for _, e := range prev.Expertise {
+		since[strings.ToLower(strings.TrimSpace(e.Area))+"\x00"+e.Level] = e.Since
+	}
+	out := next
+	out.Confirm = false
+	out.Expertise = make([]Expertise, 0, len(next.Expertise))
+	for _, e := range next.Expertise {
+		if e.Since = since[strings.ToLower(strings.TrimSpace(e.Area))+"\x00"+e.Level]; e.Since.IsZero() {
+			e.Since = now
+		}
+		out.Expertise = append(out.Expertise, e)
+	}
+	if len(out.Expertise) == 0 {
+		out.Expertise = nil
+	}
+	switch {
+	case out.Empty():
+		out.ReviewedAt = time.Time{}
+	case next.Confirm, prev.ReviewedAt.IsZero(), prev.said() != next.said():
+		out.ReviewedAt = now
+	default:
+		out.ReviewedAt = prev.ReviewedAt
+	}
+	return out
+}
+
+// Expertise levels, least to most.
+const (
+	LevelNew     = "new"
+	LevelWorking = "working"
+	LevelExpert  = "expert"
+)
+
+// AboutLimit bounds the profile's text: it is in every agent's briefing.
+const AboutLimit = 8 << 10
+
+// MaxExpertise bounds the areas a profile lists.
+const MaxExpertise = 32
+
+func validateAbout(a About) error {
+	size := len(a.Background) + len(a.Strengths) + len(a.Growing) + len(a.Communication)
+	if len(a.Expertise) > MaxExpertise {
+		return fmt.Errorf("list at most %d areas of expertise", MaxExpertise)
+	}
+	seen := map[string]bool{}
+	for _, e := range a.Expertise {
+		area := strings.TrimSpace(e.Area)
+		if area == "" || len(area) > 80 || strings.ContainsAny(area, "\r\n") {
+			return errors.New("name each area of expertise on one line, up to 80 characters")
+		}
+		if e.Level != LevelNew && e.Level != LevelWorking && e.Level != LevelExpert {
+			return errors.New("an area's level is new, working or expert")
+		}
+		if key := strings.ToLower(area); seen[key] {
+			return fmt.Errorf("%q is listed twice", area)
+		} else {
+			seen[key] = true
+		}
+		size += len(area)
+	}
+	if size > AboutLimit {
+		return errors.New("keep what agents know about you under 8 KiB: it is in every briefing")
+	}
+	return nil
 }
 
 // Review is how agent reviews start: the default reviewer ("" the other
@@ -97,6 +219,15 @@ type Store struct {
 	// base are the rates the person's own override, asked for at every read:
 	// the model catalog can change while the Runner runs.
 	base func() telemetry.RateCard
+	// Now is the clock that dates the person's profile; a test sets it.
+	Now func() time.Time
+}
+
+func (s *Store) now() time.Time {
+	if s.Now != nil {
+		return s.Now().UTC().Truncate(time.Second)
+	}
+	return time.Now().UTC().Truncate(time.Second)
 }
 
 var ErrConflict = errors.New("settings changed in another window; reload before saving")
@@ -131,6 +262,9 @@ func validate(d Data) error {
 	}
 	if len(d.Context)+len(d.ClaudeContext)+len(d.CodexContext) > 64<<10 {
 		return errors.New("agent context exceeds 64 KiB")
+	}
+	if err := validateAbout(d.About); err != nil {
+		return err
 	}
 	if len(d.Review.Reviewer) > 128 || strings.ContainsAny(d.Review.Reviewer, " \t\r\n") {
 		return errors.New("invalid default reviewer")
@@ -202,6 +336,7 @@ func clone(d Data) Data {
 	d.Prices = copy
 	d.RotationExcluded = append([]string(nil), d.RotationExcluded...)
 	d.Notices = append([]string(nil), d.Notices...)
+	d.About.Expertise = append([]Expertise(nil), d.About.Expertise...)
 	return d
 }
 func (s *Store) Snapshot() Data { s.mu.RLock(); defer s.mu.RUnlock(); return clone(s.data) }
@@ -258,6 +393,23 @@ func (s *Store) Save(next Data) error {
 		return ErrConflict
 	}
 	next.Prices = clone(s.data).Prices
+	next.About = stamped(s.data.About, next.About, s.now())
+	next.Revision++
+	return s.commit(next)
+}
+
+// SetAbout saves the person's profile alone, whatever the revision: the
+// interview that learns it (ABOUT_YOU.md) is not a Settings window. A
+// Settings window open meanwhile is refused its next save and reloads.
+func (s *Store) SetAbout(about About) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := clone(s.data)
+	next.About = stamped(s.data.About, about, s.now())
+	// Unchanged: no revision, so no Settings window is asked to reload.
+	if comparable(next) == comparable(s.data) {
+		return nil
+	}
 	next.Revision++
 	return s.commit(next)
 }

@@ -659,6 +659,8 @@ actions:
         if (request) receipts.set(request, receipt);
         return json(receipt);
       }
+      // The person's no to profile entries agents proposed; the settings revision is not theirs to change.
+      case 'DismissAboutSuggestions': mutations.push({method,body});runnerSettings.aboutSuggestions=(runnerSettings.aboutSuggestions||[]).filter(s=>!(body.ids||[]).includes(s.id));return json({...runnerSettings,automaticSwitchingProviders:await extensions.switching()});
       case 'SaveRunnerSettings': {
         if(body.revision!==runnerSettings.revision)return error('aborted','Settings changed');
         mutations.push({method,body});const {defaultTemplate:_,...review}=body.review||runnerSettings.review||{};
@@ -666,7 +668,12 @@ actions:
         // value (an empty list, false, ''), which is saved as that zero value, never the previous one kept.
         const zero={naming:'',permission:'',context:'',claudeContext:'',codexContext:'',processBackend:'',rotationExcludedProfileIds:[],claudeAiConnectors:false,plainTitles:false,claudeSubscriptionSignIn:false,notices:[]};
         // A save never adds a notice; it dismisses the ones it leaves out. The switching providers are the Runner's own.
-        const {automaticSwitchingProviders:__,...saved}=body;const notices=(runnerSettings.notices||[]).filter(n=>(saved.notices||[]).includes(n));
+        // Read-only on the wire: the proposals waiting are the Runner's, and one the saved profile now says is answered, like a confirmed review.
+        const {automaticSwitchingProviders:__,aboutSuggestions:___,...saved}=body;
+        if(saved.aboutYou){const has=s=>s.field==='expertise'?(saved.aboutYou.expertise||[]).some(e=>e.area.toLowerCase()===s.text.toLowerCase()&&e.level===s.level):(saved.aboutYou[s.field]||'').toLowerCase().includes(s.text.toLowerCase());
+          runnerSettings.aboutSuggestions=(runnerSettings.aboutSuggestions||[]).filter(s=>!has(s));
+          if(saved.aboutYou.confirm){const {confirm:____,...kept}=saved.aboutYou;saved.aboutYou={...kept,stale:false,reviewedAt:String(Math.floor(Date.now()/1000))};}}
+        const notices=(runnerSettings.notices||[]).filter(n=>(saved.notices||[]).includes(n));
         // Carried over by the migration only while it stays on, as the Runner keeps it.
         const claudeSignInCarriedOver=!!runnerSettings.claudeSignInCarriedOver&&!!saved.claudeSubscriptionSignIn;
         runnerSettings={...runnerSettings,...zero,...saved,notices,claudeSignInCarriedOver,review,revision:String(Number(runnerSettings.revision)+1)};return json({...runnerSettings,automaticSwitchingProviders:await extensions.switching()});

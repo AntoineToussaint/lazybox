@@ -191,8 +191,10 @@ type Execution struct {
 	browserTools bool
 }
 type Bench struct {
-	extensionRunMu     sync.Mutex
-	cloneMu            sync.Mutex
+	extensionRunMu sync.Mutex
+	cloneMu        sync.Mutex
+	// aboutMu guards the profile entries agents proposed (about_proposals.go).
+	aboutMu            sync.Mutex
 	conversationCosts  sync.Map
 	verificationFlow   sync.Map
 	verificationLaunch sync.Map

@@ -243,6 +243,8 @@ const (
 	RunnerService_UpdateConfigFile_FullMethodName             = "/lazybox.bench.v1.RunnerService/UpdateConfigFile"
 	RunnerService_GetCloneProfile_FullMethodName              = "/lazybox.bench.v1.RunnerService/GetCloneProfile"
 	RunnerService_SaveCloneProfile_FullMethodName             = "/lazybox.bench.v1.RunnerService/SaveCloneProfile"
+	RunnerService_ProposeAboutYou_FullMethodName              = "/lazybox.bench.v1.RunnerService/ProposeAboutYou"
+	RunnerService_DismissAboutSuggestions_FullMethodName      = "/lazybox.bench.v1.RunnerService/DismissAboutSuggestions"
 	RunnerService_ListExtensions_FullMethodName               = "/lazybox.bench.v1.RunnerService/ListExtensions"
 	RunnerService_ApproveExtension_FullMethodName             = "/lazybox.bench.v1.RunnerService/ApproveExtension"
 	RunnerService_SetExtensionEnabled_FullMethodName          = "/lazybox.bench.v1.RunnerService/SetExtensionEnabled"
@@ -789,6 +791,11 @@ type RunnerServiceClient interface {
 	// the person approved, and its state. Reloaded every second.
 	GetCloneProfile(ctx context.Context, in *GetCloneProfileRequest, opts ...grpc.CallOption) (*CloneProfile, error)
 	SaveCloneProfile(ctx context.Context, in *SaveCloneProfileRequest, opts ...grpc.CallOption) (*CloneProfile, error)
+	// An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
+	// agent credential reaches it for its own execution only.
+	ProposeAboutYou(ctx context.Context, in *ProposeAboutYouRequest, opts ...grpc.CallOption) (*AboutSuggestion, error)
+	// Owner only. The person's no to proposed entries.
+	DismissAboutSuggestions(ctx context.Context, in *DismissAboutSuggestionsRequest, opts ...grpc.CallOption) (*RunnerSettings, error)
 	ListExtensions(ctx context.Context, in *ListExtensionsRequest, opts ...grpc.CallOption) (*Extensions, error)
 	// Owner only. Approves exactly the grants and hosts the person was shown and
 	// turns the extension on; refused when its manifest asks for anything else
@@ -3148,6 +3155,26 @@ func (c *runnerServiceClient) SaveCloneProfile(ctx context.Context, in *SaveClon
 	return out, nil
 }
 
+func (c *runnerServiceClient) ProposeAboutYou(ctx context.Context, in *ProposeAboutYouRequest, opts ...grpc.CallOption) (*AboutSuggestion, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AboutSuggestion)
+	err := c.cc.Invoke(ctx, RunnerService_ProposeAboutYou_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) DismissAboutSuggestions(ctx context.Context, in *DismissAboutSuggestionsRequest, opts ...grpc.CallOption) (*RunnerSettings, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RunnerSettings)
+	err := c.cc.Invoke(ctx, RunnerService_DismissAboutSuggestions_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *runnerServiceClient) ListExtensions(ctx context.Context, in *ListExtensionsRequest, opts ...grpc.CallOption) (*Extensions, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Extensions)
@@ -3917,6 +3944,11 @@ type RunnerServiceServer interface {
 	// the person approved, and its state. Reloaded every second.
 	GetCloneProfile(context.Context, *GetCloneProfileRequest) (*CloneProfile, error)
 	SaveCloneProfile(context.Context, *SaveCloneProfileRequest) (*CloneProfile, error)
+	// An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
+	// agent credential reaches it for its own execution only.
+	ProposeAboutYou(context.Context, *ProposeAboutYouRequest) (*AboutSuggestion, error)
+	// Owner only. The person's no to proposed entries.
+	DismissAboutSuggestions(context.Context, *DismissAboutSuggestionsRequest) (*RunnerSettings, error)
 	ListExtensions(context.Context, *ListExtensionsRequest) (*Extensions, error)
 	// Owner only. Approves exactly the grants and hosts the person was shown and
 	// turns the extension on; refused when its manifest asks for anything else
@@ -4669,6 +4701,12 @@ func (UnimplementedRunnerServiceServer) GetCloneProfile(context.Context, *GetClo
 }
 func (UnimplementedRunnerServiceServer) SaveCloneProfile(context.Context, *SaveCloneProfileRequest) (*CloneProfile, error) {
 	return nil, status.Error(codes.Unimplemented, "method SaveCloneProfile not implemented")
+}
+func (UnimplementedRunnerServiceServer) ProposeAboutYou(context.Context, *ProposeAboutYouRequest) (*AboutSuggestion, error) {
+	return nil, status.Error(codes.Unimplemented, "method ProposeAboutYou not implemented")
+}
+func (UnimplementedRunnerServiceServer) DismissAboutSuggestions(context.Context, *DismissAboutSuggestionsRequest) (*RunnerSettings, error) {
+	return nil, status.Error(codes.Unimplemented, "method DismissAboutSuggestions not implemented")
 }
 func (UnimplementedRunnerServiceServer) ListExtensions(context.Context, *ListExtensionsRequest) (*Extensions, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListExtensions not implemented")
@@ -8742,6 +8780,42 @@ func _RunnerService_SaveCloneProfile_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_ProposeAboutYou_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ProposeAboutYouRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ProposeAboutYou(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ProposeAboutYou_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ProposeAboutYou(ctx, req.(*ProposeAboutYouRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_DismissAboutSuggestions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DismissAboutSuggestionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).DismissAboutSuggestions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_DismissAboutSuggestions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).DismissAboutSuggestions(ctx, req.(*DismissAboutSuggestionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RunnerService_ListExtensions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListExtensionsRequest)
 	if err := dec(in); err != nil {
@@ -10045,6 +10119,14 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SaveCloneProfile",
 			Handler:    _RunnerService_SaveCloneProfile_Handler,
+		},
+		{
+			MethodName: "ProposeAboutYou",
+			Handler:    _RunnerService_ProposeAboutYou_Handler,
+		},
+		{
+			MethodName: "DismissAboutSuggestions",
+			Handler:    _RunnerService_DismissAboutSuggestions_Handler,
 		},
 		{
 			MethodName: "ListExtensions",

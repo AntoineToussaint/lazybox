@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CloneProfile } from '@lazybox/protocol';
+import { AboutSuggestions, AboutYouSettings, emptyAbout } from './AboutYouSettings';
+import './about-you.css';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useRunner } from './RunnerContext';
 import './clone-interview.css';
@@ -38,7 +40,7 @@ export function CloneInterview({ onClose }: { onClose(): void }) {
     setError('');
     try {
       const learned = await api.getCloneProfile({ learnFromHistory: true }, { signal: controller.signal, timeoutMs: 120000 });
-      setProfile(current => current && { ...current, suggestions: learned.suggestions, questions: learned.questions });
+      setProfile(current => current && { ...current, suggestions: learned.suggestions, questions: learned.questions, aboutSuggestions: learned.aboutSuggestions });
     } catch (err) {
       if (!controller.signal.aborted) setError(String(err));
     } finally {
@@ -57,11 +59,14 @@ export function CloneInterview({ onClose }: { onClose(): void }) {
     await api.saveCloneProfile({ profile: next, forgetAnswerIds: forgotten });
     onClose();
   };
+  const about = profile?.aboutYou || emptyAbout();
   const answered = Object.keys(responses).filter(question => responses[question].trim());
   const questions = [...new Set([...(profile?.questions || []), ...answered])];
   return <ConfirmDialog className="clone-profile-dialog" title="Teach Clone Me" tone="primary" confirm="Save preferences" working="Saving…"
     canConfirm={!!profile && !learning} error={error} onClose={onClose} onConfirm={save}
     details={profile ? <div className="clone-interview">
+      <AboutYouSettings about={about} onChange={aboutYou => setProfile({ ...profile, aboutYou })}/>
+      <AboutSuggestions legend="Learned about you" note="From your own messages. Nothing is saved until you add it and save." suggestions={profile.aboutSuggestions} about={about} onChange={aboutYou => setProfile({ ...profile, aboutYou })}/>
       {fields.map(([key, label]) => <label key={key}>{label}
         <textarea value={profile[key]} onChange={event => setProfile({ ...profile, [key]: event.target.value })}/>
       </label>)}
@@ -95,6 +100,6 @@ export function CloneInterview({ onClose }: { onClose(): void }) {
         </label>)}
       </fieldset>}
     </div> : 'Loading your profile…'}>
-    Set how your agents write code, verify changes, and decide when to ask you.
+    Tell your agents who you are, how you want code written and verified, and which decisions are yours.
   </ConfirmDialog>;
 }

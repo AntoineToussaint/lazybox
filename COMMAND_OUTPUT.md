@@ -320,7 +320,8 @@ the action waiting for the person's answer.
 
 An agent's briefing is a list of sections, each with an ID and a version
 (`runner/briefing.go`): the person's Settings → Agents text (`settings`) and
-its provider part (`provider`), the Runner's own sections (`workspace`, `run`,
+its provider part (`provider`), the person's profile and confirmed coding preferences
+(`about-you`, [ABOUT_YOU.md](ABOUT_YOU.md)), the Runner's own sections (`workspace`, `run`,
 `documents`, `conversations`), and the conversation's browser (`browser`,
 [BROWSER.md](BROWSER.md)). A Runner section's version is a number with a
 history: each version has a one-line note of what it changed and a phrase it

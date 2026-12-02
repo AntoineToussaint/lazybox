@@ -300,6 +300,13 @@ async function scenario(browser, scheme, full) {
     await expect(interview.getByLabel('Which decisions should agents bring to you?')).toHaveValue(/I prefer explicit errors/);
     await interview.getByRole('button',{name:'Learn from recent conversations'}).click();
     await interview.getByLabel('How should agents test error paths?', { exact: true }).fill('Use table-driven tests.');
+    // Learned about the person: each entry shows the quote it rests on, and only the ones added are saved.
+    const learned = interview.getByRole('group',{name:'Learned about you'});
+    await expect(learned).toContainText('I have shipped Go services for ten years');
+    await learned.getByRole('button',{name:'Add Expertise: Go · Expert'}).click();
+    await expect(learned.getByRole('button',{name:'Add Expertise: Go · Expert'})).toBeDisabled();
+    await expect(interview.getByLabel('Level in Go',{exact:true})).toHaveValue('expert');
+    await interview.getByLabel('Background',{exact:true}).fill('Backend engineer');
     await interview.getByRole('combobox', { name: 'Save answer under for How should agents test error paths?' }).selectOption('testing');
     await interview.getByRole('checkbox',{name:/Forget in Workspace A: Naming convention/}).check();
     await interview.getByRole('button',{name:'Save preferences'}).click();
@@ -308,6 +315,9 @@ async function scenario(browser, scheme, full) {
     assert.deepEqual(savedClone.forgetAnswerIds, ['w/naming']);
     assert.match(savedClone.profile.testing, /Use table-driven tests\./);
     assert.doesNotMatch(savedClone.profile.style, /Use table-driven tests\./);
+    assert.deepEqual(savedClone.profile.aboutYou.expertise, [{area:'Go',level:'expert'}]);
+    assert.equal(savedClone.profile.aboutYou.background, 'Backend engineer');
+    assert.ok(!savedClone.profile.aboutYou.communication, 'a learned entry the person did not add was saved');
     await shot('settings');
     await card.getByRole('switch').click();
     await expect(card.getByRole('switch')).not.toBeChecked();

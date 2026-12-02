@@ -75,6 +75,7 @@ workspace. An ambiguous name lists the candidates and exits 2.
 | `lazybox do --list [WORDS…]` | Every action of the app by group, with its default keys, its argument, and **safe** when a hook may run it. |
 
 | `lazybox workspace rename NAME` · `repos` · `request-repo <name\|owner/repo\|path> --reason WHY` | Rename the workspace you are in, list its repositories, or (an agent) ask you to add one; `--no-wait` does not wait for your answer. |
+| `lazybox profile propose --field F --text T [--level L] --quote Q [--reason WHY]` | (An agent) proposes an entry for your profile, quoting a message you sent in that conversation. You add or dismiss it in Settings → Agents & workspaces → About you; it never writes your profile. |
 | `lazybox repos` | Your repositories and the [home checkout](../guides/home-checkouts.md) of each. |
 | `lazybox repo home <name\|owner/repo> [--create [--path P] \| --adopt PATH \| --forget \| --update]` | Print a repository's home checkout; create one, use a folder you already have, forget it, or update it to the latest default branch. |
 

@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 )
 
 // GetClaudeAuth reports how Claude agents authenticate; never the key.
@@ -42,7 +43,14 @@ func (s *Service) GetRunnerSettings(context.Context, *pb.InfoRequest) (*pb.Runne
 	d, rates := s.Bench.Preferences.SnapshotRates()
 	w := &pb.RunnerSettings{Revision: d.Revision, Naming: d.Naming, Permission: d.Permission, Context: d.Context, ClaudeContext: d.ClaudeContext, CodexContext: d.CodexContext, ProcessBackend: d.ProcessBackend, RotationExcludedProfileIds: d.RotationExcluded, ClaudeAiConnectors: d.ClaudeAIConnectors, PlainTitles: d.PlainTitles, SuggestedName: petname.Generate(3, "-"),
 		ClaudeSubscriptionSignIn: d.ClaudeSubscriptionSignIn, ClaudeSignInCarriedOver: d.ClaudeSignInCarriedOver, Notices: d.Notices, AutomaticSwitchingProviders: s.Bench.AutomaticSwitchingProviders(),
-		Review: &pb.ReviewSettings{Reviewer: d.Review.Reviewer, Template: d.Review.Template, AutoStart: d.Review.AutoStart, DefaultTemplate: reviews.DefaultTemplate, Loop: firstNonEmptyString(d.Review.Loop, reviews.LoopAuto), MaxRounds: uint32(reviews.ClampRounds(d.Review.MaxRounds)), ReviewerMode: d.Review.ReviewerModeOf(), ReviewerModel: d.Review.ReviewerModel}}
+		Review:   &pb.ReviewSettings{Reviewer: d.Review.Reviewer, Template: d.Review.Template, AutoStart: d.Review.AutoStart, DefaultTemplate: reviews.DefaultTemplate, Loop: firstNonEmptyString(d.Review.Loop, reviews.LoopAuto), MaxRounds: uint32(reviews.ClampRounds(d.Review.MaxRounds)), ReviewerMode: d.Review.ReviewerModeOf(), ReviewerModel: d.Review.ReviewerModel},
+		AboutYou: wireAbout(d.About)}
+	// A proposal store that cannot be read costs the suggestions, not the settings.
+	if proposals, err := s.Bench.AboutProposals(); err == nil {
+		for _, p := range proposals {
+			w.AboutSuggestions = append(w.AboutSuggestions, wireAboutProposal(p))
+		}
+	}
 	if ext := s.Bench.Extensions(); ext != nil {
 		if notice := ext.DiskPressureNotice(); notice != "" {
 			w.Notices = append(w.Notices, notice)
@@ -74,6 +82,11 @@ func (s *Service) SaveRunnerSettings(ctx context.Context, r *pb.RunnerSettings) 
 			review.Reviewer, review.ReviewerModel = "", ""
 		}
 	}
+	// A client that does not know the profile keeps it.
+	about := s.Bench.Preferences.Snapshot().About
+	if r.AboutYou != nil {
+		about = aboutOf(r.AboutYou)
+	}
 	// A save dismisses notices it leaves out and never adds one; the
 	// migration that raised them is the Runner's, not the client's.
 	current := s.Bench.Preferences.Snapshot()
@@ -84,7 +97,7 @@ func (s *Service) SaveRunnerSettings(ctx context.Context, r *pb.RunnerSettings) 
 		}
 	}
 	err := s.Bench.Preferences.Save(preferences.Data{Revision: r.Revision, Naming: r.Naming, Permission: r.Permission, Context: r.Context, ClaudeContext: r.ClaudeContext, CodexContext: r.CodexContext, ProcessBackend: r.ProcessBackend, RotationExcluded: r.RotationExcludedProfileIds, ClaudeAIConnectors: r.ClaudeAiConnectors, PlainTitles: r.PlainTitles,
-		ClaudeSubscriptionSignIn: r.ClaudeSubscriptionSignIn, ClaudeSignInCarriedOver: current.ClaudeSignInCarriedOver && r.ClaudeSubscriptionSignIn, Notices: notices, Migration: current.Migration, Review: review})
+		ClaudeSubscriptionSignIn: r.ClaudeSubscriptionSignIn, ClaudeSignInCarriedOver: current.ClaudeSignInCarriedOver && r.ClaudeSubscriptionSignIn, Notices: notices, Migration: current.Migration, Review: review, About: about})
 	if err != nil {
 		return nil, settingsError(err)
 	}
@@ -109,4 +122,55 @@ func firstNonEmptyString(values ...string) string {
 		}
 	}
 	return ""
+}
+
+func wireAbout(a preferences.About) *pb.AboutYou {
+	w := &pb.AboutYou{Background: a.Background, Strengths: a.Strengths, Growing: a.Growing, Communication: a.Communication, Stale: a.Stale(time.Now())}
+	if !a.ReviewedAt.IsZero() {
+		w.ReviewedAt = a.ReviewedAt.Unix()
+	}
+	for _, e := range a.Expertise {
+		x := &pb.Expertise{Area: e.Area, Level: e.Level}
+		if !e.Since.IsZero() {
+			x.Since = e.Since.Unix()
+		}
+		w.Expertise = append(w.Expertise, x)
+	}
+	return w
+}
+
+func wireAboutProposal(p runner.AboutProposal) *pb.AboutSuggestion {
+	return &pb.AboutSuggestion{Field: p.Field, Text: p.Text, Level: p.Level, Evidence: p.Evidence, Id: p.ID, Source: p.Source, Reason: p.Reason}
+}
+
+func (s *Service) ProposeAboutYou(ctx context.Context, r *pb.ProposeAboutYouRequest) (*pb.AboutSuggestion, error) {
+	if r.SessionId == "" {
+		return nil, grpcError(codes.InvalidArgument, errors.New("session required"))
+	}
+	p, err := s.Bench.ProposeAbout(ctx, r.SessionId, runner.AboutSuggestion{Field: r.Field, Text: r.Text, Level: r.Level, Evidence: r.Evidence}, r.Reason)
+	if errors.Is(err, runner.ErrAboutProposal) {
+		return nil, grpcError(codes.InvalidArgument, err)
+	}
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	return wireAboutProposal(p), nil
+}
+
+func (s *Service) DismissAboutSuggestions(ctx context.Context, r *pb.DismissAboutSuggestionsRequest) (*pb.RunnerSettings, error) {
+	if err := s.Bench.DismissAboutProposals(r.Ids); err != nil {
+		return nil, rpcError(err)
+	}
+	return s.GetRunnerSettings(ctx, &pb.InfoRequest{})
+}
+
+// aboutOf is the profile a client saves, trimmed: blank areas are dropped.
+func aboutOf(w *pb.AboutYou) preferences.About {
+	a := preferences.About{Confirm: w.Confirm, Background: strings.TrimSpace(w.Background), Strengths: strings.TrimSpace(w.Strengths), Growing: strings.TrimSpace(w.Growing), Communication: strings.TrimSpace(w.Communication)}
+	for _, e := range w.Expertise {
+		if area := strings.TrimSpace(e.GetArea()); area != "" {
+			a.Expertise = append(a.Expertise, preferences.Expertise{Area: area, Level: e.GetLevel()})
+		}
+	}
+	return a
 }

@@ -150,6 +150,7 @@ leave out.
 
 ### Chat and Send now
 
+- **Tell your agents who you are** Settings → Agents & workspaces → About you holds your background, your expertise per area (new to it, working knowledge, expert), your strengths, what you are growing in and how you want to be answered. Every agent pitches its explanations to it, and is told it is no reason to agree with you. Clone Me's interview can learn entries from your conversations, and agents can propose one (`lazybox profile propose`): each quotes a message you sent, and nothing is saved until you add it. After six months you are asked whether it is still accurate.
 - **Responsive character-by-character input** Desktop draft saves run in the background and combine pending versions during rapid typing. Enabling Edit Messages no longer makes every character re-render the conversation list.
 
 - **Switch models mid-turn** Let the current reply finish or stop and resend its original prompt and attachments on the newly selected model.

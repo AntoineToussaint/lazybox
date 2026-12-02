@@ -129,7 +129,7 @@ export async function createExtensionsFake({ mutations }) {
     },
     async handle(method, body) {
       switch (method) {
-        case 'GetCloneProfile': return {value:body.learnFromHistory ? {...profile,questions:['How should agents test error paths?']} : profile};
+        case 'GetCloneProfile': return {value:body.learnFromHistory ? {...profile,questions:['How should agents test error paths?'],aboutSuggestions:[{field:'expertise',text:'Go',level:'expert',evidence:'I have shipped Go services for ten years'},{field:'communication',text:'Short answers.',evidence:'keep it short'}]} : profile};
         case 'SaveCloneProfile': mutations.push({method,body}); profile={...body.profile,rememberedAnswers:profile.rememberedAnswers.filter(item=>!body.forgetAnswerIds?.includes(item.id)),revision:String(Number(profile.revision)+1)}; return {value:profile};
         case 'ListExtensions': return { value: await list() };
         case 'InstallExampleExtension': {

@@ -71,7 +71,8 @@ npm run docs:check                # build the docs site and check its links
 ```
 
 `make test-personality` compares the [behavior profiles](docs/guides/chat.md#conversation-templates-and-behavior-profiles)
-against live models: first-turn answers, whether the agent asks for input,
+against live models, and checks that a profile of the person ([ABOUT_YOU.md](ABOUT_YOU.md#evaluating-it))
+does not make an agent agree with them against the workspace: first-turn answers, whether the agent asks for input,
 elapsed time, and whether the read-only workspace changed. It uses your live
 subscriptions and temporary Runner state. Set `LAZYBOX_V2_REAL_CODEX_MODEL`
 or `LAZYBOX_V2_REAL_CLAUDE_MODEL` to choose the model.

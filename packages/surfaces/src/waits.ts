@@ -24,7 +24,7 @@ export function waitsOnly(work: { command: string; description?: string }): bool
 export function waitSubject(work: { command: string; description?: string }): string {
   const text = `${work.description || ''}\n${work.command}`;
   if (/\bCI\b|\bchecks?\b|\bworkflows?\b|\bpipeline\b|gh\s+run\s+(watch|view|list)|gh\s+pr\s+checks/i.test(text)) return 'CI';
-  if (/\bdeploy(s|ed|ment|ing)?\b|\brollout\b|kubectl\s+(wait|rollout)/i.test(text)) return 'a deploy';
+  if (/\bdeploy(s|ed|ing)?\b|\bdeployments?\b|\brollout\b|kubectl\s+(wait|rollout)/i.test(text)) return 'a deploy';
   if (/\b(merged?|review(s|ed)?|approv(al|ed))\b|gh\s+pr\s+view/i.test(text)) return 'a pull request';
   if (/\bsub-?agents?\b/i.test(text)) return 'sub-agents';
   return 'a command';

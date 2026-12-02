@@ -58,6 +58,10 @@ test('waiting, failed, saved and sub-agent states are distinct and still', () =>
   // The Agents list nests the sub-agents under the row: its line does not count them again.
   assert.equal(liveStatus(children, 0, undefined, { subagentsShown: true }).text, 'Running');
   assert.equal(liveStatus(background, 0, undefined, { subagentsShown: true }).text, 'Running · 2 background commands');
+  // The turn ended and only a background command remains: the agent is not working, and nothing animates.
+  const waiting = session({ status: 'running', agents: [{ status: 'done', lastTurnStatus: 'completed' }, { id: 'claude-tool:b', status: 'running', kind: 'local_bash' }] });
+  assert.deepEqual(liveStatus(waiting, 0), { tone: 'idle', label: 'Idle · 1 background command still running', text: 'Idle · 1 background command still running' });
+  assert.equal(liveStatus({ ...waiting, agents: [...waiting.agents, { ...waiting.agents[1], id: 'claude-tool:c' }] }, 0).text, 'Idle · 2 background commands still running');
 });
 
 test('an opened session that never ran a turn is Ready, not stuck Starting', () => {

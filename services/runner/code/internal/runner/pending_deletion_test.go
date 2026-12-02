@@ -201,7 +201,18 @@ func TestFailedDeletionCanBeDismissedAfterDeadline(t *testing.T) {
 func TestFailedWorkspaceCleanupStaysHiddenAndIsRetriedByTheNextRunner(t *testing.T) {
 	ctx := context.Background()
 	source := upstreamOn(t, "main")
-	b := freshBench(t, collections.Repository{ID: "fixture", Name: "fixture", Path: source})
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	cfg := Config{State: t.TempDir(), OutputFallbackRoot: t.TempDir(), WorktreeRoot: t.TempDir(), Repositories: []collections.Repository{{ID: "fixture", Name: "fixture", Path: source}}}
+	b, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := false
+	t.Cleanup(func() {
+		if !closed {
+			_ = b.Close()
+		}
+	})
 	workspace, err := b.Collections.Create(ctx, "zombie", collections.Spec{
 		Name: "Zombie", Members: []collections.MemberSpec{{Name: "fixture", RepositoryID: "fixture", BaseRef: "main"}},
 	})
@@ -225,13 +236,18 @@ func TestFailedWorkspaceCleanupStaysHiddenAndIsRetriedByTheNextRunner(t *testing
 	if !b.HiddenWorkspaces()[workspace.ID] {
 		t.Fatal("a workspace whose cleanup failed is back among the live workspaces")
 	}
-	// The cause goes away; a new Runner (the store read again) tries once more.
+	// The cause goes away; the next Runner on this state tries once more.
 	if err := os.Remove(changed); err != nil {
 		t.Fatal(err)
 	}
-	if b.pendingDeletions, err = openPendingDeletions(b.pendingDeletions.path); err != nil {
+	if err := b.Close(); err != nil {
 		t.Fatal(err)
 	}
+	closed = true
+	if b, err = New(cfg); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = b.Close() })
 	b.finishPendingDeletions(ctx, entry.Expires)
 	if pending := b.PendingDeletions(); len(pending) != 0 {
 		t.Fatalf("the retried cleanup did not finish: %+v", pending)

@@ -12,7 +12,8 @@ func Label(spec Spec) string {
 
 // Hosted maps the session host of every command that ran in one to the
 // command's status: what the Runner's process inventory names a host by.
-// A command's host is fixed when it is registered.
+// A command's host is fixed when it is registered, or, for one that waited
+// for memory, when it starts.
 func (m *Manager) Hosted() map[string]Status {
 	m.mu.Lock()
 	items := make([]*Command, 0, len(m.items))
@@ -22,8 +23,11 @@ func (m *Manager) Hosted() map[string]Status {
 	m.mu.Unlock()
 	hosted := map[string]Status{}
 	for _, c := range items {
-		if c.hostID != "" {
-			hosted[c.hostID] = c.Status()
+		c.mu.Lock()
+		host := c.hostID
+		c.mu.Unlock()
+		if host != "" {
+			hosted[host] = c.Status()
 		}
 	}
 	return hosted

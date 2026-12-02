@@ -105,6 +105,8 @@ test('the model chip says the model as people do', () => {
   assert.equal(modelName('claude-haiku-5'), 'Haiku 5');
   assert.equal(modelName('gpt-5.1-codex-max'), 'GPT-5.1 Codex Max');
   assert.equal(modelName('claude-reported-model'), 'claude-reported-model', 'an id it does not know stays as it is');
+  assert.equal(modelName('fable'), 'Fable', 'a family alias is a name, not an id');
+  assert.equal(modelName('opusplan'), 'opusplan');
   assert.equal(modelName(''), '');
 });
 

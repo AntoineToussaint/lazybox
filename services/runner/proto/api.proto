@@ -2349,6 +2349,9 @@ message CommandStatus {
   // it at registration: a CLI that asked for one and reads none is talking to
   // a Runner that records no delivery evidence.
   string check = 22;
+  // Why a managed command has not started yet: it waits for memory
+  // (DECISIONS.md D17). Empty once it runs. It names the heaviest command.
+  string queued = 23;
 }
 message ListCommandsRequest {
   // The execution's own commands, and the runs of its workspace.

@@ -1,7 +1,7 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {create} from '@bufbuild/protobuf';import {JournalEventSchema} from '@lazybox/protocol';
 import {appendTranscript,emptyTranscript} from '../packages/surfaces/src/transcript-model';
-import {boxAfterCommand,commandLine,decideSend,DEFAULT_MODEL,emptyCatalog,findCommand,lazyboxCommands,MODEL_CHOICES_SHOWN,mergeCatalog,mergeModels,modelChoices,permissionBlocked,shownModelChoices,modelRestartText,paletteCommand,parseSlash,providerCommands,rankChoices,rankCommands,resolveModel,sameModel,shortTokens,slashCommandList,slashMenu,snippetCommands,type SlashContext} from '../packages/surfaces/src/slash-commands';
+import {shownModel,boxAfterCommand,commandLine,decideSend,DEFAULT_MODEL,emptyCatalog,findCommand,lazyboxCommands,MODEL_CHOICES_SHOWN,mergeCatalog,mergeModels,modelChoices,permissionBlocked,shownModelChoices,modelRestartText,paletteCommand,parseSlash,providerCommands,rankChoices,rankCommands,resolveModel,sameModel,shortTokens,slashCommandList,slashMenu,snippetCommands,type SlashContext} from '../packages/surfaces/src/slash-commands';
 
 const ctx=(over:Partial<SlashContext>={}):SlashContext=>({provider:'claude',live:true,busy:false,coding:true,workspace:true,permission:'ask',planWorkflow:false,livePermission:true,model:'claude-opus-5-5',liveModel:true,resumable:true,models:[{value:'claude-opus-5-5',displayName:'Opus 5.5',description:'Most capable'},{value:'claude-sonnet-5',displayName:'Sonnet 5',description:'Fast'}],agentMessage:true,shellBlock:true,compact:true,detail:'quiet',subscriptions:1,...over});
 const catalog=mergeCatalog(emptyCatalog(),{commands:[{name:'compact',description:'Clear history but keep a summary',argumentHint:'<instructions>',builtin:true},{name:'review-pr',description:'Review a pull request',argumentHint:'<number>'},{name:'/init',description:'Initialize CLAUDE.md',argumentHint:''},{name:'model',description:'native model picker',argumentHint:''},{name:'exit',description:'Exit',argumentHint:''},{name:'bad name',description:'',argumentHint:''}],models:[{value:'opus',displayName:'Opus'}],terminal:['exit']});
@@ -173,6 +173,14 @@ test('the current model is found by id, by name or as an alias, and an alias of 
  const {items,best}=rankChoices('',choices);assert.equal(items[best].value,'sonnet');
  assert.equal(sameModel({value:'claude-opus-5-5-20261002',displayName:'Opus 5.5',description:''},'claude-opus-5-5-20261001'),false);
  assert.equal(sameModel({value:'opus',displayName:'Opus 5.5',description:''},'claude-opus-5-5'),true);
+ // One name wherever the model is shown: an alias is named as the provider reported it.
+ assert.equal(shownModel('fable','claude-fable-5-2',[]),'claude-fable-5-2','the alias "fable" is the reported Fable 5.2');
+ assert.equal(shownModel('fable','claude-fable-5-2',[{value:'fable',displayName:'Fable',description:''}]),'claude-fable-5-2');
+ assert.equal(shownModel('fable','',[{value:'fable',displayName:'Fable 5.2',description:''}]),'Fable 5.2','before it is reported, as the list names it');
+ assert.equal(shownModel('fable','',[]),'fable');
+ assert.equal(shownModel('opus','claude-fable-5-2',[]),'opus','a selection that is not the running model keeps its own name');
+ assert.equal(shownModel('claude-opus-5-5','claude-opus-5-5',[]),'claude-opus-5-5');
+ assert.equal(shownModel('','claude-opus-5-5',[]),'claude-opus-5-5');
  assert.equal(sameModel({value:'fable',displayName:'Fable 5.1',description:''},'claude-fable-5-2'),false,'an alias for another version is another model');
  assert.equal(sameModel({value:'default',displayName:'Default (recommended)',description:''},'claude-opus-5-5'),false);
  // After a switch by alias the agent reports the alias: the newest model of that name is current.

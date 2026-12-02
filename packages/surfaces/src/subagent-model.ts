@@ -86,6 +86,11 @@ export type Subagent = {
   output: string;
   /** Where the provider keeps a background task's output. */
   outputFile: string;
+  /**
+   * The command outlasted the agent's wait for it (Claude's foreground limit)
+   * and went on in the background: nothing timed out, and nothing stopped it.
+   */
+  outlastedWait?: OutlastedWait;
   items: SubagentItem[];
   /** Older timeline items no longer retained. */
   dropped: number;
@@ -138,6 +143,29 @@ export const genericType = (type: string) => GENERIC_TYPES.has(type.trim().toLow
 export const genericName = (name: string) => GENERIC_NAMES.has(name.trim().toLowerCase());
 const MANAGED_TOOLS = new Set(['command', 'mcp__lazybox__command', 'lazybox_command']);
 const SPAWN_TOOLS = new Set(['Task', 'Agent']);
+/** How long the agent waited for a command before it went on in the background, and when Claude gives up on it there. */
+export type OutlastedWait = { waitedSeconds: number; stoppedAfterMinutes?: number };
+const MOVED_TO_BACKGROUND = /(^|\n)Command did not complete within its (\d+)s timeout and was moved to the background\b[\s\S]*$/;
+/**
+ * Claude's notice for a command that outlasted the agent's wait: "Command did
+ * not complete within its 600s timeout and was moved to the background…". It
+ * reads like a failure and is none: the command is still running. The notice
+ * is taken out of what is shown as the command's output (what it printed
+ * before stays), and said in the panel's own words instead.
+ */
+export function movedToBackground(text: string): { wait: OutlastedWait; output: string } | undefined {
+  const match = MOVED_TO_BACKGROUND.exec(text);
+  if (!match) return undefined;
+  const stopped = /still running after (\d+)m in the background/.exec(match[0]);
+  return { wait: { waitedSeconds: Number(match[2]), ...(stopped ? { stoppedAfterMinutes: Number(stopped[1]) } : {}) }, output: text.slice(0, match.index).trimEnd() };
+}
+/** The notice in the panel's words, while the command runs. */
+export function outlastedWaitNote(wait: OutlastedWait): string {
+  const waited = wait.waitedSeconds % 60 === 0 && wait.waitedSeconds >= 60 ? `${wait.waitedSeconds / 60} min` : `${wait.waitedSeconds} s`;
+  return `Still running. It took longer than the ${waited} the agent waits for a command, so it continues in the background and the agent is told when it ends.`
+    + (wait.stoppedAfterMinutes ? ` Claude stops it if it is still running after ${wait.stoppedAfterMinutes} min there.` : '');
+}
+
 /** Tools the agent reads a background command's output with. */
 const READ_TOOLS = new Set(['BashOutput', 'TaskOutput']);
 /** Provider task types that are background commands, not sub-agents. */
@@ -397,7 +425,10 @@ export class SubagentFold {
       return;
     }
     if (data.status !== 'completed') return;
-    const output = resultText(data.output !== undefined ? data.output : payload(bytes)?.output);
+    const read = resultText(data.output !== undefined ? data.output : payload(bytes)?.output);
+    // What the call returned may be Claude's word that the command goes on in the background, not its output.
+    const moved = movedToBackground(read), output = moved ? moved.output : read;
+    if (moved) { this.edit(known).outlastedWait = moved.wait; if (!output) return; }
     if (output) this.edit(known).output = output.length > 16_000 ? '[Earlier output not shown]\n' + output.slice(-16_000) : output;
   }
 
@@ -970,13 +1001,32 @@ export function newestFirstTree(state: Subagents): { agent: Subagent; depth: num
   return roots.reverse().flat();
 }
 
-/** What runs in a conversation's background, counted apart: never "19 sub-agents and commands". */
-export type WorkCounts = { agents: number; commands: number; agentsRunning: number; commandsRunning: number; running: number; agentsFailed: number; commandsFailed: number; failed: number };
+/**
+ * A background command that does no work of its own: it only waits for
+ * something else to finish (CI, a deploy, another command) and then reports.
+ * Shown as a running command it read as the agent working, for as long as
+ * the thing it waited for took. What the agent said the command does decides
+ * ("Wait for CI on the ops branch"); with nothing said, the script does: a
+ * loop that sleeps between looks, or a command whose whole job is to watch.
+ */
+export function waitsOnly(agent: Pick<Subagent, 'command' | 'description'>): boolean {
+  const said = (agent.description || '').trim();
+  if (said) return /^(wait(s|ing)?\b|poll(s|ing)?\b|watch(es|ing)?\b|monitor(s|ing)?\b|sleep(s|ing)?\b)/i.test(said);
+  const script = agent.command.split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('#')).join('\n');
+  if (!script) return false;
+  if (/\b(until|while)\b[\s\S]*?\bdo\b[\s\S]*?\bsleep\s+[\d.$]/.test(script)) return true;
+  if (/^sleep\s+[\d.]+\w?\s*($|[;&\n])/.test(script)) return true;
+  return /\b(gh\s+run\s+watch|gh\s+pr\s+checks\b[^\n]*--watch|kubectl\s+(wait|rollout\s+status)|lazybox\s+wait)\b/.test(script);
+}
+
+/** What runs in a conversation's background, counted apart: never "19 sub-agents and commands". `commandsWaiting` are the running commands that only wait (waitsOnly). */
+export type WorkCounts = { agents: number; commands: number; agentsRunning: number; commandsRunning: number; commandsWaiting: number; running: number; agentsFailed: number; commandsFailed: number; failed: number };
 export function workCounts(agents: readonly Subagent[], commands: readonly Subagent[], status: (agent: Subagent) => SubagentStatus): WorkCounts {
   const count = (list: readonly Subagent[], test: (s: SubagentStatus) => boolean) => list.reduce((n, agent) => n + (test(status(agent)) ? 1 : 0), 0);
   const agentsRunning = count(agents, activeSubagent), commandsRunning = count(commands, activeSubagent);
   const agentsFailed = count(agents, s => s === 'failed'), commandsFailed = count(commands, s => s === 'failed');
-  return { agents: agents.length, commands: commands.length, agentsRunning, commandsRunning, running: agentsRunning + commandsRunning, agentsFailed, commandsFailed, failed: agentsFailed + commandsFailed };
+  const commandsWaiting = commands.reduce((n, agent) => n + (activeSubagent(status(agent)) && waitsOnly(agent) ? 1 : 0), 0);
+  return { agents: agents.length, commands: commands.length, agentsRunning, commandsRunning, commandsWaiting, running: agentsRunning + commandsRunning, agentsFailed, commandsFailed, failed: agentsFailed + commandsFailed };
 }
 const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 /** "2 sub-agents · 17 commands": what there is, each kind once, none of a kind left out. */
@@ -987,10 +1037,16 @@ export function workTotals(c: WorkCounts): string {
 export function workSummary(c: WorkCounts): string {
   return [workTotals(c), `${c.running} running`, c.failed ? `${c.failed} failed` : ''].filter(Boolean).join(' · ');
 }
-/** "3 sub-agents · 1 command running": what runs now, by kind. */
+/**
+ * "3 sub-agents · 1 command running": what runs now, by kind. A command that
+ * only waits is not counted as running: "Waiting on 1 command", or
+ * "1 command running · waiting on 1 more" beside real work.
+ */
 export function runningSummary(c: WorkCounts): string {
-  const kinds = [c.agentsRunning && counted(c.agentsRunning, 'sub-agent', 'sub-agents'), c.commandsRunning && counted(c.commandsRunning, 'command', 'commands')].filter(Boolean).join(' · ');
-  return kinds ? `${kinds} running` : 'Nothing running';
+  const working = c.commandsRunning - c.commandsWaiting;
+  const kinds = [c.agentsRunning && counted(c.agentsRunning, 'sub-agent', 'sub-agents'), working && counted(working, 'command', 'commands')].filter(Boolean).join(' · ');
+  if (!c.commandsWaiting) return kinds ? `${kinds} running` : 'Nothing running';
+  return kinds ? `${kinds} running · waiting on ${c.commandsWaiting} more` : `Waiting on ${counted(c.commandsWaiting, 'command', 'commands')}`;
 }
 
 /**

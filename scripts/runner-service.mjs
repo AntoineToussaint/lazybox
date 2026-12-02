@@ -9,7 +9,7 @@ import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runnerArguments } from './runner-command.mjs';
 import { userActionsFile } from './user-config.mjs';
-import { acquireLock, checkSubscriptionSelection, digestTree, environmentPaths, readValidatedRelease, sharedSubscriptionState, validateEnvironmentRoot } from './environments.mjs';
+import { acquireLock, checkSubscriptionSelection, digestTree, environmentPaths, installWorkingApp, readValidatedRelease, sharedSubscriptionState, validateEnvironmentRoot } from './environments.mjs';
 
 const execute = promisify(execFile);
 const sourceRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -130,7 +130,8 @@ export async function attachClient(environmentRoot, options = {}) {
     child.once('exit', (code, signal) => code === 0 ? resolve() : reject(new Error(`Desktop exited (${signal || code})`)));
   }));
   // Closing a client has no service lifecycle action.
-  return launch(join(plan.app, 'Contents/MacOS/lazybox-v2-desktop'), ['--endpoint', plan.paths.endpoint]);
+  // The one path Working's app runs from, whichever release it is (environments.mjs).
+  return launch(join(await installWorkingApp(plan.paths, plan.app), 'Contents/MacOS/lazybox-v2-desktop'), ['--endpoint', plan.paths.endpoint]);
 }
 
 async function main() {

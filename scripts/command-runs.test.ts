@@ -51,4 +51,5 @@ test('a running command says where it listens, and when it went on in the backgr
   assert.equal(runningLabel({ background: false, ports: [3000] }), 'Running · port 3000');
   assert.equal(runningLabel({ background: true, ports: [3000] }), 'Running in the background · port 3000');
   assert.equal(runningLabel({ background: true, ports: [] }), 'Running in the background');
+  assert.equal(runningLabel({ background: false, ports: [], queued: 'waiting for memory: "make playground" holds 9.1 GB' }), 'Queued · waiting for memory: "make playground" holds 9.1 GB', 'a command that has not started is not running');
 });

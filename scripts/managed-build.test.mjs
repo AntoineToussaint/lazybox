@@ -167,6 +167,48 @@ test('standalone Dev restarts and Working activates the staged revision without 
   } finally { await stopDev(lock); }
 });
 
+// A build killed mid-way (the outage of 2026-12-01) left its lock, and every
+// later "latest to Dev" answered "A managed build already holds …" until a
+// person moved the lock aside by hand.
+test('the lock of an interrupted build is set aside; the lock of a running or just-begun build is held', async t => {
+  const { takeBuildLock, buildLockIsStale, OWNERLESS_LOCK_GRACE_MS } = await import('./managed-build.mjs');
+  const { utimes, readdir } = await import('node:fs/promises');
+  const { spawn } = await import('node:child_process');
+  const { once } = await import('node:events');
+  const root = await mkdtemp(join(tmpdir(), 'build-lock-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const lock = join(root, 'managed-build.lock'), notes = [];
+  const asides = async () => (await readdir(root)).filter(name => name.startsWith('managed-build.lock.stale-'));
+  // A process that has exited: its PID names nothing now.
+  const gone = spawn(process.execPath, ['-e', '']);
+  await once(gone, 'exit');
+  await mkdir(lock);
+  await writeFile(join(lock, 'owner.json'), JSON.stringify({ pid: gone.pid, started: new Date(Date.now() - 3_600_000).toISOString() }));
+  await writeFile(join(lock, 'revision'), 'interrupted');
+  assert.equal(await buildLockIsStale(lock), true);
+  await takeBuildLock(lock, line => notes.push(line));
+  assert.deepEqual(fs.readdirSync(lock), [], 'a fresh lock was taken');
+  const [aside] = await asides();
+  assert.equal(fs.readFileSync(join(root, aside, 'revision'), 'utf8'), 'interrupted', 'the interrupted build\'s lock is kept for inspection');
+  assert.match(notes[0], /interrupted; its lock was set aside/);
+  // Held by a build that is running (this process): never touched.
+  await writeFile(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid, started: new Date().toISOString() }));
+  assert.equal(await buildLockIsStale(lock), false);
+  await assert.rejects(takeBuildLock(lock), /already holds/);
+  // Its PID was given to another process since: the build that wrote it is over.
+  await writeFile(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid, started: '2020-01-01T00:00:00.000Z' }));
+  assert.equal(await buildLockIsStale(lock), true);
+  // Just taken, its owner not written yet: held. Left like that for long: over.
+  await rm(join(lock, 'owner.json'));
+  assert.equal(await buildLockIsStale(lock), false);
+  await assert.rejects(takeBuildLock(lock), /already holds/);
+  const old = new Date(Date.now() - OWNERLESS_LOCK_GRACE_MS - 5_000);
+  await utimes(lock, old, old);
+  assert.equal(await buildLockIsStale(lock), true);
+  await takeBuildLock(lock, () => {});
+  assert.equal((await asides()).length, 2);
+});
+
 test('Working activation replaces a running launcher, waits for its desktop and restores the pin after a failed launch', async t => {
   const { activateWorking } = await import('./activate-working.mjs');
   const { digestTree } = await import('./environments.mjs');
@@ -209,18 +251,41 @@ test('Working activation replaces a running launcher, waits for its desktop and 
       sourceDigest: await digestTree(source), appDigest: await digestTree(app, () => true), workerDigest: await digestTree(worker, () => true) }));
   }
   const owner = async () => JSON.parse(await readFile(join(lock, 'owner.json'))).pid;
-  await activateWorking(root, 'first');
+  // The fixture releases hold no Go source, and macOS is not told about their apps.
+  const registered = [];
+  const quiet = { build: async () => {}, register: async args => { registered.push(args.join(' ')); } };
+  await activateWorking(root, 'first', quiet);
   const first = await owner();
-  await activateWorking(root, 'second');
+  // No release's own app stays registered with macOS: Working runs from one path (environments.test.mjs).
+  const forgotten = ['blank', 'broken', 'first', 'second'].map(id => '-u ' + join(root, 'releases', id, 'Lazybox.app'));
+  assert.deepEqual(registered, forgotten);
+  // The next release's Runner is compiled while the current one still serves,
+  // however long that takes; one that does not compile stops nothing.
+  const serving = () => { process.kill(first, 0); return fs.existsSync(join(lock, 'owner.json')); };
+  let builtWhileServing = false;
+  await assert.rejects(activateWorking(root, 'second', { ...quiet, build: async source => {
+    assert.equal(source, join(root, 'releases/second/source'));
+    await new Promise(resolve => setTimeout(resolve, 300));
+    builtWhileServing = serving();
+    throw new Error('go failed (1)');
+  } }), /Runner build failed: go failed \(1\)$/);
+  assert.ok(builtWhileServing && serving(), 'the running Working was not stopped for a build that failed');
+  assert.equal(await owner(), first);
+  assert.equal(JSON.parse(await readFile(join(working, 'current.json'))).id, 'first');
+  registered.length = 0;
+  await activateWorking(root, 'second', { ...quiet, build: async () => { builtWhileServing = serving(); } });
+  assert.ok(builtWhileServing, 'the previous Runner served until the new one was compiled');
   assert.notEqual(await owner(), first);
+  assert.deepEqual(registered, forgotten, 'nothing opens an older release\'s copy');
   assert.equal(JSON.parse(await readFile(join(working, 'current.json'))).id, 'second');
-  await assert.rejects(activateWorking(root, 'broken'), /activation failed/);
+  await assert.rejects(activateWorking(root, 'broken', quiet), /activation failed/);
   assert.equal(JSON.parse(await readFile(join(working, 'current.json'))).id, 'second');
+  assert.deepEqual(registered, [...forgotten, ...forgotten, ...forgotten], 'the update and its rollback each settle what macOS has registered');
   for (let i = 0; i < 100 && !fs.existsSync(join(lock, 'owner.json')); i++) await new Promise(resolve => setTimeout(resolve, 20));
   assert.ok(await owner());
   // A build whose window never shows a page is a failed launch too: the previous release comes back.
   const before = await owner();
-  await assert.rejects(activateWorking(root, 'blank', { windowLimitMs: 1500 }), error => { assert.match(error.message, /activation failed: Desktop opened no readable window/); assert.doesNotMatch(error.message, /Recovery failed/, error.message); return true; });
+  await assert.rejects(activateWorking(root, 'blank', { ...quiet, windowLimitMs: 1500 }), error => { assert.match(error.message, /activation failed: Desktop opened no readable window/); assert.doesNotMatch(error.message, /Recovery failed/, error.message); return true; });
   assert.equal(JSON.parse(await readFile(join(working, 'current.json'))).id, 'second');
   // The previous release runs again: a new launcher, alive, holding the lock.
   let restored;
@@ -245,12 +310,12 @@ echo "$line"
   await chmod(ps, 0o700);
   process.env.PATH = `${bin}:${priorPath}`;
   try {
-    await activateWorking(root, 'first');
+    await activateWorking(root, 'first', quiet);
     assert.equal(JSON.parse(await readFile(join(working, 'current.json'))).id, 'first');
     const replaced = await owner();
     assert.notEqual(replaced, restored);
     // The same when the new release then fails: Working was open, so it opens again.
-    await assert.rejects(activateWorking(root, 'broken'), error => { assert.match(error.message, /activation failed/); assert.doesNotMatch(error.message, /Recovery failed/, error.message); return true; });
+    await assert.rejects(activateWorking(root, 'broken', quiet), error => { assert.match(error.message, /activation failed/); assert.doesNotMatch(error.message, /Recovery failed/, error.message); return true; });
     assert.equal(JSON.parse(await readFile(join(working, 'current.json'))).id, 'first');
     let reopened;
     for (let i = 0; i < 200 && !reopened; i++) {

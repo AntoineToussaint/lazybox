@@ -135,6 +135,14 @@ export function placeUsagePopover(popover:HTMLElement,bounds:DOMRect,from:'above
  popover.style.top=`${Math.max(12,Math.min(bounds.bottom+8,window.innerHeight-Math.min(window.innerHeight*.7,610)-12))}px`;
 }
 
+/**
+ * How long one read of a conversation's usage may take. A long conversation's
+ * report is large and a busy Runner answers it late; a late answer is still the
+ * answer. Cut off sooner, every read of such a conversation failed and its
+ * context was never shown ("Context —"). Reads never overlap, so a slow one
+ * only delays the next.
+ */
+const USAGE_READ_LIMIT_MS=20_000;
 const USAGE_EVENT='lazybox-open-usage';
 type UsageRequest={executionId:string;part:'context'|'cost'};
 /** Opens a conversation's context and cost popover; false when no header of it is on screen. */
@@ -157,7 +165,7 @@ export function TelemetryPanel({workspaceId,executionId,conversationId,messages,
  useEffect(()=>{
   setError('');if(!workspaceId&&!executionId&&!conversationId)return;
   const controller=new AbortController();let reading=false;
-  const update=async()=>{if(reading)return;reading=true;try{const r=await api.getTelemetry(conversationId?{conversation:conversationId}:executionId?{execution:executionId}:{workspace:workspaceId},{signal:controller.signal,timeoutMs:5000});if(!controller.signal.aborted){setRead({subject,report:r});setError('');}}catch(e){if(!controller.signal.aborted)setError(String(e));}finally{reading=false;}};
+  const update=async()=>{if(reading)return;reading=true;try{const r=await api.getTelemetry(conversationId?{conversation:conversationId}:executionId?{execution:executionId}:{workspace:workspaceId},{signal:controller.signal,timeoutMs:USAGE_READ_LIMIT_MS});if(!controller.signal.aborted){setRead({subject,report:r});setError('');}}catch(e){if(!controller.signal.aborted)setError(String(e));}finally{reading=false;}};
   void update();const timer=setInterval(()=>void update(),3000);return()=>{controller.abort();clearInterval(timer);};
  },[api,workspaceId,executionId,conversationId]);
  // Another workspace or conversation closes the popover. Not conversationId: it is the execution's

@@ -187,7 +187,7 @@ func wireActivity(a agent.Activity) *pb.AgentActivity {
 	return w
 }
 func wireStatus(s commands.Status) *pb.CommandStatus {
-	w := &pb.CommandStatus{Id: s.ID, SessionId: s.Spec.SessionID, CollectionId: s.Spec.CollectionID, ShareWith: s.Spec.ShareWith, Title: s.Spec.Title, Argv: s.Spec.Argv, Cwd: s.Spec.Cwd, Mode: s.Mode, Offset: s.Offset, Done: s.Done, Signal: s.Signal, CaptureError: s.Error,
+	w := &pb.CommandStatus{Id: s.ID, Queued: s.Queued, SessionId: s.Spec.SessionID, CollectionId: s.Spec.CollectionID, ShareWith: s.Spec.ShareWith, Title: s.Spec.Title, Argv: s.Spec.Argv, Cwd: s.Spec.Cwd, Mode: s.Mode, Offset: s.Offset, Done: s.Done, Signal: s.Signal, CaptureError: s.Error,
 		Background: s.Background && !s.Done, CanBackground: s.CanBackground(), StartedAtUnixMillis: s.StartedAt, Pid: int32(s.PID)}
 	if !s.Done {
 		w.Ports = s.Ports

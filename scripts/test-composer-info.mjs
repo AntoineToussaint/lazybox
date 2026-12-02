@@ -58,8 +58,8 @@ try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
     const page = await context.newPage(); page.setDefaultTimeout(15000);
     const errors = await collectPageErrors(page);
-    let reads = 0, usageAvailable = true;
-    await page.route('**/GetTelemetry', route => { reads++; return route.fulfill({ json: usageAvailable ? telemetry() : { contexts: [], groups: [], recent: [] } }); });
+    let reads = 0, usageAvailable = true, usageDelayMs = 0;
+    await page.route('**/GetTelemetry', async route => { reads++; if (usageDelayMs) await new Promise(resolve => setTimeout(resolve, usageDelayMs)); return route.fulfill({ json: usageAvailable ? telemetry() : { contexts: [], groups: [], recent: [] } }).catch(() => { /* the page moved on */ }); });
     await page.goto(`${url(session.id)}#token=${f.token}`);
     const chat = page.locator('.panel-chat'), header = chat.locator('.chat-heading'), composer = chat.locator('form.composer'), info = composer.locator('.composer-info');
     const row = composer.locator('.row'), contextButton = info.getByRole('button', { name: /^Context .*show context and cost/ }), modelButton = info.locator('.composer-info-model');
@@ -173,6 +173,13 @@ try {
     await expect(page.locator('.panel-chat').getByRole('button', {name: /Codex.*change model/})).toBeVisible();
     await expect(page.locator('.panel-chat .composer-info').getByTitle('Waiting for the provider to report context usage')).toHaveText('Context —');
     await drainPageErrors(errors);assert.deepEqual(errors, []);
+    // A busy Runner answers a long conversation's usage late. Late is still an answer: the
+    // context shows once it arrives, instead of every read being cut off and "Context —" staying.
+    usageAvailable = true; usageDelayMs = 6500;
+    await page.reload();
+    await expect(info.locator('.composer-info-context')).toHaveText('Context —');
+    await expect(contextButton).toHaveText(/^\d+(\.\d)?%$/, { timeout: 15000 });
+    usageDelayMs = 0;
     await context.close();
   }
   console.log('composer info: the header\'s model and context, colour at 60/85%, model picker and context popover, narrow and phone; screenshots in .cache/composer-info-*.png');

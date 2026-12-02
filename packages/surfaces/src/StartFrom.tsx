@@ -53,6 +53,21 @@ export function useRepositoryStarts(api: RunnerClient, identities: readonly stri
 }
 
 /**
+ * Origin's branches for one repository, asked now (one `ls-remote`, nothing
+ * fetched) unless it answered within the last minute. One question at a time
+ * per repository, however many callers ask.
+ */
+export async function askOrigin(api: RunnerClient, identity: string): Promise<RepositoryBranches> {
+  const cache = cacheOf(api);
+  const entry = cache.get(identity) || {};
+  cache.set(identity, entry);
+  if (entry.info?.remote && entry.remoteAt && Date.now() - entry.remoteAt < REMOTE_FRESH_MS) return entry.info;
+  entry.asking ||= api.listRepositoryBranches({ repositoryIdentity: identity, remote: true }, { timeoutMs: 40_000 })
+    .finally(() => { entry.asking = undefined; });
+  return entry.asking;
+}
+
+/**
  * After a preparation: the Runner now remembers the choices (and may have
  * just cloned a repository), so the next sheet asks it again rather than
  * trusting what this window knew.
@@ -100,11 +115,7 @@ export function StartFromPicker({ api, identity, repository, info, current, onIn
     if (info?.unregistered || (entry.remoteAt && Date.now() - entry.remoteAt < REMOTE_FRESH_MS)) return;
     let live = true;
     setAsking(true);
-    // One question to origin at a time per repository, however often the picker mounts.
-    entry.asking ||= api.listRepositoryBranches({ repositoryIdentity: identity, remote: true }, { timeoutMs: 40_000 })
-      .finally(() => { entry.asking = undefined; });
-    cache.set(identity, entry);
-    entry.asking
+    askOrigin(api, identity)
       .then(next => { if (live) onInfo(next); }, failure => { if (live) setFailure(String(failure).replace(/^(Connect)?Error: (\[\w+\] )?/, '')); })
       .finally(() => { if (live) setAsking(false); });
     return () => { live = false; };

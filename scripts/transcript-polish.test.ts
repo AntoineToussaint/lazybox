@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyTranscript, foldTranscript, type Transcript } from '../packages/surfaces/src/transcript-model.ts';
 import { connectionLine, isSystemEvent, legacyOrigin, messageOrigin, restartTitle, systemEventView } from '../packages/surfaces/src/system-events.ts';
-import { backgroundCommands, newestFirstTree, recentWork, runningSummary, workCounts, workSummary, workTotals, type Subagent, type SubagentStatus } from '../packages/surfaces/src/subagent-model.ts';
+import { backgroundCommands, newestFirstTree, recentWork, runningSummary, waitsOnly, workCounts, workSummary, workTotals, type Subagent, type SubagentStatus } from '../packages/surfaces/src/subagent-model.ts';
 import { dollars, unpricedHelp, unpricedLine, usageBreakdown } from '../packages/surfaces/src/usage-model.ts';
 
 let cursor = 0n;
@@ -198,6 +198,25 @@ test('an "always allow" the agent reports is kept by the Runner, not drawn in th
 const agent = (id: string, kind: 'agent' | 'command', status: SubagentStatus, extra: Partial<Subagent> = {}): Subagent => ({
   id, runnerId: id, parentId: 'root', depth: 0, nativeId: '', anchor: '', name: id, type: '', prompt: '', toolUseId: '', status, error: '', phase: '', phaseTool: '',
   toolCount: 0, reportedTools: 0, progress: '', result: '', summary: '', backgrounded: false, kind, command: '', output: '', outputFile: '', items: [], dropped: 0, children: [], runningTool: '', ...extra,
+});
+
+// A command that only waits (for CI, a deploy, another command) sat in the bar as
+// "1 command running" for as long as the wait lasted: it read as the agent working.
+test('a command that only waits is said to wait, not to run', () => {
+  const ci = agent('ci', 'command', 'running', { description: 'Wait for CI on the ops-namespace PR', command: 'gh pr checks 1749 --watch --interval 30' });
+  const loop = agent('loop', 'command', 'running', { command: 'until grep -q "exit" /tmp/out.log; do sleep 15; done; tail -5 /tmp/out.log' });
+  const tests = agent('tests', 'command', 'running', { description: 'Run the unit tests', command: 'go test ./...' });
+  const retry = agent('retry', 'command', 'running', { description: 'Rebuild until the flaky step passes', command: 'until make build; do sleep 5; done' });
+  for (const waiting of [ci, loop, agent('w', 'command', 'running', { command: 'gh run watch 123' }), agent('s', 'command', 'running', { command: 'sleep 300; gh pr view 9' }), agent('p', 'command', 'running', { description: 'Polling the deploy status', command: './deploy-status.sh' })]) assert.equal(waitsOnly(waiting), true, waiting.id);
+  // What the agent said it does wins over how the script looks: a retry of real work is work.
+  for (const working of [tests, retry, agent('n', 'command', 'running', { command: 'npm run build' }), agent('e', 'command', 'running')]) assert.equal(waitsOnly(working), false, working.id);
+  const status = (a: Subagent) => a.status;
+  assert.equal(runningSummary(workCounts([], [ci], status)), 'Waiting on 1 command');
+  assert.equal(runningSummary(workCounts([], [ci, loop], status)), 'Waiting on 2 commands');
+  assert.equal(runningSummary(workCounts([], [ci, tests], status)), '1 command running · waiting on 1 more');
+  assert.equal(runningSummary(workCounts([agent('a', 'agent', 'running')], [ci, tests, retry], status)), '1 sub-agent · 2 commands running · waiting on 1 more');
+  // A wait that ended is no longer counted.
+  assert.equal(runningSummary(workCounts([], [{ ...ci, status: 'done' }, tests], status)), '1 command running');
 });
 
 test('background work is counted by kind, never as "19 sub-agents and commands"', () => {

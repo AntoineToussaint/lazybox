@@ -116,7 +116,7 @@ export function Console({ api, command, onOpenViewer, viewState, onError, onSend
   const running = !!metadata && !metadata.done;
   // What happened, in words: never a stale "exit 0" for a command still running.
   const outcome = !metadata ? { tone: 'idle', text: status === 'Connecting' ? 'Connecting…' : status }
-    : running ? { tone: 'running', text: runningLabel(metadata) }
+    : running ? { tone: metadata.queued ? 'idle' : 'running', text: runningLabel(metadata) }
     : metadata.captureError ? { tone: 'failed', text: 'Output incomplete' }
     : metadata.signal ? { tone: 'stopped', text: `Stopped (${metadata.signal})` }
     : metadata.exitCode === undefined ? (report && !report.piped ? (report.exitCode === 0 ? { tone: 'ok', text: 'Finished' } : { tone: 'failed', text: `Failed · exit ${report.exitCode}` }) : { tone: 'idle', text: 'Ended' })

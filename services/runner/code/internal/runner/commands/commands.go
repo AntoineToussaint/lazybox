@@ -9,7 +9,6 @@ import (
 	"io"
 	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -84,6 +83,9 @@ type Status struct {
 	// the TCP ports its processes listen on.
 	PID   int      `json:"pid,omitempty"`
 	Ports []uint32 `json:"ports,omitempty"`
+	// Queued says why a managed command has not started yet: it waits for
+	// memory (LimitMemory). Empty once it starts, and for every other command.
+	Queued string `json:"queued,omitempty"`
 }
 
 // CanBackground reports a `lazybox run` still in the foreground that the
@@ -145,7 +147,7 @@ const (
 type Command struct {
 	mu       sync.Mutex
 	status   Status
-	spool    *journal.Journal
+	spool    *spool
 	process  *processguard.Guard
 	finished chan struct{}
 	once     sync.Once
@@ -172,6 +174,13 @@ type Command struct {
 	// registered): an unfollowed pipe that stays silent is ended
 	// (pipeIdle).
 	lastPublished time.Time
+
+	// A command queued for memory (memory.go): withdrawn once it was stopped
+	// while it waited, launching from when it left the queue until its
+	// process or host exists.
+	withdrawn, launching bool
+	// ended runs once the command is done: it lets the next queued one start.
+	ended func()
 }
 
 type Manager struct {
@@ -189,6 +198,16 @@ type Manager struct {
 	starting sync.WaitGroup
 	// quit ends the watch on followed pipes (watchFollowers).
 	quit chan struct{}
+	// spools keeps the few finished commands' journals being read open.
+	spools *spoolPool
+
+	// The memory its managed commands may hold between them, what measures
+	// it, and the commands waiting for it, first asked first (memory.go).
+	memory uint64
+	probe  MemoryProbe
+	queue  []queued
+	// pump wakes the start of queued commands: a command ended.
+	pump chan struct{}
 }
 
 // followSilence is how long a followed pipe may go without hearing from its
@@ -247,7 +266,7 @@ func NewHostedOn(dir string, perCommandBudget int64, maxLive int, hostRoot strin
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	m := &Manager{dir: dir, limit: perCommandBudget, maxLive: maxLive, hostRoot: hostRoot, backend: sessionhost.Use(backend), items: map[string]*Command{}, quit: make(chan struct{})}
+	m := &Manager{dir: dir, limit: perCommandBudget, maxLive: maxLive, hostRoot: hostRoot, backend: sessionhost.Use(backend), items: map[string]*Command{}, quit: make(chan struct{}), spools: &spoolPool{keep: keepOpen}, pump: make(chan struct{}, 1)}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
@@ -256,81 +275,62 @@ func NewHostedOn(dir string, perCommandBudget int64, maxLive int, hostRoot strin
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".jsonl") {
 			continue
 		}
-		spool, err := journal.OpenExisting(filepath.Join(dir, entry.Name()), perCommandBudget)
-		if err != nil {
-			m.Detach()
-			return nil, err
-		}
-		var state Status
-		var host string
-		var seq uint64
-		var stopRequested, backgroundRequested bool
-		for cursor := uint64(0); cursor < spool.Count(); cursor++ {
-			record, err := spool.Next(context.Background(), cursor)
+		path := filepath.Join(dir, entry.Name())
+		// A finished command is read from the ends of its journal: a Runner
+		// with thousands of old commands starts without reading their output.
+		state, host, finished := finishedFromEnds(path)
+		if !finished {
+			// Anything else is replayed in full: a command that may still run.
+			var r replay
+			spool, err := journal.OpenExisting(path, perCommandBudget, journal.Each(r.apply))
 			if err != nil {
-				spool.Dispose()
 				m.Detach()
 				return nil, err
 			}
-			var output Output
-			if err = json.Unmarshal(record.Value, &output); err != nil {
-				spool.Dispose()
-				m.Detach()
-				return nil, err
+			_ = spool.Dispose()
+			state, host = r.state, r.host
+			if state.ID == "" {
+				continue
 			}
-			if output.Status != nil {
-				state = *output.Status
+			if !state.Done && host != "" {
+				spool, err := m.openSpool(path, state)
+				if err != nil {
+					m.Detach()
+					return nil, err
+				}
+				c := &Command{spool: spool, status: state, finished: make(chan struct{}), hostID: host, hostRoot: hostRoot, hostBackend: m.backend, seq: r.seq, ended: m.wakeQueue}
+				m.items[state.ID] = c
+				c.adopt()
+				continue
 			}
-			if output.Host != "" {
-				host = output.Host
+			if !state.Done && state.Mode == "pipe" && state.Following {
+				// A `lazybox run` that follows the Runner keeps publishing after
+				// the restart; if it stopped too, watchFollowers ends the pipe.
+				spool, err := m.openSpool(path, state)
+				if err != nil {
+					m.Detach()
+					return nil, err
+				}
+				m.items[state.ID] = &Command{spool: spool, status: state, finished: make(chan struct{}), wake: make(chan struct{}), lastSeen: time.Now(), stopRequested: r.stopRequested, backgroundRequested: r.backgroundRequested}
+				continue
 			}
-			if output.Type == "output" {
-				state.Offset = output.Offset + uint64(len(output.Data))
-				seq = max(seq, output.Seq)
+			if !state.Done {
+				state.Done = true
+				state.Error = ErrOwnershipUnconfirmed.Error()
+				if state.Queued != "" {
+					// It never left the queue: nothing of it ran.
+					state.Queued, state.Error = "", ErrNeverStarted.Error()
+				}
 			}
-			if output.Type == "request" {
-				stopRequested = stopRequested || output.Request == requestStop
-				backgroundRequested = backgroundRequested || output.Request == requestBackground
-			}
-			if output.Status != nil && output.Status.Background {
-				backgroundRequested = false // The run moved: asked and answered.
-			}
-		}
-		if state.ID == "" {
-			spool.Dispose()
-			continue
-		}
-		if !state.Done && host != "" {
-			spool.Dispose()
-			if spool, err = m.openSpool(filepath.Join(dir, entry.Name()), state); err != nil {
-				m.Detach()
-				return nil, err
-			}
-			c := &Command{spool: spool, status: state, finished: make(chan struct{}), hostID: host, hostRoot: hostRoot, hostBackend: m.backend, seq: seq}
-			m.items[state.ID] = c
-			c.adopt()
-			continue
-		}
-		if !state.Done && state.Mode == "pipe" && state.Following {
-			// A `lazybox run` that follows the Runner keeps publishing after
-			// the restart; if it stopped too, watchFollowers ends the pipe.
-			spool.Dispose()
-			if spool, err = m.openSpool(filepath.Join(dir, entry.Name()), state); err != nil {
-				m.Detach()
-				return nil, err
-			}
-			m.items[state.ID] = &Command{spool: spool, status: state, finished: make(chan struct{}), wake: make(chan struct{}), lastSeen: time.Now(), stopRequested: stopRequested, backgroundRequested: backgroundRequested}
-			continue
-		}
-		if !state.Done {
-			state.Done = true
-			state.Error = ErrOwnershipUnconfirmed.Error()
 		}
 		// Settled since: checked stopped, or the person said so (settle.go).
-		if note, ok := m.settledNote(state.ID); ok && state.OwnershipUnconfirmed() {
-			state.Error = note
+		if state.OwnershipUnconfirmed() {
+			if note, ok := m.settledNote(state.ID); ok {
+				state.Error = note
+			}
 		}
-		c := &Command{spool: spool, status: state, finished: make(chan struct{}), recordedHost: host}
+		// Its journal is opened when it is read (spool), not held open here.
+		c := &Command{spool: m.spools.finishedSpool(path, perCommandBudget), status: state, finished: make(chan struct{}), recordedHost: host}
 		close(c.finished)
 		c.once.Do(func() {})
 		m.items[state.ID] = c
@@ -410,11 +410,15 @@ func reserveFor(limit int64, state Status) int64 {
 }
 
 // openSpool opens a command's journal at path for writing, with its reserve.
-func (m *Manager) openSpool(path string, state Status) (*journal.Journal, error) {
-	return journal.Open(path, m.limit, journal.Reserve(reserveFor(m.limit, state)))
+func (m *Manager) openSpool(path string, state Status) (*spool, error) {
+	j, err := journal.Open(path, m.limit, journal.Reserve(reserveFor(m.limit, state)))
+	if err != nil {
+		return nil, err
+	}
+	return m.spools.liveSpool(path, m.limit, j), nil
 }
 
-func (m *Manager) Register(spec Spec) (*Command, error) { return m.register(spec, nil) }
+func (m *Manager) Register(spec Spec) (*Command, error) { return m.register(spec, nil, "") }
 
 // admitLocked refuses a command the registry cannot take now.
 func (m *Manager) admitLocked() error {
@@ -455,7 +459,9 @@ func (m *Manager) admitPipeLocked(spec Spec) error {
 	return nil
 }
 
-func (m *Manager) register(spec Spec, host *sessionhost.Client) (*Command, error) {
+// register records a new command: with the host that will run it, or, for
+// one that waits for memory, with why it is queued.
+func (m *Manager) register(spec Spec, host *sessionhost.Client, queued string) (*Command, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.admitLocked(); err != nil {
@@ -489,7 +495,7 @@ func (m *Manager) register(spec Spec, host *sessionhost.Client) (*Command, error
 		return nil, err
 	}
 	id := ID()
-	status := Status{ID: id, Spec: spec, Mode: "pipe", StartedAt: time.Now().UnixMilli()}
+	status := Status{ID: id, Spec: spec, Mode: "pipe", StartedAt: time.Now().UnixMilli(), Queued: queued}
 	if len(spec.Argv) > 0 {
 		status.Mode = "managed"
 	}
@@ -497,7 +503,7 @@ func (m *Manager) register(spec Spec, host *sessionhost.Client) (*Command, error
 	if err != nil {
 		return nil, err
 	}
-	c := &Command{spool: spool, finished: make(chan struct{}), status: status, hostRoot: m.hostRoot, hostBackend: m.backend, wake: make(chan struct{})}
+	c := &Command{spool: spool, finished: make(chan struct{}), status: status, hostRoot: m.hostRoot, hostBackend: m.backend, wake: make(chan struct{}), ended: m.wakeQueue}
 	if status.Mode == "pipe" {
 		c.lastPublished = time.Now()
 	}
@@ -628,6 +634,7 @@ func (c *Command) completeThen(exit *int, signal string, cause error, report *Re
 	c.once.Do(func() {
 		c.mu.Lock()
 		c.status.Done = true
+		c.status.Queued = ""
 		c.status.ExitCode = exit
 		c.status.Signal = signal
 		c.status.Report = report
@@ -647,6 +654,9 @@ func (c *Command) completeThen(exit *int, signal string, cause error, report *Re
 			recorded(err == nil)
 		}
 		close(c.finished)
+		if c.ended != nil {
+			c.ended()
+		}
 	})
 }
 
@@ -848,6 +858,10 @@ func (m *Manager) Start(spec Spec) (*Command, error) {
 			return nil, err
 		}
 	}
+	// A command there is no memory for waits, registered, and starts later.
+	if c, err := m.queueForMemory(spec); c != nil || err != nil {
+		return c, err
+	}
 	if m.hostRoot != "" {
 		return m.startHosted(spec)
 	}
@@ -855,44 +869,7 @@ func (m *Manager) Start(spec Spec) (*Command, error) {
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(spec.Argv[0], spec.Argv[1:]...)
-	cmd.Dir = spec.Cwd
-	cmd.Env = spec.Env
-	cmd.Stdout = writer{c, "stdout"}
-	cmd.Stderr = writer{c, "stderr"}
-	// Bound inherited descriptors after the direct child exits. Cancellation
-	// terminates the entire process group, including background grandchildren.
-	cmd.WaitDelay = time.Second
-	// Close must either observe an owned process or prevent this start.
-	// Registration and process creation are separate fallible steps.
-	m.mu.Lock()
-	if m.closed {
-		m.mu.Unlock()
-		c.finish(nil, "", errors.New("runner closed before command start"))
-		return c, nil
-	}
-	c.mu.Lock()
-	guard, err := processguard.Start(cmd)
-	if err == nil {
-		c.process = guard
-	}
-	c.mu.Unlock()
-	m.mu.Unlock()
-	if err != nil {
-		c.finish(nil, "", fmt.Errorf("start failed: %w", err))
-		return c, nil
-	}
-	go func() {
-		var timer *time.Timer
-		if spec.MaxDurationMs > 0 {
-			timer = time.AfterFunc(time.Duration(spec.MaxDurationMs)*time.Millisecond, func() { _ = guard.Stop() })
-		}
-		outcome, err := guard.Wait()
-		if timer != nil {
-			timer.Stop()
-		}
-		c.finish(exitCode(outcome), outcome.Signal, err)
-	}()
+	m.run(c, spec)
 	return c, nil
 }
 
@@ -909,7 +886,7 @@ func (m *Manager) startHosted(spec Spec) (*Command, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	host, launchErr := m.backend.Launch(ctx, m.hostRoot, sessionhost.Options{Kind: "command", Owner: spec.SessionID, Label: Label(spec)})
-	c, err := m.register(spec, host)
+	c, err := m.register(spec, host, "")
 	if err != nil {
 		if host != nil {
 			_ = m.backend.Stop(ctx, m.hostRoot, host.ID())
@@ -1202,6 +1179,12 @@ func (c *Command) Cancel() error {
 	c.mu.Lock()
 	done, unconfirmed, detaching := c.status.Done, c.status.CleanupUnconfirmed(), c.detaching
 	host, process := c.host, c.process
+	// A command stopped while it waits for memory never starts.
+	withdrawn := !done && c.status.Queued != "" && !c.withdrawn
+	if withdrawn {
+		c.withdrawn = true
+	}
+	launching := c.launching
 	c.mu.Unlock()
 	// Stopping happens outside the lock: a host write can wait on the network,
 	// and Status, List and capture must not wait with it.
@@ -1212,6 +1195,11 @@ func (c *Command) Cancel() error {
 		return nil
 	case detaching:
 		return errors.New("command is owned by another Runner")
+	case withdrawn:
+		c.finish(nil, "", errors.New("stopped before it started: it was waiting for memory"))
+		return nil
+	case launching && host == nil && process == nil:
+		return errors.New("the command is starting; stop it again in a moment")
 	case host == nil && process == nil && c.Status().Following:
 		// A `lazybox run` stops its own command when it next asks (FollowPipe).
 		c.mu.Lock()
@@ -1245,7 +1233,12 @@ func (c *Command) Wait(ctx context.Context) (Status, error) {
 	}
 }
 func (c *Command) Next(ctx context.Context, cursor uint64) (journal.Record, error) {
-	r, err := c.spool.Next(ctx, cursor)
+	spool, done, err := c.spool.reading()
+	if err != nil {
+		return journal.Record{}, err
+	}
+	defer done()
+	r, err := spool.Next(ctx, cursor)
 	if err == io.EOF {
 		s := c.Status()
 		if s.Error != "" {
@@ -1265,10 +1258,15 @@ func (c *Command) Read(ctx context.Context, offset uint64, limit int) ([]byte, S
 	if limit <= 0 || limit > 64<<10 {
 		limit = 64 << 10
 	}
+	spool, done, err := c.spool.reading()
+	if err != nil {
+		return nil, s, err
+	}
+	defer done()
 	out := []byte{}
-	count := c.spool.Count()
+	count := spool.Count()
 	for cursor := uint64(0); cursor < count && len(out) < limit; cursor++ {
-		r, err := c.spool.Next(ctx, cursor)
+		r, err := spool.Next(ctx, cursor)
 		if err != nil {
 			return nil, s, err
 		}
@@ -1295,10 +1293,15 @@ func (c *Command) Read(ctx context.Context, offset uint64, limit int) ([]byte, S
 // Tail returns up to limit bytes of the command's latest output, reading the
 // journal backwards from its end so a long-running server costs nothing extra.
 func (c *Command) Tail(ctx context.Context, limit int) []byte {
+	spool, done, err := c.spool.reading()
+	if err != nil {
+		return nil
+	}
+	defer done()
 	var chunks [][]byte
 	total := 0
-	for cursor := c.spool.Count(); cursor > 0 && total < limit; cursor-- {
-		r, err := c.spool.Next(ctx, cursor-1)
+	for cursor := spool.Count(); cursor > 0 && total < limit; cursor-- {
+		r, err := spool.Next(ctx, cursor-1)
 		if err != nil {
 			break
 		}
@@ -1377,6 +1380,7 @@ func (m *Manager) shutdown(detach bool) error {
 		}
 		cancel()
 	}
+	m.spools.close()
 	return errors.Join(failures...)
 }
 

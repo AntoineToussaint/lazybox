@@ -31,6 +31,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -45,7 +46,7 @@ type Record struct {
 
 // segment is one file of the journal: its bytes are the journal's from start.
 type segment struct {
-	f     *os.File
+	f     *file
 	path  string
 	start int64 // the journal position of its first byte
 	size  int64 // the bytes of its complete records
@@ -72,6 +73,8 @@ type Journal struct {
 	// The records Marking selects, by sequence, ascending.
 	mark  func(json.RawMessage) bool
 	marks []uint64
+	// each sees every record as the journal is read at open (Each).
+	each func(Record) error
 }
 
 // Option configures a journal as it opens.
@@ -82,6 +85,14 @@ type Option func(*Journal)
 // reader finds them without parsing the file. mark sees each value once.
 func Marking(mark func(json.RawMessage) bool) Option {
 	return func(j *Journal) { j.mark = mark }
+}
+
+// Each calls visit with every record as the journal is read at open, in
+// order: a caller that replays a journal to rebuild its state does so in the
+// pass that opens it, instead of reading and decoding every record again. An
+// error from visit fails the open.
+func Each(visit func(Record) error) Option {
+	return func(j *Journal) { j.each = visit }
 }
 
 // Rollover makes the journal a chain of segments, each within the budget
@@ -175,10 +186,12 @@ func (j *Journal) load(path string, readonly, last bool) (stop bool, err error) 
 	if readonly {
 		flags = os.O_RDONLY
 	}
-	f, err := os.OpenFile(path, flags, 0600)
+	opened, err := os.OpenFile(path, flags, 0600)
 	if err != nil {
 		return false, err
 	}
+	f := &file{File: opened}
+	usage.open.Add(1)
 	info, err := f.Stat()
 	if err != nil {
 		f.Close()
@@ -200,7 +213,7 @@ func (j *Journal) load(path string, readonly, last bool) (stop bool, err error) 
 		j.segments = append(j.segments, s)
 		return true, nil
 	}
-	r := bufio.NewReader(f)
+	r := bufio.NewReader(counted{f.File})
 	for {
 		line, e := r.ReadBytes('\n')
 		if e == io.EOF && len(line) == 0 {
@@ -233,6 +246,12 @@ func (j *Journal) load(path string, readonly, last bool) (stop bool, err error) 
 		if j.mark != nil && j.mark(record.Value) {
 			j.marks = append(j.marks, record.Sequence)
 		}
+		if j.each != nil {
+			if e = j.each(record); e != nil {
+				f.Close()
+				return false, e
+			}
+		}
 		if !j.rollover && j.size > j.limit {
 			f.Close()
 			return false, ErrFull
@@ -244,7 +263,7 @@ func (j *Journal) load(path string, readonly, last bool) (stop bool, err error) 
 
 // tear removes an incomplete last record from a segment, keeping its bytes
 // in `<segment>.torn` for diagnosis.
-func tear(f *os.File, path string, at int64, partial []byte) error {
+func tear(f *file, path string, at int64, partial []byte) error {
 	torn, err := os.OpenFile(path+".torn", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
 	if err != nil {
 		return err
@@ -326,7 +345,7 @@ func (j *Journal) append(value any, reserved bool) (Record, error) {
 		}
 	}
 	s := &j.segments[len(j.segments)-1]
-	written, err := writeAt(s.f, b, s.size)
+	written, err := writeAt(s.f.File, b, s.size)
 	if err == nil && int64(written) != n {
 		err = io.ErrShortWrite
 	}
@@ -366,10 +385,12 @@ var writeAt = (*os.File).WriteAt
 // roll starts the next segment; j.mu is held.
 func (j *Journal) roll() error {
 	path := segmentPath(j.path, len(j.segments))
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	created, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
 	if err != nil {
 		return fmt.Errorf("start journal segment: %w", err)
 	}
+	f := &file{File: created}
+	usage.open.Add(1)
 	// The new name must survive a crash as surely as what is written in it.
 	if err = syncDir(filepath.Dir(path)); err != nil {
 		f.Close()
@@ -404,7 +425,9 @@ func readAt(segments []segment, b []byte, at int64) error {
 			continue
 		}
 		part := b[:min(int64(len(b)), s.start+s.size-at)]
-		if _, err := s.f.ReadAt(part, at-s.start); err != nil {
+		n, err := s.f.ReadAt(part, at-s.start)
+		usage.read.Add(int64(n))
+		if err != nil {
 			return err
 		}
 		b, at = b[len(part):], at+int64(len(part))
@@ -683,7 +706,9 @@ func tailOf(path string, maxBytes int64) (data []byte, cut bool, err error) {
 	}
 	start := max(info.Size()-maxBytes, 0)
 	data = make([]byte, info.Size()-start)
-	if _, err = f.ReadAt(data, start); err != nil && !errors.Is(err, io.EOF) {
+	n, err := f.ReadAt(data, start)
+	usage.read.Add(int64(n))
+	if err != nil && !errors.Is(err, io.EOF) {
 		return nil, false, err
 	}
 	if start > 0 {
@@ -702,3 +727,144 @@ func tailOf(path string, maxBytes int64) (data []byte, cut bool, err error) {
 	}
 	return data, start > 0, nil
 }
+
+// Ends reads the two ends of the journal file at path without reading what
+// lies between them: its first record, and its records from the last one
+// backwards for as long as more returns true. A caller that needs only how a
+// journal ended (a finished command's completion) then reads a few kilobytes
+// of it, whatever its size. It is for a journal without Rollover: it reads
+// the one file.
+//
+// ok is false when the ends cannot be read that way, and the caller opens the
+// journal instead: the file is empty, its last line is incomplete, a record at
+// either end does not read or is out of sequence, or more than maxBytes would
+// have to be read. What lies between the ends is not validated; opening the
+// journal does that.
+func Ends(path string, maxBytes int64, more func(Record) bool) (first Record, ok bool, err error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return Record{}, false, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return Record{}, false, err
+	}
+	size := info.Size()
+	if size == 0 {
+		return Record{}, false, nil
+	}
+	// tail holds the file's bytes from start to its end; it grows backwards.
+	var tail []byte
+	start := size
+	grow := func() (bool, error) {
+		if start == 0 || size-start >= maxBytes {
+			return false, nil
+		}
+		want := min(max(4*(size-start), endsChunk), maxBytes, size)
+		at := size - want
+		head := make([]byte, start-at)
+		n, e := f.ReadAt(head, at)
+		usage.read.Add(int64(n))
+		if e != nil {
+			return false, e
+		}
+		tail, start = append(head, tail...), at
+		return true, nil
+	}
+	if grown, e := grow(); e != nil || !grown {
+		return Record{}, false, e
+	}
+	if tail[len(tail)-1] != '\n' {
+		return Record{}, false, nil // Its last record was never finished.
+	}
+	end := int64(len(tail)) // Past the newline of the next line to read, in tail.
+	var next uint64         // The sequence the next record read must have; 0: any.
+	reachedFirst := false
+	for {
+		at := int64(bytes.LastIndexByte(tail[:end-1], '\n'))
+		if at < 0 && start > 0 {
+			before := int64(len(tail))
+			grown, e := grow()
+			if e != nil || !grown {
+				return Record{}, false, e
+			}
+			end += int64(len(tail)) - before
+			continue
+		}
+		var record Record
+		if json.Unmarshal(tail[at+1:end], &record) != nil || record.Sequence == 0 || (next != 0 && record.Sequence != next) {
+			return Record{}, false, nil
+		}
+		if at < 0 {
+			// The first line of the file.
+			if record.Sequence != 1 {
+				return Record{}, false, nil
+			}
+			first, reachedFirst = record, true
+		}
+		if !more(record) || at < 0 {
+			break
+		}
+		end, next = at+1, record.Sequence-1
+	}
+	if reachedFirst {
+		return first, true, nil
+	}
+	// The first record, from the start of the file.
+	var head []byte
+	for {
+		if int64(len(head)) >= min(maxBytes, size) {
+			return Record{}, false, nil
+		}
+		part := make([]byte, min(max(3*int64(len(head)), endsChunk), maxBytes-int64(len(head)), size-int64(len(head))))
+		n, e := f.ReadAt(part, int64(len(head)))
+		usage.read.Add(int64(n))
+		if e != nil {
+			return Record{}, false, e
+		}
+		head = append(head, part...)
+		if at := bytes.IndexByte(head, '\n'); at >= 0 {
+			if json.Unmarshal(head[:at+1], &first) != nil || first.Sequence != 1 {
+				return Record{}, false, nil
+			}
+			return first, true, nil
+		}
+	}
+}
+
+// endsChunk is what Ends reads of an end first: a completion, and the record
+// that registers a command, each usually fit.
+const endsChunk = 4 << 10
+
+// file is a journal's open file, counted while it is open (Usage).
+type file struct {
+	*os.File
+	closed bool
+}
+
+func (f *file) Close() error {
+	err := f.File.Close()
+	if !f.closed {
+		f.closed = true
+		usage.open.Add(-1)
+	}
+	return err
+}
+
+// counted counts what is read through it (Usage).
+type counted struct{ r io.Reader }
+
+func (c counted) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	usage.read.Add(int64(n))
+	return n, err
+}
+
+var usage struct{ open, read atomic.Int64 }
+
+// Usage is what the process's journals hold and have cost: the journal files
+// open now, and the bytes read from journal files since the process started.
+// A test of how a journal is opened asserts on them; nothing else depends on
+// them.
+func Usage() (openFiles, bytesRead int64) { return usage.open.Load(), usage.read.Load() }

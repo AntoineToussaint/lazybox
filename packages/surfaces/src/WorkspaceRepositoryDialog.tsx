@@ -9,7 +9,7 @@ import { useRunner } from "./RunnerContext";
 import { useRunnerSettings } from "./RunnerSettings";
 import { branchForName, suggestWorkspaceName } from "./repository-model";
 import { Icon } from "./Icons";
-import { forgetStarts, StartFromChip, StartFromPicker, useRepositoryStarts } from "./StartFrom";
+import { askOrigin, forgetStarts, StartFromChip, StartFromPicker, useRepositoryStarts } from "./StartFrom";
 import { parseTaskChoices, rememberTask, TASK_CHOICES_PREFERENCE } from "./new-task-model";
 import { readPreference, writePreference } from "./view-state";
 import { startsFor } from "./start-from-model";
@@ -101,6 +101,9 @@ export function WorkspaceRepositoryDialog({
     [startPicker, setStartPicker] = useState<string>();
   const [copyLoaded, setCopyLoaded] = useState(!copy?.members.length);
   const [copyError, setCopyError] = useState("");
+  // Repositories of a clone whose start branch origin no longer has (merged
+  // and deleted, usually): identity → that branch. They start from the default.
+  const [goneStarts, setGoneStarts] = useState<Record<string, string>>({});
   useEffect(() => {
     if (!copy || !catalog || copyLoaded) return;
     const next: Record<string, string> = {};
@@ -114,9 +117,28 @@ export function WorkspaceRepositoryDialog({
       next[entry.identity] = base === "HEAD" ? "" : base.replace(/^refs\/(remotes\/origin|heads)\//, "");
     }
     setCopyError("");
-    setSelected(new Set(Object.keys(next)));
-    setStarts(next);
-    setCopyLoaded(true);
+    // The source workspace's start branch is checked with origin before it is
+    // offered: a workspace outlives the branch it started from, and the Runner
+    // refuses to start from one origin does not have. When origin cannot be
+    // asked the choice stands, and the Runner decides with what it last fetched.
+    let live = true;
+    void (async () => {
+      const gone: Record<string, string> = {};
+      await Promise.all(Object.entries(next).filter(([, branch]) => branch).map(async ([identity, branch]) => {
+        try {
+          const info = await askOrigin(api, identity);
+          if (!live) return;
+          setStartInfo(identity, info);
+          if (info.remote && !info.branches.some(known => known.name === branch)) { gone[identity] = branch; next[identity] = ""; }
+        } catch { /* origin was not asked */ }
+      }));
+      if (!live) return;
+      setSelected(new Set(Object.keys(next)));
+      setStarts(next);
+      setGoneStarts(gone);
+      setCopyLoaded(true);
+    })();
+    return () => { live = false; };
   }, [copy, catalog, copyLoaded]);
   const repositoryName = (identity: string) =>
     catalog?.entries.find((r) => r.identity === identity)?.name || identity.replace(/^github:/, "");
@@ -352,6 +374,7 @@ export function WorkspaceRepositoryDialog({
                 onClose={() => closeStart(identity)}
                 onPick={(picked) => {
                   setStarts((current) => ({ ...current, [identity]: picked }));
+                  setGoneStarts(({ [identity]: _, ...rest }) => rest);
                   closeStart(identity);
                 }}
               />
@@ -375,6 +398,13 @@ export function WorkspaceRepositoryDialog({
           chooseRepositoryFolder={chooseRepositoryFolder}
         />
       </div>}
+      {!empty && chosen.filter(identity => goneStarts[identity]).map(identity => (
+        <p key={identity} className="start-from-gone" role="status">
+          <strong>{repositoryName(identity)}</strong>: origin no longer has <code>{goneStarts[identity]}</code>, where this workspace started.
+          The copy starts from {startInfo[identity]?.defaultBranch ? <code>{startInfo[identity]?.defaultBranch}</code> : "the default branch"} instead.{" "}
+          <button type="button" className="link-button" disabled={busy} onClick={() => setStartPicker(identity)}>Choose another branch</button>
+        </p>
+      ))}
       {error && (
         <p className="error" role="alert">
           {error}

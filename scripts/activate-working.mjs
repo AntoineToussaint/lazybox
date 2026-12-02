@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { DESKTOP_BUILD_LIMIT_MS, DESKTOP_WINDOW_LIMIT_MS, environmentPaths, promote, readValidatedRelease, waitForDesktop } from './environments.mjs';
+import { DESKTOP_BUILD_LIMIT_MS, DESKTOP_WINDOW_LIMIT_MS, environmentPaths, prebuildRunner, promote, readValidatedRelease, registerOnlyCurrentApp, waitForDesktop, workingAppPath } from './environments.mjs';
 import { attachClient, controlService, serviceStatus } from './runner-service.mjs';
 
 const exec = promisify(execFile);
@@ -61,8 +61,10 @@ async function stopClients(root, paths) {
   const stopping = new Set();
   for (const line of stdout.split('\n')) {
     const match = /^\s*(\d+)\s+(.+)$/.exec(line);
-    if (!match || !match[2].startsWith(prefix) || !match[2].endsWith(suffix)) continue;
-    if (!/^[A-Za-z0-9._-]+$/.test(match[2].slice(prefix.length, -suffix.length))) continue;
+    if (!match || !match[2].endsWith(suffix)) continue;
+    // The one path Working runs from, or (a client of an older launcher) a release's own app.
+    const installed = match[2] === workingAppPath(paths) + suffix.slice('/Lazybox.app'.length);
+    if (!installed && (!match[2].startsWith(prefix) || !/^[A-Za-z0-9._-]+$/.test(match[2].slice(prefix.length, -suffix.length)))) continue;
     const pid = Number(match[1]);
     try { process.kill(pid, 'SIGTERM'); stopping.add(pid); }
     catch (error) { if (error.code !== 'ESRCH') throw error; }
@@ -124,10 +126,14 @@ async function startWorking(root, paths, source, installed, directory, waitForWi
   }
 }
 
-export async function activateWorking(root, id, { windowLimitMs } = {}) {
+export async function activateWorking(root, id, { windowLimitMs, build, register } = {}) {
   const paths = environmentPaths(root, 'working');
   const { source, metadata } = await readValidatedRelease(root, id);
   if (!metadata.revision || metadata.revision !== process.env.LAZYBOX_BUILD_REVISION) throw new Error('Working candidate revision changed before activation');
+  // Compile the candidate's Runner while the current one still serves. However
+  // long it takes, nothing is stopped until it exists, and a candidate that
+  // does not compile leaves Working exactly as it was.
+  await prebuildRunner(source, build);
   const service = await serviceStatus(root);
   const pin = join(paths.directory, 'current.json'), previous = await optionalJSON(pin);
   await mkdir(paths.directory, { recursive: true });
@@ -143,6 +149,7 @@ export async function activateWorking(root, id, { windowLimitMs } = {}) {
     await stopClients(root, paths);
     await promote(root, id);
     promoted = true;
+    await registerOnlyCurrentApp(root, id, register);
     await startWorking(root, paths, source, service.installed, directory, true, windowLimitMs);
   } catch (error) {
     try {
@@ -154,6 +161,7 @@ export async function activateWorking(root, id, { windowLimitMs } = {}) {
           const restore = join(directory, 'previous.json');
           await writeFile(restore, JSON.stringify(previous), { mode: 0o600 });
           await rename(restore, pin);
+          await registerOnlyCurrentApp(root, previous.id, register);
         } else await rm(pin, { force: true });
       }
       if (previous && stopped) await startWorking(root, paths, source, service.installed, directory, false);

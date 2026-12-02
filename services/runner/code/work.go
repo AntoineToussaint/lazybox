@@ -12,6 +12,7 @@ import (
 	"syscall"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/devices"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/diagnostics"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/remote"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/restart"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
@@ -144,6 +145,9 @@ func configureRunnerAt(ctx context.Context, config *adapters.Configuration, addr
 		lock.Close()
 		return nil, err
 	}
+	// From before its state is opened, so a slow start can be looked at too:
+	// `kill -INFO <pid>` writes what every goroutine waits on (RUNNING.md).
+	diagnostics.Watch(ctx, filepath.Join(cfg.State, "diagnostics"))
 	bench, err := runner.New(cfg)
 	if err != nil {
 		lock.Close()

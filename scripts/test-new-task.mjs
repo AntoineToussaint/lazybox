@@ -357,6 +357,33 @@ try {
   assert.equal(started.options.workflow, 'execute');
   assert.equal(started.options.permission || '', '');
   assert.ok(!started.resumeReference);
+
+  // A workspace outlives the branch it started from: once merged, origin
+  // deletes it. Cloning that workspace starts the copy from the default
+  // branch and says so, instead of offering a start the Runner must refuse.
+  source.members[0].spec.baseRef = 'refs/remotes/origin/feat/merged-and-deleted';
+  await page.reload();
+  await page.locator('.workspace-row').filter({ hasText: source.name }).locator('.workspace-link').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Clone workspace…' }).click();
+  const stale = page.getByRole('dialog', { name: 'Clone workspace', exact: true });
+  const gone = stale.locator('.start-from-gone');
+  await expect(gone).toHaveText(/^fixture-team\/api: origin no longer has feat\/merged-and-deleted, where this workspace started\. The copy starts from main instead\./);
+  await expect(stale.getByRole('button', { name: /^fixture-team\/api starts from main\b/ })).toBeVisible();
+  await stale.getByRole('textbox', { name: 'Workspace name' }).fill('Cache after the merge');
+  await stale.getByRole('button', { name: 'Create workspace' }).click();
+  await expect(stale).toBeHidden();
+  assert.equal(f.collections.at(-1).name, 'Cache after the merge');
+  assert.ok(!since('PrepareWorkspace').at(-1).body.startFrom?.['github:fixture-team/api'], 'the copy starts from the default branch');
+  // The notice leads to that repository's picker, and goes once a branch is chosen.
+  await page.locator('.workspace-row').filter({ hasText: source.name }).locator('.workspace-link').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Clone workspace…' }).click();
+  await gone.getByRole('button', { name: 'Choose another branch' }).click();
+  await stale.getByRole('combobox', { name: 'Branch of fixture-team/api to start from' }).fill('release/1.4');
+  await stale.getByRole('option', { name: /release\/1\.4/ }).first().click();
+  await expect(stale.getByRole('button', { name: /^fixture-team\/api starts from release\/1\.4\b/ })).toBeVisible();
+  await expect(gone).toHaveCount(0);
+  await stale.getByRole('button', { name: 'Cancel' }).click();
+  await expect(stale).toBeHidden();
   await drainPageErrors(starterErrors);
   assert.deepEqual(starterErrors, [], 'no page errors (starter tab)');
   await context.close();

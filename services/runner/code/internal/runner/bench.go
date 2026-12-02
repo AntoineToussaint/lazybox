@@ -53,8 +53,14 @@ type Gateway struct {
 }
 type Config struct {
 	// Zero selects bounded defaults (32 agents, 128 commands), never unlimited.
-	MaxLiveAgents     int                       `json:"maxLiveAgents,omitempty"`
-	MaxLiveCommands   int                       `json:"maxLiveCommands,omitempty"`
+	MaxLiveAgents   int `json:"maxLiveAgents,omitempty"`
+	MaxLiveCommands int `json:"maxLiveCommands,omitempty"`
+	// CommandMemoryBudget is the memory, in bytes, the Runner's managed
+	// commands may hold between them before a new one waits (DECISIONS.md
+	// D17). Zero selects half of the machine's physical memory.
+	CommandMemoryBudget int64 `json:"commandMemoryBudget,omitempty"`
+	// CommandMemory measures it; nil is the machine's own (systemMemory).
+	CommandMemory     commands.MemoryProbe      `json:"-"`
 	SnippetPacks      []string                  `json:"snippetPacks,omitempty"`
 	SnippetCommand    string                    `json:"snippetCommand,omitempty"`
 	SnippetDirectory  string                    `json:"snippetDirectory,omitempty"`
@@ -308,6 +314,9 @@ func New(cfg Config) (*Bench, error) {
 	if cfg.MaxLiveAgents < 0 || cfg.MaxLiveCommands < 0 {
 		return nil, errors.New("live agent and command limits must not be negative; zero selects bounded defaults")
 	}
+	if cfg.CommandMemoryBudget < 0 {
+		return nil, errors.New("the command memory budget must not be negative; zero selects half of the machine's memory")
+	}
 	if cfg.MaxLiveAgents == 0 {
 		cfg.MaxLiveAgents = 32
 	}
@@ -413,6 +422,10 @@ func New(cfg Config) (*Bench, error) {
 	if err != nil {
 		return nil, err
 	}
+	if cfg.CommandMemory == nil {
+		cfg.CommandMemory = systemMemory{}
+	}
+	manager.LimitMemory(commandMemoryBudget(cfg.CommandMemoryBudget), cfg.CommandMemory)
 	files, err := attachments.New(filepath.Join(cfg.State, "attachments"))
 	if err != nil {
 		_ = manager.Detach()

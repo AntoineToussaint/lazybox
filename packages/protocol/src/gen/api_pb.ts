@@ -5638,7 +5638,8 @@ export type MessageOrigin = Message$1<"lazybox.bench.v1.MessageOrigin"> & {
    * repository_added, repository_declined, review_brief, review_findings,
    * review_round, agent_ask, agent_answer, mission_brief, continuation, or
    * between an orchestrator and an agent it started: agent_brief, agent_note
-   * or agent_report.
+   * or agent_report; command_finished when a command the agent left in the
+   * background ended.
    *
    * @generated from field: string kind = 1;
    */

@@ -1048,7 +1048,7 @@ func (s *Service) WaitCommand(ctx context.Context, r *pb.CommandRequest) (*pb.Co
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	status, err := c.Wait(ctx)
+	status, err := s.Bench.WaitCommand(ctx, c)
 	if err != nil {
 		return nil, rpcError(err)
 	}

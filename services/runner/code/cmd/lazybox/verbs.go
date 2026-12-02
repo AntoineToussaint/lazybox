@@ -460,7 +460,7 @@ func (c *cli) wait(args []string) error {
 		return err
 	}
 	if len(positional) != 1 {
-		return fail(exitUsage, "usage: lazybox wait <conversation> --until idle|needs-input [--timeout 30m]")
+		return fail(exitUsage, "usage: lazybox wait <conversation> --until idle|needs-input [--timeout 30m] | lazybox wait <command> [--timeout 30m]")
 	}
 	if *until != "idle" && *until != "needs-input" {
 		return fail(exitUsage, "--until is idle or needs-input")
@@ -469,13 +469,22 @@ func (c *cli) wait(args []string) error {
 	if err != nil {
 		return err
 	}
+	if c.agentSession(cl) != "" {
+		// An agent waits for its own commands (`lazybox ls` lists them).
+		return c.waitCommand(cl, positional[0], *timeout)
+	}
 	k, err := loadCatalog(c.ctx, cl)
 	if err != nil {
 		return err
 	}
 	v, err := k.findConversation(positional[0])
 	if err != nil {
-		return err
+		var coded exitError
+		if !errors.As(err, &coded) || coded.code != exitNotFound {
+			return err
+		}
+		// Not a conversation: a command.
+		return c.waitCommand(cl, positional[0], *timeout)
 	}
 	ctx, cancel := context.WithTimeout(c.ctx, *timeout)
 	defer cancel()

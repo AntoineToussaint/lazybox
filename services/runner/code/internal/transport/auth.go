@@ -100,6 +100,11 @@ var agentRPCs = map[string]func(agents AgentCredentials, who principal, req any)
 		r, ok := req.(*pb.CommandRequest)
 		return ok && ownsCommand(agents, who.session, r.CommandId)
 	},
+	// `lazybox wait ID` blocks until one of the execution's own commands ends.
+	pb.RunnerService_WaitCommand_FullMethodName: func(agents AgentCredentials, who principal, req any) bool {
+		r, ok := req.(*pb.CommandRequest)
+		return ok && ownsCommand(agents, who.session, r.CommandId)
+	},
 	pb.RunnerService_ListCommands_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
 		r, ok := req.(*pb.ListCommandsRequest)
 		return ok && r.SessionId != "" && r.SessionId == who.session

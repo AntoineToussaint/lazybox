@@ -80,8 +80,15 @@ tree's listening sockets: `lsof`, or `/proc` on Linux,
 (`npm run dev`, `pnpm start`, `make up`, `vite`, `rails s`, `uvicorn`,
 `docker compose up` without `-d`, `tail -f`, `--watch`, …:
 `internal/serverlike`, whose vectors the client's Run buttons share). A
-command that is neither keeps being waited for (a long test run, say), and
-moves as soon as it opens a port. `--background` moves any command once it
+command that is neither keeps being waited for (a long build, say), and
+moves as soon as it opens a port (its ports are looked at every 2 seconds at
+first, then less and less often, down to every 30). **A run that ends by
+itself is never moved for a port**: a test suite, a check or a build
+(`go test`, `npm test`, `npm run test:ui`, `make check`, `pytest`,
+`node scripts/release-gates.mjs`, …: `serverlike.Ends`, decided by the last
+command of the script, and only when nothing in it looks like a server)
+opens ports of its own, and its result belongs to the call that ran it.
+`--background` moves any command once it
 has run two seconds (so a command that fails at once still reports its
 failure); `--wait` keeps it in the foreground until it exits. A command that
 ends within the grace period is an ordinary run, whatever it looks like.
@@ -132,9 +139,31 @@ anything, after 6 hours of silence otherwise. The producer's output still
 reaches its terminal; only the console stops.
 
 **Inside an agent**, `lazybox ls` lists the agent's own commands (running
-first, a background server with its URL, then the last five that ended) and
-`lazybox stop ID` stops one; the agent's credential lists and stops its own
-commands only. The agent briefing says all this in two sentences.
+first, a background server with its URL, then the last five that ended),
+`lazybox stop ID` stops one and `lazybox wait ID` waits for one; the agent's
+credential lists, stops and waits for its own commands only. The agent
+briefing says all this in three sentences.
+
+**When a background run ends by itself.** The agent's call returned long ago
+with "running in the background" and exit 0, so it holds no result. The
+follower records the exit with the compact view the call would have printed
+(built from the full-output file), and the agent gets it one of two ways,
+neither of which is polling:
+
+- `lazybox wait ID [--timeout 30m]` blocks until the command ends, prints
+  that view and exits with the command's status (5 when it still runs after
+  the timeout, 3 for a command that is not the caller's). It survives a
+  Runner restart. The person can wait for any command by its id the same way.
+- Otherwise the Runner sends the agent the result as a message of the
+  conversation (`command_finished`, shown as *Background command ended*,
+  written by Lazybox and never as the person's): at once when the agent is
+  idle, after its turn when it is busy (`runner/command_finished.go`).
+
+A command that was stopped on request (`lazybox stop`, Stop in Lazybox), one
+a `lazybox wait` is blocked on, and a run that never left the foreground are
+not announced: their result already has a reader. The background report
+names `lazybox wait ID`, so an agent that expected the command to end knows
+what to run.
 
 `cmd | lazybox log` is unchanged for agents: a transparent tee for output from
 a producer lazybox did not start. It cannot know the exit status, so `run` is
@@ -461,7 +490,7 @@ and `${LAZYBOX_V2_CLI}` as `lazybox`.
 | 6 | **Measure before going further.** Record per-run bytes in/out and the gortk filter in telemetry. Judge by cost per completed task and failure rate, not bytes saved. | Recording done (telemetry `commands`); no report or analysis yet |
 | 7 | **Opt-in automatic wrapping** of known noisy commands (test, build, lint, install) through a Claude `PreToolUse` rewrite and the Codex equivalent. Only with step 6 showing a benefit; fall back to the original command on any wrapper error to avoid retry loops. | Later |
 | 8 | **Retention.** Delete full-output files with their session; bound total size. | Done |
-| 9 | **Servers and watchers never block.** `lazybox run` moves a command that still runs after its grace period and listens on a port or looks like a server to the background (same process, a follower); Stop and Move to background from Lazybox; `lazybox ls`/`stop` for agents; Run buttons start servers in the background; queued messages can be sent now or steered. | Done |
+| 9 | **Servers and watchers never block.** `lazybox run` moves a command that still runs after its grace period and listens on a port or looks like a server to the background (same process, a follower); Stop and Move to background from Lazybox; `lazybox ls`/`stop` for agents; Run buttons start servers in the background; queued messages can be sent now or steered. A test run, a check or a build is waited for whatever ports it opens; a background run that ends by itself reaches its agent (`lazybox wait ID`, or a message from Lazybox), so no agent polls. | Done |
 
 ## Known limits
 
@@ -494,6 +523,12 @@ and `${LAZYBOX_V2_CLI}` as `lazybox`.
 - A server whose listening socket belongs to another process tree (Docker's
   daemon for `docker compose up`, say) has no port in the report or the
   console; the command line still moves it to the background.
+- `serverlike.Ends` is a guess too: a script whose last command is a test run
+  but which left a server running earlier (`./serve & npm test`) is waited
+  for until the test run ends, and a suite under an unusual name that opens
+  a port is still moved (its agent then gets the result as above).
+- Not verified: a live agent receiving the *Background command ended*
+  message and acting on it (the tests use a scripted agent).
 - The server heuristics are a guess: a command with a server's name that ends
   on its own within the grace period is an ordinary run, and one with an
   unusual name is moved only once it listens on a port.

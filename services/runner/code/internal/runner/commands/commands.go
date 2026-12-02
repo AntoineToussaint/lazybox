@@ -774,6 +774,14 @@ func (c *Command) Follow(ctx context.Context, update FollowUpdate, wait time.Dur
 	return reply(), nil
 }
 
+// StopRequested reports that the run was asked to stop (CancelCommand): its
+// end is what someone asked for, not news.
+func (c *Command) StopRequested() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.stopRequested
+}
+
 // RequestBackground asks a foreground `lazybox run` to move to the background.
 func (c *Command) RequestBackground() error {
 	c.mu.Lock()

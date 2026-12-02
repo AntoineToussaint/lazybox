@@ -10580,7 +10580,8 @@ type MessageOrigin struct {
 	// repository_added, repository_declined, review_brief, review_findings,
 	// review_round, agent_ask, agent_answer, mission_brief, continuation, or
 	// between an orchestrator and an agent it started: agent_brief, agent_note
-	// or agent_report.
+	// or agent_report; command_finished when a command the agent left in the
+	// background ended.
 	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
 	// The event in one line: "Added authority to this workspace".
 	Summary string `protobuf:"bytes,2,opt,name=summary,proto3" json:"summary,omitempty"`

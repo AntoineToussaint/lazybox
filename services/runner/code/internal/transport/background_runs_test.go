@@ -87,6 +87,15 @@ func TestBackgroundRunsAreFollowedMovedListedAndStoppedOnlyByTheirOwners(t *test
 	if _, err = f.client.CancelCommand(theirs, &pb.CommandRequest{CommandId: run.Id}); status.Code(err) != codes.PermissionDenied {
 		t.Fatal("stopped another session's run", err)
 	}
+	if _, err = f.client.WaitCommand(theirs, &pb.CommandRequest{CommandId: run.Id}); status.Code(err) != codes.PermissionDenied {
+		t.Fatal("waited for another session's run", err)
+	}
+	// Its own agent waits for it (`lazybox wait ID`); here it still runs.
+	short, cancelWait := context.WithTimeout(agent, 200*time.Millisecond)
+	if _, err = f.client.WaitCommand(short, &pb.CommandRequest{CommandId: run.Id}); status.Code(err) != codes.DeadlineExceeded {
+		t.Fatal("own wait refused, or a running command read as ended", err)
+	}
+	cancelWait()
 	if _, err = f.client.ListCommands(theirs, &pb.ListCommandsRequest{SessionId: mine.ID}); status.Code(err) != codes.PermissionDenied {
 		t.Fatal("listed another session's commands", err)
 	}

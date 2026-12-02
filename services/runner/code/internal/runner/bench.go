@@ -250,6 +250,9 @@ type Bench struct {
 	trims     sync.WaitGroup
 	// ports caches what each managed command listens on (CommandPorts).
 	ports portCache
+	// waiting counts the `lazybox wait` calls on each command
+	// (command_finished.go).
+	waiting commandWaiters
 	// Availability is the last probe of the provider programs
 	// (provider_availability.go); a test may replace its Probe.
 	Availability     *availability.Cache

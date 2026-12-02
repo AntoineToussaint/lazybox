@@ -42,6 +42,7 @@ Run tests, builds, linters, installs and other noisy commands as ` + "`lazybox r
 - Use ` + "`lazybox run --raw -- <command>`" + ` only when you must parse the exact output, such as a diff or JSON.
 - Commands get no input. Pass non-interactive flags (--yes, CI=1) rather than waiting for a prompt.
 - Servers and watchers never exit; start them with ` + "`lazybox run -- <command>`" + ` too, never with & or nohup. One still running after 20s that listens on a port or looks like a server (npm run dev, docker compose up, --watch) moves to the background, and lazybox run returns with its command id, URL, latest output and output file (` + "`--background`" + ` moves it at once). ` + "`lazybox ls`" + ` lists your commands; ` + "`lazybox stop ID`" + ` stops one.
+- A test run, a check or a build is waited for even when it opens a port. If a command you expected to end was moved to the background anyway, never poll it with a sleep loop: ` + "`lazybox wait ID`" + ` blocks until it ends, prints its result and exits with its status; and if you do not wait, Lazybox sends you its result when it ends.
 - If the workspace defines actions (the command tool's action "actions" lists them, with their URL), start its dev server with "start_action" instead: it gets the workspace's own port, and the user sees it in Run and Preview.
 - When your Mission task's approved spec, or a spec you bound with ` + "`lazybox delivery bind <spec-id>@<version>`" + `, names acceptance criteria, run the check for each as ` + "`lazybox run --check <criterion> -- <command>`" + ` and a step it depends on as ` + "`--needs <criterion>`" + `: the Runner records the result against the exact files it ran on, uncommitted changes included, so run the checks again after you commit. Before you report the work done, ` + "`lazybox delivery status`" + ` shows what is still open.
 - When reviewing in read-only mode, your shell is read-only, so a test that writes a cache, a build or a temporary file fails there: run tests, builds and gates with ` + "`lazybox review test --member <repository> -- <command>`" + ` instead. The Runner runs it in a disposable, writable checkout of the reviewed files and records the result in the review.`
@@ -113,6 +114,8 @@ func (b *Bench) FinishPipe(c *commands.Command, cause error, signal string, repo
 			b.recordObservation(commands.Status{ID: before.ID, Report: report})
 		}
 	}
+	// Read before the end wakes whoever waits (`lazybox wait`).
+	waited := b.waiting.any(before.ID)
 	if err := c.FinishPipeSignalled(cause, signal, report); err != nil {
 		return err
 	}
@@ -121,6 +124,12 @@ func (b *Bench) FinishPipe(c *commands.Command, cause error, signal string, repo
 	}
 	state := c.Status()
 	b.recordRun(state, report)
+	// A run that went on in the background ended: its agent, which was told
+	// only "running in the background", hears the result, unless it is
+	// waiting for it or the end was asked for.
+	if before.Background && !waited && !c.StopRequested() {
+		go b.tellCommandFinished(state)
+	}
 	// A `lazybox run -- gh pr create …` prints the pull request it opened.
 	go b.itemPipeFinished(c)
 	// A workspace run's view reaches an agent only if a person sends it, so it

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -26,7 +27,8 @@ import (
 
 // The commands these tests run are this test binary: LAZYBOX_TEST_SERVE
 // makes it a server (a TCP listener that says "served" per connection),
-// LAZYBOX_TEST_QUIET a program that prints one line and never exits.
+// LAZYBOX_TEST_SUITE a suite that listens for a moment and exits with that
+// status, LAZYBOX_TEST_QUIET a program that prints one line and never exits.
 func init() {
 	switch {
 	case os.Getenv("LAZYBOX_TEST_SERVE") == "1":
@@ -43,6 +45,17 @@ func init() {
 			fmt.Println("served")
 			conn.Close()
 		}
+	case os.Getenv("LAZYBOX_TEST_SUITE") != "":
+		// A test suite: it listens while it runs, then ends with a status.
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			os.Exit(3)
+		}
+		fmt.Printf("suite listening on port %d\n", l.Addr().(*net.TCPAddr).Port)
+		time.Sleep(1500 * time.Millisecond)
+		fmt.Println("2 passed, 1 failed")
+		code, _ := strconv.Atoi(os.Getenv("LAZYBOX_TEST_SUITE"))
+		os.Exit(code)
 	case os.Getenv("LAZYBOX_TEST_QUIET") == "1":
 		fmt.Println("watching for changes")
 		time.Sleep(time.Hour)
@@ -403,4 +416,58 @@ func TestABackgroundRunStopsWhenLazyboxEndsItsPipe(t *testing.T) {
 	})
 	r.set(func() { r.ended = true })
 	eventually(t, "the command's group to end", func() bool { return syscall.Kill(-int(pid), 0) != nil })
+}
+
+// A test suite opens ports of its own (a test's server, a browser suite's
+// preview) and ends by itself: it is waited for, and its result is the
+// call's, where a port alone used to send it to the background with "exit 0"
+// and leave the agent to poll for the outcome.
+func TestRunWaitsForATestRunThatListensOnAPort(t *testing.T) {
+	r, client, address := startFakeRunner(t)
+	// The suite is this binary under a test runner's name.
+	suite := filepath.Join(t.TempDir(), "pytest")
+	if err := os.Symlink(self(t), suite); err != nil {
+		t.Fatal(err)
+	}
+	var stdout bytes.Buffer
+	err := runCommand(context.Background(), client, nil, runOptions{session: "execution", outputDir: t.TempDir(), grace: 300 * time.Millisecond, endpoint: address},
+		[]string{"env", "LAZYBOX_TEST_SUITE=4", suite}, &stdout, &bytes.Buffer{})
+	var exit processExit
+	if !errors.As(err, &exit) || exit != 4 || !strings.Contains(stdout.String(), "→ exit 4") || !strings.Contains(stdout.String(), "2 passed, 1 failed") {
+		t.Fatalf("the suite's own result is the call's: %v %q", err, stdout.String())
+	}
+	if strings.Contains(stdout.String(), "in the background") {
+		t.Fatalf("a test run was taken for a server: %q", stdout.String())
+	}
+	for _, f := range r.follows {
+		if f.Background {
+			t.Fatal("the suite went to the background")
+		}
+	}
+}
+
+// A command with no telling name that listens is still moved (it may be a
+// server). When it ends by itself, its exit is recorded with the compact
+// view the call would have printed, for `lazybox wait` and for the Runner to
+// tell the agent; and the report says how to wait without polling.
+func TestABackgroundRunThatEndsRecordsTheResultItsAgentNeverGot(t *testing.T) {
+	r, client, address := startFakeRunner(t)
+	var stdout bytes.Buffer
+	err := runCommand(context.Background(), client, nil, runOptions{session: "execution", outputDir: t.TempDir(), grace: 300 * time.Millisecond, endpoint: address},
+		[]string{"env", "LAZYBOX_TEST_SUITE=4", self(t)}, &stdout, &bytes.Buffer{})
+	if err != nil || !strings.Contains(stdout.String(), "running in the background as command cmd-1") {
+		t.Fatalf("%v %q", err, stdout.String())
+	}
+	if !strings.Contains(stdout.String(), "lazybox wait cmd-1") || !strings.Contains(stdout.String(), "never a sleep loop") {
+		t.Fatalf("the report does not say how to wait: %q", stdout.String())
+	}
+	eventually(t, "the command's own exit", func() bool { return r.finish() != nil })
+	finished := r.finish()
+	if finished.Signal != "" || finished.Report == nil || finished.Report.ExitCode != 4 {
+		t.Fatalf("%+v", finished)
+	}
+	view := finished.Report.AgentView
+	if !strings.Contains(view, "→ exit 4") || !strings.Contains(view, "2 passed, 1 failed") || !strings.Contains(view, "full output") {
+		t.Fatalf("the result the agent never got: %q", view)
+	}
 }

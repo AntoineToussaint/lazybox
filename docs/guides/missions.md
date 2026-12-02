@@ -164,7 +164,7 @@ A check waits for its result: it never moves to the background, and `--backgroun
 
 The candidate is the files the check ran on: each workspace repository's commit and any uncommitted changes, taken when the run starts. Checking before you commit is fine, but committing changes the candidate, so run the checks again on what you commit. A run whose files change while it runs (an edit or a commit) records nothing and says so. A check is refused before it runs when a workspace repository is not ready.
 
-A worker on a Mission task checks against the plan's approved contract. An ordinary conversation pins a published spec.v2 version first:
+A worker on a Mission task checks against the plan's approved contract. An ordinary conversation pins a published spec.v2 version first (a `requirements.v1` version, from `lazybox artifact template requirements`, binds the same way):
 
 ```bash
 lazybox delivery bind spec-catalog@3

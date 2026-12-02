@@ -498,7 +498,7 @@ func TestRoadmapPinsWorkspaceInputAcrossEditsAndRestart(t *testing.T) {
 
 func TestEngineeringStartersPublishAsSupportedTypes(t *testing.T) {
 	s, _ := open(t, t.TempDir())
-	for name, kind := range map[string]string{"incident-timeline": "report", "pr-walkthrough": "report", "release-checklist": "todo-list", "delivery-spec": "spec"} {
+	for name, kind := range map[string]string{"incident-timeline": "report", "pr-walkthrough": "report", "release-checklist": "todo-list", "delivery-spec": "spec", "requirements": "spec"} {
 		content, err := Template(name)
 		if err != nil {
 			t.Fatal(err)

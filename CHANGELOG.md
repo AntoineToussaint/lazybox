@@ -215,6 +215,7 @@ leave out.
 
 ### Artifacts
 
+- **Requirements as records** A spec can hold its requirements as records instead of lines of text: each has an ID, a group, a level (must, should or may) and the acceptance criteria that verify it, and groups and requirements nest. The reader shows a table per group and counts what no criterion verifies yet. Start one with `lazybox artifact template requirements`; its criteria work with `lazybox delivery bind`.
 - **Agents read artifacts across workspaces** An agent reads any of your artifacts by its ID, wherever it lives, and can list another workspace's; it still publishes only in its own workspace, and a version of another workspace's artifact is refused with where it lives. A missing artifact says "no artifact" instead of "file does not exist".
 - **Start an artifact companion** The companion receives the pinned version and selection at startup. Its message box opens empty, and you can return to it from the artifact.
 - **Work beside an artifact** Open Agent companion from the reader, inspect structured documents by type, or edit the latest source and save a new version.

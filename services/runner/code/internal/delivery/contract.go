@@ -58,7 +58,7 @@ func ParseSpecV2(content string) ([]Criterion, error) {
 }
 
 // ContractFromSpec pins one published spec revision as a contract. A spec.v2
-// revision binds named criteria; a spec.v1 revision keeps its text criteria unbound.
+// or requirements.v1 revision binds named criteria; a spec.v1 revision keeps its text criteria unbound.
 func ContractFromSpec(artifact string, version uint32, digest, content string) (Contract, error) {
 	var header struct {
 		Schema             string          `json:"schema"`
@@ -73,6 +73,15 @@ func ContractFromSpec(artifact string, version uint32, digest, content string) (
 		criteria, err := ParseSpecV2(content)
 		if err != nil {
 			return Contract{}, err
+		}
+		c.Criteria = criteria
+	case RequirementsSchema:
+		criteria, err := ParseRequirementsV1(content)
+		if err != nil {
+			return Contract{}, err
+		}
+		if len(criteria) == 0 {
+			return Contract{}, fmt.Errorf("this requirements.v1 revision has no acceptance criteria to check")
 		}
 		c.Criteria = criteria
 	case "spec.v1":

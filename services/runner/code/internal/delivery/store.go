@@ -141,7 +141,7 @@ func (s *Store) Bind(conversation string, contract Contract) (Binding, error) {
 		return Binding{}, errors.New("a binding needs a conversation")
 	}
 	if !contract.Bound() {
-		return Binding{}, errors.New("only a spec.v2 revision has named criteria to bind")
+		return Binding{}, errors.New("only a spec.v2 or requirements.v1 revision has named criteria to bind")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

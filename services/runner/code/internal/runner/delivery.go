@@ -120,7 +120,7 @@ func (b *Bench) resolveCheck(e *Execution, criterion string, prerequisite bool) 
 	case !mission:
 		binding, ok := b.Delivery.Binding(conversation)
 		if !ok {
-			return nil, errors.New("no spec is bound to this conversation: publish a spec.v2 (`lazybox artifact template delivery-spec`), then `lazybox delivery bind <spec-id>@<version>`")
+			return nil, errors.New("no spec is bound to this conversation: publish a spec.v2 or requirements.v1 (`lazybox artifact template delivery-spec` or `requirements`), then `lazybox delivery bind <spec-id>@<version>`")
 		}
 		contract = binding.Contract
 		check = delivery.Check{Attempt: binding.Attempt, Subject: delivery.Subject{Conversation: conversation}}
@@ -181,7 +181,7 @@ func (b *Bench) candidateRevisions(workspace string) (map[string]string, error) 
 	return revisions, nil
 }
 
-// BindDelivery pins a published spec.v2 revision to e's conversation. A
+// BindDelivery pins a published spec.v2 or requirements.v1 revision to e's conversation. A
 // conversation working a Mission task is judged against the approved plan.
 func (b *Bench) BindDelivery(e *Execution, artifactID string, version uint32) (delivery.Binding, error) {
 	if b.Delivery == nil || b.Artifacts == nil {

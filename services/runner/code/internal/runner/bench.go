@@ -568,7 +568,10 @@ func New(cfg Config) (*Bench, error) {
 	b.watchWorkflowReviews()
 	b.openPower()
 	b.watchModelCatalog()
-	if err = b.migrateAccounts(); err != nil {
+	if err = b.migrateAccounts(); err == nil {
+		err = b.migrateReviewLoop()
+	}
+	if err != nil {
 		_ = b.Detach()
 		return nil, err
 	}

@@ -1286,6 +1286,10 @@ func (s *Service) sessionView(ctx context.Context, e *runner.Execution) (*pb.Ses
 		for _, r := range s.Bench.PendingRepositoryRequests(e) {
 			view.Pending = append(view.Pending, repositoryRequestEvent(r))
 		}
+		// So does an entry it proposed for the person's profile.
+		for _, p := range s.Bench.PendingAboutProposals(e) {
+			view.Pending = append(view.Pending, aboutProposalEvent(p))
+		}
 		// So does its request to start another conversation.
 		for _, r := range s.Bench.PendingConversationStarts(e) {
 			view.Pending = append(view.Pending, conversationStartEvent(r))

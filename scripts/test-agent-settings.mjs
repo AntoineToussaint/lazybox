@@ -65,11 +65,14 @@ try{
  // An agent proposed two entries, each quoting the person: one is added and saved, one dismissed; nothing is written for them.
  // The profile was last reviewed long ago: the person is asked, and "Still accurate" renews it on save.
  fixture.runnerSettings.aboutSuggestions=[{id:'p1',field:'expertise',text:'Terraform',level:'new',evidence:'I am new to Terraform, walk me through it',reason:'So agents explain Terraform concepts.',source:'infra'},{id:'p2',field:'communication',text:'Answer in French.',evidence:'réponds en français',source:'infra'}];
- fixture.runnerSettings.aboutYou={...fixture.runnerSettings.aboutYou,stale:true,reviewedAt:String(Math.floor(Date.UTC(2026,2,3)/1000))};
+ fixture.runnerSettings.aboutYou={...fixture.runnerSettings.aboutYou,stale:true,reviewedAt:String(Math.floor(Date.UTC(2026,2,3)/1000)),
+  // Each line of free text carries its own date: the old one is named, the recent one is not.
+  lines:[{field:'background',text:'Founder, backend engineer for 15 years',since:String(Math.floor(Date.UTC(2026,2,3)/1000))},{field:'communication',text:'Short answers. Capitals are emphasis, not anger.',since:String(Math.floor(Date.now()/1000))}]};
  await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('tab',{name:'Agents & workspaces',exact:true}).click();
  const proposed=page.getByRole('group',{name:'Suggested by your agents'});
  await expect(proposed).toContainText('I am new to Terraform, walk me through it');await expect(proposed).toContainText('So agents explain Terraform concepts. · From infra');
  await expect(page.locator('.about-stale')).toContainText('You last reviewed this in Mar 2026');
+ await expect(page.locator('.about-old-line')).toHaveText([' One line unchanged since Mar 2026: “Founder, backend engineer for 15 years”']);
  await mkdir('.cache',{recursive:true});await page.locator('.about-you').screenshot({path:'.cache/agent-settings-about-you-proposals.png'});
  await proposed.getByRole('button',{name:'Dismiss How to talk to you: Answer in French.'}).click();
  await expect(proposed.getByText('Answer in French.')).toHaveCount(0);assert.deepEqual(fixture.mutations.findLast(m=>m.method==='DismissAboutSuggestions').body,{ids:['p2']});

@@ -10,6 +10,7 @@ import (
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 	petname "github.com/dustinkirkland/golang-petname"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/protobuf/encoding/protojson"
 	"slices"
 	"sort"
 	"strings"
@@ -77,6 +78,11 @@ func (s *Service) SaveRunnerSettings(ctx context.Context, r *pb.RunnerSettings) 
 	review := s.Bench.Preferences.Snapshot().Review
 	if r.Review != nil {
 		review = preferences.Review{Reviewer: r.Review.Reviewer, Template: strings.TrimSpace(r.Review.Template), AutoStart: r.Review.AutoStart, Loop: r.Review.Loop, MaxRounds: int(r.Review.MaxRounds), ReviewerMode: r.Review.ReviewerMode, ReviewerModel: strings.TrimSpace(r.Review.ReviewerModel)}
+		// The default is stored as none, never as a choice: the page shows it
+		// and saves what it shows, and a later default must still reach them.
+		if review.Loop == reviews.LoopAuto {
+			review.Loop = ""
+		}
 		// The other agent or the same one names no reviewer: a stale one is not kept.
 		if review.ReviewerMode == preferences.ReviewerOther || review.ReviewerMode == preferences.ReviewerSame {
 			review.Reviewer, review.ReviewerModel = "", ""
@@ -136,6 +142,9 @@ func wireAbout(a preferences.About) *pb.AboutYou {
 		}
 		w.Expertise = append(w.Expertise, x)
 	}
+	for _, l := range a.Lines {
+		w.Lines = append(w.Lines, &pb.AboutLine{Field: l.Field, Text: l.Text, Since: l.Since.Unix()})
+	}
 	return w
 }
 
@@ -155,6 +164,21 @@ func (s *Service) ProposeAboutYou(ctx context.Context, r *pb.ProposeAboutYouRequ
 		return nil, rpcError(err)
 	}
 	return wireAboutProposal(p), nil
+}
+
+func (s *Service) AcceptAboutSuggestions(ctx context.Context, r *pb.AcceptAboutSuggestionsRequest) (*pb.RunnerSettings, error) {
+	if err := s.Bench.AcceptAboutProposals(r.Ids); err != nil {
+		return nil, rpcError(err)
+	}
+	return s.GetRunnerSettings(ctx, &pb.InfoRequest{})
+}
+
+// aboutProposalEvent is a waiting proposal as a session's pending entry, so
+// it shows in the conversation and the inbox: the proposal is the entry's
+// provider data.
+func aboutProposalEvent(p runner.AboutProposal) *pb.AgentEvent {
+	data, _ := protojson.Marshal(wireAboutProposal(p))
+	return &pb.AgentEvent{Type: "profile_proposal", RequestId: p.ID, Text: "Add to your profile: " + p.Text, ProviderDataJson: data}
 }
 
 func (s *Service) DismissAboutSuggestions(ctx context.Context, r *pb.DismissAboutSuggestionsRequest) (*pb.RunnerSettings, error) {

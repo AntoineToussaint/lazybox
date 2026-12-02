@@ -120,23 +120,30 @@ lazybox profile propose --field expertise --text Terraform --level new \
 sequenceDiagram
   participant A as Agent
   participant R as Runner
-  participant P as Person (Settings → About you)
+  participant P as Person
   A->>R: ProposeAboutYou(field, text, level, quote)
   R->>R: quote in a message the person sent in this conversation?
   alt no, or malformed, or already in the profile
     R-->>A: refused, with what a proposal needs
   else yes
-    R-->>A: recorded, not part of the profile
-    R->>P: listed under "Suggested by your agents", with the quote
-    alt Add, then Save
-      P->>R: SaveRunnerSettings(about_you)
-      Note over R: the proposal is answered
+    R-->>A: recorded, not part of the profile (the agent carries on)
+    R->>P: a card in the conversation, a row in the inbox, a line in Settings
+    alt Add to my profile
+      P->>R: AcceptAboutSuggestions
+      Note over R: the entry joins the profile, the proposal is answered
     else Dismiss
       P->>R: DismissAboutSuggestions
     end
   end
 ```
 
+- **Where the person sees it.** A waiting proposal is a pending entry of the
+  conversation that made it (`profile_proposal`, the proposal as its data),
+  like a request for a repository: a card in the chat with the entry, the
+  person's quoted words and the agent's reason; a *Profile suggestion* row
+  in the inbox; and a line under **Suggested by your agents** in Settings.
+  On a phone it says to answer on the computer. Adding from Settings goes
+  through the form's Save; adding from the card is one click.
 - The same check as learning: the quote must be in a message the person sent
   in the proposing conversation (`ProposeAbout`, `about_proposals.go`). What
   the agent wrote, or read in a file, a web page or a tool's output, is
@@ -146,6 +153,10 @@ sequenceDiagram
 - At most three proposals wait per conversation and twenty in all; one
   nobody answers is dropped after thirty days. Proposing what already waits
   returns the waiting proposal.
+- The agent does not wait for the answer. An added entry reaches it, like
+  every agent, in its next briefing update. A dismissed one is remembered
+  for thirty days: proposing it again, from any conversation, is refused
+  with "the person dismissed this entry", so the person is not asked twice.
 - A proposal for an area the profile has at another level is a correction,
   and is proposed: Add replaces the level.
 - Every coding agent is told the command in its workspace briefing; running
@@ -159,6 +170,7 @@ The Runner dates the profile; a client's own dates are never kept
 | Date | Set when | Used for |
 | --- | --- | --- |
 | `Expertise.since` | The person gives an area its level | Shown on the level |
+| `About.lines[].since` | The person writes a line of free text; kept while they keep its words | Settings names lines unchanged for 180 days |
 | `About.reviewed_at` | The person changes the profile, or chooses **Still accurate** | Staleness |
 
 After 180 days without either (`preferences.StaleAfter`), the profile is
@@ -186,9 +198,5 @@ person: in its reply, or in a question before it writes.
 
 ## What is not built
 
-- A proposal is listed in Settings; it is not a card in the conversation or
-  an inbox item, so the person learns of it from the agent saying so.
-- Entries are dated as a whole (the profile) and per area; a line of free
-  text has no date of its own.
 - The evaluation is one scenario. It does not measure tone (condescension
   toward a person marked new to an area).

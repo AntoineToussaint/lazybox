@@ -245,6 +245,7 @@ const (
 	RunnerService_SaveCloneProfile_FullMethodName             = "/lazybox.bench.v1.RunnerService/SaveCloneProfile"
 	RunnerService_ProposeAboutYou_FullMethodName              = "/lazybox.bench.v1.RunnerService/ProposeAboutYou"
 	RunnerService_DismissAboutSuggestions_FullMethodName      = "/lazybox.bench.v1.RunnerService/DismissAboutSuggestions"
+	RunnerService_AcceptAboutSuggestions_FullMethodName       = "/lazybox.bench.v1.RunnerService/AcceptAboutSuggestions"
 	RunnerService_ListExtensions_FullMethodName               = "/lazybox.bench.v1.RunnerService/ListExtensions"
 	RunnerService_ApproveExtension_FullMethodName             = "/lazybox.bench.v1.RunnerService/ApproveExtension"
 	RunnerService_SetExtensionEnabled_FullMethodName          = "/lazybox.bench.v1.RunnerService/SetExtensionEnabled"
@@ -796,6 +797,8 @@ type RunnerServiceClient interface {
 	ProposeAboutYou(ctx context.Context, in *ProposeAboutYouRequest, opts ...grpc.CallOption) (*AboutSuggestion, error)
 	// Owner only. The person's no to proposed entries.
 	DismissAboutSuggestions(ctx context.Context, in *DismissAboutSuggestionsRequest, opts ...grpc.CallOption) (*RunnerSettings, error)
+	// Owner only. The person's yes: the proposed entries join their profile.
+	AcceptAboutSuggestions(ctx context.Context, in *AcceptAboutSuggestionsRequest, opts ...grpc.CallOption) (*RunnerSettings, error)
 	ListExtensions(ctx context.Context, in *ListExtensionsRequest, opts ...grpc.CallOption) (*Extensions, error)
 	// Owner only. Approves exactly the grants and hosts the person was shown and
 	// turns the extension on; refused when its manifest asks for anything else
@@ -3175,6 +3178,16 @@ func (c *runnerServiceClient) DismissAboutSuggestions(ctx context.Context, in *D
 	return out, nil
 }
 
+func (c *runnerServiceClient) AcceptAboutSuggestions(ctx context.Context, in *AcceptAboutSuggestionsRequest, opts ...grpc.CallOption) (*RunnerSettings, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RunnerSettings)
+	err := c.cc.Invoke(ctx, RunnerService_AcceptAboutSuggestions_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *runnerServiceClient) ListExtensions(ctx context.Context, in *ListExtensionsRequest, opts ...grpc.CallOption) (*Extensions, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Extensions)
@@ -3949,6 +3962,8 @@ type RunnerServiceServer interface {
 	ProposeAboutYou(context.Context, *ProposeAboutYouRequest) (*AboutSuggestion, error)
 	// Owner only. The person's no to proposed entries.
 	DismissAboutSuggestions(context.Context, *DismissAboutSuggestionsRequest) (*RunnerSettings, error)
+	// Owner only. The person's yes: the proposed entries join their profile.
+	AcceptAboutSuggestions(context.Context, *AcceptAboutSuggestionsRequest) (*RunnerSettings, error)
 	ListExtensions(context.Context, *ListExtensionsRequest) (*Extensions, error)
 	// Owner only. Approves exactly the grants and hosts the person was shown and
 	// turns the extension on; refused when its manifest asks for anything else
@@ -4707,6 +4722,9 @@ func (UnimplementedRunnerServiceServer) ProposeAboutYou(context.Context, *Propos
 }
 func (UnimplementedRunnerServiceServer) DismissAboutSuggestions(context.Context, *DismissAboutSuggestionsRequest) (*RunnerSettings, error) {
 	return nil, status.Error(codes.Unimplemented, "method DismissAboutSuggestions not implemented")
+}
+func (UnimplementedRunnerServiceServer) AcceptAboutSuggestions(context.Context, *AcceptAboutSuggestionsRequest) (*RunnerSettings, error) {
+	return nil, status.Error(codes.Unimplemented, "method AcceptAboutSuggestions not implemented")
 }
 func (UnimplementedRunnerServiceServer) ListExtensions(context.Context, *ListExtensionsRequest) (*Extensions, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListExtensions not implemented")
@@ -8816,6 +8834,24 @@ func _RunnerService_DismissAboutSuggestions_Handler(srv interface{}, ctx context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_AcceptAboutSuggestions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AcceptAboutSuggestionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).AcceptAboutSuggestions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_AcceptAboutSuggestions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).AcceptAboutSuggestions(ctx, req.(*AcceptAboutSuggestionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RunnerService_ListExtensions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListExtensionsRequest)
 	if err := dec(in); err != nil {
@@ -10127,6 +10163,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DismissAboutSuggestions",
 			Handler:    _RunnerService_DismissAboutSuggestions_Handler,
+		},
+		{
+			MethodName: "AcceptAboutSuggestions",
+			Handler:    _RunnerService_AcceptAboutSuggestions_Handler,
 		},
 		{
 			MethodName: "ListExtensions",

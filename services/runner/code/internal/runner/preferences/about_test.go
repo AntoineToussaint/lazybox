@@ -119,3 +119,41 @@ func TestTheRunnerDatesTheProfileAndOnlyThePersonRenewsIt(t *testing.T) {
 		t.Fatalf("an empty profile is dated: %+v", got)
 	}
 }
+
+// Each line of free text is dated from when the person wrote it: an edited
+// or added line is new, the lines kept keep their date.
+func TestEachLineOfTheProfileKeepsTheDateItWasWritten(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "settings.json"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := time.Date(2026, 1, 10, 9, 0, 0, 0, time.UTC)
+	now := first
+	s.Now = func() time.Time { return now }
+	d := s.Snapshot()
+	d.About = About{Background: "Backend engineer\n\n  Founder  ", Communication: "Short answers."}
+	if err = s.Save(d); err != nil {
+		t.Fatal(err)
+	}
+	now = first.Add(90 * 24 * time.Hour)
+	d = s.Snapshot()
+	d.About.Background = "Backend engineer\nFounder and CTO"
+	d.About.Communication = "Short answers.\nShort answers.\nIn French."
+	d.About.Lines = []Line{{Field: "background", Text: "Founder and CTO", Since: first.Add(-time.Hour)}}
+	if err = s.Save(d); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]time.Time{}
+	for _, l := range s.Snapshot().About.Lines {
+		got[l.Field+"/"+l.Text] = l.Since
+	}
+	want := map[string]time.Time{"background/Backend engineer": first, "background/Founder and CTO": now, "communication/Short answers.": first, "communication/In French.": now}
+	if len(got) != len(want) {
+		t.Fatalf("lines %v, want %v", got, want)
+	}
+	for line, since := range want {
+		if !got[line].Equal(since) {
+			t.Errorf("%s dated %s, want %s", line, got[line], since)
+		}
+	}
+}

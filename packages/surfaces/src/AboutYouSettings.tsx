@@ -10,8 +10,10 @@ export const EXPERTISE_LEVELS = [
   { value: 'expert', label: 'Expert', hint: 'Agents talk in trade-offs; your judgment carries weight.' },
 ] as const;
 export const MAX_EXPERTISE = 32;
+/** As the Runner's preferences.StaleAfter: 180 days. */
+const STALE_SECONDS = 180 * 24 * 3600;
 
-export const emptyAbout = (): AboutYou => ({ $typeName: 'lazybox.bench.v1.AboutYou', background: '', expertise: [], strengths: '', growing: '', communication: '', reviewedAt: 0n, stale: false, confirm: false });
+export const emptyAbout = (): AboutYou => ({ $typeName: 'lazybox.bench.v1.AboutYou', background: '', expertise: [], strengths: '', growing: '', communication: '', reviewedAt: 0n, stale: false, confirm: false, lines: [] });
 const area = (name = '', level = 'working'): Expertise => ({ $typeName: 'lazybox.bench.v1.Expertise', area: name, level, since: 0n });
 
 const fieldNames: Record<string, string> = { background: 'Background', expertise: 'Expertise', strengths: 'Strength', growing: 'Growing in', communication: 'How to talk to you' };
@@ -70,8 +72,15 @@ export const aboutKey = (a?: AboutYou) => a ? [a.background, a.strengths, a.grow
 export function AboutYouSettings({ about, onChange, suggestions = [], onDismiss }: { about: AboutYou; onChange(next: AboutYou): void; suggestions?: readonly AboutSuggestion[]; onDismiss?(s: AboutSuggestion): void }) {
   const set = (patch: Partial<AboutYou>) => onChange({ ...about, ...patch });
   const setArea = (index: number, patch: Partial<Expertise>) => set({ expertise: about.expertise.map((e, i) => i === index ? { ...e, ...patch } : e) });
+  // A line the person wrote long ago and has not touched since is named, so they know what to reread.
+  const old = (key: AboutText) => {
+    const dated = about.lines.filter(l => l.field === key && about[key].split('\n').some(line => line.trim() === l.text) && Date.now() / 1000 - Number(l.since) > STALE_SECONDS);
+    if (!dated.length) return null;
+    const oldest = dated.reduce((a, b) => a.since < b.since ? a : b);
+    return <span className="about-old-line"> {dated.length === 1 ? 'One line' : `${dated.length} lines`} unchanged since {month(oldest.since)}: “{oldest.text}”</span>;
+  };
   const text = (key: 'background' | 'strengths' | 'growing' | 'communication', label: string, description: string, placeholder: string) =>
-    <SettingsRow stacked label={label} htmlFor={`about-${key}`} description={description}>
+    <SettingsRow stacked label={label} htmlFor={`about-${key}`} description={<>{description}{old(key)}</>}>
       <textarea id={`about-${key}`} rows={2} maxLength={1536} placeholder={placeholder} value={about[key]} onChange={e => set({ [key]: e.target.value })}/>
     </SettingsRow>;
   return <SettingsGroup id="about-you" title="About you" className="about-you" description="What every new agent knows about you, so it pitches its explanations and questions to you. It describes you: it never grants a permission, and agents are told it is no reason to agree with you. Running conversations hear a change with their next message. The Clone Me extension can suggest entries from your conversations (Settings → Extensions → Teach Clone Me).">

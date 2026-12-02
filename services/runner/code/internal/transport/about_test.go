@@ -13,6 +13,7 @@ import (
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // The profile saves through the settings RPC, trimmed, and a client that
@@ -180,6 +181,17 @@ func TestAnAgentProposesAProfileEntryAndOnlyThePersonAnswersIt(t *testing.T) {
 		t.Fatal("a proposal reached an agent's briefing before the person added it")
 	}
 
+	// Both wait in the conversation that proposed them, like an approval,
+	// with the proposal as the card's data.
+	view, err := s.GetSession(ctx, &pb.SessionRequest{SessionId: opened.Session.Id})
+	if err != nil || len(view.Session.Pending) != 2 || view.Session.Pending[0].Type != "profile_proposal" || view.Session.Pending[0].RequestId != first.Id || view.Session.Pending[0].Text != "Add to your profile: Terraform" {
+		t.Fatalf("the proposals do not wait in the conversation: %+v, %v", view.GetSession().GetPending(), err)
+	}
+	var card pb.AboutSuggestion
+	if err = protojson.Unmarshal(view.Session.Pending[0].ProviderDataJson, &card); err != nil || card.Evidence != "I'm new to Terraform, walk me through it." || card.Level != "new" {
+		t.Fatal(&card, err)
+	}
+
 	// The person adds the first to the profile and saves: it is answered.
 	settings.AboutYou = &pb.AboutYou{Expertise: []*pb.Expertise{{Area: "Terraform", Level: "new"}}}
 	if settings, err = s.SaveRunnerSettings(ctx, settings); err != nil {
@@ -197,6 +209,42 @@ func TestAnAgentProposesAProfileEntryAndOnlyThePersonAnswersIt(t *testing.T) {
 	}
 	if len(settings.AboutSuggestions) != 0 || settings.AboutYou.GetCommunication() != "" {
 		t.Fatalf("dismissed: %+v / %+v", settings.AboutSuggestions, settings.AboutYou)
+	}
+	if view, err = s.GetSession(ctx, &pb.SessionRequest{SessionId: opened.Session.Id}); err != nil || len(view.Session.Pending) != 0 {
+		t.Fatalf("answered proposals still wait in the conversation: %+v, %v", view.GetSession().GetPending(), err)
+	}
+
+	// Dismissed is an answer: the agent that proposes it again is told, and
+	// the person is not asked twice.
+	if _, err = propose(&pb.ProposeAboutYouRequest{Field: "communication", Text: "short answers.", Evidence: "Keep answers short."}); status.Code(err) != codes.InvalidArgument || !strings.Contains(err.Error(), "dismissed") {
+		t.Fatalf("proposing a dismissed entry again: %v", err)
+	}
+	if settings, err = s.GetRunnerSettings(ctx, &pb.InfoRequest{}); err != nil || len(settings.AboutSuggestions) != 0 {
+		t.Fatal(settings.GetAboutSuggestions(), err)
+	}
+
+	// Accepted from the card: one click adds it to the profile, a correction
+	// replaces the level, and a line joins its field.
+	level, err := propose(&pb.ProposeAboutYouRequest{Field: "expertise", Text: "Terraform", Level: "working", Evidence: "I'm new to Terraform"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	short, err := propose(&pb.ProposeAboutYouRequest{Field: "communication", Text: "Brief replies.", Evidence: "Keep answers short."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings, err = s.AcceptAboutSuggestions(ctx, &pb.AcceptAboutSuggestionsRequest{Ids: []string{level.Id, short.Id}}); err != nil {
+		t.Fatal(err)
+	}
+	about := settings.AboutYou
+	if len(settings.AboutSuggestions) != 0 || len(about.Expertise) != 1 || about.Expertise[0].Level != "working" || about.Communication != "Brief replies." || len(about.Lines) != 1 || about.Lines[0].Since == 0 {
+		t.Fatalf("accepted: %+v / %+v", settings.AboutSuggestions, about)
+	}
+	if !strings.Contains(sectionOf(t, s, opened.Session.Id), "How they want you to communicate: Brief replies.") {
+		t.Fatal("the conversation does not hear the entry the person accepted")
+	}
+	if _, err = s.AcceptAboutSuggestions(ctx, &pb.AcceptAboutSuggestionsRequest{Ids: []string{level.Id}}); err == nil {
+		t.Fatal("accepting a proposal twice")
 	}
 }
 
@@ -229,6 +277,9 @@ func TestAgentCredentialMayOnlyProposeForItsOwnConversation(t *testing.T) {
 	}
 	if _, err = f.client.DismissAboutSuggestions(agentCtx, &pb.DismissAboutSuggestionsRequest{Ids: []string{"x"}}); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("an agent answered a proposal: %v", err)
+	}
+	if _, err = f.client.AcceptAboutSuggestions(agentCtx, &pb.AcceptAboutSuggestionsRequest{Ids: []string{"x"}}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("an agent accepted a proposal: %v", err)
 	}
 	if _, err = f.client.DismissAboutSuggestions(owner, &pb.DismissAboutSuggestionsRequest{Ids: []string{"x"}}); err != nil {
 		t.Fatal(err)

@@ -610,6 +610,12 @@ structured channels only, and you see every step.
    - **Send findings automatically** (the default): Lazybox sends open findings of every severity, including rounds with only minors or nits (accepting
      proposed ones) and marks them sent.
    - **One pass**: no re-review.
+
+   The default is stored as none, never as a choice, so a later default
+   reaches settings that follow it. "Ask me" was the default once and the
+   Settings page saved it as shown: a saved "ask" from then is moved to the
+   default once, on start, with a notice that says so
+   (`runner/review_migration.go`). An "ask" chosen afterwards is kept.
 3. **The fix.** When the author's turn that began after the findings were sent
    ends *with changes* (its checkpoints), the next round starts. A turn without
    changes, or one that began earlier, does not count.

@@ -143,3 +143,8 @@ button.danger:hover{background:var(--danger-line)}
 
 .request-access-action { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-block: .5rem 1rem; }
 .request-access-action small { color: var(--text-muted); }
+
+/* An agent's proposed profile entry: the entry, then the person's own words it rests on. */
+.profile-proposal-entry{margin:8px 0 0}
+.profile-proposal-quote{display:flex;gap:8px;margin:8px 0 0;font-size:calc(12.5px * var(--text-scale));line-height:1.5;color:var(--text-secondary);overflow-wrap:anywhere}
+.profile-proposal-quote>span{flex:none;font-size:calc(10.5px * var(--text-scale));font-weight:600;letter-spacing:.3px;text-transform:uppercase;color:var(--text-faint);padding-top:2px}

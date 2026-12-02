@@ -49,6 +49,6 @@ func (c *cli) profile(args []string) error {
 	if c.json {
 		return c.printProtoJSON(p)
 	}
-	c.out("Proposed for the person's profile (%s). It is not part of their profile: they add or dismiss it in Settings → Agents & workspaces → About you. Tell them it is waiting there, and do not act as if it were accepted.\n", p.Id)
+	c.out("Proposed for the person's profile (%s). It is not part of their profile: they add or dismiss it on the card now in this conversation (or in Settings → Agents & workspaces → About you). Carry on with your work, and do not act as if it were accepted.\n", p.Id)
 	return nil
 }

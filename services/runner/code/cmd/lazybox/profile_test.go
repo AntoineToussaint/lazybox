@@ -31,7 +31,7 @@ func TestAgentProposesAProfileEntryFromTheCLI(t *testing.T) {
 		t.Fatalf("an invented quote: %+v", out)
 	}
 	out := r.cli(agent, "", "profile", "propose", "--field", "expertise", "--text", "Terraform", "--level", "new", "--quote", "I'm new to Terraform, walk me through it.", "--reason", "So agents explain Terraform concepts.")
-	if out.code != 0 || !strings.Contains(out.stdout, "not part of their profile") || !strings.Contains(out.stdout, "Tell them it is waiting") {
+	if out.code != 0 || !strings.Contains(out.stdout, "not part of their profile") || !strings.Contains(out.stdout, "card now in this conversation") {
 		t.Fatalf("propose: %+v", out)
 	}
 	settings, err := r.service.GetRunnerSettings(context.Background(), &pb.InfoRequest{})

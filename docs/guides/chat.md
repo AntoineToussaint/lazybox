@@ -567,8 +567,9 @@ more where you are new and get to the point where you are expert. They are
 told it is no reason to agree with you: it never lowers the standard of their
 work or grants a permission. Running conversations hear a change with their
 next message. The Clone Me extension can propose entries from your
-conversations, and an agent can propose one while you work
-(**Suggested by your agents**). Each shows the message of yours it quotes;
+conversations, and an agent can propose one while you work: a
+card in the conversation, also listed in Settings under **Suggested by your
+agents**. Each shows the message of yours it quotes;
 none is saved until you add it. After six months without a change, Settings
 asks whether the profile is still accurate. [ABOUT_YOU.md](../../ABOUT_YOU.md) has the design.
 

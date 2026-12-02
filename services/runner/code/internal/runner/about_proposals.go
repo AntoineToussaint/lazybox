@@ -45,6 +45,14 @@ type AboutProposal struct {
 	Conversation string    `json:"conversation"`
 	Source       string    `json:"source,omitempty"`
 	CreatedAt    time.Time `json:"createdAt"`
+	// DismissedAt: the person said no. Kept, so the entry is not proposed
+	// to them again, until it expires like any other.
+	DismissedAt time.Time `json:"dismissedAt,omitzero"`
+}
+
+// pending are the proposals of items the person has not answered.
+func pending(items []AboutProposal) []AboutProposal {
+	return slices.DeleteFunc(slices.Clone(items), func(p AboutProposal) bool { return !p.DismissedAt.IsZero() })
 }
 
 // ErrAboutProposal refuses a proposal the Runner cannot stand behind.
@@ -106,7 +114,7 @@ func (b *Bench) AboutProposals() ([]AboutProposal, error) {
 	if changed {
 		err = b.writeAboutProposals(kept)
 	}
-	return kept, err
+	return pending(kept), err
 }
 
 // ProposeAbout records session's proposal s. It is refused unless it is a
@@ -152,13 +160,16 @@ func (b *Bench) ProposeAbout(ctx context.Context, session string, s AboutSuggest
 	conversation, mine := conversationOf(e), 0
 	for _, p := range items {
 		if p.Field == s.Field && fold(p.Text) == fold(s.Text) && p.Level == s.Level {
+			if !p.DismissedAt.IsZero() {
+				return AboutProposal{}, fmt.Errorf("%w: the person dismissed this entry; do not propose it again", ErrAboutProposal)
+			}
 			return p, nil
 		}
-		if p.Conversation == conversation {
+		if p.Conversation == conversation && p.DismissedAt.IsZero() {
 			mine++
 		}
 	}
-	if mine >= maxAboutProposalsPerConversation || len(items) >= maxAboutProposals {
+	if mine >= maxAboutProposalsPerConversation || len(pending(items)) >= maxAboutProposals {
 		return AboutProposal{}, fmt.Errorf("%w: enough proposals are waiting for the person already; they answer them in Settings", ErrAboutProposal)
 	}
 	p := AboutProposal{AboutSuggestion: s, Reason: reason, Session: session, Conversation: conversation, Source: e.Saved.Title, CreatedAt: now}
@@ -166,7 +177,8 @@ func (b *Bench) ProposeAbout(ctx context.Context, session string, s AboutSuggest
 	return p, b.writeAboutProposals(append(items, p))
 }
 
-// DismissAboutProposals is the person's no to the proposals ids.
+// DismissAboutProposals is the person's no to the proposals ids. An agent
+// that proposes the same entry again is told so, and it does not come back.
 func (b *Bench) DismissAboutProposals(ids []string) error {
 	b.aboutMu.Lock()
 	defer b.aboutMu.Unlock()
@@ -174,9 +186,79 @@ func (b *Bench) DismissAboutProposals(ids []string) error {
 	if err != nil {
 		return err
 	}
-	kept := slices.DeleteFunc(slices.Clone(items), func(p AboutProposal) bool { return slices.Contains(ids, p.ID) })
-	if len(kept) == len(items) {
+	changed, now := false, time.Now().UTC()
+	for i := range items {
+		if slices.Contains(ids, items[i].ID) && items[i].DismissedAt.IsZero() {
+			items[i].DismissedAt, changed = now, true
+		}
+	}
+	if !changed {
 		return nil
+	}
+	return b.writeAboutProposals(items)
+}
+
+// PendingAboutProposals are the proposals e's conversation made that the
+// person has not answered: they wait in it like an approval does.
+func (b *Bench) PendingAboutProposals(e *Execution) []AboutProposal {
+	all, err := b.AboutProposals()
+	if err != nil {
+		return nil
+	}
+	conversation := conversationOf(e)
+	return slices.DeleteFunc(all, func(p AboutProposal) bool { return p.Conversation != conversation })
+}
+
+// accepted is about with s added: an area set to its level, or a line added
+// to its field.
+func accepted(about preferences.About, s AboutSuggestion) preferences.About {
+	if said(about, s) {
+		return about
+	}
+	line := func(text string) string { return strings.TrimSpace(strings.TrimSpace(text) + "\n" + s.Text) }
+	switch s.Field {
+	case "expertise":
+		about.Expertise = slices.Clone(about.Expertise)
+		if i := slices.IndexFunc(about.Expertise, func(e preferences.Expertise) bool { return fold(e.Area) == fold(s.Text) }); i >= 0 {
+			about.Expertise[i].Level = s.Level
+		} else {
+			about.Expertise = append(about.Expertise, preferences.Expertise{Area: s.Text, Level: s.Level})
+		}
+	case "background":
+		about.Background = line(about.Background)
+	case "strengths":
+		about.Strengths = line(about.Strengths)
+	case "growing":
+		about.Growing = line(about.Growing)
+	case "communication":
+		about.Communication = line(about.Communication)
+	}
+	return about
+}
+
+// AcceptAboutProposals is the person's yes to the proposals ids: each joins
+// their profile, and is answered. The profile is saved once, or not at all.
+func (b *Bench) AcceptAboutProposals(ids []string) error {
+	b.aboutMu.Lock()
+	defer b.aboutMu.Unlock()
+	items, err := b.readAboutProposals()
+	if err != nil {
+		return err
+	}
+	about := b.Preferences.Snapshot().About
+	kept := items[:0:0]
+	for _, p := range items {
+		if slices.Contains(ids, p.ID) && p.DismissedAt.IsZero() {
+			about = accepted(about, p.AboutSuggestion)
+		} else {
+			kept = append(kept, p)
+		}
+	}
+	if len(kept) == len(items) {
+		return errors.New("that suggestion is no longer waiting")
+	}
+	if err = b.Preferences.SetAbout(about); err != nil {
+		return err
 	}
 	return b.writeAboutProposals(kept)
 }

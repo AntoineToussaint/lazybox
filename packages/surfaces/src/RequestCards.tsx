@@ -12,6 +12,7 @@ import { arrowIntoCard, CardHead, editable, focusDecision, Kbd, useChatKeys, use
 import { RepositoryRequestCard } from './RepositoryRequestCard';
 import { BrowserRequestCard } from './BrowserRequestCard';
 import { ConversationRequestCard } from './ConversationRequestCard';
+import { ProfileProposalCard } from './ProfileProposalCard';
 import './requests.css';
 import { humanError } from './human-error';
 
@@ -56,6 +57,7 @@ function RequestBody(props: RequestCardProps) {
   if (props.request.type === 'repository_request') return <RepositoryRequestCard {...props}/>;
   if (props.request.type === 'browser_request') return <BrowserRequestCard {...props}/>;
   if (props.request.type === 'conversation_request') return <ConversationRequestCard {...props}/>;
+  if (props.request.type === 'profile_proposal') return <ProfileProposalCard {...props}/>;
   if (props.request.type !== 'question') return <ApprovalCard {...props}/>;
   return props.workspace && !props.remote ? <OwnerQuestionCard {...props}/> : <QuestionCard {...props}/>;
 }

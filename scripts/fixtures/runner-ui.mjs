@@ -660,7 +660,16 @@ actions:
         return json(receipt);
       }
       // The person's no to profile entries agents proposed; the settings revision is not theirs to change.
-      case 'DismissAboutSuggestions': mutations.push({method,body});runnerSettings.aboutSuggestions=(runnerSettings.aboutSuggestions||[]).filter(s=>!(body.ids||[]).includes(s.id));return json({...runnerSettings,automaticSwitchingProviders:await extensions.switching()});
+      // The person's yes from the conversation's card: the entry joins the profile, and no longer waits.
+      case 'AcceptAboutSuggestions': {
+        mutations.push({method,body});const ids=body.ids||[],about={background:'',expertise:[],strengths:'',growing:'',communication:'',...runnerSettings.aboutYou};
+        for(const s of sessions)for(const p of (s.pending||[]).filter(p=>p.type==='profile_proposal'&&ids.includes(p.requestId))){const d=JSON.parse(Buffer.from(p.providerDataJson,'base64').toString());
+          if(d.field==='expertise')about.expertise=[...about.expertise.filter(e=>e.area.toLowerCase()!==d.text.toLowerCase()),{area:d.text,level:d.level}];else about[d.field]=[about[d.field],d.text].filter(Boolean).join('\n');}
+        for(const s of sessions)s.pending=(s.pending||[]).filter(p=>!ids.includes(p.requestId));
+        runnerSettings={...runnerSettings,aboutYou:about,aboutSuggestions:(runnerSettings.aboutSuggestions||[]).filter(s=>!ids.includes(s.id)),revision:String(Number(runnerSettings.revision)+1)};
+        return json({...runnerSettings,automaticSwitchingProviders:await extensions.switching()});
+      }
+      case 'DismissAboutSuggestions': mutations.push({method,body});for(const s of sessions)s.pending=(s.pending||[]).filter(p=>!(body.ids||[]).includes(p.requestId));runnerSettings.aboutSuggestions=(runnerSettings.aboutSuggestions||[]).filter(s=>!(body.ids||[]).includes(s.id));return json({...runnerSettings,automaticSwitchingProviders:await extensions.switching()});
       case 'SaveRunnerSettings': {
         if(body.revision!==runnerSettings.revision)return error('aborted','Settings changed');
         mutations.push({method,body});const {defaultTemplate:_,...review}=body.review||runnerSettings.review||{};

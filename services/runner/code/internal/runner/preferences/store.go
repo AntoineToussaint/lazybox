@@ -69,6 +69,20 @@ type About struct {
 	ReviewedAt time.Time `json:"reviewedAt,omitzero"`
 	// Confirm: this save says the profile is still accurate. Never stored.
 	Confirm bool `json:"-"`
+	// Lines dates each line of the free text. The Runner keeps it.
+	Lines []Line `json:"lines,omitempty"`
+}
+
+// Line is one line of a profile's free text and when the person wrote it.
+type Line struct {
+	Field string    `json:"field"`
+	Text  string    `json:"text"`
+	Since time.Time `json:"since"`
+}
+
+// texts are the free-text fields, in the order the profile shows them.
+func (a About) texts() []struct{ field, text string } {
+	return []struct{ field, text string }{{"background", a.Background}, {"strengths", a.Strengths}, {"growing", a.Growing}, {"communication", a.Communication}}
 }
 
 // Expertise is how well the person knows one area.
@@ -121,6 +135,26 @@ func stamped(prev, next About, now time.Time) About {
 	}
 	if len(out.Expertise) == 0 {
 		out.Expertise = nil
+	}
+	// A line keeps its date while the person keeps its words.
+	wrote, dated := map[string]time.Time{}, map[string]bool{}
+	for _, l := range prev.Lines {
+		wrote[l.Field+"\x00"+l.Text] = l.Since
+	}
+	out.Lines = nil
+	for _, t := range next.texts() {
+		for _, line := range strings.Split(t.text, "\n") {
+			key := t.field + "\x00" + strings.TrimSpace(line)
+			if strings.TrimSpace(line) == "" || dated[key] {
+				continue
+			}
+			dated[key] = true
+			since := wrote[key]
+			if since.IsZero() {
+				since = now
+			}
+			out.Lines = append(out.Lines, Line{Field: t.field, Text: strings.TrimSpace(line), Since: since})
+		}
 	}
 	switch {
 	case out.Empty():
@@ -337,6 +371,7 @@ func clone(d Data) Data {
 	d.RotationExcluded = append([]string(nil), d.RotationExcluded...)
 	d.Notices = append([]string(nil), d.Notices...)
 	d.About.Expertise = append([]Expertise(nil), d.About.Expertise...)
+	d.About.Lines = append([]Line(nil), d.About.Lines...)
 	return d
 }
 func (s *Store) Snapshot() Data { s.mu.RLock(); defer s.mu.RUnlock(); return clone(s.data) }

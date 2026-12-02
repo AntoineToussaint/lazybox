@@ -11,6 +11,7 @@ import type { Approval } from '../request-model';
 import { sessionStatus } from '../agent-status';
 import { useTranscript } from '../useTranscript';
 import { ConversationLoading, MessageList } from '../MessageList';
+import { PinnedPrompt } from '../PromptNavigator';
 import { RequestCard } from '../session-parts';
 import { QueuedMessages, useQueuedDelivery } from '../QueuedMessages';
 import { confirmMessage, conversationReader } from '../transcript-cache';
@@ -267,6 +268,7 @@ function PhoneConversation({ sessionId, commandId, device, collections, go }: { 
   useMarkViewed(commandId ? undefined : session);
   const [visible, setVisible] = useState(60);
   const end = useRef<HTMLDivElement>(null);
+  const pane = useRef<HTMLDivElement>(null);
   const count = transcript.messages.length + (session?.pending.length || 0);
   useEffect(() => { if (!commandId) end.current?.scrollIntoView({ block: 'end' }); }, [count, commandId]);
   const agentName = agentTitle(session?.provider || info?.profiles.find(p => p.id === session?.profileId)?.provider, info?.profiles);
@@ -283,14 +285,17 @@ function PhoneConversation({ sessionId, commandId, device, collections, go }: { 
   const recording = voice.phase === 'starting' || voice.phase === 'listening' || voice.phase === 'stopping';
   if (commandId) return <PhoneCommand commandId={commandId} commands={commands} onBack={() => go({ session: sessionId })}/>;
   return <main className="remote-conversation" aria-label={conversationName(session, 'Conversation')}>
-    <header className="remote-bar">
-      <button className="remote-icon-button" aria-label="Back to inbox" onClick={() => go({})}><Icon name="back" size={20}/></button>
-      <div className="remote-bar-title"><h1>{conversationName(session, 'Conversation')}</h1><span>{[workspace, sessionStatus(session)].filter(Boolean).join(' · ')}</span></div>
-      {readingAvailable && <button type="button" className="remote-icon-button" aria-label={voice.reading ? 'Stop reading reply' : 'Read latest reply'} disabled={recording}
-        onClick={() => { if (voice.reading) void stopReading(); else void readAloud(speakableText(latestReply, 'full')); }}><Icon name={voice.reading ? 'stop' : 'speaker'} size={20}/></button>}
-    </header>
+    <div className="remote-chat-header">
+      <header className="remote-bar">
+        <button className="remote-icon-button" aria-label="Back to inbox" onClick={() => go({})}><Icon name="back" size={20}/></button>
+        <div className="remote-bar-title"><h1>{conversationName(session, 'Conversation')}</h1><span>{[workspace, sessionStatus(session)].filter(Boolean).join(' · ')}</span></div>
+        {readingAvailable && <button type="button" className="remote-icon-button" aria-label={voice.reading ? 'Stop reading reply' : 'Read latest reply'} disabled={recording}
+          onClick={() => { if (voice.reading) void stopReading(); else void readAloud(speakableText(latestReply, 'full')); }}><Icon name={voice.reading ? 'stop' : 'speaker'} size={20}/></button>}
+      </header>
+      <PinnedPrompt messages={transcript.messages} paneRef={pane}/>
+    </div>
     <CommandStrip commands={commands} onOpen={command => go({ session: sessionId, command })}/>
-    <div className="remote-transcript">
+    <div className="remote-transcript" ref={pane}>
       {transcript.error && <p className="remote-error" role="alert">Conversation could not be loaded. {transcript.error} <button onClick={transcript.retry}>Retry</button></p>}
       {error && !session && <p className="remote-error" role="alert">{error}</p>}
       {transcript.loading && !transcript.messages.length && <ConversationLoading replay={transcript.replay}/>}

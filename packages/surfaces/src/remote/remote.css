@@ -20,7 +20,8 @@
 .remote-check{display:flex;align-items:center;justify-content:center;width:64px;height:64px;border-radius:50%;background:var(--ok-bg-strong);color:var(--ok-soft)}
 .remote-check+h1{margin-top:4px}
 
-.remote-bar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;min-height:60px;padding:8px 12px;background:color-mix(in srgb,var(--remote-bg) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--remote-line)}
+.remote-chat-header{position:sticky;top:0;z-index:2;display:flex;flex-direction:column;background:var(--remote-bg)}
+.remote-bar{display:flex;align-items:center;gap:10px;min-height:60px;padding:8px 12px;background:color-mix(in srgb,var(--remote-bg) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--remote-line)}
 .remote-bar-title{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .remote-bar-title h1{font-size:calc(17px * var(--text-scale));font-weight:650;letter-spacing:-.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .remote-bar-title span{font-size:calc(12.5px * var(--text-scale));color:var(--remote-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

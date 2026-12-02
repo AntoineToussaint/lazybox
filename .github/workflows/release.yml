@@ -203,7 +203,9 @@ jobs:
       - name: Build the release
         env:
           VERSION: ${{ steps.version.outputs.version }}
-          RELEASE_FLAGS: ${{ (github.event_name == 'push' || inputs.tag != '') && '--publishable' || '' }}
+          # A published release never ships Claude Code (CLAUDE_COMPLIANCE.md,
+          # "Decisions"): a candidate builds the same way, so it tests what ships.
+          RELEASE_FLAGS: ${{ (github.event_name == 'push' || inputs.tag != '') && '--publishable --without-claude-code' || '--without-claude-code' }}
           CARGO_BUILD_JOBS: "4"
           TAURI_SIGNING_PRIVATE_KEY: ${{ (github.event_name == 'push' || inputs.tag != '') && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ (github.event_name == 'push' || inputs.tag != '') && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}

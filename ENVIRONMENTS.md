@@ -507,7 +507,9 @@ which are hidden directories.
 Dev reports readiness when its Runner answers and the rebuilt desktop opens.
 If a launcher predates the managed shutdown receipt, close it yourself before
 the first managed rebuild. latest-to-working builds from a Git archive of the selected commit while the old
-Working app runs. After the build succeeds, the action promotes the candidate,
+Working app runs. It fetches origin's main and leaves the home checkout's files
+where they are: Dev runs from that checkout, and moving it restarted Dev's
+Runner and reloaded its page. Only latest-to-dev brings the checkout to main. After the build succeeds, the action promotes the candidate,
 restarts the Working Runner and opens its desktop. It reports the running
 candidate ID and revision after Runner and desktop readiness. A Codefly-managed
 Runner is updated through its service installation. The candidate's Runner is

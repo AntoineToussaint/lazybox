@@ -60,10 +60,18 @@ test('either standalone action runs only the requested channel', async t => {
     Dev: async ({ revision }) => { calls.push(['dev', revision]); return 'running'; },
     Working: async ({ revision }) => { calls.push(['working', revision]); return 'staged'; },
   };
-  for (const channel of ['working', 'dev']) {
-    await rebuild({ ...f, channel, channels, report: () => {} });
-    assert.deepEqual(calls.splice(0), [[channel, f.revision]]);
-  }
+  // Updating Working alone builds origin's main without moving the checkout Dev runs
+  // from: its files changing under a running Dev restarted Dev's Runner and reloaded its page.
+  const before = f.git(f.home, 'rev-parse', 'HEAD');
+  assert.notEqual(before, f.revision, 'the fixture\'s home is behind origin');
+  await rebuild({ ...f, channel: 'working', channels, report: () => {} });
+  assert.deepEqual(calls.splice(0), [['working', f.revision]]);
+  assert.equal(f.git(f.home, 'rev-parse', 'HEAD'), before, 'the home checkout did not move for a Working-only update');
+  assert.equal(f.git(f.home, 'status', '--porcelain'), '');
+  // Dev runs from the checkout, so its update brings it to the revision.
+  await rebuild({ ...f, channel: 'dev', channels, report: () => {} });
+  assert.deepEqual(calls.splice(0), [['dev', f.revision]]);
+  assert.equal(f.git(f.home, 'rev-parse', 'HEAD'), f.revision);
   await assert.rejects(rebuild({ ...f, channel: 'invalid', channels }), /Choose a managed build channel/);
 });
 test('local changes, divergent history and a concurrent request prevent channel work', async t => {
@@ -189,8 +197,8 @@ test('the lock of an interrupted build is set aside; the lock of a running or ju
   await takeBuildLock(lock, line => notes.push(line));
   assert.deepEqual(fs.readdirSync(lock), [], 'a fresh lock was taken');
   const [aside] = await asides();
-  assert.equal(fs.readFileSync(join(root, aside, 'revision'), 'utf8'), 'interrupted', 'the interrupted build\'s lock is kept for inspection');
-  assert.match(notes[0], /interrupted; its lock was set aside/);
+  assert.equal(fs.readFileSync(join(root, aside, 'lock', 'revision'), 'utf8'), 'interrupted', 'the interrupted build\'s lock is kept for inspection');
+  assert.match(notes[0], /interrupted; its lock was set aside in /);
   // Held by a build that is running (this process): never touched.
   await writeFile(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid, started: new Date().toISOString() }));
   assert.equal(await buildLockIsStale(lock), false);
@@ -207,6 +215,52 @@ test('the lock of an interrupted build is set aside; the lock of a running or ju
   assert.equal(await buildLockIsStale(lock), true);
   await takeBuildLock(lock, () => {});
   assert.equal((await asides()).length, 2);
+});
+
+// Two builds that both find the same dead lock: each looked, then one set it
+// aside and took the lock, then the other set the first one's live lock aside
+// and took it too. Both built, and both could stop and promote Working.
+test('two builds that find the same interrupted lock never both take it', async t => {
+  const { takeBuildLock } = await import('./managed-build.mjs');
+  const { spawn } = await import('node:child_process');
+  const { once } = await import('node:events');
+  const root = await mkdtemp(join(tmpdir(), 'build-lock-race-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const lock = join(root, 'managed-build.lock');
+  const gone = spawn(process.execPath, ['-e', '']);
+  await once(gone, 'exit');
+  const interrupted = async () => {
+    await rm(lock, { recursive: true, force: true });
+    await mkdir(lock);
+    await writeFile(join(lock, 'owner.json'), JSON.stringify({ pid: gone.pid, started: new Date(Date.now() - 3_600_000).toISOString() }));
+  };
+  const own = name => writeFile(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid, started: new Date().toISOString(), name }));
+  const owner = () => JSON.parse(fs.readFileSync(join(lock, 'owner.json'), 'utf8')).name;
+
+  // The interleaving itself: B has judged the lock dead; before it acts, A takes it over completely.
+  await interrupted();
+  await assert.rejects(takeBuildLock(lock, () => {}, { judged: async () => { await takeBuildLock(lock, () => {}); await own('A'); } }), /already holds/);
+  assert.equal(owner(), 'A', 'the build that took the lock first still holds it, untouched');
+
+  // And A is held up after it judged, while B takes over: the same, the other way round.
+  await interrupted();
+  let late;
+  const first = takeBuildLock(lock, () => {}, { judged: () => new Promise(resolve => { late = resolve; }) });
+  while (!late) await new Promise(resolve => setTimeout(resolve, 5));
+  await takeBuildLock(lock, () => {});
+  await own('B');
+  late();
+  await assert.rejects(first, /already holds/);
+  assert.equal(owner(), 'B');
+
+  // Many at once, no interleaving arranged: exactly one build gets the lock, every time.
+  for (let round = 0; round < 20; round++) {
+    await interrupted();
+    const outcomes = await Promise.allSettled(Array.from({ length: 8 }, (_, i) => takeBuildLock(lock, () => {}).then(() => i)));
+    const winners = outcomes.filter(o => o.status === 'fulfilled');
+    assert.equal(winners.length, 1, `round ${round}: ${winners.length} builds took the lock`);
+    for (const lost of outcomes.filter(o => o.status === 'rejected')) assert.match(lost.reason.message, /already holds/);
+  }
 });
 
 test('Working activation replaces a running launcher, waits for its desktop and restores the pin after a failed launch', async t => {

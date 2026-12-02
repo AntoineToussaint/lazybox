@@ -9,6 +9,7 @@ import { devNull } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { randomUUID, createHash } from 'node:crypto';
 import { runnerArguments, runnerLaunchEnvironment } from './runner-command.mjs';
+import { setAsideStaleLock } from './directory-lock.mjs';
 import { registerRunner, userActionsFile } from './user-config.mjs';
 import { loadGateCatalog, validateReleaseReceipt } from './release-gates.mjs';
 import { startDesktopDevServer, desktopDevConfig, stopProcessGroup, spawnProcessGroup } from './desktop-dev.mjs';
@@ -235,9 +236,20 @@ export async function acquireLock(path) {
     try { pid = JSON.parse(await readFile(join(path, 'owner.json'), 'utf8')).pid; }
     catch { throw new Error(`Environment lock is incomplete; inspect ${path}`); }
     if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error('Invalid environment owner');
-    try { process.kill(pid, 0); throw new Error('This environment is already running or building. Stop its launcher before updating it.'); }
+    const running = 'This environment is already running or building. Stop its launcher before updating it.';
+    try { process.kill(pid, 0); throw new Error(running); }
     catch (error) { if (error.code !== 'ESRCH') throw error; }
-    await rm(path, { recursive: true }); await mkdir(path);
+    // Its owner is gone. It is taken over by the one contender that wins the
+    // right to (directory-lock.mjs); "remove, then mkdir" let two launchers
+    // both take it. Relocation takes this lock the same way.
+    const aside = await setAsideStaleLock(path, async lock => {
+      try { process.kill(JSON.parse(await readFile(join(lock, 'owner.json'), 'utf8')).pid, 0); return false; }
+      catch (error) { return error.code === 'ESRCH'; }
+    });
+    if (aside === undefined) throw new Error(running);
+    try { await mkdir(path); }
+    catch (error) { if (error.code === 'EEXIST') throw new Error(running); throw error; }
+    if (aside) await rm(aside, { recursive: true, force: true });
   }
   await writeFile(join(path, 'owner.json'), JSON.stringify({ pid: process.pid }), { flag: 'wx', mode: 0o600 });
   return () => rm(path, { recursive: true });

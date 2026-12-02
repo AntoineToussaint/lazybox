@@ -434,6 +434,63 @@ func TestRelocateRefusesAnEnvironmentInUse(t *testing.T) {
 			t.Fatal("the launcher's lock was taken from it")
 		}
 	})
+	// Nothing held the lock when it was read; a launcher took it before
+	// relocation did. Relocation used to delete it and take its place.
+	for name, complete := range map[string]bool{"a launcher that started after the check": true, "a launcher that has only just made its lock": false} {
+		t.Run(name, func(t *testing.T) {
+			from, to, _ := empty(t)
+			lock := filepath.Join(from, "working", "launch.lock")
+			beforeLaunchers = func() {
+				if err := os.Mkdir(lock, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if complete {
+					writeJSON(t, filepath.Join(lock, "owner.json"), map[string]int{"pid": os.Getpid()})
+				}
+			}
+			t.Cleanup(func() { beforeLaunchers = nil })
+			_, err := Run(context.Background(), Options{From: from, To: to})
+			if err == nil || !strings.Contains(err.Error(), "the working launcher started meanwhile; nothing was changed") {
+				t.Fatalf("relocated under a launcher that had just started: %v", err)
+			}
+			untouched(t, from, to, map[string]bool{lock: true})
+			if complete {
+				var owner struct{ PID int }
+				readJSON(t, filepath.Join(lock, "owner.json"), &owner)
+				if owner.PID != os.Getpid() {
+					t.Fatal("the launcher's lock was taken from it")
+				}
+			} else if entries, err := os.ReadDir(lock); err != nil || len(entries) != 0 {
+				t.Fatalf("the launcher's new lock was replaced: %v %v", entries, err)
+			}
+		})
+	}
+	t.Run("a lock left by a launcher that is gone is taken over, once", func(t *testing.T) {
+		from, to, _ := empty(t)
+		lock := filepath.Join(from, "working", "launch.lock")
+		gone := exec.Command("true")
+		if err := gone.Run(); err != nil {
+			t.Fatal(err)
+		}
+		writeJSON(t, filepath.Join(lock, "owner.json"), map[string]int{"pid": gone.Process.Pid})
+		if err := takeLauncherLock(lock); err != nil {
+			t.Fatalf("a dead launcher's lock was not taken over: %v", err)
+		}
+		if entries, _ := os.ReadDir(lock); len(entries) != 0 {
+			t.Fatalf("the dead owner's record is still in the lock: %v", entries)
+		}
+		// Taken: a second contender, which also saw the dead lock, gets nothing.
+		if err := takeLauncherLock(lock); err == nil {
+			t.Fatal("the lock was taken twice")
+		}
+		siblings, _ := os.ReadDir(filepath.Dir(lock))
+		for _, entry := range siblings {
+			if strings.Contains(entry.Name(), ".stale-") {
+				t.Fatalf("the dead lock was left beside the new one: %s", entry.Name())
+			}
+		}
+		_ = to
+	})
 	t.Run("a build in progress", func(t *testing.T) {
 		from, to, _ := empty(t)
 		writeJSON(t, filepath.Join(from, "stage.lock", "owner.json"), map[string]int{"pid": os.Getpid()})

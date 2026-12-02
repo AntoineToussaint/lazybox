@@ -2,11 +2,12 @@
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, open, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { setAsideStaleLock } from './directory-lock.mjs';
 
 const exec = promisify(execFile);
 async function git(cwd, ...args) {
@@ -18,7 +19,13 @@ async function cleanMain(home) {
     throw new Error('Repository home must be a clean checkout of main');
   }
 }
-export async function selectRevision(home) {
+// The revision to build: origin's main, fetched now. `moveHome` also brings the
+// home checkout's files to it, which only Dev needs: Dev runs from that
+// checkout. Working builds from an archive of the commit, so an update of
+// Working alone leaves the checkout where it is. Moving it used to change the
+// source under a running Dev, whose Runner then rebuilt and restarted and
+// whose page reloaded, half updated, every time Working was updated.
+export async function selectRevision(home, { moveHome = true } = {}) {
   await cleanMain(home);
   await git(home, 'fetch', '--no-write-fetch-head', 'origin', '+refs/heads/main:refs/remotes/origin/main');
   const revision = await git(home, 'rev-parse', 'refs/remotes/origin/main');
@@ -27,6 +34,7 @@ export async function selectRevision(home) {
     if (error.code === 1) throw new Error('Home main contains local commits and cannot fast-forward to origin/main');
     throw error;
   }
+  if (!moveHome) return revision;
   await cleanMain(home);
   await git(home, 'merge', '--ff-only', '--no-overwrite-ignore', revision);
   if (await git(home, 'rev-parse', 'HEAD') !== revision) throw new Error('Home revision changed during update');
@@ -154,17 +162,19 @@ export async function buildLockIsStale(lock, now = Date.now()) {
  * One managed build at a time. A build that was interrupted (its launcher
  * killed, the machine restarted) leaves its lock behind; it used to refuse
  * every later build until a person moved the lock aside. The lock of a build
- * that is over is set aside here, by a rename only one contender can win, and
- * kept for inspection. The lock of a running build is never touched.
+ * that is over is set aside here and kept for inspection, by the one contender
+ * that wins the right to (directory-lock.mjs): two builds that both find the
+ * same dead lock can never both take it. The lock of a running build is never
+ * touched. `hooks` is for tests.
  */
-export async function takeBuildLock(lock, report = console.log) {
+export async function takeBuildLock(lock, report = console.log, hooks) {
   for (let attempt = 0; attempt < 2; attempt++) {
     try { await mkdir(lock, { mode: 0o700 }); return; }
     catch (error) { if (error.code !== 'EEXIST') throw error; }
-    if (attempt || !(await buildLockIsStale(lock))) break;
-    const aside = `${lock}.stale-${process.pid}-${Date.now()}`;
-    try { await rename(lock, aside); report(`An earlier managed build was interrupted; its lock was set aside as ${aside}.`); }
-    catch (error) { if (error.code !== 'ENOENT') throw error; /* another build set it aside first */ }
+    if (attempt) break;
+    const aside = await setAsideStaleLock(lock, buildLockIsStale, hooks);
+    if (aside === undefined) break;
+    if (aside) report(`An earlier managed build was interrupted; its lock was set aside in ${aside}.`);
   }
   throw new Error('A managed build already holds ' + lock);
 }
@@ -177,7 +187,7 @@ export async function rebuild({ home, root, channel, channels = { Dev: dev, Work
   try {
     await writeFile(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid, started: new Date().toISOString() }));
     let revision;
-    try { revision = await selectRevision(home); }
+    try { revision = await selectRevision(home, { moveHome: selected.some(([name]) => name === 'Dev') }); }
     catch (error) {
       for (const [name] of selected) report(`[${name}] skipped: ${error.message}`);
       throw error;

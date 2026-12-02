@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -73,16 +74,19 @@ type Turn struct {
 // Revert is one restore of a workspace's files: to before a turn, or back to
 // how they were before an earlier revert (an undo). Restoring Safety undoes it.
 type Revert struct {
-	ID       string    `json:"id"`
-	Kind     string    `json:"kind"`
-	Turn     int       `json:"turn"`
-	UndoOf   string    `json:"undoOf,omitempty"`
-	UndoneBy string    `json:"undoneBy,omitempty"`
-	At       time.Time `json:"at"`
-	Safety   Point     `json:"safety"`
-	Target   Point     `json:"target"`
-	Files    int       `json:"files"`
-	Problems []string  `json:"problems,omitempty"`
+	ID       string `json:"id"`
+	Kind     string `json:"kind"`
+	Turn     int    `json:"turn"`
+	UndoOf   string `json:"undoOf,omitempty"`
+	UndoneBy string `json:"undoneBy,omitempty"`
+	// Unfinished is set while the restore runs and cleared with its result: a
+	// record that still carries it was left by a Runner that stopped midway.
+	Unfinished bool      `json:"unfinished,omitempty"`
+	At         time.Time `json:"at"`
+	Safety     Point     `json:"safety"`
+	Target     Point     `json:"target"`
+	Files      int       `json:"files"`
+	Problems   []string  `json:"problems,omitempty"`
 }
 
 // Record is everything a conversation's checkpoints hold.
@@ -622,7 +626,16 @@ func (m *Manager) Undo(ctx context.Context, conversation, id string, guard func(
 		return Revert{}, err
 	}
 	n := len(rec.Reverts)
-	if n == 0 || rec.Reverts[n-1].ID != id {
+	// An undo the Runner stopped in the middle of left its revert marked
+	// undone and some files not put back. Asking to undo that revert again
+	// finishes the job: the same files are restored from the same checkpoint.
+	stopped := n >= 2 && rec.Reverts[n-2].ID == id && rec.Reverts[n-1].Kind == "undo" &&
+		rec.Reverts[n-1].UndoOf == id && rec.Reverts[n-1].StoppedMidway()
+	at := n - 1
+	if stopped {
+		at = n - 2
+	}
+	if n == 0 || rec.Reverts[at].ID != id {
 		for _, r := range rec.Reverts {
 			if r.ID == id {
 				return Revert{}, errors.New("only the latest revert can be undone")
@@ -630,8 +643,8 @@ func (m *Manager) Undo(ctx context.Context, conversation, id string, guard func(
 		}
 		return Revert{}, ErrNoCheckpoint
 	}
-	undone := &rec.Reverts[n-1]
-	if undone.UndoneBy != "" {
+	undone := &rec.Reverts[at]
+	if undone.UndoneBy != "" && !stopped {
 		return Revert{}, errors.New("that revert was already undone")
 	}
 	// The revert left a repository it could not save as it was: nothing to undo there.
@@ -643,10 +656,31 @@ func (m *Manager) Undo(ctx context.Context, conversation, id string, guard func(
 		}
 	}
 	note := "[Lazybox] The person undid their last revert: the workspace's files were put back as they were just before it. Re-read files before relying on what you remember of them."
-	return m.restorePoint(ctx, rec, target, guard, note, func(r *Revert) {
-		r.Kind, r.Turn, r.UndoOf = "undo", undone.Turn, undone.ID
-		undone.UndoneBy = r.ID
+	turn, undoOf := undone.Turn, undone.ID
+	r, err := m.restorePoint(ctx, rec, target, guard, note, func(r *Revert) {
+		r.Kind, r.Turn, r.UndoOf = "undo", turn, undoOf
+		// rec.Reverts has not grown yet: the undone revert is still where it was.
+		rec.Reverts[at].UndoneBy = r.ID
 	})
+	if stopped && errors.Is(err, ErrNothingToRevert) {
+		// The stopped undo had put every file back; only its result was never saved.
+		last := &rec.Reverts[n-1]
+		last.Unfinished = false
+		last.Problems = slices.DeleteFunc(last.Problems, func(p string) bool { return p == errUnfinished })
+		rec.Note = noteProblems(note, last.Problems)
+		if err := m.save(rec); err != nil {
+			return Revert{}, err
+		}
+		return *last, nil
+	}
+	return r, err
+}
+
+// StoppedMidway reports whether the Runner stopped while this restore ran, so
+// its result was never saved: some files may not be restored. An undo left
+// like this is finished by undoing its revert again.
+func (r Revert) StoppedMidway() bool {
+	return r.Unfinished || slices.Contains(r.Problems, errUnfinished)
 }
 
 // notedProblems and notedBytes bound the problems the agent's note lists.
@@ -738,6 +772,7 @@ func (m *Manager) restorePoint(ctx context.Context, rec *Record, target Point, g
 	rec.NextRevert = id
 	describe(&r)
 	pending := r
+	pending.Unfinished = true
 	pending.Problems = append(append([]string{}, r.Problems...), errUnfinished)
 	// The undone revert is updated in place; append after describing.
 	rec.Reverts = append(rec.Reverts, pending)

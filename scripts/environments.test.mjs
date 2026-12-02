@@ -594,3 +594,27 @@ test('a launch closes the Dev windows an earlier launch left open, and only thos
     await assert.rejects(stopProcesses([stubborn.pid], 500), new RegExp(`still open \\(pid ${stubborn.pid}\\)`));
   } finally { stubborn.kill('SIGKILL'); polite.kill('SIGKILL'); }
 });
+
+// "Remove the dead lock, then mkdir" let two launchers that both found it take the environment.
+test('two launchers that find the same dead environment lock never both take it', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'lazybox-launch-lock-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const lock = join(root, 'dev', 'launch.lock');
+  const { spawn } = await import('node:child_process');
+  const { once } = await import('node:events');
+  const gone = spawn(process.execPath, ['-e', '']);
+  await once(gone, 'exit');
+  for (let round = 0; round < 20; round++) {
+    await rm(lock, { recursive: true, force: true });
+    await mkdir(lock, { recursive: true });
+    await writeFile(join(lock, 'owner.json'), JSON.stringify({ pid: gone.pid }));
+    const outcomes = await Promise.allSettled(Array.from({ length: 6 }, () => acquireLock(lock)));
+    const winners = outcomes.filter(o => o.status === 'fulfilled');
+    assert.equal(winners.length, 1, `round ${round}: ${winners.length} launchers took the lock`);
+    for (const lost of outcomes.filter(o => o.status === 'rejected')) assert.match(lost.reason.message, /already running or building|lock is incomplete/);
+    assert.equal(JSON.parse(await readFile(join(lock, 'owner.json'), 'utf8')).pid, process.pid);
+    // The dead lock is not left lying beside the new one.
+    assert.deepEqual(await readdir(join(root, 'dev')), ['launch.lock']);
+    await winners[0].value();
+  }
+});

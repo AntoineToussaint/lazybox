@@ -17,7 +17,9 @@ Lazybox is a Mac app for Apple Silicon (macOS 13.5 or later). Download
 [releases page](https://github.com/AntoineToussaint/lazybox/releases), open it, drag
 **Lazybox** onto **Applications**, and open it from there. The releases so far
 are prereleases; if macOS refuses to open one, it is not yet signed by Apple:
-see [Unsigned builds](install.md#unsigned-builds).
+see [Unsigned builds](install.md#unsigned-builds). A downloaded release uses
+the Claude Code and Codex already on your Mac, and offers to install Claude
+Code if it is missing.
 
 Or build and install it from a clone, with one command:
 

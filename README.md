@@ -19,8 +19,8 @@ the window or restart Lazybox.
 ## Requirements
 
 - An **Apple Silicon Mac** with **macOS 13.5** or later.
-- A **Claude Code** and/or **Codex** account. Lazybox brings Claude Code, which
-  only needs you to sign in; Codex is installed and signed in as usual.
+- A **Claude Code** and/or **Codex** account, installed and signed in as
+  usual. If Claude Code is not on your Mac, Lazybox offers to install it.
 - To build from source only: Xcode Command Line Tools, Go, Node.js and Rust.
   `make install` checks them and prints the command for anything missing.
 

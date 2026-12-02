@@ -274,9 +274,14 @@ off in Settings; the migration never turns them back on.
 
 ## Decisions left to the owner
 
-- **Ship the program in public releases, or not.** The omit path exists either
-  way. Until Anthropic confirms that a desktop app may preinstall it under the
-  Commercial Terms, the cautious default is to omit it.
+- **Ship the program in public releases, or not.** Decided 2026-12-02:
+  **not**. The release workflow builds every release, candidates included,
+  with `--without-claude-code` (`.github/workflows/release.yml`), so a
+  downloaded Lazybox uses the `claude` already on the person's Mac and offers
+  **Install Claude Code** when there is none. A build from source
+  (`make install`) still uses the copy the SDK installs on that Mac, which
+  nobody redistributes. Revisit if Anthropic confirms that a desktop app may
+  preinstall it under the Commercial Terms.
 - **Whether to keep the person's-own-sign-in path ungated** (change 3) until
   Anthropic answers.
 - **`DISABLE_LOGIN_COMMAND` in saved-subscription agents.** Kept as it is on

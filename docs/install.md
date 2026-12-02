@@ -1,9 +1,12 @@
 # Install Lazybox
 
-Lazybox is a Mac app (Apple Silicon, macOS 13.5 or later). It brings everything
-it runs: its background service (the **Runner**), the Claude worker and the
-Node that runs it, Claude Code, and the `lazybox` command. Claude Code only
-needs a way to sign in: an Anthropic API key you paste in Settings, or the
+Lazybox is a Mac app (Apple Silicon, macOS 13.5 or later). It brings its
+background service (the **Runner**), the Claude worker and the Node that runs
+it, and the `lazybox` command. It runs the **Claude Code** on your Mac: a
+downloaded release does not include it, and when there is none, Settings →
+Agents & workspaces → Claude → **Install Claude Code** runs Anthropic's
+installer in a shell panel you watch (a build from source includes its own
+copy). Claude Code needs a way to sign in: an Anthropic API key you paste in Settings, or the
 account your `claude` command already uses. Adding a Claude account inside
 Lazybox is off by default
 ([Subscriptions](guides/subscriptions.md#claude-an-api-key-or-your-own-claude-code-sign-in)).

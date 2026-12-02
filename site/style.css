@@ -125,6 +125,7 @@ small { font-size: .72em; padding: .05em .45em; margin-left: .3em; border: 1px s
 .install h2 { margin-bottom: 1.3rem; font-size: clamp(1.8rem, 3.4vw, 2.7rem); }
 .install p { color: var(--muted); }
 pre { max-width: 100%; margin: 0; overflow-x: auto; padding: 1.1rem 1.2rem; border: 1px solid var(--line-strong); border-radius: .7rem; background: var(--bg); font-size: .92rem; line-height: 1.7; }
+.install > * { min-width: 0; }
 .source { padding-top: .4rem; }
 
 .foot { margin-top: clamp(4rem, 8vw, 6rem); padding-block: 1.6rem 2.4rem; border-top: 1px solid var(--line); }

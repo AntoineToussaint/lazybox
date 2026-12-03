@@ -4,11 +4,12 @@ import { Icon } from './Icons';
 import { humanError } from './human-error';
 import { CardHead, editable, focusDecision, Kbd, useChatKeys, useInitialFocus } from './request-parts';
 import type { RequestCardProps } from './RequestCards';
-import { additionKey, pickerQuery, repositoryRequestOf, sourceLabel, sourceTag } from './repository-request-model';
+import { repositoryCatalog } from './repository-catalog';
+import { type RepositoryCandidateView, additionKey, pickerQuery, repositoryRequestOf, sourceLabel, sourceTag } from './repository-request-model';
 import { shortPath } from './tool-lines';
 import { WorkspaceRepositoryDialog } from './WorkspaceRepositoryDialog';
 
-type Row = { id: 'add' | 'choose' | 'decline'; label: string; detail?: string; key: string; tone: 'allow' | 'always' | 'deny' };
+type Row = { id: 'add' | 'refresh' | 'choose' | 'decline'; label: string; detail?: string; key: string; tone: 'allow' | 'always' | 'deny' };
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -21,7 +22,7 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 export function RepositoryRequestCard({ request, api, onError, position, agentName = 'the agent' }: RequestCardProps) {
   const view = useMemo(() => repositoryRequestOf(request), [request.providerDataJson, request.requestId]);
   const [chosen, setChosen] = useState(0);
-  const [mode, setMode] = useState<'ask' | 'adding' | 'declining' | 'sending' | 'done'>('ask');
+  const [mode, setMode] = useState<'ask' | 'refreshing' | 'adding' | 'declining' | 'sending' | 'done'>('ask');
   const [progress, setProgress] = useState('');
   const [error, setError] = useState('');
   const [reason, setReason] = useState('');
@@ -29,10 +30,12 @@ export function RepositoryRequestCard({ request, api, onError, position, agentNa
   const [picker, setPicker] = useState<Collection>();
   const card = useRef<HTMLElement>(null);
   const busy = useRef(false);
-  const target = view.candidates[chosen];
+  const [refreshed, setRefreshed] = useState<{ request: string; candidate: RepositoryCandidateView }>();
+  const target = view.candidates[chosen] ?? (refreshed?.request === view.id ? refreshed.candidate : undefined);
   const agent = capital(agentName);
   const rows: Row[] = [
     ...(target ? [{ id: 'add', label: `Add ${target.name}`, detail: target.source === 'github' ? 'Clones it, then adds a worktree to this workspace' : 'Adds a worktree to this workspace', key: 'y', tone: 'allow' } as Row] : []),
+    ...(!target ? [{ id: 'refresh', label: 'Refresh repositories', key: 'r', tone: 'always' } as Row] : []),
     { id: 'choose', label: target ? 'Choose another…' : 'Choose a repository…', detail: 'Pick it from your repositories', key: 'c', tone: 'always' },
     { id: 'decline', label: 'Decline…', detail: `Tell ${agentName} why`, key: 'n', tone: 'deny' },
   ];
@@ -73,9 +76,30 @@ export function RepositoryRequestCard({ request, api, onError, position, agentNa
     try { setError(''); const { collection } = await api.getCollection({ collectionId: view.workspace }); if (collection) setPicker(collection); }
     catch (e) { setError(String(e)); }
   };
+  const refresh = async () => {
+    if (busy.current) return;
+    busy.current = true; setMode('refreshing'); setError('');
+    try {
+      const reader = repositoryCatalog(api);
+      await reader.load(true);
+      const { catalog, error } = reader.getSnapshot();
+      if (error) throw Error(error);
+      const identity = 'github:' + view.query.trim().toLowerCase();
+      const match = catalog?.entries.find(entry => entry.identity.toLowerCase() === identity);
+      if (match) {
+        setRefreshed({ request: view.id, candidate: { identity: match.identity, name: match.name,
+          source: match.repositoryId ? 'registered' : 'github', localPath: '', score: 100 } });
+      } else {
+        const { collection } = await api.getCollection({ collectionId: view.workspace });
+        if (collection) setPicker(collection);
+      }
+    } catch (e) { setError(humanError(e)); }
+    finally { busy.current = false; setMode('ask'); }
+  };
   const activate = (row: Row) => {
     if (mode !== 'ask') return;
     if (row.id === 'add') void add();
+    else if (row.id === 'refresh') void refresh();
     else if (row.id === 'choose') void choose();
     else { setMode('declining'); requestAnimationFrame(() => card.current?.querySelector<HTMLTextAreaElement>('.deny-reason textarea')?.focus()); }
   };
@@ -106,7 +130,7 @@ export function RepositoryRequestCard({ request, api, onError, position, agentNa
     {target ? <dl className="repository-facts">
       <div><dt>Repository</dt><dd><Icon name="repository" size={13}/><span><strong>{target.name}</strong><small>{sourceLabel(target)}{target.localPath ? <> · <span className="mono" title={target.localPath}>{shortPath(target.localPath)}</span></> : null}</small></span></dd></div>
       <div><dt>Branch</dt><dd><Icon name="branch" size={13}/><span><code>{view.branch || 'the workspace’s branch'}</code><small>This workspace’s branch</small></span></dd></div>
-    </dl> : <p className="repository-nomatch">No repository in your catalog matches. Choose one, or decline.</p>}
+    </dl> : <p className="repository-nomatch">No repository in your catalog matches.</p>}
     {others && <div className="repository-others" role="group" aria-label="Matches">
       <span>Matches</span>
       {view.candidates.map((c, i) => <button key={c.identity || c.localPath} type="button" className="repository-other" aria-pressed={i === chosen} disabled={mode !== 'ask'} title={sourceLabel(c)} onClick={() => setChosen(i)}>{c.name}</button>)}
@@ -127,6 +151,7 @@ export function RepositoryRequestCard({ request, api, onError, position, agentNa
         {keys && <Kbd>{row.key.toUpperCase()}</Kbd>}
       </button>)}
     </div>}
+    {mode === 'refreshing' && <p role="status">Refreshing repositories…</p>}
     {mode === 'adding' && <div role="status" className="workspace-preparation repository-progress"><span>{progress}</span><progress aria-label={`Adding ${target?.name || 'repository'}`}/></div>}
     {error && <p className="error" role="alert">{error}</p>}
     {picker && <WorkspaceRepositoryDialog workspace={picker} preselected={target?.identity ? [target.identity] : []} initialQuery={pickerQuery(view)} repositoryRequestId={view.id}

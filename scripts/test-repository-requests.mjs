@@ -125,7 +125,7 @@ try{
  session.pending=[ask('repo-unknown','billing-sdk','The invoices call it.',[])];
  await expect(card.getByRole('heading')).toHaveText('Claude asks for a repository: “billing-sdk”');
  await expect(card.locator('.repository-nomatch')).toBeVisible();
- await expect(card.locator('.decision-row')).toHaveText([/Choose a repository…/,/Decline…/]);
+ await expect(card.locator('.decision-row')).toHaveText([/Refresh repositories/,/Choose a repository…/,/Decline…/]);
  await expect(card).toBeFocused();
  // Escape leaves the reason without declining.
  await card.getByRole('button',{name:'Decline…'}).click();
@@ -157,6 +157,15 @@ try{
  await expect(proposal).toHaveCount(0);
  assert.deepEqual(mutations('DismissAboutSuggestions'),[{ids:['about-2']}]);
  assert.ok(!fixture.runnerSettings.aboutYou.communication,'a dismissed proposal was added');
+
+ // Refresh an old request whose exact repository is now in discovery.
+ session.pending=[ask('repo-refresh','acme/tools','New repository',[])];
+ const refreshRequest=page.waitForRequest(r=>r.url().endsWith('/GetRepositoryCatalog') && r.postDataJSON()?.refresh);
+ await card.getByRole('button',{name:'Refresh repositories'}).click();
+ await refreshRequest;
+ await expect(card.getByRole('button',{name:'Add acme/tools',exact:true})).toBeVisible();
+ session.pending=[];
+ await expect(card).toHaveCount(0);
 
  // ── A phone: narrow, the card still fits.
  session.pending=[ask('repo-narrow','module','Needed on the go.',[candidate('acme/module-directory'),candidate('other/module-directory','github',60)])];

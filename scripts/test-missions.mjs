@@ -154,6 +154,8 @@ try {
   const mission = fixture.missions.missions[0], task = mission.tasks[0];
   mission.plans.push({ id: 'plan-delivery', grantId: '', state: 'approved', summary: 'Catalog', tasks: [], created: {}, contract: { artifactId: 'spec-catalog', version: 3, digest: 'sha256:spec', acceptanceCriteria: ['[storage, required] Duplicate inserts keep one item', '[generate, required] The catalog service is generated', '[api, required] An authorized client reads the item'] } });
   const run = (id, reference, fields) => ({ id, source: 'command', reference, commandId: reference.split('/')[1], output: 'available', ...fields });
+  mission.origin = { ref: { provider: 'github', key: 'fixture-team/api#812' }, title: 'Split the parser', url: 'https://github.com/fixture-team/api/issues/812', kind: 'issue' };
+  await expect(panel.getByRole('link', { name: /Started from fixture-team\/api#812/ })).toBeVisible({timeout: 15000});
   const outcome = { contract: { artifactId: 'spec-catalog', version: 3, digest: 'sha256:spec', schema: 'spec.v2', criteria: [] }, attempt: 'attempt-1', conversationId: taskSession, missionId: mission.id, taskId: task.id, current: 'candidate:2', decision: '',
     candidates: [{ candidate: 'candidate:2', current: true, verdict: 'blocked', criteria: [
       { id: 'storage', expected: 'Duplicate inserts keep one item', required: true, state: 'passed', evidence: [run('run:s/1', `run:${taskSession}/storage-run`, { exitCode: 0, assertion: 'passed', state: 'passed' })] },
@@ -225,6 +227,7 @@ try {
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Missions', exact: true }).click();
   // Accepted from the inbox: done, accepted; the dependent task is ready.
   await inboxButton.click();
+  await expect(awaiting.getByRole('link', {name: /Started from fixture-team\/api#812/})).toBeVisible();
   await expect(awaiting.locator('.trust-badge')).toHaveText('Verified');
   await page.screenshot({ path: '/tmp/lazybox-missions-inbox.png' });
   await awaiting.getByRole('button', { name: 'Accept' }).click();

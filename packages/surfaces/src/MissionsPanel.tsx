@@ -1,3 +1,4 @@
+import { ItemOriginChip } from "./WorkItems";
 import { peekProps } from './peek-model';
 import { SubscriptionOptions } from './SubscriptionGroups';
 import { useDismiss } from './dismiss';
@@ -140,7 +141,7 @@ function MissionBoard({ missionId, collections, viewState, onShowSession, onShow
   const contracted = mission.plans.some(p => p.state === 'approved' && !!p.contract);
   return <div ref={boardRef} className="mission-board" data-mission={mission.id}>
     <div className="mission-head">
-      <div className="mission-title"><h3>{mission.title}</h3>
+      <div className="mission-title"><h3>{mission.title}</h3><ItemOriginChip snapshot={mission.origin}/>
         <span className="mission-process" title={`Process ${mission.process}, pinned when the mission started (${mission.processDigest}). A report asks you to accept the task; only you can.`}>{mission.process === 'solo-pair' ? 'One agent per task' : mission.process} · you accept each task</span>
       </div>
       {!firstTask && <p className="mission-summary" role="status">{missionSummary(mission)}</p>}

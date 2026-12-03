@@ -176,6 +176,8 @@ of them ship in the same pull request.
 
 ### M1 — A mission knows its issue
 
+- [x] Mission creation accepts an item snapshot or a workspace ID. Workspace and mission logs use the same origin type. Planner briefs quote provider content and fall back to the snapshot offline. The board, inbox and acceptance hook carry the origin. Verified with fake GitHub, a legacy event, the missions UI suite and the hook test. Buf compatibility and generated-code checks passed.
+
 - `MissionPayload` (`work/event.go`) gains `origin`: the work item (provider,
   key, URL, kind, closing reference), the same shape as `collections.Origin`.
 - `CreateMission` accepts an origin. A mission created from a workspace that

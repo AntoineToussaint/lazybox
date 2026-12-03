@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources"
 	"os"
 	"strings"
 	"time"
@@ -75,7 +76,29 @@ func (s *Service) CreateMission(ctx context.Context, r *pb.CreateMissionRequest)
 	if err != nil {
 		return nil, err
 	}
-	state, err := store.Create(work.Human, r.RequestKey, r.Title, r.Brief)
+	var origin *sources.Origin
+	if item := r.Origin; item != nil {
+		origin = &sources.Origin{Provider: item.GetRef().GetProvider(), Key: item.GetRef().GetKey(), Kind: item.Kind, Title: item.Title, URL: item.Url, ClosingReference: item.ClosingReference}
+		if err := origin.Validate(); err != nil {
+			return nil, grpcError(codes.InvalidArgument, err)
+		}
+	}
+	if r.CollectionId != "" {
+		if s.Bench.Collections == nil {
+			return nil, grpcError(codes.FailedPrecondition, errors.New("workspace storage unavailable"))
+		}
+		c, err := s.Bench.Collections.Get(r.CollectionId)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		if c.Origin != nil {
+			if origin != nil && !c.Origin.Same(origin.Provider, origin.Key) {
+				return nil, grpcError(codes.InvalidArgument, errors.New("mission and workspace name different work items"))
+			}
+			origin = c.Origin
+		}
+	}
+	state, err := store.CreateMission(work.Human, r.RequestKey, work.MissionPayload{Title: r.Title, Brief: r.Brief, Workspace: r.CollectionId, Origin: origin})
 	if err != nil {
 		return nil, workError(err)
 	}
@@ -355,6 +378,10 @@ func millis(t time.Time) int64 {
 // observations. full adds the event log.
 func (s *Service) wireMission(ctx context.Context, state *work.State, readErr error, full bool) *pb.Mission {
 	out := &pb.Mission{Id: state.ID, Title: state.Title, Brief: state.Brief, Process: state.Process.Preset, ProcessDigest: state.Process.Digest, Autonomy: int32(state.Process.Autonomy), CreatedAtUnixMillis: millis(state.Created), UpdatedAtUnixMillis: millis(state.Updated), Canceled: state.Canceled, Seq: state.Seq, Ignored: uint32(state.Ignored)}
+	out.CollectionId = state.Workspace
+	if o := state.Origin; o != nil {
+		out.Origin = &pb.Item{Ref: &pb.ItemRef{Provider: o.Provider, Key: o.Key}, Kind: o.Kind, Title: o.Title, Url: o.URL, ClosingReference: o.ClosingReference}
+	}
 	out.AcceptedGeneration, out.AcceptedCandidateId = state.Generation, state.AcceptedCandidate
 	for _, c := range state.Candidates {
 		w := &pb.IntegrationCandidate{Id: c.ID, PlanId: c.Plan, BaseGeneration: c.Generation, State: c.State, CommandId: c.Command, Detail: c.Detail, CheckArgv: c.Check, TaskReviews: c.Reviews, RepairTaskId: c.RepairTask, Revisions: map[string]string{}}

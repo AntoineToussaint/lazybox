@@ -96,6 +96,10 @@ func TestWorkspaceFromAnItemRecordsItsOriginAndBriefsTheAgent(t *testing.T) {
 	if w.Origin == nil || w.Origin.Key != "team/api#812" || w.Origin.Kind != "issue" || w.Origin.ClosingReference != "Fixes #812" || w.Origin.URL != "https://github.com/team/api/issues/812" {
 		t.Fatalf("origin %+v", w.Origin)
 	}
+	mission, err := s.CreateMission(ctx, &pb.CreateMissionRequest{Title: "Refund rounding", CollectionId: w.ID})
+	if err != nil || mission.GetOrigin().GetRef().GetKey() != ref.Key || mission.GetOrigin().GetClosingReference() != "Fixes #812" || mission.GetCollectionId() != w.ID {
+		t.Fatalf("mission origin: %+v %v", mission, err)
+	}
 	// A retry with the same key is the same workspace (its branch is not "taken").
 	if again, err := s.Bench.PrepareWorkspaceFromItem(ctx, "from-issue", "", "", nil, nil, ref, progress); err != nil || again.ID != w.ID {
 		t.Fatal("retry made another workspace", err)

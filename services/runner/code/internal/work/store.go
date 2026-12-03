@@ -136,7 +136,12 @@ func (s *Store) Mission(id string) (*State, error) {
 
 // Create starts a mission: mission.created and the process it pins.
 func (s *Store) Create(actor Actor, idempotency, title, brief string) (*State, error) {
-	title, err := cleanText(title, maxTitle, "title")
+	return s.CreateMission(actor, idempotency, MissionPayload{Title: title, Brief: brief})
+}
+
+func (s *Store) CreateMission(actor Actor, idempotency string, payload MissionPayload) (*State, error) {
+	brief := payload.Brief
+	title, err := cleanText(payload.Title, maxTitle, "title")
 	if err != nil {
 		return nil, err
 	}
@@ -168,13 +173,14 @@ func (s *Store) Create(actor Actor, idempotency, title, brief string) (*State, e
 	for s.missions[id] != nil {
 		id = shortID("m")
 	}
+	payload.Title, payload.Brief = title, brief
 	m := &mission{path: filepath.Join(s.dir, "missions", id+".jsonl")}
 	if m.log, _, err = openFile(m.path, missionLimit); err != nil {
 		return nil, err
 	}
 	m.state = &State{tasks: map[string]*Task{}, goals: map[string]*Goal{}, idem: map[string]int{}}
 	_, err = s.appendLocked(m, id, []Draft{
-		{Subject: MissionSubject, Type: MissionCreated, Actor: actor, Idempotency: idempotency, Payload: MissionPayload{Title: title, Brief: brief}},
+		{Subject: MissionSubject, Type: MissionCreated, Actor: actor, Idempotency: idempotency, Payload: payload},
 		{Subject: MissionSubject, Type: MissionProcessPinned, Actor: Actor{Kind: ActorLazybox}, Payload: payloadOf(policy)},
 	})
 	if err != nil {

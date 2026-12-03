@@ -1,3 +1,4 @@
+import { ItemOriginChip } from "./WorkItems";
 import { useRef, useState } from 'react';
 import { ConnectError } from '@lazybox/client-core';
 import { Icon } from './Icons';
@@ -34,7 +35,7 @@ export function MissionInboxSection({ onOpen }: { onOpen(target: ViewTarget): vo
       <h3 id="inbox-group-plans"><Icon name="checklist" size={13}/>Plans to approve<span>{plans.length}</span></h3>
       <ul>{plans.map(({ mission, plan }) => <li key={plan.id} className="inbox-item inbox-task inbox-plan" data-inbox-row tabIndex={-1} aria-label={`Plan to approve: ${mission.title}`}>
         <div className="inbox-task-head"><strong>{mission.grants.find(g => g.id === plan.grantId)?.title || 'An orchestrator'} proposes {plan.tasks.length} {plan.tasks.length === 1 ? 'agent' : 'agents'}</strong></div>
-        <span className="inbox-task-meta">{mission.title} · est. {usd(plan.totalUsd)}{plan.overlaps.length ? ` · ${plan.overlaps.length} shared ${plan.overlaps.length === 1 ? 'path' : 'paths'}` : ''}</span>
+        <ItemOriginChip snapshot={mission.origin}/><span className="inbox-task-meta">{mission.title} · est. {usd(plan.totalUsd)}{plan.overlaps.length ? ` · ${plan.overlaps.length} shared ${plan.overlaps.length === 1 ? 'path' : 'paths'}` : ''}</span>
         <div className="inbox-task-actions"><ReviewPlanButton mission={mission} plan={plan}/></div>
       </li>)}</ul>
     </section>}
@@ -62,7 +63,7 @@ function AwaitingTask({ row: { mission, task }, onOpen, update }: { row: Awaitin
   const back = () => { setChanges(null); requestAnimationFrame(() => askButton.current?.focus()); };
   return <li className="inbox-item inbox-task" data-task={task.id} data-inbox-row tabIndex={-1} aria-label={`Awaiting acceptance: ${task.title}`}>
     <div className="inbox-task-head"><strong>{task.title}</strong><span className={`trust-badge trust-${task.trust}`} title={trustMeaning[task.trust]}>{trustLabel[task.trust] || task.trust}</span></div>
-    <span className="inbox-task-meta">{mission.title}{task.report ? ` · “${task.report}”` : ''}</span>
+    <ItemOriginChip snapshot={mission.origin}/><span className="inbox-task-meta">{mission.title}{task.report ? ` · “${task.report}”` : ''}</span>
     {outcome && <DeliveryVerdict outcome={outcome} compact/>}
     <p className="inbox-task-reason">{task.reason}{task.flags.filter(f => f !== 'no_evidence').map(f => ` · ${flagLabel[f] || f}`).join('')}</p>
     {headlineEvidence(task.evidence).length > 0 && <span className="inbox-task-meta">{headlineEvidence(task.evidence).map(e => { const chip = evidenceChip(e); return `${chip.mark} ${chip.label}`; }).join('   ')}</span>}

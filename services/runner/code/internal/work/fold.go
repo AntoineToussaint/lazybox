@@ -1,6 +1,7 @@
 package work
 
 import (
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources"
 	"time"
 )
 
@@ -8,6 +9,8 @@ import (
 // observations. It is rebuilt from the log, never stored, and never mutated
 // after Fold returns it.
 type State struct {
+	Origin     *sources.Origin
+	Workspace  string
 	ID         string
 	Title      string
 	Brief      string
@@ -295,6 +298,10 @@ func (s *State) fold(e Event) error {
 		if !ok || p.Title == "" || e.Mission == "" {
 			return refuse("a mission needs an id and a title")
 		}
+		if err := p.Origin.Validate(); err != nil {
+			return refuse("invalid mission origin: %v", err)
+		}
+		s.Origin, s.Workspace = p.Origin, p.Workspace
 		s.ID, s.Title, s.Brief, s.Created = e.Mission, p.Title, p.Brief, e.At
 		return nil
 	}

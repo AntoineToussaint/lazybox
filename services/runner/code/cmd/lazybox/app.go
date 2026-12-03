@@ -325,7 +325,7 @@ func (c *cli) missionTasks(args []string) error {
 		if len(positional) == 0 {
 			return fail(exitUsage, "usage: lazybox mission new TITLE --brief …")
 		}
-		m, err := got(cl.CreateMission(c.ctx, connect.NewRequest(&pb.CreateMissionRequest{RequestKey: commands.ID(), Title: strings.Join(positional, " "), Brief: *brief})))
+		m, err := got(cl.CreateMission(c.ctx, connect.NewRequest(&pb.CreateMissionRequest{RequestKey: commands.ID(), CollectionId: c.getenv("LAZYBOX_V2_COLLECTION_ID"), Title: strings.Join(positional, " "), Brief: *brief})))
 		if err != nil {
 			return err
 		}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources"
 	"strings"
 	"time"
 )
@@ -101,8 +102,10 @@ type Draft struct {
 // Payloads, one per type.
 type (
 	MissionPayload struct {
-		Title string `json:"title,omitempty"`
-		Brief string `json:"brief,omitempty"`
+		Origin    *sources.Origin `json:"origin,omitempty"`
+		Workspace string          `json:"workspace,omitempty"`
+		Title     string          `json:"title,omitempty"`
+		Brief     string          `json:"brief,omitempty"`
 	}
 	ProcessPayload struct {
 		Preset   string `json:"preset"`

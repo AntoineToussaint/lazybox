@@ -30,7 +30,7 @@ func taskOf(t *testing.T, m *pb.Mission, id string) *pb.MissionTask {
 // missionWithTask creates a mission with one task, as the owner.
 func missionWithTask(t *testing.T, f *terminalFixture, owner context.Context) (string, string) {
 	t.Helper()
-	m, err := f.client.CreateMission(owner, &pb.CreateMissionRequest{RequestKey: "m1", Title: "Fix the parser", Brief: "Split parser.go"})
+	m, err := f.client.CreateMission(owner, &pb.CreateMissionRequest{RequestKey: "m1", Title: "Fix the parser", Brief: "Split parser.go", Origin: &pb.Item{Ref: &pb.ItemRef{Provider: "github", Key: "team/api#812"}}})
 	if err != nil {
 		t.Fatal(err)
 	}

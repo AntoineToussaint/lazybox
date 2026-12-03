@@ -25,6 +25,8 @@ conversation working on it and whether that agent is alive.
 
 The board summary includes blocked, failed and canceled tasks. A canceled task stays in the original total. Select the task named below the summary to jump to its card. For approved plans with a pinned spec, expand **Acceptance criteria** under the outcome to review the agreed requirements.
 
+Missions created from an issue workspace retain the issue key, title, URL and closing reference. The board and acceptance inbox show the issue, and the `mission.accepted` hook includes its snapshot in `mission.origin`. When a planner starts, its brief quotes the issue and comments as external content.
+
 ## Evidence is recorded for you
 
 While a conversation works on a task, Lazybox attaches evidence to the task

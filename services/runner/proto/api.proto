@@ -3655,7 +3655,14 @@ message GetMissionRequest {
   // repository); the result arrives as evidence on a later read.
   bool refresh_evidence = 2;
 }
-message CreateMissionRequest { string request_key = 1; string title = 2; string brief = 3; }
+message CreateMissionRequest {
+  string request_key = 1;
+  string title = 2;
+  string brief = 3;
+  // Inherit the issue snapshot from this workspace when present.
+  string collection_id = 4;
+  Item origin = 5;
+}
 message UpdateMissionRequest {
   string mission_id = 1;
   // Idempotency: a retried change with the same id is not applied twice.
@@ -3896,6 +3903,8 @@ message Mission {
   repeated IntegrationCandidate candidates = 24;
   uint64 accepted_generation = 25;
   string accepted_candidate_id = 26;
+  Item origin = 27;
+  string collection_id = 28;
 }
 message MissionGoal { string id = 1; string title = 2; }
 message MissionTask {

@@ -420,7 +420,7 @@ func (m *Manager) create(ctx context.Context, key string, spec Spec, id string) 
 			spec.Members[i].BaseRef = "HEAD"
 		}
 	}
-	if err := spec.Origin.validate(); err != nil {
+	if err := spec.Origin.Validate(); err != nil {
 		return Collection{}, err
 	}
 	// A retry is the same request when it names the same item; the snapshot

@@ -463,3 +463,10 @@ func TestRefreshAfterLinkingLegacyPullRequest(t *testing.T) {
 		t.Fatalf("%s %v: %s", trust, flags, reason)
 	}
 }
+
+func TestMissionCreatedBeforeIssueOrigins(t *testing.T) {
+	s, err := Fold([]Event{{ID: "first", Mission: "m-old", Seq: 1, Type: MissionCreated, V: 1, Subject: MissionSubject, Actor: Human, Payload: []byte(`{"title":"Before origins"}`)}})
+	if err != nil || s.Origin != nil || s.Title != "Before origins" {
+		t.Fatalf("legacy mission: %+v %v", s, err)
+	}
+}

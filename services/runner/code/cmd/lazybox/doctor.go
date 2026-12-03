@@ -176,8 +176,17 @@ func (c *cli) diagnose(ctx context.Context) []check {
 	// GitHub, and which lazybox agents reach, through the Runner.
 	if report.Reachable {
 		if t, err := loadTarget("", in.Paths.Endpoint(), false); err == nil {
+			listCtx, cancelList := context.WithTimeout(ctx, 5*time.Second)
+			cl := dial(t)
+			list, listErr := cl.ListCollections(listCtx, connect.NewRequest(&pb.ListCollectionsRequest{}))
+			cancelList()
+			if listErr != nil {
+				add(check{ID: "worktrees", Title: "Workspace worktrees", Status: checkWarn, Detail: listErr.Error()})
+			} else {
+				checks = append(checks, worktreeChecks(list.Msg.Collections)...)
+			}
 			probe, cancel := context.WithTimeout(ctx, 35*time.Second)
-			v, err := dial(t).Version(probe, connect.NewRequest(&pb.VersionRequest{WaitAgentCli: true}))
+			v, err := cl.Version(probe, connect.NewRequest(&pb.VersionRequest{WaitAgentCli: true}))
 			cancel()
 			if err != nil {
 				add(check{ID: "agent-cli", Title: "Agents' lazybox", Status: checkWarn, Detail: "could not ask the Runner: " + err.Error()})
@@ -502,4 +511,45 @@ func suffix(s string, when bool) string {
 		return s
 	}
 	return ""
+}
+
+func worktreeChecks(collections []*pb.Collection) []check {
+	var checks []check
+	for _, workspace := range collections {
+		for _, member := range workspace.Members {
+			if !member.Ready {
+				continue
+			}
+			if err := checkGitdir(member.Path); err != nil {
+				name := member.GetSpec().GetName()
+				checks = append(checks, check{ID: "worktree-" + workspace.Id + "-" + name, Title: workspace.Name + "/" + name, Status: checkFail, Detail: err.Error()})
+			}
+		}
+	}
+	return checks
+}
+
+// checkGitdir resolves the member's own Git metadata, including relative links.
+func checkGitdir(member string) error {
+	path := filepath.Join(member, ".git")
+	info, err := os.Stat(path)
+	if err != nil || info.IsDir() {
+		return err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	target, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir: ")
+	if !ok || target == "" {
+		return fmt.Errorf("invalid gitdir in %s", path)
+	}
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(member, target)
+	}
+	info, err = os.Stat(target)
+	if err == nil && !info.IsDir() {
+		return fmt.Errorf("gitdir %s is not a directory", target)
+	}
+	return err
 }

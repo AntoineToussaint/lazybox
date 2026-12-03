@@ -146,10 +146,10 @@ export function GrantDialog({ session: given, onClose, missionId, candidates, co
   useEffect(() => { dialog.current?.showModal(); }, []);
   const open = useMemo(() => missions.missions.filter(m => !m.canceled), [missions.missions]);
   const [choice, setChoice] = useState<string>(() => missionId || '');
-  const chosen = missionId || choice || (open.length ? '' : 'new');
+  const chosen = missionId || choice || 'new';
   const selectedMission = open.find(m => m.id === chosen);
-  const [title, setTitle] = useState('');
-  const [draft, setDraft] = useState<GrantDraft>(() => defaultGrant(session));
+  const [title, setTitle] = useState(() => (given?.title.trim() || 'Untitled conversation').slice(0, 200));
+  const [draft, setDraft] = useState<GrantDraft>(() => ({ ...defaultGrant(session), planRequired: !!missionId }));
   useEffect(() => { if (!given && session) setDraft(defaultGrant(session)); }, [given, session?.id]);
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const now = Date.now();
@@ -180,7 +180,7 @@ export function GrantDialog({ session: given, onClose, missionId, candidates, co
       {missionId ? <p>Mission <strong>{selectedMission?.title}</strong></p> : <fieldset className="grant-missions"><legend>Mission</legend>
         {open.map(m => <label key={m.id} className={chosen === m.id ? 'chosen' : ''}><input type="radio" name="grant-mission" checked={chosen === m.id} onChange={() => setChoice(m.id)}/><span>{m.title}</span><small>{m.tasks.length} tasks</small></label>)}
         <label className={chosen === 'new' ? 'chosen grant-new' : 'grant-new'}><input type="radio" name="grant-mission" checked={chosen === 'new'} onChange={() => setChoice('new')}/>
-          <input aria-label="New mission" placeholder="New mission: what should be true when it is done?" value={title} maxLength={200} onFocus={() => setChoice('new')} onChange={e => setTitle(e.target.value)}/></label>
+          <span>New mission from this conversation</span><input aria-label="New mission" placeholder="New mission: what should be true when it is done?" value={title} maxLength={200} onFocus={() => setChoice('new')} onChange={e => setTitle(e.target.value)}/></label>
       </fieldset>}
       <fieldset className="grant-ceiling" disabled={!session}><legend>Its agents get at most</legend>
         <div className="grant-row" role="radiogroup" aria-label="Permission">

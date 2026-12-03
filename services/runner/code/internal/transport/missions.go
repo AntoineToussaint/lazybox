@@ -62,6 +62,23 @@ func (s *Service) GetMission(ctx context.Context, r *pb.GetMissionRequest) (*pb.
 	if err != nil {
 		return nil, err
 	}
+	if r.EventId != "" {
+		for _, m := range store.Missions() {
+			if m.Err != nil || (r.MissionId != "" && m.State.ID != r.MissionId) {
+				continue
+			}
+			chain := m.State.Causes(r.EventId)
+			if len(chain) == 0 {
+				continue
+			}
+			result := &pb.Mission{Id: m.State.ID, Title: m.State.Title, Process: m.State.Process.Preset, ProcessDigest: m.State.Process.Digest}
+			for _, e := range chain {
+				result.Events = append(result.Events, wireMissionEvent(m.State, e))
+			}
+			return result, nil
+		}
+		return nil, grpcError(codes.NotFound, errors.New("mission event not found"))
+	}
 	state, err := store.Mission(r.MissionId)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, workError(err)
@@ -450,6 +467,10 @@ func (s *Service) wireMission(ctx context.Context, state *work.State, readErr er
 		raw, _ := state.Process.Snapshot.YAML()
 		out.PendingProcessYaml = string(raw)
 	}
+	out.Accepted = state.Accepted
+	if p := state.Publication; p.Head != "" {
+		out.Publication = &pb.MissionEvidence{Kind: "pr", Repository: p.Repository, Number: p.Number, Head: p.Head, Ref: p.Ref, Outcome: p.Outcome, Detail: p.Detail, Url: fmt.Sprintf("https://github.com/%s/pull/%d", p.Repository, p.Number)}
+	}
 	out.Phase, out.MissionGate = state.Phase, state.MissionGate
 	if state.Process.Snapshot != nil {
 		for _, p := range state.Process.Snapshot.Phases {
@@ -494,6 +515,9 @@ func (s *Service) wireMission(ctx context.Context, state *work.State, readErr er
 	obs := s.Bench.Observe(ctx, conversations)
 	for _, v := range work.Derive(state, obs) {
 		task := &pb.MissionTask{Id: v.ID, GoalId: v.Goal, Title: v.Title, Brief: v.Brief, Status: v.Status, Trust: v.Trust, EvidenceTrust: v.EvidenceTrust, Reason: v.Reason, Flags: v.Flags, Gate: v.Gate, BlockedBy: v.BlockedBy, CreatedAtUnixMillis: millis(v.Created), UpdatedAtUnixMillis: millis(v.Task.Updated)}
+		if review := v.Task.Verdict; v.Attempt != nil && review.Attempt == v.Attempt.ID {
+			task.ReviewRole, task.ReviewVerdict, task.ReviewReference, task.ReviewRound = review.Role, review.Verdict, review.Ref, uint32(review.Round)
+		}
 		for _, a := range v.Attempts {
 			wired := wireAttempt(a, obs.Conversations[a.Conversation])
 			task.Attempts = append(task.Attempts, wired)
@@ -595,6 +619,7 @@ func wireEvidence(r work.Recorded) *pb.MissionEvidence {
 func wireMissionEvent(state *work.State, e work.Event) *pb.MissionEvent {
 	out := &pb.MissionEvent{Seq: e.Seq, AtUnixMillis: millis(e.At), Type: e.Type, Version: uint32(e.V), Subject: e.Subject, ActorKind: e.Actor.Kind, ActorRole: e.Actor.Role, ConversationId: e.Actor.Conversation, Known: work.Known(e), Evidence: e.Evidence, Id: e.ID, CausedBy: e.CausedBy}
 	out.Summary = eventSummary(state, e)
+	out.RulePath, out.RuleText = state.ExplainRule(e)
 	if !out.Known {
 		out.RawJson = string(e.Payload)
 	}

@@ -328,6 +328,8 @@ cancellation during each phase.
 
 ### M9 — Seeing why
 
+- [x] The contract card reads the exact spec version and shows its criteria, task graph, integration command, budget and critique. The delivery card shows the review, per-criterion evidence and CI head. The timeline and `mission why EVENT` share the full journal cause lookup and pinned rule definition. The Playwright test started the mission from the issue sheet, read the spec, approved the contract, inspected the delivery and its causal chain, then accepted it. Mission RPCs went to the Go Runner with fake agent and GitHub endpoints. Buf lint, wire compatibility and generated-output checks passed.
+
 - Board: phase strip, the gate cards (contract shows spec, criteria, plan and
   critique; accepted shows the criteria table, review and CI).
 - Timeline: a lane for the driver; each event links to the rule that caused

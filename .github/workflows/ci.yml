@@ -319,6 +319,17 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: actions/setup-go@v7
+        if: contains(matrix.gates, 'mission-flow')
+        with:
+          go-version-file: services/runner/code/go.mod
+          cache-dependency-path: services/runner/code/go.sum
+      - name: Build the mission browser fixture
+        if: contains(matrix.gates, 'mission-flow')
+        working-directory: services/runner/code
+        run: |
+          go test -c -o "$RUNNER_TEMP/mission-fixture" ./internal/transport
+          echo "LAZYBOX_TEST_MISSION_BINARY=$RUNNER_TEMP/mission-fixture" >> "$GITHUB_ENV"
       # The gate runner, not `npm run` directly: same env scrubbing, process
       # groups and per-gate deadlines as staging, and every gate in the shard
       # runs even after one fails. --retry-flaky runs a failed UI gate once

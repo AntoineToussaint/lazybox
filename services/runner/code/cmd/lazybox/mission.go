@@ -17,6 +17,7 @@ import (
 
 const missionUsage = `Usage:
   lazybox mission start --from OWNER/REPO#ISSUE
+  lazybox mission why EVENT
   lazybox mission cancel MISSION [--reason TEXT]
   lazybox mission [ls] | show ID | new TITLE [--brief TEXT]
   lazybox mission accept|reject MISSION TASK [--note TEXT]
@@ -74,6 +75,29 @@ func (c *cli) mission(args []string) error {
 		return nil
 	}
 	switch args[0] {
+	case "why":
+		if len(args) != 2 {
+			return fail(exitUsage, "give the event ID")
+		}
+		cl, err := c.dial()
+		if err != nil {
+			return err
+		}
+		result, err := got(cl.GetMission(c.ctx, connect.NewRequest(&pb.GetMissionRequest{EventId: args[1]})))
+		if err != nil {
+			return err
+		}
+		if c.json {
+			return c.printProtoJSON(result)
+		}
+		c.out("%s · %s (%s)\n", result.Title, result.Process, result.ProcessDigest)
+		for _, e := range result.Events {
+			c.out("#%d %s  %s  %s\n", e.Seq, e.Id, e.Type, e.Summary)
+			if e.RulePath != "" {
+				c.out("%s\n%s\n", e.RulePath, e.RuleText)
+			}
+		}
+		return nil
 	case "cancel":
 		f := c.flags("mission cancel")
 		reason := f.String("reason", "", "why the mission is ending")

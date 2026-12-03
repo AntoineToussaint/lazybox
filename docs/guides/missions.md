@@ -197,3 +197,9 @@ A reviewer of a contract-bound Mission review records its verdict on each criter
 ### Publishing a verdict
 
 `lazybox delivery publish` keeps the outcome as a report artifact (schema `delivery-outcome.v1`); `lazybox delivery publish --id ID` publishes the next version. Each version keeps the verdict it was published with: publish while blocked, repair, publish again, and the first version still reads Blocked. The reader shows a verdict per candidate with each criterion's state and evidence, and says which run outputs were no longer kept when it was published.
+
+## Deliver an issue
+
+Start a mission with `lazybox mission start --from owner/repo#123`, or select **Run as a mission** in the issue sheet. On the Missions board, review the pinned spec, criteria, task graph and critique before approving the contract. The Runner dispatches the work, records verification and independent review, and tracks CI on the published PR head. The delivery card lets you inspect the evidence and accept that head.
+
+Choose **Why?** beside a timeline event, or run `lazybox mission why EVENT`, to see the journal chain and the rule from the pinned process. A mission at its spending cap holds queued paid turns. Use `lazybox mission budget MISSION --cap USD` to set a new cap. Use `lazybox mission cancel MISSION` to stop its agents and retain its workspaces and evidence.

@@ -276,6 +276,15 @@ func (s *Store) appendLocked(m *mission, missionID string, drafts []Draft) ([]Ev
 	next := Replay(m.events)
 	var err error
 	for _, d := range drafts {
+		if d.CausedBy == "" && (d.Type == GatePassed || d.Type == GateRejected) {
+			for i := len(next.Events) - 1; i >= 0; i-- {
+				e := next.Events[i]
+				if e.Subject == d.Subject && e.Type == GateRequested {
+					d.CausedBy = e.ID
+					break
+				}
+			}
+		}
 		e, err := build(d)
 		if err != nil {
 			return nil, err

@@ -3,6 +3,7 @@ package work
 import (
 	"context"
 	"fmt"
+	"gopkg.in/yaml.v3"
 	"slices"
 	"strings"
 
@@ -322,4 +323,44 @@ func (s *State) NextPhase(a Action) (string, error) {
 		return "", refuse("phase %s still waits at %s", s.Phase, phase.Exit)
 	}
 	return "", refuse("mission has no current phase")
+}
+
+// ExplainRule returns the exact reaction from the process this mission pinned.
+func (s *State) ExplainRule(e Event) (string, string) {
+	if e.Actor.Kind != ActorRule {
+		return "", ""
+	}
+	a, ok := decode[Action](e)
+	if !ok || a.Key == "" {
+		return "", ""
+	}
+	r, ok := a.pinnedRule(s.Process.Snapshot)
+	if !ok {
+		return "", ""
+	}
+	path := fmt.Sprintf("rules[%d]", a.Rule)
+	var definition any = r
+	if a.TriggerRole != "" {
+		path = fmt.Sprintf("roles.%s.triggers[%d]", a.TriggerRole, a.TriggerIndex)
+		role, _ := s.Process.Snapshot.Roles.Get(a.TriggerRole)
+		definition = role.Triggers[a.TriggerIndex]
+	}
+	raw, err := yaml.Marshal(definition)
+	if err != nil {
+		return "", ""
+	}
+	return path, strings.TrimSpace(string(raw))
+}
+
+// Causes follows backward pointers beyond the board's recent-event window.
+func (s *State) Causes(id string) []Event {
+	var chain []Event
+	for i := len(s.Events) - 1; i >= 0 && id != ""; i-- {
+		e := s.Events[i]
+		if e.ID == id {
+			chain = append(chain, e)
+			id = e.CausedBy
+		}
+	}
+	return chain
 }

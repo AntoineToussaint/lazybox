@@ -1,7 +1,9 @@
 package transport
 
 import (
+	"connectrpc.com/vanguard/vanguardgrpc"
 	"context"
+	"encoding/json"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent/agenttest"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/gitpublish"
@@ -11,6 +13,8 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources/github/githubtest"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
+	"google.golang.org/grpc"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,12 +42,12 @@ func issueMissionScenario(t *testing.T, cancelAt string) {
 	runGit(t, source, "init", "--bare", "-b", "main", remote)
 	runGit(t, source, "config", "user.name", "Fixture")
 	runGit(t, source, "config", "user.email", "test@example.invalid")
-	runGit(t, source, "config", "url."+remote+".insteadOf", "https://github.com/acme/api.git")
-	runGit(t, source, "remote", "add", "origin", "https://github.com/acme/api.git")
+	runGit(t, source, "config", "url."+remote+".insteadOf", "https://github.com/fixture-team/api.git")
+	runGit(t, source, "remote", "add", "origin", "https://github.com/fixture-team/api.git")
 	runGit(t, source, "push", "origin", "main")
 	fake := githubtest.New(t, "ghp_personal_fixture")
-	fake.Repos["acme/api"] = "main"
-	fake.AddIssue("acme/api", githubtest.Issue{Number: 812, Title: "Parser fixes", Body: "Handle refunds"})
+	fake.Repos["fixture-team/api"] = "main"
+	fake.AddIssue("fixture-team/api", githubtest.Issue{Number: 812, Title: "Parser fixes", Body: "Handle refunds"})
 	f.bench.GitHub.Close()
 	auth, err := githubconnection.NewFileStore(t.TempDir())
 	if err != nil {
@@ -65,7 +69,7 @@ func issueMissionScenario(t *testing.T, cancelAt string) {
 			return pushed, err
 		}
 		pushes++
-		fake.SetHead("acme/api", destination, head)
+		fake.SetHead("fixture-team/api", destination, head)
 		result := "failure"
 		if pushes > 1 {
 			result = "success"
@@ -79,9 +83,38 @@ func issueMissionScenario(t *testing.T, cancelAt string) {
 	claude, codex := &agenttest.Adapter{}, &agenttest.Adapter{}
 	f.bench.Adapters["claude"], f.bench.Adapters["codex"] = claude, codex
 	owner := bearer(timeout(t), ownerToken)
-	m, err := f.client.CreateMission(owner, &pb.CreateMissionRequest{StartFrom: "acme/api#812", CollectionId: ws.Id, RequestKey: "start"})
-	if err != nil {
-		t.Fatal(err)
+	ui := os.Getenv("LAZYBOX_TEST_MISSION_ENDPOINT")
+	var m *pb.Mission
+	if ui != "" {
+		server := grpc.NewServer(LocalAuthority(ownerToken, f.bench)...)
+		pb.RegisterRunnerServiceServer(server, f.service)
+		handler, err := vanguardgrpc.NewTranscoder(server)
+		if err != nil {
+			t.Fatal(err)
+		}
+		httpServer := httptest.NewServer(handler)
+		defer httpServer.Close()
+		defer server.Stop()
+		data, _ := json.Marshal(map[string]string{"url": httpServer.URL, "token": ownerToken, "workspace": ws.Id})
+		if err = os.WriteFile(ui+".tmp", data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err = os.Rename(ui+".tmp", ui); err != nil {
+			t.Fatal(err)
+		}
+		for len(f.bench.Work.Missions()) == 0 {
+			select {
+			case <-owner.Done():
+				t.Fatal("browser did not start mission")
+			case <-f.bench.Work.Changes():
+			}
+		}
+		m = &pb.Mission{Id: f.bench.Work.Missions()[0].State.ID}
+	} else {
+		m, err = f.client.CreateMission(owner, &pb.CreateMissionRequest{StartFrom: "fixture-team/api#812", CollectionId: ws.Id, RequestKey: "start"})
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 	f.bench.StartMissionDriver()
 	cancelPhase := func(phase string) bool {
@@ -113,7 +146,7 @@ func issueMissionScenario(t *testing.T, cancelAt string) {
 	}
 	wait := func(match func(*work.State) bool) *work.State {
 		t.Helper()
-		deadline := time.Now().Add(6 * time.Second)
+		deadline := time.Now().Add(10 * time.Second)
 		for {
 			s, err := f.bench.Work.Mission(m.Id)
 			if err != nil {
@@ -133,7 +166,7 @@ func issueMissionScenario(t *testing.T, cancelAt string) {
 	}
 	state := wait(func(s *work.State) bool { return len(s.Tasks) == 1 && len(s.PendingActions) == 0 })
 	planner := state.Tasks[0].Current()
-	applied(t, claude, "acme/api#812")
+	applied(t, claude, "fixture-team/api#812")
 	if cancelPhase("understand") {
 		return
 	}
@@ -146,7 +179,7 @@ func issueMissionScenario(t *testing.T, cancelAt string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = f.bench.Work.DecidePlan(m.Id, plan.Id, work.Human, "early", true, 0, 0, ""); err == nil {
+	if _, err := f.bench.Work.DecidePlan(m.Id, plan.Id, work.Human, "early", true, 0, 0, ""); err == nil {
 		t.Fatal("approved unreviewed plan")
 	}
 	wait(func(s *work.State) bool { return s.Phase == "plan" && len(s.PendingActions) == 0 })
@@ -162,7 +195,12 @@ func issueMissionScenario(t *testing.T, cancelAt string) {
 	if state.Tasks[0].Verdict.Plan != plan.Id || state.Tasks[0].Verdict.Version != 1 {
 		t.Fatal(state.Tasks[0].Verdict)
 	}
-	if _, err = f.bench.Work.Decide(m.Id, "", work.Human, "approve", true, ""); err != nil {
+	if ui == "" {
+		_, err = f.bench.Work.Decide(m.Id, "", work.Human, "approve", true, "")
+	} else {
+		wait(func(s *work.State) bool { return s.Phase == "build" })
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 	state = wait(func(s *work.State) bool {
@@ -244,11 +282,17 @@ func issueMissionScenario(t *testing.T, cancelAt string) {
 	if cancelPhase("accept") {
 		return
 	}
-	pr := fake.Pull("acme/api", int(state.Publication.Number))
+	pr := fake.Pull("fixture-team/api", int(state.Publication.Number))
 	if pushes != 2 || pr == nil || pr.Merged || pr.HeadSHA != state.Publication.Head || !strings.Contains(pr.Body, "Fixes #812") || state.RetriesLeft(ci.ID) != 0 {
 		t.Fatalf("pushes=%d pr=%+v publication=%+v", pushes, pr, state.Publication)
 	}
-	if _, err = f.bench.Work.Decide(m.Id, ci.ID, work.Human, "accept", true, ""); err != nil {
+	if ui != "" {
+		wait(func(s *work.State) bool { return s.Accepted })
+		wait(func(s *work.State) bool { _, err := os.Stat(ui + ".done"); return err == nil })
+	} else {
+		_, err = f.bench.Work.Decide(m.Id, ci.ID, work.Human, "accept", true, "")
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 }

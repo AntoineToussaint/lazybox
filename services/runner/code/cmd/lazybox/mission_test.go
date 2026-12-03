@@ -77,6 +77,10 @@ func TestMissionStartFlags(t *testing.T) {
 	if retry := r.cli(env, "", args...); retry.code != 0 || strings.TrimSpace(retry.stdout) != id {
 		t.Fatal(retry)
 	}
+	intent := s.PendingActions[0]
+	if got := r.cli(env, "", "mission", "why", intent.ID); got.code != 0 || !strings.Contains(got.stdout, "rules[0]") || !strings.Contains(got.stdout, "start: planner") || !strings.Contains(got.stdout, s.Events[0].ID) {
+		t.Fatal(got)
+	}
 	if got := r.cli(env, "", "mission", "cancel", id, "--reason", "finished testing"); got.code != 0 {
 		t.Fatal(got)
 	}

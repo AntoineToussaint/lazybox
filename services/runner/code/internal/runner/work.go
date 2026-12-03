@@ -293,6 +293,24 @@ func (b *Bench) recordPullRequest(link workitems.Link, item workitems.Item) erro
 
 // RememberSnippets keeps the catalog the person last listed, to record which
 // snippet a message was and the chain it offers next.
+func (b *Bench) SnippetCatalog() snippets.Command {
+	cfg := b.Config
+	return snippets.Command{Binary: cfg.SnippetCommand, Directory: cfg.SnippetDirectory, Packs: cfg.SnippetPacks, SavedPack: filepath.Join(cfg.State, "saved-snippets.yaml")}
+}
+
+func (b *Bench) ruleSnippet(ctx context.Context, key string) (string, error) {
+	entries, err := b.SnippetCatalog().List(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, entry := range entries {
+		if entry.Key == key {
+			return entry.Body, nil
+		}
+	}
+	return "", fmt.Errorf("unknown snippet %q", key)
+}
+
 func (b *Bench) RememberSnippets(entries []snippets.Entry) {
 	copied := append([]snippets.Entry(nil), entries...)
 	b.snippetCatalog.Store(&copied)

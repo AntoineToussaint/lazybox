@@ -63,22 +63,23 @@ type Goal struct {
 }
 
 type Task struct {
-	RetryRoot    string
-	ID           string
-	Goal         string
-	Title        string
-	Brief        string
-	BlockedBy    []string
-	MergeAfter   []string
-	Created      time.Time
-	Updated      time.Time
-	Canceled     bool
-	CancelReason string
-	ClosedAt     time.Time
-	Attempts     []*Attempt
-	Reports      []Report
-	Evidence     []Recorded
-	Gates        []GateEvent
+	Delivery, Verdict Assessment
+	RetryRoot         string
+	ID                string
+	Goal              string
+	Title             string
+	Brief             string
+	BlockedBy         []string
+	MergeAfter        []string
+	Created           time.Time
+	Updated           time.Time
+	Canceled          bool
+	CancelReason      string
+	ClosedAt          time.Time
+	Attempts          []*Attempt
+	Reports           []Report
+	Evidence          []Recorded
+	Gates             []GateEvent
 }
 
 type Attempt struct {
@@ -363,6 +364,8 @@ func (s *State) fold(e Event) error {
 		return s.foldPlan(e)
 	case LeaseClaimed, LeaseReleased, OverlapDetected, WIPHeld:
 		return s.foldLease(e)
+	case DeliveryAssessed, VerdictRecorded, FindingFiled, FindingDisposed:
+		return s.foldAssessment(e)
 	case NoticeDismissed:
 		id, ok := decode[string](e)
 		if !ok || e.Actor.Kind != ActorHuman {

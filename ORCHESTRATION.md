@@ -438,8 +438,10 @@ rules:
      do: {send: worker, text: "Report rejected: run the tests with lazybox run."}}
   - {on: verdict.recorded, if: "verdict.failed && task.retries_left > 0",
      do: {create_task: fix, assign: worker}}
-  - {on: verdict.recorded, if: "task.assertions.all(a, a.verdict == 'pass')",
+  - {on: verdict.recorded, if: "verdict.role == 'verifier' && verdict.passed",
      do: {start: reviewer}}
+  - {on: verdict.recorded, if: "verdict.role == 'reviewer' && verdict.passed",
+     do: {request_gate: accepted}}
   - {on: gate.passed, do: enter_next_phase}
 integration:
   strategy: queue                # queue | pr_per_task | manual

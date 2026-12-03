@@ -56,6 +56,14 @@ func ruleVariables(s *State, e Event) map[string]any {
 			evidence = append(evidence, item)
 		}
 		task["evidence"] = evidence
+		task["delivery"] = "unverified"
+		task["review_clean"] = false
+		if a := t.Current(); a != nil {
+			if t.Delivery.Attempt == a.ID {
+				task["delivery"] = t.Delivery.Verdict
+			}
+			task["review_clean"] = t.Verdict.Attempt == a.ID && t.Verdict.Role == "reviewer" && t.Verdict.Verdict == "pass"
+		}
 		task["claims_evidence"] = len(t.Reports) > 0 && len(t.Reports[len(t.Reports)-1].Evidence) > 0
 		task["retries_left"] = int64(s.RetriesLeft(taskID))
 	}
@@ -66,6 +74,10 @@ func ruleVariables(s *State, e Event) map[string]any {
 	}
 	if kind, _, ok := strings.Cut(e.Type, "."); ok && kind != "task" && kind != "mission" {
 		vars[kind] = payload
+	}
+	if e.Type == VerdictRecorded {
+		payload["passed"] = payload["verdict"] == "pass"
+		payload["failed"] = payload["verdict"] == "fail"
 	}
 	if gate, ok := payload["gate"].(string); ok {
 		vars["gate"] = map[string]any{"id": gate}

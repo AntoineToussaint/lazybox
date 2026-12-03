@@ -124,6 +124,8 @@ func (b *Bench) performRule(ctx context.Context, s *work.State, intent work.Even
 		}
 		a.Task = id
 		return b.startRuleRole(ctx, s, a, a.Do.Assign, actor)
+	case a.Do.Start == "reviewer" || a.Do.Start == "verifier":
+		return b.startRuleReview(ctx, s, a, intent.ID)
 	case a.Do.Start != "":
 		return b.startRuleRole(ctx, s, a, a.Do.Start, actor)
 	case a.Do.Send != "" || a.Do.Stop != "":
@@ -155,11 +157,10 @@ func (b *Bench) performRule(ctx context.Context, s *work.State, intent work.Even
 		}
 		msg := a.Do.Text
 		if a.Do.Snippet != "" {
-			entry, ok := b.snippet(a.Do.Snippet, "")
-			if !ok {
-				return fmt.Errorf("unknown snippet %q", a.Do.Snippet)
+			msg, err = b.ruleSnippet(ctx, a.Do.Snippet)
+			if err != nil {
+				return err
 			}
-			msg = entry.Body
 		}
 		_, err = b.deliverAgentMessage(ctx, child, effect, msg, agent.Origin{Kind: agent.OriginAgentBrief, Summary: "Mission rule", Detail: role}, work.PromptSource{Kind: work.SourceMission, Mission: s.ID, Task: t.ID})
 		return err
@@ -269,10 +270,7 @@ func (b *Bench) ruleInstructions(s *work.State, r *process.Role) (string, error)
 		return i.Text, nil
 	}
 	if i.Snippet != "" {
-		if x, ok := b.snippet(i.Snippet, ""); ok {
-			return x.Body, nil
-		}
-		return "", fmt.Errorf("unknown role snippet %s", i.Snippet)
+		return b.ruleSnippet(b.ctx, i.Snippet)
 	}
 	paths := []string{i.File}
 	if i.Agent != "" {
@@ -308,5 +306,6 @@ func (b *Bench) ruleInstructions(s *work.State, r *process.Role) (string, error)
 		}
 		root.Close()
 	}
-	return "", fmt.Errorf("role instructions %v are missing", paths)
+	// Process validation reports missing optional role files.
+	return "", nil
 }

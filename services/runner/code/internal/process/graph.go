@@ -103,8 +103,6 @@ func (a Action) role() string {
 // UnsupportedVerb names a rule action outside the mission driver's catalog.
 func (a Action) UnsupportedVerb() string {
 	switch {
-	case a.Start == "verifier" || a.Start == "reviewer":
-		return "start " + a.Start
 	case a.Start != "", a.RequestGate != "", a.Send != "", a.EnterNextPhase, a.EnterPhase != "", a.CreateTask == "fix", a.Stop != "", a.Escalate != "", len(a.Notify) > 0:
 		return ""
 	case a.Wake != "":

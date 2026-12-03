@@ -40,8 +40,9 @@ const PromptSourceReview = "review"
 
 // ReviewRequest is what the person asked to review, and by whom.
 type ReviewRequest struct {
-	RequestKey string
-	TemplateID string
+	MissionIntent, MissionID, TaskID, AttemptID string
+	RequestKey                                  string
+	TemplateID                                  string
 	// Workspace may be empty: the source conversation's.
 	Workspace string
 	// Source is the conversation (an execution of it) whose work is reviewed.
@@ -646,7 +647,7 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 	var contract *work.PlanContract
 	if b.Work != nil {
 		for _, at := range b.Work.Attempts() {
-			if at.Attempt.Conversation != conversationOf(source) {
+			if at.Attempt.Conversation != conversationOf(source) || (req.MissionID != "" && (req.MissionID != at.Mission || req.TaskID != at.Task || req.AttemptID != at.Attempt.ID)) {
 				continue
 			}
 			missionID, taskID, attemptID = at.Mission, at.Task, at.Attempt.ID
@@ -662,6 +663,9 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 			}
 			break
 		}
+	}
+	if req.MissionID != "" && attemptID == "" {
+		return nil, reviews.Run{}, errors.New("mission review assignment has changed")
 	}
 	bound := contract != nil && req.Scope == reviews.ScopeChanges
 	var heads map[string]string
@@ -730,12 +734,11 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 		run.Detail += " " + fallback
 	}
 	run.Fallback, run.Focus = fallback, focus
-	run.Mission, run.Task = missionID, taskID
+	run.Mission, run.Task, run.ReviewAttempt, run.MissionIntent = missionID, taskID, attemptID, req.MissionIntent
 	if bound {
 		run.ContractDigest = contract.Digest
 		run.MemberHeads = heads
 		run.ReviewWorkspace = workspace.ID
-		run.ReviewAttempt = attemptID
 	}
 	workspacePlan := ""
 	if contract == nil {
@@ -759,7 +762,7 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 		}
 		rounds = prefs.MaxRounds
 	}
-	if req.TemplateID == reviews.VerificationTemplate {
+	if req.TemplateID == reviews.VerificationTemplate || req.MissionIntent != "" {
 		mode = reviews.LoopAuto
 	} else if req.TemplateID != "" {
 		mode = reviews.LoopOff
@@ -917,7 +920,18 @@ func (b *Bench) recordReviewEvidence(run reviews.Run, counts reviews.Counts, fin
 		}
 	}
 	actor := work.Actor{Kind: work.ActorAgent, Role: "reviewer", Conversation: run.ReviewerConversation, Execution: run.ReviewerSession}
-	_, _ = b.Work.Record(work.Origin{Conversation: run.SourceConversation, Attempt: run.ReviewAttempt}, actor, ev)
+	_, err := b.Work.Record(work.Origin{Conversation: run.SourceConversation, Attempt: run.ReviewAttempt}, actor, ev)
+	if err == nil && finished && !run.InProgress() {
+		ref := fmt.Sprintf("review:%s@%d", run.ID, run.Round)
+		outcome := ev.Outcome
+		if outcome == work.OutcomePass && (run.State != reviews.RunDone || (run.StopReason != "" && run.StopReason != reviews.StopClean) || counts.Majors > 0) {
+			outcome = work.OutcomeUnknown
+		}
+		err = b.reviewFact(run, work.VerdictRecorded, ref+"/verdict/"+outcome, work.Assessment{Ref: ref, Verdict: outcome})
+	}
+	if err != nil {
+		log.Printf("record review %s in mission: %v", run.ID, err)
+	}
 }
 
 // reviewTurnEnded follows reviews when a turn of e ended: a reviewer's turn
@@ -1151,6 +1165,10 @@ func (b *Bench) AddReviewFinding(ctx context.Context, session string, req Findin
 	c, updated, err := b.Reviews.AddFinding(m.Workspace, reviews.Comment{Member: member.Name, Path: path, StartLine: req.StartLine, Snippet: lines[req.StartLine-1 : req.EndLine],
 		FileHash: reviews.FileHash(content), Head: head, View: "uncommitted", Body: req.Body, Author: reviews.AuthorAgent, AuthorLabel: m.Run.ReviewerLabel, AuthorSession: e.ID,
 		Severity: req.Severity, Title: req.Title, ReviewID: m.Run.ID, Key: req.Key})
+	if err == nil {
+		ref := "review:" + m.Run.ID + "/finding/" + c.ID
+		err = b.reviewFact(m.Run, work.FindingFiled, ref+"/filed", work.Assessment{Ref: ref, Severity: c.Severity})
+	}
 	return c, updated, m.Run, err
 }
 

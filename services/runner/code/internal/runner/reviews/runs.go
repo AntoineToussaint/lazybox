@@ -48,6 +48,7 @@ type ReviewInput struct {
 
 // Run is one agent review.
 type Run struct {
+	MissionIntent   string              `json:"missionIntent,omitempty"`
 	Verification    []VerificationCheck `json:"verification,omitempty"`
 	ContractDigest  string              `json:"contractDigest,omitempty"`
 	ReviewAttempt   string              `json:"reviewAttempt,omitempty"`

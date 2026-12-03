@@ -133,7 +133,7 @@ func TestExplainOrchestrationProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Reactions) != 2 || got.Reactions[0].Summary != "start verifier" || got.Reactions[0].Role != "verifier" || !strings.HasPrefix(got.Text, "On task.reported, in order:") || got.Valid || !strings.Contains(got.Text, "this Runner does not run yet") {
+	if len(got.Reactions) != 2 || got.Reactions[0].Summary != "start verifier" || got.Reactions[0].Role != "verifier" || !strings.HasPrefix(got.Text, "On task.reported, in order:") || !got.Valid || strings.Contains(got.Text, "this Runner does not run yet") {
 		t.Fatalf("explanation: %+v", got)
 	}
 	if _, err = s.ExplainOrchestrationProcess(ctx, &pb.ExplainOrchestrationProcessRequest{EventType: "task.exploded"}); status.Code(err) != codes.InvalidArgument {

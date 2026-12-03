@@ -7,7 +7,7 @@ import (
 )
 
 // Derived task statuses, ORCHESTRATION.md §2 "Derived state", first match wins.
-// verifying is reserved for the verifier role of a later slice.
+// A live review of this attempt appears as verifying.
 const (
 	StatusCanceled         = "canceled"
 	StatusDone             = "done"
@@ -109,6 +109,7 @@ func derive(s *State, t *Task, obs Observations, done map[string]bool) TaskView 
 	rejected, wasRejected := t.last(GateRejected)
 	gate, gateOpen := t.OpenGate()
 	live := v.Attempt != nil && !v.Attempt.Ended
+	checking := obs.Conversations[t.CheckingConversation()].State
 	switch {
 	case t.Canceled || s.Canceled:
 		v.Status, v.Trust = StatusCanceled, ""
@@ -126,6 +127,8 @@ func derive(s *State, t *Task, obs Observations, done map[string]bool) TaskView 
 	case gateOpen:
 		v.Status, v.Trust, v.Gate = StatusNeedsYou, v.EvidenceTrust, gate.Gate
 		v.Reason = "Reported done, waiting for you to accept · " + evidence
+	case checking == LiveRunning || checking == LiveIdle:
+		v.Status, v.Trust, v.Reason = StatusVerifying, TrustObserved, "An independent reviewer is checking this attempt"
 	case live && v.Live.State == LiveWaiting:
 		v.Status, v.Trust = StatusNeedsYou, TrustObserved
 		v.Reason = "The agent is waiting for you" + suffix(v.Live.Detail)

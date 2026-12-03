@@ -373,8 +373,8 @@ func TestPolicyComesFromTheProcessAndIsPinned(t *testing.T) {
 	if err != nil || p.Preset() != "solo-pair" || p.ReportGate() != "reviewed" || p.DoneGate() != "reviewed" || p.Autonomy() != 3 || !strings.HasPrefix(p.Digest(), "sha256:") {
 		t.Fatalf("solo pair: %+v %v", p, err)
 	}
-	if _, err := PolicyFor("reviewed-team"); !errors.Is(err, ErrRefused) {
-		t.Fatal("a preset whose reports go to a verifier was accepted", err)
+	if _, err := PolicyFor("reviewed-team"); err != nil {
+		t.Fatal("reviewed team should be runnable", err)
 	}
 	s := newStore(t, t.TempDir())
 	m := mustOK[*State](t)(s.Create(Human, "", "Pinned", ""))

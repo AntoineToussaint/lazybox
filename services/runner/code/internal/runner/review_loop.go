@@ -15,6 +15,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/gitinspect"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/collections"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/reviews"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 )
 
 // The review loop, the Runner's half (reviews/loop.go is the pure half): it
@@ -591,6 +592,10 @@ func (b *Bench) ReviewVerdict(session, finding, state, note string) (reviews.Com
 		out, err = reviews.Verdict(rv, m.Run.ID, finding, state, note, time.Now().Unix())
 		return
 	})
+	if err == nil {
+		ref := "review:" + m.Run.ID + "/finding/" + out.ID
+		err = b.reviewFact(m.Run, work.FindingDisposed, fmt.Sprintf("%s/%d/%s", ref, m.Run.Round, out.Disposition), work.Assessment{Ref: ref, Severity: out.Severity, Disposition: string(out.Disposition)})
+	}
 	return out, err
 }
 

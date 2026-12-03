@@ -237,6 +237,8 @@ worker; solo-pair missions behave as before.
 
 ### M4 — Existing engines become roles
 
+- [x] Verifier and reviewer actions now start independent read-only review runs under the mission's provider ceiling. The reviewed-team fake-provider test runs a worker report through a check that fails on the base and passes on the candidate, then through a separate code review to the accepted gate. The preset distinguishes verifier and reviewer verdicts to prevent restarting the reviewer on its own result. Mission events reference findings, rounds and delivery observations. The delivery projection and live verifying status passed their focused tests.
+
 - **Reviewer role → review loop.** `start: reviewer` calls the review start
   path (`runner/review_runs.go`) with the role's provider (`other_than_worker`)
   and instructions. Review rounds and findings become `finding.filed`,

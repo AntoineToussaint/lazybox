@@ -173,8 +173,8 @@ func TestMissionEvidenceAttachesAutomatically(t *testing.T) {
 	if task = taskOf(t, m, taskID); task.Status != work.StatusDone || task.Trust != work.TrustAccepted || task.EvidenceTrust != work.TrustVerified || task.DecisionNote != "Ship it" {
 		t.Fatalf("accepted: %+v", task)
 	}
-	if len(m.Events) == 0 || m.Events[0].Type != work.GatePassed || m.Events[0].ActorKind != work.ActorHuman || !strings.Contains(m.Events[0].Summary, "You accepted") {
-		t.Fatalf("history: %+v", m.Events[0])
+	if len(m.Events) < 2 || m.Events[0].Type != work.RuleIntent || m.Events[0].CausedBy != m.Events[1].Id || m.Events[1].Type != work.GatePassed || m.Events[1].ActorKind != work.ActorHuman || !strings.Contains(m.Events[1].Summary, "You accepted") {
+		t.Fatalf("acceptance and resulting rule: %+v", m.Events)
 	}
 	// A late run from the agent no longer changes a done task.
 	finish(agentCtx, &pb.RegisterPipeRequest{SessionId: f.conversation.ID, Title: "go test ./..."}, &pb.CommandReport{ExitCode: 2})

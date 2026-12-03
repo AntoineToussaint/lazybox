@@ -43,6 +43,7 @@ var events = []EventType{
 	{Name: "task.answered", Family: "progress", Vars: []string{"task", "question"}},
 	{Name: "task.blocked", Family: "progress", Vars: []string{"task"}},
 	{Name: "evidence.recorded", Family: "progress", Vars: []string{"task", "evidence"}},
+	{Name: "delivery.assessed", Family: "verification", Vars: []string{"task", "delivery"}},
 	{Name: "verdict.recorded", Family: "verification", Vars: []string{"task", "verdict"}},
 	{Name: "finding.filed", Family: "verification", Vars: []string{"task", "finding"}},
 	{Name: "finding.disposed", Family: "verification", Vars: []string{"task", "finding"}},

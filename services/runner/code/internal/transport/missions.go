@@ -444,6 +444,9 @@ func (s *Service) wireMission(ctx context.Context, state *work.State, readErr er
 	}
 	var conversations []string
 	for _, t := range state.Tasks {
+		if checking := t.CheckingConversation(); checking != "" {
+			conversations = append(conversations, checking)
+		}
 		for _, a := range t.Attempts {
 			conversations = append(conversations, a.Conversation)
 		}
@@ -582,6 +585,31 @@ func eventSummary(state *work.State, e work.Event) string {
 		return ""
 	}
 	switch e.Type {
+	case work.RuleIntent, work.RuleCompleted, work.RuleFailed, work.PhaseEntered, work.EscalationRaised, work.NotificationRequested:
+		var a work.Action
+		_ = json.Unmarshal(e.Payload, &a)
+		switch e.Type {
+		case work.PhaseEntered:
+			return "Entered " + a.To
+		case work.EscalationRaised:
+			return a.Do.Escalate
+		case work.NotificationRequested:
+			return "Notified " + strings.Join(a.Do.Notify, ", ")
+		case work.RuleFailed:
+			return "Process rule failed" + with(a.Error)
+		case work.RuleCompleted:
+			return fmt.Sprintf("Completed process rule %d", a.Rule+1)
+		default:
+			return fmt.Sprintf("Queued process rule %d", a.Rule+1)
+		}
+	case work.DeliveryAssessed, work.VerdictRecorded, work.FindingFiled, work.FindingDisposed:
+		var a work.Assessment
+		_ = json.Unmarshal(e.Payload, &a)
+		return strings.Join(strings.Fields(e.Type+" "+a.Ref+" "+a.Verdict+" "+a.Disposition), " ")
+	case work.NoticeDismissed:
+		return "Dismissed mission notice"
+	case work.MissionProcessAllowed:
+		return "Allowed repository process"
 	case work.MissionCreated:
 		return "Mission created" + with(p.Title)
 	case work.MissionProcessPinned:

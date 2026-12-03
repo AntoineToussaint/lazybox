@@ -103,7 +103,7 @@ export function draftRequest(kind: DraftKind, member: string, subjects: string[]
   const shown = subjects.slice(0, 20).join(', ') + (subjects.length > 20 ? `, and ${subjects.length - 20} more` : '');
   return kind === 'commit'
     ? `Write a commit message for the uncommitted changes in the "${member}" repository of this workspace (${shown}). Do not run git or change any file. Reply with only the message in a \`\`\`${tag} fenced block: a subject line of at most 72 characters, a blank line, then a short body if it helps. [draft ${nonce}]`
-    : `Write the pull request for the "${member}" repository of this workspace (commits: ${shown}). Do not run git, push or change any file. Reply with only a \`\`\`${tag} fenced block: the title on the first line, a blank line, then a Markdown description of what changed and why, and how it was tested. [draft ${nonce}]`;
+    : `Write the pull request for the "${member}" repository of this workspace (commits: ${shown}). Do not run git, push or change any file. Reply with only a \`\`\`${tag} fenced block: the title on the first line, a blank line, then a concise Markdown description leading with user impact, compatibility and where to review. Explain consequential decisions, difficulties, and residual risk. For each material risk identify the test, revision, result and remaining gap. Describe any compound-engineering workflow actually used and link durable tests or lessons. Omit unsupported claims. Lazybox supplies the separate agent, review and usage record. [draft ${nonce}]`;
 }
 
 /** The last complete fenced block of that kind in an agent's reply. */

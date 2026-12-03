@@ -270,6 +270,7 @@ const (
 	RunnerService_DeleteTheme_FullMethodName                  = "/lazybox.bench.v1.RunnerService/DeleteTheme"
 	RunnerService_DecideTerminalHandoff_FullMethodName        = "/lazybox.bench.v1.RunnerService/DecideTerminalHandoff"
 	RunnerService_SaveSnippet_FullMethodName                  = "/lazybox.bench.v1.RunnerService/SaveSnippet"
+	RunnerService_GetPullRequestEvidence_FullMethodName       = "/lazybox.bench.v1.RunnerService/GetPullRequestEvidence"
 )
 
 // RunnerServiceClient is the client API for RunnerService service.
@@ -873,6 +874,8 @@ type RunnerServiceClient interface {
 	DeleteTheme(ctx context.Context, in *DeleteThemeRequest, opts ...grpc.CallOption) (*ThemeFolder, error)
 	DecideTerminalHandoff(ctx context.Context, in *DecideTerminalHandoffRequest, opts ...grpc.CallOption) (*TerminalStatus, error)
 	SaveSnippet(ctx context.Context, in *SaveSnippetRequest, opts ...grpc.CallOption) (*Snippet, error)
+	// Repository-shareable aggregates for a PR prepared from one conversation.
+	GetPullRequestEvidence(ctx context.Context, in *SessionRequest, opts ...grpc.CallOption) (*PullRequestEvidence, error)
 }
 
 type runnerServiceClient struct {
@@ -3437,6 +3440,16 @@ func (c *runnerServiceClient) SaveSnippet(ctx context.Context, in *SaveSnippetRe
 	return out, nil
 }
 
+func (c *runnerServiceClient) GetPullRequestEvidence(ctx context.Context, in *SessionRequest, opts ...grpc.CallOption) (*PullRequestEvidence, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PullRequestEvidence)
+	err := c.cc.Invoke(ctx, RunnerService_GetPullRequestEvidence_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RunnerServiceServer is the server API for RunnerService service.
 // All implementations must embed UnimplementedRunnerServiceServer
 // for forward compatibility.
@@ -4038,6 +4051,8 @@ type RunnerServiceServer interface {
 	DeleteTheme(context.Context, *DeleteThemeRequest) (*ThemeFolder, error)
 	DecideTerminalHandoff(context.Context, *DecideTerminalHandoffRequest) (*TerminalStatus, error)
 	SaveSnippet(context.Context, *SaveSnippetRequest) (*Snippet, error)
+	// Repository-shareable aggregates for a PR prepared from one conversation.
+	GetPullRequestEvidence(context.Context, *SessionRequest) (*PullRequestEvidence, error)
 	mustEmbedUnimplementedRunnerServiceServer()
 }
 
@@ -4797,6 +4812,9 @@ func (UnimplementedRunnerServiceServer) DecideTerminalHandoff(context.Context, *
 }
 func (UnimplementedRunnerServiceServer) SaveSnippet(context.Context, *SaveSnippetRequest) (*Snippet, error) {
 	return nil, status.Error(codes.Unimplemented, "method SaveSnippet not implemented")
+}
+func (UnimplementedRunnerServiceServer) GetPullRequestEvidence(context.Context, *SessionRequest) (*PullRequestEvidence, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPullRequestEvidence not implemented")
 }
 func (UnimplementedRunnerServiceServer) mustEmbedUnimplementedRunnerServiceServer() {}
 func (UnimplementedRunnerServiceServer) testEmbeddedByValue()                       {}
@@ -9277,6 +9295,24 @@ func _RunnerService_SaveSnippet_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_GetPullRequestEvidence_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SessionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).GetPullRequestEvidence(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_GetPullRequestEvidence_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).GetPullRequestEvidence(ctx, req.(*SessionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // RunnerService_ServiceDesc is the grpc.ServiceDesc for RunnerService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -10259,6 +10295,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SaveSnippet",
 			Handler:    _RunnerService_SaveSnippet_Handler,
+		},
+		{
+			MethodName: "GetPullRequestEvidence",
+			Handler:    _RunnerService_GetPullRequestEvidence_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

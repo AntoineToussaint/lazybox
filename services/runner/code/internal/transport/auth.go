@@ -140,6 +140,10 @@ var agentRPCs = map[string]func(agents AgentCredentials, who principal, req any)
 	},
 	// The request is recorded on the asking execution's own conversation and
 	// workspace, which the Runner derives from the execution, never the request.
+	pb.RunnerService_GetPullRequestEvidence_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
+		r, ok := req.(*pb.SessionRequest)
+		return ok && r.SessionId != "" && r.SessionId == who.session
+	},
 	pb.RunnerService_RequestRepository_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
 		r, ok := req.(*pb.RequestRepositoryRequest)
 		return ok && r.SessionId != "" && r.SessionId == who.session

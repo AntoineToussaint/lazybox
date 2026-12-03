@@ -602,6 +602,8 @@ service RunnerService {
 
   rpc DecideTerminalHandoff(DecideTerminalHandoffRequest) returns (TerminalStatus);
   rpc SaveSnippet(SaveSnippetRequest) returns (Snippet);
+  // Repository-shareable aggregates for a PR prepared from one conversation.
+  rpc GetPullRequestEvidence(SessionRequest) returns (PullRequestEvidence);
 }
 
 message InfoRequest {}
@@ -5067,3 +5069,5 @@ message SetTerminalControlRequest {
   string terminal_id = 1;
   bool person_controls = 2;
 }
+
+message PullRequestEvidence { string markdown = 1; }

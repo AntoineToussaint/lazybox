@@ -64,6 +64,7 @@ var builtinBriefings = []builtinBriefing{
 		{version: 10, since: "with agentInput enabled", note: "Use interactive with agentInput enabled for ordinary prompts. After approval, use interactive_read to see the prompt and interactive_write to answer. Keep sign-in handoffs private."},
 		{version: 11, since: "In Full Access the command starts immediately", note: "Interactive commands start immediately in Full Access. Keep sign-in handoffs private so the person enters credentials in the terminal."},
 		{version: 12, since: "lazybox profile propose", note: "When the person tells you something lasting about themselves, you may propose it for their profile: `lazybox profile propose --field background|expertise|strengths|growing|communication --text \"…\" [--level new|working|expert] --quote \"their own words\"`. They add or dismiss it on a card in this conversation; you never write it."},
+		{version: 13, since: "lazybox pr-evidence", note: "When writing a PR, explain impact, decisions, verification and reusable lessons. Include the work record from lazybox pr-evidence. During authorized updates refresh its block with lazybox pr-evidence --update-body and preserve human prose."},
 	}},
 	{id: "run", text: runBriefing, changes: []briefingChange{
 		{version: 1, since: "## Running commands in Lazybox", note: "Run tests, builds and other noisy commands as `lazybox run -- <command>`: the person sees the full output; you get a compact view that keeps the failures."},

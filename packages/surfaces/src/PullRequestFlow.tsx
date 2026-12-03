@@ -150,6 +150,23 @@ function CreatePullRequestDialog({ workspaceId, repo, conversation, defaultBranc
   const dialog = useRef<HTMLDialogElement>(null);
   const initial = defaultPullRequest(repo, conversation?.title);
   const [title, setTitle] = useState(initial.title), [body, setBody] = useState(initial.body);
+  const [recordVersion, setRecordVersion] = useState(0);
+  const [includeEvidence, setIncludeEvidence] = useState(true);
+  const [record, setRecord] = useState<{ session: string; markdown: string; error: string }>();
+  const source = conversation?.collectionId === workspaceId ? conversation.id : '';
+  useEffect(() => {
+    if (!source) return;
+    setRecord(undefined);
+    const controller = new AbortController();
+    api.getPullRequestEvidence({ sessionId: source }, { signal: controller.signal, timeoutMs: 15000 }).then(
+      value => { if (!controller.signal.aborted) setRecord({ session: source, markdown: value.markdown, error: '' }); },
+      error => { if (!controller.signal.aborted) setRecord({ session: source, markdown: '', error: errorText(error) }); },
+    );
+    return () => controller.abort();
+  }, [api, source, recordVersion, repo.head]);
+  const evidence = record?.session === source ? record : undefined;
+  const loadingEvidence = !!source && includeEvidence && !evidence;
+  const description = includeEvidence && evidence?.markdown ? [body, evidence.markdown].filter(Boolean).join('\n\n') : body;
   const bases = [...new Set([defaultBranch, ...repo.branches.map(name => name.replace(/^origin\//, ''))].filter(name => name && name !== repo.branch && name !== 'HEAD'))];
   const [base, setBase] = useState(defaultBranch || bases[0] || '');
   const [draftPr, setDraftPr] = useState(false);
@@ -158,29 +175,32 @@ function CreatePullRequestDialog({ workspaceId, repo, conversation, defaultBranc
   useEffect(() => openWithFocus(dialog.current), []);
   const needsPush = repo.ahead > 0 || !repo.upstream;
   const submit = async () => {
-    if (busy || !title.trim()) return;
+    if (busy || loadingEvidence || !title.trim()) return;
     setError('');
     try {
       if (needsPush) { setBusy(`Pushing ${plural(repo.ahead, 'commit')}…`); await api.pushWorkspaceBranch({ collectionId: workspaceId, member: repo.member }, { timeoutMs: 360000 }); }
       setBusy('Opening the pull request…');
-      const pr = await api.createPullRequest({ collectionId: workspaceId, member: repo.member, title, body, base: base === defaultBranch ? '' : base, draft: draftPr }, { timeoutMs: 60000 });
+      const pr = await api.createPullRequest({ collectionId: workspaceId, member: repo.member, title, body: description, base: base === defaultBranch ? '' : base, draft: draftPr }, { timeoutMs: 60000 });
       onCreated(pr, `Opened ${draftPr ? 'draft ' : ''}pull request #${pr.number}`);
     } catch (e) { setError(errorText(e)); setBusy(''); }
   };
-  const ask = () => void draft.ask('pr', repo.member, repo.commits.map(commit => commit.subject)).then(value => { if (value) { const split = splitPullRequestDraft(value); setTitle(split.title || title); setBody(split.body); setDrafted(true); } }, () => {});
+  const ask = () => void draft.ask('pr', repo.member, repo.commits.map(commit => commit.subject)).then(value => { if (value) { const split = splitPullRequestDraft(value); setTitle(split.title || title); setBody(split.body); setDrafted(true); setRecordVersion(version => version + 1); } }, () => {});
   return <DraggableDialog ref={dialog} className="ship-dialog" aria-label={`Create pull request for ${repo.member}`} onCancel={event => { if (busy) event.preventDefault(); else onClose(); }}>
     <DialogHeader><h2><Icon name="pullRequest"/>Create pull request</h2><button type="button" disabled={!!busy} aria-label="Close pull request dialog" onClick={onClose}>×</button></DialogHeader>
     <p className="ship-route"><code>{repo.branch}</code><span aria-hidden="true">→</span><label className="ship-base">into<select aria-label="Base branch" value={base} disabled={!!busy} onChange={event => setBase(event.target.value)}>{bases.map(name => <option key={name} value={name}>{name}{name === defaultBranch ? ' (default)' : ''}</option>)}</select></label><small>{repo.githubRepository}</small></p>
     <label className="ship-field">Title<input data-autofocus value={title} disabled={!!busy} onChange={event => { setTitle(event.target.value); setDrafted(false); }} onKeyDown={submitOnModEnter(() => void submit())}/></label>
     <label className="ship-field">Description<textarea value={body} rows={9} disabled={!!busy} onChange={event => { setBody(event.target.value); setDrafted(false); }} onKeyDown={submitOnModEnter(() => void submit())} placeholder="What changed, why, and how it was tested"/></label>
     <div className="ship-assist"><AskAgentButton draft={draft} onAsk={ask}/>{drafted && <small>Written by the agent in {conversationName(conversation)} — edit as needed.</small>}{draft.error && <small className="ship-warning">{draft.error}</small>}</div>
+    {source && <><label className="ship-toggle"><input type="checkbox" checked={includeEvidence} disabled={!!busy} onChange={event => setIncludeEvidence(event.target.checked)}/>Include conversation work record</label>
+      {includeEvidence && <details><summary>Preview work record</summary><pre style={{ whiteSpace: 'pre-wrap' }}>{evidence?.markdown || evidence?.error || 'Loading…'}</pre></details>}
+      {includeEvidence && evidence?.error && <small role="status">Work record unavailable. The description can still be published.</small>}</>}
     <label className="ship-toggle"><input type="checkbox" checked={draftPr} disabled={!!busy} onChange={event => setDraftPr(event.target.checked)}/>Open as a draft</label>
     <ul className="ship-notes">
       {needsPush && <li><Icon name="push" size={13}/>Pushes {repo.upstream ? plural(repo.ahead, 'new commit') : `the branch (${plural(repo.ahead, 'commit')})`} to origin first.</li>}
       {repo.files.length > 0 && <li className="ship-warning"><Icon name="commit" size={13}/>{plural(repo.files.length, 'uncommitted file')} will not be included; commit {repo.files.length === 1 ? 'it' : 'them'} first to include {repo.files.length === 1 ? 'it' : 'them'}.</li>}
     </ul>
     {error && <p role="alert" className="ship-error">{error}</p>}
-    <footer><small>{busy || (navigator.platform.startsWith('Mac') ? '⌘↩ creates' : 'Ctrl+Enter creates')}</small><button type="button" disabled={!!busy} onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={!!busy || !title.trim() || !base} onClick={() => void submit()}>{draftPr ? 'Create draft pull request' : 'Create pull request'}</button></footer>
+    <footer><small>{busy || (navigator.platform.startsWith('Mac') ? '⌘↩ creates' : 'Ctrl+Enter creates')}</small><button type="button" disabled={!!busy} onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={!!busy || loadingEvidence || !title.trim() || !base} onClick={() => void submit()}>{draftPr ? 'Create draft pull request' : 'Create pull request'}</button></footer>
   </DraggableDialog>;
 }
 

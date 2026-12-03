@@ -775,6 +775,9 @@ const (
 	// RunnerServiceSaveSnippetProcedure is the fully-qualified name of the RunnerService's SaveSnippet
 	// RPC.
 	RunnerServiceSaveSnippetProcedure = "/lazybox.bench.v1.RunnerService/SaveSnippet"
+	// RunnerServiceGetPullRequestEvidenceProcedure is the fully-qualified name of the RunnerService's
+	// GetPullRequestEvidence RPC.
+	RunnerServiceGetPullRequestEvidenceProcedure = "/lazybox.bench.v1.RunnerService/GetPullRequestEvidence"
 )
 
 // RunnerServiceClient is a client for the lazybox.bench.v1.RunnerService service.
@@ -1376,6 +1379,8 @@ type RunnerServiceClient interface {
 	DeleteTheme(context.Context, *connect.Request[gen.DeleteThemeRequest]) (*connect.Response[gen.ThemeFolder], error)
 	DecideTerminalHandoff(context.Context, *connect.Request[gen.DecideTerminalHandoffRequest]) (*connect.Response[gen.TerminalStatus], error)
 	SaveSnippet(context.Context, *connect.Request[gen.SaveSnippetRequest]) (*connect.Response[gen.Snippet], error)
+	// Repository-shareable aggregates for a PR prepared from one conversation.
+	GetPullRequestEvidence(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.PullRequestEvidence], error)
 }
 
 // NewRunnerServiceClient constructs a client for the lazybox.bench.v1.RunnerService service. By
@@ -2889,6 +2894,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("SaveSnippet")),
 			connect.WithClientOptions(opts...),
 		),
+		getPullRequestEvidence: connect.NewClient[gen.SessionRequest, gen.PullRequestEvidence](
+			httpClient,
+			baseURL+RunnerServiceGetPullRequestEvidenceProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("GetPullRequestEvidence")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -3144,6 +3155,7 @@ type runnerServiceClient struct {
 	deleteTheme                  *connect.Client[gen.DeleteThemeRequest, gen.ThemeFolder]
 	decideTerminalHandoff        *connect.Client[gen.DecideTerminalHandoffRequest, gen.TerminalStatus]
 	saveSnippet                  *connect.Client[gen.SaveSnippetRequest, gen.Snippet]
+	getPullRequestEvidence       *connect.Client[gen.SessionRequest, gen.PullRequestEvidence]
 }
 
 // ListSnippets calls lazybox.bench.v1.RunnerService.ListSnippets.
@@ -4396,6 +4408,11 @@ func (c *runnerServiceClient) SaveSnippet(ctx context.Context, req *connect.Requ
 	return c.saveSnippet.CallUnary(ctx, req)
 }
 
+// GetPullRequestEvidence calls lazybox.bench.v1.RunnerService.GetPullRequestEvidence.
+func (c *runnerServiceClient) GetPullRequestEvidence(ctx context.Context, req *connect.Request[gen.SessionRequest]) (*connect.Response[gen.PullRequestEvidence], error) {
+	return c.getPullRequestEvidence.CallUnary(ctx, req)
+}
+
 // RunnerServiceHandler is an implementation of the lazybox.bench.v1.RunnerService service.
 type RunnerServiceHandler interface {
 	ListSnippets(context.Context, *connect.Request[gen.InfoRequest]) (*connect.Response[gen.SnippetCatalog], error)
@@ -4995,6 +5012,8 @@ type RunnerServiceHandler interface {
 	DeleteTheme(context.Context, *connect.Request[gen.DeleteThemeRequest]) (*connect.Response[gen.ThemeFolder], error)
 	DecideTerminalHandoff(context.Context, *connect.Request[gen.DecideTerminalHandoffRequest]) (*connect.Response[gen.TerminalStatus], error)
 	SaveSnippet(context.Context, *connect.Request[gen.SaveSnippetRequest]) (*connect.Response[gen.Snippet], error)
+	// Repository-shareable aggregates for a PR prepared from one conversation.
+	GetPullRequestEvidence(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.PullRequestEvidence], error)
 }
 
 // NewRunnerServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -6504,6 +6523,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("SaveSnippet")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceGetPullRequestEvidenceHandler := connect.NewUnaryHandler(
+		RunnerServiceGetPullRequestEvidenceProcedure,
+		svc.GetPullRequestEvidence,
+		connect.WithSchema(runnerServiceMethods.ByName("GetPullRequestEvidence")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/lazybox.bench.v1.RunnerService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case RunnerServiceListSnippetsProcedure:
@@ -7006,6 +7031,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceDecideTerminalHandoffHandler.ServeHTTP(w, r)
 		case RunnerServiceSaveSnippetProcedure:
 			runnerServiceSaveSnippetHandler.ServeHTTP(w, r)
+		case RunnerServiceGetPullRequestEvidenceProcedure:
+			runnerServiceGetPullRequestEvidenceHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -8013,4 +8040,8 @@ func (UnimplementedRunnerServiceHandler) DecideTerminalHandoff(context.Context, 
 
 func (UnimplementedRunnerServiceHandler) SaveSnippet(context.Context, *connect.Request[gen.SaveSnippetRequest]) (*connect.Response[gen.Snippet], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.SaveSnippet is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) GetPullRequestEvidence(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.PullRequestEvidence], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.GetPullRequestEvidence is not implemented"))
 }

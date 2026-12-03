@@ -315,9 +315,10 @@ into the `accepted` gate.
 
 ### M8 — Budgets, stalls and stopping
 
-- [x] As built, the Runner journals timer and stall effects from the pinned role triggers. The issue preset escalates a live task after 30 minutes without progress. Turn-end metering covers independent review sessions and holds queued paid turns until the owner raises the cap. Cancellation clears pending intents and records cleanup for restart. Eight fake-provider scenarios canceled during understand, critique, contract approval, build, verify, review, delivery and final acceptance. They checked session shutdown and workspace retention.
+- [x] As built, the Runner journals timer and stall effects from the pinned role triggers. The issue preset escalates a live planner attempt after 30 minutes without a task-journal progress event. Worker activity and ordinary filesystem edits do not drive that planner trigger. Turn-end metering covers independent review sessions and holds queued paid turns until the owner raises the cap. Cancellation clears pending intents and records cleanup for restart. Eight fake-provider scenarios canceled during understand, critique, contract approval, build, verify, review, delivery and final acceptance. They checked session shutdown and workspace retention.
 
-- `stall` (no event on a live task for N) and `timer` triggers.
+- A role's stall trigger observes that role's live task attempts. Its timer is mission-wide.
+- At the pinned mission budget, `escalate` parks paid work and posts one escalation per crossing. Gates, notifications and other unpaid actions keep running. `stop` cancels the mission and runs session cleanup. `warn` posts a warning and continues up to the owner's grant ceiling.
 - The mission's USD cap is enforced at every spawn (exists), and **at turn
   end** for running agents (the design's pause in the metering gateway).
 - `mission cancel` stops the driver, every agent of the mission and pending
@@ -342,7 +343,7 @@ cancellation during each phase.
 
 - [x] **Local qualification.** The CI scenario uses the Go Runner, fake Claude and Codex adapters, a local Git remote and fake GitHub. One verify failure and one red CI result each caused a repair. The journal recorded one contract critique and two passing code reviews. The updated PR retained `Fixes #812` in its body, and acceptance required green CI on its exact head. In the WebKit release gate the owner approved the contract and accepted the delivery. The underlying Go scenario took 8.68 seconds. A separate RPC test verified that retrying an issue start returns the same mission and workspace IDs.
 - [x] Focused rule tests cover incomplete verification both before and after the worker reports. A partial check during implementation spends no retry. Reported incomplete work triggers a repair or escalates at the retry limit. A terminal critique or code review without a clean verdict also escalates.
-- [ ] **Hosted CI.** The Go scenario and the browser gate are registered. This branch has not been pushed or tested by hosted CI.
+- [ ] **Hosted CI.** The Go scenario and the browser gate are registered. [PR #274](https://github.com/AntoineToussaint/lazybox/pull/274) has run in hosted CI. Its first run failed the browser error-collection check and timed out in the mission browser gate. A green run is pending.
 - [ ] **Real-provider qualification.** No live issue has been selected and no mission has run against real Claude, Codex or GitHub. Elapsed time, metered cost, review rounds, interventions and failures for that run remain unmeasured.
 
 - A scenario in CI with the fake provider covers the whole `issue-to-pr` flow,

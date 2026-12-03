@@ -44,6 +44,12 @@ func TestScheduledStallAndTimer(t *testing.T) {
 	p := &process.Process{}
 	p.Roles.Set("observer", &process.Role{Triggers: []process.Trigger{{On: process.StringList{"stall"}, After: process.Duration(time.Minute), Mode: "manual"}, {On: process.StringList{"timer"}, Every: process.Duration(time.Hour)}}})
 	s.Process.Snapshot = p
+	at := s.Task("t_parse").Current()
+	at.Role = "worker"
+	if got := s.Scheduled(s.Updated.Add(time.Minute)); len(got) != 0 {
+		t.Fatal("another role's stall fired for a worker", got)
+	}
+	at.Role = "observer"
 	if got := s.Scheduled(s.Updated.Add(59 * time.Second)); len(got) != 0 {
 		t.Fatal(got)
 	}

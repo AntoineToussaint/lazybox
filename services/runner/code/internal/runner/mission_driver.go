@@ -41,6 +41,11 @@ func (b *Bench) DriverCeiling(pin work.ProcessPayload) *work.Ceiling {
 	}
 	if p.Budgets != nil && p.Budgets.Mission != nil {
 		c.BudgetUSD = p.Budgets.Mission.USD
+		// With warn the process amount is advisory. The delegated grant
+		// still enforces the owner's spending ceiling.
+		if p.Budgets.OnExhausted == "warn" && pin.Ceiling.Budgets != nil && pin.Ceiling.Budgets.Mission != nil {
+			c.BudgetUSD = pin.Ceiling.Budgets.Mission.USD
+		}
 	}
 	for _, profile := range b.Profiles() {
 		if slices.Contains(pin.Ceiling.Providers, profile.Provider) {
@@ -73,8 +78,14 @@ func (b *Bench) StartMissionDriver() {
 						log.Printf("mission schedule %s: %v", state.ID, err)
 					}
 				}
-				if (!state.Canceled && len(state.PendingActions) == 0) || state.Stopped {
+				if state.Stopped {
 					continue
+				}
+				if !state.Canceled {
+					intent, _, err := nextMissionAction(state)
+					if err == nil && intent == nil {
+						continue
+					}
 				}
 				ctx, cancel := context.WithCancel(b.ctx)
 				if _, busy := b.missionDrains.LoadOrStore(state.ID, cancel); busy {
@@ -104,6 +115,27 @@ func (b *Bench) StartMissionDriver() {
 	}()
 }
 
+func paidAction(a work.Action) bool {
+	return a.Do.Start != "" || a.Do.Assign != "" || a.Do.Wake != "" || a.Do.Send != ""
+}
+
+// nextMissionAction preserves order within the eligible queue while a held
+// grant parks its paid work. The watcher uses the same test as the drain.
+func nextMissionAction(s *work.State) (*work.Event, work.Action, error) {
+	held := len(s.PendingActions) > 0 && s.BudgetStateOfDriver() == "exhausted"
+	for i := range s.PendingActions {
+		intent := &s.PendingActions[i]
+		var action work.Action
+		if err := json.Unmarshal(intent.Payload, &action); err != nil {
+			return nil, work.Action{}, err
+		}
+		if !held || !paidAction(action) {
+			return intent, action, nil
+		}
+	}
+	return nil, work.Action{}, nil
+}
+
 func (b *Bench) drainMission(ctx context.Context, id string) error {
 	for ctx.Err() == nil {
 		s, err := b.Work.Mission(id)
@@ -113,23 +145,15 @@ func (b *Bench) drainMission(ctx context.Context, id string) error {
 		if s.Canceled {
 			return b.stopMission(ctx, s)
 		}
-		if len(s.PendingActions) == 0 {
-			return nil
-		}
-		intent := s.PendingActions[0]
-		var a work.Action
-		if err = json.Unmarshal(intent.Payload, &a); err != nil {
+		intent, a, err := nextMissionAction(s)
+		if err != nil || intent == nil {
 			return err
 		}
 		actor := work.Actor{Kind: work.ActorRule, Role: s.Process.Preset, Conversation: work.MissionHolder(id)}
-		paid := a.Do.Start != "" || a.Do.Assign != "" || a.Do.Wake != "" || a.Do.Send != ""
-		if paid && s.BudgetStateOfDriver() == "exhausted" {
-			return nil
-		}
-		err = b.performRule(ctx, s, intent, a, actor)
-		if err != nil && paid {
-			if current, readErr := b.Work.Mission(id); readErr == nil && current.BudgetStateOfDriver() == "exhausted" {
-				return nil
+		err = b.performRule(ctx, s, *intent, a, actor)
+		if err != nil && paidAction(a) {
+			if current, readErr := b.Work.Mission(id); readErr == nil && (current.Canceled || current.BudgetStateOfDriver() == "exhausted") {
+				continue
 			}
 		}
 		if ctx.Err() != nil {
@@ -157,9 +181,10 @@ func (b *Bench) performRule(ctx context.Context, s *work.State, intent work.Even
 	switch {
 	case a.Do.Wake != "":
 		name := a.Do.Wake
+		stall := a.Source == process.Stall
 		for _, t := range s.Tasks {
 			at := t.Current()
-			if at == nil || at.Ended || at.Role != name {
+			if at == nil || at.Ended || at.Role != name || (stall && t.ID != a.Task) {
 				continue
 			}
 			child, err := b.Get(at.Execution)
@@ -168,6 +193,11 @@ func (b *Bench) performRule(ctx context.Context, s *work.State, intent work.Even
 			}
 			_, err = b.deliverAgentMessage(ctx, child, effect, fmt.Sprintf("Mission %s triggered %s on %s. Inspect its current state.", s.ID, a.Source, intent.Subject), agent.Origin{Kind: agent.OriginAgentBrief, Summary: "Mission trigger"}, work.PromptSource{Kind: work.SourceMission, Mission: s.ID, Task: a.Task})
 			return err
+		}
+		// A queued stall may outlive its attempt. Only a mission-wide timer
+		// or an explicit role wake can start a missing role.
+		if stall {
+			return nil
 		}
 		a.Task = ""
 		return b.startRuleRole(ctx, s, a, name, actor, intent.ID)
@@ -465,9 +495,7 @@ func (b *Bench) CancelMission(ctx context.Context, id, key, reason string) (*wor
 			return nil, err
 		}
 	}
-	if cancel, ok := b.missionDrains.Load(id); ok {
-		cancel.(context.CancelFunc)()
-	}
+	b.interruptMission(id)
 	unlock := b.orch().lock("drive/" + id)
 	defer unlock()
 	if err = b.stopMission(ctx, s); err != nil {
@@ -475,6 +503,12 @@ func (b *Bench) CancelMission(ctx context.Context, id, key, reason string) (*wor
 	}
 	return b.Work.Mission(id)
 }
+func (b *Bench) interruptMission(id string) {
+	if cancel, ok := b.missionDrains.Load(id); ok {
+		cancel.(context.CancelFunc)()
+	}
+}
+
 func (b *Bench) stopMission(ctx context.Context, s *work.State) error {
 	if s.Stopped {
 		return nil

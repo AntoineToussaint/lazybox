@@ -35,11 +35,25 @@ func (a Action) pinnedRule(p *process.Process) (process.Rule, bool) {
 	return process.Rule{On: trigger.On, If: trigger.If, Do: do}, true
 }
 
+func budgetCancellation(crossing Event) Draft {
+	return Draft{Type: MissionCanceled, Subject: MissionSubject, Actor: Actor{Kind: ActorLazybox}, CausedBy: crossing.ID, Payload: CancelPayload{Reason: "Mission budget exhausted"}}
+}
+
 // Scheduled returns outstanding clock-driven intents. A late timer coalesces
 // missed intervals. A stalled attempt fires once per observed progress event.
 func (s *State) Scheduled(now time.Time) []Draft {
 	p := s.Process.Snapshot
-	if p == nil || s.Canceled || s.Accepted || s.MissionGate != "" || (s.Process.ApprovalRequired && !s.ProcessAllowed) || len(s.Events) == 0 {
+	if p == nil || s.Canceled || s.Accepted || (s.Process.ApprovalRequired && !s.ProcessAllowed) || len(s.Events) == 0 {
+		return nil
+	}
+	// Older Runners journaled exhaustion without applying the pinned stop
+	// policy. Recover that crossing even if the mission is at a human gate.
+	if g := s.HeldBy(MissionHolder(s.ID)); s.BudgetResponse(g) == "stop" {
+		if crossing := s.lastBudgetEvent(g.Grant); crossing.Type == BudgetExhausted {
+			return []Draft{budgetCancellation(crossing)}
+		}
+	}
+	if s.MissionGate != "" {
 		return nil
 	}
 	var drafts []Draft
@@ -84,7 +98,7 @@ func (s *State) Scheduled(now time.Time) []Draft {
 			if after := time.Duration(trigger.After); after > 0 {
 				for _, t := range s.Tasks {
 					at := t.Current()
-					if at == nil || at.Ended || s.terminal(t) {
+					if at == nil || at.Role != name || at.Ended || s.terminal(t) {
 						continue
 					}
 					if _, open := t.OpenGate(); open {

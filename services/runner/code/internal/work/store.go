@@ -297,6 +297,14 @@ func (s *Store) appendLocked(m *mission, missionID string, drafts []Draft) ([]Ev
 				}
 			}
 		}
+		// Historical duplicate repairs remain readable. New writes must extend
+		// the latest repair, under the same lock as the append.
+		if e.Type == TaskCreated {
+			task, _ := decode[TaskPayload](e)
+			if task.RetryOf != "" && next.LatestRepair(task.RetryOf) != next.Task(task.RetryOf) {
+				return nil, refuse("the source task already has a later repair")
+			}
+		}
 		if e.Type == PhaseEntered {
 			a, _ := decode[Action](e)
 			target, err := next.NextPhase(a)

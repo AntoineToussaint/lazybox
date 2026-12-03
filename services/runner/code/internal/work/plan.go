@@ -95,6 +95,7 @@ type (
 	BudgetPayload struct {
 		Grant       string  `json:"grant"`
 		CapUSD      float64 `json:"cap_usd"`
+		WarningUSD  float64 `json:"warning_usd,omitempty"`
 		SpentUSD    float64 `json:"spent_usd,omitempty"`
 		ReservedUSD float64 `json:"reserved_usd,omitempty"`
 		Note        string  `json:"note,omitempty"`
@@ -249,32 +250,44 @@ func (s *State) ApprovedTaskPlan(grant, task string) (PlanTask, *Plan) {
 	return PlanTask{}, nil
 }
 
+// BudgetResponse is the pinned exhaustion policy of a driver-owned grant.
+func (s *State) BudgetResponse(g *Grant) string {
+	if g == nil || g.Holder != MissionHolder(s.ID) || s.Process.Snapshot == nil || s.Process.Snapshot.Budgets == nil {
+		return ""
+	}
+	return s.Process.Snapshot.Budgets.OnExhausted
+}
+
 // BudgetState is the latest budget event of a grant: "" (nothing to say),
 // warning or exhausted; a raise clears it.
 func (s *State) BudgetState(grant string) string {
-	state := ""
-	for _, e := range s.Events {
+	switch s.lastBudgetEvent(grant).Type {
+	case BudgetWarning:
+		return "warning"
+	case BudgetExhausted:
+		return "exhausted"
+	}
+	return ""
+}
+
+func (s *State) lastBudgetEvent(grant string) Event {
+	for i := len(s.Events) - 1; i >= 0; i-- {
+		e := s.Events[i]
 		if e.Type == PlanApproved {
 			if d, ok := decode[PlanDecisionPayload](e); ok {
 				if p := s.PlanOf(d.Plan); p != nil && p.Grant == grant {
-					state = ""
+					break
 				}
 			}
-			continue
 		}
-		if e.Subject != GrantSubject(grant) {
-			continue
-		}
-		switch e.Type {
-		case BudgetWarning:
-			state = "warning"
-		case BudgetExhausted:
-			state = "exhausted"
-		case BudgetRaised:
-			state = ""
+		if e.Subject == GrantSubject(grant) {
+			switch e.Type {
+			case BudgetWarning, BudgetExhausted, BudgetRaised:
+				return e
+			}
 		}
 	}
-	return state
+	return Event{}
 }
 
 func (t PlanTask) validate(g *Grant) error {
@@ -435,8 +448,19 @@ func (s *State) foldPlan(e Event) error {
 			return refuse("only Lazybox records a budget it measured")
 		}
 		b, _ := decode[BudgetPayload](e)
-		if s.Grant(b.Grant) == nil || e.Subject != GrantSubject(b.Grant) {
+		g := s.Grant(b.Grant)
+		if g == nil || e.Subject != GrantSubject(b.Grant) {
 			return refuse("grant %q does not exist", b.Grant)
+		}
+		mode := s.BudgetResponse(g)
+		if e.Type == BudgetExhausted && (mode == "escalate" || mode == "warn") {
+			message := "Mission budget exhausted. Raise the cap to resume paid work."
+			s.Escalations = append(s.Escalations, message)
+			s.Notices = append(s.Notices, Notice{e.ID, message, []string{"inbox", "desktop"}})
+		}
+		if e.Type == BudgetWarning && b.WarningUSD > 0 {
+			message := fmt.Sprintf("Projected mission spending reached the $%.2f warning threshold.", b.WarningUSD)
+			s.Notices = append(s.Notices, Notice{e.ID, message, []string{"inbox", "desktop"}})
 		}
 	}
 	return nil

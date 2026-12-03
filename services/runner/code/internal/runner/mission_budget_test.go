@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/process"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/collections"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/telemetry"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 )
@@ -103,5 +105,103 @@ func TestMissionTurnHoldsAtCapUntilRaised(t *testing.T) {
 	}
 	if !b.missionTurnAllowed("active") {
 		t.Fatal("raised cap did not release turn")
+	}
+}
+
+func TestPinnedBudgetResponse(t *testing.T) {
+	ctx := context.Background()
+	for _, mode := range []string{"escalate", "stop", "warn"} {
+		t.Run(mode, func(t *testing.T) {
+			b := freshBench(t, collections.Repository{ID: "api", Name: "api", Path: upstreamOn(t, "main")})
+			doc := process.Parse(process.LayerUser, "test", []byte(fmt.Sprintf(`version: 1
+budgets:
+  mission: {usd: 2}
+  task: {usd: 1}
+  on_exhausted: %s
+rules:
+  - {on: mission.created, do: {start: worker}}
+  - {on: mission.created, do: {escalate: Owner decision needed}}
+  - {on: gate.passed, do: enter_next_phase}
+`, mode)))
+			pin, err := work.PinProcess(process.Resolve(doc, nil, process.Options{Runnable: true}), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			s, err := b.Work.CreateMission(work.Human, "", work.MissionPayload{Title: "Budget response"}, pin, b.DriverCeiling(pin))
+			if err != nil {
+				t.Fatal(err)
+			}
+			effectCtx, cancel := context.WithCancel(ctx)
+			defer cancel()
+			b.missionDrains.Store(s.ID, cancel)
+			g := s.HeldBy(work.MissionHolder(s.ID))
+			for range 2 {
+				err = b.checkBudget(ctx, s, g, 3, nil)
+				if (err == nil) != (mode == "warn") {
+					t.Fatalf("checkBudget: %v", err)
+				}
+			}
+			s, err = b.Work.Mission(s.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if mode == "warn" {
+				if s.BudgetState(g.Grant) != "warning" || len(s.Notices) != 1 {
+					t.Fatal("missing warning", s.Notices)
+				}
+				if err := b.checkBudget(ctx, s, g, 100, nil); !errors.Is(err, work.ErrRefused) {
+					t.Fatal("exceeded owner ceiling", err)
+				}
+				return
+			}
+			if err = b.drainMission(ctx, s.ID); err != nil {
+				t.Fatal(err)
+			}
+			s, err = b.Work.Mission(s.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if mode == "stop" {
+				// A pre-policy journal ended at the measured exhaustion.
+				for i, event := range s.Events {
+					if event.Type != work.BudgetExhausted {
+						continue
+					}
+					legacy, err := work.Fold(s.Events[:i+1])
+					if err != nil {
+						t.Fatal(err)
+					}
+					due := legacy.Scheduled(legacy.Updated)
+					if len(due) != 1 || due[0].Type != work.MissionCanceled || due[0].CausedBy != event.ID {
+						t.Fatal("legacy stop not recovered", due)
+					}
+				}
+				if !s.Canceled || !s.Stopped || len(s.PendingActions) != 0 || effectCtx.Err() == nil {
+					t.Fatal("mission did not stop and clean up")
+				}
+				return
+			}
+			if len(s.PendingActions) != 1 || len(s.Escalations) != 2 || s.Escalations[1] != "Owner decision needed" {
+				t.Fatalf("pending %d, escalations %v", len(s.PendingActions), s.Escalations)
+			}
+			if intent, _, err := nextMissionAction(s); intent != nil || err != nil {
+				t.Fatal("watcher would restart a drain for held work", intent, err)
+			}
+			seq := s.Seq
+			if err = b.drainMission(ctx, s.ID); err != nil {
+				t.Fatal(err)
+			}
+			s, err = b.Work.Mission(s.ID)
+			if err != nil || seq != s.Seq {
+				t.Fatal("parked intent changed the journal", err)
+			}
+			s, err = b.Work.RaiseBudget(s.ID, g.Grant, work.Human, "raise", 4)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if intent, a, err := nextMissionAction(s); intent == nil || err != nil || a.Do.Start != "worker" {
+				t.Fatal("raising the budget did not release the original worker intent", a, err)
+			}
+		})
 	}
 }

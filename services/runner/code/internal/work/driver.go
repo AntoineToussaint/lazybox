@@ -192,6 +192,12 @@ func driveEvent(s *State, source Event, events *[]Event, build func(Draft) (Even
 		*events = append(*events, e)
 		return nil
 	}
+	if source.Type == BudgetExhausted {
+		budget, _ := decode[BudgetPayload](source)
+		if s.BudgetResponse(s.Grant(budget.Grant)) == "stop" {
+			return add(budgetCancellation(source))
+		}
+	}
 	sources := []Event{source}
 	if source.Type == MissionProcessPinned || source.Type == MissionProcessAllowed {
 		sources = append(sources, s.Events[0])
@@ -303,6 +309,9 @@ func (s *State) NextPhase(a Action) (string, error) {
 		}
 		if !slices.ContainsFunc(p.Phases, func(x process.Phase) bool { return x.ID == target }) {
 			return "", refuse("no such next phase")
+		}
+		if gate := p.SkippedHumanExit(i, target); gate != "" {
+			return "", refuse("transition from %s to %s would skip human gate %s", phase.ID, target, gate)
 		}
 		def, ok := p.Gates.Get(phase.Exit)
 		if !ok {

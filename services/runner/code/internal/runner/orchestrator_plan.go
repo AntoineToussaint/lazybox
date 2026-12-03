@@ -215,7 +215,7 @@ func (b *Bench) missionTurnAllowed(conversation string) bool {
 	if s.Canceled {
 		return false
 	}
-	if g == nil || g.Ceiling.BudgetUSD <= 0 {
+	if g == nil || (g.Ceiling.BudgetUSD <= 0 && warningThreshold(s, g) <= 0) {
 		return true
 	}
 	ctx, cancel := context.WithTimeout(b.ctx, 5*time.Second)
@@ -224,10 +224,13 @@ func (b *Bench) missionTurnAllowed(conversation string) bool {
 	if err != nil {
 		return false
 	}
-	if tree.Spent < g.Ceiling.BudgetUSD {
-		return true
+	if g.Ceiling.BudgetUSD <= 0 || tree.Spent < g.Ceiling.BudgetUSD {
+		if s.BudgetResponse(g) != "" && s.BudgetState(g.Grant) == "exhausted" {
+			return false
+		}
+		return b.recordBudgetWarning(s, g, tree, tree.Spent) == nil
 	}
-	_, _, _ = b.Work.RecordBudget(s.ID, g.Grant, work.BudgetExhausted, work.BudgetPayload{CapUSD: g.Ceiling.BudgetUSD, SpentUSD: round2(tree.Spent), ReservedUSD: round2(tree.Reserved)})
+	_, _ = b.recordBudgetExhaustion(s.ID, g.Grant, work.BudgetPayload{CapUSD: g.Ceiling.BudgetUSD, SpentUSD: round2(tree.Spent), ReservedUSD: round2(tree.Reserved)})
 	return false
 }
 
@@ -358,7 +361,7 @@ func (b *Bench) conversationCost(ctx context.Context, conversation string, since
 // warning at 80%.
 func (b *Bench) checkBudget(ctx context.Context, state *work.State, g *work.Grant, estimate float64, orchestrator *Execution) error {
 	limit := g.Ceiling.BudgetUSD
-	if limit <= 0 {
+	if limit <= 0 && warningThreshold(state, g) <= 0 {
 		return nil
 	}
 	// A paid spawn must use current, readable telemetry even if the board just polled.
@@ -368,16 +371,51 @@ func (b *Bench) checkBudget(ctx context.Context, state *work.State, g *work.Gran
 	}
 	committed := tree.Spent + tree.Reserved + estimate
 	payload := work.BudgetPayload{CapUSD: limit, SpentUSD: round2(tree.Spent), ReservedUSD: round2(tree.Reserved)}
-	if committed > limit || tree.Spent >= limit {
-		if _, wrote, _ := b.Work.RecordBudget(state.ID, g.Grant, work.BudgetExhausted, payload); wrote {
+	if limit > 0 && (committed > limit || tree.Spent >= limit) {
+		wrote, err := b.recordBudgetExhaustion(state.ID, g.Grant, payload)
+		if err != nil {
+			return err
+		}
+		if wrote {
 			b.recordLineageEvent(orchestrator, "budget_exhausted", fmt.Sprintf("New agents paused: %s spent and %s reserved of the %s budget. The person can raise it on the mission board.", dollars(tree.Spent), dollars(tree.Reserved), dollars(limit)), map[string]any{"mission": state.ID, "grant": g.Grant})
 		}
 		return fmt.Errorf("%w: the tree's budget is %s, and %s is spent, %s reserved by running agents, and this one is estimated at %s. New agents are paused until the person raises the budget; finish with the agents you have, or tell the person", work.ErrRefused, dollars(limit), dollars(tree.Spent), dollars(tree.Reserved), dollars(estimate))
 	}
-	if committed > 0.8*limit {
-		_, _, _ = b.Work.RecordBudget(state.ID, g.Grant, work.BudgetWarning, payload)
+	return b.recordBudgetWarning(state, g, tree, committed)
+}
+
+// A stop policy journals cancellation in the exhaustion transaction. Interrupt
+// active effects only after that commit, just as for an owner cancellation.
+func (b *Bench) recordBudgetExhaustion(id, grant string, usage work.BudgetPayload) (bool, error) {
+	current, wrote, err := b.Work.RecordBudget(id, grant, work.BudgetExhausted, usage)
+	if err == nil && wrote && current.Canceled {
+		b.interruptMission(id)
 	}
-	return nil
+	return wrote, err
+}
+
+// warningThreshold is the advisory mission amount. An explicit grant cap is
+// always enforced, including one the owner chooses at contract approval.
+func warningThreshold(s *work.State, g *work.Grant) float64 {
+	if s.BudgetResponse(g) == "warn" && s.Process.Snapshot.Budgets.Mission != nil {
+		return s.Process.Snapshot.Budgets.Mission.USD
+	}
+	return 0
+}
+
+func (b *Bench) recordBudgetWarning(s *work.State, g *work.Grant, tree TreeBudget, committed float64) error {
+	threshold := warningThreshold(s, g)
+	if threshold > 0 {
+		if committed < threshold {
+			return nil
+		}
+	} else if g.Ceiling.BudgetUSD <= 0 || committed <= 0.8*g.Ceiling.BudgetUSD {
+		return nil
+	}
+	_, _, err := b.Work.RecordBudget(s.ID, g.Grant, work.BudgetWarning, work.BudgetPayload{
+		CapUSD: g.Ceiling.BudgetUSD, WarningUSD: threshold, SpentUSD: round2(tree.Spent), ReservedUSD: round2(tree.Reserved),
+	})
+	return err
 }
 
 // planned is what an approved plan says about a task the orchestrator starts.

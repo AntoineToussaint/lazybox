@@ -106,9 +106,15 @@ roles:
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, _, err = b.Work.Assign(m.ID, task, work.Human, "", work.AttemptPayload{Conversation: "assigned", Workspace: "ws"})
+	m, _, err = b.Work.Assign(m.ID, task, work.Human, "", work.AttemptPayload{Conversation: "assigned", Workspace: "ws", Role: "reviewer"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	// A stall queued for an attempt that has since ended must not wake
+	// the other reviewer ("assigned") or create a new session.
+	stale := work.Action{Source: process.Stall, Task: "closed-task", Do: process.Action{Wake: "reviewer"}}
+	if err := b.performRule(context.Background(), m, work.Event{}, stale, work.Actor{Kind: work.ActorRule}); err != nil {
+		t.Fatal("stale stall reached another reviewer", err)
 	}
 	now := m.Updated.Add(time.Minute)
 	b.Work.Now = func() time.Time { return now }

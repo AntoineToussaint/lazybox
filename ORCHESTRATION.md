@@ -138,8 +138,8 @@ Evidence references point at records Lazybox already keeps: `run:` (a
 | Conversation | `prompt.submitted`, `snippet.sent` (§6) |
 
 Triggers may also use two synthetic sources that are not stored: `timer`
-(every N) and `stall` (no event on a live task for N); what they cause is
-stored.
+(every N) and `stall` (no task-journal progress for N on a live attempt of that role).
+A stall wakes only its own task. A mission-wide timer can start an idle role.
 
 Rules for the log: types are versioned (`task.reported@1`); unknown types are
 kept and shown raw; an event is refused (with the reason, like V1
@@ -179,8 +179,10 @@ thesis applied to every row.
 **Goal** status: all assertions verified → met; any failed → at risk.
 **Mission phase**: the last `phase.entered`. The Runner appends it only when
 the previous phase's exit gate has passed, or a person overrides (recorded as
-such). **Critical path** and **merge order** come from the edges (V1
+such). A forward rule transition must visit each intermediate phase with a human exit. **Critical path** and **merge order** come from the edges (V1
 `critical_path`, `MergeAfter`).
+
+For a driver-owned grant, `budgets.on_exhausted` controls what happens when the projected spend reaches the mission budget. With `escalate`, one escalation reaches the owner and paid intents wait. The driver continues processing gates and notifications. With `stop`, the Runner cancels the mission and cleans up its sessions. With `warn`, the process budget is advisory. The owner’s grant ceiling still limits paid turns and spawns.
 
 ### Decisions, findings, handoffs
 
@@ -600,8 +602,8 @@ rules:
   - {on: verdict.recorded, if: "verdict.role == 'reviewer' && verdict.passed && !mission.all_reviewed", do: {start: worker}}
   - {on: verdict.recorded, if: "mission.phase == 'review' && verdict.role == 'reviewer' && verdict.passed && mission.all_reviewed", do: {enter_phase: deliver}}
   - {on: phase.entered, if: "mission.phase == 'deliver'", do: {publish: pull_request}}
-  - {on: check.failed, if: "task.retries_left > 0", do: {create_task: fix, assign: worker}}
-  - {on: check.failed, if: "task.retries_left == 0", do: {escalate: CI retry budget exhausted}}
+  - {on: check.failed, limit: 1, if: "!task.repair_requested && task.retries_left > 0", do: {create_task: fix, assign: worker}}
+  - {on: check.failed, limit: 1, if: "!task.repair_requested && task.retries_left == 0", do: {escalate: CI retry budget exhausted}}
   - {on: delivery.assessed, if: "task.repair && task.delivery == 'delivered' && mission.phase in ['deliver','accept']", do: {start: reviewer}}
   - {on: verdict.recorded, if: "verdict.role == 'reviewer' && verdict.passed && task.repair && mission.phase in ['deliver','accept']", do: {publish: pull_request}}
   - {on: check.completed, if: "mission.phase == 'deliver' && pr.checks_green", do: {enter_phase: accept}}

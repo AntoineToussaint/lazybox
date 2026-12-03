@@ -104,3 +104,12 @@ func hasIssue(issues Issues, path, text string) bool {
 	}
 	return false
 }
+
+func TestUnguardedJumpOverContractIsInvalid(t *testing.T) {
+	e := Resolve(nil, nil, Options{Preset: IssueToPR})
+	e.Process.Rules = append(e.Process.Rules, Rule{On: StringList{"plan.proposed"}, Do: Action{EnterPhase: "deliver"}})
+	got := validate(e.Process, e.Ceiling, Options{})
+	if got.Err() == nil || !strings.Contains(got.Err().Error(), "contract") {
+		t.Fatalf("missing skipped human gate: %v", got)
+	}
+}

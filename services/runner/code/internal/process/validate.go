@@ -49,6 +49,11 @@ func validate(p *Process, ceiling Ceiling, opts Options) Issues {
 		}
 		v.condition(at.Key("if"), r.If, events)
 		v.action(at.Key("do"), r.Do)
+		if r.Do.EnterPhase != "" && r.If == "" {
+			if gate := p.SkippedHumanExit(0, r.Do.EnterPhase); gate != "" {
+				v.errorf(at.Key("do").Key("enter_phase"), "unguarded jump to %s could skip human gate %s; guard the source phase or use enter_next_phase", r.Do.EnterPhase, gate)
+			}
+		}
 	}
 	if p.Integration != nil && p.Integration.AfterEachMerge != nil {
 		v.action(Path{"integration", "after_each_merge"}, *p.Integration.AfterEachMerge)
@@ -132,6 +137,19 @@ func (v *validator) budgetWithin(at Path, b, max *Budget, what string) {
 	check("wall", float64(b.Wall), float64(max.Wall), duration)
 	check("turns", float64(b.Turns), float64(max.Turns), number)
 	check("retries", float64(b.Retries), float64(max.Retries), number)
+}
+
+// SkippedHumanExit returns the first human exit strictly between the current
+// phase and a forward destination. The current exit is checked separately.
+func (p *Process) SkippedHumanExit(from int, target string) string {
+	to := slices.IndexFunc(p.Phases, func(ph Phase) bool { return ph.ID == target })
+	for i := from + 1; i < to; i++ {
+		exit := p.Phases[i].Exit
+		if gate, ok := p.Gates.Get(exit); ok && gate.Kind == "human" {
+			return exit
+		}
+	}
+	return ""
 }
 
 func (v *validator) phases() {

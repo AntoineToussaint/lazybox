@@ -744,6 +744,10 @@ func eventSummary(state *work.State, e work.Event) string {
 	case work.BudgetRaised:
 		return "You set the tree's budget" + capSuffix(e)
 	case work.BudgetWarning:
+		var budget work.BudgetPayload
+		if json.Unmarshal(e.Payload, &budget) == nil && budget.WarningUSD > 0 {
+			return fmt.Sprintf("Mission reached its $%.2f warning threshold", budget.WarningUSD)
+		}
 		return "The tree used 80% of its budget" + capSuffix(e)
 	case work.BudgetExhausted:
 		return "The tree reached its budget; new agents paused" + capSuffix(e)

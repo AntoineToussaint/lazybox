@@ -789,7 +789,7 @@ export function actionLabel(name: string, input: unknown): string {
     case 'Task': case 'Agent': return text(i.description) ? `Delegating · ${oneLine(i.description, 60)}` : 'Starting a sub-agent';
     case 'File changes': return 'Editing files';
     case 'mcp__lazybox__command': case 'lazybox_command':
-      return i.action === 'start' && command ? `Running ${oneLine(command, 64)}` : i.action === 'wait' ? 'Waiting for a command' : 'Reading command output';
+      return ['start', 'test', 'verify'].includes(i.action) && command ? `Running ${oneLine(command, 64)}` : i.action === 'wait' ? 'Waiting for a command' : 'Reading command output';
   }
   if (text(i.description)) return oneLine(i.description);
   return toolLabel(name);

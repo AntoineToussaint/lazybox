@@ -77,6 +77,19 @@ try{
  assert.equal(starts().length,1);
  await page.screenshot({path:'.cache/review-from-chat-tab.png'});
 
+ // A permission request in the background review is visible and reachable from its author.
+ const card=chat().locator('.messages:visible').getByRole('group',{name:'Codex review'});
+ const request={type:'approval',requestId:'review-permission',text:'Verify acceptance criteria'};
+ const previousStatus=first.status;
+ first.pending=[request];first.status='waiting_approval';
+ await expect(card).toContainText('Waiting for approval',{timeout:15000});
+ await card.getByRole('button',{name:'Open request'}).click();
+ await expect(activeTab().filter({hasText:'Review · Codex'})).toHaveCount(1);
+ await expect(chat().getByRole('button',{name:'Allow once',exact:true})).toBeVisible();
+ first.pending=[];first.status=previousStatus;
+ await tabs().filter({hasText:'Harden the handler'}).click();
+ await expect(card.getByRole('button',{name:'Open conversation'})).toBeVisible({timeout:15000});
+
  // 2. Codex files three findings and ends its turn: the tab says "3 findings"; they are in the tray as before.
  const run=fixture.reviewOf('alpha').runs.at(-1);
  for(const [line,severity,title] of [[3,'major','Wrap the error'],[4,'minor','Use the structured logger'],[5,'nit','Name it handleErr']])fixture.fileFinding(run.id,{path:'src/handler.go',startLine:line,snippet:['x'],severity,title});

@@ -14,6 +14,7 @@ export const releaseNotes: readonly Release[] = [
     title: 'Deliver an issue through a mission',
     items: [
       { title: 'Start a mission from an issue', body: 'Run `lazybox mission start --from owner/repo#123` to get a reviewed plan for your approval. Follow the work, checks, and pull request on the mission board, then accept delivery once CI passes on the reviewed head.' },
+      { title: 'See when a review needs you', body: 'Claude can run an isolated review test directly. When a reviewer needs your approval, open the request from the review card in your conversation.' },
     ],
   },
   {

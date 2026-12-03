@@ -190,7 +190,9 @@ test('actions read as a person says them', () => {
   assert.equal(actionLabel('Edit', { file_path: 'a/very/long/path/that/goes/on/and/on/into/the/repository/tree/file.ts' }), 'Editing …/goes/on/and/on/into/the/repository/tree/file.ts');
   assert.equal(actionLabel('WebSearch', { query: 'claude agent sdk' }), 'Searching the web for “claude agent sdk”');
   assert.equal(actionLabel('Task', { description: 'Check CI' }), 'Delegating · Check CI');
-  assert.equal(actionLabel('mcp__lazybox__command', { action: 'start', argv: ['make', 'test'] }), 'Running make test');
+  for (const action of ['start', 'test', 'verify']) {
+    assert.equal(actionLabel('mcp__lazybox__command', { action, argv: ['make', 'test'] }), 'Running make test');
+  }
   assert.equal(actionLabel('mcp__github__get_issue', {}), 'Using github · get issue');
   assert.equal(tokenLabel(48_200), '48k tokens');
   assert.equal(tokenLabel(1_500), '1.5k tokens');

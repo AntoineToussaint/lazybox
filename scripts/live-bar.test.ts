@@ -24,6 +24,9 @@ test('the step is the main agent\'s call in progress, not a finished one, a sub-
 
 test('a step says its command, or what it does in words', () => {
   assert.deepEqual(stepDetail({ id: 'x', name: 'mcp__lazybox__command', input: { action: 'start', argv: ['go', 'test', './...'] } }), { code: 'go test ./...', full: 'go test ./...', where: undefined });
+  for (const action of ['test', 'verify']) {
+    assert.deepEqual(stepDetail({ id: 'x', name: 'mcp__lazybox__command', input: { action, member: 'api', argv: ['go', 'test', './...'] } }), { code: 'go test ./...', full: 'go test ./...', where: undefined });
+  }
   assert.deepEqual(stepDetail({ id: 'x', name: 'mcp__lazybox__command', input: { action: 'wait', id: 'c1' } }), { words: 'Waiting for its command' });
   assert.deepEqual(stepDetail({ id: 'x', name: 'Read', input: { file_path: 'src/app.ts' } }), { words: 'Reading src/app.ts' });
   assert.deepEqual(commandParts('export A=1\nmake test'), { code: 'export A=1 …', where: undefined });

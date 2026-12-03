@@ -50,9 +50,8 @@ async function run(name,engine){
   channel.push({type:'operation_accepted',text:'Continue from here'});channel.push({type:'message_delta',text:'LATEST_SENT_TURN'});await expect(pane).toContainText('LATEST_SENT_TURN');await expect.poll(gap).toBeLessThan(3);
 
   await pane.getByRole('button',{name:'Show earlier messages'}).evaluate(button=>button.click());
-  const expandedRows=await pane.locator('[data-message-id]').count();
   // While detached, incoming turns sit beyond the rendered window. Reaching
-  // its bottom with the wheel should land on the real end and stay there.
+  // its bottom should reveal the next page and preserve the reading position.
   await pane.evaluate(node=>{node.scrollTop=node.scrollHeight-node.clientHeight-300;node.dispatchEvent(new Event('scroll'));});
   await expect(latest).toBeVisible();
   for(let n=0;n<8;n++){
@@ -62,10 +61,10 @@ async function run(name,engine){
   await expect(pane.getByRole('button',{name:'Show later messages'})).toBeVisible();
   await pane.hover();
   await page.mouse.wheel(0,20000);
-  await expect(pane).toContainText('Answer while reading 7');
-  await expect.poll(gap,{message:'Reaching the bottom of a detached window must settle at the newest turn'}).toBeLessThan(3);
-  await expect(latest).toBeHidden();
-  assert.ok(await pane.locator('[data-message-id]').count()>=expandedRows,'A wheel gesture should not collapse the expanded scroll range');
+  await expect(pane).toContainText('Answer while reading 0');
+  await expect.poll(gap,{message:'Loading the next page must leave its unread replies below the viewport'}).toBeGreaterThan(100);
+  await expect(latest).toBeVisible();
+  await latest.click();
 
   // Dragging the native scrollbar maps a fixed track to a fixed scroll range.
   // Prefetching another page before the thumb reaches the end changes that
@@ -95,9 +94,9 @@ async function run(name,engine){
   await page.mouse.move(track.x,track.end,{steps:4});
   if(!track.native)await pane.evaluate(node=>{node.scrollTop=node.scrollHeight;});
   await page.mouse.up();
-  await expect(pane).toContainText('Reply during thumb drag 7');
-  await expect.poll(gap,{message:'Dragging to the very end follows the actual latest message'}).toBeLessThan(3);
-  await expect(latest).toBeHidden();
+  await expect(pane).toContainText('Reply during thumb drag 0');
+  await pane.focus();await page.keyboard.press("End");
+  await expect.poll(gap).toBeLessThan(3);
 
   // A compositor correction during an upward key scroll is not a new
   // downward input, even when both positions are within the follow threshold.
@@ -122,7 +121,7 @@ async function run(name,engine){
     line++;
     const marker=`Streamed line ${line}.`;
     channel.push({type:'message_delta',text:`${marker} ${'More streamed words. '.repeat(line%5?3:12)}\n\n`});
-    await page.waitForFunction(text=>document.querySelector('.messages-content')?.textContent.includes(text),marker);
+    await page.waitForFunction(text=>document.querySelector('.messages-content')?.textContent.includes(text)||Array.from(document.querySelectorAll('.messages button.show-earlier')).some(button=>button.textContent==='Show later messages'),marker);
     await pause(30);
    }
   };
@@ -167,6 +166,14 @@ async function run(name,engine){
    const held=await settle(how),grown=await pane.evaluate(node=>node.scrollHeight);
    if(!nudge)assert.ok(held<grown-(await pane.evaluate(node=>node.clientHeight))-200,`${how}: the reader is clearly away from the bottom`);
    await expect(latest,`${how}: the Latest pill offers the way back`).toBeVisible();
+   if(await pane.getByRole('button',{name:'Show later messages'}).count()){
+    // Paging can unmount the streaming row. Observe the fixture's progress
+    // while checking that the historical viewport stays in place.
+    const target=line+10;
+    await expect.poll(()=>line).toBeGreaterThan(target);
+    assert.ok(Math.abs(await top()-held)<=4,`${how}: history moved while new deltas arrived`);
+    return;
+   }
    await afterStreamProgress(async()=>{
     const now=await top();
     assert.ok(Math.abs(now-held)<=4,`${name}: ${how} must hold the reading position while the stream continues (${held} → ${now})`);
@@ -271,6 +278,13 @@ async function run(name,engine){
   await expect(latest).toBeVisible();
   await latest.click();
 
+  // Move to just outside the upward prefetch zone, then wheel across it.
+  await pane.evaluate(node=>{node.scrollTop=node.clientHeight+60;node.dispatchEvent(new Event('scroll'));});
+  const beforeUp=await pane.evaluate(node=>({height:node.scrollHeight,first:node.querySelector('[data-message-id]').dataset.messageId}));
+  await wheel(-160);
+  await expect.poll(()=>pane.locator('[data-message-id]').first().getAttribute('data-message-id')).not.toBe(beforeUp.first);
+  assert.ok(Math.abs(await pane.evaluate(node=>node.scrollHeight)-beforeUp.height)<height/2,'Paging upward through uniform rows should preserve the scrollbar range');
+  await latest.click();
   const compact=await page.addStyleTag({content:'.messages-content .message:not(:last-of-type){display:none}'});
   channel.push({type:'operation_accepted',text:'Latest prompt after compact activity'});
   channel.push({type:'message_delta',text:'FINAL_VISIBLE_LINE'});
@@ -287,7 +301,9 @@ async function run(name,engine){
   const folded=await page.addStyleTag({content:'.messages-content .message{display:none}'});
   await expect.poll(gap).toBeLessThan(2);
   await pane.focus();await page.keyboard.press('ArrowDown');
-  await expect(latest,'A down key at the end of a compact window must follow even when no scroll event fires').toBeHidden();
+  await expect(pane).toContainText('KEYBOARD_TAIL');
+  await page.keyboard.press('ArrowDown');
+  await expect(latest).toBeHidden();
   await folded.evaluate(node=>node.remove());
   await expect(pane).toContainText('KEYBOARD_TAIL');
   await expect.poll(gap).toBeLessThan(3);

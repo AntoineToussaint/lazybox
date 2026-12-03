@@ -586,14 +586,15 @@ rules:
   - {on: plan.proposed, if: "mission.phase == 'understand'", do: {enter_phase: plan}}
   - {on: plan.proposed, do: {start: critic}}
   - {on: verdict.recorded, if: "verdict.role == 'critic' && verdict.passed", do: {request_gate: contract}}
+  - {on: verdict.recorded, if: "verdict.role in ['critic','reviewer'] && !verdict.passed", do: {escalate: Independent review ended without a clean verdict}}
   - {on: gate.rejected, if: "gate.id == 'contract'", do: {send: planner, text: "The person requested changes. Revise the spec and propose a new plan."}}
   - {on: gate.passed, if: "gate.id == 'contract'", do: {stop: planner}}
   - {on: gate.passed, if: "gate.id == 'contract'", do: {enter_phase: build}}
   - {on: phase.entered, if: "mission.phase == 'build'", do: {start: worker}}
   - {on: task.reported, if: "mission.phase == 'build'", do: {enter_phase: verify}}
   - {on: [phase.entered, delivery.assessed], limit: 1, if: "mission.phase == 'verify' && task.delivery == 'delivered'", do: {enter_phase: review}}
-  - {on: delivery.assessed, if: "task.delivery == 'failing' && task.retries_left > 0", do: {create_task: fix, assign: worker}}
-  - {on: delivery.assessed, if: "task.delivery == 'failing' && task.retries_left == 0", do: {escalate: Verification retry budget exhausted}}
+  - {on: [delivery.assessed, task.reported], limit: 1, if: "!task.repair_requested && (task.delivery == 'failing' || (task.reported && task.delivery == 'incomplete')) && task.retries_left > 0", do: {create_task: fix, assign: worker}}
+  - {on: [delivery.assessed, task.reported], limit: 1, if: "!task.repair_requested && (task.delivery == 'failing' || (task.reported && task.delivery == 'incomplete')) && task.retries_left == 0", do: {escalate: Verification retry budget exhausted}}
   - {on: [phase.entered, delivery.assessed, task.reported], if: "mission.phase == 'review' && task.reported && task.delivery == 'delivered'", do: {start: reviewer}}
   - {on: verdict.recorded, if: "verdict.role == 'reviewer' && verdict.passed && !mission.all_reviewed", do: {stop: worker}}
   - {on: verdict.recorded, if: "verdict.role == 'reviewer' && verdict.passed && !mission.all_reviewed", do: {start: worker}}

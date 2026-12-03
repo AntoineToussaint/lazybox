@@ -61,7 +61,9 @@ func ruleVariables(s *State, e Event) map[string]any {
 		}
 		task["evidence"] = evidence
 		task["repair"] = t.RetryRoot != ""
-		task["reported"] = len(t.Reports) > 0
+		task["repair_requested"] = s.repairRequested(t)
+		report, reported := t.LastReport()
+		task["reported"] = reported && (t.Current() == nil || report.Seq >= t.Current().StartSeq)
 		task["delivery"] = "unverified"
 		task["review_clean"] = false
 		if a := t.Current(); a != nil {
@@ -143,6 +145,21 @@ func Decide(s *State, e Event, p *process.Process) []Action {
 		actions = append(actions, a)
 	}
 	return actions
+}
+
+// repairRequested covers the interval between reserving the retry and
+// creating its child as well as later observations on the replaced task.
+func (s *State) repairRequested(t *Task) bool {
+	if s.LatestRepair(t.ID) != t {
+		return true
+	}
+	for _, intent := range s.PendingActions {
+		action, ok := decode[Action](intent)
+		if ok && action.Task == t.ID && action.Do.CreateTask == "fix" {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *State) retryRoot(task string) string {

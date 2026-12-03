@@ -157,6 +157,7 @@ in the Inbox. The card offers:
   request's id), with its progress in the card. A retried click is the same
   addition. A folder outside the catalog is registered first, as **Choose
   folder…** does.
+- **Refresh repositories** (`r`) refreshes discovery when the request has no match. An exact GitHub owner/repository match enables **Add** on the card. Otherwise the picker opens with the request search.
 - **Choose another…** (`c`): the **Add repositories** picker, searching for
   the likely repositories with the match preselected.
 - **Decline…** (`n`): with an optional reason the agent is told.

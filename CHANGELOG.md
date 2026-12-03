@@ -23,6 +23,10 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-03.1] - 2026-12-03 · Deliver an issue through a mission
+
+- **Start a mission from an issue** Run `lazybox mission start --from owner/repo#123` to get a reviewed plan for your approval. Follow the work, checks, and pull request on the mission board, then accept delivery once CI passes on the reviewed head.
+
 ## [0.1.0-pre.1] - 2026-11-17 · The first prerelease
 
 ### Install and updates

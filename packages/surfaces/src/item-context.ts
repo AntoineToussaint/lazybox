@@ -88,7 +88,11 @@ export function itemTaskName(item: ItemLike): string {
 export function itemMessage(prompt: string, item: ItemLike, context: string): string {
   const key = item.ref?.key || '';
   // An item that could not be read is named by its key alone.
-  const words = prompt.trim() || (item.title ? `Work on ${itemNoun(item.kind)} ${key}: ${item.title.replace(/\.+$/, '')}.` : `Work on ${key}.`);
+  let words = prompt.trim();
+  if (!words && item.kind === 'pull_request') {
+    words = `Review the diff of pull request ${key} against its base. Read the PR diff with \`gh pr diff ${itemNumber(key)} --repo ${itemRepository(key)}\`. If the diff is unavailable, report the error. Report findings with file and line references.`;
+  }
+  words ||= item.title ? `Work on ${itemNoun(item.kind)} ${key}: ${item.title.replace(/\.+$/, '')}.` : `Work on ${key}.`;
   return context ? `${words}\n\n${context}` : words;
 }
 

@@ -65,6 +65,7 @@ func fromIssueRunner(t *testing.T) *testRunner {
 		t.Fatal(err)
 	}
 	fake := githubtest.New(t, "ghp_cli_fixture")
+	fake.AddIssue("team/api", githubtest.Issue{Number: 813, Title: "Refund fix", PullRequest: true})
 	fake.AddIssue("team/api", githubtest.Issue{Number: 812, Title: "Fix refund rounding", Body: "Refunds round down.", Author: "alice",
 		Comments: []githubtest.IssueComment{{Author: "bob", Body: "Seen in production", CreatedAt: "2026-11-10T10:00:00Z"}}})
 	r.bench.GitHubIssues = github.NewAt(fake.URL)
@@ -126,5 +127,38 @@ func TestNewFromAnIssueStartsTheWorkspaceAndBriefsTheAgent(t *testing.T) {
 		if out := r.cli(r.owner(), "", parts...); out.code != code {
 			t.Errorf("%s: %+v", args, out)
 		}
+	}
+}
+
+func TestItemMessage(t *testing.T) {
+	const review = "Review the diff of pull request team/api#812 against its base. Read the PR diff with `gh pr diff 812 --repo team/api`. If the diff is unavailable, report the error. Report findings with file and line references."
+	for _, tc := range []struct{ name, kind, prompt, context, want string }{
+		{"issue", "issue", "", "quoted", "Work on issue team/api#812: Fix rounding.\n\nquoted"},
+		{"pull request", "pull_request", " ", "quoted", review + "\n\nquoted"},
+		{"custom prompt", "pull_request", " Address feedback ", "quoted", "Address feedback\n\nquoted"},
+		{"empty context", "pull_request", "", "", review},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			item := &pb.Item{Kind: tc.kind, Ref: &pb.ItemRef{Key: "team/api#812"}, Title: "Fix rounding."}
+			if got := itemMessage(tc.prompt, item, tc.context); got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestNewFromPRStartsReadOnlyAndRequestsRemoteDiff(t *testing.T) {
+	r := fromIssueRunner(t)
+	out := r.cli(r.owner(), "", "new", "--from", "https://github.com/team/api/pull/813")
+	if out.code != 0 {
+		t.Fatalf("new --from: %+v", out)
+	}
+	native := <-r.provider.opened
+	if native.Open.Permission != "read-only" {
+		t.Fatalf("permission: %s", native.Open.Permission)
+	}
+	first := <-native.Applied
+	if !strings.Contains(first.Text, "gh pr diff 813 --repo team/api") {
+		t.Fatal(first.Text)
 	}
 }

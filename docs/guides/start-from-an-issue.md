@@ -26,7 +26,7 @@ chip instead of text:
   `812-fix-refund-rounding` (**Edit** to change either).
 
 Type anything you want to add in the message box (optional), and press
-**Enter**. A pull request's link works too. Text that only *mentions* a link
+**Enter**. For a pull request, paste its link and press **Enter** with the message blank. Lazybox creates the usual workspace branch and starts a read-only agent. The agent uses `gh pr diff` to read the change from GitHub and reports findings in the conversation. This requires GitHub CLI access to the PR. Text that only *mentions* a link
 ("see https://github.com/… for details") stays text.
 
 If the issue's repository is not on this Runner yet, the sheet says so, with

@@ -109,7 +109,10 @@ func (c *cli) newFromItem(o fromItem) error {
 	if created == nil {
 		return fail(exitFailure, "the Runner did not report the new workspace")
 	}
-	// The agent asks before acting unless the person chose otherwise: item text is untrusted.
+	// A prompt-free PR start reviews the remote diff in a read-only session.
+	if item.Kind == "pull_request" && strings.TrimSpace(o.message) == "" {
+		o.permission = "read-only"
+	}
 	opened, err := got(cl.OpenSession(c.ctx, connect.NewRequest(&pb.OpenSessionRequest{ProfileId: profile, CollectionId: created.Id, Options: &pb.RunnerOptions{Permission: o.permission, Workflow: "execute"}})))
 	if err != nil {
 		return err
@@ -136,8 +139,8 @@ func (c *cli) newFromItem(o fromItem) error {
 	return nil
 }
 
-// startsFor is --start-from for every repository of a new workspace; nil
-// without it, send the empty default explicitly for compatibility with older Runners.
+// startsFor sends --start-from for each repository. Older Runners need an
+// explicit empty value for each repository when the default base is requested.
 func startsFor(identities []string, branch string) map[string]string {
 	branch = strings.TrimSpace(branch)
 	starts := make(map[string]string, len(identities))
@@ -152,11 +155,12 @@ func startsFor(identities []string, branch string) map[string]string {
 func itemMessage(message string, item *pb.Item, context string) string {
 	message = strings.TrimSpace(message)
 	if message == "" {
-		noun := "issue"
 		if item.Kind == "pull_request" {
-			noun = "pull request"
+			repo, number, _ := strings.Cut(item.Ref.Key, "#")
+			message = fmt.Sprintf("Review the diff of pull request %s against its base. Read the PR diff with `gh pr diff %s --repo %s`. If the diff is unavailable, report the error. Report findings with file and line references.", item.Ref.Key, number, repo)
+		} else {
+			message = fmt.Sprintf("Work on issue %s: %s.", item.Ref.Key, strings.TrimRight(item.Title, "."))
 		}
-		message = fmt.Sprintf("Work on %s %s: %s.", noun, item.Ref.Key, strings.TrimRight(item.Title, "."))
 	}
 	if context == "" {
 		return message

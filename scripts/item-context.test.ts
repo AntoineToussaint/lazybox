@@ -32,6 +32,10 @@ test('the workspace is named and branched after the item, like the Runner does',
 test('the first message is the person’s words, then the quoted item', () => {
   assert.equal(itemMessage('Start with the ledger', item, 'CONTEXT'), 'Start with the ledger\n\nCONTEXT');
   assert.equal(itemMessage('  ', { ...item, title: 'Fix refund rounding.' }, 'CONTEXT'), 'Work on issue acme/api#812: Fix refund rounding.\n\nCONTEXT');
+  const pr = { ...item, kind: 'pull_request' };
+  assert.ok(itemMessage('', pr, '').includes('gh pr diff 812 --repo acme/api'));
+  assert.match(itemMessage('', pr, 'CONTEXT'), /^Review the diff of pull request acme\/api#812\b[\s\S]*\n\nCONTEXT$/);
+  assert.equal(itemMessage('Address feedback', pr, ''), 'Address feedback');
   assert.equal(itemMessage('Go', item, ''), 'Go');
   assert.equal(itemMessage('', { ref: item.ref, kind: '', title: '' }, ''), 'Work on acme/api#812.', 'an item that could not be read');
 });

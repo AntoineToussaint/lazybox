@@ -64,13 +64,16 @@ try{
  assert.equal(fixture.mutations.filter(m=>m.method==='CommitWorkspaceChanges')[1].body.paths?.length??0,0,'all remaining files commit without a path list');
 
  // 3. Open the pull request: title and body come from the branch's commits.
+ const record='<!-- lazybox-evidence:start -->\n### Lazybox work record\n\nSource conversation: codex\n<!-- lazybox-evidence:end -->';
+ await page.route('**/GetPullRequestEvidence',route=>route.fulfill({json:{markdown:record}}));
  const create=bar.getByRole('button',{name:'Create PR…'});await expect(create).toHaveClass(/primary/);await create.click();
  dialog=page.getByRole('dialog',{name:'Create pull request for api'});
  await expect(dialog.getByRole('textbox',{name:'Title'})).toHaveValue('Ship API contract');
  await expect(dialog.getByRole('textbox',{name:'Description'})).toHaveValue('## Changes\n\n- Add the API contract\n- Add the new view\n');
  await expect(dialog.getByRole('combobox',{name:'Base branch'})).toHaveValue('main');await expect(dialog).toContainText('fixture-team/api');await page.screenshot({path:'.cache/pull-request-create.png'});
+ await dialog.getByText('Preview work record').click();await expect(dialog.locator('pre')).toHaveText(record);
  await dialog.getByRole('button',{name:'Create pull request'}).click();await expect(dialog).toHaveCount(0);
- const created=fixture.mutations.find(m=>m.method==='CreatePullRequest').body;assert.equal(created.title,'Ship API contract');assert.equal(created.base??'','');assert.equal(created.draft??false,false);
+ const created=fixture.mutations.find(m=>m.method==='CreatePullRequest').body;assert.ok(created.body.endsWith(record));assert.ok(created.body.includes('Add the API contract'));assert.equal(created.title,'Ship API contract');assert.equal(created.base??'','');assert.equal(created.draft??false,false);
 
  // 4. The card leads with the failing check and its log link; merge waits.
  const card=changes.getByRole('region',{name:'Pull request #7'});

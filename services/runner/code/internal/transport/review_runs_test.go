@@ -199,6 +199,11 @@ func TestStartReviewBriefsAReadOnlyReviewerWhoseFindingsLandInTheTray(t *testing
 		t.Fatal(listed, err)
 	}
 
+	evidence, err := f.client.GetPullRequestEvidence(author, &pb.SessionRequest{SessionId: f.conversation.ID})
+	if err != nil || !strings.Contains(evidence.GetMarkdown(), "Reviewer:") || !strings.Contains(evidence.GetMarkdown(), "1 blockers, 1 major") || strings.Contains(evidence.GetMarkdown(), finding.Title) {
+		t.Fatalf("PR work record: %v, %v", evidence, err)
+	}
+
 	// The tray: the findings with their author and severity, the review with
 	// its live counts. Accept one, dismiss the other with a reason.
 	tray, err := f.client.ListReviewComments(f.owner, &pb.ListReviewCommentsRequest{CollectionId: f.mine.Id})

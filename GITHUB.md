@@ -145,6 +145,16 @@ or **Merge** is next. Nothing happens without an explicit click.
   conversation's title) and a description listing the commits, with the
   repository's default branch as base and a draft option. It pushes unpushed
   commits first, and says so; uncommitted files are named as not included.
+  When a source conversation is selected, **Preview work record** shows what
+  will be appended on GitHub. The Runner reads provider, reported model,
+  configured effort, linked review rounds, verification and estimated usage.
+  Turns and overlapping time windows are counted across the listed conversations.
+  These figures can include other work in those conversations. The author owns
+  the impact, decisions, risk, compound-engineering lessons and test interpretation.
+  Uncheck **Include conversation work record** to publish only the authored text.
+  Agents can print the same snapshot with `lazybox pr-evidence`. On a subsequent
+  authorized update, pass the existing Markdown through `lazybox pr-evidence
+  --update-body`; only the marked block is replaced.
 - The **card** shows state, review decision and every check run and commit
   status of the head, failing first, each with a **Logs** link. Every pull
   request the loop reads or creates is also [tracked](#tracked-pull-requests). It refreshes

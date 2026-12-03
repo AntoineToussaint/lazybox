@@ -195,7 +195,8 @@ async function run(scheme) {
   await composer.fill('/orchestrate');
   await composer.press('Enter');
   await expect(sheet.getByRole('radio', {name: /Ship search/})).not.toBeChecked();
-  await expect(sheet.getByRole('button', {name: 'Let it run agents'})).toBeDisabled();
+  await expect(sheet.locator('.grant-new input[type=radio]')).toBeChecked();
+  await expect(sheet.getByRole('button', {name: 'Let it run agents'})).toBeEnabled();
   await sheet.getByRole('radio', {name: /Ship search/}).check();
   await expect(sheet.getByRole('button', {name: 'Let it run agents'})).toBeEnabled();
   await sheet.getByRole('button', {name:'Cancel'}).click();

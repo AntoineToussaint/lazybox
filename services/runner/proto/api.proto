@@ -3693,6 +3693,7 @@ message UpdateMissionRequest {
     IntegrationPrepare prepare_candidate = 18;
     IntegrationPromote promote_candidate = 19;
     string allow_process_digest = 20;
+    string dismiss_notice = 21;
   }
 }
 message IntegrationPrepare {
@@ -3912,6 +3913,15 @@ message Mission {
   string pending_process_digest = 29;
   string process_source = 30;
   string pending_process_yaml = 31;
+  string phase = 32;
+  repeated string phases = 33;
+  string mission_gate = 34;
+  repeated MissionNotice notices = 35;
+}
+message MissionNotice {
+  string event_id = 1;
+  string text = 2;
+  repeated string destinations = 3;
 }
 message MissionGoal { string id = 1; string title = 2; }
 message MissionTask {

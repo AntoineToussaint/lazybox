@@ -214,6 +214,8 @@ marks non-executable verbs.
 
 ### M3 — The driver
 
+- [x] The Runner journals decisions and pending effects, then drains them after host adoption. Local task gate requests commit with the report. A mission grant owns reserved role sessions. Golden report decisions, human exit gates, nested retry accounting and both worker restart boundaries have focused tests. The fake worker restart passed under the race detector. Mission notices use the inbox and desktop attention host.
+
 - `internal/work`: `Decide` (pure), the `Action` types, the mission grant
   (holder `mission:<id>`, actor `rule`), `phase.entered` appended only when
   the exit gate passed, `gate.requested` / `gate.passed`, `escalation.raised`.

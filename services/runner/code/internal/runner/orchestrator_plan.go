@@ -151,12 +151,14 @@ func (b *Bench) treeBudget(ctx context.Context, state *work.State, g *work.Grant
 	for ancestor := g; ancestor != nil; ancestor = state.Grant(ancestor.Parent) {
 		end = earliestBound(end, ancestor.RevokedAt)
 	}
-	var err error
-	out.Spent, err = b.conversationCost(ctx, g.Holder, g.Issued, end, fresh)
-	if err != nil {
-		return out, err
+	if g.Holder != work.MissionHolder(state.ID) {
+		var err error
+		out.Spent, err = b.conversationCost(ctx, g.Holder, g.Issued, end, fresh)
+		if err != nil {
+			return out, err
+		}
+		out.Costs[g.Holder] = out.Spent
 	}
-	out.Costs[g.Holder] = out.Spent
 	for _, t := range state.Tasks {
 		for _, a := range t.Attempts {
 			if a.Grant != g.Grant {

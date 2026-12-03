@@ -112,7 +112,7 @@ func (s *Service) CreateMission(ctx context.Context, r *pb.CreateMissionRequest)
 	if err != nil {
 		return nil, workError(err)
 	}
-	state, err := store.CreateMission(work.Human, r.RequestKey, work.MissionPayload{Title: r.Title, Brief: r.Brief, Workspace: r.CollectionId, Origin: origin}, pin)
+	state, err := store.CreateMission(work.Human, r.RequestKey, work.MissionPayload{Title: r.Title, Brief: r.Brief, Workspace: r.CollectionId, Origin: origin}, pin, s.Bench.DriverCeiling(pin))
 	if err != nil {
 		return nil, workError(err)
 	}
@@ -144,6 +144,8 @@ func (s *Service) UpdateMission(ctx context.Context, r *pb.UpdateMissionRequest)
 	switch c := r.Change.(type) {
 	case *pb.UpdateMissionRequest_AllowProcessDigest:
 		state, _, err = store.Append(id, work.Draft{Subject: work.MissionSubject, Type: work.MissionProcessAllowed, Actor: work.Human, Idempotency: key, Payload: c.AllowProcessDigest})
+	case *pb.UpdateMissionRequest_DismissNotice:
+		state, _, err = store.Append(id, work.Draft{Subject: work.MissionSubject, Type: work.NoticeDismissed, Actor: work.Human, Idempotency: key, Payload: c.DismissNotice})
 	case *pb.UpdateMissionRequest_PrepareCandidate:
 		state, created, err = s.Bench.PrepareCandidate(ctx, id, key, c.PrepareCandidate.PlanId, c.PrepareCandidate.CheckArgv)
 	case *pb.UpdateMissionRequest_PromoteCandidate:
@@ -410,6 +412,15 @@ func (s *Service) wireMission(ctx context.Context, state *work.State, readErr er
 		out.PendingProcessDigest, out.ProcessSource = l.Digest, l.Source
 		raw, _ := state.Process.Snapshot.YAML()
 		out.PendingProcessYaml = string(raw)
+	}
+	out.Phase, out.MissionGate = state.Phase, state.MissionGate
+	if state.Process.Snapshot != nil {
+		for _, p := range state.Process.Snapshot.Phases {
+			out.Phases = append(out.Phases, p.ID)
+		}
+	}
+	for _, n := range state.Notices {
+		out.Notices = append(out.Notices, &pb.MissionNotice{EventId: n.EventID, Text: n.Text, Destinations: n.Destinations})
 	}
 	out.CollectionId = state.Workspace
 	if o := state.Origin; o != nil {

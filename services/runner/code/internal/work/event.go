@@ -41,6 +41,7 @@ const (
 
 // Versions is the version of each type this Runner writes and folds.
 var Versions = map[string]int{
+	NoticeDismissed: 1, RuleIntent: 1, RuleCompleted: 1, RuleFailed: 1, PhaseEntered: 1, EscalationRaised: 1, NotificationRequested: 1,
 	CandidateReserved: 1, CandidateReady: 1, CandidateChecked: 1, CandidateAccepted: 1,
 	MissionProcessAllowed: 1, MissionCreated: 1, MissionProcessPinned: 1, MissionBriefChanged: 1, MissionCanceled: 1,
 	GoalCreated: 1, TaskCreated: 1, TaskBriefChanged: 1, TaskEdgeAdded: 1, TaskCanceled: 1,
@@ -133,6 +134,7 @@ type (
 		Title string `json:"title"`
 	}
 	TaskPayload struct {
+		RetryOf   string   `json:"retry_of,omitempty"`
 		Task      string   `json:"task"`
 		Goal      string   `json:"goal,omitempty"`
 		Title     string   `json:"title,omitempty"`
@@ -147,11 +149,15 @@ type (
 		After string `json:"after"`
 	}
 	Dispatch struct {
-		ParentTitle   string `json:"parent_title"`
-		ParentSession string `json:"parent_session"`
-		Title         string `json:"title"`
-		Brief         string `json:"brief"`
-		Model         string `json:"model,omitempty"`
+		Cause         string           `json:"cause,omitempty"`
+		Baseline      []BaselineMember `json:"baseline,omitempty"`
+		Instructions  string           `json:"instructions,omitempty"`
+		Effort        string           `json:"effort,omitempty"`
+		ParentTitle   string           `json:"parent_title"`
+		ParentSession string           `json:"parent_session"`
+		Title         string           `json:"title"`
+		Brief         string           `json:"brief"`
+		Model         string           `json:"model,omitempty"`
 	}
 	AttemptPayload struct {
 		Dispatch     *Dispatch `json:"dispatch,omitempty"`

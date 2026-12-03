@@ -1,0 +1,82 @@
+package runner
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent/agenttest"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/process"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/collections"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
+)
+
+func TestMissionDriverRestart(t *testing.T) {
+	for _, boundary := range []string{"intent", "worker started"} {
+		t.Run(boundary, func(t *testing.T) {
+			ctx := context.Background()
+			b := freshBench(t, collections.Repository{ID: "api", Name: "api", Path: upstreamOn(t, "main")})
+			b.Adapters["codex"] = &agenttest.Adapter{}
+			c, err := b.Collections.Create(ctx, "restart-test", collections.Spec{Name: "api", Members: []collections.MemberSpec{{Name: "api", RepositoryID: "api"}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			f := process.Parse(process.LayerUser, "test", []byte(`version: 1
+roles:
+  worker:
+    provider: codex
+    permission: read_only
+    instructions: {text: Inspect the repository}
+rules:
+  - {on: mission.created, do: {start: worker}}
+  - {on: gate.passed, do: enter_next_phase}
+`))
+			pin, err := work.PinProcess(process.Resolve(f, nil, process.Options{Runnable: true}), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			s, err := b.Work.CreateMission(work.Human, "", work.MissionPayload{Title: "Restart", Workspace: c.ID}, pin, b.DriverCeiling(pin))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(s.PendingActions) != 1 {
+				t.Fatalf("intents: %+v", s.PendingActions)
+			}
+			if boundary == "worker started" {
+				intent := s.PendingActions[0]
+				var a work.Action
+				if err = json.Unmarshal(intent.Payload, &a); err != nil {
+					t.Fatal(err)
+				}
+				if err = b.performRule(ctx, s, intent, a, work.Actor{Kind: work.ActorRule, Role: pin.Preset, Conversation: work.MissionHolder(s.ID)}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err = b.Detach(); err != nil {
+				t.Fatal(err)
+			}
+			next, err := New(b.Config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer next.Close()
+			next.Adapters["codex"] = &agenttest.Adapter{}
+			if err = next.Adopt(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err = next.drainMission(ctx, s.ID); err != nil {
+				t.Fatal(err)
+			}
+			if err = next.drainMission(ctx, s.ID); err != nil {
+				t.Fatal(err)
+			}
+			s, err = next.Work.Mission(s.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(s.Tasks) != 1 || len(s.Tasks[0].Attempts) != 1 || s.Tasks[0].Current().Started.IsZero() || len(s.Escalations) != 0 || len(s.PendingActions) != 0 {
+				t.Fatalf("after adoption: tasks=%+v escalations=%v pending=%v", s.Tasks, s.Escalations, s.PendingActions)
+			}
+		})
+	}
+}

@@ -23,6 +23,7 @@ const missionLimit = 64 << 20
 // and the folded state of each, rebuilt on every append. It is the only
 // writer of those files.
 type Store struct {
+	changed  chan struct{}
 	mu       sync.Mutex
 	dir      string
 	missions map[string]*mission
@@ -47,7 +48,7 @@ func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(missions, 0o700); err != nil {
 		return nil, err
 	}
-	s := &Store{dir: dir, missions: map[string]*mission{}, Now: func() time.Time { return time.Now().UTC() }}
+	s := &Store{changed: make(chan struct{}, 1), dir: dir, missions: map[string]*mission{}, Now: func() time.Time { return time.Now().UTC() }}
 	entries, err := os.ReadDir(missions)
 	if err != nil {
 		return nil, err
@@ -95,6 +96,9 @@ func (s *Store) Close() error {
 
 // Version changes whenever any mission does.
 func (s *Store) Version() uint64 { return s.version.Load() }
+
+// Changes wakes the driver after a durable append. The log owns its backlog.
+func (s *Store) Changes() <-chan struct{} { return s.changed }
 
 // Snapshot is one mission as listed: its folded state, or why its log could not be read.
 type Snapshot struct {
@@ -160,10 +164,10 @@ func (s *Store) Create(actor Actor, idempotency, title, brief string) (*State, e
 	if err != nil {
 		return nil, err
 	}
-	return s.CreateMission(actor, idempotency, MissionPayload{Title: title, Brief: brief}, pin)
+	return s.CreateMission(actor, idempotency, MissionPayload{Title: title, Brief: brief}, pin, nil)
 }
 
-func (s *Store) CreateMission(actor Actor, idempotency string, payload MissionPayload, pin ProcessPayload) (*State, error) {
+func (s *Store) CreateMission(actor Actor, idempotency string, payload MissionPayload, pin ProcessPayload, ceiling *Ceiling) (*State, error) {
 	brief := payload.Brief
 	title, err := cleanText(payload.Title, maxTitle, "title")
 	if err != nil {
@@ -206,10 +210,16 @@ func (s *Store) CreateMission(actor Actor, idempotency string, payload MissionPa
 		return nil, err
 	}
 	m.state = &State{tasks: map[string]*Task{}, goals: map[string]*Goal{}, idem: map[string]int{}}
-	_, err = s.appendLocked(m, id, []Draft{
+	drafts := []Draft{
 		{Subject: MissionSubject, Type: MissionCreated, Actor: actor, Idempotency: idempotency, Payload: payload},
 		{Subject: MissionSubject, Type: MissionProcessPinned, Actor: Actor{Kind: ActorLazybox}, Payload: pin},
-	})
+	}
+	if ceiling != nil {
+		holder := MissionHolder(id)
+		grant := GrantPayload{Grant: shortID("gr"), Holder: holder, Title: "Mission driver", Ceiling: *ceiling, Scopes: GrantScopes}
+		drafts = append(drafts, Draft{Subject: GrantSubject(grant.Grant), Type: GrantIssued, Actor: actor, Payload: grant})
+	}
+	_, err = s.appendLocked(m, id, drafts)
 	if err != nil {
 		_ = m.log.close()
 		_ = os.Remove(m.path)
@@ -263,6 +273,8 @@ func (s *Store) appendLocked(m *mission, missionID string, drafts []Draft) ([]Ev
 		seq++
 		return Event{ID: newID(at), Seq: seq, At: at, Mission: missionID, Subject: d.Subject, Type: d.Type, V: Versions[d.Type], Actor: d.Actor, CausedBy: d.CausedBy, Idempotency: d.Idempotency, Evidence: d.Evidence, Payload: payload}, nil
 	}
+	next := Replay(m.events)
+	var err error
 	for _, d := range drafts {
 		e, err := build(d)
 		if err != nil {
@@ -276,14 +288,29 @@ func (s *Store) appendLocked(m *mission, missionID string, drafts []Draft) ([]Ev
 				}
 			}
 		}
+		if e.Type == PhaseEntered {
+			a, _ := decode[Action](e)
+			target, err := next.NextPhase(a)
+			if err != nil {
+				return nil, err
+			}
+			a.From, a.To = next.Phase, target
+			e.Payload, err = json.Marshal(a)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if err := next.apply(e); err != nil {
+			return nil, err
+		}
 		events = append(events, e)
+		if next.Process.Snapshot != nil {
+			if err := driveEvent(next, e, &events, build); err != nil {
+				return nil, err
+			}
+		}
 	}
-	// Rules of the pinned process, for the events of this batch.
-	next, err := Extend(m.events, events)
-	if err != nil {
-		return nil, err
-	}
-	if next.Policy != nil && next.Policy.ReportGate() != "" {
+	if next.Process.Snapshot == nil && next.Policy != nil && next.Policy.ReportGate() != "" {
 		for _, e := range events {
 			if e.Type != TaskReported {
 				continue
@@ -308,6 +335,10 @@ func (s *Store) appendLocked(m *mission, missionID string, drafts []Draft) ([]Ev
 	m.events = append(m.events, events...)
 	m.state = next
 	s.version.Add(1)
+	select {
+	case s.changed <- struct{}{}:
+	default:
+	}
 	return events, nil
 }
 

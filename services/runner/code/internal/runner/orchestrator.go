@@ -693,6 +693,9 @@ func (b *Bench) deliverAgentMessage(ctx context.Context, e *Execution, operation
 
 // recordLineageEvent is one quiet, structured line in a conversation.
 func (b *Bench) recordLineageEvent(e *Execution, kind, text string, data map[string]any) {
+	if e == nil {
+		return
+	}
 	head, err := b.latest(e)
 	if err != nil || head.Archived || head.Engine.Snapshot().Closed {
 		return
@@ -728,6 +731,9 @@ func (b *Bench) ReportAgentTask(ctx context.Context, session, summary string) (L
 		reports = state.Task(task.ID).Reports
 	}
 	b.orch().broadcast()
+	if c.parent.Attempt.Parent == work.MissionHolder(c.parent.Mission.ID) {
+		return LineageView{Mission: c.parent.Mission}, nil
+	}
 	// The task is already awaiting acceptance. Retrying its notification uses
 	// the original report sequence even if the previous receipt was lost.
 	key := fmt.Sprintf("report-notification-%d", reports[len(reports)-1].Seq)

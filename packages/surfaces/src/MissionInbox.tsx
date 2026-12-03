@@ -14,13 +14,14 @@ import './missions.css';
 /** How many tasks wait for the person's acceptance, across missions. */
 export function useMissionCounts() {
   const { missions } = useMissions();
-  return { awaiting: awaitingRows(missions).length, plans: pendingPlans(missions).length, processes: missions.filter(m => m.pendingProcessDigest).length };
+  const notices = missions.filter(m => !m.canceled).flatMap(mission => mission.notices.map(notice => ({ mission, notice })));
+  return { notices, awaiting: awaitingRows(missions).length, plans: pendingPlans(missions).length, processes: missions.filter(m => m.pendingProcessDigest).length };
 }
 
 /** What waits on the person in missions: tasks to accept and plans to approve. */
 export function useMissionAttention(): number {
-  const { awaiting, plans, processes } = useMissionCounts();
-  return awaiting + plans + processes;
+  const { awaiting, plans, processes, notices } = useMissionCounts();
+  return awaiting + plans + processes + notices.filter(n => n.notice.destinations.includes('inbox')).length;
 }
 
 /**
@@ -34,6 +35,14 @@ export function MissionInboxSection({ onOpen }: { onOpen(target: ViewTarget): vo
   const [error, setError] = useState('');
   const rows = awaitingRows(missions.missions), plans = pendingPlans(missions.missions);
   return <>
+    {missions.missions.some(m => !m.canceled && m.notices.some(n=>n.destinations.includes('inbox'))) && <section className="inbox-group inbox-missions" aria-label="Mission notices">
+      <h3>Mission notices</h3>
+      <ul>{missions.missions.filter(m=>!m.canceled).flatMap(m=>m.notices.filter(n=>n.destinations.includes('inbox')).map(n=><li key={n.eventId} data-inbox-row tabIndex={-1}>
+        <strong>{m.title}</strong> {n.text}
+        <button type="button" onClick={() => { setError(''); void missions.update(m.id, {case:'dismissNotice', value:n.eventId}).catch(e=>setError(ConnectError.from(e).rawMessage)); }}>Dismiss</button>
+      </li>))}</ul>
+    </section>}
+    {error && <p role="alert">{error}</p>}
     {approvals.length > 0 && <section className="inbox-group inbox-missions" aria-label="Repository processes">
       <h3>Repository processes to allow</h3>
       <ul>{approvals.map(m => <li key={m.id} data-inbox-row tabIndex={-1}>
@@ -42,7 +51,6 @@ export function MissionInboxSection({ onOpen }: { onOpen(target: ViewTarget): vo
         <button type="button" onClick={() => { setError(''); void missions.update(m.id, {case:'allowProcessDigest', value:m.pendingProcessDigest}).catch(e=>setError(ConnectError.from(e).rawMessage)); }}>Allow this process version</button>
         <button type="button" onClick={() => { setError(''); void missions.update(m.id, {case:'cancel', value:{reason:'Repository process declined'}}).catch(e=>setError(ConnectError.from(e).rawMessage)); }}>Cancel mission</button>
       </li>)}</ul>
-      {error && <p role="alert">{error}</p>}
     </section>}
     {plans.length > 0 && <section className="inbox-group inbox-missions group-plans" aria-labelledby="inbox-group-plans">
       <h3 id="inbox-group-plans"><Icon name="checklist" size={13}/>Plans to approve<span>{plans.length}</span></h3>

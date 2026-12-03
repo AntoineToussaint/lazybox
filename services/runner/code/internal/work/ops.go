@@ -56,6 +56,15 @@ func (s *Store) AddGoal(id string, actor Actor, key, title string) (*State, stri
 // AddTask adds a task: one assignment with a brief (objective, done
 // criteria, boundaries, output shape).
 func (s *Store) AddTask(id string, actor Actor, key, goal, title, brief string, blockedBy []string) (*State, string, error) {
+	return s.addTask(id, actor, key, "", "", goal, title, brief, blockedBy)
+}
+
+// AddFix creates a retry of the source task with the original retry budget.
+func (s *Store) AddFix(id string, actor Actor, key, cause string, source *Task) (*State, string, error) {
+	return s.addTask(id, actor, key, cause, source.ID, source.Goal, "Fix "+source.Title, source.Brief, nil)
+}
+
+func (s *Store) addTask(id string, actor Actor, key, cause, retryOf, goal, title, brief string, blockedBy []string) (*State, string, error) {
 	title, err := cleanText(title, maxTitle, "title")
 	if err != nil {
 		return nil, "", err
@@ -67,7 +76,7 @@ func (s *Store) AddTask(id string, actor Actor, key, goal, title, brief string, 
 		return nil, "", refuse("a task needs a title")
 	}
 	task := shortID("t")
-	state, events, err := s.Append(id, Draft{Subject: TaskSubject(task), Type: TaskCreated, Actor: actor, Idempotency: key, Payload: TaskPayload{Task: task, Goal: goal, Title: title, Brief: brief, BlockedBy: blockedBy}})
+	state, events, err := s.Append(id, Draft{Subject: TaskSubject(task), Type: TaskCreated, Actor: actor, CausedBy: cause, Idempotency: key, Payload: TaskPayload{Task: task, RetryOf: retryOf, Goal: goal, Title: title, Brief: brief, BlockedBy: blockedBy}})
 	if err == nil && len(events) == 0 {
 		task = existingSubject(state, key, "task:")
 	}
@@ -182,6 +191,14 @@ func (s *Store) Decide(id, task string, actor Actor, key string, pass bool, note
 		if _, ok := current.Event(key); ok {
 			return current, nil
 		}
+	}
+	if task == "" && current.MissionGate != "" {
+		kind := GateRejected
+		if pass {
+			kind = GatePassed
+		}
+		state, _, err := s.Append(id, Draft{Subject: MissionSubject, Type: kind, Actor: actor, Idempotency: key, Payload: GatePayload{Gate: current.MissionGate, Note: note}})
+		return state, err
 	}
 	t := current.Task(task)
 	if t == nil {

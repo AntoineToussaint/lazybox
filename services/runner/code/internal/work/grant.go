@@ -221,6 +221,8 @@ type Message struct {
 	At  time.Time
 }
 
+func MissionHolder(id string) string { return "mission:" + id }
+
 // GrantSubject and MessageSubject name a grant's and a message's events.
 func GrantSubject(id string) string   { return "grant:" + id }
 func MessageSubject(id string) string { return "message:" + id }
@@ -461,7 +463,11 @@ func (s *State) checkLineage(e Event, p AttemptPayload) error {
 	if g == nil || !s.Live(g) {
 		return refuse("the orchestrator grant is not in force")
 	}
-	if p.Parent != g.Holder || e.Actor.Kind != ActorAgent || e.Actor.Conversation != g.Holder {
+	expected := ActorAgent
+	if g.Holder == MissionHolder(s.ID) {
+		expected = ActorRule
+	}
+	if p.Parent != g.Holder || e.Actor.Kind != expected || e.Actor.Conversation != g.Holder {
 		return refuse("only the grant's holder starts its children")
 	}
 	if p.Conversation == g.Holder {

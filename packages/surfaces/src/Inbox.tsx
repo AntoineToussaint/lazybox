@@ -53,8 +53,19 @@ export function AttentionCenter({ collections, selection, onOpen, viewState }: {
   const keymap = useKeymap(viewState);
   const show = () => { if (conversationOpeners()?.showAgents()) requestAgentsFocus(); else setOpen(true); };
   useKeyboardAction('inbox.open', show);
-  const {awaiting, plans, processes} = useMissionCounts(), pulls = usePullInboxCount(), github = useGitHubInboxCount();
-  const needsInput = inbox.counts['needs-input'] + awaiting + plans + processes, count = inbox.unread + awaiting + plans + processes + pulls + github;
+  const {awaiting, plans, processes, notices} = useMissionCounts(), pulls = usePullInboxCount(), github = useGitHubInboxCount();
+  const inboxNotices = notices.filter(n => n.notice.destinations.includes('inbox')).length;
+  const host = useAttentionHost();
+  const [preferences] = useNotificationPreferences();
+  const priorNotices = useRef<Set<string>>(undefined);
+  useEffect(() => {
+    const before = priorNotices.current;
+    priorNotices.current = new Set(notices.map(n => n.notice.eventId));
+    if (!before || !host?.notifyAttention) return;
+    const fresh = notices.filter(n => n.notice.destinations.includes('desktop') && !before.has(n.notice.eventId));
+    deliverAttention(fresh.map(({mission,notice})=>({key:notice.eventId,kind:'needs-input',title:mission.title,body:notice.text,collectionId:mission.collectionId,sessionId:''})), preferences, {host, focused:attentionWindowFocused(),open:() => show()});
+  }, [notices, host, preferences]);
+  const needsInput = inboxNotices + inbox.counts['needs-input'] + awaiting + plans + processes, count = inboxNotices + inbox.unread + awaiting + plans + processes + pulls + github;
   // The Dock shows the Inbox button's number: what needs the person, pull requests and tasks included.
   useAttentionNotifier(inbox, count, collections, selection, onOpen, keymap);
   const label = [inbox.unread ? `Inbox, ${inbox.unread} ${inbox.unread === 1 ? 'conversation needs' : 'conversations need'} attention` : 'Inbox', awaiting ? `${awaiting} ${awaiting === 1 ? 'task awaits' : 'tasks await'} acceptance` : '', plans ? `${plans} ${plans === 1 ? 'plan awaits' : 'plans await'} approval` : '', processes ? `${processes} repository ${processes === 1 ? 'process awaits' : 'processes await'} approval` : '', pulls ? `${pulls} ${pulls === 1 ? 'pull request needs' : 'pull requests need'} you` : '', github ? `${github} GitHub ${github === 1 ? 'item' : 'items'}` : ''].filter(Boolean).join(', ');

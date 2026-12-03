@@ -9,6 +9,14 @@ import (
 // observations. It is rebuilt from the log, never stored, and never mutated
 // after Fold returns it.
 type State struct {
+	Phase          string
+	PhaseSeq       uint64
+	RuleCounts     map[ruleSubject]int
+	Retries        map[string]int
+	PendingActions []Event
+	Notices        []Notice
+	Escalations    []string
+	MissionGate    string
 	ProcessAllowed bool
 	Origin         *sources.Origin
 	Workspace      string
@@ -55,6 +63,7 @@ type Goal struct {
 }
 
 type Task struct {
+	RetryRoot    string
 	ID           string
 	Goal         string
 	Title        string
@@ -312,7 +321,7 @@ func (s *State) fold(e Event) error {
 	if s.Canceled {
 		return refuse("the mission is canceled")
 	}
-	if s.Process.ApprovalRequired && !s.ProcessAllowed && e.Type != MissionProcessAllowed && e.Type != MissionCanceled {
+	if s.Process.ApprovalRequired && !s.ProcessAllowed && e.Type != MissionProcessAllowed && e.Type != MissionCanceled && !(e.Type == GrantIssued && e.Seq == 3 && e.Actor.Kind == ActorHuman) {
 		return refuse("allow the pinned repository process in the inbox first")
 	}
 	if (e.Type == GatePassed || e.Type == GateRejected) && e.Actor.Kind != ActorHuman {
@@ -323,6 +332,28 @@ func (s *State) fold(e Event) error {
 		// What an agent may write is a short list; every other change is a person's or Lazybox's.
 		return refuse("an agent cannot record %s", e.Type)
 	}
+	if e.Subject == MissionSubject && (e.Type == GateRequested || e.Type == GatePassed || e.Type == GateRejected) {
+		gate, ok := decode[GatePayload](e)
+		if !ok || s.Process.Snapshot == nil || gate.Gate == "" || gate.Task != "" {
+			return refuse("invalid mission gate")
+		}
+		def, ok := s.Process.Snapshot.Gates.Get(gate.Gate)
+		if !ok || def.Kind != "human" {
+			return refuse("unknown human mission gate")
+		}
+		if e.Type == GateRequested {
+			if s.MissionGate != "" {
+				return refuse("a mission gate is already open")
+			}
+			s.MissionGate = gate.Gate
+		} else {
+			if s.MissionGate != gate.Gate {
+				return refuse("this mission gate is not open")
+			}
+			s.MissionGate = ""
+		}
+		return nil
+	}
 	switch e.Type {
 	case CandidateReserved, CandidateReady, CandidateChecked, CandidateAccepted:
 		return s.foldCandidate(e)
@@ -332,6 +363,20 @@ func (s *State) fold(e Event) error {
 		return s.foldPlan(e)
 	case LeaseClaimed, LeaseReleased, OverlapDetected, WIPHeld:
 		return s.foldLease(e)
+	case NoticeDismissed:
+		id, ok := decode[string](e)
+		if !ok || e.Actor.Kind != ActorHuman {
+			return refuse("only the owner dismisses a notice")
+		}
+		for i, n := range s.Notices {
+			if n.EventID == id {
+				s.Notices = append(s.Notices[:i], s.Notices[i+1:]...)
+				return nil
+			}
+		}
+		return refuse("unknown mission notice")
+	case RuleIntent, RuleFailed, RuleCompleted, EscalationRaised, NotificationRequested, PhaseEntered:
+		return s.foldDriver(e)
 	case MissionProcessAllowed:
 		digest, ok := decode[string](e)
 		if !ok || e.Actor.Kind != ActorHuman || !s.Process.ApprovalRequired || digest == "" || digest != s.Process.RepositoryLayer().Digest {
@@ -351,6 +396,10 @@ func (s *State) fold(e Event) error {
 			return err
 		}
 		s.Policy, s.Process = policy, p
+		if p.Snapshot != nil && len(p.Snapshot.Phases) > 0 {
+			s.Phase = p.Snapshot.Phases[0].ID
+			s.PhaseSeq = e.Seq
+		}
 	case MissionBriefChanged:
 		p, ok := decode[MissionPayload](e)
 		if !ok || (p.Title == "" && p.Brief == "") {
@@ -394,6 +443,12 @@ func (s *State) fold(e Event) error {
 			}
 		}
 		t := &Task{ID: p.Task, Goal: p.Goal, Title: p.Title, Brief: p.Brief, BlockedBy: append([]string(nil), p.BlockedBy...), Created: e.At, Updated: e.At}
+		if p.RetryOf != "" {
+			if s.Task(p.RetryOf) == nil {
+				return refuse("missing retry source")
+			}
+			t.RetryRoot = s.retryRoot(p.RetryOf)
+		}
 		s.tasks[t.ID] = t
 		s.Tasks = append(s.Tasks, t)
 	default:

@@ -63,6 +63,10 @@ func (b *Bench) prepareCandidate(ctx context.Context, mission, key, plan string,
 	if err != nil {
 		return nil, "", err
 	}
+	checkCtx := b.ctx
+	if actor.Kind == work.ActorRule {
+		checkCtx = ctx
+	}
 	if e, ok := s.Event(key); ok {
 		c := s.Candidate(e.Subject)
 		if e.Type != work.CandidateReserved || c == nil || c.Plan != plan || !slices.Equal(c.Check, argv) {
@@ -80,7 +84,7 @@ func (b *Bench) prepareCandidate(ctx context.Context, mission, key, plan string,
 					if err != nil {
 						return nil, "", err
 					}
-					cause = b.observeCandidate(b.ctx, &recovered, cmd)
+					cause = b.observeCandidate(checkCtx, &recovered, cmd)
 					break
 				}
 			}
@@ -113,7 +117,7 @@ func (b *Bench) prepareCandidate(ctx context.Context, mission, key, plan string,
 		return nil, "", fmt.Errorf("%w: reservation key already used", work.ErrRefused)
 	}
 	// A dropped client cannot interrupt the command between recording its inputs and its result.
-	err = b.checkCandidate(b.ctx, mission, &c, base, p, workers)
+	err = b.checkCandidate(checkCtx, mission, &c, base, p, workers)
 	return b.finishCandidate(mission, c, err)
 }
 

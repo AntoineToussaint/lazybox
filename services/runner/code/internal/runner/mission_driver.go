@@ -490,10 +490,20 @@ func (b *Bench) stopMission(ctx context.Context, s *work.State) error {
 		}
 	}
 	for _, c := range s.Candidates {
-		if c.Command != "" && b.Commands != nil {
-			if cmd, err := b.Commands.Get(c.Command); err == nil && !cmd.Status().Done {
-				failures = append(failures, cmd.Cancel())
+		// During a check the journal knows the candidate workspace before it
+		// knows the completed command ID. Use the command manager's ownership.
+		for _, status := range b.Commands.ListWorkspace(c.ID) {
+			if status.Spec.Kind != "integration" || status.Done {
+				continue
 			}
+			cmd, err := b.Commands.Get(status.ID)
+			if err == nil {
+				err = cmd.Cancel()
+			}
+			if err == nil {
+				_, err = cmd.Wait(ctx)
+			}
+			failures = append(failures, err)
 		}
 	}
 	if err := errors.Join(failures...); err != nil {

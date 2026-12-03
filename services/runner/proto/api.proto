@@ -2953,6 +2953,8 @@ message ReviewComment {
   // still open (two for a blocker stops the loop: it is stuck).
   uint32 round = 33;
   uint32 still_open_rounds = 34;
+  string artifact_ref = 35;
+  string artifact_anchor = 36;
 }
 // One round of a review loop: the reviewer's pass, from the brief or a
 // re-review, and what it found.
@@ -3107,8 +3109,9 @@ message AddReviewFindingRequest {
   string title = 6;
   // Markdown: what is wrong and what to do about it.
   string body = 7;
-  // A stable key; empty derives one from the file, line and title.
+  // A stable key; empty derives one from the anchor and title.
   string key = 8;
+  string artifact_anchor = 9; // criterion:<id> or task:<key> on the reviewed artifact
 }
 message ReviewFinding {
   ReviewComment finding = 1;

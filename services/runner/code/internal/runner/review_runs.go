@@ -580,7 +580,19 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 	if req.Scope == "" {
 		req.Scope = reviews.ScopeChanges
 	}
-	if req.Scope != reviews.ScopeChanges && req.Scope != reviews.ScopeTurn && req.Scope != reviews.ScopePR {
+	artifactScope := strings.HasPrefix(req.Scope, "artifact:")
+	var artifactID string
+	var artifactVersion uint32
+	if artifactScope {
+		artifactID, artifactVersion, err = parseArtifactScope(req.Scope)
+		if err != nil {
+			return nil, reviews.Run{}, err
+		}
+		if req.TemplateID != "" {
+			return nil, reviews.Run{}, errors.New("code review templates require a code scope")
+		}
+	}
+	if !artifactScope && req.Scope != reviews.ScopeChanges && req.Scope != reviews.ScopeTurn && req.Scope != reviews.ScopePR {
 		return nil, reviews.Run{}, errors.New(`the scope is "changes", "turn" or "pr"`)
 	}
 	// Reserve the target before opening a reviewer. Distinct windows have
@@ -689,7 +701,14 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 		}
 	}
 	var scope reviewScope
-	if req.TemplateID == "" && !bound {
+	if artifactScope {
+		doc, err := b.Artifacts.Get(workspace.ID, artifactID, artifactVersion)
+		if err != nil {
+			return nil, reviews.Run{}, err
+		}
+		scope.label = "Artifact " + doc.Title
+		scope.diff = quotedArtifact(doc)
+	} else if req.TemplateID == "" && !bound {
 		scope, err = b.scopeOf(ctx, source, workspace, req)
 		if err != nil {
 			return nil, reviews.Run{}, err
@@ -723,7 +742,7 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 	if b.History != nil {
 		_ = b.History.Rename(ctx, e.ID, title)
 	}
-	run := reviews.Run{TemplateID: req.TemplateID, Input: scope.input, ReviewerSession: e.ID, ReviewerConversation: conversationOf(e), ReviewerTitle: title, ReviewerLabel: label, ReviewerProvider: profile.Provider, ReviewerProfile: profile.ID,
+	run := reviews.Run{ArtifactID: artifactID, ArtifactVersion: artifactVersion, TemplateID: req.TemplateID, Input: scope.input, ReviewerSession: e.ID, ReviewerConversation: conversationOf(e), ReviewerTitle: title, ReviewerLabel: label, ReviewerProvider: profile.Provider, ReviewerProfile: profile.ID,
 		SourceSession: source.ID, SourceConversation: conversationOf(source), SourceTitle: sourceTitle, SourceLabel: authorLabel, SourceProvider: source.Profile.Provider,
 		Scope: req.Scope, ScopeLabel: scope.label, Turn: req.Turn, Compare: req.Compare, Member: req.Member, State: reviews.RunRunning,
 		Detail: label + " is reviewing " + strings.ToLower(scope.label[:1]) + scope.label[1:] + "."}
@@ -746,6 +765,17 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 	}
 	brief := reviews.Brief(reviews.BriefInput{Reviewer: label, Author: authorLabel, Conversation: sourceTitle, Goal: b.reviewGoal(source), Plan: workspacePlan,
 		Scope: scope.label, Diff: scope.diff, Files: scope.files, Evidence: b.reviewEvidence(source), Template: template, Focus: focus, Guidance: preset.Guidance + reviewCompletionInstructions(req.TemplateID)})
+	if artifactScope {
+		brief = "Review this version of the planner's artifact against the issue and the repositories. File findings with lazybox review add --anchor criterion:<id> or --anchor task:<key>, --severity, --title and --body. A missing requirement can use its proposed criterion ID.\n\n" + scope.diff
+		if req.Focus != "" {
+			brief += "\n\n" + req.Focus
+		}
+		if missionID != "" {
+			if s, err := b.Work.Mission(missionID); err == nil && s.Origin != nil {
+				brief += "\n\n" + b.missionItemContext(ctx, s.Origin)
+			}
+		}
+	}
 	if contract != nil {
 		brief += fmt.Sprintf("\n\n## Approved Mission contract\n\nSpec %s, version %d, digest %s. Record what you verified for each criterion and any gaps, and your verdict on each one with `lazybox delivery review <criterion> passed|failed`.\n", contract.Artifact, contract.Version, contract.Digest)
 		for _, criterion := range contract.Criteria {
@@ -762,7 +792,7 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 		}
 		rounds = prefs.MaxRounds
 	}
-	if req.TemplateID == reviews.VerificationTemplate || req.MissionIntent != "" {
+	if req.TemplateID == reviews.VerificationTemplate || req.MissionIntent != "" || artifactScope {
 		mode = reviews.LoopAuto
 	} else if req.TemplateID != "" {
 		mode = reviews.LoopOff
@@ -1098,13 +1128,14 @@ func (b *Bench) ReviewRunView(run reviews.Run) reviews.Run {
 
 // FindingRequest is one finding from `lazybox review add`.
 type FindingRequest struct {
-	File      string `json:"file"`
-	StartLine int    `json:"startLine"`
-	EndLine   int    `json:"endLine"`
-	Severity  string `json:"severity"`
-	Title     string `json:"title"`
-	Body      string `json:"body"`
-	Key       string `json:"key"`
+	ArtifactAnchor string `json:"artifactAnchor,omitempty"`
+	File           string `json:"file"`
+	StartLine      int    `json:"startLine"`
+	EndLine        int    `json:"endLine"`
+	Severity       string `json:"severity"`
+	Title          string `json:"title"`
+	Body           string `json:"body"`
+	Key            string `json:"key"`
 }
 
 // AddReviewFinding files a finding from the reviewer execution session. The
@@ -1121,6 +1152,19 @@ func (b *Bench) AddReviewFinding(ctx context.Context, session string, req Findin
 	m, ok := b.Reviews.ReviewerRun(e.ID, conversationOf(e))
 	if !ok || m.Workspace != e.CollectionID {
 		return reviews.Comment{}, false, reviews.Run{}, ErrNotReviewer
+	}
+	if m.Run.ArtifactID != "" {
+		if req.File != "" || req.StartLine != 0 || req.EndLine != 0 {
+			return reviews.Comment{}, false, m.Run, errors.New("an artifact finding takes a criterion or task anchor")
+		}
+		c, updated, err := b.Reviews.AddFinding(m.Workspace, reviews.Comment{ArtifactRef: artifactRef(m.Run.ArtifactID, m.Run.ArtifactVersion), ArtifactAnchor: req.ArtifactAnchor, Author: reviews.AuthorAgent, AuthorLabel: m.Run.ReviewerLabel, AuthorSession: e.ID, ReviewID: m.Run.ID, Severity: req.Severity, Title: req.Title, Body: req.Body, Key: req.Key})
+		if err == nil {
+			err = b.recordFiledFinding(m.Run, c)
+		}
+		return c, updated, m.Run, err
+	}
+	if req.ArtifactAnchor != "" {
+		return reviews.Comment{}, false, m.Run, errors.New("this review expects a file and line")
 	}
 	workspace, err := b.Collections.Get(m.Workspace)
 	if err != nil {
@@ -1166,10 +1210,14 @@ func (b *Bench) AddReviewFinding(ctx context.Context, session string, req Findin
 		FileHash: reviews.FileHash(content), Head: head, View: "uncommitted", Body: req.Body, Author: reviews.AuthorAgent, AuthorLabel: m.Run.ReviewerLabel, AuthorSession: e.ID,
 		Severity: req.Severity, Title: req.Title, ReviewID: m.Run.ID, Key: req.Key})
 	if err == nil {
-		ref := "review:" + m.Run.ID + "/finding/" + c.ID
-		err = b.reviewFact(m.Run, work.FindingFiled, ref+"/filed", work.Assessment{Ref: ref, Severity: c.Severity})
+		err = b.recordFiledFinding(m.Run, c)
 	}
 	return c, updated, m.Run, err
+}
+
+func (b *Bench) recordFiledFinding(run reviews.Run, c reviews.Comment) error {
+	ref := "review:" + run.ID + "/finding/" + c.ID
+	return b.reviewFact(run, work.FindingFiled, ref+"/filed", work.Assessment{Ref: ref, Severity: c.Severity})
 }
 
 // workspaceFile resolves "member/path" (or a path in the only repository, or

@@ -260,6 +260,8 @@ evidence is stored twice.
 
 ### M5 — Criticize the spec and the plan
 
+- [x] Review runs accept an immutable artifact scope and findings anchored to criterion IDs or plan task keys. The existing review loop sends blockers to the author, consumes an increased artifact version once and shows the critic the version diff. The fake-provider scenario filed a missing criterion on v1, delivered it to the author, reviewed v2, resolved the finding and stopped clean after two rounds.
+
 - A review **of an artifact version** (`artifact:<id>@<version>`), not only of
   code: the reviewer gets the artifact, the issue and read access to the
   repositories. It files findings against criterion IDs and plan task keys

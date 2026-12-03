@@ -22498,6 +22498,8 @@ type ReviewComment struct {
 	// still open (two for a blocker stops the loop: it is stuck).
 	Round           uint32 `protobuf:"varint,33,opt,name=round,proto3" json:"round,omitempty"`
 	StillOpenRounds uint32 `protobuf:"varint,34,opt,name=still_open_rounds,json=stillOpenRounds,proto3" json:"still_open_rounds,omitempty"`
+	ArtifactRef     string `protobuf:"bytes,35,opt,name=artifact_ref,json=artifactRef,proto3" json:"artifact_ref,omitempty"`
+	ArtifactAnchor  string `protobuf:"bytes,36,opt,name=artifact_anchor,json=artifactAnchor,proto3" json:"artifact_anchor,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -22768,6 +22770,20 @@ func (x *ReviewComment) GetStillOpenRounds() uint32 {
 		return x.StillOpenRounds
 	}
 	return 0
+}
+
+func (x *ReviewComment) GetArtifactRef() string {
+	if x != nil {
+		return x.ArtifactRef
+	}
+	return ""
+}
+
+func (x *ReviewComment) GetArtifactAnchor() string {
+	if x != nil {
+		return x.ArtifactAnchor
+	}
+	return ""
 }
 
 // One round of a review loop: the reviewer's pass, from the brief or a
@@ -23653,10 +23669,11 @@ type AddReviewFindingRequest struct {
 	Title    string `protobuf:"bytes,6,opt,name=title,proto3" json:"title,omitempty"`
 	// Markdown: what is wrong and what to do about it.
 	Body string `protobuf:"bytes,7,opt,name=body,proto3" json:"body,omitempty"`
-	// A stable key; empty derives one from the file, line and title.
-	Key           string `protobuf:"bytes,8,opt,name=key,proto3" json:"key,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// A stable key; empty derives one from the anchor and title.
+	Key            string `protobuf:"bytes,8,opt,name=key,proto3" json:"key,omitempty"`
+	ArtifactAnchor string `protobuf:"bytes,9,opt,name=artifact_anchor,json=artifactAnchor,proto3" json:"artifact_anchor,omitempty"` // criterion:<id> or task:<key> on the reviewed artifact
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *AddReviewFindingRequest) Reset() {
@@ -23741,6 +23758,13 @@ func (x *AddReviewFindingRequest) GetBody() string {
 func (x *AddReviewFindingRequest) GetKey() string {
 	if x != nil {
 		return x.Key
+	}
+	return ""
+}
+
+func (x *AddReviewFindingRequest) GetArtifactAnchor() string {
+	if x != nil {
+		return x.ArtifactAnchor
 	}
 	return ""
 }
@@ -43829,7 +43853,7 @@ const file_api_proto_rawDesc = "" +
 	"\x04text\x18\x03 \x01(\tR\x04text\x12\x16\n" +
 	"\x06digest\x18\x04 \x01(\tR\x06digest\x12\x14\n" +
 	"\x05valid\x18\x05 \x01(\bR\x05valid\x12C\n" +
-	"\x06issues\x18\x06 \x03(\v2+.lazybox.bench.v1.OrchestrationProcessIssueR\x06issues\"\xf4\a\n" +
+	"\x06issues\x18\x06 \x03(\v2+.lazybox.bench.v1.OrchestrationProcessIssueR\x06issues\"\xc0\b\n" +
 	"\rReviewComment\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06member\x18\x02 \x01(\tR\x06member\x12\x12\n" +
@@ -43869,7 +43893,9 @@ const file_api_proto_rawDesc = "" +
 	"\vfinding_key\x18  \x01(\tR\n" +
 	"findingKey\x12\x14\n" +
 	"\x05round\x18! \x01(\rR\x05round\x12*\n" +
-	"\x11still_open_rounds\x18\" \x01(\rR\x0fstillOpenRounds\"\x99\x02\n" +
+	"\x11still_open_rounds\x18\" \x01(\rR\x0fstillOpenRounds\x12!\n" +
+	"\fartifact_ref\x18# \x01(\tR\vartifactRef\x12'\n" +
+	"\x0fartifact_anchor\x18$ \x01(\tR\x0eartifactAnchor\"\x99\x02\n" +
 	"\vReviewRound\x12\x16\n" +
 	"\x06number\x18\x01 \x01(\rR\x06number\x12\x18\n" +
 	"\atrigger\x18\x02 \x01(\tR\atrigger\x12\x1f\n" +
@@ -43964,7 +43990,7 @@ const file_api_proto_rawDesc = "" +
 	"requestKey\"y\n" +
 	"\x13StartReviewResponse\x12-\n" +
 	"\x03run\x18\x01 \x01(\v2\x1b.lazybox.bench.v1.ReviewRunR\x03run\x123\n" +
-	"\asession\x18\x02 \x01(\v2\x19.lazybox.bench.v1.SessionR\asession\"\xde\x01\n" +
+	"\asession\x18\x02 \x01(\v2\x19.lazybox.bench.v1.SessionR\asession\"\x87\x02\n" +
 	"\x17AddReviewFindingRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
@@ -43975,7 +44001,8 @@ const file_api_proto_rawDesc = "" +
 	"\bseverity\x18\x05 \x01(\tR\bseverity\x12\x14\n" +
 	"\x05title\x18\x06 \x01(\tR\x05title\x12\x12\n" +
 	"\x04body\x18\a \x01(\tR\x04body\x12\x10\n" +
-	"\x03key\x18\b \x01(\tR\x03key\"d\n" +
+	"\x03key\x18\b \x01(\tR\x03key\x12'\n" +
+	"\x0fartifact_anchor\x18\t \x01(\tR\x0eartifactAnchor\"d\n" +
 	"\rReviewFinding\x129\n" +
 	"\afinding\x18\x01 \x01(\v2\x1f.lazybox.bench.v1.ReviewCommentR\afinding\x12\x18\n" +
 	"\aupdated\x18\x02 \x01(\bR\aupdated\":\n" +

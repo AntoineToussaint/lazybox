@@ -193,6 +193,8 @@ creates a mission from an issue workspace; a UI test shows the chip.
 
 ### M2 — Missions run the resolved process
 
+- [x] Creation pins the resolved document, digest, layer identities and user ceiling. Repository approval is tied to repository identity and file digest. Changed files require a new decision, and an idempotent creation retry returns its original pin. The inbox displays the effective YAML before approval. The CLI and Runner locate unsupported rule verbs by source line. Layer, approval, ceiling, legacy golden log, UI, typecheck, formatting, vet and wire compatibility checks passed.
+
 - Replace `work.PolicyFor(DefaultPreset)` with the resolution in
   `Bench.OrchestrationProcess`: user file, repository file (the workspace's
   choice when several repositories have one), ceiling.

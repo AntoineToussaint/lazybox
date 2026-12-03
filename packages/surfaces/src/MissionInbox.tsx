@@ -12,14 +12,15 @@ import type { ViewTarget } from './workspace-model';
 import './missions.css';
 
 /** How many tasks wait for the person's acceptance, across missions. */
-export function useAwaitingTasks(): number {
-  return awaitingRows(useMissions().missions).length;
+export function useMissionCounts() {
+  const { missions } = useMissions();
+  return { awaiting: awaitingRows(missions).length, plans: pendingPlans(missions).length, processes: missions.filter(m => m.pendingProcessDigest).length };
 }
 
 /** What waits on the person in missions: tasks to accept and plans to approve. */
 export function useMissionAttention(): number {
-  const { missions } = useMissions();
-  return awaitingRows(missions).length + pendingPlans(missions).length;
+  const { awaiting, plans, processes } = useMissionCounts();
+  return awaiting + plans + processes;
 }
 
 /**
@@ -29,8 +30,20 @@ export function useMissionAttention(): number {
  */
 export function MissionInboxSection({ onOpen }: { onOpen(target: ViewTarget): void }) {
   const missions = useMissions();
+  const approvals = missions.missions.filter(m => m.pendingProcessDigest);
+  const [error, setError] = useState('');
   const rows = awaitingRows(missions.missions), plans = pendingPlans(missions.missions);
   return <>
+    {approvals.length > 0 && <section className="inbox-group inbox-missions" aria-label="Repository processes">
+      <h3>Repository processes to allow</h3>
+      <ul>{approvals.map(m => <li key={m.id} data-inbox-row tabIndex={-1}>
+        <strong>{m.title}</strong>
+        <details><summary>{m.processSource}</summary><code>{m.pendingProcessDigest}</code><pre>{m.pendingProcessYaml}</pre></details>
+        <button type="button" onClick={() => { setError(''); void missions.update(m.id, {case:'allowProcessDigest', value:m.pendingProcessDigest}).catch(e=>setError(ConnectError.from(e).rawMessage)); }}>Allow this process version</button>
+        <button type="button" onClick={() => { setError(''); void missions.update(m.id, {case:'cancel', value:{reason:'Repository process declined'}}).catch(e=>setError(ConnectError.from(e).rawMessage)); }}>Cancel mission</button>
+      </li>)}</ul>
+      {error && <p role="alert">{error}</p>}
+    </section>}
     {plans.length > 0 && <section className="inbox-group inbox-missions group-plans" aria-labelledby="inbox-group-plans">
       <h3 id="inbox-group-plans"><Icon name="checklist" size={13}/>Plans to approve<span>{plans.length}</span></h3>
       <ul>{plans.map(({ mission, plan }) => <li key={plan.id} className="inbox-item inbox-task inbox-plan" data-inbox-row tabIndex={-1} aria-label={`Plan to approve: ${mission.title}`}>

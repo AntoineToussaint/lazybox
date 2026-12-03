@@ -378,7 +378,7 @@ func TestPolicyComesFromTheProcessAndIsPinned(t *testing.T) {
 	}
 	s := newStore(t, t.TempDir())
 	m := mustOK[*State](t)(s.Create(Human, "", "Pinned", ""))
-	if m.Process.ReportGate != "reviewed" || m.Process.DoneGate != "reviewed" || m.Process.Digest != p.Digest() {
+	if m.Process.Snapshot == nil || m.Process.ReportGate != "reviewed" || m.Process.DoneGate != "reviewed" || m.Process.Digest != p.Digest() {
 		t.Fatalf("pinned: %+v", m.Process)
 	}
 	// A pinned payload is read as pinned, even for a preset this Runner no longer has.

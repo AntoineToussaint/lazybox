@@ -29049,10 +29049,12 @@ type CreateMissionRequest struct {
 	Title      string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
 	Brief      string                 `protobuf:"bytes,3,opt,name=brief,proto3" json:"brief,omitempty"`
 	// Inherit the issue snapshot from this workspace when present.
-	CollectionId  string `protobuf:"bytes,4,opt,name=collection_id,json=collectionId,proto3" json:"collection_id,omitempty"`
-	Origin        *Item  `protobuf:"bytes,5,opt,name=origin,proto3" json:"origin,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	CollectionId string `protobuf:"bytes,4,opt,name=collection_id,json=collectionId,proto3" json:"collection_id,omitempty"`
+	Origin       *Item  `protobuf:"bytes,5,opt,name=origin,proto3" json:"origin,omitempty"`
+	// Member whose process applies when several have one.
+	ProcessRepository string `protobuf:"bytes,6,opt,name=process_repository,json=processRepository,proto3" json:"process_repository,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *CreateMissionRequest) Reset() {
@@ -29120,6 +29122,13 @@ func (x *CreateMissionRequest) GetOrigin() *Item {
 	return nil
 }
 
+func (x *CreateMissionRequest) GetProcessRepository() string {
+	if x != nil {
+		return x.ProcessRepository
+	}
+	return ""
+}
+
 type UpdateMissionRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	MissionId string                 `protobuf:"bytes,1,opt,name=mission_id,json=missionId,proto3" json:"mission_id,omitempty"`
@@ -29144,6 +29153,7 @@ type UpdateMissionRequest struct {
 	//	*UpdateMissionRequest_RaiseBudget
 	//	*UpdateMissionRequest_PrepareCandidate
 	//	*UpdateMissionRequest_PromoteCandidate
+	//	*UpdateMissionRequest_AllowProcessDigest
 	Change        isUpdateMissionRequest_Change `protobuf_oneof:"change"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -29353,6 +29363,15 @@ func (x *UpdateMissionRequest) GetPromoteCandidate() *IntegrationPromote {
 	return nil
 }
 
+func (x *UpdateMissionRequest) GetAllowProcessDigest() string {
+	if x != nil {
+		if x, ok := x.Change.(*UpdateMissionRequest_AllowProcessDigest); ok {
+			return x.AllowProcessDigest
+		}
+	}
+	return ""
+}
+
 type isUpdateMissionRequest_Change interface {
 	isUpdateMissionRequest_Change()
 }
@@ -29430,6 +29449,10 @@ type UpdateMissionRequest_PromoteCandidate struct {
 	PromoteCandidate *IntegrationPromote `protobuf:"bytes,19,opt,name=promote_candidate,json=promoteCandidate,proto3,oneof"`
 }
 
+type UpdateMissionRequest_AllowProcessDigest struct {
+	AllowProcessDigest string `protobuf:"bytes,20,opt,name=allow_process_digest,json=allowProcessDigest,proto3,oneof"`
+}
+
 func (*UpdateMissionRequest_Edit) isUpdateMissionRequest_Change() {}
 
 func (*UpdateMissionRequest_Cancel) isUpdateMissionRequest_Change() {}
@@ -29463,6 +29486,8 @@ func (*UpdateMissionRequest_RaiseBudget) isUpdateMissionRequest_Change() {}
 func (*UpdateMissionRequest_PrepareCandidate) isUpdateMissionRequest_Change() {}
 
 func (*UpdateMissionRequest_PromoteCandidate) isUpdateMissionRequest_Change() {}
+
+func (*UpdateMissionRequest_AllowProcessDigest) isUpdateMissionRequest_Change() {}
 
 type IntegrationPrepare struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -31674,8 +31699,12 @@ type Mission struct {
 	AcceptedCandidateId string                  `protobuf:"bytes,26,opt,name=accepted_candidate_id,json=acceptedCandidateId,proto3" json:"accepted_candidate_id,omitempty"`
 	Origin              *Item                   `protobuf:"bytes,27,opt,name=origin,proto3" json:"origin,omitempty"`
 	CollectionId        string                  `protobuf:"bytes,28,opt,name=collection_id,json=collectionId,proto3" json:"collection_id,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Present while this pinned repository process needs the owner's approval.
+	PendingProcessDigest string `protobuf:"bytes,29,opt,name=pending_process_digest,json=pendingProcessDigest,proto3" json:"pending_process_digest,omitempty"`
+	ProcessSource        string `protobuf:"bytes,30,opt,name=process_source,json=processSource,proto3" json:"process_source,omitempty"`
+	PendingProcessYaml   string `protobuf:"bytes,31,opt,name=pending_process_yaml,json=pendingProcessYaml,proto3" json:"pending_process_yaml,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *Mission) Reset() {
@@ -31900,6 +31929,27 @@ func (x *Mission) GetOrigin() *Item {
 func (x *Mission) GetCollectionId() string {
 	if x != nil {
 		return x.CollectionId
+	}
+	return ""
+}
+
+func (x *Mission) GetPendingProcessDigest() string {
+	if x != nil {
+		return x.PendingProcessDigest
+	}
+	return ""
+}
+
+func (x *Mission) GetProcessSource() string {
+	if x != nil {
+		return x.ProcessSource
+	}
+	return ""
+}
+
+func (x *Mission) GetPendingProcessYaml() string {
+	if x != nil {
+		return x.PendingProcessYaml
 	}
 	return ""
 }
@@ -44262,14 +44312,15 @@ const file_api_proto_rawDesc = "" +
 	"\x11GetMissionRequest\x12\x1d\n" +
 	"\n" +
 	"mission_id\x18\x01 \x01(\tR\tmissionId\x12)\n" +
-	"\x10refresh_evidence\x18\x02 \x01(\bR\x0frefreshEvidence\"\xb8\x01\n" +
+	"\x10refresh_evidence\x18\x02 \x01(\bR\x0frefreshEvidence\"\xe7\x01\n" +
 	"\x14CreateMissionRequest\x12\x1f\n" +
 	"\vrequest_key\x18\x01 \x01(\tR\n" +
 	"requestKey\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x14\n" +
 	"\x05brief\x18\x03 \x01(\tR\x05brief\x12#\n" +
 	"\rcollection_id\x18\x04 \x01(\tR\fcollectionId\x12.\n" +
-	"\x06origin\x18\x05 \x01(\v2\x16.lazybox.bench.v1.ItemR\x06origin\"\xa5\t\n" +
+	"\x06origin\x18\x05 \x01(\v2\x16.lazybox.bench.v1.ItemR\x06origin\x12-\n" +
+	"\x12process_repository\x18\x06 \x01(\tR\x11processRepository\"\xd9\t\n" +
 	"\x14UpdateMissionRequest\x12\x1d\n" +
 	"\n" +
 	"mission_id\x18\x01 \x01(\tR\tmissionId\x12!\n" +
@@ -44293,7 +44344,8 @@ const file_api_proto_rawDesc = "" +
 	"rejectPlan\x12B\n" +
 	"\fraise_budget\x18\x11 \x01(\v2\x1d.lazybox.bench.v1.BudgetRaiseH\x00R\vraiseBudget\x12S\n" +
 	"\x11prepare_candidate\x18\x12 \x01(\v2$.lazybox.bench.v1.IntegrationPrepareH\x00R\x10prepareCandidate\x12S\n" +
-	"\x11promote_candidate\x18\x13 \x01(\v2$.lazybox.bench.v1.IntegrationPromoteH\x00R\x10promoteCandidateB\b\n" +
+	"\x11promote_candidate\x18\x13 \x01(\v2$.lazybox.bench.v1.IntegrationPromoteH\x00R\x10promoteCandidate\x122\n" +
+	"\x14allow_process_digest\x18\x14 \x01(\tH\x00R\x12allowProcessDigestB\b\n" +
 	"\x06change\"L\n" +
 	"\x12IntegrationPrepare\x12\x17\n" +
 	"\aplan_id\x18\x01 \x01(\tR\x06planId\x12\x1d\n" +
@@ -44500,7 +44552,8 @@ const file_api_proto_rawDesc = "" +
 	"\asummary\x18\x02 \x01(\tR\asummary\";\n" +
 	"\fGateDecision\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x12\n" +
-	"\x04note\x18\x02 \x01(\tR\x04note\"\x96\t\n" +
+	"\x04note\x18\x02 \x01(\tR\x04note\"\xa5\n" +
+	"\n" +
 	"\aMission\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x14\n" +
@@ -44534,7 +44587,10 @@ const file_api_proto_rawDesc = "" +
 	"\x13accepted_generation\x18\x19 \x01(\x04R\x12acceptedGeneration\x122\n" +
 	"\x15accepted_candidate_id\x18\x1a \x01(\tR\x13acceptedCandidateId\x12.\n" +
 	"\x06origin\x18\x1b \x01(\v2\x16.lazybox.bench.v1.ItemR\x06origin\x12#\n" +
-	"\rcollection_id\x18\x1c \x01(\tR\fcollectionId\"3\n" +
+	"\rcollection_id\x18\x1c \x01(\tR\fcollectionId\x124\n" +
+	"\x16pending_process_digest\x18\x1d \x01(\tR\x14pendingProcessDigest\x12%\n" +
+	"\x0eprocess_source\x18\x1e \x01(\tR\rprocessSource\x120\n" +
+	"\x14pending_process_yaml\x18\x1f \x01(\tR\x12pendingProcessYaml\"3\n" +
 	"\vMissionGoal\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\"\xce\x06\n" +
@@ -47137,6 +47193,7 @@ func file_api_proto_init() {
 		(*UpdateMissionRequest_RaiseBudget)(nil),
 		(*UpdateMissionRequest_PrepareCandidate)(nil),
 		(*UpdateMissionRequest_PromoteCandidate)(nil),
+		(*UpdateMissionRequest_AllowProcessDigest)(nil),
 	}
 	file_api_proto_msgTypes[417].OneofWrappers = []any{}
 	file_api_proto_msgTypes[457].OneofWrappers = []any{}

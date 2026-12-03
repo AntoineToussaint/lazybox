@@ -245,6 +245,8 @@ func findRepository(entries []*pb.RepositoryCatalogEntry, ref string) (*pb.Repos
 
 func (c *cli) missionTasks(args []string) error {
 	f := c.flags("mission")
+	workspace := f.String("workspace", c.getenv("LAZYBOX_V2_COLLECTION_ID"), "new: workspace whose issue and process the mission inherits")
+	repository := f.String("repository", "", "new: workspace member whose process file applies")
 	brief := f.String("brief", "", "new: what the mission is about")
 	note := f.String("note", "", "accept/reject: a note recorded with the decision")
 	positional, err := c.parse(f, args)
@@ -325,7 +327,7 @@ func (c *cli) missionTasks(args []string) error {
 		if len(positional) == 0 {
 			return fail(exitUsage, "usage: lazybox mission new TITLE --brief …")
 		}
-		m, err := got(cl.CreateMission(c.ctx, connect.NewRequest(&pb.CreateMissionRequest{RequestKey: commands.ID(), CollectionId: c.getenv("LAZYBOX_V2_COLLECTION_ID"), Title: strings.Join(positional, " "), Brief: *brief})))
+		m, err := got(cl.CreateMission(c.ctx, connect.NewRequest(&pb.CreateMissionRequest{RequestKey: commands.ID(), CollectionId: *workspace, ProcessRepository: *repository, Title: strings.Join(positional, " "), Brief: *brief})))
 		if err != nil {
 			return err
 		}

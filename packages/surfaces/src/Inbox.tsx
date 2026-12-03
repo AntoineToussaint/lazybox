@@ -15,7 +15,7 @@ import { bindings, displayKey, isChord } from './actions';
 import { attentionWindowFocused, useAttentionHost, useNotificationPreferences, useViewingReader } from './useAttention';
 import { RunnerBadge, useMergedInbox, useRunnerActionHosts, useRunnerDirectory } from './RunnerDirectory';
 import { rowTarget, type RunnerRow } from './runner-directory';
-import { MissionInboxSection, useAwaitingTasks, useMissionAttention } from './MissionInbox';
+import { MissionInboxSection, useMissionCounts, useMissionAttention } from './MissionInbox';
 import { GitHubInboxSections, useGitHubInboxCount } from './Mailbox';
 import { PullRequestInboxSection, usePullInboxCount } from './PullRequestInbox';
 import { lineageLabel } from './agents-model';
@@ -53,11 +53,11 @@ export function AttentionCenter({ collections, selection, onOpen, viewState }: {
   const keymap = useKeymap(viewState);
   const show = () => { if (conversationOpeners()?.showAgents()) requestAgentsFocus(); else setOpen(true); };
   useKeyboardAction('inbox.open', show);
-  const awaiting = useAwaitingTasks(), plans = useMissionAttention() - awaiting, pulls = usePullInboxCount(), github = useGitHubInboxCount();
-  const needsInput = inbox.counts['needs-input'] + awaiting + plans, count = inbox.unread + awaiting + plans + pulls + github;
+  const {awaiting, plans, processes} = useMissionCounts(), pulls = usePullInboxCount(), github = useGitHubInboxCount();
+  const needsInput = inbox.counts['needs-input'] + awaiting + plans + processes, count = inbox.unread + awaiting + plans + processes + pulls + github;
   // The Dock shows the Inbox button's number: what needs the person, pull requests and tasks included.
   useAttentionNotifier(inbox, count, collections, selection, onOpen, keymap);
-  const label = [inbox.unread ? `Inbox, ${inbox.unread} ${inbox.unread === 1 ? 'conversation needs' : 'conversations need'} attention` : 'Inbox', awaiting ? `${awaiting} ${awaiting === 1 ? 'task awaits' : 'tasks await'} acceptance` : '', plans ? `${plans} ${plans === 1 ? 'plan awaits' : 'plans await'} approval` : '', pulls ? `${pulls} ${pulls === 1 ? 'pull request needs' : 'pull requests need'} you` : '', github ? `${github} GitHub ${github === 1 ? 'item' : 'items'}` : ''].filter(Boolean).join(', ');
+  const label = [inbox.unread ? `Inbox, ${inbox.unread} ${inbox.unread === 1 ? 'conversation needs' : 'conversations need'} attention` : 'Inbox', awaiting ? `${awaiting} ${awaiting === 1 ? 'task awaits' : 'tasks await'} acceptance` : '', plans ? `${plans} ${plans === 1 ? 'plan awaits' : 'plans await'} approval` : '', processes ? `${processes} repository ${processes === 1 ? 'process awaits' : 'processes await'} approval` : '', pulls ? `${pulls} ${pulls === 1 ? 'pull request needs' : 'pull requests need'} you` : '', github ? `${github} GitHub ${github === 1 ? 'item' : 'items'}` : ''].filter(Boolean).join(', ');
   return <>
     <button className="toolbar-action inbox-action" aria-label={label} title={`Inbox (${keymap['inbox.open']})`} aria-expanded={open} onClick={show}>
       <Icon name="inbox"/><span>Inbox</span>

@@ -15,7 +15,8 @@ import (
 // OrchestrationProcess is the process a mission in a workspace would run,
 // resolved from its layers (internal/process), with what the Runner found.
 type OrchestrationProcess struct {
-	Effective *process.Effective
+	RepositoryID string
+	Effective    *process.Effective
 	// Candidates are the workspace repositories that carry a process file.
 	Candidates []ProcessCandidate
 	// Notice says why no repository file applies although some exist.
@@ -51,7 +52,7 @@ func (b *Bench) OrchestrationProcess(collectionID, repository string, tasks int)
 			user = process.Parse(process.LayerUser, out.UserFile, data)
 		}
 	}
-	options := process.Options{Tasks: tasks, Isolation: "none"}
+	options := process.Options{Runnable: true, Tasks: tasks, Isolation: "none"}
 	var chosen *ProcessCandidate
 	if collectionID != "" {
 		if b.Collections == nil {
@@ -103,6 +104,7 @@ func (b *Bench) OrchestrationProcess(collectionID, repository string, tasks int)
 	}
 	var repositoryFile *process.File
 	if chosen != nil {
+		out.RepositoryID = chosen.RepositoryID
 		repositoryFile = chosen.file
 		options.Files = chosen.root.FS()
 	}

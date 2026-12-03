@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/process"
 	"os"
 	"path/filepath"
 	"sort"
@@ -134,12 +135,35 @@ func (s *Store) Mission(id string) (*State, error) {
 	return m.state, m.err
 }
 
-// Create starts a mission: mission.created and the process it pins.
-func (s *Store) Create(actor Actor, idempotency, title, brief string) (*State, error) {
-	return s.CreateMission(actor, idempotency, MissionPayload{Title: title, Brief: brief})
+// Created returns the mission from an earlier creation request, before a
+// retry reopens a workspace or resolves process files that may have changed.
+func (s *Store) Created(key string) *State {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.createdLocked(key)
 }
 
-func (s *Store) CreateMission(actor Actor, idempotency string, payload MissionPayload) (*State, error) {
+func (s *Store) createdLocked(key string) *State {
+	if key != "" {
+		for _, m := range s.missions {
+			if m.err == nil && len(m.state.Events) > 0 && m.state.Events[0].Idempotency == key {
+				return m.state
+			}
+		}
+	}
+	return nil
+}
+
+// Create starts a mission: mission.created and the process it pins.
+func (s *Store) Create(actor Actor, idempotency, title, brief string) (*State, error) {
+	pin, err := PinProcess(process.Resolve(nil, nil, process.Options{Runnable: true}), "")
+	if err != nil {
+		return nil, err
+	}
+	return s.CreateMission(actor, idempotency, MissionPayload{Title: title, Brief: brief}, pin)
+}
+
+func (s *Store) CreateMission(actor Actor, idempotency string, payload MissionPayload, pin ProcessPayload) (*State, error) {
 	brief := payload.Brief
 	title, err := cleanText(payload.Title, maxTitle, "title")
 	if err != nil {
@@ -156,18 +180,21 @@ func (s *Store) CreateMission(actor Actor, idempotency string, payload MissionPa
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if idempotency != "" {
-		for _, m := range s.missions {
-			if m.err == nil {
-				if _, ok := m.state.Event(idempotency); ok {
-					return m.state, nil
-				}
+	if prior := s.createdLocked(idempotency); prior != nil {
+		return prior, nil
+	}
+	if pin.Repository != "" {
+		digest := pin.RepositoryLayer().Digest
+		if digest == "" {
+			return nil, refuse("repository process digest is missing")
+		}
+		pin.ApprovalRequired = true
+		for _, other := range s.missions {
+			if other.err == nil && other.state.ProcessAllowed && other.state.Process.Repository == pin.Repository && other.state.Process.RepositoryLayer().Digest == digest {
+				pin.ApprovalRequired = false
+				break
 			}
 		}
-	}
-	policy, err := PolicyFor(DefaultPreset)
-	if err != nil {
-		return nil, err
 	}
 	id := shortID("m")
 	for s.missions[id] != nil {
@@ -181,7 +208,7 @@ func (s *Store) CreateMission(actor Actor, idempotency string, payload MissionPa
 	m.state = &State{tasks: map[string]*Task{}, goals: map[string]*Goal{}, idem: map[string]int{}}
 	_, err = s.appendLocked(m, id, []Draft{
 		{Subject: MissionSubject, Type: MissionCreated, Actor: actor, Idempotency: idempotency, Payload: payload},
-		{Subject: MissionSubject, Type: MissionProcessPinned, Actor: Actor{Kind: ActorLazybox}, Payload: payloadOf(policy)},
+		{Subject: MissionSubject, Type: MissionProcessPinned, Actor: Actor{Kind: ActorLazybox}, Payload: pin},
 	})
 	if err != nil {
 		_ = m.log.close()

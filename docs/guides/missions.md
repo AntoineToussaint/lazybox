@@ -78,12 +78,12 @@ A [hook](automate.md#hooks-run-something-when-an-agent-needs-you) on
   (`lazybox agents report`). A conversation you assigned yourself does not:
   you use **Report done…** on its card.
 - Start a code review from **Changes → Review with…**. The Runner drives subsequent rounds and records the verdict. Starting that review from a mission rule is planned.
-- **The process file is not applied yet.** Every mission uses the built-in
-  process: one agent per task, and you accept each task (the board says so
-  under the mission's title; its id is `solo-pair`). You can already write and
-  check a
-  [`.lazybox/process.yaml`](../reference/configuration.md#lazyboxprocessyaml-how-missions-run)
-  with `lazybox process validate`.
+- Mission creation pins the resolved process, including the user's ceiling. Use
+  `lazybox mission new TITLE --workspace ID` to include that workspace's
+  repository settings. If several members have a process, choose one with
+  `--repository MEMBER`. The first use of a repository file version waits in
+  the inbox. Expand its path to inspect the effective process, then allow
+  that version or cancel the mission. Later edits require a new approval.
 - **Assigning from the board does not create a workspace**: you pick one. An
   orchestrator can give an agent a workspace of its own
   (`lazybox agents spawn --workspace new`).

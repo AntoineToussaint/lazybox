@@ -9,21 +9,22 @@ import (
 // observations. It is rebuilt from the log, never stored, and never mutated
 // after Fold returns it.
 type State struct {
-	Origin     *sources.Origin
-	Workspace  string
-	ID         string
-	Title      string
-	Brief      string
-	Policy     Policy
-	Process    ProcessPayload
-	Created    time.Time
-	Updated    time.Time
-	Canceled   bool
-	CanceledAt time.Time
-	Reason     string
-	Seq        uint64
-	Goals      []*Goal
-	Tasks      []*Task
+	ProcessAllowed bool
+	Origin         *sources.Origin
+	Workspace      string
+	ID             string
+	Title          string
+	Brief          string
+	Policy         Policy
+	Process        ProcessPayload
+	Created        time.Time
+	Updated        time.Time
+	Canceled       bool
+	CanceledAt     time.Time
+	Reason         string
+	Seq            uint64
+	Goals          []*Goal
+	Tasks          []*Task
 	// Grants and Messages: the Orchestrator grants and the messages between
 	// agents (grant.go).
 	Grants   []*Grant
@@ -311,6 +312,9 @@ func (s *State) fold(e Event) error {
 	if s.Canceled {
 		return refuse("the mission is canceled")
 	}
+	if s.Process.ApprovalRequired && !s.ProcessAllowed && e.Type != MissionProcessAllowed && e.Type != MissionCanceled {
+		return refuse("allow the pinned repository process in the inbox first")
+	}
 	if (e.Type == GatePassed || e.Type == GateRejected) && e.Actor.Kind != ActorHuman {
 		// Human gates are owner-only by construction: no role, rule or agent passes one.
 		return refuse("only a person passes or rejects a gate")
@@ -328,7 +332,16 @@ func (s *State) fold(e Event) error {
 		return s.foldPlan(e)
 	case LeaseClaimed, LeaseReleased, OverlapDetected, WIPHeld:
 		return s.foldLease(e)
+	case MissionProcessAllowed:
+		digest, ok := decode[string](e)
+		if !ok || e.Actor.Kind != ActorHuman || !s.Process.ApprovalRequired || digest == "" || digest != s.Process.RepositoryLayer().Digest {
+			return refuse("only the owner can allow this pinned repository process digest")
+		}
+		s.ProcessAllowed = true
 	case MissionProcessPinned:
+		if s.Policy != nil {
+			return refuse("the mission already pinned its process")
+		}
 		p, ok := decode[ProcessPayload](e)
 		if !ok {
 			return refuse("process payload required")

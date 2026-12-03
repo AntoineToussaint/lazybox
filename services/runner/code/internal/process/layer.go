@@ -133,6 +133,8 @@ func DefaultCeiling() Ceiling {
 
 // Options says what Resolve resolves for.
 type Options struct {
+	// Runnable checks that this Runner can perform the rules.
+	Runnable bool
 	// Preset is used when no layer extends one; empty selects
 	// DefaultPreset(Tasks).
 	Preset string
@@ -228,6 +230,14 @@ func Resolve(user, repository *File, opts Options) *Effective {
 	e.Process = merged
 
 	issues := validate(merged, e.Ceiling, opts)
+	if opts.Runnable {
+		for i, r := range merged.Rules {
+			if verb := r.Do.UnsupportedVerb(); verb != "" {
+				at := Path{"rules", i, "do"}
+				issues = append(issues, Issue{Severity: Error, Path: at.String(), path: at, Message: fmt.Sprintf("rule uses %q, which this Runner does not run yet", verb)})
+			}
+		}
+	}
 	for i := range issues {
 		attribute(&issues[i], layers)
 	}

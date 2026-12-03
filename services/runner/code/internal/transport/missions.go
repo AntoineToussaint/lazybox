@@ -76,6 +76,9 @@ func (s *Service) CreateMission(ctx context.Context, r *pb.CreateMissionRequest)
 	if err != nil {
 		return nil, err
 	}
+	if prior := store.Created(r.RequestKey); prior != nil {
+		return s.wireMission(ctx, prior, nil, true), nil
+	}
 	var origin *sources.Origin
 	if item := r.Origin; item != nil {
 		origin = &sources.Origin{Provider: item.GetRef().GetProvider(), Key: item.GetRef().GetKey(), Kind: item.Kind, Title: item.Title, URL: item.Url, ClosingReference: item.ClosingReference}
@@ -98,7 +101,18 @@ func (s *Service) CreateMission(ctx context.Context, r *pb.CreateMissionRequest)
 			origin = c.Origin
 		}
 	}
-	state, err := store.CreateMission(work.Human, r.RequestKey, work.MissionPayload{Title: r.Title, Brief: r.Brief, Workspace: r.CollectionId, Origin: origin})
+	resolved, err := s.Bench.OrchestrationProcess(r.CollectionId, r.ProcessRepository, 1)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	if resolved.Notice != "" {
+		return nil, grpcError(codes.FailedPrecondition, errors.New(resolved.Notice))
+	}
+	pin, err := work.PinProcess(resolved.Effective, resolved.RepositoryID)
+	if err != nil {
+		return nil, workError(err)
+	}
+	state, err := store.CreateMission(work.Human, r.RequestKey, work.MissionPayload{Title: r.Title, Brief: r.Brief, Workspace: r.CollectionId, Origin: origin}, pin)
 	if err != nil {
 		return nil, workError(err)
 	}
@@ -116,7 +130,20 @@ func (s *Service) UpdateMission(ctx context.Context, r *pb.UpdateMissionRequest)
 	id, key := r.MissionId, r.OperationId
 	var state *work.State
 	created, session := "", ""
+	state, err = store.Mission(id)
+	if err != nil {
+		return nil, workError(err)
+	}
+	if state.Process.ApprovalRequired && !state.ProcessAllowed {
+		switch r.Change.(type) {
+		case *pb.UpdateMissionRequest_AllowProcessDigest, *pb.UpdateMissionRequest_Cancel:
+		default:
+			return nil, grpcError(codes.FailedPrecondition, errors.New("allow this repository process in the inbox first"))
+		}
+	}
 	switch c := r.Change.(type) {
+	case *pb.UpdateMissionRequest_AllowProcessDigest:
+		state, _, err = store.Append(id, work.Draft{Subject: work.MissionSubject, Type: work.MissionProcessAllowed, Actor: work.Human, Idempotency: key, Payload: c.AllowProcessDigest})
 	case *pb.UpdateMissionRequest_PrepareCandidate:
 		state, created, err = s.Bench.PrepareCandidate(ctx, id, key, c.PrepareCandidate.PlanId, c.PrepareCandidate.CheckArgv)
 	case *pb.UpdateMissionRequest_PromoteCandidate:
@@ -378,6 +405,12 @@ func millis(t time.Time) int64 {
 // observations. full adds the event log.
 func (s *Service) wireMission(ctx context.Context, state *work.State, readErr error, full bool) *pb.Mission {
 	out := &pb.Mission{Id: state.ID, Title: state.Title, Brief: state.Brief, Process: state.Process.Preset, ProcessDigest: state.Process.Digest, Autonomy: int32(state.Process.Autonomy), CreatedAtUnixMillis: millis(state.Created), UpdatedAtUnixMillis: millis(state.Updated), Canceled: state.Canceled, Seq: state.Seq, Ignored: uint32(state.Ignored)}
+	if state.Process.ApprovalRequired && !state.ProcessAllowed && !state.Canceled {
+		l := state.Process.RepositoryLayer()
+		out.PendingProcessDigest, out.ProcessSource = l.Digest, l.Source
+		raw, _ := state.Process.Snapshot.YAML()
+		out.PendingProcessYaml = string(raw)
+	}
 	out.CollectionId = state.Workspace
 	if o := state.Origin; o != nil {
 		out.Origin = &pb.Item{Ref: &pb.ItemRef{Provider: o.Provider, Key: o.Key}, Kind: o.Kind, Title: o.Title, Url: o.URL, ClosingReference: o.ClosingReference}

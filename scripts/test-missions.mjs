@@ -192,6 +192,14 @@ try {
   await expect(awaiting.locator('.trust-badge')).toHaveText('Claimed');
   await expect(awaiting.locator('.delivery-verdict')).toHaveText(/Blocked · generate blocked, api not run/, { timeout: 15_000 });
   await expect(inbox.locator('.agents-summary')).toHaveText('1 waiting for you');
+  const pending = fixture.missions.create('Use repository process');
+  Object.assign(pending, { pendingProcessDigest: 'sha256:fixture', processSource: 'api/.lazybox/process.yaml', pendingProcessYaml: 'name: fixture' });
+  const processes = inbox.getByRole('region', { name: 'Repository processes' });
+  await processes.getByText(pending.processSource).click();
+  await expect(processes).toContainText('name: fixture');
+  await processes.getByRole('button', { name: 'Allow this process version' }).click();
+  await expect(processes).toHaveCount(0);
+  assert.equal(pending.pendingProcessDigest, '');
 
   const reopenBoard = async () => {
     await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Missions', exact: true }).click();

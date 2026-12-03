@@ -3662,6 +3662,8 @@ message CreateMissionRequest {
   // Inherit the issue snapshot from this workspace when present.
   string collection_id = 4;
   Item origin = 5;
+  // Member whose process applies when several have one.
+  string process_repository = 6;
 }
 message UpdateMissionRequest {
   string mission_id = 1;
@@ -3690,6 +3692,7 @@ message UpdateMissionRequest {
     BudgetRaise raise_budget = 17;
     IntegrationPrepare prepare_candidate = 18;
     IntegrationPromote promote_candidate = 19;
+    string allow_process_digest = 20;
   }
 }
 message IntegrationPrepare {
@@ -3905,6 +3908,10 @@ message Mission {
   string accepted_candidate_id = 26;
   Item origin = 27;
   string collection_id = 28;
+  // Present while this pinned repository process needs the owner's approval.
+  string pending_process_digest = 29;
+  string process_source = 30;
+  string pending_process_yaml = 31;
 }
 message MissionGoal { string id = 1; string title = 2; }
 message MissionTask {

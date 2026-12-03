@@ -1,6 +1,8 @@
 package work
 
 import (
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/process"
@@ -48,9 +50,18 @@ func PolicyFor(preset string) (Policy, error) {
 	if preset == "" {
 		preset = DefaultPreset
 	}
-	e := process.Resolve(nil, nil, process.Options{Preset: preset})
+	e := process.Resolve(nil, nil, process.Options{Preset: preset, Runnable: true})
+	pin, err := PinProcess(e, "")
+	if err != nil {
+		return nil, err
+	}
+	return pinned{pin}, nil
+}
+
+// PinProcess captures the complete resolved document and the user's ceiling.
+func PinProcess(e *process.Effective, repository string) (ProcessPayload, error) {
 	if !e.Valid() {
-		return nil, fmt.Errorf("%w: process preset %q is not valid: %v", ErrRefused, preset, e.Issues.Err())
+		return ProcessPayload{}, fmt.Errorf("%w: %v", ErrRefused, e.Issues.Err())
 	}
 	gate := ""
 	for _, r := range e.Process.Rules {
@@ -60,10 +71,11 @@ func PolicyFor(preset string) (Policy, error) {
 			}
 		}
 	}
-	if g, ok := e.Process.Gates.Get(gate); !ok || g == nil || g.Kind != "human" {
-		return nil, fmt.Errorf("%w: process preset %q does not ask a person to accept a report; this Runner runs only processes that do", ErrRefused, preset)
+	done := "accepted"
+	if gate != "" {
+		done = gate
 	}
-	return pinned{ProcessPayload{Preset: e.Preset, Digest: e.Digest, Autonomy: e.Process.Autonomy, ReportGate: gate, DoneGate: gate}}, nil
+	return ProcessPayload{Preset: e.Preset, Digest: e.Digest, Autonomy: e.Process.Autonomy, ReportGate: gate, DoneGate: done, Snapshot: e.Process, Layers: e.Layers, Ceiling: &e.Ceiling, Repository: repository}, nil
 }
 
 // SoloPair is the default preset's policy.
@@ -78,13 +90,25 @@ func SoloPair() Policy {
 // policyOf is the policy a pinned payload names: the gates it pinned, or, for
 // a log from before gates were pinned, its preset as resolved now.
 func policyOf(p ProcessPayload) (Policy, error) {
+	if p.Snapshot != nil {
+		raw, err := json.Marshal(p.Snapshot)
+		if err != nil || p.Digest != fmt.Sprintf("sha256:%x", sha256.Sum256(raw)) {
+			return nil, refuse("pinned process digest mismatch")
+		}
+		return pinned{p}, nil
+	}
 	if p.ReportGate != "" && p.DoneGate != "" {
 		return pinned{p}, nil
 	}
 	return PolicyFor(p.Preset)
 }
 
-// payloadOf is what a mission pins of its policy.
-func payloadOf(p Policy) ProcessPayload {
-	return ProcessPayload{Preset: p.Preset(), Digest: p.Digest(), Autonomy: p.Autonomy(), ReportGate: p.ReportGate(), DoneGate: p.DoneGate()}
+// RepositoryLayer identifies the file whose content the owner approves.
+func (p ProcessPayload) RepositoryLayer() process.LayerInfo {
+	for _, l := range p.Layers {
+		if l.Kind == process.LayerRepository {
+			return l
+		}
+	}
+	return process.LayerInfo{}
 }

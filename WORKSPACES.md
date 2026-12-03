@@ -1468,7 +1468,7 @@ still fails, existing entries remain visible and **Retry history refresh**
 appears below **History**. History polling pauses while the Runner is slow
 or disconnected and resumes automatically when it responds again.
 
-Deletion treats a member folder with a missing Git link as potentially dirty, even after Git prunes its worktree registration. Explicitly discarding it removes the remaining workspace files and preserves the source repository and branch.
+Deletion treats a member folder with a missing Git link as potentially dirty, even after Git prunes its worktree registration. Explicitly discarding it removes the remaining workspace files and preserves the source repository and branch. If the recorded source directory is missing and the checkout’s Git link is missing or points into that directory, the preview also requires explicit consent to discard the remaining workspace files.
 
 ### Arranging detached windows on desktop
 

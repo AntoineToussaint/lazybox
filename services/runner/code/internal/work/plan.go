@@ -178,6 +178,28 @@ func pathsMeet(a, b string) (string, bool) {
 	return "", false
 }
 
+// CanPropose checks the active planner assignment and its pinned scope.
+func (s *State) CanPropose(conversation, grant string) bool {
+	t, a := s.ParentOf(conversation)
+	if t == nil || a == nil || a != t.Current() || a.Ended || a.Grant != grant || a.Parent != MissionHolder(s.ID) || s.Process.Snapshot == nil || (s.Phase != "understand" && s.Phase != "plan") {
+		return false
+	}
+	role, _ := s.Process.Snapshot.Roles.Get(a.Role)
+	return role.HasScope("plan.propose") && s.Live(s.Grant(grant))
+}
+
+func (s *State) cleanCritique(p *Plan) bool {
+	if p == nil || p.Contract == nil {
+		return false
+	}
+	t, _ := s.ParentOf(p.ProposedBy.Conversation)
+	if t == nil || t.Current() == nil {
+		return false
+	}
+	v := t.Verdict
+	return v.Attempt == t.Current().ID && v.Role == "critic" && v.Plan == p.Plan && v.Version == p.Contract.Version && v.Verdict == OutcomePass
+}
+
 // PlanOf returns a plan of the mission, or nil.
 func (s *State) PlanOf(id string) *Plan {
 	for _, p := range s.Plans {
@@ -304,8 +326,8 @@ func (s *State) foldPlan(e Event) error {
 			return refuse("plan %q exists", p.Plan)
 		}
 		g := s.Grant(p.Grant)
-		if g == nil || !s.Live(g) || e.Actor.Kind != ActorAgent || e.Actor.Conversation != g.Holder {
-			return refuse("only an orchestrator with a grant in force proposes a plan")
+		if g == nil || !s.Live(g) || e.Actor.Kind != ActorAgent || (e.Actor.Conversation != g.Holder && !s.CanPropose(e.Actor.Conversation, p.Grant)) {
+			return refuse("only the planner or a granted orchestrator proposes a plan")
 		}
 		if len(p.Tasks) == 0 || len(p.Tasks) > MaxPlanTasks {
 			return refuse("a plan has 1 to %d tasks", MaxPlanTasks)
@@ -339,6 +361,9 @@ func (s *State) foldPlan(e Event) error {
 		// A new proposal replaces one still waiting.
 		if old := s.PendingPlan(p.Grant); old != nil {
 			old.State = PlanStateSuperseded
+			if s.MissionGate == "contract" {
+				s.MissionGate = ""
+			}
 		}
 		s.Plans = append(s.Plans, &Plan{PlanPayload: p, State: PlanStateProposed, ProposedBy: e.Actor, Proposed: e.At, ProposedSeq: e.Seq})
 	case PlanApproved, PlanRejected:
@@ -361,6 +386,14 @@ func (s *State) foldPlan(e Event) error {
 		g := s.Grant(p.Grant)
 		if g == nil || !s.Live(g) {
 			return refuse("the plan's grant is no longer in force")
+		}
+		if s.Process.Preset == "issue-to-pr" && g.Holder == MissionHolder(s.ID) {
+			if s.MissionGate != "contract" || !s.cleanCritique(p) {
+				return refuse("the current plan and spec need a clean critique before contract approval")
+			}
+			if (g.Ceiling.BudgetUSD > 0 && (d.CapUSD == 0 || d.CapUSD > g.Ceiling.BudgetUSD)) || d.MaxChildren > g.Ceiling.MaxChildren {
+				return refuse("approval exceeds the mission ceiling")
+			}
 		}
 		if d.CapUSD < 0 || d.CapUSD > 10000 {
 			return refuse("a cap between $0 (none) and $10,000")
@@ -477,8 +510,24 @@ func (s *Store) DecidePlan(mission, plan string, actor Actor, key string, approv
 	if p == nil {
 		return nil, refuse("plan %q does not exist", plan)
 	}
+	contract := current.Process.Preset == "issue-to-pr" && current.Grant(p.Grant) != nil && current.Grant(p.Grant).Holder == MissionHolder(mission)
+	var gate []Draft
+	if contract {
+		if current.MissionGate != "contract" || !current.cleanCritique(p) {
+			return nil, refuse("the current plan and spec need a clean critique before a contract decision")
+		}
+		if capUSD == 0 {
+			capUSD = current.Grant(p.Grant).Ceiling.BudgetUSD
+		}
+		kind := GateRejected
+		if approve {
+			kind = GatePassed
+		}
+		gate = []Draft{{Subject: MissionSubject, Type: kind, Actor: actor, Payload: GatePayload{Gate: "contract", Note: note}}}
+	}
 	if !approve {
-		state, _, err := s.Append(mission, Draft{Subject: "plan:" + plan, Type: PlanRejected, Actor: actor, Idempotency: key, Payload: PlanDecisionPayload{Plan: plan, Note: note}})
+		rejection := Draft{Subject: "plan:" + plan, Type: PlanRejected, Actor: actor, Idempotency: key, Payload: PlanDecisionPayload{Plan: plan, Note: note}}
+		state, _, err := s.Append(mission, append([]Draft{rejection}, gate...)...)
 		return state, err
 	}
 	ids := map[string]string{}
@@ -487,6 +536,7 @@ func (s *Store) DecidePlan(mission, plan string, actor Actor, key string, approv
 		ids[t.Key] = shortID("t")
 	}
 	drafts = append(drafts, Draft{Subject: "plan:" + plan, Type: PlanApproved, Actor: actor, Idempotency: key, Payload: PlanDecisionPayload{Plan: plan, CapUSD: capUSD, MaxChildren: maxChildren, Note: note, Tasks: ids}})
+	drafts = append(drafts, gate...)
 	// Tasks in an order where each comes after what it waits for.
 	done := map[string]bool{}
 	for len(done) < len(p.Tasks) {

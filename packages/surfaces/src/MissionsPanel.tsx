@@ -141,6 +141,7 @@ function MissionBoard({ missionId, collections, viewState, onShowSession, onShow
   const contracted = mission.plans.some(p => p.state === 'approved' && !!p.contract);
   return <div ref={boardRef} className="mission-board" data-mission={mission.id}>
     <div className="mission-head">
+      {mission.phases.length>0 && <ol aria-label="Mission phases" className="mission-phases">{mission.phases.map(p => <li key={p} aria-current={p===mission.phase?'step':undefined}>{p}</li>)}</ol>}
       <div className="mission-title"><h3>{mission.title}</h3><ItemOriginChip snapshot={mission.origin}/>
         <span className="mission-process" title={`Process ${mission.process}, pinned when the mission started (${mission.processDigest}). A report asks you to accept the task; only you can.`}>{mission.process === 'solo-pair' ? 'One agent per task' : mission.process} · you accept each task</span>
       </div>

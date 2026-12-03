@@ -40,9 +40,9 @@ const PromptSourceReview = "review"
 
 // ReviewRequest is what the person asked to review, and by whom.
 type ReviewRequest struct {
-	MissionIntent, MissionID, TaskID, AttemptID string
-	RequestKey                                  string
-	TemplateID                                  string
+	MissionIntent, MissionID, TaskID, AttemptID, MissionPlan string
+	RequestKey                                               string
+	TemplateID                                               string
 	// Workspace may be empty: the source conversation's.
 	Workspace string
 	// Source is the conversation (an execution of it) whose work is reviewed.
@@ -753,6 +753,7 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 		run.Detail += " " + fallback
 	}
 	run.Fallback, run.Focus = fallback, focus
+	run.MissionPlan = req.MissionPlan
 	run.Mission, run.Task, run.ReviewAttempt, run.MissionIntent = missionID, taskID, attemptID, req.MissionIntent
 	if bound {
 		run.ContractDigest = contract.Digest
@@ -911,6 +912,21 @@ func lowerFirst(text string) string {
 // it is an attempt: pending while it runs, failing while blockers are open.
 func (b *Bench) recordReviewEvidence(run reviews.Run, counts reviews.Counts, finished bool) {
 	if b.Work == nil || run.SourceConversation == "" {
+		return
+	}
+	if run.ArtifactID != "" {
+		if finished && run.MissionPlan != "" && !run.InProgress() {
+			outcome := work.OutcomeUnknown
+			if counts.Blockers+counts.Majors > 0 {
+				outcome = work.OutcomeFail
+			} else if run.State == reviews.RunDone && run.StopReason == reviews.StopClean {
+				outcome = work.OutcomePass
+			}
+			ref := fmt.Sprintf("review:%s@%d", run.ID, run.Round)
+			if err := b.reviewFact(run, work.VerdictRecorded, ref+"/verdict/"+outcome, work.Assessment{Ref: ref, Verdict: outcome}); err != nil {
+				log.Printf("record critique %s: %v", run.ID, err)
+			}
+		}
 		return
 	}
 	ev := work.Evidence{Kind: work.EvidenceReview, Ref: "review:" + run.ID, Title: run.ReviewerLabel + " review of " + lowerFirst(run.ScopeLabel), Outcome: work.OutcomePending, Detail: "running",

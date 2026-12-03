@@ -41,9 +41,9 @@ import './new-task.css';
 
 /** The work item a task starts from (an issue), and whether its comments go to the agent. */
 type ItemChoice = { provider: string; key: string };
-type Draft = { prompt: string; identities: string[]; empty: boolean; name?: string; branch?: string; /** The branch each repository starts from, chosen in this sheet. */ starts?: Record<string, string>; provider: string; profile: string; model?: string; effort?: string; gateway?: string; mode: TaskMode; behaviorProfile?: string; item?: ItemChoice; withoutComments?: boolean };
+type Draft = {mission?: boolean; prompt: string; identities: string[]; empty: boolean; name?: string; branch?: string; /** The branch each repository starts from, chosen in this sheet. */ starts?: Record<string, string>; provider: string; profile: string; model?: string; effort?: string; gateway?: string; mode: TaskMode; behaviorProfile?: string; item?: ItemChoice; withoutComments?: boolean };
 /** `message` is what is sent: the prompt, then the item's quoted context when there is one. */
-type Plan = { prompt: string; message: string; name: string; branch: string; identities: string[]; starts: Record<string, string>; empty: boolean; provider: string; profileId: string; model: string; effort: string; gateway: string; mode: TaskMode; behaviorProfile: string; agent: string; item?: ItemChoice };
+type Plan = { mission?: boolean; prompt: string; message: string; name: string; branch: string; identities: string[]; starts: Record<string, string>; empty: boolean; provider: string; profileId: string; model: string; effort: string; gateway: string; mode: TaskMode; behaviorProfile: string; agent: string; item?: ItemChoice };
 type Progress = (message: string) => void;
 /** Where a start got to, so trying again picks up there instead of making a second workspace. */
 type Attempt = { spec: string; requestKey: string; operationId: string; collectionId?: string; sessionId?: string; sent?: boolean; message?: string;
@@ -69,6 +69,11 @@ async function startTask(api: RunnerClient, plan: Plan, attempt: Attempt, progre
     attempt.collectionId = collection.id;
     // The Runner now remembers each choice (and may have just cloned a repository): the next sheet asks it again.
     forgetStarts(api, plan.identities);
+  }
+  if (plan.mission && plan.item) {
+    progress('Starting the mission…');
+    const mission = await api.createMission({requestKey:attempt.operationId,collectionId:attempt.collectionId,startFrom:plan.item.key,title:plan.name,brief:plan.prompt,preset:'issue-to-pr',roleBindings:{worker:plan.provider+(plan.model ? ':'+plan.model : '')}});
+    return {collectionId:mission.collectionId,sessionId:''};
   }
   if (!attempt.sessionId) {
     progress(`Starting ${plan.agent}…`);
@@ -297,7 +302,7 @@ function NewTaskSheet({ ref, viewState, failure, pickIssue = 0, onClose, onStart
       if (found.field === 'name' || found.field === 'branch') setEditingName(true);
       return undefined;
     }
-    return { prompt: draft.prompt, message, name, branch, identities: draft.empty ? [] : draft.identities, starts: draft.empty ? {} : startsFor(draft.identities, draft.starts || {}), empty: draft.empty, provider: draft.provider, profileId, model: draft.model || '', effort: draft.effort || '', gateway: draft.gateway || '', mode: behaviorProfile === CHECK_IN_FIRST ? 'read-only' : safe.mode as TaskMode, behaviorProfile, agent, item: itemRef ? { provider: itemRef.provider, key: itemRef.key } : undefined };
+    return {mission:!!itemRef && draft.mission, prompt: draft.prompt, message, name, branch, identities: draft.empty ? [] : draft.identities, starts: draft.empty ? {} : startsFor(draft.identities, draft.starts || {}), empty: draft.empty, provider: draft.provider, profileId, model: draft.model || '', effort: draft.effort || '', gateway: draft.gateway || '', mode: behaviorProfile === CHECK_IN_FIRST ? 'read-only' : safe.mode as TaskMode, behaviorProfile, agent, item: itemRef ? { provider: itemRef.provider, key: itemRef.key } : undefined };
   };
 
   const start = async (inBackground: boolean) => {
@@ -404,6 +409,7 @@ function NewTaskSheet({ ref, viewState, failure, pickIssue = 0, onClose, onStart
           </p>}
         {pickerOpen && !itemRef && <ItemPicker onPick={picked => picked.ref && attach({ provider: picked.ref.provider, key: picked.ref.key })} onClose={() => { setPickerOpen(false); prompt.current?.focus(); }}/>}
       </div>
+      {itemRef && <label className="new-task-label"><input type="checkbox" disabled={busy} checked={!!draft.mission} onChange={e=>change({mission:e.target.checked})}/>Run as a mission</label>}
       {itemRef && !another && <StartedNotice refValue={itemRef} workspaces={startedFrom}
         onOpen={workspace => { if (unsent) unsent = { ...unsent, item: undefined, withoutComments: false }; onClose(); onStarted({ collectionId: workspace.id, sessionId: '', commandId: '' }); }}
         onAnother={() => { setAnother(true); prompt.current?.focus(); }}/>}

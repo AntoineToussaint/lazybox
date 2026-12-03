@@ -27,6 +27,7 @@ var events = []EventType{
 	{Name: "mission.brief_changed", Family: "mission"},
 	{Name: "mission.process_pinned", Family: "mission"},
 	{Name: "mission.canceled", Family: "mission"},
+	{Name: "plan.proposed", Family: "plan", Vars: []string{"plan", "task"}},
 	{Name: "goal.created", Family: "plan", Vars: []string{"goal"}},
 	{Name: "assertion.added", Family: "plan", Vars: []string{"goal", "assertion"}},
 	{Name: "assertion.changed", Family: "plan", Vars: []string{"goal", "assertion"}},
@@ -51,7 +52,7 @@ var events = []EventType{
 	{Name: "decision.recorded", Family: "decisions", Vars: []string{"decision"}},
 	{Name: "decision.superseded", Family: "decisions", Vars: []string{"decision"}},
 	{Name: "phase.proposed", Family: "flow", Vars: []string{"phase"}},
-	{Name: "phase.entered", Family: "flow", Vars: []string{"phase"}},
+	{Name: "phase.entered", Family: "flow", Vars: []string{"phase", "task"}},
 	{Name: "gate.requested", Family: "flow", Vars: []string{"gate", "task"}},
 	{Name: "gate.passed", Family: "flow", Vars: []string{"gate", "task"}},
 	{Name: "gate.rejected", Family: "flow", Vars: []string{"gate", "task"}},
@@ -92,6 +93,7 @@ func LookupEvent(name string) (EventType, bool) {
 // cause. A scope with a parameter is written scope:param (task.create:fix,
 // session.spawn:worker). There is deliberately no scope that passes a gate.
 var scopes = map[string][]string{
+	"plan.propose":       {"plan.proposed"},
 	"mission.read":       nil,
 	"evidence.read":      nil,
 	"decision.read":      nil,

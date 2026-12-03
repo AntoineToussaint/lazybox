@@ -19,6 +19,7 @@ func TestPresetsLoadAndValidate(t *testing.T) {
 		autonomy  int
 	}{
 		{SoloPair, nil, "", 3},
+		{IssueToPR, nil, "", 4},
 		{ReviewedTeam, nil, "", 4},
 		{Factory, factoryCeiling, "container", 5},
 	} {

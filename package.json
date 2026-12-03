@@ -126,6 +126,7 @@
     "test:remote-pairing": "node scripts/test-remote-pairing.mjs",
     "test:remote-inbox": "node scripts/test-remote-inbox.mjs",
     "test:remote-push": "node scripts/test-remote-push.mjs",
+    "test:mission-flow": "node scripts/test-mission-flow.mjs",
     "test:missions": "node scripts/test-missions.mjs",
     "test:orchestration": "node scripts/test-orchestration.mjs",
     "test:orchestration-plans": "node scripts/test-orchestration-plans.mjs",

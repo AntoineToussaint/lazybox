@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/process"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources"
 	"os"
 	"strings"
@@ -79,18 +80,54 @@ func (s *Service) CreateMission(ctx context.Context, r *pb.CreateMissionRequest)
 	if prior := store.Created(r.RequestKey); prior != nil {
 		return s.wireMission(ctx, prior, nil, true), nil
 	}
+	collection, title, item, preset := r.CollectionId, r.Title, r.Origin, r.Preset
+	if r.StartFrom != "" {
+		if r.RequestKey == "" {
+			return nil, grpcError(codes.InvalidArgument, errors.New("mission start requires an operation key"))
+		}
+		ref, err := s.Bench.ResolveItem(r.StartFrom)
+		if err != nil {
+			return nil, grpcError(codes.InvalidArgument, err)
+		}
+		if preset == "" {
+			preset = process.IssueToPR
+		}
+		if r.RequestedAutonomy != 0 && r.RequestedAutonomy != 3 && r.RequestedAutonomy != 4 {
+			return nil, grpcError(codes.InvalidArgument, errors.New("mission start supports autonomy 3 or 4"))
+		}
+		if collection == "" {
+			ws, err := s.Bench.PrepareWorkspaceFromItem(ctx, r.RequestKey, "", "", nil, nil, ref, func(string, string) error { return ctx.Err() })
+			if err != nil {
+				return nil, rpcError(err)
+			}
+			collection = ws.ID
+			if title == "" {
+				title = ws.Name
+			}
+		}
+		item = &pb.Item{Ref: ref}
+		if detail, err := s.GetItem(ctx, &pb.ItemRequest{Ref: ref}); err == nil && detail.Item != nil {
+			item = detail.Item
+		}
+		if title == "" {
+			title = item.Title
+		}
+		if title == "" {
+			title = ref.Key
+		}
+	}
 	var origin *sources.Origin
-	if item := r.Origin; item != nil {
+	if item != nil {
 		origin = &sources.Origin{Provider: item.GetRef().GetProvider(), Key: item.GetRef().GetKey(), Kind: item.Kind, Title: item.Title, URL: item.Url, ClosingReference: item.ClosingReference}
 		if err := origin.Validate(); err != nil {
 			return nil, grpcError(codes.InvalidArgument, err)
 		}
 	}
-	if r.CollectionId != "" {
+	if collection != "" {
 		if s.Bench.Collections == nil {
 			return nil, grpcError(codes.FailedPrecondition, errors.New("workspace storage unavailable"))
 		}
-		c, err := s.Bench.Collections.Get(r.CollectionId)
+		c, err := s.Bench.Collections.Get(collection)
 		if err != nil {
 			return nil, rpcError(err)
 		}
@@ -101,7 +138,7 @@ func (s *Service) CreateMission(ctx context.Context, r *pb.CreateMissionRequest)
 			origin = c.Origin
 		}
 	}
-	resolved, err := s.Bench.OrchestrationProcess(r.CollectionId, r.ProcessRepository, 1)
+	resolved, err := s.Bench.ResolveMissionProcess(collection, r.ProcessRepository, process.Options{Preset: preset, Tasks: 1, Autonomy: int(r.RequestedAutonomy), Bindings: r.RoleBindings})
 	if err != nil {
 		return nil, rpcError(err)
 	}
@@ -112,7 +149,7 @@ func (s *Service) CreateMission(ctx context.Context, r *pb.CreateMissionRequest)
 	if err != nil {
 		return nil, workError(err)
 	}
-	state, err := store.CreateMission(work.Human, r.RequestKey, work.MissionPayload{Title: r.Title, Brief: r.Brief, Workspace: r.CollectionId, Origin: origin}, pin, s.Bench.DriverCeiling(pin))
+	state, err := store.CreateMission(work.Human, r.RequestKey, work.MissionPayload{Title: title, Brief: r.Brief, Workspace: collection, Origin: origin}, pin, s.Bench.DriverCeiling(pin))
 	if err != nil {
 		return nil, workError(err)
 	}

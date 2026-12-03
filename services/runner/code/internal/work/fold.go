@@ -343,6 +343,12 @@ func (s *State) fold(e Event) error {
 			return refuse("unknown human mission gate")
 		}
 		if e.Type == GateRequested {
+			if gate.Gate == "contract" && s.Process.Preset == "issue-to-pr" {
+				g := s.HeldBy(MissionHolder(s.ID))
+				if g == nil || !s.cleanCritique(s.PendingPlan(g.Grant)) {
+					return refuse("critique no longer matches the proposed contract")
+				}
+			}
 			if s.MissionGate != "" {
 				return refuse("a mission gate is already open")
 			}

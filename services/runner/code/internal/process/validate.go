@@ -477,7 +477,7 @@ func (v *validator) instructions(at Path, in Instructions) {
 			return
 		}
 		if v.opts.Files != nil {
-			if _, err := fs.Stat(v.opts.Files, path.Clean(in.File)); err != nil {
+			if _, err := fs.Stat(v.opts.Files, path.Clean(in.File)); err != nil && BuiltinInstructions(in.File) == "" {
 				v.warnf(at.Key("file"), "%s does not exist in this repository; the role starts without these instructions", in.File)
 			}
 		}

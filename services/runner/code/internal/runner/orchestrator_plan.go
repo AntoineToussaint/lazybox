@@ -30,11 +30,28 @@ func planBriefing(required bool) string {
 	return how + " Agents you start without a plan carry no estimate."
 }
 
+// CanProposePlan checks the session-specific authority of the plan RPC.
+func (b *Bench) CanProposePlan(session string) bool {
+	c, err := b.orchestrationCaller(session)
+	return err == nil && (c.holds || c.planner())
+}
+
+func (c orchestrationCaller) planner() bool {
+	return c.isChild && c.parent.Mission.CanPropose(c.conversation, c.parent.Attempt.Grant)
+}
+
 // ProposePlan records the calling orchestrator's plan for the person.
 func (b *Bench) ProposePlan(ctx context.Context, session, operation, summary string, tasks []work.PlanTask, artifactID string, version uint32) (*work.State, *work.Plan, error) {
 	c, err := b.orchestrationCaller(session)
 	if err != nil {
 		return nil, nil, err
+	}
+	if !c.holds && c.planner() {
+		c.held = work.Held{Mission: c.parent.Mission, Grant: c.parent.Mission.Grant(c.parent.Attempt.Grant)}
+		c.holds = true
+		if artifactID == "" || version == 0 {
+			return nil, nil, fmt.Errorf("%w: the planner must pin a versioned spec", work.ErrRefused)
+		}
 	}
 	if !c.holds {
 		return nil, nil, ErrNoGrant

@@ -3667,6 +3667,12 @@ message CreateMissionRequest {
   Item origin = 5;
   // Member whose process applies when several have one.
   string process_repository = 6;
+  // Start the pinned process from this tracker reference, preparing a workspace if collection_id is empty.
+  string start_from = 7;
+  string preset = 8;
+  uint32 requested_autonomy = 9;
+  map<string,string> role_bindings = 10; // role -> provider[:model]
+
 }
 message UpdateMissionRequest {
   string mission_id = 1;

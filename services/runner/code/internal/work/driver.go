@@ -56,6 +56,7 @@ func ruleVariables(s *State, e Event) map[string]any {
 			evidence = append(evidence, item)
 		}
 		task["evidence"] = evidence
+		task["reported"] = len(t.Reports) > 0
 		task["delivery"] = "unverified"
 		task["review_clean"] = false
 		if a := t.Current(); a != nil {
@@ -67,9 +68,14 @@ func ruleVariables(s *State, e Event) map[string]any {
 		task["claims_evidence"] = len(t.Reports) > 0 && len(t.Reports[len(t.Reports)-1].Evidence) > 0
 		task["retries_left"] = int64(s.RetriesLeft(taskID))
 	}
+	if e.Type == PlanProposed {
+		if t, _ := s.ParentOf(e.Actor.Conversation); t != nil {
+			task["id"] = t.ID
+		}
+	}
 	vars := map[string]any{
 		"event":   map[string]any{"id": e.ID, "type": e.Type, "seq": e.Seq},
-		"mission": map[string]any{"id": s.ID, "phase": s.Phase, "autonomy": int64(s.Process.Autonomy)},
+		"mission": map[string]any{"id": s.ID, "phase": s.Phase, "has_plan": len(s.Plans) > 0, "autonomy": int64(s.Process.Autonomy)},
 		"task":    task,
 	}
 	if kind, _, ok := strings.Cut(e.Type, "."); ok && kind != "task" && kind != "mission" {
@@ -98,6 +104,13 @@ func Decide(s *State, e Event, p *process.Process) []Action {
 		}
 		vars := ruleVariables(s, e)
 		task := vars["task"].(map[string]any)["id"].(string)
+		if r.Do.RequestGate == "contract" && s.Process.Preset == "issue-to-pr" {
+			g := s.HeldBy(MissionHolder(s.ID))
+			if g == nil || !s.cleanCritique(s.PendingPlan(g.Grant)) {
+				continue
+			}
+			task = ""
+		}
 		if s.Task(task) == nil {
 			task = ""
 		}

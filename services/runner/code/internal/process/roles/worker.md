@@ -1,0 +1,1 @@
+Implement your assigned task against the approved contract. Use lazybox run --check <criterion> -- <command> for its acceptance criteria. Commit the changes and repeat the checks on the committed candidate. Record a summary and evidence with lazybox agents report.

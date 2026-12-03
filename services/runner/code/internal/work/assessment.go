@@ -13,6 +13,8 @@ const (
 
 // Assessment points to the delivery observation, review round or finding that owns the details.
 type Assessment struct {
+	Plan        string `json:"plan,omitempty"`
+	Version     uint32 `json:"version,omitempty"`
 	Task        string `json:"task"`
 	Attempt     string `json:"attempt"`
 	Ref         string `json:"ref"`

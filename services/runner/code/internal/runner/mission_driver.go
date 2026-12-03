@@ -106,6 +106,9 @@ func (b *Bench) performRule(ctx context.Context, s *work.State, intent work.Even
 	}
 	switch {
 	case a.Do.RequestGate != "":
+		if a.Task == "" {
+			intent.Subject = work.MissionSubject
+		}
 		return record(work.GateRequested, work.GatePayload{Gate: a.Do.RequestGate, Task: a.Task})
 	case a.Do.EnterNextPhase || a.Do.EnterPhase != "":
 		return record(work.PhaseEntered, a)
@@ -123,13 +126,40 @@ func (b *Bench) performRule(ctx context.Context, s *work.State, intent work.Even
 			return err
 		}
 		a.Task = id
-		return b.startRuleRole(ctx, s, a, a.Do.Assign, actor)
-	case a.Do.Start == "reviewer" || a.Do.Start == "verifier":
+		return b.startRuleRole(ctx, s, a, a.Do.Assign, actor, intent.ID)
+	case a.Do.Start == "reviewer" || a.Do.Start == "verifier" || a.Do.Start == "critic":
 		return b.startRuleReview(ctx, s, a, intent.ID)
+	case a.Do.Start == "worker" && a.Task == "" && len(s.Plans) > 0:
+		for _, p := range s.Plans {
+			if p.State != work.PlanStateApproved {
+				continue
+			}
+			for _, entry := range p.Tasks {
+				t := s.Task(p.Created[entry.Key])
+				if t == nil || t.Current() != nil || len(t.BlockedBy) > 0 {
+					continue
+				}
+				child := a
+				child.Task = t.ID
+				child.Key = a.Key + "/" + t.ID
+				if err := b.startRuleRole(ctx, s, child, "worker", actor, intent.ID); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
 	case a.Do.Start != "":
-		return b.startRuleRole(ctx, s, a, a.Do.Start, actor)
+		return b.startRuleRole(ctx, s, a, a.Do.Start, actor, intent.ID)
 	case a.Do.Send != "" || a.Do.Stop != "":
 		t := s.Task(a.Task)
+		if t == nil {
+			for _, candidate := range s.Tasks {
+				if at := candidate.Current(); at != nil && !at.Ended && at.Role == firstOf(a.Do.Send, a.Do.Stop) {
+					t = candidate
+					break
+				}
+			}
+		}
 		if t == nil || t.Current() == nil {
 			return errors.New("no target conversation on the task")
 		}
@@ -168,7 +198,7 @@ func (b *Bench) performRule(ctx context.Context, s *work.State, intent work.Even
 	return fmt.Errorf("unsupported action in pinned rule %d", a.Rule)
 }
 
-func (b *Bench) startRuleRole(ctx context.Context, s *work.State, a work.Action, name string, actor work.Actor) error {
+func (b *Bench) startRuleRole(ctx context.Context, s *work.State, a work.Action, name string, actor work.Actor, cause string) error {
 	g := s.HeldBy(work.MissionHolder(s.ID))
 	if g == nil {
 		return errors.New("mission has no live driver grant")
@@ -201,7 +231,8 @@ func (b *Bench) startRuleRole(ctx context.Context, s *work.State, a work.Action,
 	if !ok {
 		return fmt.Errorf("unknown role %s", name)
 	}
-	if err = b.checkBudget(ctx, s, g, 0, nil); err != nil {
+	entry, plan := s.ApprovedTaskPlan(g.Grant, a.Task)
+	if err = b.checkBudget(ctx, s, g, entry.EstimateUSD, nil); err != nil {
 		return err
 	}
 	if err = b.checkReview(s, g, nil); err != nil {
@@ -235,18 +266,30 @@ func (b *Bench) startRuleRole(ctx context.Context, s *work.State, a work.Action,
 	if err != nil {
 		return err
 	}
-	intent, _ := s.Event(a.Key)
-	d := &work.Dispatch{Cause: intent.ID, Title: title, Brief: brief, Model: role.Model, Effort: role.Effort, ParentTitle: "Mission driver", Instructions: instructions}
+	d := &work.Dispatch{Cause: cause, Title: title, Brief: brief, Model: role.Model, Effort: role.Effort, ParentTitle: "Mission driver", Instructions: instructions}
 	if d.Model == "default" {
 		d.Model = ""
 	}
 	d.Brief = title + "\n\n" + brief
+	if p := plan; p != nil {
+		if entry.Permission != "" {
+			permission = work.NarrowerPermission(permission, entry.Permission)
+		}
+		if p.Contract != nil {
+			d.Brief += fmt.Sprintf("\n\nApproved contract %s@%d\n%s", p.Contract.Artifact, p.Contract.Version, strings.Join(p.Contract.Criteria, "\n"))
+		}
+	}
+
 	if name == "planner" && s.Origin != nil {
 		d.Brief += "\n\n" + b.missionItemContext(ctx, s.Origin)
 	}
 	workspace := s.Workspace
 	if permission != work.PermissionReadOnly {
-		d.Baseline, err = b.planBaseline(ctx, s.Workspace)
+		if plan != nil && entry.Workspace == "pinned" {
+			d.Baseline = plan.Baseline
+		} else {
+			d.Baseline, err = b.planBaseline(ctx, s.Workspace)
+		}
 		if err != nil {
 			return err
 		}
@@ -306,6 +349,5 @@ func (b *Bench) ruleInstructions(s *work.State, r *process.Role) (string, error)
 		}
 		root.Close()
 	}
-	// Process validation reports missing optional role files.
-	return "", nil
+	return process.BuiltinInstructions(i.File), nil
 }

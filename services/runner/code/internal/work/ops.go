@@ -192,6 +192,13 @@ func (s *Store) Decide(id, task string, actor Actor, key string, pass bool, note
 			return current, nil
 		}
 	}
+	if task == "" && current.Process.Preset == "issue-to-pr" && current.MissionGate == "contract" {
+		g := current.HeldBy(MissionHolder(id))
+		if g == nil || current.PendingPlan(g.Grant) == nil {
+			return nil, refuse("contract gate has no pending plan")
+		}
+		return s.DecidePlan(id, current.PendingPlan(g.Grant).Plan, actor, key, pass, 0, 0, note)
+	}
 	if task == "" && current.MissionGate != "" {
 		kind := GateRejected
 		if pass {

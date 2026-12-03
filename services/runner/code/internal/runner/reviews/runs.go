@@ -52,6 +52,7 @@ type Run struct {
 	ArtifactVersion         uint32 `json:"artifactVersion,omitempty"`
 	PreviousArtifactVersion uint32 `json:"previousArtifactVersion,omitempty"`
 
+	MissionPlan     string              `json:"missionPlan,omitempty"`
 	MissionIntent   string              `json:"missionIntent,omitempty"`
 	Verification    []VerificationCheck `json:"verification,omitempty"`
 	ContractDigest  string              `json:"contractDigest,omitempty"`

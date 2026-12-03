@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"reflect"
 	"slices"
+	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -133,6 +134,8 @@ func DefaultCeiling() Ceiling {
 
 // Options says what Resolve resolves for.
 type Options struct {
+	Autonomy int
+	Bindings map[string]string
 	// Runnable checks that this Runner can perform the rules.
 	Runnable bool
 	// Preset is used when no layer extends one; empty selects
@@ -225,6 +228,21 @@ func Resolve(user, repository *File, opts Options) *Effective {
 	for _, name := range merged.Roles.Keys {
 		if r := merged.Roles.Values[name]; r.Permission == "" {
 			r.Permission = "read_only"
+		}
+	}
+	if opts.Autonomy != 0 {
+		merged.Autonomy = opts.Autonomy
+	}
+	for _, name := range sortedKeys(opts.Bindings) {
+		role, ok := merged.Roles.Get(name)
+		provider, model, hasModel := strings.Cut(opts.Bindings[name], ":")
+		if !ok || provider == "" || (hasModel && model == "") {
+			e.Issues = append(e.Issues, Issue{Severity: Error, Message: fmt.Sprintf("invalid role binding %s=%s", name, opts.Bindings[name])})
+			continue
+		}
+		role.Provider = StringList{provider}
+		if hasModel {
+			role.Model = model
 		}
 	}
 	e.Process = merged

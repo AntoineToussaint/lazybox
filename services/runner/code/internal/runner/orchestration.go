@@ -40,6 +40,10 @@ var ErrNoProcessFile = errors.New("this workspace repository has no " + process.
 // the workspace repository whose file applies when several have one. It
 // starts nothing; the Runner provides no container isolation yet.
 func (b *Bench) OrchestrationProcess(collectionID, repository string, tasks int) (OrchestrationProcess, error) {
+	return b.ResolveMissionProcess(collectionID, repository, process.Options{Tasks: tasks})
+}
+
+func (b *Bench) ResolveMissionProcess(collectionID, repository string, options process.Options) (OrchestrationProcess, error) {
 	out := OrchestrationProcess{UserFile: b.Config.ProcessFile}
 	var user *process.File
 	if out.UserFile != "" {
@@ -52,7 +56,7 @@ func (b *Bench) OrchestrationProcess(collectionID, repository string, tasks int)
 			user = process.Parse(process.LayerUser, out.UserFile, data)
 		}
 	}
-	options := process.Options{Runnable: true, Tasks: tasks, Isolation: "none"}
+	options.Runnable, options.Isolation = true, "none"
 	var chosen *ProcessCandidate
 	if collectionID != "" {
 		if b.Collections == nil {

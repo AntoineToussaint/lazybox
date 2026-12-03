@@ -3,9 +3,11 @@ package runner
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/delivery"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/reviews"
@@ -39,8 +41,24 @@ func (b *Bench) startRuleReview(ctx context.Context, s *work.State, a work.Actio
 		return err
 	}
 	req := ReviewRequest{RequestKey: a.Key, Source: source.ID, Focus: focus, Model: role.Model, MissionIntent: intent, MissionID: s.ID, TaskID: t.ID, AttemptID: at.ID}
+	if a.Do.Start == "critic" {
+		plan := s.PlanOf(strings.TrimPrefix(intentSource(s, intent), "plan:"))
+		if plan == nil || plan.State != work.PlanStateProposed {
+			return nil
+		}
+		if plan.Contract == nil || len(plan.Contract.Bindings) == 0 {
+			return errors.New("critique requires a pinned specification with criteria")
+		}
+		graph, err := json.MarshalIndent(plan.Tasks, "", "  ")
+		if err != nil {
+			return err
+		}
+		req.Scope = artifactRef(plan.Contract.Artifact, plan.Contract.Version)
+		req.MissionPlan = plan.Plan
+		req.Focus += "\nProposed task graph\n" + string(graph)
+	}
 	for _, want := range role.Provider {
-		if want == "other_than_worker" {
+		if want == "other_than_worker" || want == "other_than_planner" {
 			want = otherProvider(source.Profile.Provider)
 		}
 		for _, p := range b.Profiles() {
@@ -121,8 +139,26 @@ func (b *Bench) reviewFact(run reviews.Run, kind, key string, p work.Assessment)
 	}
 	p.Task, p.Attempt, p.Round = run.Task, run.ReviewAttempt, run.Round
 	p.Role = "reviewer"
+	if run.ArtifactID != "" {
+		p.Role = "critic"
+		p.Plan = run.MissionPlan
+		p.Version = run.ArtifactVersion
+	}
 	if run.TemplateID == reviews.VerificationTemplate {
 		p.Role = "verifier"
 	}
 	return b.Work.Assess(s.ID, kind, run.MissionIntent, key, p)
+}
+
+func intentSource(s *work.State, intent string) string {
+	var cause string
+	for i := len(s.Events) - 1; i >= 0; i-- {
+		e := s.Events[i]
+		if e.ID == intent {
+			cause = e.CausedBy
+		} else if cause != "" && e.ID == cause {
+			return e.Subject
+		}
+	}
+	return ""
 }

@@ -530,6 +530,75 @@ notifications:
   - {on: status.reported, to: [inbox], digest: daily}
 ```
 
+### Preset: issue-to-pr
+
+Start this process with `lazybox mission start --from owner/repo#123`. The owner approves the reviewed contract and accepts the delivered result.
+
+```yaml
+version: 1
+name: issue-to-pr
+autonomy: 4
+budgets:
+  mission: {usd: 60, wall: 10h}
+  task: {usd: 12, retries: 2}
+  on_exhausted: escalate
+wip: {workers: 3, writers_per_repo: 1}
+roles:
+  planner:
+    provider: [claude, codex]
+    permission: read_only
+    scopes: [mission.read, plan.propose, evidence.read]
+    instructions: {file: .lazybox/roles/planner.md}
+  critic:
+    provider: other_than_planner
+    permission: read_only
+    scopes: [finding.file, evidence.read]
+    instructions: {file: .lazybox/roles/critic.md}
+  worker:
+    provider: [claude, codex]
+    permission: ask
+    scopes: [task.report, evidence.read]
+    instructions: {file: .lazybox/roles/worker.md}
+  reviewer:
+    provider: other_than_worker
+    permission: read_only
+    scopes: [finding.file, evidence.read]
+    instructions: {file: .lazybox/roles/reviewer.md}
+phases:
+  - {id: understand, exit: understood}
+  - {id: plan, exit: contract}
+  - {id: build, exit: reported}
+  - {id: verify, exit: delivered}
+  - {id: review, exit: reviewed}
+  - {id: deliver, exit: ci}
+  - {id: accept, exit: accepted}
+gates:
+  understood: {kind: rule, when: "mission.has_plan"}
+  contract: {kind: human, show: [brief, assertions, task_graph, findings, budget]}
+  reported: {kind: rule, when: "task.reported"}
+  delivered: {kind: rule, when: "task.delivery == 'delivered'"}
+  reviewed: {kind: rule, when: "task.review_clean"}
+  ci: {kind: check, when: "pr.checks_green"}
+  accepted: {kind: human, show: [contract_table, evidence, findings, cost]}
+rules:
+  - {on: mission.created, do: {start: planner}}
+  - {on: plan.proposed, if: "mission.phase == 'understand'", do: {enter_phase: plan}}
+  - {on: plan.proposed, do: {start: critic}}
+  - {on: verdict.recorded, if: "verdict.role == 'critic' && verdict.passed", do: {request_gate: contract}}
+  - {on: gate.rejected, if: "gate.id == 'contract'", do: {send: planner, text: "The person requested changes. Revise the spec and propose a new plan."}}
+  - {on: gate.passed, if: "gate.id == 'contract'", do: {enter_phase: build}}
+  - {on: phase.entered, if: "mission.phase == 'build'", do: {start: worker}}
+  - {on: task.reported, if: "mission.phase == 'build'", do: {enter_phase: verify}}
+  - {on: [phase.entered, delivery.assessed], limit: 1, if: "mission.phase == 'verify' && task.delivery == 'delivered'", do: {enter_phase: review}}
+  - {on: delivery.assessed, if: "task.delivery == 'failing' && task.retries_left > 0", do: {create_task: fix, assign: worker}}
+  - {on: delivery.assessed, if: "task.delivery == 'failing' && task.retries_left == 0", do: {escalate: Verification retry budget exhausted}}
+  - {on: phase.entered, if: "mission.phase == 'review'", do: {start: reviewer}}
+  - {on: verdict.recorded, if: "verdict.role == 'reviewer' && verdict.passed", do: {enter_phase: deliver}}
+  - {on: check.completed, if: "mission.phase == 'deliver' && pr.checks_green", do: {enter_phase: accept}}
+  - {on: phase.entered, if: "mission.phase == 'accept'", do: {request_gate: accepted}}
+```
+
+
 ## 5. On Lazybox V2
 
 ### What exists and what it becomes

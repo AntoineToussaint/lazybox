@@ -71,6 +71,8 @@ func (c *cli) mission(args []string) error {
 		return nil
 	}
 	switch args[0] {
+	case "start":
+		return c.missionStart(args[1:])
 	case "ls", "show", "new", "accept":
 		return c.missionTasks(args)
 	case "integrate", "promote":

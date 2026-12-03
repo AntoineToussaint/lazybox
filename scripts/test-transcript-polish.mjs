@@ -25,7 +25,7 @@ push(-597000,{type:'turn_ended'});
 // Hot reloads: the Runner restarts thirteen times while the agent works on.
 for(let i=0;i<13;i++)push(-590000+i*1000,{type:'runner_reattached',status:'native_process_adopted'});
 push(-570000,{type:'operation_accepted',text:NOTE,operationId:'repository-note-rr-1',data:origin('repository_added','Added authority to this workspace',{detail:'feature/revenge',copy:PATH})});
-push(-569000,{type:'operation_accepted',text:'Please address these 3 review comments on the workspace’s changes.\n\n### 1. api/handler.go:42\n\n```go\nlog.Println(err)\n```\n\nReturn the error.',operationId:'review-ab12-findings-1',data:origin('review_findings','Codex review · 3 findings sent',{detail:'Round 1 of 3',from:'Codex'})});
+push(-569000,{type:'operation_accepted',text:'Please address these 3 review comments on the workspace’s changes.\n\n### 1. api/handler.go:42\n\n**Minor: Return the error**\n\n```go\nlog.Println(err)\n```\n\nReturn the error.',operationId:'review-ab12-findings-1',data:origin('review_findings','Codex review · 3 findings sent',{detail:'Round 1 of 3',from:'Codex'})});
 push(-568000,{type:'operation_accepted',text:`[Lazybox] Codex (reviewing your work) asks you:\n\n> why does Handle log the error instead of returning it?\n\nReply in your next message: Lazybox passes your reply back to Codex.`,operationId:'review-ask-1',data:origin('agent_ask',ASK,{from:'Codex'})});
 push(-567990,{type:'review_exchange',text:ASK,data:{review:'rv-1',workspace:'alpha'}});
 push(-567000,{type:'turn_started'});
@@ -35,7 +35,7 @@ push(-565000,{type:'turn_ended'});
 push(-560000,{type:'operation_accepted',text:'[Lazybox] Round 2 of 3. Claude changed files in turn 3 after your findings.',operationId:'review-ab12-round-2'});
 push(-559000,{type:'receipt'});
 ch.events.at(-1).receipt={operationId:'p9',delivery:'unknown_after_runner_restart'};
-const manualReview = 'Please address these 4 review comments on the workspace’s changes. Each names the file and lines.\n\n### 1. api/handler.go:42\n\nReturn the original error.';
+const manualReview = 'Please address these 4 review comments on the workspace’s changes. Each names the file and lines.\n\n### 1. api/handler.go:42\n\n**Minor: Return the error**\n\nReturn the original error.';
 push(-558500,{type:'operation_accepted',text:manualReview,operationId:'manual-review'});
 push(-558000,{type:'operation_accepted',text:'Thanks, ship it.',operationId:'p2'});
 
@@ -97,6 +97,12 @@ try{
  await expect(messages.locator('.system-event[data-kind=repository_added] .system-event-text')).toHaveText('Added authority to this workspace');
  await expect(messages.locator('.system-event[data-kind=repository_added] .system-event-detail')).toHaveText('feature/revenge');
  await expect(messages.locator('.system-event[data-kind=review_findings] .system-event-text')).toHaveText('Codex review · 3 findings sent');
+ const findings=messages.locator('.system-event[data-kind=review_findings]');
+ await findings.locator('.system-event-toggle').click();
+ await expect(findings.getByRole('heading',{level:3})).toHaveText('1. api/handler.go:42');
+ await expect(findings.locator('strong')).toHaveText('Minor: Return the error');
+ await expect(findings.locator('pre code')).toHaveText('log.Println(err)');
+ await findings.locator('.system-event-toggle').click();
  await expect(messages.locator('.system-event[data-kind=agent_ask] .system-event-text')).toHaveText(ASK);
  await expect(messages.locator('.review-exchange'),'the question is said once').toHaveCount(0);
  await expect(messages.locator('.system-event[data-kind=review_round] .system-event-text'),'an old journal still reads as an event').toHaveText('Re-review asked');

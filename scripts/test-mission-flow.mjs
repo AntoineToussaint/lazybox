@@ -119,10 +119,10 @@ try {
   await expect(page.getByText(/Mission accepted ·/)).toBeVisible();
   await page.unrouteAll({behavior:'wait'});
   await drainPageErrors(errors);
+  assert.deepEqual(errors, []);
   await page.close();
   await writeFile(endpoint+'.done','accepted');
   assert.equal(await finished, 0);
-  assert.deepEqual(errors, []);
 } finally {
   closing = true;
   if (scenario && scenario.exitCode === null && !scenario.signalCode) scenario.kill();

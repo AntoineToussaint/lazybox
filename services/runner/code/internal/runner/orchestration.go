@@ -15,7 +15,8 @@ import (
 // OrchestrationProcess is the process a mission in a workspace would run,
 // resolved from its layers (internal/process), with what the Runner found.
 type OrchestrationProcess struct {
-	Effective *process.Effective
+	RepositoryID string
+	Effective    *process.Effective
 	// Candidates are the workspace repositories that carry a process file.
 	Candidates []ProcessCandidate
 	// Notice says why no repository file applies although some exist.
@@ -39,6 +40,10 @@ var ErrNoProcessFile = errors.New("this workspace repository has no " + process.
 // the workspace repository whose file applies when several have one. It
 // starts nothing; the Runner provides no container isolation yet.
 func (b *Bench) OrchestrationProcess(collectionID, repository string, tasks int) (OrchestrationProcess, error) {
+	return b.ResolveMissionProcess(collectionID, repository, process.Options{Tasks: tasks})
+}
+
+func (b *Bench) ResolveMissionProcess(collectionID, repository string, options process.Options) (OrchestrationProcess, error) {
 	out := OrchestrationProcess{UserFile: b.Config.ProcessFile}
 	var user *process.File
 	if out.UserFile != "" {
@@ -51,7 +56,7 @@ func (b *Bench) OrchestrationProcess(collectionID, repository string, tasks int)
 			user = process.Parse(process.LayerUser, out.UserFile, data)
 		}
 	}
-	options := process.Options{Tasks: tasks, Isolation: "none"}
+	options.Runnable, options.Isolation = true, "none"
 	var chosen *ProcessCandidate
 	if collectionID != "" {
 		if b.Collections == nil {
@@ -103,6 +108,7 @@ func (b *Bench) OrchestrationProcess(collectionID, repository string, tasks int)
 	}
 	var repositoryFile *process.File
 	if chosen != nil {
+		out.RepositoryID = chosen.RepositoryID
 		repositoryFile = chosen.file
 		options.Files = chosen.root.FS()
 	}

@@ -5,11 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -470,6 +472,21 @@ func TestMissionsVerb(t *testing.T) {
 		t.Fatalf("new: %+v", out)
 	}
 	id := strings.TrimSpace(out.stdout)
+	for _, args := range [][]string{nil, {"ls"}, {"show", id, "--json"}, {"help"}, {"reject", id, "unknown", "--note", "needs work"}} {
+		singular := r.cli(r.owner(), "", append([]string{"mission"}, args...)...)
+		plural := r.cli(r.owner(), "", append([]string{"missions"}, args...)...)
+		if singular.code != plural.code || singular.stdout != plural.stdout || singular.stderr != plural.stderr || fmt.Sprint(singular.err) != fmt.Sprint(plural.err) {
+			t.Fatalf("%v: mission %+v, missions %+v", args, singular, plural)
+		}
+	}
+	for _, noun := range []string{"mission", "missions"} {
+		completion := findVerb(noun)
+		for _, sub := range []string{"integrate", "promote", "new", "reject", "plan"} {
+			if !slices.Contains(completion.Subs, sub) {
+				t.Errorf("%s completion missing %s", noun, sub)
+			}
+		}
+	}
 	if out = r.cli(r.owner(), "", "missions"); !strings.Contains(out.stdout, "Ship the parser") || !strings.Contains(out.stdout, id) {
 		t.Fatalf("ls: %+v", out)
 	}

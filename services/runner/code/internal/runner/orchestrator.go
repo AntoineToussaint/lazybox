@@ -509,6 +509,9 @@ func (b *Bench) spawnBrief(ctx context.Context, parent *Execution, state *work.S
 	parentTitle := b.agentTitle(ctx, parent)
 	text := title + "\n\n" + firstOf(strings.TrimSpace(brief), "(No brief beyond the title: ask your orchestrator with `lazybox agents send parent` if it is unclear.)") +
 		fmt.Sprintf("\n\n(Task of the Lazybox mission “%s”, from your orchestrator “%s”. Run tests and builds with `lazybox run -- …`. When done: `lazybox agents report \"…\"`.)", state.Title, parentTitle)
+	if role == "planner" && state.Origin != nil {
+		text += "\n\n" + b.missionItemContext(ctx, state.Origin)
+	}
 	if contract != nil {
 		text += fmt.Sprintf("\n\nApproved acceptance criteria (spec %s, version %d):\n- %s", contract.Artifact, contract.Version, strings.Join(contract.Criteria, "\n- "))
 	}
@@ -690,6 +693,9 @@ func (b *Bench) deliverAgentMessage(ctx context.Context, e *Execution, operation
 
 // recordLineageEvent is one quiet, structured line in a conversation.
 func (b *Bench) recordLineageEvent(e *Execution, kind, text string, data map[string]any) {
+	if e == nil {
+		return
+	}
 	head, err := b.latest(e)
 	if err != nil || head.Archived || head.Engine.Snapshot().Closed {
 		return
@@ -725,6 +731,9 @@ func (b *Bench) ReportAgentTask(ctx context.Context, session, summary string) (L
 		reports = state.Task(task.ID).Reports
 	}
 	b.orch().broadcast()
+	if c.parent.Attempt.Parent == work.MissionHolder(c.parent.Mission.ID) {
+		return LineageView{Mission: c.parent.Mission}, nil
+	}
 	// The task is already awaiting acceptance. Retrying its notification uses
 	// the original report sequence even if the previous receipt was lost.
 	key := fmt.Sprintf("report-notification-%d", reports[len(reports)-1].Seq)

@@ -7,7 +7,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 )
 
-func TestWorkflowReviewUsesRepeatedHumanEvidenceWithinWorkspace(t *testing.T) {
+func TestSnippetSuggestionsUsesRepeatedHumanEvidenceWithinWorkspace(t *testing.T) {
 	log, err := work.OpenPrompts(filepath.Join(t.TempDir(), "prompts"))
 	if err != nil {
 		t.Fatal(err)
@@ -32,7 +32,7 @@ func TestWorkflowReviewUsesRepeatedHumanEvidenceWithinWorkspace(t *testing.T) {
 		send("one", c, work.SourceMission, "Automated brief")
 	}
 	send("two", "c", work.SourceTyped, "Summarize changes")
-	got := workflowCandidates(log.Events(), "one")
+	got := snippetCandidates(log.Events(), "one")
 	if len(got) != 3 {
 		t.Fatal(got)
 	}

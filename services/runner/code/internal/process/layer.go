@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"reflect"
 	"slices"
+	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -133,6 +134,10 @@ func DefaultCeiling() Ceiling {
 
 // Options says what Resolve resolves for.
 type Options struct {
+	Autonomy int
+	Bindings map[string]string
+	// Runnable checks that this Runner can perform the rules.
+	Runnable bool
 	// Preset is used when no layer extends one; empty selects
 	// DefaultPreset(Tasks).
 	Preset string
@@ -225,9 +230,32 @@ func Resolve(user, repository *File, opts Options) *Effective {
 			r.Permission = "read_only"
 		}
 	}
+	if opts.Autonomy != 0 {
+		merged.Autonomy = opts.Autonomy
+	}
+	for _, name := range sortedKeys(opts.Bindings) {
+		role, ok := merged.Roles.Get(name)
+		provider, model, hasModel := strings.Cut(opts.Bindings[name], ":")
+		if !ok || provider == "" || (hasModel && model == "") {
+			e.Issues = append(e.Issues, Issue{Severity: Error, Message: fmt.Sprintf("invalid role binding %s=%s", name, opts.Bindings[name])})
+			continue
+		}
+		role.Provider = StringList{provider}
+		if hasModel {
+			role.Model = model
+		}
+	}
 	e.Process = merged
 
 	issues := validate(merged, e.Ceiling, opts)
+	if opts.Runnable {
+		for i, r := range merged.Rules {
+			if verb := r.Do.UnsupportedVerb(); verb != "" {
+				at := Path{"rules", i, "do"}
+				issues = append(issues, Issue{Severity: Error, Path: at.String(), path: at, Message: fmt.Sprintf("rule uses %q, which this Runner does not run yet", verb)})
+			}
+		}
+	}
 	for i := range issues {
 		attribute(&issues[i], layers)
 	}

@@ -65,6 +65,9 @@ type Anchored struct {
 func location(c Comment) string { return c.Member + "/" + c.Path }
 
 func where(a Anchored) string {
+	if a.ArtifactRef != "" {
+		return a.ArtifactRef + " " + a.ArtifactAnchor
+	}
 	c, file, r := a.Comment, location(a.Comment), lineRange(a.StartLine, a.EndLine)
 	if c.Side == SideOld {
 		return fmt.Sprintf("%s — removed line%s %s (in the version before the change)", file, linesWord(c.StartLine, c.EndLine), r)
@@ -172,13 +175,16 @@ func RereviewMessage(run Run, open []Comment, diff []string) string {
 		turn = fmt.Sprintf(" in turn %d", r.AuthorTurn)
 	}
 	lines := []string{fmt.Sprintf("[Lazybox] Round %d of %d. %s changed files%s after your findings. Re-review only that change, against your findings still open.", run.Round, run.MaxRounds, author, turn)}
-	if len(diff) > 0 {
+	if run.ArtifactID != "" {
+		lines = []string{fmt.Sprintf("[Lazybox] Round %d of %d. Review version %d against your open findings.", run.Round, run.MaxRounds, run.ArtifactVersion)}
+		lines = append(lines, diff...)
+	} else if len(diff) > 0 {
 		lines = append(lines, "Read exactly what changed with:\n\n"+strings.Join(diff, "\n"))
 	}
 	if len(open) > 0 {
 		var items []string
 		for _, c := range open {
-			items = append(items, fmt.Sprintf("- %s [%s] %s/%s:%s — %s", c.ID, c.Severity, c.Member, c.Path, lineRange(c.StartLine, c.EndLine), c.Title))
+			items = append(items, fmt.Sprintf("- %s [%s] %s — %s", c.ID, c.Severity, where(Anchored{Comment: c}), c.Title))
 		}
 		lines = append(lines, "Your findings still open:\n\n"+strings.Join(items, "\n"))
 	}

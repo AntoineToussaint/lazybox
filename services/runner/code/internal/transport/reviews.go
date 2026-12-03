@@ -92,7 +92,10 @@ func committedAway(ctx context.Context, root, head string, c reviews.Comment, an
 }
 
 func wireReviewComment(c reviews.Comment, a reviews.Anchor) *pb.ReviewComment {
-	return &pb.ReviewComment{Id: c.ID, Member: c.Member, Path: c.Path, Side: c.Side, StartLine: uint32(c.StartLine), EndLine: uint32(c.EndLine), Snippet: c.Snippet, Hash: c.Hash, Body: c.Body,
+	if c.ArtifactRef != "" {
+		a = reviews.Anchor{Freshness: reviews.Current, Reason: "Pinned artifact version"}
+	}
+	return &pb.ReviewComment{ArtifactRef: c.ArtifactRef, ArtifactAnchor: c.ArtifactAnchor, Id: c.ID, Member: c.Member, Path: c.Path, Side: c.Side, StartLine: uint32(c.StartLine), EndLine: uint32(c.EndLine), Snippet: c.Snippet, Hash: c.Hash, Body: c.Body,
 		Head: c.Head, View: c.View, Base: c.Base, CreatedAtUnix: c.CreatedAt, UpdatedAtUnix: c.UpdatedAt, Disposition: string(c.Disposition),
 		SentTo: c.SentTo, SentToTitle: c.SentToTitle, SentAtUnix: c.SentAt, SentHead: c.SentHead, ResolvedBy: c.ResolvedBy, Note: c.Note,
 		Freshness: string(a.Freshness), CurrentStartLine: uint32(a.StartLine), CurrentEndLine: uint32(a.EndLine), FreshnessReason: a.Reason,
@@ -312,7 +315,7 @@ func (s *Service) StartReview(ctx context.Context, r *pb.StartReviewRequest) (*p
 
 // AddReviewFinding files a reviewer agent's finding (`lazybox review add`).
 func (s *Service) AddReviewFinding(ctx context.Context, r *pb.AddReviewFindingRequest) (*pb.ReviewFinding, error) {
-	c, updated, _, err := s.Bench.AddReviewFinding(ctx, r.SessionId, runner.FindingRequest{File: r.File, StartLine: int(r.StartLine), EndLine: int(r.EndLine), Severity: r.Severity, Title: r.Title, Body: r.Body, Key: r.Key})
+	c, updated, _, err := s.Bench.AddReviewFinding(ctx, r.SessionId, runner.FindingRequest{ArtifactAnchor: r.ArtifactAnchor, File: r.File, StartLine: int(r.StartLine), EndLine: int(r.EndLine), Severity: r.Severity, Title: r.Title, Body: r.Body, Key: r.Key})
 	if err != nil {
 		if errors.Is(err, reviews.ErrSeverity) {
 			return nil, grpcError(codes.InvalidArgument, err)

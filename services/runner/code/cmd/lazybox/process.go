@@ -88,7 +88,7 @@ func processVerb(ctx context.Context, args []string, stdout, stderr io.Writer, d
 		return remoteProcess(ctx, client, sub, event, &pb.OrchestrationProcessRequest{CollectionId: *workspace, Repository: *repository, Tasks: uint32(max(*tasks, 0))}, *asJSON, stdout)
 	}
 
-	options := process.Options{Preset: *preset, Tasks: *tasks, Isolation: *isolation}
+	options := process.Options{Runnable: true, Preset: *preset, Tasks: *tasks, Isolation: *isolation}
 	var userFile, repoFile *process.File
 	if *user != "" {
 		data, err := os.ReadFile(*user)
@@ -131,6 +131,9 @@ func processVerb(ctx context.Context, args []string, stdout, stderr io.Writer, d
 			return err
 		}
 		fmt.Fprint(stdout, process.FormatReactions(event, reactions))
+		for _, issue := range e.Issues.Errors() {
+			fmt.Fprintln(stdout, issue.String())
+		}
 		return nil
 	}
 }

@@ -579,9 +579,9 @@ Runner administrators can set `defaults.behaviorProfile` to `balanced-v2`,
 guidance they started with. Profiles guide the model's judgment and tool
 permissions enforce the read-only start.
 
-### Review recent work
+### Snippet suggestions
 
-Open **Send feedback → Review recent work** from a workspace conversation. The
+Open **Send feedback → Snippet suggestions** from a workspace conversation. The
 Runner examines retained human prompts across that workspace's conversations.
 Repeated requests become editable proposals in Artifacts. Repeated repository
 conventions suggest AGENTS.md additions. Repeated corrections immediately after
@@ -589,7 +589,7 @@ a snippet can suggest a revision. Use **Give feedback on this snippet** in the p
 after a single use. Retire a proposal to dismiss it. Edit a proposal in Artifacts, then use **Send to agent** to apply the reviewed
 change to its destination. A revision identifies the snippet version it used.
 
-To run the same review hourly with the clients closed, enable **Review this workspace hourly**
+To run the same review hourly with the clients closed, enable **Find suggestions hourly**
 in the same dialog. The review runs
 locally on startup and hourly, uses the retained prompt log, and recognizes
 repeated wording across two or more conversations.

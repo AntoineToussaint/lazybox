@@ -135,7 +135,10 @@ lazybox review test --member api -- go test ./...
 lazybox review test --member web --name "ui gates" -- npm run test:gates
 ```
 
-(or the managed-command tool's **test** action, with `member` and `argv`). The
+(or the managed-command tool's **test** action, with `member` and `argv`). Claude
+can run this action directly during a read-only review. If the reviewer needs
+your approval for another action, choose **Open request** on the review card
+in the author's conversation. The
 Runner runs the exact command in a disposable, writable checkout of the
 review's captured candidate, uncommitted changes included, under the same
 isolation as acceptance checks below: a private home and temporary directory,

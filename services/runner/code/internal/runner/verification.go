@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"slices"
 	"strings"
 	"sync"
@@ -427,6 +428,16 @@ func (b *Bench) watchReviewWorkflows() {
 					continue
 				}
 				for _, run := range review.Runs {
+					if run.ArtifactID != "" && run.Active() && !run.Paused {
+						if run.Phase == reviews.PhaseFixing {
+							if err := b.advanceArtifactReview(workspace, run); err != nil {
+								log.Printf("artifact review %s: %v", run.ID, err)
+							}
+						}
+						if run.Phase == reviews.PhaseReviewing && run.Round > 1 && len(run.Rounds) > 0 && !run.Rounds[len(run.Rounds)-1].Sent {
+							b.reviewAct(workspace, run, reviews.Action{Rereview: true})
+						}
+					}
 					b.deliverReviewAnswers(workspace, run)
 					if run.PendingSummary != "" && run.StopReason != reviews.StopError {
 						b.sendReviewSummary(workspace, run)

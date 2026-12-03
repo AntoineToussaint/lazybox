@@ -259,7 +259,7 @@ func (b *Bench) missionEvents(o *hookObserver, baseline bool) []power.Event {
 			}
 			var gate work.GatePayload
 			_ = json.Unmarshal(ev.Payload, &gate)
-			m := &power.Mission{ID: id, Title: state.Title, Task: gate.Task, Note: gate.Note}
+			m := &power.Mission{Origin: state.Origin, ID: id, Title: state.Title, Task: gate.Task, Note: gate.Note}
 			event := power.Event{Name: power.EventMissionAccepted, At: ev.At, Mission: m, Reason: "accepted", Key: ev.ID}
 			if t := state.Task(gate.Task); t != nil {
 				m.TaskTitle = t.Title

@@ -40,8 +40,9 @@ const PromptSourceReview = "review"
 
 // ReviewRequest is what the person asked to review, and by whom.
 type ReviewRequest struct {
-	RequestKey string
-	TemplateID string
+	MissionIntent, MissionID, TaskID, AttemptID, MissionPlan, PlanContext string
+	RequestKey                                                            string
+	TemplateID                                                            string
 	// Workspace may be empty: the source conversation's.
 	Workspace string
 	// Source is the conversation (an execution of it) whose work is reviewed.
@@ -579,7 +580,19 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 	if req.Scope == "" {
 		req.Scope = reviews.ScopeChanges
 	}
-	if req.Scope != reviews.ScopeChanges && req.Scope != reviews.ScopeTurn && req.Scope != reviews.ScopePR {
+	artifactScope := strings.HasPrefix(req.Scope, "artifact:")
+	var artifactID string
+	var artifactVersion uint32
+	if artifactScope {
+		artifactID, artifactVersion, err = parseArtifactScope(req.Scope)
+		if err != nil {
+			return nil, reviews.Run{}, err
+		}
+		if req.TemplateID != "" {
+			return nil, reviews.Run{}, errors.New("code review templates require a code scope")
+		}
+	}
+	if !artifactScope && req.Scope != reviews.ScopeChanges && req.Scope != reviews.ScopeTurn && req.Scope != reviews.ScopePR {
 		return nil, reviews.Run{}, errors.New(`the scope is "changes", "turn" or "pr"`)
 	}
 	// Reserve the target before opening a reviewer. Distinct windows have
@@ -646,7 +659,7 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 	var contract *work.PlanContract
 	if b.Work != nil {
 		for _, at := range b.Work.Attempts() {
-			if at.Attempt.Conversation != conversationOf(source) {
+			if at.Attempt.Conversation != conversationOf(source) || (req.MissionID != "" && (req.MissionID != at.Mission || req.TaskID != at.Task || req.AttemptID != at.Attempt.ID)) {
 				continue
 			}
 			missionID, taskID, attemptID = at.Mission, at.Task, at.Attempt.ID
@@ -662,6 +675,9 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 			}
 			break
 		}
+	}
+	if req.MissionID != "" && attemptID == "" {
+		return nil, reviews.Run{}, errors.New("mission review assignment has changed")
 	}
 	bound := contract != nil && req.Scope == reviews.ScopeChanges
 	var heads map[string]string
@@ -685,7 +701,14 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 		}
 	}
 	var scope reviewScope
-	if req.TemplateID == "" && !bound {
+	if artifactScope {
+		doc, err := b.Artifacts.Get(workspace.ID, artifactID, artifactVersion)
+		if err != nil {
+			return nil, reviews.Run{}, err
+		}
+		scope.label = "Artifact " + doc.Title
+		scope.diff = quotedArtifact(doc)
+	} else if req.TemplateID == "" && !bound {
 		scope, err = b.scopeOf(ctx, source, workspace, req)
 		if err != nil {
 			return nil, reviews.Run{}, err
@@ -719,7 +742,7 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 	if b.History != nil {
 		_ = b.History.Rename(ctx, e.ID, title)
 	}
-	run := reviews.Run{TemplateID: req.TemplateID, Input: scope.input, ReviewerSession: e.ID, ReviewerConversation: conversationOf(e), ReviewerTitle: title, ReviewerLabel: label, ReviewerProvider: profile.Provider, ReviewerProfile: profile.ID,
+	run := reviews.Run{ArtifactID: artifactID, ArtifactVersion: artifactVersion, TemplateID: req.TemplateID, Input: scope.input, ReviewerSession: e.ID, ReviewerConversation: conversationOf(e), ReviewerTitle: title, ReviewerLabel: label, ReviewerProvider: profile.Provider, ReviewerProfile: profile.ID,
 		SourceSession: source.ID, SourceConversation: conversationOf(source), SourceTitle: sourceTitle, SourceLabel: authorLabel, SourceProvider: source.Profile.Provider,
 		Scope: req.Scope, ScopeLabel: scope.label, Turn: req.Turn, Compare: req.Compare, Member: req.Member, State: reviews.RunRunning,
 		Detail: label + " is reviewing " + strings.ToLower(scope.label[:1]) + scope.label[1:] + "."}
@@ -730,12 +753,13 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 		run.Detail += " " + fallback
 	}
 	run.Fallback, run.Focus = fallback, focus
-	run.Mission, run.Task = missionID, taskID
+	run.RequestKey = req.RequestKey
+	run.MissionPlan = req.MissionPlan
+	run.Mission, run.Task, run.ReviewAttempt, run.MissionIntent = missionID, taskID, attemptID, req.MissionIntent
 	if bound {
 		run.ContractDigest = contract.Digest
 		run.MemberHeads = heads
 		run.ReviewWorkspace = workspace.ID
-		run.ReviewAttempt = attemptID
 	}
 	workspacePlan := ""
 	if contract == nil {
@@ -743,6 +767,18 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 	}
 	brief := reviews.Brief(reviews.BriefInput{Reviewer: label, Author: authorLabel, Conversation: sourceTitle, Goal: b.reviewGoal(source), Plan: workspacePlan,
 		Scope: scope.label, Diff: scope.diff, Files: scope.files, Evidence: b.reviewEvidence(source), Template: template, Focus: focus, Guidance: preset.Guidance + reviewCompletionInstructions(req.TemplateID)})
+	if artifactScope {
+		brief = "Review this version of the planner's artifact against the issue and the repositories. File findings with lazybox review add --anchor criterion:<id> or --anchor task:<key>, --severity, --title and --body. A missing requirement can use its proposed criterion ID.\n\n" + scope.diff
+		brief += req.PlanContext
+		if req.Focus != "" {
+			brief += "\n\n" + req.Focus
+		}
+		if missionID != "" {
+			if s, err := b.Work.Mission(missionID); err == nil && s.Origin != nil {
+				brief += "\n\n" + b.missionItemContext(ctx, s.Origin)
+			}
+		}
+	}
 	if contract != nil {
 		brief += fmt.Sprintf("\n\n## Approved Mission contract\n\nSpec %s, version %d, digest %s. Record what you verified for each criterion and any gaps, and your verdict on each one with `lazybox delivery review <criterion> passed|failed`.\n", contract.Artifact, contract.Version, contract.Digest)
 		for _, criterion := range contract.Criteria {
@@ -759,7 +795,7 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 		}
 		rounds = prefs.MaxRounds
 	}
-	if req.TemplateID == reviews.VerificationTemplate {
+	if req.TemplateID == reviews.VerificationTemplate || req.MissionIntent != "" || artifactScope {
 		mode = reviews.LoopAuto
 	} else if req.TemplateID != "" {
 		mode = reviews.LoopOff
@@ -880,6 +916,21 @@ func (b *Bench) recordReviewEvidence(run reviews.Run, counts reviews.Counts, fin
 	if b.Work == nil || run.SourceConversation == "" {
 		return
 	}
+	if run.ArtifactID != "" {
+		if finished && run.MissionPlan != "" && !run.InProgress() {
+			outcome := work.OutcomeUnknown
+			if counts.Blockers+counts.Majors > 0 {
+				outcome = work.OutcomeFail
+			} else if run.State == reviews.RunDone && run.StopReason == reviews.StopClean {
+				outcome = work.OutcomePass
+			}
+			ref := fmt.Sprintf("review:%s@%d", run.ID, run.Round)
+			if err := b.reviewFact(run, work.VerdictRecorded, ref+"/verdict/"+outcome, work.Assessment{Ref: ref, Verdict: outcome}); err != nil {
+				log.Printf("record critique %s: %v", run.ID, err)
+			}
+		}
+		return
+	}
 	ev := work.Evidence{Kind: work.EvidenceReview, Ref: "review:" + run.ID, Title: run.ReviewerLabel + " review of " + lowerFirst(run.ScopeLabel), Outcome: work.OutcomePending, Detail: "running",
 		Execution: run.ReviewerSession, Blockers: counts.Blockers, Findings: counts.Total()}
 	if run.TemplateID == reviews.VerificationTemplate {
@@ -917,7 +968,18 @@ func (b *Bench) recordReviewEvidence(run reviews.Run, counts reviews.Counts, fin
 		}
 	}
 	actor := work.Actor{Kind: work.ActorAgent, Role: "reviewer", Conversation: run.ReviewerConversation, Execution: run.ReviewerSession}
-	_, _ = b.Work.Record(work.Origin{Conversation: run.SourceConversation, Attempt: run.ReviewAttempt}, actor, ev)
+	_, err := b.Work.Record(work.Origin{Conversation: run.SourceConversation, Attempt: run.ReviewAttempt}, actor, ev)
+	if err == nil && finished && !run.InProgress() {
+		ref := fmt.Sprintf("review:%s@%d", run.ID, run.Round)
+		outcome := ev.Outcome
+		if outcome == work.OutcomePass && (run.State != reviews.RunDone || (run.StopReason != "" && run.StopReason != reviews.StopClean) || counts.Majors > 0) {
+			outcome = work.OutcomeUnknown
+		}
+		err = b.reviewFact(run, work.VerdictRecorded, ref+"/verdict/"+outcome, work.Assessment{Ref: ref, Verdict: outcome})
+	}
+	if err != nil {
+		log.Printf("record review %s in mission: %v", run.ID, err)
+	}
 }
 
 // reviewTurnEnded follows reviews when a turn of e ended: a reviewer's turn
@@ -1084,13 +1146,14 @@ func (b *Bench) ReviewRunView(run reviews.Run) reviews.Run {
 
 // FindingRequest is one finding from `lazybox review add`.
 type FindingRequest struct {
-	File      string `json:"file"`
-	StartLine int    `json:"startLine"`
-	EndLine   int    `json:"endLine"`
-	Severity  string `json:"severity"`
-	Title     string `json:"title"`
-	Body      string `json:"body"`
-	Key       string `json:"key"`
+	ArtifactAnchor string `json:"artifactAnchor,omitempty"`
+	File           string `json:"file"`
+	StartLine      int    `json:"startLine"`
+	EndLine        int    `json:"endLine"`
+	Severity       string `json:"severity"`
+	Title          string `json:"title"`
+	Body           string `json:"body"`
+	Key            string `json:"key"`
 }
 
 // AddReviewFinding files a finding from the reviewer execution session. The
@@ -1107,6 +1170,19 @@ func (b *Bench) AddReviewFinding(ctx context.Context, session string, req Findin
 	m, ok := b.Reviews.ReviewerRun(e.ID, conversationOf(e))
 	if !ok || m.Workspace != e.CollectionID {
 		return reviews.Comment{}, false, reviews.Run{}, ErrNotReviewer
+	}
+	if m.Run.ArtifactID != "" {
+		if req.File != "" || req.StartLine != 0 || req.EndLine != 0 {
+			return reviews.Comment{}, false, m.Run, errors.New("an artifact finding takes a criterion or task anchor")
+		}
+		c, updated, err := b.Reviews.AddFinding(m.Workspace, reviews.Comment{ArtifactRef: artifactRef(m.Run.ArtifactID, m.Run.ArtifactVersion), ArtifactAnchor: req.ArtifactAnchor, Author: reviews.AuthorAgent, AuthorLabel: m.Run.ReviewerLabel, AuthorSession: e.ID, ReviewID: m.Run.ID, Severity: req.Severity, Title: req.Title, Body: req.Body, Key: req.Key})
+		if err == nil {
+			err = b.recordFiledFinding(m.Run, c)
+		}
+		return c, updated, m.Run, err
+	}
+	if req.ArtifactAnchor != "" {
+		return reviews.Comment{}, false, m.Run, errors.New("this review expects a file and line")
 	}
 	workspace, err := b.Collections.Get(m.Workspace)
 	if err != nil {
@@ -1151,7 +1227,15 @@ func (b *Bench) AddReviewFinding(ctx context.Context, session string, req Findin
 	c, updated, err := b.Reviews.AddFinding(m.Workspace, reviews.Comment{Member: member.Name, Path: path, StartLine: req.StartLine, Snippet: lines[req.StartLine-1 : req.EndLine],
 		FileHash: reviews.FileHash(content), Head: head, View: "uncommitted", Body: req.Body, Author: reviews.AuthorAgent, AuthorLabel: m.Run.ReviewerLabel, AuthorSession: e.ID,
 		Severity: req.Severity, Title: req.Title, ReviewID: m.Run.ID, Key: req.Key})
+	if err == nil {
+		err = b.recordFiledFinding(m.Run, c)
+	}
 	return c, updated, m.Run, err
+}
+
+func (b *Bench) recordFiledFinding(run reviews.Run, c reviews.Comment) error {
+	ref := "review:" + run.ID + "/finding/" + c.ID
+	return b.reviewFact(run, work.FindingFiled, ref+"/filed", work.Assessment{Ref: ref, Severity: c.Severity})
 }
 
 // workspaceFile resolves "member/path" (or a path in the only repository, or

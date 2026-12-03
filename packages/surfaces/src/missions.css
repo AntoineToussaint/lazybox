@@ -181,3 +181,16 @@
 
 .mission-next-decision{display:grid;justify-items:start;gap:2px;margin:6px 0}
 .mission-next-decision span{color:var(--text-subtle);font-size:calc(12px * var(--text-scale))}
+
+.mission-phases { display: flex; flex-wrap: wrap; gap: .7rem; padding: 0; list-style: none; }
+.mission-phases [aria-current="step"] { font-weight: 700; border-bottom: 2px solid currentColor; }
+
+.mission-gate-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-block: 12px;
+}
+.mission-gate-card pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.mission-gate-card code { overflow-wrap: anywhere; }
+.mission-gate-card button + button { margin-inline-start: 8px; }

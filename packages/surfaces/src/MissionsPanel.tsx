@@ -1,3 +1,4 @@
+import { ItemOriginChip } from "./WorkItems";
 import { peekProps } from './peek-model';
 import { SubscriptionOptions } from './SubscriptionGroups';
 import { useDismiss } from './dismiss';
@@ -22,6 +23,7 @@ import { GrantDialog } from './OrchestratorBadge';
 import { useOpenConversation } from './AgentMessages';
 import { budgetLine, overlapsOfTask, permissionLabel, reviewHeld, usd } from './orchestration-model';
 import { MissionLeases, MissionMessages, MissionTabs, MissionTimeline, type MissionTab } from './MissionViews';
+import { MissionGateCard } from './MissionGateCard';
 import { ReviewPlanButton } from './PlanSheet';
 import { DeliveryVerdict } from './DeliveryVerdict';
 import { useDeliveryOutcome } from './useDeliveryOutcome';
@@ -140,8 +142,9 @@ function MissionBoard({ missionId, collections, viewState, onShowSession, onShow
   const contracted = mission.plans.some(p => p.state === 'approved' && !!p.contract);
   return <div ref={boardRef} className="mission-board" data-mission={mission.id}>
     <div className="mission-head">
-      <div className="mission-title"><h3>{mission.title}</h3>
-        <span className="mission-process" title={`Process ${mission.process}, pinned when the mission started (${mission.processDigest}). A report asks you to accept the task; only you can.`}>{mission.process === 'solo-pair' ? 'One agent per task' : mission.process} · you accept each task</span>
+      {mission.phases.length>0 && <ol aria-label="Mission phases" className="mission-phases">{mission.phases.map(p => <li key={p} aria-current={p===mission.phase?'step':undefined}>{p}</li>)}</ol>}
+      <div className="mission-title"><h3>{mission.title}</h3><ItemOriginChip snapshot={mission.origin}/>
+        <span className="mission-process" title={`Process ${mission.process}, pinned when the mission started (${mission.processDigest}). A report asks you to accept the task; only you can.`}>{mission.process === 'solo-pair' ? 'One agent per task' : mission.process}{mission.process === 'issue-to-pr' ? ' · owner approval at contract and delivery' : ' · you accept each task'}</span>
       </div>
       {!firstTask && <p className="mission-summary" role="status">{missionSummary(mission)}</p>}
       {tab === 'board' && attention && !mission.canceled && !mission.error && <div className="mission-next-decision">
@@ -157,6 +160,9 @@ function MissionBoard({ missionId, collections, viewState, onShowSession, onShow
       {mission.brief && <details className="mission-brief"><summary>Brief</summary><p>{mission.brief}</p></details>}
       {mission.error && <p className="missions-notice tone-warn">{mission.error}</p>}
     </div>
+    {tab === 'board' && <MissionGateCard mission={mission}
+      accept={task => void change({case:'accept',value:{taskId:task.id,note:''}}, 'Delivery accepted.').catch(() => {})}
+      reject={task => setDialog({kind:'reject',task})}/>}
     {firstTask && <section className="mission-first-task">
       <h4>Start with one task</h4>
       <p>Choose a piece of this outcome that one conversation can deliver. You can pick its workspace when you assign it.</p>
@@ -296,7 +302,8 @@ function OrchestratorStrip({ collections, mission, onNotice, onError, change }: 
     {live.map(g => <div key={g.id} className="mission-orchestrator">
       <div className="mission-orchestrator-heading">
         <Icon name="subagent" size={13}/>
-        <button type="button" className="link-button" title="Open the orchestrator's conversation" onClick={() => open(g.conversationId, g.sessionId)}>{g.title || 'Orchestrator'}</button>
+        {g.conversationId === `mission:${mission.id}` ? <span>{g.title}</span> :
+          <button type="button" className="link-button" title="Open the orchestrator's conversation" onClick={() => open(g.conversationId, g.sessionId)}>{g.title || 'Orchestrator'}</button>}
         <span className="mission-orchestrator-count">{g.liveChildren}/{g.ceiling?.maxChildren} agents</span>
       </div>
       {g.ceiling && <span className="mission-orchestrator-ceiling">{[

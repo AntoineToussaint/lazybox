@@ -1,3 +1,4 @@
+import { ItemOriginChip } from "./WorkItems";
 import { useRef, useState } from 'react';
 import { ConnectError } from '@lazybox/client-core';
 import { Icon } from './Icons';
@@ -11,14 +12,16 @@ import type { ViewTarget } from './workspace-model';
 import './missions.css';
 
 /** How many tasks wait for the person's acceptance, across missions. */
-export function useAwaitingTasks(): number {
-  return awaitingRows(useMissions().missions).length;
+export function useMissionCounts() {
+  const { missions } = useMissions();
+  const notices = missions.filter(m => !m.canceled).flatMap(mission => mission.notices.map(notice => ({ mission, notice })));
+  return { notices, awaiting: awaitingRows(missions).length, plans: pendingPlans(missions).length, processes: missions.filter(m => m.pendingProcessDigest).length };
 }
 
 /** What waits on the person in missions: tasks to accept and plans to approve. */
 export function useMissionAttention(): number {
-  const { missions } = useMissions();
-  return awaitingRows(missions).length + pendingPlans(missions).length;
+  const { awaiting, plans, processes, notices } = useMissionCounts();
+  return awaiting + plans + processes + notices.filter(n => n.notice.destinations.includes('inbox')).length;
 }
 
 /**
@@ -28,13 +31,32 @@ export function useMissionAttention(): number {
  */
 export function MissionInboxSection({ onOpen }: { onOpen(target: ViewTarget): void }) {
   const missions = useMissions();
+  const approvals = missions.missions.filter(m => m.pendingProcessDigest);
+  const [error, setError] = useState('');
   const rows = awaitingRows(missions.missions), plans = pendingPlans(missions.missions);
   return <>
+    {missions.missions.some(m => !m.canceled && m.notices.some(n=>n.destinations.includes('inbox'))) && <section className="inbox-group inbox-missions" aria-label="Mission notices">
+      <h3>Mission notices</h3>
+      <ul>{missions.missions.filter(m=>!m.canceled).flatMap(m=>m.notices.filter(n=>n.destinations.includes('inbox')).map(n=><li key={n.eventId} data-inbox-row tabIndex={-1}>
+        <strong>{m.title}</strong> {n.text}
+        <button type="button" onClick={() => { setError(''); void missions.update(m.id, {case:'dismissNotice', value:n.eventId}).catch(e=>setError(ConnectError.from(e).rawMessage)); }}>Dismiss</button>
+      </li>))}</ul>
+    </section>}
+    {error && <p role="alert">{error}</p>}
+    {approvals.length > 0 && <section className="inbox-group inbox-missions" aria-label="Repository processes">
+      <h3>Repository processes to allow</h3>
+      <ul>{approvals.map(m => <li key={m.id} data-inbox-row tabIndex={-1}>
+        <strong>{m.title}</strong>
+        <details><summary>{m.processSource}</summary><code>{m.pendingProcessDigest}</code><pre>{m.pendingProcessYaml}</pre></details>
+        <button type="button" onClick={() => { setError(''); void missions.update(m.id, {case:'allowProcessDigest', value:m.pendingProcessDigest}).catch(e=>setError(ConnectError.from(e).rawMessage)); }}>Allow this process version</button>
+        <button type="button" onClick={() => { setError(''); void missions.update(m.id, {case:'cancel', value:{reason:'Repository process declined'}}).catch(e=>setError(ConnectError.from(e).rawMessage)); }}>Cancel mission</button>
+      </li>)}</ul>
+    </section>}
     {plans.length > 0 && <section className="inbox-group inbox-missions group-plans" aria-labelledby="inbox-group-plans">
       <h3 id="inbox-group-plans"><Icon name="checklist" size={13}/>Plans to approve<span>{plans.length}</span></h3>
       <ul>{plans.map(({ mission, plan }) => <li key={plan.id} className="inbox-item inbox-task inbox-plan" data-inbox-row tabIndex={-1} aria-label={`Plan to approve: ${mission.title}`}>
         <div className="inbox-task-head"><strong>{mission.grants.find(g => g.id === plan.grantId)?.title || 'An orchestrator'} proposes {plan.tasks.length} {plan.tasks.length === 1 ? 'agent' : 'agents'}</strong></div>
-        <span className="inbox-task-meta">{mission.title} · est. {usd(plan.totalUsd)}{plan.overlaps.length ? ` · ${plan.overlaps.length} shared ${plan.overlaps.length === 1 ? 'path' : 'paths'}` : ''}</span>
+        <ItemOriginChip snapshot={mission.origin}/><span className="inbox-task-meta">{mission.title} · est. {usd(plan.totalUsd)}{plan.overlaps.length ? ` · ${plan.overlaps.length} shared ${plan.overlaps.length === 1 ? 'path' : 'paths'}` : ''}</span>
         <div className="inbox-task-actions"><ReviewPlanButton mission={mission} plan={plan}/></div>
       </li>)}</ul>
     </section>}
@@ -62,7 +84,7 @@ function AwaitingTask({ row: { mission, task }, onOpen, update }: { row: Awaitin
   const back = () => { setChanges(null); requestAnimationFrame(() => askButton.current?.focus()); };
   return <li className="inbox-item inbox-task" data-task={task.id} data-inbox-row tabIndex={-1} aria-label={`Awaiting acceptance: ${task.title}`}>
     <div className="inbox-task-head"><strong>{task.title}</strong><span className={`trust-badge trust-${task.trust}`} title={trustMeaning[task.trust]}>{trustLabel[task.trust] || task.trust}</span></div>
-    <span className="inbox-task-meta">{mission.title}{task.report ? ` · “${task.report}”` : ''}</span>
+    <ItemOriginChip snapshot={mission.origin}/><span className="inbox-task-meta">{mission.title}{task.report ? ` · “${task.report}”` : ''}</span>
     {outcome && <DeliveryVerdict outcome={outcome} compact/>}
     <p className="inbox-task-reason">{task.reason}{task.flags.filter(f => f !== 'no_evidence').map(f => ` · ${flagLabel[f] || f}`).join('')}</p>
     {headlineEvidence(task.evidence).length > 0 && <span className="inbox-task-meta">{headlineEvidence(task.evidence).map(e => { const chip = evidenceChip(e); return `${chip.mark} ${chip.label}`; }).join('   ')}</span>}

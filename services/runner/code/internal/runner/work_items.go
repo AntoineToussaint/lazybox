@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources"
 	"strings"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/collections"
@@ -99,4 +100,18 @@ func originBriefing(c collections.Collection) string {
 		return ""
 	}
 	return workitems.Briefing(c.Origin.Provider, c.Origin.Key, c.Origin.Kind, c.Origin.ClosingReference)
+}
+
+// missionItemContext quotes tracker content for a planner. The pinned item
+// still identifies the issue if the provider is offline.
+func (b *Bench) missionItemContext(ctx context.Context, origin *sources.Origin) string {
+	if origin == nil {
+		return ""
+	}
+	if provider, err := b.ItemProvider(origin.Provider); err == nil {
+		if d, err := provider.Get(ctx, origin.Key, workitems.DefaultComments); err == nil && d.Item != nil {
+			return workitems.Quote(d, true)
+		}
+	}
+	return workitems.Quote(workitems.Detail{Item: &pb.Item{Ref: &pb.ItemRef{Provider: origin.Provider, Key: origin.Key}, Title: origin.Title, Url: origin.URL, Kind: origin.Kind}}, false)
 }

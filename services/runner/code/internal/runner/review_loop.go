@@ -15,6 +15,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/gitinspect"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/collections"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/reviews"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 )
 
 // The review loop, the Runner's half (reviews/loop.go is the pure half): it
@@ -255,6 +256,9 @@ func (b *Bench) sendFindings(workspace string, run reviews.Run, ids []string) er
 	operation := fmt.Sprintf("review-%s-findings-%d", strings.TrimPrefix(run.ID, "rv-"), run.Round)
 	origin := &agent.Origin{Kind: agent.OriginReviewFindings, Summary: fmt.Sprintf("%s review · %s sent", firstOf(run.ReviewerLabel, "Agent"), plural(len(findings), "finding", "findings")), Detail: roundLabel(run), From: run.ReviewerLabel}
 	message := reviews.FindingsMessage(findings)
+	if run.ArtifactID != "" {
+		message += fmt.Sprintf("\n\nPublish a revised version of artifact %s to address these findings.", run.ArtifactID)
+	}
 	if run.TemplateID == reviews.VerificationTemplate {
 		recipes, err := json.MarshalIndent(run.Verification, "", "  ")
 		if err != nil {
@@ -454,7 +458,17 @@ func (b *Bench) sendRereview(workspace string, run reviews.Run) error {
 		}
 	}
 	var diff []string
-	if c, err := b.Collections.Get(workspace); err == nil && len(run.Rounds) > 0 {
+	if run.ArtifactID != "" {
+		old, err := b.Artifacts.Get(workspace, run.ArtifactID, run.PreviousArtifactVersion)
+		if err != nil {
+			return err
+		}
+		next, err := b.Artifacts.Get(workspace, run.ArtifactID, run.ArtifactVersion)
+		if err != nil {
+			return err
+		}
+		diff = []string{artifactChanges(old, next), quotedArtifact(next)}
+	} else if c, err := b.Collections.Get(workspace); err == nil && len(run.Rounds) > 0 {
 		diff = b.turnDiff(run.SourceConversation, run.Rounds[len(run.Rounds)-1].AuthorTurn, c.Members)
 	}
 	if run.TemplateID == reviews.VerificationTemplate {
@@ -553,6 +567,12 @@ func (b *Bench) authorTurnEnded(e *Execution, operation string, matches []review
 		if m.Role != reviews.RoleAuthor || !m.Run.Active() {
 			continue
 		}
+		if m.Run.ArtifactID != "" {
+			if err := b.advanceArtifactReview(m.Workspace, m.Run); err != nil {
+				log.Printf("artifact review %s: %v", m.Run.ID, err)
+			}
+			continue
+		}
 		var action reviews.Action
 		var run reviews.Run
 		_, err := b.Reviews.Update(m.Workspace, func(rv *reviews.Review) error {
@@ -591,6 +611,10 @@ func (b *Bench) ReviewVerdict(session, finding, state, note string) (reviews.Com
 		out, err = reviews.Verdict(rv, m.Run.ID, finding, state, note, time.Now().Unix())
 		return
 	})
+	if err == nil {
+		ref := "review:" + m.Run.ID + "/finding/" + out.ID
+		err = b.reviewFact(m.Run, work.FindingDisposed, fmt.Sprintf("%s/%d/%s", ref, m.Run.Round, out.Disposition), work.Assessment{Ref: ref, Severity: out.Severity, Disposition: string(out.Disposition)})
+	}
 	return out, err
 }
 

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/process"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources"
 	"strings"
 	"time"
 )
@@ -12,23 +14,25 @@ import (
 // writes and understands. An event of an unknown type, or of a newer version,
 // is kept in the log and shown raw; it never changes the derived board.
 const (
-	MissionCreated       = "mission.created"
-	MissionProcessPinned = "mission.process_pinned"
-	MissionBriefChanged  = "mission.brief_changed"
-	MissionCanceled      = "mission.canceled"
-	GoalCreated          = "goal.created"
-	TaskCreated          = "task.created"
-	TaskBriefChanged     = "task.brief_changed"
-	TaskEdgeAdded        = "task.edge_added"
-	TaskCanceled         = "task.canceled"
-	TaskAssigned         = "task.assigned"
-	AttemptStarted       = "attempt.started"
-	AttemptEnded         = "attempt.ended"
-	TaskReported         = "task.reported"
-	EvidenceRecorded     = "evidence.recorded"
-	GateRequested        = "gate.requested"
-	GatePassed           = "gate.passed"
-	GateRejected         = "gate.rejected"
+	MissionCreated        = "mission.created"
+	MissionProcessAllowed = "mission.process_allowed"
+	MissionProcessPinned  = "mission.process_pinned"
+	MissionBriefChanged   = "mission.brief_changed"
+	MissionStopped        = "mission.stopped"
+	MissionCanceled       = "mission.canceled"
+	GoalCreated           = "goal.created"
+	TaskCreated           = "task.created"
+	TaskBriefChanged      = "task.brief_changed"
+	TaskEdgeAdded         = "task.edge_added"
+	TaskCanceled          = "task.canceled"
+	TaskAssigned          = "task.assigned"
+	AttemptStarted        = "attempt.started"
+	AttemptEnded          = "attempt.ended"
+	TaskReported          = "task.reported"
+	EvidenceRecorded      = "evidence.recorded"
+	GateRequested         = "gate.requested"
+	GatePassed            = "gate.passed"
+	GateRejected          = "gate.rejected"
 
 	// The conversation family lives in the Runner-wide prompt log, not in a
 	// mission's: a prompt belongs to a conversation, which may be no attempt.
@@ -38,8 +42,10 @@ const (
 
 // Versions is the version of each type this Runner writes and folds.
 var Versions = map[string]int{
+	PullPublished: 1, CheckCompleted: 1, CheckPending: 1, CheckFailed: 1,
+	DeliveryAssessed: 1, VerdictRecorded: 2, FindingFiled: 1, FindingDisposed: 1, NoticeDismissed: 1, RuleIntent: 1, RuleCompleted: 1, RuleFailed: 1, PhaseEntered: 1, EscalationRaised: 1, NotificationRequested: 1,
 	CandidateReserved: 1, CandidateReady: 1, CandidateChecked: 1, CandidateAccepted: 1,
-	MissionCreated: 1, MissionProcessPinned: 1, MissionBriefChanged: 1, MissionCanceled: 1,
+	MissionProcessAllowed: 1, MissionCreated: 1, MissionProcessPinned: 1, MissionBriefChanged: 1, MissionCanceled: 1, MissionStopped: 1,
 	GoalCreated: 1, TaskCreated: 1, TaskBriefChanged: 1, TaskEdgeAdded: 1, TaskCanceled: 1,
 	TaskAssigned: 1, AttemptStarted: 1, AttemptEnded: 1, TaskReported: 1, EvidenceRecorded: 1,
 	GateRequested: 1, GatePassed: 1, GateRejected: 1,
@@ -51,7 +57,19 @@ var Versions = map[string]int{
 
 // Known reports whether this Runner folds an event: a known type at a version
 // it understands.
-func Known(e Event) bool { v, ok := Versions[e.Type]; return ok && e.V >= 1 && e.V <= v }
+func Known(e Event) bool {
+	v, ok := Versions[e.Type]
+	if !ok || e.V < 1 || e.V > v {
+		return false
+	}
+	if e.Type == VerdictRecorded && e.V == 1 {
+		// Old journals carried opaque assertion verdicts. Only Runner-owned,
+		// evidence-bound assessments from the first driver format can be folded.
+		a, valid := decode[Assessment](e)
+		return valid && e.Actor.Kind == ActorLazybox && a.Ref != "" && a.Attempt != ""
+	}
+	return true
+}
 
 // Actor kinds. Who did something is recorded, never inferred from text, and a
 // human event is never attributed to an agent.
@@ -101,13 +119,20 @@ type Draft struct {
 // Payloads, one per type.
 type (
 	MissionPayload struct {
-		Title string `json:"title,omitempty"`
-		Brief string `json:"brief,omitempty"`
+		Origin    *sources.Origin `json:"origin,omitempty"`
+		Workspace string          `json:"workspace,omitempty"`
+		Title     string          `json:"title,omitempty"`
+		Brief     string          `json:"brief,omitempty"`
 	}
 	ProcessPayload struct {
-		Preset   string `json:"preset"`
-		Digest   string `json:"digest"`
-		Autonomy int    `json:"autonomy"`
+		Snapshot         *process.Process    `json:"snapshot,omitempty"`
+		Layers           []process.LayerInfo `json:"layers,omitempty"`
+		Ceiling          *process.Ceiling    `json:"ceiling,omitempty"`
+		Repository       string              `json:"repository,omitempty"`
+		ApprovalRequired bool                `json:"approval_required,omitempty"`
+		Preset           string              `json:"preset"`
+		Digest           string              `json:"digest"`
+		Autonomy         int                 `json:"autonomy"`
 		// The gates the mission runs, pinned so a later release's preset
 		// cannot change what an old mission's log means. Absent in logs
 		// written before they were pinned: the preset is resolved then.
@@ -123,6 +148,7 @@ type (
 		Title string `json:"title"`
 	}
 	TaskPayload struct {
+		RetryOf   string   `json:"retry_of,omitempty"`
 		Task      string   `json:"task"`
 		Goal      string   `json:"goal,omitempty"`
 		Title     string   `json:"title,omitempty"`
@@ -137,11 +163,15 @@ type (
 		After string `json:"after"`
 	}
 	Dispatch struct {
-		ParentTitle   string `json:"parent_title"`
-		ParentSession string `json:"parent_session"`
-		Title         string `json:"title"`
-		Brief         string `json:"brief"`
-		Model         string `json:"model,omitempty"`
+		Cause         string           `json:"cause,omitempty"`
+		Baseline      []BaselineMember `json:"baseline,omitempty"`
+		Instructions  string           `json:"instructions,omitempty"`
+		Effort        string           `json:"effort,omitempty"`
+		ParentTitle   string           `json:"parent_title"`
+		ParentSession string           `json:"parent_session"`
+		Title         string           `json:"title"`
+		Brief         string           `json:"brief"`
+		Model         string           `json:"model,omitempty"`
 	}
 	AttemptPayload struct {
 		Dispatch     *Dispatch `json:"dispatch,omitempty"`

@@ -252,3 +252,32 @@ func TestStopAgentStopsOneRunningSubAgentByItsNativeID(t *testing.T) {
 	case <-time.After(20 * time.Millisecond):
 	}
 }
+
+func TestBudgetHoldRetainsQueuedMessage(t *testing.T) {
+	e, s := bench(t, false)
+	checked := make(chan struct{}, 1)
+	e.SetTurnHooks(TurnHooks{CanStart: func() bool {
+		select {
+		case checked <- struct{}{}:
+		default:
+		}
+		return false
+	}})
+	_, err := e.Apply(contextFor(t), agent.Operation{ID: "paid", Kind: agent.Message, Text: "Continue"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-checked:
+	case <-contextFor(t).Done():
+		t.Fatal("guard was bypassed")
+	}
+	if e.Snapshot().Queued != 1 {
+		t.Fatal("held message removed")
+	}
+	e.SetTurnHooks(TurnHooks{CanStart: func() bool { return true }})
+	e.ResumeDispatch()
+	if op := applied(t, s); op.ID != "paid" {
+		t.Fatal(op)
+	}
+}

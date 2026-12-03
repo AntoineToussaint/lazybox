@@ -57,10 +57,12 @@ const (
 
 // Comment is one inline review comment.
 type Comment struct {
-	ID     string `json:"id"`
-	Member string `json:"member"`
-	Path   string `json:"path"`
-	Side   string `json:"side"`
+	ArtifactRef    string `json:"artifactRef,omitempty"`
+	ArtifactAnchor string `json:"artifactAnchor,omitempty"`
+	ID             string `json:"id"`
+	Member         string `json:"member"`
+	Path           string `json:"path"`
+	Side           string `json:"side"`
 	// StartLine and EndLine are 1-based and inclusive, numbered as the side's
 	// file was when the comment was made.
 	StartLine int `json:"startLine"`

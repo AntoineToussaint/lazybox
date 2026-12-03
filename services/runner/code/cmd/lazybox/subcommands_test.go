@@ -14,7 +14,7 @@ func TestBareVerbsPrintHelpAndSucceed(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	home := t.TempDir()
-	for _, verb := range []string{"agents", "conversation", "workspace", "review", "mission", "lease", "extension", "completion"} {
+	for _, verb := range []string{"agents", "conversation", "workspace", "review", "lease", "extension", "completion"} {
 		for _, args := range [][]string{{verb}, {verb, "help"}, {verb, "--help"}, {verb, "-h"}} {
 			out := runPower(ctx, t, home, map[string]string{}, "", args...)
 			// A verb that parses flags first answers -h and --help as the flag package does (on stderr).

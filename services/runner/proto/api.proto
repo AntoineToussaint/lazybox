@@ -2953,6 +2953,8 @@ message ReviewComment {
   // still open (two for a blocker stops the loop: it is stuck).
   uint32 round = 33;
   uint32 still_open_rounds = 34;
+  string artifact_ref = 35;
+  string artifact_anchor = 36;
 }
 // One round of a review loop: the reviewer's pass, from the brief or a
 // re-review, and what it found.
@@ -3107,8 +3109,9 @@ message AddReviewFindingRequest {
   string title = 6;
   // Markdown: what is wrong and what to do about it.
   string body = 7;
-  // A stable key; empty derives one from the file, line and title.
+  // A stable key; empty derives one from the anchor and title.
   string key = 8;
+  string artifact_anchor = 9; // criterion:<id> or task:<key> on the reviewed artifact
 }
 message ReviewFinding {
   ReviewComment finding = 1;
@@ -3654,8 +3657,25 @@ message GetMissionRequest {
   // Also refresh the pull requests of live attempts (at most once a minute per
   // repository); the result arrives as evidence on a later read.
   bool refresh_evidence = 2;
+  // Return the event and its complete chain of causes, newest first.
+  string event_id = 3;
 }
-message CreateMissionRequest { string request_key = 1; string title = 2; string brief = 3; }
+message CreateMissionRequest {
+  string request_key = 1;
+  string title = 2;
+  string brief = 3;
+  // Inherit the issue snapshot from this workspace when present.
+  string collection_id = 4;
+  Item origin = 5;
+  // Member whose process applies when several have one.
+  string process_repository = 6;
+  // Start the pinned process from this tracker reference, preparing a workspace if collection_id is empty.
+  string start_from = 7;
+  string preset = 8;
+  uint32 requested_autonomy = 9;
+  map<string,string> role_bindings = 10; // role -> provider[:model]
+
+}
 message UpdateMissionRequest {
   string mission_id = 1;
   // Idempotency: a retried change with the same id is not applied twice.
@@ -3683,6 +3703,8 @@ message UpdateMissionRequest {
     BudgetRaise raise_budget = 17;
     IntegrationPrepare prepare_candidate = 18;
     IntegrationPromote promote_candidate = 19;
+    string allow_process_digest = 20;
+    string dismiss_notice = 21;
   }
 }
 message IntegrationPrepare {
@@ -3747,6 +3769,7 @@ message MissionPlan {
   string proposed_by = 13;
   repeated PlanBaselineMember baseline = 14;
   PlanContract contract = 15;
+  repeated string integration_check = 16;
 }
 message ClaimLeaseRequest {
   string session_id = 1;
@@ -3787,6 +3810,7 @@ message ProposePlanRequest {
   string summary = 3;
   repeated PlanTask tasks = 4;
   PlanContract contract = 5;
+  repeated string integration_check = 6;
 }
 message OrchestratorGrantChange {
   // Any session of the conversation that is to orchestrate.
@@ -3896,6 +3920,24 @@ message Mission {
   repeated IntegrationCandidate candidates = 24;
   uint64 accepted_generation = 25;
   string accepted_candidate_id = 26;
+  Item origin = 27;
+  string collection_id = 28;
+  // Present while this pinned repository process needs the owner's approval.
+  string pending_process_digest = 29;
+  string process_source = 30;
+  string pending_process_yaml = 31;
+  string phase = 32;
+  repeated string phases = 33;
+  string mission_gate = 34;
+  repeated MissionNotice notices = 35;
+  // The currently published PR and CI observed on its exact head.
+  MissionEvidence publication = 36;
+  bool accepted = 37;
+}
+message MissionNotice {
+  string event_id = 1;
+  string text = 2;
+  repeated string destinations = 3;
 }
 message MissionGoal { string id = 1; string title = 2; }
 message MissionTask {
@@ -3926,6 +3968,10 @@ message MissionTask {
   double cost_usd = 22;
   double estimate_usd = 23;
   string plan_id = 24;
+  string review_role = 25;
+  string review_verdict = 26;
+  string review_reference = 27;
+  uint32 review_round = 28;
 }
 message MissionAttempt {
   string id = 1; string conversation_id = 2;
@@ -3977,6 +4023,8 @@ message MissionEvent {
   // The event's id and the event it reacts to: the timeline's arrows.
   string id = 13;
   string caused_by = 14;
+  string rule_path = 15;
+  string rule_text = 16;
 }
 message SetWorkflowReviewScheduleRequest {
   string collection_id = 1;

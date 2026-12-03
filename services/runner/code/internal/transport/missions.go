@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/process"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources"
 	"os"
 	"strings"
 	"time"
@@ -60,6 +62,23 @@ func (s *Service) GetMission(ctx context.Context, r *pb.GetMissionRequest) (*pb.
 	if err != nil {
 		return nil, err
 	}
+	if r.EventId != "" {
+		for _, m := range store.Missions() {
+			if m.Err != nil || (r.MissionId != "" && m.State.ID != r.MissionId) {
+				continue
+			}
+			chain := m.State.Causes(r.EventId)
+			if len(chain) == 0 {
+				continue
+			}
+			result := &pb.Mission{Id: m.State.ID, Title: m.State.Title, Process: m.State.Process.Preset, ProcessDigest: m.State.Process.Digest}
+			for _, e := range chain {
+				result.Events = append(result.Events, wireMissionEvent(m.State, e))
+			}
+			return result, nil
+		}
+		return nil, grpcError(codes.NotFound, errors.New("mission event not found"))
+	}
 	state, err := store.Mission(r.MissionId)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, workError(err)
@@ -75,7 +94,79 @@ func (s *Service) CreateMission(ctx context.Context, r *pb.CreateMissionRequest)
 	if err != nil {
 		return nil, err
 	}
-	state, err := store.Create(work.Human, r.RequestKey, r.Title, r.Brief)
+	if prior := store.Created(r.RequestKey); prior != nil {
+		return s.wireMission(ctx, prior, nil, true), nil
+	}
+	collection, title, item, preset := r.CollectionId, r.Title, r.Origin, r.Preset
+	if r.StartFrom != "" {
+		if r.RequestKey == "" {
+			return nil, grpcError(codes.InvalidArgument, errors.New("mission start requires an operation key"))
+		}
+		ref, err := s.Bench.ResolveItem(r.StartFrom)
+		if err != nil {
+			return nil, grpcError(codes.InvalidArgument, err)
+		}
+		if preset == "" {
+			preset = process.IssueToPR
+		}
+		if r.RequestedAutonomy != 0 && r.RequestedAutonomy != 3 && r.RequestedAutonomy != 4 {
+			return nil, grpcError(codes.InvalidArgument, errors.New("mission start supports autonomy 3 or 4"))
+		}
+		if collection == "" {
+			ws, err := s.Bench.PrepareWorkspaceFromItem(ctx, r.RequestKey, "", "", nil, nil, ref, func(string, string) error { return ctx.Err() })
+			if err != nil {
+				return nil, rpcError(err)
+			}
+			collection = ws.ID
+			if title == "" {
+				title = ws.Name
+			}
+		}
+		item = &pb.Item{Ref: ref}
+		if detail, err := s.GetItem(ctx, &pb.ItemRequest{Ref: ref}); err == nil && detail.Item != nil {
+			item = detail.Item
+		}
+		if title == "" {
+			title = item.Title
+		}
+		if title == "" {
+			title = ref.Key
+		}
+	}
+	var origin *sources.Origin
+	if item != nil {
+		origin = &sources.Origin{Provider: item.GetRef().GetProvider(), Key: item.GetRef().GetKey(), Kind: item.Kind, Title: item.Title, URL: item.Url, ClosingReference: item.ClosingReference}
+		if err := origin.Validate(); err != nil {
+			return nil, grpcError(codes.InvalidArgument, err)
+		}
+	}
+	if collection != "" {
+		if s.Bench.Collections == nil {
+			return nil, grpcError(codes.FailedPrecondition, errors.New("workspace storage unavailable"))
+		}
+		c, err := s.Bench.Collections.Get(collection)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		if c.Origin != nil {
+			if origin != nil && !c.Origin.Same(origin.Provider, origin.Key) {
+				return nil, grpcError(codes.InvalidArgument, errors.New("mission and workspace name different work items"))
+			}
+			origin = c.Origin
+		}
+	}
+	resolved, err := s.Bench.ResolveMissionProcess(collection, r.ProcessRepository, process.Options{Preset: preset, Tasks: 1, Autonomy: int(r.RequestedAutonomy), Bindings: r.RoleBindings})
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	if resolved.Notice != "" {
+		return nil, grpcError(codes.FailedPrecondition, errors.New(resolved.Notice))
+	}
+	pin, err := work.PinProcess(resolved.Effective, resolved.RepositoryID)
+	if err != nil {
+		return nil, workError(err)
+	}
+	state, err := store.CreateMission(work.Human, r.RequestKey, work.MissionPayload{Title: title, Brief: r.Brief, Workspace: collection, Origin: origin}, pin, s.Bench.DriverCeiling(pin))
 	if err != nil {
 		return nil, workError(err)
 	}
@@ -93,7 +184,22 @@ func (s *Service) UpdateMission(ctx context.Context, r *pb.UpdateMissionRequest)
 	id, key := r.MissionId, r.OperationId
 	var state *work.State
 	created, session := "", ""
+	state, err = store.Mission(id)
+	if err != nil {
+		return nil, workError(err)
+	}
+	if state.Process.ApprovalRequired && !state.ProcessAllowed {
+		switch r.Change.(type) {
+		case *pb.UpdateMissionRequest_AllowProcessDigest, *pb.UpdateMissionRequest_Cancel:
+		default:
+			return nil, grpcError(codes.FailedPrecondition, errors.New("allow this repository process in the inbox first"))
+		}
+	}
 	switch c := r.Change.(type) {
+	case *pb.UpdateMissionRequest_AllowProcessDigest:
+		state, _, err = store.Append(id, work.Draft{Subject: work.MissionSubject, Type: work.MissionProcessAllowed, Actor: work.Human, Idempotency: key, Payload: c.AllowProcessDigest})
+	case *pb.UpdateMissionRequest_DismissNotice:
+		state, _, err = store.Append(id, work.Draft{Subject: work.MissionSubject, Type: work.NoticeDismissed, Actor: work.Human, Idempotency: key, Payload: c.DismissNotice})
 	case *pb.UpdateMissionRequest_PrepareCandidate:
 		state, created, err = s.Bench.PrepareCandidate(ctx, id, key, c.PrepareCandidate.PlanId, c.PrepareCandidate.CheckArgv)
 	case *pb.UpdateMissionRequest_PromoteCandidate:
@@ -101,7 +207,7 @@ func (s *Service) UpdateMission(ctx context.Context, r *pb.UpdateMissionRequest)
 	case *pb.UpdateMissionRequest_Edit:
 		state, err = store.EditMission(id, work.Human, key, c.Edit.GetTitle(), c.Edit.GetBrief())
 	case *pb.UpdateMissionRequest_Cancel:
-		state, err = store.CancelMission(id, work.Human, key, c.Cancel.GetReason())
+		state, err = s.Bench.CancelMission(ctx, id, key, c.Cancel.GetReason())
 	case *pb.UpdateMissionRequest_AddGoal:
 		state, created, err = store.AddGoal(id, work.Human, key, c.AddGoal.GetTitle())
 	case *pb.UpdateMissionRequest_AddTask:
@@ -355,6 +461,29 @@ func millis(t time.Time) int64 {
 // observations. full adds the event log.
 func (s *Service) wireMission(ctx context.Context, state *work.State, readErr error, full bool) *pb.Mission {
 	out := &pb.Mission{Id: state.ID, Title: state.Title, Brief: state.Brief, Process: state.Process.Preset, ProcessDigest: state.Process.Digest, Autonomy: int32(state.Process.Autonomy), CreatedAtUnixMillis: millis(state.Created), UpdatedAtUnixMillis: millis(state.Updated), Canceled: state.Canceled, Seq: state.Seq, Ignored: uint32(state.Ignored)}
+	if state.Process.ApprovalRequired && !state.ProcessAllowed && !state.Canceled {
+		l := state.Process.RepositoryLayer()
+		out.PendingProcessDigest, out.ProcessSource = l.Digest, l.Source
+		raw, _ := state.Process.Snapshot.YAML()
+		out.PendingProcessYaml = string(raw)
+	}
+	out.Accepted = state.Accepted
+	if p := state.Publication; p.Head != "" {
+		out.Publication = &pb.MissionEvidence{Kind: "pr", Repository: p.Repository, Number: p.Number, Head: p.Head, Ref: p.Ref, Outcome: p.Outcome, Detail: p.Detail, Url: fmt.Sprintf("https://github.com/%s/pull/%d", p.Repository, p.Number)}
+	}
+	out.Phase, out.MissionGate = state.Phase, state.MissionGate
+	if state.Process.Snapshot != nil {
+		for _, p := range state.Process.Snapshot.Phases {
+			out.Phases = append(out.Phases, p.ID)
+		}
+	}
+	for _, n := range state.Notices {
+		out.Notices = append(out.Notices, &pb.MissionNotice{EventId: n.EventID, Text: n.Text, Destinations: n.Destinations})
+	}
+	out.CollectionId = state.Workspace
+	if o := state.Origin; o != nil {
+		out.Origin = &pb.Item{Ref: &pb.ItemRef{Provider: o.Provider, Key: o.Key}, Kind: o.Kind, Title: o.Title, Url: o.URL, ClosingReference: o.ClosingReference}
+	}
 	out.AcceptedGeneration, out.AcceptedCandidateId = state.Generation, state.AcceptedCandidate
 	for _, c := range state.Candidates {
 		w := &pb.IntegrationCandidate{Id: c.ID, PlanId: c.Plan, BaseGeneration: c.Generation, State: c.State, CommandId: c.Command, Detail: c.Detail, CheckArgv: c.Check, TaskReviews: c.Reviews, RepairTaskId: c.RepairTask, Revisions: map[string]string{}}
@@ -373,6 +502,9 @@ func (s *Service) wireMission(ctx context.Context, state *work.State, readErr er
 	}
 	var conversations []string
 	for _, t := range state.Tasks {
+		if checking := t.CheckingConversation(); checking != "" {
+			conversations = append(conversations, checking)
+		}
 		for _, a := range t.Attempts {
 			conversations = append(conversations, a.Conversation)
 		}
@@ -383,6 +515,9 @@ func (s *Service) wireMission(ctx context.Context, state *work.State, readErr er
 	obs := s.Bench.Observe(ctx, conversations)
 	for _, v := range work.Derive(state, obs) {
 		task := &pb.MissionTask{Id: v.ID, GoalId: v.Goal, Title: v.Title, Brief: v.Brief, Status: v.Status, Trust: v.Trust, EvidenceTrust: v.EvidenceTrust, Reason: v.Reason, Flags: v.Flags, Gate: v.Gate, BlockedBy: v.BlockedBy, CreatedAtUnixMillis: millis(v.Created), UpdatedAtUnixMillis: millis(v.Task.Updated)}
+		if review := v.Task.Verdict; v.Attempt != nil && review.Attempt == v.Attempt.ID {
+			task.ReviewRole, task.ReviewVerdict, task.ReviewReference, task.ReviewRound = review.Role, review.Verdict, review.Ref, uint32(review.Round)
+		}
 		for _, a := range v.Attempts {
 			wired := wireAttempt(a, obs.Conversations[a.Conversation])
 			task.Attempts = append(task.Attempts, wired)
@@ -484,6 +619,7 @@ func wireEvidence(r work.Recorded) *pb.MissionEvidence {
 func wireMissionEvent(state *work.State, e work.Event) *pb.MissionEvent {
 	out := &pb.MissionEvent{Seq: e.Seq, AtUnixMillis: millis(e.At), Type: e.Type, Version: uint32(e.V), Subject: e.Subject, ActorKind: e.Actor.Kind, ActorRole: e.Actor.Role, ConversationId: e.Actor.Conversation, Known: work.Known(e), Evidence: e.Evidence, Id: e.ID, CausedBy: e.CausedBy}
 	out.Summary = eventSummary(state, e)
+	out.RulePath, out.RuleText = state.ExplainRule(e)
 	if !out.Known {
 		out.RawJson = string(e.Payload)
 	}
@@ -511,6 +647,31 @@ func eventSummary(state *work.State, e work.Event) string {
 		return ""
 	}
 	switch e.Type {
+	case work.RuleIntent, work.RuleCompleted, work.RuleFailed, work.PhaseEntered, work.EscalationRaised, work.NotificationRequested:
+		var a work.Action
+		_ = json.Unmarshal(e.Payload, &a)
+		switch e.Type {
+		case work.PhaseEntered:
+			return "Entered " + a.To
+		case work.EscalationRaised:
+			return a.Do.Escalate
+		case work.NotificationRequested:
+			return "Notified " + strings.Join(a.Do.Notify, ", ")
+		case work.RuleFailed:
+			return "Process rule failed" + with(a.Error)
+		case work.RuleCompleted:
+			return fmt.Sprintf("Completed process rule %d", a.Rule+1)
+		default:
+			return fmt.Sprintf("Queued process rule %d", a.Rule+1)
+		}
+	case work.DeliveryAssessed, work.VerdictRecorded, work.FindingFiled, work.FindingDisposed:
+		var a work.Assessment
+		_ = json.Unmarshal(e.Payload, &a)
+		return strings.Join(strings.Fields(e.Type+" "+a.Ref+" "+a.Verdict+" "+a.Disposition), " ")
+	case work.NoticeDismissed:
+		return "Dismissed mission notice"
+	case work.MissionProcessAllowed:
+		return "Allowed repository process"
 	case work.MissionCreated:
 		return "Mission created" + with(p.Title)
 	case work.MissionProcessPinned:
@@ -583,6 +744,10 @@ func eventSummary(state *work.State, e work.Event) string {
 	case work.BudgetRaised:
 		return "You set the tree's budget" + capSuffix(e)
 	case work.BudgetWarning:
+		var budget work.BudgetPayload
+		if json.Unmarshal(e.Payload, &budget) == nil && budget.WarningUSD > 0 {
+			return fmt.Sprintf("Mission reached its $%.2f warning threshold", budget.WarningUSD)
+		}
 		return "The tree used 80% of its budget" + capSuffix(e)
 	case work.BudgetExhausted:
 		return "The tree reached its budget; new agents paused" + capSuffix(e)

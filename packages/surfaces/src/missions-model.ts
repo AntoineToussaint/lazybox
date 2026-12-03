@@ -66,7 +66,10 @@ export function awaitingRows(missions: readonly Mission[]): AwaitingRow[] {
 export function missionSummary(mission: Mission): string {
   if (mission.error) return 'Unreadable: ' + mission.error;
   if (mission.canceled) return 'Canceled';
+  if (mission.accepted) return 'Delivery accepted';
+  if (mission.missionGate === 'contract') return 'Waiting for contract approval';
   const tasks = mission.tasks;
+  if (tasks.some(t => t.gate === 'accepted')) return 'Waiting for delivery acceptance';
   if (!tasks.length) return 'No tasks yet';
   const count = (status: string) => tasks.filter(t => t.status === status).length;
   const needs = count('needs_you') + count('claimed_done');

@@ -13,9 +13,14 @@ import (
 
 // `lazybox mission plan` is how an orchestrator proposes its split of a
 // mission into agents (sota-agents.md §6.12); `approve`, `reject` and
-// `budget` are the person's decisions, owner verbs like `missions accept`.
+// `budget` are the person's decisions, owner verbs like `mission accept`.
 
 const missionUsage = `Usage:
+  lazybox mission start --from OWNER/REPO#ISSUE
+  lazybox mission why EVENT
+  lazybox mission cancel MISSION [--reason TEXT]
+  lazybox mission [ls] | show ID | new TITLE [--brief TEXT]
+  lazybox mission accept|reject MISSION TASK [--note TEXT]
   lazybox mission plan <file|->            (as an orchestrator: propose; YAML or JSON)
   lazybox mission approve <mission> [--plan ID] [--cap 20] [--wip 3] [--note …]
   lazybox mission reject <mission> [--plan ID] --note "why"
@@ -41,7 +46,8 @@ A plan:
 
 // planFile is a plan as an agent writes it.
 type planFile struct {
-	Contract *struct {
+	IntegrationCheck []string `yaml:"integration_check" json:"integration_check"`
+	Contract         *struct {
 		Artifact string `yaml:"artifact" json:"artifact"`
 		Version  uint32 `yaml:"version" json:"version"`
 	} `yaml:"contract" json:"contract"`
@@ -62,10 +68,63 @@ type planFile struct {
 }
 
 func (c *cli) mission(args []string) error {
+	if len(args) == 0 {
+		return c.missionTasks(args)
+	}
 	if c.subcommandHelp(args, missionUsage) {
 		return nil
 	}
 	switch args[0] {
+	case "why":
+		if len(args) != 2 {
+			return fail(exitUsage, "give the event ID")
+		}
+		cl, err := c.dial()
+		if err != nil {
+			return err
+		}
+		result, err := got(cl.GetMission(c.ctx, connect.NewRequest(&pb.GetMissionRequest{EventId: args[1]})))
+		if err != nil {
+			return err
+		}
+		if c.json {
+			return c.printProtoJSON(result)
+		}
+		c.out("%s · %s (%s)\n", result.Title, result.Process, result.ProcessDigest)
+		for _, e := range result.Events {
+			c.out("#%d %s  %s  %s\n", e.Seq, e.Id, e.Type, e.Summary)
+			if e.RulePath != "" {
+				c.out("%s\n%s\n", e.RulePath, e.RuleText)
+			}
+		}
+		return nil
+	case "cancel":
+		f := c.flags("mission cancel")
+		reason := f.String("reason", "", "why the mission is ending")
+		pos, err := c.parse(f, args[1:])
+		if err != nil {
+			return err
+		}
+		if len(pos) != 1 {
+			return fail(exitUsage, "give the mission ID to cancel")
+		}
+		cl, err := c.dial()
+		if err != nil {
+			return err
+		}
+		result, err := got(cl.UpdateMission(c.ctx, connect.NewRequest(&pb.UpdateMissionRequest{MissionId: pos[0], Change: &pb.UpdateMissionRequest_Cancel{Cancel: &pb.MissionCancel{Reason: *reason}}})))
+		if err != nil {
+			return err
+		}
+		if c.json {
+			return c.printProtoJSON(result)
+		}
+		c.out("Canceled %s. Its workspaces and evidence are available.\n", result.Title)
+		return nil
+	case "start":
+		return c.missionStart(args[1:])
+	case "ls", "show", "new", "accept":
+		return c.missionTasks(args)
 	case "integrate", "promote":
 		return c.missionIntegration(args[0], args[1:])
 	case "plan":
@@ -74,6 +133,9 @@ func (c *cli) mission(args []string) error {
 		return c.missionDecide(args[0] == "approve", args[1:])
 	case "budget":
 		return c.missionBudget(args[1:])
+	}
+	if strings.HasPrefix(args[0], "-") {
+		return c.missionTasks(args)
 	}
 	fmt.Fprintln(c.stderr, missionUsage)
 	return fail(exitUsage, "unknown mission command %q", args[0])
@@ -92,6 +154,9 @@ func (c *cli) missionPlan(args []string) error {
 		return err
 	}
 	if len(positional) != 1 {
+		if strings.HasPrefix(args[0], "-") {
+			return c.missionTasks(args)
+		}
 		fmt.Fprintln(c.stderr, missionUsage)
 		return fail(exitUsage, "give the plan's file, or - to read it from stdin")
 	}
@@ -112,7 +177,7 @@ func (c *cli) missionPlan(args []string) error {
 	if len(plan.Tasks) == 0 {
 		return fail(exitUsage, "the plan has no tasks")
 	}
-	req := &pb.ProposePlanRequest{SessionId: me, OperationId: *key, Summary: plan.Summary}
+	req := &pb.ProposePlanRequest{SessionId: me, OperationId: *key, Summary: plan.Summary, IntegrationCheck: plan.IntegrationCheck}
 	if plan.Contract != nil {
 		if plan.Contract.Artifact == "" || plan.Contract.Version == 0 {
 			return fail(exitUsage, "contract requires an artifact ID and positive version")
@@ -169,6 +234,16 @@ func (c *cli) missionDecide(approve bool, args []string) error {
 	positional, err := c.parse(f, args)
 	if err != nil {
 		return err
+	}
+	if !approve && len(positional) == 2 {
+		if *planID != "" || *capUSD != 0 || *wip != 0 {
+			return fail(exitUsage, "reject a task with MISSION TASK [--note TEXT]")
+		}
+		cl, err := c.dial()
+		if err != nil {
+			return err
+		}
+		return c.taskDecision(cl, positional[0], positional[1], "reject", *note)
 	}
 	if len(positional) != 1 {
 		return fail(exitUsage, "usage: lazybox mission %s <mission> [--plan ID]", map[bool]string{true: "approve", false: "reject"}[approve])

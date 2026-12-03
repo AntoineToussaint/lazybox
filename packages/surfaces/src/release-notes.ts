@@ -9,6 +9,15 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-03.1',
+    date: '2026-12-03',
+    title: 'Deliver an issue through a mission',
+    items: [
+      { title: 'Start a mission from an issue', body: 'Run `lazybox mission start --from owner/repo#123` to get a reviewed plan for your approval. Follow the work, checks, and pull request on the mission board, then accept delivery once CI passes on the reviewed head.' },
+      { title: 'See when a review needs you', body: 'Claude can run an isolated review test directly. When a reviewer needs your approval, open the request from the review card in your conversation.' },
+    ],
+  },
+  {
     id: '0.1.0-pre.1',
     date: '2026-11-17',
     title: 'The first prerelease',

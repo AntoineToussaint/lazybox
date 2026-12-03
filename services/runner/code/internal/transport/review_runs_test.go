@@ -279,6 +279,9 @@ func TestAReviewIsMissionEvidence(t *testing.T) {
 		}
 		return nil
 	}
+	if current := taskOf(t, getMission(t, f.terminalFixture, f.owner, missionID), taskID); current.Status != work.StatusVerifying {
+		t.Fatalf("pending live reviewer: %s", current.Status)
+	}
 	if e := evidence(); e == nil || e.Outcome != work.OutcomePending || e.Ref != "review:"+started.Run.Id {
 		t.Fatalf("pending review evidence: %+v", e)
 	}

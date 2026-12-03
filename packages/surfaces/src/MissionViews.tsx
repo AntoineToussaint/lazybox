@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { Mission, MissionEvent } from '@lazybox/protocol';
+import { useRunner } from './RunnerContext';
 import { Icon } from './Icons';
 import { useConversationSession, useOpenConversation } from './AgentMessages';
 import { lanesOf, messageThreads, type Lane } from './orchestration-model';
@@ -38,6 +39,19 @@ export function MissionTimeline({ mission, now }: { mission: Mission; now: numbe
   const events = useMemo(() => [...mission.events].sort((a, b) => Number(a.seq - b.seq)), [mission.events]);
   const lanes = useMemo(() => lanesOf(mission, events), [mission, events]);
   const [lit, setLit] = useState('');
+  const {api} = useRunner();
+  const [chain, setChain] = useState<MissionEvent[]>([]);
+  const [error, setError] = useState('');
+  const request = useRef(0);
+  const explain = async (id: string) => {
+    if (!api) return;
+    const current = ++request.current;
+    setError('');
+    try {
+      const result = await api.getMission({missionId: mission.id, eventId: id});
+      if (current === request.current) setChain(result.events);
+    } catch (err) { if (current === request.current) setError(String(err)); }
+  };
   const byId = useMemo(() => new Map(events.map(e => [e.id, e])), [events]);
   const open = useOpenConversation();
   const resolveSession = useConversationSession();
@@ -47,7 +61,15 @@ export function MissionTimeline({ mission, now }: { mission: Mission; now: numbe
     document.getElementById(`timeline-${id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   };
   if (!events.length) return <p className="mission-muted">Nothing has happened yet.</p>;
-  return <div className="mission-timeline" data-many-actors={lanes.length > 8 || undefined} role="table" aria-label="Mission timeline" style={{ ['--lanes' as string]: lanes.length }}>
+  return <>
+    {error && <p role="alert">{error}</p>}
+    {chain.length > 0 && <section className="mission-gate-card" aria-label="Event cause chain">
+      <h4>Why this happened</h4><ol>{chain.map(e => <li key={e.id}>{e.type} · {e.summary}
+        {e.rulePath && <details open><summary>{e.rulePath}</summary><pre>{e.ruleText}</pre></details>}
+      </li>)}</ol>
+      <button type="button" onClick={() => setChain([])}>Close explanation</button>
+    </section>}
+    <div className="mission-timeline"  data-many-actors={lanes.length > 8 || undefined} role="table" aria-label="Mission timeline" style={{ ['--lanes' as string]: lanes.length }}>
     <div className="timeline-head" role="row">
       <span role="columnheader" aria-label="When" className="timeline-when"/>
       {lanes.map(l => <span key={l.key} role="columnheader" className={`timeline-lane-head tone-${l.tone}`} title={l.title}>
@@ -65,13 +87,14 @@ export function MissionTimeline({ mission, now }: { mission: Mission; now: numbe
         <span role="cell" className="timeline-summary">
           <span className="timeline-actor">{available.has(actor.key)
             ? <button type="button" className="link-button" onClick={() => open(actor.conversation!)}>{actor.title}</button>
-            : actor.tone === 'system' ? 'Lazybox' : actor.title}</span>
+            : actor.key === 'lazybox' ? 'Lazybox' : actor.title}</span>
           <span>{e.summary}</span>
+          {(e.causedBy || e.rulePath) && <button type="button" className="timeline-cause" aria-label={`Explain event ${e.seq}`} onClick={() => void explain(e.id)}>Why?</button>}
           {cause && <button type="button" className="timeline-cause" onClick={() => show(cause.id)} title={`Caused by: ${cause.summary}`}><Icon name="back" size={10}/> after #{String(cause.seq)}</button>}
         </span>
       </li>;
     })}</ol>
-  </div>;
+  </div></>;
 }
 
 function laneOf(lanes: Lane[], e: MissionEvent): number {

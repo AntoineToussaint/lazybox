@@ -92,12 +92,13 @@ async function run(scheme) {
 
   // Timeline: a lane per actor, every event in order, causes one click away.
   const timeline = panel.getByRole('table', { name: 'Mission timeline' });
-  await expect(timeline.locator('.timeline-lane-head')).toHaveCount(5);
+  await expect(timeline.locator('.timeline-lane-head')).toHaveCount(6);
+  await expect(timeline.getByRole('columnheader', {name:'Driver', exact:true})).toBeVisible();
   await expect(timeline.locator('.timeline-lane-head').first()).toContainText('You');
   await expect(timeline.locator('.timeline-lane-head.tone-orchestrator')).toHaveAttribute('title', 'Search lead');
   const gate = timeline.locator('.timeline-row').filter({ hasText: 'Waiting for you to accept “Index the corpus”' });
-  await expect(gate.locator('.timeline-cause')).toBeVisible();
-  await gate.locator('.timeline-cause').click();
+  await expect(gate.getByRole('button', {name:/after #/})).toBeVisible();
+  await gate.getByRole('button', {name:/after #/}).click();
   await expect(timeline.locator('.timeline-row.lit')).toContainText('reported done');
   await expect(timeline.locator('.timeline-row').filter({ hasText: 'Overlap:' })).toBeVisible();
   await page.screenshot({ path: `${shots}orchestration-timeline-${scheme}.png` });

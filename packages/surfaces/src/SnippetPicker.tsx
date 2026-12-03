@@ -10,7 +10,7 @@ import { DraggableDialog, DialogHeader } from "./DraggableDialog";
 import { RichContent } from "./RichContent";
 import { Resizer } from "./Resizer";
 import { SPLITS } from "./resizable-model";
-import { WorkflowReview } from "./WorkflowReview";
+import { SnippetSuggestions } from "./SnippetSuggestions";
 export function SnippetPicker({
   workspace,
   store,
@@ -124,7 +124,7 @@ export function SnippetPicker({
         else onClose();
       }}
       onKeyDown={(e) => {
-        if ((e.target as HTMLElement).closest("button, .workflow-review")) return;
+        if ((e.target as HTMLElement).closest("button, .snippet-suggestions")) return;
         if (e.key === "ArrowDown" || e.key === "ArrowUp") {
           e.preventDefault();
           setIndex((i) =>
@@ -199,7 +199,7 @@ export function SnippetPicker({
               </small>
               <button className="snippet-favorite" aria-pressed={favorites.includes(selected.key)} onClick={()=>{const next=favorites.includes(selected.key)?favorites.filter(k=>k!==selected.key):[...favorites,selected.key];try{writePreference(store,favoritesKey,JSON.stringify(next));setFavorites(next);}catch(e){setError(`Could not save favorites: ${String(e)}`);}}}>{favorites.includes(selected.key)?'★ Favorite':'☆ Add to favorites'}</button>
               <RichContent text={selected.body} />
-              {workspace && <WorkflowReview key={selected.key} workspace={workspace} snippet={selected.key}/>}
+              {workspace && <SnippetSuggestions key={selected.key} workspace={workspace} snippet={selected.key}/>}
             </>
           )}
         </article>

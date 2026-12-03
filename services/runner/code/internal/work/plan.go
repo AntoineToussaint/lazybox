@@ -72,12 +72,13 @@ type (
 	}
 	// PlanPayload is plan.proposed.
 	PlanPayload struct {
-		Plan     string           `json:"plan"`
-		Grant    string           `json:"grant"`
-		Summary  string           `json:"summary,omitempty"`
-		Tasks    []PlanTask       `json:"tasks"`
-		Contract *PlanContract    `json:"contract,omitempty"`
-		Baseline []BaselineMember `json:"baseline,omitempty"`
+		IntegrationCheck []string         `json:"integration_check,omitempty"`
+		Plan             string           `json:"plan"`
+		Grant            string           `json:"grant"`
+		Summary          string           `json:"summary,omitempty"`
+		Tasks            []PlanTask       `json:"tasks"`
+		Contract         *PlanContract    `json:"contract,omitempty"`
+		Baseline         []BaselineMember `json:"baseline,omitempty"`
 	}
 	// PlanDecisionPayload is plan.approved or plan.rejected. On approval,
 	// Tasks maps each plan key to the mission task it became, and the cap
@@ -94,6 +95,7 @@ type (
 	BudgetPayload struct {
 		Grant       string  `json:"grant"`
 		CapUSD      float64 `json:"cap_usd"`
+		WarningUSD  float64 `json:"warning_usd,omitempty"`
 		SpentUSD    float64 `json:"spent_usd,omitempty"`
 		ReservedUSD float64 `json:"reserved_usd,omitempty"`
 		Note        string  `json:"note,omitempty"`
@@ -178,6 +180,28 @@ func pathsMeet(a, b string) (string, bool) {
 	return "", false
 }
 
+// CanPropose checks the active planner assignment and its pinned scope.
+func (s *State) CanPropose(conversation, grant string) bool {
+	t, a := s.ParentOf(conversation)
+	if t == nil || a == nil || a != t.Current() || a.Ended || a.Grant != grant || a.Parent != MissionHolder(s.ID) || s.Process.Snapshot == nil || (s.Phase != "understand" && s.Phase != "plan") {
+		return false
+	}
+	role, _ := s.Process.Snapshot.Roles.Get(a.Role)
+	return role.HasScope("plan.propose") && s.Live(s.Grant(grant))
+}
+
+func (s *State) cleanCritique(p *Plan) bool {
+	if p == nil || p.Contract == nil {
+		return false
+	}
+	t, _ := s.ParentOf(p.ProposedBy.Conversation)
+	if t == nil || t.Current() == nil {
+		return false
+	}
+	v := t.Verdict
+	return v.Attempt == t.Current().ID && v.Role == "critic" && v.Plan == p.Plan && v.Version == p.Contract.Version && v.Verdict == OutcomePass
+}
+
 // PlanOf returns a plan of the mission, or nil.
 func (s *State) PlanOf(id string) *Plan {
 	for _, p := range s.Plans {
@@ -207,6 +231,7 @@ func (s *State) ApprovedTask(grant, task string) (PlanTask, bool) {
 
 // ApprovedTaskPlan returns the approved entry and the plan that fixed its inputs.
 func (s *State) ApprovedTaskPlan(grant, task string) (PlanTask, *Plan) {
+	task = s.retryRoot(task)
 	for _, p := range s.Plans {
 		if p.Grant != grant || p.State != PlanStateApproved {
 			continue
@@ -225,32 +250,44 @@ func (s *State) ApprovedTaskPlan(grant, task string) (PlanTask, *Plan) {
 	return PlanTask{}, nil
 }
 
+// BudgetResponse is the pinned exhaustion policy of a driver-owned grant.
+func (s *State) BudgetResponse(g *Grant) string {
+	if g == nil || g.Holder != MissionHolder(s.ID) || s.Process.Snapshot == nil || s.Process.Snapshot.Budgets == nil {
+		return ""
+	}
+	return s.Process.Snapshot.Budgets.OnExhausted
+}
+
 // BudgetState is the latest budget event of a grant: "" (nothing to say),
 // warning or exhausted; a raise clears it.
 func (s *State) BudgetState(grant string) string {
-	state := ""
-	for _, e := range s.Events {
+	switch s.lastBudgetEvent(grant).Type {
+	case BudgetWarning:
+		return "warning"
+	case BudgetExhausted:
+		return "exhausted"
+	}
+	return ""
+}
+
+func (s *State) lastBudgetEvent(grant string) Event {
+	for i := len(s.Events) - 1; i >= 0; i-- {
+		e := s.Events[i]
 		if e.Type == PlanApproved {
 			if d, ok := decode[PlanDecisionPayload](e); ok {
 				if p := s.PlanOf(d.Plan); p != nil && p.Grant == grant {
-					state = ""
+					break
 				}
 			}
-			continue
 		}
-		if e.Subject != GrantSubject(grant) {
-			continue
-		}
-		switch e.Type {
-		case BudgetWarning:
-			state = "warning"
-		case BudgetExhausted:
-			state = "exhausted"
-		case BudgetRaised:
-			state = ""
+		if e.Subject == GrantSubject(grant) {
+			switch e.Type {
+			case BudgetWarning, BudgetExhausted, BudgetRaised:
+				return e
+			}
 		}
 	}
-	return state
+	return Event{}
 }
 
 func (t PlanTask) validate(g *Grant) error {
@@ -304,8 +341,11 @@ func (s *State) foldPlan(e Event) error {
 			return refuse("plan %q exists", p.Plan)
 		}
 		g := s.Grant(p.Grant)
-		if g == nil || !s.Live(g) || e.Actor.Kind != ActorAgent || e.Actor.Conversation != g.Holder {
-			return refuse("only an orchestrator with a grant in force proposes a plan")
+		if g == nil || !s.Live(g) || e.Actor.Kind != ActorAgent || (e.Actor.Conversation != g.Holder && !s.CanPropose(e.Actor.Conversation, p.Grant)) {
+			return refuse("only an orchestrator with a grant or its assigned mission planner proposes a plan")
+		}
+		if len(p.IntegrationCheck) > 64 || len(strings.Join(p.IntegrationCheck, " ")) > 4096 || (len(p.IntegrationCheck) > 0 && strings.TrimSpace(p.IntegrationCheck[0]) == "") {
+			return refuse("combined check needs a bounded executable and arguments")
 		}
 		if len(p.Tasks) == 0 || len(p.Tasks) > MaxPlanTasks {
 			return refuse("a plan has 1 to %d tasks", MaxPlanTasks)
@@ -339,6 +379,9 @@ func (s *State) foldPlan(e Event) error {
 		// A new proposal replaces one still waiting.
 		if old := s.PendingPlan(p.Grant); old != nil {
 			old.State = PlanStateSuperseded
+			if s.MissionGate == "contract" {
+				s.MissionGate = ""
+			}
 		}
 		s.Plans = append(s.Plans, &Plan{PlanPayload: p, State: PlanStateProposed, ProposedBy: e.Actor, Proposed: e.At, ProposedSeq: e.Seq})
 	case PlanApproved, PlanRejected:
@@ -361,6 +404,14 @@ func (s *State) foldPlan(e Event) error {
 		g := s.Grant(p.Grant)
 		if g == nil || !s.Live(g) {
 			return refuse("the plan's grant is no longer in force")
+		}
+		if s.Process.Preset == "issue-to-pr" && g.Holder == MissionHolder(s.ID) {
+			if s.MissionGate != "contract" || !s.cleanCritique(p) {
+				return refuse("the current plan and spec need a clean critique before contract approval")
+			}
+			if (g.Ceiling.BudgetUSD > 0 && (d.CapUSD == 0 || d.CapUSD > g.Ceiling.BudgetUSD)) || d.MaxChildren > g.Ceiling.MaxChildren {
+				return refuse("approval exceeds the mission ceiling")
+			}
 		}
 		if d.CapUSD < 0 || d.CapUSD > 10000 {
 			return refuse("a cap between $0 (none) and $10,000")
@@ -397,8 +448,19 @@ func (s *State) foldPlan(e Event) error {
 			return refuse("only Lazybox records a budget it measured")
 		}
 		b, _ := decode[BudgetPayload](e)
-		if s.Grant(b.Grant) == nil || e.Subject != GrantSubject(b.Grant) {
+		g := s.Grant(b.Grant)
+		if g == nil || e.Subject != GrantSubject(b.Grant) {
 			return refuse("grant %q does not exist", b.Grant)
+		}
+		mode := s.BudgetResponse(g)
+		if e.Type == BudgetExhausted && (mode == "escalate" || mode == "warn") {
+			message := "Mission budget exhausted. Raise the cap to resume paid work."
+			s.Escalations = append(s.Escalations, message)
+			s.Notices = append(s.Notices, Notice{e.ID, message, []string{"inbox", "desktop"}})
+		}
+		if e.Type == BudgetWarning && b.WarningUSD > 0 {
+			message := fmt.Sprintf("Projected mission spending reached the $%.2f warning threshold.", b.WarningUSD)
+			s.Notices = append(s.Notices, Notice{e.ID, message, []string{"inbox", "desktop"}})
 		}
 	}
 	return nil
@@ -477,8 +539,24 @@ func (s *Store) DecidePlan(mission, plan string, actor Actor, key string, approv
 	if p == nil {
 		return nil, refuse("plan %q does not exist", plan)
 	}
+	contract := current.Process.Preset == "issue-to-pr" && current.Grant(p.Grant) != nil && current.Grant(p.Grant).Holder == MissionHolder(mission)
+	var gate []Draft
+	if contract {
+		if current.MissionGate != "contract" || !current.cleanCritique(p) {
+			return nil, refuse("the current plan and spec need a clean critique before a contract decision")
+		}
+		if capUSD == 0 {
+			capUSD = current.Grant(p.Grant).Ceiling.BudgetUSD
+		}
+		kind := GateRejected
+		if approve {
+			kind = GatePassed
+		}
+		gate = []Draft{{Subject: MissionSubject, Type: kind, Actor: actor, Payload: GatePayload{Gate: "contract", Note: note}}}
+	}
 	if !approve {
-		state, _, err := s.Append(mission, Draft{Subject: "plan:" + plan, Type: PlanRejected, Actor: actor, Idempotency: key, Payload: PlanDecisionPayload{Plan: plan, Note: note}})
+		rejection := Draft{Subject: "plan:" + plan, Type: PlanRejected, Actor: actor, Idempotency: key, Payload: PlanDecisionPayload{Plan: plan, Note: note}}
+		state, _, err := s.Append(mission, append([]Draft{rejection}, gate...)...)
 		return state, err
 	}
 	ids := map[string]string{}
@@ -487,6 +565,7 @@ func (s *Store) DecidePlan(mission, plan string, actor Actor, key string, approv
 		ids[t.Key] = shortID("t")
 	}
 	drafts = append(drafts, Draft{Subject: "plan:" + plan, Type: PlanApproved, Actor: actor, Idempotency: key, Payload: PlanDecisionPayload{Plan: plan, CapUSD: capUSD, MaxChildren: maxChildren, Note: note, Tasks: ids}})
+	drafts = append(drafts, gate...)
 	// Tasks in an order where each comes after what it waits for.
 	done := map[string]bool{}
 	for len(done) < len(p.Tasks) {
@@ -526,18 +605,30 @@ func (s *Store) RaiseBudget(mission, grant string, actor Actor, key string, capU
 // RecordBudget records that a grant's tree reached its warning or its cap,
 // once per crossing.
 func (s *Store) RecordBudget(mission, grant, kind string, b BudgetPayload) (*State, bool, error) {
-	current, err := s.Mission(mission)
-	if err != nil {
-		return nil, false, err
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m := s.missions[mission]
+	if m == nil {
+		return nil, false, ErrNotFound
 	}
+	if m.err != nil {
+		return nil, false, m.err
+	}
+	current := m.state
 	want := map[string]string{BudgetWarning: "warning", BudgetExhausted: "exhausted"}[kind]
 	if want == "" {
 		return nil, false, refuse("budget.warning or budget.exhausted")
 	}
-	if current.BudgetState(grant) == want {
+	g := current.Grant(grant)
+	if g == nil {
+		return nil, false, refuse("unknown budget grant")
+	}
+	previous := current.BudgetState(grant)
+	// A turn may finish after the owner has already raised its old cap.
+	if g.Ceiling.BudgetUSD != b.CapUSD || previous == want || previous == "exhausted" {
 		return current, false, nil
 	}
 	b.Grant = grant
-	state, _, err := s.Append(mission, Draft{Subject: GrantSubject(grant), Type: kind, Actor: Actor{Kind: ActorLazybox}, Payload: b})
-	return state, err == nil, err
+	_, err := s.appendLocked(m, mission, []Draft{{Subject: GrantSubject(grant), Type: kind, Actor: Actor{Kind: ActorLazybox}, Payload: b}})
+	return m.state, err == nil, err
 }

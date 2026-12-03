@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/process"
 	"os"
 	"path/filepath"
 	"sort"
@@ -22,6 +23,7 @@ const missionLimit = 64 << 20
 // and the folded state of each, rebuilt on every append. It is the only
 // writer of those files.
 type Store struct {
+	changed  chan struct{}
 	mu       sync.Mutex
 	dir      string
 	missions map[string]*mission
@@ -46,7 +48,7 @@ func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(missions, 0o700); err != nil {
 		return nil, err
 	}
-	s := &Store{dir: dir, missions: map[string]*mission{}, Now: func() time.Time { return time.Now().UTC() }}
+	s := &Store{changed: make(chan struct{}, 1), dir: dir, missions: map[string]*mission{}, Now: func() time.Time { return time.Now().UTC() }}
 	entries, err := os.ReadDir(missions)
 	if err != nil {
 		return nil, err
@@ -95,6 +97,9 @@ func (s *Store) Close() error {
 // Version changes whenever any mission does.
 func (s *Store) Version() uint64 { return s.version.Load() }
 
+// Changes wakes the driver after a durable append. The log owns its backlog.
+func (s *Store) Changes() <-chan struct{} { return s.changed }
+
 // Snapshot is one mission as listed: its folded state, or why its log could not be read.
 type Snapshot struct {
 	State *State
@@ -134,9 +139,37 @@ func (s *Store) Mission(id string) (*State, error) {
 	return m.state, m.err
 }
 
+// Created returns the mission from an earlier creation request, before a
+// retry reopens a workspace or resolves process files that may have changed.
+func (s *Store) Created(key string) *State {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.createdLocked(key)
+}
+
+func (s *Store) createdLocked(key string) *State {
+	if key != "" {
+		for _, m := range s.missions {
+			if m.err == nil && len(m.state.Events) > 0 && m.state.Events[0].Idempotency == key {
+				return m.state
+			}
+		}
+	}
+	return nil
+}
+
 // Create starts a mission: mission.created and the process it pins.
 func (s *Store) Create(actor Actor, idempotency, title, brief string) (*State, error) {
-	title, err := cleanText(title, maxTitle, "title")
+	pin, err := PinProcess(process.Resolve(nil, nil, process.Options{Runnable: true}), "")
+	if err != nil {
+		return nil, err
+	}
+	return s.CreateMission(actor, idempotency, MissionPayload{Title: title, Brief: brief}, pin, nil)
+}
+
+func (s *Store) CreateMission(actor Actor, idempotency string, payload MissionPayload, pin ProcessPayload, ceiling *Ceiling) (*State, error) {
+	brief := payload.Brief
+	title, err := cleanText(payload.Title, maxTitle, "title")
 	if err != nil {
 		return nil, err
 	}
@@ -151,32 +184,42 @@ func (s *Store) Create(actor Actor, idempotency, title, brief string) (*State, e
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if idempotency != "" {
-		for _, m := range s.missions {
-			if m.err == nil {
-				if _, ok := m.state.Event(idempotency); ok {
-					return m.state, nil
-				}
+	if prior := s.createdLocked(idempotency); prior != nil {
+		return prior, nil
+	}
+	if pin.Repository != "" {
+		digest := pin.RepositoryLayer().Digest
+		if digest == "" {
+			return nil, refuse("repository process digest is missing")
+		}
+		pin.ApprovalRequired = true
+		for _, other := range s.missions {
+			if other.err == nil && other.state.ProcessAllowed && other.state.Process.Repository == pin.Repository && other.state.Process.RepositoryLayer().Digest == digest {
+				pin.ApprovalRequired = false
+				break
 			}
 		}
-	}
-	policy, err := PolicyFor(DefaultPreset)
-	if err != nil {
-		return nil, err
 	}
 	id := shortID("m")
 	for s.missions[id] != nil {
 		id = shortID("m")
 	}
+	payload.Title, payload.Brief = title, brief
 	m := &mission{path: filepath.Join(s.dir, "missions", id+".jsonl")}
 	if m.log, _, err = openFile(m.path, missionLimit); err != nil {
 		return nil, err
 	}
 	m.state = &State{tasks: map[string]*Task{}, goals: map[string]*Goal{}, idem: map[string]int{}}
-	_, err = s.appendLocked(m, id, []Draft{
-		{Subject: MissionSubject, Type: MissionCreated, Actor: actor, Idempotency: idempotency, Payload: MissionPayload{Title: title, Brief: brief}},
-		{Subject: MissionSubject, Type: MissionProcessPinned, Actor: Actor{Kind: ActorLazybox}, Payload: payloadOf(policy)},
-	})
+	drafts := []Draft{
+		{Subject: MissionSubject, Type: MissionCreated, Actor: actor, Idempotency: idempotency, Payload: payload},
+		{Subject: MissionSubject, Type: MissionProcessPinned, Actor: Actor{Kind: ActorLazybox}, Payload: pin},
+	}
+	if ceiling != nil {
+		holder := MissionHolder(id)
+		grant := GrantPayload{Grant: shortID("gr"), Holder: holder, Title: "Mission driver", Ceiling: *ceiling, Scopes: GrantScopes}
+		drafts = append(drafts, Draft{Subject: GrantSubject(grant.Grant), Type: GrantIssued, Actor: actor, Payload: grant})
+	}
+	_, err = s.appendLocked(m, id, drafts)
 	if err != nil {
 		_ = m.log.close()
 		_ = os.Remove(m.path)
@@ -230,7 +273,18 @@ func (s *Store) appendLocked(m *mission, missionID string, drafts []Draft) ([]Ev
 		seq++
 		return Event{ID: newID(at), Seq: seq, At: at, Mission: missionID, Subject: d.Subject, Type: d.Type, V: Versions[d.Type], Actor: d.Actor, CausedBy: d.CausedBy, Idempotency: d.Idempotency, Evidence: d.Evidence, Payload: payload}, nil
 	}
+	next := Replay(m.events)
+	var err error
 	for _, d := range drafts {
+		if d.CausedBy == "" && (d.Type == GatePassed || d.Type == GateRejected) {
+			for i := len(next.Events) - 1; i >= 0; i-- {
+				e := next.Events[i]
+				if e.Subject == d.Subject && e.Type == GateRequested {
+					d.CausedBy = e.ID
+					break
+				}
+			}
+		}
 		e, err := build(d)
 		if err != nil {
 			return nil, err
@@ -243,14 +297,37 @@ func (s *Store) appendLocked(m *mission, missionID string, drafts []Draft) ([]Ev
 				}
 			}
 		}
+		// Historical duplicate repairs remain readable. New writes must extend
+		// the latest repair, under the same lock as the append.
+		if e.Type == TaskCreated {
+			task, _ := decode[TaskPayload](e)
+			if task.RetryOf != "" && next.LatestRepair(task.RetryOf) != next.Task(task.RetryOf) {
+				return nil, refuse("the source task already has a later repair")
+			}
+		}
+		if e.Type == PhaseEntered {
+			a, _ := decode[Action](e)
+			target, err := next.NextPhase(a)
+			if err != nil {
+				return nil, err
+			}
+			a.From, a.To = next.Phase, target
+			e.Payload, err = json.Marshal(a)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if err := next.apply(e); err != nil {
+			return nil, err
+		}
 		events = append(events, e)
+		if next.Process.Snapshot != nil {
+			if err := driveEvent(next, e, &events, build); err != nil {
+				return nil, err
+			}
+		}
 	}
-	// Rules of the pinned process, for the events of this batch.
-	next, err := Extend(m.events, events)
-	if err != nil {
-		return nil, err
-	}
-	if next.Policy != nil && next.Policy.ReportGate() != "" {
+	if next.Process.Snapshot == nil && next.Policy != nil && next.Policy.ReportGate() != "" {
 		for _, e := range events {
 			if e.Type != TaskReported {
 				continue
@@ -275,6 +352,10 @@ func (s *Store) appendLocked(m *mission, missionID string, drafts []Draft) ([]Ev
 	m.events = append(m.events, events...)
 	m.state = next
 	s.version.Add(1)
+	select {
+	case s.changed <- struct{}{}:
+	default:
+	}
 	return events, nil
 }
 

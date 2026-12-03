@@ -384,6 +384,14 @@ func TestMissionOutcomeIsTheSameByConversationAndTask(t *testing.T) {
 		return byTask
 	}
 	o := same(b, e)
+	assessed, err := b.Work.Mission(m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := assessed.Task(task).Delivery
+	if a.Verdict != delivery.Blocked || a.Candidate != o.Current || a.Ref == "" || a.Attempt != o.Attempt {
+		t.Fatalf("mission delivery assessment: %+v", a)
+	}
 	if o.Subject.Mission != m.ID || o.Subject.Task != task || o.Candidates[0].Verdict != delivery.Blocked || !o.Candidates[0].Current {
 		t.Fatalf("Mission outcome: %+v", o)
 	}

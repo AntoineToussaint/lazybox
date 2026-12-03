@@ -56,7 +56,7 @@ export function stepDetail(step: RootStep): { code?: string; where?: string; ful
   if (SHELL.has(step.name)) {
     const command = Array.isArray(step.input) || typeof step.input === 'string' ? step.input : input.command ?? input.cmd;
     if (typeof command === 'string' || Array.isArray(command)) script = command;
-  } else if (MANAGED.has(step.name) && input.action === 'start' && Array.isArray(input.argv)) {
+  } else if (MANAGED.has(step.name) && ['start', 'test', 'verify'].includes(input.action) && Array.isArray(input.argv)) {
     script = input.argv;
   }
   if (!script.length) return MANAGED.has(step.name) ? { words: input.action === 'wait' ? 'Waiting for its command' : 'Reading command output' } : step.name === 'Task' || step.name === 'Agent' ? {} : { words: actionLabel(step.name, step.input) };

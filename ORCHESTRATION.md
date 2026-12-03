@@ -10,8 +10,8 @@ written 2026-11-16, with its [decisions](#decisions-for-you) taken. Slice 0
 pair) in [`internal/work`](services/runner/code/internal/work/doc.go);
 [the Orchestrator grant](#the-orchestrator-grant-and-lineage-slice-2a-as-built)
 (one conversation runs a mission's agents, under a ceiling the person sets)
-in `internal/work/grant.go` and `internal/runner/orchestrator.go`; the rest is
-not yet.
+in `internal/work/grant.go` and `internal/runner/orchestrator.go`; later slices below describe plans, budgets and overlap detection.
+[Mission flow](MISSION_FLOW.md) tracks the issue-to-PR implementation.
 [Software factory](SOFTWARE_FACTORY.md) describes the end state (contract,
 holdouts, verifier, merge queue); this page is the model and configuration
 underneath it.
@@ -138,8 +138,8 @@ Evidence references point at records Lazybox already keeps: `run:` (a
 | Conversation | `prompt.submitted`, `snippet.sent` (§6) |
 
 Triggers may also use two synthetic sources that are not stored: `timer`
-(every N) and `stall` (no event on a live task for N); what they cause is
-stored.
+(every N) and `stall` (no task-journal progress for N on a live attempt of that role).
+A stall wakes only its own task. A mission-wide timer can start an idle role.
 
 Rules for the log: types are versioned (`task.reported@1`); unknown types are
 kept and shown raw; an event is refused (with the reason, like V1
@@ -179,8 +179,10 @@ thesis applied to every row.
 **Goal** status: all assertions verified → met; any failed → at risk.
 **Mission phase**: the last `phase.entered`. The Runner appends it only when
 the previous phase's exit gate has passed, or a person overrides (recorded as
-such). **Critical path** and **merge order** come from the edges (V1
+such). A forward rule transition must visit each intermediate phase with a human exit. **Critical path** and **merge order** come from the edges (V1
 `critical_path`, `MergeAfter`).
+
+For a driver-owned grant, `budgets.on_exhausted` controls what happens when the projected spend reaches the mission budget. With `escalate`, one escalation reaches the owner and paid intents wait. The driver continues processing gates and notifications. With `stop`, the Runner cancels the mission and cleans up its sessions. With `warn`, the process budget is advisory. The owner’s grant ceiling still limits paid turns and spawns.
 
 ### Decisions, findings, handoffs
 
@@ -438,8 +440,10 @@ rules:
      do: {send: worker, text: "Report rejected: run the tests with lazybox run."}}
   - {on: verdict.recorded, if: "verdict.failed && task.retries_left > 0",
      do: {create_task: fix, assign: worker}}
-  - {on: verdict.recorded, if: "task.assertions.all(a, a.verdict == 'pass')",
+  - {on: verdict.recorded, if: "verdict.role == 'verifier' && verdict.passed",
      do: {start: reviewer}}
+  - {on: verdict.recorded, if: "verdict.role == 'reviewer' && verdict.passed",
+     do: {request_gate: accepted}}
   - {on: gate.passed, do: enter_next_phase}
 integration:
   strategy: queue                # queue | pr_per_task | manual
@@ -527,6 +531,86 @@ notifications:
   - {on: [escalation.raised, budget.exhausted, integration.reverted], to: [inbox, desktop]}
   - {on: status.reported, to: [inbox], digest: daily}
 ```
+
+### Preset: issue-to-pr
+
+Start this process with `lazybox mission start --from owner/repo#123`. The owner approves the reviewed contract and accepts the delivered result.
+
+```yaml
+version: 1
+name: issue-to-pr
+autonomy: 4
+budgets:
+  mission: {usd: 60, wall: 10h}
+  task: {usd: 12, retries: 2}
+  on_exhausted: escalate
+wip: {workers: 3, writers_per_repo: 1}
+roles:
+  planner:
+    provider: [claude, codex]
+    permission: read_only
+    scopes: [mission.read, plan.propose, evidence.read]
+    instructions: {file: .lazybox/roles/planner.md}
+    triggers: [{on: stall, after: 30m, mode: manual}]
+  critic:
+    provider: other_than_planner
+    permission: read_only
+    scopes: [finding.file, evidence.read]
+    instructions: {file: .lazybox/roles/critic.md}
+  worker:
+    provider: [claude, codex]
+    permission: ask
+    scopes: [task.report, evidence.read]
+    instructions: {file: .lazybox/roles/worker.md}
+  reviewer:
+    provider: other_than_worker
+    permission: read_only
+    scopes: [finding.file, evidence.read]
+    instructions: {file: .lazybox/roles/reviewer.md}
+phases:
+  - {id: understand, exit: understood}
+  - {id: plan, exit: contract}
+  - {id: build, exit: reported}
+  - {id: verify, exit: delivered}
+  - {id: review, exit: reviewed}
+  - {id: deliver, exit: ci}
+  - {id: accept, exit: accepted}
+gates:
+  understood: {kind: rule, when: "mission.has_plan"}
+  contract: {kind: human, show: [brief, assertions, task_graph, findings, budget]}
+  reported: {kind: rule, when: "task.reported"}
+  delivered: {kind: rule, when: "task.delivery == 'delivered'"}
+  reviewed: {kind: rule, when: "task.review_clean"}
+  ci: {kind: check, when: "pr.checks_green"}
+  accepted: {kind: human, show: [contract_table, evidence, findings, cost]}
+rules:
+  - {on: mission.created, do: {start: planner}}
+  - {on: plan.proposed, if: "mission.phase == 'understand'", do: {enter_phase: plan}}
+  - {on: plan.proposed, do: {start: critic}}
+  - {on: verdict.recorded, if: "verdict.role == 'critic' && verdict.passed", do: {request_gate: contract}}
+  - {on: verdict.recorded, if: "verdict.role in ['critic','reviewer'] && !verdict.passed", do: {escalate: Independent review ended without a clean verdict}}
+  - {on: gate.rejected, if: "gate.id == 'contract'", do: {send: planner, text: "The person requested changes. Revise the spec and propose a new plan."}}
+  - {on: gate.passed, if: "gate.id == 'contract'", do: {stop: planner}}
+  - {on: gate.passed, if: "gate.id == 'contract'", do: {enter_phase: build}}
+  - {on: phase.entered, if: "mission.phase == 'build'", do: {start: worker}}
+  - {on: task.reported, if: "mission.phase == 'build'", do: {enter_phase: verify}}
+  - {on: [phase.entered, delivery.assessed], limit: 1, if: "mission.phase == 'verify' && task.delivery == 'delivered'", do: {enter_phase: review}}
+  - {on: [delivery.assessed, task.reported], limit: 1, if: "!task.repair_requested && (task.delivery == 'failing' || (task.reported && task.delivery == 'incomplete')) && task.retries_left > 0", do: {create_task: fix, assign: worker}}
+  - {on: [delivery.assessed, task.reported], limit: 1, if: "!task.repair_requested && (task.delivery == 'failing' || (task.reported && task.delivery == 'incomplete')) && task.retries_left == 0", do: {escalate: Verification retry budget exhausted}}
+  - {on: [phase.entered, delivery.assessed, task.reported], if: "mission.phase == 'review' && task.reported && task.delivery == 'delivered'", do: {start: reviewer}}
+  - {on: verdict.recorded, if: "verdict.role == 'reviewer' && verdict.passed && !mission.all_reviewed", do: {stop: worker}}
+  - {on: verdict.recorded, if: "verdict.role == 'reviewer' && verdict.passed && !mission.all_reviewed", do: {start: worker}}
+  - {on: verdict.recorded, if: "mission.phase == 'review' && verdict.role == 'reviewer' && verdict.passed && mission.all_reviewed", do: {enter_phase: deliver}}
+  - {on: phase.entered, if: "mission.phase == 'deliver'", do: {publish: pull_request}}
+  - {on: check.failed, limit: 1, if: "!task.repair_requested && task.retries_left > 0", do: {create_task: fix, assign: worker}}
+  - {on: check.failed, limit: 1, if: "!task.repair_requested && task.retries_left == 0", do: {escalate: CI retry budget exhausted}}
+  - {on: delivery.assessed, if: "task.repair && task.delivery == 'delivered' && mission.phase in ['deliver','accept']", do: {start: reviewer}}
+  - {on: verdict.recorded, if: "verdict.role == 'reviewer' && verdict.passed && task.repair && mission.phase in ['deliver','accept']", do: {publish: pull_request}}
+  - {on: check.completed, if: "mission.phase == 'deliver' && pr.checks_green", do: {enter_phase: accept}}
+  - {on: phase.entered, if: "mission.phase == 'accept'", do: {request_gate: accepted}}
+  - {on: check.completed, if: "mission.phase == 'accept' && pr.checks_green", do: {request_gate: accepted}}
+```
+
 
 ## 5. On Lazybox V2
 
@@ -959,7 +1043,10 @@ while that many tasks of the mission wait at the person's gate:
 `SpawnAgent` refuses with the count, records `wip.held` once per count, and
 the board says "N tasks wait for your review; new agents are held".
 
-**Not yet: the merge train** (sota-agents.md §6.5 step 3, ORCHESTRATION
+**Integration candidates.** The owner can prepare a combined check in a dedicated
+workspace and promote its reviewed commits. See the [missions guide](docs/guides/missions.md).
+
+**Planned: the bisecting merge train** (sota-agents.md §6.5 step 3, ORCHESTRATION
 slice 3). Design, for the next slice: `integration.queued` when the person
 accepts a task whose evidence includes a PR (or by `lazybox mission merge
 <task>`); a Runner rule pops the queue in `merge_after` then acceptance

@@ -38,6 +38,10 @@ type verb struct {
 
 var verbs []verb
 
+func missionVerb(name string) verb {
+	return verb{Name: name, Args: "[ls|show|new|start|accept|reject|plan|approve|budget|integrate|promote|why|cancel] …", Summary: "list missions, manage tasks and plans, and integrate reviewed work", Subs: []string{"ls", "show", "new", "start", "accept", "reject", "plan", "approve", "budget", "integrate", "promote", "why", "cancel"}, Flags: []string{"--json", "--brief", "--from", "--process", "--role", "--autonomy", "--workspace", "--repository", "--session", "--key", "--plan", "--cap", "--wip", "--note", "--check", "--candidate", "--reason"}, run: (*cli).mission}
+}
+
 func init() {
 	verbs = []verb{
 		{Name: "ls", Args: "[--all]", Summary: "workspaces, conversations and agents with live status", Flags: []string{"--json", "--all"}, run: (*cli).ls},
@@ -53,7 +57,7 @@ func init() {
 		{Name: "ask", Args: "author|reviewer \"question\" [--timeout 90s] [--no-wait]", Summary: "the author and the reviewer of a review ask each other; the reply comes back", Flags: []string{"--json", "--timeout", "--no-wait"}, run: (*cli).askAgent},
 		{Name: "agents", Args: "spawn|ls|send|wait|watch|stop|report …", Summary: "an orchestrator starts and drives the agents it started (with the person's grant); its agents report back", Subs: []string{"spawn", "ls", "send", "wait", "watch", "stop", "report"}, Flags: []string{"--json", "--session", "--title", "--brief", "--task", "--workspace=same|new", "--permission=read-only|ask|yolo", "--profile", "--model", "--role", "--key", "--until=settled|idle|needs-input|reported|closed", "--any", "--timeout", "--end", "--reason"}, run: (*cli).agents},
 		{Name: "conversation", Args: "new --title T (--brief B|-|--brief-artifact ID) [--workspace same|new [--start-from B]] [--provider P] [--model M]", Summary: "an agent asks the person to start a conversation; they approve it in one click", Subs: []string{"new"}, Flags: []string{"--json", "--session", "--title", "--brief", "--brief-artifact", "--workspace=same|new", "--start-from", "--provider", "--profile", "--model", "--reason", "--timeout", "--no-wait"}, run: (*cli).conversation},
-		{Name: "mission", Args: "plan <file|-> | approve|reject <mission> [--plan ID] [--cap $] [--wip N] [--note …] | budget <mission> --cap $", Summary: "an orchestrator proposes its plan; the person approves it with a $ cap, rejects it, or raises the budget", Subs: []string{"plan", "approve", "reject", "budget"}, Flags: []string{"--json", "--session", "--key", "--plan", "--cap", "--wip", "--note"}, run: (*cli).mission},
+		missionVerb("mission"),
 		{Name: "lease", Args: "claim <path> [--exclusive] [--ttl 2h] [--task ID] | release <id|path> | ls", Summary: "an agent's advisory lease on the paths its task changes; overlaps are recorded, nothing is locked", Subs: []string{"claim", "release", "ls"}, Flags: []string{"--json", "--session", "--exclusive", "--ttl", "--task", "--reason"}, run: (*cli).lease},
 		{Name: "new", Args: "<workspace-name> --repo R [--repo R…] [--branch B] [--start-from B] | --from <url|owner/name#N> [MESSAGE]", Summary: "create a workspace from catalog repositories, or start one from an issue", Flags: []string{"--json", "--repo", "--branch", "--start-from", "--from", "--name", "--profile", "--permission=ask|read-only|yolo", "--another", "--no-comments"}, run: (*cli).newWorkspace},
 		{Name: "approve", Args: "<request|conversation>", Summary: "allow a pending approval", Flags: []string{"--json"}, Complete: "conversations", legacy: legacyUnless("--request", "--decision", "--session", "--id"), run: func(c *cli, args []string) error { return c.decide(args, true) }},
@@ -62,7 +66,7 @@ func init() {
 		{Name: "wait", Args: "<conversation> --until idle|needs-input | <command> [--timeout 30m]", Summary: "block until the conversation is idle or needs you, or until a command ends (its result is printed)", Flags: []string{"--json", "--until=idle|needs-input", "--timeout"}, Complete: "conversations", legacy: legacyUnless("--id"), run: (*cli).wait},
 		{Name: "watch", Args: "<conversation|workspace> [--since CURSOR|DURATION]", Summary: "follow a conversation's events live, as a timeline", Flags: []string{"--json", "--since", "--tail"}, Complete: "targets", run: (*cli).watch},
 		{Name: "debug", Args: "<conversation> [--events N]", Summary: "diagnose a conversation: state, recent lifecycle, findings", Flags: []string{"--json", "--events"}, Complete: "conversations", run: (*cli).debug},
-		{Name: "missions", Args: "[ls|show ID|new TITLE|accept ID TASK|reject ID TASK]", Summary: "missions and their tasks; accept or reject work", Subs: []string{"ls", "show", "new", "accept", "reject"}, Flags: []string{"--json", "--brief", "--note"}, run: (*cli).missions},
+		missionVerb("missions"),
 		{Name: "shot", Args: "[window|PANEL] [--out FILE]", Summary: "PNG of the Lazybox window or one panel (desktop app)", Flags: []string{"--json", "--out"}, Complete: "panels", run: (*cli).shot},
 		{Name: "actions", Args: "[ls|validate [FILE]|schema|path|init|run ID]", Summary: "your actions file: list, check, create, run an action", Subs: []string{"ls", "validate", "schema", "path", "init", "run"}, Flags: []string{"--json", "--conversation", "--timeout"}, Complete: "actions", run: (*cli).actions},
 		{Name: "do", Args: "<action> [argument] | --list", Summary: "run any action of the app in the open window (lazybox do --list)", Flags: []string{"--json", "--list", "--workspace", "--conversation", "--timeout"}, Complete: "registry", run: (*cli).do},

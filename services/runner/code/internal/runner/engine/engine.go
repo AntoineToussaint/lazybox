@@ -137,6 +137,8 @@ type Engine struct {
 
 // TurnHooks observe the main agent's turns, for code checkpoints.
 type TurnHooks struct {
+	// CanStart checks the paid-turn budget before removing a queued message.
+	CanStart func() bool
 	// Before runs before a message is delivered, once its turn is marked
 	// busy. The delivery waits for it, so it must be bounded.
 	Before func(op agent.Operation)
@@ -962,6 +964,9 @@ func (e *Engine) stillQueued(id string) bool {
 	return false
 }
 
+// ResumeDispatch retries a queued message after its budget changes.
+func (e *Engine) ResumeDispatch() { go e.dispatch() }
+
 func (e *Engine) dispatch() {
 	e.opMu.Lock()
 	defer e.opMu.Unlock()
@@ -969,6 +974,18 @@ func (e *Engine) dispatch() {
 	if e.state.Busy || e.state.Closed || len(e.queue) == 0 || e.queue[0].QueueEditID != "" {
 		e.mu.Unlock()
 		return
+	}
+	if guard := e.hooks.CanStart; guard != nil && e.queue[0].Kind == agent.Message {
+		id := e.queue[0].ID
+		e.mu.Unlock()
+		if !guard() {
+			return
+		}
+		e.mu.Lock()
+		if e.state.Busy || e.state.Closed || len(e.queue) == 0 || e.queue[0].ID != id || e.queue[0].QueueEditID != "" {
+			e.mu.Unlock()
+			return
+		}
 	}
 	// A provider error ended the last turn: a queued message continues the
 	// conversation and clears it, as a message sent now would (Apply). A

@@ -80,7 +80,7 @@ export function ItemSource({ refValue, detail, error, loading, withoutComments, 
     <div className="item-source-chip" role="group" aria-label={`From ${refValue.key}`}>
       <span className="item-source-icon"><Icon name="issue" size={14}/></span>
       <span className="item-source-key">{refValue.key}</span>
-      {item && <StateDot category={item.state?.category} label={item.state?.label}/>}
+      {item?.state && <StateDot category={item.state.category} label={item.state.label}/>}
       <span className="item-source-title" title={item?.title}>{item ? item.title : loading ? 'Reading the issue…' : 'Could not read it'}</span>
       <small className="item-source-provider">{providerName(refValue.provider)}</small>
       {detail && <button type="button" className="item-source-toggle" aria-expanded={open} aria-controls={`${id}-preview`} disabled={disabled} title={open ? 'Hide what the agent gets' : 'Show exactly what the agent gets'} onClick={() => setOpen(value => !value)}>
@@ -212,18 +212,19 @@ export function QuotedItemChip({ item }: { item: QuotedItem }) {
  * Its state is read from the provider once in a while; until then (or when
  * it cannot be read) the key alone shows.
  */
-export function ItemOriginChip({ workspace }: { workspace?: Collection }) {
+export function ItemOriginChip({ workspace, snapshot }: { workspace?: Collection; snapshot?: Item }) {
   const { api } = useRunner();
-  const origin = workspace?.origin;
-  const [item, setItem] = useState<Item>();
+  const origin = snapshot?.ref ?? workspace?.origin;
+  const [liveItem, setItem] = useState<Item>();
+  const item = snapshot ?? (liveItem?.ref && origin && refKey(liveItem.ref) === refKey(origin) ? liveItem : undefined);
   const key = origin ? refKey(origin) : '';
   useEffect(() => {
     setItem(undefined);
-    if (!origin?.key) return;
+    if (!origin?.key || snapshot) return;
     let alive = true;
     readDetail(api, origin).then(detail => { if (alive) setItem(detail.item); }, () => { /* the key alone */ });
     return () => { alive = false; };
-  }, [api, key]);
+  }, [api, key, !!snapshot]);
   if (!origin?.key) return null;
   const url = item?.url || (origin.provider === 'github' || !origin.provider ? `https://github.com/${itemRepository(origin.key)}/issues/${origin.key.split('#').pop()}` : '');
   const tip = [`Started from ${origin.key}`, item?.title, item?.state?.label].filter(Boolean).join(' · ');
@@ -231,7 +232,7 @@ export function ItemOriginChip({ workspace }: { workspace?: Collection }) {
     <Icon name="issue" size={12}/>
     <span className="item-origin-key">{origin.key}</span>
     {item && <span className="item-origin-title">{item.title}</span>}
-    {item && <StateDot category={item.state?.category} label={item.state?.label}/>}
+    {item?.state && <StateDot category={item.state.category} label={item.state.label}/>}
   </>;
   return url
     ? <a className="item-origin-chip" href={url} target="_blank" rel="noreferrer" title={`${tip}\nOpen the ${itemNoun(item?.kind || 'issue')}`} aria-label={`Started from ${origin.key}${item ? `: ${item.title}, ${item.state?.label || ''}` : ''}`}>{body}</a>

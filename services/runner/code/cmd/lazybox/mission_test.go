@@ -55,3 +55,42 @@ func TestMissionPlanApproveAndSpawnByTask(t *testing.T) {
 		t.Fatalf("budget: %+v", out)
 	}
 }
+
+func TestMissionStartFlags(t *testing.T) {
+	r := newTestRunner(t)
+	env := r.owner()
+	env["LAZYBOX_V2_COLLECTION_ID"] = r.collection.Id
+	args := []string{"mission", "start", "--from", "acme/api#812", "--workspace", "same", "--role", "worker=codex:preferred", "--autonomy", "3", "--key", "issue-812"}
+	out := r.cli(env, "", args...)
+	if out.code != 0 {
+		t.Fatal(out.err)
+	}
+	id := strings.TrimSpace(out.stdout)
+	s, err := r.bench.Work.Mission(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	role, _ := s.Process.Snapshot.Roles.Get("worker")
+	if s.Process.Preset != "issue-to-pr" || s.Phase != "understand" || s.Process.Autonomy != 3 || role.Model != "preferred" || role.Provider[0] != "codex" || s.Origin.Key != "acme/api#812" || s.Workspace != r.collection.Id {
+		t.Fatalf("mission %+v role %+v", s.Process, role)
+	}
+	if retry := r.cli(env, "", args...); retry.code != 0 || strings.TrimSpace(retry.stdout) != id {
+		t.Fatal(retry)
+	}
+	intent := s.PendingActions[0]
+	if got := r.cli(env, "", "mission", "why", intent.ID); got.code != 0 || !strings.Contains(got.stdout, "rules[0]") || !strings.Contains(got.stdout, "start: planner") || !strings.Contains(got.stdout, s.Events[0].ID) {
+		t.Fatal(got)
+	}
+	if got := r.cli(env, "", "mission", "cancel", id, "--reason", "finished testing"); got.code != 0 {
+		t.Fatal(got)
+	}
+	s, err = r.bench.Work.Mission(id)
+	if err != nil || !s.Stopped || s.Reason != "finished testing" {
+		t.Fatal(s, err)
+	}
+	for _, flags := range [][]string{{"--workspace", "other"}, {"--autonomy", "5"}, {"--role", "worker="}, {"--role", "worker=codex", "--role", "worker=claude"}} {
+		if out := r.cli(env, "", append([]string{"mission", "start", "--from", "acme/api#812"}, flags...)...); out.code != exitUsage {
+			t.Fatal(flags, out)
+		}
+	}
+}

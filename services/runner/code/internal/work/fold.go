@@ -1,6 +1,7 @@
 package work
 
 import (
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources"
 	"time"
 )
 
@@ -8,19 +9,33 @@ import (
 // observations. It is rebuilt from the log, never stored, and never mutated
 // after Fold returns it.
 type State struct {
-	ID         string
-	Title      string
-	Brief      string
-	Policy     Policy
-	Process    ProcessPayload
-	Created    time.Time
-	Updated    time.Time
-	Canceled   bool
-	CanceledAt time.Time
-	Reason     string
-	Seq        uint64
-	Goals      []*Goal
-	Tasks      []*Task
+	Accepted       bool
+	Publication    Publication
+	Phase          string
+	PhaseSeq       uint64
+	RuleCounts     map[ruleSubject]int
+	Retries        map[string]int
+	PendingActions []Event
+	Notices        []Notice
+	Escalations    []string
+	MissionGate    string
+	ProcessAllowed bool
+	Origin         *sources.Origin
+	Workspace      string
+	ID             string
+	Title          string
+	Brief          string
+	Policy         Policy
+	Process        ProcessPayload
+	Created        time.Time
+	Updated        time.Time
+	Canceled       bool
+	Stopped        bool
+	CanceledAt     time.Time
+	Reason         string
+	Seq            uint64
+	Goals          []*Goal
+	Tasks          []*Task
 	// Grants and Messages: the Orchestrator grants and the messages between
 	// agents (grant.go).
 	Grants   []*Grant
@@ -51,21 +66,23 @@ type Goal struct {
 }
 
 type Task struct {
-	ID           string
-	Goal         string
-	Title        string
-	Brief        string
-	BlockedBy    []string
-	MergeAfter   []string
-	Created      time.Time
-	Updated      time.Time
-	Canceled     bool
-	CancelReason string
-	ClosedAt     time.Time
-	Attempts     []*Attempt
-	Reports      []Report
-	Evidence     []Recorded
-	Gates        []GateEvent
+	Delivery, Verdict Assessment
+	RetryRoot         string
+	ID                string
+	Goal              string
+	Title             string
+	Brief             string
+	BlockedBy         []string
+	MergeAfter        []string
+	Created           time.Time
+	Updated           time.Time
+	Canceled          bool
+	CancelReason      string
+	ClosedAt          time.Time
+	Attempts          []*Attempt
+	Reports           []Report
+	Evidence          []Recorded
+	Gates             []GateEvent
 }
 
 type Attempt struct {
@@ -181,6 +198,9 @@ func (t *Task) LastEvidence(ref string) (Recorded, bool) {
 
 // Done reports whether the policy's done gate passed on the task.
 func (s *State) Done(t *Task) bool {
+	if s.Accepted {
+		return true
+	}
 	if s.Policy == nil {
 		return false
 	}
@@ -295,14 +315,28 @@ func (s *State) fold(e Event) error {
 		if !ok || p.Title == "" || e.Mission == "" {
 			return refuse("a mission needs an id and a title")
 		}
+		if err := p.Origin.Validate(); err != nil {
+			return refuse("invalid mission origin: %v", err)
+		}
+		s.Origin, s.Workspace = p.Origin, p.Workspace
 		s.ID, s.Title, s.Brief, s.Created = e.Mission, p.Title, p.Brief, e.At
 		return nil
 	}
 	if e.Mission != s.ID {
 		return refuse("event of mission %q in the log of %q", e.Mission, s.ID)
 	}
+	if e.Type == MissionStopped {
+		if !s.Canceled || e.Actor.Kind != ActorLazybox {
+			return refuse("only the Runner confirms cancellation cleanup")
+		}
+		s.Stopped = true
+		return nil
+	}
 	if s.Canceled {
 		return refuse("the mission is canceled")
+	}
+	if s.Process.ApprovalRequired && !s.ProcessAllowed && e.Type != MissionProcessAllowed && e.Type != MissionCanceled && !(e.Type == GrantIssued && e.Seq == 3 && e.Actor.Kind == ActorHuman) {
+		return refuse("allow the pinned repository process in the inbox first")
 	}
 	if (e.Type == GatePassed || e.Type == GateRejected) && e.Actor.Kind != ActorHuman {
 		// Human gates are owner-only by construction: no role, rule or agent passes one.
@@ -311,6 +345,34 @@ func (s *State) fold(e Event) error {
 	if e.Actor.Kind == ActorAgent && !agentMay[e.Type] && !reviewVerdict(e) {
 		// What an agent may write is a short list; every other change is a person's or Lazybox's.
 		return refuse("an agent cannot record %s", e.Type)
+	}
+	if e.Subject == MissionSubject && (e.Type == GateRequested || e.Type == GatePassed || e.Type == GateRejected) {
+		gate, ok := decode[GatePayload](e)
+		if !ok || s.Process.Snapshot == nil || gate.Gate == "" || gate.Task != "" {
+			return refuse("invalid mission gate")
+		}
+		def, ok := s.Process.Snapshot.Gates.Get(gate.Gate)
+		if !ok || def.Kind != "human" {
+			return refuse("unknown human mission gate")
+		}
+		if e.Type == GateRequested {
+			if gate.Gate == "contract" && s.Process.Preset == "issue-to-pr" {
+				g := s.HeldBy(MissionHolder(s.ID))
+				if g == nil || !s.cleanCritique(s.PendingPlan(g.Grant)) {
+					return refuse("critique no longer matches the proposed contract")
+				}
+			}
+			if s.MissionGate != "" {
+				return refuse("a mission gate is already open")
+			}
+			s.MissionGate = gate.Gate
+		} else {
+			if s.MissionGate != gate.Gate {
+				return refuse("this mission gate is not open")
+			}
+			s.MissionGate = ""
+		}
+		return nil
 	}
 	switch e.Type {
 	case CandidateReserved, CandidateReady, CandidateChecked, CandidateAccepted:
@@ -321,7 +383,34 @@ func (s *State) fold(e Event) error {
 		return s.foldPlan(e)
 	case LeaseClaimed, LeaseReleased, OverlapDetected, WIPHeld:
 		return s.foldLease(e)
+	case PullPublished, CheckCompleted, CheckFailed, CheckPending:
+		return s.foldPublication(e)
+	case DeliveryAssessed, VerdictRecorded, FindingFiled, FindingDisposed:
+		return s.foldAssessment(e)
+	case NoticeDismissed:
+		id, ok := decode[string](e)
+		if !ok || e.Actor.Kind != ActorHuman {
+			return refuse("only the owner dismisses a notice")
+		}
+		for i, n := range s.Notices {
+			if n.EventID == id {
+				s.Notices = append(s.Notices[:i], s.Notices[i+1:]...)
+				return nil
+			}
+		}
+		return refuse("unknown mission notice")
+	case RuleIntent, RuleFailed, RuleCompleted, EscalationRaised, NotificationRequested, PhaseEntered:
+		return s.foldDriver(e)
+	case MissionProcessAllowed:
+		digest, ok := decode[string](e)
+		if !ok || e.Actor.Kind != ActorHuman || !s.Process.ApprovalRequired || digest == "" || digest != s.Process.RepositoryLayer().Digest {
+			return refuse("only the owner can allow this pinned repository process digest")
+		}
+		s.ProcessAllowed = true
 	case MissionProcessPinned:
+		if s.Policy != nil {
+			return refuse("the mission already pinned its process")
+		}
 		p, ok := decode[ProcessPayload](e)
 		if !ok {
 			return refuse("process payload required")
@@ -331,6 +420,10 @@ func (s *State) fold(e Event) error {
 			return err
 		}
 		s.Policy, s.Process = policy, p
+		if p.Snapshot != nil && len(p.Snapshot.Phases) > 0 {
+			s.Phase = p.Snapshot.Phases[0].ID
+			s.PhaseSeq = e.Seq
+		}
 	case MissionBriefChanged:
 		p, ok := decode[MissionPayload](e)
 		if !ok || (p.Title == "" && p.Brief == "") {
@@ -342,6 +435,8 @@ func (s *State) fold(e Event) error {
 		s.Brief = p.Brief
 	case MissionCanceled:
 		p, _ := decode[CancelPayload](e)
+		s.PendingActions = nil
+		s.MissionGate = ""
 		s.Canceled, s.Reason, s.CanceledAt = true, p.Reason, e.At
 	case GoalCreated:
 		p, ok := decode[GoalPayload](e)
@@ -374,6 +469,12 @@ func (s *State) fold(e Event) error {
 			}
 		}
 		t := &Task{ID: p.Task, Goal: p.Goal, Title: p.Title, Brief: p.Brief, BlockedBy: append([]string(nil), p.BlockedBy...), Created: e.At, Updated: e.At}
+		if p.RetryOf != "" {
+			if s.Task(p.RetryOf) == nil {
+				return refuse("missing retry source")
+			}
+			t.RetryRoot = s.retryRoot(p.RetryOf)
+		}
 		s.tasks[t.ID] = t
 		s.Tasks = append(s.Tasks, t)
 	default:
@@ -538,6 +639,9 @@ func (s *State) foldTask(e Event) error {
 		t.Gates = append(t.Gates, GateEvent{Seq: e.Seq, At: e.At, Type: e.Type, Gate: p.Gate, Note: p.Note, Actor: e.Actor})
 	case GatePassed, GateRejected:
 		p, _ := decode[GatePayload](e)
+		if e.Type == GatePassed && p.Gate == "accepted" && s.Process.Preset == "issue-to-pr" && !s.CanAccept(t.ID) {
+			return refuse("the reviewed pull request head needs green checks")
+		}
 		if g, open := t.OpenGate(); !open || g.Gate != p.Gate {
 			return refuse("gate %q is not open on task %q", p.Gate, t.Title)
 		}
@@ -545,6 +649,9 @@ func (s *State) foldTask(e Event) error {
 			return refuse("note is longer than %d bytes", maxNote)
 		}
 		t.Gates = append(t.Gates, GateEvent{Seq: e.Seq, At: e.At, Type: e.Type, Gate: p.Gate, Note: p.Note, Actor: e.Actor})
+		if e.Type == GatePassed && p.Gate == "accepted" && s.Process.Preset == "issue-to-pr" {
+			s.Accepted = true
+		}
 		if e.Type == GatePassed && s.Done(t) {
 			t.ClosedAt = e.At
 		}

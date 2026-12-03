@@ -158,6 +158,11 @@ func (s *Store) Spawn(mission string, actor Actor, key, task, title, brief strin
 	if attempt.Dispatch == nil {
 		drafts = append(drafts, Draft{Subject: TaskSubject(task), Type: AttemptStarted, Actor: Actor{Kind: ActorLazybox, Conversation: attempt.Conversation, Execution: attempt.Execution}, Payload: AttemptPayload{Task: task, Attempt: attempt.Attempt, Conversation: attempt.Conversation, Workspace: attempt.Workspace, Execution: attempt.Execution}})
 	}
+	if attempt.Dispatch != nil && attempt.Dispatch.Cause != "" {
+		for i := range drafts {
+			drafts[i].CausedBy = attempt.Dispatch.Cause
+		}
+	}
 	state, events, err := s.Append(mission, drafts...)
 	if err == nil && len(events) == 0 {
 		return replay(state)

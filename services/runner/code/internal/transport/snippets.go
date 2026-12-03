@@ -2,20 +2,13 @@ package transport
 
 import (
 	"context"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/snippets"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
-	"path/filepath"
 )
-
-func (s *Service) snippetCatalog() snippets.Command {
-	cfg := s.Bench.Config
-	return snippets.Command{Binary: cfg.SnippetCommand, Directory: cfg.SnippetDirectory, Packs: cfg.SnippetPacks, SavedPack: filepath.Join(cfg.State, "saved-snippets.yaml")}
-}
 
 func (s *Service) SaveSnippet(ctx context.Context, req *pb.SaveSnippetRequest) (*pb.Snippet, error) {
 	s.savingSnippet.Lock()
 	defer s.savingSnippet.Unlock()
-	entry, err := s.snippetCatalog().Save(ctx, req.Yaml)
+	entry, err := s.Bench.SnippetCatalog().Save(ctx, req.Yaml)
 	if err != nil {
 		return nil, rpcError(err)
 	}
@@ -23,7 +16,7 @@ func (s *Service) SaveSnippet(ctx context.Context, req *pb.SaveSnippetRequest) (
 }
 
 func (s *Service) ListSnippets(ctx context.Context, _ *pb.InfoRequest) (*pb.SnippetCatalog, error) {
-	entries, err := s.snippetCatalog().List(ctx)
+	entries, err := s.Bench.SnippetCatalog().List(ctx)
 	if err != nil {
 		return nil, rpcError(err)
 	}
@@ -37,7 +30,7 @@ func (s *Service) ListSnippets(ctx context.Context, _ *pb.InfoRequest) (*pb.Snip
 }
 
 func (s *Service) ReviewWorkflow(ctx context.Context, r *pb.ReviewWorkflowRequest) (*pb.ReviewWorkflowResult, error) {
-	titles, err := s.Bench.ReviewWorkflow(r.CollectionId, r.SnippetKey, r.Feedback)
+	titles, err := s.Bench.SuggestSnippets(r.CollectionId, r.SnippetKey, r.Feedback)
 	if err != nil {
 		return nil, rpcError(err)
 	}

@@ -1,3 +1,4 @@
+import {openArtifact} from './artifact-events';
 import { openPeek } from './Peek';
 import { conversationName } from './conversation-model';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
@@ -262,10 +263,14 @@ export function ReviewTray({ id, workspaceId, review, conversation, focusReview 
             return <li key={c.id} className={`is-${c.disposition || 'open'}${finding ? ' is-finding' : ''}`}>
               {(isPending(c) || isProposed(c)) && <input type="checkbox" checked={!excluded.has(c.id)} onChange={() => toggle(c.id)} aria-label={`Include the comment on ${group.file} ${linesLabel(c.side, c.startLine, c.endLine).toLowerCase()}`}/>}
               <div className="review-tray-item">
-                <button className="review-tray-jump" onClick={() => onJump(c)} title="Show in the diff">
+                <button className="review-tray-jump" onClick={() => {
+                  if (!c.artifactRef) { onJump(c); return; }
+                  const [artifactId, version] = c.artifactRef.slice('artifact:'.length).split('@');
+                  openArtifact({collectionId:workspaceId,artifactId,version:Number(version)});
+                }} title={c.artifactRef ? 'Open artifact version' : 'Show in the diff'}>
                   <span className="review-tray-where">
                     {finding && <span className={`review-severity sev-${c.severity}`}>{severityLabel(c.severity)}</span>}
-                    {linesLabel(c.side, c.startLine, c.endLine)}
+                    {c.artifactAnchor || linesLabel(c.side, c.startLine, c.endLine)}
                     {finding && <span className="review-chip is-author">{authorLabel(c)}</span>}
                     {fresh && <span className={`review-chip fresh-${c.freshness}`}>{fresh}</span>}
                     {!isPending(c) && <span className={`review-chip is-${c.disposition}`}>{dispositionLabel(c)}</span>}

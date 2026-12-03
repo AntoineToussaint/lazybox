@@ -137,6 +137,7 @@ type Rule struct {
 // Action is one verb. In YAML it is a mapping with one verb key (plus that
 // verb's arguments), or the bare string enter_next_phase.
 type Action struct {
+	Publish          string   `yaml:"publish,omitempty" json:"publish,omitempty" enum:"pull_request" doc:"Publish the reviewed candidate and track checks on its exact head."`
 	Start            string   `yaml:"start,omitempty" json:"start,omitempty" doc:"Start a new instance of this role on the event's task."`
 	Wake             string   `yaml:"wake,omitempty" json:"wake,omitempty" doc:"Wake this role with the event."`
 	Send             string   `yaml:"send,omitempty" json:"send,omitempty" doc:"Send a message to this role's session on the task (with snippet or text)."`
@@ -156,12 +157,13 @@ type Action struct {
 
 // Integration says how verified work lands.
 type Integration struct {
-	Strategy       string  `yaml:"strategy,omitempty" json:"strategy,omitempty" enum:"queue|pr_per_task|manual" doc:"queue: a merge queue per repository; pr_per_task: one PR each; manual: a person lands it."`
-	Order          string  `yaml:"order,omitempty" json:"order,omitempty" enum:"dependency|fifo" doc:"dependency: follow merge_after edges."`
-	Method         string  `yaml:"method,omitempty" json:"method,omitempty" enum:"squash|merge|rebase" doc:"Merge method."`
-	AutoMerge      *bool   `yaml:"auto_merge,omitempty" json:"auto_merge,omitempty" doc:"Merge without a person once checks and gates pass (autonomy 5)."`
-	AfterEachMerge *Action `yaml:"after_each_merge,omitempty" json:"after_each_merge,omitempty" merge:"replace" doc:"Action after each merge, usually exec of an integration check."`
-	OnFailure      string  `yaml:"on_failure,omitempty" json:"on_failure,omitempty" enum:"bisect|stop|escalate" doc:"What to do when a post-merge check fails."`
+	Check          []string `yaml:"check,omitempty" json:"check,omitempty" doc:"Combined acceptance command, run from the multi-task candidate workspace root."`
+	Strategy       string   `yaml:"strategy,omitempty" json:"strategy,omitempty" enum:"queue|pr_per_task|manual" doc:"queue: a merge queue per repository; pr_per_task: one PR each; manual: a person lands it."`
+	Order          string   `yaml:"order,omitempty" json:"order,omitempty" enum:"dependency|fifo" doc:"dependency: follow merge_after edges."`
+	Method         string   `yaml:"method,omitempty" json:"method,omitempty" enum:"squash|merge|rebase" doc:"Merge method."`
+	AutoMerge      *bool    `yaml:"auto_merge,omitempty" json:"auto_merge,omitempty" doc:"Merge without a person once checks and gates pass (autonomy 5)."`
+	AfterEachMerge *Action  `yaml:"after_each_merge,omitempty" json:"after_each_merge,omitempty" merge:"replace" doc:"Action after each merge, usually exec of an integration check."`
+	OnFailure      string   `yaml:"on_failure,omitempty" json:"on_failure,omitempty" enum:"bisect|stop|escalate" doc:"What to do when a post-merge check fails."`
 }
 
 // Notification routes events to a person.

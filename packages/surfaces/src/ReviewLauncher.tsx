@@ -5,6 +5,8 @@ import { PromptSnippets } from './SnippetPrompt';
 import { ActionMenu } from './ActionMenu';
 import { ActionMenuItems } from './ActionMenuItems';
 import { Icon } from './Icons';
+import { useRunner } from './RunnerContext';
+import { liveStatus } from './live-status';
 import { LiveIndicator } from './LiveIndicator';
 import type { MenuItem } from './context-menu-model';
 import { showConversation, showReview, useReviewLauncher, type ReviewLauncher, type ReviewScope } from './review-client';
@@ -88,7 +90,12 @@ export function ReviewCard({ data }: { data: ReviewCardData }) {
   const review = useWorkspaceReview(data.workspace);
   const live = useMemo(() => review.review?.runs.find(run => run.id === data.review), [review.review, data.review]);
   const run = live || { state: data.state || (data.finished ? 'done' : 'running'), reviewerLabel: data.reviewerLabel, scopeLabel: data.scopeLabel, blockers: data.blockers || 0, majors: data.majors || 0, minors: data.minors || 0, nits: data.nits || 0, detail: '', loop: '', phase: '', round: 1, maxRounds: 1, paused: false, stopReason: '', sourceLabel: '', sourceSessionId: '', fallback: '', focus: '' };
-  const loop = loopLine(run), needsYou = loopNeedsYou(run);
+  const { info } = useRunner();
+  const reviewerId = live?.reviewerSessionId || data.reviewerSession;
+  const reviewer = info?.sessions.find(session => session.id === reviewerId);
+  const request = run.state === 'running' && reviewer && (reviewer.pending.length || reviewer.status === 'waiting_input' || reviewer.status === 'waiting_approval')
+    ? liveStatus(reviewer, Date.now()).label : '';
+  const loop = request || loopLine(run), needsYou = !!request || loopNeedsYou(run);
   const running = run.state === 'running', failed = run.state === 'failed', ended = endedByHand(run);
   // Under way, it can be cancelled (Cancel review, or Esc on the card); once cancelled or stopped, started again.
   const canCancel = !!live && reviewInProgress(live);
@@ -123,7 +130,7 @@ export function ReviewCard({ data }: { data: ReviewCardData }) {
   return <><div className={`review-card is-${run.state}${run.blockers ? ' has-blockers' : ''}${needsYou ? ' needs-you' : ''}`} role="group" aria-label={`${run.reviewerLabel} review`} data-review={data.review}
     tabIndex={canCancel ? 0 : undefined} aria-keyshortcuts={canCancel ? 'Escape' : undefined} onKeyDown={onKeyDown}
     title={ended && live?.stoppedBy ? `${live.stoppedBy} ${run.state === 'cancelled' ? 'cancelled' : 'stopped'} it${stoppedAt ? ` · ${stoppedAt}` : ''}` : undefined}>
-    <span className="review-card-icon" aria-hidden="true">{running ? <LiveIndicator tone="busy"/> : <Icon name={ended ? 'stop' : failed ? 'alert' : run.blockers ? 'alert' : 'check'} size={14}/>}</span>
+    <span className="review-card-icon" aria-hidden="true">{running ? <LiveIndicator tone={request ? 'waiting' : 'busy'}/> : <Icon name={ended ? 'stop' : failed ? 'alert' : run.blockers ? 'alert' : 'check'} size={14}/>}</span>
     <span className="review-card-text" role="status" aria-live="polite">{runSummary(run)}{loop && <small className="review-card-loop">{loop}</small>}
       {(run.fallback || focusNote) && <small className="review-card-note">{[run.fallback, focusNote].filter(Boolean).join(' · ')}</small>}</span>
     {!running && !failed && findings > 0 && <span className="review-card-counts" aria-hidden="true">
@@ -138,7 +145,7 @@ export function ReviewCard({ data }: { data: ReviewCardData }) {
         onClick={() => void launcher.start(again.scope, again.choice, live?.focus || '', live?.templateId)}><Icon name="review" size={12}/>{launcher.busy ? 'Starting…' : 'Review again'}</button>}
       {canSend && <button type="button" className="primary" disabled={sending} title={`Send the findings directly to ${author}`} onClick={() => void send()}>Send {unsent.length} finding{unsent.length === 1 ? '' : 's'} to {author}</button>}
       <button type="button" className={!running && findings && !canSend && !again ? 'primary' : ''} title={findings ? `Triage ${countsSummary(run)} in the Review tray` : 'Open the Review tray'} onClick={() => showReview({ collectionId: data.workspace, reviewId: data.review })}>Open review</button>
-      <button type="button" title={`Open ${run.reviewerLabel}'s review conversation: ask it about a finding`} onClick={() => showConversation({ collectionId: data.workspace, sessionId: data.reviewerSession })}>Open conversation</button>
+      <button type="button" title={request || `Open ${run.reviewerLabel}'s review conversation: ask it about a finding`} onClick={() => showConversation({ collectionId: data.workspace, sessionId: reviewerId })}>{request ? 'Open request' : 'Open conversation'}</button>
       {canCancel && live && <button type="button" className="review-card-cancel" aria-keyshortcuts="Escape" title={`Cancel review (Esc): ${run.reviewerLabel} stops now and no further round starts; its findings are kept`}
         onClick={() => cancelling.request(live)}><Icon name="stop" size={12}/>Cancel review</button>}
     </span>

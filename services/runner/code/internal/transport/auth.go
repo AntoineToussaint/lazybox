@@ -273,8 +273,14 @@ var agentRPCs = map[string]func(agents AgentCredentials, who principal, req any)
 	// the person decides it (UpdateMission, owner only).
 	pb.RunnerService_ProposePlan_FullMethodName: func(agents AgentCredentials, who principal, req any) bool {
 		r, ok := req.(*pb.ProposePlanRequest)
+		if !ok || r.SessionId == "" || r.SessionId != who.session {
+			return false
+		}
+		if b, ok := agents.(interface{ CanProposePlan(string) bool }); ok {
+			return b.CanProposePlan(who.session)
+		}
 		o, can := orchestration(agents)
-		return ok && can && r.SessionId != "" && r.SessionId == who.session && o.OrchestratorGrant(who.session)
+		return can && o.OrchestratorGrant(who.session)
 	},
 }
 
@@ -440,7 +446,7 @@ func agentDenial(method string) string {
 	name := method[strings.LastIndex(method, "/")+1:]
 	switch method {
 	case pb.RunnerService_ProposePlan_FullMethodName:
-		return "proposing a plan requires an active Orchestrator grant for your own conversation"
+		return "proposing a plan requires an active Orchestrator grant or the mission planner assignment for your own conversation"
 	case pb.RunnerService_SendAgentMessage_FullMethodName, pb.RunnerService_WaitAgents_FullMethodName, pb.RunnerService_StopChildAgent_FullMethodName:
 		return "refused: you reach only the agents you started, and your own parent: `lazybox agents ls` lists them"
 	}

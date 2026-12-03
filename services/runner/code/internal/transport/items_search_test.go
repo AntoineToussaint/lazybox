@@ -156,3 +156,24 @@ func TestWorkspaceFromAnItemGoesOnWhenTheProviderCannotBeRead(t *testing.T) {
 		t.Fatalf("%+v %v", w, messages)
 	}
 }
+
+func TestDefaultIssueMissionCreatesWorkspaceOnce(t *testing.T) {
+	s, _, _ := itemService(t)
+	ctx := context.Background()
+	req := &pb.CreateMissionRequest{StartFrom: "team/api#812", RequestKey: "standard-cli-start"}
+	first, err := s.CreateMission(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, err := s.Bench.Collections.Get(first.CollectionId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ws.Members) != 1 || ws.Origin == nil || ws.Origin.Key != "team/api#812" || ws.Members[0].Branch != "812-fix-refund-rounding" || first.Phase != "understand" || first.Process != "issue-to-pr" || first.Autonomy != 4 || len(first.Grants) != 1 {
+		t.Fatal(first, ws)
+	}
+	retry, err := s.CreateMission(ctx, req)
+	if err != nil || retry.Id != first.Id || retry.CollectionId != ws.ID {
+		t.Fatal(retry, err)
+	}
+}

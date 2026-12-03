@@ -340,6 +340,10 @@ cancellation during each phase.
 
 ### M10 — Proven on real agents
 
+- [x] **Local qualification.** The CI scenario uses the Go Runner, fake Claude and Codex adapters, a local Git remote and fake GitHub. One verify failure and one red CI result each caused a repair. The journal recorded one contract critique and two passing code reviews. The updated PR retained `Fixes #812` in its body, and acceptance required green CI on its exact head. In the WebKit release gate the owner approved the contract and accepted the delivery. The underlying Go scenario took 8.68 seconds. A separate RPC test verified that retrying an issue start returns the same mission and workspace IDs.
+- [ ] **Hosted CI.** The Go scenario and the browser gate are registered. This branch has not been pushed or tested by hosted CI.
+- [ ] **Real-provider qualification.** No live issue has been selected and no mission has run against real Claude, Codex or GitHub. Elapsed time, metered cost, review rounds, interventions and failures for that run remain unmeasured.
+
 - A scenario in CI with the fake provider covers the whole `issue-to-pr` flow,
   including one failed verify, one review round and one red CI.
 - One real run on a real issue in this repository, with Claude and Codex, is

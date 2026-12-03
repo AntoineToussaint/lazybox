@@ -3,7 +3,7 @@ import { createServer } from './fixtures/vite-cache.mjs';
 import react from '@vitejs/plugin-react';
 import { webkit, expect } from './fixtures/playwright.mjs';
 import { fileURLToPath } from 'node:url';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -35,10 +35,6 @@ const paste = (locator, text) => locator.evaluate((field, value) => {
 let browser;
 let closing = false;
 try {
-  const binary = process.env.LAZYBOX_TEST_MISSION_BINARY || join(directory, 'fixture');
-  if (!process.env.LAZYBOX_TEST_MISSION_BINARY) {
-    execFileSync('go', ['test', '-c', '-o', binary, './internal/transport'], {cwd: runner, stdio: 'inherit'});
-  }
   await server.listen();
   browser = await webkit.launch();
   const base = `http://127.0.0.1:${server.httpServer.address().port}/?view=workspace`;
@@ -59,8 +55,8 @@ try {
   await expect(source).toBeVisible();
   await sheet.getByRole('checkbox', {name:'Run as a mission'}).check();
   await prompt.fill('Deliver the refund fix');
-  scenario = spawn(binary, ['-test.run=^TestIssueMissionDeliversReviewedPullRequest$', '-test.timeout=30s'], {
-    cwd: join(runner, 'internal/transport'), stdio: 'inherit', env: {...process.env, LAZYBOX_TEST_MISSION_ENDPOINT: endpoint}
+  scenario = spawn(process.execPath, ['../../../scripts/go-test-guard.mjs', '-count=1', '-v', '-run', '^TestIssueMissionDeliversReviewedPullRequest$', '-timeout', '30s', './internal/transport'], {
+    cwd: runner, stdio: 'inherit', env: {...process.env, LAZYBOX_TEST_MISSION_ENDPOINT: endpoint}
   });
   finished = new Promise(resolve => scenario.once('exit', (code, signal) => resolve(code ?? signal)));
   let native;
@@ -94,6 +90,7 @@ try {
   await expect(strip.getByRole('listitem')).toHaveText(['understand','plan','build','verify','review','deliver','accept']);
   const contract = page.getByRole('region', {name:'Contract approval'});
   await expect(contract).toBeVisible({timeout:10000});
+  await expect(page.getByRole('button', {name:'Mission driver', exact:true})).toHaveCount(0);
   await expect(strip.locator('[aria-current=step]')).toHaveText('plan');
   await expect(contract).toContainText('Input parses');
   await expect(contract).toContainText('Implement parser');
@@ -109,8 +106,11 @@ try {
   await expect(delivery).toContainText('Review · pass');
   await expect(delivery).toContainText('CI · pass');
   await page.getByRole('tab', {name:'Timeline'}).click();
-  await expect(page.getByRole('columnheader', {name:'Driver',exact:true})).toBeVisible();
-  await page.getByRole('button', {name:/Explain event/}).last().click();
+  const driver = page.getByRole('columnheader', {name:'Driver', exact:true})
+    .or(page.locator('.timeline-actor:visible').filter({hasText:/^Mission driver$/}));
+  await expect(driver.first()).toBeVisible();
+  const gateEvent = page.getByRole('row').filter({hasText:/Waiting for you to accept/}).last();
+  await gateEvent.getByRole('button', {name:/Explain event/}).click();
   const causes = page.getByRole('region', {name:'Event cause chain'});
   await expect(causes).toContainText('rules[');
   await expect(causes).toContainText('request_gate');

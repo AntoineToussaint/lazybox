@@ -41,6 +41,19 @@ func (b *Bench) startRuleReview(ctx context.Context, s *work.State, a work.Actio
 		return err
 	}
 	req := ReviewRequest{RequestKey: a.Key, Source: source.ID, Focus: focus, Model: role.Model, MissionIntent: intent, MissionID: s.ID, TaskID: t.ID, AttemptID: at.ID}
+	if a.Do.Start == "reviewer" && s.Process.Preset == "issue-to-pr" && t.Delivery.Candidate != "" {
+		req.RequestKey = fmt.Sprintf("candidate-review/%x", sha256.Sum256([]byte(at.ID+"/"+t.Delivery.Candidate)))
+	}
+	if b.Reviews == nil {
+		return errors.New("review storage is unavailable")
+	}
+	if existing, err := b.Reviews.Load(at.Workspace); err == nil {
+		for _, r := range existing.Runs {
+			if r.RequestKey == req.RequestKey && r.ReviewAttempt == at.ID && r.Mission == s.ID {
+				return nil
+			}
+		}
+	}
 	if a.Do.Start == "critic" {
 		plan := s.PlanOf(strings.TrimPrefix(intentSource(s, intent), "plan:"))
 		if plan == nil || plan.State != work.PlanStateProposed {
@@ -55,7 +68,7 @@ func (b *Bench) startRuleReview(ctx context.Context, s *work.State, a work.Actio
 		}
 		req.Scope = artifactRef(plan.Contract.Artifact, plan.Contract.Version)
 		req.MissionPlan = plan.Plan
-		req.Focus += "\nProposed task graph\n" + string(graph)
+		req.PlanContext = "\nProposed task graph\n" + string(graph) + "\nCombined check: " + strings.Join(plan.IntegrationCheck, " ")
 	}
 	for _, want := range role.Provider {
 		if want == "other_than_worker" || want == "other_than_planner" {

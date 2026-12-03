@@ -53,6 +53,13 @@
               },
               "type": "array"
             },
+            "publish": {
+              "description": "Publish the reviewed candidate and track checks on its exact head.",
+              "enum": [
+                "pull_request"
+              ],
+              "type": "string"
+            },
             "request_gate": {
               "description": "Request this gate.",
               "type": "string"
@@ -267,6 +274,13 @@
         "auto_merge": {
           "description": "Merge without a person once checks and gates pass (autonomy 5).",
           "type": "boolean"
+        },
+        "check": {
+          "description": "Combined acceptance command, run from the multi-task candidate workspace root.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "method": {
           "description": "Merge method.",

@@ -61,7 +61,18 @@ func (s *Store) AddTask(id string, actor Actor, key, goal, title, brief string, 
 
 // AddFix creates a retry of the source task with the original retry budget.
 func (s *Store) AddFix(id string, actor Actor, key, cause string, source *Task) (*State, string, error) {
-	return s.addTask(id, actor, key, cause, source.ID, source.Goal, "Fix "+source.Title, source.Brief, nil)
+	brief := source.Brief
+	if ev, ok := source.LastEvidence(source.Delivery.Ref); ok && ev.Outcome == OutcomeFail {
+		brief += "\nFailed check: " + ev.Detail
+	}
+	state, err := s.Mission(id)
+	if err != nil {
+		return nil, "", err
+	}
+	if p := state.Publication; p.Task == source.ID && p.Outcome == OutcomeFail {
+		brief += "\nFailed CI on " + p.Ref + "\n" + p.Detail
+	}
+	return s.addTask(id, actor, key, cause, source.ID, source.Goal, "Fix "+source.Title, brief, nil)
 }
 
 func (s *Store) addTask(id string, actor Actor, key, cause, retryOf, goal, title, brief string, blockedBy []string) (*State, string, error) {

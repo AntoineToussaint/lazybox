@@ -1,17 +1,67 @@
 package transport
 
 import (
+	"context"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent/agenttest"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/gitpublish"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/artifacts"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/githubconnection"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources/github"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources/github/githubtest"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
 
-func TestIssueMissionThroughContractAndBuild(t *testing.T) {
+func TestIssueMissionDeliversReviewedPullRequest(t *testing.T) {
 	f := newServedRunner(t)
+	source := f.bench.Collections.Repositories()[0].Path
+	remote := filepath.Join(t.TempDir(), "remote.git")
+	runGit(t, source, "init", "--bare", "-b", "main", remote)
+	runGit(t, source, "config", "user.name", "Fixture")
+	runGit(t, source, "config", "user.email", "test@example.invalid")
+	runGit(t, source, "config", "url."+remote+".insteadOf", "https://github.com/acme/api.git")
+	runGit(t, source, "remote", "add", "origin", "https://github.com/acme/api.git")
+	runGit(t, source, "push", "origin", "main")
+	fake := githubtest.New(t, "ghp_personal_fixture")
+	fake.Repos["acme/api"] = "main"
+	fake.AddIssue("acme/api", githubtest.Issue{Number: 812, Title: "Parser fixes", Body: "Handle refunds"})
+	f.bench.GitHub.Close()
+	auth, err := githubconnection.NewFileStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.bench.GitHub, err = githubconnection.New(auth, &fixtureGitHub{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.service.ConnectGitHubPersonalToken(timeout(t), &pb.ConnectGitHubPersonalTokenRequest{Token: fake.Token}); err != nil {
+		t.Fatal(err)
+	}
+	f.bench.GitHubPulls = github.NewAt(fake.URL)
+	f.bench.GitHubIssues = github.NewAt(fake.URL)
+	pushes := 0
+	f.bench.PushReviewedBranch = func(ctx context.Context, path, token, branch, head, destination string) (gitpublish.Pushed, error) {
+		pushed, err := (gitpublish.Git{}).PushReviewed(ctx, path, token, branch, head, destination)
+		if err != nil {
+			return pushed, err
+		}
+		pushes++
+		fake.SetHead("acme/api", destination, head)
+		result := "failure"
+		if pushes > 1 {
+			result = "success"
+		}
+		fake.Update(func(s *githubtest.Server) {
+			s.Checks[head] = []githubtest.Check{{Name: "build", Status: "completed", Conclusion: result, URL: "https://example.invalid/jobs/build"}}
+		})
+		return pushed, nil
+	}
 	ws := f.createWorkspace(t, "Issue").Collection
 	claude, codex := &agenttest.Adapter{}, &agenttest.Adapter{}
 	f.bench.Adapters["claude"], f.bench.Adapters["codex"] = claude, codex
@@ -74,4 +124,64 @@ func TestIssueMissionThroughContractAndBuild(t *testing.T) {
 		t.Fatal(worker)
 	}
 	applied(t, claude, "Approved contract")
+	report := func(at *work.Attempt) {
+		_, err := f.client.ReportAgentTask(bearer(timeout(t), agentToken(t, claude.Session.Open.Env)), &pb.ReportAgentTaskRequest{SessionId: at.Execution, Summary: "Implemented parser"})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	commit := func(at *work.Attempt, text string) {
+		ws, err := f.bench.Collections.Get(at.Workspace)
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := ws.Members[0].Path
+		if err = os.WriteFile(filepath.Join(path, "parser.txt"), []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+		runGit(t, path, "add", "parser.txt")
+		runGit(t, path, "commit", "-m", text)
+	}
+	verify := func(at *work.Attempt, exit int32) {
+		check(t, bearer(timeout(t), agentToken(t, claude.Session.Open.Env)), f.client, at.Execution, "parse", false, exit)
+	}
+	finishReview := func(task string) {
+		wait(func(s *work.State) bool {
+			return s.Task(task).CheckingConversation() != "" && len(s.PendingActions) == 0
+		})
+		reviewer := codex.Session
+		<-reviewer.Applied
+		reviewer.Events <- agent.Event{Type: "message_delta", Text: "Review coverage: inspected parser and criterion. No findings."}
+		reviewer.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
+	}
+	commit(worker, "first implementation")
+	report(worker)
+	wait(func(s *work.State) bool { return s.Phase == "verify" })
+	verify(worker, 1)
+	state = wait(func(s *work.State) bool { return len(s.Tasks) == 3 && len(s.PendingActions) == 0 })
+	repair := state.Tasks[2].Current()
+	if repair == nil || repair.Workspace != worker.Workspace {
+		t.Fatal("verification repair lost its branch")
+	}
+	commit(repair, "verification repair")
+	report(repair)
+	verify(repair, 0)
+	finishReview(repair.Task)
+	state = wait(func(s *work.State) bool { return len(s.Tasks) == 4 && len(s.PendingActions) == 0 })
+	ci := state.Tasks[3]
+	if ci.Current() == nil || ci.Current().Workspace != worker.Workspace || !strings.Contains(ci.Brief, "build") {
+		t.Fatal(ci)
+	}
+	commit(ci.Current(), "CI repair")
+	report(ci.Current())
+	verify(ci.Current(), 0)
+	finishReview(ci.ID)
+	state = wait(func(s *work.State) bool { g, ok := s.Task(ci.ID).OpenGate(); return ok && g.Gate == "accepted" })
+	pr := fake.Pull("acme/api", int(state.Publication.Number))
+	if pushes != 2 || pr == nil || pr.Merged || pr.HeadSHA != state.Publication.Head || !strings.Contains(pr.Body, "Fixes #812") || state.RetriesLeft(ci.ID) != 0 {
+		t.Fatalf("pushes=%d pr=%+v publication=%+v", pushes, pr, state.Publication)
+	}
+	if _, err = f.bench.Work.Decide(m.Id, ci.ID, work.Human, "accept", true, ""); err != nil {
+		t.Fatal(err)
+	}
 }

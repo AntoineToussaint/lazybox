@@ -394,7 +394,7 @@ func (v *validator) role(at Path, name string) {
 func (v *validator) action(at Path, a Action) {
 	p := v.p
 	verbs := 0
-	for _, set := range []bool{a.Start != "", a.Wake != "", a.Send != "", a.RequestGate != "", a.EnterPhase != "", a.EnterNextPhase, a.CreateTask != "", len(a.Notify) > 0, a.Escalate != "", a.Stop != "", a.Exec != "", a.IntegrationQueue != ""} {
+	for _, set := range []bool{a.Publish != "", a.Start != "", a.Wake != "", a.Send != "", a.RequestGate != "", a.EnterPhase != "", a.EnterNextPhase, a.CreateTask != "", len(a.Notify) > 0, a.Escalate != "", a.Stop != "", a.Exec != "", a.IntegrationQueue != ""} {
 		if set {
 			verbs++
 		}
@@ -477,7 +477,7 @@ func (v *validator) instructions(at Path, in Instructions) {
 			return
 		}
 		if v.opts.Files != nil {
-			if _, err := fs.Stat(v.opts.Files, path.Clean(in.File)); err != nil && BuiltinInstructions(in.File) == "" {
+			if _, err := fs.Stat(v.opts.Files, path.Clean(in.File)); err != nil && (v.p.Extends != IssueToPR || BuiltinInstructions(in.File) == "") {
 				v.warnf(at.Key("file"), "%s does not exist in this repository; the role starts without these instructions", in.File)
 			}
 		}

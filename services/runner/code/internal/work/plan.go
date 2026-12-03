@@ -72,12 +72,13 @@ type (
 	}
 	// PlanPayload is plan.proposed.
 	PlanPayload struct {
-		Plan     string           `json:"plan"`
-		Grant    string           `json:"grant"`
-		Summary  string           `json:"summary,omitempty"`
-		Tasks    []PlanTask       `json:"tasks"`
-		Contract *PlanContract    `json:"contract,omitempty"`
-		Baseline []BaselineMember `json:"baseline,omitempty"`
+		IntegrationCheck []string         `json:"integration_check,omitempty"`
+		Plan             string           `json:"plan"`
+		Grant            string           `json:"grant"`
+		Summary          string           `json:"summary,omitempty"`
+		Tasks            []PlanTask       `json:"tasks"`
+		Contract         *PlanContract    `json:"contract,omitempty"`
+		Baseline         []BaselineMember `json:"baseline,omitempty"`
 	}
 	// PlanDecisionPayload is plan.approved or plan.rejected. On approval,
 	// Tasks maps each plan key to the mission task it became, and the cap
@@ -229,6 +230,7 @@ func (s *State) ApprovedTask(grant, task string) (PlanTask, bool) {
 
 // ApprovedTaskPlan returns the approved entry and the plan that fixed its inputs.
 func (s *State) ApprovedTaskPlan(grant, task string) (PlanTask, *Plan) {
+	task = s.retryRoot(task)
 	for _, p := range s.Plans {
 		if p.Grant != grant || p.State != PlanStateApproved {
 			continue
@@ -328,6 +330,9 @@ func (s *State) foldPlan(e Event) error {
 		g := s.Grant(p.Grant)
 		if g == nil || !s.Live(g) || e.Actor.Kind != ActorAgent || (e.Actor.Conversation != g.Holder && !s.CanPropose(e.Actor.Conversation, p.Grant)) {
 			return refuse("only the planner or a granted orchestrator proposes a plan")
+		}
+		if len(p.IntegrationCheck) > 64 || len(strings.Join(p.IntegrationCheck, " ")) > 4096 || (len(p.IntegrationCheck) > 0 && strings.TrimSpace(p.IntegrationCheck[0]) == "") {
+			return refuse("combined check needs a bounded executable and arguments")
 		}
 		if len(p.Tasks) == 0 || len(p.Tasks) > MaxPlanTasks {
 			return refuse("a plan has 1 to %d tasks", MaxPlanTasks)

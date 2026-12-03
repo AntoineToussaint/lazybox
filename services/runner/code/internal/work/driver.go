@@ -56,6 +56,7 @@ func ruleVariables(s *State, e Event) map[string]any {
 			evidence = append(evidence, item)
 		}
 		task["evidence"] = evidence
+		task["repair"] = t.RetryRoot != ""
 		task["reported"] = len(t.Reports) > 0
 		task["delivery"] = "unverified"
 		task["review_clean"] = false
@@ -75,10 +76,11 @@ func ruleVariables(s *State, e Event) map[string]any {
 	}
 	vars := map[string]any{
 		"event":   map[string]any{"id": e.ID, "type": e.Type, "seq": e.Seq},
-		"mission": map[string]any{"id": s.ID, "phase": s.Phase, "has_plan": len(s.Plans) > 0, "autonomy": int64(s.Process.Autonomy)},
+		"mission": map[string]any{"id": s.ID, "phase": s.Phase, "has_plan": len(s.Plans) > 0, "all_reviewed": s.AllReviewed(), "autonomy": int64(s.Process.Autonomy)},
 		"task":    task,
+		"pr":      map[string]any{"checks_green": s.CanAccept(taskID)},
 	}
-	if kind, _, ok := strings.Cut(e.Type, "."); ok && kind != "task" && kind != "mission" {
+	if kind, _, ok := strings.Cut(e.Type, "."); ok && kind != "pr" && kind != "task" && kind != "mission" {
 		vars[kind] = payload
 	}
 	if e.Type == VerdictRecorded {
@@ -94,7 +96,7 @@ func ruleVariables(s *State, e Event) map[string]any {
 // Decide evaluates the rules of the pinned snapshot against the state at
 // this event. Errors are decisions too and are persisted by the caller.
 func Decide(s *State, e Event, p *process.Process) []Action {
-	if p == nil || s.Canceled || (s.Process.ApprovalRequired && !s.ProcessAllowed) {
+	if p == nil || s.Canceled || s.Accepted || (s.Process.ApprovalRequired && !s.ProcessAllowed) {
 		return nil
 	}
 	var actions []Action

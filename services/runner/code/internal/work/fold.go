@@ -9,6 +9,8 @@ import (
 // observations. It is rebuilt from the log, never stored, and never mutated
 // after Fold returns it.
 type State struct {
+	Accepted       bool
+	Publication    Publication
 	Phase          string
 	PhaseSeq       uint64
 	RuleCounts     map[ruleSubject]int
@@ -195,6 +197,9 @@ func (t *Task) LastEvidence(ref string) (Recorded, bool) {
 
 // Done reports whether the policy's done gate passed on the task.
 func (s *State) Done(t *Task) bool {
+	if s.Accepted {
+		return true
+	}
 	if s.Policy == nil {
 		return false
 	}
@@ -370,6 +375,8 @@ func (s *State) fold(e Event) error {
 		return s.foldPlan(e)
 	case LeaseClaimed, LeaseReleased, OverlapDetected, WIPHeld:
 		return s.foldLease(e)
+	case PullPublished, CheckCompleted, CheckFailed, CheckPending:
+		return s.foldPublication(e)
 	case DeliveryAssessed, VerdictRecorded, FindingFiled, FindingDisposed:
 		return s.foldAssessment(e)
 	case NoticeDismissed:
@@ -622,6 +629,9 @@ func (s *State) foldTask(e Event) error {
 		t.Gates = append(t.Gates, GateEvent{Seq: e.Seq, At: e.At, Type: e.Type, Gate: p.Gate, Note: p.Note, Actor: e.Actor})
 	case GatePassed, GateRejected:
 		p, _ := decode[GatePayload](e)
+		if e.Type == GatePassed && p.Gate == "accepted" && s.Process.Preset == "issue-to-pr" && !s.CanAccept(t.ID) {
+			return refuse("the reviewed pull request head needs green checks")
+		}
 		if g, open := t.OpenGate(); !open || g.Gate != p.Gate {
 			return refuse("gate %q is not open on task %q", p.Gate, t.Title)
 		}
@@ -629,6 +639,9 @@ func (s *State) foldTask(e Event) error {
 			return refuse("note is longer than %d bytes", maxNote)
 		}
 		t.Gates = append(t.Gates, GateEvent{Seq: e.Seq, At: e.At, Type: e.Type, Gate: p.Gate, Note: p.Note, Actor: e.Actor})
+		if e.Type == GatePassed && p.Gate == "accepted" && s.Process.Preset == "issue-to-pr" {
+			s.Accepted = true
+		}
 		if e.Type == GatePassed && s.Done(t) {
 			t.ClosedAt = e.At
 		}

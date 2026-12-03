@@ -297,6 +297,8 @@ runs the whole flow on the fake provider; CLI tests cover the flags.
 
 ### M7 — Deliver
 
+- [x] The fake-provider qualification ran through the production mission service, local Git push and fake GitHub API. A failed acceptance check and then red CI produced two repairs on the worker branch. The updated PR retained the issue closing reference, green CI on its exact head opened the accepted gate, and the owner accepted it. The test took 9.6 seconds. Multi-task delivery uses the approved combined check and existing candidate preparation and promotion. Merge remains an owner operation.
+
 - `deliver` is a rule: the PR loop opens the PR from the task branch with the
   closing reference (`Fixes #N`), records `pr:` evidence, and needs no open
   board. Mission PRs are tracked like other tracked PRs (detectors and events

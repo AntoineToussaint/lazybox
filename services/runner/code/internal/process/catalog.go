@@ -62,7 +62,7 @@ var events = []EventType{
 	{Name: "integration.failed", Family: "integration", Vars: []string{"task", "integration", "failure"}},
 	{Name: "integration.reverted", Family: "integration", Vars: []string{"task", "integration", "pr"}},
 	{Name: "check.completed", Family: "integration", Vars: []string{"check", "pr"}},
-	{Name: "check.failed", Family: "integration", Vars: []string{"check", "pr"}},
+	{Name: "check.failed", Family: "integration", Vars: []string{"check", "pr", "task"}},
 	{Name: "budget.warning", Family: "resources", Vars: []string{"budget"}},
 	{Name: "budget.exhausted", Family: "resources", Vars: []string{"budget"}},
 	{Name: "wip.held", Family: "resources", Vars: []string{"task"}},

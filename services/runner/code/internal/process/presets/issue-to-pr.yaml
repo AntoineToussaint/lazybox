@@ -49,13 +49,22 @@ rules:
   - {on: plan.proposed, do: {start: critic}}
   - {on: verdict.recorded, if: "verdict.role == 'critic' && verdict.passed", do: {request_gate: contract}}
   - {on: gate.rejected, if: "gate.id == 'contract'", do: {send: planner, text: "The person requested changes. Revise the spec and propose a new plan."}}
+  - {on: gate.passed, if: "gate.id == 'contract'", do: {stop: planner}}
   - {on: gate.passed, if: "gate.id == 'contract'", do: {enter_phase: build}}
   - {on: phase.entered, if: "mission.phase == 'build'", do: {start: worker}}
   - {on: task.reported, if: "mission.phase == 'build'", do: {enter_phase: verify}}
   - {on: [phase.entered, delivery.assessed], limit: 1, if: "mission.phase == 'verify' && task.delivery == 'delivered'", do: {enter_phase: review}}
   - {on: delivery.assessed, if: "task.delivery == 'failing' && task.retries_left > 0", do: {create_task: fix, assign: worker}}
   - {on: delivery.assessed, if: "task.delivery == 'failing' && task.retries_left == 0", do: {escalate: Verification retry budget exhausted}}
-  - {on: phase.entered, if: "mission.phase == 'review'", do: {start: reviewer}}
-  - {on: verdict.recorded, if: "verdict.role == 'reviewer' && verdict.passed", do: {enter_phase: deliver}}
+  - {on: [phase.entered, delivery.assessed, task.reported], if: "mission.phase == 'review' && task.reported && task.delivery == 'delivered'", do: {start: reviewer}}
+  - {on: verdict.recorded, if: "verdict.role == 'reviewer' && verdict.passed && !mission.all_reviewed", do: {stop: worker}}
+  - {on: verdict.recorded, if: "verdict.role == 'reviewer' && verdict.passed && !mission.all_reviewed", do: {start: worker}}
+  - {on: verdict.recorded, if: "mission.phase == 'review' && verdict.role == 'reviewer' && verdict.passed && mission.all_reviewed", do: {enter_phase: deliver}}
+  - {on: phase.entered, if: "mission.phase == 'deliver'", do: {publish: pull_request}}
+  - {on: check.failed, if: "task.retries_left > 0", do: {create_task: fix, assign: worker}}
+  - {on: check.failed, if: "task.retries_left == 0", do: {escalate: CI retry budget exhausted}}
+  - {on: delivery.assessed, if: "task.repair && task.delivery == 'delivered' && mission.phase in ['deliver','accept']", do: {start: reviewer}}
+  - {on: verdict.recorded, if: "verdict.role == 'reviewer' && verdict.passed && task.repair && mission.phase in ['deliver','accept']", do: {publish: pull_request}}
   - {on: check.completed, if: "mission.phase == 'deliver' && pr.checks_green", do: {enter_phase: accept}}
   - {on: phase.entered, if: "mission.phase == 'accept'", do: {request_gate: accepted}}
+  - {on: check.completed, if: "mission.phase == 'accept' && pr.checks_green", do: {request_gate: accepted}}

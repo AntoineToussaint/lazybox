@@ -48,6 +48,19 @@ func (b *Bench) finishPinnedDispatch(ctx context.Context, parent *Execution, sta
 		if ws.ID != at.Workspace {
 			return errors.New("workspace reservation identity mismatch")
 		}
+		if parent == nil {
+			for _, before := range task.BlockedBy {
+				review := state.IntegrationReview(state.LatestRepair(before))
+				if review == nil {
+					return errors.New("dependency review is no longer current")
+				}
+				for i, m := range ws.Members {
+					if err = b.Collections.MergeReviewed(ctx, m, baseline[i].Commit, review.Revisions[m.Name]); err != nil {
+						return err
+					}
+				}
+			}
+		}
 		if err = b.WorkspaceCreated(ctx, ws.ID, nil, nil); err != nil {
 			return err
 		}

@@ -43,7 +43,8 @@ A plan:
 
 // planFile is a plan as an agent writes it.
 type planFile struct {
-	Contract *struct {
+	IntegrationCheck []string `yaml:"integration_check" json:"integration_check"`
+	Contract         *struct {
 		Artifact string `yaml:"artifact" json:"artifact"`
 		Version  uint32 `yaml:"version" json:"version"`
 	} `yaml:"contract" json:"contract"`
@@ -127,7 +128,7 @@ func (c *cli) missionPlan(args []string) error {
 	if len(plan.Tasks) == 0 {
 		return fail(exitUsage, "the plan has no tasks")
 	}
-	req := &pb.ProposePlanRequest{SessionId: me, OperationId: *key, Summary: plan.Summary}
+	req := &pb.ProposePlanRequest{SessionId: me, OperationId: *key, Summary: plan.Summary, IntegrationCheck: plan.IntegrationCheck}
 	if plan.Contract != nil {
 		if plan.Contract.Artifact == "" || plan.Contract.Version == 0 {
 			return fail(exitUsage, "contract requires an artifact ID and positive version")

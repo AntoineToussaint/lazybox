@@ -306,6 +306,12 @@ workspace it concerns, until a read answers. The Pull requests panel shows it
 as one quiet line; `lazybox items` prints it on stderr. Only linked, delivered
 items are polled.
 
+### Mission delivery
+
+An issue-to-pr mission publishes the reviewed commit on its task branch and opens a pull request with the issue’s closing reference. For a plan with several workers, the planner supplies `integration_check` as an argument array. The Runner combines the reviewed revisions, runs that command in the candidate workspace and publishes the passing candidate.
+
+The tracked item belongs to the workspace even with the mission board closed. CI results qualify the exact published head. A failed check creates a repair task on the original worker branch, carries the check details and consumes a retry. The repaired result goes through verification and review before publication to the same PR. The owner accepts the result and controls merge.
+
 ### Events
 
 Each transition is emitted once, never on a poll that finds nothing new:

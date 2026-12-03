@@ -30091,12 +30091,13 @@ type MissionPlan struct {
 	// Paths more than one task would change: parallel writers collide there.
 	Overlaps []*PlanOverlap `protobuf:"bytes,11,rep,name=overlaps,proto3" json:"overlaps,omitempty"`
 	// The orchestrator that proposed it.
-	ConversationId string                `protobuf:"bytes,12,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
-	ProposedBy     string                `protobuf:"bytes,13,opt,name=proposed_by,json=proposedBy,proto3" json:"proposed_by,omitempty"`
-	Baseline       []*PlanBaselineMember `protobuf:"bytes,14,rep,name=baseline,proto3" json:"baseline,omitempty"`
-	Contract       *PlanContract         `protobuf:"bytes,15,opt,name=contract,proto3" json:"contract,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	ConversationId   string                `protobuf:"bytes,12,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	ProposedBy       string                `protobuf:"bytes,13,opt,name=proposed_by,json=proposedBy,proto3" json:"proposed_by,omitempty"`
+	Baseline         []*PlanBaselineMember `protobuf:"bytes,14,rep,name=baseline,proto3" json:"baseline,omitempty"`
+	Contract         *PlanContract         `protobuf:"bytes,15,opt,name=contract,proto3" json:"contract,omitempty"`
+	IntegrationCheck []string              `protobuf:"bytes,16,rep,name=integration_check,json=integrationCheck,proto3" json:"integration_check,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *MissionPlan) Reset() {
@@ -30230,6 +30231,13 @@ func (x *MissionPlan) GetBaseline() []*PlanBaselineMember {
 func (x *MissionPlan) GetContract() *PlanContract {
 	if x != nil {
 		return x.Contract
+	}
+	return nil
+}
+
+func (x *MissionPlan) GetIntegrationCheck() []string {
+	if x != nil {
+		return x.IntegrationCheck
 	}
 	return nil
 }
@@ -30663,14 +30671,15 @@ func (x *MissionOverlap) GetAtUnixMillis() int64 {
 }
 
 type ProposePlanRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	OperationId   string                 `protobuf:"bytes,2,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
-	Summary       string                 `protobuf:"bytes,3,opt,name=summary,proto3" json:"summary,omitempty"`
-	Tasks         []*PlanTask            `protobuf:"bytes,4,rep,name=tasks,proto3" json:"tasks,omitempty"`
-	Contract      *PlanContract          `protobuf:"bytes,5,opt,name=contract,proto3" json:"contract,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	SessionId        string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	OperationId      string                 `protobuf:"bytes,2,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	Summary          string                 `protobuf:"bytes,3,opt,name=summary,proto3" json:"summary,omitempty"`
+	Tasks            []*PlanTask            `protobuf:"bytes,4,rep,name=tasks,proto3" json:"tasks,omitempty"`
+	Contract         *PlanContract          `protobuf:"bytes,5,opt,name=contract,proto3" json:"contract,omitempty"`
+	IntegrationCheck []string               `protobuf:"bytes,6,rep,name=integration_check,json=integrationCheck,proto3" json:"integration_check,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ProposePlanRequest) Reset() {
@@ -30734,6 +30743,13 @@ func (x *ProposePlanRequest) GetTasks() []*PlanTask {
 func (x *ProposePlanRequest) GetContract() *PlanContract {
 	if x != nil {
 		return x.Contract
+	}
+	return nil
+}
+
+func (x *ProposePlanRequest) GetIntegrationCheck() []string {
+	if x != nil {
+		return x.IntegrationCheck
 	}
 	return nil
 }
@@ -44578,7 +44594,7 @@ const file_api_proto_rawDesc = "" +
 	"\atask_id\x18\v \x01(\tR\x06taskId\"5\n" +
 	"\vPlanOverlap\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x12\n" +
-	"\x04keys\x18\x02 \x03(\tR\x04keys\"\xd3\x04\n" +
+	"\x04keys\x18\x02 \x03(\tR\x04keys\"\x80\x05\n" +
 	"\vMissionPlan\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\bgrant_id\x18\x02 \x01(\tR\agrantId\x12\x18\n" +
@@ -44596,7 +44612,8 @@ const file_api_proto_rawDesc = "" +
 	"\vproposed_by\x18\r \x01(\tR\n" +
 	"proposedBy\x12@\n" +
 	"\bbaseline\x18\x0e \x03(\v2$.lazybox.bench.v1.PlanBaselineMemberR\bbaseline\x12:\n" +
-	"\bcontract\x18\x0f \x01(\v2\x1e.lazybox.bench.v1.PlanContractR\bcontract\"\xb6\x01\n" +
+	"\bcontract\x18\x0f \x01(\v2\x1e.lazybox.bench.v1.PlanContractR\bcontract\x12+\n" +
+	"\x11integration_check\x18\x10 \x03(\tR\x10integrationCheck\"\xb6\x01\n" +
 	"\x11ClaimLeaseRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x17\n" +
@@ -44634,14 +44651,15 @@ const file_api_proto_rawDesc = "" +
 	"\x05paths\x18\x02 \x03(\tR\x05paths\x12\x12\n" +
 	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x19\n" +
 	"\blease_id\x18\x04 \x01(\tR\aleaseId\x12$\n" +
-	"\x0eat_unix_millis\x18\x05 \x01(\x03R\fatUnixMillis\"\xde\x01\n" +
+	"\x0eat_unix_millis\x18\x05 \x01(\x03R\fatUnixMillis\"\x8b\x02\n" +
 	"\x12ProposePlanRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12!\n" +
 	"\foperation_id\x18\x02 \x01(\tR\voperationId\x12\x18\n" +
 	"\asummary\x18\x03 \x01(\tR\asummary\x120\n" +
 	"\x05tasks\x18\x04 \x03(\v2\x1a.lazybox.bench.v1.PlanTaskR\x05tasks\x12:\n" +
-	"\bcontract\x18\x05 \x01(\v2\x1e.lazybox.bench.v1.PlanContractR\bcontract\"y\n" +
+	"\bcontract\x18\x05 \x01(\v2\x1e.lazybox.bench.v1.PlanContractR\bcontract\x12+\n" +
+	"\x11integration_check\x18\x06 \x03(\tR\x10integrationCheck\"y\n" +
 	"\x17OrchestratorGrantChange\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12?\n" +

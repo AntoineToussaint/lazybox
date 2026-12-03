@@ -3767,6 +3767,7 @@ message MissionPlan {
   string proposed_by = 13;
   repeated PlanBaselineMember baseline = 14;
   PlanContract contract = 15;
+  repeated string integration_check = 16;
 }
 message ClaimLeaseRequest {
   string session_id = 1;
@@ -3807,6 +3808,7 @@ message ProposePlanRequest {
   string summary = 3;
   repeated PlanTask tasks = 4;
   PlanContract contract = 5;
+  repeated string integration_check = 6;
 }
 message OrchestratorGrantChange {
   // Any session of the conversation that is to orchestrate.

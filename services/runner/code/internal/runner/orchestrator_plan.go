@@ -41,7 +41,7 @@ func (c orchestrationCaller) planner() bool {
 }
 
 // ProposePlan records the calling orchestrator's plan for the person.
-func (b *Bench) ProposePlan(ctx context.Context, session, operation, summary string, tasks []work.PlanTask, artifactID string, version uint32) (*work.State, *work.Plan, error) {
+func (b *Bench) ProposePlan(ctx context.Context, session, operation, summary string, tasks []work.PlanTask, artifactID string, version uint32, combined ...string) (*work.State, *work.Plan, error) {
 	c, err := b.orchestrationCaller(session)
 	if err != nil {
 		return nil, nil, err
@@ -57,7 +57,24 @@ func (b *Bench) ProposePlan(ctx context.Context, session, operation, summary str
 		return nil, nil, ErrNoGrant
 	}
 	actor := work.Actor{Kind: work.ActorAgent, Role: "orchestrator", Conversation: c.conversation, Execution: c.e.ID}
-	payload := work.PlanPayload{Grant: c.held.Grant.Grant, Summary: summary, Tasks: tasks}
+	if c.planner() {
+		for i := range tasks {
+			if tasks[i].Workspace == "" || tasks[i].Workspace == "new" {
+				tasks[i].Workspace = "pinned"
+			}
+		}
+		if len(tasks) > 1 {
+			if len(combined) == 0 && (c.held.Mission.Process.Snapshot.Integration == nil || len(c.held.Mission.Process.Snapshot.Integration.Check) == 0) {
+				return nil, nil, fmt.Errorf("%w: multi-task plan needs integration_check argv from the combined workspace root", work.ErrRefused)
+			}
+			for _, t := range tasks {
+				if t.Workspace != "pinned" {
+					return nil, nil, fmt.Errorf("%w: multi-task workers must use the pinned base", work.ErrRefused)
+				}
+			}
+		}
+	}
+	payload := work.PlanPayload{IntegrationCheck: combined, Grant: c.held.Grant.Grant, Summary: summary, Tasks: tasks}
 	if event, ok := c.held.Mission.Event(operation); operation != "" && ok && event.Type == work.PlanProposed {
 		if plan := c.held.Mission.PlanOf(strings.TrimPrefix(event.Subject, "plan:")); plan != nil && plan.Grant == payload.Grant {
 			return c.held.Mission, plan, nil

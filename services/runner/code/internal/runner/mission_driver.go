@@ -105,6 +105,8 @@ func (b *Bench) performRule(ctx context.Context, s *work.State, intent work.Even
 		return err
 	}
 	switch {
+	case a.Do.Publish == "pull_request":
+		return b.publishMission(ctx, s, intent, a, actor)
 	case a.Do.RequestGate != "":
 		if a.Task == "" {
 			intent.Subject = work.MissionSubject
@@ -125,18 +127,37 @@ func (b *Bench) performRule(ctx context.Context, s *work.State, intent work.Even
 		if err != nil || a.Do.Assign == "" {
 			return err
 		}
+		if at := t.Current(); at != nil && !at.Ended {
+			if err := b.StopExecution(ctx, at.Execution); err != nil {
+				return err
+			}
+			if _, _, err := b.Work.Append(s.ID, work.Draft{Subject: work.TaskSubject(t.ID), Type: work.AttemptEnded, Actor: actor, CausedBy: intent.ID, Idempotency: effect + "/handoff", Payload: work.AttemptPayload{Task: t.ID, Attempt: at.ID, Outcome: "handoff"}}); err != nil {
+				return err
+			}
+		}
 		a.Task = id
 		return b.startRuleRole(ctx, s, a, a.Do.Assign, actor, intent.ID)
 	case a.Do.Start == "reviewer" || a.Do.Start == "verifier" || a.Do.Start == "critic":
 		return b.startRuleReview(ctx, s, a, intent.ID)
-	case a.Do.Start == "worker" && a.Task == "" && len(s.Plans) > 0:
+	case a.Do.Start == "worker" && len(s.Plans) > 0 && (a.Task == "" || s.Process.Preset == "issue-to-pr"):
 		for _, p := range s.Plans {
 			if p.State != work.PlanStateApproved {
 				continue
 			}
 			for _, entry := range p.Tasks {
-				t := s.Task(p.Created[entry.Key])
-				if t == nil || t.Current() != nil || len(t.BlockedBy) > 0 {
+				latest, err := b.Work.Mission(s.ID)
+				if err != nil {
+					return err
+				}
+				g := latest.Grant(p.Grant)
+				if g == nil {
+					return ErrNoGrant
+				}
+				if latest.LiveChildren(g.Grant) >= g.Ceiling.MaxChildren {
+					return nil
+				}
+				t := latest.Task(p.Created[entry.Key])
+				if t == nil || t.Current() != nil || !latest.ReadyAfterReview(t) {
 					continue
 				}
 				child := a
@@ -284,7 +305,13 @@ func (b *Bench) startRuleRole(ctx context.Context, s *work.State, a work.Action,
 		d.Brief += "\n\n" + b.missionItemContext(ctx, s.Origin)
 	}
 	workspace := s.Workspace
-	if permission != work.PermissionReadOnly {
+	if t := s.Task(a.Task); t != nil && t.RetryRoot != "" {
+		root := s.Task(t.RetryRoot)
+		if root == nil || root.Current() == nil {
+			return errors.New("original worker workspace is missing")
+		}
+		workspace = root.Current().Workspace
+	} else if permission != work.PermissionReadOnly {
 		if plan != nil && entry.Workspace == "pinned" {
 			d.Baseline = plan.Baseline
 		} else {
@@ -349,5 +376,8 @@ func (b *Bench) ruleInstructions(s *work.State, r *process.Role) (string, error)
 		}
 		root.Close()
 	}
-	return process.BuiltinInstructions(i.File), nil
+	if s.Process.Preset == process.IssueToPR {
+		return process.BuiltinInstructions(i.File), nil
+	}
+	return "", nil
 }

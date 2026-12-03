@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/delivery"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/gitpublish"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/assistant"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/availability"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/docstool"
@@ -191,8 +192,10 @@ type Execution struct {
 	browserTools bool
 }
 type Bench struct {
-	extensionRunMu sync.Mutex
-	cloneMu        sync.Mutex
+	// PushReviewedBranch can be supplied by a repository transport. The default uses the authenticated Git publisher.
+	PushReviewedBranch func(context.Context, string, string, string, string, string) (gitpublish.Pushed, error)
+	extensionRunMu     sync.Mutex
+	cloneMu            sync.Mutex
 	// aboutMu guards the profile entries agents proposed (about_proposals.go).
 	aboutMu            sync.Mutex
 	conversationCosts  sync.Map

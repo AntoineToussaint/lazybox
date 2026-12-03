@@ -40,9 +40,9 @@ const PromptSourceReview = "review"
 
 // ReviewRequest is what the person asked to review, and by whom.
 type ReviewRequest struct {
-	MissionIntent, MissionID, TaskID, AttemptID, MissionPlan string
-	RequestKey                                               string
-	TemplateID                                               string
+	MissionIntent, MissionID, TaskID, AttemptID, MissionPlan, PlanContext string
+	RequestKey                                                            string
+	TemplateID                                                            string
 	// Workspace may be empty: the source conversation's.
 	Workspace string
 	// Source is the conversation (an execution of it) whose work is reviewed.
@@ -753,6 +753,7 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 		run.Detail += " " + fallback
 	}
 	run.Fallback, run.Focus = fallback, focus
+	run.RequestKey = req.RequestKey
 	run.MissionPlan = req.MissionPlan
 	run.Mission, run.Task, run.ReviewAttempt, run.MissionIntent = missionID, taskID, attemptID, req.MissionIntent
 	if bound {
@@ -768,6 +769,7 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 		Scope: scope.label, Diff: scope.diff, Files: scope.files, Evidence: b.reviewEvidence(source), Template: template, Focus: focus, Guidance: preset.Guidance + reviewCompletionInstructions(req.TemplateID)})
 	if artifactScope {
 		brief = "Review this version of the planner's artifact against the issue and the repositories. File findings with lazybox review add --anchor criterion:<id> or --anchor task:<key>, --severity, --title and --body. A missing requirement can use its proposed criterion ID.\n\n" + scope.diff
+		brief += req.PlanContext
 		if req.Focus != "" {
 			brief += "\n\n" + req.Focus
 		}

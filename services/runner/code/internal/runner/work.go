@@ -279,6 +279,10 @@ func (b *Bench) recordPullRequest(link workitems.Link, item workitems.Item) erro
 		ev.Outcome, ev.Detail = work.OutcomePass, fmt.Sprintf("%d checks passed", len(pr.CheckRuns))
 	case "failure":
 		ev.Outcome, ev.Detail = work.OutcomeFail, "failed: "+strings.Join(pr.FailingNames(), ", ")
+		for _, check := range pr.Failing() {
+			ev.Detail += "\n" + check.Name + " " + check.URL + " " + truncateRunes(check.Summary, 512)
+		}
+		ev.Detail = truncateRunes(ev.Detail, 2000)
 	case "pending":
 		ev.Outcome, ev.Detail = work.OutcomePending, "checks running"
 	case "incomplete":
@@ -288,6 +292,9 @@ func (b *Bench) recordPullRequest(link workitems.Link, item workitems.Item) erro
 		ev.Outcome, ev.Detail = work.OutcomeUnknown, "no checks"
 	}
 	_, err := b.Work.Record(work.Origin{Workspace: link.Workspace}, work.Actor{Kind: work.ActorCheck}, ev)
+	if err == nil {
+		err = b.Work.ObservePullRequest(link.Workspace, ev)
+	}
 	return err
 }
 

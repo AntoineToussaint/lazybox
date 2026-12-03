@@ -578,7 +578,7 @@ fake); the frozen-window recovery (unit-level only).
 ## Disk Cleanup
 
 Install Disk Cleanup from Settings → Extensions and approve `scan:disk`.
-The Runner needs the installed `dev-cleaner` executable on its PATH.
+Disk Cleanup's native adapter (`internal/extensions/diskcleanup` in the Runner module) owns the cleaner invocation and report decoding. It currently uses the installed `dev-cleaner` executable on the Runner PATH.
 While any enabled extension holds this grant, the Runner runs
 `dev-cleaner --dry-run --sizes --json` when due, at most once per 24 hours. Startup gives agents five minutes to restore before a scan. It uses the cleaner's configured roots. Closing the panel
 leaves scans running. Turning off the last approved extension cancels scanning.

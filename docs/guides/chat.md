@@ -503,7 +503,8 @@ Select text in a workspace shell beside your chat and click **Send to agent** to
 - **Recall:** `↑` in an empty message box brings back what you sent, newest
   first — this conversation's, then every other's — like a shell; `↓` walks back.
 - **Jump to a prompt:** the top of the transcript shows a one-line preview of
-  the prompt you’re reading. Click it to jump to your full message. The marker
+  the prompt you’re reading. Click it to jump to your full message. A very
+  short window hides the preview to keep its lines for the transcript. The marker
   rail and `⌥↑` / `⌥↓` also move between your messages.
 - **Copy a prompt:** click **Copy message** on any of your sent message bubbles.
 - **Snippets** (`]] s`, or the snippet icon in the message box): a searchable
@@ -558,6 +559,20 @@ supported harnesses. The session menu shows the selected profile.
   inspects the workspace and proposes a plan. Approve the plan when the
   harness presents it. If the conversation is still read-only afterward,
   change permissions from the session menu.
+
+A behavior profile sets how an agent acts. **About you** (Settings → Agents &
+workspaces) tells every agent who it works with: your background, your
+expertise **per area** (new to it, working knowledge, expert), your strengths,
+what you are growing in, and how you want it to talk to you. Agents explain
+more where you are new and get to the point where you are expert. They are
+told it is no reason to agree with you: it never lowers the standard of their
+work or grants a permission. Running conversations hear a change with their
+next message. The Clone Me extension can propose entries from your
+conversations, and an agent can propose one while you work: a
+card in the conversation, also listed in Settings under **Suggested by your
+agents**. Each shows the message of yours it quotes;
+none is saved until you add it. After six months without a change, Settings
+asks whether the profile is still accurate. [ABOUT_YOU.md](../../ABOUT_YOU.md) has the design.
 
 Runner administrators can set `defaults.behaviorProfile` to `balanced-v2`,
 `hands-on-v2`, or `check-in-first-v1`. Existing conversations keep the

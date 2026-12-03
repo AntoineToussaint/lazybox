@@ -520,6 +520,13 @@ service RunnerService {
   // the person approved, and its state. Reloaded every second.
   rpc GetCloneProfile(GetCloneProfileRequest) returns (CloneProfile);
   rpc SaveCloneProfile(SaveCloneProfileRequest) returns (CloneProfile);
+  // An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
+  // agent credential reaches it for its own execution only.
+  rpc ProposeAboutYou(ProposeAboutYouRequest) returns (AboutSuggestion);
+  // Owner only. The person's no to proposed entries.
+  rpc DismissAboutSuggestions(DismissAboutSuggestionsRequest) returns (RunnerSettings);
+  // Owner only. The person's yes: the proposed entries join their profile.
+  rpc AcceptAboutSuggestions(AcceptAboutSuggestionsRequest) returns (RunnerSettings);
   rpc ListExtensions(ListExtensionsRequest) returns (Extensions);
   // Owner only. Approves exactly the grants and hosts the person was shown and
   // turns the extension on; refused when its manifest asks for anything else
@@ -633,6 +640,43 @@ message RunnerSettings { uint64 revision = 1; string naming = 2; string permissi
   // Read only: claude_subscription_sign_in was turned on by the migration,
   // because this Runner already had Claude subscriptions saved in Lazybox.
   bool claude_sign_in_carried_over = 17;
+  // The person agents work for (ABOUT_YOU.md). A save without it keeps the
+  // saved profile, so an older client never clears it.
+  AboutYou about_you = 18;
+  // Read only: profile entries agents proposed that the person has not
+  // answered. Adding one to about_you and saving, or DismissAboutSuggestions,
+  // answers it.
+  repeated AboutSuggestion about_suggestions = 19;
+}
+// AboutYou describes the person, not the agent: every new coding agent is
+// told it, and running ones hear a change with their next message.
+message AboutYou {
+  // Role, experience, the kind of work they do.
+  string background = 1;
+  repeated Expertise expertise = 2;
+  // Where agents can lean on them.
+  string strengths = 3;
+  // What they are learning: agents explain their reasoning there.
+  string growing = 4;
+  // How they want agents to talk to them: length, tone, language.
+  string communication = 5;
+  // Read only: when the person last changed or confirmed the profile, in
+  // Unix seconds; 0 for an empty one.
+  int64 reviewed_at = 6;
+  // Read only: not changed or confirmed for six months; agents are told so.
+  bool stale = 7;
+  // In a save: the person confirms the profile still holds.
+  bool confirm = 8;
+  // Read only: each line of the free text, with when the person wrote it.
+  repeated AboutLine lines = 9;
+}
+// Expertise is how well the person knows one area.
+message Expertise {
+  string area = 1;
+  // "new", "working" or "expert".
+  string level = 2;
+  // Read only: when the person gave the area this level, in Unix seconds.
+  int64 since = 3;
 }
 message ClaudeAuth {
   // An Anthropic API key is saved; the claude-default account's agents use it.
@@ -1675,7 +1719,8 @@ message MessageOrigin {
   // repository_added, repository_declined, review_brief, review_findings,
   // review_round, agent_ask, agent_answer, mission_brief, continuation, or
   // between an orchestrator and an agent it started: agent_brief, agent_note
-  // or agent_report.
+  // or agent_report; command_finished when a command the agent left in the
+  // background ended.
   string kind = 1;
   // The event in one line: "Added authority to this workspace".
   string summary = 2;
@@ -4683,6 +4728,51 @@ message CloneProfile {
   uint64 revision = 5;
   repeated string questions = 6;
   repeated RememberedCloneAnswer remembered_answers = 7;
+  // The person's profile (ABOUT_YOU.md), the same one Settings → Agents
+  // edits. A save without it keeps the saved profile.
+  AboutYou about_you = 8;
+  // Read only: profile entries learned from the person's conversations.
+  // Drafts: none reaches a briefing until the person accepts it and saves.
+  repeated AboutSuggestion about_suggestions = 9;
+}
+// AboutSuggestion is one profile entry an interview proposes, with the
+// person's own words it rests on.
+message AboutSuggestion {
+  // "background", "expertise", "strengths", "growing" or "communication".
+  string field = 1;
+  // The entry; for expertise, the area.
+  string text = 2;
+  // For expertise: "new", "working" or "expert".
+  string level = 3;
+  // A quote from a message the person wrote. The Runner drops a suggestion
+  // whose quote is not in one.
+  string evidence = 4;
+  // Set for an entry an agent proposed (ProposeAboutYou): its ID, the
+  // conversation it came from, and the agent's reason.
+  string id = 5;
+  string source = 6;
+  string reason = 7;
+}
+// An agent proposes an entry for the person's profile; it never writes one.
+// The Runner refuses a proposal whose evidence is not in a message the person
+// sent in that conversation.
+message ProposeAboutYouRequest {
+  string session_id = 1;
+  string field = 2;
+  string text = 3;
+  string level = 4;
+  string evidence = 5;
+  string reason = 6;
+}
+message DismissAboutSuggestionsRequest { repeated string ids = 1; }
+message AcceptAboutSuggestionsRequest { repeated string ids = 1; }
+// AboutLine is one line of the profile's free text and when the person wrote it.
+message AboutLine {
+  // "background", "strengths", "growing" or "communication".
+  string field = 1;
+  string text = 2;
+  // Unix seconds.
+  int64 since = 3;
 }
 message SaveCloneProfileRequest {
   CloneProfile profile = 1;

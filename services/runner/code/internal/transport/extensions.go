@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/preferences"
 	"maps"
 	"slices"
 	"strings"
@@ -39,19 +40,24 @@ func (s *Service) GetCloneProfile(ctx context.Context, r *pb.GetCloneProfileRequ
 		return nil, rpcError(err)
 	}
 	var questions []string
+	var about []runner.AboutSuggestion
 	if r.LearnFromHistory {
-		suggestions, questions, err = s.Bench.LearnCloneStyle(ctx)
+		learned, err := s.Bench.LearnCloneStyle(ctx)
 		if err != nil {
 			return nil, rpcError(err)
 		}
+		suggestions, questions, about = learned.Suggestions, learned.Questions, learned.About
 	}
-	profile := wireCloneProfile(p)
+	profile := s.wireCloneProfile(p)
 	profile.Suggestions, profile.Questions = suggestions, questions
+	for _, a := range about {
+		profile.AboutSuggestions = append(profile.AboutSuggestions, &pb.AboutSuggestion{Field: a.Field, Text: a.Text, Level: a.Level, Evidence: a.Evidence})
+	}
 	return profile, nil
 }
 
-func wireCloneProfile(p runner.CloneProfile) *pb.CloneProfile {
-	out := &pb.CloneProfile{Style: p.Style, Testing: p.Testing, AskWhen: p.AskWhen, Revision: p.Revision}
+func (s *Service) wireCloneProfile(p runner.CloneProfile) *pb.CloneProfile {
+	out := &pb.CloneProfile{Style: p.Style, Testing: p.Testing, AskWhen: p.AskWhen, Revision: p.Revision, AboutYou: wireAbout(s.Bench.Preferences.Snapshot().About)}
 	for _, id := range slices.Sorted(maps.Keys(p.Remembered)) {
 		saved := p.Remembered[id]
 		var values []string
@@ -68,11 +74,17 @@ func (s *Service) SaveCloneProfile(_ context.Context, r *pb.SaveCloneProfileRequ
 	if p == nil {
 		return nil, grpcError(codes.InvalidArgument, errors.New("profile required"))
 	}
-	saved, err := s.Bench.SaveCloneProfile(runner.CloneProfile{Style: p.Style, Testing: p.Testing, AskWhen: p.AskWhen, Revision: p.Revision}, r.ForgetAnswers, r.ForgetAnswerIds)
+	// An interview that does not know the profile keeps it.
+	var about *preferences.About
+	if p.AboutYou != nil {
+		a := aboutOf(p.AboutYou)
+		about = &a
+	}
+	saved, err := s.Bench.SaveCloneProfile(runner.CloneProfile{Style: p.Style, Testing: p.Testing, AskWhen: p.AskWhen, Revision: p.Revision}, about, r.ForgetAnswers, r.ForgetAnswerIds)
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	return wireCloneProfile(saved), nil
+	return s.wireCloneProfile(saved), nil
 }
 
 func (s *Service) ApproveExtension(_ context.Context, r *pb.ApproveExtensionRequest) (*pb.Extensions, error) {

@@ -1,0 +1,21 @@
+/* Settings → Agents & workspaces → About you: one row per area of expertise. */
+.about-expertise{display:flex;flex-direction:column;gap:6px;align-items:flex-start;width:100%}
+.about-expertise-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center;width:100%}
+.about-expertise-row input{min-width:0}
+.about-expertise > button{display:inline-flex;align-items:center;gap:4px}
+
+/* Teach Clone Me: entries learned from the person's messages, each with its quote. */
+.about-suggestions ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.about-suggestions li{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.about-suggestions li > div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.about-suggestions q{color:var(--text-muted);font-size:.92em;overflow-wrap:anywhere}
+.about-suggestions p{margin:0 0 8px;color:var(--text-muted)}
+.about-suggestions small{color:var(--text-muted)}
+.about-suggestion-actions{display:flex;gap:6px;flex:none}
+.about-stale button{margin-left:8px}
+/* In Settings the list and the review notice sit in the group like its rows. */
+.about-you .about-suggestions{border:0;margin:0;padding:14px 16px;min-width:0}
+.about-you .about-suggestions legend{float:left;width:100%;padding:0;margin-bottom:4px;font-weight:600}
+.about-you .about-suggestions legend + *{clear:both}
+.about-you .about-stale{margin:12px 16px 0}
+.about-suggestion-actions button{white-space:nowrap}

@@ -100,6 +100,11 @@ var agentRPCs = map[string]func(agents AgentCredentials, who principal, req any)
 		r, ok := req.(*pb.CommandRequest)
 		return ok && ownsCommand(agents, who.session, r.CommandId)
 	},
+	// `lazybox wait ID` blocks until one of the execution's own commands ends.
+	pb.RunnerService_WaitCommand_FullMethodName: func(agents AgentCredentials, who principal, req any) bool {
+		r, ok := req.(*pb.CommandRequest)
+		return ok && ownsCommand(agents, who.session, r.CommandId)
+	},
 	pb.RunnerService_ListCommands_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
 		r, ok := req.(*pb.ListCommandsRequest)
 		return ok && r.SessionId != "" && r.SessionId == who.session
@@ -179,6 +184,12 @@ var agentRPCs = map[string]func(agents AgentCredentials, who principal, req any)
 		}
 		asker, err := agents.AskSession(r.AskId)
 		return err == nil && asker == who.session
+	},
+	// An agent proposes an entry for the person's profile for its own
+	// execution; adding or dismissing one is the owner's.
+	pb.RunnerService_ProposeAboutYou_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
+		r, ok := req.(*pb.ProposeAboutYouRequest)
+		return ok && r.SessionId != "" && r.SessionId == who.session
 	},
 	pb.RunnerService_WaitRepositoryRequest_FullMethodName: func(agents AgentCredentials, who principal, req any) bool {
 		r, ok := req.(*pb.WaitRepositoryRequestRequest)

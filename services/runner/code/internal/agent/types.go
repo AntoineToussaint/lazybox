@@ -436,6 +436,9 @@ const (
 	// Lazybox to an orchestrator: two of its agents changed the same files.
 	OriginOverlap      = "overlap_detected"
 	OriginContinuation = "continuation"
+	// Lazybox to an agent: a command it left running in the background ended
+	// (runner/command_finished.go).
+	OriginCommandFinished = "command_finished"
 	// A conversation another one asked the person to start: its brief; and,
 	// to the asking agent, the person's answer (runner/conversation_starts.go).
 	OriginConversationBrief    = "conversation_brief"

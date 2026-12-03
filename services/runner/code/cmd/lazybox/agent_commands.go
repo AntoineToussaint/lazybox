@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -169,5 +170,71 @@ func (c *cli) agentStop(cl *client, id string) error {
 		return nil
 	}
 	c.out("Stopping command %s (%s): SIGTERM now, SIGKILL after 5s if it is still running.\n", status.Msg.Id, status.Msg.Title)
+	return nil
+}
+
+// waitCommand blocks until a command ends and prints what `lazybox run` would
+// have printed had it waited: the compact view of a run that went on in the
+// background, else the outcome and where the output is. It exits with the
+// command's own status, or 5 when the command still runs after timeout. A
+// Runner that restarts meanwhile is asked again.
+func (c *cli) waitCommand(cl *client, id string, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(c.ctx, timeout)
+	defer cancel()
+	var status *pb.CommandStatus
+	for status == nil {
+		r, err := cl.WaitCommand(ctx, connect.NewRequest(&pb.CommandRequest{CommandId: id}))
+		switch {
+		case err == nil:
+			status = r.Msg
+		case ctx.Err() != nil:
+			return fail(exitTimeout, "command %s is still running after %s (lazybox stop %s stops it)", id, timeout, id)
+		case connect.CodeOf(err) == connect.CodeNotFound, connect.CodeOf(err) == connect.CodePermissionDenied:
+			return fail(exitNotFound, "no command %q (lazybox ls lists yours)", id)
+		case connect.CodeOf(err) == connect.CodeUnavailable, connect.CodeOf(err) == connect.CodeDeadlineExceeded, connect.CodeOf(err) == connect.CodeCanceled:
+			select {
+			case <-ctx.Done():
+			case <-time.After(c.poll):
+			}
+		default:
+			return cl.explain(err)
+		}
+	}
+	code := int32(0)
+	switch {
+	case status.ExitCode != nil:
+		code = *status.ExitCode
+	case status.Report != nil:
+		code = status.Report.ExitCode
+	}
+	if c.json {
+		row := jsonCommand{ID: status.Id, Title: status.Title, State: "exited", ExitCode: &code, Signal: status.Signal}
+		if status.Report != nil {
+			row.OutputPath = status.Report.OutputPath
+		}
+		if err := c.printJSON(row); err != nil {
+			return err
+		}
+	} else if view := status.GetReport().GetAgentView(); view != "" {
+		c.out("%s", view)
+		if !strings.HasSuffix(view, "\n") {
+			c.out("\n")
+		}
+	} else {
+		outcome := fmt.Sprintf("exit %d", code)
+		if status.Signal != "" {
+			outcome = "ended by " + status.Signal
+		}
+		if status.CaptureError != "" {
+			outcome += " (" + status.CaptureError + ")"
+		}
+		c.out("[lazybox] %s → %s\n", status.Title, outcome)
+		if path := status.GetReport().GetOutputPath(); path != "" {
+			c.out("[lazybox] full output: %s\n", path)
+		}
+	}
+	if code != 0 {
+		return processExit(code)
+	}
 	return nil
 }

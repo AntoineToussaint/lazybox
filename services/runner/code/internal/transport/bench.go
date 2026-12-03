@@ -1048,7 +1048,7 @@ func (s *Service) WaitCommand(ctx context.Context, r *pb.CommandRequest) (*pb.Co
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	status, err := c.Wait(ctx)
+	status, err := s.Bench.WaitCommand(ctx, c)
 	if err != nil {
 		return nil, rpcError(err)
 	}
@@ -1285,6 +1285,10 @@ func (s *Service) sessionView(ctx context.Context, e *runner.Execution) (*pb.Ses
 		}
 		for _, r := range s.Bench.PendingRepositoryRequests(e) {
 			view.Pending = append(view.Pending, repositoryRequestEvent(r))
+		}
+		// So does an entry it proposed for the person's profile.
+		for _, p := range s.Bench.PendingAboutProposals(e) {
+			view.Pending = append(view.Pending, aboutProposalEvent(p))
 		}
 		// So does its request to start another conversation.
 		for _, r := range s.Bench.PendingConversationStarts(e) {

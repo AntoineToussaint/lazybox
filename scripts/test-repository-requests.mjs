@@ -136,6 +136,28 @@ try{
  session.pending=[];
  await expect(card).toHaveCount(0);
 
+ // ── An agent proposes an entry for the person's profile (ABOUT_YOU.md): a card with the entry and their own words,
+ // answered in one click; the agent never writes the profile.
+ const propose=(id,field,text,level,evidence,reason)=>({type:'profile_proposal',requestId:id,text:'Add to your profile: '+text,providerDataJson:b64({id,field,text,level,evidence,reason})});
+ session.pending=[propose('about-1','expertise','Terraform','new','I am new to Terraform, walk me through it','So agents explain Terraform concepts.'),propose('about-2','communication','Answer in French.','','réponds en français','')];
+ const proposal=page.locator('.request.profile-proposal-card');
+ await expect(proposal).toHaveCount(2);
+ await expect(proposal.first().getByRole('heading')).toHaveText('Claude suggests adding to your profile');
+ await expect(proposal.first().locator('.profile-proposal-entry')).toHaveText('Expertise: Terraform · New to it');
+ await expect(proposal.first().locator('.profile-proposal-quote')).toContainText('I am new to Terraform, walk me through it');
+ await expect(proposal.first().locator('.repository-reason')).toContainText('So agents explain Terraform concepts.');
+ await expect(page.locator('.inbox-action')).toHaveAccessibleName(/Inbox, 1 conversation needs attention/);
+ await expect(page.locator('.panel-agents li[data-state="needs-input"]').filter({hasText:'Fix the parser'}).locator('.agent-meta')).toContainText('Profile suggestion');
+ await page.screenshot({path:'.cache/profile-proposal-card.png'});
+ await proposal.first().getByRole('button',{name:'Add to my profile'}).click();
+ await expect(page.locator('.request.profile-proposal-card')).toHaveCount(1);
+ assert.deepEqual(mutations('AcceptAboutSuggestions'),[{ids:['about-1']}]);
+ assert.deepEqual(fixture.runnerSettings.aboutYou.expertise,[{area:'Terraform',level:'new'}]);
+ await proposal.first().getByRole('button',{name:'Dismiss'}).click();
+ await expect(proposal).toHaveCount(0);
+ assert.deepEqual(mutations('DismissAboutSuggestions'),[{ids:['about-2']}]);
+ assert.ok(!fixture.runnerSettings.aboutYou.communication,'a dismissed proposal was added');
+
  // ── A phone: narrow, the card still fits.
  session.pending=[ask('repo-narrow','module','Needed on the go.',[candidate('acme/module-directory'),candidate('other/module-directory','github',60)])];
  await page.setViewportSize({width:420,height:900});
@@ -144,5 +166,5 @@ try{
  await page.screenshot({path:'.cache/repository-request-narrow.png'});
 
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
- console.log('Repository requests: card, inbox, add with progress, choose another, decline with a reason, no match, narrow.');
+ console.log('Repository requests: card, inbox, add with progress, choose another, decline with a reason, no match, a profile suggestion added and dismissed, narrow.');
 }finally{await browser?.close();await server.close();await fixture.close?.();}

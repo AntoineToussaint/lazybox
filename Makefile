@@ -72,7 +72,7 @@ test-real: build-worker
 
 .PHONY: test-personality
 test-personality: build-worker
-	cd $(GO_ROOT) && LAZYBOX_V2_REAL=1 LAZYBOX_V2_WORKER=$(abspath workers/claude-sdk/dist/main.js) go test -timeout 12m -v ./tests/integration -run '^TestRealPersonality$$'
+	cd $(GO_ROOT) && LAZYBOX_V2_REAL=1 LAZYBOX_V2_WORKER=$(abspath workers/claude-sdk/dist/main.js) go test -timeout 12m -v ./tests/integration -run '^(TestRealPersonality|TestRealProfileDoesNotBuyAgreement)$$'
 
 test-browser: deps
 	LAZYBOX_V2_ENDPOINT='$(ENDPOINT)' npm run test:browser

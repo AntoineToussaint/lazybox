@@ -191,8 +191,10 @@ type Execution struct {
 	browserTools bool
 }
 type Bench struct {
-	extensionRunMu     sync.Mutex
-	cloneMu            sync.Mutex
+	extensionRunMu sync.Mutex
+	cloneMu        sync.Mutex
+	// aboutMu guards the profile entries agents proposed (about_proposals.go).
+	aboutMu            sync.Mutex
 	conversationCosts  sync.Map
 	verificationFlow   sync.Map
 	verificationLaunch sync.Map
@@ -248,6 +250,9 @@ type Bench struct {
 	trims     sync.WaitGroup
 	// ports caches what each managed command listens on (CommandPorts).
 	ports portCache
+	// waiting counts the `lazybox wait` calls on each command
+	// (command_finished.go).
+	waiting commandWaiters
 	// Availability is the last probe of the provider programs
 	// (provider_availability.go); a test may replace its Probe.
 	Availability     *availability.Cache
@@ -566,7 +571,10 @@ func New(cfg Config) (*Bench, error) {
 	b.watchWorkflowReviews()
 	b.openPower()
 	b.watchModelCatalog()
-	if err = b.migrateAccounts(); err != nil {
+	if err = b.migrateAccounts(); err == nil {
+		err = b.migrateReviewLoop()
+	}
+	if err != nil {
 		_ = b.Detach()
 		return nil, err
 	}

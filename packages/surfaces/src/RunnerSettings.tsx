@@ -8,6 +8,8 @@ import { SettingsGroup, SettingsHeader, SettingsRow, settingsError } from './set
 import './review-agents.css';
 import { loopModes, reviewerModeOf } from './review-model';
 import { agentTitle, isAcp } from './providers';
+import { AboutYouSettings, aboutKey, emptyAbout } from './AboutYouSettings';
+import './about-you.css';
 
 /** Claude, then Codex, then ACP agents. */
 const rank = (provider: string) => provider === 'claude' ? 0 : provider === 'codex' ? 1 : 2;
@@ -34,7 +36,7 @@ function SettingsLoading({ error, what }: { error: string; what: string }) {
   return error ? <div className="settings-error" role="alert">{error} <button type="button" onClick={announce}>Try again</button></div> : <p className="settings-empty" role="status">Loading {what}…</p>;
 }
 
-const editable = (s: RunnerSettings) => JSON.stringify([s.naming, s.permission, s.context, s.claudeContext, s.codexContext, s.claudeAiConnectors, s.plainTitles, s.review?.reviewerMode || '', s.review?.reviewer || '', s.review?.reviewerModel || '', s.review?.template || '', !!s.review?.autoStart, s.review?.loop || '', s.review?.maxRounds || 0]);
+const editable = (s: RunnerSettings) => JSON.stringify([s.naming, s.permission, s.context, s.claudeContext, s.codexContext, s.claudeAiConnectors, s.plainTitles, s.review?.reviewerMode || '', s.review?.reviewer || '', s.review?.reviewerModel || '', s.review?.template || '', !!s.review?.autoStart, s.review?.loop || '', s.review?.maxRounds || 0, aboutKey(s.aboutYou)]);
 
 export function AgentSettings() {
   const { api, info } = useRunner();
@@ -80,6 +82,12 @@ export function AgentSettings() {
         <span className="settings-switch"><input id="setting-claude-connectors" type="checkbox" role="switch" checked={settings.claudeAiConnectors} onChange={e => change({ claudeAiConnectors: e.target.checked })}/></span>
       </SettingsRow>
     </SettingsGroup>
+    <AboutYouSettings about={settings.aboutYou || emptyAbout()} onChange={aboutYou => change({ aboutYou })} suggestions={settings.aboutSuggestions}
+      onDismiss={async suggestion => {
+        // Dismissing answers the proposal at once and leaves the form's unsaved edits alone.
+        try { const next = await api.dismissAboutSuggestions({ ids: [suggestion.id] }); setSettings(current => current && { ...current, aboutSuggestions: next.aboutSuggestions }); }
+        catch (e) { setError(settingsError(e)); }
+      }}/>
     <SettingsGroup title="Context for agents" description="Added to the provider’s instructions next to the workspace facts. It never grants permissions or replaces a repository’s own instructions.">
       <SettingsRow stacked label="Lazybox context for every new agent" htmlFor="setting-context"><textarea id="setting-context" rows={6} maxLength={32768} value={settings.context} onChange={e => change({ context: e.target.value })}/></SettingsRow>
       <SettingsRow stacked label="Additional Claude context" htmlFor="setting-claude-context"><textarea id="setting-claude-context" rows={3} maxLength={16384} placeholder="Only for Claude agents" value={settings.claudeContext} onChange={e => change({ claudeContext: e.target.value })}/></SettingsRow>

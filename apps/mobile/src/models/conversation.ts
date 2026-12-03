@@ -99,6 +99,7 @@ export function requestView(request: AgentEvent): RequestView {
   if (request.type === 'repository_request') return { kind: 'elsewhere', requestId, text: 'The agent asks to add a repository. Add it or decline on your computer.' };
   if (request.type === 'browser_request') return { kind: 'elsewhere', requestId, text: 'The agent’s browser waits for you. Answer on your computer.' };
   if (request.type === 'conversation_request') return { kind: 'elsewhere', requestId, text: 'The agent asks to start another conversation. Answer on your computer.' };
+  if (request.type === 'profile_proposal') return { kind: 'elsewhere', requestId, text: 'The agent suggests an entry for your profile. Add or dismiss it on your computer.' };
   const data = providerData(request.providerDataJson);
   if (request.type === 'question') return { kind: 'question', requestId, questions: questionsOf(data) };
   const a = approvalOf(data, request.text, '');

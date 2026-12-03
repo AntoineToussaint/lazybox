@@ -150,6 +150,8 @@ leave out.
 
 ### Chat and Send now
 
+- **Agents stop polling for their test runs** A test run, a check or a build is no longer taken for a server because it opens a port, so the agent gets its result directly. When a command an agent left in the background ends, Lazybox sends the agent the result (shown in the conversation as *Background command ended*), and `lazybox wait <command>` blocks until it ends. Agents no longer loop on `sleep` to find out.
+- **Tell your agents who you are** Settings → Agents & workspaces → About you holds your background, your expertise per area (new to it, working knowledge, expert), your strengths, what you are growing in and how you want to be answered. Every agent pitches its explanations to it, and is told it is no reason to agree with you. Clone Me's interview can learn entries from your conversations, and agents can propose one on a card in the conversation: each quotes a message you sent, and nothing is saved until you add it. After six months you are asked whether it is still accurate.
 - **Responsive character-by-character input** Desktop draft saves run in the background and combine pending versions during rapid typing. Enabling Edit Messages no longer makes every character re-render the conversation list.
 
 - **Switch models mid-turn** Let the current reply finish or stop and resend its original prompt and attachments on the newly selected model.
@@ -191,6 +193,7 @@ leave out.
 
 ### Review
 
+- **Findings reach the author without you, as intended** If you saved your agent settings before sending findings automatically became the default, Lazybox kept asking you to send them. They now go to the author on their own, and a notice says so. To send them yourself, choose Ask me under Settings → Agents & workspaces → Between rounds.
 - **Review from the chat** Review in the conversation's header, /review or ⌘K: another agent reviews the workspace's changes, read-only, in a tab beside the conversation.
 - **The other agent reviews** Codex reviews Claude's work and Claude reviews Codex's, or choose a reviewer in Settings → Agents & workspaces.
 - **Clean means clean** A review with majors still open says so, and Send findings puts them in the author's message box for you to send.

@@ -694,6 +694,15 @@ const (
 	// RunnerServiceSaveCloneProfileProcedure is the fully-qualified name of the RunnerService's
 	// SaveCloneProfile RPC.
 	RunnerServiceSaveCloneProfileProcedure = "/lazybox.bench.v1.RunnerService/SaveCloneProfile"
+	// RunnerServiceProposeAboutYouProcedure is the fully-qualified name of the RunnerService's
+	// ProposeAboutYou RPC.
+	RunnerServiceProposeAboutYouProcedure = "/lazybox.bench.v1.RunnerService/ProposeAboutYou"
+	// RunnerServiceDismissAboutSuggestionsProcedure is the fully-qualified name of the RunnerService's
+	// DismissAboutSuggestions RPC.
+	RunnerServiceDismissAboutSuggestionsProcedure = "/lazybox.bench.v1.RunnerService/DismissAboutSuggestions"
+	// RunnerServiceAcceptAboutSuggestionsProcedure is the fully-qualified name of the RunnerService's
+	// AcceptAboutSuggestions RPC.
+	RunnerServiceAcceptAboutSuggestionsProcedure = "/lazybox.bench.v1.RunnerService/AcceptAboutSuggestions"
 	// RunnerServiceListExtensionsProcedure is the fully-qualified name of the RunnerService's
 	// ListExtensions RPC.
 	RunnerServiceListExtensionsProcedure = "/lazybox.bench.v1.RunnerService/ListExtensions"
@@ -1286,6 +1295,13 @@ type RunnerServiceClient interface {
 	// the person approved, and its state. Reloaded every second.
 	GetCloneProfile(context.Context, *connect.Request[gen.GetCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error)
 	SaveCloneProfile(context.Context, *connect.Request[gen.SaveCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error)
+	// An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
+	// agent credential reaches it for its own execution only.
+	ProposeAboutYou(context.Context, *connect.Request[gen.ProposeAboutYouRequest]) (*connect.Response[gen.AboutSuggestion], error)
+	// Owner only. The person's no to proposed entries.
+	DismissAboutSuggestions(context.Context, *connect.Request[gen.DismissAboutSuggestionsRequest]) (*connect.Response[gen.RunnerSettings], error)
+	// Owner only. The person's yes: the proposed entries join their profile.
+	AcceptAboutSuggestions(context.Context, *connect.Request[gen.AcceptAboutSuggestionsRequest]) (*connect.Response[gen.RunnerSettings], error)
 	ListExtensions(context.Context, *connect.Request[gen.ListExtensionsRequest]) (*connect.Response[gen.Extensions], error)
 	// Owner only. Approves exactly the grants and hosts the person was shown and
 	// turns the extension on; refused when its manifest asks for anything else
@@ -2711,6 +2727,24 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("SaveCloneProfile")),
 			connect.WithClientOptions(opts...),
 		),
+		proposeAboutYou: connect.NewClient[gen.ProposeAboutYouRequest, gen.AboutSuggestion](
+			httpClient,
+			baseURL+RunnerServiceProposeAboutYouProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ProposeAboutYou")),
+			connect.WithClientOptions(opts...),
+		),
+		dismissAboutSuggestions: connect.NewClient[gen.DismissAboutSuggestionsRequest, gen.RunnerSettings](
+			httpClient,
+			baseURL+RunnerServiceDismissAboutSuggestionsProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("DismissAboutSuggestions")),
+			connect.WithClientOptions(opts...),
+		),
+		acceptAboutSuggestions: connect.NewClient[gen.AcceptAboutSuggestionsRequest, gen.RunnerSettings](
+			httpClient,
+			baseURL+RunnerServiceAcceptAboutSuggestionsProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("AcceptAboutSuggestions")),
+			connect.WithClientOptions(opts...),
+		),
 		listExtensions: connect.NewClient[gen.ListExtensionsRequest, gen.Extensions](
 			httpClient,
 			baseURL+RunnerServiceListExtensionsProcedure,
@@ -3083,6 +3117,9 @@ type runnerServiceClient struct {
 	updateConfigFile             *connect.Client[gen.UpdateConfigFileRequest, gen.ConfigFiles]
 	getCloneProfile              *connect.Client[gen.GetCloneProfileRequest, gen.CloneProfile]
 	saveCloneProfile             *connect.Client[gen.SaveCloneProfileRequest, gen.CloneProfile]
+	proposeAboutYou              *connect.Client[gen.ProposeAboutYouRequest, gen.AboutSuggestion]
+	dismissAboutSuggestions      *connect.Client[gen.DismissAboutSuggestionsRequest, gen.RunnerSettings]
+	acceptAboutSuggestions       *connect.Client[gen.AcceptAboutSuggestionsRequest, gen.RunnerSettings]
 	listExtensions               *connect.Client[gen.ListExtensionsRequest, gen.Extensions]
 	approveExtension             *connect.Client[gen.ApproveExtensionRequest, gen.Extensions]
 	setExtensionEnabled          *connect.Client[gen.SetExtensionEnabledRequest, gen.Extensions]
@@ -4224,6 +4261,21 @@ func (c *runnerServiceClient) SaveCloneProfile(ctx context.Context, req *connect
 	return c.saveCloneProfile.CallUnary(ctx, req)
 }
 
+// ProposeAboutYou calls lazybox.bench.v1.RunnerService.ProposeAboutYou.
+func (c *runnerServiceClient) ProposeAboutYou(ctx context.Context, req *connect.Request[gen.ProposeAboutYouRequest]) (*connect.Response[gen.AboutSuggestion], error) {
+	return c.proposeAboutYou.CallUnary(ctx, req)
+}
+
+// DismissAboutSuggestions calls lazybox.bench.v1.RunnerService.DismissAboutSuggestions.
+func (c *runnerServiceClient) DismissAboutSuggestions(ctx context.Context, req *connect.Request[gen.DismissAboutSuggestionsRequest]) (*connect.Response[gen.RunnerSettings], error) {
+	return c.dismissAboutSuggestions.CallUnary(ctx, req)
+}
+
+// AcceptAboutSuggestions calls lazybox.bench.v1.RunnerService.AcceptAboutSuggestions.
+func (c *runnerServiceClient) AcceptAboutSuggestions(ctx context.Context, req *connect.Request[gen.AcceptAboutSuggestionsRequest]) (*connect.Response[gen.RunnerSettings], error) {
+	return c.acceptAboutSuggestions.CallUnary(ctx, req)
+}
+
 // ListExtensions calls lazybox.bench.v1.RunnerService.ListExtensions.
 func (c *runnerServiceClient) ListExtensions(ctx context.Context, req *connect.Request[gen.ListExtensionsRequest]) (*connect.Response[gen.Extensions], error) {
 	return c.listExtensions.CallUnary(ctx, req)
@@ -4862,6 +4914,13 @@ type RunnerServiceHandler interface {
 	// the person approved, and its state. Reloaded every second.
 	GetCloneProfile(context.Context, *connect.Request[gen.GetCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error)
 	SaveCloneProfile(context.Context, *connect.Request[gen.SaveCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error)
+	// An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
+	// agent credential reaches it for its own execution only.
+	ProposeAboutYou(context.Context, *connect.Request[gen.ProposeAboutYouRequest]) (*connect.Response[gen.AboutSuggestion], error)
+	// Owner only. The person's no to proposed entries.
+	DismissAboutSuggestions(context.Context, *connect.Request[gen.DismissAboutSuggestionsRequest]) (*connect.Response[gen.RunnerSettings], error)
+	// Owner only. The person's yes: the proposed entries join their profile.
+	AcceptAboutSuggestions(context.Context, *connect.Request[gen.AcceptAboutSuggestionsRequest]) (*connect.Response[gen.RunnerSettings], error)
 	ListExtensions(context.Context, *connect.Request[gen.ListExtensionsRequest]) (*connect.Response[gen.Extensions], error)
 	// Owner only. Approves exactly the grants and hosts the person was shown and
 	// turns the extension on; refused when its manifest asks for anything else
@@ -6283,6 +6342,24 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("SaveCloneProfile")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceProposeAboutYouHandler := connect.NewUnaryHandler(
+		RunnerServiceProposeAboutYouProcedure,
+		svc.ProposeAboutYou,
+		connect.WithSchema(runnerServiceMethods.ByName("ProposeAboutYou")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceDismissAboutSuggestionsHandler := connect.NewUnaryHandler(
+		RunnerServiceDismissAboutSuggestionsProcedure,
+		svc.DismissAboutSuggestions,
+		connect.WithSchema(runnerServiceMethods.ByName("DismissAboutSuggestions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceAcceptAboutSuggestionsHandler := connect.NewUnaryHandler(
+		RunnerServiceAcceptAboutSuggestionsProcedure,
+		svc.AcceptAboutSuggestions,
+		connect.WithSchema(runnerServiceMethods.ByName("AcceptAboutSuggestions")),
+		connect.WithHandlerOptions(opts...),
+	)
 	runnerServiceListExtensionsHandler := connect.NewUnaryHandler(
 		RunnerServiceListExtensionsProcedure,
 		svc.ListExtensions,
@@ -6875,6 +6952,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceGetCloneProfileHandler.ServeHTTP(w, r)
 		case RunnerServiceSaveCloneProfileProcedure:
 			runnerServiceSaveCloneProfileHandler.ServeHTTP(w, r)
+		case RunnerServiceProposeAboutYouProcedure:
+			runnerServiceProposeAboutYouHandler.ServeHTTP(w, r)
+		case RunnerServiceDismissAboutSuggestionsProcedure:
+			runnerServiceDismissAboutSuggestionsHandler.ServeHTTP(w, r)
+		case RunnerServiceAcceptAboutSuggestionsProcedure:
+			runnerServiceAcceptAboutSuggestionsHandler.ServeHTTP(w, r)
 		case RunnerServiceListExtensionsProcedure:
 			runnerServiceListExtensionsHandler.ServeHTTP(w, r)
 		case RunnerServiceApproveExtensionProcedure:
@@ -7822,6 +7905,18 @@ func (UnimplementedRunnerServiceHandler) GetCloneProfile(context.Context, *conne
 
 func (UnimplementedRunnerServiceHandler) SaveCloneProfile(context.Context, *connect.Request[gen.SaveCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.SaveCloneProfile is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ProposeAboutYou(context.Context, *connect.Request[gen.ProposeAboutYouRequest]) (*connect.Response[gen.AboutSuggestion], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ProposeAboutYou is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) DismissAboutSuggestions(context.Context, *connect.Request[gen.DismissAboutSuggestionsRequest]) (*connect.Response[gen.RunnerSettings], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.DismissAboutSuggestions is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) AcceptAboutSuggestions(context.Context, *connect.Request[gen.AcceptAboutSuggestionsRequest]) (*connect.Response[gen.RunnerSettings], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.AcceptAboutSuggestions is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) ListExtensions(context.Context, *connect.Request[gen.ListExtensionsRequest]) (*connect.Response[gen.Extensions], error) {

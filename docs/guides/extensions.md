@@ -22,7 +22,7 @@ Open **Extensions** in the main navigation to browse installed and available ext
 | Extension | What you can do |
 | --- | --- |
 | Agent board | Search conversations or combine **Unread only** and **Needs attention only**. Open a card to answer the agent. Use **Older conversations** to browse earlier history. |
-| Clone Me | Choose **Teach Clone Me** to assign suggestions to style, verification or decisions, then save preferences for your agents. |
+| Clone Me | Choose **Teach Clone Me** to describe yourself (background, expertise per area, how to talk to you) and assign suggestions to style, verification or decisions. **Learn from recent conversations** proposes entries with the quote each rests on; add the ones you accept, then save for your agents. |
 | Compound Engineering | Archive a conversation or workspace, then review the proposed documentation edits in Artifacts. Long instruction files are excerpted and marked for verification. |
 | Cost dashboard | Filter spend by period, workspace, or model. Search the conversation breakdown by title or workspace. **Inspect peak spend** ranks conversations in the most expensive interval. |
 | Disk Cleanup | Review the saved scan, then choose which build directories and caches to clean. |

@@ -21,6 +21,9 @@ const (
 	// SourceRepository: the Runner told an agent the answer to its request
 	// for a repository (runner/repository_requests.go).
 	SourceRepository = "repository_request"
+	// SourceCommand: the Runner told an agent that a command it left in the
+	// background ended (runner/command_finished.go).
+	SourceCommand = "command_finished"
 )
 
 type PromptSource struct {

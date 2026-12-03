@@ -51,8 +51,11 @@ const (
 	stopGrace = 5 * time.Second
 	// followWait is how long one FollowPipe waits for the Runner's request.
 	followWait = 25 * time.Second
-	// portEvery is how often a long-running command's ports are looked at.
-	portEvery = 2 * time.Second
+	// portEvery is how soon a long-running command's ports are looked at
+	// again, and portSlowest how rarely: each look reads the process table,
+	// so a long build is asked less and less often.
+	portEvery   = 2 * time.Second
+	portSlowest = 30 * time.Second
 )
 
 // waitFlag is --wait (stay in the foreground until the command exits) or
@@ -159,6 +162,7 @@ func (f *foreground) run() (code int, moved bool, err error) {
 		grace = time.After(g)
 	}
 	var portTick <-chan time.Time
+	var portWait time.Duration
 	var stopTimer <-chan time.Time
 	interrupted := f.ctx.Done()
 	for {
@@ -192,12 +196,20 @@ func (f *foreground) run() (code int, moved bool, err error) {
 			}
 		case <-grace:
 			grace = nil
-			ports, _ := listenports.Of(f.ctx, guard.PID())
+			// A test suite, a check or a build ends by itself, and its ports
+			// are its own (a test's server, a browser suite's preview): it
+			// is waited for, so whoever ran it gets its result.
+			ends, _ := serverlike.EndsArgv(f.argv)
+			var ports []uint32
+			if f.o.background || !ends {
+				ports, _ = listenports.Of(f.ctx, guard.PID())
+			}
 			switch looks, why := serverlike.MatchArgv(f.argv); {
 			case f.o.background:
 				if f.moveToBackground("you asked for it (--background)", ports) {
 					return 0, true, nil
 				}
+			case ends:
 			case len(ports) > 0:
 				if f.moveToBackground(fmt.Sprintf("it listens on port %s", portList(ports)), ports) {
 					return 0, true, nil
@@ -209,9 +221,8 @@ func (f *foreground) run() (code int, moved bool, err error) {
 			default:
 				// Maybe a long test run, maybe a server still starting: keep
 				// waiting, and move it once it listens.
-				t := time.NewTicker(portEvery)
-				defer t.Stop()
-				portTick = t.C
+				portWait = portEvery
+				portTick = time.After(portWait)
 			}
 		case <-portTick:
 			if ports, _ := listenports.Of(f.ctx, guard.PID()); len(ports) > 0 {
@@ -219,6 +230,8 @@ func (f *foreground) run() (code int, moved bool, err error) {
 					return 0, true, nil
 				}
 			}
+			portWait = min(2*portWait, portSlowest)
+			portTick = time.After(portWait)
 		}
 	}
 }
@@ -301,6 +314,7 @@ type handoff struct {
 	Bytes      int64    `json:"bytes"`
 	PID        int      `json:"pid"`
 	Line       string   `json:"line"`
+	Argv       []string `json:"argv,omitempty"`
 	Started    int64    `json:"started"`
 	Workspace  bool     `json:"workspace,omitempty"`
 	ReportSize int      `json:"reportSize"`
@@ -338,7 +352,7 @@ func (f *foreground) moveToBackground(why string, ports []uint32) bool {
 		return resume() // It exited: the outcome is on its way.
 	}
 	f.s.mu.Lock()
-	h := handoff{Console: f.s.id, Offset: f.s.offset, OutputPath: f.s.path, Bytes: f.s.total, PID: f.guard.PID(), Line: f.line, Started: f.started.UnixMilli(), Workspace: f.target.workspace(), Ports: ports}
+	h := handoff{Console: f.s.id, Offset: f.s.offset, OutputPath: f.s.path, Bytes: f.s.total, PID: f.guard.PID(), Line: f.line, Argv: f.argv, Started: f.started.UnixMilli(), Workspace: f.target.workspace(), Ports: ports}
 	if f.s.console != nil {
 		h.Endpoint = f.o.endpoint
 	}
@@ -446,6 +460,9 @@ func backgroundReport(h handoff, why string, tail []byte, publishErr error) stri
 	switch {
 	case h.Console != "" && publishErr == nil:
 		fmt.Fprintf(&b, "[lazybox] the output streams to the Lazybox console. Stop it: lazybox stop %s · your commands: lazybox ls\n", h.Console)
+		if !h.Workspace {
+			fmt.Fprintf(&b, "[lazybox] if it ends by itself you are told its result; to block until then: lazybox wait %s (never a sleep loop)\n", h.Console)
+		}
 	case h.Console != "":
 		fmt.Fprintf(&b, "[lazybox] not shown in the Lazybox console: %v. Stop it: lazybox stop %s\n", publishErr, h.Console)
 	default:
@@ -696,6 +713,11 @@ func (f *follower) finish(r outcome) {
 	request := &pb.FinishPipeRequest{CommandId: f.h.Console, CaptureError: cause, Signal: r.Signal, Report: &pb.CommandReport{ExitCode: int32(code), OutputBytes: uint64(total), AgentBytes: uint64(f.h.ReportSize), Filter: "background", OutputPath: f.h.OutputPath}}
 	if f.h.Workspace {
 		request.Report.AgentView = boundView(f.h.Report)
+	} else {
+		// The agent's call returned long ago with "running in the
+		// background": this is the result it never received, for `lazybox
+		// wait` and for the Runner to tell it.
+		request.Report.AgentView = boundView(f.result(code, total))
 	}
 	for deadline := time.Now().Add(2 * time.Minute); time.Now().Before(deadline); time.Sleep(2 * time.Second) {
 		f.pub.flush()
@@ -706,6 +728,29 @@ func (f *follower) finish(r outcome) {
 			return
 		}
 	}
+}
+
+// result is the compact view of a background run that ended: what `lazybox
+// run` would have printed had it waited, built from the full-output file.
+func (f *follower) result(code int, total int64) string {
+	var data []byte
+	clipped := false
+	if f.h.OutputPath != "" {
+		if file, err := os.Open(f.h.OutputPath); err == nil {
+			data, _ = io.ReadAll(io.LimitReader(file, captureLimit+1))
+			file.Close()
+			if clipped = len(data) > captureLimit; clipped {
+				data = data[:captureLimit]
+			}
+		}
+	}
+	argv := f.h.Argv
+	if len(argv) == 0 {
+		argv = []string{"lazybox-background"}
+	}
+	var view bytes.Buffer
+	writeReport(&view, report{line: f.h.Line, code: code, elapsed: time.Since(time.UnixMilli(f.h.Started)), result: compressor.Compress(gortk.CommandFromArgs(argv, data, nil, code)), path: f.h.OutputPath, bytes: total, clipped: clipped, console: f.h.Console})
+	return view.String()
 }
 
 // publisher sends a background run's output to the console, keeping what a

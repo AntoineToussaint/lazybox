@@ -59,6 +59,7 @@ export type SystemEventView = {
 
 type Kind = { icon: string; tone: SystemTone; kind: string; fallback: string };
 const KINDS: Record<string, Kind> = {
+  command_finished: { icon: 'terminal', tone: 'neutral', kind: 'Background command ended', fallback: 'A command left in the background ended' },
   repository_added: { icon: 'repository', tone: 'ok', kind: 'Repository added', fallback: 'Added a repository to this workspace' },
   repository_declined: { icon: 'repository', tone: 'muted', kind: 'Repository declined', fallback: 'Declined adding a repository to this workspace' },
   repository_note: { icon: 'repository', tone: 'neutral', kind: 'Repository request', fallback: 'Answered the request for a repository' },

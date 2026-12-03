@@ -478,6 +478,33 @@ func TestDeleteMemberWhoseGitFileNamesARemovedGitdir(t *testing.T) {
 	}
 }
 
+func TestDeleteMemberAfterSourceMoved(t *testing.T) {
+	ctx := context.Background()
+	repo := repoTest(t)
+	m := newTest(t, t.TempDir(), repo)
+	c, err := m.Create(ctx, "source-moved", specTest(repo.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(repo.Path, repo.Path+".moved"); err != nil {
+		t.Fatal(err)
+	}
+	inactive := func(string) bool { return false }
+	if _, err := m.BeginDeletion(ctx, c.ID, c.Name, false, false, false, inactive); err == nil {
+		t.Fatal("accepted without discard consent")
+	}
+	if _, err := m.BeginDeletion(ctx, c.ID, c.Name, true, false, false, inactive); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.FinishDeletion(ctx, c.ID, true, inactive); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(c.Root); !os.IsNotExist(err) {
+		t.Fatalf("workspace remains: %v", err)
+	}
+	gitTest(t, repo.Path+".moved", "rev-parse", "refs/heads/"+c.Members[0].Branch)
+}
+
 func TestDeleteRefusesGitLinkPointingElsewhere(t *testing.T) {
 	cases := map[string]func(t *testing.T, link string){
 		"file outside the repository": func(t *testing.T, link string) {

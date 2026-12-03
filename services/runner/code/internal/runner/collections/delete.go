@@ -48,6 +48,11 @@ func (m *Manager) deletionPreview(ctx context.Context, c Collection, active func
 			repo, ok := m.repos[member.RepositoryID]
 			verified := ok && m.common[repo.ID] == member.CommonDir
 			m.mu.Unlock()
+			if orphanedMember(c, member) {
+				p.Dirty = append(p.Dirty, member.Name)
+				p.DiscardReasons = append(p.DiscardReasons, member.Name+": the source Git directory is missing. Discarding removes the remaining workspace files.")
+				continue
+			}
 			if verified && member.Path == filepath.Join(c.Root, member.Name) && missingWorktreeLink(member.Path, member.CommonDir) {
 				// A pruned registration leaves ordinary files in the owned
 				// workspace. Both cases require explicit discard consent.
@@ -277,6 +282,9 @@ func (m *Manager) FinishDeletion(ctx context.Context, id string, discard bool, a
 		repo, ok := m.repos[member.RepositoryID]
 		verified := ok && m.common[repo.ID] == member.CommonDir
 		m.mu.Unlock()
+		if discard && orphanedMember(c, member) {
+			continue
+		}
 		if !verified {
 			return fail(errors.New("source repository changed; cleanup refused"))
 		}
@@ -333,6 +341,18 @@ func (m *Manager) removeWorktree(ctx context.Context, member Member, discard boo
 // non-directories are left alone even if the path was once registered. A
 // .git file still counts as missing when it names a removed administrative
 // directory of this repository (<common>/worktrees/<name>).
+// orphanedMember recognizes checkout files that still name the recorded
+// source after that entire source directory disappeared.
+func orphanedMember(c Collection, member Member) bool {
+	if member.Path != filepath.Join(c.Root, member.Name) || !filepath.IsAbs(member.CommonDir) {
+		return false
+	}
+	if _, err := os.Lstat(member.CommonDir); !errors.Is(err, os.ErrNotExist) {
+		return false
+	}
+	return missingWorktreeLink(member.Path, member.CommonDir) && danglingGitFile(filepath.Join(member.Path, ".git"), member.CommonDir)
+}
+
 func missingWorktreeLink(path, commonDir string) bool {
 	canonical, err := filepath.EvalSymlinks(path)
 	if err != nil || canonical != path {
@@ -379,6 +399,10 @@ func danglingGitFile(link, commonDir string) bool {
 		return false
 	}
 	common, err := filepath.EvalSymlinks(filepath.Dir(filepath.Dir(target)))
+	if errors.Is(err, os.ErrNotExist) && filepath.Dir(filepath.Dir(target)) == commonDir {
+		_, missing := os.Lstat(commonDir)
+		return errors.Is(missing, os.ErrNotExist)
+	}
 	if err != nil || common != commonDir {
 		return false
 	}

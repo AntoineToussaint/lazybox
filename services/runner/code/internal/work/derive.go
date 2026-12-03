@@ -109,6 +109,7 @@ func derive(s *State, t *Task, obs Observations, done map[string]bool) TaskView 
 	rejected, wasRejected := t.last(GateRejected)
 	gate, gateOpen := t.OpenGate()
 	live := v.Attempt != nil && !v.Attempt.Ended
+	plan := s.PlanOf(t.Verdict.Plan)
 	checking := obs.Conversations[t.CheckingConversation()].State
 	switch {
 	case t.Canceled || s.Canceled:
@@ -118,6 +119,9 @@ func derive(s *State, t *Task, obs Observations, done map[string]bool) TaskView 
 		passed, _ := t.last(GatePassed)
 		v.Status, v.Trust = StatusDone, TrustAccepted
 		v.Reason = "Accepted" + suffix(passed.Note) + "; evidence: " + evidence
+	case v.Attempt != nil && v.Attempt.Ended && v.Attempt.Role == "planner" && plan != nil && plan.State == PlanStateApproved && plan.ProposedBy.Conversation == v.Attempt.Conversation && s.cleanCritique(plan):
+		v.Status, v.Trust, v.Reason = StatusDone, TrustAccepted, "You approved the reviewed plan"
+		v.Flags = without(v.Flags, FlagNoEvidence)
 	case v.Attempt != nil && v.Attempt.Ended && v.Attempt.Outcome != "handoff" && (!reported || report.Seq < v.Attempt.StartSeq):
 		v.Status, v.Trust = StatusFailed, TrustObserved
 		v.Reason = fmt.Sprintf("Its conversation ended (%s) without a report", firstNonEmpty(v.Attempt.Outcome, "stopped"))

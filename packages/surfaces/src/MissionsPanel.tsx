@@ -302,7 +302,8 @@ function OrchestratorStrip({ collections, mission, onNotice, onError, change }: 
     {live.map(g => <div key={g.id} className="mission-orchestrator">
       <div className="mission-orchestrator-heading">
         <Icon name="subagent" size={13}/>
-        <button type="button" className="link-button" title="Open the orchestrator's conversation" onClick={() => open(g.conversationId, g.sessionId)}>{g.title || 'Orchestrator'}</button>
+        {g.conversationId === `mission:${mission.id}` ? <span>{g.title}</span> :
+          <button type="button" className="link-button" title="Open the orchestrator's conversation" onClick={() => open(g.conversationId, g.sessionId)}>{g.title || 'Orchestrator'}</button>}
         <span className="mission-orchestrator-count">{g.liveChildren}/{g.ceiling?.maxChildren} agents</span>
       </div>
       {g.ceiling && <span className="mission-orchestrator-ceiling">{[

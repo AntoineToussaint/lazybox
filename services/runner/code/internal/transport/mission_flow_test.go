@@ -206,6 +206,9 @@ func issueMissionScenario(t *testing.T, cancelAt string) {
 	state = wait(func(s *work.State) bool {
 		return s.Phase == "build" && len(s.Tasks) == 2 && s.Tasks[1].Current() != nil && len(s.PendingActions) == 0
 	})
+	if row := work.Derive(state, work.Observations{})[0]; row.Status != work.StatusDone || row.Trust != work.TrustAccepted {
+		t.Fatalf("approved planner row: %+v", row)
+	}
 	worker := state.Tasks[1].Current()
 	if cancelPhase("build") {
 		return
@@ -295,4 +298,30 @@ func issueMissionScenario(t *testing.T, cancelAt string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	state, err = f.bench.Work.Mission(m.Id)
+	if err != nil || !state.Accepted {
+		t.Fatal("missing owner acceptance", err)
+	}
+	var phases []string
+	rounds := map[string]int{}
+	for _, e := range state.Events {
+		switch e.Type {
+		case work.PhaseEntered:
+			var phase work.Action
+			if err := json.Unmarshal(e.Payload, &phase); err != nil {
+				t.Fatal(err)
+			}
+			phases = append(phases, phase.To)
+		case work.VerdictRecorded:
+			var v work.Assessment
+			if err := json.Unmarshal(e.Payload, &v); err != nil {
+				t.Fatal(err)
+			}
+			rounds[v.Role]++
+		}
+	}
+	if strings.Join(phases, ",") != "plan,build,verify,review,deliver,accept" || rounds["critic"] != 1 || rounds["reviewer"] != 2 {
+		t.Fatalf("phase progression %v; review rounds %v", phases, rounds)
+	}
+
 }

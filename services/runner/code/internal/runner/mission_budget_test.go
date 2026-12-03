@@ -53,3 +53,55 @@ func TestSpawnRequiresReadableBudget(t *testing.T) {
 		t.Fatalf("spawn without usage under a budget returned %v", err)
 	}
 }
+
+func TestMissionTurnHoldsAtCapUntilRaised(t *testing.T) {
+	ctx := context.Background()
+	store, err := work.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	s, err := store.Create(work.Human, "", "Meter running mission", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, g, err := store.IssueGrant(s.ID, work.Human, "", work.GrantPayload{Holder: "active", Ceiling: work.Ceiling{Profiles: []string{"codex"}, Permission: "ask", Depth: 1, MaxChildren: 1, BudgetUSD: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	usage, err := telemetry.Open(filepath.Join(t.TempDir(), "usage.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer usage.Close()
+	b := Bench{ctx: ctx, Work: store, Telemetry: usage}
+	if !b.missionTurnAllowed("active") {
+		t.Fatal("first turn refused")
+	}
+	cost := int64(1e9)
+	err = usage.Put(ctx, telemetry.Record{ID: "turn1", Scope: telemetry.Scope{Conversation: "active", Execution: "active", Profile: "codex", Provider: "codex"}, Status: "complete", Nanos: &cost, ObservedAt: time.Now()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.missionTurnAllowed("active") {
+		t.Fatal("second turn started at the cap")
+	}
+	s, _ = store.Mission(s.ID)
+	if s.BudgetState(g) != "exhausted" {
+		t.Fatal("cap was not recorded")
+	}
+	seq := s.Seq
+	if b.missionTurnAllowed("active") {
+		t.Fatal("cap disappeared")
+	}
+	s, _ = store.Mission(s.ID)
+	if s.Seq != seq {
+		t.Fatal("duplicate exhaustion")
+	}
+	if _, err = store.RaiseBudget(s.ID, g, work.Human, "", 2); err != nil {
+		t.Fatal(err)
+	}
+	if !b.missionTurnAllowed("active") {
+		t.Fatal("raised cap did not release turn")
+	}
+}

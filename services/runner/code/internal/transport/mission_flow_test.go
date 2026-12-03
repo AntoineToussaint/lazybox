@@ -19,6 +19,19 @@ import (
 )
 
 func TestIssueMissionDeliversReviewedPullRequest(t *testing.T) {
+	issueMissionScenario(t, "")
+}
+
+func TestMissionCancelUnderstand(t *testing.T) { issueMissionScenario(t, "understand") }
+func TestMissionCancelCritique(t *testing.T)   { issueMissionScenario(t, "plan") }
+func TestMissionCancelContract(t *testing.T)   { issueMissionScenario(t, "contract") }
+func TestMissionCancelBuild(t *testing.T)      { issueMissionScenario(t, "build") }
+func TestMissionCancelVerify(t *testing.T)     { issueMissionScenario(t, "verify") }
+func TestMissionCancelReview(t *testing.T)     { issueMissionScenario(t, "review") }
+func TestMissionCancelDeliver(t *testing.T)    { issueMissionScenario(t, "deliver") }
+func TestMissionCancelAccept(t *testing.T)     { issueMissionScenario(t, "accept") }
+
+func issueMissionScenario(t *testing.T, cancelAt string) {
 	f := newServedRunner(t)
 	source := f.bench.Collections.Repositories()[0].Path
 	remote := filepath.Join(t.TempDir(), "remote.git")
@@ -71,6 +84,33 @@ func TestIssueMissionDeliversReviewedPullRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.bench.StartMissionDriver()
+	cancelPhase := func(phase string) bool {
+		if phase != cancelAt {
+			return false
+		}
+		state, err := f.bench.CancelMission(timeout(t), m.Id, "cancel", "Owner ended mission")
+		if err != nil || !state.Stopped || len(state.PendingActions) > 0 {
+			t.Fatalf("cancel %s: state=%v err=%v", phase, state, err)
+		}
+		for _, task := range state.Tasks {
+			for _, at := range task.Attempts {
+				if f.bench.Active(at.Execution) {
+					t.Fatalf("active attempt after cancel: %s", at.ID)
+				}
+				for _, match := range f.bench.Reviews.RunsOf(at.Conversation) {
+					if match.Run.Mission == m.Id && f.bench.Active(match.Run.ReviewerSession) {
+						t.Fatal("reviewer still running")
+					}
+				}
+				if at.Workspace != "" {
+					if _, err := f.bench.Collections.Get(at.Workspace); err != nil {
+						t.Fatalf("workspace lost: %v", err)
+					}
+				}
+			}
+		}
+		return true
+	}
 	wait := func(match func(*work.State) bool) *work.State {
 		t.Helper()
 		deadline := time.Now().Add(6 * time.Second)
@@ -94,6 +134,9 @@ func TestIssueMissionDeliversReviewedPullRequest(t *testing.T) {
 	state := wait(func(s *work.State) bool { return len(s.Tasks) == 1 && len(s.PendingActions) == 0 })
 	planner := state.Tasks[0].Current()
 	applied(t, claude, "acme/api#812")
+	if cancelPhase("understand") {
+		return
+	}
 	doc, err := f.bench.Artifacts.Put(ws.Id, artifacts.Put{Title: "Parser contract", Kind: "spec", Format: "json", Content: `{"schema":"spec.v2","problem":"Parser","requirements":["Parse"],"acceptanceCriteria":[{"id":"parse","expected":"Input parses","required":true}]}`})
 	if err != nil {
 		t.Fatal(err)
@@ -108,8 +151,14 @@ func TestIssueMissionDeliversReviewedPullRequest(t *testing.T) {
 	}
 	wait(func(s *work.State) bool { return s.Phase == "plan" && len(s.PendingActions) == 0 })
 	applied(t, codex, "Proposed task graph")
+	if cancelPhase("plan") {
+		return
+	}
 	codex.Session.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
 	state = wait(func(s *work.State) bool { return s.MissionGate == "contract" })
+	if cancelPhase("contract") {
+		return
+	}
 	if state.Tasks[0].Verdict.Plan != plan.Id || state.Tasks[0].Verdict.Version != 1 {
 		t.Fatal(state.Tasks[0].Verdict)
 	}
@@ -120,6 +169,9 @@ func TestIssueMissionDeliversReviewedPullRequest(t *testing.T) {
 		return s.Phase == "build" && len(s.Tasks) == 2 && s.Tasks[1].Current() != nil && len(s.PendingActions) == 0
 	})
 	worker := state.Tasks[1].Current()
+	if cancelPhase("build") {
+		return
+	}
 	if worker.Workspace == ws.Id || worker.Role != "worker" || worker.Dispatch.Cause == "" {
 		t.Fatal(worker)
 	}
@@ -151,12 +203,18 @@ func TestIssueMissionDeliversReviewedPullRequest(t *testing.T) {
 		})
 		reviewer := codex.Session
 		<-reviewer.Applied
+		if cancelPhase("review") {
+			return
+		}
 		reviewer.Events <- agent.Event{Type: "message_delta", Text: "Review coverage: inspected parser and criterion. No findings."}
 		reviewer.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
 	}
 	commit(worker, "first implementation")
 	report(worker)
 	wait(func(s *work.State) bool { return s.Phase == "verify" })
+	if cancelPhase("verify") {
+		return
+	}
 	verify(worker, 1)
 	state = wait(func(s *work.State) bool { return len(s.Tasks) == 3 && len(s.PendingActions) == 0 })
 	repair := state.Tasks[2].Current()
@@ -167,8 +225,14 @@ func TestIssueMissionDeliversReviewedPullRequest(t *testing.T) {
 	report(repair)
 	verify(repair, 0)
 	finishReview(repair.Task)
+	if cancelAt == "review" {
+		return
+	}
 	state = wait(func(s *work.State) bool { return len(s.Tasks) == 4 && len(s.PendingActions) == 0 })
 	ci := state.Tasks[3]
+	if cancelPhase("deliver") {
+		return
+	}
 	if ci.Current() == nil || ci.Current().Workspace != worker.Workspace || !strings.Contains(ci.Brief, "build") {
 		t.Fatal(ci)
 	}
@@ -177,6 +241,9 @@ func TestIssueMissionDeliversReviewedPullRequest(t *testing.T) {
 	verify(ci.Current(), 0)
 	finishReview(ci.ID)
 	state = wait(func(s *work.State) bool { g, ok := s.Task(ci.ID).OpenGate(); return ok && g.Gate == "accepted" })
+	if cancelPhase("accept") {
+		return
+	}
 	pr := fake.Pull("acme/api", int(state.Publication.Number))
 	if pushes != 2 || pr == nil || pr.Merged || pr.HeadSHA != state.Publication.Head || !strings.Contains(pr.Body, "Fixes #812") || state.RetriesLeft(ci.ID) != 0 {
 		t.Fatalf("pushes=%d pr=%+v publication=%+v", pushes, pr, state.Publication)

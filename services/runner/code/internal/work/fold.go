@@ -30,6 +30,7 @@ type State struct {
 	Created        time.Time
 	Updated        time.Time
 	Canceled       bool
+	Stopped        bool
 	CanceledAt     time.Time
 	Reason         string
 	Seq            uint64
@@ -324,6 +325,13 @@ func (s *State) fold(e Event) error {
 	if e.Mission != s.ID {
 		return refuse("event of mission %q in the log of %q", e.Mission, s.ID)
 	}
+	if e.Type == MissionStopped {
+		if !s.Canceled || e.Actor.Kind != ActorLazybox {
+			return refuse("only the Runner confirms cancellation cleanup")
+		}
+		s.Stopped = true
+		return nil
+	}
 	if s.Canceled {
 		return refuse("the mission is canceled")
 	}
@@ -427,6 +435,8 @@ func (s *State) fold(e Event) error {
 		s.Brief = p.Brief
 	case MissionCanceled:
 		p, _ := decode[CancelPayload](e)
+		s.PendingActions = nil
+		s.MissionGate = ""
 		s.Canceled, s.Reason, s.CanceledAt = true, p.Reason, e.At
 	case GoalCreated:
 		p, ok := decode[GoalPayload](e)

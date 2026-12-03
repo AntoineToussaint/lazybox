@@ -16,6 +16,8 @@ import (
 // `budget` are the person's decisions, owner verbs like `mission accept`.
 
 const missionUsage = `Usage:
+  lazybox mission start --from OWNER/REPO#ISSUE
+  lazybox mission cancel MISSION [--reason TEXT]
   lazybox mission [ls] | show ID | new TITLE [--brief TEXT]
   lazybox mission accept|reject MISSION TASK [--note TEXT]
   lazybox mission plan <file|->            (as an orchestrator: propose; YAML or JSON)
@@ -72,6 +74,29 @@ func (c *cli) mission(args []string) error {
 		return nil
 	}
 	switch args[0] {
+	case "cancel":
+		f := c.flags("mission cancel")
+		reason := f.String("reason", "", "why the mission is ending")
+		pos, err := c.parse(f, args[1:])
+		if err != nil {
+			return err
+		}
+		if len(pos) != 1 {
+			return fail(exitUsage, "give the mission ID to cancel")
+		}
+		cl, err := c.dial()
+		if err != nil {
+			return err
+		}
+		result, err := got(cl.UpdateMission(c.ctx, connect.NewRequest(&pb.UpdateMissionRequest{MissionId: pos[0], Change: &pb.UpdateMissionRequest_Cancel{Cancel: &pb.MissionCancel{Reason: *reason}}})))
+		if err != nil {
+			return err
+		}
+		if c.json {
+			return c.printProtoJSON(result)
+		}
+		c.out("Canceled %s. Its workspaces and evidence are available.\n", result.Title)
+		return nil
 	case "start":
 		return c.missionStart(args[1:])
 	case "ls", "show", "new", "accept":

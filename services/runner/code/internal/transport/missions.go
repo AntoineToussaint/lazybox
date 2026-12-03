@@ -190,7 +190,7 @@ func (s *Service) UpdateMission(ctx context.Context, r *pb.UpdateMissionRequest)
 	case *pb.UpdateMissionRequest_Edit:
 		state, err = store.EditMission(id, work.Human, key, c.Edit.GetTitle(), c.Edit.GetBrief())
 	case *pb.UpdateMissionRequest_Cancel:
-		state, err = store.CancelMission(id, work.Human, key, c.Cancel.GetReason())
+		state, err = s.Bench.CancelMission(ctx, id, key, c.Cancel.GetReason())
 	case *pb.UpdateMissionRequest_AddGoal:
 		state, created, err = store.AddGoal(id, work.Human, key, c.AddGoal.GetTitle())
 	case *pb.UpdateMissionRequest_AddTask:

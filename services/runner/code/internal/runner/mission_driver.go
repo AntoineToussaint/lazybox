@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/process"
@@ -48,19 +49,45 @@ func (b *Bench) StartMissionDriver() {
 	b.watchers.Add(1)
 	go func() {
 		defer b.watchers.Done()
+		clock := time.NewTicker(time.Second)
+		defer clock.Stop()
 		for b.ctx.Err() == nil {
 			for _, m := range b.Work.Missions() {
-				if m.Err != nil || m.State.Canceled || len(m.State.PendingActions) == 0 {
+				if m.Err != nil {
 					continue
 				}
-				if err := b.drainMission(b.ctx, m.State.ID); err != nil && b.ctx.Err() == nil {
-					log.Printf("mission driver %s: %v", m.State.ID, err)
+				state := m.State
+				if !state.Canceled && len(state.Scheduled(b.Work.Now())) > 0 {
+					if err := b.Work.Schedule(state.ID); err != nil {
+						log.Printf("mission schedule %s: %v", state.ID, err)
+					}
 				}
+				if (!state.Canceled && len(state.PendingActions) == 0) || state.Stopped {
+					continue
+				}
+				ctx, cancel := context.WithCancel(b.ctx)
+				if _, busy := b.missionDrains.LoadOrStore(state.ID, cancel); busy {
+					cancel()
+					continue
+				}
+				b.watchers.Add(1)
+				go func(id string) {
+					defer b.watchers.Done()
+					defer b.missionDrains.Delete(id)
+					defer cancel()
+					unlock := b.orch().lock("drive/" + id)
+					defer unlock()
+					err := b.drainMission(ctx, id)
+					if err != nil && ctx.Err() == nil {
+						log.Printf("mission driver %s: %v", id, err)
+					}
+				}(state.ID)
 			}
 			select {
 			case <-b.ctx.Done():
 				return
 			case <-b.Work.Changes():
+			case <-clock.C:
 			}
 		}
 	}()
@@ -72,7 +99,10 @@ func (b *Bench) drainMission(ctx context.Context, id string) error {
 		if err != nil {
 			return err
 		}
-		if s.Canceled || len(s.PendingActions) == 0 {
+		if s.Canceled {
+			return b.stopMission(ctx, s)
+		}
+		if len(s.PendingActions) == 0 {
 			return nil
 		}
 		intent := s.PendingActions[0]
@@ -81,7 +111,16 @@ func (b *Bench) drainMission(ctx context.Context, id string) error {
 			return err
 		}
 		actor := work.Actor{Kind: work.ActorRule, Role: s.Process.Preset, Conversation: work.MissionHolder(id)}
+		paid := a.Do.Start != "" || a.Do.Assign != "" || a.Do.Wake != "" || a.Do.Send != ""
+		if paid && s.BudgetStateOfDriver() == "exhausted" {
+			return nil
+		}
 		err = b.performRule(ctx, s, intent, a, actor)
+		if err != nil && paid {
+			if current, readErr := b.Work.Mission(id); readErr == nil && current.BudgetStateOfDriver() == "exhausted" {
+				return nil
+			}
+		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -105,6 +144,22 @@ func (b *Bench) performRule(ctx context.Context, s *work.State, intent work.Even
 		return err
 	}
 	switch {
+	case a.Do.Wake != "":
+		name := a.Do.Wake
+		for _, t := range s.Tasks {
+			at := t.Current()
+			if at == nil || at.Ended || at.Role != name {
+				continue
+			}
+			child, err := b.Get(at.Execution)
+			if err != nil {
+				return err
+			}
+			_, err = b.deliverAgentMessage(ctx, child, effect, fmt.Sprintf("Mission %s triggered %s on %s. Inspect its current state.", s.ID, a.Source, intent.Subject), agent.Origin{Kind: agent.OriginAgentBrief, Summary: "Mission trigger"}, work.PromptSource{Kind: work.SourceMission, Mission: s.ID, Task: a.Task})
+			return err
+		}
+		a.Task = ""
+		return b.startRuleRole(ctx, s, a, name, actor, intent.ID)
 	case a.Do.Publish == "pull_request":
 		return b.publishMission(ctx, s, intent, a, actor)
 	case a.Do.RequestGate != "":
@@ -153,7 +208,11 @@ func (b *Bench) performRule(ctx context.Context, s *work.State, intent work.Even
 				if g == nil {
 					return ErrNoGrant
 				}
-				if latest.LiveChildren(g.Grant) >= g.Ceiling.MaxChildren {
+				limit := g.Ceiling.MaxChildren
+				if w := latest.Process.Snapshot.WIP; w != nil && w.WritersPerRepo > 0 {
+					limit = min(limit, w.WritersPerRepo)
+				}
+				if latest.LiveChildren(g.Grant) >= limit {
 					return nil
 				}
 				t := latest.Task(p.Created[entry.Key])
@@ -380,4 +439,66 @@ func (b *Bench) ruleInstructions(s *work.State, r *process.Role) (string, error)
 		return process.BuiltinInstructions(i.File), nil
 	}
 	return "", nil
+}
+
+// CancelMission commits the stop before interrupting any running effect.
+// Adoption retries unfinished cleanup from the same cancellation record.
+func (b *Bench) CancelMission(ctx context.Context, id, key, reason string) (*work.State, error) {
+	s, err := b.Work.Mission(id)
+	if err != nil {
+		return nil, err
+	}
+	if !s.Canceled {
+		s, err = b.Work.CancelMission(id, work.Human, key, reason)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if cancel, ok := b.missionDrains.Load(id); ok {
+		cancel.(context.CancelFunc)()
+	}
+	unlock := b.orch().lock("drive/" + id)
+	defer unlock()
+	if err = b.stopMission(ctx, s); err != nil {
+		return nil, err
+	}
+	return b.Work.Mission(id)
+}
+func (b *Bench) stopMission(ctx context.Context, s *work.State) error {
+	if s.Stopped {
+		return nil
+	}
+	var failures []error
+	for _, t := range s.Tasks {
+		for _, at := range t.Attempts {
+			if b.Reviews != nil {
+				for _, m := range b.Reviews.RunsOf(at.Conversation, at.Execution) {
+					if m.Run.Mission != s.ID || m.Run.ReviewAttempt != at.ID {
+						continue
+					}
+					if m.Run.InProgress() {
+						_, _, err := b.CancelReview(ctx, m.Workspace, m.Run.ID, "Mission canceled")
+						failures = append(failures, err)
+					} else if b.Active(m.Run.ReviewerSession) {
+						failures = append(failures, b.StopExecution(ctx, m.Run.ReviewerSession))
+					}
+				}
+			}
+			if at.Execution != "" && !at.Ended && b.Active(at.Execution) {
+				failures = append(failures, b.StopExecution(ctx, at.Execution))
+			}
+		}
+	}
+	for _, c := range s.Candidates {
+		if c.Command != "" && b.Commands != nil {
+			if cmd, err := b.Commands.Get(c.Command); err == nil && !cmd.Status().Done {
+				failures = append(failures, cmd.Cancel())
+			}
+		}
+	}
+	if err := errors.Join(failures...); err != nil {
+		return err
+	}
+	_, _, err := b.Work.Append(s.ID, work.Draft{Type: work.MissionStopped, Subject: work.MissionSubject, Actor: work.Actor{Kind: work.ActorLazybox}, Idempotency: "mission/stopped", CausedBy: s.Events[len(s.Events)-1].ID})
+	return err
 }

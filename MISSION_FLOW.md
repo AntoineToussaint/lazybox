@@ -315,6 +315,8 @@ into the `accepted` gate.
 
 ### M8 — Budgets, stalls and stopping
 
+- [x] As built, the Runner journals timer and stall effects from the pinned role triggers. The issue preset escalates a live task after 30 minutes without progress. Turn-end metering covers independent review sessions and holds queued paid turns until the owner raises the cap. Cancellation clears pending intents and records cleanup for restart. Eight fake-provider scenarios canceled during understand, critique, contract approval, build, verify, review, delivery and final acceptance. They checked session shutdown and workspace retention.
+
 - `stall` (no event on a live task for N) and `timer` triggers.
 - The mission's USD cap is enforced at every spawn (exists), and **at turn
   end** for running agents (the design's pause in the metering gateway).

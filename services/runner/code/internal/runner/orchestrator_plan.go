@@ -160,8 +160,75 @@ func (b *Bench) RaiseBudget(ctx context.Context, mission, grant, operation strin
 			b.recordLineageEvent(e, "budget_raised", "You set the tree's budget to "+capLabel(capUSD)+"; new agents may start again.", map[string]any{"mission": state.ID, "grant": grant})
 		}
 	}
+	for _, e := range b.List() {
+		if live, ok := e.Engine.(interface{ ResumeDispatch() }); ok {
+			live.ResumeDispatch()
+		}
+	}
 	b.orch().broadcast()
 	return state, nil
+}
+
+// missionTurnAllowed meters both assigned agents and independent review
+// sessions. A cap reached within a turn holds its next message in the queue.
+func (b *Bench) missionTurnAllowed(conversation string) bool {
+	if b.Work == nil {
+		return true
+	}
+	line, ok := b.Work.ParentOf(conversation)
+	if !ok && b.Reviews != nil {
+		for _, m := range b.Reviews.RunsOf(conversation) {
+			if m.Role != "reviewer" || m.Run.Mission == "" {
+				continue
+			}
+			state, err := b.Work.Mission(m.Run.Mission)
+			if err != nil {
+				return false
+			}
+			t := state.Task(m.Run.Task)
+			if t == nil {
+				continue
+			}
+			for _, at := range t.Attempts {
+				if at.ID == m.Run.ReviewAttempt {
+					line = work.Lineage{Mission: state, Task: t, Attempt: at}
+					ok = true
+					break
+				}
+			}
+			if ok {
+				break
+			}
+		}
+	}
+	var s *work.State
+	var g *work.Grant
+	if ok {
+		s = line.Mission
+		g = s.Grant(line.Attempt.Grant)
+	} else if held, found := b.Work.HeldBy(conversation); found {
+		s, g = held.Mission, held.Grant
+	}
+	if s == nil {
+		return true
+	}
+	if s.Canceled {
+		return false
+	}
+	if g == nil || g.Ceiling.BudgetUSD <= 0 {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(b.ctx, 5*time.Second)
+	defer cancel()
+	tree, err := b.treeBudget(ctx, s, g, true)
+	if err != nil {
+		return false
+	}
+	if tree.Spent < g.Ceiling.BudgetUSD {
+		return true
+	}
+	_, _, _ = b.Work.RecordBudget(s.ID, g.Grant, work.BudgetExhausted, work.BudgetPayload{CapUSD: g.Ceiling.BudgetUSD, SpentUSD: round2(tree.Spent), ReservedUSD: round2(tree.Reserved)})
+	return false
 }
 
 // TreeBudget is what a grant's tree spent (the orchestrator and every agent
@@ -201,6 +268,24 @@ func (b *Bench) treeBudget(ctx context.Context, state *work.State, g *work.Grant
 			cost, err := b.conversationCost(ctx, a.Conversation, a.Assigned, earliestBound(end, t.ClosedAt, a.EndedAt), fresh)
 			if err != nil {
 				return out, err
+			}
+			if b.Reviews != nil {
+				for _, m := range b.Reviews.RunsOf(a.Conversation, a.Execution) {
+					r := m.Run
+					id := firstOf(r.ReviewerConversation, r.ReviewerSession)
+					if r.Mission != state.ID || r.ReviewAttempt != a.ID || id == "" {
+						continue
+					}
+					if _, counted := out.Costs[id]; counted {
+						continue
+					}
+					reviewCost, err := b.conversationCost(ctx, id, time.Unix(r.CreatedAt, 0), end, fresh)
+					if err != nil {
+						return out, err
+					}
+					out.Costs[id] = reviewCost
+					out.Spent += reviewCost
+				}
 			}
 			out.Costs[a.Conversation] += cost
 			out.Spent += cost
@@ -283,7 +368,7 @@ func (b *Bench) checkBudget(ctx context.Context, state *work.State, g *work.Gran
 	}
 	committed := tree.Spent + tree.Reserved + estimate
 	payload := work.BudgetPayload{CapUSD: limit, SpentUSD: round2(tree.Spent), ReservedUSD: round2(tree.Reserved)}
-	if committed > limit {
+	if committed > limit || tree.Spent >= limit {
 		if _, wrote, _ := b.Work.RecordBudget(state.ID, g.Grant, work.BudgetExhausted, payload); wrote {
 			b.recordLineageEvent(orchestrator, "budget_exhausted", fmt.Sprintf("New agents paused: %s spent and %s reserved of the %s budget. The person can raise it on the mission board.", dollars(tree.Spent), dollars(tree.Reserved), dollars(limit)), map[string]any{"mission": state.ID, "grant": g.Grant})
 		}

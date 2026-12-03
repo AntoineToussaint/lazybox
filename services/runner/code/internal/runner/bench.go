@@ -198,6 +198,7 @@ type Bench struct {
 	cloneMu            sync.Mutex
 	// aboutMu guards the profile entries agents proposed (about_proposals.go).
 	aboutMu            sync.Mutex
+	missionDrains      sync.Map // mission ID to the cancel function for its active effects
 	conversationCosts  sync.Map
 	verificationFlow   sync.Map
 	verificationLaunch sync.Map

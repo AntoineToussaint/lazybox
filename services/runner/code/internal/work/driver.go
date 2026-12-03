@@ -27,13 +27,16 @@ type ruleSubject struct {
 }
 
 type Action struct {
-	Key   string         `json:"key"`
-	Rule  int            `json:"rule"`
-	Task  string         `json:"task,omitempty"`
-	Do    process.Action `json:"do"`
-	From  string         `json:"from,omitempty"`
-	To    string         `json:"to,omitempty"`
-	Error string         `json:"error,omitempty"`
+	TriggerRole  string         `json:"trigger_role,omitempty"`
+	TriggerIndex int            `json:"trigger_index,omitempty"`
+	Source       string         `json:"source,omitempty"`
+	Key          string         `json:"key"`
+	Rule         int            `json:"rule"`
+	Task         string         `json:"task,omitempty"`
+	Do           process.Action `json:"do"`
+	From         string         `json:"from,omitempty"`
+	To           string         `json:"to,omitempty"`
+	Error        string         `json:"error,omitempty"`
 }
 
 func ruleVariables(s *State, e Event) map[string]any {
@@ -219,12 +222,13 @@ func (s *State) foldDriver(e Event) error {
 		return refuse("only a process rule records %s", e.Type)
 	}
 	a, ok := decode[Action](e)
-	if !ok || a.Key == "" || s.Process.Snapshot == nil || a.Rule < 0 || a.Rule >= len(s.Process.Snapshot.Rules) {
+	rule, pinned := a.pinnedRule(s.Process.Snapshot)
+	if !ok || a.Key == "" || !pinned {
 		return refuse("invalid rule action")
 	}
 	switch e.Type {
 	case RuleIntent:
-		if e.Idempotency != a.Key || !a.Do.Equal(s.Process.Snapshot.Rules[a.Rule].Do) {
+		if e.Idempotency != a.Key || !a.Do.Equal(rule.Do) {
 			return refuse("intent differs from its pinned rule")
 		}
 		if s.RuleCounts == nil {
@@ -256,7 +260,7 @@ func (s *State) foldDriver(e Event) error {
 		s.Escalations = append(s.Escalations, a.Do.Escalate)
 		s.Notices = append(s.Notices, Notice{e.ID, a.Do.Escalate, []string{"inbox", "desktop"}})
 	case NotificationRequested:
-		rule := s.Process.Snapshot.Rules[a.Rule]
+
 		s.Notices = append(s.Notices, Notice{e.ID, strings.Join(rule.On, ", ") + " · " + e.Subject, a.Do.Notify})
 	case PhaseEntered:
 		if a.From != s.Phase || a.To == "" {

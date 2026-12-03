@@ -77,6 +77,13 @@ func TestMissionStartFlags(t *testing.T) {
 	if retry := r.cli(env, "", args...); retry.code != 0 || strings.TrimSpace(retry.stdout) != id {
 		t.Fatal(retry)
 	}
+	if got := r.cli(env, "", "mission", "cancel", id, "--reason", "finished testing"); got.code != 0 {
+		t.Fatal(got)
+	}
+	s, err = r.bench.Work.Mission(id)
+	if err != nil || !s.Stopped || s.Reason != "finished testing" {
+		t.Fatal(s, err)
+	}
 	for _, flags := range [][]string{{"--workspace", "other"}, {"--autonomy", "5"}, {"--role", "worker="}, {"--role", "worker=codex", "--role", "worker=claude"}} {
 		if out := r.cli(env, "", append([]string{"mission", "start", "--from", "acme/api#812"}, flags...)...); out.code != exitUsage {
 			t.Fatal(flags, out)

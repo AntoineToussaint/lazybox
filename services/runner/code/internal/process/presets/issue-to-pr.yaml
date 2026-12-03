@@ -12,6 +12,7 @@ roles:
     permission: read_only
     scopes: [mission.read, plan.propose, evidence.read]
     instructions: {file: .lazybox/roles/planner.md}
+    triggers: [{on: stall, after: 30m, mode: manual}]
   critic:
     provider: other_than_planner
     permission: read_only

@@ -61,17 +61,17 @@ async function run(scheme) {
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole('radio', { name: 'Ask' })).toBeChecked();
   await expect(sheet.getByRole('radio', { name: 'Full access' })).toBeDisabled();
-  await expect(sheet.getByRole('button', { name: 'Let it run agents' })).toBeDisabled();
-  await expect(sheet.locator('.grant-problem')).toContainText('Name the mission');
+  await expect(sheet.locator('.grant-new input[type=radio]')).toBeChecked();
+  await expect(sheet.getByRole('textbox', { name: 'New mission' })).toHaveValue(fixture.sessions.find(s => s.id === 'alpha-session').title || 'Untitled conversation');
+  await expect(sheet.getByRole('button', { name: 'Let it run agents' })).toBeEnabled();
   // Subscriptions are grouped by agent, each with how it stands now.
   await expect(sheet.locator('.grant-subscription-list .grant-subscription-detail').first()).not.toBeEmpty();
-  await sheet.getByLabel('New mission').fill('Ship search');
+  await sheet.getByRole('textbox', { name: 'New mission' }).fill('Ship search');
   await sheet.getByLabel('Agents at once').fill('3');
   await sheet.getByLabel('Budget in dollars').fill('20');
   await expect(sheet.locator('.grant-budget-note')).toHaveText('$20 for the whole tree');
-  // Approving a plan first is the default; this run starts agents right away.
-  await expect(sheet.getByLabel(/Approve its plan first/)).toBeChecked();
-  await sheet.getByLabel(/Approve its plan first/).uncheck();
+  // A conversation-scoped grant can start agents immediately.
+  await expect(sheet.getByLabel(/Approve its plan first/)).not.toBeChecked();
   await expect(sheet.locator('.grant-rules')).toContainText('Never approves, answers for you, passes a gate or accepts a task');
   await page.screenshot({ path: `${shots}orchestration-grant-${scheme}.png` });
   await page.route('**/UpdateMission', route => route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({code:'unavailable',message:'Grant unavailable'})}), { times: 1 });
@@ -195,7 +195,8 @@ async function run(scheme) {
   await composer.fill('/orchestrate');
   await composer.press('Enter');
   await expect(sheet.getByRole('radio', {name: /Ship search/})).not.toBeChecked();
-  await expect(sheet.getByRole('button', {name: 'Let it run agents'})).toBeDisabled();
+  await expect(sheet.locator('.grant-new input[type=radio]')).toBeChecked();
+  await expect(sheet.getByRole('button', {name: 'Let it run agents'})).toBeEnabled();
   await sheet.getByRole('radio', {name: /Ship search/}).check();
   await expect(sheet.getByRole('button', {name: 'Let it run agents'})).toBeEnabled();
   await sheet.getByRole('button', {name:'Cancel'}).click();

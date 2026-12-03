@@ -96,7 +96,7 @@ Use `lazybox agents ls` to inspect the grant and its managed children.
 
 In the conversation, type `/orchestrate` (or ⌘K → **Let this conversation run
 agents…**). From the Missions board, **Let a conversation run agents…** does
-opens the sheet for that mission. Choose a conversation explicitly. Each option shows the workspace it runs in. Opening the sheet from a conversation instead fixes the conversation and asks you to choose or create its mission.
+opens the sheet for that mission. Choose a conversation explicitly. Each option shows the workspace it runs in. Opening the sheet from a conversation instead fixes the conversation and defaults to a new mission titled from that conversation. You can edit the title or select an existing mission.
 
 The sheet asks:
 
@@ -107,7 +107,7 @@ The sheet asks:
 | **Subscriptions** | The accounts its agents may run on. By default, the conversation's own. |
 | **At once** | How many of its agents may run at the same time (default 3). An agent counts until you accept its task or it is stopped. |
 | **Budget** | What the whole tree may spend, or no cap. |
-| **Approve its plan first** | On by default: it starts no agent until you approve its plan (below). |
+| **Approve its plan first** | When selected, agents start after you approve the plan. Selected by default when granting from the mission board. |
 
 **Let it run agents** gives the right. The conversation's header shows an
 **Orchestrator 0/3** badge, and the conversation hears what it may do with

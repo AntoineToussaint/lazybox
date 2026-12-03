@@ -91,9 +91,33 @@ func state(s *pb.Session, now time.Time) (string, string) {
 		return stateEnded, ""
 	}
 	if r != nil && r.TurnEndedAtUnixMillis > 0 && now.Sub(time.UnixMilli(r.TurnEndedAtUnixMillis)) < 24*time.Hour {
-		return stateReview, "turn ended " + ago(now, time.UnixMilli(r.TurnEndedAtUnixMillis))
+		age := ago(now, time.UnixMilli(r.TurnEndedAtUnixMillis))
+		if summary := reviewSummary(s.LastMessage); summary != "" {
+			return stateReview, summary + " · " + age
+		}
+		return stateReview, "turn ended " + age
 	}
 	return stateIdle, ""
+}
+
+// reviewSummary finds the last readable line in the stored Markdown tail.
+func reviewSummary(message string) string {
+	lines := strings.Split(message, "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := strings.TrimSpace(lines[i])
+		if strings.HasPrefix(line, "```") || strings.HasPrefix(line, "~~~") || strings.HasPrefix(line, "|") {
+			continue
+		}
+		if strings.Trim(line, "-*_ \t#") == "" {
+			continue
+		}
+		marker, rest, ok := strings.Cut(line, " ")
+		if ok && (marker == "-" || marker == "*" || strings.Trim(marker, "#") == "") {
+			line = rest
+		}
+		return oneLine(line, 160)
+	}
+	return ""
 }
 
 // requestLine summarizes a pending approval or question.

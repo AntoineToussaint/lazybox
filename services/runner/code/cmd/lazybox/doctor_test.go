@@ -67,3 +67,33 @@ func TestVersionNamesLazyboxV2(t *testing.T) {
 		t.Fatalf("--version printed %q", line)
 	}
 }
+
+func TestDoctorDanglingGitdir(t *testing.T) {
+	member := t.TempDir()
+	if err := os.WriteFile(member+"/.git", []byte("gitdir: metadata\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkGitdir(member); !os.IsNotExist(err) {
+		t.Fatalf("dangling gitdir: %v", err)
+	}
+	if err := os.Mkdir(member+"/metadata", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkGitdir(member); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDoctorWorktreeChecks(t *testing.T) {
+	member := t.TempDir()
+	if err := os.WriteFile(member+"/.git", []byte("gitdir: missing\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	checks := worktreeChecks([]*pb.Collection{{Id: "ws", Name: "Workspace", Members: []*pb.CollectionWorktree{
+		{Ready: true, Path: member, Spec: &pb.WorktreeSpec{Name: "store"}},
+		{Path: member, Spec: &pb.WorktreeSpec{Name: "pending"}},
+	}}})
+	if len(checks) != 1 || checks[0].ID != "worktree-ws-store" || checks[0].Title != "Workspace/store" || checks[0].Status != checkFail || !strings.Contains(checks[0].Detail, "missing") {
+		t.Fatalf("worktree checks = %+v", checks)
+	}
+}

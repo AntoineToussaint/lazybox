@@ -128,8 +128,6 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   if(!hidden.current||prependHeight.current!==undefined)return;
   const {messages,end,visibleMessages}=range.current;
   let start=Math.max(0,end-(following.current?Math.min(limit,visibleMessages+EARLIER_MESSAGES):visibleMessages+EARLIER_MESSAGES));
-  prependHeight.current=pane?.scrollHeight;
-  if(pane)capture(pane);
   let nextEnd=Math.min(end,start+limit);
   if(scrolling&&pane&&!following.current){
    // Exchange offscreen rows at both ends so a wheel step through history
@@ -146,6 +144,10 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
    }
    start=Math.max(start,nextEnd-limit);
   }
+  // An unchanged window has no layout commit to clear the pending height.
+  if(nextEnd===end&&nextEnd-start===visibleMessages)return;
+  prependHeight.current=pane?.scrollHeight;
+  if(pane)capture(pane);
   // A short tail may auto-fill the viewport while still following live output.
   if(nextEnd<messages.length)setFollowing(false);
   setEndId(following.current?'':messages[nextEnd-1]?.id||'');setVisibleMessages(nextEnd-start);

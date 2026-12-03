@@ -285,6 +285,27 @@ async function run(name,engine){
   await expect.poll(()=>pane.locator('[data-message-id]').first().getAttribute('data-message-id')).not.toBe(beforeUp.first);
   assert.ok(Math.abs(await pane.evaluate(node=>node.scrollHeight)-beforeUp.height)<height/2,'Paging upward through uniform rows should preserve the scrollbar range');
   await latest.click();
+  // At the 180-message limit a compact window can show its final row
+  // even within the upward prefetch zone. There is nothing safe to drop.
+  const earlier=pane.getByRole('button',{name:'Show earlier messages'});
+  for(let step=0;step<3;step++)await earlier.evaluate(button=>button.click());
+  const tiny=await page.addStyleTag({content:'.messages-content{display:block!important;min-height:130%!important}.messages-content [data-message-id]{display:block!important;height:.25px!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;overflow:hidden!important}'});
+  const firstId=()=>pane.locator('[data-message-id]').first().getAttribute('data-message-id');
+  const beforeNoop=await firstId();
+  await pane.evaluate(node=>{
+   node.scrollTop=20;
+   node.dispatchEvent(new Event('scroll'));
+   const rows=node.querySelectorAll('[data-message-id]');
+   if(rows.length!==180||rows[179].getBoundingClientRect().top>=node.getBoundingClientRect().bottom||node.scrollTop<2)throw Error('Invalid compact-window fixture: '+[rows.length,node.scrollTop,rows[rows.length-1].getBoundingClientRect().top,node.clientHeight]);
+   node.dispatchEvent(new WheelEvent('wheel',{deltaY:-1,bubbles:true}));
+   node.scrollTop-=1;
+   node.dispatchEvent(new Event('scroll'));
+  });
+  assert.equal(await firstId(),beforeNoop,'The wheel prefetch must leave the compact window in place');
+  await earlier.evaluate(button=>button.click());
+  await expect.poll(firstId,{message:'A no-op wheel prefetch must leave Show earlier usable'}).not.toBe(beforeNoop);
+  await tiny.evaluate(node=>node.remove());
+  await latest.click();
   const compact=await page.addStyleTag({content:'.messages-content .message:not(:last-of-type){display:none}'});
   channel.push({type:'operation_accepted',text:'Latest prompt after compact activity'});
   channel.push({type:'message_delta',text:'FINAL_VISIBLE_LINE'});

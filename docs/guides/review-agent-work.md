@@ -67,7 +67,7 @@ work, Claude reviews Codex's. It is a conversation of its own in the
 workspace, briefed with the goal, the plan, the diff and the test runs; you
 can talk to it like any other.
 
-Standard reviews send findings to the author conversation automatically, including minor findings and nits. A review that finishes with no open findings sends the reviewer’s closing summary back to the same conversation. You can choose manual triage in **Settings → Review by another agent → Between rounds**.
+Standard reviews send findings to the author conversation automatically, including minor findings and nits. Expand the review event in that conversation to read the formatted findings and code excerpts. **Copy** copies the original Markdown. A review that finishes with no open findings sends the reviewer’s closing summary back to the same conversation. You can choose manual triage in **Settings → Review by another agent → Between rounds**.
 
 - **From the chat:** the header's **Review** (its tooltip names the reviewer),
   `/review` in the message box, or `] ] ⇧R` (⌘K *Review this workspace's

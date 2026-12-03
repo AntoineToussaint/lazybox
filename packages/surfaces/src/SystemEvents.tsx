@@ -6,6 +6,7 @@
  * is only a small mark, its count and time on hover.
  */
 import { useEffect, useId, useRef, useState, type MouseEvent } from 'react';
+import { RichContent } from './RichContent';
 import { Icon } from './Icons';
 import { SentAttachments } from './AttachmentThumbnail';
 import { copyText } from './ContextMenu';
@@ -46,8 +47,9 @@ export function SystemEvent({ message: m, agentName, onOpenFile, onContextMenu }
     </div>
     {open && <div id={body} ref={opened} className="system-event-body">
       <p className="system-event-caption"><span>{view.sentBy}</span><button type="button" className="system-event-copy-text" onClick={() => copyText(m.text, 'Copied message')}><Icon name="copy" size={11}/>Copy</button></p>
-      {/* Exactly the text the agent received, as written: not re-rendered. */}
-      <pre className="system-event-text-sent">{m.text}</pre>
+      {m.origin!.kind === 'review_findings'
+        ? <RichContent text={m.text} onOpenFile={onOpenFile}/>
+        : <pre className="system-event-text-sent">{m.text}</pre>}
       {m.files?.length ? <SentAttachments files={m.files}/> : null}
     </div>}
   </div>;

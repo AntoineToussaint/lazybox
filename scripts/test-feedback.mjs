@@ -53,11 +53,11 @@ try {
       assert.equal(route.request().postDataJSON().collectionId, session.collectionId);
       await route.fulfill({ json: { proposalTitles: ['New snippet · Verify release'] } });
     });
-    await dialog.getByText('Review recent work', { exact: true }).click();
-    await dialog.getByRole('button', { name: 'Run workflow review' }).click();
+    await dialog.getByText('Snippet suggestions', { exact: true }).click();
+    await dialog.getByRole('button', { name: 'Find snippet suggestions' }).click();
     await expect(dialog.getByRole('status')).toContainText('Verify release');
     await expect(preview).not.toContainText('Verify release');
-    await dialog.getByText('Review recent work', { exact: true }).click();
+    await dialog.getByText('Snippet suggestions', { exact: true }).click();
 
     // What is attached by default: a screenshot (taken before the dialog opened) and diagnostics; never the conversation.
     await expect(dialog.getByRole('img', { name: 'The screenshot to attach' })).toBeVisible();

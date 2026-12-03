@@ -16,15 +16,15 @@ import (
 	"unicode/utf8"
 )
 
-// Workflow reviews derive from retained prompt events. Recall history deliberately
+// Snippet suggestions derive from retained prompt events. Recall history deliberately
 // deduplicates repeated text, which would discard the evidence we need here.
-type workflowCandidate struct {
+type snippetCandidate struct {
 	title, body, original, snippetKey, version string
 	conversations                              map[string]bool
 }
 
-func workflowCandidates(events []work.Event, workspace string) map[string]*workflowCandidate {
-	candidates := map[string]*workflowCandidate{}
+func snippetCandidates(events []work.Event, workspace string) map[string]*snippetCandidate {
+	candidates := map[string]*snippetCandidate{}
 	previous := map[string]work.PromptPayload{}
 	for _, event := range events {
 		if event.Type != work.PromptSubmitted || event.Actor.Kind != work.ActorHuman || !work.Known(event) {
@@ -59,7 +59,7 @@ func workflowCandidates(events []work.Event, workspace string) map[string]*workf
 		}
 		c := candidates[key]
 		if c == nil {
-			c = &workflowCandidate{title: title, body: text, original: original, snippetKey: snippetKey, version: version, conversations: map[string]bool{}}
+			c = &snippetCandidate{title: title, body: text, original: original, snippetKey: snippetKey, version: version, conversations: map[string]bool{}}
 			candidates[key] = c
 		}
 		c.conversations[p.Conversation] = true
@@ -69,7 +69,7 @@ func workflowCandidates(events []work.Event, workspace string) map[string]*workf
 
 var snippetWords = regexp.MustCompile(`[a-z0-9]+`)
 
-func (c *workflowCandidate) proposal(id string) (string, string) {
+func (c *snippetCandidate) proposal(id string) (string, string) {
 	title := c.title
 	if c.snippetKey == "" {
 		preview := strings.Join(strings.Fields(c.body), " ")
@@ -111,7 +111,7 @@ func (c *workflowCandidate) proposal(id string) (string, string) {
 	return title, proposal
 }
 
-func (b *Bench) ReviewWorkflow(workspace, key, feedback string) ([]string, error) {
+func (b *Bench) SuggestSnippets(workspace, key, feedback string) ([]string, error) {
 	if workspace == "" {
 		return nil, fmt.Errorf("choose a workspace")
 	}
@@ -122,9 +122,9 @@ func (b *Bench) ReviewWorkflow(workspace, key, feedback string) ([]string, error
 		return nil, err
 	}
 	if b.Prompts == nil || b.Artifacts == nil {
-		return nil, fmt.Errorf("workflow review unavailable")
+		return nil, fmt.Errorf("snippet suggestions unavailable")
 	}
-	candidates := workflowCandidates(b.Prompts.Events(), workspace)
+	candidates := snippetCandidates(b.Prompts.Events(), workspace)
 	if feedback != "" || key != "" {
 		if strings.TrimSpace(feedback) == "" || key == "" || len(feedback) > 16384 {
 			return nil, fmt.Errorf("choose a snippet and enter up to 16 KiB of feedback")
@@ -134,7 +134,7 @@ func (b *Bench) ReviewWorkflow(workspace, key, feedback string) ([]string, error
 			return nil, fmt.Errorf("reload the snippet catalog before submitting feedback")
 		}
 		version := digest(entry.Body)
-		candidates["feedback\n"+key+"\n"+version+"\n"+feedback] = &workflowCandidate{title: "Feedback on snippet " + key, body: feedback, original: entry.Body, snippetKey: key, version: version}
+		candidates["feedback\n"+key+"\n"+version+"\n"+feedback] = &snippetCandidate{title: "Feedback on snippet " + key, body: feedback, original: entry.Body, snippetKey: key, version: version}
 	}
 	keys := make([]string, 0, len(candidates))
 	for id, c := range candidates {
@@ -167,7 +167,7 @@ func (b *Bench) ReviewWorkflow(workspace, key, feedback string) ([]string, error
 	return titles, nil
 }
 
-func (b *Bench) watchWorkflowReviews() {
+func (b *Bench) watchSnippetSuggestions() {
 	if b.Collections == nil {
 		return
 	}
@@ -182,8 +182,8 @@ func (b *Bench) watchWorkflowReviews() {
 					continue
 				}
 				workspace := collection.ID
-				if _, err := b.ReviewWorkflow(workspace, "", ""); err != nil {
-					log.Printf("workflow review %s: %v", workspace, err)
+				if _, err := b.SuggestSnippets(workspace, "", ""); err != nil {
+					log.Printf("snippet suggestions for %s: %v", workspace, err)
 				}
 			}
 			select {

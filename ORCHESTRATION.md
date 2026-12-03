@@ -10,8 +10,8 @@ written 2026-11-16, with its [decisions](#decisions-for-you) taken. Slice 0
 pair) in [`internal/work`](services/runner/code/internal/work/doc.go);
 [the Orchestrator grant](#the-orchestrator-grant-and-lineage-slice-2a-as-built)
 (one conversation runs a mission's agents, under a ceiling the person sets)
-in `internal/work/grant.go` and `internal/runner/orchestrator.go`; the rest is
-not yet.
+in `internal/work/grant.go` and `internal/runner/orchestrator.go`; later slices below describe plans, budgets and overlap detection.
+[Mission flow](MISSION_FLOW.md) tracks the issue-to-PR implementation.
 [Software factory](SOFTWARE_FACTORY.md) describes the end state (contract,
 holdouts, verifier, merge queue); this page is the model and configuration
 underneath it.
@@ -959,7 +959,10 @@ while that many tasks of the mission wait at the person's gate:
 `SpawnAgent` refuses with the count, records `wip.held` once per count, and
 the board says "N tasks wait for your review; new agents are held".
 
-**Not yet: the merge train** (sota-agents.md §6.5 step 3, ORCHESTRATION
+**Integration candidates.** The owner can prepare a combined check in a dedicated
+workspace and promote its reviewed commits. See the [missions guide](docs/guides/missions.md).
+
+**Planned: the bisecting merge train** (sota-agents.md §6.5 step 3, ORCHESTRATION
 slice 3). Design, for the next slice: `integration.queued` when the person
 accepts a task whose evidence includes a PR (or by `lazybox mission merge
 <task>`); a Runner rule pops the queue in `merge_after` then acceptance

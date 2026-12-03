@@ -61,10 +61,10 @@ from its card. A reported task waits at its **gate** for you. The inbox lists
 changes** with a note. From a terminal:
 
 ```sh
-lazybox missions                       # missions and their tasks
-lazybox missions show <mission>
-lazybox missions accept <mission> <task>
-lazybox missions reject <mission> <task> --note "the migration is missing"
+lazybox mission ls                    # missions and their tasks
+lazybox mission show <mission>
+lazybox mission accept <mission> <task>
+lazybox mission reject <mission> <task> --note "the migration is missing"
 ```
 
 A [hook](automate.md#hooks-run-something-when-an-agent-needs-you) on
@@ -75,8 +75,7 @@ A [hook](automate.md#hooks-run-something-when-an-agent-needs-you) on
 - **Only an agent an orchestrator started reports its own task**
   (`lazybox agents report`). A conversation you assigned yourself does not:
   you use **Report done…** on its card.
-- **No automatic reviewer**: verdicts and findings from a second agent are
-  designed but not built.
+- Start a code review from **Changes → Review with…**. The Runner drives subsequent rounds and records the verdict. Starting that review from a mission rule is planned.
 - **The process file is not applied yet.** Every mission uses the built-in
   process: one agent per task, and you accept each task (the board says so
   under the mission's title; its id is `solo-pair`). You can already write and
@@ -101,7 +100,7 @@ Dispatch reserves the task’s budget slot, workspace ID and conversation ID in 
 
 ### Reviewing a candidate
 
-For a worker with an approved spec contract, commit the candidate in each changed member and choose **Changes → Review with…**. A changes review captures the diff and records its member revisions and contract digest. Keep the worker’s workspace clean during review. If a member moves, is dirty or becomes unreadable when the review finishes, the outcome is unknown. Repeat the review on the current candidate. A later recorded commit or run on a different revision can also invalidate the earlier verdict. The Mission evidence returned by `lazybox missions show MISSION_ID --json` includes the member-to-commit map and contract digest. The person still accepts the task.
+For a worker with an approved spec contract, commit the candidate in each changed member and choose **Changes → Review with…**. A changes review captures the diff and records its member revisions and contract digest. Keep the worker’s workspace clean during review. If a member moves, is dirty or becomes unreadable when the review finishes, the outcome is unknown. Repeat the review on the current candidate. A later recorded commit or run on a different revision can also invalidate the earlier verdict. The Mission evidence returned by `lazybox mission show MISSION_ID --json` includes the member-to-commit map and contract digest. The person still accepts the task.
 
 A fresh pinned worker starts with its own evidence. The board keeps earlier attempts in the task history and evaluates the current attempt’s checks and reviews. A passing turn review cannot clear blockers from a review of the pinned candidate.
 
@@ -111,7 +110,7 @@ From an owner terminal, report the pinned tasks for acceptance and finish a pass
 
 ```sh
 lazybox mission integrate MISSION_ID --plan PLAN_ID --key reconnect-1 --check 'sh client/tests/reconnect.sh runner'
-lazybox missions show MISSION_ID --json
+lazybox mission show MISSION_ID --json
 lazybox mission promote MISSION_ID --candidate CANDIDATE_ID
 ```
 

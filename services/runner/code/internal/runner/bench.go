@@ -568,7 +568,7 @@ func New(cfg Config) (*Bench, error) {
 		return nil, err
 	}
 	b.watchArtifacts()
-	b.watchWorkflowReviews()
+	b.watchSnippetSuggestions()
 	b.openPower()
 	b.watchModelCatalog()
 	if err = b.migrateAccounts(); err == nil {

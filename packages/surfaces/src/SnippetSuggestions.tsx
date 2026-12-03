@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { artifactsChanged } from './artifact-client';
 import { useRunner } from './RunnerContext';
 
-export function WorkflowReview({ workspace, snippet }: { workspace: string; snippet?: string }) {
+export function SnippetSuggestions({ workspace, snippet }: { workspace: string; snippet?: string }) {
   const { api } = useRunner();
   const [open, setOpen] = useState(false);
   const [keys, setKeys] = useState<string[]>([]);
@@ -41,18 +41,18 @@ export function WorkflowReview({ workspace, snippet }: { workspace: string; snip
     } catch (error) { setMessage(String(error)); }
     finally { setBusy(false); }
   };
-  return <details className="workflow-review" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>{snippet ? 'Give feedback on this snippet' : 'Review recent work'}</summary>
+  return <details className="snippet-suggestions" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>{snippet ? 'Give feedback on this snippet' : 'Snippet suggestions'}</summary>
     {!snippet && <>
     <p>Review human prompts in this workspace for snippet and AGENTS.md proposals. Results stay in workspace Artifacts.</p>
-    <label><input type="checkbox" checked={hourly ?? false} disabled={hourly === undefined || busy} onChange={e => void schedule(e.target.checked)}/> Review this workspace hourly</label>
+    <label><input type="checkbox" checked={hourly ?? false} disabled={hourly === undefined || busy} onChange={e => void schedule(e.target.checked)}/> Find suggestions hourly</label>
     <label>Feedback on a snippet <select value={key} onChange={event => setKey(event.target.value)}>
       <option value="">Review prompts only</option>{keys.map(k => <option key={k}>{k}</option>)}
     </select></label>
     {catalogError && <p role="status">{catalogError}</p>}
     </>}
     {key && <label>Suggested improvement <textarea value={feedback} onChange={event => setFeedback(event.target.value)}/></label>}
-    <button type="button" disabled={busy || (!!key && !feedback.trim())} onClick={() => void review()}>{busy ? 'Reviewing…' : snippet ? 'Save feedback' : 'Run workflow review'}</button>
+    <button type="button" disabled={busy || (!!key && !feedback.trim())} onClick={() => void review()}>{busy ? 'Reviewing…' : snippet ? 'Save feedback' : 'Find snippet suggestions'}</button>
     {message && <p role="status">{message}</p>}
   </details>;
 }

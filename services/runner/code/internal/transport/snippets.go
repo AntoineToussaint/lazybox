@@ -37,7 +37,7 @@ func (s *Service) ListSnippets(ctx context.Context, _ *pb.InfoRequest) (*pb.Snip
 }
 
 func (s *Service) ReviewWorkflow(ctx context.Context, r *pb.ReviewWorkflowRequest) (*pb.ReviewWorkflowResult, error) {
-	titles, err := s.Bench.ReviewWorkflow(r.CollectionId, r.SnippetKey, r.Feedback)
+	titles, err := s.Bench.SuggestSnippets(r.CollectionId, r.SnippetKey, r.Feedback)
 	if err != nil {
 		return nil, rpcError(err)
 	}

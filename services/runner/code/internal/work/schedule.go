@@ -2,6 +2,7 @@ package work
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"slices"
 	"time"
@@ -46,7 +47,8 @@ func (s *State) Scheduled(now time.Time) []Draft {
 		role, _ := p.Roles.Get(name)
 		for index, trigger := range role.Triggers {
 			emit := func(source, task string, cause Event, slot int64) {
-				a := Action{Rule: -1, TriggerRole: name, TriggerIndex: index, Source: source, Task: task, Key: fmt.Sprintf("%s/%s/%d/%s/%s/%d", s.ID, name, index, source, cause.ID, slot)}
+				occurrence := fmt.Sprintf("%s/%s/%d/%s/%s/%d", s.ID, name, index, source, cause.ID, slot)
+				a := Action{Rule: -1, TriggerRole: name, TriggerIndex: index, Source: source, Task: task, Key: fmt.Sprintf("trigger/%x", sha256.Sum256([]byte(occurrence)))}
 				if _, exists := s.Event(a.Key); exists {
 					return
 				}

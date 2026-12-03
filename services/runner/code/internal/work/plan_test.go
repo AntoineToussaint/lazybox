@@ -122,4 +122,8 @@ func TestBudgetStopsAreRecordedOnceAndRaisedByThePerson(t *testing.T) {
 	if err != nil || state.BudgetState(grant) != "" || state.Grant(grant).Ceiling.BudgetUSD != 40 {
 		t.Fatalf("raise: %v %q", err, state.BudgetState(grant))
 	}
+	if _, wrote, err := s.RecordBudget(m.ID, grant, BudgetExhausted, BudgetPayload{CapUSD: 20, SpentUSD: 21}); err != nil || wrote {
+		t.Fatal("old measurement overrode raised cap", err)
+	}
+
 }

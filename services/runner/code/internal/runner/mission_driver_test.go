@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent/agenttest"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/process"
@@ -78,5 +79,49 @@ rules:
 				t.Fatalf("after adoption: tasks=%+v escalations=%v pending=%v", s.Tasks, s.Escalations, s.PendingActions)
 			}
 		})
+	}
+}
+
+func TestMissionScheduledEffects(t *testing.T) {
+	b := freshBench(t, collections.Repository{ID: "api", Name: "api", Path: upstreamOn(t, "main")})
+	doc := process.Parse(process.LayerUser, "test", []byte(`version: 1
+roles:
+  reviewer:
+    provider: codex
+    permission: read_only
+    triggers: [{on: stall, after: 1m, mode: manual}, {on: timer, every: 1h}]
+`))
+	pin, err := work.PinProcess(process.Resolve(doc, nil, process.Options{Runnable: true}), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.DriverCeiling(pin) == nil {
+		t.Fatal("automatic timer has no delegated grant")
+	}
+	m, err := b.Work.CreateMission(work.Human, "", work.MissionPayload{Title: "Stall"}, pin, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, task, err := b.Work.AddTask(m.ID, work.Human, "", "", "Implement", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, _, err = b.Work.Assign(m.ID, task, work.Human, "", work.AttemptPayload{Conversation: "assigned", Workspace: "ws"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := m.Updated.Add(time.Minute)
+	b.Work.Now = func() time.Time { return now }
+	for range 2 {
+		if err = b.Work.Schedule(m.ID); err != nil {
+			t.Fatal(err)
+		}
+		if err = b.drainMission(context.Background(), m.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m, err = b.Work.Mission(m.ID)
+	if err != nil || len(m.Escalations) != 1 || len(m.Notices) != 1 || len(m.PendingActions) != 0 {
+		t.Fatal(m, err)
 	}
 }

@@ -268,8 +268,10 @@ func TestRestartResumesTheLog(t *testing.T) {
 	if _, err := reopened.Decide(m.ID, task, Human, "", true, ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := mustOK[*State](t)(reopened.Mission(m.ID)); got.Seq != before.Seq+1 || got.Events[len(got.Events)-1].Seq != before.Seq+1 {
-		t.Fatal("the sequence did not continue")
+	got := mustOK[*State](t)(reopened.Mission(m.ID))
+	added := got.Events[len(before.Events):]
+	if len(added) != 2 || added[0].Type != GatePassed || added[0].Seq != before.Seq+1 || added[1].Type != RuleIntent || added[1].CausedBy != added[0].ID || added[1].Seq != before.Seq+2 || got.Seq != added[1].Seq {
+		t.Fatal("gate and driver sequences after restart", added)
 	}
 }
 

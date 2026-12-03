@@ -43,7 +43,7 @@ const (
 // Versions is the version of each type this Runner writes and folds.
 var Versions = map[string]int{
 	PullPublished: 1, CheckCompleted: 1, CheckPending: 1, CheckFailed: 1,
-	DeliveryAssessed: 1, VerdictRecorded: 1, FindingFiled: 1, FindingDisposed: 1, NoticeDismissed: 1, RuleIntent: 1, RuleCompleted: 1, RuleFailed: 1, PhaseEntered: 1, EscalationRaised: 1, NotificationRequested: 1,
+	DeliveryAssessed: 1, VerdictRecorded: 2, FindingFiled: 1, FindingDisposed: 1, NoticeDismissed: 1, RuleIntent: 1, RuleCompleted: 1, RuleFailed: 1, PhaseEntered: 1, EscalationRaised: 1, NotificationRequested: 1,
 	CandidateReserved: 1, CandidateReady: 1, CandidateChecked: 1, CandidateAccepted: 1,
 	MissionProcessAllowed: 1, MissionCreated: 1, MissionProcessPinned: 1, MissionBriefChanged: 1, MissionCanceled: 1, MissionStopped: 1,
 	GoalCreated: 1, TaskCreated: 1, TaskBriefChanged: 1, TaskEdgeAdded: 1, TaskCanceled: 1,
@@ -57,7 +57,19 @@ var Versions = map[string]int{
 
 // Known reports whether this Runner folds an event: a known type at a version
 // it understands.
-func Known(e Event) bool { v, ok := Versions[e.Type]; return ok && e.V >= 1 && e.V <= v }
+func Known(e Event) bool {
+	v, ok := Versions[e.Type]
+	if !ok || e.V < 1 || e.V > v {
+		return false
+	}
+	if e.Type == VerdictRecorded && e.V == 1 {
+		// Old journals carried opaque assertion verdicts. Only Runner-owned,
+		// evidence-bound assessments from the first driver format can be folded.
+		a, valid := decode[Assessment](e)
+		return valid && e.Actor.Kind == ActorLazybox && a.Ref != "" && a.Attempt != ""
+	}
+	return true
+}
 
 // Actor kinds. Who did something is recorded, never inferred from text, and a
 // human event is never attributed to an agent.

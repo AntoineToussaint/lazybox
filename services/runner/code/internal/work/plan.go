@@ -329,7 +329,7 @@ func (s *State) foldPlan(e Event) error {
 		}
 		g := s.Grant(p.Grant)
 		if g == nil || !s.Live(g) || e.Actor.Kind != ActorAgent || (e.Actor.Conversation != g.Holder && !s.CanPropose(e.Actor.Conversation, p.Grant)) {
-			return refuse("only the planner or a granted orchestrator proposes a plan")
+			return refuse("only an orchestrator with a grant or its assigned mission planner proposes a plan")
 		}
 		if len(p.IntegrationCheck) > 64 || len(strings.Join(p.IntegrationCheck, " ")) > 4096 || (len(p.IntegrationCheck) > 0 && strings.TrimSpace(p.IntegrationCheck[0]) == "") {
 			return refuse("combined check needs a bounded executable and arguments")
@@ -581,18 +581,30 @@ func (s *Store) RaiseBudget(mission, grant string, actor Actor, key string, capU
 // RecordBudget records that a grant's tree reached its warning or its cap,
 // once per crossing.
 func (s *Store) RecordBudget(mission, grant, kind string, b BudgetPayload) (*State, bool, error) {
-	current, err := s.Mission(mission)
-	if err != nil {
-		return nil, false, err
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m := s.missions[mission]
+	if m == nil {
+		return nil, false, ErrNotFound
 	}
+	if m.err != nil {
+		return nil, false, m.err
+	}
+	current := m.state
 	want := map[string]string{BudgetWarning: "warning", BudgetExhausted: "exhausted"}[kind]
 	if want == "" {
 		return nil, false, refuse("budget.warning or budget.exhausted")
 	}
-	if current.BudgetState(grant) == want {
+	g := current.Grant(grant)
+	if g == nil {
+		return nil, false, refuse("unknown budget grant")
+	}
+	previous := current.BudgetState(grant)
+	// A turn may finish after the owner has already raised its old cap.
+	if g.Ceiling.BudgetUSD != b.CapUSD || previous == want || previous == "exhausted" {
 		return current, false, nil
 	}
 	b.Grant = grant
-	state, _, err := s.Append(mission, Draft{Subject: GrantSubject(grant), Type: kind, Actor: Actor{Kind: ActorLazybox}, Payload: b})
-	return state, err == nil, err
+	_, err := s.appendLocked(m, mission, []Draft{{Subject: GrantSubject(grant), Type: kind, Actor: Actor{Kind: ActorLazybox}, Payload: b}})
+	return m.state, err == nil, err
 }

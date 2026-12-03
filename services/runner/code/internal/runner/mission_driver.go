@@ -21,7 +21,18 @@ import (
 // delegates by starting a process with automatic role starts.
 func (b *Bench) DriverCeiling(pin work.ProcessPayload) *work.Ceiling {
 	p := pin.Snapshot
-	if p == nil || !slices.ContainsFunc(p.Rules, func(r process.Rule) bool { return r.Do.Start != "" || r.Do.Assign != "" }) {
+	if p == nil {
+		return nil
+	}
+	auto := slices.ContainsFunc(p.Rules, func(r process.Rule) bool { return r.Do.Start != "" || r.Do.Assign != "" })
+	for _, name := range p.Roles.Keys {
+		role, _ := p.Roles.Get(name)
+		if slices.ContainsFunc(role.Triggers, func(t process.Trigger) bool { return t.Mode != "manual" && (t.Every > 0 || t.After > 0) }) {
+			auto = true
+			break
+		}
+	}
+	if !auto {
 		return nil
 	}
 	c := &work.Ceiling{Depth: 1, MaxChildren: 1, Permission: strings.ReplaceAll(pin.Ceiling.Permission, "_", "-")}

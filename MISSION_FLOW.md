@@ -275,6 +275,8 @@ missing criterion is found, fixed in v2, and resolved.
 
 ### M6 — The `issue-to-pr` preset and the one command
 
+- [x] The start command, preset, role defaults, issue sheet, phase strip, critique and contract gate are implemented. CLI tests exercised flags and retries. A fake-provider test went through the real authorization interceptors from issue to planner, spec, critique, owner approval and an isolated worker. Early approval was refused. The registered Playwright suite exercised issue start and the phase strip. Its delivery and acceptance coverage depends on M7–M10.
+
 - `internal/process/presets/issue-to-pr.yaml`: phases `understand`, `plan`,
   `build`, `verify`, `review`, `deliver`, `accept`; roles `planner`, `critic`
   (other provider, read-only), `worker`, `reviewer` (other provider,

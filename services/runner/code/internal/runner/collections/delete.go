@@ -341,8 +341,7 @@ func (m *Manager) removeWorktree(ctx context.Context, member Member, discard boo
 // non-directories are left alone even if the path was once registered. A
 // .git file still counts as missing when it names a removed administrative
 // directory of this repository (<common>/worktrees/<name>).
-// orphanedMember recognizes checkout files that still name the recorded
-// source after that entire source directory disappeared.
+// orphanedMember recognizes a damaged checkout whose recorded source is gone.
 func orphanedMember(c Collection, member Member) bool {
 	if member.Path != filepath.Join(c.Root, member.Name) || !filepath.IsAbs(member.CommonDir) {
 		return false
@@ -350,7 +349,7 @@ func orphanedMember(c Collection, member Member) bool {
 	if _, err := os.Lstat(member.CommonDir); !errors.Is(err, os.ErrNotExist) {
 		return false
 	}
-	return missingWorktreeLink(member.Path, member.CommonDir) && danglingGitFile(filepath.Join(member.Path, ".git"), member.CommonDir)
+	return missingWorktreeLink(member.Path, member.CommonDir)
 }
 
 func missingWorktreeLink(path, commonDir string) bool {

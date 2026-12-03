@@ -478,31 +478,72 @@ func TestDeleteMemberWhoseGitFileNamesARemovedGitdir(t *testing.T) {
 	}
 }
 
-func TestDeleteMemberAfterSourceMoved(t *testing.T) {
-	ctx := context.Background()
-	repo := repoTest(t)
-	m := newTest(t, t.TempDir(), repo)
-	c, err := m.Create(ctx, "source-moved", specTest(repo.ID))
-	if err != nil {
-		t.Fatal(err)
+func TestDeleteMemberAfterSourceDisappears(t *testing.T) {
+	for _, tc := range []struct {
+		name                              string
+		deleteSource, removeLink, restart bool
+	}{
+		{name: "moved"},
+		{name: "moved after restart", restart: true},
+		{name: "deleted without git link", deleteSource: true, removeLink: true},
+		{name: "deleted without git link after restart", deleteSource: true, removeLink: true, restart: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			repo := repoTest(t)
+			root := t.TempDir()
+			m := newTest(t, root, repo)
+			c, err := m.Create(ctx, "source-moved", specTest(repo.ID))
+			if err != nil {
+				t.Fatal(err)
+			}
+			member := c.Members[0]
+			if tc.removeLink {
+				if err := os.Remove(filepath.Join(member.Path, ".git")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.deleteSource {
+				if err := os.RemoveAll(repo.Path); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.Rename(repo.Path, repo.Path+".moved"); err != nil {
+				t.Fatal(err)
+			}
+			if tc.restart {
+				if err := m.Close(); err != nil {
+					t.Fatal(err)
+				}
+				m = newTest(t, root, repo)
+				if m.repos[repo.ID].Unavailable == "" {
+					t.Fatal("reopened source should be unavailable")
+				}
+			}
+			inactive := func(string) bool { return false }
+			preview, err := m.PreviewDeletion(ctx, c.ID, inactive)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(preview.Dirty) != 1 || preview.Dirty[0] != member.Name || len(preview.DiscardReasons) != 1 || !strings.Contains(preview.DiscardReasons[0], "source Git directory is missing") {
+				t.Fatalf("unexpected discard preview: %+v", preview)
+			}
+			if _, err := m.BeginDeletion(ctx, c.ID, c.Name, false, false, false, inactive); err == nil {
+				t.Fatal("accepted without discard consent")
+			}
+			if _, err := m.BeginDeletion(ctx, c.ID, c.Name, true, false, false, inactive); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := m.FinishDeletion(ctx, c.ID, true, inactive); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Lstat(c.Root); !os.IsNotExist(err) {
+				t.Fatalf("workspace remains: %v", err)
+			}
+			if !tc.deleteSource {
+				gitTest(t, repo.Path+".moved", "rev-parse", "refs/heads/"+member.Branch)
+			}
+		})
 	}
-	if err := os.Rename(repo.Path, repo.Path+".moved"); err != nil {
-		t.Fatal(err)
-	}
-	inactive := func(string) bool { return false }
-	if _, err := m.BeginDeletion(ctx, c.ID, c.Name, false, false, false, inactive); err == nil {
-		t.Fatal("accepted without discard consent")
-	}
-	if _, err := m.BeginDeletion(ctx, c.ID, c.Name, true, false, false, inactive); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := m.FinishDeletion(ctx, c.ID, true, inactive); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Lstat(c.Root); !os.IsNotExist(err) {
-		t.Fatalf("workspace remains: %v", err)
-	}
-	gitTest(t, repo.Path+".moved", "rev-parse", "refs/heads/"+c.Members[0].Branch)
 }
 
 func TestDeleteRefusesGitLinkPointingElsewhere(t *testing.T) {

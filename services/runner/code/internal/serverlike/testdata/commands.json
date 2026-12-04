@@ -73,6 +73,7 @@
   {"script": "go run ./cmd/migrate", "server": false},
   {"script": "python manage.py migrate", "server": false},
   {"script": "python -m pytest", "server": false},
+  {"script": "gh pr checks 286 --watch --interval 25 > checks.log && gh pr merge 286 --squash", "server": false},
   {"script": "git status", "server": false},
   {"script": "ls -la", "server": false},
   {"script": "tsc --noEmit", "server": false},

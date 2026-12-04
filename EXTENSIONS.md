@@ -598,6 +598,10 @@ in that window until the disk's state changes. Lazybox owns the buttons, outside
 the sandboxed frame. The scan grant exposes no shell
 input or deletion method to an extension.
 
+## 1Password
+
+The bundled 1Password extension requests `fill:login`. The host handles the fill during browser takeover. It uses the selected item’s ID and verifies the saved website before sending one field to the browser worker. The grant has no extension-frame method. See [the browser workflow](BROWSER.md#fill-a-login-with-1password).
+
 ## Edit messages
 
 Install **Edit messages** from Extensions and approve `edit:messages`. This bundled,

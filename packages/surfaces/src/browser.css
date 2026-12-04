@@ -119,3 +119,9 @@ button.browsing-badge:hover{filter:brightness(1.08)}
 .browser-install-output .console{margin:0}
 .browser-install-output .output{max-height:220px}
 .browser-workspace-switch{display:inline-flex;align-items:center;gap:6px;font-size:calc(12px * var(--text-scale));color:var(--text-secondary)}
+
+.browser-login-fill { padding: 6px 12px; color: var(--text-secondary); }
+.browser-login-fill summary { cursor: pointer; width: fit-content; }
+.browser-login-fill form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-block: 6px; }
+.browser-login-fill p { flex-basis: 100%; margin: 0; }
+.browser-login-fill input { width: 26ch; max-width: 100%; }

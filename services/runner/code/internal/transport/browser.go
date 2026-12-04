@@ -43,7 +43,7 @@ func wireBrowserRequest(r browser.Request) *pb.BrowserRequest {
 // browserRequestEvent is a waiting browser request as a session's pending
 // entry, so every client that shows approvals shows it.
 func browserRequestEvent(r browser.Request) *pb.AgentEvent {
-	text := map[string]string{"site": "Open " + r.Origin, "download": "Download " + r.FileName, "sign_in": "Sign in on " + r.Origin}[r.Kind]
+	text := map[string]string{"site": "Open " + r.Origin, "download": "Download " + r.FileName, "sign_in": "Sign in on " + r.Origin, "login_fill": "Fill with 1Password on " + r.Origin}[r.Kind]
 	data, _ := protojson.Marshal(wireBrowserRequest(r))
 	return &pb.AgentEvent{Type: "browser_request", RequestId: r.ID, Text: text, ProviderDataJson: data}
 }
@@ -150,6 +150,16 @@ func (s *Service) SendBrowserInput(ctx context.Context, r *pb.BrowserInputReques
 	caller, err := s.browserCaller(r.SessionId)
 	if err != nil {
 		return nil, err
+	}
+	if r.Type == "onepassword" {
+		if !s.Bench.LoginFillEnabled() {
+			return nil, grpcError(codes.PermissionDenied, errors.New("enable the 1Password extension first"))
+		}
+		state, err := s.Bench.Browser.FillLogin(ctx, caller.Conversation, r.Text, s.Bench.LoginFillEnabled)
+		if err != nil {
+			return nil, browserError(err)
+		}
+		return wireBrowserState(state), nil
 	}
 	input := map[string]any{"type": r.Type, "x": r.X, "y": r.Y, "button": r.Button, "clickCount": r.ClickCount, "deltaX": r.DeltaX, "deltaY": r.DeltaY, "key": r.Key, "text": r.Text, "modifiers": r.Modifiers}
 	state, err := s.Bench.Browser.Input(ctx, caller.Conversation, input)

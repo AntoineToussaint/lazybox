@@ -204,6 +204,13 @@ try {
   await reason.press('Enter');
   await expect.poll(() => fake.decisions.at(-1)).toEqual({ requestId: 'site-4', decision: 'deny', reason: 'Use the changelog in the repository instead' });
 
+  fake.request(id, { id: 'credential', kind: 'login_fill', origin: 'https://docs.example.com', reason: 'Read the password from 1Password item fixture-item and fill it on this site.' });
+  await expect(card.getByRole('heading')).toHaveText('Allow this 1Password fill on docs.example.com?');
+  await expect(card).toContainText('password from 1Password item fixture-item');
+  await expect(card.locator('.decision-row')).toHaveCount(2);
+  await card.getByRole('button', { name: 'Deny', exact: true }).click();
+  await expect.poll(() => fake.decisions.at(-1)).toEqual({ requestId: 'credential', decision: 'deny', reason: '' });
+
   // ── A download: allow it once.
   fake.request(id, { id: 'download-1', kind: 'download', url: 'https://docs.example.com/files/report.pdf', origin: 'https://docs.example.com', fileName: 'report.pdf' });
   await expect(card.getByRole('heading')).toHaveText('Claude wants to download report.pdf');
@@ -238,6 +245,19 @@ try {
   await page.keyboard.type('g');
   await expect.poll(() => fake.inputs.at(-1)).toMatchObject({ type: 'key_up', key: 'g' });
   assert.equal(fake.controls.at(-1).action, 'take_over');
+  const login = panel.locator('.browser-login-fill');
+  await expect(login).toHaveCount(0);
+  await fixture.extensions.handle('InstallExampleExtension', { example: 'onepassword' });
+  await fixture.extensions.handle('ApproveExtension', { id: 'onepassword', grants: ['fill:login'], hosts: [] });
+  await login.locator('summary').click();
+  const item = 'abcdefghijklmnopqrstuvwxyz';
+  await login.getByLabel('Private link or item ID').fill(`https://start.1password.com/open/i?i=${item}`);
+  await login.screenshot({ path: '.cache/onepassword-preview.jpg' });
+  await login.getByRole('button', { name: 'Fill field' }).click();
+  await expect.poll(() => fake.inputs.at(-1)?.type).toBe('onepassword');
+  assert.deepEqual(JSON.parse(fake.inputs.at(-1).text), { origin: 'https://docs.example.com', item, field: 'password' });
+  await expect(login.getByRole('status')).toHaveText('Filled password.');
+  await login.locator('summary').click();
   // Your own address bar.
   await address.fill('example.net/pricing');
   await address.press('Enter');

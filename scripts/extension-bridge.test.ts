@@ -124,7 +124,7 @@ test('the bridge client, its types and the Runner agree on every method and gran
   const bridgeGrants = [...new Set(Object.values(bridgeMethods).filter(g => g && g !== 'do:'))];
   // The Runner itself acts on these, not a panel: it schedules scan:disk and serves its report
   // on the content origin, answers routine questions (Clone Me) and reviews archives (Compound Engineering).
-  const runnerGrants = ['scan:disk', 'answer:preferences', 'review:archives', 'edit:messages'];
+  const runnerGrants = ['scan:disk', 'answer:preferences', 'review:archives', 'edit:messages', 'fill:login'];
   assert.deepEqual(goGrants.sort(), [...bridgeGrants, ...runnerGrants].sort(), 'each fixed grant has a bridge method or a Runner workflow');
   for (const grant of [...bridgeGrants, 'do:']) assert.ok(types.includes(grant), `lazybox.d.ts documents ${grant}`);
   for (const grant of goGrants) assert.notEqual(describeGrant(grant).icon, 'alert', `the sheet describes ${grant}`);

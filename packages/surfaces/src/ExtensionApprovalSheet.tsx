@@ -47,7 +47,7 @@ export function ExtensionApprovalSheet({ extension, onClose, onApproved }: { ext
     setBusy(false);
     if (failed) setError(failed); else onClose();
   };
-  const workflow = shown.grants.some(grant => grant === 'answer:preferences' || grant === 'review:archives' || grant === 'edit:messages');
+  const workflow = shown.grants.some(grant => grant === 'answer:preferences' || grant === 'review:archives' || grant === 'edit:messages' || grant === 'fill:login');
   const modelCatalog = shown.grants.some(grant => grant.startsWith('models:'));
   const grants = shown.grants.map(describeGrant);
   return <DraggableDialog ref={dialog} className="extension-approval" aria-labelledby="extension-approval-title" aria-describedby="extension-approval-summary"

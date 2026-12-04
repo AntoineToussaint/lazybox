@@ -182,6 +182,10 @@ Install either panel from the Extensions catalog. Select a workspace and a conve
 
 **Mission Planning** lists workspace conversations in Plan mode. Enter an outcome and choose **Plan for approval** on the Mission orchestrator's conversation. The planner traces the baseline, investigates disproportionate implementation scope, proposes estimates and turns acceptance examples into a versioned delivery spec. Unresolved criteria stay in planning. Configure the Mission grant to require plan approval. Review the spec revision, task boundaries and estimates in the native approval sheet before dispatch. A conversation without a Mission grant can prepare artifacts but cannot submit the Mission proposal.
 
+### 1Password
+
+Install **1Password** from Extensions and approve its login-fill permission. On the Runner’s Mac, enable **Settings → Developer → Integrate with 1Password CLI** in 1Password and install the `op` CLI. During **Take over**, focus the username or password field on the HTTPS page. Open **Fill with 1Password**, paste the Login item’s private link or ID, choose the field, then click **Fill field**. Review the item, field, and destination in the approval card and choose **Allow this fill once**. Every fill requires your approval before Lazybox reads the item. Use a Login item with that exact site saved in its website field.
+
 ### Edit messages
 
 Install **Edit messages** and approve its permission to enable editing delivered

@@ -95,6 +95,12 @@ func TestBrowserRPCsAreTheOwnersAndAnAgentDrivesOnlyItsOwnConversation(t *testin
 	}
 	_, err = f.client.SendBrowserInput(agent, &pb.BrowserInputRequest{SessionId: mine.ID, Type: "text", Text: "x"})
 	denied("SendBrowserInput", err)
+	fill := &pb.BrowserInputRequest{SessionId: mine.ID, Type: "onepassword"}
+	_, err = f.client.SendBrowserInput(agent, fill)
+	denied("1Password", err)
+	if _, err = f.client.SendBrowserInput(bearer(ctx, ownerToken), fill); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("login fill without extension approval: %v", err)
+	}
 	_, err = f.client.GetBrowserSettings(agent, &pb.InfoRequest{})
 	denied("GetBrowserSettings", err)
 	_, err = f.client.SaveBrowserSettings(agent, &pb.BrowserSettings{DefaultPermission: "allow"})

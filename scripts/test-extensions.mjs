@@ -95,7 +95,8 @@ async function scenario(browser, scheme, full) {
     await expect(catalog.getByRole('button', {name:'Install', exact:true})).toHaveCount(0);
     await status.selectOption('available');
     await expect(catalog.getByRole('listitem', { name: 'Mischief' })).toHaveCount(0);
-    await expect(catalog.locator(':scope > li')).toHaveCount(17);
+    await expect(catalog.getByRole('listitem', { name: '1Password', exact: true })).toBeVisible();
+    await expect(catalog.locator(':scope > li')).toHaveCount(18);
     await status.selectOption('all');
     await search.fill('coding style');
     // However late the next frame is, a panel just opened never takes the focus from someone already using it.

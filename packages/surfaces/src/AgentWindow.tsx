@@ -616,14 +616,18 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   const drop = useFileDrop({ canAttach, onFiles: selectFiles, onError: setError });
   const insertSnippet = (body: string, key: string) => {
     const node = composer.current, start = node?.selectionStart ?? message.length, end = node?.selectionEnd ?? message.length;
-    const next = message.slice(0, start) + body + message.slice(end);
+    const before = message.slice(0,start), after = message.slice(end);
+    const leading = before && !/\s$/u.test(before) && !/^\s/u.test(body) ? ' ' : '';
+    const trailing = after && !/^\s/u.test(after) && !/\s$/u.test(body) ? ' ' : '';
+    const next = before + leading + body + trailing + after;
     // The text and the caret after it are placed now, not on a later frame: a
     // frame that came late used to move the caret over whatever the person did
     // next (select all, then Delete, deleted nothing).
     flushSync(() => { setMessage(next); setUncertainSend(''); });
     draftSnippet.current = next === body ? {key, text:body} : undefined;
     persistDraft(next, files, missingFiles); sendAttempt.current = null;
-    node?.setSelectionRange(start + body.length, start + body.length);
+    const caret = start + leading.length + body.length;
+    node?.setSelectionRange(caret, caret);
     // Only the focus waits, for the picker to go (it makes the composer inert);
     // a focus already back in the box keeps its own selection.
     requestAnimationFrame(() => { if (node && document.activeElement !== node) node.focus(); });

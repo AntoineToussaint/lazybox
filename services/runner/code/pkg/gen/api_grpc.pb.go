@@ -153,6 +153,7 @@ const (
 	RunnerService_CommitWorkspaceChanges_FullMethodName       = "/lazybox.bench.v1.RunnerService/CommitWorkspaceChanges"
 	RunnerService_PushWorkspaceBranch_FullMethodName          = "/lazybox.bench.v1.RunnerService/PushWorkspaceBranch"
 	RunnerService_CreatePullRequest_FullMethodName            = "/lazybox.bench.v1.RunnerService/CreatePullRequest"
+	RunnerService_SetPullRequestPilot_FullMethodName          = "/lazybox.bench.v1.RunnerService/SetPullRequestPilot"
 	RunnerService_GetPullRequest_FullMethodName               = "/lazybox.bench.v1.RunnerService/GetPullRequest"
 	RunnerService_MergePullRequest_FullMethodName             = "/lazybox.bench.v1.RunnerService/MergePullRequest"
 	RunnerService_UpdatePullRequestBranch_FullMethodName      = "/lazybox.bench.v1.RunnerService/UpdatePullRequestBranch"
@@ -548,6 +549,7 @@ type RunnerServiceClient interface {
 	CommitWorkspaceChanges(ctx context.Context, in *CommitWorkspaceChangesRequest, opts ...grpc.CallOption) (*CommitWorkspaceChangesResponse, error)
 	PushWorkspaceBranch(ctx context.Context, in *PushWorkspaceBranchRequest, opts ...grpc.CallOption) (*PushWorkspaceBranchResponse, error)
 	CreatePullRequest(ctx context.Context, in *CreatePullRequestRequest, opts ...grpc.CallOption) (*PullRequestStatus, error)
+	SetPullRequestPilot(ctx context.Context, in *SetPullRequestPilotRequest, opts ...grpc.CallOption) (*PullRequestPilot, error)
 	GetPullRequest(ctx context.Context, in *GetPullRequestRequest, opts ...grpc.CallOption) (*PullRequestStatus, error)
 	MergePullRequest(ctx context.Context, in *MergePullRequestRequest, opts ...grpc.CallOption) (*PullRequestStatus, error)
 	// Brings a tracked pull request up to date with its base, when its
@@ -2252,6 +2254,16 @@ func (c *runnerServiceClient) CreatePullRequest(ctx context.Context, in *CreateP
 	return out, nil
 }
 
+func (c *runnerServiceClient) SetPullRequestPilot(ctx context.Context, in *SetPullRequestPilotRequest, opts ...grpc.CallOption) (*PullRequestPilot, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PullRequestPilot)
+	err := c.cc.Invoke(ctx, RunnerService_SetPullRequestPilot_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *runnerServiceClient) GetPullRequest(ctx context.Context, in *GetPullRequestRequest, opts ...grpc.CallOption) (*PullRequestStatus, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(PullRequestStatus)
@@ -3725,6 +3737,7 @@ type RunnerServiceServer interface {
 	CommitWorkspaceChanges(context.Context, *CommitWorkspaceChangesRequest) (*CommitWorkspaceChangesResponse, error)
 	PushWorkspaceBranch(context.Context, *PushWorkspaceBranchRequest) (*PushWorkspaceBranchResponse, error)
 	CreatePullRequest(context.Context, *CreatePullRequestRequest) (*PullRequestStatus, error)
+	SetPullRequestPilot(context.Context, *SetPullRequestPilotRequest) (*PullRequestPilot, error)
 	GetPullRequest(context.Context, *GetPullRequestRequest) (*PullRequestStatus, error)
 	MergePullRequest(context.Context, *MergePullRequestRequest) (*PullRequestStatus, error)
 	// Brings a tracked pull request up to date with its base, when its
@@ -4461,6 +4474,9 @@ func (UnimplementedRunnerServiceServer) PushWorkspaceBranch(context.Context, *Pu
 }
 func (UnimplementedRunnerServiceServer) CreatePullRequest(context.Context, *CreatePullRequestRequest) (*PullRequestStatus, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreatePullRequest not implemented")
+}
+func (UnimplementedRunnerServiceServer) SetPullRequestPilot(context.Context, *SetPullRequestPilotRequest) (*PullRequestPilot, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetPullRequestPilot not implemented")
 }
 func (UnimplementedRunnerServiceServer) GetPullRequest(context.Context, *GetPullRequestRequest) (*PullRequestStatus, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetPullRequest not implemented")
@@ -7203,6 +7219,24 @@ func _RunnerService_CreatePullRequest_Handler(srv interface{}, ctx context.Conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_SetPullRequestPilot_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetPullRequestPilotRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).SetPullRequestPilot(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_SetPullRequestPilot_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).SetPullRequestPilot(ctx, req.(*SetPullRequestPilotRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RunnerService_GetPullRequest_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetPullRequestRequest)
 	if err := dec(in); err != nil {
@@ -9835,6 +9869,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CreatePullRequest",
 			Handler:    _RunnerService_CreatePullRequest_Handler,
+		},
+		{
+			MethodName: "SetPullRequestPilot",
+			Handler:    _RunnerService_SetPullRequestPilot_Handler,
 		},
 		{
 			MethodName: "GetPullRequest",

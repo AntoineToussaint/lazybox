@@ -47,7 +47,9 @@ type itemsState struct {
 	focusedAt atomic.Int64
 	wake      chan struct{}
 	// pass serializes tracking passes.
-	pass sync.Mutex
+	pass       sync.Mutex
+	pilotMu    sync.Mutex
+	pilotReads map[string]time.Time
 	// observations keeps accepted snapshots and their mission journal writes in the same order.
 	observations sync.Mutex
 
@@ -259,22 +261,67 @@ func (b *Bench) trackItems(ctx context.Context, readBranches bool) {
 			}
 		}
 	}
+	// A visible PR card can continuously refresh the item. Review threads still
+	// need an independent poll even if those reads keep postponing the normal pass.
+	pilots := map[string][]workitems.LinkView{}
+	for _, l := range t.store.Links(workitems.Filter{Live: true, Roles: []string{workitems.RoleDelivers, workitems.RoleOrigin}}) {
+		if p, ok := t.store.Pilot(l.Workspace, l.Ref); ok && p.Active {
+			pilots[l.Ref.ID()] = append(pilots[l.Ref.ID()], l)
+		}
+	}
+	if t.pilotReads == nil {
+		t.pilotReads = map[string]time.Time{}
+	}
+	for id := range t.pilotReads {
+		if len(pilots[id]) == 0 {
+			delete(t.pilotReads, id)
+		}
+	}
 	var due []workitems.Item
 	etags := map[string]string{}
 	for _, tracked := range t.store.Tracked() {
 		if tracked.Item.Ref.Provider != provider.Name() {
 			continue
 		}
-		if ok, _ := workitems.Due(tracked, now, focused); ok {
+		id := tracked.Item.Ref.ID()
+		pilotDue := len(pilots[id]) > 0 && now.Sub(t.pilotReads[id]) >= workitems.Interval(focused)
+		if ok, _ := workitems.Due(tracked, now, focused); ok || pilotDue {
+			if len(pilots[id]) > 0 {
+				t.pilotReads[id] = now
+			}
 			due = append(due, tracked.Item)
 			etags[tracked.Item.Ref.ID()] = tracked.Tracking.ETag
 		}
 	}
 	for start := 0; start < len(due); start += refreshBatch {
 		batch := due[start:min(start+refreshBatch, len(due))]
-		if err := b.refreshItems(ctx, provider, batch, etags); err != nil {
+		confirmed, err := b.refreshItems(ctx, provider, batch, etags)
+		if err != nil {
 			if b.pauseOn(err) {
 				return
+			}
+			continue
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		for _, read := range confirmed {
+			it := read.Item
+			for _, link := range pilots[it.Ref.ID()] {
+				fresh, ok := t.store.Item(it.Ref)
+				if !ok {
+					continue
+				}
+				link.Item = fresh
+				if err := b.pollPilot(ctx, link); err != nil {
+					if b.pauseOn(err) {
+						return
+					}
+					log.Printf("Auto Pilot: %v", err)
+					if err := b.pilotProblem(link, err); err != nil {
+						log.Printf("Auto Pilot status: %v", err)
+					}
+				}
 			}
 		}
 	}
@@ -302,7 +349,7 @@ func (b *Bench) pauseOn(err error) bool {
 }
 
 // refreshItems reads a batch and records what changed.
-func (b *Bench) refreshItems(ctx context.Context, provider workitems.Provider, batch []workitems.Item, etags map[string]string) error {
+func (b *Bench) refreshItems(ctx context.Context, provider workitems.Provider, batch []workitems.Item, etags map[string]string) ([]workitems.Observation, error) {
 	store := b.workItems.store
 	// A reaction's read (refreshNow) runs beside the tracking pass: the one
 	// that began first and ends last is stale (Observation.ReadAt).
@@ -335,7 +382,7 @@ func (b *Bench) refreshItems(ctx context.Context, provider workitems.Provider, b
 			}
 		}
 	}
-	return err
+	return reads, err
 }
 
 // observeItems publishes CI evidence only for reads accepted by the item store.

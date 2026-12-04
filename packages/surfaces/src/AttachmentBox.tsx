@@ -114,9 +114,9 @@ export function DetailsPreview({ name, lines }: { name: string; lines: string[] 
  * "PDF · 12 pages · 1.2 MiB"). The same size in the composer and in a sent
  * message; a remove button and a ⋯ menu in the composer.
  */
-export function CardBox({ icon, thumb, title, subtitle, label, variant, state, preview, previewSize, interactive, onOpen, onRemove, onMove, menu, removeLabel, disabled, note }: {
+export function CardBox({ icon, thumb, title, subtitle, label, variant, state, preview, previewSize, interactive, clickPreviewOnly, onOpen, onRemove, onMove, menu, removeLabel, disabled, note }: {
   icon: string; /** A picture shown in the icon's place (a PDF's first page). */ thumb?: string; title: string; subtitle: string; label: string; variant: 'composer' | 'sent'; state?: 'loading' | 'ready';
-  preview?: ReactNode; previewSize?: { width: number; height: number }; interactive?: boolean;
+  preview?: ReactNode; previewSize?: { width: number; height: number }; interactive?: boolean; clickPreviewOnly?: boolean;
   onOpen?(): void; onRemove?(): void; onMove?(by: -1 | 1): void; menu?: ReactNode; removeLabel?: string; disabled?: boolean; note?: string;
 }) {
   const button = useRef<HTMLButtonElement>(null);
@@ -130,7 +130,7 @@ export function CardBox({ icon, thumb, title, subtitle, label, variant, state, p
   return <>
     <button ref={button} type="button" className={`attachment-box ${variant === 'composer' ? 'draft-box' : 'sent-box'}`} data-state={state} aria-label={label} title={note}
       aria-describedby={showing ? previewId : undefined} aria-haspopup={onOpen ? 'dialog' : undefined} aria-expanded={onOpen ? undefined : pinned}
-      {...hover.anchorProps(interactive)}
+      {...(clickPreviewOnly ? {} : hover.anchorProps(interactive))}
       onKeyDown={boxKeys({ onRemove: disabled ? undefined : onRemove, onMove: disabled ? undefined : onMove, preview: hover.preview || pinned, hide: () => { hover.hide(); setPinned(false); } })}
       onClick={event => { if (onOpen) event.currentTarget.focus({ preventScroll: true }); hover.hide(); open(); }}>
       {thumb ? <img className="attachment-box-page" src={thumb} alt="" decoding="async" draggable={false}/> : <span className="attachment-box-icon" aria-hidden="true"><Icon name={icon} size={20}/></span>}

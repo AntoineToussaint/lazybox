@@ -232,6 +232,23 @@ A repository whose origin is not on GitHub can commit and push; its card says
 pull requests need GitHub. Without a GitHub connection, a GitHub origin says to
 connect one.
 
+### PR Auto Pilot
+
+**Auto Pilot** in **Create PR** grants the Runner up to five follow-up turns in
+the selected conversation. Choose CI repair, review feedback, and/or GitHub
+reviewers. A failing head, fresh feedback on an unresolved review thread from
+a repository owner, member or collaborator, or a PR becoming ready for its
+selected reviewers can trigger a turn. The Runner waits for the conversation
+to be available and groups pending work into one turn. It keeps watching when
+the PR card is closed. The grant, handled events and remaining budget survive
+Runner restarts.
+
+The PR card shows dispatch status and remaining turns. **Pause Auto Pilot**
+stops future dispatch. An already accepted turn can finish. Auto Pilot stops
+at its budget, on PR closure, or if the same check still fails on a later head
+after a repair request. If delivery cannot be confirmed, it stops and directs
+you to the source conversation. Merging remains a separate action.
+
 ## Tracked pull requests
 
 The PR loop acts on a workspace branch's pull request. Agents also open pull
@@ -793,8 +810,8 @@ conditional tracking, events, one-click reactions) and starting a workspace
 from an issue, tested against the fake GitHub API in `sources/github/githubtest`,
 not yet against github.com.
 
-Not yet implemented: automatic reactions, replying to review comments on
-GitHub, tracking issues over time, background inbox synchronization,
+Auto Pilot delegates review replies to the source conversation. Remaining work
+includes tracking issues over time, background inbox synchronization,
 incremental fetching of imported source copies, publishing review comments to
 GitHub, auto-merge, or remote Hub coordination. Re-importing an existing repository is idempotent; it
 does not fetch a newer base. Live App identity and repository listing have been verified. Live personal-token

@@ -43,6 +43,7 @@ const (
 
 // state is the file's content.
 type state struct {
+	Pilots   map[string]Pilot    `json:"pilots,omitempty"`
 	Version  int                 `json:"version"`
 	Links    []Link              `json:"links"`
 	Items    map[string]Item     `json:"items"`
@@ -146,6 +147,7 @@ func write(path string, st state) error {
 // copy and kept only once it is on disk.
 func (st state) clone() state {
 	c := st
+	c.Pilots = maps.Clone(st.Pilots)
 	c.Links = slices.Clone(st.Links)
 	c.Items = maps.Clone(st.Items)
 	c.Tracking = maps.Clone(st.Tracking)

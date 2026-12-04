@@ -124,7 +124,7 @@ export function SnippetPicker({
         else onClose();
       }}
       onKeyDown={(e) => {
-        if ((e.target as HTMLElement).closest("button, .snippet-suggestions")) return;
+        if ((e.target as HTMLElement).closest("button, summary, .snippet-suggestions")) return;
         if (e.key === "ArrowDown" || e.key === "ArrowUp") {
           e.preventDefault();
           setIndex((i) =>
@@ -139,7 +139,7 @@ export function SnippetPicker({
         }
         if (e.key === "Enter" && !e.nativeEvent.isComposing) {
           e.preventDefault();
-          if (e.shiftKey) insert();
+          if (e.shiftKey || !canSend) insert();
           else void send();
         }
       }}
@@ -198,7 +198,8 @@ export function SnippetPicker({
                 {selected.origin} · {selected.category}
               </small>
               <button className="snippet-favorite" aria-pressed={favorites.includes(selected.key)} onClick={()=>{const next=favorites.includes(selected.key)?favorites.filter(k=>k!==selected.key):[...favorites,selected.key];try{writePreference(store,favoritesKey,JSON.stringify(next));setFavorites(next);}catch(e){setError(`Could not save favorites: ${String(e)}`);}}}>{favorites.includes(selected.key)?'★ Favorite':'☆ Add to favorites'}</button>
-              <RichContent text={selected.body} />
+              <p>{selected.description || selected.key}</p>
+              <details key={`preview:${selected.key}`}><summary>Preview snippet text</summary><RichContent text={selected.body} /></details>
               {workspace && <SnippetSuggestions key={selected.key} workspace={workspace} snippet={selected.key}/>}
             </>
           )}
@@ -208,7 +209,7 @@ export function SnippetPicker({
         <small>
           {blockedReview ? `${activeReviewer} already has these changes in review.` : canSend
             ? "Enter to send · Shift+Enter to insert"
-            : "Insert into your existing draft, then send from the composer."}
+            : "Enter to insert into your draft."}
         </small>
         <button disabled={!selected || busy} onClick={insert}>
           Insert

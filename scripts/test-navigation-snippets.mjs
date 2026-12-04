@@ -113,7 +113,8 @@ try {
   await expect(list.getByRole("option", { selected: true }).locator("strong")).toHaveText("deepclarify");
   assert.equal(await list.evaluate(node => node.scrollTop), 0);
   await search.press("ArrowDown");
-  await expect(dialog.locator(".snippet-preview")).toContainText("Inspect the design and risk.");
+  await dialog.getByText("Preview snippet text", {exact:true}).click();
+  await expect(dialog.locator(".snippet-preview details[open]")).toContainText("Inspect the design and risk.");
   await search.fill("Deep Review");
   await expect(list.getByRole("option", { selected: true }).locator("strong")).toHaveText("deepreview");
   await search.fill("carefully");

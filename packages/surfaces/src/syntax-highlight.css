@@ -1,0 +1,8 @@
+.hljs-attr,.hljs-property,.hljs-title{color:var(--syntax-attr)}
+.hljs-string,.hljs-addition{color:var(--syntax-string)}
+.hljs-number,.hljs-literal{color:var(--syntax-number)}
+.hljs-keyword,.hljs-selector-tag{color:var(--syntax-keyword)}
+.hljs-comment,.hljs-quote{color:var(--syntax-comment)}
+.hljs-built_in,.hljs-type{color:var(--syntax-type)}
+.hljs-title.function_,.hljs-function .hljs-title{color:var(--syntax-function)}
+.hljs-deletion{color:var(--diff-del-text)}

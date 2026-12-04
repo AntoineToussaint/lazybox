@@ -43,7 +43,7 @@ func wireBrowserRequest(r browser.Request) *pb.BrowserRequest {
 // browserRequestEvent is a waiting browser request as a session's pending
 // entry, so every client that shows approvals shows it.
 func browserRequestEvent(r browser.Request) *pb.AgentEvent {
-	text := map[string]string{"site": "Open " + r.Origin, "download": "Download " + r.FileName, "sign_in": "Sign in on " + r.Origin}[r.Kind]
+	text := map[string]string{"site": "Open " + r.Origin, "download": "Download " + r.FileName, "sign_in": "Sign in on " + r.Origin, "login_fill": "Fill with 1Password on " + r.Origin}[r.Kind]
 	data, _ := protojson.Marshal(wireBrowserRequest(r))
 	return &pb.AgentEvent{Type: "browser_request", RequestId: r.ID, Text: text, ProviderDataJson: data}
 }

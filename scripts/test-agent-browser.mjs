@@ -204,6 +204,13 @@ try {
   await reason.press('Enter');
   await expect.poll(() => fake.decisions.at(-1)).toEqual({ requestId: 'site-4', decision: 'deny', reason: 'Use the changelog in the repository instead' });
 
+  fake.request(id, { id: 'credential', kind: 'login_fill', origin: 'https://docs.example.com', reason: 'Read the password from 1Password item fixture-item and fill it on this site.' });
+  await expect(card.getByRole('heading')).toHaveText('Allow this 1Password fill on docs.example.com?');
+  await expect(card).toContainText('password from 1Password item fixture-item');
+  await expect(card.locator('.decision-row')).toHaveCount(2);
+  await card.getByRole('button', { name: 'Deny', exact: true }).click();
+  await expect.poll(() => fake.decisions.at(-1)).toEqual({ requestId: 'credential', decision: 'deny', reason: '' });
+
   // ── A download: allow it once.
   fake.request(id, { id: 'download-1', kind: 'download', url: 'https://docs.example.com/files/report.pdf', origin: 'https://docs.example.com', fileName: 'report.pdf' });
   await expect(card.getByRole('heading')).toHaveText('Claude wants to download report.pdf');

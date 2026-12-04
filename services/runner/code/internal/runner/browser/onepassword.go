@@ -62,6 +62,17 @@ func (m *Manager) FillLogin(ctx context.Context, conversation, request string, e
 	}
 	lease, process := b.changed, m.proc
 	m.mu.Unlock()
+	approval := m.ask(ctx, b, Request{Kind: "login_fill", URL: req.Origin, Origin: req.Origin,
+		Reason: "Read the " + req.Field + " from 1Password item " + req.Item + " and fill it on this site."})
+	if !approval.allow || ctx.Err() != nil {
+		return State{}, errors.New("1Password access was not approved")
+	}
+	m.mu.Lock()
+	current := b.opened && b.controller == "person" && b.changed == lease && b.page.Origin == req.Origin && m.proc == process
+	m.mu.Unlock()
+	if !current || !enabled() {
+		return State{}, errors.New("browser or extension changed; request a new approval")
+	}
 	path, err := exec.LookPath("op")
 	if err != nil {
 		return State{}, errors.New("install the 1Password CLI on the Runner and enable desktop app integration")

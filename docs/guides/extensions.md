@@ -184,7 +184,7 @@ Install either panel from the Extensions catalog. Select a workspace and a conve
 
 ### 1Password
 
-Install **1Password** from Extensions and approve its login-fill permission. On the Runner’s Mac, enable **Settings → Developer → Integrate with 1Password CLI** in 1Password and install the `op` CLI. During **Take over**, focus the username or password field on the HTTPS page. Open **Fill with 1Password**, paste the Login item’s private link or ID, choose the field, then click **Fill field**. Use a Login item with that exact site saved in its website field.
+Install **1Password** from Extensions and approve its login-fill permission. On the Runner’s Mac, enable **Settings → Developer → Integrate with 1Password CLI** in 1Password and install the `op` CLI. During **Take over**, focus the username or password field on the HTTPS page. Open **Fill with 1Password**, paste the Login item’s private link or ID, choose the field, then click **Fill field**. Review the item, field, and destination in the approval card and choose **Allow this fill once**. Every fill requires your approval before Lazybox reads the item. Use a Login item with that exact site saved in its website field.
 
 ### Edit messages
 

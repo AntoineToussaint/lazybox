@@ -66,6 +66,9 @@ test('a browser request reads as what the agent wants, with the choices it offer
   assert.equal(browserRequestHeading(download, 'Claude'), 'Claude wants to download report.pdf');
   assert.deepEqual(decisionRows(download, 'Claude').map(r => r.decision), ['once', 'deny']);
   assert.equal(browserRequestSummary(event({ id: 'b3', kind: 'sign_in', origin: 'https://app.example.com' })), 'Sign in on app.example.com');
+  const fill = browserRequestOf(event({ id: 'b4', kind: 'login_fill', origin: 'https://app.example.com', permission: 'yolo' }));
+  assert.equal(browserRequestHeading(fill, 'Claude'), 'Allow this 1Password fill on app.example.com?');
+  assert.deepEqual(decisionRows(fill, 'Claude').map(r => r.decision), ['once', 'deny']);
   // Malformed data is still a request, never a crash.
   assert.equal(browserRequestOf(create(AgentEventSchema, { type: 'browser_request', requestId: 'x', providerDataJson: new TextEncoder().encode('{') })).kind, 'site');
 });

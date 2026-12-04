@@ -146,7 +146,7 @@ function LoginFill({ origin, sessionId }: { origin: string; sessionId: string })
       <p>Focus the login field on {origin}. In 1Password, choose the Login item and copy its private link or item ID.</p>
       <label>Private link or item ID <input required autoComplete="off" value={item} onChange={e => setItem(e.target.value)}/></label>
       <label>Field <select value={field} onChange={e => setField(e.target.value as typeof field)}><option value="password">Password</option><option value="username">Username</option></select></label>
-      <button type="submit" className="browser-control" disabled={busy}>{busy ? 'Waiting for 1Password…' : 'Fill field'}</button>
+      <button type="submit" className="browser-control" disabled={busy}>{busy ? 'Awaiting approval or 1Password…' : 'Fill field'}</button>
       {status && <span role="status">{status}</span>}
     </form>
   </details>;

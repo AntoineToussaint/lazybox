@@ -864,3 +864,29 @@ not an acceptance check: it never makes a verification review clean.
 
 See [Review agent work](docs/guides/review-agent-work.md) for command recipes,
 regression tests, loop controls, execution limits and checkout isolation.
+
+### PR details and discussion
+
+Open **PR details** on a tracked PR in the Pull requests panel or in workspace
+Changes. The overview shows the GitHub description (including any published
+Lazybox work record), repository labels and failing checks with log links.
+**Conversation** shows PR-wide comments, **Reviews** shows submitted review
+summaries and decisions, and **Code comments** shows file and line feedback.
+Each section is paginated. Use **Refresh** to fetch current GitHub data.
+
+**Mark read** and **Mark unread** persist on this Runner across windows. An
+edited comment becomes unread again. A read mark never resolves a GitHub thread.
+Inline replies go to the original thread. Replies to general comments and review
+summaries go to the PR conversation and link back to their source.
+
+Write a reply yourself, use **Draft with agent** to edit a suggestion, or choose
+**Post agent reply** to authorize generation and publication in one step. Both
+human and agent replies use the connected GitHub account. Direct agent replies
+include a Lazybox attribution. Posting requires GitHub write access.
+
+The creation dialog offers **Change impact** tags for new interfaces, behavior
+changes, breaking changes, migrations and internal changes. Selected tags travel
+with the Markdown description. Conventional Commit subjects group the default
+PR draft by change type. The inbox tag filter includes repository labels,
+declared impact, and the type and scope of conventional PR titles. **Commits**
+shows the type, scope and breaking-change markers for individual commits.

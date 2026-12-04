@@ -275,6 +275,9 @@ service RunnerService {
   rpc CommitWorkspaceChanges(CommitWorkspaceChangesRequest) returns (CommitWorkspaceChangesResponse);
   rpc PushWorkspaceBranch(PushWorkspaceBranchRequest) returns (PushWorkspaceBranchResponse);
   rpc CreatePullRequest(CreatePullRequestRequest) returns (PullRequestStatus);
+  rpc ReadPullDiscussion(PullDiscussionRequest) returns (PullDiscussionPage);
+  rpc MarkPullComment(MarkPullCommentRequest) returns (PullCommentMark);
+  rpc ReplyToPull(ReplyToPullRequest) returns (PullReply);
   rpc SetPullRequestPilot(SetPullRequestPilotRequest) returns (PullRequestPilot);
   rpc GetPullRequest(GetPullRequestRequest) returns (PullRequestStatus);
   rpc MergePullRequest(MergePullRequestRequest) returns (PullRequestStatus);
@@ -1285,6 +1288,7 @@ message ItemPullRequest {
   int64 closed_at_unix_millis = 11;
   // Opaque identity of the displayed head and review or failing jobs.
   string observation_id = 12;
+  repeated string change_impacts = 13;
 }
 message Item {
   ItemRef ref = 1;
@@ -5085,3 +5089,14 @@ message SetPullRequestPilotRequest {
   string session_id = 5; bool ci = 6; bool comments = 7; repeated string reviewers = 8; bool pause = 9;
 }
 message PullRequestPilot { string status = 1; bool active = 2; uint32 remaining = 3; }
+
+message PullDiscussionRequest { string collection_id = 1; ItemRef ref = 2; string section = 3; int32 page = 4; }
+message PullDiscussionEntry {
+  string key = 1; string version = 2; string author = 3; string body = 4; string url = 5;
+  string path = 6; int64 root = 7; string state = 8; string timestamp = 9; bool read = 10;
+}
+message PullDiscussionPage { repeated PullDiscussionEntry entries = 1; int32 next_page = 2; repeated string labels = 3; string description = 4; }
+message MarkPullCommentRequest { string collection_id = 1; ItemRef ref = 2; string key = 3; string version = 4; bool read = 5; }
+message PullCommentMark { bool read = 1; }
+message ReplyToPullRequest { string collection_id = 1; ItemRef ref = 2; int64 root = 3; string body = 4; string operation_id = 5; }
+message PullReply { string url = 1; }

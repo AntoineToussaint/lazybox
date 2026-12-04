@@ -34,7 +34,8 @@ func (e *Engine) observe(ev agent.Event) {
 			}
 		}
 	}
-	if ev.Name != "" {
+	// Tool activity names the current step, independently of the agent’s name.
+	if ev.Name != "" && ev.Type != "activity" {
 		a.Name = ev.Name
 	}
 	if ev.AgentKind != "" {
@@ -88,6 +89,11 @@ func (e *Engine) observe(ev agent.Event) {
 		}
 	case "agent_status":
 		switch agent.Status(ev.Status) {
+		case "":
+			// Metadata can arrive independently of the lifecycle.
+			if !exists {
+				a.Status = agent.Starting
+			}
 		case agent.Starting, agent.Ready, agent.Running, agent.WaitingInput, agent.WaitingApproval, agent.Done, agent.Interrupted, agent.Failed, agent.Stopped, agent.Unknown:
 			if ev.Status != "ready" || (a.Status != agent.Done && a.Status != agent.Interrupted) {
 				a.Status = agent.Status(ev.Status)

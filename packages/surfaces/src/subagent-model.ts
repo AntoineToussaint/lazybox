@@ -42,6 +42,8 @@ export type Subagent = {
   anchor: string;
   /** The one-line task ("Find the flaky test"). */
   name: string;
+  /** A provider-assigned name or nickname. */
+  identity?: string;
   /** Its kind of agent ("Explore", "general-purpose"), when the provider says. */
   type: string;
   /** The full instructions it was given. */
@@ -130,7 +132,9 @@ const DESCRIPTION = 400;
  * `{description, prompt, subagent_type, name?, run_in_background?}`.
  */
 function adoptInput(agent: Subagent, input: Record<string, any>) {
-  agent.name ||= [text(input.description), text(input.name)].find(name => name.trim() && !genericName(name))?.trim() || '';
+  const description = text(input.description).trim(), name = text(input.name).trim();
+  if (!genericName(description)) agent.name ||= description;
+  if (!genericName(name)) agent.identity ||= name;
   agent.type ||= text(input.subagent_type);
   agent.prompt ||= text(input.prompt);
   agent.backgrounded ||= input.run_in_background === true;
@@ -139,7 +143,7 @@ function adoptInput(agent: Subagent, input: Record<string, any>) {
 /** Kinds of agent that tell a reader nothing ("general-purpose"): no badge for them. */
 const GENERIC_TYPES = new Set(['', 'general-purpose', 'general', 'agent', 'local_agent', 'sub-agent', 'subagent', 'default', 'task']);
 /** Names a provider or the Runner gives an agent it knows nothing about. */
-const GENERIC_NAMES = new Set(['', 'agent', 'sub-agent', 'subagent', 'sub agent', 'task']);
+const GENERIC_NAMES = new Set(['', 'agent', 'sub-agent', 'subagent', 'sub agent', 'task', 'command', 'shell command', 'bash', 'mcp__lazybox__command', 'lazybox_command']);
 export const genericType = (type: string) => GENERIC_TYPES.has(type.trim().toLowerCase());
 export const genericName = (name: string) => GENERIC_NAMES.has(name.trim().toLowerCase());
 const MANAGED_TOOLS = new Set(['command', 'mcp__lazybox__command', 'lazybox_command']);
@@ -344,7 +348,7 @@ export class SubagentFold {
     // A background command is never folded into a sub-agent, nor one into it.
     if (!copy || copy.kind !== agent.kind) return;
     this.retired.push(alias);
-    agent.name ||= copy.name; agent.type ||= copy.type; agent.prompt ||= copy.prompt;
+    agent.name ||= copy.name; agent.identity ||= copy.identity; agent.type ||= copy.type; agent.prompt ||= copy.prompt;
     agent.nativeId ||= copy.nativeId; agent.outputFile ||= copy.outputFile;
     agent.error ||= copy.error; agent.progress ||= copy.progress; agent.result ||= copy.result; agent.summary ||= copy.summary;
     agent.tokens ??= copy.tokens; agent.durationMs ??= copy.durationMs;
@@ -455,12 +459,13 @@ export class SubagentFold {
     if (data.status === 'running') {
       const input = data.input && typeof data.input === 'object' ? data.input : undefined;
       const current = this.get(known);
-      if (input && current && (!current.name || !current.type || !current.prompt)) adoptInput(this.edit(known), input);
+      if (input && current && (!current.name || !current.identity || !current.type || !current.prompt)) adoptInput(this.edit(known), input);
       return;
     }
     if (data.status !== 'completed' && data.status !== 'failed') return;
     const current = this.get(known);
-    if (!current) return;
+    // A Codex spawn tool returns when the child is created. Its own lifecycle reports the outcome.
+    if (!current || /(?:^|:)codex:/.test(current.id)) return;
     const agent = this.edit(known);
     // A background sub-agent's call returns at once; its result comes when it settles.
     if (agent.backgrounded) return;
@@ -696,6 +701,8 @@ export class SubagentFold {
     }
     if (text(data.outputFile)) agent.outputFile = data.outputFile;
     if (e.nativeId) agent.nativeId = e.nativeId;
+    const identity = text(data.agentName).trim();
+    if (!genericName(identity)) agent.identity = identity;
     const type = text(data.subagentType);
     if (type) agent.type = type;
     else if (!agent.type && e.agentKind && !['agent', 'local_agent'].includes(e.agentKind)) agent.type = e.agentKind;
@@ -860,6 +867,7 @@ export function subagentLabel(agent: Subagent, runnerName = ''): { kind: string;
   const brief = agent.prompt.split('\n').map(line => line.replace(/^#+\s*/, '').trim()).find(Boolean);
   const title = named?.trim() || (brief ? oneLine(brief, 120) : '');
   if (title) return { kind, title };
+  if (agent.identity) return { kind, title: agent.identity };
   return kind ? { kind: '', title: `${kind} sub-agent` } : { kind: '', title: 'Sub-agent' };
 }
 

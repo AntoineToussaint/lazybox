@@ -429,8 +429,10 @@ first.
 
 ![Sub-agent cards with their task, live step, time and tokens](../images/subagents.webp)
 
-A sub-agent is a card where its parent started it: its task, live state, the
-step it is on (*Reading platform/bin/devbox*), elapsed time, tool count and
+A sub-agent’s card appears where its parent started it. It shows the assigned task
+and, when available, the agent’s name and role. The collapsed card previews the
+assignment, and **Instructions** in the expanded card shows the full brief. The
+card also shows the live state, the step it is on (*Reading platform/bin/devbox*), elapsed time, tool count and
 tokens; once it ends, its outcome and the result it handed back. Open a card to
 follow its own messages and tool calls in a panel docked beside the chat, or
 floating. **■ Stop** on a running sub-agent's card, its chip or its row in

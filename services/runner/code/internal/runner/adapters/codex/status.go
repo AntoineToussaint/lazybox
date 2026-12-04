@@ -59,6 +59,37 @@ func collabStatus(status string) string {
 	}
 }
 
+// ThreadStarted gives the child's identity independently of its spawn prompt.
+func spawnedThread(raw json.RawMessage, root string) (agent.Event, bool) {
+	var p struct {
+		Thread struct {
+			ID, AgentNickname, AgentRole string
+			Source                       json.RawMessage
+		}
+	}
+	if json.Unmarshal(raw, &p) != nil || p.Thread.ID == "" || p.Thread.ID == root {
+		return agent.Event{}, false
+	}
+	var source struct {
+		SubAgent struct {
+			Spawn struct {
+				ParentThreadID string `json:"parent_thread_id"`
+			} `json:"thread_spawn"`
+		}
+	}
+	if json.Unmarshal(p.Thread.Source, &source) != nil || source.SubAgent.Spawn.ParentThreadID == "" {
+		return agent.Event{}, false
+	}
+	data, _ := json.Marshal(map[string]string{
+		"agentName":    boundedRunes(p.Thread.AgentNickname, 120),
+		"subagentType": boundedRunes(p.Thread.AgentRole, 120),
+	})
+	return agent.Event{
+		Type: "agent_status", AgentID: actorID(p.Thread.ID, root), NativeID: p.Thread.ID,
+		ParentAgentID: actorID(source.SubAgent.Spawn.ParentThreadID, root), AgentKind: "agent", Data: data,
+	}, true
+}
+
 // Native collaboration states, rather than tool completion, describe the child.
 // A spawn also names the child after its brief and links it to the spawning
 // call, so a client can show the sub-agent where the parent started it.
@@ -107,7 +138,7 @@ func collaborationEvents(raw json.RawMessage, root string) []agent.Event {
 		}
 		ev := agent.Event{Type: "agent_status", AgentID: actorID(id, root), ParentAgentID: actorID(p.Item.SenderThreadID, root), NativeID: id, AgentKind: "agent", Status: collabStatus(state.Status)}
 		data := map[string]string{}
-		if p.Item.ID != "" {
+		if spawn && len(ids) == 1 && p.Item.ID != "" {
 			data["toolUseId"] = p.Item.ID
 		}
 		if brief != "" {

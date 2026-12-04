@@ -35,7 +35,9 @@ export const subagentTitle = (agent: Subagent, view?: SubagentView | null) => su
 /** "Explore · Map the transcript pipeline": the kind, muted, then the task; one line, the whole on hover only when cut. */
 export function SubagentName({ agent, view, className = 'subagent-who' }: { agent: Subagent; view?: SubagentView | null; className?: string }) {
   const { kind, title } = subagentLabelOf(agent, view);
-  return <span className={className} onPointerEnter={titleWhenTruncated(kind ? `${kind} · ${title}` : title)}>
+  const identity = agent.identity && agent.identity !== title ? agent.identity : undefined;
+  return <span className={className} onPointerEnter={titleWhenTruncated([identity, kind, title].filter(Boolean).join(' · '))}>
+    {identity && <><strong className="subagent-identity">{identity}</strong><span className="subagent-sep" aria-hidden="true"> · </span></>}
     {kind && <><span className="subagent-type">{kind}</span><span className="subagent-sep" aria-hidden="true"> · </span></>}
     <span className="subagent-name">{title}</span>
   </span>;
@@ -215,6 +217,9 @@ export const SubagentCard = memo(function SubagentCard({ id }: { id: string }) {
         </span>
       </span>
     </div>
+    {!expanded && agent.prompt && agent.prompt.trim() !== title && <p className="subagent-goal" onPointerEnter={titleWhenTruncated(agent.prompt)}>
+      {agent.prompt}
+    </p>}
     {action && <div className="subagent-now" aria-live="off">
       <span className="subagent-now-text" onPointerEnter={titleWhenTruncated(action.text)}>{action.text}</span>
     </div>}

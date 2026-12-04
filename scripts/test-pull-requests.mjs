@@ -37,7 +37,7 @@ f.tracked.links.push(
   link({key: 'acme/api#61', checks: 'pending', title: 'Speed up tests'}),
   link({key: 'acme/api#60', state: 'merged', checks: 'success', closedAt: now - 2 * 24 * 3_600_000, title: 'Old work'}),
   link({key: 'acme/api#9', role: 'mentions'}),
-  link({key: 'acme/solutions#558', workspace: 'deleted', deleted: true, draft: true, title: 'Wiki and Robin Builder'}),
+  link({key: 'acme/solutions#558', workspace: 'deleted', deleted: true, draft: true, title: 'Update the deployment guide'}),
   // acme/platform#1121 as an agent's gh pr create left it: open, checks green, a review required.
   link({key: 'acme/platform#1121', workspace: 'beta', session: 'beta-session', member: 'platform', head: 'feature/quietly-brave-otter', checks: 'success', review: 'review_required', mergeableState: 'blocked', total: 69, title: "Retry failed uploads from the worker"}),
 );

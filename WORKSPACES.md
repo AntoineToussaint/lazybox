@@ -1489,3 +1489,9 @@ Open a second workspace or detach a conversation, then place both windows on the
 Use **Move Focused Window to Next Display** to send a detached conversation or workspace to another monitor. Use **Save Current Window Positions** before rearranging a laptop and external displays. **Restore Saved Window Positions** reapplies that snapshot to matching open windows for this Runner. Windows whose display is missing fit onto the primary display. Restoring positions keeps each workspace, conversation and draft open. Normal app restart continues to restore the last live arrangement automatically.
 
 The Back button in the workspace header returns to the previous workspace, conversation, page, or Settings tab in this window. Press Alt+Left or Command+[; Shift+Command+[ and Shift+Command+] change the conversation. While the file editor has the focus, Command+[ and Command+] indent. In Documentation the same shortcuts return through the pages you read, then close the viewer.
+
+When a recorded worktree has become a standalone Git checkout, preserve it with
+`lazybox workspace recover-copy CHECKOUT NEW_DIRECTORY`. This offline command
+copies the full directory, including ignored files and Git history, checks HEAD
+and runs Git's integrity check in the new copy. Use an unused destination outside
+the checkout. The workspace registration is separate from the recovery copy.

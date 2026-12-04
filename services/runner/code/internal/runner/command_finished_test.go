@@ -67,7 +67,7 @@ func TestAnAgentIsToldWhenItsBackgroundCommandEnds(t *testing.T) {
 	if o == nil {
 		t.Fatal("the agent was not told that its background command ended")
 	}
-	for _, want := range []string{"[Lazybox]", "npm run test:settings", suite.Status().ID, "exit 1", "FAIL settings: the toggle is not saved", "not the person"} {
+	for _, want := range []string{"[Lazybox]", "npm run test:settings", suite.Status().ID, "exit 1", "FAIL settings: the toggle is not saved", "not the person", "diagnose the failure", "latest instructions"} {
 		if !strings.Contains(o.Text, want) {
 			t.Errorf("the message misses %q:\n%s", want, o.Text)
 		}
@@ -140,4 +140,10 @@ func TestAnAgentIsToldWhenItsBackgroundCommandEnds(t *testing.T) {
 	if o := told(0); o != nil {
 		t.Fatalf("unexpected message: %s", o.Text)
 	}
+	adapter.Session.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
+	o = told(10 * time.Second)
+	if o == nil || !strings.Contains(o.Text, abandoned.Status().ID) || !strings.Contains(o.Text, "next authorized step") {
+		t.Fatalf("successful background completion did not resume follow-up: %+v", o)
+	}
+
 }

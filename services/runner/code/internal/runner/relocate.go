@@ -21,7 +21,7 @@ type StateRelocation struct{ RepositoryRequests, ConversationStarts int }
 // one was added, and the local folder a pending request proposes) and the
 // conversations an agent asked the person to start (conversation-starts.json:
 // the directory a pending request outside a workspace starts in). Both are
-// loaded and saved as a Runner does, so answered requests past their
+// read without applying startup recovery and saved normally, so answered requests past their
 // retention are dropped as on any save. move maps a path from before the move
 // to where it is now. No Runner may own state; it may be run again.
 func RelocateState(state string, move func(string) string) (StateRelocation, error) {
@@ -34,7 +34,7 @@ func RelocateState(state string, move func(string) string) (StateRelocation, err
 			*field, *changed = now, true
 		}
 	}
-	requests, err := openRepositoryRequests(filepath.Join(state, "repository-requests.json"))
+	requests, err := loadRepositoryRequests(filepath.Join(state, "repository-requests.json"))
 	if err != nil {
 		return done, err
 	}

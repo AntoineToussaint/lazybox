@@ -135,6 +135,28 @@ type repositoryRequests struct {
 }
 
 func openRepositoryRequests(path string) (*repositoryRequests, error) {
+	s, err := loadRepositoryRequests(path)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range s.items {
+		// Older Runners sometimes acknowledged an unfinished provisioning plan.
+		// A persisted ready=false is proof the original answer was premature.
+		if r.State == RequestAdded {
+			for _, member := range r.Added {
+				if !member.Ready {
+					r.State, r.Added, r.Told, r.ResolvedAt = RequestPending, nil, false, time.Time{}
+					break
+				}
+			}
+		}
+	}
+	return s, nil
+}
+
+// loadRepositoryRequests reads the stored records without applying startup
+// recovery. Offline relocation needs the original paths of every receipt.
+func loadRepositoryRequests(path string) (*repositoryRequests, error) {
 	s := &repositoryRequests{path: path, items: map[string]*RepositoryRequest{}, changed: make(chan struct{}), waiting: map[string]int{}, now: time.Now, grace: repositoryNoteGrace}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -148,16 +170,6 @@ func openRepositoryRequests(path string) (*repositoryRequests, error) {
 		return nil, fmt.Errorf("repository requests %s: %w", path, err)
 	}
 	for _, r := range saved {
-		// Older Runners sometimes acknowledged an unfinished provisioning plan.
-		// A persisted ready=false is proof the original answer was premature.
-		if r.State == RequestAdded {
-			for _, member := range r.Added {
-				if !member.Ready {
-					r.State, r.Added, r.Told, r.ResolvedAt = RequestPending, nil, false, time.Time{}
-					break
-				}
-			}
-		}
 		s.items[r.ID] = r
 	}
 	return s, nil

@@ -50,8 +50,8 @@ test('a mission summary leads with what needs the person', () => {
   assert.equal(missionSummary(mission({ missionGate: 'contract' })), 'Waiting for contract approval');
   assert.equal(missionSummary(mission({ tasks: [task({ gate: 'accepted' })] })), 'Waiting for delivery acceptance');
   assert.equal(missionSummary(mission({ accepted: true })), 'Delivery accepted');
-  assert.equal(missionSummary(mission({ tasks: [task({ status: 'needs_you' }), task({ status: 'working' }), task({ status: 'done' }), task({ status: 'canceled' })] })), '1 needs you · 1 working · 1 canceled · 1 of 4 done');
-  assert.equal(missionSummary(mission({ tasks: [task({ status: 'canceled' })] })), '1 canceled · 0 of 1 done');
+  assert.equal(missionSummary(mission({ tasks: [task({ status: 'needs_you' }), task({ status: 'working' }), task({ status: 'done' }), task({ status: 'canceled' })] })), '1 needs you · 1 working · 1 canceled · 1 of 3 done');
+  assert.equal(missionSummary(mission({ tasks: [task({ status: 'canceled' })] })), 'All tasks canceled');
   assert.equal(missionSummary(mission({ tasks: [task({ status: 'blocked' }), task({ status: 'failed' })] })), '1 failed · 1 blocked · 0 of 2 done');
   assert.equal(missionSummary(mission({ canceled: true })), 'Canceled');
   assert.match(missionSummary(mission({ error: 'corrupt' })), /Unreadable/);

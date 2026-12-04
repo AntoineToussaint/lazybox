@@ -9,8 +9,6 @@ import type { ViewStateStore } from '@lazybox/platform';
 import { useRunner } from './RunnerContext';
 import { DraggableDialog, DialogHeader } from './DraggableDialog';
 import { Icon } from './Icons';
-import { ActionMenu } from './ActionMenu';
-import { ActionMenuItems } from './ActionMenuItems';
 import { conversationName } from './conversation-model';
 import { readPreference, writePreference } from './view-state';
 import type { ModuleProps } from './PanelRegistry';
@@ -52,19 +50,11 @@ export function MissionsPanel({ collections, viewState, onShowSession, onShowPan
   const open = missions.missions.filter(m => !m.canceled), closed = missions.missions.filter(m => m.canceled);
   return <section className="missions-panel" aria-label="Missions and tasks">
     <header className="missions-header">
-      {pinned !== undefined && <strong className="missions-heading">{current?.title || "Mission"}</strong>}
-      {pinned === undefined && missions.missions.length > 0 && !creating && current && <ActionMenu className="mission-picker" align="start" label={`Mission: ${current.title}`} title="Choose the mission"
-        summary={<><span className="mission-picker-title">{current.title}</span><small>{current.canceled ? 'Canceled' : missionSummary(current)}</small><Icon name="chevron" size={11}/></>}>
-        <ActionMenuItems items={[
-          ...open.map(m => ({ label: m.title, note: missionSummary(m), checked: m.id === current.id, run: () => choose(m.id) })),
-          closed.length > 0 && { label: 'Canceled', submenu: closed.map(m => ({ label: m.title, checked: m.id === current.id, run: () => choose(m.id) })) },
-        ]}/>
-      </ActionMenu>}
       {pinned === undefined && current && !creating && <button type="button" className="quiet" onClick={() => choose('')}>All missions</button>}
       {!current && !creating && pinned === undefined && <strong className="missions-heading">Missions</strong>}
       {creating && <strong className="missions-heading">New mission</strong>}
       <div className="missions-tools">
-        {pinned === undefined && !creating && missions.missions.length > 0 && <button type="button" className="mission-new" onClick={() => setCreating(true)}><Icon name="plus" size={13}/> New mission</button>}
+        {pinned === undefined && !creating && !current && missions.missions.length > 0 && <button type="button" className="mission-new" onClick={() => setCreating(true)}><Icon name="plus" size={13}/> New mission</button>}
         {openMission && current && !creating && <button type="button" className="quiet" onClick={() => {
           setDetachError('');
           void openMission(current.id).then(() => onReturn?.()).catch(error => setDetachError(message(error)));
@@ -147,6 +137,8 @@ function MissionBoard({ missionId, postTarget, collections, viewState, onShowSes
     catch (e) { setError(message(e)); throw e; }
   };
   const firstTask = !mission.tasks.length && !mission.error && !mission.canceled;
+  const allCanceled = mission.tasks.length > 0 && mission.tasks.every(task => task.status === 'canceled');
+  const TaskList = allCanceled ? 'details' : 'div';
   const addTask = async (title: string, brief: string, blockedBy: string[]) => {
     await change({ case: 'addTask', value: { title, brief, blockedBy, goalId: '' } });
   };
@@ -169,7 +161,7 @@ function MissionBoard({ missionId, postTarget, collections, viewState, onShowSes
     <div className="mission-head">
       {mission.phases.length>0 && <ol aria-label="Mission phases" className="mission-phases">{mission.phases.map(p => <li key={p} aria-current={p===mission.phase?'step':undefined}>{p}</li>)}</ol>}
       <div className="mission-title"><h3>{mission.title}</h3><ItemOriginChip snapshot={mission.origin}/>
-        <span className="mission-process" title={`Process ${mission.process}, pinned when the mission started (${mission.processDigest}). A report asks you to accept the task; only you can.`}>{mission.process === 'solo-pair' ? 'One agent per task' : mission.process}{mission.process === 'issue-to-pr' ? ' · owner approval at contract and delivery' : ' · you accept each task'}</span>
+        {mission.process !== 'solo-pair' && <span className="mission-process" title={`Process ${mission.process}, pinned when the mission started (${mission.processDigest}). A report asks you to accept the task; only you can.`}>{mission.process}{mission.process === 'issue-to-pr' ? ' · owner approval at contract and delivery' : ' · you accept each task'}</span>}
       </div>
       {workspaces && <p className="mission-workspaces">{workspaces}</p>}
       <MissionTabs mission={mission} tab={tab} onTab={chooseTab}/>
@@ -205,7 +197,9 @@ function MissionBoard({ missionId, postTarget, collections, viewState, onShowSes
     {!firstTask && !mission.canceled && !mission.error && (adding
       ? <AddTask mission={mission} onClose={() => setAdding(false)} onAdd={addTask}/>
       : <button type="button" className="mission-add-task" onClick={() => setAdding(true)}><Icon name="plus" size={13}/> Add task</button>)}
-    {mission.tasks.length > 0 && <div className="mission-columns">
+    {mission.tasks.length > 0 && <TaskList>
+      {allCanceled && <summary>Canceled tasks ({mission.tasks.length})</summary>}
+      <div className="mission-columns">
       {columns.map(column => <section key={column.key} className={`mission-column column-${column.key}`} aria-labelledby={`column-${mission.id}-${column.key}`}>
         <h4 id={`column-${mission.id}-${column.key}`}>{column.title}<span>{board[column.key].length}</span></h4>
         {!board[column.key].length && <p className="mission-column-empty">{column.empty}</p>}
@@ -217,7 +211,8 @@ function MissionBoard({ missionId, postTarget, collections, viewState, onShowSes
           onReject={() => setDialog({ kind: 'reject', task })} onCancel={() => setDialog({ kind: 'cancel', task })}
           onNotice={setNotice} onError={setError}/>)}</ul>
       </section>)}
-    </div>}
+      </div>
+    </TaskList>}
     <OrchestratorStrip collections={collections} mission={mission} onNotice={setNotice} onError={setError} change={change}/>
     <MissionHistory mission={mission} now={now}/>
     </div>}
@@ -236,7 +231,7 @@ function MissionBoard({ missionId, postTarget, collections, viewState, onShowSes
       onClose={() => setDialog(undefined)} onConfirm={async note => { await change({ case: 'reject', value: { taskId: dialog.task.id, note } }, `Asked for changes on “${dialog.task.title}”.`); setDialog(undefined); }}/>}
     {dialog?.kind === 'cancel' && <NoteDialog title={`Cancel “${dialog.task.title}”?`} label="Why" placeholder="Optional" confirm="Cancel task" danger
       body="A canceled task takes no more reports or evidence. Its conversation keeps running until you stop it."
-      onClose={() => setDialog(undefined)} onConfirm={async note => { await change({ case: 'cancelTask', value: { taskId: dialog.task.id, reason: note } }, `Canceled “${dialog.task.title}”.`); setDialog(undefined); }}/>}
+      onClose={() => setDialog(undefined)} onConfirm={async note => { await change({ case: 'cancelTask', value: { taskId: dialog.task.id, reason: note } }, `Task canceled: ${dialog.task.title}`); setDialog(undefined); }}/>}
   </div>;
 }
 
@@ -350,7 +345,7 @@ function OrchestratorStrip({ collections, mission, onNotice, onError, change }: 
       {g.budgetState === 'exhausted' && <BudgetStop mission={mission} grantId={g.id} cap={g.ceiling?.budgetUsd || 0} spent={g.spentUsd} reserved={g.reservedUsd} change={change}/>}
     </div>)}
     {(() => { const held = reviewHeld(mission); return held && live.length > 0 && <p className="missions-notice tone-warn mission-review-held" role="status"><Icon name="pending" size={13}/> {held.waiting === 1 ? '1 task waits' : `${held.waiting} tasks wait`} for your review; new agents are held until you accept or send back work.</p>; })()}
-    {!live.length && <button type="button" className="mission-orchestrate" disabled={!candidates.length} title={candidates.length ? 'Let one of your conversations start and drive agents for this mission' : 'Open a conversation first'} onClick={() => setGranting(true)}><Icon name="subagent" size={13}/> Let a conversation run agents…</button>}
+    {!live.length && <button type="button" className="mission-orchestrate" disabled={!candidates.length} title={candidates.length ? 'Let one of your conversations start and drive agents for this mission' : 'Open a conversation first'} onClick={() => setGranting(true)}><Icon name="subagent" size={13}/> Choose an orchestrator</button>}
     {granting && <GrantDialog collections={collections} missionId={mission.id} candidates={candidates} onClose={() => setGranting(false)}/>}
   </div>;
 }

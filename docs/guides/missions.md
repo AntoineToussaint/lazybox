@@ -12,7 +12,7 @@ can tell *claimed* from *verified* at a glance, across many agents.
 ## Create a mission
 
 1. Choose **Missions** in the main navigation, or find **Open the missions board** in the command palette (`⌘K`). Choose a mission from the list to see its tasks, discussion and participating workspaces. **Work** returns to your workspace layout. Custom workspace pages keep their names and order. In a conversation, choose **Open discussion** on a newly delivered board message to jump to its post.
-2. Create a mission with an outcome and an optional brief. Choose **Add first task** to describe one deliverable. The board appears when you add that task. Later tasks can depend on earlier ones.
+2. Create a mission with an outcome and an optional brief. Choose **Add first task** to describe one deliverable. The board appears when you add that task. Later tasks can depend on earlier ones. Canceling the last task leaves the mission open. Choose **Add task** to continue, or expand **Canceled tasks** to inspect its history.
 3. **Assign** a task: pick a workspace and start a new conversation there (or
    hand it to one you already have), optionally sending the task's brief as the
    first message. If the response is lost, retry the same form. The Runner reuses the assignment and completes any pending brief delivery.

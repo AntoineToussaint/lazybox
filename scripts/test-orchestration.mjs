@@ -183,8 +183,8 @@ async function run(scheme) {
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Missions', exact: true }).click();
   await page.locator('.mission-directory-row').filter({hasText:'Ship search'}).first().click();
   await expect(panel.locator('.mission-orchestrator')).toHaveCount(0, { timeout: 10_000 });
-  await expect(panel.getByRole('button', { name: 'Let a conversation run agents…' })).toBeVisible();
-  await panel.getByRole('button', { name: 'Let a conversation run agents…' }).click();
+  await expect(panel.getByRole('button', { name: 'Choose an orchestrator' })).toBeVisible();
+  await panel.getByRole('button', { name: 'Choose an orchestrator' }).click();
   const picker = sheet.getByLabel('Conversation', {exact:true});
   await expect(picker).toHaveValue('');
   await expect(sheet.getByRole('button', { name: 'Let it run agents' })).toBeDisabled();

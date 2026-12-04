@@ -72,7 +72,7 @@ try {
   releaseList.resolve();
   await listFinished.promise;
   await page.unroute('**/ListMissions');
-  await expect(panel.locator('.mission-process')).toHaveText('One agent per task · you accept each task');
+  await expect(panel.getByText('Ship the parser split', {exact:true})).toHaveCount(1);
   await expect(panel.getByRole('heading', { name: 'Start with one task' })).toBeVisible();
   await expect(panel.locator('.mission-column')).toHaveCount(0);
 
@@ -304,14 +304,25 @@ try {
   await expect(docs.locator('.mission-status')).toHaveText('Needs you');
 
   // A second mission; the choice is kept across a reload.
+  await panel.getByRole('button', { name: 'All missions' }).click();
   await panel.getByRole('button', { name: 'New mission' }).click();
   await panel.getByLabel('Outcome').fill('Speed up startup');
   await panel.getByRole('button', { name: 'Create mission' }).click();
   await expect(panel.getByRole('heading', { name: 'Speed up startup' })).toBeVisible();
-  // The mission picker is the app's menu, each mission with its summary.
-  await panel.getByLabel('Mission: Speed up startup', { exact: true }).click();
-  await page.getByRole('group', { name: 'Mission: Speed up startup menu' }).getByRole('button', { name: /^Ship the parser split\s*1 needs you · 1 of 2 done$/ }).click();
-  await expect(panel.getByLabel('Mission: Ship the parser split', { exact: true })).toBeVisible();
+  await panel.getByRole('button', {name: 'Add first task'}).click();
+  await panel.getByLabel('Task', {exact: true}).fill('Profile startup');
+  await panel.getByRole('button', {name: 'Add task', exact: true}).click();
+  await panel.getByRole('button', {name: 'More actions for Profile startup'}).click();
+  await panel.getByRole('menuitem', {name: 'Cancel task…'}).click();
+  await page.getByRole('dialog').getByRole('button', {name: 'Cancel task', exact:true}).click();
+  await expect(panel.locator('.mission-summary')).toHaveText('All tasks canceled');
+  await expect(panel.locator('.mission-columns')).toBeHidden();
+  await expect(panel.getByRole('button', {name: 'Add task', exact:true})).toBeVisible();
+  await panel.getByText('Canceled tasks (1)', {exact:true}).click();
+  await expect(panel.locator('.mission-card')).toContainText('Profile startup');
+  await panel.getByRole('button', { name: 'All missions' }).click();
+  await panel.locator('.mission-directory-row').filter({hasText:'Ship the parser split'}).click();
+  await expect(panel.getByRole('heading', {name:'Ship the parser split'})).toBeVisible();
   await drainPageErrors(errors);assert.deepEqual(errors, []);
   await page.reload();
   await page.locator('.mission-directory-row').filter({hasText:'Ship the parser split'}).click();

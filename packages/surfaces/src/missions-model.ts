@@ -75,8 +75,9 @@ export function missionSummary(mission: Mission): string {
   const needs = count('needs_you') + count('claimed_done');
   const working = tasks.filter(t => columnOf(t.status) === 'working').length;
   const failed = count('failed'), blocked = count('blocked'), canceled = count('canceled');
+  if (canceled === tasks.length) return 'All tasks canceled';
   return [failed && `${failed} failed`, blocked && `${blocked} blocked`, needs && `${needs} need${needs === 1 ? 's' : ''} you`,
-    working && `${working} working`, canceled && `${canceled} canceled`, `${count('done')} of ${tasks.length} done`].filter(Boolean).join(' · ');
+    working && `${working} working`, canceled && `${canceled} canceled`, `${count('done')} of ${tasks.length - canceled} done`].filter(Boolean).join(' · ');
 }
 
 const short = (sha: string) => sha.slice(0, 7);

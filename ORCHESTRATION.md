@@ -895,7 +895,7 @@ report and reply; approvals go to the person). Both are constants in
 `runner/orchestrator.go`, apart from `commandBriefing`.
 
 **On screen.** `/orchestrate` (⌘K *Let this conversation run agents…*, or the
-board's *Let a conversation run agents…*) opens the grant sheet. The header
+board's *Choose an orchestrator*) opens the grant sheet. The header
 shows **Orchestrator n/m**; its card lists the ceiling and the agents with
 their state, and revokes. A child's header leads to its orchestrator
 (`Session.lineage`, which the Agents panel can nest by). The board shows the

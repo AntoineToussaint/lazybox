@@ -99,7 +99,7 @@ Use `lazybox agents ls` to inspect the grant and its managed children.
 ## Give a conversation the right
 
 In the conversation, type `/orchestrate` (or ⌘K → **Let this conversation run
-agents…**). From the Missions board, **Let a conversation run agents…** does
+agents…**). From the Missions board, **Choose an orchestrator** does
 opens the sheet for that mission. Choose a conversation explicitly. Each option shows the workspace it runs in. Opening the sheet from a conversation instead fixes the conversation and defaults to a new mission titled from that conversation. You can edit the title or select an existing mission.
 
 The sheet asks:

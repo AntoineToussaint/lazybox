@@ -504,7 +504,7 @@ build, a test's `.cache` or an agent's worktree under `.claude/worktrees` being
 deleted. Spotlight needs no exclusion: it does not index `.cache` or `.claude`,
 which are hidden directories.
 
-Dev reports readiness when its Runner answers and the rebuilt desktop opens.
+Latest to Dev validates the fetched revision and stops the old launcher before fast-forwarding the checkout it watches. Dev reports readiness when its Runner answers and the rebuilt desktop opens.
 If a launcher predates the managed shutdown receipt, close it yourself before
 the first managed rebuild. latest-to-working builds from a Git archive of the selected commit while the old
 Working app runs. It fetches origin's main and leaves the home checkout's files

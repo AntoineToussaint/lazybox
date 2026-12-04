@@ -32,7 +32,7 @@ const link = ({key, workspace = 'alpha', session = 'alpha-session', head = 'agen
 });
 f.tracked.links.push(
   link({key: 'acme/api#812', head: api.branch, checks: 'failure', failing: ['lint', 'unit-api'], total: 14, title: 'Fix refund rounding'}),
-  link({key: 'acme/api#77', checks: 'success', review: 'changes_requested', title: 'Tidy the ledger'}),
+  link({key: 'acme/api#77', session: '', checks: 'success', review: 'changes_requested', title: 'Tidy the ledger'}),
   link({key: 'acme/web#90', workspace: 'beta', session: 'beta-session', checks: 'success', review: 'approved', mergeable: true, mergeableState: 'clean', title: 'Release notes page'}),
   link({key: 'acme/api#61', checks: 'pending', title: 'Speed up tests'}),
   link({key: 'acme/api#60', state: 'merged', checks: 'success', closedAt: now - 2 * 24 * 3_600_000, title: 'Old work'}),
@@ -138,6 +138,14 @@ try {
   assert.equal(replies[1].root, '45');
   assert.equal(replies[1].body, 'Verified rounding.\n\n— claude via Lazybox');
   await detailButton.click();
+
+  const noSource = panel.locator('.pr-item').filter({hasText:'acme/api#77'}).getByRole('button',{name:'PR details'});
+  await noSource.click();
+  const unlinked = panel.getByRole('region',{name:'PR details for acme/api#77'});
+  await unlinked.getByRole('button',{name:'Add PR comment'}).click();
+  await expect(unlinked.getByRole('button',{name:'Draft with agent'})).toHaveAttribute('title','No source conversation linked to this PR');
+  await expect(unlinked.getByRole('button',{name:'Post agent reply'})).toBeDisabled();
+  await noSource.click();
 
   // j/k move; s on the failing one asks, Enter sends; nothing is sent before the confirmation.
   await panel.locator('.pr-row').first().focus();

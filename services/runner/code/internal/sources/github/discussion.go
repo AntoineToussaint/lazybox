@@ -107,6 +107,23 @@ func (c *Client) Discussion(ctx context.Context, token, repository string, numbe
 	return out, nil
 }
 
+// RejectedReply indicates GitHub confirmed the comment was not published.
+type RejectedReply struct{ Cause error }
+
+func (e *RejectedReply) Error() string { return e.Cause.Error() }
+func (e *RejectedReply) Unwrap() error { return e.Cause }
+
+func replyError(err error, response *sdk.Response) error {
+	cause := writeError(err, response)
+	if response != nil && response.Response != nil {
+		switch response.StatusCode {
+		case 400, 401, 403, 404, 405, 409, 410, 422, 429:
+			return &RejectedReply{Cause: cause}
+		}
+	}
+	return cause
+}
+
 func (c *Client) Reply(ctx context.Context, token, repository string, number, root int64, body string) (string, error) {
 	owner, name, err := splitName(repository)
 	if err != nil {
@@ -119,13 +136,13 @@ func (c *Client) Reply(ctx context.Context, token, repository string, number, ro
 	if root != 0 {
 		row, r, e := client.PullRequests.CreateCommentInReplyTo(ctx, owner, name, int(number), body, root)
 		if e != nil {
-			return "", writeError(e, r)
+			return "", replyError(e, r)
 		}
 		return row.GetHTMLURL(), nil
 	}
 	row, r, e := client.Issues.CreateComment(ctx, owner, name, int(number), sdk.IssueCommentRequest{Body: body})
 	if e != nil {
-		return "", writeError(e, r)
+		return "", replyError(e, r)
 	}
 	return row.GetHTMLURL(), nil
 }

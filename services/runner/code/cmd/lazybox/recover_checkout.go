@@ -72,8 +72,15 @@ func recoverCheckout(ctx context.Context, source, destination string) error {
 	if err = os.Mkdir(destination, 0700); err != nil {
 		return err
 	}
-	if out, e := exec.CommandContext(ctx, "cp", "-pR", source+"/.", destination).CombinedOutput(); e != nil {
-		return fmt.Errorf("incomplete recovery copy at %s: %w: %s", destination, e, out)
+	// Copy children so cp cannot replace the private destination's mode.
+	entries, err := os.ReadDir(source)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if out, e := exec.CommandContext(ctx, "cp", "-pR", filepath.Join(source, entry.Name()), destination).CombinedOutput(); e != nil {
+			return fmt.Errorf("incomplete recovery copy at %s: %w: %s", destination, e, out)
+		}
 	}
 	top, err := git(destination, "rev-parse", "--show-toplevel")
 	if err != nil {

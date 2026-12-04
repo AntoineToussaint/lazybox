@@ -7,7 +7,7 @@ import { humanError as errorText } from './human-error';
 
 /** The conversation that did the work: the page's selection, else the
  * workspace's most recent open coding conversation. */
-export function useWorkConversation(workspaceId: string, sessionId: string) {
+export function useWorkConversation(workspaceId: string, sessionId: string, allowWorkspaceFallback = true) {
   const { api } = useRunner();
   const [loaded, setLoaded] = useState<{ api: typeof api; workspaceId: string; sessionId: string; conversation?: Session }>();
   useEffect(() => {
@@ -18,13 +18,14 @@ export function useWorkConversation(workspaceId: string, sessionId: string) {
         if (session?.successorExecutionId) session = (await api.getSession({ sessionId: session.successorExecutionId }, { signal: control.signal, timeoutMs: 10000 })).session || session;
         return session;
       }
+      if (!allowWorkspaceFallback) return undefined;
       const history = await api.listHistory({ collectionId: workspaceId, limit: 20 }, { signal: control.signal, timeoutMs: 10000 });
       const coding = history.sessions.filter(session => !session.purpose || session.purpose === 'coding');
       return coding.find(session => !session.closed) || coding[0];
     };
     void load().then(value => { if (!control.signal.aborted) setLoaded({ api, workspaceId, sessionId, conversation: value }); }, () => { if (!control.signal.aborted) setLoaded(undefined); });
     return () => control.abort();
-  }, [api, workspaceId, sessionId]);
+  }, [api, workspaceId, sessionId, allowWorkspaceFallback]);
   return loaded?.api === api && loaded.workspaceId === workspaceId && loaded.sessionId === sessionId ? loaded.conversation : undefined;
 }
 

@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -92,5 +93,20 @@ func TestPullDiscussionSectionsAndReplyDestinations(t *testing.T) {
 func TestChangeImpacts(t *testing.T) {
 	if got := changeImpacts("Description\r\n## Change impact\r\n\r\n`New interface` · `Behavior change`\r\n"); !slices.Equal(got, []string{"New interface", "Behavior change"}) {
 		t.Fatal(got)
+	}
+}
+
+func TestReplyDistinguishesRefusalsFromUnknownOutcomes(t *testing.T) {
+	for _, status := range []int{403, 422, 429, 500, 503} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(status)
+			fmt.Fprint(w, `{"message":"failed"}`)
+		}))
+		_, err := NewAt(server.URL).Reply(context.Background(), "token", "t/r", 3, 0, "reply")
+		server.Close()
+		var rejected *RejectedReply
+		if err == nil || errors.As(err, &rejected) != (status < 500) {
+			t.Fatalf("status %d: %v", status, err)
+		}
 	}
 }

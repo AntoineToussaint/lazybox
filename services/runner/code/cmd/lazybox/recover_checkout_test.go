@@ -23,9 +23,16 @@ func TestRecoverCheckout(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(source, "local"), []byte("unsaved"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Chmod(source, 0755); err != nil {
+		t.Fatal(err)
+	}
 	dest := filepath.Join(dir, "saved")
 	if err := recoverCheckout(context.Background(), source, dest); err != nil {
 		t.Fatal(err)
+	}
+	info, err := os.Stat(dest)
+	if err != nil || info.Mode().Perm() != 0700 {
+		t.Fatalf("destination must be private: %v %v", info, err)
 	}
 	if err := os.Rename(source, source+"-away"); err != nil {
 		t.Fatal(err)

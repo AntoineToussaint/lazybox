@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PullDiscussionEntry, PullDiscussionPage } from '@lazybox/protocol';
+import { useTrackedItems } from './useTrackedPulls';
 import { useRunner } from './RunnerContext';
 import { useAgentDraft, useWorkConversation } from './use-pr-draft';
 import { classifyCommit } from './pr-classification';
 import { humanError } from './human-error';
 import { RichContent } from './RichContent';
 type DiscussionTarget = {
-  key: string; collectionId: string; sessionId: string; title: string; url: string;
+  key: string; collectionId: string; title: string; url: string;
   detail: string; failingChecks: readonly {name:string;url:string}[];
 };
 
@@ -77,7 +78,9 @@ export function PullDiscussion({pull}:{pull:DiscussionTarget}) {
 
 function ReplyComposer({pull,target,close,sent}:{pull:DiscussionTarget;target:PullDiscussionEntry|'general';close():void;sent(url:string):void}){
   const {api}=useRunner();
-  const session=useWorkConversation(pull.collectionId,pull.sessionId);
+  const {links} = useTrackedItems();
+  const source = links.find(link => link.collectionId === pull.collectionId && link.role === 'delivers' && link.item?.ref?.provider === 'github' && link.item.ref.key === pull.key)?.sessionId;
+  const session=useWorkConversation(pull.collectionId,source || '',false);
   const draft=useAgentDraft(session?.collectionId === pull.collectionId ? session : undefined);
   const [body,setBody]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const operation=useRef(crypto.randomUUID());
@@ -102,7 +105,7 @@ function ReplyComposer({pull,target,close,sent}:{pull:DiscussionTarget;target:Pu
     }catch(e){setError(humanError(e));}
   };
   return <div className="pr-reply"><label>{thread ? `Reply to ${thread.author}`:'New PR comment'}<textarea autoFocus value={body} disabled={busy||draft.waiting} onChange={e=>edit(e.target.value)}/></label>
-    <footer><button type="button" disabled={busy||draft.waiting||!draft.available} title={draft.unavailableReason} onClick={()=>void askAgent(false)}>{draft.waiting?'Drafting…':'Draft with agent'}</button>
+    <footer><button type="button" disabled={busy||draft.waiting||!draft.available} title={source ? draft.unavailableReason : 'No source conversation linked to this PR'} onClick={()=>void askAgent(false)}>{draft.waiting?'Drafting…':'Draft with agent'}</button>
       <button type="button" disabled={busy||draft.waiting||!draft.available} title="Generate a reply and publish it through the connected GitHub account" onClick={()=>void askAgent(true)}>Post agent reply</button>
       <button type="button" disabled={busy} onClick={close}>Cancel</button>
       <button type="button" disabled={busy||draft.waiting||!body.trim()} onClick={()=>void submit(body)}>{busy?'Posting…':'Post to GitHub'}</button></footer>

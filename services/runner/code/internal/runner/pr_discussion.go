@@ -74,9 +74,13 @@ func (b *Bench) ReplyToDiscussion(ctx context.Context, workspace string, ref ite
 	return onceAction(ctx, b.History, []string{"pr-reply", workspace, ref.ID(), strconv.FormatInt(root, 10), operation, body}, func(start func()) (string, error) {
 		var url string
 		err := b.githubCredential(ctx, func(token string) error {
-			start()
 			var err error
 			url, err = api.Reply(ctx, token, repo, n, root, body)
+			// The reservation already exists. Keep it on success or uncertainty.
+			var rejected *github.RejectedReply
+			if !errors.As(err, &rejected) {
+				start()
+			}
 			return err
 		})
 		return url, err

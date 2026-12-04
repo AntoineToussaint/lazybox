@@ -186,7 +186,7 @@ const REVIEW_LABEL: Record<string, string> = { approved: 'Approved', changes_req
 const MERGE_METHODS = [['squash', 'Squash and merge'], ['merge', 'Create a merge commit'], ['rebase', 'Rebase and merge']] as const;
 const readMethod = () => { try { return localStorage.getItem('lazybox:merge-method') || 'squash'; } catch { return 'squash'; } };
 
-function PullRequestCard({ workspaceId, sessionId, member, pr, fix, launcher, onSendChecks, onMerged, onRefresh }: { workspaceId: string; sessionId: string; member: string; pr: PullRequestStatus; fix: boolean; launcher?: ReviewLauncher; onSendChecks(): void; onMerged(pr: PullRequestStatus): void; onRefresh(): void }) {
+function PullRequestCard({ workspaceId, member, pr, fix, launcher, onSendChecks, onMerged, onRefresh }: { workspaceId: string; member: string; pr: PullRequestStatus; fix: boolean; launcher?: ReviewLauncher; onSendChecks(): void; onMerged(pr: PullRequestStatus): void; onRefresh(): void }) {
   const { api } = useRunner();
   const [details,setDetails] = useState(false);
   const [method, setMethod] = useState(readMethod);
@@ -222,7 +222,7 @@ function PullRequestCard({ workspaceId, sessionId, member, pr, fix, launcher, on
       {pr.state === 'open' && REVIEW_LABEL[pr.reviewDecision] && <span className={`ship-chip review-${pr.reviewDecision}`}>{REVIEW_LABEL[pr.reviewDecision]}</span>}
       <small>{pr.state === 'merged' ? `into ${pr.base}${pr.mergeCommit ? ` · ${pr.mergeCommit.slice(0, 8)}` : ''}` : `${pr.branch} → ${pr.base}`}</small></p>
     <button type="button" aria-expanded={details} onClick={()=>setDetails(!details)}>PR details</button>
-    {details && <PullDiscussion key={pr.url} pull={{collectionId:workspaceId,sessionId,key:pr.githubRepository+'#'+pr.number,url:pr.url,title:pr.title,detail:checksSummary(pr),failingChecks:failing}}/>}
+    {details && <PullDiscussion key={pr.url} pull={{collectionId:workspaceId,key:pr.githubRepository+'#'+pr.number,url:pr.url,title:pr.title,detail:checksSummary(pr),failingChecks:failing}}/>}
     {pr.state === 'open' && <details className="ship-checks" open={failing.length > 0}>
       <summary><span className={`ship-checks-state is-${pr.checksState}`}><Icon name={pr.checksState === 'failure' ? 'cross' : pr.checksState === 'pending' ? 'pending' : pr.checksState === 'success' ? 'check' : 'skip'} size={13}/></span>Checks · {checksSummary(pr)}</summary>
       {pr.checks.length > 0 ? <ul>{pr.checks.map((check, index) => <CheckRow key={check.name + index} check={check}/>)}</ul> : <p className="ship-muted">No CI checks reported for this commit.</p>}
@@ -308,7 +308,7 @@ export function RepositoryShip({ workspaceId, repo, conversation, launcher, onCh
     {quiet && repo.upstream && !pr?.found && <p className="ship-muted"><Icon name="check" size={12}/>Up to date with {repo.upstream}</p>}
     {repo.githubRepository && pr?.unavailable && <p className="ship-muted">{pr.unavailable}</p>}
     {prError && <p className="ship-muted ship-warning" role="status">Pull request status unavailable: {prError}</p>}
-    {pr?.found && <PullRequestCard sessionId={conversation?.id || ''} workspaceId={workspaceId} member={repo.member} pr={pr} fix={step === "fix"} launcher={launcher} onSendChecks={sendChecks} onRefresh={() => setPrRevision(value => value + 1)} onMerged={value => { setPr(value); setNotice(`Merged #${value.number} into ${value.base}`); onChanged(); }}/>}
+    {pr?.found && <PullRequestCard workspaceId={workspaceId} member={repo.member} pr={pr} fix={step === "fix"} launcher={launcher} onSendChecks={sendChecks} onRefresh={() => setPrRevision(value => value + 1)} onMerged={value => { setPr(value); setNotice(`Merged #${value.number} into ${value.base}`); onChanged(); }}/>}
     {(notice || error) && <p role={error ? 'alert' : 'status'} className={error ? 'ship-error' : 'ship-notice'}>{error || notice}</p>}
     {dialog === 'commit' && <CommitDialog workspaceId={workspaceId} repo={repo} conversation={conversation} onClose={() => setDialog('')} onDone={text => { setDialog(''); setNotice(text); onChanged(); setPrRevision(value => value + 1); }}/>}
     {dialog === 'create' && <CreatePullRequestDialog workspaceId={workspaceId} repo={repo} conversation={conversation} defaultBranch={pr?.defaultBranch || repo.defaultBranch.replace(/^origin\//, '')} onClose={() => setDialog('')} onCreated={(value, text) => { setDialog(''); setPr(value); setNotice(text); onChanged(); setPrRevision(value => value + 1); }}/>}

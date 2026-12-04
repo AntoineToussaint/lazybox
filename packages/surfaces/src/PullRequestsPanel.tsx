@@ -160,7 +160,7 @@ function PullRow({ pull, now, workspace, agent, state, confirming, onOpen, onAsk
       </button>}
       {pull.url && <a className="icon-button" href={pull.url} target="_blank" rel="noreferrer" aria-label={`Open ${pull.repository}#${pull.number} on GitHub`} title="Open on GitHub (o)"><Icon name="external" size={13}/></a>}
     </span>
-    {details && <PullDiscussion pull={{collectionId:pull.link.collectionId,sessionId:pull.link.sessionId,key:pull.link.item!.ref!.key,title:pull.title,url:pull.url,detail:pull.detail,failingChecks:pull.link.item?.pullRequest?.failingChecks || []}}/>}
+    {details && <PullDiscussion pull={{collectionId:pull.link.collectionId,key:pull.link.item!.ref!.key,title:pull.title,url:pull.url,detail:pull.detail,failingChecks:pull.link.item?.pullRequest?.failingChecks || []}}/>}
     {confirming && <div className="pr-confirm" role="group" aria-label={`Confirm ${reactionParts[confirming].confirmName}`}>
       <span>{confirmation(pull, confirming, agent)}</span>
       <button ref={confirmButton} type="button" className="primary" onClick={() => onConfirm(confirming)}>{reactionParts[confirming].confirmButton}</button>

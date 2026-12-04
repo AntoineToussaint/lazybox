@@ -700,6 +700,7 @@ try {
   // Two real windows share the floor; a short interruption answers the
   // background request and then releases the focused reply's next sentence.
   const team = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await collectContextPageErrors(team, errors);
   await team.addInitScript(fakeSpeech);
   Object.assign(f.sessions[1], { status: 'done', busy: false, pending: [], agents: root('done', Date.now()) });
   const beta = f.openEvents('beta-session');
@@ -822,6 +823,8 @@ try {
     await expect(status).toHaveText('Listening');
     await expect.poll(() => mobile.evaluate(() => !!window.__speech.active)).toBe(true);
   }
+  await drainPageErrors(errors);
+  assert.deepEqual(errors, [], "no page errors during cross-window Talk");
   await team.close();
   console.log('voice: dictation, commands, palette, read-aloud and settings passed');
 } finally {

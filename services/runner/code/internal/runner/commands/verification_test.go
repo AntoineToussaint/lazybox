@@ -31,6 +31,7 @@ func TestVerificationIsolation(t *testing.T) {
 		name, script string
 		pass         bool
 	}{
+		{"git status and diff", `git init -q && printf before > tracked && git add tracked && git -c user.name=test -c user.email=test@example.invalid commit -qm baseline && printf after > tracked && test "$(git status --short -- tracked)" = " M tracked" && git diff HEAD -- tracked | grep -q "^+after"`, true},
 		{"inside", "printf ok > result; test \"$(cat result)\" = ok", true},
 		{"outside write", "printf changed > \"$1\"", false},
 		{"outside read", "cat \"$1\"", false},

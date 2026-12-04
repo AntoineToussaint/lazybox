@@ -108,7 +108,7 @@ func TestDetachedExecutionIsAdoptedWithItsLiveState(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = applied(t, native)
-	native.Events <- agent.Event{Type: "turn_started", SessionID: "native-ref", Cursor: 4}
+	native.Events <- agent.Event{Type: "turn_started", SessionID: "native-ref", TurnID: "root-turn", Cursor: 4}
 	native.Events <- agent.Event{Type: "approval", RequestID: "r1", Cursor: 5}
 	await(t, e, "approval")
 	if commits, _ := native.AwaitCommits(ctx, 2); len(commits) != 2 || commits[1] != 5 {
@@ -132,7 +132,7 @@ func TestDetachedExecutionIsAdoptedWithItsLiveState(t *testing.T) {
 		t.Fatal(err)
 	}
 	attach := a.Session.Open.Host.Attach
-	if attach == nil || attach.Cursor != 5 || attach.Reference != "native-ref" || string(attach.State) != `{"host":"fixture-host"}` {
+	if attach == nil || attach.Cursor != 5 || attach.Reference != "native-ref" || attach.ActiveTurnID != "root-turn" || string(attach.State) != `{"host":"fixture-host"}` {
 		t.Fatalf("adapter not re-attached from the recorded facts: %+v", attach)
 	}
 	snapshot := next.Snapshot()

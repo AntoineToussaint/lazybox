@@ -231,6 +231,9 @@ func AdoptStopped(ctx context.Context, adapter agent.Adapter, open agent.Open, s
 		replayed[key] = n
 	}
 	hosting.Attach = &agent.Attachment{State: record.Provider, Reference: saved.Reference, Cursor: scan.cursor, Responded: responded, Transcript: transcript.String(), Replayed: replayed}
+	if scan.turnOpen && scan.turnThread == saved.Reference {
+		hosting.Attach.ActiveTurnID = scan.turnID
+	}
 	open.Host = &hosting
 	life, cancel := context.WithCancel(ctx)
 	s, err := adapter.Open(life, open)
@@ -390,6 +393,7 @@ type journalScan struct {
 	// delivered since the last turn ended or started, and its turn has not
 	// started.
 	turnOpen, awaitingStart bool
+	turnThread, turnID      string
 	// pending are the approvals and questions recorded and not resolved.
 	pending map[string]agent.Event
 }
@@ -469,6 +473,7 @@ func scanJournal(ctx context.Context, spool *journal.Journal) (journalScan, erro
 		root := v.AgentID == "" || v.AgentID == "root"
 		switch v.Type {
 		case "profile_changed":
+			s.turnThread, s.turnID = "", ""
 			s.cursor = 0
 			s.interrupting = ""
 			partial = map[uint64]map[string]int{}
@@ -479,6 +484,7 @@ func scanJournal(ctx context.Context, spool *journal.Journal) (journalScan, erro
 			}
 		case "turn_started":
 			if root {
+				s.turnThread, s.turnID = v.SessionID, v.TurnID
 				s.lastStarted = int(i) + 1
 				s.turnOpen, s.awaitingStart = true, false
 			}

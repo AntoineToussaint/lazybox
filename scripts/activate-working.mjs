@@ -2,13 +2,14 @@
 // launcher must outlive both this action and its temporary source archive.
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { DESKTOP_BUILD_LIMIT_MS, DESKTOP_WINDOW_LIMIT_MS, environmentPaths, prebuildRunner, promote, readValidatedRelease, registerOnlyCurrentApp, waitForDesktop, workingAppPath } from './environments.mjs';
+import { DESKTOP_BUILD_LIMIT_MS, DESKTOP_WINDOW_LIMIT_MS, environmentPaths, prebuildRunner, promote, readValidatedRelease, registerOnlyCurrentApp, unregisterWorkingApp, waitForDesktop, workingAppPath } from './environments.mjs';
 import { attachClient, controlService, serviceStatus } from './runner-service.mjs';
+import { stopProcessGroup } from './desktop-dev.mjs';
 
 const exec = promisify(execFile);
 async function optionalJSON(path) {
@@ -88,23 +89,27 @@ async function detached(command, args, cwd, env, log) {
   } finally { await fd.close(); }
 }
 
-async function startWorking(root, paths, source, installed, directory, waitForWindow = true, windowLimitMs) {
+async function startWorking(root, paths, source, installed, directory, { waitForWindow = true, windowLimitMs, validation = false, onLaunch } = {}) {
   const log = join(directory, 'launch.log'), receipt = join(directory, 'desktop-ready');
   const env = { ...process.env, LAZYBOX_V2_ENVIRONMENTS: root };
+  if (validation) {
+    env.LAZYBOX_DESKTOP_VALIDATION = '1';
+    env.XDG_CONFIG_HOME = join(root, 'config');
+  }
   if (waitForWindow) env.LAZYBOX_WORKING_DESKTOP_READY = receipt;
   let launcher;
   try {
     if (installed) {
       const oldEndpoint = await optionalJSON(paths.endpoint);
-      await controlService(root, 'install');
-      await controlService(root, 'start');
+      await controlService(root, 'install', { env });
+      await controlService(root, 'start', { env });
       const deadline = Date.now() + 180_000;
       for (;;) {
         const endpoint = await optionalJSON(paths.endpoint);
         if (endpoint?.token && endpoint.token !== oldEndpoint?.token) {
           let probed = false;
           try {
-            await attachClient(root, { launch: async (binary, args) => {
+            await attachClient(root, { env, launch: async (binary, args) => {
               probed = true;
               launcher = await detached(binary, args, source, { ...env, LAZYBOX_DEV_DESKTOP_READY: receipt }, log);
             } });
@@ -119,11 +124,57 @@ async function startWorking(root, paths, source, installed, directory, waitForWi
     }
     // With a service, `launcher` is the app itself. Without one it is the terminal
     // launcher, which starts the Runner first and holds the app to its own limit.
+    onLaunch?.(launcher);
     if (waitForWindow) await waitForDesktop(receipt, launcher, () => false, windowLimitMs ?? (installed ? DESKTOP_WINDOW_LIMIT_MS : DESKTOP_BUILD_LIMIT_MS));
+    return launcher;
   } catch (error) {
-    launcher?.kill('SIGTERM');
+    if (!validation) launcher?.kill('SIGTERM');
     throw error;
   }
+}
+
+export async function validateWorking(root, id, source, installed, directory, windowLimitMs) {
+  const isolated = await realpath(await mkdtemp(join(directory, 'validation-')));
+  const paths = environmentPaths(isolated, 'working');
+  let desktop;
+  let failure;
+  try {
+    await mkdir(paths.directory);
+    await symlink(join(root, 'releases'), join(isolated, 'releases'), 'dir');
+    await writeFile(join(paths.directory, 'current.json'), JSON.stringify({ id }), { mode: 0o600 });
+    await startWorking(isolated, paths, source, installed, directory, {
+      validation: true, windowLimitMs, onLaunch: child => { desktop = child; },
+    });
+  } catch (error) {
+    failure = error;
+  }
+  const cleanupFailures = [];
+  const cleanup = async (step, action) => {
+    try { await action(); }
+    catch (error) { cleanupFailures.push(new Error(`${step}: ${error.message}`, { cause: error })); }
+  };
+  if (installed) {
+    await cleanup('close validation desktop', () => stopProcessGroup(desktop));
+    await cleanup('stop validation service', () => controlService(isolated, 'stop'));
+    await cleanup('uninstall validation service', async () => {
+      // The supervisor may acknowledge stop before the process exits.
+      for (let i = 0; i < 10; i++) {
+        if (!(await serviceStatus(isolated)).running) break;
+        await delay(200);
+      }
+      await controlService(isolated, 'uninstall');
+    });
+  } else {
+    await cleanup('stop validation launcher', () => stopLauncher(paths.lock));
+  }
+  await cleanup('unregister validation app', () => unregisterWorkingApp(paths));
+  await cleanup('remove validation directory', () => rm(isolated, { recursive: true, force: true }));
+  if (cleanupFailures.length) {
+    const details = cleanupFailures.map(error => error.message).join('. ');
+    throw new AggregateError(cleanupFailures, failure ? `${failure.message}. Cleanup failed: ${details}` : `Cleanup failed: ${details}`, { cause: failure });
+  }
+  if (failure) throw failure;
+  console.log('Working validation passed: the isolated Runner answered and the desktop rendered.');
 }
 
 export async function activateWorking(root, id, { windowLimitMs, build, register } = {}) {
@@ -138,6 +189,13 @@ export async function activateWorking(root, id, { windowLimitMs, build, register
   const pin = join(paths.directory, 'current.json'), previous = await optionalJSON(pin);
   await mkdir(paths.directory, { recursive: true });
   const directory = await mkdtemp(join(paths.directory, 'update-'));
+  console.log('Validating Working ' + id + ' before stopping the current installation. Output: ' + join(directory, 'launch.log'));
+  try {
+    await validateWorking(root, id, source, service.installed, directory, windowLimitMs);
+    await rm(join(directory, 'desktop-ready'), { force: true });
+  } catch (error) {
+    throw new Error(`Working validation failed: ${error.message}. See ${directory}`, { cause: error });
+  }
   console.log('Starting Working from ' + id + '. Launcher output: ' + join(directory, 'launch.log'));
   let stopped = false, promoted = false;
   try {
@@ -150,7 +208,7 @@ export async function activateWorking(root, id, { windowLimitMs, build, register
     await promote(root, id);
     promoted = true;
     await registerOnlyCurrentApp(root, id, register);
-    await startWorking(root, paths, source, service.installed, directory, true, windowLimitMs);
+    await startWorking(root, paths, source, service.installed, directory, { windowLimitMs });
   } catch (error) {
     try {
       if (promoted) {
@@ -164,7 +222,7 @@ export async function activateWorking(root, id, { windowLimitMs, build, register
           await registerOnlyCurrentApp(root, previous.id, register);
         } else await rm(pin, { force: true });
       }
-      if (previous && stopped) await startWorking(root, paths, source, service.installed, directory, false);
+      if (previous && stopped) await startWorking(root, paths, source, service.installed, directory, { waitForWindow: false });
       else if (previous && promoted && service.installed) await controlService(root, 'install');
     } catch (rollback) {
       throw new Error(`Working activation failed: ${error.message}. Recovery failed: ${rollback.message}. See ${directory}`);

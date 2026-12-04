@@ -13,9 +13,8 @@ export function runnerLaunchEnvironment(inherited) {
 
 // Both terminal and native-service launch paths use the same Codefly contract.
 // Values are resolved filesystem locators, never credentials or allocated ports.
-export function runnerArguments({ paths, source, snippetAdapter, snippetDirectory, subscriptionState, cliDir, restartRequest, actionsFile }) {
-  const args = ['run', 'service', 'runner', '--runtime-context', 'native', '--temporary-ports', '--headless'];
-  const settings = {
+export function runnerSettings({ paths, source, snippetAdapter, snippetDirectory, subscriptionState, cliDir, restartRequest, actionsFile }) {
+  return {
     LAZYBOX_V2_STATE: paths.state,
     LAZYBOX_V2_ENVIRONMENTS: dirname(paths.directory),
     LAZYBOX_V2_WORKTREE_ROOT: join(paths.directory, 'collections'),
@@ -39,6 +38,11 @@ export function runnerArguments({ paths, source, snippetAdapter, snippetDirector
     // The person's actions and hooks file (POWER.md), shared by Dev and Working.
     ...(actionsFile ? { LAZYBOX_V2_ACTIONS_FILE: actionsFile } : {}),
   };
+}
+
+export function runnerArguments(options) {
+  const args = ['run', 'service', 'runner', '--runtime-context', 'native', '--temporary-ports', '--headless'];
+  const settings = runnerSettings(options);
   for (const [key, value] of Object.entries(settings)) args.push('--set', `runner:${key}=${value}`);
   return args;
 }

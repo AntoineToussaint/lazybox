@@ -184,10 +184,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      # A release whose `codefly sync` reproduces the committed output byte for
-      # byte; the service agent (go-grpc 0.1.70) is pinned separately in
+      # Protocol 1 CLI paired with the agent pinned in
       # services/runner/service.codefly.yaml. Bump both deliberately.
-      CODEFLY_VERSION: "0.1.212"
+      CODEFLY_VERSION: "0.1.265"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7

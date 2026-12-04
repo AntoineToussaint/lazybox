@@ -212,20 +212,39 @@ test('the Working action replaces an installed Codefly service and waits for its
   const statusPath = join(f.root, 'service.json'), calls = join(f.root, 'calls');
   await writeFile(statusPath, JSON.stringify({ ref: { label: serviceLabel(f.root) }, installed: true, running: true, version: 'old' }));
   await writeFile(f.executable, `#!${process.execPath}
-    const fs = require('node:fs'), action = process.argv[3];
-    const path = ${JSON.stringify(statusPath)}, status = JSON.parse(fs.readFileSync(path));
-    if (action !== 'status') fs.appendFileSync(${JSON.stringify(calls)}, action + '\\n');
+    const fs = require('node:fs'), [action, label] = process.argv.slice(3);
+    const live = label === ${JSON.stringify(serviceLabel(f.root))};
+    const path = ${JSON.stringify(statusPath)} + (live ? '' : '-' + label);
+    const status = fs.existsSync(path) ? JSON.parse(fs.readFileSync(path)) : { ref: { label }, installed: false, running: false };
+    if (action !== 'status') fs.appendFileSync(${JSON.stringify(calls)}, (live ? '' : 'validation:') + action + '\\n');
+    if (action === 'stop' && !live && fs.existsSync(${JSON.stringify(join(f.root, 'fail-validation-stop'))})) {
+      status.running = false;
+      fs.writeFileSync(path, JSON.stringify(status));
+      console.error('validation stop failed');
+      process.exit(1);
+    }
     if (action === 'stop') status.running = false;
-    if (action === 'install') status.version = process.argv[process.argv.indexOf('--version') + 1];
+    if (action === 'uninstall') status.installed = false;
+    if (action === 'install') {
+      status.version = process.argv[process.argv.indexOf('--version') + 1];
+      status.installed = true;
+      const state = process.argv.find(arg => arg.startsWith('--public-arg=runner:LAZYBOX_V2_STATE=')).split('=').slice(2).join('=');
+      status.endpoint = require('node:path').join(state, 'endpoint.json');
+    }
     if (action === 'start') {
       status.running = true;
-      fs.writeFileSync(${JSON.stringify(f.paths.endpoint)}, ${JSON.stringify(JSON.stringify(endpoint))});
+      fs.writeFileSync(status.endpoint, ${JSON.stringify(JSON.stringify(endpoint))});
     }
     fs.writeFileSync(path, JSON.stringify(status));
     console.log(JSON.stringify(status));
   `);
   await mkdir(join(f.app, 'Contents/MacOS'), { recursive: true });
-  await writeFile(join(f.app, 'Contents/MacOS/lazybox-v2-desktop'), '#!/bin/sh\nprintf ready > "$LAZYBOX_DEV_DESKTOP_READY"\nsleep 1\n', { mode: 0o700 });
+  const failValidation = join(f.root, 'fail-validation');
+  await writeFile(join(f.app, 'Contents/MacOS/lazybox-v2-desktop'), `#!/bin/sh
+if [ "$LAZYBOX_DESKTOP_VALIDATION" = 1 ] && [ -f '${failValidation}' ]; then exit 1; fi
+printf ready > "$LAZYBOX_DEV_DESKTOP_READY"
+sleep 1
+`, { mode: 0o700 });
   await writeFile(join(f.root, 'releases/candidate/release.json'), JSON.stringify({
     version: 3, id: 'candidate', revision: 'fixture', sourceDigest: await digestTree(f.source),
     appDigest: await digestTree(f.app, () => true), workerDigest: await digestTree(join(f.source, 'workers/claude-sdk/dist'), () => true),
@@ -236,7 +255,23 @@ test('the Working action replaces an installed Codefly service and waits for its
   try {
     // The fixture release holds no Go source, and macOS is not told about its app.
     await activateWorking(f.root, 'candidate', { build: async () => {}, register: async () => {} });
-    assert.equal(await readFile(calls, 'utf8'), 'stop\ninstall\nstart\n');
+    assert.equal(await readFile(calls, 'utf8'), 'validation:install\nvalidation:start\nvalidation:stop\nvalidation:uninstall\nstop\ninstall\nstart\n');
+    const liveStatus = await readFile(statusPath, 'utf8');
+    await writeFile(calls, '');
+    await writeFile(failValidation, '');
+    await writeFile(join(f.root, 'fail-validation-stop'), '');
+    await assert.rejects(
+      activateWorking(f.root, 'candidate', { build: async () => {}, register: async () => {} }),
+      /Working validation failed: Desktop did not finish starting.*Cleanup failed: stop validation service/,
+    );
+    assert.equal(await readFile(statusPath, 'utf8'), liveStatus);
+    assert.equal(await readFile(calls, 'utf8'), 'validation:install\nvalidation:start\nvalidation:stop\nvalidation:uninstall\n');
+    const { readdir } = await import('node:fs/promises');
+    for (const entry of await readdir(f.paths.directory)) {
+      if (entry.startsWith('update-')) {
+        assert.ok(!(await readdir(join(f.paths.directory, entry))).some(name => name.startsWith('validation-')));
+      }
+    }
   } finally {
     for (const [index, key] of ['LAZYBOX_V2_CODEFLY', 'LAZYBOX_BUILD_REVISION'].entries()) {
       if (previous[index] === undefined) delete process.env[key]; else process.env[key] = previous[index];

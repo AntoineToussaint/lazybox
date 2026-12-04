@@ -126,7 +126,12 @@ fn validate_endpoint(value: &str) -> Result<String, Box<dyn Error>> {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let context = tauri::generate_context!();
+    let mut context = tauri::generate_context!();
+    if std::env::var("LAZYBOX_DESKTOP_VALIDATION").as_deref() == Ok("1") {
+        // The candidate opens beside the live app, with its own singleton
+        // socket and app data directory.
+        context.config_mut().identifier.push_str(".validation");
+    }
     // Only a release build carries an updater configuration (updates.rs).
     let updater = updates::configured(context.config());
     let mut builder = tauri::Builder::default();

@@ -19,12 +19,8 @@ async function cleanMain(home) {
     throw new Error('Repository home must be a clean checkout of main');
   }
 }
-// The revision to build: origin's main, fetched now. `moveHome` also brings the
-// home checkout's files to it, which only Dev needs: Dev runs from that
-// checkout. Working builds from an archive of the commit, so an update of
-// Working alone leaves the checkout where it is. Moving it used to change the
-// source under a running Dev, whose Runner then rebuilt and restarted and
-// whose page reloaded, half updated, every time Working was updated.
+// Fetch the revision once for both channels. The caller decides when the
+// home checkout can move without reloading a live source-watching Dev.
 export async function selectRevision(home, { moveHome = true, beforeMove } = {}) {
   await cleanMain(home);
   await git(home, 'fetch', '--no-write-fetch-head', 'origin', '+refs/heads/main:refs/remotes/origin/main');
@@ -35,7 +31,7 @@ export async function selectRevision(home, { moveHome = true, beforeMove } = {})
     throw error;
   }
   if (!moveHome) return revision;
-  await beforeMove?.();
+  await beforeMove?.(revision);
   await cleanMain(home);
   await git(home, 'merge', '--ff-only', '--no-overwrite-ignore', revision);
   if (await git(home, 'rev-parse', 'HEAD') !== revision) throw new Error('Home revision changed during update');
@@ -67,36 +63,104 @@ export async function stopDev(lock) {
   try { control = await controlFile(lock); }
   catch { throw new Error('Dev launcher has no ready control receipt. Its owner must stop it before the first managed rebuild'); }
   if (!/^[a-f0-9-]{36}$/.test(control.nonce)) throw new Error('Invalid Dev control receipt');
+  if (!control.source) {
+    // Receipts from older launchers did not record the checkout they watch.
+    // Recover it before stopping so a launcher started outside home can return.
+    try {
+      const { stdout } = await exec('lsof', ['-a', '-p', String(pid), '-d', 'cwd', '-Fn']);
+      const field = stdout.split('\n').find(line => line.startsWith('n/'));
+      if (field && await exists(join(field.slice(1), 'scripts', 'environments.mjs'))) control.source = field.slice(1);
+    } catch { /* fall back to the unchanged home checkout */ }
+  }
   try { await writeFile(join(lock, 'stop-' + control.nonce), '', { flag: 'wx', mode: 0o600 }); }
   catch (error) { if (error.code !== 'EEXIST') throw error; }
   for (let i = 0; i < 300 && await exists(lock); i++) await delay(100);
   if (await exists(lock)) throw new Error('Dev launcher still holds its lock');
+  return control;
 }
-async function dev({ home, root, revision, env }) {
+async function launchDev({ source, root, revision, prepared, env }) {
   const directory = join(root, 'dev'), lock = join(directory, 'launch.lock');
   await mkdir(directory, { recursive: true });
-  await cleanMain(home);
-  if (await git(home, 'rev-parse', 'HEAD') !== revision) throw new Error('Home moved before Dev launch');
-  if (!await exists(join(home, 'scripts/managed-build.mjs'))) throw new Error('Selected main has no managed Dev launcher');
-  await stopDev(lock);
-  await run(home, 'make', ['deps']);
   const request = randomUUID(), log = join(directory, 'build-' + request + '.log');
   console.log('[Dev] Starting launcher. Build output: ' + log);
   const fd = await open(log, 'wx', 0o600);
   let child;
   try {
-    child = spawn(process.execPath, ['scripts/environments.mjs', 'dev'], { cwd: home, env: { ...env, LAZYBOX_BUILD_REQUEST: request }, detached: true, stdio: ['ignore', fd.fd, fd.fd] });
+    child = spawn(process.execPath, ['scripts/environments.mjs', prepared ? 'prepared-dev' : 'dev'], {
+      cwd: source, env: { ...env, LAZYBOX_BUILD_REQUEST: request, LAZYBOX_BUILD_REVISION: revision },
+      detached: true, stdio: ['ignore', fd.fd, fd.fd],
+    });
     await once(child, 'spawn');
   } finally { await fd.close(); }
   child.unref();
   const reader = await open(log, 'r');
   try {
-    return await waitForDev({ reader, child, log, lock, request, revision, home });
+    await waitForDev({ reader, child, log, lock, request, revision });
+  } catch (error) {
+    if (child.exitCode === null && !child.signalCode) {
+      child.kill('SIGTERM');
+      for (let i = 0; i < 300 && child.exitCode === null && !child.signalCode; i++) await delay(100);
+    }
+    throw error;
   } finally { await reader.close(); }
 }
-async function waitForDev({ reader, child, log, lock, request, revision, home }) {
+async function archiveSource(home, temp, revision) {
+  const archive = join(temp, 'source.tar'), source = join(temp, 'source');
+  await mkdir(source);
+  await git(home, 'archive', '--format=tar', '--output', archive, revision);
+  await run(source, 'tar', ['-xf', archive]);
+  await rm(archive);
+  return source;
+}
+async function withSource(home, root, revision, build) {
+  const temp = await mkdtemp(join(root, 'build-source-'));
+  try {
+    return await build(await archiveSource(home, temp, revision));
+  } finally { await rm(temp, { recursive: true, force: true }); }
+}
+async function dev({ home, root, revision, env }) {
+  const previousRevision = await git(home, 'rev-parse', 'HEAD');
+  const builds = join(root, 'dev', 'builds'), lock = join(root, 'dev', 'launch.lock');
+  await mkdir(builds, { recursive: true });
+  const candidate = await mkdtemp(join(builds, 'build-source-'));
+  let previous, live = false;
+  try {
+    const source = await archiveSource(home, candidate, revision);
+    if (!await exists(join(source, 'scripts/managed-build.mjs'))) throw new Error('Selected main has no managed Dev launcher');
+    await run(source, process.execPath, ['scripts/environments.mjs', 'prepare-dev'], env);
+    const isolated = join(candidate, 'environment');
+    await run(source, process.execPath, ['scripts/environments.mjs', 'validate-prepared-dev'], {
+      ...env, LAZYBOX_V2_ENVIRONMENTS: isolated,
+    });
+    await rm(isolated, { recursive: true, force: true });
+    await cleanMain(home);
+    if (await git(home, 'rev-parse', 'HEAD') !== previousRevision) throw new Error('Home moved during Dev preparation');
+    await git(home, 'merge-base', '--is-ancestor', 'HEAD', revision);
+    await git(home, 'read-tree', '--dry-run', '-u', '-m', 'HEAD', revision);
+    previous = await stopDev(lock);
+    await launchDev({ source, root, revision, prepared: true, env });
+    live = true;
+    await cleanMain(home);
+    await git(home, 'merge', '--ff-only', '--no-overwrite-ignore', revision);
+    return 'running';
+  } catch (error) {
+    if (previous && !live) {
+      try {
+        await launchDev({ source: previous.source || home, root, revision: previous.revision || previousRevision, prepared: previous.prepared === true, env });
+      } catch (recovery) {
+        throw new Error(`${error.message}. Previous Dev could not be restarted: ${recovery.message}`, { cause: error });
+      }
+      throw new Error(`${error.message}. Previous Dev restarted.`, { cause: error });
+    }
+    throw error;
+  } finally {
+    if (!live) await rm(candidate, { recursive: true, force: true });
+  }
+}
+async function waitForDev({ reader, child, log, lock, request, revision }) {
   const buffer = Buffer.alloc(16384);
-  for (;;) {
+  const deadline = Date.now() + 30 * 60_000;
+  while (Date.now() < deadline) {
     let bytesRead;
     do {
       ({ bytesRead } = await reader.read(buffer));
@@ -106,22 +170,16 @@ async function waitForDev({ reader, child, log, lock, request, revision, home })
     if (await exists(join(lock, 'control.json'))) {
       const receipt = await controlFile(lock);
       if (receipt.request === request && receipt.revision === revision) {
-        await cleanMain(home);
-        if (await git(home, 'rev-parse', 'HEAD') !== revision) throw new Error('Home moved during Dev build');
-        return 'running';
+        return;
       }
     }
     await delay(500);
   }
+  throw new Error('Dev launcher timed out. See ' + log);
 }
 async function working({ home, root, revision, env }) {
   // Build only tracked bytes from the selected commit, even if home changes.
-  const temp = await mkdtemp(join(root, 'build-source-'));
-  try {
-    const archive = join(temp, 'source.tar'), source = join(temp, 'source');
-    await mkdir(source);
-    await git(home, 'archive', '--format=tar', '--output', archive, revision);
-    await run(source, 'tar', ['-xf', archive]);
+  return withSource(home, root, revision, async source => {
     const stage = spawn(process.execPath, ['scripts/environments.mjs', 'stage'], {
       cwd: source, env, stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
     });
@@ -132,7 +190,7 @@ async function working({ home, root, revision, env }) {
     if (!candidate?.id || candidate.revision !== revision) throw new Error('Missing candidate revision receipt');
     await run(source, process.execPath, ['scripts/activate-working.mjs', candidate.id], env);
     return 'running ' + candidate.id;
-  } finally { await rm(temp, { recursive: true, force: true }); }
+  });
 }
 /** How long a lock without an owner record is taken to be a build that has just begun. */
 export const OWNERLESS_LOCK_GRACE_MS = 30_000;
@@ -188,7 +246,11 @@ export async function rebuild({ home, root, channel, channels = { Dev: dev, Work
   try {
     await writeFile(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid, started: new Date().toISOString() }));
     let revision;
-    try { revision = await selectRevision(home, { moveHome: selected.some(([name]) => name === 'Dev'), beforeMove: () => stopDev(join(root, 'dev', 'launch.lock')) }); }
+    try {
+      revision = await selectRevision(home, {
+        moveHome: channels.Dev !== dev && selected.some(([name]) => name === 'Dev'),
+      });
+    }
     catch (error) {
       for (const [name] of selected) report(`[${name}] skipped: ${error.message}`);
       throw error;

@@ -71,7 +71,7 @@ func ToolReplaySafe(name string, args json.RawMessage) bool {
 	if json.Unmarshal(args, &call) != nil {
 		return false
 	}
-	return call.Action == "interactive_read" || call.Action == "read" || call.Action == "tail" || call.Action == "wait" || call.Action == "actions"
+	return call.Action == "review_diff" || call.Action == "interactive_read" || call.Action == "read" || call.Action == "tail" || call.Action == "wait" || call.Action == "actions"
 }
 
 // ReviewCommandAllowed limits reviewers to inspection and the dedicated verification workflow.
@@ -81,7 +81,7 @@ func ReviewCommandAllowed(args json.RawMessage) bool {
 		return false
 	}
 	switch call.Action {
-	case "read", "tail", "wait", "actions", "verify", "test":
+	case "read", "tail", "wait", "actions", "review_diff", "verify", "test":
 		return true
 	default:
 		return false

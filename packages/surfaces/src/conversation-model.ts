@@ -90,32 +90,144 @@ export function mergeConversations(saved: readonly Session[], live: readonly Ses
   });
 }
 
-/** Never present an account profile ID as model information. */
-/**
- * A model's name as people say it: "claude-opus-5-5" is "Opus 5.5",
- * "gpt-5.1-codex-max" is "GPT-5.1 Codex Max". An id it does not recognise
- * stays as it is; " (requested)" is said in the tooltip instead.
- */
-export function modelName(id: string): string {
+export type ProviderModel = { value: string; displayName: string; description: string; effortLevels?: readonly string[] };
+
+const GPT_ID = /^gpt-(\d+(?:\.\d+)?)((?:-[a-z]+)*)$/i;
+
+/** Recognized GPT IDs use the same hyphenated name in every surface, including views without a catalog. */
+export function modelName(id: string, catalog: readonly { value: string; displayName: string }[] = []): string {
   const raw = id.replace(/\s*\(requested\)$/, '').trim();
+  const gpt = GPT_ID.exec(raw);
+  if (gpt) return `GPT-${gpt[1]}${gpt[2].toLowerCase().replace(/-[a-z]/g, initial => initial.toUpperCase())}`;
+  const listed = catalog.find(model => model.value.toLowerCase() === raw.toLowerCase());
+  if (listed?.displayName && listed.displayName !== listed.value) return listed.displayName;
   const claude = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(\[1m\])?$/i.exec(raw);
   if (claude) return `${claude[1][0].toUpperCase()}${claude[1].slice(1)} ${claude[2]}${claude[3] ? '.' + claude[3] : ''}${claude[4] ? ' (1M)' : ''}`;
-  const gpt = /^gpt-(\d+(?:\.\d+)?)((?:-[a-z]+)*)$/i.exec(raw);
-  if (gpt) return `GPT-${gpt[1]}${gpt[2].split('-').filter(Boolean).map(word => ' ' + word[0].toUpperCase() + word.slice(1)).join('')}`;
   // A family alias on its own ("fable", before the provider says which Fable) is still a name.
   if (/^(opus|sonnet|haiku|fable)$/.test(raw)) return raw[0].toUpperCase() + raw.slice(1);
   return raw;
 }
-/** "Claude · Opus 5.5", or the agent alone before a model is known: the chat header and the message box say the same. */
-export function agentModelText(agentName: string, modelLabel: string): string {
-  const model = modelName(modelLabel);
-  return model ? `${agentName} · ${model}` : agentName;
+/** Format the model ID before adding effort and state to the visible label. */
+export function modelPresentation(agent: string, id: string, {
+  catalog, effort, status, requested = false,
+}: {
+  catalog?: Parameters<typeof modelName>[1];
+  effort?: string;
+  status?: string;
+  requested?: boolean;
+} = {}) {
+  const label = [modelName(id, catalog), effort, status].filter(Boolean).join(' · ');
+  return {
+    label,
+    text: [agent, label].filter(Boolean).join(' · '),
+    hint: [id || agent, effort, status, requested && 'requested; the provider has not confirmed it yet'].filter(Boolean).join(' · '),
+    requested,
+  };
 }
-export function sessionModelLabel(session?:Session,reportedModel=''):string {
- if(reportedModel)return reportedModel;
- if(session?.model)return session.modelReported?session.model:`${session.model} (requested)`;
- return '';
+export type ModelPresentation = ReturnType<typeof modelPresentation>;
+
+/**
+ * A listed model is the session's: by id, by name, or by the name its id
+ * says — the agent reports "claude-opus-5-5" and lists "opus" as "Opus 5.5".
+ */
+export function sameModel(model: ProviderModel, current: string): boolean {
+  if (!current) return false;
+  const c = current.trim().toLowerCase(), said = modelName(current).toLowerCase();
+  const value = model.value.toLowerCase(), name = model.displayName.toLowerCase();
+  // Two pinned snapshots can have the same display name.
+  if (PINNED_MODEL.test(value) && PINNED_MODEL.test(c)) return value === c;
+  if (value === c || name === c || name === said || modelName(model.value).toLowerCase() === said) return true;
+  // An alias of the current model ("opus", listed as "Opus"): resolveModel would
+  // take it for this model. A name with its own version ("Fable 5.1") must match it.
+  return isModelAlias(value) && said.startsWith(`${name} `);
 }
+/** A family alias Claude Code takes: one word, no version ("opus", "sonnet"). */
+export const isModelAlias = (value: string) => /^[a-z]+$/.test(value);
+const PINNED_MODEL = /-\d{8}(?:\[1m\])?$/;
+
+/** Names for the running turn and the next message come from the same catalog. */
+export function conversationModels(agent: string, catalog: readonly ProviderModel[], {
+  selected, observed, reported, model = '', effort, busy, unavailable,
+}: {
+  selected?: string; observed?: string; reported?: string; model?: string;
+  effort?: string; busy?: boolean; unavailable?: boolean;
+}) {
+  const listed = selected && (catalog.find(entry => entry.value === selected) || { value: selected, displayName: selected, description: '' });
+  const confirmed = !!listed && sameModel(listed, observed || '');
+  const pending = !!selected && !confirmed && (!!busy || !!unavailable || !!observed);
+  const requested = !!model && !reported && !observed;
+  const active = confirmed || pending ? observed || '' : selected || reported || observed || model;
+  return {
+    active: modelPresentation(agent, active, {
+      catalog, effort: pending ? undefined : effort, requested: requested && !pending,
+      status: pending && !observed ? 'Model unreported' : undefined,
+    }),
+    next: modelPresentation(agent, pending ? selected : active, {
+      catalog, effort, requested, status: unavailable ? 'unavailable' : pending ? 'selected for next turn' : undefined,
+    }),
+  };
+}
+
+/**
+ * The models `/model` and the picker list: the Runner's list for the
+ * provider first (Claude's current models by id, or what Codex lists), then
+ * whatever else the running agent listed — Claude Code's older models and
+ * aliases, a subscription's own. A model both list (by id or by name) is
+ * listed once, the first time.
+ */
+export function mergeModels(provider: readonly ProviderModel[], listed: readonly ProviderModel[]): ProviderModel[] {
+  const out: ProviderModel[] = [];
+  const byId = new Map<string, ProviderModel>();
+  const byName = new Map<string, ProviderModel>();
+  for (const model of [...provider, ...listed]) {
+    if (!model.value) continue;
+    const id = model.value.toLowerCase();
+    const name = (model.displayName || model.value).toLowerCase();
+    const named = byName.get(name);
+    // An alias can share a display name with its model. Two pinned snapshots
+    // sharing a name still have different IDs and must remain selectable.
+    const existing = byId.get(id) || (PINNED_MODEL.test(id) ? undefined : named);
+    if (existing) {
+      if (model.effortLevels?.length) existing.effortLevels = model.effortLevels;
+      continue;
+    }
+    const entry = { ...model, displayName: model.displayName || model.value, description: model.description || '' };
+    byId.set(id, entry);
+    if (!named) byName.set(name, entry);
+    out.push(entry);
+  }
+  return out;
+}
+
+/** A provider's full model ID: "claude-opus-5", "gpt-6", "gpt-6.1-sol". */
+const FULL_ID = /^(?:claude-[a-z]+-\d+(?:-\d+)*(?:\[1m\])?|gpt-\d+(?:\.\d+)?(?:-[a-z]+)*)$/;
+
+/** The model a typed argument names: a listed one by id or name, else the text itself (an id the list lacks). */
+export function resolveModel(args: string, models: readonly ProviderModel[]): string {
+  const q = args.trim();
+  if (!q) return '';
+  const lower = q.toLowerCase();
+  // An exact ID is that model, whatever the list calls another. A full ID the
+  // list lacks is sent as typed, even when a listed model is named like it.
+  const exact = models.find(m => m.value.toLowerCase() === lower);
+  if (exact) return exact.value;
+  if (FULL_ID.test(q)) return q;
+  const byWord = models.filter(model => model.value.toLowerCase().split(/[-_.]/).includes(lower));
+  const nameOf = (model: ProviderModel) => modelName(model.value, [model]).toLowerCase();
+  // Accept provider names and the older spaced GPT labels as typed commands.
+  const hyphenated = lower.replace(/\s+/g, '-');
+  const byName = models.find(model => nameOf(model) === lower || model.displayName.toLowerCase() === lower)
+    || (GPT_ID.test(hyphenated) ? models.find(model => model.value.toLowerCase() === hyphenated) : undefined)
+    || models.find(model => nameOf(model).startsWith(lower) || model.displayName.toLowerCase().startsWith(lower) || model.value.toLowerCase().startsWith(lower));
+  return (byName || (byWord.length === 1 ? byWord[0] : undefined))?.value || q;
+}
+
+export function sessionModelLabel(session?: Session, reportedModel = ''): string {
+  const id = reportedModel || session?.model || '';
+  const name = modelName(id);
+  return id && !reportedModel && !session?.modelReported ? `${name} (requested)` : name;
+}
+/** Never present an account profile ID as model information. */
 export function sessionAccountLabel(session?:Session,profile?:Profile):string {
  // An ACP agent signs in on its own: Lazybox has no account to name.
  if(isAcp(profile?.provider||session?.provider))return '';

@@ -90,7 +90,7 @@ test('the agent line is the task, with provider and model only in the tooltip', 
   const line = agentLine(session, [], 2);
   assert.equal(line.title, 'Harden the handler');
   assert.equal(line.more, '+2');
-  assert.equal(line.tooltip, 'Harden the handler\nClaude · claude-opus-5-5 · Loading account…\n2 other conversations in this workspace');
+  assert.equal(line.tooltip, 'Harden the handler\nClaude · Opus 5.5 · Loading account…\n2 other conversations in this workspace');
   // The folder name the Runner starts with is not a title.
   const untitled = create(SessionSchema, { id: 'u', title: 'gentle-copper-otter', workingDirectory: '/w/gentle-copper-otter', provider: 'codex' } as never);
   assert.equal(agentLine(untitled, []).title, 'New conversation');

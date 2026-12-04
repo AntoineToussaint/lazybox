@@ -412,7 +412,7 @@ func (b *Bench) turnDiff(conversation string, seq int, members []collections.Mem
 		for _, r := range t.After.Repos {
 			for _, m := range members {
 				if m.Name == r.Member && before[r.Member] != "" && r.Commit != "" && before[r.Member] != r.Commit {
-					out = append(out, fmt.Sprintf("    git -C %s diff %s %s", shellQuote(m.Path), before[r.Member], r.Commit))
+					out = append(out, reviewDiffCall(m.Name, before[r.Member], r.Commit, false))
 				}
 			}
 		}
@@ -514,7 +514,7 @@ func (b *Bench) sendRereview(workspace string, run reviews.Run) error {
 		for _, input := range run.Input {
 			for _, member := range collection.Members {
 				if member.Name == input.Member {
-					diff = append(diff, fmt.Sprintf("git -C %s diff %s %s --", shellQuote(member.Path), input.Base, input.Commit))
+					diff = append(diff, reviewDiffCall(member.Name, input.Base, input.Commit, false))
 				}
 			}
 		}

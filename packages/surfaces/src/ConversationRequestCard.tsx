@@ -6,7 +6,7 @@ import { Icon } from './Icons';
 import { CardHead, editable, focusDecision, Kbd, useChatKeys, useInitialFocus } from './request-parts';
 import type { RequestCardProps } from './RequestCards';
 import { briefPreview, startRequestOf, workspaceWords } from './conversation-request-model';
-import { agentModelText } from './conversation-model';
+import { modelPresentation } from './conversation-model';
 import { agentTitle } from './providers';
 import { useRunner } from './RunnerContext';
 import { openRelatedConversation } from './conversation-requests';
@@ -135,7 +135,7 @@ export function ConversationRequestCard({ request, api, session, onError, positi
   };
   const keys = !position || position.index === 0;
   const where = workspaceWords(view);
-  const agentText = agentModelText(agentTitle(view.provider, profiles, 'Agent'), view.model);
+  const agentText = modelPresentation(agentTitle(view.provider, profiles, 'Agent'), view.model).text;
   const preview = briefPreview(view.brief);
   const editProfiles = profiles.some(p => p.id === view.profile) ? profiles : [{ id: view.profile, provider: view.provider, label: '' }, ...profiles];
   const submitEdit = () => { if (draft.title.trim()) void start(draft); };

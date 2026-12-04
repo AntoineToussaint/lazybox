@@ -129,10 +129,25 @@ func TestStartReviewBriefsAReadOnlyReviewerWhoseFindingsLandInTheTray(t *testing
 	case <-ctx.Done():
 		t.Fatal("the brief never reached the reviewer")
 	}
-	for _, want := range []string{"Do op-handler", "## What to review: Turn 1", "git -C ", "api/handler.go (", "lazybox_review_finding", "lazybox review add --file", "You are read-only"} {
+	for _, want := range []string{"Do op-handler", "## What to review: Turn 1", `{"action":"review_diff"`, "api/handler.go (", "lazybox_review_finding", "lazybox review add --file", "You are read-only"} {
 		if !strings.Contains(brief.Text, want) {
 			t.Errorf("brief lacks %q:\n%s", want, brief.Text)
 		}
+	}
+	// Use the exact checkpoint pair in the brief, through the reviewer's command tool.
+	var request json.RawMessage
+	for _, line := range strings.Split(brief.Text, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), `{"action":"review_diff"`) {
+			request = json.RawMessage(strings.TrimSpace(line))
+			break
+		}
+	}
+	patch, err := f.codex.Session.Open.Tools(ctx, agent.CommandTool, request)
+	if err != nil || !strings.Contains(patch, "+func Handle()") {
+		t.Fatalf("review patch: %s (%v)", patch, err)
+	}
+	if _, err := f.codex.Session.Open.Tools(ctx, agent.CommandTool, json.RawMessage(`{"action":"review_diff","member":"elsewhere","base":"HEAD"}`)); err == nil {
+		t.Fatal("read outside the review")
 	}
 	history, err := f.client.ListPromptHistory(f.owner, &pb.ListPromptHistoryRequest{ConversationId: session.Id})
 	if err != nil || len(history.Prompts) != 1 || history.Prompts[0].Source.GetKind() != runner.PromptSourceReview {

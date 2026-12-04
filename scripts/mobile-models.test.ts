@@ -43,7 +43,7 @@ test('the Inbox puts what needs the person first, with the answer on the row', (
   assert.deepEqual(v.sections.map(s => [s.id, s.rows.map(r => r.sessionId)]), [['needs-input', ['ask', 'flagged', 'plain']], ['failed', ['broken']], ['review', ['ended']], ['working', ['busy']]]);
   assert.equal(v.summary, '3 waiting for you');
   const [ask, flagged, plain] = v.sections[0].rows;
-  assert.equal(plain.meta, 'Release 2.4 · Claude · claude-opus-5-5');
+  assert.equal(plain.meta, 'Release 2.4 · Claude · Opus 5.5');
   assert.equal(plain.age, '2m');
   assert.ok(plain.plan.kind === 'approval' && plain.plan.allow && !plain.plan.confirm && plain.plan.what === 'npm update');
   assert.ok(flagged.plan.kind === 'approval' && flagged.plan.confirm && flagged.plan.risks.some(r => r.kind === 'delete'), 'a flagged command asks first');

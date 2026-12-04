@@ -1245,17 +1245,19 @@ func (b *Bench) toolWithEnv(ctx context.Context, e *Execution, name string, args
 		return "", agent.ErrUnsupported
 	}
 	var p struct {
-		AgentInput bool     `json:"agentInput"`
-		Input      string   `json:"input"`
-		Action     string   `json:"action"`
-		Argv       []string `json:"argv"`
-		ID         string   `json:"id"`
-		Offset     uint64   `json:"offset"`
-		Name       string   `json:"name"`
-		Restart    bool     `json:"restart"`
-		Member     string   `json:"member"`
-		Expected   string   `json:"expected"`
-		Regression string   `json:"regression"`
+		AgentInput           bool     `json:"agentInput"`
+		Input                string   `json:"input"`
+		Action               string   `json:"action"`
+		Argv                 []string `json:"argv"`
+		ID                   string   `json:"id"`
+		Offset               uint64   `json:"offset"`
+		Name                 string   `json:"name"`
+		Restart              bool     `json:"restart"`
+		Member               string   `json:"member"`
+		Base, Revision, Path string
+		MergeBase            bool
+		Expected             string `json:"expected"`
+		Regression           string `json:"regression"`
 		// A start's console title, folder (inside the workspace) and added
 		// environment: what an ACP agent's terminal/create asks for.
 		Title string   `json:"title"`
@@ -1280,6 +1282,12 @@ func (b *Bench) toolWithEnv(ctx context.Context, e *Execution, name string, args
 			return "", err
 		}
 		value = result
+	} else if p.Action == "review_diff" {
+		patch, err := b.reviewPatch(ctx, e, p.Member, p.Base, p.Revision, p.Path, p.MergeBase)
+		if err != nil {
+			return "", err
+		}
+		value = patch
 	} else if p.Action == "verify" || p.Action == "test" {
 		check := reviews.VerificationCheck{Name: p.Name, Member: p.Member, Expected: p.Expected, Regression: p.Regression, Argv: p.Argv}
 		if p.Action == "test" {

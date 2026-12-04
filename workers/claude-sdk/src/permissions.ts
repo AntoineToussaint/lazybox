@@ -227,7 +227,7 @@ export function reviewToolDecision(name: string, action: unknown): 'allow' | 'de
   if (name === 'mcp__lazybox__command') {
     if (action === 'test') return 'allow';
     if (action === 'verify') return 'ask';
-    if (['read', 'tail', 'wait', 'actions'].includes(String(action))) return 'allow';
+    if (['read', 'tail', 'wait', 'actions', 'review_diff'].includes(String(action))) return 'allow';
   }
   return 'deny';
 }

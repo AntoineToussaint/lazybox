@@ -1,7 +1,8 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {create} from '@bufbuild/protobuf';import {JournalEventSchema} from '@lazybox/protocol';
 import {appendTranscript,emptyTranscript} from '../packages/surfaces/src/transcript-model';
-import {shownModel,boxAfterCommand,commandLine,decideSend,DEFAULT_MODEL,emptyCatalog,findCommand,lazyboxCommands,MODEL_CHOICES_SHOWN,mergeCatalog,mergeModels,modelChoices,permissionBlocked,shownModelChoices,modelRestartText,paletteCommand,parseSlash,providerCommands,rankChoices,rankCommands,resolveModel,sameModel,shortTokens,slashCommandList,slashMenu,snippetCommands,type SlashContext} from '../packages/surfaces/src/slash-commands';
+import { conversationModels, mergeModels, resolveModel, sameModel } from '../packages/surfaces/src/conversation-model';
+import {conversationPermissionLabel,parseModelSwitch,boxAfterCommand,commandLine,decideSend,DEFAULT_MODEL,emptyCatalog,findCommand,lazyboxCommands,MODEL_CHOICES_SHOWN,mergeCatalog,modelChoices,permissionBlocked,shownModelChoices,modelRestartText,paletteCommand,parseSlash,providerCommands,rankChoices,rankCommands,shortTokens,slashCommandList,slashMenu,snippetCommands,type SlashContext} from '../packages/surfaces/src/slash-commands';
 
 const ctx=(over:Partial<SlashContext>={}):SlashContext=>({provider:'claude',live:true,busy:false,coding:true,workspace:true,permission:'ask',planWorkflow:false,livePermission:true,model:'claude-opus-5-5',liveModel:true,resumable:true,models:[{value:'claude-opus-5-5',displayName:'Opus 5.5',description:'Most capable'},{value:'claude-sonnet-5',displayName:'Sonnet 5',description:'Fast'}],agentMessage:true,shellBlock:true,compact:true,detail:'quiet',subscriptions:1,...over});
 const catalog=mergeCatalog(emptyCatalog(),{commands:[{name:'compact',description:'Clear history but keep a summary',argumentHint:'<instructions>',builtin:true},{name:'review-pr',description:'Review a pull request',argumentHint:'<number>'},{name:'/init',description:'Initialize CLAUDE.md',argumentHint:''},{name:'model',description:'native model picker',argumentHint:''},{name:'exit',description:'Exit',argumentHint:''},{name:'bad name',description:'',argumentHint:''}],models:[{value:'opus',displayName:'Opus'}],terminal:['exit']});
@@ -157,7 +158,7 @@ test('/model lists the provider\'s models, the Runner\'s first, then what the ag
  const {items,best}=rankChoices('',choices);assert.equal(items[best].value,'claude-sonnet-5-5','the current model is not offered first as a switch');});
 
 test('an agent started by an older Lazybox lists nothing: the Runner\'s list, never only the current model',()=>{
- const choices=lazyboxCommands(ctx({models:[],providerModels:claudeBuiltIn,liveModel:false})).find(c=>c.name==='model')!.choices!;
+ const choices=lazyboxCommands(ctx({models:claudeBuiltIn,liveModel:false})).find(c=>c.name==='model')!.choices!;
  assert.deepEqual(choices.map(c=>[c.label,!!c.current]),[['Opus 5.5',true],['Sonnet 5.5',false],['Haiku 5.5',false],['Fable 5.2',false]]);
  // Nothing listed anywhere: what runs now, by its name.
  assert.deepEqual(modelChoices([],'claude-opus-5-5').map(c=>[c.value,c.label,c.current]),[['claude-opus-5-5','Opus 5.5',true]]);
@@ -173,14 +174,6 @@ test('the current model is found by id, by name or as an alias, and an alias of 
  const {items,best}=rankChoices('',choices);assert.equal(items[best].value,'sonnet');
  assert.equal(sameModel({value:'claude-opus-5-5-20261002',displayName:'Opus 5.5',description:''},'claude-opus-5-5-20261001'),false);
  assert.equal(sameModel({value:'opus',displayName:'Opus 5.5',description:''},'claude-opus-5-5'),true);
- // One name wherever the model is shown: an alias is named as the provider reported it.
- assert.equal(shownModel('fable','claude-fable-5-2',[]),'claude-fable-5-2','the alias "fable" is the reported Fable 5.2');
- assert.equal(shownModel('fable','claude-fable-5-2',[{value:'fable',displayName:'Fable',description:''}]),'claude-fable-5-2');
- assert.equal(shownModel('fable','',[{value:'fable',displayName:'Fable 5.2',description:''}]),'Fable 5.2','before it is reported, as the list names it');
- assert.equal(shownModel('fable','',[]),'fable');
- assert.equal(shownModel('opus','claude-fable-5-2',[]),'opus','a selection that is not the running model keeps its own name');
- assert.equal(shownModel('claude-opus-5-5','claude-opus-5-5',[]),'claude-opus-5-5');
- assert.equal(shownModel('','claude-opus-5-5',[]),'claude-opus-5-5');
  assert.equal(sameModel({value:'fable',displayName:'Fable 5.1',description:''},'claude-fable-5-2'),false,'an alias for another version is another model');
  assert.equal(sameModel({value:'default',displayName:'Default (recommended)',description:''},'claude-opus-5-5'),false);
  // After a switch by alias the agent reports the alias: the newest model of that name is current.
@@ -237,7 +230,7 @@ test('a conversation on the provider\'s default model has a current choice: Defa
  assert.deepEqual(claude.filter(c=>c.current).map(c=>c.label),['Default (recommended)']);
  assert.equal(claude.filter(c=>c.value===DEFAULT_MODEL).length,1);
  // Through /model: the context's model is empty.
- assert.equal(lazyboxCommands(ctx({model:'',models:[],providerModels:claudeBuiltIn})).find(c=>c.name==='model')!.choices!.find(c=>c.current)!.label,'Default');});
+ assert.equal(lazyboxCommands(ctx({model:'',models:claudeBuiltIn})).find(c=>c.name==='model')!.choices!.find(c=>c.current)!.label,'Default');});
 
 test('the ⋯ menu shows the first models and the current one, the rest behind More',()=>{
  const twelve=Array.from({length:12},(_,i)=>({value:`m${i}`,current:i===9}));
@@ -253,7 +246,7 @@ test('model rows stay unique when the provider repeats or shuffles effort levels
   {value:'default',displayName:'Default (recommended)',description:'',effortLevels:['high','low']},
   {value:'sonnet',displayName:'Sonnet 5',description:''},
  ];
- const commands=lazyboxCommands(ctx({model:'fable',effort:'high',providerModels:models,models:[]}));
+ const commands=lazyboxCommands(ctx({model:'fable',effort:'high',models}));
  const menu=slashMenu('/model ',commands);
  assert.ok(menu?.kind==='choices');
  assert.deepEqual(menu.items.map(item=>item.value),['fable','default','sonnet']);
@@ -286,4 +279,43 @@ test('a full model ID is that model: never a longer one, nor another that has it
  assert.equal(resolveModel('Opus 5.5',models),'claude-opus-5-5');assert.equal(resolveModel('opus',models),'claude-opus-5-5');
  // A full ID the list lacks is sent as typed, even when a listed model is named like it.
  assert.equal(resolveModel('claude-opus-9',[{value:'claude-opus-9-1',displayName:'claude-opus-9',description:''}]),'claude-opus-9');
+});
+
+test('the conversation and picker use the catalog name independently of effort and switch state', () => {
+ const id = 'gpt-6.2-astra';
+ const catalog = [{ value: id, displayName: 'GPT-6.2 Astra', description: '' }, { value: 'partner-model', displayName: 'Partner Model', description: '' }];
+ const confirmed = conversationModels('Codex', catalog, { model: id, observed: id, effort: 'high' });
+ assert.equal(confirmed.active.text, 'Codex · GPT-6.2-Astra · high');
+ assert.deepEqual(confirmed.next, confirmed.active);
+ assert.equal(confirmed.active.hint, `${id} · high`);
+ assert.equal(modelChoices(catalog, id).find(choice => choice.current)?.label, 'GPT-6.2-Astra');
+ const pending = conversationModels('Codex', catalog, { model: id, observed: id, selected: 'partner-model', busy: true, effort: 'high' });
+ assert.equal(pending.active.text, 'Codex · GPT-6.2-Astra');
+ assert.equal(pending.next.text, 'Codex · Partner Model · high · selected for next turn');
+ const unavailable = conversationModels('Codex', [], { model: id, selected: id, effort: 'high', unavailable: true });
+ assert.equal(unavailable.next.text, 'Codex · GPT-6.2-Astra · high · unavailable');
+ assert.equal(unavailable.next.requested, true);
+ assert.equal(conversationModels('Codex', [], { selected: 'custom-id' }).next.text, 'Codex · custom-id');
+ const aliases = [{ value: 'fable', displayName: 'Fable', description: '' }];
+ assert.equal(conversationModels('Claude', aliases, { selected: 'fable', observed: 'claude-fable-5-2' }).active.label, 'Fable 5.2');
+ assert.equal(conversationModels('Claude', [{ ...aliases[0], displayName: 'Fable 5.2' }], { selected: 'fable' }).next.label, 'Fable 5.2');
+ assert.deepEqual(parseModelSwitch('GPT-6.2 Astra high'), { name: 'GPT-6.2 Astra', effort: 'high' });
+ assert.deepEqual(parseModelSwitch('GPT-6.2 Astra'), { name: 'GPT-6.2 Astra', effort: '' });
+ assert.equal(resolveModel('GPT-6.2 Astra', [{ value: id, displayName: id, description: '' }]), id);
+});
+
+test('pinned snapshots sharing a display name keep their own IDs and effort levels', () => {
+ const first = { value: 'claude-opus-5-5-20261001', displayName: 'Opus 5.5', description: '' };
+ const second = { ...first, value: 'claude-opus-5-5-20261002', effortLevels: ['high'] };
+ const merged = mergeModels([first], [second]);
+ assert.deepEqual(merged, [first, second]);
+ const alias = { ...first, value: "opus" };
+ assert.deepEqual(mergeModels([alias], [first, second]), [alias, first, second]);
+ assert.deepEqual(modelChoices(merged, second.value).filter(choice => choice.current).map(choice => choice.value), [second.value]);
+});
+
+test('inherited conversation permissions are labelled as CLI settings', () => {
+ assert.equal(conversationPermissionLabel('inherit'), 'CLI settings');
+ assert.equal(conversationPermissionLabel(), 'CLI settings');
+ assert.equal(conversationPermissionLabel('read-only'), 'Read only');
 });

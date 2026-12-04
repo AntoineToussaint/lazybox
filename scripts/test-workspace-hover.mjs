@@ -115,7 +115,7 @@ try {
   await expect(agents.locator('.live-indicator').first()).toHaveAttribute('data-tone', 'waiting');
   await expect(agents.locator('.live-indicator').nth(1)).toHaveAttribute('data-tone', 'busy');
   await expect(agents.locator('li').first()).toContainText('Claude');
-  await expect(agents.locator('li').nth(1)).toContainText('gpt-5.4');
+  await expect(agents.locator('li').nth(1)).toContainText('Codex · GPT-5.4');
   const running = card.getByRole('region', {name: 'Running'});
   await expect(running.locator('li')).toHaveCount(2);
   await expect(running.locator('li').first()).toHaveText(new RegExp(`^web:${alphaRuntime.actions[0].port}$`));

@@ -20,7 +20,8 @@ const session = f.sessions[0];
 Object.assign(session, { title: 'Composer info', provider: 'claude', model: 'claude-opus-5-5', modelReported: true, status: 'done', busy: false,
   agents: [{ id: 'root', status: 'done', turnStartedAtUnixMillis: String(Date.now() - 90_000), turnEndedAtUnixMillis: String(Date.now() - 30_000), lastTurnStatus: 'completed' }] });
 // The Codex conversation waits for its first message and has no usage sample.
-Object.assign(f.sessions[1], { provider: 'codex', profileId: 'codex-default', model: 'gpt-5.4', modelReported: true, status: 'ready', busy: false, agents: [] });
+Object.assign(f.sessions[1], { provider: 'codex', profileId: 'codex-default', model: 'gpt-6.2-astra', modelReported: true, effort: 'high', status: 'ready', busy: false, agents: [] });
+f.availability.models.codex.push({ value: 'gpt-6.2-astra', displayName: 'GPT-6.2 Astra', description: 'For demanding reasoning and coding', effortLevels: ['high'] });
 {
   const channel = f.openEvents(session.id);
   let at = Date.now() - 120_000;
@@ -170,7 +171,11 @@ try {
     usageAvailable = false;
     await page.goto(url('beta-session'));
     await expect(page.locator('.panel-chat form.composer')).toBeVisible();
-    await expect(page.locator('.panel-chat').getByRole('button', {name: /Codex.*change model/})).toBeVisible();
+    await expect(page.locator('.panel-chat .chat-model')).toHaveText('Codex · GPT-6.2-Astra · high');
+    await expect(page.locator('.panel-chat .composer-info-model')).toHaveText('Codex · GPT-6.2-Astra · high');
+    await page.locator('.panel-chat .composer-info-model').click();
+    await expect(page.getByRole('listbox', { name: '/model choices' }).getByRole('option').filter({ hasText: 'Current' })).toContainText('GPT-6.2-Astra');
+    await page.keyboard.press('Escape');
     await expect(page.locator('.panel-chat .composer-info').getByTitle('Waiting for the provider to report context usage')).toHaveText('Context —');
     await drainPageErrors(errors);assert.deepEqual(errors, []);
     // A busy Runner answers a long conversation's usage late. Late is still an answer: the

@@ -103,6 +103,7 @@ func run(ctx context.Context, root string, args ...string) ([]byte, bool, error)
 	defer cancel()
 	args = append([]string{"--no-optional-locks", "--literal-pathspecs", "-c", "core.fsmonitor=false", "-C", root}, args...)
 	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Env = append(os.Environ(), "GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=")
 	out := &bounded{limit: outputLimit}
 	stderr := &bounded{limit: 8192}
 	cmd.Stdout = out
@@ -367,4 +368,73 @@ func (Git) Branches(ctx context.Context, root string) ([]string, string, error) 
 		}
 	}
 	return branches, "", nil
+}
+
+// ReviewPatch compares resolved commits or tracked working files within a member.
+func (Git) ReviewPatch(ctx context.Context, root, base, revision, path string, mergeBase bool) (Diff, error) {
+	if path != "" && (!filepath.IsLocal(path) || filepath.Clean(path) != path || strings.ContainsRune(path, 0)) {
+		return Diff{}, errors.New("a repository-relative path is required")
+	}
+	resolve := func(ref string) (string, error) {
+		if !validRef(ref) || strings.ContainsAny(ref, ":^~@{}*?[\\") {
+			return "", errors.New("a commit or ref name is required")
+		}
+		out, _, err := run(ctx, root, "rev-parse", "--verify", "--quiet", "--end-of-options", ref+"^{commit}")
+		return strings.TrimSpace(string(out)), err
+	}
+	left, err := resolve(base)
+	if err != nil {
+		return Diff{}, err
+	}
+	var right string
+	if revision != "" || mergeBase {
+		ref := revision
+		if ref == "" {
+			ref = "HEAD"
+		}
+		right, err = resolve(ref)
+		if err != nil {
+			return Diff{}, err
+		}
+	}
+	if mergeBase {
+		out, _, err := run(ctx, root, "merge-base", left, right)
+		if err != nil {
+			return Diff{}, err
+		}
+		left = strings.TrimSpace(string(out))
+	}
+	var args []string
+	if revision == "" {
+		// Git can run a configured clean/process filter when reading a worktree.
+		// Disable every such driver for this inspection, including required ones.
+		keys, cut, err := run(ctx, root, "config", "--null", "--name-only", "--list")
+		if err != nil {
+			return Diff{}, err
+		}
+		if cut {
+			return Diff{}, errors.New("Git configuration exceeds the inspection limit")
+		}
+		for _, key := range strings.Split(string(keys), "\x00") {
+			if !strings.HasPrefix(key, "filter.") {
+				continue
+			}
+			switch {
+			case strings.HasSuffix(key, ".clean"), strings.HasSuffix(key, ".process"):
+				args = append(args, "-c", key+"=")
+			case strings.HasSuffix(key, ".required"):
+				args = append(args, "-c", key+"=false")
+			}
+		}
+	}
+	args = append(args, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--submodule=short", "--ignore-submodules=dirty", left)
+	if revision != "" {
+		args = append(args, right)
+	}
+	args = append(args, "--")
+	if path != "" {
+		args = append(args, path)
+	}
+	out, cut, err := run(ctx, root, args...)
+	return Diff{Text: string(out), Truncated: cut}, err
 }

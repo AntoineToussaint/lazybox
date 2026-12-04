@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -55,7 +57,7 @@ func isolateVerification(spec Spec) (Spec, error) {
 		return spec, err
 	}
 	spec.Cwd = root
-	spec.Env = []string{"PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/homebrew/bin", "HOME=" + home, "TMPDIR=" + tmp, "LANG=C", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"}
+	searchPath := "/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/homebrew/bin"
 	switch runtime.GOOS {
 	case "darwin":
 		sandbox, err := exec.LookPath("sandbox-exec")
@@ -65,6 +67,29 @@ func isolateVerification(spec Spec) (Spec, error) {
 		profile := `(version 1)(deny default)(import "dyld-support.sb")(allow syscall* mach-bootstrap process-exec process-fork)(allow sysctl-read (sysctl-name "hw.ncpu" "hw.activecpu" "hw.physicalcpu" "hw.logicalcpu" "hw.memsize" "hw.pagesize" "hw.pagesize_compat" "hw.optional.arm64" "kern.ostype" "kern.osrelease" "kern.osversion" "kern.version" "kern.argmax"))(allow file-read-metadata)`
 		for _, path := range []string{"/System/Library", "/usr/bin", "/usr/sbin", "/usr/lib", "/usr/libexec", "/usr/share", "/bin", "/sbin", "/Library/Developer", "/usr/local/bin", "/usr/local/lib", "/opt/homebrew/Cellar", "/opt/homebrew/opt", "/opt/homebrew/bin"} {
 			profile += "(allow file-read* file-map-executable (subpath " + strconv.Quote(path) + "))"
+		}
+		// /usr/bin/git is an xcrun launcher. Resolve Apple's selected Git
+		// before entering Seatbelt, without importing the Runner's credentials
+		// or granting access to the entire Xcode application.
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		findGit := exec.CommandContext(ctx, "/usr/bin/xcrun", "--find", "git")
+		findGit.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + home, "TMPDIR=" + tmp}
+		found, findErr := findGit.Output()
+		cancel()
+		if git := strings.TrimSpace(string(found)); findErr == nil && filepath.IsAbs(git) && filepath.Base(git) == "git" {
+			bin := filepath.Join(home, "bin")
+			if err := os.Mkdir(bin, 0700); err != nil {
+				return spec, err
+			}
+			if err := os.Symlink(git, filepath.Join(bin, "git")); err != nil {
+				return spec, err
+			}
+			searchPath = bin + ":" + searchPath
+			prefix := filepath.Dir(filepath.Dir(git))
+			profile += "(allow file-read* file-map-executable (literal " + strconv.Quote(git) + "))"
+			for _, dir := range []string{"libexec/git-core", "share/git-core"} {
+				profile += "(allow file-read* file-map-executable (subpath " + strconv.Quote(filepath.Join(prefix, dir)) + "))"
+			}
 		}
 		profile += "(allow file-read* file-write* file-map-executable (subpath " + strconv.Quote(root) + "))"
 		profile += `(allow file-read* (literal "/dev/null") (literal "/dev/urandom") (literal "/dev/random"))(allow file-write* (literal "/dev/null"))`
@@ -86,6 +111,7 @@ func isolateVerification(spec Spec) (Spec, error) {
 	default:
 		return spec, errors.New("verification isolation is unavailable on this platform")
 	}
+	spec.Env = []string{"PATH=" + searchPath, "HOME=" + home, "TMPDIR=" + tmp, "LANG=C", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"}
 	spec.Isolated = true
 	spec.MaxDurationMs = (15 * time.Minute).Milliseconds()
 	return spec, nil

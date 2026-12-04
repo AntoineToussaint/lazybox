@@ -125,6 +125,8 @@ agent reviews, and the review's card says so in a quiet line.
 
 Review conversations start in **Read-only**. In the reviewer chat, use the permissions picker or `/permissions` to select **Ask**, **Full access**, or return to **Read-only**. The change applies to this conversation. Codex applies the change live. Claude offers to restart between turns and resumes the same conversation with the selected tools.
 
+Reviewers can inspect the Git patch directly with the managed command tool’s `review_diff` action. The review brief supplies the comparison. The action accepts a workspace member and an optional relative file path for large diffs.
+
 In **Read-only**, the shell is read-only too, so a test run
 there fails as soon as it writes a cache, a build or a temporary file ("read-only
 filesystem"). The brief tells every reviewer, in every template, to run tests,

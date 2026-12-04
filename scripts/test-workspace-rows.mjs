@@ -56,7 +56,7 @@ try{
  // The agent line is the conversation's task and live status; provider and model are the tooltip.
  const agent=alpha.locator('.workspace-agent');
  await expect(agent.locator('.workspace-agent-label')).toHaveText('Harden the request handler against slow clients');
- await expect(agent).toHaveAttribute('title',/Claude · claude-opus-5-5/);
+ await expect(agent).toHaveAttribute('title',/Claude · Opus 5\.5/);
  await expect(agent).not.toContainText('Claude ·');
  await expect(agent.getByRole('img',{name:'Claude',exact:true})).toBeVisible();
  await expect(agent.locator('.workspace-agent-words')).toBeVisible();

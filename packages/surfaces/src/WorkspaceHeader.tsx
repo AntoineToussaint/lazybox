@@ -23,6 +23,14 @@ import type { ViewTarget, WorkspacePage } from './workspace-model';
  * page's own actions.
  */
 const PHONE = '(max-width: 479px)';
+function useMediaQuery(query: string) {
+  return useSyncExternalStore(listener => {
+    const media = matchMedia(query);
+    media.addEventListener('change', listener);
+    return () => media.removeEventListener('change', listener);
+  }, () => matchMedia(query).matches);
+}
+
 export function WorkspaceHeader({ onBack, app, pages, selectedPage, missions, onOpenMissions, settings, pending, fixedWorkspace, navigatorOpen, collections, selection, viewState, workspaceID, info, terminalReady, canShowNewSession, editing, layoutMenu, canOpenWorkspaceWindow, onOpenNavigator, onSelectPage, extensionsOpen, onManageExtensions, onOpenSettings, onOpenAttention, onShowChanges, onBrowseFiles, onShowTerminal, onNewConversation, onOpenRunner, onOpenWorkspaceWindow, onToggleEditing, onToggleConfiguring, onShowModule }: {
   /** The desktop app, for its update notice (absent in a browser and in workspace windows). */
   app?: AppHost;
@@ -66,7 +74,8 @@ export function WorkspaceHeader({ onBack, app, pages, selectedPage, missions, on
 }) {
   // A phone's header has room for the essentials: Files, Terminal and Help go into ⋯
   // (hidden by CSS at once as the window narrows, listed in ⋯ here).
-  const phone = useSyncExternalStore(listener => { const query = matchMedia(PHONE); query.addEventListener('change', listener); return () => query.removeEventListener('change', listener); }, () => matchMedia(PHONE).matches);
+  const phone = useMediaQuery(PHONE);
+  const compactFocus = useMediaQuery('(max-width: 1400px)');
   // Each repository's current branch: a pill whose pull request is on it opens the PR loop.
   const git = useGitSummaries();
   const branches = new Map((git.byWorkspace.get(workspaceID)?.repositories || []).map(repo => [repo.member, repo.branch]));
@@ -97,7 +106,7 @@ export function WorkspaceHeader({ onBack, app, pages, selectedPage, missions, on
       {!fixedWorkspace && <button className={settings && !extensionsOpen ? 'selected' : ''} aria-current={settings && !extensionsOpen ? 'page' : undefined} onClick={onOpenSettings}>Settings</button>}
     </nav>
     <div className="workspace-header-actions">
-      {!phone && voiceFocus}
+      {!compactFocus && voiceFocus}
       <AttentionCenter collections={collections} selection={selection} viewState={viewState} onOpen={onOpenAttention}/>
       {!missions && <>
         <div className="workspace-tools" role="group" aria-label={workspaceName}>
@@ -128,8 +137,8 @@ export function WorkspaceHeader({ onBack, app, pages, selectedPage, missions, on
         <button disabled={settings} onClick={onToggleConfiguring}>Layout configuration</button>
         {!settings && workspaceID && !phone && <button onClick={onShowChanges}>Review changes</button>}
         {!settings && workspaceID && <button className="workspace-pulls-overflow" onClick={() => onShowModule('pulls')}>Pull requests in {workspaceName}</button>}
+        {compactFocus && voiceFocus}
         {phone && <>
-          {voiceFocus}
           <small className="action-menu-heading">{workspaceName}</small>
           <button disabled={settings || !workspaceID} onClick={onShowChanges}>Review changes</button>
           <button disabled={settings || !workspaceID} onClick={onBrowseFiles}>Browse files</button>

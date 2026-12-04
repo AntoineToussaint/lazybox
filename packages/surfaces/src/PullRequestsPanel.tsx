@@ -52,7 +52,7 @@ export function PullRequestsPanel({ collections, onShowSession }: Pick<ModulePro
   const all = [...groups.needsYou, ...groups.waiting, ...groups.merged];
   useEffect(() => {
     if (!confirming) return;
-    const current = groups.needsYou.find(pull => pullReactionKey(pull) === confirming.eventKey);
+    const current = groups.needsYou.find(pull => !pull.link.collectionDeleted && pullReactionKey(pull) === confirming.eventKey);
     const phase = actions.states.get(confirming.eventKey)?.phase;
     if (!current || phase === 'sending' || phase === 'sent') setConfirming(undefined);
   }, [confirming, groups, actions.states]);
@@ -64,7 +64,13 @@ export function PullRequestsPanel({ collections, onShowSession }: Pick<ModulePro
     const list = rows(), index = list.indexOf(document.activeElement as HTMLButtonElement);
     list[Math.max(0, Math.min(list.length - 1, index < 0 ? 0 : index + step))]?.focus();
   };
-  const open = (pull: TrackedPull) => onShowSession?.({ collectionId: pull.link.collectionId, sessionId: pull.link.sessionId, commandId: '' });
+  const open = (pull: TrackedPull) => {
+    if (pull.link.collectionDeleted) {
+      if (pull.url) window.open(pull.url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    onShowSession?.({ collectionId: pull.link.collectionId, sessionId: pull.link.sessionId, commandId: '' });
+  };
   const ask = (pull: TrackedPull, action: PullAction) => {
     const phase = actions.states.get(pullReactionKey(pull))?.phase;
     if (pull.link.collectionDeleted || phase === 'sent' || phase === 'sending') return;
@@ -95,7 +101,7 @@ export function PullRequestsPanel({ collections, onShowSession }: Pick<ModulePro
   const section = (id: string, title: string, list: TrackedPull[], empty: ReactNode) => <section className={`pr-group group-${id}`} aria-labelledby={`pr-group-${id}`}>
     <h3 id={`pr-group-${id}`}>{title}<span>{list.length}</span></h3>
     {list.length ? <ul>{list.map(pull => <PullRow key={pull.key} pull={pull} now={now} workspace={workspaceName(pull.link)} agent={agentOf(pull)} state={actions.states.get(pullReactionKey(pull))}
-      confirming={confirming?.eventKey === pullReactionKey(pull) ? confirming.action : undefined}
+      confirming={!pull.link.collectionDeleted && confirming?.eventKey === pullReactionKey(pull) ? confirming.action : undefined}
       onOpen={() => open(pull)} onAsk={action => ask(pull, action)} onConfirm={action => void confirm(pull, action)} onCancel={() => setConfirming(undefined)}/>)}</ul>
       : <p className="pr-empty">{empty}</p>}
   </section>;
@@ -131,11 +137,11 @@ function PullRow({ pull, now, workspace, agent, state, confirming, onOpen, onAsk
   const note = state && ['manual','sent','error'].includes(state.phase) ? {ok: state.phase !== 'error', text: state.text} : undefined;
   const reaction = pull.link.collectionDeleted || state?.phase === 'sent' ? undefined : reactionFor(pull);
   return <li className="pr-item" data-pull={pull.key} data-status={pull.status}>
-    <button className="pr-row" onClick={onOpen} title={`Open ${workspace}${pull.link.sessionId ? ' at the conversation that delivered it' : ''}`}>
+    <button className="pr-row" onClick={onOpen} title={pull.link.collectionDeleted ? 'Open on GitHub' : `Open ${workspace}${pull.link.sessionId ? ' at the conversation that delivered it' : ''}`}>
       <PullStatusIcon pull={pull}/>
       <span className="pr-main">
         <span className="pr-title"><strong>{pull.repository}#{pull.number}</strong>{pull.title && <span>{pull.title}</span>}</span>
-        <span className="pr-meta"><em>{needsYou.has(pull.status) || pull.status === 'checks-running' || pull.status === 'waiting' ? pull.detail : statusLabel[pull.status]}</em><span>{workspace}</span>{pull.link.source && <span>{sourceWords[pull.link.source] || pull.link.source}</span>}</span>
+        <span className="pr-meta"><em>{needsYou.has(pull.status) || pull.status === 'checks-running' || pull.status === 'waiting' ? pull.detail : statusLabel[pull.status]}</em><span>{workspace}{pull.link.collectionDeleted && pull.link.collectionName ? ' (deleted)' : ''}</span>{pull.link.source && <span>{sourceWords[pull.link.source] || pull.link.source}</span>}</span>
       </span>
       <time className="pr-age" dateTime={pull.at ? new Date(pull.at).toISOString() : undefined}>{pull.at ? ageLabel(pull.at, now) : ''}</time>
     </button>

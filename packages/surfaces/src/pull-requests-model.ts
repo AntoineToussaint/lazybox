@@ -113,8 +113,8 @@ export type PullGroups = { needsYou: TrackedPull[]; waiting: TrackedPull[]; merg
 export function groupPulls(links: readonly ItemLink[], now: number): PullGroups {
   const pulls = deliveredPulls(links).sort(byUrgency);
   return {
-    needsYou: pulls.filter(pull => needsYou.has(pull.status) && !pull.link.collectionDeleted),
-    waiting: pulls.filter(pull => !needsYou.has(pull.status) && pull.status !== 'merged' && pull.status !== 'closed' && !pull.link.collectionDeleted),
+    needsYou: pulls.filter(pull => needsYou.has(pull.status)),
+    waiting: pulls.filter(pull => !needsYou.has(pull.status) && pull.status !== 'merged' && pull.status !== 'closed'),
     merged: pulls.filter(pull => pull.status === 'merged' && now - pull.at < WEEK).sort((a, b) => b.at - a.at),
     mentioned: links.filter(link => link.role === 'mentions' && !link.collectionDeleted),
   };
@@ -149,7 +149,7 @@ export const outOfDate = (base?: string) => `Out of date with ${base || 'its bas
 /** What updating a branch does, asked before it runs (the Inbox, the panel and the workspace card say the same). */
 export const updateConfirmation = (number: number | bigint, base?: string) => `Update #${number} with ${base || 'its base'}? GitHub merges ${base || 'the base'} into its branch, and its checks run again before it can merge.`;
 
-/** An Inbox row: a pull request that needs the person, with its prepared action. */
+/** An Inbox row with its current status and available action. */
 export type PullInboxRow = TrackedPull & {
   /** What dismissing it hides: this status on this head. A new failure or review brings it back. */
   dismissKey: string;
@@ -169,9 +169,14 @@ export function pullReactionKey(pull: TrackedPull): string {
 export function pullInboxRows(links: readonly ItemLink[], dismissed: ReadonlySet<string>): PullInboxRow[] {
   const rows: PullInboxRow[] = [];
   for (const pull of deliveredPulls(links)) {
-    if (!needsYou.has(pull.status) || pull.link.collectionDeleted) continue;
+    const deleted = pull.link.collectionDeleted;
+    if (deleted ? pull.status === 'merged' || pull.status === 'closed' : !needsYou.has(pull.status)) continue;
     const dismissKey = pullReactionKey(pull);
     if (dismissed.has(dismissKey)) continue;
+    if (deleted) {
+      rows.push({ ...pull, dismissKey, action: 'open', line: `${pull.repository}#${pull.number} · ${pull.detail}` });
+      continue;
+    }
     const action = pull.status === 'checks-failed' ? 'send' : pull.status === 'changes-requested' ? 'review' : pull.status === 'behind' ? 'update' : pull.status === 'ready' ? 'merge' : 'open';
     const what = pull.status === 'checks-failed' ? `checks failed · ${pull.detail}` : pull.status === 'ready' ? 'approved · checks green' : pull.status === 'behind' ? `checks green · ${outOfDate(pull.link.item?.pullRequest?.base).replace(/^O/, 'o')}` : statusLabel[pull.status].toLowerCase();
     rows.push({ ...pull, dismissKey, action, line: `${pull.repository}#${pull.number} ${what}` });

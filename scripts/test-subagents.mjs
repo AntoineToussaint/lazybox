@@ -40,7 +40,7 @@ push(-200000,{type:'tool_activity',data:{type:'tool_call',id:'toolu_long',status
 push(-199990,{type:'agent_status',agentId:E,status:'done',data:{toolUseId:'toolu_long',summary:'Surveyed 4 adapters',usage:{totalTokens:182000,toolUses:160,durationMs:90000}}});
 // Two in parallel, now.
 spawn(-95000,A,'toolu_explore','Map the transcript pipeline','Explore','Trace how journal events become transcript messages.\nReport where sub-agent events are dropped.');
-spawn(-60000,B,'toolu_audit','Audit worker events','general-purpose','Audit the Claude worker for dropped sub-agent events.');
+spawn(-60000,B,'toolu_audit','Audit worker events','general-purpose','Audit the Claude worker for dropped sub-agent events.','root',{name:'Scout'});
 push(-90000,{type:'tool_activity',agentId:A,data:call('a1','Grep','running',{input:{pattern:'agentId',path:'packages/surfaces/src'}})});
 push(-89000,{type:'tool_activity',agentId:A,data:call('a1',undefined,'completed',{output:'transcript-model.ts:52: if (!event || (event.agentId && event.agentId !== \'root\')) continue;'})});
 push(-88000,{type:'message_delta',agentId:A,parentAgentId:'root',text:'The transcript fold skips every event whose agentId is not root.'});
@@ -97,6 +97,8 @@ try{
  await expect(card(A).locator('.subagent-who')).toHaveText('Explore · Map the transcript pipeline');
  await expect(card(A).locator('.subagent-type')).toHaveText('Explore');
  await expect(card(A).locator('.subagent-name')).toHaveText('Map the transcript pipeline');
+ await expect(card(B).locator('.subagent-who')).toHaveText('Scout · Audit worker events');
+ await expect(card(B).locator('.subagent-goal')).toHaveText('Audit the Claude worker for dropped sub-agent events.');
  await expect(card(E).locator('.subagent-who')).toHaveText('Survey every adapter');
  await expect(card(E).locator('.subagent-type'),'general-purpose says nothing: no badge').toHaveCount(0);
  await expect(messages.locator('.subagent-card .subagent-who').filter({hasText:/^Sub-agent$/})).toHaveCount(0);

@@ -1157,6 +1157,9 @@ func (s *session) read() {
 			case "thread/status/changed":
 				ev.Type, ev.Status = "agent_status", threadStatus(m.Params)
 			case "thread/started":
+				if child, ok := spawnedThread(m.Params, root); ok {
+					emit(child)
+				}
 				return
 			case "turn/plan/updated":
 				// The agent's plan, as a tool call of its turn: each update

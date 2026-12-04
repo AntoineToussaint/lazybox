@@ -220,3 +220,16 @@ func TestPhaseSaysWhatTheMainAgentIsDoingAndSince(t *testing.T) {
 		t.Fatalf("an ended turn keeps a phase: %+v", got)
 	}
 }
+
+func TestSubagentNameSurvivesToolActivityAndMetadataPreservesStatus(t *testing.T) {
+	e, s := bench(t, true)
+	s.Events <- agent.Event{Type: "agent_status", AgentID: "child", Name: "Review the tests", Status: "running"}
+	s.Events <- agent.Event{Type: "activity", AgentID: "child", Status: "tool", Name: "command"}
+	s.Events <- agent.Event{Type: "agent_status", AgentID: "child", NativeID: "thread"}
+	s.Events <- agent.Event{Type: "marker"}
+	await(t, e, "marker")
+	got := e.Snapshot().Agents["child"]
+	if got.Name != "Review the tests" || got.Tool != "command" || got.Status != agent.Running || got.NativeID != "thread" {
+		t.Fatalf("unexpected child after activity and metadata: %+v", got)
+	}
+}

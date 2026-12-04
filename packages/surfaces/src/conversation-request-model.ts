@@ -32,7 +32,7 @@ export function startRequestOf(request: AgentEvent): StartRequestView {
   return {
     id: text(data.id) || request.requestId, session: text(data.sessionId), conversation: text(data.conversationId), workspace: text(data.collectionId),
     from: text(data.fromTitle), title: text(data.title) || request.text.replace(/^Start a conversation: /, ''), brief: text(data.brief), reason: text(data.reason),
-    mode: data.workspace === 'new' ? 'new' : 'same', inheritedRepositories: Array.isArray(data.inheritedRepositories) ? data.inheritedRepositories.filter((name): name is string => typeof name === 'string') : undefined, repository: text(data.repository) || undefined, startFrom: text(data.startFrom) || undefined,
+    mode: data.workspace === 'new' ? 'new' : 'same', inheritedRepositories: Array.isArray(data.inheritedRepositories) ? data.inheritedRepositories.filter((name: unknown): name is string => typeof name === 'string') : undefined, repository: text(data.repository) || undefined, startFrom: text(data.startFrom) || undefined,
     provider: text(data.provider), profile: text(data.profileId), model: text(data.model), permission: text(data.permission),
     artifact: artifact ? { id: artifact, title: text(data.briefArtifactTitle) || artifact, version: number(data.briefArtifactVersion) } : undefined,
     sharedWith: number(data.sharedWith), createdAt: number(data.createdAtUnixMillis), expiresAt: number(data.expiresAtUnixMillis),

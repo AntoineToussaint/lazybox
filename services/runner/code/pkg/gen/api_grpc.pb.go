@@ -67,6 +67,8 @@ const (
 	RunnerService_ListGitHubItems_FullMethodName              = "/lazybox.bench.v1.RunnerService/ListGitHubItems"
 	RunnerService_ListMailbox_FullMethodName                  = "/lazybox.bench.v1.RunnerService/ListMailbox"
 	RunnerService_ListReleaseWatch_FullMethodName             = "/lazybox.bench.v1.RunnerService/ListReleaseWatch"
+	RunnerService_OpenWisprStream_FullMethodName              = "/lazybox.bench.v1.RunnerService/OpenWisprStream"
+	RunnerService_SynthesizeReply_FullMethodName              = "/lazybox.bench.v1.RunnerService/SynthesizeReply"
 	RunnerService_WisprStatus_FullMethodName                  = "/lazybox.bench.v1.RunnerService/WisprStatus"
 	RunnerService_TranscribeWispr_FullMethodName              = "/lazybox.bench.v1.RunnerService/TranscribeWispr"
 	RunnerService_SearchItems_FullMethodName                  = "/lazybox.bench.v1.RunnerService/SearchItems"
@@ -370,6 +372,8 @@ type RunnerServiceClient interface {
 	ListGitHubItems(ctx context.Context, in *ListGitHubItemsRequest, opts ...grpc.CallOption) (*ListGitHubItemsResponse, error)
 	ListMailbox(ctx context.Context, in *ListMailboxRequest, opts ...grpc.CallOption) (*ListMailboxResponse, error)
 	ListReleaseWatch(ctx context.Context, in *ListReleaseWatchRequest, opts ...grpc.CallOption) (*ListReleaseWatchResponse, error)
+	OpenWisprStream(ctx context.Context, in *OpenWisprStreamRequest, opts ...grpc.CallOption) (*OpenWisprStreamResponse, error)
+	SynthesizeReply(ctx context.Context, in *SynthesizeReplyRequest, opts ...grpc.CallOption) (*SynthesizeReplyResponse, error)
 	WisprStatus(ctx context.Context, in *WisprStatusRequest, opts ...grpc.CallOption) (*WisprStatusResponse, error)
 	TranscribeWispr(ctx context.Context, in *TranscribeWisprRequest, opts ...grpc.CallOption) (*TranscribeWisprResponse, error)
 	// Work items (PROJECTS_AND_INTEGRATIONS.md): search a provider for the
@@ -1369,6 +1373,26 @@ func (c *runnerServiceClient) ListReleaseWatch(ctx context.Context, in *ListRele
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListReleaseWatchResponse)
 	err := c.cc.Invoke(ctx, RunnerService_ListReleaseWatch_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) OpenWisprStream(ctx context.Context, in *OpenWisprStreamRequest, opts ...grpc.CallOption) (*OpenWisprStreamResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OpenWisprStreamResponse)
+	err := c.cc.Invoke(ctx, RunnerService_OpenWisprStream_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) SynthesizeReply(ctx context.Context, in *SynthesizeReplyRequest, opts ...grpc.CallOption) (*SynthesizeReplyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SynthesizeReplyResponse)
+	err := c.cc.Invoke(ctx, RunnerService_SynthesizeReply_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -3602,6 +3626,8 @@ type RunnerServiceServer interface {
 	ListGitHubItems(context.Context, *ListGitHubItemsRequest) (*ListGitHubItemsResponse, error)
 	ListMailbox(context.Context, *ListMailboxRequest) (*ListMailboxResponse, error)
 	ListReleaseWatch(context.Context, *ListReleaseWatchRequest) (*ListReleaseWatchResponse, error)
+	OpenWisprStream(context.Context, *OpenWisprStreamRequest) (*OpenWisprStreamResponse, error)
+	SynthesizeReply(context.Context, *SynthesizeReplyRequest) (*SynthesizeReplyResponse, error)
 	WisprStatus(context.Context, *WisprStatusRequest) (*WisprStatusResponse, error)
 	TranscribeWispr(context.Context, *TranscribeWisprRequest) (*TranscribeWisprResponse, error)
 	// Work items (PROJECTS_AND_INTEGRATIONS.md): search a provider for the
@@ -4268,6 +4294,12 @@ func (UnimplementedRunnerServiceServer) ListMailbox(context.Context, *ListMailbo
 }
 func (UnimplementedRunnerServiceServer) ListReleaseWatch(context.Context, *ListReleaseWatchRequest) (*ListReleaseWatchResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListReleaseWatch not implemented")
+}
+func (UnimplementedRunnerServiceServer) OpenWisprStream(context.Context, *OpenWisprStreamRequest) (*OpenWisprStreamResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method OpenWisprStream not implemented")
+}
+func (UnimplementedRunnerServiceServer) SynthesizeReply(context.Context, *SynthesizeReplyRequest) (*SynthesizeReplyResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SynthesizeReply not implemented")
 }
 func (UnimplementedRunnerServiceServer) WisprStatus(context.Context, *WisprStatusRequest) (*WisprStatusResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method WisprStatus not implemented")
@@ -5752,6 +5784,42 @@ func _RunnerService_ListReleaseWatch_Handler(srv interface{}, ctx context.Contex
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RunnerServiceServer).ListReleaseWatch(ctx, req.(*ListReleaseWatchRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_OpenWisprStream_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(OpenWisprStreamRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).OpenWisprStream(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_OpenWisprStream_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).OpenWisprStream(ctx, req.(*OpenWisprStreamRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_SynthesizeReply_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SynthesizeReplyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).SynthesizeReply(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_SynthesizeReply_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).SynthesizeReply(ctx, req.(*SynthesizeReplyRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -9673,6 +9741,14 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListReleaseWatch",
 			Handler:    _RunnerService_ListReleaseWatch_Handler,
+		},
+		{
+			MethodName: "OpenWisprStream",
+			Handler:    _RunnerService_OpenWisprStream_Handler,
+		},
+		{
+			MethodName: "SynthesizeReply",
+			Handler:    _RunnerService_SynthesizeReply_Handler,
 		},
 		{
 			MethodName: "WisprStatus",

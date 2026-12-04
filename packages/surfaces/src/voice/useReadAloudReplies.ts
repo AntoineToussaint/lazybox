@@ -1,3 +1,5 @@
+import type { Speaker } from './voice-floor';
+import { useRunner } from '../RunnerContext';
 import { useEffect, useRef } from 'react';
 import type { JournalEvent } from '@lazybox/protocol';
 import type { TranscriptMessage } from '../transcript-model';
@@ -24,7 +26,8 @@ const FRESH_MS = 10_000;
  * conversation held when it came up, and (where the Runner stamps them) that
  * ended moments ago. Once across windows.
  */
-export function useReadAloudReplies(sessionID: string, transcript: { recent: readonly JournalEvent[]; messages: readonly TranscriptMessage[]; loading?: boolean; cursor: bigint }) {
+export function useReadAloudReplies(sessionID: string, transcript: { recent: readonly JournalEvent[]; messages: readonly TranscriptMessage[]; loading?: boolean; cursor: bigint }, onTurn?: (reply: string, cursor: bigint) => void, voice?: string, speaker?: Speaker) {
+  const { api } = useRunner();
   const seen = useRef<{ session: string; cursor: bigint | null }>({ session: '', cursor: null });
   useEffect(() => {
     if (!sessionID) return;
@@ -42,6 +45,7 @@ export function useReadAloudReplies(sessionID: string, transcript: { recent: rea
     const at = Date.parse(ended.capturedAt || '');
     if (Number.isFinite(at) && Date.now() - at > FRESH_MS) return;
     const reply = replyOfTurn(transcript.messages, ended.event?.turnId || '');
-    if (reply.trim()) readReply(`${sessionID}:${ended.cursor}`, reply);
+    if (onTurn) onTurn(reply, ended.cursor);
+    else if (reply.trim()) readReply(`${sessionID}:${ended.cursor}`, reply, voice, api, speaker);
   }, [sessionID, transcript.cursor, transcript.loading]);
 }

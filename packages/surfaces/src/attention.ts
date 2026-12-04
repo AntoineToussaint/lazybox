@@ -213,7 +213,7 @@ export function seenMark(row: Pick<Attention, 'at' | 'turnEndedAt'>): number {
 export type NotificationPreferences = { needsInput: boolean; failed: boolean; review: boolean; reminders: boolean; badge: boolean; soundNeedsYou: boolean; soundDone: boolean };
 export const defaultNotificationPreferences: NotificationPreferences = { needsInput: true, failed: true, review: false, reminders: true, badge: true, soundNeedsYou: true, soundDone: false };
 export type AttentionSpeech = { id: string; text: string; at: number; requestId?: string };
-export type AttentionNotice = { speech?: AttentionSpeech; key: string; kind: 'needs-input' | 'failed' | 'review'; title: string; body: string; collectionId: string; sessionId: string; runner?: string };
+export type AttentionNotice = { speaker?: { id: string; name: string }; speech?: AttentionSpeech; key: string; kind: 'needs-input' | 'failed' | 'review'; title: string; body: string; collectionId: string; sessionId: string; runner?: string };
 
 /**
  * Pure: what deserves a notification between two observations of one

@@ -1,3 +1,4 @@
+import { VoiceFocus } from './voice/VoiceFocus';
 import { HelpItems, HelpMenu } from './HelpMenu';
 import type { Collection, InfoResponse } from '@lazybox/protocol';
 import type { AppHost, ViewStateStore } from '@lazybox/platform';
@@ -95,6 +96,7 @@ export function WorkspaceHeader({ onBack, app, pages, selectedPage, missions, on
       {!fixedWorkspace && <button className={settings && !extensionsOpen ? 'selected' : ''} aria-current={settings && !extensionsOpen ? 'page' : undefined} onClick={onOpenSettings}>Settings</button>}
     </nav>
     <div className="workspace-header-actions">
+      <VoiceFocus collections={collections} runner={info?.runnerId}/>
       <AttentionCenter collections={collections} selection={selection} viewState={viewState} onOpen={onOpenAttention}/>
       {!missions && <>
         <div className="workspace-tools" role="group" aria-label={workspaceName}>

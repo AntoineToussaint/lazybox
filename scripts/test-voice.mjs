@@ -99,6 +99,15 @@ try {
       }
     } });
 
+    AudioContext.prototype.createMediaStreamSource = function () {
+      const source = this.createOscillator();
+      const gain = this.createGain();
+      gain.gain.value = 0;
+      window.__micGain = gain;
+      source.connect(gain);
+      source.start();
+      return gain;
+    };
     const decode = AudioContext.prototype.decodeAudioData;
     AudioContext.prototype.decodeAudioData = function (bytes, ...callbacks) {
       if (new TextDecoder().decode(bytes) !== 'fixture audio') return decode.call(this, bytes, ...callbacks);
@@ -110,6 +119,28 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   await page.route('**/WisprStatus', route => route.fulfill({ json: { configured: true } }));
+  await page.route('**/OpenWisprStream', route => route.fulfill({ json: { token: 'ephemeral' } }));
+  let packets = 0, heard = false;
+  await page.routeWebSocket('wss://platform-api.wisprflow.ai/**', ws => {
+    ws.onMessage(raw => {
+      const msg = JSON.parse(raw);
+      if (msg.type === 'auth') { assert.equal(msg.access_token, 'ephemeral'); ws.send(JSON.stringify({status: 'auth'})); }
+      if (msg.type === 'append') {
+        assert.equal(msg.position, packets++);
+        assert.equal(Buffer.from(msg.audio_packets.packets[0], 'base64').length, 4096);
+        if (msg.audio_packets.volumes[0] > 0.015) heard = true;
+      }
+      if (msg.type === 'commit') {
+        assert.equal(msg.total_packets, packets);
+        ws.send(JSON.stringify({status: 'text', final: true, body: {text: 'Streaming Wispr reply'}}));
+      }
+    });
+  });
+  let speechRequest;
+  await page.route('**/SynthesizeReply', route => {
+    speechRequest = route.request().postDataJSON();
+    return route.fulfill({ json: { mp3: Buffer.from('fixture audio').toString('base64') } });
+  });
   let wisprAudio;
   await page.route('**/TranscribeWispr', route => {
     wisprAudio = route.request().postDataJSON().wav;
@@ -364,6 +395,15 @@ try {
   await expect(message).toHaveValue('Direct from Wispr Flow');
   assert.equal(Buffer.from(wisprAudio, 'base64').subarray(0, 4).toString(), 'RIFF');
   assert.equal(applied('Direct from Wispr Flow'), false);
+  await message.fill('');
+  await page.getByRole('button', { name: 'Talk', exact: true }).click();
+  await expect(page.locator('.talk-panel')).toContainText('Listening');
+  await page.evaluate(() => { window.__micGain.gain.value = 0.2; });
+  await expect.poll(() => heard).toBe(true);
+  assert.equal(applied('Streaming Wispr reply'), false);
+  await page.evaluate(() => { window.__micGain.gain.value = 0; });
+  await expect.poll(() => sent().filter(text => text === 'Streaming Wispr reply').length).toBe(1);
+  await page.getByRole('button', { name: 'End Talk' }).click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('tab', { name: 'Voice' }).click();
   await settings.getByLabel('Engine').selectOption('browser');
@@ -504,7 +544,7 @@ try {
   alpha.push({ type: 'operation_accepted', text: 'Why is the login test flaky?', turnId: 't1' });
   alpha.push({ type: 'message_delta', text: '## Found it\n\nThe **login** test raced the `session` cache.\n\nI added a wait and ran it 50 times.', turnId: 't1' });
   alpha.push({ type: 'turn_ended', turnId: 't1' });
-  await expect.poll(() => page.evaluate(() => window.__spoken.at(-1)?.text)).toBe('Found it. The login test raced the session cache.');
+  await expect.poll(() => page.evaluate(() => window.__spoken.at(-1)?.text)).toBe('Alpha feature. Found it. The login test raced the session cache.');
   assert.equal(await page.evaluate(() => window.__spoken.length), spokenBefore + 1, 'the replayed history is never read');
   await expect(page.locator('.voice-pill.is-reading')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -543,8 +583,47 @@ try {
   await page.keyboard.press('Meta+k');
   await search.fill('>read latest reply');
   await palette.getByRole('option').first().click();
-  await expect.poll(() => page.evaluate(() => window.__spoken.at(-1)?.text)).toBe('Another reply.');
+  await expect.poll(() => page.evaluate(() => window.__spoken.at(-1)?.text)).toBe('Alpha feature. Another reply.');
   await page.evaluate(() => window.__finishSpeaking());
+
+  // Talk inherits read-aloud, remembers an explicit override, and resumes listening.
+  await message.fill('');
+  await page.getByRole('button', { name: 'Talk', exact: true }).click();
+  await listening();
+  await expect(message).toHaveCount(0);
+  await say('check the desktop build');
+  await expect.poll(() => sent().filter(text => /check the desktop build/i.test(text)).length).toBe(1);
+  await expect(page.getByLabel('Talk back', {exact:true})).toBeChecked();
+  alpha.push({ type: 'message_delta', text: 'The desktop build passed.', turnId: 'talk1' });
+  alpha.push({ type: 'turn_ended', turnId: 'talk1' });
+  await expect.poll(() => page.evaluate(() => window.__spoken.at(-1)?.text)).toBe('The desktop build passed.');
+  await page.getByLabel('Talk back', {exact:true}).uncheck();
+  await listening();
+  await page.getByRole('button', {name:'End Talk'}).click();
+  await page.getByRole('button', {name:'Talk', exact:true}).click();
+  await expect(page.getByLabel('Talk back', {exact:true})).not.toBeChecked();
+  await listening();
+  await page.getByLabel('Talk back', {exact: true}).check();
+  await page.getByLabel('Workspace voice').selectOption('voice-fr');
+  await say('check the tests');
+  await expect.poll(() => sent().filter(text => /check the tests/i.test(text)).length).toBe(1);
+  alpha.push({ type: 'message_delta', text: 'Tests passed.', turnId: 'talk2' });
+  alpha.push({ type: 'turn_ended', turnId: 'talk2' });
+  await expect.poll(() => page.evaluate(() => window.__spoken.at(-1)?.text)).toBe('Tests passed.');
+  assert.equal(await page.evaluate(() => window.__spoken.at(-1)?.voice), 'voice-fr');
+  await page.evaluate(() => window.__finishSpeaking());
+  await listening();
+  await page.getByLabel('Workspace voice').selectOption('openai:marin');
+  await say('read the results');
+  await expect.poll(() => sent().some(text => /read the results/i.test(text))).toBe(true);
+  alpha.push({ type: 'message_delta', text: 'Tests passed.', turnId: 'talk3' });
+  alpha.push({ type: 'turn_ended', turnId: 'talk3' });
+  await expect.poll(() => speechRequest?.voice).toBe('marin');
+  assert.equal(speechRequest.text, 'Tests passed.');
+  await listening();
+  await page.getByRole('button', { name: 'End Talk' }).click();
+  await expect(message).toBeVisible();
+  await expect.poll(() => page.evaluate(() => !!window.__speech.active)).toBe(false);
 
   // The registry: palette entries and the shortcuts overlay list the voice actions with their keys.
   await page.keyboard.press('Meta+k');
@@ -592,7 +671,7 @@ try {
   await phone.getByRole('button', { name: 'Open inbox' }).click();
   await phone.locator('.remote-row').filter({ hasText: 'Index the API' }).locator('.remote-row-open').click();
   await phone.getByRole('button', { name: 'Read latest reply' }).click();
-  await expect.poll(() => phone.evaluate(() => window.__spoken.at(-1)?.text)).toBe('Another reply.');
+  await expect.poll(() => phone.evaluate(() => window.__spoken.at(-1)?.text)).toBe('Tests passed.');
   await phone.getByRole('button', { name: 'Stop reading reply' }).click();
   const phoneMic = phone.locator('.remote-mic');
   await phoneMic.click();
@@ -618,6 +697,132 @@ try {
   await drainPageErrors(errors);
   assert.deepEqual(errors, [], 'no page errors on the speechless browser or the phone');
   await phoneContext.close();
+  // Two real windows share the floor; a short interruption answers the
+  // background request and then releases the focused reply's next sentence.
+  const team = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await team.addInitScript(fakeSpeech);
+  Object.assign(f.sessions[1], { status: 'done', busy: false, pending: [], agents: root('done', Date.now()) });
+  const beta = f.openEvents('beta-session');
+  const desktop = await team.newPage(), mobile = await team.newPage();
+  for (const [tab, id] of [[desktop, 'alpha'], [mobile, 'beta']]) {
+    await tab.goto(`${origin}/?view=workspace&collection=${id}&session=${id}-session#token=${f.token}`);
+    await expect(tab.getByRole('textbox', {name:'Message', exact:true})).toBeVisible();
+  }
+  await mobile.getByRole('button', {name:'Talk', exact:true}).click();
+  await mobile.getByLabel('Allow quick questions from this agent').check();
+  await mobile.getByRole('button', {name:'End Talk'}).click();
+  await desktop.getByRole('button', {name:'Settings', exact:true}).click();
+  await desktop.getByRole('tab', {name:'Voice'}).click();
+  await desktop.getByLabel('Agent replies').selectOption('full');
+  await desktop.getByRole('navigation', {name:'Pages'}).getByRole('button', {name:'Work', exact:true}).click();
+  const result = (stream, id, text) => {
+    stream.push({type:'message_delta', turnId:id, text});
+    stream.push({type:'turn_ended', turnId:id});
+  };
+  result(alpha, 'floor-a', 'First update.');
+  await expect.poll(() => desktop.evaluate(() => window.__spoken.at(-1)?.text)).toBe('Alpha feature. First update.');
+  result(beta, 'floor-b', 'Second update.');
+  await expect(desktop.locator('.voice-focus')).toContainText('waiting');
+  assert.equal(await mobile.evaluate(() => window.__speaking()), false);
+  await desktop.evaluate(() => window.__finishSpeaking());
+  await expect.poll(() => mobile.evaluate(() => window.__spoken.at(-1)?.text)).toBe('Beta release. Second update.');
+  await mobile.evaluate(() => window.__finishSpeaking());
+  await desktop.getByLabel('Voice focus').selectOption({label:'Alpha feature'});
+  await expect(mobile.getByLabel('Voice focus').locator('option:checked')).toHaveText('Alpha feature');
+  result(alpha, 'floor-focus', 'First sentence. Second sentence.');
+  await expect.poll(() => desktop.evaluate(() => window.__spoken.at(-1)?.text.trim())).toBe('Alpha feature. First sentence.');
+  const questionId = 'quick-version';
+  Object.assign(f.sessions[1], {status:'waiting_input', agents:root('waiting_input', Date.now()), pending:[{
+    type:'question', requestId:questionId, providerDataJson:data({questions:[{id:'version',question:'Which version?',options:[{label:'Dev'},{label:'Working'}]}]})
+  }]});
+  await expect(desktop.locator('.voice-focus')).toContainText('waiting', {timeout:15000});
+  await desktop.evaluate(() => window.__finishSpeaking());
+  const invitation = 'Beta release has a quick question. Hear it?';
+  const tabs = [desktop, mobile];
+  await expect.poll(async () => (await Promise.all(tabs.map(t => t.evaluate(() => window.__spoken.at(-1)?.text)))).includes(invitation)).toBe(true);
+  const owner = await desktop.evaluate(() => window.__spoken.at(-1)?.text) === invitation ? desktop : mobile;
+  const answer = async text => {
+    await owner.evaluate(() => window.__finishSpeaking());
+    await expect.poll(() => owner.evaluate(() => !!window.__speech.active)).toBe(true);
+    await owner.evaluate(t => window.__speech.say(t, true), text);
+  };
+  await answer('yes');
+  await expect.poll(() => owner.evaluate(() => window.__spoken.at(-1)?.text)).toBe('Which version? Dev or Working');
+  const answers = () => f.mutations.filter(m => m.method === 'Apply' && m.body.answer?.requestId === questionId);
+  assert.equal(answers().length, 0);
+  await answer('Working');
+  await expect.poll(() => answers().length).toBe(1);
+  assert.equal(answers()[0].body.sessionId, 'beta-session');
+  assert.deepEqual(answers()[0].body.answer.answers.version.values, ['Working']);
+  await expect.poll(() => desktop.evaluate(() => window.__spoken.at(-1)?.text.trim())).toBe('Alpha feature. Second sentence.');
+  await expect(desktop.getByLabel('Voice focus').locator('option:checked')).toHaveText('Alpha feature');
+  await desktop.getByLabel('Voice focus').selectOption({label:'Beta release'});
+  await expect.poll(() => desktop.evaluate(() => window.__speaking())).toBe(false);
+  await desktop.getByLabel('Voice focus').selectOption({label:'Alpha feature'});
+  const deferred = 'quick-later';
+  Object.assign(f.sessions[1], {status:'waiting_input', agents:root('waiting_input', Date.now()), pending:[{
+    type:'question', requestId:deferred, providerDataJson:data({questions:[{id:'version',question:'Which version now?'}]})
+  }]});
+  await expect.poll(async () => (await Promise.all(tabs.map(t => t.evaluate(() => window.__speaking() && window.__spoken.at(-1)?.text)))).includes(invitation), {timeout:15000}).toBe(true);
+  const laterOwner = await desktop.evaluate(() => window.__speaking()) ? desktop : mobile;
+  await laterOwner.evaluate(() => window.__finishSpeaking());
+  await expect.poll(() => laterOwner.evaluate(() => !!window.__speech.active)).toBe(true);
+  await laterOwner.evaluate(() => window.__speech.say('later', true));
+  await expect.poll(() => laterOwner.evaluate(() => !!window.__speech.active)).toBe(false);
+  assert.equal(f.mutations.some(m => m.body.answer?.requestId === deferred), false);
+  // Keep the microphone permission query in flight. Return its result in
+  // the same event that yields the startup to the reader, before React
+  // commits the next capture. No scheduling delays or real prompts required.
+  await mobile.goto(`${origin}/?view=workspace&workspaceWindow=1&collection=alpha&session=alpha-session#token=${f.token}`);
+  await mobile.evaluate(() => {
+    const original = navigator.permissions.query.bind(navigator.permissions);
+    navigator.permissions.query = descriptor => {
+      if (descriptor.name !== 'microphone') return original(descriptor);
+      navigator.permissions.query = original;
+      window.__checkingMicrophone = true;
+      return new Promise(resolve => {
+        const released = event => {
+          if (event.key !== 'lazybox:voice-floor:yield') return;
+          window.removeEventListener('storage', released);
+          resolve({state:'granted'});
+        };
+        window.addEventListener('storage', released);
+      });
+    };
+  });
+  await mobile.getByRole('button', {name:'Talk', exact:true}).click();
+  await expect.poll(() => mobile.evaluate(() => window.__checkingMicrophone)).toBe(true);
+  await desktop.keyboard.press('Meta+k');
+  const commands = desktop.getByRole('dialog', {name:'Command palette'});
+  await commands.getByRole('combobox', {name:'Search commands'}).fill('>read latest reply');
+  await commands.getByRole('option').first().click();
+  await expect.poll(() => desktop.evaluate(() => window.__spoken.at(-1)?.text.trim())).toMatch(/First sentence\.$/);
+  await desktop.evaluate(() => window.__finishSpeaking());
+  await expect.poll(() => desktop.evaluate(() => window.__spoken.at(-1)?.text.trim())).toBe('Second sentence.');
+  await desktop.evaluate(() => window.__finishSpeaking());
+  await expect(mobile.locator('.talk-panel [role=status]')).toHaveText('Listening');
+
+  // Each pending card pauses the same Talk session, announces why and
+  // releases the microphone. Resolving the final card resumes listening.
+  await mobile.getByLabel('Talk back', {exact:true}).check();
+  for (const request of [
+    {type:'question', requestId:'talk-question', providerDataJson:data({questions:[{id:'target',question:'Which target should I build?'}]})},
+    {type:'approval', requestId:'talk-permission', text:'Read project files'},
+  ]) {
+    f.sessions[0].pending = [request];
+    const status = mobile.locator('.talk-panel [role=status]');
+    await expect(status).toContainText('Talk paused.');
+    await expect(mobile.locator('.request.' + request.type + '-card')).toBeVisible();
+    await expect.poll(() => mobile.evaluate(() => !!window.__speech.active)).toBe(false);
+    await expect.poll(() => mobile.evaluate(() => window.__spoken.at(-1)?.text)).toContain('Talk paused.');
+    await mobile.evaluate(() => window.__finishSpeaking());
+    // Focus mode renders one sentence at a time.
+    await expect.poll(() => mobile.evaluate(() => window.__spoken.at(-1)?.text)).toMatch(/Which target|Read project files/);
+    f.sessions[0].pending = [];
+    await expect(status).toHaveText('Listening');
+    await expect.poll(() => mobile.evaluate(() => !!window.__speech.active)).toBe(true);
+  }
+  await team.close();
   console.log('voice: dictation, commands, palette, read-aloud and settings passed');
 } finally {
   await browser?.close();

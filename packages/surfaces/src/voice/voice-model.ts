@@ -31,6 +31,7 @@ export type VoicePreferences = {
   /** macOS: use Apple's server for a language this Mac cannot recognize itself. */
   allowServer: boolean;
   readReplies: ReadReplies;
+  talkBack?: boolean;
   readNeedsYou: boolean;
   /** A voice id, or '' for the system's default. */
   voice: string;
@@ -81,6 +82,7 @@ export function parseVoicePreferences(raw: unknown): VoicePreferences {
     autoSend: flag(value.autoSend, d.autoSend),
     words: Object.fromEntries(commandIds.map(id => [id, commandWordList(words[id]) ?? d.words[id]])) as Record<SpokenCommand, string[]>,
     allowServer: flag(value.allowServer, d.allowServer),
+    ...(typeof value.talkBack === 'boolean' ? { talkBack: value.talkBack } : {}),
     readReplies: oneOf(value.readReplies, ['off', 'summary', 'full'], d.readReplies),
     readNeedsYou: flag(value.readNeedsYou, d.readNeedsYou),
     voice: typeof value.voice === 'string' ? value.voice.slice(0, 256) : '',

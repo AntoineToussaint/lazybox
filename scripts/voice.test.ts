@@ -8,6 +8,7 @@ import {
   applyResult, applySpokenPunctuation, defaultCommandWords, defaultVoicePreferences, dictationView, elapsed, emptyDictation, joinSpoken, mergeDictation,
   parseSpokenCommand, parseVoicePreferences, settleAll, settleDictation, speakableText, spokenAnswer, spokenDecision, spokenScore, type DictationOptions,
 } from '../packages/surfaces/src/voice/voice-model';
+import { workspaceVoice, saveWorkspaceVoice } from '../packages/surfaces/src/voice/voice-session';
 import { replyOfTurn } from '../packages/surfaces/src/voice/useReadAloudReplies';
 import { keyboardPreset, migrateKeymap, validateKeymap, chordBindings } from '../packages/surfaces/src/keyboard';
 import { actionDefinition, displayBinding } from '../packages/surfaces/src/actions';
@@ -265,4 +266,22 @@ test('voice keys: held chords owned by the voice layer, migrated into saved keym
   assert.match(validateKeymap({ ...map, 'voice.dictate': '] ] v' }), /held with|conflicts/);
   assert.equal(validateKeymap({ ...map, 'voice.dictate': 'F5' }), '');
   assert.equal(validateKeymap({ ...map, 'voice.dictate': 'Ctrl+Alt+m' }), '');
+});
+
+test('workspace voices persist across windows and stay separate across workspaces and Runners', () => {
+  const items = new Map<string, string>();
+  const store = (root: string, key: string) => ({
+    key, root, getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => { items.set(key, value); },
+  });
+  const first = store('runner-a', 'window-one');
+  const second = store('runner-a', 'window-two');
+  saveWorkspaceVoice(first, 'alpha', 'voice-fr');
+  saveWorkspaceVoice(second, 'beta', 'voice-en');
+  assert.equal(workspaceVoice(second, 'alpha'), 'voice-fr');
+  assert.equal(workspaceVoice(first, 'beta'), 'voice-en');
+  assert.equal(workspaceVoice(store('runner-b', 'window-one'), 'alpha'), '');
+  saveWorkspaceVoice(second, 'alpha', '');
+  assert.equal(workspaceVoice(first, 'alpha'), '');
+  assert.equal(workspaceVoice(first, 'beta'), 'voice-en');
 });

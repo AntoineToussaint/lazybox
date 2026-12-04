@@ -13,6 +13,7 @@ const session=f.sessions[0];
 Object.assign(session,{title:'Ship the front door',provider:'claude',busy:true,status:'running',agents:[{id:'root',status:'running',phase:'tool',tool:'Bash',phaseSinceUnixMillis:String(now-321000),turnStartedAtUnixMillis:String(now-400000)},{id:'claude-tool:toolu_sa',parentId:'root',status:'running',name:'Review the API',kind:'local_agent'}]});
 const output=Array.from({length:12},(_,i)=>`\x1b[32m✓\x1b[0m check step ${i+1}`).join('\n')+'\nCHECK_TAIL_LINE\n';
 const checkCommand = f.streamCommand(session.id, 'pnpm run check', ['pnpm', 'run', 'check']);
+checkCommand.canBackground = true;
 const ch=f.openEvents(session.id);
 const push=(offset,event)=>ch.push(event.data===undefined?event:{...Object.fromEntries(Object.entries(event).filter(([k])=>k!=='data')),providerDataJson:b64(event.data)},at(offset));
 // What the agent does during the test happens when the test says it: timed from then, not from the fixture
@@ -52,8 +53,20 @@ try{
  assert.ok(expandedHeight > compactHeight);
  await commandRow.dblclick();
  await expect(out).not.toHaveAttribute('data-expanded','true');
+ // A quiet command offers a new action. Once visible, fresh output must not
+ // take it away or move the row, transcript, or composer underneath the pointer.
+ const backgroundAction = bar.getByRole('button', {name:'Move to background'});
+ const geometry = () => chat.evaluate(node => ['.live-bar', '.live-bar-code', '.live-bar-actions', '.messages', '.composer'].map(selector => {
+   const { x, y, width, height } = node.querySelector(selector).getBoundingClientRect();
+   return [x,y,width,height];
+ }));
+ const quietLayout = await geometry();
+ await expect(backgroundAction).toBeVisible({timeout:30000});
+ assert.deepEqual(await geometry(), quietLayout, 'offering the action preserves the layout');
  checkCommand.write(output);
  await expect(out).toContainText('CHECK_TAIL_LINE');
+ await expect(backgroundAction).toBeVisible();
+ assert.deepEqual(await geometry(), quietLayout, 'output preserves command actions and chat geometry');
  await expect(out).not.toContainText('[32m');
  assert.equal(await out.evaluate(node => node.getBoundingClientRect().height), compactHeight, 'compact output does not grow as lines arrive');
  assert.equal((await out.textContent()).split('\n').length,3,'three lines until more is asked for');

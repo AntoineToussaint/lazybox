@@ -6,7 +6,7 @@ import type { ViewStateStore } from '@lazybox/platform';
 import { Icon } from './Icons';
 import { LiveIndicator, useNow } from './LiveIndicator';
 import { elapsedLabel, type LiveStatus } from './live-status';
-import { isManagedCommandTool, mayNeverEnd, offersBackground, outputLines, rootStep, runningCommand, stepDetail, commandParts, QUIET_MS } from './live-step';
+import { isManagedCommandTool, mayNeverEnd, offersBackground, outputLines, rootStep, runningCommand, stepDetail, commandParts } from './live-step';
 import { LiveActivity } from './SessionNotices';
 import { SubagentTray, useBackgroundRunning } from './SubagentTray';
 import './live-bar.css';
@@ -37,13 +37,21 @@ function useCommandTail(api: RunnerClient, commandId: string): string {
     setOutput({ commandId, text: '' });
     if (!commandId) return;
     const control = new AbortController(), decoders = new Map<string, TextDecoder>();
+    let text = '';
+    let timer: ReturnType<typeof setTimeout> | undefined;
     void follow((after, signal) => api.watchOutput({ commandId, after }, { signal }), control.signal, event => {
       if (!event.data.length) return;
       let decoder = decoders.get(event.channel); if (!decoder) { decoder = new TextDecoder(); decoders.set(event.channel, decoder); }
       const chunk = decoder.decode(event.data, { stream: true });
-      if (!control.signal.aborted) setOutput(value => ({ commandId, text: ((value.commandId === commandId ? value.text : '') + chunk).slice(-TAIL_BYTES) }));
+      if (control.signal.aborted || !chunk) return;
+      text = (text + chunk).slice(-TAIL_BYTES);
+      // Publish the latest tail during a burst, including its final partial line.
+      if (timer === undefined) timer = setTimeout(() => {
+        timer = undefined;
+        setOutput({ commandId, text });
+      }, 100);
     }, () => {}, () => {});
-    return () => control.abort();
+    return () => { control.abort(); clearTimeout(timer); };
   }, [api, commandId]);
   return output.commandId === commandId ? output.text : '';
 }
@@ -124,6 +132,7 @@ export function LiveBar({ api, session, sessionID, live, disconnected, activity,
   const [moved, setMoved] = useState('');
   const [error, setError] = useState('');
   const outputId = useId();
+  const [offeredFor, setOfferedFor] = useState('');
   // Pages and ports in the output open in the Web panel (⌘-click: the browser), files in the editor.
   const openFileRef = useRef(onOpenFile); openFileRef.current = onOpenFile;
   const tailActions = useMemo<LogActions>(() => ({
@@ -138,6 +147,11 @@ export function LiveBar({ api, session, sessionID, live, disconnected, activity,
   const changed = useRef({ id: '', at: 0, tail: '' });
   if (managed && (changed.current.id !== managed.id || changed.current.tail !== tail)) changed.current = { id: managed.id, at: Date.now(), tail };
   const now = useNow(rootBusy);
+  const eligible = !!managed && offersBackground(managed, now - changed.current.at);
+  useEffect(() => {
+    if (eligible) setOfferedFor(managed!.id);
+  }, [eligible, managed?.id]);
+  const canMove = managed?.canBackground && (eligible || offeredFor === managed.id);
   // Fast tool calls stay in history. Only sustained work needs to change the live row.
   const step = candidate?.startedAt !== undefined && now - candidate.startedAt < 250 ? undefined : candidate;
   const label = live.toolPhase && live.since !== undefined && now - live.since < 250 && !managed ? 'Working' : live.label;
@@ -164,7 +178,6 @@ export function LiveBar({ api, session, sessionID, live, disconnected, activity,
     catch (e) { setError(`Could not stop the command: ${humanError(e)}`); setStopping(''); }
   };
   // A `lazybox run` that will not end (a server, a watcher): its call returns now and it keeps running.
-  const canMove = !!managed && offersBackground(managed, now - (changed.current.id === managed.id ? changed.current.at : now));
   const moveToBackground = async () => {
     if (!managed) return;
     setMoving(managed.id); setError('');
@@ -209,7 +222,7 @@ export function LiveBar({ api, session, sessionID, live, disconnected, activity,
         {managed && managed.ports.length > 0 && <button type="button" className="live-bar-button live-bar-preview" title={`Open http://localhost:${managed.ports[0]} in the Web panel (or your browser)`}
           onClick={() => void openPreview(managed.ports[0]).catch(e => setError(`Could not open port ${managed.ports[0]}: ${humanError(e)}`))}><Icon name="globe" size={12}/><span>Preview :{managed.ports[0]}</span></button>}
         {managed && onOpenCommand && <button type="button" className="live-bar-button" onClick={() => openInConsole(managed.id)} title="The whole output, with search, in the command console"><Icon name="output" size={12}/><span>Open in console</span></button>}
-        {canMove && <button type="button" className="live-bar-button live-bar-move" disabled={moving === managed!.id} aria-label="Move to background"
+        {managed?.canBackground && <button type="button" className="live-bar-button live-bar-move" data-reserved={!canMove || undefined} disabled={!canMove || moving === managed.id} aria-label="Move to background"
           title={`This command keeps running${managed!.ports.length ? ` (listening on port ${managed!.ports[0]})` : ''}. Move it to the background: ${agentLabel(session)} gets its report now and continues, and the command keeps running, its output in the console.`}
           onClick={() => void moveToBackground()}><Icon name="collapse" size={12}/><span>{moving === managed!.id ? 'Moving…' : 'Move to background'}</span></button>}
         <button type="button" className="live-bar-button live-bar-stop" disabled={!!managed && stopping === managed.id}
@@ -222,7 +235,7 @@ export function LiveBar({ api, session, sessionID, live, disconnected, activity,
     {managed && !tailHidden && <div className="live-bar-output-frame">
       <pre id={outputId} className="live-bar-output" data-expanded={expanded || undefined} aria-label={`Latest output of ${managed.title || 'the command'}`} tabIndex={expanded ? 0 : -1} data-link-routing="own"
         onDoubleClick={event => { if (event.target instanceof Element && !event.target.closest('a, button')) expand(!expanded); }}
-        onKeyDown={event => { if (event.key === 'Escape' && expanded) { event.stopPropagation(); expand(false); } }}>{lines.length ? <LogTail text={tail} count={expanded ? 40 : 3} actions={tailActions}/> : <span className="live-bar-quiet">No output yet.</span>}</pre>
+        onKeyDown={event => { if (event.key === 'Escape' && expanded) { event.stopPropagation(); expand(false); } }}>{lines.length ? <LogTail key={managed.id} text={tail} count={expanded ? 40 : 3} actions={tailActions}/> : <span className="live-bar-quiet">No output yet.</span>}</pre>
       <button type="button" className="icon-button live-bar-hide" aria-label="Hide output" title="Hide the output here. The command keeps running; Show output brings it back." onClick={() => showOutput(false)}><Icon name="close" size={12}/></button>
     </div>}
     {neverEnds && <p className="live-bar-hint" role="note"><Icon name="alert" size={12}/><span>This looks like a server or watcher. To keep it running while {agentLabel(session)} continues, start it with <code>lazybox run</code>.</span></p>}

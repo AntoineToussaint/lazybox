@@ -338,7 +338,7 @@ reload its history to restore the message you were reading.
   started with `lazybox run` in the foreground (it listens on a port, looks
   like a server, or has been quiet for 20 seconds) offers **Move to
   background**: the agent's turn goes on and the command keeps running, in
-  Command output and Processes. Agents' `lazybox run` does this by itself after
+  Command output and Processes. Once offered, the action stays available for that foreground command as output resumes. Agents' `lazybox run` does this by itself after
   20 seconds by default. A bare `--wait` keeps the command in the foreground until it exits.
   The live bar shows the inner command and keeps the full
   invocation in its tooltip. It suggests `lazybox run` for recognizable foreground

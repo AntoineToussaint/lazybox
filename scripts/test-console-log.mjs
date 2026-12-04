@@ -256,14 +256,25 @@ try {
     channel.push({ type: 'activity', status: 'tool', name: 'Bash' }, new Date(now - 5000).toISOString());
     channel.push({ type: 'tool_activity', providerDataJson: b64({ type: 'tool_call', id: 'toolu_run', name: 'Bash', status: 'running', input: { command: 'lazybox run codefly run' } }) }, new Date(now - 5000).toISOString());
     run.write('21:31:00 authority/edge      | (WARN) slow query 1.2s\n>> authority/edge: Running on :57772\n');
-    await page.reload();
-    const bar = page.getByRole('region', { name: 'What the agent is doing' }).first();
+    // The previous window has the console selected. A hidden chat does not follow output.
+    const chatContext = await browser.newContext({ viewport: { width: 1440, height: 960 } });
+    const chatPage = await chatContext.newPage();
+    await collectPageErrors(chatPage, errors);
+    await chatPage.goto(`${base}/?view=workspace&collection=alpha&session=${session.id}#token=${fixture.token}`);
+    const bar = chatPage.getByRole('region', { name: 'What the agent is doing' }).first();
     const tail = bar.locator('.live-bar-output');
     await expect(tail.locator('.log-row')).toHaveCount(3);
     await expect(tail.locator('.log-level[data-level=warn]')).toHaveText('WARN');
     await expect(tail.locator('.log-row[data-milestone]')).toContainText('Running on :57772');
     assert.equal((await tail.textContent()).split('\n').length, 3, 'three lines, as before');
     await bar.screenshot({ path: '.cache/console-log-live-bar.png' });
+    const messageX = () => tail.locator('.log-row:not([data-wide]) .log-msg').last().evaluate(node => node.getBoundingClientRect().x);
+    const before = await messageX();
+    run.write('21:31:01 api | next\n21:31:02 api | reading\n21:31:03 api | finished\n');
+    await expect(tail).toContainText('finished');
+    assert.equal(await messageX(), before, 'shorter source names preserve the established message column');
+    await drainPageErrors(errors);
+    await chatContext.close();
   }
 
   await drainPageErrors(errors);assert.deepEqual(errors, []);

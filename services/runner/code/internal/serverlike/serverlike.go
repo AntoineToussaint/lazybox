@@ -180,6 +180,9 @@ func matches(w []string) bool {
 	if len(args) > 0 {
 		first = strings.ToLower(args[0])
 	}
+	if program == "gh" && first == "pr" && len(args) > 1 && args[1] == "checks" {
+		return false // --watch ends when the pull request's checks finish.
+	}
 	for _, a := range args {
 		switch strings.ToLower(a) {
 		case "--watch", "--watchall", "--serve", "--watch=true":

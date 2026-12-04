@@ -291,6 +291,7 @@ function serverWords(w: string[]): boolean {
   if (!w.length) return false;
   const [program, ...args] = w;
   const first = (args[0] || '').toLowerCase();
+  if (program === 'gh' && first === 'pr' && args[1] === 'checks') return false;
   for (const a of args) {
     if (['--watch', '--watchall', '--serve', '--watch=true'].includes(a.toLowerCase())) return true;
     if (a.startsWith('--watch=') && a !== '--watch=false') return true;

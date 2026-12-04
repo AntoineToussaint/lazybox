@@ -249,6 +249,7 @@ try {
     await page.screenshot({ path: '.cache/attachment-paste-preview.png' });
     await page.keyboard.press('Escape');
     await expect(preview, 'Escape dismisses a hovered preview without focusing the box').toHaveCount(0);
+    assert.equal(await composer.evaluate(node => node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))), true, 'the dismissed preview releases its Escape listener');
     await page.mouse.move(5, 5);
     await expect(preview).toHaveCount(0);
 

@@ -23,7 +23,7 @@ import css from 'highlight.js/lib/languages/css';
 import sql from 'highlight.js/lib/languages/sql';
 import protobuf from 'highlight.js/lib/languages/protobuf';
 import { detectLanguage } from './attachment-boxes';
-import { heredocLanguage, interpreterHeredoc } from './shell-heredoc';
+import { heredocLanguage, interpreterHeredoc, pythonCommand } from './shell-heredoc';
 
 for (const [name, grammar] of Object.entries({
   json, bash, typescript, python, go, rust, yaml, diff, xml, markdown,
@@ -35,6 +35,19 @@ hljs.registerAliases(['sh', 'zsh', 'shell'], { languageName: 'bash' });
 
 const render = (text: string, language: string) => hljs.highlight(text, { language, ignoreIllegals: true }).value;
 
+function highlightCommands(shell: string): string {
+  let html = '';
+  let cursor = 0;
+  for (const match of shell.matchAll(new RegExp(pythonCommand.source, 'gm'))) {
+    const body = match[1] ?? match[2];
+    const end = match.index + match[0].trimEnd().length - 1;
+    html += render(shell.slice(cursor, end - body.length), 'bash');
+    html += `<span class="language-python">${render(body, 'python')}</span>`;
+    cursor = end;
+  }
+  return html + render(shell.slice(cursor), 'bash');
+}
+
 /** Highlight interpreter heredocs independently so quoted delimiters and embedded strings retain their language. */
 function highlightShell(text: string): string {
   const openers = new RegExp(interpreterHeredoc.source, 'gm');
@@ -43,17 +56,17 @@ function highlightShell(text: string): string {
   for (let opener = openers.exec(text); opener; opener = openers.exec(text)) {
     const start = openers.lastIndex + 1;
     if (start > text.length) break;
-    const [, , interpreter, stripTabs, , delimiter] = opener;
+    const [, interpreter, stripTabs, , delimiter] = opener;
     const endMarker = new RegExp(`^${stripTabs ? '\\t*' : ''}${delimiter}\\r?$`, 'gm');
     endMarker.lastIndex = start;
     const closer = endMarker.exec(text);
     const end = closer?.index ?? text.length;
-    html += render(text.slice(cursor, start), 'bash');
+    html += highlightCommands(text.slice(cursor, start));
     html += `<span class="language-${heredocLanguage(interpreter)}">${render(text.slice(start, end), heredocLanguage(interpreter))}</span>`;
     cursor = end;
     openers.lastIndex = end;
   }
-  return html + render(text.slice(cursor), 'bash');
+  return html + highlightCommands(text.slice(cursor));
 }
 
 /** Returns escaped highlighter HTML, or undefined when plain text should be rendered. */

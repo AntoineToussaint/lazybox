@@ -8,7 +8,7 @@
  * the bubble says which.
  */
 import { formatBytes, isLocalImage } from './attachment-images';
-import { interpreterHeredoc } from './shell-heredoc';
+import { interpreterHeredoc, pythonCommand } from './shell-heredoc';
 
 /** A paste longer than this many characters becomes a box. */
 export const PASTE_BOX_CHARS = 800;
@@ -80,7 +80,7 @@ export function detectLanguage(text: string): Language | null {
   if (/^#!.*\b(ba|z)?sh\b/.test(first)) return { language: 'sh', extension: 'sh' };
   if (/^#!.*\bpython/.test(first)) return { language: 'python', extension: 'py' };
   if (/^#!.*\bnode\b/.test(first)) return { language: 'javascript', extension: 'js' };
-  if (interpreterHeredoc.exec(trimmed)?.index === 0) return { language: 'sh', extension: 'sh' };
+  if (interpreterHeredoc.exec(trimmed)?.index === 0 || pythonCommand.exec(trimmed)?.index === 0) return { language: 'sh', extension: 'sh' };
   const lines = trimmed.split('\n');
   const score = (patterns: RegExp[]) => lines.filter(line => patterns.some(pattern => pattern.test(line))).length;
   const candidates: [Language, number][] = [

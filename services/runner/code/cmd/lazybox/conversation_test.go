@@ -168,3 +168,44 @@ func TestConversationReviewReason(t *testing.T) {
 		}
 	}
 }
+
+// A failed start must leave the brief and the request available for correction.
+func TestConversationNewRepositoryRetry(t *testing.T) {
+	r := newTestRunner(t)
+	asker, native := r.open("Planner")
+	env := agentEnv(t, native, asker.Id)
+	target := t.TempDir()
+	gitFixture(t, target, "init", "-b", "trunk")
+	gitFixture(t, target, "commit", "--allow-empty", "-m", "initial")
+	ctx := context.Background()
+	added, err := r.service.AddLocalRepository(ctx, &pb.AddLocalRepositoryRequest{Path: target})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := r.cli(env, "", "conversation", "new", "--workspace", "new", "--repo", added.Repository.GitIdentity, "--start-from", "main", "--title", "Release", "--brief", "Verify the release", "--no-wait")
+	if out.code != 0 {
+		t.Fatal(out.err)
+	}
+	pending := r.pendingStart(asker.Id)
+	if pending == nil {
+		t.Fatal("expected pending request")
+	}
+	answer := &pb.AnswerConversationStartRequest{RequestId: pending.RequestId, Decision: "start"}
+	if _, err := r.service.AnswerConversationStart(ctx, answer); err == nil {
+		t.Fatal("unexpected start from missing main")
+	}
+	branch := "trunk"
+	answer.StartFrom = &branch
+	started, err := r.service.AnswerConversationStart(ctx, answer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := r.service.GetCollection(ctx, &pb.CollectionRequest{CollectionId: started.StartedCollectionId})
+	if err != nil || len(child.Collection.Members) != 1 || child.Collection.Members[0].Spec.RepositoryId != added.Repository.Id {
+		t.Fatalf("workspace: %v, %v", child, err)
+	}
+	_, brief := r.nextBrief(t)
+	if !strings.Contains(brief, "Verify the release") {
+		t.Fatal(brief)
+	}
+}

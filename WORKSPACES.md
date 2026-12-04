@@ -124,7 +124,10 @@ origin instead (`internal/runner/start_from.go`):
   B` (with `--from` for an issue too) applies B to every repository.
   `lazybox conversation new --workspace new --start-from B` starts the new
   workspace's repositories from origin's B, fetched first, instead of the
-  asking workspace's branches; the person sees it on the request.
+  asking workspace's branches. Add `--repo OWNER/NAME` or a catalog identity
+  to start with only that repository. The approval shows the source. Edit can
+  change the repository and branch, including after a branch lookup fails.
+  Explicit repository requests require approval even with an orchestrator grant.
 
 ## When an agent needs another repository
 

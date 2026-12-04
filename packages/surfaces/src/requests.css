@@ -148,3 +148,6 @@ button.danger:hover{background:var(--danger-line)}
 .profile-proposal-entry{margin:8px 0 0}
 .profile-proposal-quote{display:flex;gap:8px;margin:8px 0 0;font-size:calc(12.5px * var(--text-scale));line-height:1.5;color:var(--text-secondary);overflow-wrap:anywhere}
 .profile-proposal-quote>span{flex:none;font-size:calc(10.5px * var(--text-scale));font-weight:600;letter-spacing:.3px;text-transform:uppercase;color:var(--text-faint);padding-top:2px}
+
+.start-edit-source{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
+.start-edit-source .start-from-picker,.start-edit-source [role=alert]{position:static;grid-column:1/-1}

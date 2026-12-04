@@ -37125,6 +37125,7 @@ type RequestConversationStartRequest struct {
 	// With workspace new: the branch of origin every repository starts from,
 	// fetched first, instead of this workspace's branches.
 	StartFrom     string `protobuf:"bytes,10,opt,name=start_from,json=startFrom,proto3" json:"start_from,omitempty"`
+	Repository    string `protobuf:"bytes,11,opt,name=repository,proto3" json:"repository,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -37229,6 +37230,13 @@ func (x *RequestConversationStartRequest) GetStartFrom() string {
 	return ""
 }
 
+func (x *RequestConversationStartRequest) GetRepository() string {
+	if x != nil {
+		return x.Repository
+	}
+	return ""
+}
+
 type ConversationStartRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	Id             string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -37270,9 +37278,12 @@ type ConversationStartRequest struct {
 	ResolvedAtUnixMillis int64  `protobuf:"varint,28,opt,name=resolved_at_unix_millis,json=resolvedAtUnixMillis,proto3" json:"resolved_at_unix_millis,omitempty"`
 	// workspace new: the branch of origin it starts from; empty for the asking
 	// workspace's branches.
-	StartFrom     string `protobuf:"bytes,29,opt,name=start_from,json=startFrom,proto3" json:"start_from,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	StartFrom  string `protobuf:"bytes,29,opt,name=start_from,json=startFrom,proto3" json:"start_from,omitempty"`
+	Repository string `protobuf:"bytes,30,opt,name=repository,proto3" json:"repository,omitempty"`
+	// Current parent members shown on an inherited workspace approval.
+	InheritedRepositories []string `protobuf:"bytes,31,rep,name=inherited_repositories,json=inheritedRepositories,proto3" json:"inherited_repositories,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *ConversationStartRequest) Reset() {
@@ -37508,6 +37519,20 @@ func (x *ConversationStartRequest) GetStartFrom() string {
 	return ""
 }
 
+func (x *ConversationStartRequest) GetRepository() string {
+	if x != nil {
+		return x.Repository
+	}
+	return ""
+}
+
+func (x *ConversationStartRequest) GetInheritedRepositories() []string {
+	if x != nil {
+		return x.InheritedRepositories
+	}
+	return nil
+}
+
 type WaitConversationStartRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	RequestId string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
@@ -37572,9 +37597,11 @@ type AnswerConversationStartRequest struct {
 	Title string `protobuf:"bytes,4,opt,name=title,proto3" json:"title,omitempty"`
 	Brief string `protobuf:"bytes,5,opt,name=brief,proto3" json:"brief,omitempty"`
 	// same or new.
-	Workspace     string `protobuf:"bytes,6,opt,name=workspace,proto3" json:"workspace,omitempty"`
-	ProfileId     string `protobuf:"bytes,7,opt,name=profile_id,json=profileId,proto3" json:"profile_id,omitempty"`
-	Model         string `protobuf:"bytes,8,opt,name=model,proto3" json:"model,omitempty"`
+	Workspace     string  `protobuf:"bytes,6,opt,name=workspace,proto3" json:"workspace,omitempty"`
+	ProfileId     string  `protobuf:"bytes,7,opt,name=profile_id,json=profileId,proto3" json:"profile_id,omitempty"`
+	Model         string  `protobuf:"bytes,8,opt,name=model,proto3" json:"model,omitempty"`
+	Repository    *string `protobuf:"bytes,9,opt,name=repository,proto3,oneof" json:"repository,omitempty"`
+	StartFrom     *string `protobuf:"bytes,10,opt,name=start_from,json=startFrom,proto3,oneof" json:"start_from,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -37661,6 +37688,20 @@ func (x *AnswerConversationStartRequest) GetProfileId() string {
 func (x *AnswerConversationStartRequest) GetModel() string {
 	if x != nil {
 		return x.Model
+	}
+	return ""
+}
+
+func (x *AnswerConversationStartRequest) GetRepository() string {
+	if x != nil && x.Repository != nil {
+		return *x.Repository
+	}
+	return ""
+}
+
+func (x *AnswerConversationStartRequest) GetStartFrom() string {
+	if x != nil && x.StartFrom != nil {
+		return *x.StartFrom
 	}
 	return ""
 }
@@ -45388,7 +45429,7 @@ const file_api_proto_rawDesc = "" +
 	"\x1fDeclineRepositoryRequestRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\"\xbe\x02\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"\xde\x02\n" +
 	"\x1fRequestConversationStartRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x14\n" +
@@ -45403,7 +45444,10 @@ const file_api_proto_rawDesc = "" +
 	"\x06reason\x18\t \x01(\tR\x06reason\x12\x1d\n" +
 	"\n" +
 	"start_from\x18\n" +
-	" \x01(\tR\tstartFrom\"\xb5\b\n" +
+	" \x01(\tR\tstartFrom\x12\x1e\n" +
+	"\n" +
+	"repository\x18\v \x01(\tR\n" +
+	"repository\"\x8c\t\n" +
 	"\x18ConversationStartRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -45441,11 +45485,15 @@ const file_api_proto_rawDesc = "" +
 	"\x16expires_at_unix_millis\x18\x1b \x01(\x03R\x13expiresAtUnixMillis\x125\n" +
 	"\x17resolved_at_unix_millis\x18\x1c \x01(\x03R\x14resolvedAtUnixMillis\x12\x1d\n" +
 	"\n" +
-	"start_from\x18\x1d \x01(\tR\tstartFrom\"f\n" +
+	"start_from\x18\x1d \x01(\tR\tstartFrom\x12\x1e\n" +
+	"\n" +
+	"repository\x18\x1e \x01(\tR\n" +
+	"repository\x125\n" +
+	"\x16inherited_repositories\x18\x1f \x03(\tR\x15inheritedRepositories\"f\n" +
 	"\x1cWaitConversationStartRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12'\n" +
-	"\x0ftimeout_seconds\x18\x02 \x01(\rR\x0etimeoutSeconds\"\xf2\x01\n" +
+	"\x0ftimeout_seconds\x18\x02 \x01(\rR\x0etimeoutSeconds\"\xd9\x02\n" +
 	"\x1eAnswerConversationStartRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1a\n" +
@@ -45456,7 +45504,15 @@ const file_api_proto_rawDesc = "" +
 	"\tworkspace\x18\x06 \x01(\tR\tworkspace\x12\x1d\n" +
 	"\n" +
 	"profile_id\x18\a \x01(\tR\tprofileId\x12\x14\n" +
-	"\x05model\x18\b \x01(\tR\x05model\"\xf3\x04\n" +
+	"\x05model\x18\b \x01(\tR\x05model\x12#\n" +
+	"\n" +
+	"repository\x18\t \x01(\tH\x00R\n" +
+	"repository\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"start_from\x18\n" +
+	" \x01(\tH\x01R\tstartFrom\x88\x01\x01B\r\n" +
+	"\v_repositoryB\r\n" +
+	"\v_start_from\"\xf3\x04\n" +
 	"\fBrowserState\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x1d\n" +
 	"\n" +
@@ -47541,6 +47597,7 @@ func file_api_proto_init() {
 	}
 	file_api_proto_msgTypes[418].OneofWrappers = []any{}
 	file_api_proto_msgTypes[458].OneofWrappers = []any{}
+	file_api_proto_msgTypes[475].OneofWrappers = []any{}
 	file_api_proto_msgTypes[522].OneofWrappers = []any{
 		(*ScheduleDeletionRequest_Workspace)(nil),
 		(*ScheduleDeletionRequest_Conversation)(nil),

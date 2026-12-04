@@ -150,6 +150,18 @@ try{
  await expect.poll(()=>mutations('AnswerConversationStart').at(-1)).toEqual({requestId:'start-here',decision:'start',workspace:'same'});
  assert.equal(fixture.repositoryRequests.get('start-here').workspace,'same');
 
+ session.pending=[ask('start-recover','Release platform',{workspace:'new'})];
+ await page.route('**/AnswerConversationStart', route => route.fulfill({status:412,contentType:'application/json',body:JSON.stringify({code:'failed_precondition',message:'module-directory has no branch main on origin'})}),{times:1});
+ await card.getByRole('button',{name:'Start in a new workspace',exact:true}).click();
+ await expect(card.getByRole('alert')).toContainText('module-directory');
+ await expect(card.getByRole('textbox',{name:'Title'})).toHaveValue('Release platform');
+ const repo=card.getByLabel('Repository',{exact:true});
+ await expect.poll(()=>repo.locator('option').count()).toBeGreaterThan(1);
+ await repo.selectOption({index:1});
+ const identity=await repo.inputValue();
+ await card.getByRole('textbox',{name:'Start from'}).fill('main');
+ await card.getByRole('button',{name:'Start',exact:true}).click();
+ await expect.poll(()=>mutations('AnswerConversationStart').at(-1)).toEqual({requestId:'start-recover',decision:'start',repository:identity,startFrom:'main'});
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
  console.log('Agent starts a conversation: card, inbox, start opens a tab, edit the title, new workspace, this workspace when asked for a new one, deny with a reason, artifact brief, keyboard only, narrow.');
 }finally{await browser?.close();await server.close();await fixture.close?.();}

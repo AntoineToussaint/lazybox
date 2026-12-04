@@ -35,7 +35,7 @@ GitHub API connection supplies repository discovery/import and issue/PR lists.
    Ignored generated directories (`node_modules/`, `build/`, `dist/`, `target/`,
    `coverage/`, `.next/`, and `.cache/`) are removed with the checkout at any depth.
    Tracked edits inside them still block removal. Conversations and existing worktrees remain in place.
-6. **A workspace whose setup did not finish recovers.** Adding repositories only provisions unfinished worktrees. A missing source for an already provisioned member does not block another addition. Starting a session still verifies all members. If creating it or an
+6. **A workspace whose setup did not finish recovers.** Adding repositories only provisions unfinished worktrees. A missing source for an already provisioned member does not block another addition. A repository request stays pending until Git verifies the requested worktree. If recovery finishes an earlier addition, its setup runs and its waiting request receives the existing checkout. Starting a session still verifies all members. If creating it or an
    earlier addition failed (or a Runner stopped mid-setup), the next addition
    first finishes that pinned plan, validating the worktrees already made and
    never recreating one. If the cause is gone, the addition proceeds. If not,

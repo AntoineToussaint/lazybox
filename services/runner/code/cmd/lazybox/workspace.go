@@ -123,6 +123,10 @@ func (c *cli) workspaceRepos(args []string) error {
 	}
 	tw := tabwriter.NewWriter(c.stdout, 0, 0, 2, ' ', 0)
 	for _, r := range list.Repositories {
+		if !r.Ready {
+			fmt.Fprintf(tw, "  %s\tCheckout unavailable\t%s\n", r.Name, r.Branch)
+			continue
+		}
 		fmt.Fprintf(tw, "  %s\t%s\t%s\n", r.Name, r.Path, r.Branch)
 	}
 	_ = tw.Flush()

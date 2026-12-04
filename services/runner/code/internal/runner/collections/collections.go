@@ -511,6 +511,16 @@ func (m *Manager) create(ctx context.Context, key string, spec Spec, id string) 
 // AddRepositories extends the existing root; retries resume the same pinned plan.
 // Existing worktrees and sessions are never recreated or moved.
 func (m *Manager) AddRepositories(ctx context.Context, id, key string, specs []MemberSpec) (Collection, error) {
+	return m.addRepositories(ctx, id, key, specs, false)
+}
+
+// EnsureRepositories satisfies an owner's repository request. An older
+// unfinished addition may provision the selected repository during recovery.
+func (m *Manager) EnsureRepositories(ctx context.Context, id, key string, specs []MemberSpec) (Collection, error) {
+	return m.addRepositories(ctx, id, key, specs, true)
+}
+
+func (m *Manager) addRepositories(ctx context.Context, id, key string, specs []MemberSpec, ensure bool) (Collection, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	c, ok := m.items[id]
@@ -547,6 +557,26 @@ func (m *Manager) AddRepositories(ctx context.Context, id, key string, specs []M
 			return resumed, err
 		}
 		c = resumed
+	}
+	if ensure {
+		remaining := make([]MemberSpec, 0, len(specs))
+		for _, spec := range specs {
+			found := false
+			for _, member := range c.Members {
+				if member.RepositoryID != spec.RepositoryID {
+					continue
+				}
+				if err := m.validate(ctx, member); err != nil {
+					return Collection{}, fmt.Errorf("repository %q is registered but its checkout is unavailable: %w", member.Name, err)
+				}
+				found = true
+				break
+			}
+			if !found {
+				remaining = append(remaining, spec)
+			}
+		}
+		specs = remaining
 	}
 	if len(c.Members)+len(specs) > maxMembers {
 		return Collection{}, fmt.Errorf("a workspace holds at most %d repositories; this one has %d, so %d more do not fit", maxMembers, len(c.Members), len(specs))

@@ -24,7 +24,7 @@ export function WorkspaceRepositories({ workspace, onClose, onSaved, chooseRepos
   const [removeError, setRemoveError] = useState('');
   const [removed, setRemoved] = useState<string[]>([]);
   const members = workspace.members.filter(member => !removed.includes(member.spec?.name ?? ''));
-  const editable = workspace.state === 'ready' && !workspace.ownershipUncertain;
+  const editable = ['ready', 'creating', 'failed'].includes(workspace.state) && !workspace.ownershipUncertain;
   async function removeRepository() {
     if (!removal || removing) return;
     setRemoving(true);
@@ -76,6 +76,7 @@ export function WorkspaceRepositories({ workspace, onClose, onSaved, chooseRepos
         const label = repo ? repositoryLabel(repo) : name;
         return <li key={name}><Icon name="folder"/><div>
           <strong>{label}</strong>
+          {!member.ready && <small>Checkout pending</small>}
           <small><Icon name="branch" size={12}/>{member.spec?.branch}</small>
         </div>
           <button type="button" aria-label={`Remove ${name} from ${workspace.name}`} disabled={!editable || !name || !!removal}

@@ -631,3 +631,6 @@ func (b *Bench) workflowAnalysis(ctx context.Context, source *Execution, evidenc
 		}
 	}
 }
+
+// LoginFillEnabled reports whether the user approved the host-owned browser integration.
+func (b *Bench) LoginFillEnabled() bool { return b.workflowEnabled(power.GrantFillLogin) }

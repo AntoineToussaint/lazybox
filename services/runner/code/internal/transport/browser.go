@@ -151,6 +151,16 @@ func (s *Service) SendBrowserInput(ctx context.Context, r *pb.BrowserInputReques
 	if err != nil {
 		return nil, err
 	}
+	if r.Type == "onepassword" {
+		if !s.Bench.LoginFillEnabled() {
+			return nil, grpcError(codes.PermissionDenied, errors.New("enable the 1Password extension first"))
+		}
+		state, err := s.Bench.Browser.FillLogin(ctx, caller.Conversation, r.Text, s.Bench.LoginFillEnabled)
+		if err != nil {
+			return nil, browserError(err)
+		}
+		return wireBrowserState(state), nil
+	}
 	input := map[string]any{"type": r.Type, "x": r.X, "y": r.Y, "button": r.Button, "clickCount": r.ClickCount, "deltaX": r.DeltaX, "deltaY": r.DeltaY, "key": r.Key, "text": r.Text, "modifiers": r.Modifiers}
 	state, err := s.Bench.Browser.Input(ctx, caller.Conversation, input)
 	if err != nil {

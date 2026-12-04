@@ -238,6 +238,19 @@ try {
   await page.keyboard.type('g');
   await expect.poll(() => fake.inputs.at(-1)).toMatchObject({ type: 'key_up', key: 'g' });
   assert.equal(fake.controls.at(-1).action, 'take_over');
+  const login = panel.locator('.browser-login-fill');
+  await expect(login).toHaveCount(0);
+  await fixture.extensions.handle('InstallExampleExtension', { example: 'onepassword' });
+  await fixture.extensions.handle('ApproveExtension', { id: 'onepassword', grants: ['fill:login'], hosts: [] });
+  await login.locator('summary').click();
+  const item = 'abcdefghijklmnopqrstuvwxyz';
+  await login.getByLabel('Private link or item ID').fill(`https://start.1password.com/open/i?i=${item}`);
+  await login.screenshot({ path: '.cache/onepassword-preview.jpg' });
+  await login.getByRole('button', { name: 'Fill field' }).click();
+  await expect.poll(() => fake.inputs.at(-1)?.type).toBe('onepassword');
+  assert.deepEqual(JSON.parse(fake.inputs.at(-1).text), { origin: 'https://docs.example.com', item, field: 'password' });
+  await expect(login.getByRole('status')).toHaveText('Filled password.');
+  await login.locator('summary').click();
   // Your own address bar.
   await address.fill('example.net/pricing');
   await address.press('Enter');

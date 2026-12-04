@@ -9,6 +9,8 @@ import { useRunner } from './RunnerContext';
 import { useNow } from './settings-parts';
 import { Resizer } from './Resizer';
 import { SPLITS } from './resizable-model';
+import { useExtensions } from './useExtensions';
+import { extensionHasGrant } from './extension-grants';
 import { useBrowserWatch } from './useBrowser';
 import { resolveAddress } from './web-address';
 import { useLinkPreferences } from './web-links';
@@ -97,6 +99,7 @@ function BrowserSession({ sessionId, viewState, onPanelTitle }: { sessionId: str
       {state?.loading && <span className="browser-spinner" aria-label="Loading" role="img"/>}
     </div>}
     {holding && <TakeOver state={state!} agent={agent} viewState={viewState} busy={!!busy} onControl={control}/>}
+    {holding && origin?.secure && <LoginFill key={origin.host} origin={`https://${origin.host}`} sessionId={sessionId}/>}
     {state?.browseFreely && live && !holding && <p className="browser-note" role="note"><Icon name="alert" size={13}/><span>{agent} opens any site in this conversation without asking.</span><button type="button" onClick={() => void control('ask_sites')}>Ask again</button></p>}
     {stopped && <p className="browser-note is-stopped" role="status"><Icon name="stop" size={13}/><span>{badge?.detail || 'Stopped'}. {agent} can’t browse until you let it.</span><button type="button" className="primary" disabled={!!busy} onClick={() => void control('resume')}>Let {agent} browse again</button></p>}
     {state?.status === 'failed' && <p className="browser-note is-failed" role="alert"><Icon name="alert" size={13}/><span>{state.problem || 'The browser stopped unexpectedly.'} It reopens on {agent}’s next step.</span></p>}
@@ -106,6 +109,47 @@ function BrowserSession({ sessionId, viewState, onPanelTitle }: { sessionId: str
       : <BrowserView canvas={view} frame={watch.frame} frames={watch.frames} state={state} actions={actions} flash={flash} holding={holding} send={send} agent={agent}/>}
     {actions.length > 0 && <ActionLog actions={actions} onPick={action => setFlash(current => ({ action, n: (current?.n || 0) + 1 }))}/>}
   </div>;
+}
+
+function LoginFill({ origin, sessionId }: { origin: string; sessionId: string }) {
+  const { api } = useRunner();
+  const extensions = useExtensions();
+  const [item, setItem] = useState('');
+  const [field, setField] = useState<'password' | 'username'>('password');
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+  if (!extensions.value?.extensions.some(ext => extensionHasGrant(ext, 'fill:login'))) return null;
+  async function fill(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    let id = item.trim();
+    try {
+      const link = new URL(id);
+      if (link.protocol === 'https:' && /^start\.1password\.(com|eu|ca)$/.test(link.hostname) && link.pathname === '/open/i') {
+        id = link.searchParams.get('i') || '';
+      }
+    } catch { /* An item ID is already usable. */ }
+    if (!/^[a-z0-9]{26}$/.test(id)) {
+      setStatus('Enter a Login item ID or its private link from 1Password.');
+      return;
+    }
+    setBusy(true); setStatus('');
+    try {
+      await api.sendBrowserInput({ sessionId, type: 'onepassword', text: JSON.stringify({ origin, item: id, field }) }, { timeoutMs: 95_000 });
+      setStatus(`Filled ${field}.`);
+    } catch (error) { setStatus(message(error)); }
+    finally { setBusy(false); }
+  }
+  return <details className="browser-login-fill">
+    <summary>Fill with 1Password</summary>
+    <form onSubmit={fill}>
+      <p>Focus the login field on {origin}. In 1Password, choose the Login item and copy its private link or item ID.</p>
+      <label>Private link or item ID <input required autoComplete="off" value={item} onChange={e => setItem(e.target.value)}/></label>
+      <label>Field <select value={field} onChange={e => setField(e.target.value as typeof field)}><option value="password">Password</option><option value="username">Username</option></select></label>
+      <button type="submit" className="browser-control" disabled={busy}>{busy ? 'Waiting for 1Password…' : 'Fill field'}</button>
+      {status && <span role="status">{status}</span>}
+    </form>
+  </details>;
 }
 
 const message = (error: unknown) => { const text = error instanceof Error ? error.message : String(error); return text.replace(/^\[\w+\]\s*/, ''); };

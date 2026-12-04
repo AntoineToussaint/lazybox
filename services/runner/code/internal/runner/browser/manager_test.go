@@ -96,6 +96,12 @@ func fakeService() {
 			}
 			reply := func(v any) { write(map[string]any{"id": m.ID, "result": v}) }
 			switch m.Method {
+			case "fill_login":
+				if m.Params["origin"] == "https://docs.example" && m.Params["value"] == "fixture-only" && m.Params["field"] == "password" {
+					reply(map[string]any{})
+				} else {
+					write(map[string]any{"id": m.ID, "error": map[string]any{"message": "unexpected login fill"}})
+				}
 			case "open", "input":
 				if page[browser] == "" {
 					page[browser] = "about:blank"

@@ -42,11 +42,11 @@ it did.
   message waits until you save or cancel. If you reload the
   tab while editing, choose **Resume edit** to continue.
 
-  Background command results go directly to the agent and stay out of the composer queue.
   A queued message is in one place at a time: above the message box while it
   waits, then in the conversation where the agent got it, starting its own
   turn after the one it waited for (and after *Stopped to send your
   message*), or, steered, inside the running turn, marked *You · steered*.
+- **Background command results** can wait in the Runner queue while the agent is busy. The composer hides these automatic notices and excludes them from its queue count.
 - **Steer from the keyboard:** `⌘↵` (`Ctrl+Enter` on Windows and Linux) adds your draft to the running turn when the agent supports steering. With an empty composer it steers the oldest queued message. For agents without steering, the shortcut uses **Send now**. You can explicitly interrupt a capable agent using the queued message’s **Send now** button. While idle, the shortcut sends the draft.
 - **Dictate** instead of typing: hold `Right ⌥` (or `⌥Space`) and speak, or click the
   microphone in the message box — see [Voice](voice.md).

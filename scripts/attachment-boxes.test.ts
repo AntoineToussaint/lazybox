@@ -142,3 +142,15 @@ test('shell highlighting follows multiple heredocs and a truncated preview', () 
   assert.match(html, /class="language-python">[\s\S]*hljs-built_in">print/);
   assert.match(html, /class="language-javascript"><span class="hljs-keyword">const/);
 });
+
+test('shell launchers keep interpreter heredocs highlighted', () => {
+  for (const prefix of ['cd repo && ', 'uv run ', 'poetry run ', 'sudo ', 'env FOO=1 ', 'ssh host ', 'docker exec -i c ']) {
+    const text = prefix + "python3 - <<'EOF'\nprint(42)\nEOF";
+    assert.equal(detectLanguage(text)?.extension, 'sh', prefix);
+    assert.match(highlightCode(text) ?? '', /class="language-python">/, prefix);
+  }
+});
+
+test('a quoted Python -c command highlights its source', () => {
+  assert.match(highlightCode("uv run python3 -c 'print(42)'") ?? '', /language-python"><span class="hljs-built_in">print/);
+});

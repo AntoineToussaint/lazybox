@@ -82,12 +82,18 @@ export function BoxPreview({ id, anchor, size, interactive, onKeep, onLeave, onC
   }, [anchor, size.width, size.height, interactive]);
   useEffect(() => {
     const escape = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
     };
-    document.addEventListener('keydown', escape);
+    document.addEventListener('keydown', escape, true);
     const scrolled = (event: Event) => { if (event.target instanceof Node && event.target.contains(anchor) && !card.current?.contains(event.target)) onClose(); };
     window.addEventListener('scroll', scrolled, true);
-    return () => window.removeEventListener('scroll', scrolled, true);
+    return () => {
+      document.removeEventListener('keydown', escape, true);
+      window.removeEventListener('scroll', scrolled, true);
+    };
   }, [anchor, onClose]);
   return createPortal(<div id={id} ref={card} className={`attachment-preview attachment-card-preview ${className}`} role="tooltip" data-interactive={interactive || undefined} data-placed={placement ? placement.side : undefined}
     style={placement ? { left: placement.left, top: placement.top, width: placement.width, height: interactive ? placement.height : undefined, maxHeight: placement.height } : undefined}
@@ -128,6 +134,8 @@ export function CardBox({ icon, thumb, title, subtitle, label, variant, state, p
   const hover = useBoxPreview();
   const previewId = useId();
   const [pinned, setPinned] = useState(false);
+  const { hide } = hover;
+  const closePreview = useCallback(() => { hide(); setPinned(false); }, [hide]);
   // A box with nothing to open shows its details on a click or a tap: the preview, held open.
   const open = onOpen ?? (() => setPinned(value => !value));
   useEffect(() => { if (!pinned) return; const close = (event: PointerEvent) => { if (!button.current?.contains(event.target as Node) && !document.getElementById(previewId)?.contains(event.target as Node)) setPinned(false); }; document.addEventListener('pointerdown', close, true); return () => document.removeEventListener('pointerdown', close, true); }, [pinned, previewId]);
@@ -136,14 +144,14 @@ export function CardBox({ icon, thumb, title, subtitle, label, variant, state, p
     <button ref={button} type="button" className={`attachment-box ${variant === 'composer' ? 'draft-box' : 'sent-box'}`} data-state={state} aria-label={label} title={note}
       aria-describedby={showing ? previewId : undefined} aria-haspopup={onOpen ? 'dialog' : undefined} aria-expanded={onOpen ? undefined : pinned}
       {...(clickPreviewOnly ? {} : hover.anchorProps(interactive))}
-      onKeyDown={boxKeys({ onRemove: disabled ? undefined : onRemove, onMove: disabled ? undefined : onMove, preview: hover.preview || pinned, hide: () => { hover.hide(); setPinned(false); } })}
+      onKeyDown={boxKeys({ onRemove: disabled ? undefined : onRemove, onMove: disabled ? undefined : onMove, preview: hover.preview || pinned, hide: closePreview })}
       onClick={event => { if (onOpen) event.currentTarget.focus({ preventScroll: true }); hover.hide(); open(); }}>
       {thumb ? <img className="attachment-box-page" src={thumb} alt="" decoding="async" draggable={false}/> : <span className="attachment-box-icon" aria-hidden="true"><Icon name={icon} size={20}/></span>}
       <span className="attachment-box-text"><span className="attachment-box-title">{title}</span><small>{subtitle}</small></span>
     </button>
     {menu}
     {onRemove && <button type="button" className="attachment-remove" aria-label={removeLabel} title="Remove" disabled={disabled} onClick={onRemove}><Icon name="close" size={12}/></button>}
-    {showing && <BoxPreview id={previewId} anchor={button.current!} size={previewSize ?? { width: 320, height: 140 }} interactive={interactive} onKeep={hover.keep} onLeave={hover.linger} onClose={() => { hover.hide(); setPinned(false); }}>{preview}</BoxPreview>}
+    {showing && <BoxPreview id={previewId} anchor={button.current!} size={previewSize ?? { width: 320, height: 140 }} interactive={interactive} onKeep={hover.keep} onLeave={hover.linger} onClose={closePreview}>{preview}</BoxPreview>}
   </>;
 }
 

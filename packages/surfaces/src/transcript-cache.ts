@@ -89,7 +89,7 @@ export class ConversationReader {
    return;
   }
   // The tail is the whole conversation: it is the conversation.
-  if(tail?.events.length)this.publish({...foldTranscript(this.snapshot,tail.events),loading:false});
+  if(tail)this.publish({...foldTranscript(this.snapshot,tail.events),loading:false});
   this.follow(controller);
  }
  /** Read the history before the tail, then show the whole conversation. */

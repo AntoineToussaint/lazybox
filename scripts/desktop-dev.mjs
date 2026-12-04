@@ -84,7 +84,7 @@ export function desktopDevCsp(url, nonce) {
   const parsed = new URL(url);
   if (parsed.protocol !== 'http:' || parsed.hostname !== '127.0.0.1' || !parsed.port || parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) throw new Error('Expected the resolved loopback development origin');
   if (typeof nonce !== 'string' || !/^[A-Za-z0-9+/]{24}$/.test(nonce)) throw new Error('Expected the development server script nonce');
-  return `default-src 'self'; script-src 'self' 'nonce-${nonce}'; connect-src ipc: http://ipc.localhost ${parsed.origin} ws://${parsed.host}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; frame-src http://127.0.0.1:*/x/; base-uri 'none'; form-action 'none'`;
+  return `default-src 'self'; script-src 'self' 'nonce-${nonce}'; connect-src ipc: http://ipc.localhost wss://platform-api.wisprflow.ai ${parsed.origin} ws://${parsed.host}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; frame-src http://127.0.0.1:*/x/; base-uri 'none'; form-action 'none'`;
 }
 
 export function desktopDevConfig(paths, url, nonce) {

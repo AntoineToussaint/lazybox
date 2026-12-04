@@ -1,3 +1,4 @@
+import { startWisprStream } from './wispr-stream';
 import type { RunnerClient } from '@lazybox/client-core';
 import type { SpeechRecognizerHost, VoicePermission } from '@lazybox/platform';
 import { humanError } from '../human-error';
@@ -45,7 +46,7 @@ async function recordingWav(recording: Blob): Promise<Uint8Array<ArrayBuffer>> {
   }
 }
 
-export function wisprRecognizer(api: RunnerClient): SpeechRecognizerHost | undefined {
+export function wisprRecognizer(api: RunnerClient, streaming = false): SpeechRecognizerHost | undefined {
   if (!globalThis.navigator?.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined' ||
     typeof AudioContext === 'undefined' || typeof OfflineAudioContext === 'undefined') return undefined;
   return {
@@ -64,6 +65,7 @@ export function wisprRecognizer(api: RunnerClient): SpeechRecognizerHost | undef
     },
     async languages() { return []; },
     async start(options, listener) {
+      if (streaming) return startWisprStream(api, options.language, listener);
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true }).catch(error => {
         if ((error as DOMException).name === 'NotAllowedError') throw new Error('microphone-permission: Allow microphone access for Lazybox.');
         throw error;

@@ -92,6 +92,8 @@ service RunnerService {
   rpc ListGitHubItems(ListGitHubItemsRequest) returns (ListGitHubItemsResponse);
   rpc ListMailbox(ListMailboxRequest) returns (ListMailboxResponse);
   rpc ListReleaseWatch(ListReleaseWatchRequest) returns (ListReleaseWatchResponse);
+  rpc OpenWisprStream(OpenWisprStreamRequest) returns (OpenWisprStreamResponse);
+  rpc SynthesizeReply(SynthesizeReplyRequest) returns (SynthesizeReplyResponse);
   rpc WisprStatus(WisprStatusRequest) returns (WisprStatusResponse);
   rpc TranscribeWispr(TranscribeWisprRequest) returns (TranscribeWisprResponse);
   // Work items (PROJECTS_AND_INTEGRATIONS.md): search a provider for the
@@ -4985,6 +4987,14 @@ message ListMailboxResponse {
   bool truncated = 2;
 }
 
+message OpenWisprStreamRequest {}
+message OpenWisprStreamResponse { string token = 1; }
+message SynthesizeReplyRequest {
+  string text = 1;
+  string voice = 2;
+  double rate = 3;
+}
+message SynthesizeReplyResponse { bytes mp3 = 1; }
 message WisprStatusRequest {}
 message WisprStatusResponse { bool configured = 1; }
 message TranscribeWisprRequest {

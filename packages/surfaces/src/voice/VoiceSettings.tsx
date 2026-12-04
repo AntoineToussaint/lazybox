@@ -74,7 +74,7 @@ export function VoiceSettings({ store }: { store?: ViewStateStore }) {
     <SettingsGroup title="Dictation">
       {!recognizer && <p className="settings-error tone-note" role="note">This browser has no speech recognition. Use Chrome, Edge or Safari, or choose a supported dictation engine.</p>}
       {all.length > 0 && <>
-        <SettingsRow label="Engine" htmlFor="voice-engine" description={usingWispr ? 'The composer microphone uses Wispr Flow. Audio is sent through this Runner when you finish recording.' : system ? 'The Speech framework of macOS, on this Mac.' : 'The speech recognition your browser provides.'}>
+        <SettingsRow label="Engine" htmlFor="voice-engine" description={usingWispr ? 'The composer microphone uses Wispr Flow. Dictation sends the recording through this Runner. Talk streams audio directly to Wispr.' : system ? 'The Speech framework of macOS, on this Mac.' : 'The speech recognition your browser provides.'}>
           {all.length > 1 || !!wispr
             ? <select id="voice-engine" value={preferences.engine} onChange={e => set({ engine: e.target.value as VoicePreferences['engine'] })}>
               <option value="auto">Automatic</option>
@@ -175,7 +175,7 @@ function Switch({ label, detail, checked, disabled, onChange }: { label: string;
 /** Where the audio goes, said plainly. "On-device" only when the engine confirmed it. */
 function PrivacyNote({ status, system, wispr, place, allowServer }: { status?: RecognizerStatus; system: boolean; wispr: boolean; place: string; allowServer: boolean }) {
   const local = !!status?.onDevice;
-  const where = wispr ? 'Lazybox sends your finished microphone recording to Wispr Flow through this Runner.' : local ? `On-device: audio never leaves ${place}.`
+  const where = wispr ? 'Dictation sends your finished recording to Wispr Flow through this Runner. Talk streams microphone audio directly to Wispr Flow.' : local ? `On-device: audio never leaves ${place}.`
     : system ? (allowServer ? 'This language is recognized by Apple’s server: the audio is sent to Apple while you dictate.' : 'This language is not available on-device on this Mac. Add it in System Settings → Keyboard → Dictation, or allow Apple’s server above.')
     : 'Your browser sends the audio to its speech service while you dictate (Google for Chrome and Edge, Apple for Safari).';
   return <p className={'voice-privacy' + (local ? ' is-local' : '')} role="note" aria-label="Privacy">

@@ -186,6 +186,7 @@ export function VoiceLayer({ viewState, keymap, onOpenSettings }: { viewState?: 
   useEffect(() => () => { if (dictating()) cancelDictation(); }, []);
 
   // The palette is a modal dialog, above anything else: it shows its own (inline) pill.
+  if (state.automaticTurn) return null;
   return state.kind === 'palette' && document.querySelector('dialog.command-palette[open]') ? null : <VoicePill state={state} keymap={keymap} onOpenSettings={onOpenSettings}/>;
 }
 

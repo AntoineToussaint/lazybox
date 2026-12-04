@@ -178,3 +178,47 @@ left modifier alone is refused: it is pressed with other keys all the time.
 | The dictation key does nothing | Another app has it (see [When the key does nothing](#when-the-key-does-nothing)): use `Right ⌥` or pick another key |
 | "This browser has no speech recognition" | Use Chrome, Edge or Safari, the desktop app, or the keyboard's microphone |
 | Words go to the wrong conversation | Click into the message box you want first: dictation goes to the one with the focus, else the one you used last |
+
+## Talk in a desktop conversation
+
+With an empty draft, click **Talk**. Speak your message and pause for about a
+second and a half to send it to the current agent. Lazybox waits for the reply,
+then listens again. Talk uses the recognition engine selected in Voice settings.
+With Wispr Flow selected, Talk streams microphone audio directly to Wispr. The Runner issues a two-minute client token. A pause commits the turn, and Lazybox sends the final transcript.
+
+**Talk back** initially follows Settings → Voice → Agent replies. Changing the
+switch saves your choice for future Talk sessions.
+The microphone pauses during playback. Turn Talk back off to stop playback and
+read replies in the compact view. **Show history** reveals the transcript.
+**End Talk** brings back the composer. A pending agent request pauses listening and reveals the request for review.
+With Talk back on, you also hear the request summary. Talk resumes automatically
+when the request is resolved and the agent is ready.
+
+With **Talk back** on, choose **Workspace voice** to give this workspace its own
+voice. Lazybox remembers the selection across conversations in that workspace.
+Choose **Use default voice** to follow Settings → Voice again.
+
+
+For optional AI-generated replies, configure `LAZYBOX_OPENAI_TTS_API_KEY` on
+the Runner, then choose an **OpenAI** workspace voice. Lazybox sends reply text
+to OpenAI through the Runner when reading in that voice. Provider usage is
+billed to the configured API account. Choose an installed voice to use local
+speech again. Wispr input and the workspace reply voice are independent.
+
+## Focus and quick questions
+
+Choose **Focus** in the workspace header to hear one workspace, or choose
+**All workspaces** to hear replies in order. Navigating to another conversation
+keeps your voice focus. Desktop windows share the microphone and speaker.
+When the speaker changes, you hear the workspace name in its chosen voice.
+The header shows who has the floor and how many requests are waiting. To change
+a spoken name, use **Rename workspace** in the workspace row menu. Its voice
+and quick-question settings follow the workspace identity across renames.
+
+In an agent’s Talk controls, select **Allow quick questions from this agent**
+to let that conversation ask a short question while another workspace has
+focus. At a sentence break or after you finish talking, Lazybox names the
+workspace and asks “Hear it?” Say **yes** to hear the question, then give
+your answer in a separate turn. Say **later** or stay silent to return to the
+focused workspace. For a choice, say the option label. Approvals, secret
+answers, long questions, and multi-select prompts stay in the inbox.

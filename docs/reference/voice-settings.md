@@ -22,7 +22,7 @@ Set `LAZYBOX_WISPR_API_KEY` in the Runner environment with a key from the
 [Wispr developer platform](https://api-docs.wisprflow.ai/quickstart). Select
 **Wispr Flow** under **Engine** and use the composer microphone.
 Each recording runs for up to 60 seconds. The Runner sends audio and the
-selected language to Wispr when recording finishes.
+selected language to Wispr when composer dictation finishes. In desktop Talk mode, the microphone streams directly to Wispr using a short-lived Runner-issued token.
 
 ## Keys
 
@@ -68,7 +68,7 @@ Emptying a list restores its defaults.
 | --- | --- | --- |
 | Agent replies | Off | *First paragraph* or *Whole reply*, read when a turn ends in a conversation you have open (once, even with it open in two windows). History is never read. |
 | Conversations that need you | Off | Reads fresh questions, pending approvals, and blocking failures from the main window. Waits until dictation ends and skips resolved requests. |
-| Voice | System default | Any voice your system has. |
+| Voice | System default | Any installed voice. In a desktop conversation, **Talk → Talk back → Workspace voice** overrides this choice for the current workspace. OpenAI voices send reply text to OpenAI for AI-generated speech and require `LAZYBOX_OPENAI_TTS_API_KEY` on the Runner. |
 | Speed | 1.0× | 0.5× to 2×. **Play a sample** reads a sentence in the chosen voice. |
 
 Reading stops with `Esc`, the ■ in the pill, or *Stop reading aloud* in the

@@ -173,6 +173,12 @@ const (
 	// RunnerServiceListReleaseWatchProcedure is the fully-qualified name of the RunnerService's
 	// ListReleaseWatch RPC.
 	RunnerServiceListReleaseWatchProcedure = "/lazybox.bench.v1.RunnerService/ListReleaseWatch"
+	// RunnerServiceOpenWisprStreamProcedure is the fully-qualified name of the RunnerService's
+	// OpenWisprStream RPC.
+	RunnerServiceOpenWisprStreamProcedure = "/lazybox.bench.v1.RunnerService/OpenWisprStream"
+	// RunnerServiceSynthesizeReplyProcedure is the fully-qualified name of the RunnerService's
+	// SynthesizeReply RPC.
+	RunnerServiceSynthesizeReplyProcedure = "/lazybox.bench.v1.RunnerService/SynthesizeReply"
 	// RunnerServiceWisprStatusProcedure is the fully-qualified name of the RunnerService's WisprStatus
 	// RPC.
 	RunnerServiceWisprStatusProcedure = "/lazybox.bench.v1.RunnerService/WisprStatus"
@@ -885,6 +891,8 @@ type RunnerServiceClient interface {
 	ListGitHubItems(context.Context, *connect.Request[gen.ListGitHubItemsRequest]) (*connect.Response[gen.ListGitHubItemsResponse], error)
 	ListMailbox(context.Context, *connect.Request[gen.ListMailboxRequest]) (*connect.Response[gen.ListMailboxResponse], error)
 	ListReleaseWatch(context.Context, *connect.Request[gen.ListReleaseWatchRequest]) (*connect.Response[gen.ListReleaseWatchResponse], error)
+	OpenWisprStream(context.Context, *connect.Request[gen.OpenWisprStreamRequest]) (*connect.Response[gen.OpenWisprStreamResponse], error)
+	SynthesizeReply(context.Context, *connect.Request[gen.SynthesizeReplyRequest]) (*connect.Response[gen.SynthesizeReplyResponse], error)
 	WisprStatus(context.Context, *connect.Request[gen.WisprStatusRequest]) (*connect.Response[gen.WisprStatusResponse], error)
 	TranscribeWispr(context.Context, *connect.Request[gen.TranscribeWisprRequest]) (*connect.Response[gen.TranscribeWisprResponse], error)
 	// Work items (PROJECTS_AND_INTEGRATIONS.md): search a provider for the
@@ -1694,6 +1702,18 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+RunnerServiceListReleaseWatchProcedure,
 			connect.WithSchema(runnerServiceMethods.ByName("ListReleaseWatch")),
+			connect.WithClientOptions(opts...),
+		),
+		openWisprStream: connect.NewClient[gen.OpenWisprStreamRequest, gen.OpenWisprStreamResponse](
+			httpClient,
+			baseURL+RunnerServiceOpenWisprStreamProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("OpenWisprStream")),
+			connect.WithClientOptions(opts...),
+		),
+		synthesizeReply: connect.NewClient[gen.SynthesizeReplyRequest, gen.SynthesizeReplyResponse](
+			httpClient,
+			baseURL+RunnerServiceSynthesizeReplyProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("SynthesizeReply")),
 			connect.WithClientOptions(opts...),
 		),
 		wisprStatus: connect.NewClient[gen.WisprStatusRequest, gen.WisprStatusResponse](
@@ -3002,6 +3022,8 @@ type runnerServiceClient struct {
 	listGitHubItems              *connect.Client[gen.ListGitHubItemsRequest, gen.ListGitHubItemsResponse]
 	listMailbox                  *connect.Client[gen.ListMailboxRequest, gen.ListMailboxResponse]
 	listReleaseWatch             *connect.Client[gen.ListReleaseWatchRequest, gen.ListReleaseWatchResponse]
+	openWisprStream              *connect.Client[gen.OpenWisprStreamRequest, gen.OpenWisprStreamResponse]
+	synthesizeReply              *connect.Client[gen.SynthesizeReplyRequest, gen.SynthesizeReplyResponse]
 	wisprStatus                  *connect.Client[gen.WisprStatusRequest, gen.WisprStatusResponse]
 	transcribeWispr              *connect.Client[gen.TranscribeWisprRequest, gen.TranscribeWisprResponse]
 	searchItems                  *connect.Client[gen.SearchItemsRequest, gen.ItemPage]
@@ -3446,6 +3468,16 @@ func (c *runnerServiceClient) ListMailbox(ctx context.Context, req *connect.Requ
 // ListReleaseWatch calls lazybox.bench.v1.RunnerService.ListReleaseWatch.
 func (c *runnerServiceClient) ListReleaseWatch(ctx context.Context, req *connect.Request[gen.ListReleaseWatchRequest]) (*connect.Response[gen.ListReleaseWatchResponse], error) {
 	return c.listReleaseWatch.CallUnary(ctx, req)
+}
+
+// OpenWisprStream calls lazybox.bench.v1.RunnerService.OpenWisprStream.
+func (c *runnerServiceClient) OpenWisprStream(ctx context.Context, req *connect.Request[gen.OpenWisprStreamRequest]) (*connect.Response[gen.OpenWisprStreamResponse], error) {
+	return c.openWisprStream.CallUnary(ctx, req)
+}
+
+// SynthesizeReply calls lazybox.bench.v1.RunnerService.SynthesizeReply.
+func (c *runnerServiceClient) SynthesizeReply(ctx context.Context, req *connect.Request[gen.SynthesizeReplyRequest]) (*connect.Response[gen.SynthesizeReplyResponse], error) {
+	return c.synthesizeReply.CallUnary(ctx, req)
 }
 
 // WisprStatus calls lazybox.bench.v1.RunnerService.WisprStatus.
@@ -4583,6 +4615,8 @@ type RunnerServiceHandler interface {
 	ListGitHubItems(context.Context, *connect.Request[gen.ListGitHubItemsRequest]) (*connect.Response[gen.ListGitHubItemsResponse], error)
 	ListMailbox(context.Context, *connect.Request[gen.ListMailboxRequest]) (*connect.Response[gen.ListMailboxResponse], error)
 	ListReleaseWatch(context.Context, *connect.Request[gen.ListReleaseWatchRequest]) (*connect.Response[gen.ListReleaseWatchResponse], error)
+	OpenWisprStream(context.Context, *connect.Request[gen.OpenWisprStreamRequest]) (*connect.Response[gen.OpenWisprStreamResponse], error)
+	SynthesizeReply(context.Context, *connect.Request[gen.SynthesizeReplyRequest]) (*connect.Response[gen.SynthesizeReplyResponse], error)
 	WisprStatus(context.Context, *connect.Request[gen.WisprStatusRequest]) (*connect.Response[gen.WisprStatusResponse], error)
 	TranscribeWispr(context.Context, *connect.Request[gen.TranscribeWisprRequest]) (*connect.Response[gen.TranscribeWisprResponse], error)
 	// Work items (PROJECTS_AND_INTEGRATIONS.md): search a provider for the
@@ -5388,6 +5422,18 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		RunnerServiceListReleaseWatchProcedure,
 		svc.ListReleaseWatch,
 		connect.WithSchema(runnerServiceMethods.ByName("ListReleaseWatch")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceOpenWisprStreamHandler := connect.NewUnaryHandler(
+		RunnerServiceOpenWisprStreamProcedure,
+		svc.OpenWisprStream,
+		connect.WithSchema(runnerServiceMethods.ByName("OpenWisprStream")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceSynthesizeReplyHandler := connect.NewUnaryHandler(
+		RunnerServiceSynthesizeReplyProcedure,
+		svc.SynthesizeReply,
+		connect.WithSchema(runnerServiceMethods.ByName("SynthesizeReply")),
 		connect.WithHandlerOptions(opts...),
 	)
 	runnerServiceWisprStatusHandler := connect.NewUnaryHandler(
@@ -6740,6 +6786,10 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceListMailboxHandler.ServeHTTP(w, r)
 		case RunnerServiceListReleaseWatchProcedure:
 			runnerServiceListReleaseWatchHandler.ServeHTTP(w, r)
+		case RunnerServiceOpenWisprStreamProcedure:
+			runnerServiceOpenWisprStreamHandler.ServeHTTP(w, r)
+		case RunnerServiceSynthesizeReplyProcedure:
+			runnerServiceSynthesizeReplyHandler.ServeHTTP(w, r)
 		case RunnerServiceWisprStatusProcedure:
 			runnerServiceWisprStatusHandler.ServeHTTP(w, r)
 		case RunnerServiceTranscribeWisprProcedure:
@@ -7353,6 +7403,14 @@ func (UnimplementedRunnerServiceHandler) ListMailbox(context.Context, *connect.R
 
 func (UnimplementedRunnerServiceHandler) ListReleaseWatch(context.Context, *connect.Request[gen.ListReleaseWatchRequest]) (*connect.Response[gen.ListReleaseWatchResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ListReleaseWatch is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) OpenWisprStream(context.Context, *connect.Request[gen.OpenWisprStreamRequest]) (*connect.Response[gen.OpenWisprStreamResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.OpenWisprStream is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) SynthesizeReply(context.Context, *connect.Request[gen.SynthesizeReplyRequest]) (*connect.Response[gen.SynthesizeReplyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.SynthesizeReply is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) WisprStatus(context.Context, *connect.Request[gen.WisprStatusRequest]) (*connect.Response[gen.WisprStatusResponse], error) {

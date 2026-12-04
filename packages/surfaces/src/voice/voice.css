@@ -68,3 +68,18 @@ textarea.is-dictating{caret-color:var(--accent)}
 
 /* In the command palette (a modal dialog, above everything) the status sits inside it. */
 .voice-pill.is-inline{position:static;transform:none!important;margin:0 12px 8px;box-shadow:none;animation:none;cursor:default;max-width:none}
+
+.talk-panel { padding: 16px; min-height: 0; overflow: auto; }
+.talk-panel [role=status] { font-weight: 600; }
+.talk-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.talk-reply { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.voice-focus { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.voice-focus label { display: inline-flex; gap: .35rem; align-items: center; }
+.voice-focus select { max-width: 12rem; }
+.voice-focus small { max-width: 15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Release the header space immediately while the focus picker moves to Page actions. */
+@media (max-width: 1400px) {
+  .workspace-header-actions > .voice-focus { display: none; }
+}

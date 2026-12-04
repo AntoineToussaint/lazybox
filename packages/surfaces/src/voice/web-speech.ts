@@ -156,13 +156,18 @@ export function webSynthesizer(): SpeechSynthesizerHost | undefined {
     synthesis.addEventListener?.('voiceschanged', done);
     setTimeout(done, 1000);
   });
+  let sequence = 0;
+  let finish: (() => void) | undefined;
   return {
     async voices(): Promise<SpeechVoice[]> {
       return (await loaded()).map(voice => ({ id: voice.voiceURI, name: voice.name, language: voice.lang }));
     },
     async speak(text, { voice, rate }) {
+      const mine = ++sequence;
       const voices = voice ? await loaded() : [];
+      if (mine !== sequence) return;
       await new Promise<void>(resolve => {
+        finish = resolve;
         const utterance = new Utterance(text);
         utterance.rate = rate;
         const chosen = voices.find(v => v.voiceURI === voice);
@@ -172,7 +177,8 @@ export function webSynthesizer(): SpeechSynthesizerHost | undefined {
         synthesis.cancel();
         synthesis.speak(utterance);
       });
+      if (mine === sequence) finish = undefined;
     },
-    async stop() { synthesis.cancel(); },
+    async stop() { sequence++; synthesis.cancel(); finish?.(); finish = undefined; },
   };
 }

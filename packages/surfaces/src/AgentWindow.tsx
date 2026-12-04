@@ -1,3 +1,5 @@
+import { DetachedVoiceFocus } from './voice/VoiceFocus';
+import { workspaceSpeaker } from './voice/voice-floor';
 import { Icon } from './Icons';
 import { useDisplayDetail } from './display-detail';
 import { ArtifactsChip } from './ArtifactCard';
@@ -87,8 +89,9 @@ import { showMenuNotice } from './ContextMenu';
 import { useSlashCommands } from './useSlashCommands';
 import { showToast } from './toasts';
 import { useReadAloudReplies, latestAgentReply } from './voice/useReadAloudReplies';
+import { TalkControls } from './voice/TalkControls';
 import { speakableText } from './voice/voice-model';
-import { dictating, readAloud, voiceState } from './voice/voice-session';
+import { dictating, readAloud, voiceState, workspaceVoice } from './voice/voice-session';
 import { ItemOriginChip } from './WorkItems';
 import { humanError } from './human-error';
 import { focusComposerOf, wantsComposerFocus } from './confirm-card';
@@ -196,7 +199,10 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   const session = currentSession(sessionID, heldSession, transcript.reader.session);
   const workingTurn = queueTurnRunning(session, transcript.turnRunning);
   useMarkViewed(session, mode === 'agent');
+  const voiceWorkspace = session?.collectionId || collectionId;
+  const replyVoice = () => workspaceVoice(viewState, voiceWorkspace);
   const workspace = useSessionWorkspace(api, session?.collectionId || collectionId, !!info, revision);
+  const speaker = workspaceSpeaker(info?.runnerId, voiceWorkspace, workspace?.id === voiceWorkspace ? workspace.name : '');
   const { recent: events, messages: conversation, status: stream } = transcript;
   const scroll = useChatScroll(transcript.reader, conversation, session?.pending.length, shown);
   const { jumpToLatest } = scroll;
@@ -684,7 +690,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   const canRunLast = () => !!codeRuns && activity.current() && !!lastBlock.current;
   useActions({
     'voice.read-latest': mode === 'agent' && {
-      run: () => void readAloud(speakableText(latestAgentReply(transcript.messages), 'full')),
+      run: () => void readAloud(speakableText(latestAgentReply(transcript.messages), 'full'), replyVoice(), api, speaker),
       enabled: () => activity.current() && !dictating() && !!latestAgentReply(transcript.messages),
     },
     'code.run-last': !!codeRuns && { run: () => runLast(false), enabled: canRunLast },
@@ -860,7 +866,17 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   });
 
   // Settings → Voice → Read aloud: a reply that finishes while this conversation is shown.
-  useReadAloudReplies(mode === 'agent' ? sessionID : '', transcript);
+  const [talkSession, setTalkSession] = useState('');
+  const [talkHistory, setTalkHistory] = useState(false);
+  const [talkReply, setTalkReply] = useState({ text: '', cursor: 0n });
+  const talkAvailable = mode === 'agent' && !!sessionID && canCompose && !session?.closed && !session?.fault
+    && !disconnected && !transcript.error;
+  const talking = talkAvailable && talkSession === sessionID;
+  useEffect(() => { if (!talking && talkSession) setTalkSession(''); }, [talking, talkSession]);
+  const pendingTalkRequest = session?.pending[0];
+  const compactTalk = talking && !talkHistory && !pendingTalkRequest;
+  useReadAloudReplies(mode === 'agent' ? sessionID : '', transcript, talking
+    ? (text, cursor) => setTalkReply({ text, cursor }) : undefined, replyVoice(), speaker);
   const subagents = useSubagentHost({ api, sessionID, session, index: transcript.subagents, revealMessage: scroll.revealMessage, openFile: session?.collectionId ? openFile : undefined, onError: setError });
   // The agent starts browsing: its browser shows beside the chat (Settings → Browser).
   useBrowserAutoShow(api, session?.conversationId || session?.id || '', session?.closed ? undefined : session?.browser, onShowBrowser);
@@ -905,7 +921,10 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
                 onSwitchSubscription={() => setSwitchingSubscription(true)} onGiveBrowser={() => void giveBrowser()} onContinueElsewhere={chooseElsewhere}
                 onNewSession={newSession} onClose={() => void close()} onDelete={() => session && void deletion.remove(session, newSession)} activity={activity} models={slash.models} extra={chatReview.menuItems}/>}/>
             : <SessionHeader agentName={agentName} session={session} sessionID={sessionID} title={title} status={status} model={model.active} inspection={inspection}
-              accountName={shownAccount} lifecycle={<>{detailButton}{lifecycle}</>}/>}
+              accountName={shownAccount} lifecycle={<><DetachedVoiceFocus/>{detailButton}{lifecycle}</>}/>}
+          {talking && <TalkControls key={sessionID} pending={pendingTalkRequest} workspace={voiceWorkspace} speaker={speaker} conversation={session?.conversationId || sessionID} sessionID={sessionID} store={viewState} busy={workingTurn}
+            send={text => send(undefined, text)} exit={() => setTalkSession('')}
+            expanded={talkHistory} expand={() => setTalkHistory(value => !value)} reply={talkReply.text} ended={talkReply.cursor}/>}
           {drop.dragging && <div className="file-drop-hint" role="status">Drop files to attach</div>}
           {session?.closed && <ResumeBar session={session} canResumeOnSend={canResumeOnSend} onResume={resumeSession} onError={setError}/>}
           {deletion.ownership}
@@ -945,7 +964,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
           {session?.forkedFromSessionId && <button type="button" className="text-button" onClick={() => void openLinkedConversation(session.forkedFromSessionId, session.forkedFromCursor)}>
             Open previous conversation
           </button>}
-          <CodeRunContext.Provider value={codeRuns}><MessageArea
+          {!compactTalk && <CodeRunContext.Provider value={codeRuns}><MessageArea
             onContinueTurn={canCompose && continuesAfterError && !session?.busy && !sending && !uncertainSend && !message && !files.length && !missingFiles.length
               ? () => send(undefined, 'Continue from where the turn stopped. Check the existing commands and their results first, then finish the remaining work. Avoid repeating operations that already ran.')
               : undefined}
@@ -954,12 +973,12 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
             onOpenFile={session?.collectionId ? openFile : undefined} onError={setError} detail={activity.detail} alwaysShowTime={display.timestamps}
             subscription={session && <><SubscriptionControls session={session} profiles={profileList || []} viewState={viewState} dialogOpen={switchingSubscription} onCloseDialog={() => { setSwitchingSubscription(false); requestAnimationFrame(() => { const active = document.activeElement; if (!active || active === document.body) composer.current?.focus({ preventScroll: true }); }); }} onSession={next => { transcript.reader.session = next; setSession(next); }} onError={setError} onOpenContinuation={id => void openLinkedConversation(id, 0n)} onContinueElsewhere={continueElsewhere} onChooseElsewhere={chooseElsewhere}/>
             {continueElsewhere && continuingElsewhere && <ContinueElsewhereDialog session={session} profiles={profileList || []} onContinue={continueElsewhere}
-              onClose={() => { setContinuingElsewhere(false); requestAnimationFrame(() => { const active = document.activeElement; if (!active || active === document.body) composer.current?.focus({ preventScroll: true }); }); }}/>}</>}/></CodeRunContext.Provider>
-          {delivery && !transcript.turnRunning && <DeliveryVerdict outcome={delivery} folded onEvidence={openCommand ? e => openCommand(e.commandId) : undefined}/>}
-          {!transcript.error && <LiveBar onSendDuringWait={canCompose && !sending && (canSend || canPromoteOldest) ? () => sendNow() : undefined} api={api} session={session} sessionID={sessionID} live={live} disconnected={disconnected} activity={transcript.activity} viewState={viewState} onInterrupt={() => void interrupt()}
+              onClose={() => { setContinuingElsewhere(false); requestAnimationFrame(() => { const active = document.activeElement; if (!active || active === document.body) composer.current?.focus({ preventScroll: true }); }); }}/>}</>}/></CodeRunContext.Provider>}
+          {!compactTalk && delivery && !transcript.turnRunning && <DeliveryVerdict outcome={delivery} folded onEvidence={openCommand ? e => openCommand(e.commandId) : undefined}/>}
+          {!compactTalk && !transcript.error && <LiveBar onSendDuringWait={canCompose && !sending && (canSend || canPromoteOldest) ? () => sendNow() : undefined} api={api} session={session} sessionID={sessionID} live={live} disconnected={disconnected} activity={transcript.activity} viewState={viewState} onInterrupt={() => void interrupt()}
             onOpenCommand={openCommand} onOpenFile={session?.collectionId ? openFile : undefined}/>}
-          {!transcript.error && !disconnected && <QueuedMessages session={session} queued={queued} turnRunning={transcript.turnRunning} live={live} agentName={agentName} activity={transcript.activity} delivery={queuedDelivery} sendNowKey={sendNowKey}/>}
-          {visibleOutgoing.map(row => <div className="outgoing-message" role="status" key={row.id}>
+          {!compactTalk && !transcript.error && !disconnected && <QueuedMessages session={session} queued={queued} turnRunning={transcript.turnRunning} live={live} agentName={agentName} activity={transcript.activity} delivery={queuedDelivery} sendNowKey={sendNowKey}/>}
+          {!compactTalk && visibleOutgoing.map(row => <div className="outgoing-message" role="status" key={row.id}>
             <small>{row.confirmed ? 'Sent' : 'Sending…'}</small>
             <div>{row.text}</div>
           </div>)}
@@ -975,7 +994,9 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
           </div>)}
           {sending && nextPriority?.session === sessionID && <p role="status" className="composer-hint">Your next message will send when this delivery is confirmed.</p>}
           {!sending && followUpText && <p className="composer-hint">Next draft saved for after this send: {followUpText}</p>}
-          <Composer workingTurn={workingTurn} textarea={composer} fileInput={fileInput} agentName={agentName} embedded={embedded} session={session} sessionID={sessionID} viewState={viewState} keymap={keymap}
+          {!talking && <Composer workingTurn={workingTurn} textarea={composer} fileInput={fileInput} agentName={agentName} embedded={embedded} session={session} sessionID={sessionID} viewState={viewState} keymap={keymap}
+            talkButton={talkAvailable && <button type="button" className="talk-start" disabled={sending || restoring || !!uncertainSend || draftToSend()}
+              onClick={() => { setTalkReply({ text: '', cursor: transcript.cursor }); setTalkHistory(false); setTalkSession(sessionID); }}>Talk</button>}
             limited={limited} message={sending ? followUpText : message} files={files} attachments={boxes} missingFiles={missingFiles} uncertainSend={uncertainSend} handedOver={handedOver}
             sending={sending} canCompose={canCompose} canAttach={canAttach} canSend={canSend}
             permissionPrompt={<>{restartTo && <PermissionRestartPrompt mode={restartTo} restarting={permissionRestarting} busy={!!session?.busy} returnTo={composer} onRestart={() => void restartWithPermission(restartTo)} onCancel={() => setRestartTo('')}/>}{slash.prompt}</>}
@@ -1011,11 +1032,11 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
             onSelectFiles={selectFiles}
             onInterrupt={() => void interrupt()}
             interruptInBar={!transcript.error && !disconnected && !!session?.busy && (live.tone === 'busy' || live.tone === 'external')}
-            onError={setError}/>
-          {showCommands && !assistant && <SessionCommands api={api} session={session} sessionID={sessionID} commands={commands} currentCommand={currentCommand} open={commandsOpen} viewState={viewState}
+            onError={setError}/>}
+          {!compactTalk && showCommands && !assistant && <SessionCommands api={api} session={session} sessionID={sessionID} commands={commands} currentCommand={currentCommand} open={commandsOpen} viewState={viewState}
             onToggle={setCommandsOpen} onSelect={setCommand} onError={setError} onOpenViewer={onOpenViewer}
             onSendToAgent={canCompose && !sending ? text => { addToDraft(text, HANDOVER_NOTICE); return ''; } : undefined}/>}
-          {!embedded && <EventLog events={events}/>}
+          {!compactTalk && !embedded && <EventLog events={events}/>}
           <SubagentPanel/>
         </section></PromptSnippets.Provider></ResponseDetailStore.Provider></CurrentChatContext.Provider></SubagentContext.Provider>}
   </main>;

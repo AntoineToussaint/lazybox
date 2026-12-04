@@ -1,3 +1,5 @@
+import { acceptsSpeaker, workspaceSpeaker } from './voice/voice-floor';
+import { quickQuestion } from './voice/quick-question';
 import { peekProps } from './peek-model';
 import { typedField, useBackdropDismiss } from './dismiss';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
@@ -67,7 +69,7 @@ export function AttentionCenter({ collections, selection, onOpen, viewState }: {
   }, [notices, host, preferences]);
   const needsInput = inboxNotices + inbox.counts['needs-input'] + awaiting + plans + processes, count = inboxNotices + inbox.unread + awaiting + plans + processes + pulls + github;
   // The Dock shows the Inbox button's number: what needs the person, pull requests and tasks included.
-  useAttentionNotifier(inbox, count, collections, selection, onOpen, keymap);
+  useAttentionNotifier(inbox, count, collections, selection, onOpen, keymap, viewState);
   const label = [inbox.unread ? `Inbox, ${inbox.unread} ${inbox.unread === 1 ? 'conversation needs' : 'conversations need'} attention` : 'Inbox', awaiting ? `${awaiting} ${awaiting === 1 ? 'task awaits' : 'tasks await'} acceptance` : '', plans ? `${plans} ${plans === 1 ? 'plan awaits' : 'plans await'} approval` : '', processes ? `${processes} repository ${processes === 1 ? 'process awaits' : 'processes await'} approval` : '', pulls ? `${pulls} ${pulls === 1 ? 'pull request' : 'pull requests'} to look at` : '', github ? `${github} GitHub ${github === 1 ? 'item' : 'items'}` : ''].filter(Boolean).join(', ');
   return <>
     <button className="toolbar-action inbox-action" aria-label={label} title={`Inbox (${keymap['inbox.open']})`} aria-expanded={open} onClick={show}>
@@ -165,8 +167,9 @@ function InboxDialog({ inbox, collections, selection, onClose, onOpen }: { inbox
 }
 
 /** Notifications and the dock badge, from the one window whose host can show them. */
-function useAttentionNotifier(inbox: ReturnType<typeof useMergedInbox>, count: number, collections: Collection[], selection: ViewTarget, onOpen: (target: ViewTarget) => void, keymap: Keymap) {
+function useAttentionNotifier(inbox: ReturnType<typeof useMergedInbox>, count: number, collections: Collection[], selection: ViewTarget, onOpen: (target: ViewTarget) => void, keymap: Keymap, store?: ViewStateStore) {
   const host = useAttentionHost();
+  const { api, info } = useRunner();
   const directory = useRunnerDirectory();
   const others = useRef(directory?.runners); others.current = directory?.runners;
   const [preferences] = useNotificationPreferences();
@@ -186,12 +189,24 @@ function useAttentionNotifier(inbox: ReturnType<typeof useMergedInbox>, count: n
     const notices = attentionChanges(before, inbox.rows, () => false, row => { const other = runnerOf(row); const name = (other ? other.collections : collections).find(value => value.id === row.session.collectionId)?.name; return other ? [other.label, name].filter(Boolean).join(' · ') : name; })
       .map(notice => { const row = inbox.rows.find(value => value.key === notice.key); return row && row.runner !== inbox.here ? { ...notice, runner: row.runner } : notice; });
     const openNotice = (notice: (typeof notices)[number]) => open.current({ collectionId: notice.collectionId, sessionId: notice.sessionId, commandId: '', ...(notice.runner ? { runner: notice.runner } : {}) });
-    announceAttention(notices, notice => {
+    const audible = notices.filter(notice => {
+      const other = notice.runner ? others.current?.find(r => r.id === notice.runner) : undefined;
+      const name = (other ? other.collections : collections).find(c => c.id === notice.collectionId)?.name || 'Workspace';
+      const speaker = workspaceSpeaker(other?.state?.info?.runnerId || notice.runner || info?.runnerId, notice.collectionId, name);
+      notice.speaker = speaker;
+      if (acceptsSpeaker(speaker)) return true;
+      const row = previous.current?.get(notice.key);
+      const request = notice.speech?.requestId;
+      const owningApi = notice.runner ? other?.state?.api : api;
+      if (row && request && owningApi) void quickQuestion(row, request, speaker, owningApi, other && store ? { ...store, root: other.root } : store, () => !!previous.current?.get(notice.key)?.requests.includes(request));
+      return false;
+    });
+    announceAttention(audible, notice => {
       const current = previous.current?.get(notice.key);
       if (!current || current.state !== notice.kind) return false;
       const requestId = notice.speech?.requestId;
       return requestId ? current.requests.includes(requestId) : current.at === notice.speech?.at;
-    }, openNotice);
+    }, openNotice, store, api);
     const next = bindings(latest.current.keymap['attention.next']).find(isChord);
     deliverAttention(notices.filter(notice => notice.key !== here && notice.key !== elsewhere), preferences, { host, focused, nextKey: next ? displayKey(next) : undefined, open: openNotice });
   }, [host, inbox.rows]);

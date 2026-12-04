@@ -117,7 +117,12 @@ export function createMissionFake({ sessions, collections, events }) {
     if (body.operationId && m.operations.has(body.operationId)) return m.operations.get(body.operationId);
     const task = taskId => m.tasks.find(t => t.id === taskId);
     let createdId = '', sessionId = '';
-    if (body.allowProcessDigest) {
+    if (body.postMessage) {
+      const { text, taskIds = [], replyTo } = body.postMessage;
+      if (!text.trim() || taskIds.some(id => !task(id))) return refuse('Choose a task and enter a message');
+      m.messages.unshift({ id: id('msg'), seq: String(m.seq + 1), atUnixMillis: ms(), fromLabel: 'You', kind: 'board', text, replyTo, recipients: taskIds.map(taskId => ({ taskId, status: 'Queued' })) });
+      append(m, 'board.posted', 'mission', { text });
+    } else if (body.allowProcessDigest) {
       if (body.allowProcessDigest !== m.pendingProcessDigest) return refuse('process version changed');
       m.pendingProcessDigest = '';
       append(m, 'mission.process_allowed', 'mission', {});

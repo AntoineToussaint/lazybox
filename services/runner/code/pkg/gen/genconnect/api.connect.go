@@ -608,6 +608,9 @@ const (
 	// RunnerServiceSpawnAgentProcedure is the fully-qualified name of the RunnerService's SpawnAgent
 	// RPC.
 	RunnerServiceSpawnAgentProcedure = "/lazybox.bench.v1.RunnerService/SpawnAgent"
+	// RunnerServiceAgentMissionBoardProcedure is the fully-qualified name of the RunnerService's
+	// AgentMissionBoard RPC.
+	RunnerServiceAgentMissionBoardProcedure = "/lazybox.bench.v1.RunnerService/AgentMissionBoard"
 	// RunnerServiceListAgentLineageProcedure is the fully-qualified name of the RunnerService's
 	// ListAgentLineage RPC.
 	RunnerServiceListAgentLineageProcedure = "/lazybox.bench.v1.RunnerService/ListAgentLineage"
@@ -1216,6 +1219,7 @@ type RunnerServiceClient interface {
 	// lineage: the children it started, or its parent. None approves, answers,
 	// passes a gate or accepts a task.
 	SpawnAgent(context.Context, *connect.Request[gen.SpawnAgentRequest]) (*connect.Response[gen.AgentLineage], error)
+	AgentMissionBoard(context.Context, *connect.Request[gen.AgentMissionBoardRequest]) (*connect.Response[gen.AgentMissionBoardResponse], error)
 	ListAgentLineage(context.Context, *connect.Request[gen.AgentLineageRequest]) (*connect.Response[gen.AgentLineage], error)
 	SendAgentMessage(context.Context, *connect.Request[gen.SendAgentMessageRequest]) (*connect.Response[gen.AgentMessageReceipt], error)
 	// Waits, at most timeout_seconds (bounded), until the targets reach a state
@@ -2562,6 +2566,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("SpawnAgent")),
 			connect.WithClientOptions(opts...),
 		),
+		agentMissionBoard: connect.NewClient[gen.AgentMissionBoardRequest, gen.AgentMissionBoardResponse](
+			httpClient,
+			baseURL+RunnerServiceAgentMissionBoardProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("AgentMissionBoard")),
+			connect.WithClientOptions(opts...),
+		),
 		listAgentLineage: connect.NewClient[gen.AgentLineageRequest, gen.AgentLineage](
 			httpClient,
 			baseURL+RunnerServiceListAgentLineageProcedure,
@@ -3109,6 +3119,7 @@ type runnerServiceClient struct {
 	reviewWorkflow               *connect.Client[gen.ReviewWorkflowRequest, gen.ReviewWorkflowResult]
 	listPromptHistory            *connect.Client[gen.ListPromptHistoryRequest, gen.PromptHistory]
 	spawnAgent                   *connect.Client[gen.SpawnAgentRequest, gen.AgentLineage]
+	agentMissionBoard            *connect.Client[gen.AgentMissionBoardRequest, gen.AgentMissionBoardResponse]
 	listAgentLineage             *connect.Client[gen.AgentLineageRequest, gen.AgentLineage]
 	sendAgentMessage             *connect.Client[gen.SendAgentMessageRequest, gen.AgentMessageReceipt]
 	waitAgents                   *connect.Client[gen.WaitAgentsRequest, gen.AgentLineage]
@@ -4139,6 +4150,11 @@ func (c *runnerServiceClient) SpawnAgent(ctx context.Context, req *connect.Reque
 	return c.spawnAgent.CallUnary(ctx, req)
 }
 
+// AgentMissionBoard calls lazybox.bench.v1.RunnerService.AgentMissionBoard.
+func (c *runnerServiceClient) AgentMissionBoard(ctx context.Context, req *connect.Request[gen.AgentMissionBoardRequest]) (*connect.Response[gen.AgentMissionBoardResponse], error) {
+	return c.agentMissionBoard.CallUnary(ctx, req)
+}
+
 // ListAgentLineage calls lazybox.bench.v1.RunnerService.ListAgentLineage.
 func (c *runnerServiceClient) ListAgentLineage(ctx context.Context, req *connect.Request[gen.AgentLineageRequest]) (*connect.Response[gen.AgentLineage], error) {
 	return c.listAgentLineage.CallUnary(ctx, req)
@@ -4862,6 +4878,7 @@ type RunnerServiceHandler interface {
 	// lineage: the children it started, or its parent. None approves, answers,
 	// passes a gate or accepts a task.
 	SpawnAgent(context.Context, *connect.Request[gen.SpawnAgentRequest]) (*connect.Response[gen.AgentLineage], error)
+	AgentMissionBoard(context.Context, *connect.Request[gen.AgentMissionBoardRequest]) (*connect.Response[gen.AgentMissionBoardResponse], error)
 	ListAgentLineage(context.Context, *connect.Request[gen.AgentLineageRequest]) (*connect.Response[gen.AgentLineage], error)
 	SendAgentMessage(context.Context, *connect.Request[gen.SendAgentMessageRequest]) (*connect.Response[gen.AgentMessageReceipt], error)
 	// Waits, at most timeout_seconds (bounded), until the targets reach a state
@@ -6204,6 +6221,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("SpawnAgent")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceAgentMissionBoardHandler := connect.NewUnaryHandler(
+		RunnerServiceAgentMissionBoardProcedure,
+		svc.AgentMissionBoard,
+		connect.WithSchema(runnerServiceMethods.ByName("AgentMissionBoard")),
+		connect.WithHandlerOptions(opts...),
+	)
 	runnerServiceListAgentLineageHandler := connect.NewUnaryHandler(
 		RunnerServiceListAgentLineageProcedure,
 		svc.ListAgentLineage,
@@ -6942,6 +6965,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceListPromptHistoryHandler.ServeHTTP(w, r)
 		case RunnerServiceSpawnAgentProcedure:
 			runnerServiceSpawnAgentHandler.ServeHTTP(w, r)
+		case RunnerServiceAgentMissionBoardProcedure:
+			runnerServiceAgentMissionBoardHandler.ServeHTTP(w, r)
 		case RunnerServiceListAgentLineageProcedure:
 			runnerServiceListAgentLineageHandler.ServeHTTP(w, r)
 		case RunnerServiceSendAgentMessageProcedure:
@@ -7841,6 +7866,10 @@ func (UnimplementedRunnerServiceHandler) ListPromptHistory(context.Context, *con
 
 func (UnimplementedRunnerServiceHandler) SpawnAgent(context.Context, *connect.Request[gen.SpawnAgentRequest]) (*connect.Response[gen.AgentLineage], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.SpawnAgent is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) AgentMissionBoard(context.Context, *connect.Request[gen.AgentMissionBoardRequest]) (*connect.Response[gen.AgentMissionBoardResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.AgentMissionBoard is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) ListAgentLineage(context.Context, *connect.Request[gen.AgentLineageRequest]) (*connect.Response[gen.AgentLineage], error) {

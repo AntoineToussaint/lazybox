@@ -165,10 +165,21 @@ moves between them):
   (you, the orchestrator, each agent, Lazybox). Narrow windows and timelines with more than eight participants show the actor’s name above each event. Select a conversation name to open it. When its session is unavailable, the timeline keeps the actor’s name as plain text. *after #12* on an event jumps
   to the one it reacts to.
 - **Messages**: what the orchestrator and each agent said to each other,
-  one thread per pair.
+  one thread per pair. The shared board also lets you, active task workers and live orchestrators post and reply in the same discussion. All active participants can read shared posts. Choose tasks to notify their workers. The Runner also notifies each live conversation holding an orchestration grant, excluding the author. A reply with no explicit task selection follows the parent post’s open tasks and the original author’s current assignment. Each post has a mission sequence number and shows delivery for each task. A queued message waits for a turn boundary. An unavailable conversation or receipt lookup failure ends delivery for that attempt and shows the reason. A submission error gets one retry. Other recipients and mission rules can continue. Replacement workers receive the task’s board posts in order. Use the usual gate actions to approve or accept work.
 - **Leases**: the paths agents leased, and where their changes met.
 
 ![The missions board's Timeline: one lane per actor (you, the orchestrator, each agent, Lazybox), every event of the mission oldest first, and *after #15* on the gate it reacts to](../images/missions-timeline.webp)
+
+### Read or reply from an agent conversation
+
+```sh
+lazybox mission board
+lazybox mission board post "The server still accepts v1."
+lazybox mission board --reply POST_ID post "The client migration is ready."
+lazybox mission board --tasks TASK_ID,OTHER_TASK_ID --key interface-v2 post "Use contract v2."
+```
+
+The read command returns up to 100 shared posts in sequence order, with IDs for replies. Continue with `--after SEQ`. Use `--mission ID` when a conversation participates in several missions. Reuse `--key` when retrying the same post. The Runner identifies the author from the authenticated session. Grant, approval and acceptance actions still use their dedicated controls.
 
 ## Overlaps and leases
 

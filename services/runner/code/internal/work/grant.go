@@ -191,11 +191,14 @@ type (
 	}
 	// MessagePayload is message.sent: one message between a parent and its child.
 	MessagePayload struct {
-		Message   string `json:"message"`
-		From      string `json:"from"`
-		To        string `json:"to"`
-		FromLabel string `json:"from_label,omitempty"`
-		ToLabel   string `json:"to_label,omitempty"`
+		Shared    bool     `json:"shared,omitempty"`
+		ReplyTo   string   `json:"reply_to,omitempty"`
+		Tasks     []string `json:"tasks,omitempty"`
+		Message   string   `json:"message"`
+		From      string   `json:"from"`
+		To        string   `json:"to"`
+		FromLabel string   `json:"from_label,omitempty"`
+		ToLabel   string   `json:"to_label,omitempty"`
 		// Kind is note (a message) or report (a child's report, as told to its parent).
 		Kind string `json:"kind"`
 		Text string `json:"text"`
@@ -216,6 +219,8 @@ type Grant struct {
 
 // Message is one message.sent.
 type Message struct {
+	BoardGrants []string
+	Receipts    map[string]string
 	MessagePayload
 	Seq uint64
 	At  time.Time
@@ -425,7 +430,7 @@ func (s *State) foldGrant(e Event) error {
 		g.Revoked, g.RevokedAt, g.Reason, g.RevokedBy = true, e.At, p.Reason, e.Actor
 	case MessageSent:
 		p, ok := decode[MessagePayload](e)
-		if !ok || p.Message == "" || p.From == "" || p.To == "" {
+		if !ok || p.Message == "" || p.From == "" || p.To == "" || len(p.Tasks) != 0 {
 			return refuse("a message needs an id, a sender and a receiver")
 		}
 		if e.Subject != MessageSubject(p.Message) {

@@ -17,6 +17,7 @@ import (
 
 const missionUsage = `Usage:
   lazybox mission start --from OWNER/REPO#ISSUE
+  lazybox mission board [--mission ID] [--after SEQ] [--tasks ID,ID] [--reply POST_ID] [--key KEY] [post MESSAGE]
   lazybox mission why EVENT
   lazybox mission cancel MISSION [--reason TEXT]
   lazybox mission [ls] | show ID | new TITLE [--brief TEXT]
@@ -75,6 +76,8 @@ func (c *cli) mission(args []string) error {
 		return nil
 	}
 	switch args[0] {
+	case "board":
+		return c.missionBoard(args[1:])
 	case "why":
 		if len(args) != 2 {
 			return fail(exitUsage, "give the event ID")
@@ -369,4 +372,69 @@ func (c *cli) missionIntegration(verb string, args []string) error {
 		}
 	}
 	return fmt.Errorf("Runner returned no integration candidate %s", id)
+}
+
+func (c *cli) missionBoard(args []string) error {
+	f := c.flags("mission board")
+	mission := f.String("mission", "", "mission to read or post to")
+	session := f.String("session", "", "the participating session")
+	tasks := f.String("tasks", "", "comma-separated recipient task IDs")
+	reply := f.String("reply", "", "post to reply to")
+	after := f.Uint64("after", 0, "read posts after this sequence")
+	key := f.String("key", "", "idempotency key for a retried post")
+	positional, err := c.parse(f, args)
+	if err != nil {
+		return err
+	}
+	me, err := c.agentsCaller(*session)
+	if err != nil {
+		return err
+	}
+	req := &pb.AgentMissionBoardRequest{SessionId: me, MissionId: *mission, AfterSeq: *after}
+	if len(positional) > 0 {
+		if positional[0] != "post" {
+			return fail(exitUsage, "use board or board post MESSAGE")
+		}
+		text, err := c.text(positional[1:])
+		if err != nil {
+			return err
+		}
+		req.Post = &pb.BoardPost{Text: text, ReplyTo: *reply}
+		if *tasks != "" {
+			for _, id := range strings.Split(*tasks, ",") {
+				req.Post.TaskIds = append(req.Post.TaskIds, strings.TrimSpace(id))
+			}
+		}
+		req.OperationId = *key
+		if req.OperationId == "" {
+			req.OperationId = fmt.Sprintf("post-%d", c.now().UnixNano())
+		}
+	}
+	cl, err := c.dial()
+	if err != nil {
+		return err
+	}
+	out, err := got(cl.AgentMissionBoard(c.ctx, connect.NewRequest(req)))
+	if err != nil {
+		return err
+	}
+	if c.json {
+		return c.printProtoJSON(out)
+	}
+	c.out("Mission %s\n", out.MissionId)
+	for _, m := range out.Messages {
+		author := m.FromLabel
+		if m.FromConversationId == "" {
+			author = "Owner"
+		}
+		parent := ""
+		if m.ReplyTo != "" {
+			parent = " (reply to " + m.ReplyTo + ")"
+		}
+		c.out("#%d %s · %s%s\n%s\n", m.Seq, m.Id, author, parent, m.Text)
+	}
+	if out.HasMore {
+		c.out("More posts: lazybox mission board --mission %s --after %d\n", out.MissionId, out.Messages[len(out.Messages)-1].Seq)
+	}
+	return nil
 }

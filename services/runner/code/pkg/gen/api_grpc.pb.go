@@ -214,6 +214,7 @@ const (
 	RunnerService_ReviewWorkflow_FullMethodName               = "/lazybox.bench.v1.RunnerService/ReviewWorkflow"
 	RunnerService_ListPromptHistory_FullMethodName            = "/lazybox.bench.v1.RunnerService/ListPromptHistory"
 	RunnerService_SpawnAgent_FullMethodName                   = "/lazybox.bench.v1.RunnerService/SpawnAgent"
+	RunnerService_AgentMissionBoard_FullMethodName            = "/lazybox.bench.v1.RunnerService/AgentMissionBoard"
 	RunnerService_ListAgentLineage_FullMethodName             = "/lazybox.bench.v1.RunnerService/ListAgentLineage"
 	RunnerService_SendAgentMessage_FullMethodName             = "/lazybox.bench.v1.RunnerService/SendAgentMessage"
 	RunnerService_WaitAgents_FullMethodName                   = "/lazybox.bench.v1.RunnerService/WaitAgents"
@@ -709,6 +710,7 @@ type RunnerServiceClient interface {
 	// lineage: the children it started, or its parent. None approves, answers,
 	// passes a gate or accepts a task.
 	SpawnAgent(ctx context.Context, in *SpawnAgentRequest, opts ...grpc.CallOption) (*AgentLineage, error)
+	AgentMissionBoard(ctx context.Context, in *AgentMissionBoardRequest, opts ...grpc.CallOption) (*AgentMissionBoardResponse, error)
 	ListAgentLineage(ctx context.Context, in *AgentLineageRequest, opts ...grpc.CallOption) (*AgentLineage, error)
 	SendAgentMessage(ctx context.Context, in *SendAgentMessageRequest, opts ...grpc.CallOption) (*AgentMessageReceipt, error)
 	// Waits, at most timeout_seconds (bounded), until the targets reach a state
@@ -2864,6 +2866,16 @@ func (c *runnerServiceClient) SpawnAgent(ctx context.Context, in *SpawnAgentRequ
 	return out, nil
 }
 
+func (c *runnerServiceClient) AgentMissionBoard(ctx context.Context, in *AgentMissionBoardRequest, opts ...grpc.CallOption) (*AgentMissionBoardResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AgentMissionBoardResponse)
+	err := c.cc.Invoke(ctx, RunnerService_AgentMissionBoard_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *runnerServiceClient) ListAgentLineage(ctx context.Context, in *AgentLineageRequest, opts ...grpc.CallOption) (*AgentLineage, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AgentLineage)
@@ -3897,6 +3909,7 @@ type RunnerServiceServer interface {
 	// lineage: the children it started, or its parent. None approves, answers,
 	// passes a gate or accepts a task.
 	SpawnAgent(context.Context, *SpawnAgentRequest) (*AgentLineage, error)
+	AgentMissionBoard(context.Context, *AgentMissionBoardRequest) (*AgentMissionBoardResponse, error)
 	ListAgentLineage(context.Context, *AgentLineageRequest) (*AgentLineage, error)
 	SendAgentMessage(context.Context, *SendAgentMessageRequest) (*AgentMessageReceipt, error)
 	// Waits, at most timeout_seconds (bounded), until the targets reach a state
@@ -4657,6 +4670,9 @@ func (UnimplementedRunnerServiceServer) ListPromptHistory(context.Context, *List
 }
 func (UnimplementedRunnerServiceServer) SpawnAgent(context.Context, *SpawnAgentRequest) (*AgentLineage, error) {
 	return nil, status.Error(codes.Unimplemented, "method SpawnAgent not implemented")
+}
+func (UnimplementedRunnerServiceServer) AgentMissionBoard(context.Context, *AgentMissionBoardRequest) (*AgentMissionBoardResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method AgentMissionBoard not implemented")
 }
 func (UnimplementedRunnerServiceServer) ListAgentLineage(context.Context, *AgentLineageRequest) (*AgentLineage, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListAgentLineage not implemented")
@@ -8317,6 +8333,24 @@ func _RunnerService_SpawnAgent_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_AgentMissionBoard_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AgentMissionBoardRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).AgentMissionBoard(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_AgentMissionBoard_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).AgentMissionBoard(ctx, req.(*AgentMissionBoardRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RunnerService_ListAgentLineage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(AgentLineageRequest)
 	if err := dec(in); err != nil {
@@ -10113,6 +10147,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SpawnAgent",
 			Handler:    _RunnerService_SpawnAgent_Handler,
+		},
+		{
+			MethodName: "AgentMissionBoard",
+			Handler:    _RunnerService_AgentMissionBoard_Handler,
 		},
 		{
 			MethodName: "ListAgentLineage",

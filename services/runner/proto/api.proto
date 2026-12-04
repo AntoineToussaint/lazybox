@@ -435,6 +435,7 @@ service RunnerService {
   // lineage: the children it started, or its parent. None approves, answers,
   // passes a gate or accepts a task.
   rpc SpawnAgent(SpawnAgentRequest) returns (AgentLineage);
+  rpc AgentMissionBoard(AgentMissionBoardRequest) returns (AgentMissionBoardResponse);
   rpc ListAgentLineage(AgentLineageRequest) returns (AgentLineage);
   rpc SendAgentMessage(SendAgentMessageRequest) returns (AgentMessageReceipt);
   // Waits, at most timeout_seconds (bounded), until the targets reach a state
@@ -3708,7 +3709,21 @@ message UpdateMissionRequest {
     IntegrationPromote promote_candidate = 19;
     string allow_process_digest = 20;
     string dismiss_notice = 21;
+    BoardPost post_message = 22;
   }
+}
+message BoardPost { string text = 1; repeated string task_ids = 2; string reply_to = 3; }
+message AgentMissionBoardRequest {
+  string session_id = 1;
+  string mission_id = 2;
+  BoardPost post = 3;
+  string operation_id = 4;
+  uint64 after_seq = 5;
+}
+message AgentMissionBoardResponse {
+  string mission_id = 1;
+  repeated MissionMessage messages = 2;
+  bool has_more = 3;
 }
 message IntegrationPrepare {
   string plan_id = 1;
@@ -3875,7 +3890,10 @@ message MissionMessage {
   // note or report.
   string kind = 8;
   string text = 9;
+  repeated BoardRecipient recipients = 10;
+  string reply_to = 11;
 }
+message BoardRecipient { string task_id = 1; string status = 2; string conversation_id = 3; string label = 4; }
 message MissionEdit { string title = 1; string brief = 2; }
 message MissionCancel { string reason = 1; }
 message GoalCreate { string title = 1; }

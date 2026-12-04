@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { Mission, MissionEvent } from '@lazybox/protocol';
 import { useRunner } from './RunnerContext';
 import { Icon } from './Icons';
@@ -8,7 +8,7 @@ import { ago } from './missions-model';
 import './orchestration.css';
 
 export type MissionTab = 'board' | 'timeline' | 'messages' | 'leases';
-const TABS: { key: MissionTab; label: string }[] = [{ key: 'board', label: 'Board' }, { key: 'timeline', label: 'Timeline' }, { key: 'messages', label: 'Messages' }, { key: 'leases', label: 'Leases' }];
+const TABS: { key: MissionTab; label: string }[] = [{ key: 'board', label: 'Tasks' }, { key: 'messages', label: 'Discussion' }, { key: 'timeline', label: 'Timeline' }, { key: 'leases', label: 'Leases' }];
 
 /** The board's views, as tabs: ←/→ move between them, Home/End jump. */
 export function MissionTabs({ mission, tab, onTab }: { mission: Mission; tab: MissionTab; onTab(tab: MissionTab): void }) {
@@ -103,7 +103,7 @@ function laneOf(lanes: Lane[], e: MissionEvent): number {
 }
 
 /** Every message between the mission's agents, one thread per pair, with who sent what. */
-export function MissionMessages({ mission, now, post }: { mission: Mission; now: number; post(text: string, tasks: string[], replyTo: string): Promise<unknown> }) {
+export function MissionMessages({ mission, now, post, postTarget }: { postTarget: string; mission: Mission; now: number; post(text: string, tasks: string[], replyTo: string): Promise<unknown> }) {
   const threads = useMemo(() => messageThreads(mission.messages.filter(m => m.kind !== 'board')), [mission.messages]);
   const open = useOpenConversation();
   const [text, setText] = useState('');
@@ -113,6 +113,9 @@ export function MissionMessages({ mission, now, post }: { mission: Mission; now:
   const input = useRef<HTMLTextAreaElement>(null);
   const posts = mission.messages.filter(m => m.kind === 'board');
   const byId = new Map(posts.map(m => [m.id, m]));
+  const target = useRef<HTMLElement>(null);
+  const found = byId.has(postTarget);
+  useEffect(() => { if (found) target.current?.focus(); }, [found, postTarget]);
   const groups = new Map<string, typeof posts>();
   for (const m of [...posts].reverse()) {
     let root = m;
@@ -142,8 +145,9 @@ export function MissionMessages({ mission, now, post }: { mission: Mission; now:
       <label>Mission message<textarea ref={input} disabled={sending} value={text} onChange={e => setText(e.target.value)}/></label>
       <button disabled={sending || !text.trim()}>{reply ? 'Post reply' : 'Post message'}</button>
     </form>}
+    {postTarget && !found && <p role="status">This post is outside the current discussion history.</p>}
     {[...groups.entries()].reverse().map(([key, group]) => <section className="board-thread" key={key} aria-label="Board discussion">
-      {group.map(m => <article key={m.id}>
+      {group.map(m => <article key={m.id} ref={m.id === postTarget ? target : undefined} tabIndex={-1}>
         <strong>{m.fromConversationId ? m.fromLabel : 'You'} · #{String(m.seq)}</strong>
         {m.replyTo && <small> · Reply to {byId.has(m.replyTo) ? '#' + String(byId.get(m.replyTo)!.seq) : m.replyTo}</small>}
         <p>{m.text}</p>

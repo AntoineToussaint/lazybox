@@ -481,6 +481,7 @@ async function missionsBoard(page, tab) {
   await page.getByRole('option', { name: /Open the missions board/ }).click();
   const panel = page.getByRole('region', { name: 'Missions and tasks', exact: true });
   await expect(panel).toBeVisible();
+  await panel.locator('.mission-directory-row').filter({hasText:'Ship the response cache'}).click();
   if (tab) await panel.getByRole('tablist', { name: 'Mission views' }).getByRole('tab', { name: tab }).click();
   await blur(page);
   return panel;

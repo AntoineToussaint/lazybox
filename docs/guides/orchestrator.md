@@ -99,7 +99,7 @@ Use `lazybox agents ls` to inspect the grant and its managed children.
 ## Give a conversation the right
 
 In the conversation, type `/orchestrate` (or ⌘K → **Let this conversation run
-agents…**). From the Missions board, **Let a conversation run agents…** does
+agents…**). From the Missions board, **Choose an orchestrator** does
 opens the sheet for that mission. Choose a conversation explicitly. Each option shows the workspace it runs in. Opening the sheet from a conversation instead fixes the conversation and defaults to a new mission titled from that conversation. You can edit the title or select an existing mission.
 
 The sheet asks:
@@ -156,15 +156,15 @@ the cap, only new ones.
 
 ## The missions board
 
-⌘K → **Open the missions board** opens the board for the connected Runner. Use **Back to workspace** to return. Under the mission, four tabs (←/→
+⌘K → **Open the missions board** opens the mission list for the connected Runner. Choose a mission by outcome and workspace. Select **Work** to return. Under the mission, four tabs (←/→
 moves between them):
 
-- **Board**: the columns, the orchestrator with its agents, budget and
+- **Tasks**: the columns, the orchestrator with its agents, budget and
   plan, and each task's cost and who started it.
 - **Timeline**: everything that happened, oldest first, one lane per actor
   (you, the orchestrator, each agent, Lazybox). Narrow windows and timelines with more than eight participants show the actor’s name above each event. Select a conversation name to open it. When its session is unavailable, the timeline keeps the actor’s name as plain text. *after #12* on an event jumps
   to the one it reacts to.
-- **Messages**: what the orchestrator and each agent said to each other,
+- **Discussion**: what the orchestrator and each agent said to each other,
   one thread per pair. The shared board also lets you, active task workers and live orchestrators post and reply in the same discussion. All active participants can read shared posts. Choose tasks to notify their workers. The Runner also notifies each live conversation holding an orchestration grant, excluding the author. A reply with no explicit task selection follows the parent post’s open tasks and the original author’s current assignment. Each post has a mission sequence number and shows delivery for each task. A queued message waits for a turn boundary. An unavailable conversation or receipt lookup failure ends delivery for that attempt and shows the reason. A submission error gets one retry. Other recipients and mission rules can continue. Replacement workers receive the task’s board posts in order. Use the usual gate actions to approve or accept work.
 - **Leases**: the paths agents leased, and where their changes met.
 

@@ -31,6 +31,7 @@ try {
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Missions', exact: true }).click();
   const panel = page.getByRole('region', { name: 'Missions and tasks', exact: true });
   await expect(panel).toBeVisible();
+  await expect(page.getByRole('navigation', {name:'Pages'}).getByRole('button').first()).toHaveText('Work');
   await expect(page.locator('.workspace-tools')).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('button', {name: 'Missions', exact: true})).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('tab',{name:'Missions',exact:true})).toHaveCount(0);
@@ -71,7 +72,7 @@ try {
   releaseList.resolve();
   await listFinished.promise;
   await page.unroute('**/ListMissions');
-  await expect(panel.locator('.mission-process')).toHaveText('One agent per task · you accept each task');
+  await expect(panel.getByText('Ship the parser split', {exact:true})).toHaveCount(1);
   await expect(panel.getByRole('heading', { name: 'Start with one task' })).toBeVisible();
   await expect(panel.locator('.mission-column')).toHaveCount(0);
 
@@ -203,6 +204,7 @@ try {
 
   const reopenBoard = async () => {
     await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Missions', exact: true }).click();
+  await page.locator('.mission-directory-row').filter({hasText:'Ship the parser split'}).first().click();
   };
   await reopenBoard();
   // A passing run makes it observed; checks passing on the PR verify it.
@@ -223,6 +225,7 @@ try {
   await page.screenshot({ path: '/tmp/lazybox-missions-verified.png' });
   // The expanded card lists every criterion; a delivery evidence chip opens that run.
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Missions', exact: true }).click();
+  await page.locator('.mission-directory-row').filter({hasText:'Ship the parser split'}).first().click();
   const verdict = split.locator('details.delivery-verdict');
   if (!(await verdict.isVisible())) await split.getByRole('button', { name: 'Split the parser', exact: true }).click();
   await expect(verdict).toContainText('Open: generate (blocked), api (not run)');
@@ -233,6 +236,7 @@ try {
   await page.screenshot({ path: '/tmp/lazybox-missions-delivery.png' });
 
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Missions', exact: true }).click();
+  await page.locator('.mission-directory-row').filter({hasText:'Ship the parser split'}).first().click();
   // Accepted from the inbox: done, accepted; the dependent task is ready.
   await inboxButton.click();
   await expect(awaiting.getByRole('link', {name: /Started from fixture-team\/api#812/})).toBeVisible();
@@ -300,21 +304,33 @@ try {
   await expect(docs.locator('.mission-status')).toHaveText('Needs you');
 
   // A second mission; the choice is kept across a reload.
+  await panel.getByRole('button', { name: 'All missions' }).click();
   await panel.getByRole('button', { name: 'New mission' }).click();
   await panel.getByLabel('Outcome').fill('Speed up startup');
   await panel.getByRole('button', { name: 'Create mission' }).click();
   await expect(panel.getByRole('heading', { name: 'Speed up startup' })).toBeVisible();
-  // The mission picker is the app's menu, each mission with its summary.
-  await panel.getByLabel('Mission: Speed up startup', { exact: true }).click();
-  await page.getByRole('group', { name: 'Mission: Speed up startup menu' }).getByRole('button', { name: /^Ship the parser split\s*1 needs you · 1 of 2 done$/ }).click();
-  await expect(panel.getByLabel('Mission: Ship the parser split', { exact: true })).toBeVisible();
+  await panel.getByRole('button', {name: 'Add first task'}).click();
+  await panel.getByLabel('Task', {exact: true}).fill('Profile startup');
+  await panel.getByRole('button', {name: 'Add task', exact: true}).click();
+  await panel.getByRole('button', {name: 'More actions for Profile startup'}).click();
+  await panel.getByRole('menuitem', {name: 'Cancel task…'}).click();
+  await page.getByRole('dialog').getByRole('button', {name: 'Cancel task', exact:true}).click();
+  await expect(panel.locator('.mission-summary')).toHaveText('All tasks canceled');
+  await expect(panel.locator('.mission-columns')).toBeHidden();
+  await expect(panel.getByRole('button', {name: 'Add task', exact:true})).toBeVisible();
+  await panel.getByText('Canceled tasks (1)', {exact:true}).click();
+  await expect(panel.locator('.mission-card')).toContainText('Profile startup');
+  await panel.getByRole('button', { name: 'All missions' }).click();
+  await panel.locator('.mission-directory-row').filter({hasText:'Ship the parser split'}).click();
+  await expect(panel.getByRole('heading', {name:'Ship the parser split'})).toBeVisible();
   await drainPageErrors(errors);assert.deepEqual(errors, []);
   await page.reload();
+  await page.locator('.mission-directory-row').filter({hasText:'Ship the parser split'}).click();
   await expect(page.getByRole('region', { name: 'Missions and tasks', exact: true }).getByRole('heading', { name: 'Ship the parser split' })).toBeVisible();
 
   // Docked narrow, columns stack and nothing scrolls sideways; on a phone too.
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole('navigation', {name: 'Pages'}).getByRole('button', {name: 'Workspaces', exact: true})).toBeVisible();
+  await expect(page.getByRole('navigation', {name: 'Pages'}).getByRole('button', {name: 'Work', exact: true})).toBeVisible();
   const body = page.locator('.missions-body');
   await expect(body).toBeVisible();
   assert.ok(await body.evaluate(node => node.scrollWidth <= node.clientWidth + 1), 'no sideways scroll on a phone');

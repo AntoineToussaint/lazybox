@@ -12,7 +12,7 @@ import type { MessageOrigin as WireOrigin } from '@lazybox/protocol';
 /** A message Lazybox wrote: who it speaks for and what happened, in one line. */
 export type MessageOrigin = { kind: string; summary: string; detail: string; copy: string; from: string;
   /** From's conversation, when it is another agent of this one's tree (an orchestrator or an agent it started). */
-  conversation?: string; session?: string };
+  missionId?: string; boardPostId?: string; conversation?: string; session?: string };
 
 const text = (value: unknown) => typeof value === 'string' ? value : '';
 /** The origin of an operation_accepted record (its data's `origin`) or of a queued message. */
@@ -21,7 +21,7 @@ export function messageOrigin(value: unknown): MessageOrigin | undefined {
   const o = value as Partial<WireOrigin> & Record<string, unknown>;
   const kind = text(o.kind);
   if (!kind) return;
-  return { kind, summary: text(o.summary), detail: text(o.detail), copy: text(o.copy), from: text(o.from), ...(text(o.conversation) ? { conversation: text(o.conversation), session: text(o.session) } : {}) };
+  return { kind, ...(text(o.missionId) && text(o.boardPostId) ? {missionId:text(o.missionId), boardPostId:text(o.boardPostId)} : {}), summary: text(o.summary), detail: text(o.detail), copy: text(o.copy), from: text(o.from), ...(text(o.conversation) ? { conversation: text(o.conversation), session: text(o.session) } : {}) };
 }
 
 /**
@@ -68,6 +68,7 @@ const KINDS: Record<string, Kind> = {
   review_round: { icon: 'refresh', tone: 'review', kind: 'Re-review', fallback: 'Re-review asked' },
   agent_ask: { icon: 'ask', tone: 'ask', kind: 'Question from an agent', fallback: 'A question from the other agent' },
   agent_answer: { icon: 'ask', tone: 'ask', kind: 'Answer from an agent', fallback: 'An answer from the other agent' },
+  mission_post: { icon: 'chat', tone: 'neutral', kind: 'Mission discussion', fallback: 'You posted to the mission discussion' },
   mission_brief: { icon: 'target', tone: 'neutral', kind: 'Mission task', fallback: 'Task assigned' },
   // Between an orchestrator and an agent it started (runner/orchestrator.go).
   agent_brief: { icon: 'subagent', tone: 'ask', kind: 'Task from your orchestrator', fallback: 'A task from the orchestrator that started this conversation' },

@@ -597,6 +597,11 @@ func (b *Bench) boardDeliveryStatus(ctx context.Context, s *work.State, m *work.
 		origin = &agent.Origin{Kind: agent.OriginAgentNote, From: m.FromLabel, Conversation: m.From, Summary: m.FromLabel + " posted to the mission board"}
 	}
 	if m.Shared {
+		if origin == nil {
+			origin = &agent.Origin{Kind: "mission_post", From: "You", Summary: "You posted to the mission discussion"}
+		}
+		origin.MissionID = s.ID
+		origin.BoardPostID = m.Message
 		text += fmt.Sprintf("\n\nReply on the shared board: lazybox mission board --mission %s --reply %s post \"your reply\"", s.ID, m.Message)
 	}
 	runtime, ok := receiver.Engine.(interface {

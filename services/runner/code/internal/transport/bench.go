@@ -153,7 +153,7 @@ func wireSession(e *runner.Execution) *pb.Session {
 	for _, q := range s.QueuedMessages {
 		m := &pb.QueuedMessage{Priority: q.Priority, Editing: q.Editing, OperationId: q.OperationID, Text: q.Text}
 		if o := q.Origin; o != nil {
-			m.Origin = &pb.MessageOrigin{Kind: o.Kind, Summary: o.Summary, Detail: o.Detail, Copy: o.Copy, From: o.From}
+			m.Origin = &pb.MessageOrigin{Kind: o.Kind, Summary: o.Summary, Detail: o.Detail, Copy: o.Copy, From: o.From, Conversation: o.Conversation, Session: o.Session, MissionId: o.MissionID, BoardPostId: o.BoardPostID}
 		}
 		if !q.QueuedAt.IsZero() {
 			m.QueuedAtUnixMillis = q.QueuedAt.UnixMilli()

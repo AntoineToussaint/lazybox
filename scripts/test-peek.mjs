@@ -134,6 +134,7 @@ try{
  // conversation (in Alpha), not the Missions page; what the peek learned on mount is kept.
  await expect(betaLink).toHaveAttribute('aria-current','page');
  await page.getByRole('navigation',{name:'Pages'}).getByRole('button',{name:'Missions',exact:true}).click();
+  await page.locator('.mission-directory-row').filter({hasText:'Ship the parser split'}).first().click();
  const taskCard=page.locator(`.mission-card[data-task="${task.id}"]`);
  await taskCard.focus();await page.keyboard.press('Space');
  await expect(page.getByRole('dialog',{name:'Peek: Split the lexer'})).toBeVisible();

@@ -58,6 +58,7 @@ export default scenario({
       say('missions board'),
       press('Enter'),
       expect.visible(region('Missions and tasks')),
+      click(css('.mission-directory-row').first()),
       expect.count(css('.mission-card').in(region('Missions and tasks')), 3),
       wait(1.5),
       highlight(css('.mission-card').in(region('Missions and tasks')).first(), { label: 'Reported done: yours to accept', hold: 2 }),

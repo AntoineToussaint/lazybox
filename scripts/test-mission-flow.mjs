@@ -86,6 +86,7 @@ try {
   assert.equal(request.brief, 'Deliver the refund fix');
   assert.ok(request.collectionId);
   await page.getByRole('navigation', {name:'Pages'}).getByRole('button', {name:'Missions', exact:true}).click();
+  await page.locator('.mission-directory-row').first().click();
   const strip = page.getByRole('list', {name:'Mission phases'});
   await expect(strip.getByRole('listitem')).toHaveText(['understand','plan','build','verify','review','deliver','accept']);
   const contract = page.getByRole('region', {name:'Contract approval'});
@@ -114,7 +115,7 @@ try {
   const causes = page.getByRole('region', {name:'Event cause chain'});
   await expect(causes).toContainText('rules[');
   await expect(causes).toContainText('request_gate');
-  await page.getByRole('tab', {name:'Board'}).click();
+  await page.getByRole('tab', {name:'Tasks'}).click();
   await delivery.getByRole('button', {name:'Accept delivery'}).click();
   await expect(page.getByText(/Mission accepted ·/)).toBeVisible();
   await page.unrouteAll({behavior:'wait'});

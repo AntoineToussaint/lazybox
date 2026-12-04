@@ -194,3 +194,28 @@ func TestBranchesAndComparingWithAnotherBranch(t *testing.T) {
 		t.Fatal("an unknown branch must be reported")
 	}
 }
+
+func TestReviewPatchReadsWorkingFilesWithoutRunningFilters(t *testing.T) {
+	root := t.TempDir()
+	git(t, root, "init")
+	write(t, root, "file", "original\n")
+	git(t, root, "add", ".")
+	git(t, root, "commit", "-m", "initial")
+	write(t, root, ".gitattributes", "file filter=review\n")
+	git(t, root, "config", "filter.review.clean", "touch executed; cat")
+	git(t, root, "config", "filter.review.required", "true")
+	write(t, root, "file", "changed\n")
+	ctx := context.Background()
+	diff, err := (Git{}).ReviewPatch(ctx, root, "HEAD", "", "file", true)
+	if err != nil || !strings.Contains(diff.Text, "+changed") {
+		t.Fatal(diff, err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "executed")); !os.IsNotExist(err) {
+		t.Fatal("executed a Git filter")
+	}
+	for _, input := range [][2]string{{"--help", "file"}, {"HEAD", "../secret"}} {
+		if _, err := (Git{}).ReviewPatch(ctx, root, input[0], "", input[1], false); err == nil {
+			t.Fatalf("accepted %q", input)
+		}
+	}
+}

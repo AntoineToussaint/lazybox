@@ -298,7 +298,7 @@ func (b *Bench) scopeOf(ctx context.Context, source *Execution, workspace collec
 		for _, m := range members {
 			before, after := turn.before[m.Name], turn.after[m.Name]
 			if before != "" && after != "" && before != after {
-				diff = append(diff, fmt.Sprintf("    git -C %s diff %s %s", shellQuote(m.Path), before, after))
+				diff = append(diff, reviewDiffCall(m.Name, before, after, false))
 			}
 		}
 		if len(diff) == 0 {
@@ -330,7 +330,7 @@ func (b *Bench) scopeOf(ctx context.Context, source *Execution, workspace collec
 		if pr.URL != "" {
 			text += " (" + pr.URL + ")"
 		}
-		text += fmt.Sprintf(", %s into %s, in %s. Read its diff with:\n\n    git -C %s diff %s...HEAD", firstOf(pr.Head, "this branch"), pr.Base, member.Name, shellQuote(member.Path), base)
+		text += fmt.Sprintf(", %s into %s, in %s. Read its diff with the command tool:\n\n%s", firstOf(pr.Head, "this branch"), pr.Base, member.Name, reviewDiffCall(member.Name, base, "HEAD", true))
 		if pr.Description != "" {
 			text += "\n\nIts description:\n\n" + quoteBlock(clipText(pr.Description, 4<<10))
 		}
@@ -353,6 +353,7 @@ func (b *Bench) scopeOf(ctx context.Context, source *Execution, workspace collec
 			continue
 		}
 		seen := map[string]bool{}
+		comparisonListed := false
 		if req.Compare != ":uncommitted" {
 			base := firstOf(req.Compare, m.BaseCommit)
 			if committed, err := git.Committed(ctx, m.Path, base); err == nil {
@@ -361,11 +362,8 @@ func (b *Bench) scopeOf(ctx context.Context, source *Execution, workspace collec
 					out.files = append(out.files, fmt.Sprintf("%s/%s (%s)", m.Name, f.Path, strings.TrimSpace(f.IndexStatus)))
 				}
 				if len(committed.Files) > 0 {
-					from := base
-					if req.Compare != "" {
-						from = "$(git -C " + shellQuote(m.Path) + " merge-base " + req.Compare + " HEAD)"
-					}
-					diff = append(diff, fmt.Sprintf("    git -C %s diff %s", shellQuote(m.Path), from))
+					diff = append(diff, reviewDiffCall(m.Name, base, "", req.Compare != ""))
+					comparisonListed = true
 				}
 			}
 		}
@@ -381,10 +379,8 @@ func (b *Bench) scopeOf(ctx context.Context, source *Execution, workspace collec
 			}
 			out.files = append(out.files, fmt.Sprintf("%s/%s (%s)", m.Name, f.Path, state))
 		}
-		if req.Compare == ":uncommitted" && len(status.Files) > 0 {
-			diff = append(diff, fmt.Sprintf("    git -C %s diff HEAD", shellQuote(m.Path)))
-		} else if uncommitted > 0 && !slices.ContainsFunc(diff, func(line string) bool { return strings.Contains(line, shellQuote(m.Path)) }) {
-			diff = append(diff, fmt.Sprintf("    git -C %s diff HEAD", shellQuote(m.Path)))
+		if uncommitted > 0 && !comparisonListed {
+			diff = append(diff, reviewDiffCall(m.Name, "HEAD", "", false))
 		}
 	}
 	if len(diff) == 0 {
@@ -392,6 +388,34 @@ func (b *Bench) scopeOf(ctx context.Context, source *Execution, workspace collec
 	}
 	out.diff = "Read the changes (committed and uncommitted, untracked files are listed below) with:\n\n" + strings.Join(diff, "\n")
 	return out, nil
+}
+
+// reviewPatch restricts inspection to a ready member of the assigned review.
+func (b *Bench) reviewPatch(ctx context.Context, e *Execution, name, base, revision, path string, mergeBase bool) (gitinspect.Diff, error) {
+	if e.Purpose != agent.Reviewer || b.Reviews == nil {
+		return gitinspect.Diff{}, errors.New("an assigned reviewer is required")
+	}
+	match, ok := b.Reviews.ReviewerRun(e.ID, conversationOf(e))
+	if !ok || match.Workspace != e.CollectionID {
+		return gitinspect.Diff{}, errors.New("no assigned workspace review")
+	}
+	workspace, err := b.Collections.Get(e.CollectionID)
+	if err != nil {
+		return gitinspect.Diff{}, err
+	}
+	member, ok := findMember(workspace.Members, name)
+	if !ok || !member.Ready || match.Run.Member != "" && match.Run.Member != member.Name {
+		return gitinspect.Diff{}, errors.New("repository is outside the assigned review")
+	}
+	if len(match.Run.Input) > 0 {
+		index := slices.IndexFunc(match.Run.Input, func(input reviews.ReviewInput) bool { return input.Member == member.Name })
+		if index < 0 {
+			return gitinspect.Diff{}, errors.New("repository is outside the captured review")
+		}
+		input := match.Run.Input[index]
+		base, revision, mergeBase = input.Base, input.Commit, false
+	}
+	return gitinspect.Git{}.ReviewPatch(ctx, member.Path, base, revision, path, mergeBase)
 }
 
 func findMember(members []collections.Member, name string) (collections.Member, bool) {
@@ -406,11 +430,17 @@ func findMember(members []collections.Member, name string) (collections.Member, 
 	return collections.Member{}, false
 }
 
-func shellQuote(path string) string {
-	if path != "" && !strings.ContainsAny(path, " '\"$`\\!*?[]{}()&;|<>~#") {
-		return path
+// reviewDiffCall gives every scope the exact arguments accepted by the managed tool.
+func reviewDiffCall(member, base, revision string, mergeBase bool) string {
+	args := map[string]any{"action": "review_diff", "member": member, "base": base}
+	if revision != "" {
+		args["revision"] = revision
 	}
-	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
+	if mergeBase {
+		args["mergeBase"] = true
+	}
+	data, _ := json.Marshal(args)
+	return "    " + string(data)
 }
 
 func clipText(text string, limit int) string {

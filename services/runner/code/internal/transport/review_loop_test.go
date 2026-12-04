@@ -127,7 +127,7 @@ func TestReviewLoopTwoRoundsEndsClean(t *testing.T) {
 		}
 	})
 	rereview := applied(t, f.codex, "[Lazybox] Round 2 of 3.")
-	for _, want := range []string{"Claude changed files in turn 3", "git -C ", filed.Finding.Id + " [blocker] api/handler.go:4 — Logged, not returned", "lazybox review resolve <id>", "lazybox review reopen <id>"} {
+	for _, want := range []string{"Claude changed files in turn 3", `{"action":"review_diff"`, filed.Finding.Id + " [blocker] api/handler.go:4 — Logged, not returned", "lazybox review resolve <id>", "lazybox review reopen <id>"} {
 		if !strings.Contains(rereview.Text, want) {
 			t.Errorf("re-review lacks %q:\n%s", want, rereview.Text)
 		}

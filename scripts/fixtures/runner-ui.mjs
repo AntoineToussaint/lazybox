@@ -1326,6 +1326,13 @@ actions:
         // Like the Runner: at a subscription limit a message is accepted and
         // waits in the queue (journaled once), delivered after the switch.
         const session=sessions.find(s=>s.id===body.sessionId);
+        if(session && body.steer) {
+          if(!session.busy || !session.capabilities?.steer) return error('failed_precondition','no steerable turn');
+          const ch = eventStreams.get(session.id);
+          ch?.push({type:'operation_accepted', operationId:body.operationId, text:body.steer.text});
+          ch?.push({type:'receipt',status:'steered',receipt:{operationId:body.operationId,delivery:'acknowledged'}});
+          return json({operationId:body.operationId,delivery:'acknowledged'});
+        }
         if(session && body.sendNow) {
           const op = {operationId:body.operationId,text:body.sendNow.text};
           const ch = eventStreams.get(session.id);

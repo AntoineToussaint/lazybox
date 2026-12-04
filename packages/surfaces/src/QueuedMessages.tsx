@@ -5,8 +5,8 @@
  * turn (its tooltip names the step it stops) and sends the message as the next turn, and
  * **Steer**, where the agent can take a message mid-turn (Claude, Codex), gives it to
  * the running turn without stopping it. One that cannot (ACP, an older Claude
- * worker): the strip says so and offers Send now. ⌘↵ (chat.send-now) is Send now from the keyboard: the
- * typed message, or with an empty box the oldest queued one.
+ * worker) uses Send now. The shortcut acts on the typed draft, or the oldest
+ * queued message when the box is empty.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RunnerClient } from '@lazybox/client-core';
@@ -214,12 +214,12 @@ function QueuedItem({ message, index, session, busy, steer, agentName, stops, se
         {(message.priority || working?.state === 'prioritized') && <span role="status">Prioritized</span>}
         {mine ? <><span className="queued-working" role="status">{working.how === 'now' && working.state === 'acknowledged' ? 'Waiting for message delivery…' : queueFeedback[working.how].pending}</span>{edit}</> : <>
           {busy && !message.editing && steer && <button type="button" onClick={() => void deliver('steer')}
-            title={`Give ${agentName} this message now, inside the running turn, without stopping it`}><Icon name="send" size={11}/>Steer</button>}
+            title={`Give ${agentName} this message now, inside the running turn, without stopping it${index === 0 && sendNowKey ? ` (${sendNowKey})` : ''}`}><Icon name="send" size={11}/>Steer</button>}
           {busy && !message.editing && steer && session.capabilities?.subagents && !origin && <button type="button" onClick={() => void deliver('delegate')}
             title={`Ask ${agentName} to delegate this message to a sub-agent and continue the current task`}>Request delegation</button>}
           {edit}
           {busy && !message.editing && <button type="button" onClick={() => void deliver('now')}
-            title={`${stops} and prioritize this message after earlier Send now requests${index === 0 && sendNowKey ? ` (${sendNowKey})` : ''}`}><Icon name="stop" size={11}/>Send now</button>}
+            title={`${stops} and prioritize this message after earlier Send now requests${!steer && index === 0 && sendNowKey ? ` (${sendNowKey})` : ''}`}><Icon name="stop" size={11}/>Send now</button>}
           <button type="button" onClick={() => void deliver('delete')}
             title="Delete this queued message">Delete</button>
         </>}

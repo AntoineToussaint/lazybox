@@ -103,6 +103,9 @@ func TestSharedConformanceQueueIdentityAndInterruption(t *testing.T) {
 				if applied(t, s).Kind != agent.Steer {
 					t.Fatal("not steer")
 				}
+				if got := awaitReceipt(t, e, "steer").Status; got != "steered" {
+					t.Fatalf("steer receipt status = %q", got)
+				}
 			}
 		})
 	}

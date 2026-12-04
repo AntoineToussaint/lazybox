@@ -198,7 +198,7 @@ const tail = [
   { id: 'chat.send', title: 'Send message', group: 'Message box', icon: 'send', keys: 'Enter', scope: 'agent', palette: false, required: true },
   // While the agent works: the typed message, or else the oldest queued one, goes now; the turn stops for it (QueuedMessages.tsx).
   // While it is idle, a send. Also while dictating: the last words settle first.
-  { id: 'chat.send-now', title: 'Send now', group: 'Message box', icon: 'send', keys: 'Mod+Enter', scope: 'agent', keywords: 'interrupt stop queue queued immediately urgent skip the queue' },
+  { id: 'chat.send-now', title: 'Steer or send now', group: 'Message box', icon: 'send', keys: 'Mod+Enter', scope: 'agent', keywords: 'interrupt stop queue queued immediately urgent skip the queue' },
   // The help assistant (HelpAssistant.tsx): opens the Ask Lazybox panel and its message box.
   { id: 'help.training', title: 'Training Wheels', group: 'General', icon: 'keyboard', keys: '', scope: 'global', keywords: 'coaching tips shortcuts' },
   { id: 'help.ask', title: 'Ask Lazybox', group: 'General', icon: 'chat', keys: '] ] h', scope: 'global', keywords: 'help assistant question how docs agent claude codex support', menu: { section: 'Help', title: 'Ask Lazybox…', separatorBefore: true } },

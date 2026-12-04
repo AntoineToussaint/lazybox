@@ -597,7 +597,11 @@ func (e *Engine) applyLocked(ctx context.Context, op agent.Operation, fingerprin
 		// The provider stopped honouring it: no later process gets it either.
 		e.state.Grants = agent.WithoutGrant(e.state.Grants, op.GrantID)
 	}
-	e.appendLocked(map[string]any{"type": "receipt", "receipt": r})
+	receipt := map[string]any{"type": "receipt", "receipt": r}
+	if op.Kind == agent.Steer && err == nil && r.Delivery != "failed" {
+		receipt["status"] = "steered"
+	}
+	e.appendLocked(receipt)
 	// A local submission is not request resolution: only the adapter's
 	// correlated event can remove the pending request from the registry.
 	e.mu.Unlock()

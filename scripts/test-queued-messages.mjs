@@ -188,7 +188,7 @@ try{
  await agentSays(chat,codex,'Codex is reading the server logs.');
  await expect(youSaid(chat,'Also log the port it picked.')).toHaveCount(0);
  await page.screenshot({path:'.cache/queued-codex.png'});
- await strip.getByRole('listitem').getByRole('button',{name:'Steer'}).click();
+ await composer.focus(); await composer.press(sendNowKey);
  await expect.poll(()=>deliveries().at(-1)).toEqual({operationId:f.mutations.findLast(m=>m.method==='Apply'&&m.body.message)?.body.operationId,how:'steer'});
  assert.equal(codex.interrupted,undefined,'steering does not interrupt the turn');
  await expect(strip).toHaveCount(0,{timeout:5000});
@@ -196,6 +196,10 @@ try{
  await expect(youSaid(chat,'Also log the port it picked.')).toHaveCount(1);
  await expect(youSaid(chat,'Also log the port it picked.').locator('.message-tag')).toHaveText('steered');await expect(chat.getByRole('article',{name:'You, steered: Also log the port it picked.'})).toHaveCount(1);await expect(youSaid(chat,'Also log the port it picked.').locator('.eyebrow')).toHaveCount(0);await page.mouse.move(0,0);await youSaid(chat,'Also log the port it picked.').screenshot({path:'.cache/message-own-steered.png'});
 
+ await composer.fill('Keep the current command running.');await composer.press(sendNowKey);
+ await expect.poll(()=>f.mutations.findLast(m=>m.body.steer)?.body.steer.text).toBe('Keep the current command running.');
+ await expect(youSaid(chat,'Keep the current command running.').locator('.message-tag')).toHaveText('steered');
+ assert.equal(codex.interrupted,undefined);
  await composer.fill('Inspect the error path independently');await composer.press('Enter');
  await expect(strip.locator('.queued-note')).toContainText('Request delegation asks the agent to give this task to a sub-agent');
  await strip.getByRole('button',{name:'Request delegation'}).click();
@@ -215,7 +219,7 @@ try{
  await expect(strip.locator('.queued-head [role=status]')).toHaveText(/^2 messages queued — Claude is busy/,{timeout:5000});
  await expect(strip.locator('.queued-note')).toContainText('Steer adds instructions to the current turn.');
  const claudeSteer=strip.getByRole('listitem').first().getByRole('button',{name:'Steer'});
- await expect(claudeSteer).toHaveAttribute('title','Give Claude this message now, inside the running turn, without stopping it');
+ await expect(claudeSteer).toHaveAttribute('title',`Give Claude this message now, inside the running turn, without stopping it (${nowKey})`);
  await claudeSteer.click();
  await expect.poll(()=>deliveries().at(-1)).toEqual({operationId:sentAs('Second follow-up'),how:'steer'});
  assert.equal(claude.interrupted,2,'steering Claude does not interrupt its turn');
@@ -425,7 +429,7 @@ try{
    await held.clock.fastForward('00:25');
    await expect(heldRow.getByRole('alert')).toHaveCount(0);
    await expect(heldRow.getByRole('button',{name:'Send now'})).toBeVisible();
-   await heldComposer.press(sendNowKey);
+   await heldRow.getByRole('button',{name:'Send now'}).click();
    await expect(heldRow.locator('.queued-working')).toHaveText('Waiting for message delivery…');
    assert.equal(codex.queuedMessages[0].text,'Updated queued message','Send now leaves it queued until the turn ends');
    await heldRow.getByRole('button',{name:'Edit',exact:true}).click();

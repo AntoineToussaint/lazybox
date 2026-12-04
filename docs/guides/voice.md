@@ -23,7 +23,7 @@ The finished recording goes through this Runner to Wispr Flow.
    they are still being recognized.
 3. **Release it.** The words settle into ordinary text. Edit them, then press
    `↵` (or `⌘↵`) to send. While the agent works, `↵` queues the message
-   and `⌘↵` sends it now.
+   and `⌘↵` steers a capable agent or uses Send now.
 
 Tap `⌥Space` to start listening and tap it again to keep the draft. Hold and release
 `⌥Space` to keep the text for editing. Pausing to think is fine: what
@@ -41,7 +41,7 @@ the next word gets a capital.
 | To… | Do this |
 | --- | --- |
 | Keep listening without holding the key | **Tap `Right ⌥` twice** (or tap `⌥Space` once); tap `Right ⌥` or `⌥Space` to stop, or click ■ in the pill to keep the draft |
-| Send what you said | `⌘↵` (or `↵`) while listening or after: the last words settle, then the message goes (while the agent works, `⌘↵` sends it now and `↵` queues it) |
+| Send what you said | `⌘↵` (or `↵`) while listening or after: the last words settle, then the message goes (while the agent works, `⌘↵` steers when supported and `↵` queues) |
 | Use the mouse | Click the **microphone button** next to Snippets to start. Click the same button again to keep the draft, or click ■ in the pill to keep the text for editing. |
 | Throw away what you just said | `Esc`, the **×** in the pill, or say "cancel" / "annule" |
 | Take over with the keyboard | Just type: the words stay and listening stops |

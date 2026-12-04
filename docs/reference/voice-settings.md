@@ -80,7 +80,7 @@ command palette, and never happens while you dictate.
 | --- | --- | --- |
 | Dictate | `Right ⌥` or `⌥Space` (held) | *Dictate* starts or stops listening (toggle) |
 | Send message | `↵`, also while listening (the last words settle first); while the agent works it queues | — |
-| Send now | `⌘↵`, also while listening: while the agent works it stops and sends now, otherwise it sends | *Send now* |
+| Steer or send now | `⌘↵` sends the final dictation into a running turn when supported, uses Send now for other busy agents, and sends normally while idle | *Steer or send now* |
 | Say a command | `⌥⇧Space` (held) | *Say a command* |
 | Read latest reply | — | *Read latest reply* in the current conversation |
 | Repeat or open an announcement | — | *Repeat last announcement* or *Open that announcement* |

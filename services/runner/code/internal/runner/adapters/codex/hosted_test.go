@@ -39,6 +39,7 @@ func fixtureAppServer() {
 				ThreadID       string `json:"threadId"`
 				Name           string `json:"name"`
 				TurnID         string
+				ExpectedTurnID string          `json:"expectedTurnId"`
 				LastTurnID     string          `json:"lastTurnId"`
 				Cwd            string          `json:"cwd"`
 				ExcludeTurns   bool            `json:"excludeTurns"`
@@ -66,6 +67,17 @@ func fixtureAppServer() {
 			send(map[string]any{"id": m.ID, "result": result})
 		case "thread/start":
 			send(map[string]any{"id": m.ID, "result": map[string]any{"model": "fixture-model", "thread": map[string]string{"id": "thread-1"}}})
+		case "thread/resume":
+			thread := map[string]any{"id": m.Params.ThreadID}
+			if os.Getenv("FIXTURE_RESUME_FROM_HISTORY") != "" {
+				thread["turns"] = []map[string]string{{"id": "turn-1", "status": "inProgress"}}
+			}
+			send(map[string]any{"id": m.ID, "result": map[string]any{"thread": thread}})
+			if thread["turns"] == nil {
+				for _, event := range []struct{ thread, turn string }{{"child", "child-turn"}, {"thread-1", "turn-1"}} {
+					send(map[string]any{"method": "item/agentMessage/delta", "params": map[string]string{"threadId": event.thread, "turnId": event.turn, "delta": "writing"}})
+				}
+			}
 		case "thread/fork":
 			if m.Params.ThreadID != "thread-1" || m.Params.LastTurnID != "turn-1" || !m.Params.ExcludeTurns || m.Params.Cwd != os.Getenv("FIXTURE_FORK_CWD") {
 				send(map[string]any{"id": m.ID, "error": map[string]any{"code": -32602, "message": "incorrect bounded fork parameters"}})
@@ -154,6 +166,14 @@ func fixtureAppServer() {
 			}
 			send(map[string]any{"id": 41, "method": "item/tool/call", "params": map[string]any{"threadId": "thread-1", "turnId": "turn-1", "tool": tool, "arguments": toolArguments()}})
 		case "turn/steer":
+			if m.Params.ExpectedTurnID != "turn-1" || m.Params.ThreadID != "thread-1" {
+				message := "incorrect steer target"
+				if m.Params.ExpectedTurnID == "" {
+					message = "expectedTurnId must not be empty"
+				}
+				send(map[string]any{"id": m.ID, "error": map[string]any{"code": -32602, "message": message}})
+				continue
+			}
 			send(map[string]any{"id": m.ID, "result": map[string]any{"turnId": "turn-1"}})
 			if len(m.Params.Input) > 0 {
 				send(map[string]any{"method": "item/agentMessage/delta", "params": map[string]any{"threadId": "thread-1", "delta": "steer=" + m.Params.Input[0].Text}})
@@ -275,6 +295,79 @@ func receive(t *testing.T, s agent.Session, kind string) agent.Event {
 		if ev.Type == kind {
 			return ev
 		}
+	}
+}
+
+// A surviving native turn can be newer than the Runner's saved turn ID.
+func TestSteerRecoversNativeTurnAfterReattach(t *testing.T) {
+	t.Setenv("FIXTURE_NATIVE_APPROVAL", "1")
+	ctx := context.Background()
+	self, _ := os.Executable()
+	adapter := Adapter{Binary: self}
+	open := agent.Open{Cwd: t.TempDir(), Host: &agent.Hosting{Root: fixtureRoot(t)}}
+	first, err := adapter.Open(ctx, open)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := first.(agent.Durable).DurableState()
+	if _, err = first.Apply(ctx, agent.Operation{Kind: agent.Message, Text: "start"}); err != nil {
+		t.Fatal(err)
+	}
+	approval := receive(t, first, "approval")
+	if err := first.(agent.Detacher).Detach(); err != nil {
+		t.Fatal(err)
+	}
+	open.Host.Attach = &agent.Attachment{State: state, Reference: "thread-1", ActiveTurnID: approval.TurnID, Cursor: approval.Cursor}
+	again, err := adapter.Open(ctx, open)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.Close()
+	if _, err = again.Apply(ctx, agent.Operation{Kind: agent.Steer, Text: "follow up"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := receive(t, again, "message_delta").Text; got != "steer=follow up" {
+		t.Fatalf("steered message: %q", got)
+	}
+}
+
+func TestSteerResumedWritingTurn(t *testing.T) {
+	for _, source := range []string{"history", "stream"} {
+		t.Run(source, func(t *testing.T) {
+			if source == "history" {
+				t.Setenv("FIXTURE_RESUME_FROM_HISTORY", "1")
+			}
+			self, _ := os.Executable()
+			ctx := context.Background()
+			s, err := Adapter{Binary: self}.Open(ctx, agent.Open{Cwd: t.TempDir(), Resume: "thread-1", Host: &agent.Hosting{Root: fixtureRoot(t)}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			if source == "stream" {
+				receive(t, s, "message_delta") // child writes first
+				receive(t, s, "message_delta") // then the main thread
+			}
+			if _, err := s.Apply(ctx, agent.Operation{Kind: agent.Steer, Text: "follow up"}); err != nil {
+				t.Fatal(err)
+			}
+			if got := receive(t, s, "message_delta").Text; got != "steer=follow up" {
+				t.Fatalf("steered message: %q", got)
+			}
+		})
+	}
+}
+
+func TestSteerWithoutActiveNativeTurn(t *testing.T) {
+	self, _ := os.Executable()
+	s, err := Adapter{Binary: self}.Open(context.Background(), agent.Open{Cwd: t.TempDir(), Host: &agent.Hosting{Root: fixtureRoot(t)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	_, err = s.Apply(context.Background(), agent.Operation{Kind: agent.Steer, Text: "follow up"})
+	if err == nil || !strings.Contains(err.Error(), "has not reported an active turn") {
+		t.Fatalf("steering without a turn: %v", err)
 	}
 }
 

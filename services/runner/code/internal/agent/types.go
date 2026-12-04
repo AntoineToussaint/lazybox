@@ -204,6 +204,8 @@ type Attachment struct {
 	State json.RawMessage
 	// Reference is the last recorded native conversation reference.
 	Reference string
+	// ActiveTurnID is the native root turn still open in this reference's journal.
+	ActiveTurnID string
 	// Cursor is the highest transport cursor durably recorded in the journal.
 	Cursor uint64
 	// Responded holds the user's recorded response (Kind, Decision, Answers)

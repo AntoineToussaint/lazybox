@@ -187,12 +187,12 @@ After `]]` puts the keyboard in the sidebar. The *Arrows* preset uses the arrow 
 
 ## Message box
 
-While you type a message. While the agent works, `↵` queues your message and `⌘↵` stops the agent's current step and sends it now; with an empty box, `⌘↵` sends the oldest queued message now. While the agent is idle, `⌘↵` sends like `↵`, also while you dictate.
+While the agent works, `↵` queues a message. `⌘↵` steers a capable agent inside the current turn, or uses Send now when the agent cannot steer. An empty box applies the shortcut to the oldest queued message. While idle, the shortcut sends the draft.
 
 | Action | macOS | Windows / Linux |
 | --- | --- | --- |
 | Send message | `↵` | `↵` |
-| Send now | `⌘↵` | `Ctrl+↵` |
+| Steer or send now | `⌘↵` | `Ctrl+↵` |
 
 ## Keys inside a panel
 

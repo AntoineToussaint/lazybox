@@ -93,7 +93,7 @@ export function WorkspaceRepositoryDialog({
     }
   }, [conflict, editingBranch, busy]);
   const included = new Set(
-    workspace?.members.map((m) => m.spec?.repositoryId || ""),
+    workspace?.members.filter((m) => m.ready).map((m) => m.spec?.repositoryId || ""),
   );
   // Where each chosen repository's new branch starts ("from main ▾"; ⌥B).
   const [startInfo, setStartInfo] = useRepositoryStarts(api, chosen);

@@ -158,6 +158,9 @@ neither of which is polling:
   conversation (`command_finished`, shown as *Background command ended*,
   written by Lazybox and never as the person's): at once when the agent is
   idle, after its turn when it is busy (`runner/command_finished.go`).
+  The handoff asks the agent to continue any follow-up the person still wants.
+  For a failed command that blocks that work, it asks the agent to diagnose
+  the failure, repair it within the existing authorization, and verify the result.
 
 A command that was stopped on request (`lazybox stop`, Stop in Lazybox), one
 a `lazybox wait` is blocked on, and a run that never left the foreground are
@@ -551,3 +554,9 @@ that file.
 Interactive commands appear as command steps in the conversation. A
 successful exit appears in plain language, with a numeric exit code shown
 for failures.
+
+Start PR watches with `lazybox run --background -- gh pr checks NUMBER --watch`.
+The conversation can accept messages while the Runner watches and delivers the
+result. For an existing foreground shell wait, the live bar offers **Interrupt
+wait and send message** for the current draft or first queued message. Interrupting
+a shell can cancel later commands in that shell, including a conditional merge.

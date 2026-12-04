@@ -46,14 +46,7 @@ it did.
   waits, then in the conversation where the agent got it, starting its own
   turn after the one it waited for (and after *Stopped to send your
   message*), or, steered, inside the running turn, marked *You · steered*.
-- **Send now from the keyboard:** `⌘↵` (`Ctrl+Enter` on Windows and Linux).
-  While the agent works, `↵` queues your message and `⌘↵` sends it now,
-  stopping the current step. Pressed `↵` and saw it queued? `⌘↵` with an
-  empty box sends the oldest queued message now. Pressing it again while that stop is pending leaves the queue in order. While the next message is being delivered, the row keeps showing delivery progress. A different turn starting makes a still-queued message available to prioritize again. The shortcut is ready as soon as the queue shows **Send now**.
-  With an empty box and an empty queue, the shortcut does nothing. While the agent is idle,
-  `⌘↵` is an ordinary send (also while you dictate). It always stops and
-  sends, also for an agent that steers: Steer stays a button. Change the key in Settings →
-  Shortcuts.
+- **Steer from the keyboard:** `⌘↵` (`Ctrl+Enter` on Windows and Linux) adds your draft to the running turn when the agent supports steering. With an empty composer it steers the oldest queued message. For agents without steering, the shortcut uses **Send now**. You can explicitly interrupt a capable agent using the queued message’s **Send now** button. While idle, the shortcut sends the draft.
 - **Dictate** instead of typing: hold `Right ⌥` (or `⌥Space`) and speak, or click the
   microphone in the message box — see [Voice](voice.md).
 - **Attach** files with the paperclip, by dropping them on the chat, or by

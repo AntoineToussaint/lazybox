@@ -240,12 +240,20 @@ func (b *Bench) prepareWorkspace(ctx context.Context, key, workspaceID, name, br
 	var workspace collections.Collection
 	before := map[string]bool{}
 	if workspaceID != "" {
+		ensure := requestID != ""
 		if existing, err := b.Collections.Get(workspaceID); err == nil {
 			for _, m := range existing.Members {
-				before[m.Name] = true
+				before[m.Name] = m.Ready
+				if !m.Ready && seen[b.Collections.RepositoryIdentity(m.RepositoryID)] {
+					ensure = true // setup will finish this selected worktree during recovery
+				}
 			}
 		}
-		workspace, err = b.Collections.AddRepositories(ctx, workspaceID, key, members)
+		if ensure {
+			workspace, err = b.Collections.EnsureRepositories(ctx, workspaceID, key, members)
+		} else {
+			workspace, err = b.Collections.AddRepositories(ctx, workspaceID, key, members)
+		}
 	} else {
 		// A branch the person chose (by default named after the workspace) names
 		// every repository's worktree; the Runner's own default otherwise.
@@ -265,7 +273,7 @@ func (b *Bench) prepareWorkspace(ctx context.Context, key, workspaceID, name, br
 	// which scripts wait for approval). Setup runs on in the Actions panel.
 	added := []string{}
 	for _, m := range workspace.Members {
-		if !before[m.Name] {
+		if m.Ready && !before[m.Name] {
 			added = append(added, m.Name)
 		}
 	}
@@ -274,7 +282,9 @@ func (b *Bench) prepareWorkspace(ctx context.Context, key, workspaceID, name, br
 	}
 	if workspaceID != "" {
 		// An agent waiting for one of these repositories is told it is here.
-		b.repositoriesAdded(workspace, requestID, added)
+		if err := b.repositoriesAdded(workspace, requestID, identities); err != nil {
+			return workspace, err
+		}
 	}
 	return workspace, nil
 }

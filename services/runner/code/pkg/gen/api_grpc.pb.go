@@ -153,6 +153,9 @@ const (
 	RunnerService_CommitWorkspaceChanges_FullMethodName       = "/lazybox.bench.v1.RunnerService/CommitWorkspaceChanges"
 	RunnerService_PushWorkspaceBranch_FullMethodName          = "/lazybox.bench.v1.RunnerService/PushWorkspaceBranch"
 	RunnerService_CreatePullRequest_FullMethodName            = "/lazybox.bench.v1.RunnerService/CreatePullRequest"
+	RunnerService_ReadPullDiscussion_FullMethodName           = "/lazybox.bench.v1.RunnerService/ReadPullDiscussion"
+	RunnerService_MarkPullComment_FullMethodName              = "/lazybox.bench.v1.RunnerService/MarkPullComment"
+	RunnerService_ReplyToPull_FullMethodName                  = "/lazybox.bench.v1.RunnerService/ReplyToPull"
 	RunnerService_SetPullRequestPilot_FullMethodName          = "/lazybox.bench.v1.RunnerService/SetPullRequestPilot"
 	RunnerService_GetPullRequest_FullMethodName               = "/lazybox.bench.v1.RunnerService/GetPullRequest"
 	RunnerService_MergePullRequest_FullMethodName             = "/lazybox.bench.v1.RunnerService/MergePullRequest"
@@ -550,6 +553,9 @@ type RunnerServiceClient interface {
 	CommitWorkspaceChanges(ctx context.Context, in *CommitWorkspaceChangesRequest, opts ...grpc.CallOption) (*CommitWorkspaceChangesResponse, error)
 	PushWorkspaceBranch(ctx context.Context, in *PushWorkspaceBranchRequest, opts ...grpc.CallOption) (*PushWorkspaceBranchResponse, error)
 	CreatePullRequest(ctx context.Context, in *CreatePullRequestRequest, opts ...grpc.CallOption) (*PullRequestStatus, error)
+	ReadPullDiscussion(ctx context.Context, in *PullDiscussionRequest, opts ...grpc.CallOption) (*PullDiscussionPage, error)
+	MarkPullComment(ctx context.Context, in *MarkPullCommentRequest, opts ...grpc.CallOption) (*PullCommentMark, error)
+	ReplyToPull(ctx context.Context, in *ReplyToPullRequest, opts ...grpc.CallOption) (*PullReply, error)
 	SetPullRequestPilot(ctx context.Context, in *SetPullRequestPilotRequest, opts ...grpc.CallOption) (*PullRequestPilot, error)
 	GetPullRequest(ctx context.Context, in *GetPullRequestRequest, opts ...grpc.CallOption) (*PullRequestStatus, error)
 	MergePullRequest(ctx context.Context, in *MergePullRequestRequest, opts ...grpc.CallOption) (*PullRequestStatus, error)
@@ -2256,6 +2262,36 @@ func (c *runnerServiceClient) CreatePullRequest(ctx context.Context, in *CreateP
 	return out, nil
 }
 
+func (c *runnerServiceClient) ReadPullDiscussion(ctx context.Context, in *PullDiscussionRequest, opts ...grpc.CallOption) (*PullDiscussionPage, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PullDiscussionPage)
+	err := c.cc.Invoke(ctx, RunnerService_ReadPullDiscussion_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) MarkPullComment(ctx context.Context, in *MarkPullCommentRequest, opts ...grpc.CallOption) (*PullCommentMark, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PullCommentMark)
+	err := c.cc.Invoke(ctx, RunnerService_MarkPullComment_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) ReplyToPull(ctx context.Context, in *ReplyToPullRequest, opts ...grpc.CallOption) (*PullReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PullReply)
+	err := c.cc.Invoke(ctx, RunnerService_ReplyToPull_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *runnerServiceClient) SetPullRequestPilot(ctx context.Context, in *SetPullRequestPilotRequest, opts ...grpc.CallOption) (*PullRequestPilot, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(PullRequestPilot)
@@ -3749,6 +3785,9 @@ type RunnerServiceServer interface {
 	CommitWorkspaceChanges(context.Context, *CommitWorkspaceChangesRequest) (*CommitWorkspaceChangesResponse, error)
 	PushWorkspaceBranch(context.Context, *PushWorkspaceBranchRequest) (*PushWorkspaceBranchResponse, error)
 	CreatePullRequest(context.Context, *CreatePullRequestRequest) (*PullRequestStatus, error)
+	ReadPullDiscussion(context.Context, *PullDiscussionRequest) (*PullDiscussionPage, error)
+	MarkPullComment(context.Context, *MarkPullCommentRequest) (*PullCommentMark, error)
+	ReplyToPull(context.Context, *ReplyToPullRequest) (*PullReply, error)
 	SetPullRequestPilot(context.Context, *SetPullRequestPilotRequest) (*PullRequestPilot, error)
 	GetPullRequest(context.Context, *GetPullRequestRequest) (*PullRequestStatus, error)
 	MergePullRequest(context.Context, *MergePullRequestRequest) (*PullRequestStatus, error)
@@ -4487,6 +4526,15 @@ func (UnimplementedRunnerServiceServer) PushWorkspaceBranch(context.Context, *Pu
 }
 func (UnimplementedRunnerServiceServer) CreatePullRequest(context.Context, *CreatePullRequestRequest) (*PullRequestStatus, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreatePullRequest not implemented")
+}
+func (UnimplementedRunnerServiceServer) ReadPullDiscussion(context.Context, *PullDiscussionRequest) (*PullDiscussionPage, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReadPullDiscussion not implemented")
+}
+func (UnimplementedRunnerServiceServer) MarkPullComment(context.Context, *MarkPullCommentRequest) (*PullCommentMark, error) {
+	return nil, status.Error(codes.Unimplemented, "method MarkPullComment not implemented")
+}
+func (UnimplementedRunnerServiceServer) ReplyToPull(context.Context, *ReplyToPullRequest) (*PullReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReplyToPull not implemented")
 }
 func (UnimplementedRunnerServiceServer) SetPullRequestPilot(context.Context, *SetPullRequestPilotRequest) (*PullRequestPilot, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetPullRequestPilot not implemented")
@@ -7235,6 +7283,60 @@ func _RunnerService_CreatePullRequest_Handler(srv interface{}, ctx context.Conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_ReadPullDiscussion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PullDiscussionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ReadPullDiscussion(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ReadPullDiscussion_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ReadPullDiscussion(ctx, req.(*PullDiscussionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_MarkPullComment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MarkPullCommentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).MarkPullComment(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_MarkPullComment_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).MarkPullComment(ctx, req.(*MarkPullCommentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_ReplyToPull_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReplyToPullRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ReplyToPull(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ReplyToPull_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ReplyToPull(ctx, req.(*ReplyToPullRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RunnerService_SetPullRequestPilot_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(SetPullRequestPilotRequest)
 	if err := dec(in); err != nil {
@@ -9903,6 +10005,18 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CreatePullRequest",
 			Handler:    _RunnerService_CreatePullRequest_Handler,
+		},
+		{
+			MethodName: "ReadPullDiscussion",
+			Handler:    _RunnerService_ReadPullDiscussion_Handler,
+		},
+		{
+			MethodName: "MarkPullComment",
+			Handler:    _RunnerService_MarkPullComment_Handler,
+		},
+		{
+			MethodName: "ReplyToPull",
+			Handler:    _RunnerService_ReplyToPull_Handler,
 		},
 		{
 			MethodName: "SetPullRequestPilot",

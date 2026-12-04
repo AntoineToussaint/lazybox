@@ -1,3 +1,5 @@
+import { classifyCommit } from './pr-classification';
+import { PullDiscussion } from './PullDiscussion';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { ItemLink } from '@lazybox/protocol';
 import { Icon } from './Icons';
@@ -48,8 +50,15 @@ export function PullRequestsPanel({ collections, onShowSession }: Pick<ModulePro
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(timer); }, []);
   useEffect(() => setNow(Date.now()), [tracked.links]);
+  const [filter,setFilter] = useState('');
   const groups = useMemo(() => groupPulls(tracked.links, now), [tracked.links, now]);
   const all = [...groups.needsYou, ...groups.waiting, ...groups.merged];
+  const tags = (pull: TrackedPull) => {
+    const kind=classifyCommit(pull.title);
+    return [...(pull.link.item?.labels || []),...(pull.link.item?.pullRequest?.changeImpacts || []),
+      ...(kind.conventional ? [kind.category,...(kind.scope?[kind.scope]:[]),...(kind.breaking?['Breaking change']:[])] : [])];
+  };
+  const options=[...new Set(all.flatMap(tags))].sort();
   useEffect(() => {
     if (!confirming) return;
     const current = groups.needsYou.find(pull => pullReactionKey(pull) === confirming.eventKey);
@@ -83,6 +92,7 @@ export function PullRequestsPanel({ collections, onShowSession }: Pick<ModulePro
     });
   };
   const keyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if ((event.target as HTMLElement).closest(".pr-discussion")) return;
     if (event.metaKey || event.ctrlKey || event.altKey || (event.target as HTMLElement).matches('input,textarea,select')) return;
     if (confirming && event.key === 'Escape') { event.preventDefault(); const key = confirming.key; setConfirming(undefined); requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(`[data-pull="${CSS.escape(key)}"] .pr-row`)?.focus()); return; }
     if (confirming) return;
@@ -92,19 +102,22 @@ export function PullRequestsPanel({ collections, onShowSession }: Pick<ModulePro
     else if (pull && reactionFor(pull) && event.key === reactionParts[reactionFor(pull)!].key) { event.preventDefault(); ask(pull, reactionFor(pull)!); }
     else if (pull && event.key === 'o' && pull.url) { event.preventDefault(); window.open(pull.url, '_blank', 'noopener,noreferrer'); }
   };
-  const section = (id: string, title: string, list: TrackedPull[], empty: ReactNode) => <section className={`pr-group group-${id}`} aria-labelledby={`pr-group-${id}`}>
+  const section = (id: string, title: string, list: TrackedPull[], empty: ReactNode) => {
+    if(filter)list=list.filter(p=>tags(p).includes(filter));
+    return <section className={`pr-group group-${id}`} aria-labelledby={`pr-group-${id}`}>
     <h3 id={`pr-group-${id}`}>{title}<span>{list.length}</span></h3>
     {list.length ? <ul>{list.map(pull => <PullRow key={pull.key} pull={pull} now={now} workspace={workspaceName(pull.link)} agent={agentOf(pull)} state={actions.states.get(pullReactionKey(pull))}
       confirming={confirming?.eventKey === pullReactionKey(pull) ? confirming.action : undefined}
       onOpen={() => open(pull)} onAsk={action => ask(pull, action)} onConfirm={action => void confirm(pull, action)} onCancel={() => setConfirming(undefined)}/>)}</ul>
       : <p className="pr-empty">{empty}</p>}
-  </section>;
+  </section>; };
   return <div ref={root} className="pull-requests-panel" onKeyDown={keyDown}>
     {tracked.trackingError && <p className="pr-tracking-note" role="status"><Icon name="alert" size={13}/>{tracked.trackingError}</p>}
     {!tracked.loaded ? <p className="pr-empty" role="status">Reading tracked pull requests…</p>
       : tracked.unsupported ? <p className="pr-empty">This Runner does not track pull requests yet.</p>
       : !all.length && !groups.mentioned.length ? <div className="pr-blank"><Icon name="pullRequest" size={26}/><strong>No pull requests yet</strong><p>Pull requests your agents open show here: from <code>gh pr create</code>, from any branch a workspace worked on, or <code>lazybox link URL</code>.</p></div>
       : <>
+        {(options.length>0||filter) && <label>Filter by tag <select value={filter} onChange={e=>setFilter(e.target.value)}><option value="">All tags</option>{[...new Set([...options,...(filter?[filter]:[])])].map(tag=><option key={tag}>{tag}</option>)}</select></label>}
         {section('needs', 'Needs you', groups.needsYou, 'Nothing needs you.')}
         {section('waiting', 'Waiting on others', groups.waiting, 'Nothing is waiting.')}
         {groups.merged.length > 0 && section('merged', 'Merged this week', groups.merged, '')}
@@ -125,6 +138,7 @@ function PullRow({ pull, now, workspace, agent, state, confirming, onOpen, onAsk
   pull: TrackedPull; now: number; workspace: string; agent: string; state?: { phase: string; text: string }; confirming?: PullAction;
   onOpen(): void; onAsk(action: PullAction): void; onConfirm(action: PullAction): void; onCancel(): void;
 }) {
+  const [details,setDetails] = useState(false);
   const confirmButton = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (confirming) confirmButton.current?.focus(); }, [confirming]);
   const busy = state?.phase === 'sending';
@@ -140,11 +154,13 @@ function PullRow({ pull, now, workspace, agent, state, confirming, onOpen, onAsk
       <time className="pr-age" dateTime={pull.at ? new Date(pull.at).toISOString() : undefined}>{pull.at ? ageLabel(pull.at, now) : ''}</time>
     </button>
     <span className="pr-actions">
+      {!pull.link.collectionDeleted && <button type="button" aria-expanded={details} onClick={()=>setDetails(!details)}>PR details</button>}
       {reaction && <button type="button" className={writesToGitHub(reaction) ? 'primary' : ''} disabled={busy} onClick={() => onAsk(reaction)} title={`${reactionLabel(reaction, agent)} (${reactionParts[reaction].key})`}>
         <Icon name={reactionParts[reaction].icon} size={13}/><span>{reactionParts[reaction].short}</span>
       </button>}
       {pull.url && <a className="icon-button" href={pull.url} target="_blank" rel="noreferrer" aria-label={`Open ${pull.repository}#${pull.number} on GitHub`} title="Open on GitHub (o)"><Icon name="external" size={13}/></a>}
     </span>
+    {details && <PullDiscussion pull={{collectionId:pull.link.collectionId,key:pull.link.item!.ref!.key,title:pull.title,url:pull.url,detail:pull.detail,failingChecks:pull.link.item?.pullRequest?.failingChecks || []}}/>}
     {confirming && <div className="pr-confirm" role="group" aria-label={`Confirm ${reactionParts[confirming].confirmName}`}>
       <span>{confirmation(pull, confirming, agent)}</span>
       <button ref={confirmButton} type="button" className="primary" onClick={() => onConfirm(confirming)}>{reactionParts[confirming].confirmButton}</button>

@@ -217,6 +217,11 @@ func pullStatus(pr *sdk.PullRequest, out PullRequestStatus) PullRequestStatus {
 	out.Found = true
 	out.Number = int64(pr.GetNumber())
 	out.Title = pr.GetTitle()
+	out.Labels = nil
+	for _, label := range pr.Labels {
+		out.Labels = append(out.Labels, label.GetName())
+	}
+	out.ChangeImpacts = changeImpacts(pr.GetBody())
 	out.URL = pr.GetHTMLURL()
 	out.State = pr.GetState()
 	if pr.GetMerged() || pr.MergedAt != nil {

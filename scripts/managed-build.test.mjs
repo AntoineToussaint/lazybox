@@ -379,3 +379,13 @@ echo "$line"
     assert.ok(reopened && reopened !== replaced, 'Working was started again');
   } finally { process.env.PATH = priorPath; }
 });
+
+test('a refused Dev shutdown leaves the watched checkout on its previous revision', async t => {
+  const f = await fixture(t);
+  const before = f.git(f.home, 'rev-parse', 'HEAD');
+  const lock = join(f.root, 'dev', 'launch.lock');
+  await mkdir(lock, {recursive:true});
+  await writeFile(join(lock, 'owner.json'), JSON.stringify({pid:process.pid}));
+  await assert.rejects(rebuild({...f, channel:'dev', report:()=>{}}), /no ready control receipt/);
+  assert.equal(f.git(f.home, 'rev-parse', 'HEAD'), before);
+});

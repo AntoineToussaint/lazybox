@@ -2,7 +2,9 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -303,5 +305,117 @@ func TestRepositoryRequestValidationAndPersistence(t *testing.T) {
 	}
 	if got := reopened.items[r.ID]; got == nil || got.State != RequestPending || got.Reason != "vendored fork" || got.Conversation != conversationOf(f.agent) {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// A saved member is only a plan until its worktree is ready. The next card
+// may ask for this same repository or for a different one.
+func TestRepositoryRequestRecoversUnfinishedCheckout(t *testing.T) {
+	for _, same := range []bool{false, true} {
+		t.Run(fmt.Sprintf("same-repository=%v", same), func(t *testing.T) {
+			f := newRequestFixture(t)
+			ctx := context.Background()
+			source, ok := f.b.Collections.Repository("module")
+			if !ok {
+				t.Fatal("fixture repository missing")
+			}
+			if err := os.Mkdir(filepath.Join(source.Path, ".lazybox"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(source.Path, ".lazybox", "workspace.yaml"), []byte("setup: echo tested\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			for _, args := range [][]string{{"add", ".lazybox"}, {"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "add setup"}} {
+				if b, err := exec.Command("git", append([]string{"-C", source.Path}, args...)...).CombinedOutput(); err != nil {
+					t.Fatal(string(b), err)
+				}
+			}
+			r := f.ask(t, "module-directory", "")
+			checkout := filepath.Join(f.workspace.Root, "module-directory")
+			if err := os.WriteFile(checkout, []byte("existing file"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.b.AddRequestedRepositories(ctx, "original-key", f.workspace.ID, r.ID, []string{f.module}, nil, func(string, string) error { return nil }); err == nil {
+				t.Fatal("wanted a failed addition")
+			}
+			if got, err := f.b.GetRepositoryRequest(r.ID); err != nil || got.State != RequestPending {
+				t.Fatalf("premature answer: %+v %v", got, err)
+			}
+			if again := f.ask(t, "module-directory", ""); again.State != RequestPending || again.ID != r.ID {
+				t.Fatalf("planned worktree reported present: %+v", again)
+			}
+			_, members, _, err := f.b.WorkspaceRepositories(f.workspace.ID)
+			if err != nil || len(members) != 2 || members[1].Ready {
+				t.Fatalf("planned member: %+v %v", members, err)
+			}
+			if err := os.Remove(checkout); err != nil {
+				t.Fatal(err)
+			}
+			// The unrelated old member's checkout disappeared before the retry.
+			if err := os.Rename(f.workspace.Members[0].Path, filepath.Join(t.TempDir(), "old-worktree")); err != nil {
+				t.Fatal(err)
+			}
+			selected, which := r, f.module
+			if !same {
+				selected = f.ask(t, "tools", "")
+				which = f.tools
+			}
+			var progress []string
+			c, err := f.b.AddRequestedRepositories(ctx, "new-key", f.workspace.ID, selected.ID, []string{which}, nil, func(_ string, msg string) error { progress = append(progress, msg); return nil })
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(strings.Join(progress, "\n"), "module-directory has workspace scripts to review") {
+				t.Fatalf("resumed member skipped setup: %v", progress)
+			}
+			got, err := f.b.GetRepositoryRequest(r.ID)
+			if err != nil || got.State != RequestAdded || len(got.Added) != 1 || got.Added[0].Path != checkout || !got.Added[0].Ready {
+				t.Fatalf("receipt: %+v %v", got, err)
+			}
+			if got, err := f.b.GetRepositoryRequest(selected.ID); err != nil || len(got.Added) != 1 || got.Added[0].Identity != which {
+				t.Fatalf("wrong request receipt: %+v %v", got, err)
+			}
+			expected := 3
+			if same {
+				expected = 2
+			}
+			if len(c.Members) != expected {
+				t.Fatalf("unexpected worktrees: %+v", c.Members)
+			}
+			if branch, err := exec.Command("git", "-C", checkout, "branch", "--show-current").Output(); err != nil || strings.TrimSpace(string(branch)) != "feature/parser" {
+				t.Fatalf("checkout branch %q: %v", branch, err)
+			}
+			if same {
+				if err := os.Rename(checkout, filepath.Join(t.TempDir(), "moved-checkout")); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := f.b.AddRequestedRepositories(ctx, "new-key", f.workspace.ID, selected.ID, []string{which}, nil, func(string, string) error { return nil }); err == nil {
+					t.Fatal("replayed click claimed a missing checkout")
+				}
+			}
+			if missing := f.ask(t, "api", ""); missing.State != RequestPending {
+				t.Fatalf("missing checkout reported present: %+v", missing)
+			}
+		})
+	}
+}
+
+func TestRepositoryRequestRestoresLegacyPrematureAnswer(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "requests.json")
+	saved := RepositoryRequest{ID: "early", State: RequestAdded, Told: true, ExpiresAt: time.Now().Add(time.Hour), ResolvedAt: time.Now(), Added: []WorkspaceRepository{{Name: "planned", Ready: false}}}
+	data, err := json.Marshal([]RepositoryRequest{saved})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := openRepositoryRequests(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.get(saved.ID)
+	if err != nil || got.State != RequestPending || len(got.Added) != 0 || got.Told || !got.ResolvedAt.IsZero() {
+		t.Fatalf("premature answer persisted: %+v %v", got, err)
 	}
 }

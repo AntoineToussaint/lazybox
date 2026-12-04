@@ -34,7 +34,7 @@ f.tracked.links.push(
   link({key: 'acme/api#812', head: api.branch, checks: 'failure', failing: ['lint', 'unit-api'], total: 14, title: 'Fix refund rounding'}),
   link({key: 'acme/api#77', checks: 'success', review: 'changes_requested', title: 'Tidy the ledger'}),
   link({key: 'acme/web#90', workspace: 'beta', session: 'beta-session', checks: 'success', review: 'approved', mergeable: true, mergeableState: 'clean', title: 'Release notes page'}),
-  link({key: 'acme/api#61', checks: 'pending', title: 'Speed up tests'}),
+  link({key: 'acme/api#61', session: '', checks: 'pending', title: 'Speed up tests'}),
   link({key: 'acme/api#60', state: 'merged', checks: 'success', closedAt: now - 2 * 24 * 3_600_000, title: 'Old work'}),
   link({key: 'acme/api#9', role: 'mentions'}),
   // acme/platform#1121 as an agent's gh pr create left it: open, checks green, a review required.
@@ -98,6 +98,54 @@ try {
   await expect(waiting.getByRole('link', {name: 'Open acme/platform#1121 on GitHub'})).toHaveAttribute('href', 'https://github.com/acme/platform/pull/1121');
   if (await page.locator('.collection-list').count()) assert.equal(await page.locator('.collection-list').evaluate(e => e.getBoundingClientRect().width), sidebarWidth, 'nothing resizes the sidebar');
   await page.screenshot({path: '.cache/pull-requests-panel.png'});
+
+  // The detail reader keeps general feedback separate from inline replies.
+  let marked = false;
+  const replies=[];
+  await page.route('**/ReadPullDiscussion',route=>{
+    const {section,page:pageNumber}=route.request().postDataJSON();
+    const entry={key:'inline/51',version:'v1',root:'45',author:'Ana',path:'api.go:4',body:'Check rounding.',read:marked};
+    return route.fulfill({json:section==='overview'?{description:'Work record',labels:['billing']}:
+      {entries:pageNumber===2?[]:[entry],nextPage:pageNumber===2?0:2}});
+  });
+  await page.route('**/MarkPullComment',route=>{marked=route.request().postDataJSON().read;return route.fulfill({json:{read:marked}});});
+  await page.route('**/ReplyToPull',route=>{replies.push(route.request().postDataJSON());return route.fulfill({json:{url:'https://github.com/acme/api/pull/812#reply'}});});
+  const detailButton=panel.locator('.pr-item').first().getByRole('button',{name:'PR details'});
+  await detailButton.click();
+  const detail=panel.getByRole('region',{name:'PR details for acme/api#812'});
+  await expect(detail).toContainText('Work record');await expect(detail).toContainText('billing');
+  await expect(detail.getByRole('link',{name:'Failure log'})).toHaveCount(2);
+  await detail.getByRole('button',{name:'Code comments',exact:true}).click();
+  await expect(detail).toContainText('api.go:4');
+  await detail.getByRole('button',{name:'Mark read',exact:true}).click();
+  await detail.getByLabel('Unread only').check();await expect(detail).toContainText('No unread entries');
+  await detail.getByLabel('Unread only').uncheck();await detail.getByRole('button',{name:'Next',exact:true}).click();
+  await expect(detail).toContainText('Page 2');await detail.getByRole('button',{name:'Previous'}).click();
+  await detail.getByRole('button',{name:'Reply in thread'}).click();await detail.getByRole('textbox').fill('Fixed the rounding.');
+  await detail.getByRole('button',{name:'Post to GitHub',exact:true}).click();
+  await expect.poll(()=>replies.length).toBe(1);
+  assert.equal(replies[0].root,'45');assert.equal(replies[0].ref.key,'acme/api#812');
+  await expect(detail.getByRole('link', {name: 'View on GitHub'})).toHaveAttribute('href', 'https://github.com/acme/api/pull/812#reply');
+  await detail.getByRole('button', {name: 'Reply in thread'}).click();
+  await detail.getByRole('button', {name: 'Post agent reply'}).click();
+  const draft = () => f.mutations.find(m => m.method === 'Apply' && m.body.message?.text.includes('lazybox-pr-reply-'))?.body;
+  await expect.poll(() => draft()?.sessionId).toBe('alpha-session');
+  const prompt = draft().message.text;
+  const tag = prompt.match(/tagged (lazybox-pr-reply-[a-f0-9-]+)/)[1];
+  channel.push({type: 'operation_accepted', text: prompt});
+  channel.push({type: 'message_delta', text: ['```' + tag, 'Verified rounding.', '```'].join('\n')});
+  await expect.poll(() => replies.length).toBe(2);
+  assert.equal(replies[1].root, '45');
+  assert.equal(replies[1].body, 'Verified rounding.\n\n— claude via Lazybox');
+  await detailButton.click();
+
+  const noSource = panel.locator('.pr-item').filter({hasText:'acme/api#61'}).getByRole('button',{name:'PR details'});
+  await noSource.click();
+  const unlinked = panel.getByRole('region',{name:'PR details for acme/api#61'});
+  await unlinked.getByRole('button',{name:'Add PR comment'}).click();
+  await expect(unlinked.getByRole('button',{name:'Draft with agent'})).toHaveAttribute('title','No source conversation linked to this PR');
+  await expect(unlinked.getByRole('button',{name:'Post agent reply'})).toBeDisabled();
+  await noSource.click();
 
   // j/k move; s on the failing one asks, Enter sends; nothing is sent before the confirmation.
   await panel.locator('.pr-row').first().focus();

@@ -148,7 +148,7 @@ func ItemOfStatus(repository string, status github.PullRequestStatus, closedAt t
 
 func itemOf(repository string, read github.PullRead) Item {
 	s := read.Status
-	item := Item{Ref: GitHubRef(repository, s.Number), Kind: KindPullRequest, Title: s.Title, URL: s.URL, Repository: repository, Number: s.Number, Author: s.Author,
+	item := Item{Labels: s.Labels, ChangeImpacts: s.ChangeImpacts, Ref: GitHubRef(repository, s.Number), Kind: KindPullRequest, Title: s.Title, URL: s.URL, Repository: repository, Number: s.Number, Author: s.Author,
 		RawState: s.State, UpdatedAt: read.UpdatedAt, ClosedAt: read.ClosedAt,
 		PR: &PullRequest{Head: s.Head, Base: s.Base, HeadSHA: s.HeadSHA, Draft: s.Draft, Checks: s.ChecksState, Review: s.ReviewDecision, Mergeable: s.Mergeable, MergeableState: s.MergeableState, MergeCommit: s.MergeCommit}}
 	for _, c := range s.Checks {
@@ -181,7 +181,7 @@ func githubCategory(state string, draft bool) (string, string) {
 // reuse the parts that did not change.
 func pullReadOf(item Item, tag githubETag) *github.PullRead {
 	pr := item.PR
-	status := github.PullRequestStatus{Found: true, Number: item.Number, Title: item.Title, URL: item.URL, State: item.RawState, Draft: pr.Draft, Base: pr.Base, Head: pr.Head, HeadSHA: pr.HeadSHA,
+	status := github.PullRequestStatus{Labels: item.Labels, ChangeImpacts: item.ChangeImpacts, Found: true, Number: item.Number, Title: item.Title, URL: item.URL, State: item.RawState, Draft: pr.Draft, Base: pr.Base, Head: pr.Head, HeadSHA: pr.HeadSHA,
 		MergeableState: pr.MergeableState, Mergeable: pr.Mergeable, ReviewDecision: pr.Review, MergeCommit: pr.MergeCommit, Author: item.Author}
 	read := &github.PullRead{Status: status, ETags: tag.PullETags, CreatedAt: tag.CreatedAt, UpdatedAt: item.UpdatedAt}
 	if Ended(item.State) {

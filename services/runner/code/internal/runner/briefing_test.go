@@ -26,7 +26,7 @@ func TestEachBuiltinSectionTextIsPinnedToItsVersion(t *testing.T) {
 		sum     string
 	}{
 		"workspace":     {13, "84c47982e7b11e42"},
-		"run":           {9, "192328dfc3201e70"},
+		"run":           {10, "7e4b95546475d6e8"},
 		"documents":     {8, "89a35751cfd3d47f"},
 		"conversations": {3, "ba00a65cdeaf8d90"},
 	}

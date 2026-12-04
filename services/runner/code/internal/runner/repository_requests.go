@@ -135,6 +135,28 @@ type repositoryRequests struct {
 }
 
 func openRepositoryRequests(path string) (*repositoryRequests, error) {
+	s, err := loadRepositoryRequests(path)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range s.items {
+		// Older Runners sometimes acknowledged an unfinished provisioning plan.
+		// A persisted ready=false is proof the original answer was premature.
+		if r.State == RequestAdded {
+			for _, member := range r.Added {
+				if !member.Ready {
+					r.State, r.Added, r.Told, r.ResolvedAt = RequestPending, nil, false, time.Time{}
+					break
+				}
+			}
+		}
+	}
+	return s, nil
+}
+
+// loadRepositoryRequests reads the stored records without applying startup
+// recovery. Offline relocation needs the original paths of every receipt.
+func loadRepositoryRequests(path string) (*repositoryRequests, error) {
 	s := &repositoryRequests{path: path, items: map[string]*RepositoryRequest{}, changed: make(chan struct{}), waiting: map[string]int{}, now: time.Now, grace: repositoryNoteGrace}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -275,7 +297,12 @@ func cleanText(text string, limit int, what string) (string, error) {
 func (b *Bench) workspaceMembers(c collections.Collection) []WorkspaceRepository {
 	out := make([]WorkspaceRepository, 0, len(c.Members))
 	for _, m := range c.Members {
-		out = append(out, b.workspaceMember(m))
+		member := b.workspaceMember(m)
+		if member.Ready {
+			_, err := b.Collections.InspectionPath(b.ctx, c.ID, m.Name)
+			member.Ready = err == nil
+		}
+		out = append(out, member)
 	}
 	return out
 }
@@ -283,11 +310,16 @@ func (b *Bench) workspaceMembers(c collections.Collection) []WorkspaceRepository
 // memberFor returns the workspace member that is candidate, if any.
 func (b *Bench) memberFor(c collections.Collection, candidate RepositoryCandidate) (WorkspaceRepository, bool) {
 	for _, m := range c.Members {
-		if candidate.Identity != "" && b.Collections.RepositoryIdentity(m.RepositoryID) == candidate.Identity {
-			return b.workspaceMember(m), true
+		if !m.Ready {
+			continue
 		}
-		if candidate.LocalPath != "" {
-			if repo, ok := b.Collections.Repository(m.RepositoryID); ok && filepath.Clean(repo.Path) == filepath.Clean(candidate.LocalPath) {
+		match := candidate.Identity != "" && b.Collections.RepositoryIdentity(m.RepositoryID) == candidate.Identity
+		if !match && candidate.LocalPath != "" {
+			repo, ok := b.Collections.Repository(m.RepositoryID)
+			match = ok && filepath.Clean(repo.Path) == filepath.Clean(candidate.LocalPath)
+		}
+		if match {
+			if _, err := b.Collections.InspectionPath(b.ctx, c.ID, m.Name); err == nil {
 				return b.workspaceMember(m), true
 			}
 		}
@@ -676,15 +708,15 @@ func (b *Bench) checkRepositoryRequest(id, workspaceID string) error {
 // repositoriesAdded settles requests after repositories were added to a
 // workspace: the one the person answered (requestID) with what was added, and
 // any other waiting request for a repository now in it.
-func (b *Bench) repositoriesAdded(workspace collections.Collection, requestID string, added []string) {
+func (b *Bench) repositoriesAdded(workspace collections.Collection, requestID string, selected []string) error {
 	if requestID != "" {
 		var members []WorkspaceRepository
-		for _, m := range workspace.Members {
-			for _, name := range added {
-				if m.Name == name {
-					members = append(members, b.workspaceMember(m))
-				}
+		for _, identity := range selected {
+			member, ok := b.memberFor(workspace, RepositoryCandidate{Identity: identity})
+			if !ok {
+				return fmt.Errorf("repository %q has no verified checkout in workspace %q", identity, workspace.Name)
 			}
+			members = append(members, member)
 		}
 		if len(members) > 0 {
 			_, _ = b.resolveRepositoryRequest(requestID, func(r *RepositoryRequest) error {
@@ -697,6 +729,7 @@ func (b *Bench) repositoriesAdded(workspace collections.Collection, requestID st
 		}
 	}
 	b.reconcileRepositoryRequests(workspace.ID)
+	return nil
 }
 
 // PendingRepositoryRequests are the requests waiting in e's conversation.

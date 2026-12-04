@@ -22,6 +22,7 @@ const workspaceUsage = `Usage:
   lazybox workspace export-definition [WORKSPACE] > collection.json
   lazybox workspace realize FILE --key REQUEST [--name NAME]
   lazybox workspace rename "DISPLAY NAME"
+  lazybox workspace recover-copy CHECKOUT NEW_DIRECTORY
   lazybox workspace repos [WORKSPACE]
   lazybox workspace request-repo <name|owner/repo|path> --reason "why you need it" [--no-wait] [--timeout 90s]`
 
@@ -40,6 +41,11 @@ func (c *cli) workspace(args []string) error {
 		return c.realizeDefinition(args[1:])
 	case "rename":
 		return c.renameWorkspace(args[1:])
+	case "recover-copy":
+		if len(args) != 3 {
+			return fail(exitUsage, "usage: lazybox workspace recover-copy CHECKOUT NEW_DIRECTORY")
+		}
+		return recoverCheckout(c.ctx, args[1], args[2])
 	case "repos":
 		return c.workspaceRepos(args[1:])
 	case "request-repo":
@@ -117,6 +123,10 @@ func (c *cli) workspaceRepos(args []string) error {
 	}
 	tw := tabwriter.NewWriter(c.stdout, 0, 0, 2, ' ', 0)
 	for _, r := range list.Repositories {
+		if !r.Ready {
+			fmt.Fprintf(tw, "  %s\tCheckout unavailable\t%s\n", r.Name, r.Branch)
+			continue
+		}
 		fmt.Fprintf(tw, "  %s\t%s\t%s\n", r.Name, r.Path, r.Branch)
 	}
 	_ = tw.Flush()

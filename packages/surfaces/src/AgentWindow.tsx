@@ -304,7 +304,9 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
     event?.preventDefault();
     // ⌘↵ (chat.send-now) submits this same form, after dictation's last words
     // settle when it was listening: the message it sends goes now.
-    const now = !snippetText && Date.now() - sendNowAt.current < 15_000; sendNowAt.current = 0;
+    const intent = immediateSend.current;
+    immediateSend.current = undefined;
+    const delivery = !snippetText && intent && Date.now() - intent.at < 15_000 ? intent.delivery : 'message';
     if (sendingRef.current || sending || draftAddition?.files?.length) return false;
     // `/command`: Lazybox's runs here, an unknown one asks first; the agent's goes on as the prompt.
     if (!snippetText && !files.length && !missingFiles.length && slash.intercept(message)) return false;
@@ -385,10 +387,10 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
       const deadline = AbortSignal.timeout(30_000);
       const reader = conversationReader(api, destination);
       try {
-        const request = api.apply({ sessionId: destination, operationId: attempt.id, operation: { case: now ? 'sendNow' : 'message', value: { text, attachments } } }, { signal: AbortSignal.any([signal, deadline]) });
+        const request = api.apply({ sessionId: destination, operationId: attempt.id, operation: { case: delivery, value: { text, attachments } } }, { signal: AbortSignal.any([signal, deadline]) });
         // Send now's receipt also reports whether the interrupt succeeded.
         // For an ordinary send either channel can confirm the queue entry.
-        const receipt = now ? await request : await confirmMessage(reader, attempt.id, request);
+        const receipt = delivery === 'message' ? await confirmMessage(reader, attempt.id, request) : await request;
         if (receipt?.delivery === 'queued_stop_failed') setError('Message queued. The agent could not be interrupted. You can retry Send now from the queue.');
         if (receipt?.error || receipt?.delivery === 'failed') throw new Error(receipt.error || 'The message failed to send.');
       } catch (e) {
@@ -482,8 +484,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   };
   const liveOptions = useMemo(() => ({ activity: transcript.activity }), [transcript.activity]);
   const live = useLiveStatus(session, events, liveOptions);
-  // Send now from the keyboard (⌘↵): the typed message, or with an empty box
-  // the oldest queued one, interrupting the turn in progress. Idle, it is a send.
+  // The shortcut uses Steer on capable active turns and Send now otherwise.
   // What waits behind the turn: the Runner's queue and the transcript's, merged (transcript-model.ts).
   const queued = useMemo(() => queuedMessages(session?.queuedMessages, transcript), [session?.queuedMessages, transcript.pending, transcript.messages, transcript.canceled]);
   useEffect(() => {
@@ -511,15 +512,16 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
     }
   }, [outgoing, queued, conversation, transcript.canceled, sessionID]);
   const queuedDelivery = useQueuedDelivery(api, sessionID, queued, transcript.turnBoundary);
-  const sendNowAt = useRef(0);
-  const [nextPriority, setNextPriority] = useState<{session: string; text: string}>();
+  type ImmediateDelivery = 'sendNow' | 'steer';
+  const immediateSend = useRef<{ at: number; delivery: ImmediateDelivery } | undefined>(undefined);
+  const [nextPriority, setNextPriority] = useState<{session: string; text: string; delivery: ImmediateDelivery}>();
   // A second shortcut can arrive before the first receipt. Keep its draft
   // editable; an edit withdraws the request to send that particular text.
   useEffect(() => {
     if (sending || !nextPriority) return;
     setNextPriority(undefined);
     if (nextPriority.session !== sessionID || uncertainSend || nextPriority.text !== message || !canSend) return;
-    sendNowAt.current = Date.now();
+    immediateSend.current = {at: Date.now(), delivery: nextPriority.delivery};
     composer.current?.form?.requestSubmit();
   }, [sending, nextPriority, sessionID, uncertainSend, message, canSend]);
   const sendNowBinding = bindings(keymap['chat.send-now'])[0];
@@ -528,23 +530,24 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   // Words dictated into this box count before `message` shows them: a key pressed right after them can
   // run before that render (a busy machine). The form's submit waits for the last words (Composer).
   const saidHere = () => dictating() && voiceState().kind === 'composer' && !!voiceState().text.trim() && document.activeElement === composer.current;
-  const sendNow = () => {
+  const oldest = workingTurn ? queued[0] : undefined;
+  const attempt = oldest && queuedDelivery.attemptFor(oldest.operationId);
+  const canPromoteOldest = oldest && !oldest.editing && (!attempt || attempt.state === 'failed');
+  const sendNow = (delivery: ImmediateDelivery = 'sendNow') => {
     if (sendingRef.current) {
-      if (followUp.current.trim()) setNextPriority({session: sessionID, text: followUp.current});
+      if (followUp.current.trim()) setNextPriority({session: sessionID, text: followUp.current, delivery});
       return;
     }
     if (draftToSend() || saidHere()) {
-      sendNowAt.current = Date.now();
+      immediateSend.current = {at: Date.now(), delivery};
       composer.current?.form?.requestSubmit();
       return;
     }
-    const oldest = workingTurn ? queued[0] : undefined;
-    const attempt = oldest && queuedDelivery.attemptFor(oldest.operationId);
-    if (oldest && !oldest.editing && (!attempt || attempt.state === 'failed')) { jumpToLatest(); void queuedDelivery.deliver(oldest.operationId, 'now'); }
+    if (canPromoteOldest) { jumpToLatest(); void queuedDelivery.deliver(oldest.operationId, delivery === 'steer' ? 'steer' : 'now'); }
   };
   useActions({
     'chat.send-now': mode === 'agent' && !!sessionID && {
-      run: sendNow,
+      run: () => sendNow(workingTurn && session?.capabilities?.steer ? 'steer' : 'sendNow'),
       // From the message box always; from the palette, in the chat in front, when there is something to send now.
       enabled: () => document.activeElement === composer.current || (activity.current() && canCompose && workingTurn && (draftToSend() || queued.length > 0)),
     },
@@ -953,7 +956,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
             {continueElsewhere && continuingElsewhere && <ContinueElsewhereDialog session={session} profiles={profileList || []} onContinue={continueElsewhere}
               onClose={() => { setContinuingElsewhere(false); requestAnimationFrame(() => { const active = document.activeElement; if (!active || active === document.body) composer.current?.focus({ preventScroll: true }); }); }}/>}</>}/></CodeRunContext.Provider>
           {delivery && !transcript.turnRunning && <DeliveryVerdict outcome={delivery} folded onEvidence={openCommand ? e => openCommand(e.commandId) : undefined}/>}
-          {!transcript.error && <LiveBar api={api} session={session} sessionID={sessionID} live={live} disconnected={disconnected} activity={transcript.activity} viewState={viewState} onInterrupt={() => void interrupt()}
+          {!transcript.error && <LiveBar onSendDuringWait={canCompose && !sending && (canSend || canPromoteOldest) ? () => sendNow() : undefined} api={api} session={session} sessionID={sessionID} live={live} disconnected={disconnected} activity={transcript.activity} viewState={viewState} onInterrupt={() => void interrupt()}
             onOpenCommand={openCommand} onOpenFile={session?.collectionId ? openFile : undefined}/>}
           {!transcript.error && !disconnected && <QueuedMessages session={session} queued={queued} turnRunning={transcript.turnRunning} live={live} agentName={agentName} activity={transcript.activity} delivery={queuedDelivery} sendNowKey={sendNowKey}/>}
           {visibleOutgoing.map(row => <div className="outgoing-message" role="status" key={row.id}>

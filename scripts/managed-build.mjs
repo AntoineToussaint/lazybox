@@ -25,7 +25,7 @@ async function cleanMain(home) {
 // Working alone leaves the checkout where it is. Moving it used to change the
 // source under a running Dev, whose Runner then rebuilt and restarted and
 // whose page reloaded, half updated, every time Working was updated.
-export async function selectRevision(home, { moveHome = true } = {}) {
+export async function selectRevision(home, { moveHome = true, beforeMove } = {}) {
   await cleanMain(home);
   await git(home, 'fetch', '--no-write-fetch-head', 'origin', '+refs/heads/main:refs/remotes/origin/main');
   const revision = await git(home, 'rev-parse', 'refs/remotes/origin/main');
@@ -35,6 +35,7 @@ export async function selectRevision(home, { moveHome = true } = {}) {
     throw error;
   }
   if (!moveHome) return revision;
+  await beforeMove?.();
   await cleanMain(home);
   await git(home, 'merge', '--ff-only', '--no-overwrite-ignore', revision);
   if (await git(home, 'rev-parse', 'HEAD') !== revision) throw new Error('Home revision changed during update');
@@ -187,7 +188,7 @@ export async function rebuild({ home, root, channel, channels = { Dev: dev, Work
   try {
     await writeFile(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid, started: new Date().toISOString() }));
     let revision;
-    try { revision = await selectRevision(home, { moveHome: selected.some(([name]) => name === 'Dev') }); }
+    try { revision = await selectRevision(home, { moveHome: selected.some(([name]) => name === 'Dev'), beforeMove: () => stopDev(join(root, 'dev', 'launch.lock')) }); }
     catch (error) {
       for (const [name] of selected) report(`[${name}] skipped: ${error.message}`);
       throw error;

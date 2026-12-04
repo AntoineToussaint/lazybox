@@ -35,7 +35,7 @@ GitHub API connection supplies repository discovery/import and issue/PR lists.
    Ignored generated directories (`node_modules/`, `build/`, `dist/`, `target/`,
    `coverage/`, `.next/`, and `.cache/`) are removed with the checkout at any depth.
    Tracked edits inside them still block removal. Conversations and existing worktrees remain in place.
-6. **A workspace whose setup did not finish recovers.** If creating it or an
+6. **A workspace whose setup did not finish recovers.** Adding repositories only provisions unfinished worktrees. A missing source for an already provisioned member does not block another addition. A repository request stays pending until Git verifies the requested worktree. If recovery finishes an earlier addition, its setup runs and its waiting request receives the existing checkout. Starting a session still verifies all members. If creating it or an
    earlier addition failed (or a Runner stopped mid-setup), the next addition
    first finishes that pinned plan, validating the worktrees already made and
    never recreating one. If the cause is gone, the addition proceeds. If not,
@@ -1489,3 +1489,9 @@ Open a second workspace or detach a conversation, then place both windows on the
 Use **Move Focused Window to Next Display** to send a detached conversation or workspace to another monitor. Use **Save Current Window Positions** before rearranging a laptop and external displays. **Restore Saved Window Positions** reapplies that snapshot to matching open windows for this Runner. Windows whose display is missing fit onto the primary display. Restoring positions keeps each workspace, conversation and draft open. Normal app restart continues to restore the last live arrangement automatically.
 
 The Back button in the workspace header returns to the previous workspace, conversation, page, or Settings tab in this window. Press Alt+Left or Command+[; Shift+Command+[ and Shift+Command+] change the conversation. While the file editor has the focus, Command+[ and Command+] indent. In Documentation the same shortcuts return through the pages you read, then close the viewer.
+
+When a recorded worktree has become a standalone Git checkout, preserve it with
+`lazybox workspace recover-copy CHECKOUT NEW_DIRECTORY`. This offline command
+copies the full directory, including ignored files and Git history, checks HEAD
+and runs Git's integrity check in the new copy. Use an unused destination outside
+the checkout. The workspace registration is separate from the recovery copy.

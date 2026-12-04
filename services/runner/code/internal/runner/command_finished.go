@@ -75,7 +75,12 @@ func (b *Bench) tellCommandFinished(state commands.Status) {
 	} else if state.Report.OutputPath != "" {
 		fmt.Fprintf(&body, "\nIts full output: %s\n", state.Report.OutputPath)
 	}
-	body.WriteString("\nIf you no longer need this result, say so in one line and stop.")
+	body.WriteString("\nUse the person's latest instructions to decide whether this result still matters.")
+	if state.Report.ExitCode != 0 || state.Signal != "" {
+		body.WriteString(" If it blocks the requested outcome, diagnose the failure, make any authorized repair, and verify it before continuing. If progress requires the person's help, explain the specific blocker.")
+	} else {
+		body.WriteString(" If work remains, take the next authorized step and verify the requested outcome.")
+	}
 	origin := agent.Origin{Kind: agent.OriginCommandFinished, Summary: "`" + title + "` ended: " + outcome, Detail: "background command"}
 	// The conversation may have ended or been deleted meanwhile: nobody to tell.
 	_, _ = b.deliverAgentMessage(b.ctx, e, "command-finished-"+state.ID, body.String(), origin, work.PromptSource{Kind: work.SourceCommand})

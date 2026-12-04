@@ -173,7 +173,7 @@ func wireLink(l workitems.LinkView) *pb.ItemLink {
 }
 
 func wireItem(item workitems.Item) *pb.Item {
-	out := &pb.Item{Ref: &pb.ItemRef{Provider: item.Ref.Provider, Key: item.Ref.Key}, Kind: item.Kind, Title: item.Title, Url: item.URL, Repository: item.Repository, Author: item.Author,
+	out := &pb.Item{Labels: item.Labels, Ref: &pb.ItemRef{Provider: item.Ref.Provider, Key: item.Ref.Key}, Kind: item.Kind, Title: item.Title, Url: item.URL, Repository: item.Repository, Author: item.Author,
 		UpdatedAtUnixMillis: millis(item.UpdatedAt), ObservedAtUnixMillis: millis(item.ObservedAt)}
 	if item.State != "" {
 		out.State = &pb.ItemState{Category: item.State, Label: item.Label}
@@ -187,7 +187,7 @@ func wireItem(item workitems.Item) *pb.Item {
 		}
 	}
 	if pr := item.PR; pr != nil {
-		w := &pb.ItemPullRequest{ObservationId: item.ObservationID(), Head: pr.Head, Base: pr.Base, Draft: pr.Draft, Checks: pr.Checks, Review: pr.Review, Mergeable: pr.Mergeable, HeadSha: pr.HeadSHA,
+		w := &pb.ItemPullRequest{ChangeImpacts: item.ChangeImpacts, ObservationId: item.ObservationID(), Head: pr.Head, Base: pr.Base, Draft: pr.Draft, Checks: pr.Checks, Review: pr.Review, Mergeable: pr.Mergeable, HeadSha: pr.HeadSHA,
 			MergeableState: pr.MergeableState, ChecksTotal: uint32(len(pr.CheckRuns)), ClosedAtUnixMillis: millis(item.ClosedAt)}
 		for _, c := range pr.Failing() {
 			w.FailingChecks = append(w.FailingChecks, &pb.ItemCheck{Name: c.Name, Url: c.URL})

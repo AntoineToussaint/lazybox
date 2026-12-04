@@ -121,3 +121,54 @@ func TestCapacityRefusalsNameTheLimit(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestTwoRepositoryRequestsResumeAfterExistingSourceDisappears(t *testing.T) {
+	ctx := context.Background()
+	names := []string{"module-record-store", "service-go", "service-python", "service-python-fastapi"}
+	var repos []Repository
+	for _, name := range names {
+		r := repoTest(t)
+		r.ID = name
+		r.Name = name
+		repos = append(repos, r)
+	}
+	branch := "feature/service-postgres"
+	spec := func(name string) MemberSpec { return MemberSpec{RepositoryID: name, Name: name, Branch: branch} }
+	root := t.TempDir()
+	m := newTest(t, root, repos...)
+	c, err := m.Create(ctx, "init", Spec{Name: "Services", Members: []MemberSpec{spec(names[0])}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocker := filepath.Join(c.Root, names[1])
+	if err = os.WriteFile(blocker, []byte("blocked"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = m.AddRepositories(ctx, c.ID, "go", []MemberSpec{spec(names[1])}); err == nil {
+		t.Fatal("expected pending service-go")
+	}
+	m.Close()
+	if err = os.Remove(blocker); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Rename(repos[0].Path, filepath.Join(t.TempDir(), "missing-source")); err != nil {
+		t.Fatal(err)
+	}
+	m = newTest(t, root, repos...)
+	for _, name := range names[2:] {
+		for range 2 {
+			c, err = m.AddRepositories(ctx, c.ID, "request-"+name, []MemberSpec{spec(name)})
+			if err != nil {
+				t.Fatalf("add %s: %v", name, err)
+			}
+		}
+	}
+	if c.State != "ready" || len(c.Members) != 4 {
+		t.Fatalf("unexpected workspace: %+v", c)
+	}
+	for _, member := range c.Members[1:] {
+		if !member.Ready || gitTest(t, member.Path, "branch", "--show-current") != branch || gitTest(t, member.Path, "rev-parse", "HEAD") != member.BaseCommit {
+			t.Fatalf("incorrect worktree: %+v", member)
+		}
+	}
+}

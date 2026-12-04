@@ -135,13 +135,15 @@ func (p *PullRequest) FailingNames() []string {
 
 // Item is the snapshot Lazybox keeps of an item.
 type Item struct {
-	Ref        Ref    `json:"ref"`
-	Kind       string `json:"kind"`
-	Title      string `json:"title,omitempty"`
-	URL        string `json:"url,omitempty"`
-	Repository string `json:"repository,omitempty"`
-	Number     int64  `json:"number,omitempty"`
-	Author     string `json:"author,omitempty"`
+	Labels        []string `json:"labels,omitempty"`
+	ChangeImpacts []string `json:"changeImpacts,omitempty"`
+	Ref           Ref      `json:"ref"`
+	Kind          string   `json:"kind"`
+	Title         string   `json:"title,omitempty"`
+	URL           string   `json:"url,omitempty"`
+	Repository    string   `json:"repository,omitempty"`
+	Number        int64    `json:"number,omitempty"`
+	Author        string   `json:"author,omitempty"`
 	// State is the category; Label the provider's own words.
 	State string `json:"state"`
 	Label string `json:"label,omitempty"`

@@ -190,6 +190,13 @@ try{
 
  await expect(bar.getByRole('button',{name:'Interrupt'})).toBeVisible();
 
+ live({type:'tool_activity',data:{type:'tool_call',id:'pr-watch',name:'Bash',status:'running',input:{command:'gh pr checks 286 --watch && gh pr merge 286 --squash'}}});
+ await expect(bar.getByRole('note')).toContainText('Waiting for CI');
+ await page.locator('.composer textarea').fill('Can we close this?');
+ await bar.getByRole('button',{name:'Interrupt wait and send message'}).click();
+ await expect.poll(()=>f.mutations.findLast(m=>m.method==='Apply' && m.body.sendNow)?.body.sendNow.text).toBe('Can we close this?');
+ live({type:'tool_activity',data:{type:'tool_call',id:'pr-watch',status:'completed'}});
+
  // Reduced motion stills the indicator; a phone keeps the bar on screen without sideways scroll.
  await page.emulateMedia({reducedMotion:'reduce'});
  assert.equal(await bar.locator('.live-indicator').first().evaluate(n=>getComputedStyle(n).animationName),'none');

@@ -164,6 +164,11 @@ func (s *Service) GetPullRequest(ctx context.Context, r *pb.GetPullRequestReques
 	out, status, err := s.readPullRequest(ctx, out)
 	if err == nil {
 		s.observeLoop(r.CollectionId, r.Member, out, status, false, readAt)
+		if store := s.Bench.WorkItems(); store != nil && out.Found {
+			if p, ok := store.Pilot(r.CollectionId, workitems.GitHubRef(out.GithubRepository, out.Number)); ok {
+				out.Pilot = wirePilot(p)
+			}
+		}
 	}
 	return out, err
 }
@@ -271,4 +276,24 @@ func (s *Service) mergeTracked(ctx context.Context, r *pb.MergePullRequestReques
 	}
 	repository, _, _ := workitems.ParseGitHubKey(ref.Key)
 	return wirePullRequest(&pb.PullRequestStatus{GithubRepository: repository, Branch: status.Head}, status), nil
+}
+
+func wirePilot(p workitems.Pilot) *pb.PullRequestPilot {
+	return &pb.PullRequestPilot{Active: p.Active, Remaining: uint32(p.Remaining), Status: p.Status}
+}
+
+func (s *Service) SetPullRequestPilot(ctx context.Context, r *pb.SetPullRequestPilotRequest) (*pb.PullRequestPilot, error) {
+	_, _, out, err := s.pullRequestTarget(ctx, r.CollectionId, r.Member)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	if r.Repository == "" || out.GithubRepository != r.Repository || r.Number <= 0 {
+		return nil, rpcError(errors.New("Auto Pilot target changed"))
+	}
+	ref := workitems.GitHubRef(r.Repository, r.Number)
+	grant, err := s.Bench.ConfigurePilot(workitems.Pilot{Workspace: r.CollectionId, Ref: ref, Session: r.SessionId, Branch: out.Branch, Member: r.Member, CI: r.Ci, Comments: r.Comments, Reviewers: r.Reviewers}, r.Pause)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	return wirePilot(grant), nil
 }

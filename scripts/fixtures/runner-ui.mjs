@@ -1157,6 +1157,12 @@ actions:
         s.upstream='origin/'+s.branch;s.ahead=0;if(s.pr&&s.pr.state==='open')s.pr.headSha=s.head;return json({branch:s.branch,upstream:s.upstream,head:s.head,githubRepository:s.githubRepository});
       }
       case 'GetPullRequest': return json(pullRequest(shipState(body.collectionId,body.member)));
+      case 'SetPullRequestPilot': {
+        mutations.push({method,body});
+        const s=shipState(body.collectionId,body.member);
+        s.pr.pilot={active:!body.pause,status:body.pause?'Paused':'Watching',remaining:5};
+        return json(s.pr.pilot);
+      }
       case 'CreatePullRequest': {
         mutations.push({method,body});const s=shipState(body.collectionId,body.member);
         if(!s.upstream)return error('failed_precondition','push the branch before opening a pull request');

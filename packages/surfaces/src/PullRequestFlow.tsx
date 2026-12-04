@@ -1,3 +1,4 @@
+import { reviewerNames, validPilotSelection } from './pr-auto-pilot';
 import { conversationName as nameOf } from './conversation-model';
 import { nudgeGitSummaries } from './useGitSummaries';
 import { nudgeTrackedItems } from './tracked-items-poll';
@@ -81,7 +82,7 @@ function useAgentDraft(conversation?: Session) {
       for (const message of messages.slice(start + 1)) {
         if (message.type !== 'message_delta') continue;
         const draft = extractDraft(message.text, kind);
-        if (draft) { finish(draft); return; }
+        if (draft !== undefined) { finish(draft); return; }
       }
     };
     unsubscribe = reader.subscribe(check);
@@ -173,14 +174,28 @@ function CreatePullRequestDialog({ workspaceId, repo, conversation, defaultBranc
   const [busy, setBusy] = useState(''), [error, setError] = useState(''), [drafted, setDrafted] = useState(false);
   const draft = useAgentDraft(conversation);
   useEffect(() => openWithFocus(dialog.current), []);
+  const [pilot, setPilot] = useState(false);
+  const [repair, setRepair] = useState(true);
+  const [reviews, setReviews] = useState(true);
+  const [reviewers, setReviewers] = useState('');
+  const names = reviewerNames(reviewers);
+  const validPilot = !pilot || (!!source && draft.available && validPilotSelection(repair, reviews, names));
   const needsPush = repo.ahead > 0 || !repo.upstream;
   const submit = async () => {
-    if (busy || loadingEvidence || !title.trim()) return;
+    if (busy || !validPilot || loadingEvidence || !title.trim()) return;
     setError('');
     try {
       if (needsPush) { setBusy(`Pushing ${plural(repo.ahead, 'commit')}…`); await api.pushWorkspaceBranch({ collectionId: workspaceId, member: repo.member }, { timeoutMs: 360000 }); }
       setBusy('Opening the pull request…');
       const pr = await api.createPullRequest({ collectionId: workspaceId, member: repo.member, title, body: description, base: base === defaultBranch ? '' : base, draft: draftPr }, { timeoutMs: 60000 });
+      if (pilot) {
+        try {
+          pr.pilot = await api.setPullRequestPilot({ collectionId: workspaceId, member: repo.member, repository: pr.githubRepository, number: pr.number, sessionId: source, ci: repair, comments: reviews, reviewers: names }, { timeoutMs: 30000 });
+        } catch (failure) {
+          onCreated(pr, `Opened #${pr.number}. Auto Pilot activation unconfirmed: ${errorText(failure)}`);
+          return;
+        }
+      }
       onCreated(pr, `Opened ${draftPr ? 'draft ' : ''}pull request #${pr.number}`);
     } catch (e) { setError(errorText(e)); setBusy(''); }
   };
@@ -195,12 +210,21 @@ function CreatePullRequestDialog({ workspaceId, repo, conversation, defaultBranc
       {includeEvidence && <details><summary>Preview work record</summary><pre style={{ whiteSpace: 'pre-wrap' }}>{evidence?.markdown || evidence?.error || 'Loading…'}</pre></details>}
       {includeEvidence && evidence?.error && <small role="status">Work record unavailable. The description can still be published.</small>}</>}
     <label className="ship-toggle"><input type="checkbox" checked={draftPr} disabled={!!busy} onChange={event => setDraftPr(event.target.checked)}/>Open as a draft</label>
+    <label className="ship-toggle"><input type="checkbox" checked={pilot} disabled={!!busy || !source || !draft.available} onChange={e => setPilot(e.target.checked)}/>Auto Pilot</label>
+    {pilot && <fieldset disabled={!!busy}><legend>Follow-up turns in {conversationName(conversation)}</legend>
+      <small>The Runner can send up to five follow-up turns while this PR is open.</small>
+      <label className="ship-toggle"><input type="checkbox" checked={repair} onChange={e => setRepair(e.target.checked)}/>Fix CI failures and push</label>
+      <label className="ship-toggle"><input type="checkbox" checked={reviews} onChange={e => setReviews(e.target.checked)}/>Address review comments</label>
+      <label className="ship-field">Request reviewers<input value={reviewers} onChange={e => setReviewers(e.target.value)} placeholder="GitHub usernames or org/team, comma separated"/></label>
+      <button type="button" disabled={draft.waiting || !draft.available} onClick={() => void draft.ask('reviewers', repo.member, []).then(value => { if (value !== undefined) setReviewers(value); }, () => {})}>Suggest reviewers</button>
+      {!validPilot && <small role="status">Select an action or enter valid GitHub reviewers.</small>}
+    </fieldset>}
     <ul className="ship-notes">
       {needsPush && <li><Icon name="push" size={13}/>Pushes {repo.upstream ? plural(repo.ahead, 'new commit') : `the branch (${plural(repo.ahead, 'commit')})`} to origin first.</li>}
       {repo.files.length > 0 && <li className="ship-warning"><Icon name="commit" size={13}/>{plural(repo.files.length, 'uncommitted file')} will not be included; commit {repo.files.length === 1 ? 'it' : 'them'} first to include {repo.files.length === 1 ? 'it' : 'them'}.</li>}
     </ul>
     {error && <p role="alert" className="ship-error">{error}</p>}
-    <footer><small>{busy || (navigator.platform.startsWith('Mac') ? '⌘↩ creates' : 'Ctrl+Enter creates')}</small><button type="button" disabled={!!busy} onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={!!busy || loadingEvidence || !title.trim() || !base} onClick={() => void submit()}>{draftPr ? 'Create draft pull request' : 'Create pull request'}</button></footer>
+    <footer><small>{busy || (navigator.platform.startsWith('Mac') ? '⌘↩ creates' : 'Ctrl+Enter creates')}</small><button type="button" disabled={!!busy} onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={!!busy || !validPilot || loadingEvidence || !title.trim() || !base} onClick={() => void submit()}>{draftPr ? 'Create draft pull request' : 'Create pull request'}</button></footer>
   </DraggableDialog>;
 }
 
@@ -253,6 +277,13 @@ function PullRequestCard({ workspaceId, member, pr, fix, launcher, onSendChecks,
       {pr.checks.length > 0 ? <ul>{pr.checks.map((check, index) => <CheckRow key={check.name + index} check={check}/>)}</ul> : <p className="ship-muted">No CI checks reported for this commit.</p>}
     </details>}
     {pr.state === 'open' && <div className="ship-pr-actions">
+      {pr.pilot && <><span role="status">Auto Pilot · {pr.pilot.status} · {pr.pilot.remaining} turns left</span>
+        {pr.pilot.active && <button type="button" disabled={busy} onClick={async () => {
+          setBusy(true); setError('');
+          try { await api.setPullRequestPilot({ collectionId: workspaceId, member, repository: pr.githubRepository, number: pr.number, pause: true }); onRefresh(); }
+          catch (failure) { setError(errorText(failure)); }
+          finally { setBusy(false); }
+        }}>Pause Auto Pilot</button>}</>}
       {launcher && <ReviewWithButton launcher={launcher} scope={{ scope: 'pr', member }} label="Review the PR with"/>}
       {failing.length > 0 && <button type="button" className={fix ? 'primary' : ''} onClick={onSendChecks} title="Puts the failing checks and their log links in the conversation's message box for you to send"><Icon name="chat" size={14}/>Send {failing.length === 1 ? 'failing check' : `${failing.length} failing checks`} to the agent</button>}
       {behind && !confirming && (confirmingUpdate ? <span className="ship-confirm" role="group" aria-label="Confirm updating the branch">
@@ -329,6 +360,6 @@ export function RepositoryShip({ workspaceId, repo, conversation, launcher, onCh
     {pr?.found && <PullRequestCard workspaceId={workspaceId} member={repo.member} pr={pr} fix={step === "fix"} launcher={launcher} onSendChecks={sendChecks} onRefresh={() => setPrRevision(value => value + 1)} onMerged={value => { setPr(value); setNotice(`Merged #${value.number} into ${value.base}`); onChanged(); }}/>}
     {(notice || error) && <p role={error ? 'alert' : 'status'} className={error ? 'ship-error' : 'ship-notice'}>{error || notice}</p>}
     {dialog === 'commit' && <CommitDialog workspaceId={workspaceId} repo={repo} conversation={conversation} onClose={() => setDialog('')} onDone={text => { setDialog(''); setNotice(text); onChanged(); setPrRevision(value => value + 1); }}/>}
-    {dialog === 'create' && <CreatePullRequestDialog workspaceId={workspaceId} repo={repo} conversation={conversation} defaultBranch={pr?.defaultBranch || repo.defaultBranch.replace(/^origin\//, '')} onClose={() => setDialog('')} onCreated={(value, text) => { setDialog(''); setPr(value); setNotice(text); onChanged(); }}/>}
+    {dialog === 'create' && <CreatePullRequestDialog workspaceId={workspaceId} repo={repo} conversation={conversation} defaultBranch={pr?.defaultBranch || repo.defaultBranch.replace(/^origin\//, '')} onClose={() => setDialog('')} onCreated={(value, text) => { setDialog(''); setPr(value); setNotice(text); onChanged(); setPrRevision(value => value + 1); }}/>}
   </div>;
 }

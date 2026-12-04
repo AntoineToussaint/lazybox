@@ -275,6 +275,7 @@ service RunnerService {
   rpc CommitWorkspaceChanges(CommitWorkspaceChangesRequest) returns (CommitWorkspaceChangesResponse);
   rpc PushWorkspaceBranch(PushWorkspaceBranchRequest) returns (PushWorkspaceBranchResponse);
   rpc CreatePullRequest(CreatePullRequestRequest) returns (PullRequestStatus);
+  rpc SetPullRequestPilot(SetPullRequestPilotRequest) returns (PullRequestPilot);
   rpc GetPullRequest(GetPullRequestRequest) returns (PullRequestStatus);
   rpc MergePullRequest(MergePullRequestRequest) returns (PullRequestStatus);
   // Brings a tracked pull request up to date with its base, when its
@@ -1238,7 +1239,7 @@ message PullRequestStatus {
   // success, failure, pending, none when the head has no checks, or incomplete
   // when it has more than the Runner reads at once and none of those read fails.
   string checks_state = 17;
-  string merge_commit = 18; string author = 19;
+  string merge_commit = 18; string author = 19; PullRequestPilot pilot = 20;
 }
 message WorkspaceGitSummariesRequest {
   // Empty is every workspace.
@@ -5077,3 +5078,10 @@ message SetTerminalControlRequest {
 }
 
 message PullRequestEvidence { string markdown = 1; }
+
+// The owner grants bounded follow-up turns for one workspace pull request.
+message SetPullRequestPilotRequest {
+  string collection_id = 1; string member = 2; string repository = 3; int64 number = 4;
+  string session_id = 5; bool ci = 6; bool comments = 7; repeated string reviewers = 8; bool pause = 9;
+}
+message PullRequestPilot { string status = 1; bool active = 2; uint32 remaining = 3; }

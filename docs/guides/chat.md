@@ -508,7 +508,10 @@ Select text in a workspace shell beside your chat and click **Send to agent** to
   rail and `⌥↑` / `⌥↓` also move between your messages.
 - **Copy a prompt:** click **Copy message** on any of your sent message bubbles.
 - **Snippets** (`]] s`, or the snippet icon in the message box): a searchable
-  picker over Lazybox's snippet catalog with a preview of the exact text.
+  picker over Lazybox's snippet catalog. Choose **Preview snippet text** to read
+  the body. In the composer, click × to remove one snippet, press Backspace just
+  after it, or Delete just before it. Arrow keys move past a chip. Click its name
+  to preview it or choose **Edit prompt** to edit its text.
   `Enter` sends it, `Shift+Enter` inserts it into your draft. Recent and
   favourite snippets come first. Sending the **review** or **deepreview** snippet on
   its own starts a structured code review with its instructions. Open **Review**

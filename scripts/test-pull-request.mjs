@@ -19,7 +19,7 @@ const api=fixture.shipState('alpha','api');
 Object.assign(api,{githubRepository:'fixture-team/api',files:[{path:'contract.ts',indexStatus:'M',worktreeStatus:'M'},{path:'new-view.tsx',indexStatus:'?',worktreeStatus:'?'}]});
 fixture.shipState('alpha','web'); // not on GitHub, nothing to ship: stays quiet
 const server=await createServer({...testViteCache(import.meta.url),configFile:false,root:fileURLToPath(new URL('../apps/web',import.meta.url)),plugins:[react()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:fixture.url}}}});
-const writes=()=>fixture.mutations.filter(m=>['CommitWorkspaceChanges','PushWorkspaceBranch','CreatePullRequest','MergePullRequest','Apply'].includes(m.method));
+const writes=()=>fixture.mutations.filter(m=>['CommitWorkspaceChanges','PushWorkspaceBranch','CreatePullRequest','MergePullRequest','SetPullRequestPilot','Apply'].includes(m.method));
 let browser;
 try{
  await server.listen();browser=await chromium.launch({headless:true});
@@ -72,8 +72,35 @@ try{
  await expect(dialog.getByRole('textbox',{name:'Description'})).toHaveValue('## Changes\n\n- Add the API contract\n- Add the new view\n');
  await expect(dialog.getByRole('combobox',{name:'Base branch'})).toHaveValue('main');await expect(dialog).toContainText('fixture-team/api');await page.screenshot({path:'.cache/pull-request-create.png'});
  await dialog.getByText('Preview work record').click();await expect(dialog.locator('pre')).toHaveText(record);
+ await dialog.getByRole('checkbox',{name:'Auto Pilot'}).check();
+ const reviewers = dialog.getByRole('textbox',{name:'Request reviewers'});
+ await reviewers.fill('bad_name');
+ await expect(dialog.getByRole('button',{name:'Create pull request'})).toBeDisabled();
+ await reviewers.fill('org/team_x');
+ // A failed create must never enqueue follow-up work. On retry simulate
+ // the Runner saving the grant but its response being lost on the way back.
+ const beforeCreate = writes().length;
+ await page.route('**/CreatePullRequest', route => route.fulfill({status:503,json:{code:'unavailable',message:'GitHub is unavailable'}}));
+ await dialog.getByRole('button',{name:'Create pull request'}).click();
+ await expect(dialog.getByRole('alert')).toContainText('GitHub is unavailable');
+ assert.equal(writes().length,beforeCreate);
+ await page.unroute('**/CreatePullRequest');
+ await page.route('**/SetPullRequestPilot', async route => {
+   await route.fetch();
+   await route.fulfill({status:503,json:{code:'unavailable',message:'response lost'}});
+ });
  await dialog.getByRole('button',{name:'Create pull request'}).click();await expect(dialog).toHaveCount(0);
+ await expect(changes.getByRole('status').filter({hasText:'Auto Pilot activation unconfirmed'})).toBeVisible();
+ await page.unroute('**/SetPullRequestPilot');
  const created=fixture.mutations.find(m=>m.method==='CreatePullRequest').body;assert.ok(created.body.endsWith(record));assert.ok(created.body.includes('Add the API contract'));assert.equal(created.title,'Ship API contract');assert.equal(created.base??'','');assert.equal(created.draft??false,false);
+
+ const grant = writes().at(-1);
+ assert.equal(writes().at(-2).method,'CreatePullRequest');
+ assert.equal(grant.method,'SetPullRequestPilot');
+ assert.equal(grant.body.sessionId,'alpha-session');
+ assert.deepEqual(grant.body.reviewers,['org/team_x']);
+ await changes.getByRole('button',{name:'Pause Auto Pilot'}).click();
+ await expect(changes.getByRole('status').filter({hasText:'Auto Pilot · Paused'})).toBeVisible();
 
  // 4. The card leads with the failing check and its log link; merge waits.
  const card=changes.getByRole('region',{name:'Pull request #7'});

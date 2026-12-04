@@ -94,13 +94,14 @@ export function failingChecksMessage(member: string, pr: PullRequestStatus): str
   return `CI is failing on pull request #${pr.number} (${pr.githubRepository}, branch ${pr.branch}, repository "${member}" in this workspace). Read the logs, fix the cause, and tell me when it is ready to push:\n${lines.join('\n')}`;
 }
 
-export const DRAFT_TAGS = { commit: 'lazybox-commit', pr: 'lazybox-pr' } as const;
+export const DRAFT_TAGS = { commit: 'lazybox-commit', pr: 'lazybox-pr', reviewers: 'lazybox-reviewers' } as const;
 export type DraftKind = keyof typeof DRAFT_TAGS;
 
 /** The request asking the conversation's agent to write a commit message or PR description. */
 export function draftRequest(kind: DraftKind, member: string, subjects: string[], nonce: string): string {
   const tag = DRAFT_TAGS[kind];
   const shown = subjects.slice(0, 20).join(', ') + (subjects.length > 20 ? `, and ${subjects.length - 20} more` : '');
+  if (kind === 'reviewers') return `Suggest reviewers for the changes in repository "${member}" based on its CODEOWNERS and changed paths. Return only verified GitHub usernames or org/team names separated by commas in a fenced block tagged ${tag}. If none are known, return an empty block. Do not request reviews or modify anything. [draft ${nonce}]`;
   return kind === 'commit'
     ? `Write a commit message for the uncommitted changes in the "${member}" repository of this workspace (${shown}). Do not run git or change any file. Reply with only the message in a \`\`\`${tag} fenced block: a subject line of at most 72 characters, a blank line, then a short body if it helps. [draft ${nonce}]`
     : `Write the pull request for the "${member}" repository of this workspace (commits: ${shown}). Do not run git, push or change any file. Reply with only a \`\`\`${tag} fenced block: the title on the first line, a blank line, then a concise Markdown description leading with user impact, compatibility and where to review. Explain consequential decisions, difficulties, and residual risk. For each material risk identify the test, revision, result and remaining gap. Describe any compound-engineering workflow actually used and link durable tests or lessons. Omit unsupported claims. Lazybox supplies the separate agent, review and usage record. [draft ${nonce}]`;
@@ -111,7 +112,7 @@ export function extractDraft(text: string, kind: DraftKind): string | undefined 
   const pattern = new RegExp('```' + DRAFT_TAGS[kind] + '[^\\n]*\\n([\\s\\S]*?)\\n?```', 'g');
   let found: string | undefined;
   for (const match of text.matchAll(pattern)) found = match[1].trim();
-  return found || undefined;
+  return kind === 'reviewers' ? found : found || undefined;
 }
 
 /** Splits a PR draft into its title (first line) and body. */

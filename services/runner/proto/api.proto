@@ -4540,6 +4540,7 @@ message RequestConversationStartRequest {
   // With workspace new: the branch of origin every repository starts from,
   // fetched first, instead of this workspace's branches.
   string start_from = 10;
+  string repository = 11;
 }
 message ConversationStartRequest {
   string id = 1;
@@ -4582,6 +4583,9 @@ message ConversationStartRequest {
   // workspace new: the branch of origin it starts from; empty for the asking
   // workspace's branches.
   string start_from = 29;
+  string repository = 30;
+  // Current parent members shown on an inherited workspace approval.
+  repeated string inherited_repositories = 31;
 }
 message WaitConversationStartRequest {
   string request_id = 1;
@@ -4601,6 +4605,8 @@ message AnswerConversationStartRequest {
   string workspace = 6;
   string profile_id = 7;
   string model = 8;
+  optional string repository = 9;
+  optional string start_from = 10;
 }
 
 // One conversation's agent browser (BROWSER.md).

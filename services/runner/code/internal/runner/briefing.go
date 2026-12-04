@@ -90,6 +90,7 @@ var builtinBriefings = []builtinBriefing{
 	{id: "conversations", text: conversationBriefing, changes: []briefingChange{
 		{version: 1, since: "lazybox conversation new", note: "To start another conversation when the person asks, run `lazybox conversation new --title \"…\" --brief \"…\"` (or `--brief-artifact ID`): the person approves it in one click."},
 		{version: 2, since: "Your own sub-agent tool only starts copies of yourself", restates: true, note: "Start another conversation with any agent (Claude, Codex, …) when the person asks: `lazybox conversation new --provider P --title T --brief-artifact ID` (or `--brief \"…\"`), which the person approves in one click. Your own sub-agent tool only starts copies of yourself, and switching this conversation's subscription never changes its provider."},
+		{version: 3, since: "pass --repo OWNER/NAME", note: "When starting a conversation in a specific repository, pass --workspace new --repo OWNER/NAME. Without --repo the new workspace inherits the current repositories."},
 	}},
 }
 

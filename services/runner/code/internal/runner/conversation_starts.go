@@ -42,7 +42,7 @@ import (
 // providers: an agent asked to hand work to Codex must know it can, and that
 // neither its own sub-agent tool nor a subscription switch does that.
 const conversationBriefing = `## Starting another conversation
-To start another conversation (e.g. the person asks you to), run ` + "`lazybox conversation new --title \"…\" --brief \"…\"`" + ` (` + "`--brief -`" + ` reads it from stdin, ` + "`--brief-artifact ID`" + ` hands over an artifact, ` + "`--workspace new`" + ` gives it its own branches); the person approves it in one click.
+To start another conversation (e.g. the person asks you to), run ` + "`lazybox conversation new --title \"…\" --brief \"…\"`" + ` (` + "`--brief -`" + ` reads it from stdin, ` + "`--brief-artifact ID`" + ` hands over an artifact, ` + "`--workspace new`" + ` inherits this workspace’s repositories; pass --repo OWNER/NAME when the person names a specific repository); the person approves it in one click.
 - To hand work to another agent, including one of a different provider (e.g. Codex), use ` + "`lazybox conversation new --provider codex …`" + ` (` + "`--provider`" + ` takes claude, codex or an ACP agent; ` + "`--model`" + ` and ` + "`--profile`" + ` choose its model and subscription). Your own sub-agent tool only starts copies of yourself.
 - Switching this conversation's subscription never changes its provider: it continues with the same agent on another account of that provider. To continue with another provider, start a conversation with ` + "`--provider`" + ` and hand over the context with ` + "`--brief-artifact ID`" + `.`
 
@@ -84,12 +84,14 @@ type ConversationStartAsk struct {
 	Provider, Profile, Model string
 	// StartFrom: with Workspace "new", the branch of origin its repositories
 	// start from instead of the asking workspace's branches.
-	StartFrom string
+	StartFrom  string
+	Repository string
 }
 
 // ConversationStartAnswer is the person's answer: "start" with their edits
 // (empty fields keep the agent's), or "decline" with a reason.
 type ConversationStartAnswer struct {
+	Repository, StartFrom                   *string
 	Decision, Reason                        string
 	Title, Brief, Workspace, Profile, Model string
 }
@@ -110,10 +112,11 @@ type ConversationStart struct {
 	// Mode is "same" or "new".
 	Mode string `json:"mode"`
 	// StartFrom: Mode "new" from this branch of origin, not the asking workspace's branches.
-	StartFrom string `json:"startFrom,omitempty"`
-	Provider  string `json:"provider"`
-	Profile   string `json:"profile"`
-	Model     string `json:"model,omitempty"`
+	Repository string `json:"repository,omitempty"`
+	StartFrom  string `json:"startFrom,omitempty"`
+	Provider   string `json:"provider"`
+	Profile    string `json:"profile"`
+	Model      string `json:"model,omitempty"`
 	// Permission and Gateway are the asking conversation's: the new one gets no more.
 	Permission      string `json:"permission,omitempty"`
 	Gateway         string `json:"gateway,omitempty"`
@@ -131,10 +134,11 @@ type ConversationStart struct {
 	Child        bool   `json:"-"`
 	MissionTitle string `json:"-"`
 	// SharedWith is how many conversations are live in Workspace (computed per view).
-	SharedWith int       `json:"-"`
-	CreatedAt  time.Time `json:"createdAt"`
-	ExpiresAt  time.Time `json:"expiresAt"`
-	ResolvedAt time.Time `json:"resolvedAt,omitzero"`
+	InheritedRepositories []string  `json:"-"`
+	SharedWith            int       `json:"-"`
+	CreatedAt             time.Time `json:"createdAt"`
+	ExpiresAt             time.Time `json:"expiresAt"`
+	ResolvedAt            time.Time `json:"resolvedAt,omitzero"`
 	// Told: the agent has the outcome, from its wait or a note.
 	Told bool `json:"told,omitempty"`
 }
@@ -385,6 +389,10 @@ func (b *Bench) RequestConversationStart(ctx context.Context, ask ConversationSt
 	if r.Mode == "new" && (e.CollectionID == "" || b.Collections == nil) {
 		return ConversationStart{}, fmt.Errorf("%w: --workspace new needs a workspace to branch from; this conversation has none", ErrInvalidConversationStart)
 	}
+	r.Repository = conversationRepository(ask.Repository)
+	if r.Repository != "" && r.Mode != "new" {
+		return ConversationStart{}, fmt.Errorf("%w: --repo requires --workspace new", ErrInvalidConversationStart)
+	}
 	if r.StartFrom = strings.TrimSpace(ask.StartFrom); r.StartFrom != "" {
 		if r.Mode != "new" {
 			return ConversationStart{}, fmt.Errorf("%w: --start-from needs --workspace new (this workspace's files are already on their branches)", ErrInvalidConversationStart)
@@ -420,7 +428,9 @@ func (b *Bench) RequestConversationStart(ctx context.Context, ask ConversationSt
 	if r.Brief == "" && r.Artifact == "" {
 		return ConversationStart{}, fmt.Errorf("%w: give a --brief (what to do, done when, boundaries) or a --brief-artifact", ErrInvalidConversationStart)
 	}
-	if c, err := b.orchestrationCaller(e.ID); err == nil && c.holds {
+	// The grant covers spawning from the parent workspace. Selecting from the
+	// full repository catalog can bring additional files into the child.
+	if c, err := b.orchestrationCaller(e.ID); err == nil && c.holds && r.Repository == "" {
 		return b.startUnderGrant(ctx, e, r, ask)
 	}
 
@@ -437,7 +447,7 @@ func (b *Bench) RequestConversationStart(ctx context.Context, ask ConversationSt
 			continue
 		}
 		if other.State == StartPending {
-			if strings.EqualFold(other.Title, r.Title) {
+			if strings.EqualFold(other.Title, r.Title) && other.Mode == r.Mode && other.Repository == r.Repository && other.StartFrom == r.StartFrom {
 				out := *other
 				out.SharedWith = shared
 				return out, nil
@@ -612,6 +622,7 @@ func (b *Bench) AnswerConversationStart(ctx context.Context, id string, a Conver
 		return ConversationStart{}, err
 	}
 	return b.resolveConversationStart(id, func(current *ConversationStart) {
+		current.Repository = r.Repository
 		current.Title, current.Brief, current.Mode, current.StartFrom, current.Profile, current.Provider, current.Model = r.Title, r.Brief, r.Mode, r.StartFrom, r.Profile, r.Provider, r.Model
 		current.State, current.StartedSession, current.StartedConversation, current.StartedWorkspace, current.StartedTitle = StartStarted, started.ID, conversationOf(started), started.CollectionID, r.Title
 	})
@@ -641,6 +652,16 @@ func (b *Bench) editConversationStart(r *ConversationStart, a ConversationStartA
 			r.StartFrom = "" // this workspace's files: there is nothing to start
 		}
 	}
+	if r.Mode == "new" {
+		if a.Repository != nil {
+			r.Repository = conversationRepository(*a.Repository)
+		}
+		if a.StartFrom != nil {
+			r.StartFrom = strings.TrimSpace(*a.StartFrom)
+		}
+	} else {
+		r.Repository = ""
+	}
 	if a.Profile != "" && a.Profile != r.Profile {
 		profile, err := b.startProfile(accounts.Profile{}, "", a.Profile)
 		if err != nil {
@@ -662,6 +683,26 @@ func (b *Bench) editConversationStart(r *ConversationStart, a ConversationStartA
 	return nil
 }
 
+// Accept a catalog identity or the owner/name spelling used in a brief.
+func conversationRepository(value string) string {
+	value = strings.TrimSpace(value)
+	if strings.Contains(value, "/") && !strings.Contains(value, ":") {
+		return "github:" + strings.ToLower(value)
+	}
+	return value
+}
+
+func (b *Bench) conversationWorkspace(ctx context.Context, r ConversationStart) (string, error) {
+	key := "conversation-" + r.ID
+	if r.Repository == "" {
+		return b.childWorkspace(ctx, r.Workspace, r.Title, key, r.StartFrom)
+	}
+	identity := r.Repository
+	name := strings.ToValidUTF8(r.Title[:min(len(r.Title), 120)], "")
+	workspace, err := b.PrepareWorkspaceFrom(ctx, "agent/"+key, "", name, "", []string{identity}, map[string]string{identity: r.StartFrom}, func(string, string) error { return nil })
+	return workspace.ID, err
+}
+
 // startPeer opens the conversation a request asks for and gives it its
 // brief. It runs at the asking conversation's permission, through its
 // gateway, in its workspace or a new one branched from it.
@@ -675,7 +716,7 @@ func (b *Bench) startPeer(ctx context.Context, r ConversationStart) (*Execution,
 		if b.Collections == nil || r.Workspace == "" {
 			return nil, fmt.Errorf("%w: a new workspace needs one to branch from", ErrInvalidConversationStart)
 		}
-		created, err := b.childWorkspace(ctx, r.Workspace, r.Title, "conversation-"+r.ID, r.StartFrom)
+		created, err := b.conversationWorkspace(ctx, r)
 		if err != nil {
 			return nil, err
 		}
@@ -869,6 +910,15 @@ func (b *Bench) PendingConversationStarts(e *Execution) []ConversationStart {
 		return r.Conversation == conversation && r.State == StartPending
 	})
 	for i := range out {
+		if out[i].Mode == "new" && out[i].Repository == "" && b.Collections != nil {
+			if parent, err := b.Collections.Get(out[i].Workspace); err == nil {
+				for _, m := range parent.Members {
+					if m.Ready && m.RepositoryID != "" {
+						out[i].InheritedRepositories = append(out[i].InheritedRepositories, m.Name)
+					}
+				}
+			}
+		}
 		out[i].SharedWith = b.liveConversations(out[i].Workspace)
 	}
 	return out

@@ -71,7 +71,11 @@ opens the owner's New conversation dialog.
 
 With `--workspace new`, the new workspace's branches start from this one's;
 `--start-from B` starts them from origin's branch `B` instead, fetched first
-(the request says so).
+(the request lists the inherited repositories). To hand work to a specific repository,
+use `--workspace new --repo OWNER/NAME`. That repository starts from its default
+branch unless you also pass `--start-from B`. The person approves the repository
+selection. If a branch lookup fails, change the repository or branch in the
+request editor and retry with the original brief.
 
 `--brief -` reads the brief from stdin (at most 8 KB). For a longer brief,
 publish it as an artifact (`lazybox artifact put … --kind spec`) and pass

@@ -1,4 +1,6 @@
 import { useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useRepositoryCatalog } from './repository-catalog';
+import { StartFromPicker, useRepositoryStarts } from './StartFrom';
 import { SubscriptionOptions } from './SubscriptionGroups';
 import { Icon } from './Icons';
 import { CardHead, editable, focusDecision, Kbd, useChatKeys, useInitialFocus } from './request-parts';
@@ -15,7 +17,27 @@ import { humanError } from './human-error';
 
 type RowId = 'start' | 'start-new' | 'start-here' | 'edit' | 'deny';
 type Row = { id: RowId; label: string; detail?: string; key: string; tone: 'allow' | 'always' | 'deny' };
-type Draft = { title: string; brief: string; profile: string; model: string; mode: 'same' | 'new' };
+type Draft = { title: string; brief: string; profile: string; model: string; mode: 'same' | 'new'; repository: string; startFrom: string };
+
+function WorkspaceSource({draft, setDraft}: {draft: Draft; setDraft(value: Draft): void}) {
+  const { api } = useRunner();
+  const { catalog, error, reload, refreshing } = useRepositoryCatalog(api);
+  const [open, setOpen] = useState(false);
+  const identity = draft.repository;
+  const [info, setInfo] = useRepositoryStarts(api, identity ? [identity] : []);
+  return <div className="start-edit-source">
+    <label>Repository<select value={identity} onChange={e => { setOpen(false); setDraft({...draft, repository: e.target.value, startFrom: ''}); }}>
+      <option value="">All repositories from this workspace</option>
+      {identity && !catalog?.entries.some(r => r.identity === identity) && <option value={identity}>{draft.repository}</option>}
+      {catalog?.entries.map(r => <option key={r.identity} value={r.identity}>{r.name}</option>)}
+    </select></label>
+    {error && <p role="alert">{error}</p>}
+    <button type="button" disabled={refreshing} onClick={() => void reload(true)}>Refresh repositories</button>
+    <label>Start from<input value={draft.startFrom} placeholder={identity ? 'Default branch' : 'Current branches'} onChange={e => setDraft({...draft, startFrom: e.target.value})}/></label>
+    {identity && <button type="button" onClick={() => setOpen(!open)}>Choose branch</button>}
+    {open && <StartFromPicker api={api} identity={identity} repository={draft.repository} current={draft.startFrom} info={info[identity]} onInfo={value => setInfo(identity, value)} onPick={branch => { setDraft({...draft, startFrom: branch}); setOpen(false); }} onClose={() => setOpen(false)}/>}
+  </div>;
+}
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const permissionWords: Record<string, string> = { yolo: 'Full access', 'read-only': 'Read only', ask: 'Ask', inherit: 'Ask' };
@@ -34,7 +56,7 @@ export function ConversationRequestCard({ request, api, session, onError, positi
   const view = useMemo(() => startRequestOf(request), [request.providerDataJson, request.requestId]);
   const { info } = useRunner();
   const profiles = info?.profiles || [];
-  const asked: Draft = { title: view.title, brief: view.brief, profile: view.profile, model: view.model, mode: view.mode };
+  const asked: Draft = { title: view.title, brief: view.brief, profile: view.profile, model: view.model, mode: view.mode, repository: view.repository || '', startFrom: view.startFrom || '' };
   const [panel, setPanel] = useState<'rows' | 'edit' | 'deny' | 'done'>('rows');
   const [sending, setSending] = useState(false);
   const [draft, setDraft] = useState<Draft>(asked);
@@ -62,11 +84,18 @@ export function ConversationRequestCard({ request, api, session, onError, positi
     // Only what the person changed is sent: empty keeps what the agent asked for.
     const changed = (key: keyof Draft) => body[key] !== undefined && String(body[key]).trim() !== String(asked[key]).trim() ? String(body[key]).trim() : '';
     try {
-      const r = await api.answerConversationStart({ requestId: view.id, decision: body.decision, reason: body.reason || '', title: changed('title'), brief: changed('brief'), workspace: changed('mode'), profileId: changed('profile'), model: changed('model') });
+      const r = await api.answerConversationStart({ requestId: view.id, decision: body.decision, repository: body.repository !== asked.repository ? body.repository : undefined, startFrom: body.startFrom !== asked.startFrom ? body.startFrom : undefined, reason: body.reason || '', title: changed('title'), brief: changed('brief'), workspace: changed('mode'), profileId: changed('profile'), model: changed('model') });
       after(r.startedTitle, { collectionId: r.startedCollectionId, sessionId: r.startedSessionId });
       setPanel('done');
     } catch (e) {
-      if (body.decision === 'decline') onError(humanError(e)); else setError(humanError(e));
+      if (body.decision === 'decline') onError(humanError(e));
+      else {
+        setError(humanError(e));
+        if ((body.mode || asked.mode) === 'new') {
+          setDraft({ ...asked, ...body, mode: 'new' });
+          setPanel('edit');
+        }
+      }
     } finally { busy.current = false; setSending(false); }
   };
   const start = (edits: Partial<Draft> = {}) => answer({ decision: 'start', ...edits }, (title, target) => {
@@ -139,6 +168,7 @@ export function ConversationRequestCard({ request, api, session, onError, positi
         <label><input type="radio" name="mode" value="same" checked={draft.mode === 'same'} onChange={() => setDraft({ ...draft, mode: 'same' })}/>This one{view.sharedWith > 1 ? ` (shared with ${view.sharedWith} running conversations)` : ''}</label>
         <label><input type="radio" name="mode" value="new" disabled={!canBranch} checked={draft.mode === 'new'} onChange={() => setDraft({ ...draft, mode: 'new' })}/>A new workspace (its own branches)</label>
       </fieldset>
+      {draft.mode === 'new' && <WorkspaceSource draft={draft} setDraft={setDraft}/>}
       <div className="row"><small className="start-edit-hint" aria-hidden="true">⌘↵ to start · Esc to go back</small><button type="button" disabled={sending} onClick={() => back('edit')}>Back</button><button type="submit" className="primary" disabled={sending || !draft.title.trim()}>Start</button></div>
     </form>
     : panel === 'deny' ? <form className="deny-reason" onSubmit={event => { event.preventDefault(); void deny(); }}>

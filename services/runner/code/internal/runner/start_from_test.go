@@ -243,3 +243,41 @@ func TestChildWorkspaceStartsFromChosenBranch(t *testing.T) {
 	}
 	startsAt(t, child, "api", fresh)
 }
+
+func TestConversationWorkspaceCorrectTargetAfterMissingBranch(t *testing.T) {
+	ctx := context.Background()
+	platform := upstreamOn(t, "main")
+	b := freshBench(t,
+		collections.Repository{ID: "module", Name: "module-directory", Path: sourceCopy(t, upstreamOn(t, "trunk"))},
+		collections.Repository{ID: "platform", Name: "platform", Path: sourceCopy(t, platform)})
+	var progress progressLog
+	parent, err := b.PrepareWorkspace(ctx, "parent", "", "Parent", "", []string{b.Collections.RepositoryIdentity("module")}, progress.record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := ConversationStart{ID: "request", Workspace: parent.ID, Title: "Release", Mode: "new", StartFrom: "main"}
+	if _, err := b.conversationWorkspace(ctx, r); err == nil || !strings.Contains(err.Error(), "has no branch main") {
+		t.Fatalf("parent lookup: %v", err)
+	}
+	id := b.Collections.RepositoryIdentity("platform")
+	if err := b.editConversationStart(&r, ConversationStartAnswer{Repository: &id}); err != nil {
+		t.Fatal(err)
+	}
+	childID, err := b.conversationWorkspace(ctx, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := b.Collections.Get(childID)
+	if err != nil || len(child.Members) != 1 || child.Members[0].RepositoryID != "platform" {
+		t.Fatalf("child: %+v, %v", child, err)
+	}
+	startsAt(t, child, "platform", gitIn(t, platform, "rev-parse", "main"))
+}
+
+func TestConversationRepositoryAcceptsOwnerAndCatalogIdentity(t *testing.T) {
+	for input, want := range map[string]string{"Obin-AI/Platform": "github:obin-ai/platform", "local-123": "local-123", "github:obin-ai/platform": "github:obin-ai/platform", "": ""} {
+		if got := conversationRepository(input); got != want {
+			t.Errorf("repository %q: got %q, want %q", input, got, want)
+		}
+	}
+}

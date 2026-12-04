@@ -266,3 +266,41 @@ func TestGrantAppendEnforcesOneMissionPerHolder(t *testing.T) {
 	}
 	refused(t, issue(second.ID), "already orchestrates")
 }
+
+func TestBoardPostSurvivesReopenBeforeDelivery(t *testing.T) {
+	dir := t.TempDir()
+	s := newStore(t, dir)
+	m := mustOK[*State](t)(s.Create(Human, "", "Interface", ""))
+	_, id, err := s.AddTask(m.ID, Human, "", "", "Client", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = s.Assign(m.ID, id, Human, "", AttemptPayload{Conversation: "client", Workspace: "ws"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = s.Append(m.ID, Draft{Type: BoardPosted, Subject: MissionSubject, Actor: Human, Payload: MessagePayload{Text: "Contract v2", Tasks: []string{id}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened := newStore(t, dir)
+	recovered := mustOK[*State](t)(reopened.Mission(m.ID))
+	if !recovered.HasPendingBoardPost() || recovered.Messages[0].Text != "Contract v2" || recovered.Messages[0].Seq != recovered.Seq {
+		t.Fatal("lost board delivery on restart")
+	}
+	post := recovered.Messages[0]
+	state, _, err := reopened.Append(m.ID, Draft{Subject: MessageSubject(post.Message), Type: BoardReceived, Actor: Actor{Kind: ActorLazybox}, Payload: BoardReceipt{Message: post.Message, Task: id, Attempt: recovered.Task(id).Current().ID, Status: "Acknowledged by provider"}})
+	if err != nil || state.HasPendingBoardPost() {
+		t.Fatalf("receipt: %v", err)
+	}
+	if err = reopened.EndAttempts("client", "handoff"); err != nil {
+		t.Fatal(err)
+	}
+	state, _, err = reopened.Assign(m.ID, id, Human, "", AttemptPayload{Conversation: "replacement", Workspace: "ws"})
+	if err != nil || !state.HasPendingBoardPost() {
+		t.Fatalf("replacement missing decision: %v", err)
+	}
+}

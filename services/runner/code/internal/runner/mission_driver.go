@@ -83,7 +83,7 @@ func (b *Bench) StartMissionDriver() {
 				}
 				if !state.Canceled {
 					intent, _, err := nextMissionAction(state)
-					if err == nil && intent == nil {
+					if err == nil && intent == nil && !state.HasPendingBoardPost() {
 						continue
 					}
 				}
@@ -144,6 +144,9 @@ func (b *Bench) drainMission(ctx context.Context, id string) error {
 		}
 		if s.Canceled {
 			return b.stopMission(ctx, s)
+		}
+		if err := b.deliverBoardPosts(ctx, s); err != nil {
+			return err
 		}
 		intent, a, err := nextMissionAction(s)
 		if err != nil || intent == nil {
@@ -556,4 +559,88 @@ func (b *Bench) stopMission(ctx context.Context, s *work.State) error {
 	}
 	_, _, err := b.Work.Append(s.ID, work.Draft{Type: work.MissionStopped, Subject: work.MissionSubject, Actor: work.Actor{Kind: work.ActorLazybox}, Idempotency: "mission/stopped", CausedBy: s.Events[len(s.Events)-1].ID})
 	return err
+}
+
+func (b *Bench) deliverBoardPosts(ctx context.Context, s *work.State) error {
+	for _, m := range s.Messages {
+		for _, target := range s.PendingBoardTargets(m) {
+			status := b.boardDeliveryStatus(ctx, s, m, target)
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if status == m.Receipts[target.Attempt] {
+				continue
+			}
+			_, _, err := b.Work.Append(s.ID, work.Draft{Subject: work.MessageSubject(m.Message), Type: work.BoardReceived, Actor: work.Actor{Kind: work.ActorLazybox}, CausedBy: m.Message, Payload: work.BoardReceipt{Message: m.Message, Task: target.Task, Attempt: target.Attempt, Status: status}})
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (b *Bench) boardDeliveryStatus(ctx context.Context, s *work.State, m *work.Message, target work.BoardTarget) string {
+	receiver, err := b.Get(target.Conversation)
+	if err != nil {
+		return "Failed: conversation unavailable"
+	}
+	receiver, err = b.latest(receiver)
+	if err != nil {
+		return "Failed: conversation unavailable"
+	}
+	key := "board-" + m.Message + "-" + target.Conversation
+	text := fmt.Sprintf("[Mission board · decision #%d from the owner]\n%s", m.Seq, m.Text)
+	var origin *agent.Origin
+	if m.From != "" {
+		text = fmt.Sprintf("[Mission board · post #%d from agent %s]\n%s", m.Seq, m.FromLabel, m.Text)
+		origin = &agent.Origin{Kind: agent.OriginAgentNote, From: m.FromLabel, Conversation: m.From, Summary: m.FromLabel + " posted to the mission board"}
+	}
+	if m.Shared {
+		text += fmt.Sprintf("\n\nReply on the shared board: lazybox mission board --mission %s --reply %s post \"your reply\"", s.ID, m.Message)
+	}
+	runtime, ok := receiver.Engine.(interface {
+		OperationReceipt(context.Context, string) (agent.Receipt, bool, error)
+	})
+	if !ok {
+		return "Failed: conversation cannot report delivery"
+	}
+	receipt, known, err := runtime.OperationReceipt(ctx, key)
+	if err != nil {
+		return "Failed: receipt lookup: " + err.Error()
+	}
+	status := "Delivery unconfirmed"
+	if !known && m.Receipts[target.Attempt] != "Queued" {
+		receipt, err = receiver.Engine.Apply(ctx, agent.Operation{ID: key, Kind: agent.Message, Text: text, Origin: origin})
+		if err != nil {
+			if strings.HasPrefix(m.Receipts[target.Attempt], "Retrying: ") {
+				return "Failed: " + err.Error()
+			}
+			return "Retrying: " + err.Error()
+		}
+		known = true
+	}
+	if known {
+		switch receipt.Delivery {
+		case "accepted", "queued":
+			status = "Queued"
+		case "failed", "canceled_before_delivery":
+			status = "Failed: " + receipt.Delivery + " " + receipt.Error
+		case "acknowledged":
+			status = "Acknowledged by provider"
+		default:
+			status = receipt.Delivery
+		}
+		if status == "" {
+			status = "Delivery unconfirmed"
+		}
+		if m.Receipts[target.Attempt] == "" || strings.HasPrefix(m.Receipts[target.Attempt], "Retrying: ") {
+			source := work.PromptSource{Kind: work.SourceMission, Mission: s.ID, Task: target.Task}
+			if m.From != "" {
+				source.Kind = work.SourceAgent
+			}
+			b.RecordPrompt(receiver, key, text, source)
+		}
+	}
+	return status
 }

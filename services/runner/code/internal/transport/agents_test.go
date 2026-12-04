@@ -460,3 +460,101 @@ func journalHas(t *testing.T, b *runner.Bench, e *runner.Execution, kind, text s
 	}
 	return false
 }
+
+func TestBoardPostRecoveredByDriver(t *testing.T) {
+	o := newOrchestration(t)
+	ctx := timeout(t)
+	o.grant(t, &pb.OrchestratorCeiling{MaxChildren: 3})
+	one, two, other := o.spawn(t, ctx, "Client"), o.spawn(t, ctx, "Server"), o.spawn(t, ctx, "Docs")
+	req := &pb.UpdateMissionRequest{MissionId: o.mission, OperationId: "owner-post", Change: &pb.UpdateMissionRequest_PostMessage{PostMessage: &pb.BoardPost{Text: "Use contract v2", TaskIds: []string{one.TaskId, two.TaskId}}}}
+	_, err := o.client.UpdateMission(bearer(ctx, o.orchKey), req)
+	denied(t, "post as owner", err)
+	for range 2 {
+		m, err := o.client.UpdateMission(bearer(ctx, ownerToken), req)
+		if err != nil || len(m.GetMessages()) != 1 || len(m.Messages[0].Recipients) != 3 {
+			t.Fatalf("post: %v %v", m, err)
+		}
+	}
+	// The owner RPC has already returned. A newly started driver must
+	// discover the recipients from disk without an in-memory delivery request.
+	for _, c := range []*pb.AgentChild{one, two, other} {
+		s := o.fake.session(c.SessionId)
+		select {
+		case <-s.Applied:
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+		s.Events <- agent.Event{Type: "turn_ended"}
+	}
+	o.bench.StartMissionDriver()
+	for _, c := range []*pb.AgentChild{one, two} {
+		select {
+		case op := <-o.fake.session(c.SessionId).Applied:
+			if !strings.Contains(op.Text, "Use contract v2") {
+				t.Fatal(op.Text)
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+	for {
+		mission, err := o.client.GetMission(bearer(ctx, ownerToken), &pb.GetMissionRequest{MissionId: o.mission})
+		if err != nil {
+			t.Fatal(err)
+		}
+		recipients := mission.Messages[0].Recipients
+		if recipients[0].Status == "Acknowledged by provider" && recipients[1].Status == "Acknowledged by provider" && recipients[2].Status == "Acknowledged by provider" {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	select {
+	case op := <-o.fake.session(other.SessionId).Applied:
+		t.Fatalf("unaddressed worker received %s", op.Text)
+	default:
+	}
+}
+
+func TestSharedMissionBoard(t *testing.T) {
+	o := newOrchestration(t)
+	ctx := timeout(t)
+	o.grant(t, nil)
+	kid := o.spawn(t, ctx, "Implement")
+	key := agentToken(t, o.fake.session(kid.SessionId).Open.Env)
+	post := &pb.AgentMissionBoardRequest{SessionId: kid.SessionId, Post: &pb.BoardPost{Text: "Interface changed"}, OperationId: "first"}
+	result, err := o.client.AgentMissionBoard(bearer(ctx, key), post)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := result.Messages[0]
+	if m.FromConversationId != kid.ConversationId || m.FromLabel != "Implement" || len(m.Recipients) != 1 || m.Recipients[0].ConversationId != o.orch.ID {
+		t.Fatal(m)
+	}
+	o.bench.StartMissionDriver()
+	select {
+	case op := <-o.fake.session(o.orch.ID).Applied:
+		if op.Origin == nil || op.Origin.Conversation != kid.ConversationId || !strings.Contains(op.Text, "Interface changed") {
+			t.Fatalf("holder received wrong provenance: %+v", op)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	post.SessionId = o.orch.ID
+	post.Post = &pb.BoardPost{Text: "Explain the migration", ReplyTo: m.Id}
+	reply, err := o.client.AgentMissionBoard(bearer(ctx, o.orchKey), post)
+	if err != nil || reply.Messages[0].ReplyTo != m.Id {
+		t.Fatal(reply, err)
+	}
+	history, err := o.client.AgentMissionBoard(bearer(ctx, key), &pb.AgentMissionBoardRequest{SessionId: kid.SessionId, AfterSeq: m.Seq})
+	if err != nil || len(history.Messages) != 1 || history.Messages[0].FromConversationId != o.orch.ID {
+		t.Fatal(history, err)
+	}
+	_, err = o.client.AgentMissionBoard(bearer(ctx, o.strangerK), &pb.AgentMissionBoardRequest{SessionId: o.stranger.ID, MissionId: o.mission})
+	denied(t, "nonparticipant board read", err)
+	_, err = o.client.AgentMissionBoard(bearer(ctx, key), post)
+	denied(t, "impersonating holder", err)
+}

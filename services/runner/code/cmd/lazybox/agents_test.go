@@ -77,6 +77,12 @@ func TestAgentsVerbRunsALineage(t *testing.T) {
 		return childSession != ""
 	})
 	kid := agentEnv(t, childNative, childSession)
+	if posted := r.cli(kid, "", "mission", "board", "--key", "test-board", "post", "Tokenizer ready"); posted.code != 0 || !strings.Contains(posted.stdout, "Tokenizer ready") {
+		t.Fatalf("board post: %+v", posted)
+	}
+	if history := r.cli(env, "", "mission", "board"); history.code != 0 || !strings.Contains(history.stdout, "Index the corpus") {
+		t.Fatalf("board history: %+v", history)
+	}
 	if out = r.cli(env, "", "agents", "ls"); out.code != 0 || !strings.Contains(out.stdout, "Orchestrating “Ship search”") || !strings.Contains(out.stdout, "Index the corpus") {
 		t.Fatalf("ls: %+v", out)
 	}
@@ -126,7 +132,7 @@ func TestAgentsVerbRunsALineage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(m.Tasks) != 1 || m.Tasks[0].Gate == "" || m.Tasks[0].Attempt.Role != "researcher" || len(m.Messages) != 3 {
+	if len(m.Tasks) != 1 || m.Tasks[0].Gate == "" || m.Tasks[0].Attempt.Role != "researcher" || len(m.Messages) != 4 || m.Messages[3].Kind != "board" {
 		t.Fatalf("mission: %+v", m)
 	}
 }

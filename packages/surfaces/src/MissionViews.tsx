@@ -103,11 +103,55 @@ function laneOf(lanes: Lane[], e: MissionEvent): number {
 }
 
 /** Every message between the mission's agents, one thread per pair, with who sent what. */
-export function MissionMessages({ mission, now }: { mission: Mission; now: number }) {
-  const threads = useMemo(() => messageThreads(mission.messages), [mission.messages]);
+export function MissionMessages({ mission, now, post }: { mission: Mission; now: number; post(text: string, tasks: string[], replyTo: string): Promise<unknown> }) {
+  const threads = useMemo(() => messageThreads(mission.messages.filter(m => m.kind !== 'board')), [mission.messages]);
   const open = useOpenConversation();
-  if (!threads.length) return <p className="mission-muted">No messages between agents yet. An orchestrator and the agents it started talk with <code>lazybox agents send</code>; each message lands here and in both conversations.</p>;
-  return <div className="mission-messages">{threads.map(t => <section key={t.key} className="message-thread" aria-label={`${t.a.label} and ${t.b.label}`}>
+  const [text, setText] = useState('');
+  const [tasks, setTasks] = useState<string[]>([]);
+  const [sending, setSending] = useState(false);
+  const [reply, setReply] = useState('');
+  const input = useRef<HTMLTextAreaElement>(null);
+  const posts = mission.messages.filter(m => m.kind === 'board');
+  const byId = new Map(posts.map(m => [m.id, m]));
+  const groups = new Map<string, typeof posts>();
+  for (const m of [...posts].reverse()) {
+    let root = m;
+    while (root.replyTo && byId.has(root.replyTo)) {
+      const parent = byId.get(root.replyTo)!;
+      if (parent.seq >= root.seq) break;
+      root = parent;
+    }
+    const key = root.replyTo || root.id;
+    const group = groups.get(key) || [];
+    group.push(m);
+    groups.set(key, group);
+  }
+  const available = mission.tasks.filter(t => !['done', 'accepted', 'canceled'].includes(t.status));
+  const selected = tasks.filter(id => available.some(t => t.id === id));
+  return <div className="mission-messages">
+    {!mission.canceled && <form className="mission-form" onSubmit={async e => {
+      e.preventDefault();
+      if (sending || !text.trim()) return;
+      setSending(true);
+      try { await post(text.trim(), selected, reply); setText(''); setReply(''); }
+      catch { /* MissionBoard displays the Runner error and preserves the draft. */ }
+      finally { setSending(false); }
+    }}>
+      <fieldset disabled={sending}><legend>Notify tasks</legend>{available.map(t => <label key={t.id}><input type="checkbox" checked={selected.includes(t.id)} onChange={e => setTasks(e.target.checked ? [...selected, t.id] : selected.filter(id => id !== t.id))}/>{t.title}</label>)}</fieldset>
+      {reply && <p>Replying to #{String(byId.get(reply)?.seq || reply)} <button type="button" disabled={sending} onClick={() => setReply('')}>Cancel reply</button></p>}
+      <label>Mission message<textarea ref={input} disabled={sending} value={text} onChange={e => setText(e.target.value)}/></label>
+      <button disabled={sending || !text.trim()}>{reply ? 'Post reply' : 'Post message'}</button>
+    </form>}
+    {[...groups.entries()].reverse().map(([key, group]) => <section className="board-thread" key={key} aria-label="Board discussion">
+      {group.map(m => <article key={m.id}>
+        <strong>{m.fromConversationId ? m.fromLabel : 'You'} · #{String(m.seq)}</strong>
+        {m.replyTo && <small> · Reply to {byId.has(m.replyTo) ? '#' + String(byId.get(m.replyTo)!.seq) : m.replyTo}</small>}
+        <p>{m.text}</p>
+        <ul>{m.recipients.map(r => <li key={r.taskId || r.conversationId}>{r.label || mission.tasks.find(t => t.id === r.taskId)?.title || r.taskId || 'Orchestrator'} · {r.status}</li>)}</ul>
+        {!mission.canceled && <button type="button" disabled={sending} onClick={() => { setReply(m.id); setTasks([]); input.current?.focus(); }}>Reply</button>}
+      </article>)}
+    </section>)}
+    {threads.map(t => <section key={t.key} className="message-thread" aria-label={`${t.a.label} and ${t.b.label}`}>
     <h5><button type="button" className="link-button" onClick={() => open(t.a.conversation)}>{t.a.label}</button><Icon name="send" size={11}/><button type="button" className="link-button" onClick={() => open(t.b.conversation)}>{t.b.label}</button><span>{t.messages.length}</span></h5>
     <ol>{t.messages.map(m => <li key={m.id} className={`thread-message kind-${m.kind}${m.fromConversationId === t.a.conversation ? ' side-a' : ' side-b'}`}>
       <span className="thread-from">{m.fromLabel || 'Agent'}{m.kind === 'report' && <b> reported</b>}<time>{ago(m.atUnixMillis, now)}</time></span>

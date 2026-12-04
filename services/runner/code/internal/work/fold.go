@@ -223,6 +223,7 @@ var agentMay = map[string]bool{
 	TaskReported:  true, // a child reporting its own task
 	GrantIssued:   true, // narrowed for its own child
 	GrantRevoked:  true, // a grant it narrowed
+	BoardPosted:   true,
 	MessageSent:   true, // to its parent or its own child
 	PlanProposed:  true, // an orchestrator, for the person to approve
 	LeaseClaimed:  true, // for its own task, or (an orchestrator) its agents' tasks
@@ -377,6 +378,8 @@ func (s *State) fold(e Event) error {
 	switch e.Type {
 	case CandidateReserved, CandidateReady, CandidateChecked, CandidateAccepted:
 		return s.foldCandidate(e)
+	case BoardPosted, BoardReceived:
+		return s.foldBoard(e)
 	case GrantIssued, GrantRevoked, MessageSent:
 		return s.foldGrant(e)
 	case PlanProposed, PlanApproved, PlanRejected, BudgetRaised, BudgetWarning, BudgetExhausted:

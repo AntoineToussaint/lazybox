@@ -3,9 +3,12 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent/agenttest"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/process"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/collections"
@@ -129,5 +132,160 @@ roles:
 	m, err = b.Work.Mission(m.ID)
 	if err != nil || len(m.Escalations) != 1 || len(m.Notices) != 1 || len(m.PendingActions) != 0 {
 		t.Fatal(m, err)
+	}
+}
+
+func TestBoardPostAtRunnerRestartWithBusyWorkers(t *testing.T) {
+	root := t.TempDir()
+	cleanupHosts(t, root)
+	first := fixtureBench(t, root)
+	mission, err := first.Work.Create(work.Human, "", "Update contract", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tasks, workers []string
+	for _, name := range []string{"Client", "Server", "Docs"} {
+		e, err := openAwaitingApproval(first)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, id, err := first.Work.AddTask(mission.ID, work.Human, "", "", name, "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, err = first.Work.Assign(mission.ID, id, work.Human, "", work.AttemptPayload{Conversation: conversationOf(e), Execution: e.ID, Workspace: e.CollectionID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tasks = append(tasks, id)
+		workers = append(workers, e.ID)
+	}
+	_, _, err = first.Work.Append(mission.ID, work.Draft{Type: work.BoardPosted, Subject: work.MissionSubject, Actor: work.Human, Payload: work.MessagePayload{Text: "Use contract v2", Tasks: tasks[:2]}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = first.Detach(); err != nil {
+		t.Fatal(err)
+	}
+	next := fixtureBench(t, root)
+	defer next.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err = next.Adopt(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err = next.drainMission(ctx, mission.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err = next.drainMission(ctx, mission.ID); err != nil {
+		t.Fatal(err)
+	}
+	for i, id := range workers {
+		e, err := next.Get(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		snap := e.Engine.Snapshot()
+		if len(snap.Pending) != 1 {
+			t.Fatalf("post changed approval for %s", id)
+		}
+		if i == 2 {
+			if len(snap.QueuedMessages) != 0 {
+				t.Fatal("unrelated worker received decision")
+			}
+			continue
+		}
+		if len(snap.QueuedMessages) != 1 || !strings.Contains(snap.QueuedMessages[0].Text, "Use contract v2") {
+			t.Fatalf("unexpected queue: %+v", snap.QueuedMessages)
+		}
+	}
+}
+
+func TestMissingBoardRecipientLeavesPendingSet(t *testing.T) {
+	b := fixtureBench(t, t.TempDir())
+	defer b.Close()
+	s, err := b.Work.Create(work.Human, "", "Board recovery", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, id, err := b.Work.AddTask(s.ID, work.Human, "", "", "Missing", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = b.Work.Assign(s.ID, id, work.Human, "", work.AttemptPayload{Conversation: "deleted", Workspace: "ws"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, _, err = b.Work.Append(s.ID, work.Draft{Subject: work.MissionSubject, Type: work.BoardPosted, Actor: work.Human, Payload: work.MessagePayload{Text: "Hello", Tasks: []string{id}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = b.drainMission(context.Background(), s.ID); err != nil {
+		t.Fatal(err)
+	}
+	s, err = b.Work.Mission(s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.HasPendingBoardPost() || s.Messages[0].Receipts[s.Task(id).Current().ID] != "Failed: conversation unavailable" {
+		t.Fatalf("undeliverable recipient: %+v", s.Messages[0])
+	}
+}
+
+type failedBoardRuntime struct {
+	SessionRuntime
+	lookupErr error
+	attempts  int
+}
+
+func (r *failedBoardRuntime) OperationReceipt(context.Context, string) (agent.Receipt, bool, error) {
+	return agent.Receipt{}, false, r.lookupErr
+}
+
+func (r *failedBoardRuntime) Apply(context.Context, agent.Operation) (agent.Receipt, error) {
+	r.attempts++
+	return agent.Receipt{}, errors.New("submission failed")
+}
+
+func TestBoardReceiptFailureDoesNotBlockOtherRecipients(t *testing.T) {
+	b := fixtureBench(t, t.TempDir())
+	defer b.Close()
+	mission, err := b.Work.Create(work.Human, "", "Board failures", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lookup := &failedBoardRuntime{lookupErr: errors.New("journal unavailable")}
+	submit := &failedBoardRuntime{}
+	var ids []string
+	for _, r := range []*failedBoardRuntime{lookup, submit} {
+		_, task, err := b.Work.AddTask(mission.ID, work.Human, "", "", "Worker", "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.mu.Lock()
+		b.archives[task] = &Execution{ID: task, Engine: r}
+		b.mu.Unlock()
+		defer func() { b.mu.Lock(); delete(b.archives, task); b.mu.Unlock() }()
+		_, _, err = b.Work.Assign(mission.ID, task, work.Human, "", work.AttemptPayload{Conversation: task, Workspace: "ws"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, task)
+	}
+	_, _, err = b.Work.Append(mission.ID, work.Draft{Subject: work.MissionSubject, Type: work.BoardPosted, Actor: work.Human, Payload: work.MessagePayload{Text: "hello", Tasks: ids}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		if err = b.drainMission(context.Background(), mission.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := b.Work.Mission(mission.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.HasPendingBoardPost() || lookup.attempts != 0 || submit.attempts != 2 {
+		t.Fatalf("pending=%v lookup submissions=%d other submissions=%d", s.HasPendingBoardPost(), lookup.attempts, submit.attempts)
 	}
 }

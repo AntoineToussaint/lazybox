@@ -95,7 +95,7 @@ try {
   assert.deepEqual(await inbox.locator('.group-needs-input .inbox-title').allInnerTexts(), ['Bump dependencies', 'Ship release notes'], 'newest first');
   const review = inbox.locator('.inbox-item').filter({hasText: 'Refactor the parser'});
   await expect(review).toContainText('Alpha feature');
-  await expect(review).toContainText('Claude · claude-fable-5');
+  await expect(review).toContainText('Claude · Fable 5');
   await expect(review.locator('.inbox-line')).toHaveText('Turn ended · All 42 tests pass.');
   await expect(review.locator('.inbox-age')).toHaveText('now');
   await expect(inbox.locator('.inbox-item').filter({hasText: 'Ship release notes'}).locator('.inbox-line')).toHaveText('Question · Which version should the notes cover?');

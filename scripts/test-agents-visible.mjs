@@ -120,7 +120,7 @@ try {
     await expect(line.locator('.conversation-agent')).toHaveCount(0);
     const box = await line.boundingBox(); assert.ok(box.height <= 30, `one line per conversation (${box.height}px)`);
   }
-  await expect(lines.filter({hasText: 'Index the API'}).locator('.conversation-link')).toHaveAttribute('title', /Claude · claude-fable-5/);
+  await expect(lines.filter({hasText: 'Index the API'}).locator('.conversation-link')).toHaveAttribute('title', /Claude · Fable 5/);
   const fold = alpha.getByRole('button', {name: /^Fold the 3 conversations of Alpha feature/});
   await fold.click();
   await expect(lines).toHaveCount(0);

@@ -31,6 +31,7 @@ const server=await createServer({...testViteCache(import.meta.url),configFile:fa
 try{
  await server.listen();await mkdir('.cache',{recursive:true});browser=await webkit.launch();const page=await browser.newPage({viewport:{width:1440,height:900}});page.setDefaultTimeout(15000);
  const errors=[];await collectPageErrors(page, errors);
+ await page.clock.install();
  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=${session.id}#token=${f.token}`);
  const chat=page.locator('.embedded-chat:visible').first(),bar=chat.getByRole('region',{name:'What the agent is doing'});
 
@@ -61,7 +62,9 @@ try{
    return [x,y,width,height];
  }));
  const quietLayout = await geometry();
- await expect(backgroundAction).toBeVisible({timeout:30000});
+ await expect(backgroundAction).toBeHidden();
+ await page.clock.fastForward(20_000);
+ await expect(backgroundAction).toBeVisible();
  assert.deepEqual(await geometry(), quietLayout, 'offering the action preserves the layout');
  checkCommand.write(output);
  await expect(out).toContainText('CHECK_TAIL_LINE');
@@ -88,6 +91,8 @@ try{
  await expect(out).toHaveCount(0);
  await expect(bar.getByRole('button',{name:'More output'})).toHaveCount(0);
  await expect(bar.getByRole('button',{name:'Stop command'})).toBeVisible();
+ // Subsequent journal events are stamped by the fixture on the host clock.
+ await page.clock.setSystemTime(new Date());
  await page.reload();
  await expect(bar.locator('.live-bar-code')).toHaveText('pnpm run check');
  await expect(out).toHaveCount(0);

@@ -528,6 +528,9 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   // Words dictated into this box count before `message` shows them: a key pressed right after them can
   // run before that render (a busy machine). The form's submit waits for the last words (Composer).
   const saidHere = () => dictating() && voiceState().kind === 'composer' && !!voiceState().text.trim() && document.activeElement === composer.current;
+  const oldest = workingTurn ? queued[0] : undefined;
+  const attempt = oldest && queuedDelivery.attemptFor(oldest.operationId);
+  const canPromoteOldest = oldest && !oldest.editing && (!attempt || attempt.state === 'failed');
   const sendNow = () => {
     if (sendingRef.current) {
       if (followUp.current.trim()) setNextPriority({session: sessionID, text: followUp.current});
@@ -538,9 +541,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
       composer.current?.form?.requestSubmit();
       return;
     }
-    const oldest = workingTurn ? queued[0] : undefined;
-    const attempt = oldest && queuedDelivery.attemptFor(oldest.operationId);
-    if (oldest && !oldest.editing && (!attempt || attempt.state === 'failed')) { jumpToLatest(); void queuedDelivery.deliver(oldest.operationId, 'now'); }
+    if (canPromoteOldest) { jumpToLatest(); void queuedDelivery.deliver(oldest.operationId, 'now'); }
   };
   useActions({
     'chat.send-now': mode === 'agent' && !!sessionID && {
@@ -953,7 +954,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
             {continueElsewhere && continuingElsewhere && <ContinueElsewhereDialog session={session} profiles={profileList || []} onContinue={continueElsewhere}
               onClose={() => { setContinuingElsewhere(false); requestAnimationFrame(() => { const active = document.activeElement; if (!active || active === document.body) composer.current?.focus({ preventScroll: true }); }); }}/>}</>}/></CodeRunContext.Provider>
           {delivery && !transcript.turnRunning && <DeliveryVerdict outcome={delivery} folded onEvidence={openCommand ? e => openCommand(e.commandId) : undefined}/>}
-          {!transcript.error && <LiveBar api={api} session={session} sessionID={sessionID} live={live} disconnected={disconnected} activity={transcript.activity} viewState={viewState} onInterrupt={() => void interrupt()}
+          {!transcript.error && <LiveBar onSendDuringWait={canCompose && !sending && (canSend || canPromoteOldest) ? sendNow : undefined} api={api} session={session} sessionID={sessionID} live={live} disconnected={disconnected} activity={transcript.activity} viewState={viewState} onInterrupt={() => void interrupt()}
             onOpenCommand={openCommand} onOpenFile={session?.collectionId ? openFile : undefined}/>}
           {!transcript.error && !disconnected && <QueuedMessages session={session} queued={queued} turnRunning={transcript.turnRunning} live={live} agentName={agentName} activity={transcript.activity} delivery={queuedDelivery} sendNowKey={sendNowKey}/>}
           {visibleOutgoing.map(row => <div className="outgoing-message" role="status" key={row.id}>

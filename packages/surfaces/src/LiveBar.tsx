@@ -6,7 +6,7 @@ import type { ViewStateStore } from '@lazybox/platform';
 import { Icon } from './Icons';
 import { LiveIndicator, useNow } from './LiveIndicator';
 import { elapsedLabel, type LiveStatus } from './live-status';
-import { isManagedCommandTool, mayNeverEnd, offersBackground, outputLines, rootStep, runningCommand, stepDetail, commandParts } from './live-step';
+import { isManagedCommandTool, mayNeverEnd, stepWait, offersBackground, outputLines, rootStep, runningCommand, stepDetail, commandParts } from './live-step';
 import { LiveActivity } from './SessionNotices';
 import { SubagentTray, useBackgroundRunning } from './SubagentTray';
 import './live-bar.css';
@@ -83,7 +83,7 @@ function useSessionCommands(api: RunnerClient, sessionId: string, active: boolea
  * on request, hidden when it is in the way, or the whole of it in the
  * console), the right Stop, and the sub-agents and background commands at work.
  */
-export function LiveBar({ api, session, sessionID, live, disconnected, activity, viewState, onInterrupt, onOpenCommand, onOpenFile }: {
+export function LiveBar({ api, session, sessionID, live, disconnected, activity, viewState, onInterrupt, onSendDuringWait, onOpenCommand, onOpenFile }: {
   api: RunnerClient;
   session?: Session;
   sessionID: string;
@@ -94,6 +94,7 @@ export function LiveBar({ api, session, sessionID, live, disconnected, activity,
   /** Remembers whether the output is shown. */
   viewState?: ViewStateStore;
   onInterrupt(): void;
+  onSendDuringWait?: () => void;
   /** Shows a managed command in the console. */
   onOpenCommand?(commandId: string): void;
   /** Opens a file the output names (`main.go:42`). */
@@ -188,6 +189,7 @@ export function LiveBar({ api, session, sessionID, live, disconnected, activity,
     } catch (e) { setError(`Could not move it to the background: ${humanError(e)}`); setMoving(''); }
   };
   // The agent's own shell step (not `lazybox run`) that may never end: only interrupting the turn ends the wait.
+  const waitingOn = !managed && step ? stepWait(step) : undefined;
   const neverEnds = !managed && !!step && !isManagedCommandTool(step.name) && mayNeverEnd(detail.full);
   // The bar's buttons, and copying what runs, on a right-click.
   const menu = contextMenu('live-bar', () => [
@@ -238,7 +240,9 @@ export function LiveBar({ api, session, sessionID, live, disconnected, activity,
         onKeyDown={event => { if (event.key === 'Escape' && expanded) { event.stopPropagation(); expand(false); } }}>{lines.length ? <LogTail key={managed.id} text={tail} count={expanded ? 40 : 3} actions={tailActions}/> : <span className="live-bar-quiet">No output yet.</span>}</pre>
       <button type="button" className="icon-button live-bar-hide" aria-label="Hide output" title="Hide the output here. The command keeps running; Show output brings it back." onClick={() => showOutput(false)}><Icon name="close" size={12}/></button>
     </div>}
-    {neverEnds && <p className="live-bar-hint" role="note"><Icon name="alert" size={12}/><span>This looks like a server or watcher. To keep it running while {agentLabel(session)} continues, start it with <code>lazybox run</code>.</span></p>}
+    {waitingOn && <div className="live-bar-hint" role="note"><span>Waiting for {waitingOn}. Interrupting this turn can cancel the command and any follow-up, including a merge.</span>
+      {onSendDuringWait && <button className="live-bar-button" type="button" onClick={onSendDuringWait}>Interrupt wait and send message</button>}</div>}
+    {!waitingOn && neverEnds && <p className="live-bar-hint" role="note"><Icon name="alert" size={12}/><span>This looks like a server or watcher. To keep it running while {agentLabel(session)} continues, start it with <code>lazybox run</code>.</span></p>}
     {movedNotice}
     {error && <p className="live-bar-error" role="alert">{error}</p>}
     {background > 0 && <SubagentTray live={live} rootBusy={false}/>}

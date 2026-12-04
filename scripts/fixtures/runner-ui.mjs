@@ -125,7 +125,7 @@ export async function startRunnerFixture() {
     { id: '101', name: 'api', fullName: 'fixture-team/api', private: true, defaultBranch: 'main', htmlUrl: 'https://github.com/fixture-team/api' },
     { id: '102', name: 'web', fullName: 'fixture-team/web', private: false, defaultBranch: 'main', htmlUrl: 'https://github.com/fixture-team/web' },
   ];
-  let catalogRemote=[], catalogUpdated='0';const unusedBranches=new Map();const preparationFailures=new Set();const prepared=[];
+  let catalogRemote=[], catalogUpdated='0';const preparationFailures=new Set();const prepared=[];
   // "Start from": origin's branches for every repository (main the default; the
   // newest commit first), the branch each repository last started from, and
   // how often origin was asked (the picker asks only when it opens).
@@ -806,11 +806,6 @@ actions:
        const known=body.remote?originBranches:originBranches.filter(b=>b.name==='main'||start.recent.includes(b.name));
        return json({repositoryIdentity:body.repositoryIdentity,defaultBranch:'main',startFrom:start.branch,recent:start.recent,branches:[...known].sort((a,b)=>Number(b.committedAtUnixMillis)-Number(a.committedAtUnixMillis)),remote:!!body.remote});
       }
-      case 'DeleteLocalBranch': {
-       const deleted=unusedBranches.get(body.repositoryId)?.delete(body.branch);
-       if(!deleted)return error('failed_precondition','Branch is checked out in a worktree');
-       mutations.push({method,body});return json({});
-      }
       case 'PrepareWorkspace': {
        mutations.push({method,body});const values=[];const members=[];
        for(const [identity,branch] of Object.entries(body.startFrom||{}))if(branch&&!originBranches.some(b=>b.name===branch))return error('failed_precondition',`${identity.replace(/^github:/,'')} has no branch ${branch} on origin: choose another to start from`);
@@ -819,7 +814,7 @@ actions:
         const changed=replacedRepositories.get(identity);if(changed){res.writeHead(200,{'Content-Type':'application/connect+json'});res.end(Buffer.concat([...values.map(v=>frame(v)),frame({identity,replaced:{identity,name:choice.name,hasCopy:!!changed.hasCopy}}),frame({error:{code:'failed_precondition',message:`could not prepare ${choice.name}: ${changed.hasCopy?"the repository's history changed on GitHub since Lazybox copied it; replace Lazybox's copy to continue":'on GitHub this name now belongs to another repository than the one Lazybox listed; use the repository GitHub has now to continue'}`}},2)]));return;}
         let repo=library.find(r=>r.id===choice.repositoryId);if(!repo){if(preparationFailures.delete(identity)){res.writeHead(200,{'Content-Type':'application/connect+json'});res.end(Buffer.concat([...values.map(v=>frame(v)),frame({error:{code:'failed_precondition',message:'Fixture preparation failure'}},2)]));return;}const remote=githubRepositories.find(r=>'github:'+r.fullName.toLowerCase()===identity);repo={id:remote?'github-'+remote.id:'local-'+(library.length+1),name:choice.name.split('/').at(-1),path:choice.path||'/fixture/repos/'+remote.id,gitIdentity:identity};library.push(repo);prepared.push(identity);}values.push({identity,message:'Preparing '+choice.name});members.push({repositoryId:repo.id,name:repo.name||repo.id,...(body.branch&&!body.collectionId?{branch:body.branch}:{})});}
        let collection=requests.get(body.requestKey);
-       const conflicting=members.find(spec=>unusedBranches.get(spec.repositoryId)?.has(body.branch)||collections.some(c=>c.members.some(m=>m.spec.repositoryId===spec.repositoryId&&m.spec.branch===body.branch)));
+       const conflicting=members.find(spec=>collections.some(c=>c.state!=='deleted'&&c.members.some(m=>m.spec.repositoryId===spec.repositoryId&&m.spec.branch===body.branch)));
        if(!collection&&!body.collectionId&&body.branch&&conflicting){
         res.writeHead(200,{'Content-Type':'application/connect+json'});res.end(Buffer.concat([frame({conflictingRepositoryId:conflicting.repositoryId,conflictingRepositoryName:conflicting.name}),frame({error:{code:'already_exists',message:'branch already exists; choose a new collection branch'}},2)]));return;
        }
@@ -1563,7 +1558,7 @@ actions:
   const endpoint = join(directory, 'endpoint.json');
   const publish = () => writeFile(endpoint, JSON.stringify({ url, token, runnerId: 'fixturerunneridentity' }), { mode: 0o600 });
   await publish();
-  return { unlisted, set refuseRun(message) { refuseRun = message; }, set refuseStop(message) { refuseStop = message; }, set loseRunReply(lose) { loseRunReply = lose; }, claudeAuth, arrangement, get runnerSettings() { return runnerSettings; }, freezeSession: id => frozenSessions.set(id, structuredClone(sessions.find(value => value.id === id))), thawSession: id => frozenSessions.delete(id), items, versionInfo, reviewBriefs, fileFinding, finishReview, authorFixed, resolveFinding, reopenFinding, exchange, power, config, extensions, browser, artifacts: artifactStore, themeFolder, remote, checkpoints, setCheckpoints, attachments, set telemetry(fn) { telemetry = fn; }, set attachmentReadDelayMs(value) { attachmentReadDelayMs = value; }, set terminalStartDelayMs(value) { terminalStartDelayMs = value; }, terminalOutput, set tailReadDelayMs(value) { tailReadDelayMs = value; }, runner, missions, processes, processHosting, terminals, commands, runtimeCommands, runtimes, runtimeFor, finishSetup, runtimeTiming, previewPort, startRun, startTerminalRun, streamCommand, claimedShares, githubRepositories, unusedBranches, preparationFailures, prepared, startFrom, branchListings, ownership, replacedRepositories, refreshedRepositories, repositoryRequests, workspaceFiles, openEvents, reviews, reviewOf, diffs, workingFiles,
+  return { unlisted, set refuseRun(message) { refuseRun = message; }, set refuseStop(message) { refuseStop = message; }, set loseRunReply(lose) { loseRunReply = lose; }, claudeAuth, arrangement, get runnerSettings() { return runnerSettings; }, freezeSession: id => frozenSessions.set(id, structuredClone(sessions.find(value => value.id === id))), thawSession: id => frozenSessions.delete(id), items, versionInfo, reviewBriefs, fileFinding, finishReview, authorFixed, resolveFinding, reopenFinding, exchange, power, config, extensions, browser, artifacts: artifactStore, themeFolder, remote, checkpoints, setCheckpoints, attachments, set telemetry(fn) { telemetry = fn; }, set attachmentReadDelayMs(value) { attachmentReadDelayMs = value; }, set terminalStartDelayMs(value) { terminalStartDelayMs = value; }, terminalOutput, set tailReadDelayMs(value) { tailReadDelayMs = value; }, runner, missions, processes, processHosting, terminals, commands, runtimeCommands, runtimes, runtimeFor, finishSetup, runtimeTiming, previewPort, startRun, startTerminalRun, streamCommand, claimedShares, githubRepositories, preparationFailures, prepared, startFrom, branchListings, ownership, replacedRepositories, refreshedRepositories, repositoryRequests, workspaceFiles, openEvents, reviews, reviewOf, diffs, workingFiles,
     availability, acp, mcp, tracked,
     /** A conversation's open journal, without replacing it (openEvents starts a new one). */
     eventsOf: id => eventStreams.get(id),

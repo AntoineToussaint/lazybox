@@ -85,6 +85,16 @@ again or create another workspace. An empty Git repository needs an initial
 commit before Lazybox can create its worktree. Create the commit, push it if
 the repository has a remote, then retry the same request.
 
+A request using the default starting point can resume a free local branch
+previously owned by a deleted workspace. The worktree opens at the existing
+branch tip. Changes compares it with the common ancestor of that tip and the
+repository's default branch. An unrelated local branch, a branch reserved by a
+current workspace or checked out in another Git worktree, or a request with an
+explicit starting point and an existing branch name requires a different name.
+Workspace deletion retains local branches so their commits remain available.
+Automatic branch deletion is outside this workflow. The existing
+`DeleteLocalBranch` RPC is retained for client compatibility.
+
 ### Start from another branch
 
 When the work belongs on a long-lived branch rather than the default one (a

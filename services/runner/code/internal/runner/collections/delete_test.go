@@ -2,6 +2,7 @@ package collections
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -60,6 +61,47 @@ func TestDeleteWorktreesFencesStartsAndPreservesSourcesBranchesAndRetryIdentity(
 		t.Fatal("restart restored deleted workspace")
 	}
 }
+func TestDeletedWorkspaceBranchCanBeReusedWithItsCommits(t *testing.T) {
+	ctx := context.Background()
+	repo := repoTest(t)
+	m := newTest(t, t.TempDir(), repo)
+	spec := specTest(repo.ID)
+	spec.Members[0].Branch = "feature/reusable"
+	first, err := m.Create(ctx, "first", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := first.Members[0].Path
+	gitTest(t, path, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-m", "workspace history")
+	tip := gitTest(t, path, "rev-parse", "HEAD")
+	inactive := func(string) bool { return false }
+	if _, err := m.BeginDeletion(ctx, first.ID, first.Name, false, false, false, inactive); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.FinishDeletion(ctx, first.ID, false, inactive); err != nil {
+		t.Fatal(err)
+	}
+	// An explicit starting point must never be replaced with the old tip.
+	explicit := specTest(repo.ID)
+	explicit.Members[0].Branch = spec.Members[0].Branch
+	explicit.Members[0].BaseRef = "refs/heads/main"
+	if _, err := m.Create(ctx, "explicit", explicit); !errors.Is(err, ErrBranchExists) {
+		t.Fatalf("explicit base should conflict with the existing branch: %v", err)
+	}
+	gitTest(t, repo.Path, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-m", "default branch advances")
+	second, err := m.Create(ctx, "second", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	member := second.Members[0]
+	if member.Branch != spec.Members[0].Branch || gitTest(t, member.Path, "rev-parse", "HEAD") != tip {
+		t.Fatal("workspace did not resume the original branch tip")
+	}
+	if member.BaseRef != "refs/heads/main" || member.BaseCommit != first.Members[0].BaseCommit {
+		t.Fatalf("comparison base should be the common commit with main: %+v", member)
+	}
+}
+
 func TestDeletionWithIgnoredGeneratedDirectories(t *testing.T) {
 	ctx := context.Background()
 	repo := repoTest(t)

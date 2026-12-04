@@ -63,6 +63,7 @@ type Member struct {
 	BaseCommit string `json:"baseCommit"`
 	CommonDir  string `json:"commonDir"`
 	Ready      bool   `json:"ready"`
+	ReuseTip   string `json:"reuseTip,omitempty"`
 }
 
 // ErrBranchExists indicates a branch is already present in a selected repository.
@@ -681,28 +682,33 @@ func (m *Manager) planMembers(ctx context.Context, c Collection, specs []MemberS
 		if branches[branchKey] {
 			return Collection{}, errors.New("two worktrees cannot own the same branch")
 		}
-		// Explicit branches are new branches too. Existing branches are never
-		// taken over; that requires a separate, deliberate adoption operation.
-		exists, err := m.branchExists(ctx, r.Path, s.Branch)
-		if err != nil {
-			return Collection{}, err
-		}
-		if exists && implicitBranch && c.State == "ready" {
-			// A previously removed checkout can leave its branch behind.
-			// Re-adding creates a new branch and leaves that history intact.
-			base := s.Branch
-			for suffix := 2; exists; suffix++ {
-				s.Branch = fmt.Sprintf("%s-%d", base, suffix)
-				branchKey = m.common[r.ID] + "\x00" + s.Branch
-				exists, err = m.branchExists(ctx, r.Path, s.Branch)
-				if err != nil {
-					return Collection{}, err
-				}
-				exists = exists || branches[branchKey]
+		var reuseTip string
+		for suffix, base := 2, s.Branch; ; suffix++ {
+			inUse, err := m.branchInUse(ctx, r, s.Branch)
+			if err != nil {
+				return Collection{}, err
 			}
-		}
-		if exists {
-			return Collection{}, &BranchConflict{RepositoryID: r.ID, RepositoryName: r.Name}
+			exists, err := m.branchExists(ctx, r.Path, s.Branch)
+			if err != nil {
+				return Collection{}, err
+			}
+			if !branches[branchKey] && !inUse {
+				if !exists {
+					break
+				}
+				if s.BaseRef == "HEAD" && m.deletedWorkspaceOwnedBranch(r, s.Branch) {
+					reuseTip, err = m.git(ctx, r.Path, "rev-parse", "--verify", "refs/heads/"+s.Branch)
+					if err != nil {
+						return Collection{}, err
+					}
+					break
+				}
+			}
+			if !implicitBranch || c.State != "ready" {
+				return Collection{}, &BranchConflict{RepositoryID: r.ID, RepositoryName: r.Name}
+			}
+			s.Branch = fmt.Sprintf("%s-%d", base, suffix)
+			branchKey = m.common[r.ID] + "\x00" + s.Branch
 		}
 		branches[branchKey] = true
 		// No explicit base: origin's default branch as last fetched (base.go),
@@ -714,13 +720,20 @@ func (m *Manager) planMembers(ctx context.Context, c Collection, specs []MemberS
 				return Collection{}, fmt.Errorf("%s: %w", s.Name, err)
 			}
 			s.BaseRef, commit = base.Ref, base.Commit
+			if reuseTip != "" {
+				commit, err = m.git(ctx, r.Path, "merge-base", reuseTip, base.Commit)
+				if err != nil {
+					return Collection{}, fmt.Errorf("comparison base for resumed branch %s: %w", s.Branch, err)
+				}
+			}
 		} else {
+			var err error
 			commit, err = m.git(ctx, r.Path, "rev-parse", "--verify", "--end-of-options", s.BaseRef+"^{commit}")
 			if err != nil {
 				return Collection{}, fmt.Errorf("base ref for %s: %w", s.Name, err)
 			}
 		}
-		c.Members = append(c.Members, Member{MemberSpec: s, Path: filepath.Join(c.Root, s.Name), BaseCommit: commit, CommonDir: m.common[r.ID]})
+		c.Members = append(c.Members, Member{MemberSpec: s, Path: filepath.Join(c.Root, s.Name), BaseCommit: commit, CommonDir: m.common[r.ID], ReuseTip: reuseTip})
 	}
 	return c, nil
 }
@@ -749,12 +762,24 @@ func (m *Manager) provision(ctx context.Context, c Collection) (Collection, erro
 		if !ok || m.common[r.ID] != member.CommonDir {
 			return fail(fmt.Errorf("repository %q: expected Git source %q is unavailable or changed", member.Name, member.CommonDir))
 		}
+		checkoutTip := member.BaseCommit
+		if member.ReuseTip != "" {
+			checkoutTip = member.ReuseTip
+		}
 		_, err := os.Lstat(member.Path)
 		if errors.Is(err, os.ErrNotExist) {
 			if member.Ready {
 				return fail(errors.New("previously provisioned worktree is missing; refusing to recreate it"))
 			}
-			_, err = m.git(ctx, r.Path, "worktree", "add", "-b", member.Branch, "--", member.Path, member.BaseCommit)
+			if member.ReuseTip != "" {
+				tip, tipErr := m.git(ctx, r.Path, "rev-parse", "--verify", "refs/heads/"+member.Branch)
+				if tipErr != nil || tip != checkoutTip {
+					return fail(errors.New("local branch changed during workspace preparation"))
+				}
+				_, err = m.git(ctx, r.Path, "worktree", "add", "--", member.Path, member.Branch)
+			} else {
+				_, err = m.git(ctx, r.Path, "worktree", "add", "-b", member.Branch, "--", member.Path, member.BaseCommit)
+			}
 		}
 		if err != nil {
 			return fail(err)
@@ -764,8 +789,8 @@ func (m *Manager) provision(ctx context.Context, c Collection) (Collection, erro
 		}
 		if !member.Ready {
 			head, err := m.git(ctx, member.Path, "rev-parse", "HEAD")
-			if err != nil || head != member.BaseCommit {
-				return fail(errors.New("unfinished worktree no longer matches its pinned base; preserve it for inspection"))
+			if err != nil || head != checkoutTip {
+				return fail(errors.New("unfinished worktree no longer matches its pinned checkout; preserve it for inspection"))
 			}
 			branch, err := m.git(ctx, member.Path, "symbolic-ref", "--short", "HEAD")
 			if err != nil || branch != member.Branch {
@@ -1130,6 +1155,40 @@ func (m *Manager) gitOutput(ctx context.Context, path string, stdout io.Writer, 
 	}
 	return nil
 }
+
+// branchInUse covers workspaces whose Git checkout is missing or pending,
+// as well as branches checked out outside Lazybox.
+func (m *Manager) branchInUse(ctx context.Context, repo Repository, branch string) (bool, error) {
+	for _, workspace := range m.items {
+		if workspace.State == "deleted" {
+			continue
+		}
+		for _, member := range workspace.Members {
+			if member.CommonDir == m.common[repo.ID] && member.Branch == branch {
+				return true, nil
+			}
+		}
+	}
+	field := worktreeField{want: "branch refs/heads/" + branch}
+	err := m.gitOutput(ctx, repo.Path, &field, "worktree", "list", "--porcelain", "-z")
+	return field.found, err
+}
+
+// Only a previously provisioned member authorizes resuming a local branch.
+func (m *Manager) deletedWorkspaceOwnedBranch(repo Repository, branch string) bool {
+	for _, workspace := range m.items {
+		if workspace.State != "deleted" {
+			continue
+		}
+		for _, member := range workspace.Members {
+			if member.Ready && member.CommonDir == m.common[repo.ID] && member.Branch == branch {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (m *Manager) branchExists(ctx context.Context, repo, branch string) (bool, error) {
 	// for-each-ref exits successfully for an absent ref, so genuine Git errors
 	// cannot be mistaken for permission to create a branch.

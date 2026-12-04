@@ -48,9 +48,9 @@ func (m *Manager) deletionPreview(ctx context.Context, c Collection, active func
 			repo, ok := m.repos[member.RepositoryID]
 			verified := ok && m.common[repo.ID] == member.CommonDir
 			m.mu.Unlock()
-			if orphanedMember(c, member) {
+			if missingMemberSource(c, member) && missingWorktreeLink(member.Path, member.CommonDir) {
 				p.Dirty = append(p.Dirty, member.Name)
-				p.DiscardReasons = append(p.DiscardReasons, member.Name+": the source Git directory is missing. Discarding removes the remaining workspace files.")
+				p.DiscardReasons = append(p.DiscardReasons, member.Name+": the source Git directory is unavailable at its recorded path. Discarding removes the remaining workspace files. If the clone was moved or unmounted, run git worktree prune in it after deletion to release the branch.")
 				continue
 			}
 			if verified && member.Path == filepath.Join(c.Root, member.Name) && missingWorktreeLink(member.Path, member.CommonDir) {
@@ -282,8 +282,13 @@ func (m *Manager) FinishDeletion(ctx context.Context, id string, discard bool, a
 		repo, ok := m.repos[member.RepositoryID]
 		verified := ok && m.common[repo.ID] == member.CommonDir
 		m.mu.Unlock()
-		if discard && orphanedMember(c, member) {
-			continue
+		if missingMemberSource(c, member) {
+			if _, err := os.Lstat(member.Path); errors.Is(err, os.ErrNotExist) {
+				continue // A previous attempt may already have removed this member.
+			}
+			if discard && missingWorktreeLink(member.Path, member.CommonDir) {
+				continue
+			}
 		}
 		if !verified {
 			return fail(errors.New("source repository changed; cleanup refused"))
@@ -337,21 +342,18 @@ func (m *Manager) removeWorktree(ctx context.Context, member Member, discard boo
 	return m.removeRegisteredWorktree(ctx, repo, member, discard)
 }
 
+func missingMemberSource(c Collection, member Member) bool {
+	if member.Path != filepath.Join(c.Root, member.Name) || !filepath.IsAbs(member.CommonDir) {
+		return false
+	}
+	_, err := os.Lstat(member.CommonDir)
+	return errors.Is(err, os.ErrNotExist)
+}
+
 // A missing link can be recreated. Existing Git metadata, symlinks and
 // non-directories are left alone even if the path was once registered. A
 // .git file still counts as missing when it names a removed administrative
 // directory of this repository (<common>/worktrees/<name>).
-// orphanedMember recognizes a damaged checkout whose recorded source is gone.
-func orphanedMember(c Collection, member Member) bool {
-	if member.Path != filepath.Join(c.Root, member.Name) || !filepath.IsAbs(member.CommonDir) {
-		return false
-	}
-	if _, err := os.Lstat(member.CommonDir); !errors.Is(err, os.ErrNotExist) {
-		return false
-	}
-	return missingWorktreeLink(member.Path, member.CommonDir)
-}
-
 func missingWorktreeLink(path, commonDir string) bool {
 	canonical, err := filepath.EvalSymlinks(path)
 	if err != nil || canonical != path {

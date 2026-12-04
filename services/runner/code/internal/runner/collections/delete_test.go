@@ -524,7 +524,7 @@ func TestDeleteMemberAfterSourceDisappears(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(preview.Dirty) != 1 || preview.Dirty[0] != member.Name || len(preview.DiscardReasons) != 1 || !strings.Contains(preview.DiscardReasons[0], "source Git directory is missing") {
+			if len(preview.Dirty) != 1 || preview.Dirty[0] != member.Name || len(preview.DiscardReasons) != 1 || !strings.Contains(preview.DiscardReasons[0], "git worktree prune") {
 				t.Fatalf("unexpected discard preview: %+v", preview)
 			}
 			if _, err := m.BeginDeletion(ctx, c.ID, c.Name, false, false, false, inactive); err == nil {
@@ -540,7 +540,71 @@ func TestDeleteMemberAfterSourceDisappears(t *testing.T) {
 				t.Fatalf("workspace remains: %v", err)
 			}
 			if !tc.deleteSource {
+				moved := repo.Path + ".moved"
+				list := gitTest(t, moved, "worktree", "list", "--porcelain")
+				if !strings.Contains(list, "worktree "+member.Path+"\n") || !strings.Contains(list, "prunable ") {
+					t.Fatalf("expected stale registration: %s", list)
+				}
+				gitTest(t, moved, "worktree", "prune")
+				if list := gitTest(t, moved, "worktree", "list", "--porcelain"); strings.Contains(list, "worktree "+member.Path+"\n") {
+					t.Fatalf("registration survived prune: %s", list)
+				}
 				gitTest(t, repo.Path+".moved", "rev-parse", "refs/heads/"+member.Branch)
+			}
+		})
+	}
+}
+
+func TestFinishDeletionAfterSourceAndMemberDisappear(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		restart, crash bool
+	}{
+		{name: "missing member"}, {name: "missing member after restart", restart: true},
+		{name: "restart after root removal", restart: true, crash: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			inactive := func(string) bool { return false }
+			repo := repoTest(t)
+			root := t.TempDir()
+			m := newTest(t, root, repo)
+			c, err := m.Create(ctx, "missing-member", specTest(repo.ID))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.crash {
+				if _, err := m.BeginDeletion(ctx, c.ID, c.Name, true, false, false, inactive); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.RemoveAll(repo.Path); err != nil {
+				t.Fatal(err)
+			}
+			path := c.Members[0].Path
+			if tc.crash {
+				path = c.Root
+			}
+			if err := os.RemoveAll(path); err != nil {
+				t.Fatal(err)
+			}
+			if tc.restart {
+				if err := m.Close(); err != nil {
+					t.Fatal(err)
+				}
+				m = newTest(t, root, repo)
+			}
+			if !tc.crash {
+				if _, err := m.BeginDeletion(ctx, c.ID, c.Name, false, false, false, inactive); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err := m.FinishDeletion(ctx, c.ID, tc.crash, inactive)
+			if err != nil || got.State != "deleted" {
+				t.Fatalf("finish: state %q, error %v", got.State, err)
+			}
+			if _, err := os.Lstat(c.Root); !os.IsNotExist(err) {
+				t.Fatalf("workspace remains: %v", err)
 			}
 		})
 	}

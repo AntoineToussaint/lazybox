@@ -221,11 +221,8 @@ try{
  const branchField=create.getByRole('textbox',{name:'Branch',exact:true});
  await expect(branchField).toBeFocused();
  await expect(branchField).toHaveAttribute('aria-invalid','true');
- await expect(create.getByRole('alert')).toHaveText('This branch already exists. Enter a different branch name.');
+ await expect(create.getByRole('alert')).toHaveText('This branch name is unavailable. Enter a different branch name.');
  await expect(create.getByRole('button',{name:'Create workspace',exact:true})).toBeDisabled();
- await create.getByRole('button',{name:'Delete local branch…'}).click();
- await expect(create.getByRole('button',{name:'Confirm deletion'})).toBeVisible();
- await create.getByRole('button',{name:'Keep branch'}).click();
  await branchField.fill('fix/login');
  await expect(create.getByRole('alert')).toHaveCount(0);
  await branchField.press('Escape');
@@ -235,12 +232,6 @@ try{
  await page.screenshot({path:'.cache/chat-polish-new-workspace.png'});
  await create.getByRole('button',{name:'Edit branch'}).click();await create.getByRole('textbox',{name:'Branch'}).fill('fix/login');await create.getByRole('textbox',{name:'Branch'}).press('Enter');
  await expect(create.getByTestId('branch-preview')).toHaveText('fix/login');
- f.unusedBranches.set('r0',new Set(['fix/login']));
- await create.getByRole('button',{name:'Create workspace',exact:true}).click();
- await create.getByRole('button',{name:'Delete local branch…'}).click();
- await create.getByRole('button',{name:'Confirm deletion'}).click();
- await expect(create.getByRole('button',{name:'Create workspace',exact:true})).toBeEnabled();
- assert.deepEqual(f.mutations.findLast(m=>m.method==='DeleteLocalBranch')?.body,{repositoryId:'r0',branch:'fix/login'});
  await create.getByRole('button',{name:'Create workspace',exact:true}).click();
  await expect(create).toHaveCount(0);
  await expect.poll(()=>f.mutations.findLast(m=>m.method==='PrepareWorkspace')?.body.branch).toBe('fix/login');

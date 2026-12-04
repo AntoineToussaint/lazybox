@@ -77,6 +77,7 @@ export function WorkspaceHeader({ onBack, app, pages, selectedPage, missions, on
   const taskKeys = fixedWorkspace ? undefined : keysOf('task.new'), conversationKeys = keysOf('conversation.new');
   const channel = useWindowChannel(app);
   const workspaceName = workspaceID ? collections.find(workspace => workspace.id === workspaceID)?.name || "Current workspace" : "No workspace selected";
+  const voiceFocus = <VoiceFocus collections={collections} runner={info?.runnerId}/>;
   const newConversation = <button className={`toolbar-action new-conversation-action${taskKeys !== undefined ? ' icon-only' : ''}`}
     disabled={!info || pending || !canShowNewSession} aria-label="New conversation"
     title={`${workspaceID ? `New conversation in ${workspaceName}` : 'New conversation in a new workspace'}${conversationKeys ? ` (${conversationKeys})` : ''}`}
@@ -96,7 +97,7 @@ export function WorkspaceHeader({ onBack, app, pages, selectedPage, missions, on
       {!fixedWorkspace && <button className={settings && !extensionsOpen ? 'selected' : ''} aria-current={settings && !extensionsOpen ? 'page' : undefined} onClick={onOpenSettings}>Settings</button>}
     </nav>
     <div className="workspace-header-actions">
-      <VoiceFocus collections={collections} runner={info?.runnerId}/>
+      {!phone && voiceFocus}
       <AttentionCenter collections={collections} selection={selection} viewState={viewState} onOpen={onOpenAttention}/>
       {!missions && <>
         <div className="workspace-tools" role="group" aria-label={workspaceName}>
@@ -128,6 +129,7 @@ export function WorkspaceHeader({ onBack, app, pages, selectedPage, missions, on
         {!settings && workspaceID && !phone && <button onClick={onShowChanges}>Review changes</button>}
         {!settings && workspaceID && <button className="workspace-pulls-overflow" onClick={() => onShowModule('pulls')}>Pull requests in {workspaceName}</button>}
         {phone && <>
+          {voiceFocus}
           <small className="action-menu-heading">{workspaceName}</small>
           <button disabled={settings || !workspaceID} onClick={onShowChanges}>Review changes</button>
           <button disabled={settings || !workspaceID} onClick={onBrowseFiles}>Browse files</button>

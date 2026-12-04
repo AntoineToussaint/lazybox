@@ -823,6 +823,13 @@ try {
     await expect(status).toHaveText('Listening');
     await expect.poll(() => mobile.evaluate(() => !!window.__speech.active)).toBe(true);
   }
+  await mobile.setViewportSize({ width: 390, height: 844 });
+  await mobile.getByLabel('Page actions', {exact:true}).click();
+  const phoneFocus = mobile.getByLabel('Voice focus');
+  await expect(phoneFocus).toBeVisible();
+  await phoneFocus.selectOption({label:'Beta release'});
+  await expect(desktop.getByLabel('Voice focus').locator('option:checked')).toHaveText('Beta release');
+  assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await drainPageErrors(errors);
   assert.deepEqual(errors, [], "no page errors during cross-window Talk");
   await team.close();

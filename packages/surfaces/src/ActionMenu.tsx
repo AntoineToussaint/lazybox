@@ -50,7 +50,7 @@ export const ActionMenu = forwardRef<HTMLDetailsElement, { label: string; classN
       event.preventDefault(); event.stopPropagation(); details.current!.open = false;
       popup.current?.hidePopover(); details.current?.querySelector('summary')?.focus();
     }
-    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) || (event.target as HTMLElement).matches('input, textarea')) return;
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) || (event.target as HTMLElement).matches('input, textarea, select')) return;
     event.preventDefault();
     if (!details.current!.open) { details.current!.open = true; return; }
     const buttons = shownButtons(popup.current!);

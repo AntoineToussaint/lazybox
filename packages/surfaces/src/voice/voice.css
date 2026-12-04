@@ -69,7 +69,6 @@ textarea.is-dictating{caret-color:var(--accent)}
 /* In the command palette (a modal dialog, above everything) the status sits inside it. */
 .voice-pill.is-inline{position:static;transform:none!important;margin:0 12px 8px;box-shadow:none;animation:none;cursor:default;max-width:none}
 
-.talk-start { align-self: flex-start; margin: 4px 12px; }
 .talk-panel { padding: 16px; min-height: 0; overflow: auto; }
 .talk-panel [role=status] { font-weight: 600; }
 .talk-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }

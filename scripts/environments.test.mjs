@@ -572,6 +572,7 @@ test('Working\'s app runs from one path that an update replaces in place, the on
 test('a launch closes the Dev windows an earlier launch left open, and only those', async () => {
   const root = '/fixture/environments', paths = environmentPaths(root, 'dev'), working = environmentPaths(root, 'working');
   const binary = `${root}/build/dev/debug/lazybox-v2-desktop`;
+  const prepared = `${paths.directory}/builds/build-source-Ab12Cd/source/Lazybox Dev.app/Contents/MacOS/lazybox-v2-desktop`;
   const list = [
     `  101 ${binary} --endpoint ${paths.endpoint}`,
     `  102 ${binary} --endpoint ${working.endpoint}`,
@@ -580,8 +581,10 @@ test('a launch closes the Dev windows an earlier launch left open, and only thos
     `  105 /bin/zsh -c echo ${binary} --endpoint ${paths.endpoint}`,
     `  106 ${binary} --endpoint ${paths.endpoint} --session abc`,
     `107 ${binary} --endpoint ${paths.endpoint}`,
+    `108 ${prepared} --endpoint ${paths.endpoint}`,
+    `109 ${prepared} --endpoint ${working.endpoint}`,
   ].join('\n');
-  assert.deepEqual(leftoverDevDesktops(list, root, paths), [101, 107]);
+  assert.deepEqual(leftoverDevDesktops(list, root, paths), [101, 107, 108]);
   // It is asked to stop and waited for; one that ignores the request is named, not left to break the launch silently.
   const { spawn } = await import('node:child_process');
   const { once } = await import('node:events');

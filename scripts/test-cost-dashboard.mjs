@@ -76,6 +76,7 @@ async function scenario(browser, scheme, full) {
     await expect(sheet).toContainText('Nothing: it cannot use the network.');
     await sheet.getByRole('button', { name: 'Allow and turn on' }).click();
     await expect(sheet).toHaveCount(0);
+    await panel.getByRole('button', { name: 'Open Cost dashboard', exact: true }).click();
     assert.deepEqual(f.mutations.filter(m => m.method === 'ApproveExtension').at(-1).body, { id: 'cost-dashboard', grants: ['read:usage', 'read:sessions', 'read:pulls', 'show:conversations'] });
 
   }

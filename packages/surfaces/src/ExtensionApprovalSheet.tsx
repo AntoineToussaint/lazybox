@@ -14,7 +14,7 @@ import './extensions.css';
  * the Runner refuses it if the manifest changed meanwhile, and the sheet then
  * shows the new version instead of approving something unseen.
  */
-export function ExtensionApprovalSheet({ extension, onClose, onApproved }: { extension: Extension; onClose(): void; onApproved?(extension: Extension): void }) {
+export function ExtensionApprovalSheet({ extension, onClose }: { extension: Extension; onClose(): void }) {
   const { value, change } = useExtensions();
   const live = value?.extensions.find(e => e.id === extension.id) || extension;
   const dialog = useRef<HTMLDialogElement>(null), first = useRef<HTMLButtonElement>(null);
@@ -39,7 +39,7 @@ export function ExtensionApprovalSheet({ extension, onClose, onApproved }: { ext
     const failed = await change(api => api.approveExtension({ id: shown.id, grants: shown.grants, hosts: shown.hosts }));
     setBusy(false);
     if (failed) { setError(failed); return; }
-    onApproved?.(shown); onClose();
+    onClose();
   };
   const turnOff = async () => {
     setBusy(true);

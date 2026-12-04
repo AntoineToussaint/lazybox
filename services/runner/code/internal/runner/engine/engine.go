@@ -89,12 +89,13 @@ type Engine struct {
 	ops           map[string]accepted
 	// opOrder is ops' identities, oldest first: ops keeps a bounded window
 	// of them (rememberLocked).
-	opOrder   []string
-	done      chan struct{}
-	closeOnce sync.Once
-	startOnce sync.Once
-	closeErr  error
-	capture   func(Snapshot, json.RawMessage) error
+	trimmedOperations bool
+	opOrder           []string
+	done              chan struct{}
+	closeOnce         sync.Once
+	startOnce         sync.Once
+	closeErr          error
+	capture           func(Snapshot, json.RawMessage) error
 	// durable records what a later Runner needs to re-attach; nil disables it.
 	durable     func(Attachment) error
 	lastDurable []byte
@@ -350,6 +351,29 @@ func validate(op agent.Operation, c agent.Capabilities) error {
 		return agent.ErrUnsupported
 	}
 	return nil
+}
+
+// OperationReceipt returns the most recent known delivery outcome without resubmitting.
+func (e *Engine) OperationReceipt(ctx context.Context, id string) (agent.Receipt, bool, error) {
+	e.mu.Lock()
+	op, ok := e.ops[id]
+	trimmed := e.trimmedOperations
+	e.mu.Unlock()
+	if ok || !trimmed {
+		return op.receipt, ok, nil
+	}
+	// A board intent can outlive the in-memory idempotency window.
+	scan, err := scanJournal(ctx, e.journal)
+	if err != nil {
+		return agent.Receipt{}, false, err
+	}
+	if receipt, ok := scan.receipts[id]; ok {
+		return receipt, true, nil
+	}
+	if scan.kinds[id] == agent.Message {
+		return agent.Receipt{ID: id, Delivery: "unknown_after_runner_restart"}, true, nil
+	}
+	return agent.Receipt{}, false, nil
 }
 
 // Apply accepts once under an operation identity. Message queueing is generic;
@@ -936,6 +960,7 @@ func (e *Engine) rememberLocked(id string, a accepted) {
 	order := make([]string, 0, opWindow+len(keep))
 	for _, old := range e.opOrder {
 		if excess > 0 && !keep[old] {
+			e.trimmedOperations = true
 			delete(e.ops, old)
 			excess--
 			continue

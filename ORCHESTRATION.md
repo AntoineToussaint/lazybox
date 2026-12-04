@@ -858,7 +858,7 @@ with the parent's repositories on new branches from the parent's branches.
 **An agent writes a short list.** `agentMay` in `fold.go` is every event an
 agent may be the actor of: `task.created` (holder), `task.assigned` (holder,
 lineage-checked), `attempt.ended` (its own child), `task.reported` (its own
-task), `grant.*` (narrowed for its own child) and `message.sent`. Plus one
+task), `grant.*` (narrowed for its own child) and `message.sent`. Active mission participants may also append `board.posted`. Plus one
 exception: a reviewer's verdict (`evidence.recorded` of kind `review`), which
 Lazybox records from the review store. Gate decisions stay `human` only.
 
@@ -872,6 +872,8 @@ can open it): clients show it as an event of the conversation from the
 sender, opening to the exact text, never as "You". The prompt log records it with source `agent`. The
 sender's transcript gets an `agent_message` line; spawns, stops and grants are
 `agent_spawned`, `agent_stopped`, `orchestration_granted|revoked` lines.
+
+**Shared mission discussions.** The owner posts through `UpdateMission`. Workers and grant holders use the scoped `AgentMissionBoard` RPC to read or append posts. The Runner checks the authenticated conversation against the mission and derives its author label. Shared posts use stable IDs for replies and a sequence cursor for history. The driver delivers a post to its selected task attempts and the live grant holders captured when it was posted. Agent turns carry agent provenance. Receipts in the mission journal distinguish queue acceptance, provider acknowledgement and recipient failure. See [the board guide](docs/guides/orchestrator.md#read-or-reply-from-an-agent-conversation).
 
 **The verbs** are six RPCs on the agent allowlist (`transport/auth.go`), each
 for the caller's own execution only: `SpawnAgent` (also needs a grant in

@@ -228,6 +228,10 @@ var agentRPCs = map[string]func(agents AgentCredentials, who principal, req any)
 		o, can := orchestration(agents)
 		return ok && can && r.SessionId != "" && r.SessionId == who.session && o.OrchestratorGrant(who.session)
 	},
+	pb.RunnerService_AgentMissionBoard_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
+		r, ok := req.(*pb.AgentMissionBoardRequest)
+		return ok && r.SessionId != "" && r.SessionId == who.session
+	},
 	pb.RunnerService_ListAgentLineage_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
 		r, ok := req.(*pb.AgentLineageRequest)
 		return ok && r.SessionId != "" && r.SessionId == who.session

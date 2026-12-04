@@ -50,7 +50,7 @@ var Versions = map[string]int{
 	TaskAssigned: 1, AttemptStarted: 1, AttemptEnded: 1, TaskReported: 1, EvidenceRecorded: 1,
 	GateRequested: 1, GatePassed: 1, GateRejected: 1,
 	PromptSubmitted: 1, SnippetSent: 1,
-	GrantIssued: 1, GrantRevoked: 1, MessageSent: 1,
+	GrantIssued: 1, GrantRevoked: 1, MessageSent: 1, BoardPosted: 1, BoardReceived: 1,
 	PlanProposed: 1, PlanApproved: 1, PlanRejected: 1, BudgetRaised: 1, BudgetWarning: 1, BudgetExhausted: 1,
 	LeaseClaimed: 1, LeaseReleased: 1, OverlapDetected: 1, WIPHeld: 1,
 }

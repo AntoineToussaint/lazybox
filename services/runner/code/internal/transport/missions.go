@@ -198,6 +198,8 @@ func (s *Service) UpdateMission(ctx context.Context, r *pb.UpdateMissionRequest)
 	switch c := r.Change.(type) {
 	case *pb.UpdateMissionRequest_AllowProcessDigest:
 		state, _, err = store.Append(id, work.Draft{Subject: work.MissionSubject, Type: work.MissionProcessAllowed, Actor: work.Human, Idempotency: key, Payload: c.AllowProcessDigest})
+	case *pb.UpdateMissionRequest_PostMessage:
+		state, _, err = store.Append(id, work.Draft{Subject: work.MissionSubject, Type: work.BoardPosted, Actor: work.Human, Idempotency: key, Payload: work.MessagePayload{Shared: true, ReplyTo: c.PostMessage.GetReplyTo(), Tasks: c.PostMessage.GetTaskIds(), Text: c.PostMessage.GetText()}})
 	case *pb.UpdateMissionRequest_DismissNotice:
 		state, _, err = store.Append(id, work.Draft{Subject: work.MissionSubject, Type: work.NoticeDismissed, Actor: work.Human, Idempotency: key, Payload: c.DismissNotice})
 	case *pb.UpdateMissionRequest_PrepareCandidate:
@@ -584,7 +586,7 @@ func (s *Service) wireMission(ctx context.Context, state *work.State, readErr er
 		}
 		for i := len(state.Messages) - 1; i >= 0 && len(out.Messages) < 200; i-- {
 			m := state.Messages[i]
-			out.Messages = append(out.Messages, &pb.MissionMessage{Id: m.Message, Seq: m.Seq, AtUnixMillis: millis(m.At), FromConversationId: m.From, ToConversationId: m.To, FromLabel: m.FromLabel, ToLabel: m.ToLabel, Kind: m.Kind, Text: m.Text})
+			out.Messages = append(out.Messages, wireBoardMessage(state, m))
 		}
 	}
 	return out
@@ -778,4 +780,42 @@ func eventSummary(state *work.State, e work.Event) string {
 		return "“" + m.FromLabel + "” → “" + m.ToLabel + "”: " + strings.Join(strings.Fields(m.Text), " ")
 	}
 	return e.Type + " (not understood by this Runner; kept as recorded)"
+}
+
+func wireBoardMessage(state *work.State, m *work.Message) *pb.MissionMessage {
+	msg := &pb.MissionMessage{Id: m.Message, ReplyTo: m.ReplyTo, Seq: m.Seq, AtUnixMillis: millis(m.At), FromConversationId: m.From, ToConversationId: m.To, FromLabel: m.FromLabel, ToLabel: m.ToLabel, Kind: m.Kind, Text: m.Text}
+	for _, id := range m.Tasks {
+		task := state.Task(id)
+		status := "Awaiting assignment"
+		if a := task.Current(); a != nil {
+			status = m.Receipts[a.ID]
+			if a.Conversation == m.From {
+				status = "Author"
+			}
+			if status == "" {
+				status = "Pending delivery"
+				if a.Ended {
+					status = "Attempt ended"
+				}
+			}
+		}
+		if status == "Pending delivery" || status == "Awaiting assignment" {
+			if state.Canceled || task.Canceled || !task.ClosedAt.IsZero() {
+				status = "Closed"
+			}
+		}
+		msg.Recipients = append(msg.Recipients, &pb.BoardRecipient{TaskId: id, Status: status})
+	}
+	for _, id := range m.BoardGrants {
+		g := state.Grant(id)
+		status := m.Receipts[work.GrantSubject(id)]
+		if status == "" {
+			status = "Pending delivery"
+		}
+		if !state.Live(g) && (status == "Pending delivery" || status == "Queued") {
+			status = "Grant ended"
+		}
+		msg.Recipients = append(msg.Recipients, &pb.BoardRecipient{ConversationId: g.Holder, Label: g.Title, Status: status})
+	}
+	return msg
 }

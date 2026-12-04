@@ -192,3 +192,17 @@
 }
 .mission-timeline[data-many-actors]{--timeline-columns:56px minmax(0,1fr);--timeline-lane-display:none;--timeline-actor-display:block;--timeline-summary-display:block;--timeline-row-padding:7px}
 .timeline-actor button{white-space:normal;overflow-wrap:anywhere;text-align:left}
+
+.board-thread {
+  padding: 10px 12px;
+  border: 1px solid var(--line-subtle);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.board-thread article + article {
+  margin-top: 10px;
+  padding: 8px 0 0 12px;
+  border-top: 1px solid var(--line-subtle);
+}
+.board-thread article p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.board-thread article small, .board-thread article li { color: var(--text-soft); }

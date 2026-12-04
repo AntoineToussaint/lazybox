@@ -174,7 +174,7 @@ function MissionBoard({ missionId, collections, viewState, onShowSession, onShow
     {error && <p className="missions-error" role="alert">{error}<button type="button" className="link-button" onClick={() => setError('')}>Dismiss</button></p>}
     <MissionTabs mission={mission} tab={tab} onTab={chooseTab}/>
     {tab === 'timeline' && <div role="tabpanel" id="mission-view-timeline" aria-labelledby="mission-tab-timeline"><MissionTimeline mission={mission} now={now}/></div>}
-    {tab === 'messages' && <div role="tabpanel" id="mission-view-messages" aria-labelledby="mission-tab-messages"><MissionMessages mission={mission} now={now}/></div>}
+    {tab === 'messages' && <div role="tabpanel" id="mission-view-messages" aria-labelledby="mission-tab-messages"><MissionMessages mission={mission} now={now} post={(text, taskIds, replyTo) => change({ case: "postMessage", value: { text, taskIds, replyTo } })}/></div>}
     {tab === 'leases' && <div role="tabpanel" id="mission-view-leases" aria-labelledby="mission-tab-leases"><MissionLeases mission={mission}/></div>}
     {tab === 'board' && <div role="tabpanel" id="mission-view-board" aria-labelledby="mission-tab-board">
     {!firstTask && !mission.canceled && !mission.error && (adding

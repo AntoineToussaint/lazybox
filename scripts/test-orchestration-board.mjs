@@ -124,6 +124,18 @@ async function run(scheme) {
   await expect(panel.locator('.thread-message.kind-report')).toContainText('Indexed 1,204 files');
   await page.screenshot({ path: `${shots}orchestration-messages-${scheme}.png` });
 
+  await panel.getByRole('checkbox', { name: 'Rank results' }).check();
+  await panel.getByLabel('Mission message', {exact:true}).fill('Use contract v2');
+  await panel.getByRole('button', {name:'Post message'}).click();
+  const post = panel.getByRole('article').filter({hasText:'Use contract v2'});
+  await expect(post).toContainText('Rank results · Queued');
+  await expect(post).not.toContainText('Index the corpus');
+
+  await post.getByRole('button', {name:'Reply'}).click();
+  await panel.getByLabel('Mission message', {exact:true}).fill('Keep the v1 reader.');
+  await panel.getByRole('button', {name:'Post reply'}).click();
+  await expect(panel.getByRole('region', {name:'Board discussion'}).filter({hasText:'Use contract v2'})).toContainText('Keep the v1 reader.');
+
   // Leases and overlaps.
   await tabs.getByRole('tab', { name: /Leases/ }).click();
   await expect(panel.locator('.mission-leases tbody tr')).toHaveCount(1);

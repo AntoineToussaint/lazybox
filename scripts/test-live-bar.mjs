@@ -31,15 +31,14 @@ const server=await createServer({...testViteCache(import.meta.url),configFile:fa
 try{
  await server.listen();await mkdir('.cache',{recursive:true});browser=await webkit.launch();const page=await browser.newPage({viewport:{width:1440,height:900}});page.setDefaultTimeout(15000);
  const errors=[];await collectPageErrors(page, errors);
- await page.clock.install();
+ // Keep network, rendering and polling active without aging the command during setup.
+ await page.clock.install({time: now});
+ await page.clock.setFixedTime(now);
  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=${session.id}#token=${f.token}`);
  const chat=page.locator('.embedded-chat:visible').first(),bar=chat.getByRole('region',{name:'What the agent is doing'});
 
  // The step, with the actual command, where it runs, and for how long.
- await expect(bar.locator('.live-activity')).toHaveText(/^Running a command · \d+m \d+s$/);
- // Its clock counts from the step's start, 321 s before the fixture was made: however long the page took to load.
- {const [,m,sec]=(await bar.locator('.live-activity').textContent()).match(/(\d+)m (\d+)s/),shown=Number(m)*60+Number(sec),since=(Date.now()-now)/1000;
-  assert.ok(shown>=320&&shown<=322+since,`elapsed ${shown}s, ${Math.round(since)}s after the fixture`);}
+ await expect(bar.locator('.live-activity')).toHaveText('Running a command · 5m 21s');
  await expect(bar.locator('.live-bar-code')).toHaveText('pnpm run check');
  await expect(bar.locator('.live-bar-code')).toHaveAttribute('title', "/bin/zsh -lc 'cd services/front-door && lazybox run --wait -- pnpm run check'");
  await expect(bar.locator('.live-bar-where')).toHaveText('in services/front-door');
@@ -63,6 +62,7 @@ try{
  }));
  const quietLayout = await geometry();
  await expect(backgroundAction).toBeHidden();
+ await page.clock.setSystemTime(now);
  await page.clock.fastForward(20_000);
  await expect(backgroundAction).toBeVisible();
  assert.deepEqual(await geometry(), quietLayout, 'offering the action preserves the layout');

@@ -2,7 +2,7 @@ import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
 import { createPortal } from 'react-dom';
 import type { InfoResponse, JournalEvent, Session } from '@lazybox/protocol';
 import { sessionStatus } from './agent-status';
-import { agentModelText, type branchSummary } from './conversation-model';
+import { type ModelPresentation, type branchSummary } from './conversation-model';
 import { fitHeader, HEADER_ORDER, isStat, MORE_WIDTH, reserve, STAT_WIDTH, type HeaderItem, type HeaderItemId, type HeaderPlan } from './header-layout';
 import { Icon } from './Icons';
 import { LiveIndicator } from './LiveIndicator';
@@ -40,7 +40,7 @@ type HeaderProps = {
   sessionID: string;
   title: ReactNode;
   status: ReactNode;
-  modelLabel: string;
+  model: ModelPresentation;
   inspection: ReactNode;
 };
 
@@ -67,7 +67,7 @@ function textWidth(text: string, font: string): number {
  * when it is not the only one, then the numbers as compact chips. What does
  * not fit folds whole into "⋯" — nothing on the line is cut.
  */
-export function ChatHeader({ agentName, session, sessionID, title, status, statusText, statusBusy, modelLabel, realTitle, branch, modelRequested, shownAccount, onOpenChat, menu, onContextMenu, onPickModel, onSwitchSubscription, stats, origin, review, detailButton }: Omit<HeaderProps, 'inspection'> & {
+export function ChatHeader({ agentName, session, sessionID, title, status, statusText, statusBusy, model, realTitle, branch, shownAccount, onOpenChat, menu, onContextMenu, onPickModel, onSwitchSubscription, stats, origin, review, detailButton }: Omit<HeaderProps, 'inspection'> & {
   /** Review this conversation's work (ReviewFromChat.tsx): first of the actions; folds into ⋯ in a slim panel. */
   review?: ReactNode;
   detailButton?: ReactNode;
@@ -81,8 +81,6 @@ export function ChatHeader({ agentName, session, sessionID, title, status, statu
   statusText: string;
   /** The status ticks (a running turn): its slot keeps the room of a long one. */
   statusBusy: boolean;
-  /** The model was asked for but the provider has not confirmed it yet. */
-  modelRequested: boolean;
   /** The subscription, when it is worth saying (not the provider's only one); '' otherwise. */
   shownAccount: string;
   onOpenChat?(): void;
@@ -95,7 +93,6 @@ export function ChatHeader({ agentName, session, sessionID, title, status, statu
 }) {
   const header = useRef<HTMLElement>(null), line = useRef<HTMLDivElement>(null), details = useRef<HTMLDivElement>(null), more = useRef<HTMLButtonElement>(null);
   const detailsId = useId();
-  const modelText = agentModelText(agentName, modelLabel);
   const showBranch = !!realTitle && !!branch;
   // Which number chips have something to show: an empty one takes no room.
   // 'running': live work, which keeps its place on the line before the other numbers.
@@ -140,12 +137,12 @@ export function ChatHeader({ agentName, session, sessionID, title, status, statu
     const dot = 16 * scale, chip = 2 * scale;
     const items: HeaderItem[] = [{ id: 'status', width: Math.max(reserve(textWidth(statusText, font), 12), statusBusy ? textWidth('Running a command · 10m 00s', font) : 0) + 14 * scale }];
     if (showBranch) items.push({ id: 'branch', width: dot + textWidth(branch!.name, mono) + 15 * scale });
-    items.push({ id: 'model', width: dot + textWidth(modelText, font) + (onPickModel ? 17 : 0) * scale });
+    items.push({ id: 'model', width: dot + textWidth(model.text, font) + (onPickModel ? 17 : 0) * scale });
     if (shownAccount) items.push({ id: 'account', width: dot + textWidth(shownAccount, font) + (onSwitchSubscription ? 17 : 0) * scale });
     for (const id of ['prompts', 'artifacts', 'background', 'usage', 'tools'] as const) if (present[id]) items.push({ id, width: chip + STAT_WIDTH[id] * scale, urgent: present[id] === 'running' });
     // A little slack: an estimate never runs the line under the panel's edge.
     return fitHeader(items, width - 6 - 12 * scale, 0, MORE_WIDTH * scale);
-  }, [width, present, statusText, statusBusy, showBranch, branch, modelText, onPickModel, shownAccount, !!onSwitchSubscription]);
+  }, [width, present, statusText, statusBusy, showBranch, branch, model.text, onPickModel, shownAccount, !!onSwitchSubscription]);
   const folded = new Set(plan.folded);
   useEffect(() => {
     const close = () => details.current?.hidePopover?.();
@@ -153,14 +150,13 @@ export function ChatHeader({ agentName, session, sessionID, title, status, statu
     return () => window.removeEventListener('resize', close);
   }, []);
 
-  const requested = modelRequested ? ' · requested; the provider has not confirmed it yet' : '';
   const item = (id: HeaderItemId): ReactNode => {
     switch (id) {
       case 'branch': return showBranch && <span className="chat-meta-branch" title={branch!.title}><Icon name="branch" size={11}/><span className="chat-meta-branch-name">{branch!.name}</span></span>;
       case 'model': return onPickModel
         // tabIndex: in WebKit (the desktop app) a button is in the Tab order only when it asks.
-        ? <button type="button" tabIndex={0} className="chat-model chat-model-button" data-requested={modelRequested || undefined} title={`${modelLabel || agentName}${requested}\nSwitch model (/model)`} aria-label={`Model ${modelText}: switch model`} onClick={onPickModel}>{modelText}<Icon name="chevron" size={10}/></button>
-        : <span className="chat-model" data-requested={modelRequested || undefined} title={`${modelLabel || agentName}${requested}`}>{modelText}</span>;
+        ? <button type="button" tabIndex={0} className="chat-model chat-model-button" data-requested={model.requested || undefined} title={`${model.hint}\nSwitch model (/model)`} aria-label={`Model ${model.text}: switch model`} onClick={onPickModel}>{model.text}<Icon name="chevron" size={10}/></button>
+        : <span className="chat-model" data-requested={model.requested || undefined} title={model.hint}>{model.text}</span>;
       case 'account': return shownAccount && (onSwitchSubscription
         ? <button type="button" tabIndex={0} className="chat-account chat-model-button" title={`Subscription: ${shownAccount}\nSwitch subscription (/subscription)`} aria-label={`Subscription ${shownAccount}: switch subscription`} onClick={onSwitchSubscription}>{shownAccount}<Icon name="chevron" size={10}/></button>
         : <span className="chat-account" title="Subscription">{shownAccount}</span>);
@@ -210,11 +206,11 @@ export function ChatHeader({ agentName, session, sessionID, title, status, statu
 }
 
 /** The session heading of a standalone agent window. */
-export function SessionHeader({ agentName, session, sessionID, title, status, modelLabel, inspection, accountName, lifecycle }: HeaderProps & { accountName: string; lifecycle: ReactNode }) {
+export function SessionHeader({ agentName, session, sessionID, title, status, model, inspection, accountName, lifecycle }: HeaderProps & { accountName: string; lifecycle: ReactNode }) {
   return <>
     {session && title}
     <div className="panel-title">
-      <div><span className="eyebrow">Agent session</span><h2>{agentName}<span className="chat-model">{modelLabel}</span></h2></div>
+      <div><span className="eyebrow">Agent session</span><h2>{agentName}<span className="chat-model" title={model.hint}>{model.label}</span></h2></div>
       {lifecycle}
     </div>
     <div className="session-meta">

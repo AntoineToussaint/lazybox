@@ -15,11 +15,12 @@ import { SlashMenu, SLASH_MENU_ID, slashOptionId } from './SlashMenu';
 import { useDismiss } from './dismiss';
 import { useConfirmCard } from './confirm-card';
 import {
-  boxAfterCommand, decideSend, findCommand, lazyboxCommands, listsMcpServers, mergeModels, orderedModelChoices, modelRestartText, paletteCommand, reviewRequest, providerCommands, resolveModel, sameModel, slashCommandList, slashMenu, snippetCommands,
-  type CommandCatalog, type ProviderModel, type SlashChoice, type SlashCommand, type SlashContext, type SlashMenuState,
+  boxAfterCommand, decideSend, findCommand, lazyboxCommands, listsMcpServers, orderedModelChoices, modelRestartText, paletteCommand, reviewRequest, providerCommands, slashCommandList, slashMenu, snippetCommands,
+  isReasoningEffort, parseModelSwitch,
+  type CommandCatalog, type SlashChoice, type SlashCommand, type SlashContext, type SlashMenuState,
 } from './slash-commands';
 import { useProviderAvailability } from './useProviderAvailability';
-import { modelName } from './conversation-model';
+import { mergeModels, modelName, resolveModel, sameModel } from './conversation-model';
 import { openUsage } from './TelemetryPanel';
 import { requestOrchestrate } from './OrchestratorBadge';
 import type { TranscriptMessage } from './transcript-model';
@@ -130,13 +131,14 @@ export function useSlashCommands(o: Options) {
   // The Runner's models for this provider: what its program lists, else built in.
   // An agent started by an older Lazybox lists none of its own; these stand in.
   const availability = useProviderAvailability(o.enabled);
-  const providerModels: ProviderModel[] = useMemo(() => (availability.report?.providers.find(p => p.provider === provider)?.models || [])
-    .map(m => ({ value: m.value, displayName: m.displayName, description: m.description, ...(m.effortLevels?.length ? { effortLevels: m.effortLevels } : {}) })), [availability.report, provider]);
-  const models = useMemo(() => mergeModels(providerModels, catalog.models), [providerModels, catalog.models]);
+  const models = useMemo(() => mergeModels(
+    availability.report?.providers.find(entry => entry.provider === provider)?.models || [],
+    catalog.models,
+  ), [availability.report, provider, catalog.models]);
   const context: SlashContext = {
     provider, agentName: o.agentName, live, busy: !!session?.busy, reviewer: session?.purpose === 'reviewer', coding: !!session && (!session.purpose || session.purpose === 'coding'), workspace: !!workspaceId,
     permission: session?.permission || '', planWorkflow: session?.workflow === 'plan', livePermission: !!session?.capabilities?.livePermission,
-    model: o.model, effort: session?.effort, liveModel: !!session?.capabilities?.liveModel, resumable: !!session?.capabilities?.resume, models: catalog.models, providerModels,
+    model: o.model, effort: session?.effort, liveModel: !!session?.capabilities?.liveModel, resumable: !!session?.capabilities?.resume, models,
     agentMessage: !!lastAgentMessage, shellBlock: o.shellBlock, compact: provider === 'claude' || provider === 'codex', detail: o.detail, subscriptions: o.subscriptions,
     reviewers: workspaceId && !reviewLauncher.unavailable ? reviewLauncher.choices : [],
     browser: session?.browserAccess || '',
@@ -202,12 +204,12 @@ export function useSlashCommands(o: Options) {
   const [tracking, setTracking] = useState<Tracking>();
   const notice = (text: string) => showMenuNotice(text);
   const switchModel = async (value: string) => {
-    const [, name, effort = ''] = /^(.*?)(?:\s+(none|minimal|low|medium|high|xhigh|max|ultra))?$/.exec(value.trim()) ?? [];
-    const model = resolveModel(name || '', modelsRef.current);
+    const { name, effort } = parseModelSwitch(value);
+    const model = resolveModel(name, modelsRef.current);
     const { session: current, sessionID: id, onError } = latest.current;
     if (!model || !current) return;
     const choice = byNameLatest('model')?.choices?.find(c => c.value.toLowerCase() === model.toLowerCase());
-    const label = [choice?.label || modelName(model), effort].filter(Boolean).join(' · ');
+    const label = [choice?.label || modelName(model, modelsRef.current), effort].filter(Boolean).join(' · ');
     // The model it runs on already: nothing to switch, nothing to confirm.
     if (current.fault !== 'model_required' && (!effort || current.effort === effort) && (choice?.current || sameModel({ value: model, displayName: modelName(model), description: '' }, latest.current.model))) { setRestart(undefined); notice(`Already on ${label}`); return; }
     if (current.capabilities?.liveModel) {
@@ -266,14 +268,14 @@ export function useSlashCommands(o: Options) {
         if (!args || args === 'status') { notice(`Reasoning effort: ${current?.effort || 'Provider default'}`); break; }
         const target = byNameLatest('model')?.choices?.find(choice => choice.current)?.value || model;
         if (!target) { notice('Choose a model with /model'); break; }
-        if (!/^(none|minimal|low|medium|high|xhigh|max|ultra)$/.test(args)) { notice('Choose a supported level with /effort'); break; }
+        if (!isReasoningEffort(args)) { notice('Choose a supported level with /effort'); break; }
         void switchModel(`${target} ${args}`);
         break;
       }
       case 'diff': if (!runAction('changes.show')) notice('Open Changes in the workspace window'); break;
       case 'status': {
         const { model, session: current } = latest.current;
-        notice([current?.status || 'Connecting', model && modelName(model), current?.effort].filter(Boolean).join(' · '));
+        notice([current?.status || 'Connecting', modelName(model, modelsRef.current), current?.effort].filter(Boolean).join(' · '));
         openUsage(latest.current.sessionID, 'context');
         break;
       }
@@ -482,7 +484,7 @@ export function useSlashCommands(o: Options) {
   const effortChoices = (lazybox.find(command => command.name === 'effort')?.choices || []).map(choice => ({ ...choice, value: `${currentModel} ${choice.value}` }));
 
   return {
-    snippetRows, updateSnippetCatalog: setSnippetRows, menu: menu as SlashMenuState | null, onKeyDown, intercept, above, prompt, dialogs, textareaProps,
+    modelCatalog: models, snippetRows, updateSnippetCatalog: setSnippetRows, menu: menu as SlashMenuState | null, onKeyDown, intercept, above, prompt, dialogs, textareaProps,
     /** The model picker of the ⋯ menu and the header: the same choices and switch as `/model`. */
     models: { choices: modelMenuChoices, efforts: effortChoices, live: context.liveModel, disabled: modelCommand.disabled, choose: (value: string) => { void switchModel(value); }, pick: () => fromPalette('model') },
     pickPermissions: byName('permissions').disabled ? undefined : () => fromPalette('permissions'),

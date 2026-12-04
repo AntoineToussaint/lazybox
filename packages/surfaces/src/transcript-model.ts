@@ -64,6 +64,8 @@ export type Transcript = { messages: TranscriptMessage[]; recent: JournalEvent[]
   sendingNow?: boolean;
   /** The agent's turn is running (or a switch of subscription started one): a message accepted now waits in the queue. */
   turnRunning?: boolean;
+  /** A late tool update for this turn can add a result, but cannot put it back in progress. */
+  endedTurnId?: string;
   /** A new root turn supersedes the previous interrupt. Dispatch can still be in progress after the old turn ends. */
   turnBoundary?: bigint;
   /** Where the running turn's output starts in `messages`, until a receipt arrives in it. */
@@ -208,7 +210,11 @@ export function foldTranscript(state: Transcript, records: readonly JournalEvent
     // While a turn runs (as the Runner counts it), a message waits in the queue.
     if (event.type === 'turn_started' || event.type === 'session_closed') next.turnBoundary = record.cursor;
     if (event.type === 'turn_started') { next.turnRunning = true; next.turnStart = (messages ?? state.messages).length; }
-    else if (event.type === 'turn_ended' || event.type === 'session_closed') { next.turnRunning = false; next.turnStart = undefined; }
+    else if (event.type === 'turn_ended' || event.type === 'session_closed') {
+      next.turnRunning = false;
+      next.turnStart = undefined;
+      if (event.turnId) next.endedTurnId = event.turnId;
+    }
     else if (event.type === 'profile_changed' && event.status !== 'checkpoint_next_message') next.turnRunning = true;
     // A queued message joins the conversation where its receipt says the agent
     // got it: after the turn it waited for (and the stop Send now made), as
@@ -376,11 +382,11 @@ export function foldTranscript(state: Transcript, records: readonly JournalEvent
     }
     if (THINKING_ENDS.has(event.type)) endThinking(messages ?? state.messages, replaceAt, owned, Number.isFinite(at) ? at : undefined);
     if (event.type === 'tool_activity') {
-      foldTool(messages ?? state.messages, record, list, replaceAt, add, owned, next.stops);
+      foldTool(messages ?? state.messages, record, list, replaceAt, add, owned, next.stops, !!event.turnId && event.turnId === next.endedTurnId);
       next.appendToLast = false;
       continue;
     }
-    if (event.type === 'turn_ended' || event.type === 'session_closed') settleTools(messages ?? state.messages, replaceAt, owned, !!next.sendingNow);
+    if (event.type === 'turn_ended' || event.type === 'session_closed') settleTools(messages ?? state.messages, replaceAt, owned, event.turnId, !!next.sendingNow);
     // Send now stops the turn in progress (the Runner's interrupt
     // "<message>:now"), and the queued message is the next turn. The stop is
     // one quiet line, never an error: a journal from before the Runner knew
@@ -502,30 +508,35 @@ export function foldTranscript(state: Transcript, records: readonly JournalEvent
   next.recent = [...state.recent.slice(Math.max(0, state.recent.length + recent.length - RECENT)), ...recent];
   return next;
 }
-/** How far back a tool result looks for its call: past the calls of a long parallel run. */
-const TOOL_LOOKBACK = 24;
-function foldTool(messages: TranscriptMessage[], record: JournalEvent, list: () => TranscriptMessage[], replaceAt: (index: number, message: TranscriptMessage) => void, add: (message: TranscriptMessage) => void, owned: Set<TranscriptMessage>, stops?: TurnStops) {
+/** Bound the duplicate check for new calls. Results can arrive anywhere in the turn. */
+const TOOL_START_LOOKBACK = 24;
+function foldTool(messages: TranscriptMessage[], record: JournalEvent, list: () => TranscriptMessage[], replaceAt: (index: number, message: TranscriptMessage) => void, add: (message: TranscriptMessage) => void, owned: Set<TranscriptMessage>, stops: TurnStops | undefined, ended: boolean) {
   const event = record.event!;
   const payload = providerData(event.providerDataJson);
   const id = payload.type === 'tool_result' ? payload.tool_use_id : payload.id;
   if (typeof id !== 'string' || !id) return;
   const parsed = Date.parse(record.capturedAt), at = Number.isFinite(parsed) ? parsed : undefined;
-  for (let i = messages.length - 1; i >= Math.max(0, messages.length - TOOL_LOOKBACK); i--) {
+  const starting = payload.type === 'tool_use' || (payload.type === 'tool_call' && payload.status === 'running');
+  const first = starting ? Math.max(0, messages.length - TOOL_START_LOOKBACK) : 0;
+  for (let i = messages.length - 1; i >= first; i--) {
     const message = messages[i];
     if (message.type === 'operation_accepted' && !message.steered) break;
+    if (message.turnId && event.turnId && message.turnId !== event.turnId) continue;
     const index = message.tools?.findIndex(t => t.id === id) ?? -1;
     if (index < 0) continue;
     const applied = applyToolPayload(message.tools![index], payload, at);
     if (!applied) return;
-    const entry = stoppedEntry(applied, stops);
+    const observed = stoppedEntry(applied, stops);
+    const entry = ended ? settleTool(observed) : observed;
     if (owned.has(message)) message.tools![index] = entry;
     else { const tools = [...message.tools!]; tools[index] = entry; replaceAt(i, { ...message, tools }); }
     return;
   }
   // A call starts with its name; a hidden one (a question, a sub-agent's card) gets no line.
   if (typeof payload.name !== 'string' && payload.type !== 'tool_use') return;
-  const entry = applyToolPayload(undefined, payload, at);
-  if (!entry || hiddenTool(entry.name)) return;
+  const applied = applyToolPayload(undefined, payload, at);
+  if (!applied || hiddenTool(applied.name)) return;
+  const entry = ended ? settleTool(applied) : applied;
   const current = list(), last = current.at(-1);
   if (last?.type === 'tools' && last.turnId === event.turnId) {
     if (owned.has(last)) last.tools!.push(entry);
@@ -555,14 +566,18 @@ function endThinking(current: TranscriptMessage[], replaceAt: (index: number, me
  * the turn had messages queued during it (Send now stopped it for one), so a
  * message is not where the turn began.
  */
-function settleTools(messages: TranscriptMessage[], replaceAt: (index: number, message: TranscriptMessage) => void, owned: Set<TranscriptMessage>, pastQueued = false) {
-  for (let i = messages.length - 1; i >= Math.max(0, messages.length - TOOL_LOOKBACK); i--) {
+function settleTools(messages: TranscriptMessage[], replaceAt: (index: number, message: TranscriptMessage) => void, owned: Set<TranscriptMessage>, turnId: string, pastQueued: boolean) {
+  for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i];
     if (message.type === 'operation_accepted' && !message.steered) { if (pastQueued) continue; break; }
+    if (message.turnId && turnId && message.turnId !== turnId) continue;
     if (!message.tools?.some(t => t.status === 'running')) continue;
-    const tools = message.tools.map(t => t.status === 'running' ? { ...t, status: 'unknown' as const } : t);
+    const tools = message.tools.map(settleTool);
     if (owned.has(message)) message.tools = tools; else replaceAt(i, { ...message, tools });
   }
+}
+function settleTool(entry: ToolEntry): ToolEntry {
+  return entry.status === 'running' ? { ...entry, status: 'unknown' } : entry;
 }
 /** A sent message that is one of the agent's own slash commands (`/compact`, `/review-pr 12`). */
 export function ranCommand(text: string, catalog: CommandCatalog | undefined): boolean {

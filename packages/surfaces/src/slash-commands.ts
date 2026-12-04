@@ -1,5 +1,5 @@
 import { fuzzyMatch } from './fuzzy';
-import { modelName } from './conversation-model';
+import { isModelAlias, modelName, sameModel, type ProviderModel } from './conversation-model';
 import { agentTitle, isAcp } from './providers';
 
 /**
@@ -202,7 +202,6 @@ export function decideSend(text: string, commands: readonly SlashCommand[]): Sla
 
 /** The agent's catalog, as the worker reports it (`command_catalog`). */
 export type ProviderCommand = { name: string; description: string; argumentHint: string; aliases?: string[]; builtin?: boolean };
-export type ProviderModel = { value: string; displayName: string; description: string; effortLevels?: readonly string[] };
 export type CommandCatalog = { commands: ProviderCommand[]; models: ProviderModel[]; terminal: string[] };
 export const emptyCatalog = (): CommandCatalog => ({ commands: [], models: [], terminal: [] });
 const text = (value: unknown, limit: number) => typeof value === 'string' ? value.slice(0, limit) : '';
@@ -219,15 +218,29 @@ export function mergeCatalog(previous: CommandCatalog, payload: Record<string, u
   if (Array.isArray(payload.models)) next.models = payload.models.flatMap((raw): ProviderModel[] => {
     const m = raw as Record<string, unknown>;
     const value = text(m?.value, 200);
-    const effortLevels = Array.isArray(m?.effortLevels) ? m.effortLevels.filter((level): level is string => typeof level === 'string' && /^(none|minimal|low|medium|high|xhigh|max|ultra)$/.test(level)) : [];
+    const effortLevels = Array.isArray(m?.effortLevels) ? m.effortLevels.filter((level): level is string => typeof level === 'string' && isReasoningEffort(level)) : [];
     return value ? [{ ...(effortLevels.length ? { effortLevels } : {}), value, displayName: text(m.displayName, 120) || value, description: text(m.description, 300) }] : [];
   }).slice(0, 100);
   if (Array.isArray(payload.terminal)) next.terminal = payload.terminal.map(name => text(name, 80).replace(/^\//, '')).filter(Boolean);
   return next;
 }
 
+const REASONING_EFFORTS: readonly string[] = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
+export const isReasoningEffort = (value: string) => REASONING_EFFORTS.includes(value);
+
+export function parseModelSwitch(value: string): { name: string; effort: string } {
+  const text = value.trim();
+  const suffix = /\s+(\S+)$/.exec(text);
+  if (suffix && isReasoningEffort(suffix[1])) return { name: text.slice(0, suffix.index), effort: suffix[1] };
+  return { name: text, effort: '' };
+}
+
 export type PermissionMode = 'ask' | 'read-only' | 'yolo';
 export const PERMISSION_LABELS: Record<PermissionMode, string> = { ask: 'Ask for approval', 'read-only': 'Read only', yolo: 'Full access' };
+export function conversationPermissionLabel(mode?: string): string {
+  if (!mode || mode === 'inherit') return 'CLI settings';
+  return PERMISSION_LABELS[mode as PermissionMode] || mode;
+}
 const PERMISSION_DETAILS: Record<PermissionMode, string> = { ask: 'Asks before commands and edits', 'read-only': 'Reads and plans, changes nothing', yolo: 'Runs agent tools and ordinary Lazybox commands without approval' };
 /**
  * Why an agent cannot take a permission mode now (YOLO in plan mode), or ''.
@@ -271,10 +284,8 @@ export type SlashContext = {
   liveModel: boolean;
   /** The provider can resume: a restart (model, permissions) keeps the conversation. */
   resumable: boolean;
-  /** The models the running agent listed (its `command_catalog`): its subscription's. */
-  models: ProviderModel[];
-  /** The Runner's list for this provider (GetProviderAvailability): what the program lists, else built in. */
-  providerModels?: readonly ProviderModel[];
+  /** The Runner and running agent catalogs merged for this conversation. */
+  models: readonly ProviderModel[];
   /** The agent has said something that can be tracked. */
   agentMessage: boolean;
   /** The agent's latest shell block, to run. */
@@ -298,12 +309,14 @@ export function lazyboxCommands(ctx: SlashContext): SlashCommand[] {
   const notLive = !ctx.live && 'The conversation is not running';
   const agentName = ctx.agentName || agentTitle(ctx.provider);
   const restart = (live: boolean) => live ? '' : ctx.resumable ? ' (restarts the agent; the conversation continues)' : '';
-  const catalog = mergeModels(ctx.providerModels || [], ctx.models);
+  const catalog = ctx.models;
   const models = modelChoices(catalog, ctx.model);
   const current = models.find(choice => choice.current);
   const levels = catalog.find(model => model.value === current?.value)?.effortLevels || [];
-  const order = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
-  const priority = (level: string) => order.includes(level) ? order.indexOf(level) : order.length;
+  const priority = (level: string) => {
+    const index = REASONING_EFFORTS.indexOf(level);
+    return index < 0 ? REASONING_EFFORTS.length : index;
+  };
   const efforts = [...new Set(levels)].sort((a, b) => priority(a) - priority(b) || modelOrder.compare(a, b))
     .map(level => ({ value: level, label: level, effort: level, current: level === ctx.effort, detail: current?.label }));
   const permissions: SlashChoice[] = (['ask', 'read-only', 'yolo'] as PermissionMode[]).map(mode => ({ value: mode, label: PERMISSION_LABELS[mode], detail: PERMISSION_DETAILS[mode] + restart(ctx.livePermission), current: ctx.permission === mode, disabled: permissionBlocked(ctx.planWorkflow ? 'plan' : '', mode) || undefined, keywords: mode === 'yolo' ? 'yolo bypass dangerous skip' : mode === 'ask' ? 'approve default' : 'plan readonly' }));
@@ -366,63 +379,6 @@ export function reviewRequest<T extends { key: string; label: string }>(reviewer
     || (!rest.length ? reviewers.find(r => !r.key.startsWith('profile:') && r.label.toLowerCase().startsWith(word)) : undefined);
   return named ? { reviewer: named, focus: rest.join(' ') } : { reviewer: reviewers[0], focus: text };
 }
-/**
- * A listed model is the session's: by id, by name, or by the name its id
- * says — the agent reports "claude-opus-5-5" and lists "opus" as "Opus 5.5".
- */
-export function sameModel(model: ProviderModel, current: string): boolean {
-  if (!current) return false;
-  const c = current.trim().toLowerCase(), said = modelName(current).toLowerCase();
-  const value = model.value.toLowerCase(), name = model.displayName.toLowerCase();
-  // Two pinned snapshots can have the same display name.
-  if (/-\d{8}(?:\[1m\])?$/.test(value) && /-\d{8}(?:\[1m\])?$/.test(c)) return value === c;
-  if (value === c || name === c || name === said || modelName(model.value).toLowerCase() === said) return true;
-  // An alias of the current model ("opus", listed as "Opus"): resolveModel would
-  // take it for this model. A name with its own version ("Fable 5.1") must match it.
-  return ALIAS.test(value) && said.startsWith(`${name} `);
-}
-/** A family alias Claude Code takes: one word, no version ("opus", "sonnet"). */
-const ALIAS = /^[a-z]+$/;
-
-/**
- * The one name a conversation's model goes by, wherever it is shown. A model
- * chosen by a family alias ("fable") is named as the provider reported it
- * ("claude-fable-5-2", shown as "Fable 5.2") once it has, and as the list
- * names it until then, so the header and the message box never differ by how
- * the model was picked.
- */
-export function shownModel(selected: string, observed: string, models: readonly ProviderModel[]): string {
-  if (!selected) return observed;
-  const listed = models.find(model => model.value === selected);
-  if (observed && sameModel(listed || { value: selected, displayName: selected, description: '' }, observed)) return observed;
-  return ALIAS.test(selected) && listed?.displayName ? listed.displayName : selected;
-}
-
-/**
- * The models `/model` and the picker list: the Runner's list for the
- * provider first (Claude's current models by id, or what Codex lists), then
- * whatever else the running agent listed — Claude Code's older models and
- * aliases, a subscription's own. A model both list (by id or by name) is
- * listed once, the first time.
- */
-export function mergeModels(provider: readonly ProviderModel[], listed: readonly ProviderModel[]): ProviderModel[] {
-  const out: ProviderModel[] = [];
-  const seen = new Map<string, ProviderModel>();
-  for (const model of [...provider, ...listed]) {
-    if (!model.value) continue;
-    const keys = [model.value.toLowerCase(), `name:${(model.displayName || model.value).toLowerCase()}`];
-    const existing = keys.map(key => seen.get(key)).find(Boolean);
-    if (existing) {
-      if (model.effortLevels?.length) existing.effortLevels = model.effortLevels;
-      continue;
-    }
-    const entry = { ...model, displayName: model.displayName || model.value, description: model.description || '' };
-    keys.forEach(key => seen.set(key, entry));
-    out.push(entry);
-  }
-  return out;
-}
-
 /** The choice standing for "the provider's default model", when the conversation names none. */
 export const DEFAULT_MODEL = 'default';
 const DEFAULT_MODEL_CHOICE: SlashChoice = { value: DEFAULT_MODEL, label: 'Default', detail: 'The agent\'s own default model · its name shows once the agent reports it', current: true, keywords: 'default' };
@@ -434,13 +390,20 @@ const DEFAULT_MODEL_CHOICE: SlashChoice = { value: DEFAULT_MODEL, label: 'Defaul
  * the current model changes nothing (useSlashCommands' switchModel).
  */
 export function modelChoices(models: readonly ProviderModel[], current: string): SlashChoice[] {
+  const choiceFor = (model: ProviderModel, current: boolean): SlashChoice => {
+    const label = modelName(model.value, [model]);
+    return {
+      value: model.value, label, current, keywords: model.value,
+      detail: [model.value !== label ? model.value : '', model.description].filter(Boolean).join(' · '),
+    };
+  };
   // No model named yet: the conversation runs on the provider's own default
   // (no id was asked for, and the agent has not said which). That is the
   // current choice, so the list never reads as "none of these": the agent's
   // own Default entry where it lists one (Claude Code's `default`), else one.
   if (!current.trim()) {
     const listed = models.findIndex(model => model.value.toLowerCase() === DEFAULT_MODEL);
-    const choices = models.map((model, i): SlashChoice => ({ value: model.value, label: model.displayName, detail: [model.value !== model.displayName ? model.value : '', model.description].filter(Boolean).join(' · '), current: i === listed, keywords: model.value }));
+    const choices = models.map((model, i) => choiceFor(model, i === listed));
     return listed < 0 ? [DEFAULT_MODEL_CHOICE, ...choices] : choices;
   }
   // Every entry that is the current model is marked (an id and its alias), so
@@ -449,12 +412,12 @@ export function modelChoices(models: readonly ProviderModel[], current: string):
   const c = current.trim().toLowerCase();
   // The current model is an alias ("sonnet", after a switch by alias): the first,
   // newest model of that name, as resolveModel takes a prefix.
-  if (!same.some(Boolean) && ALIAS.test(c)) {
+  if (!same.some(Boolean) && isModelAlias(c)) {
     const first = models.findIndex(model => model.displayName.toLowerCase().startsWith(`${c} `));
     same = models.map((_, i) => i === first);
   }
   const marked = same.some(Boolean);
-  const choices: SlashChoice[] = models.map((model, i) => ({ value: model.value, label: model.displayName, detail: [model.value !== model.displayName ? model.value : '', model.description].filter(Boolean).join(' · '), current: same[i], keywords: model.value }));
+  const choices: SlashChoice[] = models.map((model, i) => choiceFor(model, same[i]));
   if (current && !marked) {
     const label = modelName(current);
     choices.unshift({ value: current, label, detail: label === current ? 'Current model' : `${current} · Current model`, current: true, keywords: current });
@@ -473,23 +436,6 @@ export function modelRestartText(provider: string, agentName: string, label: str
   return provider === 'claude'
     ? `Switch to ${label}? An older Lazybox started this conversation's agent, so switching restarts it${when} and your conversation continues.`
     : `Switch to ${label}? ${agentName} cannot change models mid-conversation, so switching restarts it${when} and your conversation continues.`;
-}
-
-/** A provider's full model ID: "claude-opus-5", "gpt-6", "gpt-6.1-sol". */
-const FULL_ID = /^(?:claude-[a-z]+-\d+(?:-\d+)*(?:\[1m\])?|gpt-\d+(?:\.\d+)?(?:-[a-z]+)*)$/;
-
-/** The model a typed argument names: a listed one by id or name, else the text itself (an id the list lacks). */
-export function resolveModel(args: string, models: readonly ProviderModel[]): string {
-  const q = args.trim();
-  if (!q) return '';
-  const lower = q.toLowerCase();
-  // An exact ID is that model, whatever the list calls another. A full ID the
-  // list lacks is sent as typed, even when a listed model is named like it.
-  const exact = models.find(m => m.value.toLowerCase() === lower);
-  if (exact) return exact.value;
-  if (FULL_ID.test(q)) return q;
-  const byWord = models.filter(model => model.value.toLowerCase().split(/[-_.]/).includes(lower));
-  return (models.find(m => m.displayName.toLowerCase() === lower) || models.find(m => m.displayName.toLowerCase().startsWith(lower) || m.value.toLowerCase().startsWith(lower)) || (byWord.length === 1 ? byWord[0] : undefined))?.value || q;
 }
 
 /**

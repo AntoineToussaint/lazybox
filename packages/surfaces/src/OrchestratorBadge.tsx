@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { subscriptionGroups } from './subscription-groups';
 import { ProviderGroups } from './SubscriptionGroups';
+import { conversationProvider } from './conversation-model';
 import { agentTitle } from './providers';
 import { subscriptionDetail, subscriptionName, subscriptionReady } from './subscription-model';
 import { createPortal } from 'react-dom';
@@ -156,7 +157,7 @@ export function GrantDialog({ session: given, onClose, missionId, candidates, co
   const profiles = (info?.profiles || []).filter(p => p.provider === 'claude' || p.provider === 'codex');
   const choices = permissionChoices(session?.permission);
   const problem = (!session ? 'Choose the conversation that orchestrates' : undefined) || (chosen !== 'new' && !selectedMission ? 'Choose the mission its agents work on' : undefined) || grantProblem(draft) || (chosen === 'new' && !title.trim() ? 'Name the mission: the outcome its agents work toward' : undefined);
-  const agentName = !session ? 'a conversation' : session.provider === 'codex' ? 'Codex' : 'Claude';
+  const agentName = session ? agentTitle(conversationProvider(session, info?.profiles || []), info?.profiles) : 'a conversation';
   const submit = async (event: FormEvent) => {
     event.preventDefault(); if (problem || busy || !session) return;
     setBusy(true); setError('');

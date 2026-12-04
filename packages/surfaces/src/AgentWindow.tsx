@@ -10,8 +10,8 @@ import { SnippetPicker } from './SnippetPicker';
 import { useKeyboardNavigation, useKeyboardAction, useKeymap, useMenuSnippet, type KeyHint } from './keyboard';
 import { continueConversation, conversationReader, confirmMessage } from './transcript-cache';
 import { useChatScroll } from './useChatScroll';
-import { sameModel, shownModel } from './slash-commands';
-import { sessionModelLabel, sessionAccountLabel, conversationProvider, conversationTitle, titleFromMessage, branchSummary } from './conversation-model';
+import { conversationPermissionLabel } from './slash-commands';
+import { conversationModels, sessionAccountLabel, conversationProvider, conversationTitle, titleFromMessage, branchSummary } from './conversation-model';
 import { useDeleteConversation } from './useDeleteConversation';
 import { useFileOpener, type OpenModifiers } from './file-links';
 import type { FileLink } from './file-reference';
@@ -551,7 +551,8 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   });
   const disconnected = stream.startsWith('Disconnected') || stream === 'Reconnecting';
   const activeProfile = info?.profiles.find(p => p.id === session?.profileId);
-  const agentName = agentTitle(activeProfile?.provider || session?.provider || launcher.provider, info?.profiles);
+  const provider = activeProfile?.provider || session?.provider || launcher.provider;
+  const agentName = agentTitle(provider, info?.profiles);
   const currentCommand = command || commands.at(-1)?.id;
   // How much tool activity this conversation shows: the default, or its own.
   const display = useDisplayDetail(viewState);
@@ -582,20 +583,12 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   // An assistant conversation is about Lazybox, not the workspace's branches: its header names none.
   const branch = assistant ? undefined : branchSummary(workspace);
   const selectedModel = transcript.selectedModel || session?.selectedModel;
-  const observedModel = transcript.lastObservedModel || (session?.modelReported ? session.model : '');
-  const pendingModel = selectedModel && !sameModel(transcript.catalog.models.find(m => m.value === selectedModel) || { value: selectedModel, displayName: selectedModel, description: '' }, observedModel) && (session?.busy || session?.fault === 'model_required' || transcript.lastObservedModel);
-  // One name for the model everywhere (shownModel): an alias is named as the provider reported it.
-  const chosenModel = selectedModel ? shownModel(selectedModel, pendingModel ? '' : observedModel, transcript.catalog.models) : '';
-  const displayModel = pendingModel ? observedModel || 'Model unreported' : chosenModel || sessionModelLabel(session, transcript.reportedModel);
-  const modelLabel = [displayModel, !pendingModel && session?.effort].filter(Boolean).join(' · ');
-  const composerModelLabel = [chosenModel || displayModel, session?.effort, session?.fault === 'model_required' ? 'unavailable' : pendingModel ? 'selected for next turn' : ''].filter(Boolean).join(' · ');
   const accountName = sessionAccountLabel(session, activeProfile);
   const profileList = info?.profiles;
   const nameFor = useCallback((id: string) => subscriptionName(profileList?.find(p => p.id === id), id), [profileList]);
   const shownAccount = accountName === 'Account not reported' || accountName === 'Loading account…' ? '' : accountName;
   // The header names the subscription only when the provider has another one to tell it from.
-  const provider0 = (activeProfile?.provider || launcher.provider) === 'codex' ? 'codex' : 'claude';
-  const headerAccount = (profileList || []).filter(p => p.provider === provider0).length > 1 ? shownAccount : '';
+  const headerAccount = (profileList || []).filter(p => p.provider === provider).length > 1 ? shownAccount : '';
   // A Runner restart while nothing was said yet is not news: an empty
   // conversation stays empty instead of showing "Runner restarted".
   const spoken = conversation.some(m => m.type !== 'reattached');
@@ -825,7 +818,6 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   } : undefined;
   const chooseElsewhere = continueElsewhere ? () => setContinuingElsewhere(true) : undefined;
   // Slash commands: the menu over the message box, and Lazybox's own commands (useSlashCommands.tsx).
-  const provider = activeProfile?.provider || session?.provider || launcher.provider;
   const slash = useSlashCommands({
     api, viewState, enabled: mode === 'agent' && !!sessionID, session, sessionID, agentName, provider, catalog: transcript.catalog,
     model: selectedModel || transcript.reportedModel || session?.model || '', conversation, shellBlock: !!codeRuns && !!lastShellBlock, detail: activity.detail,
@@ -849,6 +841,15 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
       },
       rename: async title => { const result = await api.renameConversation({ sessionId: sessionID, title }); setSession(result.session); refresh(); },
     },
+  });
+  const model = conversationModels(agentName, slash.modelCatalog, {
+    selected: selectedModel,
+    observed: transcript.lastObservedModel || (session?.modelReported ? session.model : ''),
+    reported: transcript.reportedModel,
+    model: session?.model,
+    effort: session?.effort,
+    busy: session?.busy,
+    unavailable: session?.fault === 'model_required',
   });
 
   // Settings → Voice → Read aloud: a reply that finishes while this conversation is shown.
@@ -885,8 +886,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
         : <SubagentContext.Provider value={subagents}><CurrentChatContext.Provider value={activity.current}><ResponseDetailStore.Provider value={viewState}><PromptSnippets.Provider value={slash.snippetRows}><section className="single-session">
           {embedded
             ? <ChatHeader agentName={agentName} session={session} sessionID={sessionID} title={title} status={status} statusText={live.text + (session?.queued ? ` · ${session.queued} queued` : '')} statusBusy={live.tone === 'busy' || live.tone === 'waiting'}
-              modelLabel={modelLabel} stats={stats} realTitle={realTitle} branch={branch} shownAccount={headerAccount} onOpenChat={onOpenChat} origin={assistant ? undefined : <ItemOriginChip workspace={workspace}/>}
-              modelRequested={!!session?.model && !session.modelReported && !transcript.reportedModel}
+              model={model.active} stats={stats} realTitle={realTitle} branch={branch} shownAccount={headerAccount} onOpenChat={onOpenChat} origin={assistant ? undefined : <ItemOriginChip workspace={workspace}/>}
               detailButton={detailButton} review={!assistant && <ReviewChatButton review={chatReview} keys={keymap['review.start']}/>}
               onContextMenu={contextMenu('session', () => [...chatReview.menuItems, onOpenChat && { label: 'Open in its own window', icon: 'external', run: onOpenChat }, 'separator', ...withHandoff(sessionMenuItems({ session, allowStart,
                 onChangePermission: mode => void changePermission(mode), onRestartWithPermission: setRestartTo, onSwitchSubscription: () => setSwitchingSubscription(true), onGiveBrowser: () => void giveBrowser(), onContinueElsewhere: chooseElsewhere,
@@ -897,7 +897,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
                 onChangePermission={mode => void changePermission(mode)} onRestartWithPermission={setRestartTo}
                 onSwitchSubscription={() => setSwitchingSubscription(true)} onGiveBrowser={() => void giveBrowser()} onContinueElsewhere={chooseElsewhere}
                 onNewSession={newSession} onClose={() => void close()} onDelete={() => session && void deletion.remove(session, newSession)} activity={activity} models={slash.models} extra={chatReview.menuItems}/>}/>
-            : <SessionHeader agentName={agentName} session={session} sessionID={sessionID} title={title} status={status} modelLabel={modelLabel} inspection={inspection}
+            : <SessionHeader agentName={agentName} session={session} sessionID={sessionID} title={title} status={status} model={model.active} inspection={inspection}
               accountName={shownAccount} lifecycle={<>{detailButton}{lifecycle}</>}/>}
           {drop.dragging && <div className="file-drop-hint" role="status">Drop files to attach</div>}
           {session?.closed && <ResumeBar session={session} canResumeOnSend={canResumeOnSend} onResume={resumeSession} onError={setError}/>}
@@ -906,7 +906,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
           {slash.dialogs}
           {chatReview.dialog}
           {chatReview.asReviewer && <div className="reviewer-notice" role="note" aria-label="Review permissions">
-            <strong>{session?.permission === 'yolo' ? 'Full access' : session?.permission === 'ask' ? 'Ask for approval' : 'Read only'}</strong>
+            <strong>{conversationPermissionLabel(session?.permission)}</strong>
             {slash.pickPermissions && <button type="button" onClick={slash.pickPermissions}>Change permissions</button>}
             {embedded && <><button type="button" onClick={() => showConversation({ collectionId: chatReview.workspaceId, sessionId: chatReview.asReviewer!.sourceSessionId })}>Open author conversation</button>
               <button type="button" onClick={() => showReview({ collectionId: chatReview.workspaceId, reviewId: chatReview.asReviewer!.id })}>Review tray</button></>}
@@ -973,7 +973,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
             sending={sending} canCompose={canCompose} canAttach={canAttach} canSend={canSend}
             permissionPrompt={<>{restartTo && <PermissionRestartPrompt mode={restartTo} restarting={permissionRestarting} busy={!!session?.busy} returnTo={composer} onRestart={() => void restartWithPermission(restartTo)} onCancel={() => setRestartTo('')}/>}{slash.prompt}</>}
             slash={sending ? undefined : slash}
-            info={session ? <ComposerInfo permission={session.permission} reportedPermission={transcript.reportedPermission} agentName={agentName} modelLabel={composerModelLabel} modelRequested={!!session.model && !session.modelReported && !transcript.reportedModel} sessionID={sessionID} onPickModel={session.closed ? undefined : slash.models.pick} onPickPermissions={slash.pickPermissions}/> : undefined}
+            info={session ? <ComposerInfo permission={session.permission} reportedPermission={transcript.reportedPermission} agentName={agentName} model={model.next} sessionID={sessionID} onPickModel={session.closed ? undefined : slash.models.pick} onPickPermissions={slash.pickPermissions}/> : undefined}
             onSubmit={send}
             onChange={text => {
               if (sendingRef.current) {

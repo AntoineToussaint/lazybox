@@ -118,9 +118,15 @@ it did.
 - **End session** stops the agent but keeps the conversation; sending a new
   message resumes it. **Delete conversation…** removes it.
 
+Recognized GPT model IDs use the same hyphenated name in conversation lists,
+the header, the composer, and the model picker. The header and composer show
+the configured reasoning effort when it is known. During a pending switch, the header shows the
+running model and the composer shows the selection for the next turn.
 The composer shows the model picker before the first message and shows the
 context percentage when the provider reports it. **Dictate** sits beside
-**Send**. Double-click a tool row or live command output to expand or collapse it.
+**Send**. Double-click a tool row or live command output to expand or collapse it. A tool call
+with no result when its turn ends shows that its result was never reported.
+A result that arrives later updates the same row.
 
 Agent replies show a timestamp on hover or keyboard focus. On touch, tap the
 timestamp to see the exact date and time. Date dividers stay visible, and

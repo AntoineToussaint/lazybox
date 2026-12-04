@@ -137,6 +137,40 @@ test('the fold keeps the main agent’s calls as runs of lines between its words
   assert.deepEqual(one.messages, whole.messages);
 });
 
+test('a finished turn clears waiting tools across a long transcript and on late updates', () => {
+  let n = 0;
+  const r = (event: Record<string, unknown>) => record(++n, { turnId: 'long', ...event });
+  const tool = (id: string, status = 'running') => r({
+    type: 'tool_activity', data: { type: 'tool_call', id, status, name: 'Bash', input: { command: 'mkdir example' } },
+  });
+  const records = [
+    r({ type: 'operation_accepted', text: 'Make a directory' }),
+    r({ type: 'turn_started' }),
+    tool('early'),
+    ...Array.from({ length: 30 }, () => [
+      r({ type: 'message_delta', text: 'Still working.' }),
+      r({ type: 'activity', status: 'tool' }),
+    ]).flat(),
+  ];
+  const active = foldTranscript(emptyTranscript(), records);
+  const statuses = (state: typeof active) => state.messages.flatMap(message => message.tools || []).map(tool => tool.status);
+  assert.deepEqual(statuses(active), ['running']);
+  const end = r({ type: 'turn_ended', status: 'completed' });
+  const late = [tool('late'), tool('late')];
+  const finished = foldTranscript(active, [end]);
+  assert.deepEqual(statuses(finished), ['unknown']);
+  assert.deepEqual(statuses(active), ['running']);
+  const final = foldTranscript(finished, late);
+  assert.deepEqual(statuses(final), ['unknown', 'unknown']);
+  assert.deepEqual(statuses(foldTranscript(emptyTranscript(), [...records, end, ...late])), statuses(final));
+  assert.deepEqual(statuses(foldTranscript(final, [tool('early', 'completed'), tool('late', 'completed')])), ['completed', 'completed']);
+  const nextTurn = foldTranscript(final, [
+    r({ type: 'turn_started', turnId: 'next' }),
+    r({ type: 'tool_activity', turnId: 'next', data: { type: 'tool_call', id: 'next', status: 'running', name: 'Bash' } }),
+  ]);
+  assert.deepEqual(statuses(nextTurn), ['unknown', 'unknown', 'running']);
+});
+
 test('questions and approvals read the same for Claude and Codex', () => {
   const claude = questionsOf({ tool: 'AskUserQuestion', input: { questions: [{ question: 'Which database?', header: 'Database', multiSelect: false, options: [{ label: 'Postgres', description: 'Relational' }, { label: 'SQLite', description: 'Embedded', preview: 'db.sqlite' }] }] } });
   assert.deepEqual(claude, [{ key: 'Which database?', header: 'Database', text: 'Which database?', options: [{ label: 'Postgres', description: 'Relational', preview: undefined }, { label: 'SQLite', description: 'Embedded', preview: 'db.sqlite' }], multi: false, other: true, secret: false }]);

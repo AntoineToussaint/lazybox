@@ -84,6 +84,7 @@ test('model and account labels distinguish reported models from internal default
  const session=create(SessionSchema,{profileId:'claude-default',model:'alias'});
  assert.equal(sessionModelLabel(session),'alias (requested)');
  assert.equal(sessionModelLabel(session,'provider-exact-model'),'provider-exact-model');
+ assert.equal(sessionModelLabel(session,'gpt-6.2-astra'),'GPT-6.2-Astra');
  assert.equal(sessionModelLabel(), '', 'an unknown model is left out, never a placeholder');
  assert.equal(sessionAccountLabel(session),'Account not reported');
 });

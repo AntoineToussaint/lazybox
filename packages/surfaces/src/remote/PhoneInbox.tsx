@@ -6,7 +6,8 @@ import { useInbox, useSeen } from '../useAttention';
 import { ageLabel, seenMark, type Attention } from '../attention';
 import { phoneSections } from './phone-sections';
 import { AttentionIcon } from '../Inbox';
-import { conversationDetails, conversationName } from '../conversation-model';
+import { conversationDetails, conversationName, conversationProvider } from '../conversation-model';
+import { agentTitle } from '../providers';
 import { useLiveStatus } from '../LiveIndicator';
 import { Icon } from '../Icons';
 import { chipAnswer, rowPlan, type RowPlan } from './row-plan';
@@ -22,7 +23,6 @@ export function PinGlyph({ filled, size = 18 }: { filled?: boolean; size?: numbe
 }
 
 const DONE_SHOWN = 5;
-const agentNameOf = (session: Session) => session.provider === 'codex' ? 'Codex' : 'Claude';
 
 /**
  * The phone's Inbox: what needs the person first, and the answer right on the
@@ -49,6 +49,7 @@ export function PhoneInbox({ device, collections, pins: pinStore, go, onRefresh 
   const summary = needs ? `${needs} waiting for you` : inbox.counts.failed || inbox.counts.review || pulls ? `${inbox.counts.failed + inbox.counts.review + pulls} to look at` : inbox.rows.length ? 'Nothing needs you' : '';
   const close = () => setSheet(undefined);
   const title = (row: Attention) => conversationName(row.session);
+  const agentNameOf = (session: Session) => agentTitle(conversationProvider(session, info?.profiles || []), info?.profiles, 'The agent');
 
   const apply = (row: Attention, operation: Parameters<typeof api.apply>[0]['operation']) => async () => {
     try { await api.apply({ sessionId: row.session.id, operationId: crypto.randomUUID(), operation }, { timeoutMs: 30000 }); refresh(); }

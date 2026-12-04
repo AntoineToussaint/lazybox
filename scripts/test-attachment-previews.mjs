@@ -236,6 +236,7 @@ try {
     await expect(preview).toContainText('total_135 = compute(rows, 135)');
     await expect(preview).toContainText('Python');
     const pre = preview.locator('pre');
+    await expect(pre.locator('.hljs-keyword').first()).toHaveText('def');
     assert.match(await pre.evaluate(node => getComputedStyle(node).fontFamily), /mono|Menlo|SFMono/i);
     assert.ok(await pre.evaluate(node => node.scrollHeight > node.clientHeight), 'the preview scrolls');
     await settle(page);
@@ -246,6 +247,8 @@ try {
     await expect.poll(() => pre.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
     await expect(preview, 'the pointer on the preview keeps it open').toBeVisible();
     await page.screenshot({ path: '.cache/attachment-paste-preview.png' });
+    await page.keyboard.press('Escape');
+    await expect(preview, 'Escape dismisses a hovered preview without focusing the box').toHaveCount(0);
     await page.mouse.move(5, 5);
     await expect(preview).toHaveCount(0);
 
@@ -340,10 +343,20 @@ try {
     await page.mouse.move(5, 5);
     await sentBox.click();
     const sentViewer = page.getByRole('dialog', { name: /^Pasted text .*\.py$/ });
-    await expect(sentViewer.getByText('print(os.getcwd())', { exact: false })).toBeVisible();
+    await expect(sentViewer.locator('pre')).toContainText('print(os.getcwd())');
+    await expect(sentViewer.locator('.hljs-built_in').getByText('print', { exact: true })).toBeVisible();
     await expect(sentViewer.getByRole('textbox'), 'a sent box is read only').toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(sentViewer).toHaveCount(0);
+
+    const mixed = ["python3 - <<'PYTHON'", ...Array(14).fill('print("ready")'), 'PYTHON', 'echo done'].join('\n');
+    await page.evaluate(text => navigator.clipboard.writeText(text), mixed);
+    await composer.focus();
+    await page.keyboard.press('ControlOrMeta+V');
+    await attached.getByRole('button', { name: /^Open Pasted shell/ }).hover();
+    const mixedPreview = page.getByRole('tooltip');
+    await expect(mixedPreview.locator('.language-python .hljs-built_in').first()).toHaveText('print');
+    await expect(mixedPreview.locator('pre')).toContainText('echo done');
     await context.close();
   }
 

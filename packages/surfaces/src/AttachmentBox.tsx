@@ -5,6 +5,7 @@ import { PREVIEW_CHARS, languageLabel } from './attachment-boxes';
 import { Icon } from './Icons';
 import { useBackdropDismiss } from './dismiss';
 import './attachments.css';
+import { HighlightedCode } from './HighlightedCode';
 
 /** How long a pointer rests on a box before its preview opens; passing over one does not flash it. */
 export const HOVER_DELAY_MS = 160;
@@ -74,18 +75,22 @@ export function BoxPreview({ id, anchor, size, interactive, onKeep, onLeave, onC
   const [placement, setPlacement] = useState<PreviewPlacement | null>(null);
   const card = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const place = () => setPlacement(placePreview(anchor.getBoundingClientRect(), size, { width: window.innerWidth, height: window.innerHeight }, { share: 0.6, chrome: { width: 0, height: 0 }, minCardWidth: 0 }));
+    const place = () => setPlacement(placePreview(anchor.getBoundingClientRect(), size, { width: window.innerWidth, height: window.innerHeight }, { share: 0.6, chrome: { width: 0, height: 0 }, minCardWidth: 0, gap: interactive ? 0 : 10 }));
     place();
     window.addEventListener('resize', place);
     return () => window.removeEventListener('resize', place);
-  }, [anchor, size.width, size.height]);
+  }, [anchor, size.width, size.height, interactive]);
   useEffect(() => {
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', escape);
     const scrolled = (event: Event) => { if (event.target instanceof Node && event.target.contains(anchor) && !card.current?.contains(event.target)) onClose(); };
     window.addEventListener('scroll', scrolled, true);
     return () => window.removeEventListener('scroll', scrolled, true);
   }, [anchor, onClose]);
   return createPortal(<div id={id} ref={card} className={`attachment-preview attachment-card-preview ${className}`} role="tooltip" data-interactive={interactive || undefined} data-placed={placement ? placement.side : undefined}
-    style={placement ? { left: placement.left, top: placement.top, width: placement.width, maxHeight: placement.height } : undefined}
+    style={placement ? { left: placement.left, top: placement.top, width: placement.width, height: interactive ? placement.height : undefined, maxHeight: placement.height } : undefined}
     onPointerEnter={interactive ? onKeep : undefined} onPointerLeave={interactive ? onLeave : undefined}>
     {children}
   </div>, document.body);
@@ -98,7 +103,7 @@ const caption = (language: string, details: string) => [language && !details.inc
 export function TextPreview({ name, text, language, details }: { name: string; text: string; language: string; details: string }) {
   const shown = text.length > PREVIEW_CHARS ? text.slice(0, PREVIEW_CHARS) : text;
   return <>
-    <pre className="attachment-text-preview" data-language={language || undefined} tabIndex={-1}>{shown}{shown.length < text.length && <span className="attachment-text-more">{'\n'}… {Math.ceil((text.length - shown.length) / 1024)} KiB more</span>}</pre>
+    <pre className="attachment-text-preview" data-language={language || undefined} tabIndex={-1}><HighlightedCode text={shown} language={language}/>{shown.length < text.length && <span className="attachment-text-more">{'\n'}… {Math.ceil((text.length - shown.length) / 1024)} KiB more</span>}</pre>
     <div className="attachment-preview-caption"><span>{name}</span><small>{caption(language, details)}</small></div>
   </>;
 }
@@ -173,7 +178,7 @@ export function TextViewer({ name, text, language, details, editable, onSave, on
       <button type="button" className="icon-button" aria-label="Close" onClick={onClose}><Icon name="close"/></button></header>
     {editable
       ? <textarea ref={field} className="text-viewer-body" aria-label={`Text of ${name}`} spellCheck={false} value={draft} onChange={event => setDraft(event.target.value)} data-language={language || undefined}/>
-      : <pre className="text-viewer-body" tabIndex={0} aria-label={`Text of ${name}`} data-language={language || undefined}>{text}</pre>}
+      : <pre className="text-viewer-body" tabIndex={0} aria-label={`Text of ${name}`} data-language={language || undefined}><HighlightedCode text={text} language={language}/></pre>}
     <footer>
       <button type="button" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button>
       {onInline && <button type="button" onClick={() => onInline(draft)} title="Put this text in the message instead of attaching it">Insert inline</button>}

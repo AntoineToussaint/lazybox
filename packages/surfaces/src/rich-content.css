@@ -15,7 +15,6 @@
 .code-block pre{margin:0!important;padding:14px 16px!important;overflow:auto;white-space:pre!important;max-height:480px;background:transparent!important;font-size:calc(12px * var(--code-scale));line-height:1.6}
 .code-block code{font-family:var(--font-mono);color:var(--code-text);white-space:pre}
 .mermaid-block>p{padding:12px}.mermaid-block .code-block{margin:0;border:0;border-radius:0}
-.hljs-attr,.hljs-property,.hljs-title{color:var(--syntax-attr)}.hljs-string,.hljs-addition{color:var(--syntax-string)}.hljs-number,.hljs-literal{color:var(--syntax-number)}.hljs-keyword,.hljs-selector-tag{color:var(--syntax-keyword)}.hljs-comment,.hljs-quote{color:var(--syntax-comment)}.hljs-built_in,.hljs-type{color:var(--syntax-type)}.hljs-title.function_,.hljs-function .hljs-title{color:var(--syntax-function)}.hljs-deletion{color:var(--diff-del-text)}
 .request .approval-description{margin:8px 0;color:var(--text-soft)}.request .request-metadata{margin-top:14px;font-size:calc(11px * var(--text-scale))}.request .request-metadata summary{color:var(--text-muted)}.request .row{margin-top:16px}
 
 .file-reference{display:inline;padding:0;border:0;border-radius:0;background:transparent;color:var(--accent-soft);text-decoration:underline;text-underline-offset:3px;white-space:normal;overflow-wrap:anywhere;text-align:left;font:inherit}

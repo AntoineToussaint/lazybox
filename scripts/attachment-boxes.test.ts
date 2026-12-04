@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PASTE_BOX_CHARS, PASTE_BOX_LINES, admitFiles, boxIcon, boxKind, boxSubtitle, deliveryNote, detectLanguage, insertText, isPastedName, languageOfName, lineCount, moveItem, pastedTextFile, pastedTextOf, pdfPageCount, replaceText, restorePastedText, shouldBoxPaste, textSummary } from '../packages/surfaces/src/attachment-boxes.ts';
+import { highlightCode } from '../packages/surfaces/src/syntax-highlight.ts';
+import { PASTE_BOX_CHARS, PASTE_BOX_LINES, admitFiles, attachmentLanguage, boxIcon, boxKind, boxSubtitle, deliveryNote, detectLanguage, insertText, isPastedName, languageOfName, lineCount, moveItem, pastedTextFile, pastedTextOf, pdfPageCount, replaceText, restorePastedText, shouldBoxPaste, textSummary } from '../packages/surfaces/src/attachment-boxes.ts';
 
 test('a paste becomes a box past 800 characters or 12 lines, not at them', () => {
   assert.equal(PASTE_BOX_CHARS, 800); assert.equal(PASTE_BOX_LINES, 12);
@@ -111,4 +112,33 @@ test('boxes move, and inline text goes where the caret is', () => {
   assert.deepEqual(insertText('Look at  please', 'THIS', 8), { message: 'Look at THIS please', caret: 12 });
   assert.deepEqual(insertText('replace me', 'you', 8, 10), { message: 'replace you', caret: 11 });
   assert.deepEqual(insertText('end', '!'), { message: 'end!', caret: 4 });
+});
+
+test('shell interpreter heredocs take precedence over code inside the payload', () => {
+  const command = [
+    "python3 - <<'EOF'",
+    "source = '''func main() { return }'''",
+    'print("<img src=x onerror=alert(1)>")',
+    'EOF',
+    'if true; then echo done; fi',
+  ].join('\n');
+  assert.equal(detectLanguage(command)?.extension, 'sh');
+  assert.equal(attachmentLanguage('Pasted text 2026-12-04 at 14.10.12.go', command), 'sh');
+  assert.equal(attachmentLanguage('main.go', command), 'go');
+  const html = highlightCode(command);
+  assert.ok(html);
+  assert.match(html, /class="language-python">[\s\S]*hljs-built_in">print/);
+  assert.match(html, /<\/span>EOF\n<span class="hljs-keyword">if/);
+  assert.match(html, /&lt;img/);
+  assert.doesNotMatch(html, /<img/);
+  assert.equal(highlightCode('A short note about the file.'), undefined);
+  assert.equal(highlightCode('x'.repeat(100_001), 'python'), undefined);
+});
+
+test('shell highlighting follows multiple heredocs and a truncated preview', () => {
+  const command = ["python <<-END", '\tprint(1)', '\tEND', 'node <<JS', 'const answer = 42;'].join('\r\n');
+  const html = highlightCode(command, 'zsh');
+  assert.ok(html);
+  assert.match(html, /class="language-python">[\s\S]*hljs-built_in">print/);
+  assert.match(html, /class="language-javascript"><span class="hljs-keyword">const/);
 });

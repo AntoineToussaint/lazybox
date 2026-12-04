@@ -8,6 +8,7 @@
  * the bubble says which.
  */
 import { formatBytes, isLocalImage } from './attachment-images';
+import { interpreterHeredoc } from './shell-heredoc';
 
 /** A paste longer than this many characters becomes a box. */
 export const PASTE_BOX_CHARS = 800;
@@ -79,6 +80,7 @@ export function detectLanguage(text: string): Language | null {
   if (/^#!.*\b(ba|z)?sh\b/.test(first)) return { language: 'sh', extension: 'sh' };
   if (/^#!.*\bpython/.test(first)) return { language: 'python', extension: 'py' };
   if (/^#!.*\bnode\b/.test(first)) return { language: 'javascript', extension: 'js' };
+  if (interpreterHeredoc.exec(trimmed)?.index === 0) return { language: 'sh', extension: 'sh' };
   const lines = trimmed.split('\n');
   const score = (patterns: RegExp[]) => lines.filter(line => patterns.some(pattern => pattern.test(line))).length;
   const candidates: [Language, number][] = [
@@ -132,6 +134,12 @@ export function pastedTextOf(file: File): string | undefined { return pastedText
 /** Whether a name is one a paste gave (a pasted box keeps it once sent). */
 export const isPastedName = (name: string) => /^Pasted text \d{4}-\d\d-\d\d at /.test(name);
 
+/** Prefer content for generated paste names, including names saved before detection improved. */
+export function attachmentLanguage(name: string, text: string | undefined): string {
+  const detected = text !== undefined && isPastedName(name) ? detectLanguage(text.slice(0, PREVIEW_CHARS)) : null;
+  return detected?.language ?? languageOfName(name);
+}
+
 /** A text box's title and size: its first line, and how many lines. */
 export function textSummary(text: string): { title: string; lines: number } {
   const first = text.split('\n').find(line => line.trim()) ?? '';
@@ -142,9 +150,9 @@ export function textSummary(text: string): { title: string; lines: number } {
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 /** The line under a box's title: "Pasted text · 142 lines", "PDF · 12 pages · 1.2 MiB", "notes.txt · 3 KiB". */
-export function boxSubtitle(box: { name: string; size: number; kind: BoxKind; lines?: number; pages?: number }): string {
+export function boxSubtitle(box: { name: string; size: number; kind: BoxKind; lines?: number; language?: string; pages?: number }): string {
   if (box.kind === 'text' && isPastedName(box.name)) {
-    const language = languageOfName(box.name);
+    const language = box.language ?? languageOfName(box.name);
     return [language ? `Pasted ${languageLabel(language)}` : 'Pasted text', box.lines !== undefined ? plural(box.lines, 'line') : formatBytes(box.size)].join(' · ');
   }
   if (box.kind === 'pdf') return ['PDF', box.pages ? plural(box.pages, 'page') : '', formatBytes(box.size)].filter(Boolean).join(' · ');

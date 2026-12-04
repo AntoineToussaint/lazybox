@@ -42,6 +42,7 @@ it did.
   message waits until you save or cancel. If you reload the
   tab while editing, choose **Resume edit** to continue.
 
+  Background command results go directly to the agent and stay out of the composer queue.
   A queued message is in one place at a time: above the message box while it
   waits, then in the conversation where the agent got it, starting its own
   turn after the one it waited for (and after *Stopped to send your
@@ -64,7 +65,10 @@ it did.
 - **Paste a big chunk of text** — more than 800 characters, or more than 12
   lines — and it becomes a box instead of filling the message: *Pasted text ·
   142 lines*, its first line as the title (*Pasted Python* when it is clearly
-  code). Hover it to scroll through it; click it to read or edit it. ⌘Z right
+  code). Hover it to scroll through a syntax-highlighted preview. Supported
+  shell heredocs also highlight the interpreter code inside them, such as
+  Python. Move the pointer into the preview to scroll through long code, or
+  press Esc to dismiss it. Click the box to read or edit it. ⌘Z right
   after the paste, or the box's ⋯ → **Insert inline**, puts the text in the
   message instead. A pasted box counts as one of the four files, and it is
   kept with your draft if the window reloads. Large pasted boxes use the local

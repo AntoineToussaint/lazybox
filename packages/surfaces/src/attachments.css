@@ -81,7 +81,7 @@
 /* A card's preview: text to scroll (it takes the pointer, to be scrolled), or a file's details. */
 .attachment-card-preview{align-items:stretch;min-width:0;max-width:none;max-height:none;padding:0}
 .attachment-card-preview[data-interactive]{pointer-events:auto}
-.attachment-text-preview{flex:1;min-height:0;margin:0;padding:10px 12px;overflow:auto;white-space:pre;tab-size:2;font-family:var(--font-mono);font-size:calc(11px * var(--code-scale,var(--text-scale)));line-height:1.5;color:var(--text);background:var(--surface);border-radius:11px 11px 0 0;outline:none}
+.attachment-text-preview{overscroll-behavior:contain;flex:1;min-height:0;margin:0;padding:10px 12px;overflow:auto;white-space:pre;tab-size:2;font-family:var(--font-mono);font-size:calc(13px * var(--code-scale,var(--text-scale)));line-height:1.5;color:var(--text);background:var(--surface);border-radius:11px 11px 0 0;outline:none}
 .attachment-text-more{color:var(--text-muted)}
 .attachment-card-preview .attachment-preview-caption{padding:6px 10px 6px;height:auto}
 .attachment-details-preview{display:flex;flex-direction:column;gap:3px;padding:10px 12px;font-size:calc(11.5px * var(--text-scale));color:var(--text-secondary)}

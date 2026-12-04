@@ -359,6 +359,11 @@ test('the Queued strip: at once from the transcript, never also in the conversat
  assert.deepEqual(ids([{operationId:'other',text:'Also the docs.'},{operationId:'focus',text:'focus'}],waiting),['other: Also the docs.','focus: focus']);
  // A message Lazybox wrote keeps saying what it is.
  const origin={kind:'review_findings',summary:'Codex review · 3 findings',detail:'',copy:'',from:'Codex'};
+ const finished = { ...origin, kind: 'command_finished' };
+ const notice = { operationId: 'completion', text: 'exit 0', origin: finished };
+ assert.deepEqual(ids([notice], waiting), ids([], waiting));
+ const journalOnly = foldAll([q.accepted('first','Go.'),q.receipt('first'),q.started,{type:'operation_accepted',operationId:'completion',text:'exit 0',providerDataJson:Buffer.from(JSON.stringify({origin:finished})).toString('base64')}]);
+ assert.deepEqual(ids([], journalOnly), []);
  const fromLazybox=foldAll([q.accepted('first','Go.'),q.receipt('first'),q.started,{type:'operation_accepted',operationId:'findings',text:'Findings…',providerDataJson:Buffer.from(JSON.stringify({origin})).toString('base64')}]);
  assert.equal((queuedMessages([],fromLazybox)[0].origin as any)?.kind,'review_findings');
 });

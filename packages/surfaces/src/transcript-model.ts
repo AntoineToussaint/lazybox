@@ -110,10 +110,11 @@ export function queuedMessages(polled: readonly QueuedEntry[] | undefined, trans
       placed ??= new Set(transcript.messages.flatMap(m => m.operationId ? [m.operationId] : []));
       if (placed.has(message.operationId)) continue;
     }
+    if (messageOrigin(message.origin)?.kind === 'command_finished' || waiting?.origin?.kind === 'command_finished') continue;
     out.push(message);
   }
   const listed = new Set(out.map(message => message.operationId));
-  for (const [operationId, message] of Object.entries(pending)) if (!listed.has(operationId)) out.push({ operationId, text: message.text, ...(message.origin ? { origin: message.origin } : {}) });
+  for (const [operationId, message] of Object.entries(pending)) if (!listed.has(operationId) && message.origin?.kind !== 'command_finished') out.push({ operationId, text: message.text, ...(message.origin ? { origin: message.origin } : {}) });
   return out;
 }
 

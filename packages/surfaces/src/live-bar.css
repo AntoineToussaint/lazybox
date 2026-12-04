@@ -50,3 +50,6 @@
 
 .live-bar-command{cursor:pointer;border:1px solid var(--line);text-align:left}
 .live-bar-command:hover,.live-bar-command:focus-visible{border-color:var(--focus);text-decoration:underline}
+
+/* Output can make this action relevant while the pointer is on a neighboring control. */
+.live-bar-move[data-reserved]{visibility:hidden}

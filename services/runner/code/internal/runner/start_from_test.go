@@ -275,7 +275,7 @@ func TestConversationWorkspaceCorrectTargetAfterMissingBranch(t *testing.T) {
 }
 
 func TestConversationRepositoryAcceptsOwnerAndCatalogIdentity(t *testing.T) {
-	for input, want := range map[string]string{"Obin-AI/Platform": "github:obin-ai/platform", "local-123": "local-123", "github:obin-ai/platform": "github:obin-ai/platform", "": ""} {
+	for input, want := range map[string]string{"Example/Platform": "github:example/platform", "local-123": "local-123", "github:example/platform": "github:example/platform", "": ""} {
 		if got := conversationRepository(input); got != want {
 			t.Errorf("repository %q: got %q, want %q", input, got, want)
 		}

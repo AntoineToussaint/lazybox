@@ -26,7 +26,7 @@ function WorkspaceSource({draft, setDraft}: {draft: Draft; setDraft(value: Draft
   const identity = draft.repository;
   const [info, setInfo] = useRepositoryStarts(api, identity ? [identity] : []);
   return <div className="start-edit-source">
-    <label>Repository<select value={identity} onChange={e => { setOpen(false); setDraft({...draft, repository: e.target.value, startFrom: ''}); }}>
+    <label>Repository<select aria-label="Repository" value={identity} onChange={e => { setOpen(false); setDraft({...draft, repository: e.target.value, startFrom: ''}); }}>
       <option value="">All repositories from this workspace</option>
       {identity && !catalog?.entries.some(r => r.identity === identity) && <option value={identity}>{draft.repository}</option>}
       {catalog?.entries.map(r => <option key={r.identity} value={r.identity}>{r.name}</option>)}

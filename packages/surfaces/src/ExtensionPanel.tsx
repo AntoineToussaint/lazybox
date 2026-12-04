@@ -82,7 +82,8 @@ class ExtensionBoundary extends Component<{ children: ReactNode }, { error?: str
 function ExtensionPanel({ viewState, collections, workspaceId, onShowPanel, onPanelTitle, extensionRequest }: ModuleProps) {
   const key = viewState ? `${viewState.key}:extension` : '';
   const [choice, setChoiceState] = useState<Choice | undefined>(() => extensionRequest ? extensionRequest.choice : readChoice(viewState, key));
-  const setChoice = (next?: Choice) => { setChoiceState(next); try { viewState?.setItem(key, next ? JSON.stringify(next) : ''); } catch { /* a convenience */ } };
+  const [detailsId, setDetailsId] = useState<string>();
+  const setChoice = (next?: Choice) => { setDetailsId(undefined); setChoiceState(next); try { viewState?.setItem(key, next ? JSON.stringify(next) : ''); } catch { /* a convenience */ } };
   const { value, error, refresh } = useExtensions();
   // An extension asked for from outside (an alert's Open, a command) may have been installed since the list was last
   // read (it is polled every two seconds): read it again before deciding the extension is not there.
@@ -113,13 +114,13 @@ function ExtensionPanel({ viewState, collections, workspaceId, onShowPanel, onPa
   if (checking && choice && !extension) return <div className="extension-state" role="status"><p>Loading extensions…</p></div>;
   if (!choice || !extension || !panel) return <div className="extension-home">
     {choice && !extension && <p role="status">The extension this panel showed ({choice.id}) is no longer in your extensions folder.</p>}
-    <ExtensionsSettings onOpenPanel={setChoice} openAfterApproval onManageAccounts={() => runAction('settings.open', 'subscriptions')}/>
+    <ExtensionsSettings key={detailsId || extension?.id} initialExtension={detailsId || extension?.id} onOpenPanel={setChoice} onManageAccounts={() => runAction('settings.open', 'subscriptions')}/>
   </div>;
-  return <RunningExtension key={`${extension.id}/${panel.id}`} extension={extension} panelId={panel.id} collections={collections} workspaceId={workspaceId} onShowPanel={onShowPanel} onClose={() => setChoice(undefined)} onSwitch={setChoice}/>;
+  return <RunningExtension key={`${extension.id}/${panel.id}`} extension={extension} panelId={panel.id} collections={collections} workspaceId={workspaceId} onShowPanel={onShowPanel} onClose={() => setChoice(undefined)} onManage={() => { setChoice(undefined); setDetailsId(extension.id); }} onSwitch={setChoice}/>;
 }
 
 /** One running panel: its session, its frame and its bridge. */
-function RunningExtension({ extension, panelId, collections, workspaceId, onShowPanel, onClose, onSwitch }: { extension: Extension; panelId: string; collections: Collection[]; workspaceId: string; onShowPanel?: ModuleProps['onShowPanel']; onClose(): void; onSwitch(choice: Choice): void }) {
+function RunningExtension({ extension, panelId, collections, workspaceId, onShowPanel, onClose, onManage, onSwitch }: { extension: Extension; panelId: string; collections: Collection[]; workspaceId: string; onShowPanel?: ModuleProps['onShowPanel']; onClose(): void; onManage(): void; onSwitch(choice: Choice): void }) {
   const { api, connection } = useRunner();
   const runner = useRunnerIdentity();
   const { value } = useExtensions();
@@ -353,6 +354,7 @@ function RunningExtension({ extension, panelId, collections, workspaceId, onShow
       </select>
       {extension.state === 'review' && <button type="button" className="extension-chip tone-warn" onClick={() => setReviewing(true)}>Asks for more · Review</button>}
       <span className="extension-spacer"/>
+      <button type="button" className="quiet" aria-label={`Manage ${extension.name || extension.id}`} title="Extension details" onClick={onManage}><Icon name="sliders" size={13}/></button>
       <button type="button" className="quiet" aria-label={`What ${extension.name || extension.id} may do`} title="What it may read and do" onClick={() => setReviewing(true)}><Icon name="shield" size={13}/></button>
       <button type="button" className="quiet" aria-label="Reload the extension" title="Reload" disabled={!session} onClick={reload}><Icon name="refresh" size={13}/></button>
     </div>

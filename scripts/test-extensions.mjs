@@ -135,6 +135,11 @@ async function scenario(browser, scheme, full) {
     if (clipped) throw new Error('the approved address is cut off');
     await feedSheet.getByRole('button', { name: 'Not now' }).click();
     await expect(feedSheet).toHaveCount(0);
+    const feedDetails = panel.getByRole('region', { name: 'Model catalog details' });
+    await expect(feedDetails.getByRole('button', { name: 'Enable…' })).toBeVisible();
+    await expect(feedDetails.getByRole('heading', { name: 'Panels' })).toHaveCount(0);
+    await panel.getByRole('button', { name: 'Back to extensions' }).click();
+    await expect(panel.getByRole('button', { name: 'Details for Model catalog' })).toBeFocused();
     await panel.locator('li', { hasText: 'Agent board' }).getByRole('button', { name: 'Install' }).click();
   } else {
     // Approved already (the Runner keeps it): show the board, from the panel's own picker if it shows another.
@@ -155,6 +160,10 @@ async function scenario(browser, scheme, full) {
     await shot('approval');
     await sheet.getByRole('button', { name: 'Allow and turn on' }).click();
     await expect(sheet).toHaveCount(0);
+    const details = panel.getByRole('region', { name: 'Agent board details' });
+    await expect(details.getByRole('switch')).toBeChecked();
+    await expect(details.getByRole('list', { name: 'What Agent board may do' })).toContainText('See what needs you');
+    await details.getByRole('button', { name: 'Open Agent board', exact: true }).click();
     assert.deepEqual(f.mutations.filter(m => m.method === 'ApproveExtension').at(-1).body, { id: 'agent-board', grants: ['read:attention', 'show:conversations', 'do:attention.next', 'do:inbox.open'] });
   }
 
@@ -229,12 +238,14 @@ async function scenario(browser, scheme, full) {
 
     // ---- A malicious extension: approved for one host and read:sessions only.
     await page.getByRole('combobox', { name: 'Extension panel' }).selectOption({ label: 'All extensions…' });
-    await page.locator('.extension-home li', { hasText: 'Mischief' }).getByRole('button', { name: 'Enable…' }).click();
+    await page.getByRole('button', { name: 'Details for Mischief' }).click();
+    await page.getByRole('region', { name: 'Mischief details' }).getByRole('button', { name: 'Enable…' }).click();
     const mischiefSheet = page.getByRole('dialog', { name: 'Allow Mischief?' });
     await expect(mischiefSheet.getByRole('list', { name: 'Where it can connect' })).toContainText('A service on this computer');
     await expect(mischiefSheet).toContainText('What it can see, it could send to these sites.');
     await shot('approval-network');
     await mischiefSheet.getByRole('button', { name: 'Allow and turn on' }).click();
+    await page.getByRole('region', { name: 'Mischief details' }).getByRole('button', { name: 'Open Mischief' }).click();
     const mischief = page.frameLocator('iframe.extension-frame').frameLocator('iframe');
     await expect(mischief.getByText('hello read:sessions')).toBeVisible();
     const evil = await inner(page);
@@ -288,11 +299,13 @@ async function scenario(browser, scheme, full) {
     await page.getByRole('tab', { name: 'Extensions' }).click();
     const card = page.getByRole('listitem', { name: 'Mischief' });
     await expect(card).toContainText('On');
-    await expect(page.getByRole('listitem', { name: 'Agent board' })).toContainText('See what needs you');
+    await expect(page.getByRole('listitem', { name: 'Agent board' })).toContainText('Every conversation as a card');
     const clone = page.getByRole('list',{name:'Extension catalog'}).locator('li').filter({has:page.getByText('Clone Me',{exact:true})});
     await clone.getByRole('button',{name:'Install',exact:true}).click();
     await page.getByRole('dialog',{name:'Allow Clone Me?'}).getByRole('button',{name:'Allow and turn on'}).click();
-    await page.getByRole('button',{name:'Teach Clone Me'}).click();
+    const cloneDetails = page.getByRole('region', { name: 'Clone Me details' });
+    await expect(cloneDetails.getByRole('switch')).toBeChecked();
+    await cloneDetails.getByRole('button',{name:'Teach Clone Me'}).click();
     const interview = page.getByRole('dialog',{name:'Teach Clone Me'});
     await interview.getByRole('button',{name:'I prefer explicit errors.'}).click();
     await expect(interview.getByLabel('How do you like code structured?')).toHaveValue('I prefer explicit errors.');
@@ -319,9 +332,13 @@ async function scenario(browser, scheme, full) {
     assert.deepEqual(savedClone.profile.aboutYou.expertise, [{area:'Go',level:'expert'}]);
     assert.equal(savedClone.profile.aboutYou.background, 'Backend engineer');
     assert.ok(!savedClone.profile.aboutYou.communication, 'a learned entry the person did not add was saved');
+    await page.getByRole('button', { name: 'Back to extensions' }).click();
     await shot('settings');
-    await card.getByRole('switch').click();
-    await expect(card.getByRole('switch')).not.toBeChecked();
+    await card.getByRole('button', { name: 'Details for Mischief' }).click();
+    const enabled = page.getByRole('region', { name: 'Mischief details' }).getByRole('switch');
+    await enabled.click();
+    await expect(enabled).not.toBeChecked();
+    await page.getByRole('button', { name: 'Back to extensions' }).click();
     await expect(card).toContainText('Off');
     assert.deepEqual(f.mutations.filter(m => m.method === 'SetExtensionEnabled').at(-1).body, { id: 'mischief' });
   }
@@ -339,6 +356,8 @@ async function scenario(browser, scheme, full) {
     await expect(page.getByRole('listitem', { name: 'Mischief' }).getByRole('button', { name: /^Open / })).toHaveCount(0);
     await page.getByRole('listitem', { name: 'Agent board' }).getByRole('button', { name: 'Open Agent board' }).click();
     await expect(page.frameLocator('iframe.extension-frame').frameLocator('iframe').getByRole('region', { name: 'Needs you' })).toBeVisible();
+    await page.getByRole('button', { name: 'Manage Agent board' }).click();
+    await expect(page.getByRole('region', { name: 'Agent board details' })).toBeVisible();
     await page.keyboard.press('Meta+k');
     const palette = page.getByRole('dialog', { name: 'Command palette' });
     await palette.getByRole('combobox', { name: 'Search commands' }).fill('plugins');
@@ -552,6 +571,7 @@ try {
   await page.getByRole('button', { name: 'New Extensions panel', exact: true }).click();
   await page.locator('.extension-home li', { hasText: 'Reminders' }).getByRole('button', { name: 'Install' }).click();
   await page.getByRole('dialog', { name: 'Allow Reminders?' }).getByRole('button', { name: 'Allow and turn on' }).click();
+  await page.getByRole('region', { name: 'Reminders details' }).getByRole('button', { name: 'Open Reminders' }).click();
   const reminders = page.frameLocator('iframe.extension-frame').frameLocator('iframe');
   await expect(reminders.getByText('No reminders scheduled.')).toBeVisible();
   const tomorrowMorning = await page.evaluate(() => {
@@ -607,6 +627,7 @@ try {
     const row = page.locator('.extension-home li').filter({ has: page.getByText(name, { exact: true }) });
     await row.getByRole('button', { name: 'Install' }).click();
     await page.getByRole('dialog', { name: 'Allow ' + name + '?' }).getByRole('button', { name: 'Allow and turn on' }).click();
+    await page.getByRole('region', { name: name + ' details' }).getByRole('button', { name: 'Open ' + name, exact: true }).click();
     return page.frameLocator('iframe.extension-frame').frameLocator('iframe');
   }
   const explain = await installPanel('PR Create / Explain');

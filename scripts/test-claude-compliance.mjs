@@ -139,8 +139,8 @@ try{
  await page.screenshot({path:'.cache/claude-compliance-rotation-sheet.png'});
  await sheet.getByRole('button',{name:'Allow and turn on'}).click();
  await expect(sheet).toHaveCount(0);
- const card=page.getByRole('list',{name:'Extension catalog'}).getByRole('listitem',{name:'Subscription rotation'});
- await expect(card).toContainText('On');
+ const card=page.getByRole('region',{name:'Subscription rotation details'});
+ await expect(card.getByRole('switch')).toBeChecked();
  await expect(card.getByRole('note')).toContainText('Anthropic’s terms may not allow');
  assert.deepEqual(f.mutations.findLast(m=>m.method==='ApproveExtension').body.grants,['switch:codex','switch:claude']);
  await card.getByRole('button',{name:'Manage rotation accounts'}).click();

@@ -44,6 +44,10 @@ try {
     const manifest = parseManifest(await readFile(new URL(id+'/extension.yaml',root),'utf8'));
     const picker = page.getByRole('combobox',{name:'Extension panel'});
     if (await picker.count()) await picker.selectOption({label:'All extensions…'});
+    else {
+      const back = page.getByRole('button',{name:'Back to extensions'});
+      if (await back.count()) await back.click();
+    }
     const row = page.locator('.extension-home li').filter({has:page.getByText(manifest.name,{exact:true})});
     await row.getByRole('button',{name:'Install',exact:true}).click();
     const sheet = page.getByRole('dialog',{name:'Allow '+manifest.name+'?'});
@@ -69,6 +73,7 @@ try {
       await target.getByRole('button',{name:'I prefer explicit errors.'}).click();
     } else if (manifest.panels?.length) {
       await sheet.getByRole('button',{name:'Allow and turn on'}).click();
+      await page.getByRole('region',{name:manifest.name+' details'}).getByRole('button',{name:'Open '+manifest.panels[0].title,exact:true}).click();
       target = page.locator('iframe.extension-frame');
       const inner = page.frameLocator('iframe.extension-frame').frameLocator('iframe');
       await expect(inner.locator('body')).toBeVisible();
@@ -91,6 +96,7 @@ try {
       const palette = settings.getByRole('dialog',{name:'Command palette'});
       await palette.getByRole('combobox').fill('plugins');
       await palette.getByRole('option',{name:/Extensions settings/}).click();
+      await settings.getByRole('button',{name:'Details for Subscription rotation'}).click();
       await settings.getByRole('button',{name:'Manage rotation accounts'}).click();
       await expect(settings.getByRole('heading',{name:'Subscriptions',exact:true})).toBeVisible();
       if (review) await reviewPage(id, settings, settings);

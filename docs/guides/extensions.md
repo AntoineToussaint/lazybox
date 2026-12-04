@@ -74,9 +74,9 @@ If an extension's files change to ask for more, it keeps running
 with what you allowed and shows **Asks for more** in Settings and in its panel
 bar; the sheet marks what is new. Asking for less needs nothing from you.
 
-**Settings → Extensions** lists them all with what each may do: the switch
-turns one off or on, **Access** shows the sheet again, × removes it (its
-folder and what you allowed).
+Open **Settings → Extensions → Details** for any installed extension, including ones that work in the background. The page shows what it adds, whether it’s enabled, and what access it requests. From there you can turn it on or off, review access, use any extension-specific settings, open its panels, or remove it. Installation takes you to this page. Use **Extension details** in a running extension panel to return to its details.
+
+For manifest settings, use **Copy folder path** under **Extension files** and edit `extension.yaml` in that folder on the Runner.
 
 ## Account policies
 

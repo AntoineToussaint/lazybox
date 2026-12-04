@@ -818,7 +818,7 @@
   },
   {
    "id": "chat.send-now",
-   "title": "Send now",
+   "title": "Steer or send now",
    "group": "Message box",
    "scope": "agent",
    "keys": "Mod+Enter"

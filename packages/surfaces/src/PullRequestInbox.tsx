@@ -8,7 +8,7 @@ import { useDismissedPulls, usePullActions, useTrackedItems, type PullAction } f
 import type { ViewTarget } from './workspace-model';
 import './pull-requests.css';
 
-/** How many tracked pull requests the Inbox shows: they count with what needs the person. */
+/** How many tracked pull requests the Inbox shows. */
 export function usePullInboxCount(): number {
   const tracked = useTrackedItems();
   const { dismissed } = useDismissedPulls();
@@ -25,6 +25,7 @@ export type DeferredAction = { id: string; label: string; waiting: string; commi
  * Update the branch when it is behind a base its repository requires it to
  * match, Merge (both desktop only, confirmed), Open on GitHub, Dismiss. A dismissed row
  * comes back when something new happens to it (another head, another review).
+ * Open PRs from deleted workspaces also appear here, with their status and GitHub link.
  */
 export function PullRequestInboxSection({ collections, phone = false, canRespond = true, deferredStates, defer, onOpen }: {
   collections: readonly Collection[];
@@ -81,8 +82,15 @@ function PullInboxItem({ row, workspace, phone, canRespond, defer, onOpen, onDis
   const failing = row.link.item?.pullRequest?.failingChecks?.[0]?.url;
   const openLabel = row.status === 'checks-failed' ? 'Open checks' : row.status === 'changes-requested' ? 'Open review' : 'Open';
   const openUrl = row.status === 'checks-failed' && failing ? failing : row.status === 'changes-requested' ? `${row.url}/files` : row.url;
+  const open = () => {
+    if (row.link.collectionDeleted) {
+      if (row.url) window.open(row.url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    onOpen({ collectionId: row.link.collectionId, sessionId: row.link.sessionId, commandId: '' });
+  };
   return <li className="inbox-item pr-inbox-item" data-pull={row.key} data-status={row.status}>
-    <button type="button" className="pr-inbox-head inbox-row" onClick={() => onOpen({ collectionId: row.link.collectionId, sessionId: row.link.sessionId, commandId: '' })} title="Open the workspace at the conversation that delivered it">
+    <button type="button" className="pr-inbox-head inbox-row" onClick={open} title={row.link.collectionDeleted ? 'Open on GitHub' : 'Open the workspace at the conversation that delivered it'}>
       <PullStatusIcon pull={row}/>
       <span className="pr-inbox-text">
         <strong>{row.line}</strong>
@@ -93,7 +101,7 @@ function PullInboxItem({ row, workspace, phone, canRespond, defer, onOpen, onDis
       {reaction && canRespond && !receipt && !pending && !confirming && <button type="button" className="primary" disabled={busy} onClick={() => reaction === 'merge' || reaction === 'update' ? setConfirming(reaction) : void run(reaction)}>
         <Icon name={reactionParts[reaction].icon} size={13}/>{writesToGitHub(reaction) ? `${reactionParts[reaction].short}…` : reactionLabel(reaction, agent)}
       </button>}
-      {confirming && !receipt && !busy && <span role="group" aria-label={`Confirm ${reactionParts[confirming].confirmName}`} className="pr-inbox-confirm">
+      {reaction && confirming && !receipt && !busy && <span role="group" aria-label={`Confirm ${reactionParts[confirming].confirmName}`} className="pr-inbox-confirm">
         <span className="pr-inbox-ask">{confirmation(row, confirming, agent)}</span>
         <button type="button" className="primary" autoFocus disabled={busy} onClick={() => void run(confirming)}>{`${reactionParts[confirming].confirmButton} #${row.number}`}</button>
         <button type="button" onClick={() => setConfirming(undefined)}>Cancel</button>

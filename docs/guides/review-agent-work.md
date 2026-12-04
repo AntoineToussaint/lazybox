@@ -304,6 +304,10 @@ repository.
 | The conversation | One quiet line when its pull request changes: checks failed, approved, merged. |
 | Your phone | The same Inbox rows, and a notification under your existing settings (failures, ready for review). |
 
+Open and draft PRs that Lazybox tracks stay in **Pull requests** after you
+delete their workspace. They also appear in the **Inbox**, with their current
+status and a link to GitHub.
+
 **One click to the agent.** Nothing is sent for you; each is your click:
 
 - **Send the failures to Claude** (or Codex): Lazybox reads the failing GitHub

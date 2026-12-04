@@ -541,8 +541,18 @@ func (m *Manager) AddRepositories(ctx context.Context, id, key string, specs []M
 		}
 		return m.provision(ctx, c)
 	}
-	if c.State != "ready" || len(c.Members)+len(specs) > 64 || len(c.AddRequests) >= 128 {
-		return Collection{}, errors.New("workspace must be ready and within repository capacity")
+	if c.State != "ready" {
+		resumed, err := m.resumeSetup(ctx, c)
+		if err != nil {
+			return resumed, err
+		}
+		c = resumed
+	}
+	if len(c.Members)+len(specs) > maxMembers {
+		return Collection{}, fmt.Errorf("a workspace holds at most %d repositories; this one has %d, so %d more do not fit", maxMembers, len(c.Members), len(specs))
+	}
+	if len(c.AddRequests) >= maxAddRequests {
+		return Collection{}, fmt.Errorf("this workspace reached its limit of %d repository additions; start a new workspace for more", maxAddRequests)
 	}
 	var err error
 	c, err = m.planMembers(ctx, c, specs)
@@ -556,6 +566,39 @@ func (m *Manager) AddRepositories(ctx context.Context, id, key string, specs []M
 		return Collection{}, err
 	}
 	return m.provision(ctx, c)
+}
+
+const (
+	maxMembers     = 64
+	maxAddRequests = 128
+)
+
+// SetupUnfinished reports a workspace whose own setup (creation or an earlier
+// repository addition) failed or was interrupted, and still cannot finish.
+type SetupUnfinished struct {
+	Cause error
+}
+
+func (e *SetupUnfinished) Error() string {
+	return fmt.Sprintf("this workspace's setup did not finish and retrying it failed: %v. Remove the repository it names from the workspace, then try again", e.Cause)
+}
+
+func (e *SetupUnfinished) Unwrap() error { return e.Cause }
+
+// resumeSetup finishes the pinned plan of a workspace left "failed" or
+// "creating" before anything new is planned into it. The caller holds m.mu,
+// and every provisioning runs under it, so "creating" here means a Runner
+// stopped mid-setup, never a setup still running. Worktrees already made are
+// validated, never recreated (provision).
+func (m *Manager) resumeSetup(ctx context.Context, c Collection) (Collection, error) {
+	if c.State != "failed" && c.State != "creating" {
+		return Collection{}, fmt.Errorf("workspace is %s and cannot take repositories", c.State)
+	}
+	resumed, err := m.provision(ctx, c)
+	if err != nil {
+		return resumed, &SetupUnfinished{Cause: err}
+	}
+	return resumed, nil
 }
 
 func (m *Manager) planMembers(ctx context.Context, c Collection, specs []MemberSpec) (Collection, error) {

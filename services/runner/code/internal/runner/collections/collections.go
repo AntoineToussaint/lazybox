@@ -710,9 +710,14 @@ func (m *Manager) provision(ctx context.Context, c Collection) (Collection, erro
 	}
 	for i := range c.Members {
 		member := &c.Members[i]
+		// Additions and their retries only provision pending work. Acquire
+		// independently verifies every member before a session can attach.
+		if member.Ready && len(c.AddRequests) != 0 {
+			continue
+		}
 		r, ok := m.repos[member.RepositoryID]
 		if !ok || m.common[r.ID] != member.CommonDir {
-			return fail(errors.New("collection source repository unavailable or changed"))
+			return fail(fmt.Errorf("repository %q: expected Git source %q is unavailable or changed", member.Name, member.CommonDir))
 		}
 		_, err := os.Lstat(member.Path)
 		if errors.Is(err, os.ErrNotExist) {
@@ -814,10 +819,10 @@ func (m *Manager) Acquire(ctx context.Context, id, owner string, active func(str
 	}
 	for _, member := range c.Members {
 		if m.common[member.RepositoryID] != member.CommonDir {
-			return Collection{}, errors.New("collection source repository unavailable or changed")
+			return Collection{}, fmt.Errorf("repository %q: expected Git source %q is unavailable or changed", member.Name, member.CommonDir)
 		}
 		if err := m.validate(ctx, member); err != nil {
-			return Collection{}, err
+			return Collection{}, fmt.Errorf("repository %q: %w", member.Name, err)
 		}
 	}
 	c.OwnerExecutionIDs = owners

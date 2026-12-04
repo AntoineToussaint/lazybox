@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -793,5 +796,51 @@ func TestRefusedSignInOnAPullRequestWriteIsReported(t *testing.T) {
 	}
 	if problem := f.bench.GitHub.Status().Error; !strings.Contains(problem, "reconnect") {
 		t.Fatalf("the connection does not say its sign-in was refused: %q", problem)
+	}
+}
+
+func TestReplyRetryOnRejectionAndUncertainty(t *testing.T) {
+	f := newItemsFixture(t)
+	owner := bearer(timeout(t), ownerToken)
+	f.github.Update(func(s *githubtest.Server) {
+		s.Pulls["team/api"] = []*githubtest.PR{{Number: 3, Title: "Fix", Head: "feature", Base: "main", State: "open"}}
+	})
+	_, err := f.client.LinkItem(owner, &pb.LinkItemRequest{SessionId: f.session.ID, Url: "https://github.com/team/api/pull/3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.bench.TrackItems(context.Background())
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch calls.Add(1) {
+		case 1:
+			w.WriteHeader(403)
+		case 2:
+			w.WriteHeader(201)
+			fmt.Fprint(w, `{"html_url":"https://github.com/team/api/pull/3#reply"}`)
+		default:
+			w.WriteHeader(503)
+		}
+	}))
+	defer server.Close()
+	f.bench.GitHubPulls = github.NewAt(server.URL)
+	req := &pb.ReplyToPullRequest{CollectionId: f.mine.Id, Ref: &pb.ItemRef{Provider: "github", Key: "team/api#3"}, OperationId: "retry", Body: "answer"}
+	if _, err = f.client.ReplyToPull(owner, req); err == nil {
+		t.Fatal("expected rejection")
+	}
+	for range 2 {
+		receipt, err := f.client.ReplyToPull(owner, req)
+		if err != nil || receipt.GetUrl() == "" {
+			t.Fatal(receipt, err)
+		}
+	}
+	req.OperationId = "ambiguous"
+	for range 2 {
+		if _, err = f.client.ReplyToPull(owner, req); err == nil {
+			t.Fatal("expected failure")
+		}
+	}
+	if calls.Load() != 3 {
+		t.Fatalf("expected 3 GitHub calls, got %d", calls.Load())
 	}
 }

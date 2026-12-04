@@ -165,10 +165,14 @@ test('a finished turn clears waiting tools across a long transcript and on late 
   assert.deepEqual(statuses(foldTranscript(emptyTranscript(), [...records, end, ...late])), statuses(final));
   assert.deepEqual(statuses(foldTranscript(final, [tool('early', 'completed'), tool('late', 'completed')])), ['completed', 'completed']);
   const nextTurn = foldTranscript(final, [
+    r({ type: 'operation_accepted', text: 'Next task', turnId: 'next' }),
     r({ type: 'turn_started', turnId: 'next' }),
     r({ type: 'tool_activity', turnId: 'next', data: { type: 'tool_call', id: 'next', status: 'running', name: 'Bash' } }),
   ]);
   assert.deepEqual(statuses(nextTurn), ['unknown', 'unknown', 'running']);
+  assert.deepEqual(statuses(foldTranscript(nextTurn, [tool('early', 'completed')])), ['completed', 'unknown', 'running']);
+  const bothEnded = foldTranscript(nextTurn, [r({ type: 'turn_ended', turnId: 'next' }), tool('early')]);
+  assert.deepEqual(statuses(bothEnded), ['unknown', 'unknown', 'unknown']);
 });
 
 test('questions and approvals read the same for Claude and Codex', () => {

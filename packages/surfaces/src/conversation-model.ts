@@ -186,7 +186,7 @@ export function mergeModels(provider: readonly ProviderModel[], listed: readonly
     const named = byName.get(name);
     // An alias can share a display name with its model. Two pinned snapshots
     // sharing a name still have different IDs and must remain selectable.
-    const existing = byId.get(id) || (named && !(PINNED_MODEL.test(id) && PINNED_MODEL.test(named.value)) ? named : undefined);
+    const existing = byId.get(id) || (PINNED_MODEL.test(id) ? undefined : named);
     if (existing) {
       if (model.effortLevels?.length) existing.effortLevels = model.effortLevels;
       continue;

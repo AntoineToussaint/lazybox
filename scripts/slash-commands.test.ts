@@ -309,6 +309,8 @@ test('pinned snapshots sharing a display name keep their own IDs and effort leve
  const second = { ...first, value: 'claude-opus-5-5-20261002', effortLevels: ['high'] };
  const merged = mergeModels([first], [second]);
  assert.deepEqual(merged, [first, second]);
+ const alias = { ...first, value: "opus" };
+ assert.deepEqual(mergeModels([alias], [first, second]), [alias, first, second]);
  assert.deepEqual(modelChoices(merged, second.value).filter(choice => choice.current).map(choice => choice.value), [second.value]);
 });
 

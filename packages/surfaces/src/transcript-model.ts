@@ -65,7 +65,7 @@ export type Transcript = { messages: TranscriptMessage[]; recent: JournalEvent[]
   /** The agent's turn is running (or a switch of subscription started one): a message accepted now waits in the queue. */
   turnRunning?: boolean;
   /** A late tool update for this turn can add a result, but cannot put it back in progress. */
-  endedTurnId?: string;
+  endedTurnIds?: ReadonlySet<string>;
   /** A new root turn supersedes the previous interrupt. Dispatch can still be in progress after the old turn ends. */
   turnBoundary?: bigint;
   /** Where the running turn's output starts in `messages`, until a receipt arrives in it. */
@@ -155,6 +155,7 @@ export function foldTranscript(state: Transcript, records: readonly JournalEvent
   const replaceAt = (index: number, message: TranscriptMessage) => { list()[index] = message; owned.add(message); };
   let requests: Record<string, RequestNote> | undefined;
   let pending: Record<string, TranscriptMessage> | undefined;
+  let endedTurns: Set<string> | undefined;
   let canceled: Set<string> | undefined;
   const queued = () => pending ?? state.pending ?? {};
   /** A message the person (or Lazybox) said, at the end or at `at`. */
@@ -213,7 +214,11 @@ export function foldTranscript(state: Transcript, records: readonly JournalEvent
     else if (event.type === 'turn_ended' || event.type === 'session_closed') {
       next.turnRunning = false;
       next.turnStart = undefined;
-      if (event.turnId) next.endedTurnId = event.turnId;
+      if (event.turnId) {
+        endedTurns ??= new Set(state.endedTurnIds);
+        endedTurns.add(event.turnId);
+        next.endedTurnIds = endedTurns;
+      }
     }
     else if (event.type === 'profile_changed' && event.status !== 'checkpoint_next_message') next.turnRunning = true;
     // A queued message joins the conversation where its receipt says the agent
@@ -382,7 +387,7 @@ export function foldTranscript(state: Transcript, records: readonly JournalEvent
     }
     if (THINKING_ENDS.has(event.type)) endThinking(messages ?? state.messages, replaceAt, owned, Number.isFinite(at) ? at : undefined);
     if (event.type === 'tool_activity') {
-      foldTool(messages ?? state.messages, record, list, replaceAt, add, owned, next.stops, !!event.turnId && event.turnId === next.endedTurnId);
+      foldTool(messages ?? state.messages, record, list, replaceAt, add, owned, next.stops, next.endedTurnIds?.has(event.turnId) === true);
       next.appendToLast = false;
       continue;
     }
@@ -517,10 +522,10 @@ function foldTool(messages: TranscriptMessage[], record: JournalEvent, list: () 
   if (typeof id !== 'string' || !id) return;
   const parsed = Date.parse(record.capturedAt), at = Number.isFinite(parsed) ? parsed : undefined;
   const starting = payload.type === 'tool_use' || (payload.type === 'tool_call' && payload.status === 'running');
-  const first = starting ? Math.max(0, messages.length - TOOL_START_LOOKBACK) : 0;
+  const first = starting && !ended ? Math.max(0, messages.length - TOOL_START_LOOKBACK) : 0;
   for (let i = messages.length - 1; i >= first; i--) {
     const message = messages[i];
-    if (message.type === 'operation_accepted' && !message.steered) break;
+    if (message.type === 'operation_accepted' && !message.steered && ((starting && !ended) || !event.turnId)) break;
     if (message.turnId && event.turnId && message.turnId !== event.turnId) continue;
     const index = message.tools?.findIndex(t => t.id === id) ?? -1;
     if (index < 0) continue;

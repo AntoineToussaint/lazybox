@@ -537,7 +537,7 @@ func TestSharedMissionBoard(t *testing.T) {
 	o.bench.StartMissionDriver()
 	select {
 	case op := <-o.fake.session(o.orch.ID).Applied:
-		if op.Origin == nil || op.Origin.Conversation != kid.ConversationId || !strings.Contains(op.Text, "Interface changed") {
+		if op.Origin == nil || op.Origin.Conversation != kid.ConversationId || op.Origin.MissionID != o.mission || op.Origin.BoardPostID != m.Id || !strings.Contains(op.Text, "Interface changed") {
 			t.Fatalf("holder received wrong provenance: %+v", op)
 		}
 	case <-ctx.Done():

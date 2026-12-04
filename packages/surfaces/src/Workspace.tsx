@@ -79,7 +79,7 @@ import { ReviewActions } from './ReviewActions';
 import { useConversationRequests, useReviewHost } from './review-client';
 import { useWorkspaceReview } from './useWorkspaceReview';
 import { reviewTabBadge } from './review-model';
-import { requestArtifactWindow, useMissionsPageHost } from './navigate-requests';
+import { requestArtifactWindow, selectMission, useMissionsPageHost } from './navigate-requests';
 import { PAGE_LIMIT } from './workspace-model';
 import { Icon } from './Icons';
 
@@ -440,7 +440,7 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
     const open = detachedFor(live, selection);
     if (open && chatHost) { if (changePage({ ...live, selection })) { setSettings(false); setNewSession(false); } void chatHost.openChat({ panelId: open.id, ...pinnedTarget(open) }).catch(error => setError(String(error))); return; }
     // Its tab if it has one, else the preview tab; never a second panel on the same conversation.
-    if (tabs.open(selection, mode)) setNewSession(false);
+    if (tabs.open(selection, mode)) { setSettings(false); setNewSession(false); }
   };
   const showChanges = () => {
     const existing = current.current.pages.find(value => shownPanels(value).some(panel => panel.kind === 'changes'));
@@ -1169,7 +1169,7 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
   return <WorkbenchContext.Provider value={missionOpen ? undefined : workbench}><main className="workspace-shell" data-workspace-details={display.workspaceDetails}>
     <LeaderMenu hint={keyboardHint}/>
     <CommandCenter viewState={viewState} navigator={navigator}/>
-    <WorkspaceHeader onBack={canGoBack ? goBack : undefined} app={fixedWorkspaceId ? undefined : host?.app} pages={layout.pages} selectedPage={page.id} missions={missionOpen} onOpenMissions={showMissionsPage} settings={settings} pending={!!pending} fixedWorkspace={!!fixedWorkspaceId} navigatorOpen={navigatorOpen}
+    <WorkspaceHeader onBack={canGoBack ? goBack : undefined} app={fixedWorkspaceId ? undefined : host?.app} pages={layout.pages} selectedPage={page.id} missions={missionOpen} onOpenMissions={() => { selectMission(''); showMissionsPage(); }} settings={settings} pending={!!pending} fixedWorkspace={!!fixedWorkspaceId} navigatorOpen={navigatorOpen}
       collections={collections} selection={missionOpen ? emptyTarget() : page.selection} viewState={viewState} workspaceID={missionOpen ? '' : workspaceID} info={info} terminalReady={terminalReady} canShowNewSession={canShowNewSession}
       editing={editing} canOpenWorkspaceWindow={!!workspaceID && !!host?.openWorkspace && !fixedWorkspaceId}
       layoutMenu={workspaceOpen && !narrow && <>

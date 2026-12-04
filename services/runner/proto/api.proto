@@ -1742,6 +1742,8 @@ message MessageOrigin {
   // tree (an orchestrator and the agents it started): clients open it.
   string conversation = 6;
   string session = 7;
+  string mission_id = 8;
+  string board_post_id = 9;
 }
 
 message Repository {

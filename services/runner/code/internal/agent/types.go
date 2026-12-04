@@ -383,7 +383,9 @@ type Operation struct {
 // show the message as an event of the conversation, in Summary's words, and
 // never as the person's. Kind is one of the Origin* constants.
 type Origin struct {
-	Kind string `json:"kind"`
+	MissionID   string `json:"missionId,omitempty"`
+	BoardPostID string `json:"boardPostId,omitempty"`
+	Kind        string `json:"kind"`
 	// Summary is the event in one line: "Added authority to this workspace".
 	Summary string `json:"summary"`
 	// Detail is a short label beside it: a branch, "3 findings".

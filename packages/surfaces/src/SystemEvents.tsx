@@ -15,6 +15,8 @@ import type { OpenModifiers } from './file-links';
 import type { TranscriptMessage } from './transcript-model';
 import { connectionLine, NOTICE_ICONS, restartTitle, systemEventView, type RunnerNotice } from './system-events';
 import { OpenSender } from './AgentMessages';
+import { actionEnabled, runAction } from './actions';
+import { selectMission } from './navigate-requests';
 import './system-events.css';
 
 type Menu = ((event: MouseEvent<HTMLElement>) => void) | undefined;
@@ -42,6 +44,10 @@ export function SystemEvent({ message: m, agentName, onOpenFile, onContextMenu }
         {view.detail && <span className="system-event-detail">{view.detail}</span>}
         <span className="system-event-chevron" aria-hidden="true"><Icon name="chevronRight" size={11}/></span>
       </button>
+      {m.origin?.missionId && m.origin.boardPostId && actionEnabled('missions.page') && <button type="button" className="link-button" onClick={() => {
+        selectMission(m.origin!.missionId!, m.origin!.boardPostId);
+        runAction('missions.page');
+      }}>Open discussion</button>}
       {m.origin!.conversation && <OpenSender origin={m.origin!}/>}
       {view.copy && <button type="button" className="icon-button system-event-copy" aria-label={`Copy ${copyWhat}`} title={`Copy ${view.copy}`} onClick={() => copyText(view.copy, `Copied ${copyWhat}`)}><Icon name="copy" size={11}/></button>}
     </div>

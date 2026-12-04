@@ -85,19 +85,24 @@ export function useMissionsPageHost(show: () => void) {
 }
 
 const SELECT = 'lazybox-select-mission';
-let pendingMission = '';
-/** Ask the Missions panel to show a mission; kept until a panel takes it. */
-export function selectMission(missionId: string) {
-  pendingMission = missionId;
-  window.dispatchEvent(new CustomEvent(SELECT, { detail: missionId }));
+type MissionSelection = { id: string; post?: string };
+let pendingMission: MissionSelection | undefined;
+/** Hold a contextual request until the mission panel mounts. */
+export function selectMission(id: string, post?: string) {
+  pendingMission = {id, post};
+  window.dispatchEvent(new CustomEvent(SELECT, {detail: pendingMission}));
 }
-/** The Missions panel: the mission asked for, now or once mounted. */
-export function useMissionSelection(select: (missionId: string) => void) {
+export function useMissionSelection(select: (missionId: string, post?: string) => void) {
   const ref = useRef(select); ref.current = select;
   useEffect(() => {
-    if (pendingMission) { ref.current(pendingMission); pendingMission = ''; }
-    const listener = (event: Event) => { pendingMission = ''; ref.current((event as CustomEvent<string>).detail); };
-    window.addEventListener(SELECT, listener);
-    return () => window.removeEventListener(SELECT, listener);
+    const deliver = () => {
+      if (!pendingMission) return;
+      const request = pendingMission;
+      pendingMission = undefined;
+      ref.current(request.id, request.post);
+    };
+    deliver();
+    window.addEventListener(SELECT, deliver);
+    return () => window.removeEventListener(SELECT, deliver);
   }, []);
 }

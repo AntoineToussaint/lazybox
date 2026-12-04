@@ -40,7 +40,7 @@ try {
 
 async function run(scheme) {
   fixture.sessions.find(s => s.id === 'alpha-session').title = 'Search lead';
-  fixture.openEvents('alpha-session');
+  const journal = fixture.openEvents('alpha-session');
   const m = fixture.missions.create('Ship search');
   const granted = fixture.missions.handle('UpdateMission', { missionId: m.id, grant: { sessionId: 'alpha-session', ceiling: { maxChildren: 3, reviewLimit: 1 } } });
   assert.ok(!granted.error, JSON.stringify(granted.error));
@@ -74,6 +74,7 @@ async function run(scheme) {
   await expect(panel).toBeVisible();
   const width = await panel.evaluate(node => node.getBoundingClientRect().width);
   assert.ok(width > 1000, `the board has the main area (${width}px)`);
+  await panel.locator('.mission-directory-row').filter({hasText:'Ship search'}).click();
   await panel.locator('.mission-picker > summary').click();
   await page.getByRole('group', { name: /^Mission: .* menu$/ }).getByRole('button').first().click();
   const columns = await panel.locator('.mission-column').evaluateAll(nodes => new Set(nodes.map(n => Math.round(n.getBoundingClientRect().top))).size);
@@ -85,7 +86,9 @@ async function run(scheme) {
 
   // Tabs: ←/→ move, the choice stays.
   const tabs = panel.getByRole('tablist', { name: 'Mission views' });
-  await tabs.getByRole('tab', { name: 'Board' }).focus();
+  await tabs.getByRole('tab', { name: 'Tasks' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(tabs.getByRole('tab', {name:/Discussion/})).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(tabs.getByRole('tab', { name: /Timeline/ })).toHaveAttribute('aria-selected', 'true');
   await expect(tabs.getByRole('tab', { name: /Timeline/ })).toBeFocused();
@@ -113,7 +116,7 @@ async function run(scheme) {
   await page.setViewportSize({ width: 1440, height: 900 });
 
   // Messages: one thread per pair, who said what.
-  await tabs.getByRole('tab', { name: /Messages/ }).click();
+  await tabs.getByRole('tab', { name: /Discussion/ }).click();
   const threads = panel.locator('.message-thread');
   await expect(threads).toHaveCount(2);
   // ListMissions omits history and messages. A list refresh keeps the open thread.
@@ -143,13 +146,18 @@ async function run(scheme) {
   await expect(panel.locator('.lease-mode')).toHaveText('exclusive');
   await expect(panel.locator('.overlap-list li')).toContainText('Index the corpus and Rank results both changed search/rank.go');
   await page.screenshot({ path: `${shots}orchestration-leases-${scheme}.png` });
-  await tabs.getByRole('tab', { name: 'Board' }).click();
+  await tabs.getByRole('tab', { name: 'Tasks' }).click();
   await expect(panel.locator('.mission-columns')).toBeVisible();
   await tabs.getByRole('tab', { name: /Timeline/ }).click();
   await page.setViewportSize({ width: 640, height: 900 });
   await timeline.locator('.timeline-actor').getByRole('button', { name: 'Search lead', exact: true }).first().click();
   await expect(panel).toBeHidden();
   await expect(page.locator('.panel-chat').getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
+  const delivered = fixture.missions.missions.find(item => item.id === m.id).messages.find(item => item.text === 'Use contract v2');
+  journal.push({ type: 'operation_accepted', operationId: 'deliver-board-post', text: delivered.text,
+    providerDataJson: Buffer.from(JSON.stringify({origin: {kind: 'mission_post', summary: 'Mission board post', missionId: m.id, boardPostId: delivered.id}})).toString('base64') });
+  await page.getByRole('button', {name: 'Open discussion'}).click();
+  await expect(post).toBeFocused();
   await drainPageErrors(errors);assert.deepEqual(errors, []);
   await context.close();
 }

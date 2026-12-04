@@ -163,6 +163,7 @@ async function run(scheme) {
 
   // The board: the orchestrator on top, who started each card.
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Missions', exact: true }).click();
+  await page.locator('.mission-directory-row').filter({hasText:'Ship search'}).first().click();
   const panel = page.getByRole('region', { name: 'Missions and tasks', exact: true });
   await expect(panel.locator('.mission-orchestrator')).toContainText('Search lead');
   await expect(panel.locator('.mission-orchestrator-count')).toHaveText('2/3 agents');
@@ -170,7 +171,7 @@ async function run(scheme) {
   await expect(panel.locator('.mission-card').filter({ hasText: 'Rank results' }).locator('.mission-lineage')).toContainText('researcher');
   await page.screenshot({ path: `${shots}orchestration-board-${scheme}.png` });
 
-  await page.getByRole('navigation', {name: 'Pages'}).getByRole('button', {name: 'Workspaces', exact: true}).click();
+  await page.getByRole('navigation', {name: 'Pages'}).getByRole('button', {name: 'Work', exact: true}).click();
   // Revoke from the badge: confirmed, then gone; its agents keep running.
   await chip.click();
   await card.getByRole('button', { name: 'Revoke grant…' }).click();
@@ -180,6 +181,7 @@ async function run(scheme) {
   assert.ok(updates().some(u => u.revokeGrant?.grantId === granted.grant && true || u.revokeGrant), 'revoked through the Runner');
   await expect(chat.locator('.lineage-line.kind-orchestration_revoked')).toBeVisible();
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Missions', exact: true }).click();
+  await page.locator('.mission-directory-row').filter({hasText:'Ship search'}).first().click();
   await expect(panel.locator('.mission-orchestrator')).toHaveCount(0, { timeout: 10_000 });
   await expect(panel.getByRole('button', { name: 'Let a conversation run agents…' })).toBeVisible();
   await panel.getByRole('button', { name: 'Let a conversation run agents…' }).click();
@@ -191,7 +193,7 @@ async function run(scheme) {
   await expect(sheet.getByRole('button', { name: 'Let it run agents' })).toBeEnabled();
   await sheet.getByRole('button', {name:'Cancel'}).click();
   assert.equal(updates().filter(u => u.grant).length, 1, 'choosing then canceling grants nothing');
-  await page.getByRole('navigation', {name: 'Pages'}).getByRole('button', {name: 'Workspaces', exact: true}).click();
+  await page.getByRole('navigation', {name: 'Pages'}).getByRole('button', {name: 'Work', exact: true}).click();
   await composer.fill('/orchestrate');
   await composer.press('Enter');
   await expect(sheet.getByRole('radio', {name: /Ship search/})).not.toBeChecked();

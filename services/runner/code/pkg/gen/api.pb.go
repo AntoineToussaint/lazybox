@@ -10611,6 +10611,8 @@ type MessageOrigin struct {
 	// tree (an orchestrator and the agents it started): clients open it.
 	Conversation  string `protobuf:"bytes,6,opt,name=conversation,proto3" json:"conversation,omitempty"`
 	Session       string `protobuf:"bytes,7,opt,name=session,proto3" json:"session,omitempty"`
+	MissionId     string `protobuf:"bytes,8,opt,name=mission_id,json=missionId,proto3" json:"mission_id,omitempty"`
+	BoardPostId   string `protobuf:"bytes,9,opt,name=board_post_id,json=boardPostId,proto3" json:"board_post_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -10690,6 +10692,20 @@ func (x *MessageOrigin) GetConversation() string {
 func (x *MessageOrigin) GetSession() string {
 	if x != nil {
 		return x.Session
+	}
+	return ""
+}
+
+func (x *MessageOrigin) GetMissionId() string {
+	if x != nil {
+		return x.MissionId
+	}
+	return ""
+}
+
+func (x *MessageOrigin) GetBoardPostId() string {
+	if x != nil {
+		return x.BoardPostId
 	}
 	return ""
 }
@@ -44072,7 +44088,7 @@ const file_api_proto_rawDesc = "" +
 	"\x15queued_at_unix_millis\x18\x03 \x01(\x03R\x12queuedAtUnixMillis\x127\n" +
 	"\x06origin\x18\x04 \x01(\v2\x1f.lazybox.bench.v1.MessageOriginR\x06origin\x12\x18\n" +
 	"\aediting\x18\x05 \x01(\bR\aediting\x12\x1a\n" +
-	"\bpriority\x18\x06 \x01(\bR\bpriority\"\xbb\x01\n" +
+	"\bpriority\x18\x06 \x01(\bR\bpriority\"\xfe\x01\n" +
 	"\rMessageOrigin\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x18\n" +
 	"\asummary\x18\x02 \x01(\tR\asummary\x12\x16\n" +
@@ -44080,7 +44096,10 @@ const file_api_proto_rawDesc = "" +
 	"\x04copy\x18\x04 \x01(\tR\x04copy\x12\x12\n" +
 	"\x04from\x18\x05 \x01(\tR\x04from\x12\"\n" +
 	"\fconversation\x18\x06 \x01(\tR\fconversation\x12\x18\n" +
-	"\asession\x18\a \x01(\tR\asession\"\xdd\x01\n" +
+	"\asession\x18\a \x01(\tR\asession\x12\x1d\n" +
+	"\n" +
+	"mission_id\x18\b \x01(\tR\tmissionId\x12\"\n" +
+	"\rboard_post_id\x18\t \x01(\tR\vboardPostId\"\xdd\x01\n" +
 	"\n" +
 	"Repository\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +

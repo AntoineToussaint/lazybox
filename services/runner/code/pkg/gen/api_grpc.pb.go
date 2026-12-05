@@ -48,6 +48,7 @@ const (
 	RunnerService_AddSubscription_FullMethodName              = "/lazybox.bench.v1.RunnerService/AddSubscription"
 	RunnerService_GetSubscriptionEnrollment_FullMethodName    = "/lazybox.bench.v1.RunnerService/GetSubscriptionEnrollment"
 	RunnerService_CancelSubscriptionEnrollment_FullMethodName = "/lazybox.bench.v1.RunnerService/CancelSubscriptionEnrollment"
+	RunnerService_SignInInTerminal_FullMethodName             = "/lazybox.bench.v1.RunnerService/SignInInTerminal"
 	RunnerService_RenameSubscription_FullMethodName           = "/lazybox.bench.v1.RunnerService/RenameSubscription"
 	RunnerService_RefreshSubscription_FullMethodName          = "/lazybox.bench.v1.RunnerService/RefreshSubscription"
 	RunnerService_ClearSubscriptionLimit_FullMethodName       = "/lazybox.bench.v1.RunnerService/ClearSubscriptionLimit"
@@ -347,6 +348,11 @@ type RunnerServiceClient interface {
 	AddSubscription(ctx context.Context, in *AddSubscriptionRequest, opts ...grpc.CallOption) (*SubscriptionEnrollment, error)
 	GetSubscriptionEnrollment(ctx context.Context, in *SubscriptionEnrollmentRequest, opts ...grpc.CallOption) (*SubscriptionEnrollment, error)
 	CancelSubscriptionEnrollment(ctx context.Context, in *SubscriptionEnrollmentRequest, opts ...grpc.CallOption) (*SubscriptionEnrollment, error)
+	// Moves a browser sign-in waiting for the person to the provider's own
+	// sign-in in a terminal of the workspace, where its prompt takes the code
+	// its page shows when the sign-in ends in another browser
+	// (SubscriptionEnrollment.terminal_available).
+	SignInInTerminal(ctx context.Context, in *SignInInTerminalRequest, opts ...grpc.CallOption) (*TerminalStatus, error)
 	RenameSubscription(ctx context.Context, in *RenameSubscriptionRequest, opts ...grpc.CallOption) (*Profile, error)
 	RefreshSubscription(ctx context.Context, in *RefreshSubscriptionRequest, opts ...grpc.CallOption) (*Profile, error)
 	// Forget a subscription's recorded usage limit at the owner's word: it reads
@@ -1183,6 +1189,16 @@ func (c *runnerServiceClient) CancelSubscriptionEnrollment(ctx context.Context, 
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(SubscriptionEnrollment)
 	err := c.cc.Invoke(ctx, RunnerService_CancelSubscriptionEnrollment_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) SignInInTerminal(ctx context.Context, in *SignInInTerminalRequest, opts ...grpc.CallOption) (*TerminalStatus, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TerminalStatus)
+	err := c.cc.Invoke(ctx, RunnerService_SignInInTerminal_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -3601,6 +3617,11 @@ type RunnerServiceServer interface {
 	AddSubscription(context.Context, *AddSubscriptionRequest) (*SubscriptionEnrollment, error)
 	GetSubscriptionEnrollment(context.Context, *SubscriptionEnrollmentRequest) (*SubscriptionEnrollment, error)
 	CancelSubscriptionEnrollment(context.Context, *SubscriptionEnrollmentRequest) (*SubscriptionEnrollment, error)
+	// Moves a browser sign-in waiting for the person to the provider's own
+	// sign-in in a terminal of the workspace, where its prompt takes the code
+	// its page shows when the sign-in ends in another browser
+	// (SubscriptionEnrollment.terminal_available).
+	SignInInTerminal(context.Context, *SignInInTerminalRequest) (*TerminalStatus, error)
 	RenameSubscription(context.Context, *RenameSubscriptionRequest) (*Profile, error)
 	RefreshSubscription(context.Context, *RefreshSubscriptionRequest) (*Profile, error)
 	// Forget a subscription's recorded usage limit at the owner's word: it reads
@@ -4237,6 +4258,9 @@ func (UnimplementedRunnerServiceServer) GetSubscriptionEnrollment(context.Contex
 }
 func (UnimplementedRunnerServiceServer) CancelSubscriptionEnrollment(context.Context, *SubscriptionEnrollmentRequest) (*SubscriptionEnrollment, error) {
 	return nil, status.Error(codes.Unimplemented, "method CancelSubscriptionEnrollment not implemented")
+}
+func (UnimplementedRunnerServiceServer) SignInInTerminal(context.Context, *SignInInTerminalRequest) (*TerminalStatus, error) {
+	return nil, status.Error(codes.Unimplemented, "method SignInInTerminal not implemented")
 }
 func (UnimplementedRunnerServiceServer) RenameSubscription(context.Context, *RenameSubscriptionRequest) (*Profile, error) {
 	return nil, status.Error(codes.Unimplemented, "method RenameSubscription not implemented")
@@ -5442,6 +5466,24 @@ func _RunnerService_CancelSubscriptionEnrollment_Handler(srv interface{}, ctx co
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RunnerServiceServer).CancelSubscriptionEnrollment(ctx, req.(*SubscriptionEnrollmentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_SignInInTerminal_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SignInInTerminalRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).SignInInTerminal(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_SignInInTerminal_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).SignInInTerminal(ctx, req.(*SignInInTerminalRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -9665,6 +9707,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CancelSubscriptionEnrollment",
 			Handler:    _RunnerService_CancelSubscriptionEnrollment_Handler,
+		},
+		{
+			MethodName: "SignInInTerminal",
+			Handler:    _RunnerService_SignInInTerminal_Handler,
 		},
 		{
 			MethodName: "RenameSubscription",

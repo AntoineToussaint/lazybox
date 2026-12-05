@@ -163,13 +163,13 @@
   .dock-tab-close,.dock-group-actions .icon-button,.dock-group-actions details>summary{transition:none}
 }
 
-/* A tablet-width window: the header's tools become icons (their names stay in
-   their tooltips and accessible names), so Panels, Layout and Help fit beside
-   them without the header running off the page. */
+/* A tablet-width window: the header's and the workspace's tools become icons
+   (their names stay in their tooltips and accessible names), so the page tabs,
+   Panels, Layout and Help fit without anything running off the page. */
 @media (min-width: 761px) and (max-width: 1200px) {
-  .workspace-shell .workspace-header-actions{gap:2px;min-width:0}
-  .workspace-shell .workspace-header-actions .toolbar-action{padding:0 8px}
-  .workspace-shell .workspace-header-actions .toolbar-action>span{display:none}
+  .workspace-shell .workspace-header-actions,.workspace-shell .workspace-context-tools{gap:2px;min-width:0}
+  .workspace-shell .workspace-header-actions .toolbar-action,.workspace-shell .workspace-context-tools .toolbar-action{padding:0 8px}
+  .workspace-shell .workspace-header-actions .toolbar-action>span,.workspace-shell .workspace-context-tools .toolbar-action>span{display:none}
 }
 
 /* A tool whose panel is already open (its tab names it) keeps only its icon. */
@@ -179,7 +179,7 @@
    Files, Terminal and Help move into the header's ⋯ (WorkspaceHeader). CSS
    hides them as the window narrows, before the page re-renders. */
 @media (max-width: 760px) {
-  .workspace-shell .workspace-header-actions>.panels-menu,.workspace-shell .workspace-header-actions>.layout-menu{display:none}
+  .workspace-shell .workspace-context-tools>.panels-menu,.workspace-shell .workspace-context-tools>.layout-menu{display:none}
 }
 @media (max-width: 479px) {
   .workspace-shell .workspace-header-actions>.phone-overflow,.workspace-shell .workspace-header-actions>.help-menu{display:none!important}

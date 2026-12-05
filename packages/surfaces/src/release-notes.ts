@@ -9,6 +9,16 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-05.1',
+    date: '2026-12-05',
+    title: 'Finish a Claude sign-in in a terminal, and a tidier header',
+    items: [
+      { title: 'Finish a Claude sign-in in a terminal', body: 'When Claude\'s email link opens in another browser and its page shows a verification code, choose **Finish in a terminal** in the sign-in dialog. Claude\'s own sign-in opens right there; paste the code at its prompt and the subscription is signed in, as from the browser.' },
+      { title: 'Every page tab, whole', body: 'Work, Missions, Extensions and Settings are never cut off, whatever the window\'s width: the other controls give up room first.' },
+      { title: 'The workspace\'s tools beside its name', body: 'Pull requests, Files, Run, Terminal, New conversation, Panels and Layout moved to the bar under the header, next to the workspace they act on. The header keeps what is the same for every workspace, and names the workspace only once.' },
+    ],
+  },
+  {
     id: '2026-12-03.1',
     date: '2026-12-03',
     title: 'Deliver an issue through a mission',

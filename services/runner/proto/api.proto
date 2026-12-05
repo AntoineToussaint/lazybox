@@ -67,6 +67,11 @@ service RunnerService {
   rpc AddSubscription(AddSubscriptionRequest) returns (SubscriptionEnrollment);
   rpc GetSubscriptionEnrollment(SubscriptionEnrollmentRequest) returns (SubscriptionEnrollment);
   rpc CancelSubscriptionEnrollment(SubscriptionEnrollmentRequest) returns (SubscriptionEnrollment);
+  // Moves a browser sign-in waiting for the person to the provider's own
+  // sign-in in a terminal of the workspace, where its prompt takes the code
+  // its page shows when the sign-in ends in another browser
+  // (SubscriptionEnrollment.terminal_available).
+  rpc SignInInTerminal(SignInInTerminalRequest) returns (TerminalStatus);
   rpc RenameSubscription(RenameSubscriptionRequest) returns (Profile);
   rpc RefreshSubscription(RefreshSubscriptionRequest) returns (Profile);
   // Forget a subscription's recorded usage limit at the owner's word: it reads
@@ -854,6 +859,20 @@ message SubscriptionEnrollment {
   // This signs in again to the saved subscription profile_id
   // (AddSubscriptionRequest.profile_id).
   bool sign_in_again = 11;
+  // SignInInTerminal can take this sign-in now.
+  bool terminal_available = 12;
+  // The terminal the sign-in moved to (SignInInTerminal); sign_in_url is then
+  // empty, since the browser's callback has stopped.
+  string terminal_id = 13;
+}
+message SignInInTerminalRequest {
+  string enrollment_id = 1;
+  // The workspace whose terminals show it.
+  string collection_id = 2;
+  uint32 cols = 3;
+  uint32 rows = 4;
+  // Retrying with the same key returns the terminal already started.
+  string request_key = 5;
 }
 message UsageWindow {
   string name = 1;

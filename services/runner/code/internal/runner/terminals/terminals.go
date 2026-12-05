@@ -35,6 +35,11 @@ const InteractiveCommandPlace = "interactive-command"
 // ExtensionRunPlace is the Place of a terminal running an extension's command.
 const ExtensionRunPlace = "extension-run"
 
+// SubscriptionSignInPlace is the Place of a terminal running a provider's own
+// sign-in for a saved subscription, in its private folder
+// (runner/subscription_terminal.go).
+const SubscriptionSignInPlace = "subscription-sign-in"
+
 // Spec is what a terminal runs and where. Env and Args are never persisted.
 type Spec struct {
 	CollectionID string `json:"collectionId"`
@@ -69,7 +74,13 @@ type Spec struct {
 // HasCredential reports whether the terminal gets a Runner credential: a
 // person's shell does, one command in place of a shell does not.
 func (s Spec) HasCredential() bool {
-	return s.Place != InteractiveCommandPlace && s.Place != ExtensionRunPlace
+	return s.Place != InteractiveCommandPlace && s.Place != ExtensionRunPlace && s.Place != SubscriptionSignInPlace
+}
+
+// OutsideWorkspace: the terminal runs outside the workspace's folders, so it
+// never holds one of them.
+func (s Spec) OutsideWorkspace() bool {
+	return s.Place == ExtensionRunPlace || s.Place == SubscriptionSignInPlace
 }
 
 // Status is a terminal's state. Output [Offset-Retained, Offset) is readable.

@@ -49,6 +49,7 @@ import { NewTaskHost } from './NewTaskSheet';
 import { useHandoffMenus, useTerminalAction } from './handoff';
 import { LayoutConfiguration, PageConfig } from './PageEditor';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
+import { WorkspaceTools } from './WorkspaceTools';
 import { readPreference, writePreference } from './view-state';
 import { clampSidebar, MobilePanel, MobilePanelSwitcher, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN } from './PanelLayout';
 import { WorkspacePanel, type PanelActions, type SharedModuleProps } from './WorkspacePanel';
@@ -1172,15 +1173,6 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
     <WorkspaceHeader onBack={canGoBack ? goBack : undefined} app={fixedWorkspaceId ? undefined : host?.app} pages={layout.pages} selectedPage={page.id} missions={missionOpen} onOpenMissions={() => { selectMission(''); showMissionsPage(); }} settings={settings} pending={!!pending} fixedWorkspace={!!fixedWorkspaceId} navigatorOpen={navigatorOpen}
       collections={collections} selection={missionOpen ? emptyTarget() : page.selection} viewState={viewState} workspaceID={missionOpen ? '' : workspaceID} info={info} terminalReady={terminalReady} canShowNewSession={canShowNewSession}
       editing={editing} canOpenWorkspaceWindow={!!workspaceID && !!host?.openWorkspace && !fixedWorkspaceId}
-      layoutMenu={workspaceOpen && !narrow && <>
-        <PanelsMenu menu={panelsMenu} registry={registry} shown={kindsShown} beside={beside?.title} disabled={kind => locked || (kind === 'terminal' && !terminalReady)}
-          onShow={kind => { if (kind === 'terminal') showTerminal(); else if (kind === 'chat' && !beside) showSession(page.selection); else if (kind === 'artifacts') showWorkspaceArtifacts(); else { const id = kind === 'agents' ? bringBackAgents() : showModule(kind, !!registry[kind]?.multiple); if (id) focusAfter.ask({ panel: id }); } }}
-          onClose={() => setBeside(undefined)}/>
-        <LayoutMenu menu={layoutMenu} current={templateOf(page)} saved={savedLayouts} broken={layoutFiles.broken} folder={layoutFiles.folder} cycleKey={keymap['layout.cycle'] ? displayBinding(bindings(keymap['layout.cycle'])[0]).join('') : undefined}
-          icons={kindIcons} disabled={locked || !!pending} onApply={applyLayout} onSave={saveLayout}
-          onRename={layoutFiles.rename} onDelete={layoutFiles.remove} onCopy={copyLayout} onImport={() => setImporting('')}
-          onReset={() => applyLayout(builtinPresets.find(value => value.id === DEFAULT_PRESET)!)}/>
-      </>}
       onOpenNavigator={() => setNavigatorOpen(true)}
       onSelectPage={id => { setSettings(false); if (id !== layout.selectedPage) commit({ ...layout, selectedPage: id }); }}
       onOpenSettings={() => { if (settingsTab === 'extensions') setSettingsTab('subscriptions'); setSettings(true); }}
@@ -1230,7 +1222,7 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
           onShowSession={target => { setSettings(false); showSession(target); }}
           onShowPanel={(kind, target) => { setSettings(false); showPanelFor(kind, target); }}/>
       : settings
-      ? <SettingsPage initialAddSubscription={addSubscription} onOpenExtensionPanel={openExtensionPanel} app={host?.app} zoom={host?.zoom} tab={settingsTab} onTab={setSettingsTab} onShowProcesses={() => showModule('processes')} onRunInShell={runInShell} chooseRepositoryFolder={host?.chooseRepositoryFolder} viewState={viewState} openSignIn={host?.openSignIn} copySignInCode={host?.copySignInCode}/>
+      ? <SettingsPage workspaceId={workspaceID} initialAddSubscription={addSubscription} onOpenExtensionPanel={openExtensionPanel} app={host?.app} zoom={host?.zoom} tab={settingsTab} onTab={setSettingsTab} onShowProcesses={() => showModule('processes')} onRunInShell={runInShell} chooseRepositoryFolder={host?.chooseRepositoryFolder} viewState={viewState} openSignIn={host?.openSignIn} copySignInCode={host?.copySignInCode}/>
       : <>
         {locked && <div className="layout-locked" role="status">
           <Icon name="lock" size={14}/>
@@ -1240,6 +1232,19 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
         {configuring && <LayoutConfiguration json={json} disabled={hasDetached || !!pending} onChange={setJSON} onClose={() => setConfiguring(false)}
           onImport={() => { try { if (commit(repairLayout(parseLayout(json), undefined, previews), true)) setConfiguring(false); } catch (error) { setError(String(error)); } }}/>}
         <WorkspaceSwitcher selection={page.selection} workspaceID={workspaceID} collections={collections} info={info} locked={!!pending || !!fixedWorkspaceId} conversationShown={kindsShown.get('chat') === 'shown' && !!page.selection.sessionId}
+          tools={<WorkspaceTools workspaceID={workspaceID} workspaceName={collections.find(value => value.id === workspaceID)?.name || 'Current workspace'} pending={!!pending} ready={!!info}
+            canShowNewSession={canShowNewSession} terminalReady={terminalReady} iconOnlyConversation={!fixedWorkspaceId} viewState={viewState}
+            layoutMenu={workspaceOpen && !narrow && <>
+            <PanelsMenu menu={panelsMenu} registry={registry} shown={kindsShown} beside={beside?.title} disabled={kind => locked || (kind === 'terminal' && !terminalReady)}
+              onShow={kind => { if (kind === 'terminal') showTerminal(); else if (kind === 'chat' && !beside) showSession(page.selection); else if (kind === 'artifacts') showWorkspaceArtifacts(); else { const id = kind === 'agents' ? bringBackAgents() : showModule(kind, !!registry[kind]?.multiple); if (id) focusAfter.ask({ panel: id }); } }}
+              onClose={() => setBeside(undefined)}/>
+            <LayoutMenu menu={layoutMenu} current={templateOf(page)} saved={savedLayouts} broken={layoutFiles.broken} folder={layoutFiles.folder} cycleKey={keymap['layout.cycle'] ? displayBinding(bindings(keymap['layout.cycle'])[0]).join('') : undefined}
+              icons={kindIcons} disabled={locked || !!pending} onApply={applyLayout} onSave={saveLayout}
+              onRename={layoutFiles.rename} onDelete={layoutFiles.remove} onCopy={copyLayout} onImport={() => setImporting('')}
+              onReset={() => applyLayout(builtinPresets.find(value => value.id === DEFAULT_PRESET)!)}/>
+            </>}
+            onShowChanges={showChanges} onBrowseFiles={focusFiles} onShowTerminal={showTerminal} onNewConversation={() => beginConversation()}
+            onShowModule={kind => kind === 'terminal' ? showTerminal() : kind === 'web' ? void openWeb({ url: '', newPanel: true }) : void showModule(kind)}/>}
           onSelect={select} onShowRepositories={setRepositoryWorkspace}/>
         {editing && <PageConfig page={page} layout={layout} hasDetached={hasDetached} pending={!!pending} commit={commit} changePage={changePage} onDone={() => setEditing(false)}/>}
         {narrow && mobilePanels.length > 1 && <MobilePanelSwitcher panels={mobilePanels} active={mobilePanel} title={panel => registry[panel.kind]?.title || panel.kind}

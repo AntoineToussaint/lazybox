@@ -159,3 +159,114 @@ func TestNativeManagedSubscriptionUsage(t *testing.T) {
 		t.Fatal("no managed Claude accounts")
 	}
 }
+
+// commandProcess runs a LoginCommand as a plain process, as a terminal would.
+type commandProcess struct{ cmd *exec.Cmd }
+
+func (p commandProcess) Wait(ctx context.Context) (int, error) {
+	done := make(chan error, 1)
+	go func() { done <- p.cmd.Wait() }()
+	select {
+	case err := <-done:
+		if exit, ok := err.(*exec.ExitError); ok {
+			return exit.ExitCode(), nil
+		}
+		return 0, err
+	case <-ctx.Done():
+		_ = p.cmd.Process.Kill()
+		<-done
+		return 0, ctx.Err()
+	}
+}
+func (p commandProcess) Stop() error { return p.cmd.Process.Kill() }
+
+// A sign-in that ends in another browser never reaches Claude's callback: it
+// moves to Claude's own prompt in a terminal, and is confirmed as before.
+func TestBrowserLoginMovesToClaudesOwnPromptInATerminal(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("Python native CLI fixture unavailable")
+	}
+	for _, mode := range []string{"pasted", "refused"} {
+		t.Run(mode, func(t *testing.T) {
+			home := filepath.Join(t.TempDir(), "private account")
+			if err := os.Mkdir(home, 0700); err != nil {
+				t.Fatal(err)
+			}
+			binary := filepath.Join(t.TempDir(), "claude-fixture")
+			source := `#!/usr/bin/env python3
+import os,sys,json,subprocess,time
+home=os.environ['CLAUDE_CONFIG_DIR']
+assert os.path.realpath(os.getcwd())==os.path.realpath(home)
+if sys.argv[1:]==['auth','login','--claudeai','--email=work@example.invalid']:
+ if os.environ.get('BROWSER'):
+  # Lazybox's background sign-in: the callback never comes.
+  subprocess.run([os.environ['BROWSER'],'https://claude.com/cai/oauth/authorize?state=fixture&redirect_uri=http%3A%2F%2Flocalhost%3A54321%2Fcallback'],check=True)
+  open(home+'/background-started','w').write('')
+  time.sleep(60)
+  open(home+'/background-saved','w').write('')
+  sys.exit(0)
+ assert not os.environ.get('LAZYBOX_LOGIN_URL_FILE')
+ # Claude's prompt in the terminal: the person pasted the code.
+ if os.environ['FIXTURE_MODE']=='refused':
+  print("That code wasn't accepted.");sys.exit(1)
+ open(home+'/fixture-auth','w').write('fixture-private-login')
+elif sys.argv[1:]==['auth','status']:
+ if not os.path.isfile(home+'/fixture-auth'):
+  print(json.dumps({'loggedIn':False}));sys.exit(1)
+ print(json.dumps({'loggedIn':True,'authMethod':'claude.ai','configDirectory':home,'email':'work@example.invalid'}))
+else:raise Exception('unexpected CLI command')
+`
+			if err := os.WriteFile(binary, []byte(source), 0700); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			client, err := OpenAccount(ctx, binary, []string{"PATH=" + os.Getenv("PATH"), "CLAUDE_CONFIG_DIR=" + home, "FIXTURE_MODE=" + mode}, home)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer client.Close()
+			client.SuggestEmail("work@example.invalid")
+			login, err := client.Login(ctx, accounts.BrowserSignIn)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var ran accounts.LoginCommand
+			err = client.MoveLoginToTerminal(ctx, func(command accounts.LoginCommand) (accounts.LoginProcess, error) {
+				ran = command
+				cmd := exec.Command(command.Program, command.Args...)
+				cmd.Env, cmd.Dir = command.Env, command.Dir
+				if err := cmd.Start(); err != nil {
+					return nil, err
+				}
+				return commandProcess{cmd}, nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-client.done:
+			default:
+				t.Fatal("the background sign-in still runs beside the terminal")
+			}
+			if !filepath.IsAbs(ran.Program) || ran.Dir != home {
+				t.Fatalf("sign-in command not in the private folder: %+v", ran)
+			}
+			for _, value := range ran.Env {
+				if strings.HasPrefix(value, "BROWSER=") || strings.HasPrefix(value, "LAZYBOX_LOGIN_URL_FILE=") {
+					t.Fatal("the terminal's Claude would hand its link to Lazybox, not the browser:", value)
+				}
+			}
+			err = client.WaitLogin(ctx, login.ID)
+			if (mode == "pasted") != (err == nil) {
+				t.Fatalf("unexpected completion: %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(home, "background-saved")); !os.IsNotExist(err) {
+				t.Fatal("the stopped background sign-in saved a login")
+			}
+			if err = client.MoveLoginToTerminal(ctx, nil); err == nil {
+				t.Fatal("a sign-in moved to a terminal twice")
+			}
+		})
+	}
+}

@@ -9,11 +9,11 @@ Conductor's setup/run/archive scripts and `CONDUCTOR_PORT`.
 
 ## Use it
 
-- **Run** in the workspace header starts the default action. Its menu (▾)
+- **Run** in the workspace bar starts the default action. Its menu (▾)
   lists every action with its state and port; a running one shows a live dot,
   its port and how long it has run, with **Stop** beside it. While setup runs
   the control reads *Setting up api · 12s*; click it for the log.
-- **Actions** (from Run's menu, or **Panels** in the workspace header) lists each
+- **Actions** (from Run's menu, or **Panels** in the workspace bar) lists each
   repository's setup and actions: state, port, URL, the last output line,
   **Start / Restart / Stop**, **Log** (the command's console, inline) and
   **Preview**. Setup can be run again from here.

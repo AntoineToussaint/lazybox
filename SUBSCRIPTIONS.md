@@ -178,12 +178,32 @@ Settings reloads the registry live; no Runner restart is required. Existing
 profiles are never overwritten. Credentials stay out of profile metadata,
 journals, RPC responses and checkpoints.
 
+### Finishing a Claude sign-in in a terminal
+
+Claude may email a sign-in link. Opened in another browser than the one the
+sign-in started in (a mail app's default browser, a private window), Claude's
+page says *Use verification code to continue* and shows a code for "where you
+first tried to sign in": Claude's local callback never comes, and the sign-in
+waits until it times out. While a Claude browser sign-in waits, the dialog
+offers **Finish in a terminal** (`SignInInTerminal`; the enrollment says
+`terminal_available`). The Runner stops the background `claude auth login`,
+so its callback cannot save a login behind the new one, and runs it again,
+unmodified, in a terminal of the current workspace (place
+`subscription-sign-in`, in the subscription's private folder, without
+Lazybox's `BROWSER` hook and without a Runner credential). Claude opens the
+browser itself and prints a link whose page shows a code; the person pastes it
+at Claude's prompt, which the dialog shows. When Claude exits signed in, the
+enrollment confirms the account exactly as after the browser (`auth status`,
+the expected folder, and for **Sign in again** the expected address). A
+browser sign-in that completed before the move stands. Lazybox never reads
+the code ([CLAUDE_COMPLIANCE.md](CLAUDE_COMPLIANCE.md#what-changed)).
+
 ### Signing in again
 
 A card whose sign-in is gone (**Sign-in required**) has **Sign in again**, which
 starts the provider's sign-in for that subscription and names the address to
 use. The page opens only when asked (**Open sign-in page**, or **Copy link** for
-a private window): a browser already signed in to another account uses that
+another browser profile): a browser already signed in to another account uses that
 account, and the address Lazybox passes is only a hint
 (`AddSubscriptionRequest.profile_id`; the enrollment says `sign_in_again`). The
 provider signs in inside the subscription's own private folder, so its ID,

@@ -27,10 +27,17 @@ type AccountClient struct {
 	env                   []string
 	mu                    sync.Mutex
 	command               *exec.Cmd
-	done                  chan struct{}
-	err                   error
-	suggested             string
-	closeOnce             sync.Once
+	// stopCommand stops the background sign-in only (MoveLoginToTerminal).
+	stopCommand context.CancelFunc
+	// done closes when the background process has exited; finished when the
+	// sign-in has ended, in that process or in the terminal it moved to.
+	done, finished chan struct{}
+	moving         bool
+	terminal       accounts.LoginProcess
+	// commandErr is how the background process exited; err how the sign-in did.
+	commandErr, err error
+	suggested       string
+	closeOnce       sync.Once
 }
 
 func OpenAccount(ctx context.Context, binary string, env []string, home string) (*AccountClient, error) {
@@ -72,13 +79,16 @@ func (a *AccountClient) SuggestEmail(email string) { a.suggested = email }
 func (a *AccountClient) CancelLogin(ctx context.Context, _ string) error {
 	a.cancel()
 	a.mu.Lock()
-	done := a.done
+	finished, terminal := a.finished, a.terminal
 	a.mu.Unlock()
-	if done == nil {
+	if terminal != nil {
+		_ = terminal.Stop()
+	}
+	if finished == nil {
 		return nil
 	}
 	select {
-	case <-done:
+	case <-finished:
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()
@@ -135,31 +145,35 @@ func (a *AccountClient) Login(ctx context.Context, method string) (accounts.Logi
 		a.mu.Unlock()
 		return accounts.Login{}, errors.New("login already started or closed")
 	}
-	args := []string{"auth", "login", "--claudeai"}
-	if a.suggested != "" {
-		args = append(args, "--email="+a.suggested)
-	}
-	cmd := exec.CommandContext(a.ctx, a.binary, args...)
+	life, stop := context.WithCancel(a.ctx)
+	cmd := exec.CommandContext(life, a.binary, a.loginArgs()...)
 	cmd.Env = a.env
 	cmd.Dir = a.home
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
+		stop()
 		a.mu.Unlock()
 		return accounts.Login{}, err
 	}
 	if err = cmd.Start(); err != nil {
+		stop()
 		stdin.Close()
 		a.mu.Unlock()
 		return accounts.Login{}, errors.New("Claude login could not start")
 	}
-	a.command = cmd
-	a.done = make(chan struct{})
-	done := a.done
+	a.command, a.stopCommand = cmd, stop
+	a.done, a.finished = make(chan struct{}), make(chan struct{})
+	done, finished := a.done, a.finished
 	go func() {
 		err := cmd.Wait()
 		stdin.Close()
 		a.mu.Lock()
-		a.err = err
+		a.commandErr = err
+		// Stopped to move to a terminal: the sign-in goes on there.
+		if !a.moving {
+			a.err = err
+			close(finished)
+		}
 		a.mu.Unlock()
 		close(done)
 	}()
@@ -192,17 +206,113 @@ func (a *AccountClient) Login(ctx context.Context, method string) (accounts.Logi
 		}
 	}
 }
+
+// ErrSignedIn: the browser sign-in completed before it could move to a terminal.
+var ErrSignedIn = errors.New("Claude has already signed in from the browser")
+
+func (a *AccountClient) loginArgs() []string {
+	args := []string{"auth", "login", "--claudeai"}
+	if a.suggested != "" {
+		args = append(args, "--email="+a.suggested)
+	}
+	return args
+}
+
+// MoveLoginToTerminal stops the browser sign-in and runs Claude's own sign-in
+// again through start, in a terminal the person types in. Its prompt takes the
+// code Claude's page shows when the sign-in ends in another browser, which the
+// browser callback cannot receive. Claude reads the code; Lazybox never sees
+// it as anything but terminal input. WaitLogin then waits for that command.
+func (a *AccountClient) MoveLoginToTerminal(ctx context.Context, start func(accounts.LoginCommand) (accounts.LoginProcess, error)) error {
+	a.mu.Lock()
+	if a.command == nil || a.moving || a.ctx.Err() != nil {
+		a.mu.Unlock()
+		return errors.New("this sign-in cannot move to a terminal")
+	}
+	select {
+	case <-a.finished:
+		a.mu.Unlock()
+		return errors.New("this sign-in has already ended")
+	default:
+	}
+	a.moving = true
+	done, finished, stop := a.done, a.finished, a.stopCommand
+	a.mu.Unlock()
+	// From here the sign-in ends only through end: WaitLogin and Close wait.
+	end := func(err error) {
+		a.mu.Lock()
+		a.err = err
+		a.mu.Unlock()
+		close(finished)
+	}
+	// The browser sign-in's callback must not save a login behind the one in
+	// the terminal: it ends before the terminal starts.
+	stop()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		end(ctx.Err())
+		return ctx.Err()
+	}
+	a.mu.Lock()
+	completed := a.commandErr == nil
+	a.mu.Unlock()
+	if completed {
+		// The browser's callback arrived first: that sign-in stands.
+		end(nil)
+		return ErrSignedIn
+	}
+	// The terminal's Claude opens the person's browser itself.
+	env := make([]string, 0, len(a.env))
+	for _, value := range a.env {
+		key, _, _ := strings.Cut(value, "=")
+		if key != "BROWSER" && key != "LAZYBOX_LOGIN_URL_FILE" {
+			env = append(env, value)
+		}
+	}
+	program, err := exec.LookPath(a.binary)
+	if err == nil {
+		program, err = filepath.Abs(program)
+	}
+	if err != nil {
+		end(errors.New("Claude is not installed on the Runner's PATH"))
+		return errors.New("Claude is not installed on the Runner's PATH")
+	}
+	process, err := start(accounts.LoginCommand{Program: program, Args: a.loginArgs(), Env: env, Dir: a.home})
+	if err != nil {
+		end(err)
+		return err
+	}
+	a.mu.Lock()
+	a.terminal = process
+	a.mu.Unlock()
+	if a.ctx.Err() != nil {
+		_ = process.Stop()
+	}
+	go func() {
+		code, err := process.Wait(a.ctx)
+		if err == nil && code != 0 {
+			err = errors.New("Claude's sign-in in the terminal did not complete")
+		}
+		if err != nil {
+			_ = process.Stop()
+		}
+		end(err)
+	}()
+	return nil
+}
+
 func (a *AccountClient) WaitLogin(ctx context.Context, _ string) error {
 	a.mu.Lock()
-	done := a.done
+	finished := a.finished
 	a.mu.Unlock()
-	if done == nil {
+	if finished == nil {
 		return errors.New("login has not started")
 	}
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
-	case <-done:
+	case <-finished:
 	}
 	a.mu.Lock()
 	err := a.err
@@ -239,10 +349,16 @@ func (a *AccountClient) Close() error {
 	a.closeOnce.Do(func() {
 		a.cancel()
 		a.mu.Lock()
-		done := a.done
+		done, finished, terminal := a.done, a.finished, a.terminal
 		a.mu.Unlock()
+		if terminal != nil {
+			_ = terminal.Stop()
+		}
 		if done != nil {
 			<-done
+		}
+		if finished != nil {
+			<-finished
 		}
 		os.RemoveAll(a.scratch)
 	})

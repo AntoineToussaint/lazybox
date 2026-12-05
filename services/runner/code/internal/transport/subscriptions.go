@@ -24,7 +24,7 @@ func (s *Service) RemoveSubscription(ctx context.Context, r *pb.RemoveSubscripti
 	return s.Info(ctx, &pb.InfoRequest{})
 }
 func wireEnrollment(flow runner.Enrollment) *pb.SubscriptionEnrollment {
-	return &pb.SubscriptionEnrollment{Id: flow.ID, State: flow.State, ProfileId: flow.ProfileID, Provider: flow.Provider, Label: flow.Label, SignInUrl: flow.URL, UserCode: flow.UserCode, Error: flow.Error, SignInMethod: flow.Method, ErrorCode: flow.ErrorCode, SignInAgain: flow.Again}
+	return &pb.SubscriptionEnrollment{Id: flow.ID, State: flow.State, ProfileId: flow.ProfileID, Provider: flow.Provider, Label: flow.Label, SignInUrl: flow.URL, UserCode: flow.UserCode, Error: flow.Error, SignInMethod: flow.Method, ErrorCode: flow.ErrorCode, SignInAgain: flow.Again, TerminalAvailable: flow.CanMoveToTerminal(), TerminalId: flow.TerminalID}
 }
 func (s *Service) AddSubscription(ctx context.Context, p *pb.AddSubscriptionRequest) (*pb.SubscriptionEnrollment, error) {
 	var flow runner.Enrollment
@@ -62,6 +62,20 @@ func (s *Service) CancelSubscriptionEnrollment(ctx context.Context, p *pb.Subscr
 		return nil, rpcError(err)
 	}
 	return wireEnrollment(flow), nil
+}
+
+// SignInInTerminal moves a browser sign-in to the provider's own sign-in in a
+// terminal, where it takes the code its page shows.
+func (s *Service) SignInInTerminal(ctx context.Context, r *pb.SignInInTerminalRequest) (*pb.TerminalStatus, error) {
+	cols, rows, err := terminalSize(r.Cols, r.Rows)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	t, err := s.Bench.SignInInTerminal(r.EnrollmentId, r.CollectionId, cols, rows, r.RequestKey)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	return wireTerminal(t.Status()), nil
 }
 func (s *Service) RefreshSubscription(ctx context.Context, p *pb.RefreshSubscriptionRequest) (*pb.Profile, error) {
 	profile, err := s.Bench.RefreshSubscription(ctx, p.ProfileId)

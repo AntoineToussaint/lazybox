@@ -122,8 +122,8 @@ func (b *Bench) RemoveWorkspaceRepository(ctx context.Context, id, name string) 
 	defer b.terminalStart.Unlock()
 	if b.Terminals != nil {
 		for _, terminal := range b.Terminals.List(id) {
-			// An extension's command runs in the home folder, not in the workspace.
-			if !terminal.Done && terminal.Spec.Place != terminals.ExtensionRunPlace {
+			// An extension's command or a sign-in runs outside the workspace.
+			if !terminal.Done && !terminal.Spec.OutsideWorkspace() {
 				return collections.Collection{}, errors.New("close active workspace terminals before removing a repository")
 			}
 		}

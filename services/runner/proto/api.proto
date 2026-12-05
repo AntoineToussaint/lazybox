@@ -2540,6 +2540,12 @@ message TerminalEvent {
 message WriteTerminalRequest {
   string terminal_id = 1;
   bytes data = 2;
+  // Who is typing (one id per terminal view) and the number of this chunk
+  // among theirs, from 1. A chunk sent again after a lost answer (the Runner
+  // briefly out of reach) carries the same pair, and the Runner types it once.
+  // Empty writer: every request is typed, as before.
+  string writer = 3;
+  uint64 sequence = 4;
 }
 message ResizeTerminalRequest {
   string terminal_id = 1;

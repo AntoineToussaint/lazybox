@@ -67,6 +67,16 @@ export function refreshFailure(failingSince: number | undefined, sentAt: number,
 }
 
 /**
+ * What a panel shows for a failed request: nothing for a cancellation or a
+ * Runner briefly out of reach (the header says Reconnecting, the panel keeps
+ * what it showed, and the request goes again once the Runner answers), the
+ * Runner's own words in plain language otherwise. Never the transport's words.
+ */
+export function panelError(error: unknown): string {
+  return isCancellation(error) || isTransient(error) ? '' : humanError(error);
+}
+
+/**
  * The state of a conversation's live stream (client-core `follow`), as the
  * session menu says it: never the raw error a reconnecting stream carries.
  */

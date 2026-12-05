@@ -17555,9 +17555,15 @@ func (x *TerminalEvent) GetStatus() *TerminalStatus {
 }
 
 type WriteTerminalRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	TerminalId    string                 `protobuf:"bytes,1,opt,name=terminal_id,json=terminalId,proto3" json:"terminal_id,omitempty"`
-	Data          []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	TerminalId string                 `protobuf:"bytes,1,opt,name=terminal_id,json=terminalId,proto3" json:"terminal_id,omitempty"`
+	Data       []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	// Who is typing (one id per terminal view) and the number of this chunk
+	// among theirs, from 1. A chunk sent again after a lost answer (the Runner
+	// briefly out of reach) carries the same pair, and the Runner types it once.
+	// Empty writer: every request is typed, as before.
+	Writer        string `protobuf:"bytes,3,opt,name=writer,proto3" json:"writer,omitempty"`
+	Sequence      uint64 `protobuf:"varint,4,opt,name=sequence,proto3" json:"sequence,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -17604,6 +17610,20 @@ func (x *WriteTerminalRequest) GetData() []byte {
 		return x.Data
 	}
 	return nil
+}
+
+func (x *WriteTerminalRequest) GetWriter() string {
+	if x != nil {
+		return x.Writer
+	}
+	return ""
+}
+
+func (x *WriteTerminalRequest) GetSequence() uint64 {
+	if x != nil {
+		return x.Sequence
+	}
+	return 0
 }
 
 type ResizeTerminalRequest struct {
@@ -44997,11 +45017,13 @@ const file_api_proto_rawDesc = "" +
 	"\rTerminalEvent\x12\x16\n" +
 	"\x06offset\x18\x01 \x01(\x04R\x06offset\x12\x12\n" +
 	"\x04data\x18\x02 \x01(\fR\x04data\x128\n" +
-	"\x06status\x18\x03 \x01(\v2 .lazybox.bench.v1.TerminalStatusR\x06status\"K\n" +
+	"\x06status\x18\x03 \x01(\v2 .lazybox.bench.v1.TerminalStatusR\x06status\"\x7f\n" +
 	"\x14WriteTerminalRequest\x12\x1f\n" +
 	"\vterminal_id\x18\x01 \x01(\tR\n" +
 	"terminalId\x12\x12\n" +
-	"\x04data\x18\x02 \x01(\fR\x04data\"`\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\x12\x16\n" +
+	"\x06writer\x18\x03 \x01(\tR\x06writer\x12\x1a\n" +
+	"\bsequence\x18\x04 \x01(\x04R\bsequence\"`\n" +
 	"\x15ResizeTerminalRequest\x12\x1f\n" +
 	"\vterminal_id\x18\x01 \x01(\tR\n" +
 	"terminalId\x12\x12\n" +

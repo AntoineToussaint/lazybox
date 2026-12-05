@@ -174,7 +174,9 @@ export class RunnerLink {
         if (!streamed.stream || !streamed.message) return response;
         return { ...response, message: observed(streamed.message, link) } as R;
       };
-      const failed = (error: unknown) => { if (!probe && failureCode(error) === Code.Unavailable && !request.signal.aborted) link.unreachable(); };
+      // A request that could not reach the Runner, or got no answer in time,
+      // makes the link probe it; only a probe that fails too is an outage.
+      const failed = (error: unknown) => { const code = failureCode(error); if (!probe && (code === Code.Unavailable || code === Code.DeadlineExceeded)) link.unreachable(); };
       try { return answered(await attempt()); }
       catch (error) {
         const code = failureCode(error);

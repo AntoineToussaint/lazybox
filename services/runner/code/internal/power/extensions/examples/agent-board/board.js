@@ -14,14 +14,20 @@ function node(tag, text, className) {
   return element;
 }
 
-function group(task) {
-  if (task.status === 'done' || task.status === 'canceled') return 'Finished';
-  if (task.status === 'failed') return 'Failed';
-  if (task.status === 'needs_you' || task.status === 'claimed_done') return 'Needs review';
-  if (task.status === 'blocked') return 'Waiting on tasks';
-  if (task.status === 'ready') return 'Ready';
-  return 'In progress';
-}
+const taskColumns = new Map([
+  ['ready', 'Ready'],
+  ['working', 'In progress'],
+  ['needs_you', 'Needs you'],
+  ['verifying', 'In review'],
+  ['changes_requested', 'Changes requested'],
+  ['failed', 'Failed'],
+  ['blocked', 'Waiting on tasks'],
+  ['claimed_done', 'Reported done'],
+  ['done', 'Finished'],
+  ['canceled', 'Finished'],
+]);
+const columns = [...new Set([...taskColumns.values(), 'Other'])];
+const group = task => taskColumns.get(task.status) ?? 'Other';
 
 function showNotice(text) {
   notice.hidden = !text;
@@ -33,21 +39,42 @@ function taskCard(task, tasks, downstream) {
   row.append(node('strong', task.title));
   row.dataset.status = task.status;
   const hasAssignments = Array.isArray(task.blockedBy);
-  if (task.reason && (task.status !== 'blocked' || !hasAssignments)) row.append(node('span', task.reason, 'reason'));
-  const pending = (task.blockedBy || []).filter(id => tasks.get(id)?.status !== 'done');
-  if (pending.length) row.append(node('span', 'Depends on: ' + pending.map(id => tasks.get(id)?.title || id).join(', ')));
+  const pending = group(task) === 'Finished' ? [] : (task.blockedBy || []).filter(id => tasks.get(id)?.status !== 'done');
+  if (task.reason && (task.status !== 'blocked' || !pending.length)) row.append(node('span', task.reason, 'reason'));
+  if (pending.length) {
+    const names = pending.map(id => {
+      const dependency = tasks.get(id);
+      return dependency?.status === 'canceled' ? dependency.title + ' (canceled)' : dependency?.title || id;
+    });
+    row.append(node('span', 'Depends on: ' + names.join(', ')));
+  }
   if (downstream.length) row.append(node('span', 'Unblocks: ' + downstream.map(t => t.title).join(', ')));
   if (!task.owner && hasAssignments) row.append(node('small', 'Unassigned'));
   if (task.owner) {
     const owner = task.owner;
     const title = [owner.title || 'Conversation', owner.role].filter(Boolean).join(' · ');
-    if (owner.ended || !owner.sessionId) row.append(node('small', (owner.ended ? 'Last owner: ' : 'Owner: ') + title));
+    const canOpen = owner.canOpen ?? (!owner.ended && !!owner.sessionId);
+    if (!canOpen) row.append(node('small', (owner.ended ? 'Last owner: ' : 'Owner: ') + title));
     else {
-      const open = node('button', 'Open ' + title);
+      const open = node('button', (owner.ended ? 'Open last owner: ' : 'Open ') + title);
       open.type = 'button';
       open.dataset.task = task.id;
-      open.onclick = () => lazybox.conversations.show(owner.sessionId).catch(error => showNotice(error.message));
-      row.append(open);
+      const errorMessage = node('small', '', 'open-error');
+      errorMessage.setAttribute('role', 'alert');
+      errorMessage.hidden = true;
+      open.onclick = async () => {
+        open.disabled = true;
+        errorMessage.hidden = true;
+        try {
+          await lazybox.conversations.show(owner.sessionId);
+        } catch (error) {
+          errorMessage.textContent = error.message;
+          errorMessage.hidden = false;
+        } finally {
+          open.disabled = false;
+        }
+      };
+      row.append(open, errorMessage);
     }
   }
   return row;
@@ -70,13 +97,12 @@ function render() {
       if (tasks.get(id)?.status !== 'done') downstream.get(id)?.push(task);
     }
   }
-  const groups = ['Ready', 'In progress', 'Needs review', 'Failed', 'Waiting on tasks', 'Finished'];
   const completed = mission.tasks.filter(task => task.status === 'done').length;
   summary.textContent = [mission.canceled ? 'Canceled' : mission.accepted ? 'Accepted' : '', `${completed} of ${tasks.size} tasks complete`].filter(Boolean).join(' · ');
   if (mission.tasks.some(task => !Array.isArray(task.blockedBy))) {
     summary.textContent += ' · Update your Lazybox client to see owners and dependencies.';
   }
-  for (const name of groups) {
+  for (const name of columns) {
     const members = mission.tasks.filter(task => group(task) === name);
     if (!members.length) continue;
     members.sort((a, b) => downstream.get(b.id).length - downstream.get(a.id).length);

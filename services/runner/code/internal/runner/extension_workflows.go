@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -122,7 +123,7 @@ func (b *Bench) CloneProfile() (CloneProfile, []string, error) {
 // SaveCloneProfile saves the interview: the coding preferences and, when
 // about is given, the person's profile (ABOUT_YOU.md), which is the one
 // Settings → Agents edits.
-func (b *Bench) SaveCloneProfile(next CloneProfile, about *preferences.About, forget bool, forgetIDs []string) (CloneProfile, error) {
+func (b *Bench) SaveCloneProfile(next CloneProfile, about, expectedAbout *preferences.About, forget bool, forgetIDs []string) (CloneProfile, error) {
 	if !b.workflowEnabled(power.GrantClone) {
 		return CloneProfile{}, errors.New("turn on Clone Me first")
 	}
@@ -139,7 +140,7 @@ func (b *Bench) SaveCloneProfile(next CloneProfile, about *preferences.About, fo
 		return current, errors.New("profile changed; reopen the interview")
 	}
 	if about != nil {
-		if err := b.Preferences.SetAbout(*about); err != nil {
+		if err := b.Preferences.SetAboutIfCurrent(*about, expectedAbout); err != nil {
 			return current, err
 		}
 	}
@@ -253,6 +254,18 @@ func (b *Bench) answerFromClone(ev power.Event) {
 	b.consultClone(e, request, profile, profile.Remembered[e.CollectionID+"/"+key])
 }
 
+// Match a complete option name so short names such as Go work, while
+// GraphQL does not match GraphQLite and C does not match C++ or C#.
+func preferenceNamesChoice(prefs, label string) bool {
+	if label == "" || !strings.Contains(strings.ToLower(prefs), strings.ToLower(label)) {
+		return false
+	}
+	const boundary = `[^\pL\pN\pM_+#]`
+	pattern := `(?i)(?:^|` + boundary + `)` + regexp.QuoteMeta(label) + `(?:$|` + boundary + `)`
+	matched, _ := regexp.MatchString(pattern, prefs)
+	return matched
+}
+
 // Consult the clone for a new single-choice question only when a confirmed
 // preference names an offered answer. The assistant checks whether that
 // preference applies in context. An uncertain match stays with the person.
@@ -278,7 +291,7 @@ func (b *Bench) consultClone(e *Execution, request agent.Event, profile ClonePro
 
 		for _, option := range q.Options {
 			label := strings.TrimSpace(option.Label)
-			if len(label) >= 3 && strings.Contains(strings.ToLower(prefs), strings.ToLower(label)) {
+			if preferenceNamesChoice(prefs, label) {
 				candidates = append(candidates, label)
 			}
 		}
@@ -425,8 +438,8 @@ func (b *Bench) conversationEvidenceWords(ctx context.Context, workspace *string
 		// its initiating prompt directly from the journal's turn index.
 		if start > 1 && !slices.ContainsFunc(records, func(r journal.Record) bool { return turnStart(r.Value) }) {
 			counts := make([]uint64, len(timeline.chain))
-			for i, attempt := range timeline.chain {
-				counts[i] = attempt.Retained()
+			for i := range timeline.chain {
+				counts[i] = timeline.count(i)
 			}
 			marks := timeline.marks(counts, start-1)
 			if len(marks) > 0 {
@@ -437,32 +450,14 @@ func (b *Bench) conversationEvidenceWords(ctx context.Context, workspace *string
 				records = slices.Insert(records, 0, prompt)
 			}
 		}
-		var excerpts strings.Builder
-		for _, r := range records {
-			var event struct{ Type, Text string }
-			if json.Unmarshal(r.Value, &event) != nil || event.Text == "" {
-				continue
-			}
-			role := "agent"
-			if turnStart(r.Value) {
-				role = "user"
-				words.WriteString(event.Text + "\n")
-			} else if event.Type != "message_delta" {
-				continue
-			}
-			remaining := min(perConversation, totalExcerptBytes-evidence.Len()) - excerpts.Len()
-			if remaining <= 0 {
-				break
-			}
-			if len(event.Text) > remaining {
-				event.Text = strings.ToValidUTF8(event.Text[:remaining], "") + "…"
-			}
-			fmt.Fprintf(&excerpts, "%s [%d]: %s\n", role, r.Sequence, event.Text)
-		}
-		if excerpts.Len() == 0 {
+		header := fmt.Sprintf("\nConversation %s\n", conversationOf(e))
+		budget := min(perConversation, totalExcerptBytes-evidence.Len()) - len(header)
+		excerpt, userWords := recentWorkflowExcerpts(records, budget)
+		if excerpt == "" {
 			continue
 		}
-		fmt.Fprintf(&evidence, "\nConversation %s\n%s", conversationOf(e), excerpts.String())
+		evidence.WriteString(header + excerpt)
+		words.WriteString(userWords)
 		if source == nil {
 			source = e
 		}
@@ -471,6 +466,68 @@ func (b *Bench) conversationEvidenceWords(ctx context.Context, workspace *string
 		}
 	}
 	return source, evidence.String(), words.String(), nil
+}
+
+// Reserve space for both sides of a conversation, then keep the newest
+// records from each. Emit them in journal order so a late correction stays
+// beside the work it corrected, even after a long assistant response.
+func recentWorkflowExcerpts(records []journal.Record, budget int) (string, string) {
+	type excerpt struct {
+		user               bool
+		header, text, kept string
+	}
+	var entries []excerpt
+	var userBytes, agentBytes int
+	for _, record := range records {
+		var event struct{ Type, Text string }
+		if json.Unmarshal(record.Value, &event) != nil || event.Text == "" {
+			continue
+		}
+		user := turnStart(record.Value)
+		role := "agent"
+		if user {
+			role = "user"
+		} else if event.Type != "message_delta" {
+			continue
+		}
+		header := fmt.Sprintf("%s [%d]: ", role, record.Sequence)
+		size := len(header) + len(event.Text) + 1
+		if user {
+			userBytes += size
+		} else {
+			agentBytes += size
+		}
+		entries = append(entries, excerpt{user: user, header: header, text: event.Text})
+	}
+	userBudget := min(userBytes, max(budget/2, budget-agentBytes))
+	agentBudget := budget - userBudget
+	for i := len(entries) - 1; i >= 0; i-- {
+		item := &entries[i]
+		remaining := &agentBudget
+		if item.user {
+			remaining = &userBudget
+		}
+		available := *remaining - len(item.header) - 1
+		if available <= len("…") {
+			continue
+		}
+		item.kept = item.text
+		if len(item.kept) > available {
+			n := available - len("…")
+			item.kept = strings.ToValidUTF8(item.text[:n/2], "") + "…" + strings.ToValidUTF8(item.text[len(item.text)-(n-n/2):], "")
+		}
+		*remaining -= len(item.header) + len(item.kept) + 1
+	}
+	var evidence, words strings.Builder
+	for _, item := range entries {
+		if item.kept != "" {
+			evidence.WriteString(item.header + item.kept + "\n")
+			if item.user {
+				words.WriteString(item.text + "\n")
+			}
+		}
+	}
+	return evidence.String(), words.String()
 }
 
 func archiveArtifactID(key string) string {

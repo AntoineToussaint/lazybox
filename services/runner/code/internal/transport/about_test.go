@@ -120,6 +120,39 @@ func TestTheInterviewProposesProfileEntriesAndSavesOnlyWhatThePersonAccepts(t *t
 	}
 }
 
+func TestCloneProfileRejectsStaleAboutBeforeSavingCodingPreferences(t *testing.T) {
+	s, _ := collectionService(t)
+	approveWorkflow(t, s, "clone-me", power.GrantClone)
+	ctx := context.Background()
+	opened, err := s.GetCloneProfile(ctx, &pb.GetCloneProfileRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings, err := s.GetRunnerSettings(ctx, &pb.InfoRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.AboutYou = &pb.AboutYou{Background: "The change made in Settings."}
+	if _, err := s.SaveRunnerSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+
+	draft := &pb.CloneProfile{Revision: opened.Revision, Style: "Use table tests.", AboutYou: &pb.AboutYou{Background: "The stale interview edit."}}
+	_, err = s.SaveCloneProfile(ctx, &pb.SaveCloneProfileRequest{Profile: draft, ExpectedAboutYou: opened.AboutYou})
+	if status.Code(err) != codes.Aborted {
+		t.Fatalf("stale About edit: %v", err)
+	}
+	got, err := s.GetCloneProfile(ctx, &pb.GetCloneProfileRequest{})
+	if err != nil || got.Style != opened.Style || got.Revision != opened.Revision || got.AboutYou.Background != settings.AboutYou.Background {
+		t.Fatalf("conflict mutated profile: %+v %v", got, err)
+	}
+
+	saved, err := s.SaveCloneProfile(ctx, &pb.SaveCloneProfileRequest{Profile: draft, ExpectedAboutYou: got.AboutYou})
+	if err != nil || saved.Style != draft.Style || saved.AboutYou.Background != draft.AboutYou.Background {
+		t.Fatalf("current About snapshot should allow save: %+v %v", saved, err)
+	}
+}
+
 // An agent proposes an entry and never writes one: the proposal must quote a
 // message the person sent in that conversation, waits in the settings, and
 // is answered by the person adding it to the profile or dismissing it.

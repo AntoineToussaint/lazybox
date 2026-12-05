@@ -604,7 +604,9 @@ func wireAttempt(a *work.Attempt, live work.Liveness) *pb.MissionAttempt {
 	}
 	if a.Ended {
 		out.EndedAtUnixMillis = millis(a.EndedAt)
-		out.Live = work.LiveClosed
+		if live.State != work.LiveMissing {
+			out.Live = work.LiveClosed
+		}
 	}
 	return out
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CloneProfile } from '@lazybox/protocol';
-import { AboutSuggestions, AboutYouSettings, emptyAbout } from './AboutYouSettings';
+import { aboutKey, AboutSuggestions, AboutYouSettings, emptyAbout } from './AboutYouSettings';
 import './about-you.css';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useRunner } from './RunnerContext';
@@ -23,11 +23,15 @@ export function CloneInterview({ onClose }: { onClose(): void }) {
   const [responses, setResponses] = useState<Record<string, string>>({});
   const [destinations, setDestinations] = useState<Record<string, Field>>({});
   const [forgotten, setForgotten] = useState<string[]>([]);
+  const initialAbout = useRef<CloneProfile['aboutYou']>(undefined);
   const analysis = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    api.getCloneProfile({}, { signal: controller.signal }).then(setProfile, err => {
+    api.getCloneProfile({}, { signal: controller.signal }).then(loaded => {
+      initialAbout.current = loaded.aboutYou;
+      setProfile(loaded);
+    }, err => {
       if (!controller.signal.aborted) setError(String(err));
     });
     return () => { controller.abort(); analysis.current?.abort(); };
@@ -50,13 +54,15 @@ export function CloneInterview({ onClose }: { onClose(): void }) {
   const save = async () => {
     if (!profile) return;
     const next = { ...profile };
+    const changedAbout = JSON.stringify(aboutKey(next.aboutYou)) !== JSON.stringify(aboutKey(initialAbout.current));
+    if (!changedAbout) delete next.aboutYou;
     for (const [question, response] of Object.entries(responses)) {
       const answer = response.trim();
       if (!answer) continue;
       const field = destinations[question] || 'style';
       next[field] = [next[field], question + ' ' + answer].filter(Boolean).join('\n');
     }
-    await api.saveCloneProfile({ profile: next, forgetAnswerIds: forgotten });
+    await api.saveCloneProfile({ profile: next, forgetAnswerIds: forgotten, expectedAboutYou: changedAbout ? initialAbout.current ?? emptyAbout() : undefined });
     onClose();
   };
   const about = profile?.aboutYou || emptyAbout();

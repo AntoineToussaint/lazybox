@@ -98,12 +98,18 @@ async function scenario(browser, scheme, full) {
     await status.selectOption('installed');
     await expect(catalog.getByRole('listitem', { name: 'Mischief' })).toBeVisible();
     await expect(catalog.getByRole('button', {name:'Install', exact:true})).toHaveCount(0);
+    await category.selectOption('Other');
     await status.selectOption('available');
+    await expect(category).toHaveValue('');
+    assert.deepEqual(await category.locator('option').allTextContents(), [
+      'All categories', 'Improve Agent Work', 'Mission & Orchestration', 'Subscription Management',
+    ]);
     await expect(catalog.getByRole('listitem', { name: 'Mischief' })).toHaveCount(0);
     await expect(catalog.getByRole('listitem', { name: 'Subscription Management', exact: true })).toBeVisible();
     await expect(catalog.locator(':scope > li')).toHaveCount(5);
     await expect(catalog.getByRole('listitem', { name: /Runner Radar|Release Watch/ })).toHaveCount(0);
     await status.selectOption('all');
+    await category.selectOption('');
     await search.fill('coding style');
     // However late the next frame is, a panel just opened never takes the focus from someone already using it.
     const late = await context.newPage(); late.setDefaultTimeout(10000); await collectPageErrors(late, errors);
@@ -167,10 +173,23 @@ async function scenario(browser, scheme, full) {
     await expect(sheet).toContainText('Nothing: it cannot use the network.');
     await expect(sheet.getByRole('button', { name: 'Not now' })).toBeFocused();
     await shot('approval');
+    // Hold a poll of the unapproved catalog until after the approval response lands.
+    let releasePoll;
+    await page.route('**/ListExtensions', async route => {
+      const response = await route.fetch();
+      releasePoll = () => route.fulfill({response});
+    }, { times: 1 });
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect.poll(() => typeof releasePoll).toBe('function');
     await sheet.getByRole('button', { name: 'Allow and turn on' }).click();
     await expect(sheet).toHaveCount(0);
     const details = panel.getByRole('region', { name: 'Agent board details' });
     await expect(details.getByRole('switch')).toBeChecked();
+    const received = page.waitForResponse('**/ListExtensions');
+    await releasePoll();
+    await (await received).finished();
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    assert.equal(await details.getByRole('switch').isChecked(), true, 'an older poll cannot undo the displayed approval');
     await expect(details.getByRole('list', { name: 'What Agent board may do' })).toContainText('See your missions');
     await details.getByRole('button', { name: 'Open Agent board', exact: true }).click();
     assert.deepEqual(f.mutations.filter(m => m.method === 'ApproveExtension').at(-1).body, { id: 'agent-board', grants: ['read:missions', 'show:conversations'] });
@@ -189,6 +208,40 @@ async function scenario(browser, scheme, full) {
   await expect(blocked).toContainText('Depends on: Implement the parser');
   await expect(blocked).toContainText('Unassigned');
   if (full) {
+    const lifecycle = f.missions.create('Recover assignments');
+    const decision = f.missions.addTask(lifecycle, 'Decide the schema');
+    f.missions.assign(lifecycle, decision, f.sessions.find(s => s.id === 'beta-session'));
+    const previous = f.missions.addTask(lifecycle, 'Inspect the failed migration');
+    f.missions.assign(lifecycle, previous, f.sessions.find(s => s.id === 'alpha-session'));
+    Object.assign(previous.attempts.at(-1), { ended: true, endedAt: String(Date.now()), outcome: 'stopped' });
+    await board.getByRole('button', {name:'Refresh'}).click();
+    await board.getByLabel('Mission', {exact:true}).selectOption(lifecycle.id);
+    await expect(board.getByRole('region', {name:'Needs you'})).toContainText('Decide the schema');
+    const failedTask = board.getByRole('region', {name:'Failed'}).getByRole('listitem');
+    const lastOwner = failedTask.getByRole('button', {name:'Open last owner: Fix the parser'});
+    await expect(lastOwner).toBeVisible();
+    await boardFrame.evaluate(() => {
+      const show = lazybox.conversations.show;
+      lazybox.conversations.show = async () => { throw Error('Conversation window unavailable'); };
+      window.restoreOpenOwner = () => { lazybox.conversations.show = show; };
+    });
+    await lastOwner.click();
+    await expect(failedTask.getByRole('alert')).toHaveText('Conversation window unavailable');
+    await board.getByRole('button', {name:'Refresh'}).click();
+    await expect(failedTask.getByRole('alert')).toBeVisible();
+    await boardFrame.evaluate(() => window.restoreOpenOwner());
+    await boardFrame.evaluate(() => {
+      const list = lazybox.missions.list;
+      lazybox.missions.list = async () => { throw Error('Runner unavailable'); };
+      window.restoreMissionList = () => { lazybox.missions.list = list; };
+    });
+    await board.getByRole('button', {name:'Refresh'}).click();
+    await expect(board.locator('#notice')).toContainText('Showing the last loaded board');
+    await expect(board.getByRole('region', {name:'Needs you'})).toContainText('Decide the schema');
+    await boardFrame.evaluate(() => window.restoreMissionList());
+    await board.getByRole('button', {name:'Refresh'}).click();
+    await expect(board.locator('#notice')).toBeHidden();
+    await board.getByLabel('Mission', {exact:true}).selectOption(mission.id);
     // A new panel can be served to a client whose bridge predates owner and dependency fields.
     await boardFrame.evaluate(() => {
       const list = lazybox.missions.list;
@@ -333,12 +386,28 @@ async function scenario(browser, scheme, full) {
     await interview.getByRole('button',{name:'Save preferences'}).click();
     await expect(interview).toHaveCount(0);
     const savedClone = f.mutations.findLast(m => m.method === 'SaveCloneProfile').body;
+    assert.deepEqual(savedClone.expectedAboutYou, {}, 'an edit from an empty profile compares against an explicit empty baseline');
     assert.deepEqual(savedClone.forgetAnswerIds, ['w/naming']);
     assert.match(savedClone.profile.testing, /Use table-driven tests\./);
     assert.doesNotMatch(savedClone.profile.style, /Use table-driven tests\./);
     assert.deepEqual(savedClone.profile.aboutYou.expertise, [{area:'Go',level:'expert'}]);
     assert.equal(savedClone.profile.aboutYou.background, 'Backend engineer');
     assert.ok(!savedClone.profile.aboutYou.communication, 'a learned entry the person did not add was saved');
+    await cloneDetails.getByRole('button',{name:'Teach Clone Me'}).click();
+    await interview.getByLabel('What verification do you expect?').fill('Run the narrow test.');
+    await interview.getByRole('button',{name:'Save preferences'}).click();
+    await expect(interview).toHaveCount(0);
+    assert.equal(f.mutations.findLast(m => m.method === 'SaveCloneProfile').body.profile.aboutYou, undefined, 'a coding-only save must preserve a concurrent About you edit in Settings');
+
+    await cloneDetails.getByRole('button',{name:'Teach Clone Me'}).click();
+    await interview.getByLabel('Background',{exact:true}).fill('Interview edit');
+    // Another client changes About you after the interview opened.
+    await f.extensions.handle('SaveCloneProfile', {profile: { ...savedClone.profile, aboutYou: { ...savedClone.profile.aboutYou, background: 'Newer Settings edit' } }});
+    const saves = f.mutations.filter(m => m.method === 'SaveCloneProfile').length;
+    await interview.getByRole('button',{name:'Save preferences'}).click();
+    await expect(interview).toContainText('About you changed while this interview was open');
+    assert.equal(f.mutations.filter(m => m.method === 'SaveCloneProfile').length, saves, 'a conflicting save must not mutate the profile');
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Back to extensions' }).click();
     await shot('settings');
     await card.getByRole('button', { name: 'Details for Mischief' }).click();

@@ -4,7 +4,7 @@ body { padding: 14px; }
 .bar select { width: 100%; font: inherit; color: var(--text); background: var(--surface-raised); border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
 #summary, .reason, .owner { color: var(--text-muted); }
 #summary, #notice { margin: 12px 0; }
-#notice { color: var(--warn); }
+#notice, .cards .open-error { color: var(--warn); }
 #board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); align-items: start; gap: 12px; }
 .column { min-width: 0; background: var(--surface-sunken); border: 1px solid var(--line-subtle); border-radius: 8px; }
 .column h2 { display: flex; justify-content: space-between; padding: 10px; border-bottom: 1px solid var(--line-subtle); }

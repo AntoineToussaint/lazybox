@@ -162,6 +162,17 @@ try{
  await page.getByRole('tab',{name:'Extensions'}).click();
  await page.getByRole('button',{name:'Details for Subscription Management'}).click();
  await expect(policy.locator('.settings-row').filter({has:page.getByText('Codex',{exact:true})})).toContainText('No included subscriptions');
+
+ // Another approved policy wins for Codex by ID. Both surfaces must show its actual pool.
+ await f.extensions.addFolder('first-policy', {
+   'extension.yaml': 'lazybox: 1\nname: Team account policy\ngrants: [switch:codex]\naccountPolicy:\n  switchOnLimit: true\n  accounts: [team-only]\n',
+ });
+ f.extensions.approvals.set('first-policy',{enabled:true,grants:['switch:codex'],hosts:[],at:Date.now()});
+ await expect(policy.getByText('Managed by Team account policy',{exact:true})).toBeVisible();
+ await card.getByRole('button',{name:'Manage subscriptions'}).click();
+ await savedCodex.check();
+ await expect.poll(()=>saves().at(-1)?.rotationExcludedProfileIds || []).not.toContain('codex-saved');
+ await expect(page.getByText(/Codex automatic switching · 0 saved accounts included/)).toBeVisible();
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
  console.log('PASS notices of what the migration kept (shown, dismissed for good, open where to review it), Claude sign-in carried over on and turned off, an imported-token account marked and removed, Claude sign-in line, an API key saved by its last four characters and forgotten (a subscription token refused), Claude sign-in in Lazybox off by default (no Claude sign-in offered, saved Claude subscriptions marked unused) and on with a warning, Install Claude Code in the shell, Subscription Management allowed with its Claude warning turning automatic switching on. Fixture only.');
 }finally{await browser?.close();await server.close();await f.close();}

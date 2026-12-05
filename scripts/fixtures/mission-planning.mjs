@@ -24,7 +24,19 @@ export async function checkMissionPlanning(planning, fixture) {
   assert.equal(requests().length, 0);
 
   session.workflow = 'plan';
+  // Hold the target check open while the person edits the next draft.
+  await planning.locator('body').evaluate(() => {
+    const list = lazybox.sessions.list;
+    lazybox.sessions.list = async options => {
+      lazybox.sessions.list = list;
+      await new Promise(resolve => { window.finishTargetCheck = resolve; });
+      return list(options);
+    };
+  });
   await request.first().click();
+  await expect.poll(() => planning.locator('body').evaluate(() => typeof window.finishTargetCheck)).toBe('function');
+  await planning.getByLabel('Mission outcome').fill('Plan the next objective');
+  await planning.locator('body').evaluate(() => window.finishTargetCheck());
   await expect(planning.locator('#result')).toContainText('Requested in');
   assert.equal(requests().length, 1);
   assert.match(requests()[0].body.message.text, /Required acceptance checks\n- Recover the last edit\n- Show a pending save/);

@@ -12,6 +12,8 @@ Clone Me and Compound Engineering are background workflows run by the Runner.
 Open **Extensions** in the main navigation to browse installed and available extensions together. Search by name or purpose, filter by category or installation status, and select a thumbnail to enlarge its preview. After approval, choose
 **Teach Clone Me** to assign interview answers to code style, verification, or decisions that need your input. Compound Engineering checks applicable repository instructions and publishes proposed edits with citations to the archived conversation in workspace Artifacts. Use **Archive workspace…** in the workspace menu or **Archive conversation** to trigger a review.
 
+Saving coding preferences in **Teach Clone Me** preserves edits made in Settings → Agents & workspaces → About you. If both windows edit the shared profile, the Runner compares the current profile with the one the interview opened. A conflict keeps the newer profile and asks you to reopen the interview.
+
 ## Try one
 
 1. Open **Extensions** in the main navigation, or **Panels → New Extensions panel** to browse the same catalog beside your conversation.
@@ -69,7 +71,7 @@ For manifest settings, use **Copy folder path** under **Extension files** and ed
 
 ## Account policies
 
-The **Automatic switching** section lists each provider, included accounts and their latest reported status. A disabled policy or a provider awaiting approval shows its state here. Choose **Manage subscriptions** to include or exclude accounts. Conversation-specific settings can change which accounts a running conversation can use.
+The **Automatic switching** section lists each provider, included accounts and their latest reported status. If multiple approved policies cover a provider, the Runner uses the first by extension ID. The other policies name the active one. A disabled policy or a provider awaiting approval shows its state here. Choose **Manage subscriptions** to include or exclude accounts. Conversation-specific settings can change which accounts a running conversation can use.
 
 An account policy says what Lazybox does when a conversation reaches its
 subscription's limit. It is a few lines of the manifest that the Runner reads
@@ -162,6 +164,10 @@ lazybox.every(5000, async () => {
 Every call, its grant and what it returns: [the bridge
 reference](../reference/extensions.md). How it is kept safe:
 [EXTENSIONS.md](../../EXTENSIONS.md).
+
+### Agent board
+
+Select a mission to see its tasks by state. An open owner button takes you to the assigned conversation, including retained history after the attempt ends. Reserved workers become openable when their conversation is ready. A failed refresh leaves the last loaded mission visible with a notice; **Refresh** reads it again.
 
 ### Mission Planning
 

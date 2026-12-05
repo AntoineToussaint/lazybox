@@ -106,7 +106,7 @@ export function ExtensionsSettings({ initialExtension, onOpenPanel, onManageAcco
           {selected.issues.filter(issue => issue.severity === 'error').map((issue, index) => <li key={index}><span className="where">line {issue.line}</span> {issue.message}</li>)}
         </ul>}
       </SettingsGroup>
-      {selected.state !== 'broken' && selected.accountPolicy?.switchOnLimit && <SubscriptionPolicySettings extension={selected} manage={onManageAccounts}/>}
+      {selected.state !== 'broken' && selected.accountPolicy?.switchOnLimit && <SubscriptionPolicySettings extension={selected} installed={value?.extensions ?? []} manage={onManageAccounts}/>}
       {selected.panels.length > 0 && <SettingsGroup title="Panels">
         {selected.panels.map(panel => <div key={panel.id} className="settings-row">
           <div className="settings-row-text"><span className="settings-row-label">{panel.title}</span>{panel.description && <small>{panel.description}</small>}</div>

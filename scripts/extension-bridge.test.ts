@@ -88,13 +88,20 @@ test('missions project dependency IDs and distinguish active and previous owners
     { id: 'a', title: 'Migrate', attempt: { title: 'Engineer', role: 'worker', sessionId: 'current', profileId: 'private profile' } },
     { id: 'b', title: 'Verify', blockedBy: ['a'], attempt: { title: 'Verifier', sessionId: 'old', endedAtUnixMillis: 42n } },
     { id: 'c', title: 'Publish', blockedBy: ['b'] },
+    { id: 'closed', attempt: { sessionId: 'history', live: 'closed' } },
+    { id: 'reserved', attempt: { sessionId: 'planned', live: 'reserved' } },
+    { id: 'deleted', attempt: { sessionId: 'gone', live: 'closed', outcome: 'deleted', endedAtUnixMillis: 24n } },
+    { id: 'missing', attempt: { sessionId: 'lost', live: 'missing' } },
   ] });
   const view = projectMissions([mission]).missions[0];
   assert.equal(view.unreadable, true);
-  assert.deepEqual(view.tasks[0].owner, { title: 'Engineer', role: 'worker', sessionId: 'current', ended: false });
+  assert.deepEqual(view.tasks[0].owner, { title: 'Engineer', role: 'worker', sessionId: 'current', ended: false, canOpen: true });
   assert.equal(view.tasks[1].owner?.ended, true);
   assert.deepEqual(view.tasks[1].blockedBy, ['a']);
   assert.equal(view.tasks[2].owner, undefined);
+  assert.deepEqual(view.tasks.slice(3).map(t => [t.id, t.owner?.ended, t.owner?.canOpen]), [
+    ['closed', false, true], ['reserved', false, false], ['deleted', true, false], ['missing', false, false],
+  ]);
   assert.doesNotMatch(JSON.stringify(view), /private/);
 });
 

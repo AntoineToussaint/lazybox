@@ -210,6 +210,9 @@ func TestCompoundEngineeringReviewsAnArchiveOnce(t *testing.T) {
 					t.Fatal(err)
 				}
 				<-newer.Applied
+				if _, err = another.Engine.Apply(ctx, agent.Operation{ID: "correction", Kind: agent.Message, Text: "Correction: preserve the old client too."}); err != nil {
+					t.Fatal(err)
+				}
 				if err = another.Engine.Close(); err != nil {
 					t.Fatal(err)
 				}
@@ -233,7 +236,7 @@ func TestCompoundEngineeringReviewsAnArchiveOnce(t *testing.T) {
 			if reviewer.Open.Permission != "read-only" || !strings.Contains(reviewer.Open.Context, "repository gate") {
 				t.Fatalf("unexpected reviewer context: %s", reviewer.Open.Context)
 			}
-			if scope == "workspace" && !strings.Contains(reviewer.Open.Context, "Check API compatibility.") {
+			if scope == "workspace" && (!strings.Contains(reviewer.Open.Context, "Check API compatibility.") || !strings.Contains(reviewer.Open.Context, "Correction: preserve the old client too.")) {
 				t.Fatal("workspace reviewer missed the other conversation")
 			}
 			if scope == "conversation" && (!strings.Contains(reviewer.Open.Context, "Current api/checks/AGENTS.md") || !strings.Contains(reviewer.Open.Context, "Run the narrow verifier first.") || !strings.Contains(reviewer.Open.Context, "[Partial document.") || strings.Contains(reviewer.Open.Context, "Unrelated directory rule.")) {

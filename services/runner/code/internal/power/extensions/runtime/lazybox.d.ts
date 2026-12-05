@@ -58,7 +58,7 @@ declare namespace Lazybox {
     id: string; title: string; status: string; reason: string;
     /** Older clients omit both blockedBy and owner. With blockedBy present, missing owner means unassigned. */
     blockedBy?: string[];
-    owner?: { title: string; sessionId: string; role: string; ended: boolean };
+    owner?: { title: string; sessionId: string; role: string; ended: boolean; /** Older clients omit this. A closed conversation can still be opened from history. */ canOpen?: boolean };
   }
   interface Mission {
     id: string; title: string; canceled: boolean; accepted?: boolean; unreadable?: boolean;

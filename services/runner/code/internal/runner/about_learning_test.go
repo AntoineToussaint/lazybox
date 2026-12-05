@@ -51,3 +51,17 @@ func TestAnInterviewProposesAFewEntries(t *testing.T) {
 		t.Fatalf("%d entries proposed, want %d", len(got), maxAboutSuggestions)
 	}
 }
+
+func TestCloneMatchesWholeChoicesNamedInPreferences(t *testing.T) {
+	prefs := "Prefer Go, C++, table-driven tests, GraphQLite and explicit_errors."
+	for _, label := range []string{"Go", "c++", "Table-driven tests", "explicit_errors"} {
+		if !preferenceNamesChoice(prefs, label) {
+			t.Errorf("missing complete choice %q", label)
+		}
+	}
+	for _, label := range []string{"", "C", "GraphQL", "explicit", "able-driven tests"} {
+		if preferenceNamesChoice(prefs, label) {
+			t.Errorf("matched a partial choice %q", label)
+		}
+	}
+}

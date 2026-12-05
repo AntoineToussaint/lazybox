@@ -28,13 +28,16 @@ function publish(store: Store, value: Extensions | undefined, error: string) {
 async function load(api: RunnerClient, store: Store) {
   if (store.loading) return store.loading;
   store.loading = (async () => {
+    const previous = store.value;
     try {
-      const knownCatalog = store.value?.catalogToken;
+      const knownCatalog = previous?.catalogToken;
       const next = await api.listExtensions({ knownCatalog }, { timeoutMs: 5000 });
+      // An install, approval or removal can finish while the poll is in flight.
+      if (store.value !== previous) return;
       if (!knownCatalog || next.catalogToken !== knownCatalog) publish(store, next, '');
       else if (store.error) publish(store, undefined, '');
     }
-    catch (error) { publish(store, undefined, ConnectError.from(error).rawMessage || String(error)); }
+    catch (error) { if (store.value === previous) publish(store, undefined, ConnectError.from(error).rawMessage || String(error)); }
     finally { store.loading = undefined; }
   })();
   return store.loading;

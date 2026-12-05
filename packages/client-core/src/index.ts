@@ -1,4 +1,4 @@
-import { createClient, ConnectError, Code } from '@connectrpc/connect';
+import { createClient, ConnectError, Code, type Transport } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
 export { ConnectError, Code } from '@connectrpc/connect';
 import { RunnerService } from '@lazybox/protocol';
@@ -9,7 +9,39 @@ export type RunnerLinkOptions = {
   fetch?: typeof globalThis.fetch;
   /** Reread the Runner's locator (the desktop's endpoint file). Absent where nothing can be reread, as in a browser tab. */
   renew?: () => Promise<RunnerAuthority | undefined>;
+  /** How long the Runner may go unanswered before the window calls it down (RUNNER_DOWN_AFTER_MS). */
+  downAfterMs?: number;
+  /** The wait before liveness probe `attempt` (1, 2, …) while the Runner does not answer. */
+  probeDelay?: (attempt: number) => number;
+  now?: () => number;
 };
+
+/**
+ * The window's view of its Runner, fed by every request and every stream
+ * message, not by one poll: `connected` while anything it asks is answered;
+ * `reconnecting` once a request could not reach the Runner and a liveness
+ * probe (Version, which reads nothing) confirmed it; `down` when that has
+ * lasted `downAfterMs`. One failed request alone is never an outage: a reset
+ * connection is probed again before it counts.
+ */
+export type ConnectionState = 'connected' | 'reconnecting' | 'down';
+
+/** A request without its own deadline gets this one, so none waits forever on an absent Runner. Streams have none. */
+export const DEFAULT_UNARY_TIMEOUT_MS = 15_000;
+/** Times an idempotent request is sent again after the Runner comes back. */
+const IDEMPOTENT_RETRIES = 3;
+/**
+ * Requests safe to send again when the first may or may not have reached the
+ * Runner: reads, and requests that set state rather than add to it. A request
+ * that carries its own operation id or request key is deduplicated by the
+ * Runner, so it is safe as well (idempotent()).
+ */
+const IDEMPOTENT_METHOD = /^(Info|Version|Get|List|Read|Search|Describe|Find|Check|Resize)/;
+export function idempotent(method: string, message: unknown): boolean {
+  if (IDEMPOTENT_METHOD.test(method)) return true;
+  const fields = message as { operationId?: unknown; requestKey?: unknown } | undefined;
+  return !!fields && ((typeof fields.operationId === 'string' && !!fields.operationId) || (typeof fields.requestKey === 'string' && !!fields.requestKey));
+}
 
 // A failed renew is not repeated for this long: every poll and stream of a
 // window that lost its Runner would otherwise reread the locator at once.
@@ -33,7 +65,60 @@ export class RunnerLink {
   version = 0;
   /** Why the Runner last refused this window's bearer; cleared by the next accepted request. */
   authFailure = '';
-  constructor(authority: RunnerAuthority, private options: RunnerLinkOptions = {}) { this.current = { baseUrl: authority.baseUrl.replace(/\/+$/, ''), token: authority.token }; }
+  /** What the window can say about its Runner now (ConnectionState). */
+  state: ConnectionState = 'connected';
+  /** Since when nothing the window asked was answered; undefined while answers come. */
+  unreachableSince?: number;
+  private probing = false;
+  private waiters = new Set<() => void>();
+  private readonly downAfterMs: number;
+  private readonly now: () => number;
+  constructor(authority: RunnerAuthority, private options: RunnerLinkOptions = {}) {
+    this.current = { baseUrl: authority.baseUrl.replace(/\/+$/, ''), token: authority.token };
+    this.downAfterMs = options.downAfterMs ?? 120_000;
+    this.now = options.now ?? Date.now;
+  }
+  /** The Runner answered something: whatever outage there was is over. */
+  reached() {
+    if (this.unreachableSince === undefined && this.state === 'connected') return;
+    this.unreachableSince = undefined; this.state = 'connected';
+    for (const wake of [...this.waiters]) wake();
+    this.notify();
+  }
+  /** A request could not reach the Runner: probe it, and say so only if the probe fails too. */
+  unreachable() {
+    if (this.unreachableSince === undefined) this.unreachableSince = this.now();
+    if (!this.probing) void this.probe();
+  }
+  private async probe() {
+    this.probing = true;
+    try {
+      for (let attempt = 1; this.unreachableSince !== undefined; attempt++) {
+        if (await this.ping()) { this.reached(); return; }
+        if (this.unreachableSince === undefined) return;
+        const next: ConnectionState = this.now() - this.unreachableSince >= this.downAfterMs ? 'down' : 'reconnecting';
+        if (this.state !== next) { this.state = next; this.notify(); }
+        // A probe never keeps a process alive by itself (Node: tests, the CLI).
+        await new Promise(resolve => { const timer: { unref?(): void } = setTimeout(resolve, (this.options.probeDelay ?? probeDelay)(attempt)); timer.unref?.(); });
+      }
+    } finally { this.probing = false; }
+  }
+  /** Version reads nothing: any answer, even a refusal, is a Runner that serves. */
+  private async ping(): Promise<boolean> {
+    try { await this.client({ probe: true }).version({}, { timeoutMs: 5000 }); return true; }
+    catch (error) { const code = failureCode(error); return code !== Code.Unavailable && code !== Code.DeadlineExceeded && code !== Code.Canceled; }
+  }
+  /** Resolves once the Runner answers again (at once while it does); rejects when `signal` aborts. */
+  waitConnected(signal?: AbortSignal): Promise<void> {
+    if (this.unreachableSince === undefined && this.state === 'connected') return Promise.resolve();
+    if (!this.probing) void this.probe();
+    return new Promise((resolve, reject) => {
+      const done = () => { this.waiters.delete(done); signal?.removeEventListener('abort', aborted); resolve(); };
+      const aborted = () => { this.waiters.delete(done); reject(new ConnectError('the request was cancelled while the Runner was away', Code.Canceled)); };
+      if (signal?.aborted) { aborted(); return; }
+      this.waiters.add(done); signal?.addEventListener('abort', aborted, { once: true });
+    });
+  }
   get authority(): RunnerAuthority { return this.current; }
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   private notify() { for (const listener of this.listeners) listener(); }
@@ -63,10 +148,10 @@ export class RunnerLink {
     if (this.authFailure !== message) { this.authFailure = message; this.notify(); }
   }
   /** A client bound to this link. Each call makes a distinct client object over the same authority. */
-  client(): RunnerClient {
+  client({ probe = false }: { probe?: boolean } = {}): RunnerClient {
     const base = this.current.baseUrl || 'http://runner.invalid';
     const link = this;
-    const transport = createConnectTransport({ baseUrl: base, fetch: this.options.fetch, interceptors: [next => async request => {
+    const inner = createConnectTransport({ baseUrl: base, fetch: this.options.fetch, interceptors: [next => async request => {
       // A server-streaming request carries one message; keep it so a retry can send it again.
       const messages: unknown[] = [];
       if (request.stream) for await (const message of request.message) messages.push(message);
@@ -82,9 +167,33 @@ export class RunnerLink {
         const sent = request.stream ? { ...request, url, message: replay(messages) } : { ...request, url };
         return next(sent as typeof request);
       };
-      try { const response = await attempt(); link.accepted(); return response; }
+      // Every answer says the Runner serves; a stream says so with each message too.
+      const answered = <R>(response: R): R => {
+        link.accepted(); link.reached();
+        const streamed = response as { stream?: boolean; message?: AsyncIterable<unknown> };
+        if (!streamed.stream || !streamed.message) return response;
+        return { ...response, message: observed(streamed.message, link) } as R;
+      };
+      const failed = (error: unknown) => { if (!probe && failureCode(error) === Code.Unavailable && !request.signal.aborted) link.unreachable(); };
+      try { return answered(await attempt()); }
       catch (error) {
         const code = failureCode(error);
+        failed(error);
+        // Safe to send again: once the Runner answers again, it is (never for a probe).
+        if (!probe && code === Code.Unavailable && !request.stream && idempotent(request.method.name, request.message)) {
+          let last = error;
+          // A Runner that moved (a restart on a new port) is followed at once.
+          if (link.version !== sentWith || await link.renew()) {
+            try { return answered(await attempt()); }
+            catch (again) { last = again; failed(again); if (failureCode(again) !== Code.Unavailable) throw unreachable(again); }
+          }
+          for (let retry = 0; retry < IDEMPOTENT_RETRIES && !request.signal.aborted; retry++) {
+            try { await link.waitConnected(request.signal); } catch { break; }
+            try { return answered(await attempt()); }
+            catch (again) { last = again; failed(again); if (failureCode(again) !== Code.Unavailable) throw unreachable(again); }
+          }
+          throw unreachable(last);
+        }
         if (request.signal.aborted || (code !== Code.Unauthenticated && code !== Code.Unavailable)) throw error;
         // Moved already when another request adopted the successor while this one was out.
         const moved = link.version !== sentWith || await link.renew();
@@ -92,16 +201,25 @@ export class RunnerLink {
         // anything. A request that could not complete may have run before its
         // Runner went away, so it is not repeated; the next one goes to the successor.
         if (!moved || code !== Code.Unauthenticated || request.signal.aborted) { if (code === Code.Unauthenticated) link.refused(error); throw unreachable(error); }
-        try { const response = await attempt(); link.accepted(); return response; }
-        catch (retried) { if (failureCode(retried) === Code.Unauthenticated) link.refused(retried); throw unreachable(retried); }
+        try { return answered(await attempt()); }
+        catch (retried) { failed(retried); if (failureCode(retried) === Code.Unauthenticated) link.refused(retried); throw unreachable(retried); }
       }
     }] });
+    // A request without a deadline of its own gets DEFAULT_UNARY_TIMEOUT_MS; a stream keeps none.
+    const transport: Transport = { unary: (method, signal, timeoutMs, ...rest) => inner.unary(method, signal, timeoutMs ?? DEFAULT_UNARY_TIMEOUT_MS, ...rest), stream: (...args) => inner.stream(...args) };
     const client = createClient(RunnerService, transport);
     links.set(client, this);
     return client;
   }
 }
 async function* replay<T>(messages: T[]) { yield* messages; }
+// Each message of a stream says the Runner serves; a stream cut off says it may not.
+async function* observed<T>(messages: AsyncIterable<T>, link: RunnerLink) {
+  try { for await (const message of messages) { link.reached(); yield message; } }
+  catch (error) { if (failureCode(error) === Code.Unavailable) link.unreachable(); throw error; }
+}
+/** Probes of an unanswering Runner: every 1 s at first, then at most every 5 s, so a returning Runner is seen promptly. */
+export function probeDelay(attempt: number): number { return Math.min(5000, 1000 * attempt); }
 // A request that never reached a Runner (connection refused, reset) is a fetch
 // failure rather than a Connect error: the Runner is unavailable.
 function failureCode(error: unknown): Code {
@@ -110,8 +228,10 @@ function failureCode(error: unknown): Code {
   return Code.Unavailable;
 }
 // Say what a failed fetch means for a Runner client: the Runner is unavailable.
+// The transport's own words (an HTTP library's "error sending request for url
+// …") stay in the cause, never in the message a person may read.
 function unreachable(error: unknown): unknown {
-  return error instanceof ConnectError || failureCode(error) !== Code.Unavailable ? error : new ConnectError(`Runner unreachable: ${error instanceof Error ? error.message : String(error)}`, Code.Unavailable, undefined, undefined, error);
+  return error instanceof ConnectError || failureCode(error) !== Code.Unavailable ? error : new ConnectError('Runner unreachable', Code.Unavailable, undefined, undefined, error);
 }
 const links = new WeakMap<object, RunnerLink>();
 /** The link a client was made from, so caches outlive a rotated bearer. */
@@ -189,7 +309,9 @@ export async function follow<T extends { cursor: bigint; heartbeat?: boolean }>(
       // which the client adopts, so keep reconnecting from the same cursor.
       if ([Code.OutOfRange, Code.PermissionDenied, Code.FailedPrecondition, Code.ResourceExhausted, Code.NotFound].includes(code)) { status(String(error)); failed?.(ConnectError.from(error)); return; }
       if (quiet && !beat && sendsHeartbeats === undefined && ++silentCuts >= SILENT_CUTS) sendsHeartbeats = false;
-      status(`Disconnected: ${String(error)}`);
+      // Never the transport's words ("error sending request for url …"): the
+      // window reconnects by itself, and says only that.
+      status('Disconnected');
       const wait = delay(++failures);
       await new Promise<void>(resolve => {
         const done = () => { clearTimeout(timer); signal.removeEventListener('abort', done); resolve(); };

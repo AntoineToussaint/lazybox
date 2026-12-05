@@ -21,6 +21,8 @@ test('a terminal launcher does not pass the parent agent account to the Runner',
     CLAUDE_CODE_OAUTH_TOKEN: 'fixture-token',
   };
   assert.deepEqual(runnerLaunchEnvironment(terminal), terminal);
+  // The Runner is a server: the build's one-thread limit never reaches it.
+  assert.equal(runnerLaunchEnvironment({ ...terminal, GOMAXPROCS: '1' }).GOMAXPROCS, undefined);
   const agent = { ...terminal, LAZYBOX_V2_SESSION_ID: 'fixture-agent' };
   assert.deepEqual(runnerLaunchEnvironment(agent), { PATH: terminal.PATH, LAZYBOX_V2_SESSION_ID: 'fixture-agent' });
   assert.equal(agent.CODEX_HOME, terminal.CODEX_HOME);

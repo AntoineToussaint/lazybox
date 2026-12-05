@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/url"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/pkg/adapters"
 )
@@ -56,4 +57,27 @@ func loopbackOnly(ctx context.Context, host string) error {
 		}
 	}
 	return nil
+}
+
+// advertised is the Connect URL clients are given, with its host replaced by
+// the one address a listener on that host binds. Go listens on a single
+// address for a name (an IPv4 one first: "localhost" binds 127.0.0.1), while
+// a client resolving the same name may try another address first (::1 on
+// macOS), where it finds nothing, or whatever else listens on that port: an
+// unrelated process holding [::1]:<port> took the Runner's connections and
+// reset them. Resolved the way the listener resolves it, never assumed.
+func advertised(raw string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", err
+	}
+	if net.ParseIP(u.Hostname()) != nil {
+		return raw, nil
+	}
+	bound, err := net.ResolveTCPAddr("tcp", u.Host)
+	if err != nil {
+		return "", fmt.Errorf("resolve the Runner's own address %s: %w", u.Host, err)
+	}
+	u.Host = bound.String()
+	return u.String(), nil
 }

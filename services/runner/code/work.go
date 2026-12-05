@@ -141,6 +141,9 @@ func configureRunnerAt(ctx context.Context, config *adapters.Configuration, addr
 	// The owner's endpoint file. Agents get their own (runner.Bench.AgentEndpoint).
 	endpoint := filepath.Join(cfg.State, "endpoint.json")
 	cfg.Address, err = address()
+	if err == nil {
+		cfg.Address, err = advertised(cfg.Address)
+	}
 	if err != nil {
 		lock.Close()
 		return nil, err

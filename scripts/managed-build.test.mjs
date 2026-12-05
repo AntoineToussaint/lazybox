@@ -89,6 +89,29 @@ test('local changes, divergent history and a concurrent request prevent channel 
   await assert.rejects(rebuild(request), /already holds/);
   assert.equal(starts, 0);
 });
+test('a matching unstaged Runner pin permits the update and preserves home', async t => {
+  const f = await fixture(t), path = 'services/runner/service.codefly.yaml';
+  await mkdir(join(f.remote, 'services/runner'), { recursive: true });
+  await writeFile(join(f.remote, path), 'old');
+  f.git(f.remote, 'add', path);
+  f.git(f.remote, 'commit', '-m', 'old pin');
+  f.git(f.home, 'pull', '--ff-only');
+  const before = f.git(f.home, 'rev-parse', 'HEAD');
+  await writeFile(join(f.remote, path), 'new');
+  f.git(f.remote, 'commit', '-am', 'new pin');
+  const request = { ...f, channels: { Dev: async ({ revision }) => {
+    assert.equal(revision, f.git(f.remote, 'rev-parse', 'HEAD'));
+    return 'running';
+  } } };
+  await writeFile(join(f.home, path), 'different');
+  await assert.rejects(rebuild(request), /clean checkout/);
+  await writeFile(join(f.home, path), 'new');
+  await rebuild(request);
+  assert.equal(f.git(f.home, 'rev-parse', 'HEAD'), before);
+  assert.equal(await readFile(join(f.home, path), 'utf8'), 'new');
+  f.git(f.home, 'add', path);
+  await assert.rejects(rebuild(request), /clean checkout/);
+});
 test('running Dev must acknowledge its launcher-specific request and release its lock', async t => {
   const f = await fixture(t), lock = join(f.root, 'launch.lock');
   await mkdir(lock);
@@ -114,10 +137,31 @@ test('running Dev must acknowledge its launcher-specific request and release its
   }
 });
 
+test('a launcher replaced while the handoff window loads receives no stop request', async t => {
+  const f = await fixture(t), lock = join(f.root, 'launch.lock');
+  await mkdir(lock);
+  await writeFile(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid }));
+  const control = join(lock, 'control.json');
+  await writeFile(control, JSON.stringify({ nonce: randomUUID(), source: f.home }));
+  await assert.rejects(stopDev(lock, () => writeFile(control, JSON.stringify({ nonce: randomUUID() }))),
+    /launcher changed during desktop handoff/);
+  assert.deepEqual((await fs.promises.readdir(lock)).sort(), ['control.json', 'owner.json']);
+});
+
 test('standalone Dev restarts and Working activates the staged revision without touching Dev', async t => {
   const f = await fixture(t);
   await mkdir(join(f.remote, 'scripts'));
   await writeFile(join(f.remote, 'scripts/managed-build.mjs'), '// supported');
+  const desktopDir = join(f.remote, 'Lazybox Dev.app/Contents/MacOS');
+  await mkdir(desktopDir, { recursive: true });
+  await writeFile(join(desktopDir, 'lazybox-v2-desktop'), `#!/usr/bin/env node
+const fs = require('node:fs');
+const env = process.env;
+if (!fs.existsSync(env.LAZYBOX_V2_ENVIRONMENTS + '/dev/launch.lock/control.json')) process.exit(8);
+if (fs.existsSync(env.LAZYBOX_V2_ENVIRONMENTS + '/fail-handoff')) process.exit(7);
+fs.writeFileSync(env.LAZYBOX_DEV_DESKTOP_READY, 'workspace-ready');
+setInterval(() => {}, 1000);
+`, { mode: 0o755 });
   await writeFile(join(f.remote, '.gitignore'), 'ignored-input\n');
   await writeFile(join(f.remote, 'Makefile'), 'deps:\n\t@true\n');
   await writeFile(join(f.remote, 'scripts/environments.mjs'), `
@@ -134,6 +178,7 @@ test('standalone Dev restarts and Working activates the staged revision without 
       await writeFile('validated-artifact', process.cwd(), { flag: 'wx' });
     } else if (process.argv[2] === 'prepared-dev') {
       if (await readFile('validated-artifact', 'utf8') !== process.cwd()) throw new Error('launch did not reuse the validated build');
+      if (process.env.LAZYBOX_HANDOFF_DESKTOP_PID) process.kill(Number(process.env.LAZYBOX_HANDOFF_DESKTOP_PID), 0);
       if (existsSync('fail-live-launch')) process.exit(9);
       const lock = join(root, 'dev/launch.lock');
       await mkdir(lock);
@@ -167,6 +212,10 @@ test('standalone Dev restarts and Working activates the staged revision without 
   try {
     await rebuild({ ...request, channel: 'dev' });
     const first = JSON.parse(await readFile(join(lock, 'control.json')));
+    await writeFile(join(f.root, 'fail-handoff'), '');
+    await assert.rejects(rebuild({ ...request, channel: 'dev' }), /channels failed/);
+    assert.deepEqual(JSON.parse(await readFile(join(lock, 'control.json'))), first);
+    await rm(join(f.root, 'fail-handoff'));
     await writeFile(join(f.home, 'ignored-input'), 'local only');
     await rebuild({ ...request, channel: 'dev' });
     const second = JSON.parse(await readFile(join(lock, 'control.json')));

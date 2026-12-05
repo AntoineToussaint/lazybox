@@ -9,22 +9,29 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { setAsideStaleLock } from './directory-lock.mjs';
 
+import { environmentPaths, startWorkingDesktop, waitForDesktop, DESKTOP_WINDOW_LIMIT_MS } from './environments.mjs';
+import { stopProcessGroup } from './desktop-dev.mjs';
+
 const exec = promisify(execFile);
 async function git(cwd, ...args) {
   return (await exec('git', args, { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } })).stdout.trim();
 }
-async function cleanMain(home) {
-  if (await git(home, 'symbolic-ref', '--short', 'HEAD') !== 'main' ||
-      await git(home, 'status', '--porcelain', '--untracked-files=all')) {
-    throw new Error('Repository home must be a clean checkout of main');
+// A recovery pin may already be present verbatim in the selected commit.
+async function canSyncHome(home, revision) {
+  const manifest = 'services/runner/service.codefly.yaml';
+  const { stdout: status } = await exec('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: home });
+  if (await git(home, 'symbolic-ref', '--short', 'HEAD') === 'main') {
+    if (!status) return true;
+    if (status === ' M ' + manifest + '\n' && !await git(home, 'diff', '--no-ext-diff', '--no-textconv', '--name-only', revision, '--', manifest)) return false;
   }
+  throw new Error('Repository home must be a clean checkout of main');
 }
 // Fetch the revision once for both channels. The caller decides when the
 // home checkout can move without reloading a live source-watching Dev.
 export async function selectRevision(home, { moveHome = true, beforeMove } = {}) {
-  await cleanMain(home);
   await git(home, 'fetch', '--no-write-fetch-head', 'origin', '+refs/heads/main:refs/remotes/origin/main');
   const revision = await git(home, 'rev-parse', 'refs/remotes/origin/main');
+  await canSyncHome(home, revision);
   try { await git(home, 'merge-base', '--is-ancestor', 'HEAD', revision); }
   catch (error) {
     if (error.code === 1) throw new Error('Home main contains local commits and cannot fast-forward to origin/main');
@@ -32,7 +39,7 @@ export async function selectRevision(home, { moveHome = true, beforeMove } = {})
   }
   if (!moveHome) return revision;
   await beforeMove?.(revision);
-  await cleanMain(home);
+  if (!await canSyncHome(home, revision)) return revision;
   await git(home, 'merge', '--ff-only', '--no-overwrite-ignore', revision);
   if (await git(home, 'rev-parse', 'HEAD') !== revision) throw new Error('Home revision changed during update');
   return revision;
@@ -50,7 +57,7 @@ async function exists(path) {
 async function controlFile(lock) {
   return JSON.parse(await readFile(join(lock, 'control.json'), 'utf8'));
 }
-export async function stopDev(lock) {
+export async function stopDev(lock, beforeStop) {
   if (!await exists(lock)) return;
   const { pid } = JSON.parse(await readFile(join(lock, 'owner.json'), 'utf8'));
   if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error('Invalid Dev launcher owner');
@@ -71,6 +78,10 @@ export async function stopDev(lock) {
       const field = stdout.split('\n').find(line => line.startsWith('n/'));
       if (field && await exists(join(field.slice(1), 'scripts', 'environments.mjs'))) control.source = field.slice(1);
     } catch { /* fall back to the unchanged home checkout */ }
+  }
+  if (beforeStop) {
+    await beforeStop();
+    if ((await controlFile(lock)).nonce !== control.nonce) throw new Error('Dev launcher changed during desktop handoff');
   }
   try { await writeFile(join(lock, 'stop-' + control.nonce), '', { flag: 'wx', mode: 0o600 }); }
   catch (error) { if (error.code !== 'EEXIST') throw error; }
@@ -123,7 +134,7 @@ async function dev({ home, root, revision, env }) {
   const builds = join(root, 'dev', 'builds'), lock = join(root, 'dev', 'launch.lock');
   await mkdir(builds, { recursive: true });
   const candidate = await mkdtemp(join(builds, 'build-source-'));
-  let previous, live = false;
+  let previous, handoffDesktop, live = false;
   try {
     const source = await archiveSource(home, candidate, revision);
     if (!await exists(join(source, 'scripts/managed-build.mjs'))) throw new Error('Selected main has no managed Dev launcher');
@@ -133,14 +144,22 @@ async function dev({ home, root, revision, env }) {
       ...env, LAZYBOX_V2_ENVIRONMENTS: isolated,
     });
     await rm(isolated, { recursive: true, force: true });
-    await cleanMain(home);
+    const syncHome = await canSyncHome(home, revision);
     if (await git(home, 'rev-parse', 'HEAD') !== previousRevision) throw new Error('Home moved during Dev preparation');
     await git(home, 'merge-base', '--is-ancestor', 'HEAD', revision);
-    await git(home, 'read-tree', '--dry-run', '-u', '-m', 'HEAD', revision);
-    previous = await stopDev(lock);
+    if (syncHome) await git(home, 'read-tree', '--dry-run', '-u', '-m', 'HEAD', revision);
+    previous = await stopDev(lock, async () => {
+      const paths = environmentPaths(root, 'dev');
+      const receipt = join(candidate, 'handoff-ready');
+      handoffDesktop = startWorkingDesktop(join(source, paths.productName + '.app'), paths.endpoint,
+        { ...env, LAZYBOX_DESKTOP_VALIDATION: '1', LAZYBOX_REQUIRE_WORKSPACE_READY: '1' }, receipt);
+      await once(handoffDesktop, 'spawn');
+      await waitForDesktop(receipt, handoffDesktop, () => false, DESKTOP_WINDOW_LIMIT_MS, 'workspace-ready');
+      env = { ...env, LAZYBOX_HANDOFF_DESKTOP_PID: String(handoffDesktop.pid) };
+    });
     await launchDev({ source, root, revision, prepared: true, env });
     live = true;
-    await cleanMain(home);
+    if (!await canSyncHome(home, revision)) return 'running (home retained its local recovery pin)';
     await git(home, 'merge', '--ff-only', '--no-overwrite-ignore', revision);
     return 'running';
   } catch (error) {
@@ -154,6 +173,7 @@ async function dev({ home, root, revision, env }) {
     }
     throw error;
   } finally {
+    if (handoffDesktop?.exitCode === null && !handoffDesktop.signalCode) await stopProcessGroup(handoffDesktop);
     if (!live) await rm(candidate, { recursive: true, force: true });
   }
 }

@@ -297,6 +297,7 @@ function DesktopWindow({ bootstrap, followRestart, renew }: { bootstrap: Bootstr
     {bootstrap.kind !== 'workspace' && <WindowControls applicationName={bootstrap.applicationName} viewState={viewState} onPutBack={bootstrap.kind === 'chat' ? () => void action(host.putBack!) : undefined} onWorkspace={() => void action(host.reopenAgent)} onReopenClosed={() => void action(host.reopenClosed)} onReconnect={() => void action(host.reconnect)}/>}
     {error && <div className="error" role="alert">{error}<button onClick={() => setError('')}>Dismiss</button></div>}
     {bootstrap.kind === 'mission' ? <MissionWindow connection={{ baseUrl: bootstrap.url, token: bootstrap.token, fetch: fetchRunner, renew }} missionId={bootstrap.target.missionId || ''} viewState={viewState} onFocusMain={focusMain}/> : bootstrap.kind === 'artifact' ? <ArtifactWindow connection={{ baseUrl: bootstrap.url, token: bootstrap.token, fetch: fetchRunner, renew }} collectionId={bootstrap.target.collectionId || ''} artifactId={bootstrap.target.artifactId || ''} viewState={viewState}/> : bootstrap.kind === 'workspace' ? <Workspace
+      readyContent={<ReportReady report={reportWorkspaceReady}/>}
       fixedWorkspaceId={bootstrap.fixedWorkspaceId || undefined}
       connection={{ baseUrl: bootstrap.url, token: bootstrap.token, fetch: fetchRunner, renew }}
       viewState={viewState} host={workspaceHost} onTargetChange={saveSelection} onOpenViewer={openViewer}
@@ -381,5 +382,6 @@ async function configureWindowTitleBar() {
     doubleClick: popout => invoke<void>('title_bar_double_click', { popout }),
     ...(firstRun ? {} : { zoom: { get: async () => zoom, subscribe: listener => listenHere('ui-zoom', listener) } }) });
 }
+const reportWorkspaceReady = () => invoke<void>('desktop_page_ready', { workspace: true });
 const reportReady = () => invoke<void>('desktop_page_ready');
 void configureWindowTitleBar().finally(() => createRoot(document.getElementById('root')!).render(<React.StrictMode><ReportReady report={reportReady}/><WindowErrorBoundary development={import.meta.env.DEV}>{firstRun ? <FirstRun/> : <DesktopApp/>}</WindowErrorBoundary></React.StrictMode>));

@@ -215,6 +215,8 @@ jobs:
       # check-generated fails if either output differs from the commit, then
       # runs buf lint and buf breaking against contracts/runner-v1.binpb.
       - name: Generated output is current; contract lint and compatibility
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: make check-generated
       - name: Generation left no other change
         run: git diff --exit-code

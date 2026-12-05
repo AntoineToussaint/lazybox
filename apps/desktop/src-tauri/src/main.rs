@@ -303,7 +303,7 @@ mod tests {
         ),
         (
             "desktop_page_ready",
-            "takes nothing from the page: tells the launcher that started this build that a page rendered",
+            "reports themed page or connected workspace readiness to the launcher",
         ),
         ("notification_permission", "reads what macOS allows"),
         (

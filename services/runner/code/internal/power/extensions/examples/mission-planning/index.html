@@ -1,9 +1,30 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Mission Planning</title><link rel="stylesheet" href="_lazybox/lazybox.css">
-<script src="_lazybox/lazybox.js"></script><script src="_lazybox/workflow.js" defer></script><script src="app.js" defer></script></head>
-<body class="workflow"><header><h1>Mission Planning</h1><p id="scope">Workspace</p></header>
-<p id="notice" role="status">Loading…</p>
-<section class="workflow-form"><label>Mission outcome<textarea id="goal" rows="3" placeholder="What should someone be able to do?"></textarea></label></section>
-<h2>Choose the Mission planning conversation</h2>
-<ul id="rows"></ul><p id="result" role="status"></p></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Mission Planning</title>
+  <link rel="stylesheet" href="_lazybox/lazybox.css">
+  <script src="_lazybox/lazybox.js"></script>
+  <script src="_lazybox/workflow.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body class="workflow">
+  <header><h1>Mission Planning</h1><p id="scope">Workspace</p></header>
+  <p id="notice" role="status">Loading…</p>
+  <section class="workflow-form" aria-label="Mission brief">
+    <label>Mission outcome
+      <textarea id="goal" rows="2" required placeholder="What should someone be able to do?"></textarea>
+    </label>
+    <label>Acceptance checks (optional)
+      <textarea id="checks" rows="3" placeholder="One observable result per line"></textarea>
+    </label>
+    <label>Dependencies and constraints (optional)
+      <textarea id="constraints" rows="2" placeholder="Which work must finish first? Which repositories or interfaces are involved?"></textarea>
+    </label>
+  </section>
+  <h2>Choose the Mission planning conversation</h2>
+  <ul id="rows"></ul>
+  <p id="result" role="status"></p>
+</body>
+</html>

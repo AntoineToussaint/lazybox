@@ -1,6 +1,8 @@
 package power
 
 import (
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/extensiontest"
+
 	"context"
 	"os"
 	"path/filepath"
@@ -65,9 +67,8 @@ func TestDiskReportPreview(t *testing.T) {
 func TestDiskScanScheduleRequiresApproval(t *testing.T) {
 	dir := t.TempDir()
 	e := NewExtensions(dir, filepath.Join(t.TempDir(), "approvals.json"))
-	if _, err := e.InstallExample("disk-cleanup"); err != nil {
-		t.Fatal(err)
-	}
+	extensiontest.Install(t, e.Dir(), "disk-cleanup")
+	e.Reload()
 	ctx, cancel := context.WithCancel(context.Background())
 	finished := make(chan struct{})
 	runs := make(chan struct{}, 2)
@@ -101,9 +102,8 @@ func TestDiskScanScheduleRequiresApproval(t *testing.T) {
 
 func TestAScanCancelledByTurningItOffIsNoReportAndRunsAgain(t *testing.T) {
 	e := NewExtensions(t.TempDir(), filepath.Join(t.TempDir(), "approvals.json"))
-	if _, err := e.InstallExample("disk-cleanup"); err != nil {
-		t.Fatal(err)
-	}
+	extensiontest.Install(t, e.Dir(), "disk-cleanup")
+	e.Reload()
 	if _, err := e.Approve("disk-cleanup", []string{GrantDiskScan}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -146,9 +146,8 @@ func TestAScanCancelledByTurningItOffIsNoReportAndRunsAgain(t *testing.T) {
 
 func TestTurningTheScanOffCancelsItAtOnceAndStartsNone(t *testing.T) {
 	e := NewExtensions(t.TempDir(), filepath.Join(t.TempDir(), "approvals.json"))
-	if _, err := e.InstallExample("disk-cleanup"); err != nil {
-		t.Fatal(err)
-	}
+	extensiontest.Install(t, e.Dir(), "disk-cleanup")
+	e.Reload()
 	if _, err := e.Approve("disk-cleanup", []string{GrantDiskScan}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -181,9 +180,8 @@ func TestDiskScanRestoresReportAndDeadline(t *testing.T) {
 	dir := t.TempDir()
 	approvals := filepath.Join(t.TempDir(), "extensions.json")
 	e := NewExtensions(dir, approvals)
-	if _, err := e.InstallExample("disk-cleanup"); err != nil {
-		t.Fatal(err)
-	}
+	extensiontest.Install(t, e.Dir(), "disk-cleanup")
+	e.Reload()
 	if _, err := e.Approve("disk-cleanup", []string{GrantDiskScan}, nil); err != nil {
 		t.Fatal(err)
 	}

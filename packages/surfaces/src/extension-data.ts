@@ -57,7 +57,17 @@ export function projectCommands(commands: readonly CommandStatus[]) {
 }
 
 export function projectMissions(missions: readonly Mission[]) {
-  return { missions: missions.map(m => ({ id: m.id, title: m.title, canceled: m.canceled, awaitingReview: m.awaitingReview, tasks: m.tasks.map(t => ({ id: t.id, title: t.title, status: t.status, reason: t.reason })) })) };
+  return { missions: missions.map(m => ({
+    id: m.id, title: m.title, canceled: m.canceled, accepted: m.accepted,
+    unreadable: Boolean(m.error), awaitingReview: m.awaitingReview,
+    tasks: m.tasks.map(t => ({
+      id: t.id, title: t.title, status: t.status, reason: t.reason, blockedBy: t.blockedBy,
+      ...(t.attempt ? { owner: {
+        title: t.attempt.title, sessionId: t.attempt.sessionId, role: t.attempt.role,
+        ended: t.attempt.endedAtUnixMillis > 0n || t.attempt.live === 'missing' || t.attempt.live === 'closed',
+      } } : {}),
+    })),
+  })) };
 }
 
 const tokenCounts = (t: TelemetryReport['groups'][number]['tokens']) => ({

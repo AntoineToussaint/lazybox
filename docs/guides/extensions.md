@@ -3,7 +3,7 @@
 An extension is a panel you write in HTML, JavaScript and CSS — a board of
 your agents, a cost dashboard, a view of your own service — and keep in a
 folder. It can also be an [account policy](#account-policies) with no panel at
-all, such as *Subscription rotation*. A panel runs in a sandbox, apart from Lazybox, and can read and do **only
+all, such as *Subscription Management*. A panel runs in a sandbox, apart from Lazybox, and can read and do **only
 what you allow** it, which Lazybox shows you in words before it runs. It cannot
 read your files, terminals or messages, run commands, change a setting, see a
 credential, or reach any site you did not allow.
@@ -15,36 +15,25 @@ Open **Extensions** in the main navigation to browse installed and available ext
 ## Try one
 
 1. Open **Extensions** in the main navigation, or **Panels → New Extensions panel** to browse the same catalog beside your conversation.
-2. Find *Agent board* or *Cost dashboard* and choose **Install**.
+2. Find *Agent board* or *Mission Planning* and choose **Install**.
 3. Read the sheet: what it can see, what it can do, where it can connect.
    **Allow and turn on** — or **Not now**.
 
-| Extension | What you can do |
-| --- | --- |
-| Agent board | Search conversations or combine **Unread only** and **Needs attention only**. Open a card to answer the agent. Use **Older conversations** to browse earlier history. |
-| Clone Me | Choose **Teach Clone Me** to describe yourself (background, expertise per area, how to talk to you) and assign suggestions to style, verification or decisions. **Learn from recent conversations** proposes entries with the quote each rests on; add the ones you accept, then save for your agents. |
-| Compound Engineering | Archive a conversation or workspace, then review the proposed documentation edits in Artifacts. Long instruction files are excerpted and marked for verification. |
-| Cost dashboard | Filter spend by period, workspace, or model. Search the conversation breakdown by title or workspace. **Inspect peak spend** ranks conversations in the most expensive interval. |
-| Disk Cleanup | Review the saved scan, then choose which build directories and caches to clean. |
-| Model catalog | Keep model names and prices up to date between Lazybox releases. It has no panel: the Runner downloads the file the sheet names. |
-| Subscription rotation | Choose **Manage rotation accounts** to select which signed-in accounts may take over at a limit. |
-| Mailbox | Select a repository or use **Needs you** to find review requests, assignments and mentions. Open the item on GitHub. |
-| Release Watch | Switch between approvals, failures and all release activity. Open the deployment or failing check. |
-| Runner Radar | Filter blocked conversations by failure or pending input, sort oldest or newest first, and open one. |
-| Preview Desk | Find a running preview, inspect a failed service’s log directly, or open the repository setup that needs approval. Choose **Show in Actions** to manage a stopped service. |
-| Workspace Bootstrap | Find failed or stopped setup, missing files or pending approvals and open the relevant setup or logs. Include idle services to open one in Actions. |
-| Handoff Brief | Pick the pull requests and artifacts to include, write the next step, then review the draft before publishing. If a source is unavailable or capped at 100 entries, the panel identifies it. If a refresh fails, it keeps the last loaded sources for that workspace and labels them. |
-| Reminders | Schedule a follow-up at a local time, tomorrow morning or next Monday morning. Cancel it from the scheduled list or snooze a due notice for 15 minutes. |
+Open **Inbox** to answer a blocked conversation, investigate failed pull request checks, or review a deployment approval. Enable GitHub deployments in the repository connection settings.
+
+| Category | Extension | What you can do |
+| --- | --- | --- |
+| Mission & Orchestration | Mission Planning | Define an outcome, acceptance checks and dependencies before submitting a plan for approval. |
+| Mission & Orchestration | Agent board | Inspect task ownership and dependencies while a mission runs. |
+| Improve Agent Work | Clone Me | Teach agents your preferences and review suggested profile changes. |
+| Improve Agent Work | Compound Engineering | Review proposed repository guidance grounded in archived work. |
+| Subscription Management | Subscription Management | Manage the accounts that can take over when a provider reaches a subscription limit. |
 
 The panel's bar switches between your extensions (*All extensions…* lists
 them, and what waits for your approval), shows what the one in front may do
 (the shield) and reloads it.
 
-Opening an extension shows it beside your work and never hides it: only you maximize a panel. Commands you start from one, such as **Clean Go caches…**, run in that panel with their progress and result. They keep running if you close it, and a notification says when they end. Choose **Open in Terminal** to see one in the Terminal panel.
-
-A low-disk-space alert has an **Open Disk Cleanup** button. Refresh space reads the current free space on the Runner home volume. The panel compares current free space with the last scan. Other processes can contribute to that change. The candidate list uses the saved scan. Search by cache name or path, or select **At least 1 GiB** to narrow the list to measured targets. The bundled panel opens the saved report with free space and cleanup candidates, largest measured items first. The original bundled link-only page also opens the report directly. Choose **Clean Go caches…** to remove rebuildable Go caches after a confirmation that lists them, or **Review all targets…** to start a fresh scan in the panel. Click in its terminal, select items in dev-cleaner and confirm to remove them, or quit to keep them. Its output reports cleaned, skipped or failed items. The panel shows the time of its last scheduled scan. **Dismiss**, or opening Disk Cleanup from the alert, hides the current warning in this window, including after reload. A change in pressure can show a new warning.
-
-Mailbox, Release Watch, Preview Desk, Runner Radar, Workspace Bootstrap and Handoff Brief support filtering their current list and refreshing it on demand. Row actions open the corresponding conversation, preview, log or GitHub item where available.
+Existing installations and locally authored extensions remain in the Runner’s extensions folder with their saved grants.
 
 ## What an extension may do
 
@@ -80,7 +69,7 @@ For manifest settings, use **Copy folder path** under **Extension files** and ed
 
 ## Account policies
 
-**Manage rotation accounts** opens Subscriptions, where you can include or exclude individual accounts from automatic switching.
+The **Automatic switching** section lists each provider, included accounts and their latest reported status. A disabled policy or a provider awaiting approval shows its state here. Choose **Manage subscriptions** to include or exclude accounts. Conversation-specific settings can change which accounts a running conversation can use.
 
 An account policy says what Lazybox does when a conversation reaches its
 subscription's limit. It is a few lines of the manifest that the Runner reads
@@ -89,7 +78,7 @@ itself; no code of the extension runs, and no panel is needed:
 ```yaml
 # extensions/subscription-rotation/extension.yaml (bundled; Settings → Extensions → Available to install)
 lazybox: 1
-name: Subscription rotation
+name: Subscription Management
 grants: [switch:codex, switch:claude]    # the providers it may switch
 accountPolicy:
   switchOnLimit: true
@@ -174,23 +163,6 @@ Every call, its grant and what it returns: [the bridge
 reference](../reference/extensions.md). How it is kept safe:
 [EXTENSIONS.md](../../EXTENSIONS.md).
 
-Handoff Brief can include all sources or clear the selection before drafting. Preview Desk shows setup approvals, missing-file counts and interrupted setup beside the affected service, with a link to its repository setup.
+### Mission Planning
 
-### PR Create / Explain and Mission Planning
-
-Install either panel from the Extensions catalog. Select a workspace and a conversation with a provider account. **Explain as artifact** asks that conversation to inspect a tracked PR or the current changes and publish the explanation in workspace Artifacts. **Create draft PR** explicitly requests GitHub publication for the current branch. Read the artifact for examples, interface changes, implementation evidence and verification gaps. Rerunning the explanation requests a new version of the same report.
-
-**Mission Planning** lists workspace conversations in Plan mode. Enter an outcome and choose **Plan for approval** on the Mission orchestrator's conversation. The planner traces the baseline, investigates disproportionate implementation scope, proposes estimates and turns acceptance examples into a versioned delivery spec. Unresolved criteria stay in planning. Configure the Mission grant to require plan approval. Review the spec revision, task boundaries and estimates in the native approval sheet before dispatch. A conversation without a Mission grant can prepare artifacts but cannot submit the Mission proposal.
-
-### 1Password
-
-Install **1Password** from Extensions and approve its login-fill permission. On the Runner’s Mac, enable **Settings → Developer → Integrate with 1Password CLI** in 1Password and install the `op` CLI. During **Take over**, focus the username or password field on the HTTPS page. Open **Fill with 1Password**, paste the Login item’s private link or ID, choose the field, then click **Fill field**. Review the item, field, and destination in the approval card and choose **Allow this fill once**. Every fill requires your approval before Lazybox reads the item. Use a Login item with that exact site saved in its website field.
-
-### Edit messages
-
-Install **Edit messages** and approve its permission to enable editing delivered
-Claude and Codex prompts. Choose **Edit** on a message, revise it, then press Enter.
-The current execution stops and the conversation continues from the revised
-prompt with the current workspace files. If you have not changed the text,
-nothing is sent. Turn the extension off to hide these
-controls and prevent new edits. Earlier edits remain part of the conversation.
+**Mission Planning** lists workspace conversations in Plan mode. Enter the mission outcome, add one observable acceptance check per line, and record dependencies or constraints you already know. Choose **Plan for approval** on the Mission orchestrator's conversation. The planner traces the baseline, investigates disproportionate implementation scope, proposes estimates and turns acceptance examples into a versioned delivery spec. Unresolved criteria stay in planning. Configure the Mission grant to require plan approval. Review the spec revision, task boundaries and estimates in the native approval sheet before dispatch. A conversation without a Mission grant can prepare artifacts but cannot submit the Mission proposal.

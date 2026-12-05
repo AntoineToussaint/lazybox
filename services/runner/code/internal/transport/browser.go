@@ -153,7 +153,7 @@ func (s *Service) SendBrowserInput(ctx context.Context, r *pb.BrowserInputReques
 	}
 	if r.Type == "onepassword" {
 		if !s.Bench.LoginFillEnabled() {
-			return nil, grpcError(codes.PermissionDenied, errors.New("enable the 1Password extension first"))
+			return nil, grpcError(codes.PermissionDenied, errors.New("login fill requires an enabled extension with the approved fill:login grant"))
 		}
 		state, err := s.Bench.Browser.FillLogin(ctx, caller.Conversation, r.Text, s.Bench.LoginFillEnabled)
 		if err != nil {

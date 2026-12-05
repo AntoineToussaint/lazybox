@@ -54,7 +54,16 @@ declare namespace Lazybox {
     unread: boolean;
   }
   interface Command { id: string; title: string; state: 'running' | 'succeeded' | 'failed' | 'stopped'; exitCode?: number; startedAt: number }
-  interface Mission { id: string; title: string; canceled: boolean; awaitingReview: number; tasks: { id: string; title: string; status: string; reason: string }[] }
+  interface MissionTask {
+    id: string; title: string; status: string; reason: string;
+    /** Older clients omit both blockedBy and owner. With blockedBy present, missing owner means unassigned. */
+    blockedBy?: string[];
+    owner?: { title: string; sessionId: string; role: string; ended: boolean };
+  }
+  interface Mission {
+    id: string; title: string; canceled: boolean; accepted?: boolean; unreadable?: boolean;
+    awaitingReview: number; tasks: MissionTask[];
+  }
   interface UsageGroup {
     workspaceId: string; workspaceName: string; conversationId: string; model: string; provider: string;
     inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number;

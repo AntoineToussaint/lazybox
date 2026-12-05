@@ -1,25 +1,18 @@
 # yaml-language-server: $schema=../extension.schema.json
-#
-# An example Lazybox extension (EXTENSIONS.md): every conversation as a card,
-# in a column of what it needs from you. It reads what needs you, may show a
-# conversation and run two actions that only move focus. It cannot read your
-# messages, send anything, change a setting or reach the network.
 lazybox: 1
-category: Agents & conversations
-caption: Find conversations that need a reply and open one from its card.
-keywords: [kanban, attention]
+category: Mission & Orchestration
+caption: See which tasks hold up other work and open the responsible conversation.
+keywords: [mission, agent, orchestration, dependencies, owners]
 name: Agent board
-version: 1.1.0
-description: Every conversation as a card, in a column of what it needs from you.
+version: 2.0.0
+description: Inspect task ownership and dependencies across a mission.
 author: Lazybox
 panels:
   - id: board
     title: Agent board
-    description: A kanban of your agents by what they need
+    description: Mission tasks, dependencies and assigned agents
     icon: columns
     entry: index.html
 grants:
-  - read:attention
+  - read:missions
   - show:conversations
-  - do:attention.next
-  - do:inbox.open

@@ -1,7 +1,6 @@
 // Capture bundled listings with the same WebKit app and fake Runner as the extension UI suite.
 import {createServer, testViteCache} from './fixtures/vite-cache.mjs';
 import {webkit, expect} from './fixtures/playwright.mjs';
-import {report} from './fixtures/cost-dashboard.mjs';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import react from '@vitejs/plugin-react';
 import {mkdir, readdir, readFile} from 'node:fs/promises';
@@ -25,10 +24,13 @@ async function reviewPage(id, page, target) {
   if (inspect) await page.pause();
 }
 const fixture = await startRunnerFixture();
-fixture.telemetry = body => report(body.workspace);
 fixture.artifacts.agentPut({collectionId:'alpha',sessionId:'alpha-session',kind:'notes',title:'Deployment checklist',content:'Verify the release candidate before promoting it.'});
 Object.assign(fixture.sessions.find(item => item.id === 'beta-session'), {title:'Review the migration plan',status:'waiting_input',pending:[{type:'question',requestId:'migration',text:'Which schema should we deploy?'}]});
 if (process.argv.includes('mission-planning')) fixture.sessions.find(s => s.id === 'alpha-session').workflow = 'plan';
+const mission = fixture.missions.create('Storage migration');
+const schema = fixture.missions.addTask(mission, 'Migrate the schema');
+fixture.missions.assign(mission, schema, fixture.sessions.find(s => s.id === 'beta-session'));
+fixture.missions.addTask(mission, 'Verify the restored data', '', [schema.id]);
 const server = await createServer({...testViteCache(import.meta.url), configFile:false, root:fileURLToPath(new URL('../apps/web',import.meta.url)),plugins:[react()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:fixture.url}}}});
 const browser = await webkit.launch({headless:!inspect});
 try {
@@ -40,7 +42,6 @@ try {
   await page.getByRole('button',{name:'New Extensions panel',exact:true}).click();
   for (const id of examples) {
     if (names.length && !names.includes(id)) continue;
-    if (id === 'disk-cleanup') await fixture.extensions.showSampleDiskReport();
     const manifest = parseManifest(await readFile(new URL(id+'/extension.yaml',root),'utf8'));
     const picker = page.getByRole('combobox',{name:'Extension panel'});
     if (await picker.count()) await picker.selectOption({label:'All extensions…'});
@@ -78,32 +79,20 @@ try {
       const inner = page.frameLocator('iframe.extension-frame').frameLocator('iframe');
       await expect(inner.locator('body')).toBeVisible();
       await expect(inner.locator('body')).not.toContainText('Loading…');
-      if (id === 'reminders') {
-        await inner.getByLabel('What should you check?').fill('Check the staging deployment');
-        await inner.getByRole('button',{name:'Set reminder'}).click();
-        await expect(inner.getByRole('listitem').first()).toBeVisible();
+      if (id === 'mission-planning') {
+        await inner.getByLabel('Mission outcome').fill('Resume a draft after reconnecting.');
+        await inner.getByLabel('Acceptance checks').fill('Recover the latest edit.\nShow which changes are waiting to sync.');
+        await inner.getByLabel('Dependencies and constraints').fill('Agree on the saved draft format before changing the reader.');
       }
-      if (id === 'cost-dashboard') await expect(inner.locator('#total')).toHaveText(/\$[1-9]/);
-      if (id === 'disk-cleanup') await expect(inner.getByRole('heading', { name: /^Cleanup candidates/ })).toBeVisible();
+      if (id === 'agent-board') await expect(inner.getByText('Depends on: Migrate the schema')).toBeVisible();
     }
     if (id === 'subscription-rotation') {
       await sheet.getByRole('button',{name:'Allow and turn on'}).click();
-      const settings = await browser.newPage({viewport:{width:1280,height:800},colorScheme});
       await expect(sheet).toHaveCount(0);
-      await settings.goto(workspaceURL);
-      await settings.getByRole('textbox',{name:'Message',exact:true}).waitFor();
-      await settings.keyboard.press('Meta+k');
-      const palette = settings.getByRole('dialog',{name:'Command palette'});
-      await palette.getByRole('combobox').fill('plugins');
-      await palette.getByRole('option',{name:/Extensions settings/}).click();
-      await settings.getByRole('button',{name:'Details for Subscription rotation'}).click();
-      await settings.getByRole('button',{name:'Manage rotation accounts'}).click();
-      await expect(settings.getByRole('heading',{name:'Subscriptions',exact:true})).toBeVisible();
-      if (review) await reviewPage(id, settings, settings);
-      else await settings.getByRole('article',{name:'Saved Codex subscription'}).screenshot({
-        path:fileURLToPath(new URL(id+'/preview.jpg',root)),type:'jpeg',quality:55,
-      });
-      await settings.close();
+      const policy = page.locator('.settings-group').filter({has:page.getByRole('heading',{name:'Automatic switching',exact:true})});
+      await expect(policy.getByText('Saved Codex · Available',{exact:true})).toBeVisible();
+      if (review) await reviewPage(id, page, policy);
+      else await policy.screenshot({path:fileURLToPath(new URL(id+'/preview.jpg',root)),type:'jpeg',quality:55});
       continue;
     }
     if (review) {
@@ -111,7 +100,8 @@ try {
       await reviewPage(id, page, target);
     } else {
       const box = await target.boundingBox();
-      const clip = {x:box.x,y:box.y,width:Math.min(box.width,560),height:Math.min(box.height,360)};
+      const height = id === 'mission-planning' ? 620 : 360;
+      const clip = {x:box.x,y:box.y,width:Math.min(box.width,560),height:Math.min(box.height,height)};
       await page.screenshot({path:fileURLToPath(new URL(id+'/preview.jpg',root)),type:'jpeg',quality:35,clip});
     }
     if (id === 'clone-me') {

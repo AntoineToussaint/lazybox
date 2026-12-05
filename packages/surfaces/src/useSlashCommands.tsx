@@ -44,6 +44,7 @@ export type SlashActions = {
 };
 
 type Options = {
+  costDashboard: boolean;
   api: RunnerClient;
   viewState?: ViewStateStore;
   enabled: boolean;
@@ -136,6 +137,7 @@ export function useSlashCommands(o: Options) {
     catalog.models,
   ), [availability.report, provider, catalog.models]);
   const context: SlashContext = {
+    costDashboard: o.costDashboard,
     provider, agentName: o.agentName, live, busy: !!session?.busy, reviewer: session?.purpose === 'reviewer', coding: !!session && (!session.purpose || session.purpose === 'coding'), workspace: !!workspaceId,
     permission: session?.permission || '', planWorkflow: session?.workflow === 'plan', livePermission: !!session?.capabilities?.livePermission,
     model: o.model, effort: session?.effort, liveModel: !!session?.capabilities?.liveModel, resumable: !!session?.capabilities?.resume, models,

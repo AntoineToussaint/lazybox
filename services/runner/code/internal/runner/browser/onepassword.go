@@ -48,7 +48,7 @@ func matchingLogin(raw []byte, req fillRequest) (string, error) {
 // the Runner and are never included in a state, action log, or CLI diagnostic.
 func (m *Manager) FillLogin(ctx context.Context, conversation, request string, enabled func() bool) (State, error) {
 	if !enabled() {
-		return State{}, errors.New("enable the 1Password extension first")
+		return State{}, errors.New("login fill requires an enabled extension with the approved fill:login grant")
 	}
 	var req fillRequest
 	if json.Unmarshal([]byte(request), &req) != nil || !loginItemID.MatchString(req.Item) || (req.Field != "username" && req.Field != "password") {
@@ -96,7 +96,7 @@ func (m *Manager) FillLogin(ctx context.Context, conversation, request string, e
 		return State{}, err
 	}
 	if !enabled() {
-		return State{}, errors.New("1Password extension disabled")
+		return State{}, errors.New("login-fill access was disabled")
 	}
 	m.mu.Lock()
 	if !b.opened || b.controller != "person" || b.changed != lease || b.page.Origin != req.Origin || m.proc != process || b.fillingLogin {

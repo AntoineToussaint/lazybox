@@ -7,28 +7,15 @@
 <link rel="stylesheet" href="_lazybox/lazybox.css">
 <link rel="stylesheet" href="board.css">
 <script src="_lazybox/lazybox.js"></script>
-<script src="_lazybox/attention-pages.js" defer></script>
 <script src="board.js" defer></script>
 </head>
 <body>
 <header class="bar">
-  <h1 class="summary" id="summary" aria-live="polite">Loading…</h1>
-  <span class="spacer"></span>
-  <button id="next" type="button" title="Show the next conversation that needs you (attention.next)">Next conversation</button>
-  <button id="inbox" type="button" title="Open the inbox">Inbox</button>
+  <div class="mission-picker"><label for="mission">Mission</label><select id="mission"></select></div>
+  <button id="refresh" type="button">Refresh</button>
 </header>
-<div class="filters" role="search" aria-label="Conversation filters">
-  <input id="search" type="search" placeholder="Find a conversation or workspace…" aria-label="Find a conversation or workspace">
-  <label><input id="attention" type="checkbox"> Needs attention only</label>
-  <label><input id="unread" type="checkbox"> Unread only</label>
-</div>
-<p id="no-matches" role="status" hidden></p>
-<p class="notice" id="notice" role="status" hidden></p>
-<main id="board" class="board" aria-label="Conversations by what they need"></main>
-<nav id="history-pages" aria-label="Conversation history" hidden>
-  <button type="button" data-newer>Newer conversations</button>
-  <output></output>
-  <button type="button" data-older>Older conversations</button>
-</nav>
+<p id="notice" role="status" hidden></p>
+<p id="summary" role="status">Loading missions…</p>
+<main id="board" aria-label="Mission tasks"></main>
 </body>
 </html>

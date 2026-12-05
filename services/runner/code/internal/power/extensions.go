@@ -175,7 +175,7 @@ type ExtensionManifest struct {
 	AccountPolicy *ExtensionAccountPolicy `json:"accountPolicy,omitempty"`
 }
 
-var listingCategories = []string{"Agents & conversations", "Code & documentation", "Workspace tools", "Monitoring & costs", "Notifications", "Other"}
+var listingCategories = []string{"Mission & Orchestration", "Improve Agent Work", "Subscription Management", "Agents & conversations", "Code & documentation", "Workspace tools", "Monitoring & costs", "Notifications", "Other"}
 
 var versionPattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$`)
 var hostPattern = regexp.MustCompile(`^(?:\*\.)?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$`)
@@ -887,6 +887,14 @@ func (e *Extensions) scan(id string) ExtensionInfo {
 		info.Err = problem
 	default:
 		manifest, issues, parseErr := ParseExtension(data)
+		// Keep the display name current for previously installed policies.
+		if id == "subscription-rotation" && manifest.Name == "Subscription rotation" {
+			manifest.Name = "Subscription Management"
+			if manifest.Category == "Monitoring & costs" {
+				manifest.Category = "Subscription Management"
+			}
+			manifest.Caption = strings.Replace(manifest.Caption, "Manage rotation accounts", "Manage subscriptions", 1)
+		}
 		info.Manifest, info.Issues = manifest, issues
 		if stat, err := os.Lstat(filepath.Join(folder, "preview.jpg")); err == nil && stat.Mode().IsRegular() {
 			info.previewFile = stat

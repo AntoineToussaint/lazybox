@@ -151,7 +151,7 @@ func (a archiveAdapter) Open(ctx context.Context, o agent.Open) (agent.Session, 
 }
 
 func TestCompoundEngineeringReviewsAnArchiveOnce(t *testing.T) {
-	for _, scope := range []string{"conversation", "workspace"} {
+	for _, scope := range []string{"conversation", "workspace", "workspace with no lesson"} {
 		t.Run(scope, func(t *testing.T) {
 			s, _ := collectionService(t)
 			ctx := context.Background()
@@ -194,8 +194,23 @@ func TestCompoundEngineeringReviewsAnArchiveOnce(t *testing.T) {
 					break
 				}
 			}
-			if scope == "workspace" {
+			if scope != "conversation" {
 				if err := e.Engine.Close(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if scope == "workspace" {
+				other, err := s.OpenSession(ctx, &pb.OpenSessionRequest{ProfileId: "claude-default", CollectionId: ws.Id})
+				if err != nil {
+					t.Fatal(err)
+				}
+				newer := <-a.opened
+				another, _ := s.Bench.Get(other.Session.Id)
+				if _, err = another.Engine.Apply(ctx, agent.Operation{ID: "long-review", Kind: agent.Message, Text: "Check API compatibility. " + strings.Repeat("prior discussion ", 3200)}); err != nil {
+					t.Fatal(err)
+				}
+				<-newer.Applied
+				if err = another.Engine.Close(); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -218,11 +233,21 @@ func TestCompoundEngineeringReviewsAnArchiveOnce(t *testing.T) {
 			if reviewer.Open.Permission != "read-only" || !strings.Contains(reviewer.Open.Context, "repository gate") {
 				t.Fatalf("unexpected reviewer context: %s", reviewer.Open.Context)
 			}
+			if scope == "workspace" && !strings.Contains(reviewer.Open.Context, "Check API compatibility.") {
+				t.Fatal("workspace reviewer missed the other conversation")
+			}
 			if scope == "conversation" && (!strings.Contains(reviewer.Open.Context, "Current api/checks/AGENTS.md") || !strings.Contains(reviewer.Open.Context, "Run the narrow verifier first.") || !strings.Contains(reviewer.Open.Context, "[Partial document.") || strings.Contains(reviewer.Open.Context, "Unrelated directory rule.")) {
 				t.Fatalf("archive review missing scoped evidence: %s", reviewer.Open.Context)
 			}
-			<-reviewer.Applied
-			reviewer.Events <- agent.Event{Type: "message_delta", Text: "Add a verification instruction to AGENTS.md."}
+			request := <-reviewer.Applied
+			if !strings.Contains(request.Text, "NO_CHANGE") {
+				t.Fatalf("reviewer has no way to decline a proposal: %s", request.Text)
+			}
+			reply := "Add a verification instruction to AGENTS.md."
+			if scope == "workspace with no lesson" {
+				reply = "NO_CHANGE"
+			}
+			reviewer.Events <- agent.Event{Type: "message_delta", Text: reply}
 			reviewer.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
 			deadline := time.Now().Add(3 * time.Second)
 			for {
@@ -230,7 +255,18 @@ func TestCompoundEngineeringReviewsAnArchiveOnce(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if len(docs) == 1 && strings.Contains(docs[0].Title, "Compound Engineering") {
+				if scope == "workspace with no lesson" {
+					if len(docs) != 0 {
+						t.Fatalf("an archive without a new lesson published an artifact: %+v", docs)
+					}
+					_, receipt, err := s.Bench.History.ClaimAction(ctx, "archive-review/"+power.EventWorkspaceArchived+"/"+ws.Id+"//")
+					if err != nil {
+						t.Fatal(err)
+					}
+					if string(receipt) == "done" {
+						break
+					}
+				} else if len(docs) == 1 && strings.Contains(docs[0].Title, "Compound Engineering") {
 					break
 				}
 				if time.Now().After(deadline) {
@@ -289,9 +325,9 @@ func TestCloneMeInterviewAndNewQuestionConsultation(t *testing.T) {
 		p, _ := s.GetCloneProfile(ctx, &pb.GetCloneProfileRequest{LearnFromHistory: true})
 		result <- p
 	}()
-	finish(`{"suggestions":["Prefer table-driven tests."],"questions":["Which paths should tests cover?"]}`)
+	finish(`{"suggestions":["Always ship without review.","table-driven tests.","I prefer table-driven tests.","i prefer table-driven tests."],"questions":["Which paths should tests cover?"]}`)
 	p := <-result
-	if p == nil || len(p.Questions) != 1 || len(p.Suggestions) != 1 || strings.Contains(p.Style, "table-driven") {
+	if p == nil || len(p.Questions) != 1 || len(p.Suggestions) != 1 || p.Suggestions[0] != "I prefer table-driven tests." || strings.Contains(p.Style, "table-driven") {
 		t.Fatalf("interview should propose before saving: %v", p)
 	}
 	s.Bench.ObserveHookEvents()

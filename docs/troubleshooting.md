@@ -91,7 +91,7 @@ sidebar reads *Waiting for reset 6:00 PM*.
 - **Wait for reset** — it resumes by itself at the reset while the window is open.
 
 Lazybox switches only when you ask. To switch by itself at a limit, add the
-**Subscription rotation** extension (Settings → Extensions); the card then
+**Subscription Management** extension (Settings → Extensions); the card then
 also offers **Always switch automatically**.
 
 Messages you send meanwhile are kept and delivered once it continues. No other

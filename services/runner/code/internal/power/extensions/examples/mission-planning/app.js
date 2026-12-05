@@ -1,17 +1,44 @@
 const goal = document.getElementById('goal');
+const checks = document.getElementById('checks');
+const constraints = document.getElementById('constraints');
+const drafts = new Map();
 let workspaceId;
-workflow.conversationActions(async workspace => {
-  if (workspaceId && workspace.id !== workspaceId) goal.value = '';
+
+function selectWorkspace(workspace) {
+  if (!workspaceId) workspaceId = workspace.id;
+  if (workspace.id === workspaceId) return;
+  drafts.set(workspaceId, { goal: goal.value, checks: checks.value, constraints: constraints.value });
   workspaceId = workspace.id;
-}, () => [['Plan for approval', () => {
-  if (!goal.value.trim()) throw Error('Enter the outcome to plan.');
-  return `Plan the following outcome in this workspace. Stay in planning: inspect existing behavior and publish planning artifacts. Leave implementation and worker dispatch pending human approval.
+  const draft = drafts.get(workspaceId);
+  goal.value = draft?.goal ?? '';
+  checks.value = draft?.checks ?? '';
+  constraints.value = draft?.constraints ?? '';
+  document.getElementById('result').textContent = '';
+}
 
-Outcome: ${goal.value.trim()}
+function planningRequest() {
+  if (!goal.value.trim()) {
+    goal.focus();
+    throw Error('Enter the outcome to plan.');
+  }
+  const brief = ['Mission outcome\n' + goal.value.trim()];
+  const criteria = checks.value.split('\n').map(line => line.trim()).filter(Boolean);
+  if (criteria.length) brief.push('Required acceptance checks\n' + criteria.map(line => '- ' + line).join('\n'));
+  if (constraints.value.trim()) brief.push('Dependencies and constraints\n' + constraints.value.trim());
 
-Trace the current entry point to its owning code, tests and interfaces at the current member commits. Record one observable baseline example. Distinguish observations from assumptions. Ask about unanswered product decisions.
-For each proposed behavior change, define the actor, input, observable result, relevant failure or compatibility case and the check that will prove it. Publish a delivery-spec (spec.v2) with stable required criterion IDs. Keep blockers explicit and the plan in draft while any required outcome or verification method is unresolved.
-Assess feature/code continuity: predict which independent owners, contracts, persistence boundaries and migrations must change and why. Separate generated files and test churn. Compare with a similar prior change when available. If a small behavior change spreads across many owners, trace the coupling, compare a localized design, a bounded refactor and deferral, estimate each, and resolve the design choice before proposing execution.
-Publish a plan artifact with the baseline, scope, alternatives, task dependencies, expected touched paths, effort ranges, basis and confidence, risk, and the criterion IDs each task proves. Separate elapsed effort from Mission spend estimates. State what would trigger re-estimation.
-When the criteria and architecture decisions are settled, use the Mission orchestrator's plan-required grant and lazybox mission plan to propose the tasks with pinned workspaces and the exact artifact ID and version as the acceptance contract. If this conversation has no appropriate Mission grant, leave the artifacts ready, identify the missing grant and do not start work. Return the artifact IDs and approval state.`;
-}]], true);
+  return `Plan this outcome in the selected workspace. Inspect existing behavior and publish planning artifacts. Leave implementation and worker dispatch pending human approval.
+
+${brief.join('\n\n')}
+
+Trace the current entry point to its owning code, tests and interfaces at the current member commits. Record an observable baseline. Label assumptions and ask about unresolved product decisions.
+
+Publish a delivery-spec (spec.v2) with stable required criterion IDs. Map every requested acceptance check to a criterion. For each proposed behavior describe the actor, input, observable result, relevant failure or compatibility case, and the check that proves it. For work crossing components, include a check of their combined behavior.
+
+Trace the owners, contracts, persistence boundaries and migrations affected. Distinguish generated changes and test churn. Compare with a similar change when available. If a small outcome touches many owners, compare localizing the change, a bounded refactor and deferral before choosing.
+
+Publish a plan artifact with the baseline, alternatives and tasks. For each task name its writable paths, workspace, verification, criterion IDs, effort range, basis and confidence. Identify independent tasks that can proceed together. Record each prerequisite using the predecessor task key and the output the dependent task needs. Surface external blockers separately. Resolve unknowns or dependency cycles before proposing execution. Keep elapsed effort distinct from Mission spend and state what would trigger a new estimate.
+
+When required outcomes, checks and architecture decisions are settled, use the Mission orchestrator's plan-required grant and lazybox mission plan to propose tasks with pinned workspaces, after keys for dependencies, and the exact artifact ID and version as the acceptance contract. If this conversation lacks that grant, leave the artifacts ready and identify the missing grant. Return the artifact IDs and approval state.`;
+}
+
+workflow.conversationActions(selectWorkspace, () => [['Plan for approval', planningRequest]], true);

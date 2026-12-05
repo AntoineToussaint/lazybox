@@ -11,7 +11,7 @@ core ([CLAUDE_COMPLIANCE.md](CLAUDE_COMPLIANCE.md)): the core keeps several
 accounts per provider, chosen explicitly per conversation, and switching by
 itself at a limit is an extension's **account policy**
 ([EXTENSIONS.md](EXTENSIONS.md#account-policy)), off until the person adds and
-allows one (Lazybox bundles *Subscription rotation*, not installed). Without a
+allows one (Lazybox bundles *Subscription Management*, not installed). Without a
 policy (fresh state) a conversation's pool is empty, and a pool saved with a
 conversation switches nothing: the rotation supervisor asks at every limit whether a policy
 covers the provider. With one, a new conversation's pool is the policy's

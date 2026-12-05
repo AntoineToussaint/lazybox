@@ -247,7 +247,7 @@ try {
   assert.equal(fake.controls.at(-1).action, 'take_over');
   const login = panel.locator('.browser-login-fill');
   await expect(login).toHaveCount(0);
-  await fixture.extensions.handle('InstallExampleExtension', { example: 'onepassword' });
+  await fixture.extensions.installLegacy('onepassword');
   await fixture.extensions.handle('ApproveExtension', { id: 'onepassword', grants: ['fill:login'], hosts: [] });
   await login.locator('summary').click();
   const item = 'abcdefghijklmnopqrstuvwxyz';

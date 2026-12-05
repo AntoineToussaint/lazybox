@@ -1,3 +1,4 @@
+import { useExtensions } from './useExtensions';
 import { isNavigationBack } from './navigation-back';
 import { useDisplayDetail } from './display-detail';
 import { agentIcon, agentTitle } from './providers';
@@ -897,7 +898,9 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
   useKeyboardAction('window.put-all-back', putAllBack, () => otherWindows.length > 0 && !locked);
   // ⇧⌘D (or the Window menu) with a popped-out group's window in front: that group goes back.
   useKeyboardAction('window.put-back', () => { const group = dock.current?.focusedPopout(); if (group) dock.current?.dockBack(group); }, () => !!dock.current?.focusedPopout());
+  const installedExtensions = useExtensions().value?.extensions;
   const navigator = useWorkspaceCommands({
+    hasCostDashboard: !!installedExtensions?.some(extension => extension.id === 'cost-dashboard'),
     openCostDashboard: () => openExtensionPanel({ id: 'cost-dashboard', panel: 'costs' }),
     root: viewState?.root || '', main: !fixedWorkspaceId && ownWindows, canShowMissions: !fixedWorkspaceId, missionOpen, collections, selection: missionOpen ? emptyTarget() : page.selection, workspaceId: missionOpen ? '' : workspaceID, workbench: missionOpen ? undefined : workbench, registry,
     windows: missionOpen ? [] : otherWindows, canStartConversation: !missionOpen && !!info && !pending && canShowNewSession, terminalReady: !missionOpen && terminalReady, canOpenWorkspaceWindow: !missionOpen && !!workspaceID && !!host?.openWorkspace && !fixedWorkspaceId,

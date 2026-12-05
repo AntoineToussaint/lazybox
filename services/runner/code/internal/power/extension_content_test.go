@@ -1,6 +1,8 @@
 package power
 
 import (
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/extensiontest"
+
 	"io"
 	"net"
 	"net/http"
@@ -148,9 +150,8 @@ func TestDiskReportRequiresLiveScanGrant(t *testing.T) {
 	if resp, _ := get(t, board.Base+resource); resp.StatusCode != http.StatusNotFound {
 		t.Fatal(resp.Status)
 	}
-	if _, err := e.InstallExample("disk-cleanup"); err != nil {
-		t.Fatal(err)
-	}
+	extensiontest.Install(t, e.Dir(), "disk-cleanup")
+	e.Reload()
 	if _, err := e.Approve("disk-cleanup", []string{GrantDiskScan}, nil); err != nil {
 		t.Fatal(err)
 	}

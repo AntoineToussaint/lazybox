@@ -1,4 +1,5 @@
 import { CloneInterview } from './CloneInterview';
+import { SubscriptionPolicySettings } from './SubscriptionPolicySettings';
 import { ExtensionPreview, useExtensionCatalog } from './ExtensionCatalog';
 import { useEffect, useRef, useState } from 'react';
 import type { Extension } from '@lazybox/protocol';
@@ -98,7 +99,6 @@ export function ExtensionsSettings({ initialExtension, onOpenPanel, onManageAcco
           {selected.state === 'enabled' && <button type="button" onClick={() => setReviewing(selected)}>Review access</button>}
           {on && selected.grants.includes('answer:preferences') && selected.approvedGrants.includes('answer:preferences') &&
             <button type="button" onClick={() => setInterview(true)}>Teach Clone Me</button>}
-          {on && selected.accountPolicy?.switchOnLimit && <button type="button" onClick={onManageAccounts}>Manage rotation accounts</button>}
         </div>}
         {on && selected.accountPolicy && switchedProviders(selected).includes('claude') && <p className="extension-caution" role="note"><Icon name="alert" size={13}/> <span>{CLAUDE_SWITCHING_WARNING} <a href={CLAUDE_TERMS_URL} target="_blank" rel="noreferrer">Anthropic’s terms</a></span></p>}
         {selected.state === 'broken' && <ul className="extension-problems settings-row" aria-label={`Problems in ${selected.id}/extension.yaml`}>
@@ -106,6 +106,7 @@ export function ExtensionsSettings({ initialExtension, onOpenPanel, onManageAcco
           {selected.issues.filter(issue => issue.severity === 'error').map((issue, index) => <li key={index}><span className="where">line {issue.line}</span> {issue.message}</li>)}
         </ul>}
       </SettingsGroup>
+      {selected.state !== 'broken' && selected.accountPolicy?.switchOnLimit && <SubscriptionPolicySettings extension={selected} manage={onManageAccounts}/>}
       {selected.panels.length > 0 && <SettingsGroup title="Panels">
         {selected.panels.map(panel => <div key={panel.id} className="settings-row">
           <div className="settings-row-text"><span className="settings-row-label">{panel.title}</span>{panel.description && <small>{panel.description}</small>}</div>

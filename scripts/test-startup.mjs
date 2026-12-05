@@ -62,7 +62,7 @@ try {
   // Without an account policy nothing switches by itself: no choice to make.
   const rotation = page.getByRole('checkbox', { name: 'Switch subscriptions automatically', exact: true });
   await expect(rotation).toHaveCount(0);
-  // With one for Codex (Subscription rotation allowed), rotation is on by default:
+  // With one for Codex (Subscription Management allowed), rotation is on by default:
   // the Runner picks the pool; the person can keep this one conversation put.
   runnerSettings = { automaticSwitchingProviders: ['codex'] };
   await page.evaluate(() => window.dispatchEvent(new Event('lazybox-settings-saved')));

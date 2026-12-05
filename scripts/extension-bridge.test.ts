@@ -3,13 +3,13 @@
 // (lazybox.js), its types (lazybox.d.ts), the Runner's grants and icons and
 // the content policies in step with it.
 import { create } from '@bufbuild/protobuf';
-import { CollectionSchema, SessionSchema, TelemetryReportSchema, type Session } from '@lazybox/protocol';
+import { CollectionSchema, MissionSchema, SessionSchema, TelemetryReportSchema, type Session } from '@lazybox/protocol';
 import { ConnectError, Code } from '@connectrpc/connect';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BRIDGE_PROTOCOL, BridgeRefusal, bridgeMethods, createBridgeHost, grantFor, parseBridgeRequest, rateLimiter, type BridgeHandlers } from '../packages/surfaces/src/extension-bridge.ts';
-import { projectAttention, projectConversations, projectUsage } from '../packages/surfaces/src/extension-data.ts';
+import { projectAttention, projectConversations, projectMissions, projectUsage } from '../packages/surfaces/src/extension-data.ts';
 import { describeGrant, widening, extensionHasGrant } from '../packages/surfaces/src/extension-grants.ts';
 
 const runtime = (name: string) => readFileSync(new URL(`../services/runner/code/internal/power/extensions/runtime/${name}`, import.meta.url), 'utf8');
@@ -81,6 +81,21 @@ test('conversations go out with titles and status, never messages, paths or acco
   assert.deepEqual(Object.keys(conversations[0]).sort(), ['busy', 'closed', 'conversationId', 'createdAt', 'model', 'provider', 'sessionId', 'status', 'title', 'updatedAt', 'workspaceId', 'workspaceName']);
   assert.equal(conversations[0].workspaceName, 'Alpha');
   assert.doesNotMatch(JSON.stringify(conversations), /secret|\/home/);
+});
+
+test('missions project dependency IDs and distinguish active and previous owners', () => {
+  const mission = create(MissionSchema, { title: 'Upgrade', brief: 'private brief', error: 'private error path', tasks: [
+    { id: 'a', title: 'Migrate', attempt: { title: 'Engineer', role: 'worker', sessionId: 'current', profileId: 'private profile' } },
+    { id: 'b', title: 'Verify', blockedBy: ['a'], attempt: { title: 'Verifier', sessionId: 'old', endedAtUnixMillis: 42n } },
+    { id: 'c', title: 'Publish', blockedBy: ['b'] },
+  ] });
+  const view = projectMissions([mission]).missions[0];
+  assert.equal(view.unreadable, true);
+  assert.deepEqual(view.tasks[0].owner, { title: 'Engineer', role: 'worker', sessionId: 'current', ended: false });
+  assert.equal(view.tasks[1].owner?.ended, true);
+  assert.deepEqual(view.tasks[1].blockedBy, ['a']);
+  assert.equal(view.tasks[2].owner, undefined);
+  assert.doesNotMatch(JSON.stringify(view), /private/);
 });
 
 test('attention goes out as the Inbox shows it', () => {

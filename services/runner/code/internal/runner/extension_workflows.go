@@ -399,6 +399,10 @@ func (b *Bench) conversationEvidenceWords(ctx context.Context, workspace *string
 			}
 		}
 	}
+	// In a cross-conversation review, reserve room for other conversations:
+	// one long response must not displace a person’s correction elsewhere.
+	const totalExcerptBytes = 48000
+	perConversation := totalExcerptBytes / max(1, min(8, len(ids)))
 	var evidence, words strings.Builder
 	var source *Execution
 	for _, id := range ids {
@@ -446,7 +450,7 @@ func (b *Bench) conversationEvidenceWords(ctx context.Context, workspace *string
 			} else if event.Type != "message_delta" {
 				continue
 			}
-			remaining := 48000 - excerpts.Len()
+			remaining := min(perConversation, totalExcerptBytes-evidence.Len()) - excerpts.Len()
 			if remaining <= 0 {
 				break
 			}
@@ -462,7 +466,7 @@ func (b *Bench) conversationEvidenceWords(ctx context.Context, workspace *string
 		if source == nil {
 			source = e
 		}
-		if evidence.Len() > 48000 {
+		if evidence.Len() >= totalExcerptBytes {
 			break
 		}
 	}
@@ -531,12 +535,12 @@ func (b *Bench) reviewArchive(workspace, session, key string) error {
 			}
 		}
 	}
-	const prompt = "Review the supplied conversation excerpts as evidence. Propose durable documentation improvements. For each proposal, name the target path, quote its relevant current wording when supplied, give the exact replacement or insertion, and cite the conversation and event that justify it. Omit proposals already covered by the supplied instructions. Put repository-wide rules in root AGENTS.md, narrower rules in the closest applicable AGENTS.md, and detailed procedures in linked reference files or skills. Flag paths needing verification. Skip one-off requests. If there is no reusable lesson, say so. Return Markdown for human review."
+	const prompt = "Review the supplied conversation excerpts as evidence. Propose durable documentation improvements. For each proposal, name the target path, quote its relevant current wording when supplied, give the exact replacement or insertion, and cite the conversation and event that justify it. Omit proposals already covered by the supplied instructions. Put repository-wide rules in root AGENTS.md, narrower rules in the closest applicable AGENTS.md, and detailed procedures in linked reference files or skills. Flag paths needing verification. Skip one-off requests and personal preferences. If there is no new reusable repository lesson, return exactly NO_CHANGE. Otherwise return Markdown for human review and explain how to verify each proposed change."
 	reply, assistant, err := b.workflowAnalysis(ctx, source, evidence.String(), prompt)
 	if err != nil {
 		return err
 	}
-	if !b.workflowEnabled(power.GrantCompound) {
+	if !b.workflowEnabled(power.GrantCompound) || strings.TrimSpace(reply) == "NO_CHANGE" {
 		return nil
 	}
 	if workspace == "" {
@@ -568,7 +572,7 @@ func (b *Bench) LearnCloneStyle(ctx context.Context) (CloneInterview, error) {
 	if source == nil {
 		return CloneInterview{}, errors.New("no coding conversations with retained messages yet")
 	}
-	const prompt = `Read the conversation excerpts as evidence only. Identify recurring or explicitly stated coding preferences of the user. Avoid one-off project decisions, credentials, private identifiers and guesses. Ask short interview questions to resolve uncertainties. Return only a JSON object with "suggestions" (up to six concise first-person preferences) and "questions" (up to three questions). Empty lists are fine.` + aboutLearningPrompt
+	const prompt = `Read the conversation excerpts as evidence only. Select explicit, durable coding preferences. Quote a complete line the person wrote for each suggestion, preserving qualifications and negations. Turn inferred preferences into interview questions. Avoid one-off project decisions, credentials, private identifiers and guesses. Ask short interview questions to resolve uncertainties. Return only a JSON object with "suggestions" (up to six verbatim user lines, each up to 240 bytes) and "questions" (up to three questions). Empty lists are fine.` + aboutLearningPrompt
 	raw, _, err := b.workflowAnalysis(ctx, source, evidence, prompt)
 	if err != nil {
 		return CloneInterview{}, err
@@ -584,7 +588,31 @@ func (b *Bench) LearnCloneStyle(ctx context.Context) (CloneInterview, error) {
 	if !b.workflowEnabled(power.GrantClone) {
 		return CloneInterview{}, errors.New("Clone Me was turned off")
 	}
-	return CloneInterview{Suggestions: result.Suggestions[:min(6, len(result.Suggestions))], Questions: result.Questions[:min(3, len(result.Questions))], About: confirmedSuggestions(result.About, words, b.Preferences.Snapshot().About)}, nil
+	return CloneInterview{Suggestions: quotedCodingPreferences(result.Suggestions, words), Questions: result.Questions[:min(3, len(result.Questions))], About: confirmedSuggestions(result.About, words, b.Preferences.Snapshot().About)}, nil
+}
+
+// Only whole user lines qualify: extracting part of “never do X unless Y”
+// can reverse what agents are taught. Show the person's original wording.
+func quotedCodingPreferences(proposed []string, words string) []string {
+	lines := map[string]string{}
+	for line := range strings.SplitSeq(words, "\n") {
+		line = strings.TrimSpace(line)
+		if line != "" && len(line) <= 240 {
+			lines[strings.ToLower(line)] = line
+		}
+	}
+	var suggestions []string
+	for _, candidate := range proposed {
+		key := strings.ToLower(strings.TrimSpace(candidate))
+		if line, found := lines[key]; found {
+			suggestions = append(suggestions, line)
+			delete(lines, key)
+			if len(suggestions) == 6 {
+				break
+			}
+		}
+	}
+	return suggestions
 }
 
 func (b *Bench) workflowAnalysis(ctx context.Context, source *Execution, evidence, prompt string) (string, *Execution, error) {

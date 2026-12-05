@@ -1,7 +1,7 @@
 // Package modelcatalog is the list of models Lazybox names and prices
 // (EXTENSIONS.md, "Model catalog"). models.json is built in, as the fallback
 // that works offline; the same file on the main branch is the feed the
-// bundled Model catalog extension names, so a new model reaches a Runner
+// approved model-catalog extension names, so a new model reaches a Runner
 // without a Lazybox release. A catalog is data: it names, describes and
 // prices models. It never chooses one, and runs nothing.
 package modelcatalog

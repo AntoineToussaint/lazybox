@@ -1074,13 +1074,13 @@ inference was used.
   off, a restart does not turn it back on),
   `TestMigrationFreshStateKeepsCompliantDefaults` (off, no notice, no
   extension, revision 1), `TestMigrationKeepsAutomaticSwitchingThroughTheExtension`
-  (Subscription rotation installed and enabled, the same exclusion, a Codex
+  (Subscription Management installed and enabled, the same exclusion, a Codex
   conversation switching at its limit; turned off, a restart leaves it off).
 - **No switching without an account policy.** `internal/runner/rotation`
   (`TestNoAccountPolicyNeverSwitchesByItself`: a pool switches nothing with no
   policy or one turned off, and switches once it is on);
   `TestAutomaticSwitchingIsAnAccountPolicy` (no pool and no switch at a limit
-  by default; the person's explicit switch works; with Subscription rotation
+  by default; the person's explicit switch works; with Subscription Management
   approved the conversation moves at the limit; turned off, a running
   conversation stops at its next limit);
   `internal/power` (`TestAccountPolicyIsWhatThePersonApproved`).
@@ -1090,7 +1090,7 @@ inference was used.
   token refused; no Claude sign-in offered while it is off and a saved Claude
   subscription marked unused; turning it on with its warning; Install Claude
   Code typing Anthropic's installer into a workspace's shell panel; adding and
-  allowing Subscription rotation through the sheet with its Claude warning and
+  allowing Subscription Management through the sheet with its Claude warning and
   link, after which automatic switching shows. `test:subscription-switch`
   (Switch to, no automatic offer without a policy, the everywhere question
   with one), `test:onboarding` (the API key recommended), `test:startup`,

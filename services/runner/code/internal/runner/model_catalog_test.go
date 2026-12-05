@@ -1,6 +1,8 @@
 package runner
 
 import (
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/extensiontest"
+
 	"context"
 	"os"
 	"path/filepath"
@@ -50,9 +52,7 @@ func TestOnlyAnApprovedExtensionNamesTheFeed(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := power.WriteExtension(dir, "model-catalog", "", "model-catalog"); err != nil {
-		t.Fatal(err)
-	}
+	extensiontest.Install(t, dir, "model-catalog")
 	b.power.Extensions = power.NewExtensions(dir, filepath.Join(t.TempDir(), "extensions.json"))
 	t.Cleanup(b.power.Extensions.Close)
 	if b.modelCatalogFeed() != "" {

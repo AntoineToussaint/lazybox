@@ -317,7 +317,7 @@ A role profile should resolve provider, requested model, supported effort,
 account pool, allowed operations, context limits, concurrency and time/token/cost
 budgets. Store requested and observed values. Unsupported settings must be
 reported, not silently translated into something that looks equivalent.
-Subscription rotation, model changes, provider changes and task reassignment
+Subscription Management, model changes, provider changes and task reassignment
 are distinct operations with different continuation guarantees.
 
 Use typed records for findings, decisions, result submissions and handoffs.

@@ -13,11 +13,11 @@
 # keep working past a usage limit (CLAUDE_COMPLIANCE.md). Read them before
 # approving switch:claude: https://code.claude.com/docs/en/legal-and-compliance
 lazybox: 1
-category: Monitoring & costs
-caption: Choose Manage rotation accounts after enabling it to select which accounts can take over.
-keywords: [accounts, quota]
-name: Subscription rotation
-version: 1.0.0
+category: Subscription Management
+caption: Review included accounts and their latest status, then choose Manage subscriptions to change your selection.
+keywords: [accounts, quota, switching, availability, limits]
+name: Subscription Management
+version: 1.1.0
 description: When a conversation reaches its subscription's limit, continue it on another of your signed-in accounts of the same provider.
 author: Lazybox
 grants:

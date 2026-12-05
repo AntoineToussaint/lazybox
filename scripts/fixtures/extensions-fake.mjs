@@ -120,6 +120,10 @@ export async function createExtensionsFake({ mutations }) {
     async addFolder(id, files) { await mkdir(join(dir, id), { recursive: true }); for (const [name, text] of Object.entries(files)) await writeFile(join(dir, id, name), text); },
     /** A save in an editor: the panel reloads. */
     async writeFile(id, name, text) { await writeFile(join(dir, id, name), text); },
+    /** Seed an existing installation without adding it to the catalog. */
+    async installLegacy(id) {
+      await cp(join(power, '../../extensiontest/testdata', id), join(dir, id), {recursive: true});
+    },
     /** The grants an extension credential holds, or undefined for a forged or revoked one. */
     scope(credential) { return creds.get(credential); },
     /** The providers an enabled extension's account policy switches (RunnerSettings.automaticSwitchingProviders). */

@@ -22,7 +22,7 @@ import (
 // as it was (openWithID): nothing is lost, and it can be resumed.
 func (b *Bench) RewindConversation(ctx context.Context, id string, before uint64) (*Execution, error) {
 	if !b.workflowEnabled(power.GrantEditMessages) {
-		return nil, errors.New("editing delivered messages requires the Edit messages extension; install and approve it in Extensions")
+		return nil, errors.New("editing delivered messages requires an enabled extension with the approved edit:messages grant")
 	}
 	if id == "" || before == 0 {
 		return nil, errors.New("select the message to replace")

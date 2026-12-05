@@ -48,7 +48,7 @@ func TestReadoptionSettlesAFaultThatOnlyLostTheStream(t *testing.T) {
 	if s := e.Snapshot(); s.Fault != "provider stream ended: provider supervisor ended" || s.Closed {
 		t.Fatalf("the lost stream was not recorded as it was in Dev: %+v", s)
 	}
-	saved, _ := st.saved()
+	saved := persisted(e, st)
 	if saved.Fault == "" {
 		t.Fatal("the fault was not saved: the next Runner would not see it")
 	}
@@ -64,7 +64,7 @@ func TestReadoptionSettlesAFaultThatOnlyLostTheStream(t *testing.T) {
 	if s.Fault != "" || s.Status == agent.Failed || s.Status == agent.Unknown || !s.Busy {
 		t.Fatalf("re-adopting the live agent did not settle the lost stream: %+v", s)
 	}
-	if saved, _ = st.saved(); saved.Fault != "" {
+	if saved = persisted(next, st); saved.Fault != "" {
 		t.Fatalf("the settled fault was not saved: %q", saved.Fault)
 	}
 	// The agent's buffered turn arrives and ends normally.
@@ -227,6 +227,9 @@ func TestASnapshotSaveFailureIsReportedAndRetried(t *testing.T) {
 	if s := e.Snapshot(); s.Fault != "" || native.Closed {
 		t.Fatalf("a failed save ended the conversation: %+v", s)
 	}
+	// Saving the snapshot happens beside the event, outside the lock: its
+	// failure is reported as soon as the save fails.
+	await(t, e, agent.StorageErrorEvent)
 	types := journalTypes(t, e)
 	if types[agent.StorageErrorEvent] != 1 {
 		t.Fatalf("the failed save was not reported once: %v", types)

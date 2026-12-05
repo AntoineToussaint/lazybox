@@ -10,6 +10,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/assistant"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/availability"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/docstool"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/toolshell"
 	"log"
 	"os"
 	"path/filepath"
@@ -192,6 +193,10 @@ type Execution struct {
 	browserTools bool
 }
 type Bench struct {
+	// toolShell is the launcher agents' shell commands run through, which
+	// stops what a command leaves running (internal/toolshell); "" when it
+	// could not be installed: commands then run as Claude Code runs them.
+	toolShell string
 	// PushReviewedBranch can be supplied by a repository transport. The default uses the authenticated Git publisher.
 	PushReviewedBranch func(context.Context, string, string, string, string, string) (gitpublish.Pushed, error)
 	extensionRunMu     sync.Mutex
@@ -482,6 +487,12 @@ func New(cfg Config) (*Bench, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	b := &Bench{History: history, archives: map[string]*Execution{}, Config: cfg, profiles: append([]accounts.Profile(nil), cfg.Profiles...), Accounts: accountState, Commands: manager, Attachments: files, Collections: groups, ctx: ctx, cancel: cancel, pending: map[string]bool{}, enrollments: map[string]*Enrollment{}, items: map[string]*Execution{}, agentKey: agentKey, hosting: hosts, Adapters: map[string]agent.Adapter{"codex": codex.Adapter{Binary: cfg.CodexBinary}, "claude": claude.Adapter{Worker: cfg.Worker, Binary: claudeProgram(cfg), Node: cfg.Node}}}
+	// Without it agents still work; what their commands leave running is then
+	// only found by the inventory (escaped processes), not stopped.
+	if b.toolShell, err = toolshell.Install(cfg.State); err != nil {
+		log.Printf("agents' shell commands run uncontained: %v", err)
+		b.toolShell = ""
+	}
 	if b.ACP, err = openACP(cfg.State); err != nil {
 		_ = b.Detach()
 		return nil, err

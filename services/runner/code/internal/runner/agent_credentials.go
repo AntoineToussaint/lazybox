@@ -12,6 +12,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/toolshell"
 )
 
 // Agents never hold the owner's bearer. Each execution gets a credential
@@ -205,6 +207,8 @@ func (b *Bench) executionEnv(base []string, id, collectionID string) []string {
 		}
 	}
 	env = append(b.withCLI(env), "LAZYBOX_V2_ENDPOINT="+b.AgentEndpoint(id), "LAZYBOX_V2_SESSION_ID="+id, b.outputEnv(id))
+	// What an agent's shell command leaves running stops with it.
+	env = toolshell.Contain(env, b.toolShell)
 	if collectionID != "" {
 		env = append(env, "LAZYBOX_V2_COLLECTION_ID="+collectionID)
 	}

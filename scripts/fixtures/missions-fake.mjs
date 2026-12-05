@@ -73,7 +73,7 @@ export function createMissionFake({ sessions, collections, events }) {
   const overlapsOf = tasks => { const out = []; tasks.forEach((a, i) => tasks.slice(i + 1).forEach(b => a.paths.forEach(pa => b.paths.forEach(pb => { if (!pathsMeet(pa, pb)) return; const path = pa.length >= pb.length ? pa : pb; const o = out.find(v => v.path === path); if (o) { for (const k of [a.key, b.key]) if (!o.keys.includes(k)) o.keys.push(k); } else out.push({ path, keys: [a.key, b.key] }); })))); return out; };
   const wirePlan = p => ({ ...p, totalUsd: p.tasks.reduce((n, t) => n + (t.estimateUsd || 0), 0), overlaps: overlapsOf(p.tasks) });
   const awaitingReview = m => m.tasks.filter(t => t.gate && !t.accepted && !t.canceled).length;
-  const wire = (m, full) => ({ pendingProcessDigest: m.pendingProcessDigest, pendingProcessYaml:m.pendingProcessYaml, processSource:m.processSource, collectionId:m.collectionId, phases:m.phases, phase:m.phase, origin: m.origin, id: m.id, title: m.title, brief: m.brief, process: m.process || 'solo-pair', processDigest: 'sha256:fixture', autonomy: 3, createdAtUnixMillis: m.createdAtUnixMillis, updatedAtUnixMillis: m.updatedAtUnixMillis, canceled: m.canceled, seq: String(m.seq), goals: [], tasks: m.tasks.map(t => derive(m, t)), events: full ? m.events.slice(0, 200) : [], error: '', ignored: 0, grants: m.grants.map(g => wireGrant(m, g)), messages: full ? m.messages.slice(0, 200) : [], plans: [...m.plans].reverse().map(wirePlan), leases: m.leases || [], overlaps: [...(m.overlaps || [])].reverse(), awaitingReview: awaitingReview(m) });
+  const wire = (m, full) => ({ pendingProcessDigest: m.pendingProcessDigest, pendingProcessYaml:m.pendingProcessYaml, processSource:m.processSource, collectionId:m.collectionId, phases:m.phases, phase:m.phase, origin: m.origin, id: m.id, title: m.title, brief: m.brief, process: m.process || 'solo-pair', processDigest: 'sha256:fixture', autonomy: 3, createdAtUnixMillis: m.createdAtUnixMillis, updatedAtUnixMillis: m.updatedAtUnixMillis, canceled: m.canceled, deleted: m.deleted, seq: String(m.seq), goals: [], tasks: m.tasks.map(t => derive(m, t)), events: full ? m.events.slice(0, 200) : [], error: '', ignored: 0, grants: m.grants.map(g => wireGrant(m, g)), messages: full ? m.messages.slice(0, 200) : [], plans: [...m.plans].reverse().map(wirePlan), leases: m.leases || [], overlaps: [...(m.overlaps || [])].reverse(), awaitingReview: awaitingReview(m) });
   const refuse = message => ({ error: { code: 'failed_precondition', message } });
 
   const create = (title, brief = '') => {
@@ -117,7 +117,11 @@ export function createMissionFake({ sessions, collections, events }) {
     if (body.operationId && m.operations.has(body.operationId)) return m.operations.get(body.operationId);
     const task = taskId => m.tasks.find(t => t.id === taskId);
     let createdId = '', sessionId = '';
-    if (body.postMessage) {
+    if (body.delete) {
+      m.canceled = true;
+      m.deleted = true;
+      append(m, 'mission.deleted', 'mission', {});
+    } else if (body.postMessage) {
       const { text, taskIds = [], replyTo } = body.postMessage;
       if (!text.trim() || taskIds.some(id => !task(id))) return refuse('Choose a task and enter a message');
       m.messages.unshift({ id: id('msg'), seq: String(m.seq + 1), atUnixMillis: ms(), fromLabel: 'You', kind: 'board', text, replyTo, recipients: taskIds.map(taskId => ({ taskId, status: 'Queued' })) });
@@ -282,7 +286,7 @@ export function createMissionFake({ sessions, collections, events }) {
   const handle = (method, body) => {
     switch (method) {
       case 'GetDeliveryOutcome': { const o = deliveryOutcomes.get(body.sessionId ? 's:' + body.sessionId : `t:${body.missionId}/${body.taskId}`); return o ? { value: o } : refuse('no delivery contract'); }
-      case 'ListMissions': return { value: { missions: [...missions].reverse().map(m => wire(m, false)) } };
+      case 'ListMissions': return { value: { missions: missions.filter(m => !m.deleted).reverse().map(m => wire(m, false)) } };
       case 'GetMission': { const m = missions.find(v => v.id === body.missionId); return m ? { value: wire(m, true) } : { error: { code: 'not_found', message: 'mission not found' } }; }
       case 'CreateMission': { if (!body.title?.trim()) return refuse('a mission needs a title'); const m = create(body.title.trim(), body.brief || '');
         m.collectionId = body.collectionId;

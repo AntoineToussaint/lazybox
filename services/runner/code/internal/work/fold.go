@@ -31,6 +31,7 @@ type State struct {
 	Updated        time.Time
 	Canceled       bool
 	Stopped        bool
+	Deleted        bool
 	CanceledAt     time.Time
 	Reason         string
 	Seq            uint64
@@ -325,6 +326,13 @@ func (s *State) fold(e Event) error {
 	}
 	if e.Mission != s.ID {
 		return refuse("event of mission %q in the log of %q", e.Mission, s.ID)
+	}
+	if e.Type == MissionDeleted {
+		if !s.Canceled || !s.Stopped || e.Actor.Kind != ActorHuman || e.Subject != MissionSubject {
+			return refuse("only the owner can delete a mission after it has stopped")
+		}
+		s.Deleted = true
+		return nil
 	}
 	if e.Type == MissionStopped {
 		if !s.Canceled || e.Actor.Kind != ActorLazybox {

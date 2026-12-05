@@ -1,3 +1,4 @@
+import { listSessionCommands } from './command-list';
 import { panelError, humanError } from './human-error';
 import { ActivityTime, exactTime, relativeTime, useActivityClock, validActivityTime } from './ActivityTime';
 import { useEffect, useRef, useState } from 'react';
@@ -23,7 +24,7 @@ export function CommandPanel({ target, onTarget, viewState, onOpenViewer }: { ta
     const control = new AbortController(); let updating = false;
     const update = async () => {
       if (updating) return; updating = true;
-      try { const result = await api.listCommands({ sessionId: target.sessionId }, { signal: control.signal }); if (!control.signal.aborted) { setCommands(result.commands); setError(''); } }
+      try { const result = await listSessionCommands(api, target.sessionId, control.signal); if (!control.signal.aborted) { setCommands(result.commands); setError(''); } }
       catch (error) { const shown = panelError(error); if (!control.signal.aborted && shown) setError(shown); }
       finally { updating = false; }
     };

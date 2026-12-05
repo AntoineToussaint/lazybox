@@ -25,6 +25,7 @@
  * once when it is one line with nothing to fill in, else typed at the prompt
  * for the person to review and run with Return.
  */
+import { listSessionCommands } from './command-list';
 import { humanError } from './human-error';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import type { RunnerClient } from '@lazybox/client-core';
@@ -504,7 +505,7 @@ export class CodeRuns {
       } catch { /* No workspace actions (or an older Runner): blocks run as commands. */ }
     }
     try {
-      const { commands } = await this.api.listCommands({ sessionId: this.sessionId });
+      const { commands } = await listSessionCommands(this.api, this.sessionId);
       let changed = false;
       for (const command of commands) {
         if (command.sessionId !== this.sessionId || !scriptOf(command.argv)) continue;

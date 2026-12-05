@@ -247,6 +247,16 @@ Anthropic.
    on its PATH, and the app offers **Install Claude Code**, which runs
    Anthropic's installer (`curl -fsSL https://claude.ai/install.sh | bash`) in
    the shell panel, where the person sees and runs it.
+7. **A Claude sign-in can finish in a terminal** (R2, R3). Claude may email a
+   sign-in link; opened in another browser than the one the sign-in started
+   in, its page shows a code for "where you first tried to sign in" and
+   Claude's local callback never comes. **Finish in a terminal** stops the
+   background sign-in and runs the person's own `claude auth login` for that
+   subscription, unmodified, in a terminal of the workspace. The person pastes
+   the code at Claude's own prompt. Lazybox carries terminal input as any
+   terminal does: it never reads, parses, stores or sends the code, and Claude
+   alone exchanges it and saves the login. No paste box in Settings, which
+   would have Lazybox handle the code (R2).
 
 ### Existing setups keep working
 

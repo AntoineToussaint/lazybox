@@ -7,10 +7,16 @@
 }
 .workspace-shell .workspace-header{height:48px;min-height:48px;gap:24px;padding:0 16px;background:var(--sidebar);overflow:visible}
 .workspace-shell .workspace-brand{min-width:118px;font-size:calc(14px * var(--text-scale));letter-spacing:-.25px}
-.workspace-shell .workspace-header>nav{min-width:0;overflow-x:auto;scrollbar-width:none;flex:1;height:100%}
+/* The page tabs never give up room to the controls beside them (they are few now that the workspace's
+   tools are in the context bar): a tab is never cut. Narrower windows make those controls icons, or move
+   them into the menus, first; only on a phone do the tabs scroll (below). */
+.workspace-shell .workspace-header>nav{flex:0 0 auto;height:100%}
 .workspace-shell .workspace-header>nav button{font-size:calc(12px * var(--text-scale));padding:0 12px;white-space:nowrap}
 .workspace-shell .workspace-header>nav .selected{background:transparent!important;color:var(--text)!important;border-bottom-color:var(--accent)!important}
 .workspace-shell .workspace-header-actions{gap:6px;margin-left:auto}
+/* The open workspace's tools, then how its page is arranged (WorkspaceTools), between its name and its conversations. */
+.workspace-shell .workspace-context-tools{display:flex;align-items:center;gap:6px;flex:none;margin-left:auto}
+.workspace-shell .workspace-context-tools+.session-switcher{margin-left:0}
 .workspace-shell .toolbar-action{display:flex;align-items:center;justify-content:center;gap:7px;height:var(--control-height);padding:0 10px;white-space:nowrap;font-size:calc(12px * var(--text-scale));border-radius:var(--control-radius)}
 .workspace-shell .new-conversation-action{background:var(--surface-selected);color:var(--text);border-color:var(--accent-line-subtle)}
 .workspace-shell .new-conversation-action:hover{background:var(--accent-bg-strong)}
@@ -25,9 +31,12 @@
 .workspace-shell .workspace-header .runner-indicator{font-size:calc(10px * var(--text-scale));margin:0 6px;color:var(--muted)}
 .workspace-header-actions>.workspace-actions>summary{display:flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border-radius:6px}
 .workspace-shell .workspace-context{height:42px;min-height:42px;flex-wrap:nowrap;gap:16px;padding:0 16px;background:var(--surface-sunken)}
-.workspace-shell .collection-breadcrumb{flex:1;min-width:0;gap:8px}
+.workspace-shell .collection-breadcrumb{flex:1 1 160px;min-width:0;gap:8px}
 .workspace-shell .collection-breadcrumb>svg{color:var(--muted);flex:none}
 .workspace-shell .collection-breadcrumb label{min-width:0;max-width:280px;flex:0 1 auto}
+/* The workspace's name before its repository count: with its tools beside it, the count gives way first. */
+.workspace-shell .collection-breadcrumb label{min-width:min(150px,40vw)}
+.workspace-shell .workspace-repositories-link{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .workspace-shell .collection-breadcrumb select{font-size:calc(12px * var(--text-scale));width:100%;text-overflow:ellipsis;max-width:100%;font-weight:550}
 .workspace-shell .workspace-repositories-link{font-size:calc(11px * var(--text-scale));white-space:nowrap;color:var(--muted);padding:5px 8px}
 .workspace-shell .session-switcher{flex:0 1 220px;min-width:0}
@@ -47,19 +56,17 @@
 .new-session-dialog .conversation-start-options p{margin:8px 0 16px;color:var(--text-muted);text-align:center;font-size:calc(12px * var(--text-scale))}
 .new-session-dialog .conversation-start-options h3{margin:0;padding-top:14px;border-top:1px solid var(--line);font-size:calc(13px * var(--text-scale));font-weight:600}
 .new-session-dialog:has(.conversation-start-options) .open-form>.primary{background:var(--surface-raised);color:var(--text);border:1px solid var(--line-strong)}
-.workspace-header .workspace-tools{display:flex;align-items:center;gap:4px;min-width:0;padding-inline:8px;border-inline:1px solid var(--line)}
-.workspace-header .workspace-tool-name{min-width:0;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-size:calc(12px * var(--text-scale));font-weight:600}
+.workspace-context-tools .workspace-tools{display:flex;align-items:center;gap:4px;min-width:0;padding-inline:8px;border-right:1px solid var(--line)}
+.workspace-context-tools .workspace-tools:last-child{border-right:0}
 button.workspace-pulls-overflow{display:none}
 @media(max-width:1200px){
-  .workspace-header .workspace-tools .pr-pills{display:none}
+  .workspace-context-tools .workspace-tools .pr-pills{display:none}
   button.workspace-pulls-overflow{display:flex}
 }
 @media(max-width:760px){
-  .workspace-shell .workspace-header{position:relative;height:68px;min-height:68px;padding-bottom:20px}
-  .workspace-header .workspace-tool-name{position:absolute;bottom:2px;left:8px;max-width:calc(100% - 16px);line-height:17px}
-  .workspace-header .workspace-tools{padding-inline:4px}
+  .workspace-context-tools .workspace-tools{padding-inline:4px;border:0}
 }
-@media(max-width:479px){.workspace-header .workspace-tools>.phone-overflow{display:none!important}}
+@media(max-width:479px){.workspace-context-tools .workspace-tools>.phone-overflow{display:none!important}}
 .workspace-shell .new-session-dialog .session-setup{padding:8px 0}
 .workspace-shell .new-session-dialog .session-setup>.eyebrow,.workspace-shell .new-session-dialog .session-setup>h2,.workspace-shell .new-session-dialog .session-setup>p{display:none}
 .workspace-shell .mobile-navigation-button,.mobile-panel-switcher{display:none!important}
@@ -77,14 +84,10 @@ button.workspace-pulls-overflow{display:none}
    tooltips, so the page tabs and the page menu stay on screen and the page never scrolls sideways. */
 @media(min-width:761px) and (max-width:1080px){
   .workspace-shell .workspace-header{gap:8px}
-  .workspace-shell .workspace-header-actions{gap:2px}
+  .workspace-shell .workspace-header-actions,.workspace-shell .workspace-context-tools{gap:2px}
   .workspace-shell .toolbar-action{width:34px;height:34px;padding:0;justify-content:center}
   .workspace-shell .toolbar-action>span,.workspace-shell .toolbar-action>kbd{display:none}
-  /* Four page tabs (Missions, Work, Extensions, Settings) keep their room: the workspace's name is in
-     the context bar right below, and its tools keep it as their label. */
-  .workspace-shell .workspace-header>nav{flex:0 0 auto}
   .workspace-shell .workspace-header>nav button{padding:0 10px}
-  .workspace-header .workspace-tool-name{display:none}
 }
 /* Below 940 px the brand, the page tabs and the workspace tools, with the Run control that arrives once
    the workspace's actions are read, no longer fit side by side: the brand goes, as it does on a phone,
@@ -93,9 +96,9 @@ button.workspace-pulls-overflow{display:none}
 @media(min-width:761px) and (max-width:940px){
   .workspace-shell .workspace-brand{display:none}
   .workspace-shell .workspace-header{padding:0 8px}
-  .workspace-shell .workspace-header>nav{flex:1 1 auto;min-width:0}
+  .workspace-shell .workspace-header>nav{flex:1 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none}
   .workspace-shell .workspace-header>nav button{flex:none;padding:0 7px}
-  .workspace-header .workspace-tools{padding-inline:4px}
+  .workspace-context-tools .workspace-tools{padding-inline:4px}
   .workspace-shell .run-control .run-start .run-text{display:none}
 }
 @media(max-width:760px){
@@ -108,11 +111,10 @@ button.workspace-pulls-overflow{display:none}
   .workspace-shell .workspace-header>nav::-webkit-scrollbar{display:none}
   .workspace-shell .workspace-header>nav button{flex:none}
   .workspace-shell .workspace-header>nav button{padding:0 10px}
-  .workspace-shell .workspace-header-actions{gap:2px}
+  .workspace-shell .workspace-header-actions,.workspace-shell .workspace-context-tools{gap:2px}
   .workspace-shell .toolbar-action{width:36px;height:36px;padding:0}
   .workspace-shell .toolbar-action>span,.workspace-shell .toolbar-action>kbd{display:none}
   .workspace-shell .workspace-context{height:40px;min-height:40px;padding:0 12px}
-  .workspace-shell .collection-breadcrumb{width:100%}
   .workspace-shell .collection-breadcrumb label{flex:1;max-width:none}
   .workspace-shell .session-switcher{display:none}
   .workspace-shell .mobile-panel-switcher{display:flex!important;gap:4px;padding:4px 10px;border-bottom:1px solid var(--line);overflow:auto;flex:none}
@@ -133,10 +135,10 @@ button.workspace-pulls-overflow{display:none}
   /* One panel at a time: docking has no meaning here; closing still does. */
 }
 
-/* A phone's header holds nine tools: they give up a few pixels each so a page tab still has room to be read. */
+/* A phone's header holds several controls: they give up a few pixels each so a page tab still has room to be read. */
 @media(max-width:480px){
   .workspace-shell .workspace-header{gap:2px;padding:0 6px}
-  .workspace-shell .workspace-header-actions{gap:0}
+  .workspace-shell .workspace-header-actions,.workspace-shell .workspace-context-tools{gap:0}
   .workspace-shell .toolbar-action,.workspace-shell .mobile-navigation-button,.workspace-shell .workspace-header-actions>.workspace-actions>summary{width:31px!important;min-width:0;padding:0}
   .workspace-shell .workspace-header>nav{min-width:84px;padding-right:10px}
 }

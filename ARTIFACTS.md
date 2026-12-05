@@ -240,7 +240,7 @@ What it does not cover:
 
 ## The Artifacts panel and page
 
-**The panel.** **Panels → Artifacts** (workspace header), `] ] a`, ⌘K
+**The panel.** **Panels → Artifacts** (workspace bar), `] ] a`, ⌘K
 *Show artifacts*, or the chat header's "N artifacts" opens it (see
 [Finding an artifact](#finding-an-artifact)). The workspace commands open the full workspace list. The chat header opens
 a list filtered to that conversation. Tracking something also opens the panel.

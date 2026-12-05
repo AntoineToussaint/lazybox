@@ -26,8 +26,8 @@
 .workspace-context{height:auto;flex-wrap:wrap;min-height:46px;display:flex;align-items:center;gap:20px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--surface)}
 .collection-breadcrumb{display:flex;align-items:center;gap:9px;color:var(--text-subtle);min-width:0}
 .collection-breadcrumb label{position:relative;min-width:0}
-.workspace-context select{appearance:none;border:0;background:transparent;box-shadow:none;padding:5px 20px 5px 0;font-size:calc(13px * var(--text-scale));font-weight:600;width:auto;max-width:270px;cursor:pointer}
-.workspace-context label:after{content:'';position:absolute;right:6px;top:calc(50% - 4px);width:5px;height:5px;border-right:1px solid var(--text-faint);border-bottom:1px solid var(--text-faint);transform:rotate(45deg);pointer-events:none}
+.workspace-context>.collection-breadcrumb select,.workspace-context>.session-switcher select{appearance:none;border:0;background:transparent;box-shadow:none;padding:5px 20px 5px 0;font-size:calc(13px * var(--text-scale));font-weight:600;width:auto;max-width:270px;cursor:pointer}
+.workspace-context>.collection-breadcrumb label:after,.workspace-context>.session-switcher:after{content:'';position:absolute;right:6px;top:calc(50% - 4px);width:5px;height:5px;border-right:1px solid var(--text-faint);border-bottom:1px solid var(--text-faint);transform:rotate(45deg);pointer-events:none}
 .worktree-count{font-size:calc(11px * var(--text-scale));font-weight:400;color:var(--text-faint);border-left:1px solid var(--line-strong);padding-left:12px;white-space:nowrap}
 .session-switcher{margin-left:auto;position:relative;max-width:220px}
 .workspace-context .session-switcher select{color:var(--text-subtle);font-size:calc(11px * var(--text-scale));font-weight:400}

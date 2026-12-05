@@ -13,18 +13,22 @@ const exec = promisify(execFile);
 async function git(cwd, ...args) {
   return (await exec('git', args, { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } })).stdout.trim();
 }
-async function cleanMain(home) {
-  if (await git(home, 'symbolic-ref', '--short', 'HEAD') !== 'main' ||
-      await git(home, 'status', '--porcelain', '--untracked-files=all')) {
-    throw new Error('Repository home must be a clean checkout of main');
+// A recovery pin may already be present verbatim in the selected commit.
+async function canSyncHome(home, revision) {
+  const manifest = 'services/runner/service.codefly.yaml';
+  const { stdout: status } = await exec('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: home });
+  if (await git(home, 'symbolic-ref', '--short', 'HEAD') === 'main') {
+    if (!status) return true;
+    if (status === ' M ' + manifest + '\n' && !await git(home, 'diff', '--no-ext-diff', '--no-textconv', '--name-only', revision, '--', manifest)) return false;
   }
+  throw new Error('Repository home must be a clean checkout of main');
 }
 // Fetch the revision once for both channels. The caller decides when the
 // home checkout can move without reloading a live source-watching Dev.
 export async function selectRevision(home, { moveHome = true, beforeMove } = {}) {
-  await cleanMain(home);
   await git(home, 'fetch', '--no-write-fetch-head', 'origin', '+refs/heads/main:refs/remotes/origin/main');
   const revision = await git(home, 'rev-parse', 'refs/remotes/origin/main');
+  await canSyncHome(home, revision);
   try { await git(home, 'merge-base', '--is-ancestor', 'HEAD', revision); }
   catch (error) {
     if (error.code === 1) throw new Error('Home main contains local commits and cannot fast-forward to origin/main');
@@ -32,7 +36,7 @@ export async function selectRevision(home, { moveHome = true, beforeMove } = {})
   }
   if (!moveHome) return revision;
   await beforeMove?.(revision);
-  await cleanMain(home);
+  if (!await canSyncHome(home, revision)) return revision;
   await git(home, 'merge', '--ff-only', '--no-overwrite-ignore', revision);
   if (await git(home, 'rev-parse', 'HEAD') !== revision) throw new Error('Home revision changed during update');
   return revision;
@@ -133,14 +137,14 @@ async function dev({ home, root, revision, env }) {
       ...env, LAZYBOX_V2_ENVIRONMENTS: isolated,
     });
     await rm(isolated, { recursive: true, force: true });
-    await cleanMain(home);
+    const syncHome = await canSyncHome(home, revision);
     if (await git(home, 'rev-parse', 'HEAD') !== previousRevision) throw new Error('Home moved during Dev preparation');
     await git(home, 'merge-base', '--is-ancestor', 'HEAD', revision);
-    await git(home, 'read-tree', '--dry-run', '-u', '-m', 'HEAD', revision);
+    if (syncHome) await git(home, 'read-tree', '--dry-run', '-u', '-m', 'HEAD', revision);
     previous = await stopDev(lock);
     await launchDev({ source, root, revision, prepared: true, env });
     live = true;
-    await cleanMain(home);
+    if (!await canSyncHome(home, revision)) return 'running (home retained its local recovery pin)';
     await git(home, 'merge', '--ff-only', '--no-overwrite-ignore', revision);
     return 'running';
   } catch (error) {

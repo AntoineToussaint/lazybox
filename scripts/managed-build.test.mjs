@@ -89,6 +89,29 @@ test('local changes, divergent history and a concurrent request prevent channel 
   await assert.rejects(rebuild(request), /already holds/);
   assert.equal(starts, 0);
 });
+test('a matching unstaged Runner pin permits the update and preserves home', async t => {
+  const f = await fixture(t), path = 'services/runner/service.codefly.yaml';
+  await mkdir(join(f.remote, 'services/runner'), { recursive: true });
+  await writeFile(join(f.remote, path), 'old');
+  f.git(f.remote, 'add', path);
+  f.git(f.remote, 'commit', '-m', 'old pin');
+  f.git(f.home, 'pull', '--ff-only');
+  const before = f.git(f.home, 'rev-parse', 'HEAD');
+  await writeFile(join(f.remote, path), 'new');
+  f.git(f.remote, 'commit', '-am', 'new pin');
+  const request = { ...f, channels: { Dev: async ({ revision }) => {
+    assert.equal(revision, f.git(f.remote, 'rev-parse', 'HEAD'));
+    return 'running';
+  } } };
+  await writeFile(join(f.home, path), 'different');
+  await assert.rejects(rebuild(request), /clean checkout/);
+  await writeFile(join(f.home, path), 'new');
+  await rebuild(request);
+  assert.equal(f.git(f.home, 'rev-parse', 'HEAD'), before);
+  assert.equal(await readFile(join(f.home, path), 'utf8'), 'new');
+  f.git(f.home, 'add', path);
+  await assert.rejects(rebuild(request), /clean checkout/);
+});
 test('running Dev must acknowledge its launcher-specific request and release its lock', async t => {
   const f = await fixture(t), lock = join(f.root, 'launch.lock');
   await mkdir(lock);

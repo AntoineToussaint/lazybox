@@ -1,6 +1,6 @@
 version: 1
 actions:
-  # Both take the latest origin/main first: they fast-forward the repository home's clean main, then build from it.
+  # Both take the latest origin/main first: they build a snapshot of the fetched revision.
   latest-to-dev:
     run: node scripts/managed-build.mjs dev
     concurrent: true

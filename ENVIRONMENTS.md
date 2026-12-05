@@ -491,11 +491,11 @@ reinstalling dependencies underneath a running development environment.
 In the Lazybox workspace Actions panel, run **latest-to-dev**
 (`lazybox/latest-to-dev`) to build and launch Dev from the latest main, or
 **latest-to-working** (`lazybox/latest-to-working`) to build and open Working
-from it. Each action pulls first: it fetches `origin/main` and fast-forwards
-the configured repository home's clean `main`, so nobody pulls by hand, and
-uses its existing environment root. A home that is not a clean checkout of
-`main`, or that has local commits, is refused with the reason. Run one action at a time so both can safely update
-the same checkout.
+from it. Both actions fetch `origin/main` and build its archived revision using
+the existing environment root. If the only local change is an unstaged Runner
+manifest that already matches the fetched revision, the update proceeds and
+leaves the home checkout and edit in place. Other local changes and local
+commits block the update.
 
 Dev's worker watcher (`tsc --watch` on `workers/claude-sdk`) is told to leave
 every other directory of the checkout alone (`workerWatchExclusions`): left to
@@ -509,7 +509,7 @@ packaged desktop and standalone Runner with temporary state. If either
 fails to become ready, the current launcher and home checkout stay in place.
 After validation, the action launches the same compiled artifacts with
 Dev's persistent state. If that launch fails, the action attempts to restart
-the previous Dev from its original source. It fast-forwards the home checkout
+the previous Dev from its original source. It fast-forwards a clean home checkout
 only after the live Runner answers and its desktop renders.
 
 Managed Dev runs the prepared snapshot. Use `make dev` from a checkout for

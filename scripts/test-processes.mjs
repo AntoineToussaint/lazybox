@@ -104,6 +104,29 @@ try {
   assert.equal(mutations('CleanUpOrphanProcesses').length, 1);
   await expect(command).toBeVisible();
 
+  // What an agent's command left running with no owner (escaped.go) leads the panel: what it costs, which
+  // conversation started it, and Stop. The header shows the machine's load, warning when it exceeds the cores.
+  fixture.processHosting.machine = { load1: 31, load5: 28.4, load15: 24.1, cores: 15 };
+  fixture.processes.push({ id: 'escaped:5120', kind: 'escaped', backend: '', state: 'running', attached: false, hostPid: 0, programPid: 5125, uptimeSeconds: '284400', label: 'zsh -c source …/shell-snapshots/snapshot-zsh.sh && eval while :; do :; done', workspaceId: 'alpha', workspaceName: 'Alpha feature', sessionId: 'alpha-session', conversationTitle: 'Load test', usage: { cpuPercent: 655.8, memoryBytes: String(22 * 1048576), processCount: 30 }, cpuTimeSeconds: '7200' });
+  const escaped = panel.getByRole('region', { name: /Left running with no owner/ });
+  const loop = escaped.getByRole('listitem', { name: /shell-snapshots.*, No owner$/ });
+  await expect(loop).toContainText('started in “Load test”', { timeout: 8000 });
+  await expect(loop).toContainText('655.8% CPU');
+  await expect(loop).toContainText('30 processes');
+  await expect(loop).toContainText('2h 0m of CPU used');
+  await expect(loop).toContainText('outside every host');
+  const load = panel.locator('.processes-load');
+  await expect(load).toHaveText('Load 31.0 on 15 cores');
+  await expect(load).toHaveClass(/tone-warn/);
+  await expect(orphans).toHaveCount(0);
+  await page.screenshot({ path: '.cache/processes-escaped.png' });
+  await loop.getByRole('button', { name: /^Stop zsh -c/ }).click();
+  dialog = page.getByRole('dialog', { name: /^Stop “zsh -c/ });
+  await expect(dialog).toContainText('left them running when it ended');
+  await dialog.getByRole('button', { name: 'Stop process', exact: true }).click();
+  await expect(escaped).toHaveCount(0);
+  assert.equal(mutations('StopProcess').at(-1).body.id, 'escaped:5120');
+
   // A `lazybox run` that went on in the background (a dev server) is a command too: where it listens, what hosts it, and Stop.
   fixture.commands.push({ id: 'bg-dev', sessionId: 'alpha-session', title: 'npm run dev', argv: ['npm', 'run', 'dev'], mode: 'pipe', done: false, background: true, ports: [5173], pid: 7001, offset: '0', output: '' });
   const devServer = panel.getByRole('region', { name: /Commands/ }).getByRole('listitem', { name: 'npm run dev, Running' });

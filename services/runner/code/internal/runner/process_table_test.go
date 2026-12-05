@@ -13,10 +13,13 @@ import (
 func TestProcessFiguresNeverReadTheTableInsideTheRequest(t *testing.T) {
 	release := make(chan struct{})
 	var reads atomic.Int32
-	table := &processTable{read: func(ctx context.Context) ([]byte, error) {
+	table := &processTable{read: func(ctx context.Context) (map[int]psRow, error) {
 		reads.Add(1)
 		<-release
-		return []byte("100 1 12.5 2048 01:00\n101 100 2.5 1024 00:30\n"), nil
+		return map[int]psRow{
+			100: {pid: 100, ppid: 1, cpu: 12.5, rss: 2048 * 1024, uptime: time.Minute},
+			101: {pid: 101, ppid: 100, cpu: 2.5, rss: 1024 * 1024, uptime: 30 * time.Second},
+		}, nil
 	}}
 	answered := make(chan map[int]processSample, 8)
 	for range 8 {

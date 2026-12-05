@@ -22,7 +22,15 @@ A session host (`internal/sessionhost`) is the Runner binary re-executed in a
 private helper mode, exactly as `processguard` does. It is not a child of the
 Runner's process group or session, so a Runner exit, crash, group kill, launchd
 job stop or terminal hangup does not reach it. The program runs under
-`processguard` inside the host, so its descendants still die with the host.
+`processguard` inside the host, so its descendants in its process group die
+with the host. Not every descendant stays there: Claude Code runs each Bash
+tool command in a session of its own (its shell is spawned detached), so what
+a command starts in the background is outside that group. The Runner sets
+Claude Code's `CLAUDE_CODE_SHELL_PREFIX` to a launcher (`<state>/bin/lazybox-tool-shell`,
+`internal/toolshell`) that runs each command and, when its shell ends, stops
+what the command left in its group, telling the agent. A process that leaves
+on purpose (`setsid`, `setpgid`), or one an older Lazybox left, is listed as
+escaped in the Processes panel, with Stop.
 
 A host runs its program in one of three modes:
 
@@ -435,13 +443,23 @@ or not:
 
 - **Agents** (named by their conversation, with provider and workspace),
   **Commands** (with the conversation that started them) and **Terminals**.
+- **Left running with no owner** (first): process groups an agent or a command
+  of this Runner started that left every host (re-parented to init, or detached
+  on purpose), found by Lazybox's mark: an environment naming this Runner's
+  state, or a Claude Code shell-snapshot command line under its subscriptions
+  (`internal/runner/escaped.go`). Each shows the conversation that started it,
+  CPU now, CPU used so far and process count; **Stop…** ends every process of
+  the group, each checked to be the one seen.
 - **Not supervised by this Runner**: hosts no Runner holds, for example after a
   Runner crashed before it could hand them over. Each stops by itself after a
   day without a Runner (`DefaultOrphanAfter`).
 - For each: state (running, starting, exited, not answering), the program's
   PID (the host's on hover), uptime, CPU and memory summed over the host and
-  everything under it (one `ps` sample per refresh, every 3 seconds), and the
-  backend that started it.
+  everything still linked under it by parent (one `ps` sample per refresh,
+  every 3 seconds; a process re-parented away is counted under "Left running
+  with no owner" instead), and the backend that started it.
+- The header shows the machine's load average against its cores, warning when
+  programs wait for a core, whoever the cause.
 - **Open** goes to the agent's conversation, the command's console or the
   shell's terminal tab, switching workspace if needed. **Copy attach** (tmux
   only) copies `tmux -S <socket> attach -t <host>`. **Stop…** asks first and says

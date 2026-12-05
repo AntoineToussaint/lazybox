@@ -358,6 +358,8 @@ export async function startRunnerFixture() {
   const processInventory = () => ({
     processes: [...processes, ...backgroundRuns(), ...[...terminals.values()].filter(t => !t.done).map(t => ({ id: 'host-' + t.id, kind: 'terminal', backend: 'sessionhost', state: 'running', attached: true, hostPid: 4400, programPid: 4401, uptimeSeconds: '30', label: t.title, workspaceId: t.collectionId, workspaceName: collections.find(c => c.id === t.collectionId)?.name || '', terminalId: t.id, usage: usage(0.1, 8, 2) }))],
     hosting: { selected: runnerSettings.processBackend || processHosting.configured, ...processHosting },
+    // The machine's load, only once a suite says what it is.
+    ...(processHosting.machine ? { machine: processHosting.machine } : {}),
   });
 
   // The workspace runtime (WORKSPACE_RUNTIME.md), explicitly fake: no script

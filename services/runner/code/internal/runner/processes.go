@@ -1,13 +1,11 @@
 package runner
 
 import (
-	"bufio"
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -15,6 +13,7 @@ import (
 	"time"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/proctable"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/commands"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/terminals"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sessionhost"
@@ -25,7 +24,8 @@ import (
 type HostedProcess struct {
 	// ID is the session host's.
 	ID string
-	// Kind is "agent", "command" or "terminal".
+	// Kind is "agent", "command" or "terminal", or "escaped": a process group
+	// an agent or a command started that left every host (escaped.go).
 	Kind string
 	// Backend is the one that started the host.
 	Backend string
@@ -47,6 +47,8 @@ type HostedProcess struct {
 	AttachCommand string
 	// Usage sums the host and every process under it.
 	Usage *ProcessUsage
+	// CPUTime is the CPU an escaped group has used since it started.
+	CPUTime time.Duration
 	// Ports are the TCP ports a command's processes listen on.
 	Ports []uint32
 }
@@ -66,6 +68,15 @@ type ProcessUsage struct {
 type ProcessInventory struct {
 	Processes []HostedProcess
 	Hosting   HostingState
+	// Machine is the whole machine's load: starvation shows even when no
+	// process here is the cause. Nil when the system does not say.
+	Machine *MachineLoad
+}
+
+// MachineLoad is the load average over 1, 5 and 15 minutes, and the cores.
+type MachineLoad struct {
+	Load  [3]float64
+	Cores int
 }
 
 type hostRoot struct{ kind, root string }
@@ -179,15 +190,24 @@ func (b *Bench) Processes(ctx context.Context) (ProcessInventory, error) {
 		}
 		inventory.Processes = append(inventory.Processes, p)
 	}
-	if usage, err := b.processTable.sample(b.ctx, pids); err == nil {
+	// The last background read of the process table, never one in this
+	// request: each tree's usage, and what escaped.
+	if table := b.processTable.current(b.ctx); table != nil {
+		usage := sampleTable(table, pids)
 		for i := range inventory.Processes {
 			p := &inventory.Processes[i]
 			if u, ok := usage[p.HostPID]; ok {
 				p.Uptime, p.Usage = u.uptime, &ProcessUsage{CPU: u.cpu, Memory: u.memory, Processes: u.count}
 			}
 		}
+		for _, g := range b.escaped(ctx, table, pids) {
+			inventory.Processes = append(inventory.Processes, g.process)
+		}
 	}
-	order := map[string]int{"agent": 0, "command": 1, "terminal": 2}
+	if load, err := proctable.Load(); err == nil {
+		inventory.Machine = &MachineLoad{Load: load, Cores: runtime.NumCPU()}
+	}
+	order := map[string]int{"escaped": 0, "agent": 1, "command": 2, "terminal": 3}
 	sort.SliceStable(inventory.Processes, func(i, j int) bool {
 		a, c := inventory.Processes[i], inventory.Processes[j]
 		if a.Kind != c.Kind {
@@ -253,6 +273,13 @@ var ErrProcessNotFound = fmt.Errorf("hosted process not found: %w", os.ErrNotExi
 // session is closed (the conversation stays and can continue), a command is
 // cancelled, a terminal is closed. A host no Runner holds is stopped directly.
 func (b *Bench) StopProcess(ctx context.Context, id string) error {
+	if group, ok := strings.CutPrefix(id, escapedPrefix); ok {
+		pgid, err := strconv.Atoi(group)
+		if err != nil || pgid <= 1 {
+			return ErrProcessNotFound
+		}
+		return b.stopEscaped(ctx, pgid)
+	}
 	if command, ok := strings.CutPrefix(id, runProcessPrefix); ok {
 		c, err := b.Commands.Get(command)
 		if err != nil {
@@ -322,15 +349,28 @@ const processesFresh = 3 * time.Second
 
 // processTable is the last read of the process table, for requests: the
 // Processes panel polls every 3 s, and a read (ps) takes seconds on a loaded
-// machine. A request never reads it: it sums the last read, and an old or
-// missing one starts a single background read the next poll sees.
+// machine. A request never reads it: it uses the last read, and an old or
+// missing one starts a single background read the next poll sees. The same
+// read gives each host tree's usage and the processes that escaped every host.
 type processTable struct {
 	mu      sync.Mutex
-	out     []byte
+	rows    map[int]psRow
 	at      time.Time
 	reading bool
 	// read is the table's reader; readProcessTable in the Runner.
-	read func(context.Context) ([]byte, error)
+	read func(context.Context) (map[int]psRow, error)
+}
+
+// current is the last read of the table, nil until one is read; an old or
+// missing one starts a background read.
+func (p *processTable) current(life context.Context) map[int]psRow {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if time.Since(p.at) >= processesFresh && !p.reading {
+		p.reading = true
+		go p.refresh(life)
+	}
+	return p.rows
 }
 
 // sample sums each root's tree from the last read of the table: nothing
@@ -339,17 +379,11 @@ func (p *processTable) sample(life context.Context, roots []int) (map[int]proces
 	if len(roots) == 0 {
 		return nil, nil
 	}
-	p.mu.Lock()
-	out, fresh := p.out, time.Since(p.at) < processesFresh
-	if !fresh && !p.reading {
-		p.reading = true
-		go p.refresh(life)
-	}
-	p.mu.Unlock()
-	if out == nil {
+	rows := p.current(life)
+	if rows == nil {
 		return nil, nil
 	}
-	return sumProcessTrees(out, roots), nil
+	return sampleTable(rows, roots), nil
 }
 
 func (p *processTable) refresh(life context.Context) {
@@ -357,20 +391,13 @@ func (p *processTable) refresh(life context.Context) {
 	if read == nil {
 		read = readProcessTable
 	}
-	out, err := read(life)
+	rows, err := read(life)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.reading = false
 	if err == nil {
-		p.out, p.at = out, time.Now()
+		p.rows, p.at = rows, time.Now()
 	}
-}
-
-// readProcessTable reads the process table once (ps).
-func readProcessTable(ctx context.Context) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	return exec.CommandContext(ctx, "ps", "-A", "-o", "pid=,ppid=,pcpu=,rss=,etime=").Output()
 }
 
 // sampleProcesses reads the process table once (ps) and sums each root's
@@ -379,37 +406,18 @@ func sampleProcesses(ctx context.Context, roots []int) (map[int]processSample, e
 	if len(roots) == 0 {
 		return nil, nil
 	}
-	out, err := readProcessTable(ctx)
+	table, err := readProcessTable(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return sumProcessTrees(out, roots), nil
+	return sampleTable(table, roots), nil
 }
 
-// sumProcessTrees sums each root's tree in a read of the process table.
-func sumProcessTrees(out []byte, roots []int) map[int]processSample {
-	type row struct {
-		ppid   int
-		cpu    float64
-		rss    uint64
-		uptime time.Duration
-	}
-	rows, children := map[int]row{}, map[int][]int{}
-	scanner := bufio.NewScanner(bytes.NewReader(out))
-	for scanner.Scan() {
-		f := strings.Fields(scanner.Text())
-		if len(f) < 5 {
-			continue
-		}
-		pid, err1 := strconv.Atoi(f[0])
-		ppid, err2 := strconv.Atoi(f[1])
-		if err1 != nil || err2 != nil {
-			continue
-		}
-		cpu, _ := strconv.ParseFloat(f[2], 64)
-		rss, _ := strconv.ParseUint(f[3], 10, 64)
-		rows[pid] = row{ppid: ppid, cpu: cpu, rss: rss * 1024, uptime: parseElapsed(f[4])}
-		children[ppid] = append(children[ppid], pid)
+// sampleTable sums each root's tree in one read of the process table.
+func sampleTable(rows map[int]psRow, roots []int) map[int]processSample {
+	children := map[int][]int{}
+	for pid, r := range rows {
+		children[r.ppid] = append(children[r.ppid], pid)
 	}
 	samples := map[int]processSample{}
 	for _, root := range roots {

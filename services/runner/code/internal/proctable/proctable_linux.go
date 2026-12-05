@@ -36,6 +36,24 @@ func group(pgid int) ([]int, error) {
 	return pids, nil
 }
 
+func load() ([3]float64, error) {
+	var out [3]float64
+	data, err := os.ReadFile("/proc/loadavg")
+	if err != nil {
+		return out, err
+	}
+	fields := strings.Fields(string(data))
+	if len(fields) < 3 {
+		return out, os.ErrInvalid
+	}
+	for i := range out {
+		if out[i], err = strconv.ParseFloat(fields[i], 64); err != nil {
+			return out, err
+		}
+	}
+	return out, nil
+}
+
 func parent(pid int) (int, error) {
 	stat, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
 	if err != nil {

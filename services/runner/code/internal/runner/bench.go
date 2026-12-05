@@ -197,6 +197,8 @@ type Bench struct {
 	// stops what a command leaves running (internal/toolshell); "" when it
 	// could not be installed: commands then run as Claude Code runs them.
 	toolShell string
+	// escapes caches which processes carry this Runner's mark (escaped.go).
+	escapes escapeMarks
 	// PushReviewedBranch can be supplied by a repository transport. The default uses the authenticated Git publisher.
 	PushReviewedBranch func(context.Context, string, string, string, string, string) (gitpublish.Pushed, error)
 	extensionRunMu     sync.Mutex

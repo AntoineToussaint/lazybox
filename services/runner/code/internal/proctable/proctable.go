@@ -15,6 +15,10 @@ var ErrUnsupported = errors.New("the process table cannot be read on this system
 // Group is the PIDs of every process in process group pgid.
 func Group(pgid int) ([]int, error) { return group(pgid) }
 
+// Load is the machine's load average over 1, 5 and 15 minutes: how many
+// processes wanted a core, on average.
+func Load() ([3]float64, error) { return load() }
+
 // Parent is process pid's parent PID.
 func Parent(pid int) (int, error) { return parent(pid) }
 

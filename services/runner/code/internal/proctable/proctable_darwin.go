@@ -43,6 +43,26 @@ func procargs(pid int) (path string, argv, env []string, err error) {
 	return path, fields[:argc], fields[argc:], nil
 }
 
+// load reads vm.loadavg: struct loadavg { fixpt_t ldavg[3]; long fscale; }.
+func load() ([3]float64, error) {
+	data, err := unix.SysctlRaw("vm.loadavg")
+	if err != nil {
+		return [3]float64{}, err
+	}
+	if len(data) < 24 {
+		return [3]float64{}, errors.New("short load average")
+	}
+	scale := float64(binary.LittleEndian.Uint64(data[16:24]))
+	if scale == 0 {
+		return [3]float64{}, errors.New("no load average scale")
+	}
+	var out [3]float64
+	for i := range out {
+		out[i] = float64(binary.LittleEndian.Uint32(data[i*4:])) / scale
+	}
+	return out, nil
+}
+
 func parent(pid int) (int, error) {
 	info, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
 	if err != nil {

@@ -20,6 +20,7 @@ const (
 	MissionBriefChanged   = "mission.brief_changed"
 	MissionStopped        = "mission.stopped"
 	MissionCanceled       = "mission.canceled"
+	MissionDeleted        = "mission.deleted"
 	GoalCreated           = "goal.created"
 	TaskCreated           = "task.created"
 	TaskBriefChanged      = "task.brief_changed"
@@ -45,7 +46,7 @@ var Versions = map[string]int{
 	PullPublished: 1, CheckCompleted: 1, CheckPending: 1, CheckFailed: 1,
 	DeliveryAssessed: 1, VerdictRecorded: 2, FindingFiled: 1, FindingDisposed: 1, NoticeDismissed: 1, RuleIntent: 1, RuleCompleted: 1, RuleFailed: 1, PhaseEntered: 1, EscalationRaised: 1, NotificationRequested: 1,
 	CandidateReserved: 1, CandidateReady: 1, CandidateChecked: 1, CandidateAccepted: 1,
-	MissionProcessAllowed: 1, MissionCreated: 1, MissionProcessPinned: 1, MissionBriefChanged: 1, MissionCanceled: 1, MissionStopped: 1,
+	MissionProcessAllowed: 1, MissionCreated: 1, MissionProcessPinned: 1, MissionBriefChanged: 1, MissionCanceled: 1, MissionStopped: 1, MissionDeleted: 1,
 	GoalCreated: 1, TaskCreated: 1, TaskBriefChanged: 1, TaskEdgeAdded: 1, TaskCanceled: 1,
 	TaskAssigned: 1, AttemptStarted: 1, AttemptEnded: 1, TaskReported: 1, EvidenceRecorded: 1,
 	GateRequested: 1, GatePassed: 1, GateRejected: 1,

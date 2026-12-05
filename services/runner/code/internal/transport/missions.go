@@ -52,6 +52,9 @@ func (s *Service) ListMissions(ctx context.Context, _ *pb.ListMissionsRequest) (
 	}
 	out := &pb.ListMissionsResponse{}
 	for _, m := range store.Missions() {
+		if m.State.Deleted {
+			continue
+		}
 		out.Missions = append(out.Missions, s.wireMission(ctx, m.State, m.Err, false))
 	}
 	return out, nil
@@ -190,7 +193,7 @@ func (s *Service) UpdateMission(ctx context.Context, r *pb.UpdateMissionRequest)
 	}
 	if state.Process.ApprovalRequired && !state.ProcessAllowed {
 		switch r.Change.(type) {
-		case *pb.UpdateMissionRequest_AllowProcessDigest, *pb.UpdateMissionRequest_Cancel:
+		case *pb.UpdateMissionRequest_AllowProcessDigest, *pb.UpdateMissionRequest_Cancel, *pb.UpdateMissionRequest_Delete:
 		default:
 			return nil, grpcError(codes.FailedPrecondition, errors.New("allow this repository process in the inbox first"))
 		}
@@ -210,6 +213,16 @@ func (s *Service) UpdateMission(ctx context.Context, r *pb.UpdateMissionRequest)
 		state, err = store.EditMission(id, work.Human, key, c.Edit.GetTitle(), c.Edit.GetBrief())
 	case *pb.UpdateMissionRequest_Cancel:
 		state, err = s.Bench.CancelMission(ctx, id, key, c.Cancel.GetReason())
+	case *pb.UpdateMissionRequest_Delete:
+		if !c.Delete {
+			return nil, grpcError(codes.InvalidArgument, errors.New("confirm mission deletion"))
+		}
+		if !state.Deleted {
+			state, err = s.Bench.CancelMission(ctx, id, "mission/delete/cancel", "Mission deleted")
+			if err == nil {
+				state, _, err = store.Append(id, work.Draft{Subject: work.MissionSubject, Type: work.MissionDeleted, Actor: work.Human, Idempotency: "mission/deleted"})
+			}
+		}
 	case *pb.UpdateMissionRequest_AddGoal:
 		state, created, err = store.AddGoal(id, work.Human, key, c.AddGoal.GetTitle())
 	case *pb.UpdateMissionRequest_AddTask:
@@ -470,6 +483,7 @@ func (s *Service) wireMission(ctx context.Context, state *work.State, readErr er
 		out.PendingProcessYaml = string(raw)
 	}
 	out.Accepted = state.Accepted
+	out.Deleted = state.Deleted
 	if p := state.Publication; p.Head != "" {
 		out.Publication = &pb.MissionEvidence{Kind: "pr", Repository: p.Repository, Number: p.Number, Head: p.Head, Ref: p.Ref, Outcome: p.Outcome, Detail: p.Detail, Url: fmt.Sprintf("https://github.com/%s/pull/%d", p.Repository, p.Number)}
 	}
@@ -682,6 +696,8 @@ func eventSummary(state *work.State, e work.Event) string {
 		return "Mission brief changed"
 	case work.MissionCanceled:
 		return "Mission canceled" + with(p.Reason)
+	case work.MissionDeleted:
+		return "Mission deleted"
 	case work.GoalCreated:
 		return "Goal added" + with(p.Title)
 	case work.TaskCreated:

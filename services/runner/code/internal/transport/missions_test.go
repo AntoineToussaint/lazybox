@@ -50,6 +50,38 @@ func getMission(t *testing.T, f *terminalFixture, owner context.Context, id stri
 	return m
 }
 
+func TestDeleteMissionStopsAndRemovesItFromDirectory(t *testing.T) {
+	f := newTerminalFixture(t)
+	ctx := timeout(t)
+	owner := bearer(ctx, ownerToken)
+	id, task := missionWithTask(t, f, owner)
+	if _, err := f.client.UpdateMission(owner, &pb.UpdateMissionRequest{MissionId: id, Change: &pb.UpdateMissionRequest_Assign{Assign: &pb.TaskAssign{TaskId: task, SessionId: f.conversation.ID}}}); err != nil {
+		t.Fatal(err)
+	}
+	request := &pb.UpdateMissionRequest{MissionId: id, OperationId: "delete", Change: &pb.UpdateMissionRequest_Delete{Delete: true}}
+	if _, err := f.client.UpdateMission(bearer(ctx, f.agentToken), request); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("agent delete: %v", err)
+	}
+	for range 2 {
+		mission, err := f.client.UpdateMission(owner, request)
+		if err != nil || !mission.GetDeleted() || !mission.GetCanceled() {
+			t.Fatalf("delete: %v, %v", mission, err)
+		}
+	}
+	list, err := f.client.ListMissions(owner, &pb.ListMissionsRequest{})
+	if err != nil || len(list.GetMissions()) != 0 {
+		t.Fatalf("list after deletion: %v, %v", list, err)
+	}
+	state, err := f.bench.Work.Mission(id)
+	if err != nil || !state.Stopped || !state.Deleted {
+		t.Fatalf("stored deletion: %v, %v", state, err)
+	}
+	if f.bench.Active(f.conversation.ID) || !f.bench.Active(f.elsewhere.ID) {
+		t.Fatal("deletion should stop the assigned execution and leave unrelated executions running")
+	}
+	taskOf(t, getMission(t, f, owner, id), task)
+}
+
 // Solo pair end to end through the authenticated Runner: the person assigns
 // a task to a conversation; the agent's own `lazybox run` and a run from the
 // workspace terminal attach as evidence; a commit through the PR loop pins a

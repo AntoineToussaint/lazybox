@@ -18,6 +18,7 @@ const POLL_MS = 4000;
 class MissionStore {
   private snapshot: Snapshot = empty;
   readonly details = new Map<string, Mission>();
+  private deleted = new Set<string>();
   private listeners = new Set<() => void>();
   private timer?: ReturnType<typeof setInterval>;
   private reading = false;
@@ -44,7 +45,7 @@ class MissionStore {
       const list = await this.api.listMissions({}, { timeoutMs: 8000 });
       // A mutation can finish while the list request is in flight. Keep its
       // result until a list started after the mutation can supersede it.
-      const missions = new Map(list.missions.map(mission => [mission.id, mission]));
+      const missions = new Map(list.missions.filter(mission => !this.deleted.has(mission.id)).map(mission => [mission.id, mission]));
       for (const mission of this.snapshot.missions) {
         const listed = missions.get(mission.id);
         if (!before.has(mission) && (!listed || listed.seq <= mission.seq)) missions.set(mission.id, mission);
@@ -56,6 +57,14 @@ class MissionStore {
   }
   /** A mission the Runner just returned (a change, a detailed read) replaces the listed one. */
   put(mission: Mission) {
+    if (mission.deleted) {
+      if (this.deleted.has(mission.id)) return;
+      this.deleted.add(mission.id);
+      this.details.delete(mission.id);
+      this.set({ missions: this.snapshot.missions.filter(m => m.id !== mission.id) });
+      return;
+    }
+    if (this.deleted.has(mission.id)) return;
     const previous = this.snapshot.missions.find(m => m.id === mission.id);
     if (previous && previous.seq > mission.seq) return;
     if (mission.events.length) this.details.set(mission.id, mission);

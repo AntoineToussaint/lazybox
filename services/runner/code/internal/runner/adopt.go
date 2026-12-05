@@ -370,7 +370,7 @@ func (b *Bench) reconnect(ctx context.Context, e *Execution, live *engine.Engine
 		delete(b.items, e.ID)
 		next = nil
 	}
-	delete(b.archives, e.ID)
+	b.forgetArchiveLocked(e.ID)
 	b.mu.Unlock()
 	// Nothing reaches the detached execution any more: its readers end with
 	// engine.ErrDetached and reconnect to its successor, which opened the

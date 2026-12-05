@@ -225,19 +225,24 @@ type Bench struct {
 	probes              int
 	History             sessionstore.Store
 	archives            map[string]*Execution
-	enrollments         map[string]*Enrollment
-	AccountFactory      func(context.Context, accounts.Profile) (NativeAccount, error)
-	profileMu           sync.RWMutex
-	profiles            []accounts.Profile
-	mu                  sync.Mutex
-	Config              Config
-	Accounts            *accounts.State
-	Commands            *commands.Manager
-	terminalStart       sync.Mutex
-	terminalHandoffs    sync.Map
-	Terminals           *terminals.Manager
-	Attachments         *attachments.Store
-	Collections         *collections.Manager
+	// archivesEpoch counts invalidations of archives (forgetArchiveLocked):
+	// a load that ran across one is not kept. loading shares one load of an
+	// ended conversation among concurrent readers (Get).
+	archivesEpoch    uint64
+	loading          map[string]*archiveLoad
+	enrollments      map[string]*Enrollment
+	AccountFactory   func(context.Context, accounts.Profile) (NativeAccount, error)
+	profileMu        sync.RWMutex
+	profiles         []accounts.Profile
+	mu               sync.Mutex
+	Config           Config
+	Accounts         *accounts.State
+	Commands         *commands.Manager
+	terminalStart    sync.Mutex
+	terminalHandoffs sync.Map
+	Terminals        *terminals.Manager
+	Attachments      *attachments.Store
+	Collections      *collections.Manager
 	// Artifacts holds each workspace's versioned documents (artifacts.go).
 	Artifacts *artifacts.Store
 	watchers  sync.WaitGroup
@@ -603,34 +608,77 @@ func New(cfg Config) (*Bench, error) {
 	return b, nil
 }
 
+// archiveLoad is one load of an ended conversation that readers share.
+type archiveLoad struct {
+	done chan struct{}
+	e    *Execution
+	err  error
+}
+
+// Get returns a live conversation, or an ended one read from its record and
+// journal. The database and the journal are read outside b.mu: every RPC
+// needs that lock, and a slow disk must not hold them all.
 func (b *Bench) Get(id string) (*Execution, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
 	if ids, err := b.History.Deleted(b.ctx, id); err != nil {
 		return nil, err
 	} else if len(ids) > 0 {
 		return nil, os.ErrNotExist
 	}
+	b.mu.Lock()
 	if e := b.items[id]; e != nil {
+		b.mu.Unlock()
 		return e, nil
 	}
 	if e := b.archives[id]; e != nil {
+		b.mu.Unlock()
 		return e, nil
 	}
+	if load := b.loading[id]; load != nil {
+		b.mu.Unlock()
+		<-load.done
+		return load.e, load.err
+	}
+	load := &archiveLoad{done: make(chan struct{})}
+	if b.loading == nil {
+		b.loading = map[string]*archiveLoad{}
+	}
+	b.loading[id] = load
+	epoch := b.archivesEpoch
+	b.mu.Unlock()
+	defer close(load.done)
 	record, err := b.History.Get(b.ctx, id)
+	var e *Execution
+	if err == nil {
+		e, err = b.restore(record)
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	delete(b.loading, id)
 	if err != nil {
+		load.err = err
 		return nil, err
 	}
-	e, err := b.restore(record)
-	if err != nil {
-		return nil, err
+	// It started meanwhile (a resume): the live one is the conversation.
+	if live := b.items[id]; live != nil {
+		load.e = live
+		return live, nil
 	}
 	// An attempt whose agent is still starting is no ended conversation: its
-	// stand-in is not kept, and readers are told to come back (Starting).
-	if !b.pending[id] {
+	// stand-in is not kept, and readers are told to come back (Starting). One
+	// forgotten while it loaded (deleted, resumed, reconciled) is not kept
+	// either: what was read may be what changed.
+	if !b.pending[id] && b.archivesEpoch == epoch {
 		b.archives[id] = e
 	}
+	load.e = e
 	return e, nil
+}
+
+// forgetArchiveLocked drops an ended conversation's stand-in, and any load
+// of it under way; b.mu is held.
+func (b *Bench) forgetArchiveLocked(id string) {
+	delete(b.archives, id)
+	b.archivesEpoch++
 }
 
 // Starting reports whether the attempt's record exists while its agent has

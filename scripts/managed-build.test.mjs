@@ -141,6 +141,16 @@ test('standalone Dev restarts and Working activates the staged revision without 
   const f = await fixture(t);
   await mkdir(join(f.remote, 'scripts'));
   await writeFile(join(f.remote, 'scripts/managed-build.mjs'), '// supported');
+  const desktopDir = join(f.remote, 'Lazybox Dev.app/Contents/MacOS');
+  await mkdir(desktopDir, { recursive: true });
+  await writeFile(join(desktopDir, 'lazybox-v2-desktop'), `#!/usr/bin/env node
+const fs = require('node:fs');
+const env = process.env;
+if (!fs.existsSync(env.LAZYBOX_V2_ENVIRONMENTS + '/dev/launch.lock/control.json')) process.exit(8);
+if (fs.existsSync(env.LAZYBOX_V2_ENVIRONMENTS + '/fail-handoff')) process.exit(7);
+fs.writeFileSync(env.LAZYBOX_DEV_DESKTOP_READY, 'workspace-ready');
+setInterval(() => {}, 1000);
+`, { mode: 0o755 });
   await writeFile(join(f.remote, '.gitignore'), 'ignored-input\n');
   await writeFile(join(f.remote, 'Makefile'), 'deps:\n\t@true\n');
   await writeFile(join(f.remote, 'scripts/environments.mjs'), `
@@ -157,6 +167,7 @@ test('standalone Dev restarts and Working activates the staged revision without 
       await writeFile('validated-artifact', process.cwd(), { flag: 'wx' });
     } else if (process.argv[2] === 'prepared-dev') {
       if (await readFile('validated-artifact', 'utf8') !== process.cwd()) throw new Error('launch did not reuse the validated build');
+      if (process.env.LAZYBOX_HANDOFF_DESKTOP_PID) process.kill(Number(process.env.LAZYBOX_HANDOFF_DESKTOP_PID), 0);
       if (existsSync('fail-live-launch')) process.exit(9);
       const lock = join(root, 'dev/launch.lock');
       await mkdir(lock);
@@ -190,6 +201,10 @@ test('standalone Dev restarts and Working activates the staged revision without 
   try {
     await rebuild({ ...request, channel: 'dev' });
     const first = JSON.parse(await readFile(join(lock, 'control.json')));
+    await writeFile(join(f.root, 'fail-handoff'), '');
+    await assert.rejects(rebuild({ ...request, channel: 'dev' }), /channels failed/);
+    assert.deepEqual(JSON.parse(await readFile(join(lock, 'control.json'))), first);
+    await rm(join(f.root, 'fail-handoff'));
     await writeFile(join(f.home, 'ignored-input'), 'local only');
     await rebuild({ ...request, channel: 'dev' });
     const second = JSON.parse(await readFile(join(lock, 'control.json')));

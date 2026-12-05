@@ -85,7 +85,7 @@ import { Icon } from './Icons';
 
 export { builtinPanels, type ModuleProps, type PanelModule } from './PanelRegistry';
 
-type Props = { modules?: Readonly<Record<string, PanelModule>>; fixedWorkspaceId?: string; connection: RunnerConnection; viewState?: ViewStateStore; initialTarget?: ViewTarget; host?: WorkspaceHost; onOpenViewer?(sessionId: string, commandId: string): Promise<void>; onTargetChange?(target: ViewTarget): Promise<void> | void };
+type Props = { readyContent?: React.ReactNode; modules?: Readonly<Record<string, PanelModule>>; fixedWorkspaceId?: string; connection: RunnerConnection; viewState?: ViewStateStore; initialTarget?: ViewTarget; host?: WorkspaceHost; onOpenViewer?(sessionId: string, commandId: string): Promise<void>; onTargetChange?(target: ViewTarget): Promise<void> | void };
 /** What the page of one Runner gets besides the window's props. */
 type ViewProps = Props & {
   /** Shown once the page is up: the conversation (or workspace) a switch from another Runner asked for. */
@@ -190,7 +190,7 @@ function loadPages(viewState: ViewStateStore | undefined, key: string, fallback:
 const AGENTS_PREFERENCE = 'workspace.sidebar-agents';
 const readAgentsChoice = (viewState?: ViewStateStore): SidebarAgents | undefined => { try { const value = readPreference(viewState, AGENTS_PREFERENCE); return isSidebarAgents(value) ? value : undefined; } catch { return undefined; } };
 
-function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = emptyTarget(), host, onOpenViewer, onTargetChange, reveal, ownWindows = true }: ViewProps) {
+function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, initialTarget = emptyTarget(), host, onOpenViewer, onTargetChange, reveal, ownWindows = true }: ViewProps) {
   const webPopouts = !!host?.webViews?.reclaim;
   const keyboardHint = useKeyboardNavigation(viewState);
   const keymap = useKeymap(viewState);
@@ -1167,6 +1167,7 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
   const kindsShown = new Map<string, 'shown' | 'window'>([...detachedPanels.map(panel => [panel.kind, 'window'] as const), ...page.popouts.flatMap(group => group.panels.map(panel => [panel.kind, 'window'] as const)), ...shown.filter(panel => !page.popouts.some(group => group.panels.includes(panel)) && !panel.detached).map(panel => [panel.kind, 'shown'] as const)]);
 
   return <WorkbenchContext.Provider value={missionOpen ? undefined : workbench}><main className="workspace-shell" data-workspace-details={display.workspaceDetails}>
+    {ownWindows && info && catalogLoaded && readyContent}
     <LeaderMenu hint={keyboardHint}/>
     <CommandCenter viewState={viewState} navigator={navigator}/>
     <WorkspaceHeader onBack={canGoBack ? goBack : undefined} app={fixedWorkspaceId ? undefined : host?.app} pages={layout.pages} selectedPage={page.id} missions={missionOpen} onOpenMissions={() => { selectMission(''); showMissionsPage(); }} settings={settings} pending={!!pending} fixedWorkspace={!!fixedWorkspaceId} navigatorOpen={navigatorOpen}

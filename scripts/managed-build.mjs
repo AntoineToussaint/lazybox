@@ -9,6 +9,9 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { setAsideStaleLock } from './directory-lock.mjs';
 
+import { environmentPaths, startWorkingDesktop, waitForDesktop, DESKTOP_WINDOW_LIMIT_MS } from './environments.mjs';
+import { stopProcessGroup } from './desktop-dev.mjs';
+
 const exec = promisify(execFile);
 async function git(cwd, ...args) {
   return (await exec('git', args, { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } })).stdout.trim();
@@ -54,7 +57,7 @@ async function exists(path) {
 async function controlFile(lock) {
   return JSON.parse(await readFile(join(lock, 'control.json'), 'utf8'));
 }
-export async function stopDev(lock) {
+export async function stopDev(lock, beforeStop) {
   if (!await exists(lock)) return;
   const { pid } = JSON.parse(await readFile(join(lock, 'owner.json'), 'utf8'));
   if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error('Invalid Dev launcher owner');
@@ -76,6 +79,7 @@ export async function stopDev(lock) {
       if (field && await exists(join(field.slice(1), 'scripts', 'environments.mjs'))) control.source = field.slice(1);
     } catch { /* fall back to the unchanged home checkout */ }
   }
+  await beforeStop?.();
   try { await writeFile(join(lock, 'stop-' + control.nonce), '', { flag: 'wx', mode: 0o600 }); }
   catch (error) { if (error.code !== 'EEXIST') throw error; }
   for (let i = 0; i < 300 && await exists(lock); i++) await delay(100);
@@ -127,7 +131,7 @@ async function dev({ home, root, revision, env }) {
   const builds = join(root, 'dev', 'builds'), lock = join(root, 'dev', 'launch.lock');
   await mkdir(builds, { recursive: true });
   const candidate = await mkdtemp(join(builds, 'build-source-'));
-  let previous, live = false;
+  let previous, handoffDesktop, live = false;
   try {
     const source = await archiveSource(home, candidate, revision);
     if (!await exists(join(source, 'scripts/managed-build.mjs'))) throw new Error('Selected main has no managed Dev launcher');
@@ -141,7 +145,15 @@ async function dev({ home, root, revision, env }) {
     if (await git(home, 'rev-parse', 'HEAD') !== previousRevision) throw new Error('Home moved during Dev preparation');
     await git(home, 'merge-base', '--is-ancestor', 'HEAD', revision);
     if (syncHome) await git(home, 'read-tree', '--dry-run', '-u', '-m', 'HEAD', revision);
-    previous = await stopDev(lock);
+    previous = await stopDev(lock, async () => {
+      const paths = environmentPaths(root, 'dev');
+      const receipt = join(candidate, 'handoff-ready');
+      handoffDesktop = startWorkingDesktop(join(source, paths.productName + '.app'), paths.endpoint,
+        { ...env, LAZYBOX_DESKTOP_VALIDATION: '1', LAZYBOX_REQUIRE_WORKSPACE_READY: '1' }, receipt);
+      await once(handoffDesktop, 'spawn');
+      await waitForDesktop(receipt, handoffDesktop, () => false, DESKTOP_WINDOW_LIMIT_MS, 'workspace-ready');
+      env = { ...env, LAZYBOX_HANDOFF_DESKTOP_PID: String(handoffDesktop.pid) };
+    });
     await launchDev({ source, root, revision, prepared: true, env });
     live = true;
     if (!await canSyncHome(home, revision)) return 'running (home retained its local recovery pin)';
@@ -158,6 +170,7 @@ async function dev({ home, root, revision, env }) {
     }
     throw error;
   } finally {
+    if (handoffDesktop?.exitCode === null && !handoffDesktop.signalCode) await stopProcessGroup(handoffDesktop);
     if (!live) await rm(candidate, { recursive: true, force: true });
   }
 }

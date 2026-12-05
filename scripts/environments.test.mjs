@@ -460,6 +460,9 @@ test('managed Dev waits for its own native desktop receipt and detects an exited
   assert.equal(done, false);
   await writeFile(receipt, 'ready');
   await waiting;
+  await assert.rejects(waitForDesktop(receipt, desktop, () => false, 25, 'workspace-ready'), /no readable window/);
+  await writeFile(receipt, 'workspace-ready');
+  await waitForDesktop(receipt, desktop, () => false, 1000, 'workspace-ready');
   await assert.rejects(waitForDesktop(receipt, { ...desktop, exitCode: 1 }, () => false), /did not finish/);
 });
 

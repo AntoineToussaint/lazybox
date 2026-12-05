@@ -507,6 +507,11 @@ which are hidden directories.
 Latest to Dev builds a snapshot of the fetched revision, then starts its
 packaged desktop and standalone Runner with temporary state. If either
 fails to become ready, the current launcher and home checkout stay in place.
+When replacing a running Dev, the candidate first opens a temporary desktop on
+the current Dev endpoint. Its themed workspace must load Runner info and the
+workspace catalog before the old launcher receives a stop request. This window
+stays open through the Runner restart and replacement desktop startup. Runner
+requests can briefly be unavailable while ownership of the existing state changes.
 After validation, the action launches the same compiled artifacts with
 Dev's persistent state. If that launch fails, the action attempts to restart
 the previous Dev from its original source. It fast-forwards a clean home checkout

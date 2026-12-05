@@ -33,17 +33,21 @@ pub fn set_window_background(
 /// unstyled is a failed launch. Dev and Working builds only (both are debug
 /// builds); an installed release has no such launcher.
 #[tauri::command]
-pub fn desktop_page_ready() -> Result<(), String> {
+pub fn desktop_page_ready(workspace: Option<bool>) -> Result<(), String> {
+    let require_workspace = std::env::var_os("LAZYBOX_REQUIRE_WORKSPACE_READY").is_some();
+    if require_workspace && workspace != Some(true) {
+        return Ok(());
+    }
     #[cfg(debug_assertions)]
     if let Some(receipt) = std::env::var_os("LAZYBOX_DEV_DESKTOP_READY") {
-        write_ready(std::path::Path::new(&receipt)).map_err(|e| e.to_string())?;
+        let message = if require_workspace {
+            "workspace-ready"
+        } else {
+            "ready"
+        };
+        std::fs::write(receipt, message).map_err(|e| e.to_string())?;
     }
     Ok(())
-}
-
-#[cfg_attr(not(debug_assertions), allow(dead_code))]
-fn write_ready(receipt: &std::path::Path) -> std::io::Result<()> {
-    std::fs::write(receipt, b"ready")
 }
 
 /// The steps Zoom In / Zoom Out walk, like a browser's.

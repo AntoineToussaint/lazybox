@@ -466,10 +466,10 @@ export const DESKTOP_WINDOW_LIMIT_MS = 5 * 60_000, DESKTOP_BUILD_LIMIT_MS = 30 *
 // The receipt is written when a page of the app has rendered with its theme
 // (apps/desktop/src/ready.tsx), not when the process starts: an app that opens
 // a blank or unstyled window never reports, and the launch fails at the limit.
-export async function waitForDesktop(receipt, desktop, stopping, limitMs = DESKTOP_BUILD_LIMIT_MS) {
+export async function waitForDesktop(receipt, desktop, stopping, limitMs = DESKTOP_BUILD_LIMIT_MS, expected = 'ready') {
   const deadline = Date.now() + limitMs;
   while (!stopping() && desktop.pid && desktop.exitCode === null && !desktop.signalCode && Date.now() < deadline) {
-    try { if (await readFile(receipt, 'utf8') === 'ready') return; }
+    try { if (await readFile(receipt, 'utf8') === expected) return; }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
     await new Promise(resolve => setTimeout(resolve, 250));
   }
@@ -548,7 +548,7 @@ export async function stopProcesses(pids, limitMs = 10_000) {
 }
 async function closeLeftoverDevDesktops(environmentRoot, paths) {
   const stdout = await new Promise((done, fail) => execFile('ps', ['-Aww', '-o', 'pid=', '-o', 'command='], { maxBuffer: 16 * 1024 * 1024 }, (error, out) => error ? fail(error) : done(out)));
-  const pids = leftoverDevDesktops(stdout, environmentRoot, paths);
+  const pids = leftoverDevDesktops(stdout, environmentRoot, paths).filter(pid => pid !== Number(process.env.LAZYBOX_HANDOFF_DESKTOP_PID));
   if (pids.length) console.log(`Closing ${pids.length === 1 ? 'a Dev window' : `${pids.length} Dev windows`} left open by an earlier launch.`);
   await stopProcesses(pids);
 }
@@ -668,13 +668,13 @@ async function launch(environmentRoot, channel, { validate = false, prepared = f
       if (channel === 'dev' && !validate) await closeLeftoverDevDesktops(environmentRoot, paths);
       desktop = channel === 'dev' && !prepared
         ? spawn(join(source, 'node_modules/.bin/tauri'), ['dev', '--config', JSON.stringify(desktopDevConfig(paths, ui.url, ui.nonce)), '--', '--', '--endpoint', paths.endpoint], { cwd: join(source, 'apps/desktop'), env: { ...buildEnv, ...(desktopReceipt && { LAZYBOX_DEV_DESKTOP_READY: desktopReceipt }), CARGO_TARGET_DIR: join(environmentRoot, 'build', 'dev') }, stdio: 'inherit', detached: true })
-        : startWorkingDesktop(app, paths.endpoint, validate ? { ...buildEnv, LAZYBOX_DESKTOP_VALIDATION: '1' } : buildEnv, desktopReceipt || process.env.LAZYBOX_WORKING_DESKTOP_READY);
+        : startWorkingDesktop(app, paths.endpoint, { ...buildEnv, ...(validate && { LAZYBOX_DESKTOP_VALIDATION: '1' }), ...(prepared && { LAZYBOX_REQUIRE_WORKSPACE_READY: '1' }) }, desktopReceipt || process.env.LAZYBOX_WORKING_DESKTOP_READY);
       // Once the Working app exits there is no client left to close. Avoid
       // retaining a PID that could be reused before the launcher stops.
       if (channel === 'working') desktop.once('exit', () => { desktop = undefined; });
       desktop.on('error', error => console.error(`Desktop launch failed: ${error.message}`));
       const readyFile = desktopReceipt || (channel === 'working' && process.env.LAZYBOX_WORKING_DESKTOP_READY);
-      if (readyFile) await waitForDesktop(readyFile, desktop, () => stopping || runner.exitCode !== null || runner.signalCode, channel === 'working' ? DESKTOP_WINDOW_LIMIT_MS : DESKTOP_BUILD_LIMIT_MS);
+      if (readyFile) await waitForDesktop(readyFile, desktop, () => stopping || runner.exitCode !== null || runner.signalCode, prepared || channel === 'working' ? DESKTOP_WINDOW_LIMIT_MS : DESKTOP_BUILD_LIMIT_MS, prepared ? 'workspace-ready' : 'ready');
       if (validate) {
         validated = true;
         stop();

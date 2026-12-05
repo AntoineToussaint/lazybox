@@ -117,10 +117,10 @@ it as limited and offers it again until the provider reports a limit. It acts at
 once on a row whose reset has passed; before the reset it asks you first. A
 sign-in or billing problem has no **Mark available**: signing in again fixes it.
 
-### Switching by itself: the Subscription rotation extension
+### Switching by itself: the Subscription Management extension
 
 Lazybox does not move a conversation to another account by itself. If you want
-it to, open **Settings → Extensions**. Find **Subscription rotation** and choose
+it to, open **Settings → Extensions**. Find **Subscription Management** and choose
 **Install**. Read its permissions and choose **Allow and turn on**. From then
 on, a conversation that reaches a limit moves to another signed-in account of
 the same provider with one quiet line in the chat (*Switched to Work Codex ·
@@ -135,7 +135,7 @@ keep working past a usage limit; remove `switch:claude` from its
 [Extensions → account policies](extensions.md#account-policies).
 
 If automatic switching was on for you before it moved, it stays on: Lazybox
-added and allowed Subscription rotation for you, with your settings, and says
+added and allowed Subscription Management for you, with your settings, and says
 so once, with a button to Settings → Extensions.
 
 ## Control it
@@ -144,7 +144,7 @@ so once, with a button to Settings → Extensions.
 | --- | --- |
 | Run Claude on an API key | Settings → Agents & workspaces → Claude → **Use an Anthropic API key**. |
 | Switch a conversation now | The limit card's **Switch to …**, or ⋯ → **Switch subscription…**. |
-| Switch automatically at a limit | Add and allow **Subscription rotation** in Settings → Extensions. |
+| Switch automatically at a limit | Add and allow **Subscription Management** in Settings → Extensions. |
 | Keep one conversation on its account (with rotation on) | Untick **Switch subscriptions automatically** when you start it (CLI: `--no-rotate`). |
 | Never switch onto an account (with rotation on) | Turn off **Automatic switching** on its card in Settings → Subscriptions. |
 | Track cost per workspace | Choose **Metered · track workspace cost** as the Gateway under *Model & context* when starting a conversation (it shows when the Runner has the metered gateway); the Usage & cost panel and the chat's usage line then count it. Settings → Pricing holds the rates. |

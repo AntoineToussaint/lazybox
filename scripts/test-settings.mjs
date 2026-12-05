@@ -11,7 +11,7 @@ import { collectContextPageErrors, drainPageErrors } from './fixtures/page-error
 const fixture = await startRunnerFixture();
 // This suite enrolls Claude through Lazybox and toggles automatic switching per
 // account: both are opt-in (CLAUDE_COMPLIANCE.md). Claude sign-in in Lazybox
-// is turned on, and Subscription rotation installed and allowed, as the person
+// is turned on, and Subscription Management installed and allowed, as the person
 // would in Settings; scripts/test-claude-compliance.mjs covers them off.
 fixture.runnerSettings.claudeSubscriptionSignIn = true;
 fixture.availability.codex.latestVersion = '0.99.0';

@@ -1,6 +1,6 @@
-// Fixture only: the Cost dashboard example extension (EXTENSIONS.md) with six
+// Fixture only: a previously installed Cost dashboard extension with six
 // weeks of usage across two workspaces, six conversations and five models.
-// From an empty Extensions panel the person adds it and allows what its sheet
+// From the composer the person opens it and allows what its sheet
 // says; it renders the total against the period before, the token and cache
 // tiles, spend per day stacked by model with a tooltip, and the ranked lists;
 // switching the period (by click and by keyboard) changes the numbers to what
@@ -60,6 +60,7 @@ async function scenario(browser, scheme, full) {
   await collectPageErrors(page, errors);
   page.on('console', m => { if (m.type() === 'error' && m.location().url.includes('/x/') && !shooting) errors.push(`console: ${m.text()} @ ${m.location().url}`); });
   const shot = async (locator, name) => { shooting = true; await locator.screenshot({ path: `.cache/cost-dashboard-${name}-${scheme}.png` }); await page.waitForTimeout(150); shooting = false; };
+  if (full) await f.extensions.installLegacy('cost-dashboard');
   await page.goto(url);
   await expect(page.locator('.page-layout .panel-chat').getByRole('textbox', { name: 'Message', exact: true })).toBeEnabled();
 
@@ -68,7 +69,7 @@ async function scenario(browser, scheme, full) {
   await composer.press('Enter');
   const panel = page.locator('.extension-home, .extension-panel').first();
   if (full) {
-    await panel.locator('li', { hasText: 'Cost dashboard' }).getByRole('button', { name: 'Install' }).click();
+    await panel.getByRole('button', {name:'Enable…'}).click();
     const sheet = page.getByRole('dialog', { name: 'Allow Cost dashboard?' });
     const can = sheet.getByRole('list', { name: 'What it can do' });
     await expect(can.locator('li')).toHaveCount(4);
@@ -76,7 +77,6 @@ async function scenario(browser, scheme, full) {
     await expect(sheet).toContainText('Nothing: it cannot use the network.');
     await sheet.getByRole('button', { name: 'Allow and turn on' }).click();
     await expect(sheet).toHaveCount(0);
-    await panel.getByRole('button', { name: 'Open Cost dashboard', exact: true }).click();
     assert.deepEqual(f.mutations.filter(m => m.method === 'ApproveExtension').at(-1).body, { id: 'cost-dashboard', grants: ['read:usage', 'read:sessions', 'read:pulls', 'show:conversations'] });
 
   }

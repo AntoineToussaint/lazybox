@@ -4863,6 +4863,9 @@ message SaveCloneProfileRequest {
   CloneProfile profile = 1;
   bool forget_answers = 2;
   repeated string forget_answer_ids = 3;
+  // The About you values shown when the interview opened. If supplied on an
+  // About edit, the Runner saves only while the current values still match.
+  AboutYou expected_about_you = 4;
 }
 message ListExtensionsRequest { string known_catalog = 1; }
 message Extensions {

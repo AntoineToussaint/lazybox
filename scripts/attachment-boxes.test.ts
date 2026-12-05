@@ -154,3 +154,13 @@ test('shell launchers keep interpreter heredocs highlighted', () => {
 test('a quoted Python -c command highlights its source', () => {
   assert.match(highlightCode("uv run python3 -c 'print(42)'") ?? '', /language-python"><span class="hljs-built_in">print/);
 });
+
+test('quoted Python commands preserve Bash highlighting on subsequent lines', () => {
+  for (const quote of ["'", '"']) {
+    const following = `echo ${quote}a${quote} && echo b`;
+    const command = `python3 -c ${quote}print(1)${quote}\n${following}`;
+    const html = highlightCode(command, 'bash')!;
+    assert.match(html, /class="language-python"/);
+    assert.equal(html.split('\n')[1], highlightCode(following, 'bash'));
+  }
+});

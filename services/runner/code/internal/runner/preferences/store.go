@@ -9,6 +9,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/telemetry"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -107,13 +108,13 @@ func (a About) Stale(now time.Time) bool {
 	return !a.Empty() && !a.ReviewedAt.IsZero() && now.Sub(a.ReviewedAt) > StaleAfter
 }
 
-// said is what the profile says, dates apart.
-func (a About) said() string {
-	parts := []string{a.Background, a.Strengths, a.Growing, a.Communication}
-	for _, e := range a.Expertise {
-		parts = append(parts, e.Area, e.Level)
-	}
-	return strings.Join(parts, "\x00")
+// sameContent compares the values that a person edits, excluding timestamps.
+func (a About) sameContent(b About) bool {
+	return a.Background == b.Background && a.Strengths == b.Strengths &&
+		a.Growing == b.Growing && a.Communication == b.Communication &&
+		slices.EqualFunc(a.Expertise, b.Expertise, func(x, y Expertise) bool {
+			return x.Area == y.Area && x.Level == y.Level
+		})
 }
 
 // stamped is next as the Runner saves it over prev: an area keeps its date
@@ -159,7 +160,7 @@ func stamped(prev, next About, now time.Time) About {
 	switch {
 	case out.Empty():
 		out.ReviewedAt = time.Time{}
-	case next.Confirm, prev.ReviewedAt.IsZero(), prev.said() != next.said():
+	case next.Confirm, prev.ReviewedAt.IsZero(), !prev.sameContent(next):
 		out.ReviewedAt = now
 	default:
 		out.ReviewedAt = prev.ReviewedAt
@@ -437,8 +438,20 @@ func (s *Store) Save(next Data) error {
 // interview that learns it (ABOUT_YOU.md) is not a Settings window. A
 // Settings window open meanwhile is refused its next save and reloads.
 func (s *Store) SetAbout(about About) error {
+	return s.SetAboutIfCurrent(about, nil)
+}
+
+// SetAboutIfCurrent checks the optional snapshot and saves under one lock.
+// An unrelated settings edit can coexist with an interview's profile edit.
+func (s *Store) SetAboutIfCurrent(about About, expected *About) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if expected != nil && !s.data.About.sameContent(*expected) {
+		if s.data.About.sameContent(about) {
+			return nil // The other writer already applied this edit.
+		}
+		return ErrConflict
+	}
 	next := clone(s.data)
 	next.About = stamped(s.data.About, about, s.now())
 	// Unchanged: no revision, so no Settings window is asked to reload.

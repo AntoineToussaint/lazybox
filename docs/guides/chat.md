@@ -227,9 +227,8 @@ the menu highlights the one you use most. For example, typing `/rev` can select
   message box has the keyboard back. If the provider rejects the model but
   the agent is still running, choose another model before retrying your message.
   Lazybox resolves known model names such as `Fable 5.2` to their provider IDs.
-  For a model outside the list, use the full ID from your provider. The
-  **Model catalog** extension (Settings → Extensions) keeps the list and prices
-  up to date between Lazybox releases.
+  For a model outside the list, use the full ID from your provider. Runners with
+  an approved model-catalog feed also receive names and prices between releases.
 - **The agent's own** commands — Claude's built-ins and your project's or your
   own `.claude/commands` — with their descriptions and argument hints. Choosing
   one completes `/name ` for its arguments; `Enter` sends it as the prompt and

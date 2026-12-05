@@ -4,7 +4,7 @@ import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 // other subscription, or to wait for the reset; a message sent meanwhile goes
 // once; ⋯ → Switch subscription… works any time. Switching by itself is an
 // extension's account policy (EXTENSIONS.md): by default the person chooses,
-// and only with Subscription rotation on do "Always switch automatically" and
+// and only with Subscription Management on do "Always switch automatically" and
 // the dialog's switch appear.
 import {testViteCache} from './fixtures/vite-cache.mjs';
 import {createServer} from './fixtures/vite-cache.mjs';import react from '@vitejs/plugin-react';import {webkit,expect} from './fixtures/playwright.mjs';import {fileURLToPath} from 'node:url';import {mkdir} from 'node:fs/promises';import assert from 'node:assert/strict';import {startRunnerFixture} from './fixtures/runner-ui.mjs';
@@ -29,7 +29,7 @@ Object.assign(f.sessions[1],{title:'Ship the release notes',provider:'claude',pr
 const beta=f.openEvents('beta-session');
 for(const event of [{type:'operation_accepted',text:'Write the release notes for 0.1.21'},{type:'message_delta',text:'Collecting the merged pull requests.'},limitEvent(reset),{type:'turn_ended',status:'failed'}])beta.push(event);
 
-// Delta stops at a limit after Subscription rotation is turned on.
+// Delta stops at a limit after Subscription Management is turned on.
 f.collections.push({id:'delta',name:'Delta notes',workId:'delta',root:'/fixture/collections/delta',state:'ready',ownerExecutionId:'delta-session',members:[{spec:{name:'api',repositoryId:'backend',baseRef:'main',branch:'lazybox/delta/api'},path:'/fixture/collections/delta/api',baseCommit:'c'.repeat(40),ready:true}]});
 f.sessions.push({id:'delta-session',collectionId:'delta',workId:'delta',title:'Draft the notes',provider:'claude',profileId:'work-2',gatewayId:'direct',workingDirectory:'/fixture/collections/delta',capabilities:{files:true,images:true,resume:true,livePermission:true},permission:'ask',pending:[],status:'failed',fault:'exhausted',rotationProfileIds:[],account:{state:'exhausted',resetAt:String(reset)},agents:[{id:'root',status:'failed',lastTurnStatus:'failed'}]});
 const delta=f.openEvents('delta-session');
@@ -201,7 +201,7 @@ try{
  await expect(chat.locator('.limit-card')).toHaveCount(0);
  await page.waitForTimeout(2500);
  assert.equal(f.mutations.filter(m=>m.method==='SwitchSubscription'&&m.body.sessionId==='gamma-session').length,1,'resumed once');
- // 5. With Subscription rotation installed and allowed (EXTENSIONS.md), the card offers switching by itself, once asked everywhere.
+ // 5. With Subscription Management installed and allowed (EXTENSIONS.md), the card offers switching by itself, once asked everywhere.
  await f.extensions.handle('InstallExampleExtension',{example:'subscription-rotation'});
  const rotation=(await f.extensions.handle('ListExtensions',{})).value.extensions.find(e=>e.id==='subscription-rotation');
  assert.deepEqual(rotation.accountPolicy?.providers,['codex','claude']);
@@ -420,5 +420,5 @@ try{
  await expect(switchDialog).toHaveCount(0);
  await markPage.close();
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
- console.log('PASS automatic switch line, one limit card in words (Switch to the best subscription, picker of the same provider in order, wait), the header chip opens Switch subscription, nothing switches by itself without an account policy, a message sent while limited goes once, wait-for-reset resumes once, ⋯ Switch subscription; with Subscription rotation allowed: Always switch automatically and the everywhere question; Switch subscription refreshes usage and marks a limited subscription available. Fixture only.');
+ console.log('PASS automatic switch line, one limit card in words (Switch to the best subscription, picker of the same provider in order, wait), the header chip opens Switch subscription, nothing switches by itself without an account policy, a message sent while limited goes once, wait-for-reset resumes once, ⋯ Switch subscription; with Subscription Management allowed: Always switch automatically and the everywhere question; Switch subscription refreshes usage and marks a limited subscription available. Fixture only.');
 }finally{await browser?.close();await server.close();await f.close();}

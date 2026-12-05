@@ -1,9 +1,9 @@
 lazybox: 1
 name: Compound Engineering
-version: 1.1.0
-description: Archive a conversation or workspace to receive a documentation proposal in Artifacts with exact edits and citations to the conversation.
+version: 1.2.0
+description: Turn lessons from archived work into proposed edits to repository instructions, with conversation evidence and a way to verify each change.
 author: Lazybox
-category: Code & documentation
+category: Improve Agent Work
 keywords: [retrospective, agent instructions, documentation]
 caption: After archiving a conversation or workspace, open Artifacts to review the proposed documentation edits.
 grants: [review:archives]

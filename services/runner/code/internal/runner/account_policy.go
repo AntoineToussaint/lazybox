@@ -19,7 +19,7 @@ import (
 // turning it off stops it at the next limit, running conversations included.
 
 // ErrNoAccountPolicy refuses automatic switching nothing turned on.
-var ErrNoAccountPolicy = errors.New("automatic switching is an extension: turn on Subscription rotation in Settings → Extensions")
+var ErrNoAccountPolicy = errors.New("automatic switching is an extension: turn on Subscription Management in Settings → Extensions")
 
 // AccountPolicy is the account policy that switches conversations of
 // provider at a limit, if an enabled extension has one. The first such
@@ -66,7 +66,7 @@ func rotationPool(options accounts.Options, configured []string, profiles []acco
 // One-time notices (RunnerSettings.notices).
 const (
 	// NoticeSwitchingMoved: automatic switching was on and is now the
-	// Subscription rotation extension, which the migration turned on.
+	// Subscription Management extension, which the migration turned on.
 	NoticeSwitchingMoved = "automatic-switching-moved"
 	// NoticeClaudeSignInKept: Lazybox now follows Anthropic's terms for Claude
 	// sign-in; the Claude accounts already saved keep working.
@@ -86,7 +86,7 @@ const accountsMigration = 1
 // already saved in Lazybox (signed in or imported from a token), Claude
 // sign-in in Lazybox is carried over on. Where automatic switching was in
 // effect (a signed-in subscription not excluded, beside another account of
-// its provider, or a configured pool), the bundled Subscription rotation
+// its provider, or a configured pool), the bundled Subscription Management
 // extension is installed and approved, so it goes on switching with the same
 // settings (exclusions and configured pools stay where they were). Each change
 // is said once, in a notice.
@@ -135,7 +135,7 @@ func (b *Bench) migrateAccounts() error {
 	})
 }
 
-// keepRotation installs the bundled Subscription rotation extension and
+// keepRotation installs the bundled Subscription Management extension and
 // approves exactly what it asks for, as the person would in Settings →
 // Extensions, so automatic switching that was on stays on. A copy already in
 // the folder is approved as it is, unless the person turned it off.

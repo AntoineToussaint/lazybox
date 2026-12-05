@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -11,6 +12,9 @@ import (
 // folder and never replaces one; validate reports by file:line and fails on
 // an extension that does not load; list says what the person approved.
 func TestExtensionVerbs(t *testing.T) {
+	if got := flagValues("--example"); !slices.Equal(got, exampleIDs()) || slices.Contains(got, "cost-dashboard") {
+		t.Fatalf("extension completions must follow the catalog: %v", got)
+	}
 	r := newTestRunner(t)
 	dir := filepath.Join(filepath.Dir(r.bench.Actions().Path()), "extensions")
 	if out := r.cli(r.owner(), "", "extension", "path"); strings.TrimSpace(out.stdout) != dir {
@@ -40,7 +44,7 @@ func TestExtensionVerbs(t *testing.T) {
 	if out := r.cli(r.owner(), "", "extension", "new", "agent-board", "--example", "agent-board"); out.code != 0 {
 		t.Fatalf("example: %+v", out)
 	}
-	if out := r.cli(r.owner(), "", "extension", "validate"); out.code != 0 || !strings.Contains(out.stdout, "✓ Agent board — 1 panel; asks for read:attention, show:conversations, do:attention.next, do:inbox.open") || !strings.Contains(out.stdout, "✓ My panel") {
+	if out := r.cli(r.owner(), "", "extension", "validate"); out.code != 0 || !strings.Contains(out.stdout, "✓ Agent board — 1 panel; asks for read:missions, show:conversations") || !strings.Contains(out.stdout, "✓ My panel") {
 		t.Fatalf("validate: %+v", out)
 	}
 	// A mistake, by file and line.

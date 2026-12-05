@@ -157,3 +157,26 @@ func TestEachLineOfTheProfileKeepsTheDateItWasWritten(t *testing.T) {
 		}
 	}
 }
+
+func TestAboutRetryPreservesRevisionAndTimestamps(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "settings.json"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 4, 10, 10, 30, 0, 0, time.UTC)
+	store.Now = func() time.Time { return now }
+	original := store.Snapshot().About
+	edit := About{Background: "Engineer", Expertise: []Expertise{{Area: "Go", Level: LevelExpert}}, Confirm: true}
+	if err := store.SetAboutIfCurrent(edit, &original); err != nil {
+		t.Fatal(err)
+	}
+	first := store.Snapshot()
+	now = now.Add(time.Hour)
+	if err := store.SetAboutIfCurrent(edit, &original); err != nil {
+		t.Fatal(err)
+	}
+	again := store.Snapshot()
+	if again.Revision != first.Revision || !again.About.ReviewedAt.Equal(first.About.ReviewedAt) || !again.About.Expertise[0].Since.Equal(first.About.Expertise[0].Since) {
+		t.Fatalf("replaying an applied edit changed the stored profile: %+v", again.About)
+	}
+}

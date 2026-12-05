@@ -1,8 +1,9 @@
+import { checkMissionPlanning } from './fixtures/mission-planning.mjs';
 // Fixture only: sandboxed panel extensions (EXTENSIONS.md). From an empty
 // Extensions panel, the person adds the Agent board example, reads exactly
 // what it may do in the approval sheet and allows it; the board renders in its
-// sandboxed frame with the theme's tokens, reads what needs the person, shows
-// a conversation and opens the inbox through the bridge; a call outside its
+// sandboxed frame with the theme's tokens, reads mission dependencies and opens
+// the assigned conversation through the bridge; a call outside its
 // grants is refused and said quietly in the panel; saving one of its files
 // reloads it. A malicious extension cannot reach Lazybox's document or
 // storage, navigate the window, open a popup, submit a form, run inline code,
@@ -22,6 +23,7 @@ import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
+import { checkCompoundLearningPage } from './fixtures/learning-extensions.mjs';
 import { logFocus } from './fixtures/focus-log.mjs';
 
 const listen = handler => new Promise(resolve => { const s = createHttp(handler); s.listen(0, '127.0.0.1', () => resolve(s)); });
@@ -35,6 +37,10 @@ const f = await startRunnerFixture();
 // Something needs the person: a question waiting in Beta.
 Object.assign(f.sessions.find(s => s.id === 'beta-session'), { title: 'Pick the database', status: 'waiting_input', pending: [{ type: 'question', requestId: 'q-db', text: 'Postgres or SQLite?' }] });
 Object.assign(f.sessions.find(s => s.id === 'alpha-session'), { title: 'Fix the parser' });
+const mission = f.missions.create('Parser rollout');
+const implement = f.missions.addTask(mission, 'Implement the parser');
+f.missions.assign(mission, implement, f.sessions.find(s => s.id === 'alpha-session'));
+f.missions.addTask(mission, 'Run compatibility checks', '', [implement.id]);
 const server = await createServer({ ...testViteCache(import.meta.url), configFile: false, logLevel: 'error', root: fileURLToPath(new URL('../apps/web', import.meta.url)), plugins: [react()], server: { host: '127.0.0.1', port: 0, proxy: { '/lazybox.bench.v1.RunnerService/': { target: f.url } } } });
 await server.listen(); await mkdir('.cache', { recursive: true });
 const shown = `http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=alpha-session`;
@@ -93,15 +99,22 @@ async function scenario(browser, scheme, full) {
     await status.selectOption('installed');
     await expect(catalog.getByRole('listitem', { name: 'Mischief' })).toBeVisible();
     await expect(catalog.getByRole('button', {name:'Install', exact:true})).toHaveCount(0);
+    await category.selectOption('Other');
     await status.selectOption('available');
+    await expect(category).toHaveValue('');
+    assert.deepEqual(await category.locator('option').allTextContents(), [
+      'All categories', 'Improve Agent Work', 'Mission & Orchestration', 'Subscription Management',
+    ]);
     await expect(catalog.getByRole('listitem', { name: 'Mischief' })).toHaveCount(0);
-    await expect(catalog.getByRole('listitem', { name: '1Password', exact: true })).toBeVisible();
-    await expect(catalog.locator(':scope > li')).toHaveCount(18);
+    await expect(catalog.getByRole('listitem', { name: 'Subscription Management', exact: true })).toBeVisible();
+    await expect(catalog.locator(':scope > li')).toHaveCount(5);
+    await expect(catalog.getByRole('listitem', { name: /Runner Radar|Release Watch/ })).toHaveCount(0);
     await status.selectOption('all');
+    await category.selectOption('');
     await search.fill('coding style');
     // However late the next frame is, a panel just opened never takes the focus from someone already using it.
     const late = await context.newPage(); late.setDefaultTimeout(10000); await collectPageErrors(late, errors);
-    await late.goto(url);
+    await late.goto(url.replace('collection=alpha&session=alpha-session', 'collection=beta&session=beta-session'));
     await expect(late.locator('.page-layout .panel-chat').getByRole('textbox', { name: 'Message', exact: true })).toBeEnabled();
     await late.locator('summary[aria-label="Panels"]').click();
     await late.evaluate(() => { const frame = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = run => setTimeout(() => frame(run), 600); window.taken = []; });
@@ -113,7 +126,7 @@ async function scenario(browser, scheme, full) {
     assert.deepEqual(await late.evaluate(() => window.taken), [], 'the app moved the focus under someone using the panel');
     await drainPageErrors(errors); await late.close();
     await expect(panel.getByText('Clone Me',{exact:true})).toBeVisible();
-    await category.selectOption('Code & documentation');
+    await category.selectOption('Mission & Orchestration');
     await expect(panel.getByText('No matching extensions.',{exact:false})).toBeVisible();
     await panel.getByRole('button',{name:'Clear filters'}).click();
     const previewButton = catalog.getByRole('button', {name: 'Preview Agent board'});
@@ -125,27 +138,44 @@ async function scenario(browser, scheme, full) {
     await expect(previewButton).toBeFocused();
     await expect(catalog.getByRole('listitem', {name:'Clone Me'})).toBeInViewport();
     await shot('home');
-    // A model catalog: the sheet says what it is and shows the whole address being approved.
-    await catalog.getByRole('listitem', { name: 'Model catalog' }).getByRole('button', { name: 'Install' }).click();
+    const catalogWrites = () => f.mutations.filter(m => ['InstallExampleExtension', 'ApproveExtension'].includes(m.method)).length;
+    const beforePages = catalogWrites();
+    for (const name of ['Agent board', 'Clone Me', 'Compound Engineering', 'Mission Planning', 'Subscription Management']) {
+      await catalog.getByRole('button', { name: 'Open ' + name + ' page', exact: true }).click();
+      await expect(panel.getByRole('heading', { name, exact: true })).toBeVisible();
+      if (name === 'Mission Planning') {
+        await page.reload();
+        await expect(panel.getByRole('heading', { name, exact: true })).toBeVisible();
+      }
+      await expect(panel.getByRole('button', { name: 'Install', exact: true })).toBeEnabled();
+      await panel.getByRole('button', { name: 'Back to extensions' }).click();
+    }
+    assert.equal(catalogWrites(), beforePages, 'browsing extension pages must not install or approve anything');
+    // A separately installed model feed still presents its exact approved URL.
+    await f.extensions.installLegacy('model-catalog');
+    await catalog.getByRole('button', { name: 'Details for Model catalog' }).click();
+    const feedDetails = panel.getByRole('region', { name: 'Model catalog details' });
+    await feedDetails.getByRole('button', { name: 'Enable…' }).click();
     const feedSheet = page.getByRole('dialog', { name: 'Allow Model catalog?' });
     await expect(feedSheet).toContainText('Lazybox reads its model catalog.');
     const address = feedSheet.locator('code', { hasText: 'models:https://' });
     await expect(address).toContainText('/modelcatalog/models.json');
-    const clipped = await address.evaluate(el => { const row = el.closest('li').getBoundingClientRect(), box = el.getBoundingClientRect(); return box.right > row.right || el.scrollWidth > Math.ceil(box.width); });
-    if (clipped) throw new Error('the approved address is cut off');
+    assert.equal(await address.evaluate(el => {
+      const row = el.closest('li').getBoundingClientRect(), box = el.getBoundingClientRect();
+      return box.right > row.right || el.scrollWidth > Math.ceil(box.width);
+    }), false, 'the approved address fits');
     await feedSheet.getByRole('button', { name: 'Not now' }).click();
     await expect(feedSheet).toHaveCount(0);
-    const feedDetails = panel.getByRole('region', { name: 'Model catalog details' });
-    await expect(feedDetails.getByRole('button', { name: 'Enable…' })).toBeVisible();
     await expect(feedDetails.getByRole('heading', { name: 'Panels' })).toHaveCount(0);
     await panel.getByRole('button', { name: 'Back to extensions' }).click();
-    await expect(panel.getByRole('button', { name: 'Details for Model catalog' })).toBeFocused();
-    await panel.locator('li', { hasText: 'Agent board' }).getByRole('button', { name: 'Install' }).click();
+    await expect(catalog.getByRole('button', { name: 'Details for Model catalog' })).toBeFocused();
+    await catalog.getByRole('button', { name: 'Open Agent board page', exact: true }).click();
+    await panel.getByRole('button', { name: 'Install', exact: true }).click();
   } else {
     // Approved already (the Runner keeps it): show the board, from the panel's own picker if it shows another.
     const picker = page.getByRole('combobox', { name: 'Extension panel' });
     if (await picker.count()) await picker.selectOption({ label: 'Agent board' });
-    else await panel.getByRole('button', { name: 'Open Agent board' }).click();
+    else await panel.getByRole('button', { name: 'Open Agent board', exact: true }).click();
   }
 
   // ---- The approval sheet: exactly what it may do, in words.
@@ -153,52 +183,101 @@ async function scenario(browser, scheme, full) {
   if (full) {
     await expect(sheet).toBeVisible();
     const can = sheet.getByRole('list', { name: 'What it can do' });
-    await expect(can.locator('li')).toHaveCount(4);
-    for (const text of ['See what needs you', 'Show a conversation', 'Run “Next conversation that needs you”', 'Run “Open the inbox”']) await expect(can).toContainText(text);
+    await expect(can.locator('li')).toHaveCount(2);
+    for (const text of ['See your missions', 'Show a conversation']) await expect(can).toContainText(text);
     await expect(sheet).toContainText('Nothing: it cannot use the network.');
     await expect(sheet.getByRole('button', { name: 'Not now' })).toBeFocused();
     await shot('approval');
+    // Hold a poll of the unapproved catalog until after the approval response lands.
+    let releasePoll;
+    await page.route('**/ListExtensions', async route => {
+      const response = await route.fetch();
+      releasePoll = () => route.fulfill({response});
+    }, { times: 1 });
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect.poll(() => typeof releasePoll).toBe('function');
     await sheet.getByRole('button', { name: 'Allow and turn on' }).click();
     await expect(sheet).toHaveCount(0);
     const details = panel.getByRole('region', { name: 'Agent board details' });
     await expect(details.getByRole('switch')).toBeChecked();
-    await expect(details.getByRole('list', { name: 'What Agent board may do' })).toContainText('See what needs you');
+    const received = page.waitForResponse('**/ListExtensions');
+    await releasePoll();
+    await (await received).finished();
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    assert.equal(await details.getByRole('switch').isChecked(), true, 'an older poll cannot undo the displayed approval');
+    await expect(details.getByRole('list', { name: 'What Agent board may do' })).toContainText('See your missions');
     await details.getByRole('button', { name: 'Open Agent board', exact: true }).click();
-    assert.deepEqual(f.mutations.filter(m => m.method === 'ApproveExtension').at(-1).body, { id: 'agent-board', grants: ['read:attention', 'show:conversations', 'do:attention.next', 'do:inbox.open'] });
+    assert.deepEqual(f.mutations.filter(m => m.method === 'ApproveExtension').at(-1).body, { id: 'agent-board', grants: ['read:missions', 'show:conversations'] });
   }
 
-  // ---- The board renders, sandboxed, with the theme's tokens, and reads what needs you.
+  // ---- The board renders, sandboxed, with the theme's tokens, and reads missions.
   const frameEl = page.locator('iframe.extension-frame');
   await expect(frameEl).toHaveAttribute('sandbox', 'allow-scripts');
   const board = page.frameLocator('iframe.extension-frame').frameLocator('iframe');
-  await expect(board.getByRole('region', { name: 'Needs you' }).getByRole('button', { name: /Pick the database/ })).toBeVisible();
-  await board.getByLabel('Unread only').check();
-  await expect(board.locator('.card:not(:has(.unread))')).toHaveCount(0);
-  await board.getByLabel('Unread only').uncheck();
-  await expect(board.getByRole('heading', { name: /1 needs you/ })).toBeVisible();
   const boardFrame = await inner(page);
+  await board.getByLabel('Mission', { exact: true }).selectOption(mission.id);
+  const dependency = board.getByRole('listitem').filter({hasText:'Unblocks: Run compatibility checks'});
+  await expect(dependency).toContainText('Unblocks: Run compatibility checks');
+  await expect(dependency.getByRole('button', {name:'Open Fix the parser'})).toBeVisible();
+  const blocked = board.getByRole('region', {name:'Waiting on tasks'});
+  await expect(blocked).toContainText('Depends on: Implement the parser');
+  await expect(blocked).toContainText('Unassigned');
   if (full) {
-    await page.route('**/ListHistory', async route => {
-      if (!route.request().headers().authorization?.startsWith('Bearer lbx-ext.')) return route.continue();
-      if (route.request().postDataJSON().offset === 100) return route.fulfill({ json: {
-        sessions: [{ id: 'older-question', title: 'Long waiting question', status: 'waiting_input' }], hasMore: false,
-      } });
-      const response = await route.fetch();
-      return route.fulfill({ response, json: { ...await response.json(), hasMore: true } });
+    const lifecycle = f.missions.create('Recover assignments');
+    const decision = f.missions.addTask(lifecycle, 'Decide the schema');
+    f.missions.assign(lifecycle, decision, f.sessions.find(s => s.id === 'beta-session'));
+    const previous = f.missions.addTask(lifecycle, 'Inspect the failed migration');
+    f.missions.assign(lifecycle, previous, f.sessions.find(s => s.id === 'alpha-session'));
+    Object.assign(previous.attempts.at(-1), { ended: true, endedAt: String(Date.now()), outcome: 'stopped' });
+    await board.getByRole('button', {name:'Refresh'}).click();
+    await board.getByLabel('Mission', {exact:true}).selectOption(lifecycle.id);
+    await expect(board.getByRole('region', {name:'Needs you'})).toContainText('Decide the schema');
+    const failedTask = board.getByRole('region', {name:'Failed'}).getByRole('listitem');
+    const lastOwner = failedTask.getByRole('button', {name:'Open last owner: Fix the parser'});
+    await expect(lastOwner).toBeVisible();
+    await boardFrame.evaluate(() => {
+      const show = lazybox.conversations.show;
+      lazybox.conversations.show = async () => { throw Error('Conversation window unavailable'); };
+      window.restoreOpenOwner = () => { lazybox.conversations.show = show; };
     });
-    await board.getByRole('button', { name: 'Older conversations' }).click();
-    await expect(board.getByRole('button', { name: /Long waiting question/ })).toBeVisible();
-    await board.getByRole('button', { name: 'Newer conversations' }).click();
-    await expect(board.getByRole('button', { name: /Pick the database/ })).toBeVisible();
-    await page.unroute('**/ListHistory');
+    await lastOwner.click();
+    await expect(failedTask.getByRole('alert')).toHaveText('Conversation window unavailable');
+    await board.getByRole('button', {name:'Refresh'}).click();
+    await expect(failedTask.getByRole('alert')).toBeVisible();
+    await boardFrame.evaluate(() => window.restoreOpenOwner());
+    await boardFrame.evaluate(() => {
+      const list = lazybox.missions.list;
+      lazybox.missions.list = async () => { throw Error('Runner unavailable'); };
+      window.restoreMissionList = () => { lazybox.missions.list = list; };
+    });
+    await board.getByRole('button', {name:'Refresh'}).click();
+    await expect(board.locator('#notice')).toContainText('Showing the last loaded board');
+    await expect(board.getByRole('region', {name:'Needs you'})).toContainText('Decide the schema');
+    await boardFrame.evaluate(() => window.restoreMissionList());
+    await board.getByRole('button', {name:'Refresh'}).click();
+    await expect(board.locator('#notice')).toBeHidden();
+    await board.getByLabel('Mission', {exact:true}).selectOption(mission.id);
+    // A new panel can be served to a client whose bridge predates owner and dependency fields.
+    await boardFrame.evaluate(() => {
+      const list = lazybox.missions.list;
+      lazybox.missions.list = async () => {
+        const result = await list();
+        return { missions: result.missions.map(m => ({ id: m.id, title: m.title, canceled: m.canceled,
+          awaitingReview: m.awaitingReview, tasks: m.tasks.map(({id, title, status, reason}) => ({id, title, status, reason})) })) };
+      };
+      window.restoreMissionProjection = () => { lazybox.missions.list = list; };
+    });
+    await board.getByRole('button', {name:'Refresh'}).click();
+    await expect(board.getByText(/Update your Lazybox client/)).toBeVisible();
+    await expect(blocked).toContainText('Run compatibility checks');
+    await expect(board.getByText('Unassigned', {exact:true})).toHaveCount(0);
+    await boardFrame.evaluate(() => window.restoreMissionProjection());
+    const emptyMission = f.missions.create('New mission');
+    await board.getByRole('button', {name:'Refresh'}).click();
+    await board.getByLabel('Mission', {exact:true}).selectOption(emptyMission.id);
+    await expect(board.getByText('This mission has no tasks yet.')).toBeVisible();
+    await board.getByLabel('Mission', {exact:true}).selectOption(mission.id);
   }
-  await board.getByRole('searchbox').fill('no-match-example');
-  await expect(board.getByText('No conversations match your search.')).toBeVisible();
-  await board.getByRole('searchbox').fill('');
-  await board.getByLabel('Needs attention only').check();
-  await expect(board.getByRole('region', { name: 'Working' })).toHaveCount(0);
-  await expect(board.getByRole('region', { name: 'Needs you' })).toBeVisible();
-  await board.getByLabel('Needs attention only').uncheck();
   assert.equal(await boardFrame.evaluate(() => lazybox.reminders.list().catch(error => error.code)), 'not-granted');
   const surface = await page.evaluate(() => getComputedStyle(document.querySelector('.extension-panel')).backgroundColor);
   await expect.poll(() => boardFrame.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(surface);
@@ -206,15 +285,11 @@ async function scenario(browser, scheme, full) {
   await shot('board');
 
   if (full) {
-    // ---- Through the bridge: show a conversation; open the inbox.
+    // ---- Through the bridge: show the task owner.
     await f.power.waitForWindow();
     // (A conversation of this workspace: showing one elsewhere moves to that workspace's page.)
     await board.getByRole('button', { name: /Fix the parser/ }).click();
     await expect.poll(() => [...f.power.requests.values()].some(r => r.request.kind === 'open' && r.request.sessionId === 'alpha-session' && r.request.state === 'done')).toBe(true);
-    await board.getByRole('button', { name: 'Inbox' }).click();
-    await expect.poll(() => [...f.power.requests.values()].some(r => r.request.kind === 'do' && r.request.actionId === 'inbox.open' && r.request.state === 'done')).toBe(true);
-    await page.keyboard.press('Escape');
-
     // ---- A call outside its grants: refused, said once, quietly, with the way to review.
     const refused = await (await inner(page)).evaluate(() => lazybox.messages.send('alpha-session', 'from the board').then(() => 'sent', e => `${e.name}:${e.code}:${e.grant}`));
     assert.equal(refused, 'LazyboxError:not-granted:send:messages');
@@ -299,12 +374,16 @@ async function scenario(browser, scheme, full) {
     await page.getByRole('tab', { name: 'Extensions' }).click();
     const card = page.getByRole('listitem', { name: 'Mischief' });
     await expect(card).toContainText('On');
-    await expect(page.getByRole('listitem', { name: 'Agent board' })).toContainText('Every conversation as a card');
+    await expect(page.getByRole('listitem', { name: 'Agent board' })).toContainText('Inspect task ownership');
+    await checkCompoundLearningPage(page, f);
     const clone = page.getByRole('list',{name:'Extension catalog'}).locator('li').filter({has:page.getByText('Clone Me',{exact:true})});
     await clone.getByRole('button',{name:'Install',exact:true}).click();
     await page.getByRole('dialog',{name:'Allow Clone Me?'}).getByRole('button',{name:'Allow and turn on'}).click();
     const cloneDetails = page.getByRole('region', { name: 'Clone Me details' });
     await expect(cloneDetails.getByRole('switch')).toBeChecked();
+    await page.getByRole('button', { name: 'Back to extensions' }).click();
+    await clone.getByRole('button', { name: 'Open Clone Me page', exact: true }).click();
+    await expect(cloneDetails).toContainText('Naming convention?');
     await cloneDetails.getByRole('button',{name:'Teach Clone Me'}).click();
     const interview = page.getByRole('dialog',{name:'Teach Clone Me'});
     await interview.getByRole('button',{name:'I prefer explicit errors.'}).click();
@@ -326,12 +405,28 @@ async function scenario(browser, scheme, full) {
     await interview.getByRole('button',{name:'Save preferences'}).click();
     await expect(interview).toHaveCount(0);
     const savedClone = f.mutations.findLast(m => m.method === 'SaveCloneProfile').body;
+    assert.deepEqual(savedClone.expectedAboutYou, {}, 'an edit from an empty profile compares against an explicit empty baseline');
     assert.deepEqual(savedClone.forgetAnswerIds, ['w/naming']);
     assert.match(savedClone.profile.testing, /Use table-driven tests\./);
     assert.doesNotMatch(savedClone.profile.style, /Use table-driven tests\./);
     assert.deepEqual(savedClone.profile.aboutYou.expertise, [{area:'Go',level:'expert'}]);
     assert.equal(savedClone.profile.aboutYou.background, 'Backend engineer');
     assert.ok(!savedClone.profile.aboutYou.communication, 'a learned entry the person did not add was saved');
+    await cloneDetails.getByRole('button',{name:'Teach Clone Me'}).click();
+    await interview.getByLabel('What verification do you expect?').fill('Run the narrow test.');
+    await interview.getByRole('button',{name:'Save preferences'}).click();
+    await expect(interview).toHaveCount(0);
+    assert.equal(f.mutations.findLast(m => m.method === 'SaveCloneProfile').body.profile.aboutYou, undefined, 'a coding-only save must preserve a concurrent About you edit in Settings');
+
+    await cloneDetails.getByRole('button',{name:'Teach Clone Me'}).click();
+    await interview.getByLabel('Background',{exact:true}).fill('Interview edit');
+    // Another client changes About you after the interview opened.
+    await f.extensions.handle('SaveCloneProfile', {profile: { ...savedClone.profile, aboutYou: { ...savedClone.profile.aboutYou, background: 'Newer Settings edit' } }});
+    const saves = f.mutations.filter(m => m.method === 'SaveCloneProfile').length;
+    await interview.getByRole('button',{name:'Save preferences'}).click();
+    await expect(interview).toContainText('About you changed while this interview was open');
+    assert.equal(f.mutations.filter(m => m.method === 'SaveCloneProfile').length, saves, 'a conflicting save must not mutate the profile');
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Back to extensions' }).click();
     await shot('settings');
     await card.getByRole('button', { name: 'Details for Mischief' }).click();
@@ -353,11 +448,21 @@ async function scenario(browser, scheme, full) {
     await extensions.click();
     await expect(extensions).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('listitem', { name: 'Mischief' })).toContainText('Off');
-    await expect(page.getByRole('listitem', { name: 'Mischief' }).getByRole('button', { name: /^Open / })).toHaveCount(0);
-    await page.getByRole('listitem', { name: 'Agent board' }).getByRole('button', { name: 'Open Agent board' }).click();
-    await expect(page.frameLocator('iframe.extension-frame').frameLocator('iframe').getByRole('region', { name: 'Needs you' })).toBeVisible();
+    await expect(page.getByRole('listitem', { name: 'Mischief' }).getByRole('button', { name: 'Open Mischief', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Open Mischief page', exact: true }).click();
+    await expect(page.getByRole('region', { name: 'Mischief details' }).getByRole('switch')).not.toBeChecked();
+    await page.reload();
+    await expect(extensions).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('region', { name: 'Mischief details' }).getByRole('switch')).not.toBeChecked();
+    await page.getByRole('button', { name: 'Back to extensions' }).click();
+    await page.getByRole('listitem', { name: 'Agent board' }).getByRole('button', { name: 'Open Agent board', exact: true }).click();
+    await expect(page.frameLocator('iframe.extension-frame').frameLocator('iframe').getByRole('main', { name: 'Mission tasks' })).toBeVisible();
     await page.getByRole('button', { name: 'Manage Agent board' }).click();
     await expect(page.getByRole('region', { name: 'Agent board details' })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('region', { name: 'Agent board details' })).toBeVisible();
+    await page.getByRole('button', { name: 'Back to extensions' }).click();
+    await expect(page.getByRole('list', { name: 'Extension catalog' })).toBeVisible();
     await page.keyboard.press('Meta+k');
     const palette = page.getByRole('dialog', { name: 'Command palette' });
     await palette.getByRole('combobox', { name: 'Search commands' }).fill('plugins');
@@ -378,7 +483,7 @@ async function diskCleanup(browser) {
   await collectPageErrors(page, errors);
   await page.goto(url);
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeEnabled();
-  await f.extensions.handle('InstallExampleExtension', { example: 'disk-cleanup' });
+  await f.extensions.installLegacy('disk-cleanup');
   await f.extensions.handle('ApproveExtension', { id: 'disk-cleanup', grants: ['scan:disk'] });
   // Another extension, without its grant, to switch to.
   await f.extensions.addFolder('bystander', {
@@ -569,9 +674,10 @@ try {
   await page.goto(url);
   await page.locator('summary[aria-label="Panels"]').click();
   await page.getByRole('button', { name: 'New Extensions panel', exact: true }).click();
-  await page.locator('.extension-home li', { hasText: 'Reminders' }).getByRole('button', { name: 'Install' }).click();
-  await page.getByRole('dialog', { name: 'Allow Reminders?' }).getByRole('button', { name: 'Allow and turn on' }).click();
-  await page.getByRole('region', { name: 'Reminders details' }).getByRole('button', { name: 'Open Reminders' }).click();
+  await f.extensions.installLegacy('reminders');
+  await f.extensions.handle('ApproveExtension', {id:'reminders', grants:['manage:reminders']});
+  await page.reload();
+  await page.getByRole('button', {name:'Open Reminders', exact:true}).click();
   const reminders = page.frameLocator('iframe.extension-frame').frameLocator('iframe');
   await expect(reminders.getByText('No reminders scheduled.')).toBeVisible();
   const tomorrowMorning = await page.evaluate(() => {
@@ -630,128 +736,7 @@ try {
     await page.getByRole('region', { name: name + ' details' }).getByRole('button', { name: 'Open ' + name, exact: true }).click();
     return page.frameLocator('iframe.extension-frame').frameLocator('iframe');
   }
-  const explain = await installPanel('PR Create / Explain');
-  await explain.getByRole('button', {name:'Explain as artifact'}).first().click();
-  await expect(explain.locator('#result')).toContainText('Requested in');
-  assert.ok(f.mutations.some(m => m.method === 'Apply' && m.body.message?.text.includes('report.v1')));
-  const planning = await installPanel('Mission Planning');
-  await expect(planning.getByRole('button', {name:'Plan for approval'})).toHaveCount(0);
-  f.sessions.find(s => s.id === 'alpha-session').workflow = 'plan';
-  await planning.getByRole('button', {name:'Refresh'}).click();
-  await planning.getByLabel('Mission outcome').fill('Preserve the draft on reconnect');
-  await planning.getByRole('button', {name:'Plan for approval'}).first().click();
-  await expect(planning.locator('#result')).toContainText('Requested in');
-  assert.ok(f.mutations.some(m => m.method === 'Apply' && m.body.message?.text.includes('Preserve the draft on reconnect')));
-  const preview = await installPanel('Preview Desk');
-  await expect(preview.getByRole('button', { name: 'Review repository setup' }).first()).toBeVisible();
-  await expect(preview.getByRole('listitem').filter({ hasText: 'Setup needs approval' }).first()).toContainText('1 missing file');
-  await preview.getByLabel('Ready previews only').check();
-  await expect(preview.getByText('No previews are ready.')).toBeVisible();
-  await preview.getByLabel('Ready previews only').uncheck();
-  const filter = preview.getByRole('searchbox', { name: 'Filter list' });
-  await filter.fill('no-matching-service');
-  await expect(preview.getByText('No matching items.')).toBeVisible();
-  await filter.fill('');
-  await expect(preview.getByRole('listitem').first()).toBeVisible();
-  const failedService = f.runtimeFor('alpha').actions.find(action => action.member === 'api');
-  const previousRun = failedService.runState;
-  failedService.runState = { state: 'failed', commandId: 'failed-preview-command' };
-  await preview.getByRole('button', { name: 'Refresh' }).click();
-  await expect(preview.getByRole('button', { name: 'Inspect failure log' })).toBeVisible();
-  failedService.runState = previousRun;
-  const manageService = preview.getByRole('button', { name: 'Show in Actions' }).first();
-  await expect(manageService).toBeVisible();
-  await manageService.click();
-  await expect(page.locator('.panel-actions:visible')).toBeVisible();
-  await page.locator('.dv-tab').filter({ has: page.locator('[data-kind="extension"]') }).first().click();
-  const reads = () => f.extensions.calls.filter(call => call.extension === 'preview-desk' && call.method === 'GetWorkspaceRuntime').length;
-  const before = reads();
-  await preview.getByRole('button', { name: 'Refresh' }).click();
-  await expect.poll(reads).toBeGreaterThan(before);
-  const mailbox = await installPanel('Mailbox');
-  await mailbox.getByLabel('Repository', {exact:true}).selectOption('acme/web');
-  await expect(mailbox.getByRole('listitem')).toHaveCount(1);
-  await expect(mailbox.getByRole('listitem')).toContainText('acme/web');
-  await mailbox.getByLabel('Repository', {exact:true}).selectOption('');
-  await mailbox.getByRole('button', { name: 'Needs you 1' }).click();
-  await expect(mailbox.getByRole('listitem')).toHaveCount(1);
-  await expect(mailbox.getByRole('searchbox', { name: 'Filter list' })).toBeHidden();
-  await expect(mailbox.getByRole('button', { name: 'Open on GitHub: Review the retry policy' })).toBeVisible();
-  await expect(mailbox.getByRole('listitem')).toContainText('Review the retry policy');
-  await mailbox.getByRole('button', { name: 'All unread 2' }).click();
-  await expect(mailbox.getByRole('listitem')).toHaveCount(2);
-  // The Runner can return more than a hundred notifications. A direct request
-  // beyond that first hundred must still be possible to find and open.
-  await page.route('**/ListMailbox', route => route.fulfill({ json: { items: Array.from({ length: 101 }, (_, i) => ({
-    id: String(i), repository: 'acme/api', reason: i === 100 ? 'mention' : 'comment',
-    title: 'Thread ' + i, url: 'https://github.com/acme/api/issues/' + (i + 1),
-  })) } }));
-  await mailbox.getByRole('button', { name: 'Refresh' }).click();
-  await mailbox.getByRole('button', { name: 'Needs you 1' }).click();
-  await expect(mailbox.getByRole('listitem')).toContainText('Thread 100');
-  await page.evaluate(() => { window.open = url => { window.__workflowUrl = String(url); return null; }; });
-  await mailbox.getByRole('button', { name: 'Open on GitHub' }).click();
-  await expect.poll(() => page.evaluate(() => window.__workflowUrl)).toBe('https://github.com/acme/api/issues/101');
-  f.tracked.links.push({ collectionId: 'alpha', role: 'delivers', item: {
-    kind: 'pull_request', title: 'Two failed checks', ref: { key: 'acme/api#72' }, repository: 'acme/api',
-    state: { category: 'open' }, pullRequest: { checks: 'failure', failingChecks: [
-      { name: 'Build', url: 'https://github.com/acme/api/actions/runs/72' },
-      { name: 'External CI', url: 'https://ci.example.test/72' },
-    ] },
-  } });
-  const releases = await installPanel('Release Watch');
-  await expect(releases.getByRole('listitem').first()).toContainText('Production');
-  await expect(releases.getByRole('button', { name: 'Review deployment' })).toBeVisible();
-  await releases.getByLabel('Release activity filter').selectOption('failures');
-  await expect(releases.getByRole('button', {name:'Review deployment'})).toHaveCount(0);
-  await releases.getByRole('button', { name: 'Inspect Build' }).click();
-  await expect.poll(() => page.evaluate(() => window.__workflowUrl)).toBe('https://github.com/acme/api/actions/runs/72');
-  await releases.getByRole('button', { name: 'Inspect External CI' }).click();
-  await expect.poll(() => page.evaluate(() => window.__workflowUrl)).toBe('https://github.com/acme/api/pull/72/checks');
-  const bootstrap = await installPanel('Workspace Bootstrap');
-  await bootstrap.getByLabel('Include idle services').check();
-  await expect(bootstrap.getByRole('button', {name:'Open in Actions'}).first()).toBeVisible();
-  await bootstrap.getByLabel(/Needs attention only/).check();
-  await expect(bootstrap.getByRole('listitem')).toHaveCount(1);
-  await expect(bootstrap.getByRole('listitem')).toContainText('1 missing file');
-  const apiSetup = f.runtimeFor('alpha').setups.find(setup => setup.member === 'api');
-  apiSetup.runState = { state: 'stopped' };
-  await bootstrap.getByRole('button', { name: 'Refresh' }).click();
-  const interrupted = bootstrap.getByRole('listitem').filter({ hasText: 'api' });
-  await expect(interrupted).toContainText('Stopped');
-  await expect(interrupted.getByRole('button', { name: 'Inspect stopped setup' })).toBeVisible();
-  const radar = await installPanel('Runner Radar');
-  await radar.getByLabel('Order').selectOption('newest');
-  await radar.getByLabel('Blocked state').selectOption('needs-input');
-  await expect(radar.getByRole('button', { name: 'Respond' }).first()).toBeVisible();
-  f.artifacts.agentPut({ collectionId: 'alpha', sessionId: 'alpha-session', kind: 'notes', title: 'Handoff checklist', content: 'Verify deployment.' });
-  f.tracked.trackingError = 'GitHub connection unavailable';
-  const handoff = await installPanel('Handoff Brief');
-  const include = handoff.getByRole('button', { name: 'Include Handoff checklist' });
-  await expect(include).toHaveAttribute('aria-pressed', 'true');
-  await page.route('**/ListArtifacts', route => route.request().headers().authorization?.startsWith('Bearer lbx-ext.')
-    ? route.fulfill({ status: 503, json: { code: 'unavailable', message: 'Fixture offline' } }) : route.continue());
-  await handoff.getByRole('button', { name: 'Refresh' }).click();
-  await expect(handoff.getByText(/Showing the last loaded artifacts/)).toBeVisible();
-  await expect(include).toBeVisible();
-  await page.unroute('**/ListArtifacts');
-  await handoff.getByRole('button', { name: 'Clear selection' }).click();
-  await expect(include).toHaveAttribute('aria-pressed', 'false');
-  await handoff.getByRole('button', { name: 'Include all sources' }).click();
-  await expect(include).toHaveAttribute('aria-pressed', 'true');
-  await include.click();
-  await expect(include).toHaveAttribute('aria-pressed', 'false');
-  await expect(handoff.getByText(/GitHub connection unavailable/)).toBeVisible();
-  await handoff.getByLabel('Open decisions').fill('Choose a release window.');
-  await handoff.getByLabel('Next step').fill('Verify the deployment.');
-  await handoff.getByRole('button', { name: 'Review handoff draft' }).click();
-  const draft = page.getByRole('dialog', { name: 'Track as artifact' });
-  await expect(draft.getByLabel('Preview')).toContainText('Choose a release window.');
-  await expect(draft.getByLabel('Preview')).not.toContainText('Handoff checklist');
-  await draft.getByRole('button', { name: 'Track artifact' }).click();
-  await expect(draft).toHaveCount(0);
-  assert.ok(f.mutations.some(({ method, body }) => method === 'PutArtifact' && body.collectionId === 'alpha' && body.content.includes('Verify the deployment.')));
-
+  await checkMissionPlanning(await installPanel('Mission Planning'), f);
   await drainPageErrors(errors);
   assert.deepEqual(errors, [], 'workflow panels produced no page errors');
   await page.close();

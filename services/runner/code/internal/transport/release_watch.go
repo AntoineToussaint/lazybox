@@ -18,7 +18,7 @@ type releaseWatchSource interface {
 func (s *Service) ListReleaseWatch(ctx context.Context, _ *pb.ListReleaseWatchRequest) (*pb.ListReleaseWatchResponse, error) {
 	source, ok := s.Bench.GitHubAPI.(releaseWatchSource)
 	if !ok || s.Bench.GitHub == nil || s.Bench.Collections == nil {
-		return nil, rpcError(errors.New("GitHub Release Watch is unavailable on this Runner"))
+		return nil, rpcError(errors.New("GitHub deployment activity is unavailable on this Runner"))
 	}
 	byRepository := s.githubWorkspaceIDs()
 	repositories := make([]string, 0, len(byRepository))

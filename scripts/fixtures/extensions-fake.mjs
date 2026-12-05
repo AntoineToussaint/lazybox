@@ -65,7 +65,7 @@ export async function createExtensionsFake({ mutations }) {
     const issues = [];
     for (const [i, g] of grants.entries()) if (!/^(read:(workspaces|sessions|attention|commands|missions|usage|runtime|pulls|releases|artifacts|mailbox)|show:(conversations|runtime|github)|manage:reminders|answer:preferences|review:archives|scan:disk|draft:artifact|send:messages|edit:messages|fill:login|switch:(claude|codex)|continue:(claude|codex|acp:[a-z0-9][a-z0-9._-]*)|models:https:\/\/[^/?#*@\s]+\/[^?#*\s]+|do:[\w.-]+)$/.test(g)) issues.push({ path: `grants[${i}]`, line: 1, message: `there is no grant "${g}"`, severity: 'error' });
     // An account policy (EXTENSIONS.md): the subset parser keeps its key; its two fields are read from the text.
-    const accountPolicy = m.accountPolicy !== undefined ? { providers: grants.filter(g => g.startsWith('switch:')).map(g => g.slice(7)), switchOnLimit: /^\s+switchOnLimit:\s*true\b/m.test(text), accounts: [], continueIn: (text.match(/^\s+continueIn:\s*\[([^\]]*)\]/m)?.[1] || '').split(',').map(v => v.trim()).filter(Boolean) } : undefined;
+    const accountPolicy = m.accountPolicy !== undefined ? { providers: grants.filter(g => g.startsWith('switch:')).map(g => g.slice(7)), switchOnLimit: /^\s+switchOnLimit:\s*true\b/m.test(text), accounts: (text.match(/^\s+accounts:\s*\[([^\]]*)\]/m)?.[1] || '').split(',').map(v => v.trim()).filter(Boolean), continueIn: (text.match(/^\s+continueIn:\s*\[([^\]]*)\]/m)?.[1] || '').split(',').map(v => v.trim()).filter(Boolean) } : undefined;
     const state = issues.length || !m.name ? 'broken' : !a ? 'new' : !a.enabled ? 'disabled' : !subset(grants, a.grants) || !subset(hosts, a.hosts) ? 'review' : 'enabled';
     return { id, listing: await listing(folder,m), name: m.name || '', version: m.version || '', description: m.description || '', author: m.author || '', homepage: '', path: folder, state, panels, grants, hosts, ...(accountPolicy ? { accountPolicy } : {}), approvedGrants: a?.grants || [], approvedHosts: a?.hosts || [], approvedAtUnixMillis: a ? String(a.at) : '0', error: m.name ? '' : 'the manifest needs a name', issues, digest: createHash('sha256').update(digest).digest('hex').slice(0, 16) };
   }
@@ -120,6 +120,10 @@ export async function createExtensionsFake({ mutations }) {
     async addFolder(id, files) { await mkdir(join(dir, id), { recursive: true }); for (const [name, text] of Object.entries(files)) await writeFile(join(dir, id, name), text); },
     /** A save in an editor: the panel reloads. */
     async writeFile(id, name, text) { await writeFile(join(dir, id, name), text); },
+    /** Seed an existing installation without adding it to the catalog. */
+    async installLegacy(id) {
+      await cp(join(power, '../../extensiontest/testdata', id), join(dir, id), {recursive: true});
+    },
     /** The grants an extension credential holds, or undefined for a forged or revoked one. */
     scope(credential) { return creds.get(credential); },
     /** The providers an enabled extension's account policy switches (RunnerSettings.automaticSwitchingProviders). */
@@ -130,7 +134,11 @@ export async function createExtensionsFake({ mutations }) {
     async handle(method, body) {
       switch (method) {
         case 'GetCloneProfile': return {value:body.learnFromHistory ? {...profile,questions:['How should agents test error paths?'],aboutSuggestions:[{field:'expertise',text:'Go',level:'expert',evidence:'I have shipped Go services for ten years'},{field:'communication',text:'Short answers.',evidence:'keep it short'}]} : profile};
-        case 'SaveCloneProfile': mutations.push({method,body}); profile={...body.profile,rememberedAnswers:profile.rememberedAnswers.filter(item=>!body.forgetAnswerIds?.includes(item.id)),revision:String(Number(profile.revision)+1)}; return {value:profile};
+        case 'SaveCloneProfile':
+          if (body.expectedAboutYou && JSON.stringify(body.expectedAboutYou) !== JSON.stringify(profile.aboutYou ?? {}) && JSON.stringify(body.profile.aboutYou) !== JSON.stringify(profile.aboutYou ?? {})) {
+            return {error:{code:'aborted', message:'About you changed while this interview was open. Reopen Teach Clone Me to review the current profile.'}};
+          }
+          mutations.push({method,body}); profile={...body.profile,aboutYou:body.profile.aboutYou ?? profile.aboutYou,rememberedAnswers:profile.rememberedAnswers.filter(item=>!body.forgetAnswerIds?.includes(item.id)),revision:String(Number(profile.revision)+1)}; return {value:profile};
         case 'ListExtensions': return { value: await list() };
         case 'InstallExampleExtension': {
           mutations.push({ method, body });

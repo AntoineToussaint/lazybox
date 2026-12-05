@@ -113,7 +113,7 @@ Settings → Subscriptions (each signed in once, kept isolated). Lazybox shows
 each account's usage windows and reset times. When a conversation hits an
 account's limit you can **switch it to another subscription** of the same
 provider and carry on in the same conversation; switching by itself is the
-*Subscription rotation* extension's. See [Subscriptions and limits](guides/subscriptions.md).
+*Subscription Management* extension's. See [Subscriptions and limits](guides/subscriptions.md).
 
 ## Commands and the console
 

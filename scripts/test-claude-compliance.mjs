@@ -5,7 +5,7 @@
 // agents sign in, an Anthropic API key saved and forgotten (a subscription
 // token refused, the key never shown again), Claude sign-in in Lazybox off by
 // default and what that changes in Subscriptions, Install Claude Code in the
-// shell panel; and Subscription rotation, the extension that turns automatic
+// shell panel; and Subscription Management, the extension that turns automatic
 // switching on, with its warning for Claude.
 import {testViteCache} from './fixtures/vite-cache.mjs';
 import {createServer} from './fixtures/vite-cache.mjs';import react from '@vitejs/plugin-react';import {webkit,expect} from './fixtures/playwright.mjs';import {fileURLToPath} from 'node:url';import {mkdir} from 'node:fs/promises';import assert from 'node:assert/strict';import {startRunnerFixture} from './fixtures/runner-ui.mjs';
@@ -120,14 +120,14 @@ try{
  await page.screenshot({path:'.cache/claude-compliance-install.png'});
  f.availability.claude.installed=true;
 
- // 6. Subscription rotation: added and allowed in Settings → Extensions, with the warning for Claude; then automatic switching shows.
+ // 6. Subscription Management: added and allowed in Settings → Extensions, with the warning for Claude; then automatic switching shows.
  await page.getByRole('button',{name:'Settings',exact:true}).click();
  await page.getByRole('tab',{name:'Subscriptions'}).click();
  await expect(page.getByRole('switch',{name:'Automatic switching'})).toHaveCount(0);
  await page.getByRole('tab',{name:'Extensions'}).click();
  const examples=page.getByRole('list',{name:'Extension catalog'});
- await examples.getByRole('listitem').filter({hasText:'Subscription rotation'}).getByRole('button',{name:'Install'}).click();
- const sheet=page.getByRole('dialog',{name:'Allow Subscription rotation?'});
+ await examples.getByRole('listitem').filter({hasText:'Subscription Management'}).getByRole('button',{name:'Install'}).click();
+ const sheet=page.getByRole('dialog',{name:'Allow Subscription Management?'});
  await expect(sheet).toContainText('It has no panel and runs no code: Lazybox follows its account policy.');
  await expect(sheet.getByRole('heading',{name:'At a limit'})).toBeVisible();
  await expect(sheet).toContainText('another of your signed-in accounts of the same provider');
@@ -139,16 +139,40 @@ try{
  await page.screenshot({path:'.cache/claude-compliance-rotation-sheet.png'});
  await sheet.getByRole('button',{name:'Allow and turn on'}).click();
  await expect(sheet).toHaveCount(0);
- const card=page.getByRole('region',{name:'Subscription rotation details'});
+ const card=page.getByRole('region',{name:'Subscription Management details'});
  await expect(card.getByRole('switch')).toBeChecked();
  await expect(card.getByRole('note')).toContainText('Anthropic’s terms may not allow');
  assert.deepEqual(f.mutations.findLast(m=>m.method==='ApproveExtension').body.grants,['switch:codex','switch:claude']);
- await card.getByRole('button',{name:'Manage rotation accounts'}).click();
+ const policy = card.locator('section').filter({has:page.getByRole('heading',{name:'Automatic switching',exact:true})});
+ await expect(policy.getByText('Saved Codex · Available',{exact:true})).toBeVisible();
+ await expect(policy.getByText('Include another account to continue conversations already using this one.')).toBeVisible();
+ await card.getByRole('switch').click();
+ await expect(card.getByRole('switch')).not.toBeChecked();
+ await expect(policy.getByText('Extension disabled',{exact:true})).toHaveCount(2);
+ await expect(policy.getByText('Saved Codex · Available',{exact:true})).toHaveCount(0);
+ await card.getByRole('switch').click();
+ await expect(card.getByRole('switch')).toBeChecked();
+ await expect(policy.getByText('Saved Codex · Available',{exact:true})).toBeVisible();
+ await card.getByRole('button',{name:'Manage subscriptions'}).click();
  const savedCodex = page.getByRole('article',{name:'Saved Codex subscription'}).getByRole('switch',{name:'Automatic switching'});
  await expect(page.getByText(/Codex automatic switching · 1 saved account included/)).toBeVisible();
  await expect(savedCodex).toBeChecked();
  await savedCodex.uncheck();
  await expect.poll(()=>saves().at(-1)?.rotationExcludedProfileIds).toContain('codex-saved');
+ await page.getByRole('tab',{name:'Extensions'}).click();
+ await page.getByRole('button',{name:'Details for Subscription Management'}).click();
+ await expect(policy.locator('.settings-row').filter({has:page.getByText('Codex',{exact:true})})).toContainText('No included subscriptions');
+
+ // Another approved policy wins for Codex by ID. Both surfaces must show its actual pool.
+ await f.extensions.addFolder('first-policy', {
+   'extension.yaml': 'lazybox: 1\nname: Team account policy\ngrants: [switch:codex]\naccountPolicy:\n  switchOnLimit: true\n  accounts: [team-only]\n',
+ });
+ f.extensions.approvals.set('first-policy',{enabled:true,grants:['switch:codex'],hosts:[],at:Date.now()});
+ await expect(policy.getByText('Managed by Team account policy',{exact:true})).toBeVisible();
+ await card.getByRole('button',{name:'Manage subscriptions'}).click();
+ await savedCodex.check();
+ await expect.poll(()=>saves().at(-1)?.rotationExcludedProfileIds || []).not.toContain('codex-saved');
+ await expect(page.getByText(/Codex automatic switching · 0 saved accounts included/)).toBeVisible();
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
- console.log('PASS notices of what the migration kept (shown, dismissed for good, open where to review it), Claude sign-in carried over on and turned off, an imported-token account marked and removed, Claude sign-in line, an API key saved by its last four characters and forgotten (a subscription token refused), Claude sign-in in Lazybox off by default (no Claude sign-in offered, saved Claude subscriptions marked unused) and on with a warning, Install Claude Code in the shell, Subscription rotation allowed with its Claude warning turning automatic switching on. Fixture only.');
+ console.log('PASS notices of what the migration kept (shown, dismissed for good, open where to review it), Claude sign-in carried over on and turned off, an imported-token account marked and removed, Claude sign-in line, an API key saved by its last four characters and forgotten (a subscription token refused), Claude sign-in in Lazybox off by default (no Claude sign-in offered, saved Claude subscriptions marked unused) and on with a warning, Install Claude Code in the shell, Subscription Management allowed with its Claude warning turning automatic switching on. Fixture only.');
 }finally{await browser?.close();await server.close();await f.close();}

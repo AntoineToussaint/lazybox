@@ -337,7 +337,7 @@ func TestAssigningToANewConversationAndDeletingIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	task := taskOf(t, getMission(t, f, owner, missionID), taskID)
-	if task.Status != work.StatusFailed || task.Attempt.Outcome != "deleted" {
+	if task.Status != work.StatusFailed || task.Attempt.Outcome != "deleted" || task.Attempt.Live != work.LiveMissing {
 		t.Fatalf("a deleted attempt without a report fails the task: %+v", task)
 	}
 	if prompts, _ := f.client.ListPromptHistory(owner, &pb.ListPromptHistoryRequest{CollectionId: f.theirs.Id}); len(prompts.Prompts) != 0 {

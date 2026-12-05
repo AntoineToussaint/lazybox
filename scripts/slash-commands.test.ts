@@ -319,3 +319,8 @@ test('inherited conversation permissions are labelled as CLI settings', () => {
  assert.equal(conversationPermissionLabel(), 'CLI settings');
  assert.equal(conversationPermissionLabel('read-only'), 'Read only');
 });
+
+test('the PR cost shortcut is offered only for an installed dashboard', () => {
+  assert.equal(findCommand(lazyboxCommands(ctx()), 'pr-cost'), undefined);
+  assert.equal(findCommand(lazyboxCommands(ctx({costDashboard: true})), 'pr-cost')?.name, 'pr-cost');
+});

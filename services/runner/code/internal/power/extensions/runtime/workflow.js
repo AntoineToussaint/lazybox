@@ -99,12 +99,13 @@ const workflow = (() => {
     const sessions = result.conversations.filter(s => !s.closed && s.workspaceId === current.id);
     list(sessions.map(s => row(s.sessionId, s.title, s.provider, ...actions(s).map(([label, prompt]) =>
       button(label, async () => {
-        if ((await lazybox.workspaces.focused()).workspace?.id !== current.id) throw Error('Workspace changed. Refresh the panel.');
+        // Capture the brief at the click. A later edit belongs to the next request.
+        const text = prompt();
         if (planOnly) {
           const latest = await lazybox.sessions.list({workspaceId: current.id, planOnly: true});
           if (!latest.conversations.some(item => item.sessionId === s.sessionId && !item.closed)) throw Error('Choose a conversation still in Plan mode.');
         }
-        const text = prompt();
+        if ((await lazybox.workspaces.focused()).workspace?.id !== current.id) throw Error('Workspace changed. Refresh the panel.');
         await lazybox.messages.send(s.sessionId, text);
         document.getElementById('result').textContent = 'Requested in ' + s.title + '.';
       })))), planOnly ? 'Open a workspace conversation in Plan mode to continue.' : 'Open a conversation in this workspace to continue.');

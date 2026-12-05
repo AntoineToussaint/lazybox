@@ -1,4 +1,4 @@
-import type { Collection, CommandStatus, Mission, Session, TelemetryReport } from '@lazybox/protocol';
+import type { Collection, CommandStatus, Mission, MissionAttempt, Session, TelemetryReport } from '@lazybox/protocol';
 import { buildInbox, activityAt, type Seen, type AttentionState } from './attention';
 import { conversationName } from './conversation-model';
 
@@ -56,8 +56,24 @@ export function projectCommands(commands: readonly CommandStatus[]) {
   };
 }
 
+function missionOwner(attempt: MissionAttempt) {
+  const canOpen = !!attempt.sessionId && attempt.live !== 'reserved' && attempt.live !== 'missing' && attempt.outcome !== 'deleted';
+  return {
+    title: attempt.title, role: attempt.role, ended: attempt.endedAtUnixMillis > 0n,
+    // Older panels use the presence of a session ID to decide whether they can open it.
+    sessionId: canOpen ? attempt.sessionId : '', canOpen,
+  };
+}
+
 export function projectMissions(missions: readonly Mission[]) {
-  return { missions: missions.map(m => ({ id: m.id, title: m.title, canceled: m.canceled, awaitingReview: m.awaitingReview, tasks: m.tasks.map(t => ({ id: t.id, title: t.title, status: t.status, reason: t.reason })) })) };
+  return { missions: missions.map(m => ({
+    id: m.id, title: m.title, canceled: m.canceled, accepted: m.accepted,
+    unreadable: Boolean(m.error), awaitingReview: m.awaitingReview,
+    tasks: m.tasks.map(t => ({
+      id: t.id, title: t.title, status: t.status, reason: t.reason, blockedBy: t.blockedBy,
+      ...(t.attempt ? { owner: missionOwner(t.attempt) } : {}),
+    })),
+  })) };
 }
 
 const tokenCounts = (t: TelemetryReport['groups'][number]['tokens']) => ({

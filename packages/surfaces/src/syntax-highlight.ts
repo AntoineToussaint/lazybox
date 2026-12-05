@@ -41,9 +41,12 @@ function highlightCommands(shell: string): string {
   for (const match of shell.matchAll(new RegExp(pythonCommand.source, 'gm'))) {
     const body = match[1] ?? match[2];
     const end = match.index + match[0].trimEnd().length - 1;
-    html += render(shell.slice(cursor, end - body.length), 'bash');
-    html += `<span class="language-python">${render(body, 'python')}</span>`;
-    cursor = end;
+    const openingQuote = end - body.length - 1;
+    const quote = match[1] !== undefined ? '&#x27;' : '&quot;';
+    const delimiter = `<span class="hljs-string">${quote}</span>`;
+    html += render(shell.slice(cursor, openingQuote), 'bash');
+    html += `${delimiter}<span class="language-python">${render(body, 'python')}</span>${delimiter}`;
+    cursor = end + 1;
   }
   return html + render(shell.slice(cursor), 'bash');
 }

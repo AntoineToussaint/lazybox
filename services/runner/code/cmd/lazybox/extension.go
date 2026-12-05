@@ -18,7 +18,7 @@ import (
 // knows what the person approved. Approving happens in the app, where the
 // sheet shows exactly what an extension may read and do.
 
-const extensionUsage = "usage: lazybox extension new <id> [--name N] [--example agent-board|cost-dashboard] | validate [<id>|PATH…] | list | path"
+const extensionUsage = "usage: lazybox extension new <id> [--name N] [--example ID] | validate [<id>|PATH…] | list | path"
 
 func (c *cli) extension(args []string) error {
 	f := c.flags("extension")

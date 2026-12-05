@@ -27,10 +27,10 @@ extensions/
 # yaml-language-server: $schema=../extension.schema.json
 lazybox: 1                       # the bridge protocol
 name: Agent board
-version: 1.0.0
+version: 2.0.0
 panels:
   - {id: board, title: Agent board, icon: columns, entry: index.html}
-grants: [read:attention, show:conversations, do:attention.next, do:inbox.open]
+grants: [read:missions, show:conversations]
 network: []                      # https:// origins it may fetch from
 ```
 
@@ -108,14 +108,7 @@ reference](docs/reference/extensions.md#catalog-listings-and-background-workflow
   approval.
 - **Off, and removal.** The switch in Settings turns one off (its panels show
   *Off*); *Remove* deletes its folder and its approval after a confirmation.
-- **Examples.** *Cost dashboard* (`read:usage`, `read:sessions`, `read:pulls`,
-  `show:conversations`) and *Agent
-  board* (`read:attention`, `show:conversations`, `do:attention.next`,
-  `do:inbox.open`) are bundled; *Add* copies one into the folder, then the sheet
-  asks. `lazybox extension new my-panel [--example agent-board]` writes a
-  starter (with `lazybox.d.ts` for the editor).
-
-Use `/pr-cost` to open the Cost dashboard. For one tracked PR it shows the workspace estimate for the selected period. For several PRs, each estimate includes usage from conversations linked only to that PR. Conversations with multiple links or no link count once under shared workspace usage. The dashboard can be refreshed throughout PR creation and review.
+- **Examples.** Installing a catalog entry copies it into the extensions folder and opens its approval sheet. Existing installed folders keep their saved approvals.
 
 ## Bundled workflow plugins
 
@@ -124,15 +117,15 @@ command palette to manage installed extensions and add examples. Use **Open
 panel** on an enabled extension to launch it. New Extensions panels and Settings show the same alphabetical catalog of installed and available extensions. Search by purpose, filter by category or installation status, and expand **Requested access** on an installed extension to inspect its permissions and folder. Each plugin shows the name of the workspace or Runner
 it acts on.
 
-| Plugin | What you can do |
-| --- | --- |
-| Reminders | Enter a follow-up and choose a delay or local date and time. The Lazybox main window on this device displays it until you choose **Done**. Settings → Notifications → Reminders controls background banners and reminder sounds. Reminder sounds also follow the Needs you sound setting. Close the panel freely. If Lazybox is closed at the due time, the reminder appears when you return to this Runner. Cancel upcoming reminders in the panel. |
-| Mailbox | Read review requests, assignments, mentions and unread GitHub discussions. Enable Inbox delivery in **Settings → Repositories → Connections & folders**. Mailbox uses the Runner's connected classic personal token or a compatible GitHub CLI OAuth token. |
-| Preview Desk | See the selected workspace's services and ports. Open the live preview or the command log in Lazybox. |
-| Workspace Bootstrap | See what the Runner automatically set up from approved configuration, copied and missing files, and service status. Open the setup row in Actions to review or retry. |
-| Runner Radar | Open the conversations on this Runner that have waited the longest for a person. |
-| Release Watch | See tracked pull request checks and deployment failures or approvals you can give. Enable deployment items in Inbox from the GitHub connection settings. The deployment scan covers the first eight workspace repositories by name and requires GitHub Actions and Deployments read access. |
-| Handoff Brief | Collect PR links and artifact references for the selected workspace, add decisions and a next step, and review the draft before saving it as a shareable artifact. |
+Open **Inbox** to answer a blocked conversation, investigate failed pull request checks, or review a deployment approval. Enable GitHub deployments in the repository connection settings.
+
+| Category | Extension | What you can do |
+| --- | --- | --- |
+| Mission & Orchestration | Mission Planning | Define an outcome, acceptance checks and dependencies before submitting a plan for approval. |
+| Mission & Orchestration | Agent board | Inspect task ownership and dependencies while a mission runs. |
+| Improve Agent Work | Clone Me | Teach agents your preferences and review suggested profile changes. |
+| Improve Agent Work | Compound Engineering | Review proposed repository guidance grounded in archived work. |
+| Subscription Management | Subscription Management | Manage the accounts that can take over when a provider reaches a subscription limit. |
 
 ## Account policy
 
@@ -145,7 +138,7 @@ for Claude it may break Anthropic's terms, so it is nobody's default).
 
 ```yaml
 lazybox: 1
-name: Subscription rotation
+name: Subscription Management
 grants: [switch:codex, switch:claude]
 accountPolicy:
   switchOnLimit: true
@@ -173,7 +166,7 @@ accountPolicy:
   are refused (`FailedPrecondition`) without a policy;
   `RunnerSettings.automatic_switching_providers` tells clients which providers
   one covers, so the UI shows *Always switch automatically* only then.
-- **First party, off by default.** *Subscription rotation*
+- **First party, off by default.** *Subscription Management*
   (`internal/power/extensions/examples/subscription-rotation/`) is bundled as
   an example: neither installed nor approved until the person adds it in
   Settings → Extensions. Approving it for Claude shows a plain warning with a
@@ -181,7 +174,7 @@ accountPolicy:
 - **Migration: existing setups keep working.** A Runner state from before
   this change where switching was in effect (a signed-in account, not
   excluded, beside another account of its provider, or a configured
-  `defaults.rotationProfiles`) gets *Subscription rotation* installed and
+  `defaults.rotationProfiles`) gets *Subscription Management* installed and
   approved, exactly what its manifest asks, as the person would; the same
   exclusions and pools apply, so it switches as before, Codex and Claude. One
   notice (`RunnerSettings.notices`, "automatic-switching-moved") says so; it is
@@ -219,7 +212,7 @@ accountPolicy:
   conversation, never one the person already continued; both conversations
   keep the link (`Session.continued_from_session_id` /
   `continued_in_session_id`). The approval sheet names the agents. The bundled
-  *Subscription rotation* leaves it as a commented example: nobody's
+  *Subscription Management* leaves it as a commented example: nobody's
   conversations leave their agent by default.
 
 **Why declarative, not code.** An extension's code runs in a sandboxed panel
@@ -240,7 +233,7 @@ declarative fields, each a sentence in the sheet.
 The models Lazybox names and prices are data, not code:
 `services/runner/code/internal/runner/modelcatalog/models.json`. It is built
 into each release as the fallback, and the same file on `main` is the feed the
-bundled **Model catalog** extension names. With that extension allowed, merging
+installed model catalog extension names. With that extension allowed, merging
 a change to the file updates Runners without a Lazybox release: each asks again
 every six hours, and an open window reads the Runner's list every half hour.
 
@@ -493,10 +486,10 @@ command as an ordinary terminal.
 | `internal/power/extensions.go` | Manifest parser (with `accountPolicy`), folder scan and limits, approvals, sessions and credentials, examples and the starter, the schema |
 | `internal/runner/account_policy.go`, `internal/accounts/policy.go` | Account policies from enabled extensions, the pool they give, the one-time notices |
 | `internal/runner/modelcatalog/`, `internal/runner/model_catalog.go` | The built-in model catalog and its checks, the feed and its last good copy, which extension names it |
-| `internal/power/extensions/examples/subscription-rotation/` | The first-party Subscription rotation policy |
+| `internal/power/extensions/examples/subscription-rotation/` | The first-party Subscription Management policy |
 | `internal/power/extension_content.go` | The content origin and its two policies |
 | `internal/power/extensions/runtime/` | `shell.html/js/css`, `lazybox.js` (the bridge client), `lazybox.css`, `lazybox.d.ts`, `policy.json` |
-| `internal/power/extensions/examples/` | Cost dashboard, Agent board |
+| `internal/power/extensions/examples/` | Bundled catalog |
 | `internal/transport/extension_auth.go`, `extensions.go` | The credential's allowlist; the owner-only RPCs |
 | `cmd/lazybox/extension.go` | `lazybox extension new\|validate\|list\|path` |
 | `packages/surfaces/src/extension-bridge.ts`, `extension-data.ts`, `extension-grants.ts` | The bridge host, the projections, the grants in words |
@@ -519,7 +512,7 @@ command as an ordinary terminal.
   switching at a limit, turning it off stopping a running conversation; and
   the `TestMigration…` tests: existing switching kept through the extension,
   fresh state left alone), and the UI suite
-  `npm run test:claude-compliance` (adding and allowing Subscription rotation
+  `npm run test:claude-compliance` (adding and allowing Subscription Management
   with its Claude warning) and `npm run test:subscription-switch`.
 - Go: `internal/power` — the manifest by line (unknown grants and keys with
   suggestions, unsafe actions, hosts that would widen the policy, entries that
@@ -539,8 +532,8 @@ command as an ordinary terminal.
   policies never loosening.
 - UI: `npm run test:extensions` (WebKit, fake Runner with a real content
   origin): adding the Agent board through the sheet, rendering with the
-  theme's tokens in dark and light, reading what needs you, showing a
-  conversation and opening the inbox through the bridge, a refused call said in
+  theme's tokens in dark and light, reading the task graph and opening an
+  assigned conversation through the bridge, a refused call said in
   the panel, the Runner refusing the credential past its grants, hot reload,
   and a malicious extension blocked from the app's document, storage, cookies,
   top navigation, popups, forms, inline code, unapproved fetch/image/module,
@@ -550,8 +543,8 @@ command as an ordinary terminal.
 - Local visual review uses the web app, WebKit and the fixture Runner. With the
   workspace npm dependencies and Playwright WebKit installed, run
   `npm run review:extensions` to capture every bundled surface in
-  `.cache/extension-review/`. Append `-- disk-cleanup` to select one or `-- --light` for light-mode captures.
-  `npm run inspect:extensions -- disk-cleanup` opens a visible browser and
+  `.cache/extension-review/`. Append `-- agent-board` to select one or `-- --light` for light-mode captures.
+  `npm run inspect:extensions -- agent-board` opens a visible browser and
   pauses for interaction. Resume in Playwright Inspector to continue. These
   modes leave the catalog thumbnails alone. Fixture terminals record commands;
   live filesystem effects, provider writes and agent jobs need separate tests.
@@ -577,7 +570,7 @@ fake); the frozen-window recovery (unit-level only).
 
 ## Disk Cleanup
 
-Install Disk Cleanup from Settings → Extensions and approve `scan:disk`.
+For an existing Disk Cleanup installation, approve `scan:disk`.
 Disk Cleanup's native adapter (`internal/extensions/diskcleanup` in the Runner module) owns the cleaner invocation and report decoding. It currently uses the installed `dev-cleaner` executable on the Runner PATH.
 While any enabled extension holds this grant, the Runner runs
 `dev-cleaner --dry-run --sizes --json` when due, at most once per 24 hours. Startup gives agents five minutes to restore before a scan. It uses the cleaner's configured roots. Closing the panel
@@ -600,11 +593,11 @@ input or deletion method to an extension.
 
 ## 1Password
 
-The bundled 1Password extension requests `fill:login`. The host handles the fill during browser takeover. It uses the selected item’s ID and verifies the saved website before sending one field to the browser worker. The grant has no extension-frame method. See [the browser workflow](BROWSER.md#fill-a-login-with-1password).
+A login-fill extension requests `fill:login`. The host handles the fill during browser takeover. It uses the selected item’s ID and verifies the saved website before sending one field to the browser worker. The grant has no extension-frame method. See [the browser workflow](BROWSER.md#fill-a-login-with-1password).
 
 ## Edit messages
 
-Install **Edit messages** from Extensions and approve `edit:messages`. This bundled,
+Approve an installed extension that requests `edit:messages`. This
 panel-less workflow enables **Edit** on delivered Claude and Codex messages. Submit
 the inline editor to stop the current execution and continue the same conversation
 from the revised prompt using the current workspace files. The client sends what
@@ -620,4 +613,4 @@ its existing controls.
 
 This grant enables the person's native conversation controls. It grants no RPC
 or conversation-text access to sandboxed extension JavaScript. The manifest is
-in `internal/power/extensions/examples/edit-messages/extension.yaml`.
+in the installed extension folder.

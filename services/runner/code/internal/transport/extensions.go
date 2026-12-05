@@ -75,12 +75,19 @@ func (s *Service) SaveCloneProfile(_ context.Context, r *pb.SaveCloneProfileRequ
 		return nil, grpcError(codes.InvalidArgument, errors.New("profile required"))
 	}
 	// An interview that does not know the profile keeps it.
-	var about *preferences.About
+	var about, expected *preferences.About
 	if p.AboutYou != nil {
 		a := aboutOf(p.AboutYou)
 		about = &a
+		if r.ExpectedAboutYou != nil {
+			old := aboutOf(r.ExpectedAboutYou)
+			expected = &old
+		}
 	}
-	saved, err := s.Bench.SaveCloneProfile(runner.CloneProfile{Style: p.Style, Testing: p.Testing, AskWhen: p.AskWhen, Revision: p.Revision}, about, r.ForgetAnswers, r.ForgetAnswerIds)
+	saved, err := s.Bench.SaveCloneProfile(runner.CloneProfile{Style: p.Style, Testing: p.Testing, AskWhen: p.AskWhen, Revision: p.Revision}, about, expected, r.ForgetAnswers, r.ForgetAnswerIds)
+	if errors.Is(err, preferences.ErrConflict) {
+		return nil, grpcError(codes.Aborted, errors.New("About you changed while this interview was open. Reopen Teach Clone Me to review the current profile."))
+	}
 	if err != nil {
 		return nil, rpcError(err)
 	}

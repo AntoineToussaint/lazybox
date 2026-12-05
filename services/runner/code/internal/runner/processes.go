@@ -179,7 +179,7 @@ func (b *Bench) Processes(ctx context.Context) (ProcessInventory, error) {
 		}
 		inventory.Processes = append(inventory.Processes, p)
 	}
-	if usage, err := sampleProcesses(ctx, pids); err == nil {
+	if usage, err := b.processTable.sample(b.ctx, pids); err == nil {
 		for i := range inventory.Processes {
 			p := &inventory.Processes[i]
 			if u, ok := usage[p.HostPID]; ok {
@@ -317,17 +317,77 @@ type processSample struct {
 	uptime time.Duration
 }
 
-// sampleProcesses reads the process table once (ps) and sums each root's tree.
+// processesFresh is how long a read of the process table is reused.
+const processesFresh = 3 * time.Second
+
+// processTable is the last read of the process table, for requests: the
+// Processes panel polls every 3 s, and a read (ps) takes seconds on a loaded
+// machine. A request never reads it: it sums the last read, and an old or
+// missing one starts a single background read the next poll sees.
+type processTable struct {
+	mu      sync.Mutex
+	out     []byte
+	at      time.Time
+	reading bool
+	// read is the table's reader; readProcessTable in the Runner.
+	read func(context.Context) ([]byte, error)
+}
+
+// sample sums each root's tree from the last read of the table: nothing
+// until one is read.
+func (p *processTable) sample(life context.Context, roots []int) (map[int]processSample, error) {
+	if len(roots) == 0 {
+		return nil, nil
+	}
+	p.mu.Lock()
+	out, fresh := p.out, time.Since(p.at) < processesFresh
+	if !fresh && !p.reading {
+		p.reading = true
+		go p.refresh(life)
+	}
+	p.mu.Unlock()
+	if out == nil {
+		return nil, nil
+	}
+	return sumProcessTrees(out, roots), nil
+}
+
+func (p *processTable) refresh(life context.Context) {
+	read := p.read
+	if read == nil {
+		read = readProcessTable
+	}
+	out, err := read(life)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.reading = false
+	if err == nil {
+		p.out, p.at = out, time.Now()
+	}
+}
+
+// readProcessTable reads the process table once (ps).
+func readProcessTable(ctx context.Context) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	return exec.CommandContext(ctx, "ps", "-A", "-o", "pid=,ppid=,pcpu=,rss=,etime=").Output()
+}
+
+// sampleProcesses reads the process table once (ps) and sums each root's
+// tree, for a caller that is not answering a request (the memory probe).
 func sampleProcesses(ctx context.Context, roots []int) (map[int]processSample, error) {
 	if len(roots) == 0 {
 		return nil, nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, "ps", "-A", "-o", "pid=,ppid=,pcpu=,rss=,etime=").Output()
+	out, err := readProcessTable(ctx)
 	if err != nil {
 		return nil, err
 	}
+	return sumProcessTrees(out, roots), nil
+}
+
+// sumProcessTrees sums each root's tree in a read of the process table.
+func sumProcessTrees(out []byte, roots []int) map[int]processSample {
 	type row struct {
 		ppid   int
 		cpu    float64
@@ -372,7 +432,7 @@ func sampleProcesses(ctx context.Context, roots []int) (map[int]processSample, e
 		}
 		samples[root] = s
 	}
-	return samples, nil
+	return samples
 }
 
 // parseElapsed reads ps's etime: [[dd-]hh:]mm:ss.

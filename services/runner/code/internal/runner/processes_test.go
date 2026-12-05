@@ -76,7 +76,19 @@ func TestProcessesNamesEveryHostedProcessAndStopsThemSafely(t *testing.T) {
 	orphanPID := orphan.AgentPID()
 	_ = orphan.Detach()
 
+	// Figures come from the last read of the process table, which the first
+	// look starts in the background: a later poll has them, as the panel's do.
 	got := inventory(t, b)
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		sampled := len(got) == 4
+		for _, p := range got {
+			sampled = sampled && p.Usage != nil
+		}
+		if sampled || time.Now().After(end) {
+			break
+		}
+		got = inventory(t, b)
+	}
 	if len(got) != 4 {
 		t.Fatalf("want an agent, a command, a terminal and an orphan, got %+v", got)
 	}

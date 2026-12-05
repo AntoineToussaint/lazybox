@@ -259,6 +259,8 @@ type Bench struct {
 	trims     sync.WaitGroup
 	// ports caches what each managed command listens on (CommandPorts).
 	ports portCache
+	// processTable is the last read of the process table (Processes).
+	processTable processTable
 	// waiting counts the `lazybox wait` calls on each command
 	// (command_finished.go).
 	waiting commandWaiters

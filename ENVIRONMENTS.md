@@ -509,18 +509,21 @@ packaged desktop and standalone Runner with temporary state. If either
 fails to become ready, the current launcher and home checkout stay in place.
 When replacing a running Dev, the candidate first opens a temporary desktop on
 the current Dev endpoint. Its themed workspace must load Runner info and the
-workspace catalog before the old launcher receives a stop request. This window
+workspace catalog. If it cannot do so in ten seconds, the updater opens the
+current desktop against its matching Runner and waits for its themed page.
+If neither window is ready, Dev stays up. Once the updater requests shutdown it
+waits for the old launcher to release its lock or exit. The temporary window
 stays open through the Runner restart and replacement desktop startup. Runner
 requests can briefly be unavailable while ownership of the existing state changes.
 After validation, the action launches the same compiled artifacts with
 Dev's persistent state. If that launch fails, the action attempts to restart
 the previous Dev from its original source. It fast-forwards a clean home checkout
-only after the live Runner answers and its desktop renders.
+only after the live Runner answers and its desktop renders. A home sync error is reported alongside the running status.
 
 Managed Dev runs the prepared snapshot. Use `make dev` from a checkout for
 source watching and hot reload. The managed build reuses its Cargo targets
-and a lockfile-keyed npm download cache. It keeps successful snapshots under
-`dev/builds` so previous launchers and running sessions can still use them.
+and a lockfile-keyed npm download cache. After a successful swap it prunes old snapshots under
+`dev/builds`, retaining the live build and builds still named in process command lines.
 
 Source-watching Dev uses the Codefly executable on PATH or the absolute
 executable selected by `LAZYBOX_V2_CODEFLY`. The Runner service pins

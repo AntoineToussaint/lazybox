@@ -10,7 +10,7 @@ import (
 // Deleted returns all attempt IDs for a deleted conversation, for idempotent
 // resource cleanup after a crash. Tombstones retain identities, not chat text.
 func (s *SQLite) Deleted(ctx context.Context, id string) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id FROM deleted_attempts WHERE conversation_id=(SELECT conversation_id FROM deleted_attempts WHERE id=?)`, id)
+	rows, err := s.read.QueryContext(ctx, `SELECT id FROM deleted_attempts WHERE conversation_id=(SELECT conversation_id FROM deleted_attempts WHERE id=?)`, id)
 	if err != nil {
 		return nil, err
 	}

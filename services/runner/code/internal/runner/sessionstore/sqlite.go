@@ -22,7 +22,12 @@ import (
 )
 
 type SQLite struct {
+	// db is the one writer; read is a pool of read-only connections, so a
+	// read (a conversation listed, a record loaded) never queues behind a
+	// write. In WAL mode a reader sees every committed write and never waits
+	// for the writer.
 	db   *sql.DB
+	read *sql.DB
 	lock *os.File
 }
 
@@ -109,7 +114,13 @@ func OpenSQLite(path string) (*SQLite, error) {
 			return fail(err)
 		}
 	}
-	return &SQLite{db: db, lock: lock}, nil
+	read, err := sql.Open("sqlite", uri.String()+"?_pragma=busy_timeout(5000)&_pragma=query_only(1)")
+	if err != nil {
+		db.Close()
+		return fail(err)
+	}
+	read.SetMaxOpenConns(4)
+	return &SQLite{db: db, read: read, lock: lock}, nil
 }
 func (s *SQLite) Create(ctx context.Context, r Record) error {
 	if r.ID == "" || r.ConversationID == "" || r.ID == r.Previous {
@@ -169,10 +180,10 @@ func decode(row *sql.Row) (Record, error) {
 	return r, err
 }
 func (s *SQLite) Get(ctx context.Context, id string) (Record, error) {
-	return decode(s.db.QueryRowContext(ctx, selectedRecord+" WHERE a.id=?", id))
+	return decode(s.read.QueryRowContext(ctx, selectedRecord+" WHERE a.id=?", id))
 }
 func (s *SQLite) Successor(ctx context.Context, id string) (Record, error) {
-	return decode(s.db.QueryRowContext(ctx, selectedRecord+" WHERE a.previous=?", id))
+	return decode(s.read.QueryRowContext(ctx, selectedRecord+" WHERE a.previous=?", id))
 }
 func (s *SQLite) Amend(ctx context.Context, id string, change func(*Record)) error {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -237,7 +248,7 @@ func resolveTitle(r *Record) {
 
 func (s *SQLite) Identity(ctx context.Context) (string, error) {
 	var id string
-	err := s.db.QueryRowContext(ctx, "SELECT value FROM metadata WHERE key='runner_id'").Scan(&id)
+	err := s.read.QueryRowContext(ctx, "SELECT value FROM metadata WHERE key='runner_id'").Scan(&id)
 	return id, err
 }
 
@@ -332,7 +343,7 @@ func (s *SQLite) Query(ctx context.Context, q Query) ([]Record, error) {
 		args = append(args, q.Search)
 	}
 	args = append(args, limit, offset)
-	rows, err := s.db.QueryContext(ctx, selectedRecord+where+` ORDER BY (SELECT MIN(c.created_at) FROM attempts c WHERE c.conversation_id=a.conversation_id) DESC,a.conversation_id DESC LIMIT ? OFFSET ?`, args...)
+	rows, err := s.read.QueryContext(ctx, selectedRecord+where+` ORDER BY (SELECT MIN(c.created_at) FROM attempts c WHERE c.conversation_id=a.conversation_id) DESC,a.conversation_id DESC LIMIT ? OFFSET ?`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -352,7 +363,7 @@ func (s *SQLite) Query(ctx context.Context, q Query) ([]Record, error) {
 	}
 	return result, rows.Err()
 }
-func (s *SQLite) Close() error { return errors.Join(s.db.Close(), s.lock.Close()) }
+func (s *SQLite) Close() error { return errors.Join(s.read.Close(), s.db.Close(), s.lock.Close()) }
 
 // ClaimAction's unique insert fences concurrent calls and survives a Runner restart.
 func (s *SQLite) ClaimAction(ctx context.Context, id string) (bool, []byte, error) {

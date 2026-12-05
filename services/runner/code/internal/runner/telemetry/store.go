@@ -15,13 +15,23 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
 
 type SQLite struct {
+	// db is the one writer; read is a pool of read-only connections, so the
+	// reports and views every window polls never queue behind a write.
 	db   *sql.DB
+	read *sql.DB
 	lock *os.File
+	// latest caches LatestModel per execution, read on every session view.
+	// A write for an execution forgets its entry and bumps its generation, so
+	// a lookup that raced with the write is not kept.
+	latestMu  sync.Mutex
+	latest    map[string]string
+	latestGen map[string]uint64
 }
 
 func Open(path string) (*SQLite, error) {
@@ -68,8 +78,14 @@ func Open(path string) (*SQLite, error) {
 		db.Close()
 		return nil, err
 	}
+	read, err := sql.Open("sqlite", u.String()+"?_pragma=busy_timeout(5000)&_pragma=query_only(1)")
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	read.SetMaxOpenConns(4)
 	owned = true
-	return &SQLite{db: db, lock: lock}, nil
+	return &SQLite{db: db, read: read, lock: lock}, nil
 }
 func validScope(s Scope) bool {
 	return s.Execution != "" && s.Conversation != "" && s.Profile != "" && (s.Provider == "claude" || s.Provider == "codex" || (strings.HasPrefix(s.Provider, "acp:") && len(s.Provider) > 4))
@@ -83,6 +99,7 @@ func validTokens(t Tokens) bool {
 	return true
 }
 func (s *SQLite) Put(ctx context.Context, r Record) error {
+	defer s.forgetLatest(r.Scope.Execution)
 	if !validScope(r.Scope) || r.ID == "" || len(r.ID) > 1024 || !validTokens(r.Tokens) {
 		return errors.New("invalid usage observation")
 	}
@@ -162,7 +179,7 @@ func (s *SQLite) PutCommand(ctx context.Context, c CommandRun) error {
 
 // Commands lists the recorded runs of one execution in the order first recorded.
 func (s *SQLite) Commands(ctx context.Context, execution string) ([]CommandRun, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT body FROM commands WHERE execution=? ORDER BY rowid`, execution)
+	rows, err := s.read.QueryContext(ctx, `SELECT body FROM commands WHERE execution=? ORDER BY rowid`, execution)
 	if err != nil {
 		return nil, err
 	}
@@ -182,6 +199,7 @@ func (s *SQLite) Commands(ctx context.Context, execution string) ([]CommandRun, 
 	return out, rows.Err()
 }
 func (s *SQLite) PutContext(ctx context.Context, c ContextSnapshot) error {
+	defer s.forgetLatest(c.Scope.Execution)
 	if !validScope(c.Scope) || c.Agent == "" {
 		return errors.New("invalid context scope")
 	}
@@ -203,6 +221,7 @@ func (s *SQLite) PutContext(ctx context.Context, c ContextSnapshot) error {
 // PutCumulative atomically differences provider lifetime counters. A resumed
 // thread with no baseline establishes one, rather than billing imported history.
 func (s *SQLite) PutCumulative(ctx context.Context, r Record, resumed bool) error {
+	defer s.forgetLatest(r.Scope.Execution)
 	if !validScope(r.Scope) || r.ResponseID == "" || !validTokens(r.Tokens) {
 		return errors.New("invalid cumulative usage")
 	}
@@ -366,7 +385,7 @@ func (s *SQLite) Report(ctx context.Context, q Query) (Report, error) {
 	if value == "" {
 		return out, errors.New("workspace, conversation or execution required")
 	}
-	rows, err := s.db.QueryContext(ctx, "SELECT body FROM usage WHERE "+where+" ORDER BY json_extract(body,'$.status')='complete' DESC, json_extract(body,'$.source')='gateway' DESC", value)
+	rows, err := s.read.QueryContext(ctx, "SELECT body FROM usage WHERE "+where+" ORDER BY json_extract(body,'$.status')='complete' DESC, json_extract(body,'$.source')='gateway' DESC", value)
 	if err != nil {
 		return out, err
 	}
@@ -461,7 +480,7 @@ func (s *SQLite) Report(ctx context.Context, q Query) (Report, error) {
 		out.Groups = append(out.Groups, g)
 	}
 	out.Series = seriesOf(buckets)
-	rows, err = s.db.QueryContext(ctx, "SELECT body FROM contexts WHERE "+where, value)
+	rows, err = s.read.QueryContext(ctx, "SELECT body FROM contexts WHERE "+where, value)
 	if err != nil {
 		return out, err
 	}
@@ -480,12 +499,49 @@ func (s *SQLite) Report(ctx context.Context, q Query) (Report, error) {
 	sort.Slice(out.Contexts, func(i, j int) bool { return out.Contexts[i].ObservedAt.After(out.Contexts[j].ObservedAt) })
 	return out, rows.Err()
 }
-func (s *SQLite) Close() error { err := s.db.Close(); _ = s.lock.Close(); return err }
+func (s *SQLite) Close() error {
+	err := errors.Join(s.read.Close(), s.db.Close())
+	_ = s.lock.Close()
+	return err
+}
+
+// forgetLatest drops execution's cached latest model after a write for it.
+func (s *SQLite) forgetLatest(execution string) {
+	s.latestMu.Lock()
+	defer s.latestMu.Unlock()
+	delete(s.latest, execution)
+	if s.latestGen == nil {
+		s.latestGen = map[string]uint64{}
+	}
+	s.latestGen[execution]++
+}
 
 // LatestModel returns the most recent model reported for the main agent only.
 func (s *SQLite) LatestModel(ctx context.Context, execution string) (string, error) {
+	s.latestMu.Lock()
+	if model, ok := s.latest[execution]; ok {
+		s.latestMu.Unlock()
+		return model, nil
+	}
+	generation := s.latestGen[execution]
+	s.latestMu.Unlock()
+	model, err := s.latestModel(ctx, execution)
+	if err == nil {
+		s.latestMu.Lock()
+		if s.latestGen[execution] == generation {
+			if s.latest == nil {
+				s.latest = map[string]string{}
+			}
+			s.latest[execution] = model
+		}
+		s.latestMu.Unlock()
+	}
+	return model, err
+}
+
+func (s *SQLite) latestModel(ctx context.Context, execution string) (string, error) {
 	var model string
-	err := s.db.QueryRowContext(ctx, `SELECT json_extract(body,'$.model') FROM (SELECT body FROM contexts WHERE execution=? UNION ALL SELECT body FROM usage WHERE execution=?) WHERE json_extract(body,'$.agent')='root' AND COALESCE(json_extract(body,'$.model'),'')!='' ORDER BY json_extract(body,'$.observedAt') DESC LIMIT 1`, execution, execution).Scan(&model)
+	err := s.read.QueryRowContext(ctx, `SELECT json_extract(body,'$.model') FROM (SELECT body FROM contexts WHERE execution=? UNION ALL SELECT body FROM usage WHERE execution=?) WHERE json_extract(body,'$.agent')='root' AND COALESCE(json_extract(body,'$.model'),'')!='' ORDER BY json_extract(body,'$.observedAt') DESC LIMIT 1`, execution, execution).Scan(&model)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}

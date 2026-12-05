@@ -14,6 +14,7 @@ export const releaseNotes: readonly Release[] = [
     title: 'Finish a Claude sign-in in a terminal, and a tidier header',
     items: [
       { title: 'Finish a Claude sign-in in a terminal', body: 'When Claude\'s email link opens in another browser and its page shows a verification code, choose **Finish in a terminal** in the sign-in dialog. Claude\'s own sign-in opens right there; paste the code at its prompt and the subscription is signed in, as from the browser.' },
+      { title: 'Steer and Stop right after sending', body: 'Steering a queued message, or stopping, just after a message was sent no longer fails with *Could not steer: … has not reported an active turn yet*: it waits for the agent\'s turn and reaches it as soon as it starts, with Claude, Codex and ACP agents alike.' },
       { title: 'Every page tab, whole', body: 'Work, Missions, Extensions and Settings are never cut off, whatever the window\'s width: the other controls give up room first.' },
       { title: 'The workspace\'s tools beside its name', body: 'Pull requests, Files, Run, Terminal, New conversation, Panels and Layout moved to the bar under the header, next to the workspace they act on. The header keeps what is the same for every workspace, and names the workspace only once.' },
     ],

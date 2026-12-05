@@ -16,6 +16,7 @@ func TestAcceptedOperationsSayTheirKindToClients(t *testing.T) {
 		t.Fatal(err)
 	}
 	applied(t, s)
+	turnStarted(t, e, s)
 	if _, err := e.Apply(ctx, agent.Operation{ID: "stop", Kind: agent.Interrupt}); err != nil {
 		t.Fatal(err)
 	}

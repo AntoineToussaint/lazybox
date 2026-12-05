@@ -379,6 +379,9 @@ func (e *Engine) OperationReceipt(ctx context.Context, id string) (agent.Receipt
 // Apply accepts once under an operation identity. Message queueing is generic;
 // delivery uses the engine lifetime rather than the caller's RPC lifetime.
 func (e *Engine) Apply(ctx context.Context, op agent.Operation) (agent.Receipt, error) {
+	if op.Kind == agent.Steer {
+		return e.steer(ctx, op)
+	}
 	return e.apply(ctx, op, true)
 }
 
@@ -574,8 +577,30 @@ func (e *Engine) applyLocked(ctx context.Context, op agent.Operation, fingerprin
 			}
 		}
 	}
+	// Asked before the provider reported the turn, a stop has nothing to
+	// reach yet: it is held, and stops that turn as soon as it starts
+	// (held.go). A turn that ends first has nothing left to stop.
+	held := op.Kind == agent.Interrupt && !e.stop.live()
+	if held {
+		e.stop.hold(op)
+	}
 	e.mu.Unlock()
-	r, err := e.control(op)
+	var err error
+	if !held {
+		r, err = e.control(op)
+	}
+	if op.Kind == agent.Interrupt && errors.Is(err, agent.ErrNoTurn) {
+		// The provider's own word for the same: held all the same.
+		r, err, held = agent.Receipt{}, nil, true
+		e.mu.Lock()
+		if e.stop.stopping() {
+			e.stop.hold(op)
+		}
+		e.mu.Unlock()
+	}
+	if held {
+		r.Delivery = "accepted"
+	}
 	rootStopFailed := err != nil || r.Delivery == "failed" || r.Error != ""
 	for _, child := range children {
 		var childErr error
@@ -621,11 +646,7 @@ func (e *Engine) applyLocked(ctx context.Context, op agent.Operation, fingerprin
 		// The provider stopped honouring it: no later process gets it either.
 		e.state.Grants = agent.WithoutGrant(e.state.Grants, op.GrantID)
 	}
-	receipt := map[string]any{"type": "receipt", "receipt": r}
-	if op.Kind == agent.Steer && err == nil && r.Delivery != "failed" {
-		receipt["status"] = "steered"
-	}
-	e.appendLocked(receipt)
+	e.appendLocked(map[string]any{"type": "receipt", "receipt": r})
 	// A local submission is not request resolution: only the adapter's
 	// correlated event can remove the pending request from the registry.
 	e.mu.Unlock()
@@ -748,13 +769,21 @@ func (e *Engine) DeliverQueued(ctx context.Context, id, how string) (agent.Recei
 			e.mu.Unlock()
 			return agent.Receipt{}, errors.New("the current turn is stopping; the message is still queued")
 		}
+		if !e.stop.live() {
+			// The provider has not reported the turn yet (or just its end):
+			// held, it goes into the turn as soon as it starts (held.go).
+			e.queue[at].HeldSteer = how
+			e.persistDurableLocked()
+			e.mu.Unlock()
+			return agent.Receipt{ID: op.ID, Delivery: "accepted"}, nil
+		}
 		e.queue = append(e.queue[:at:at], e.queue[at+1:]...)
 		queuedAt := e.queuedAt[op.ID]
 		delete(e.queuedAt, op.ID)
 		e.persistDurableLocked()
 		e.mu.Unlock()
 		steer := op
-		steer.Kind = agent.Steer
+		steer.Kind, steer.HeldSteer = agent.Steer, ""
 		if how == DelegateQueued {
 			steer.Text = "Please spawn a sub-agent for the following queued message and continue your current task. If delegation is unavailable, tell me.\n\n" + op.Text
 		}
@@ -763,6 +792,12 @@ func (e *Engine) DeliverQueued(ctx context.Context, id, how string) (agent.Recei
 		e.mu.Lock()
 		if err == nil && (r.Delivery == "failed" || r.Error != "") {
 			err = errors.New("provider refused queued message: " + r.Error)
+		}
+		held := errors.Is(err, agent.ErrNoTurn)
+		// Held, it goes at turn_started; refused, it stays a queued message.
+		op.HeldSteer = ""
+		if held {
+			op.HeldSteer = how
 		}
 		if err != nil {
 			// Preserve earlier priority requests even if another window promoted
@@ -782,6 +817,11 @@ func (e *Engine) DeliverQueued(ctx context.Context, id, how string) (agent.Recei
 			e.persistDurableLocked()
 			e.mu.Unlock()
 			go e.dispatch()
+			if held {
+				// Not an error: the person asked for it to go into this turn,
+				// and it will, once the provider reports it.
+				return agent.Receipt{ID: op.ID, Delivery: "accepted"}, nil
+			}
 			return agent.Receipt{}, err
 		}
 		if r.Delivery == "" {
@@ -1034,6 +1074,8 @@ func (e *Engine) dispatch() {
 		return
 	}
 	op := e.queue[0]
+	// A steer held for a turn that ended first: it is the next message.
+	op.HeldSteer = ""
 	e.queue = e.queue[1:]
 	queuedAt := e.queuedAt[op.ID]
 	delete(e.queuedAt, op.ID)
@@ -1236,6 +1278,9 @@ func (e *Engine) receive() {
 			if rootEvent {
 				e.state.Busy = true
 				e.stop.started()
+				if e.holdingLocked() {
+					go e.deliverHeld()
+				}
 			}
 		case "turn_ended":
 			if !rootEvent {

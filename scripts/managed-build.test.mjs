@@ -137,6 +137,23 @@ test('running Dev must acknowledge its launcher-specific request and release its
   }
 });
 
+test('a committed Dev shutdown waits past the old 30-second polling limit', async t => {
+  const f = await fixture(t), lock = join(f.root, 'launch.lock');
+  await mkdir(lock);
+  const control = { nonce: randomUUID(), source: f.home };
+  await writeFile(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid }));
+  await writeFile(join(lock, 'control.json'), JSON.stringify(control));
+  let elapsed = 0;
+  assert.deepEqual(await stopDev(lock, undefined, async ms => {
+    elapsed += ms;
+    if (elapsed > 30_000) {
+      await fs.promises.access(join(lock, 'stop-' + control.nonce));
+      await rm(lock, { recursive: true });
+    }
+  }), control);
+  assert.ok(elapsed > 30_000);
+});
+
 test('a launcher replaced while the handoff window loads receives no stop request', async t => {
   const f = await fixture(t), lock = join(f.root, 'launch.lock');
   await mkdir(lock);
@@ -158,8 +175,10 @@ test('standalone Dev restarts and Working activates the staged revision without 
 const fs = require('node:fs');
 const env = process.env;
 if (!fs.existsSync(env.LAZYBOX_V2_ENVIRONMENTS + '/dev/launch.lock/control.json')) process.exit(8);
+if (fs.existsSync(env.LAZYBOX_V2_ENVIRONMENTS + '/cancel-handoff')) process.kill(process.ppid, 'SIGTERM');
 if (fs.existsSync(env.LAZYBOX_V2_ENVIRONMENTS + '/fail-handoff')) process.exit(7);
-fs.writeFileSync(env.LAZYBOX_DEV_DESKTOP_READY, 'workspace-ready');
+if (env.LAZYBOX_REQUIRE_WORKSPACE_READY && fs.existsSync(env.LAZYBOX_V2_ENVIRONMENTS + '/incompatible-client')) process.exit(9);
+fs.writeFileSync(env.LAZYBOX_DEV_DESKTOP_READY, env.LAZYBOX_REQUIRE_WORKSPACE_READY ? 'workspace-ready' : 'ready');
 setInterval(() => {}, 1000);
 `, { mode: 0o755 });
   await writeFile(join(f.remote, '.gitignore'), 'ignored-input\n');
@@ -184,6 +203,7 @@ setInterval(() => {}, 1000);
       await mkdir(lock);
       await writeFile(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid }));
       const nonce = process.env.LAZYBOX_BUILD_REQUEST;
+      if (existsSync(join(root, 'edit-during-launch'))) await writeFile(join(root, 'home/local-edit'), 'keep');
       const watcher = setInterval(async () => {
         if (!existsSync(join(lock, 'stop-' + nonce))) return;
         clearInterval(watcher);
@@ -212,16 +232,27 @@ setInterval(() => {}, 1000);
   try {
     await rebuild({ ...request, channel: 'dev' });
     const first = JSON.parse(await readFile(join(lock, 'control.json')));
+    await writeFile(join(f.root, 'cancel-handoff'), '');
+    await assert.rejects(rebuild({ ...request, channel: 'dev' }), /channels failed/);
+    assert.deepEqual(JSON.parse(await readFile(join(lock, 'control.json'))), first);
+    await rm(join(f.root, 'cancel-handoff'));
     await writeFile(join(f.root, 'fail-handoff'), '');
     await assert.rejects(rebuild({ ...request, channel: 'dev' }), /channels failed/);
     assert.deepEqual(JSON.parse(await readFile(join(lock, 'control.json'))), first);
     await rm(join(f.root, 'fail-handoff'));
+    await writeFile(join(f.root, 'incompatible-client'), '');
+    await writeFile(join(f.root, 'edit-during-launch'), '');
     await writeFile(join(f.home, 'ignored-input'), 'local only');
     await rebuild({ ...request, channel: 'dev' });
     const second = JSON.parse(await readFile(join(lock, 'control.json')));
     assert.notEqual(first.request, second.request);
     assert.equal(second.revision, revision);
-    assert.equal(lines.filter(line => line === '[Dev] running ' + revision).length, 2);
+    assert.ok(lines.some(line => line.includes('[Dev] running (home not synced:')));
+    assert.equal(await readFile(join(f.home, 'local-edit'), 'utf8'), 'keep');
+    assert.deepEqual(await fs.promises.readdir(join(f.root, 'dev/builds')), [second.source.split('/').at(-2)]);
+    await rm(join(f.home, 'local-edit'));
+    await rm(join(f.root, 'edit-during-launch'));
+    await rm(join(f.root, 'incompatible-client'));
     assert.ok(!lines.some(line => line.startsWith('[Working]')));
     lines.length = 0;
     await rebuild({ ...request, channel: 'working' });

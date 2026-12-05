@@ -9,8 +9,10 @@ read your files, terminals or messages, run commands, change a setting, see a
 credential, or reach any site you did not allow.
 
 Clone Me and Compound Engineering are background workflows run by the Runner.
-Open **Extensions** in the main navigation to browse installed and available extensions together. Search by name or purpose, filter by category or installation status, and select a thumbnail to enlarge its preview. After approval, choose
+Open **Extensions** in the main navigation to browse installed and available extensions together. Select an extension’s name to open its page, even before installation. The Extensions tab restores the open page when you reload. Use **Back to extensions** to return to the catalog. Search by name or purpose, filter by category or installation status, and select a thumbnail to enlarge its preview. After approval, choose
 **Teach Clone Me** to assign interview answers to code style, verification, or decisions that need your input. Compound Engineering checks applicable repository instructions and publishes proposed edits with citations to the archived conversation in workspace Artifacts. Use **Archive workspace…** in the workspace menu or **Archive conversation** to trigger a review.
+
+The **Clone Me** page shows your confirmed preferences and remembered answers. On the **Compound Engineering** page, choose a workspace and open an archive review to read its proposed changes.
 
 Saving coding preferences in **Teach Clone Me** preserves edits made in Settings → Agents & workspaces → About you. If both windows edit the shared profile, the Runner compares the current profile with the one the interview opened. A conflict keeps the newer profile and asks you to reopen the interview.
 

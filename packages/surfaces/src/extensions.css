@@ -156,3 +156,24 @@ button.extension-chip{cursor:pointer}
 .extension-details .extension-controls { flex-wrap: wrap; gap: 8px; }
 .extension-details .extension-problems { grid-template-columns: 1fr; padding-inline-start: 32px; }
 .extension-details .extension-caution { padding: 0 16px 14px; }
+
+.extension-card-title .extension-page-link {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  text-align: start;
+  cursor: pointer;
+}
+.extension-page-link:hover, .extension-page-link:focus-visible { text-decoration: underline; }
+.extension-page-link { display: inline-flex; align-items: center; gap: 4px; }
+.extension-page-link svg { color: var(--text-subtle); }
+.extension-overview { justify-items: start; }
+.extension-overview .extension-listing { grid-template-columns: 1fr; }
+.extension-overview .extension-thumbnail { width: min(100%, 36rem); aspect-ratio: auto; }
+.extension-overview .extension-thumbnail img { height: auto; }
+.extension-destination > .extensions-settings { max-width: 980px; margin: 0 auto; padding: clamp(16px, 3vw, 40px); }
+.extension-overview > button.primary { grid-row: 1; }
+.extension-overview .extension-thumbnail img { max-height: 52vh; object-fit: contain; }

@@ -23,6 +23,7 @@ import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
+import { checkCompoundLearningPage } from './fixtures/learning-extensions.mjs';
 import { logFocus } from './fixtures/focus-log.mjs';
 
 const listen = handler => new Promise(resolve => { const s = createHttp(handler); s.listen(0, '127.0.0.1', () => resolve(s)); });
@@ -113,7 +114,7 @@ async function scenario(browser, scheme, full) {
     await search.fill('coding style');
     // However late the next frame is, a panel just opened never takes the focus from someone already using it.
     const late = await context.newPage(); late.setDefaultTimeout(10000); await collectPageErrors(late, errors);
-    await late.goto(url);
+    await late.goto(url.replace('collection=alpha&session=alpha-session', 'collection=beta&session=beta-session'));
     await expect(late.locator('.page-layout .panel-chat').getByRole('textbox', { name: 'Message', exact: true })).toBeEnabled();
     await late.locator('summary[aria-label="Panels"]').click();
     await late.evaluate(() => { const frame = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = run => setTimeout(() => frame(run), 600); window.taken = []; });
@@ -137,6 +138,19 @@ async function scenario(browser, scheme, full) {
     await expect(previewButton).toBeFocused();
     await expect(catalog.getByRole('listitem', {name:'Clone Me'})).toBeInViewport();
     await shot('home');
+    const catalogWrites = () => f.mutations.filter(m => ['InstallExampleExtension', 'ApproveExtension'].includes(m.method)).length;
+    const beforePages = catalogWrites();
+    for (const name of ['Agent board', 'Clone Me', 'Compound Engineering', 'Mission Planning', 'Subscription Management']) {
+      await catalog.getByRole('button', { name: 'Open ' + name + ' page', exact: true }).click();
+      await expect(panel.getByRole('heading', { name, exact: true })).toBeVisible();
+      if (name === 'Mission Planning') {
+        await page.reload();
+        await expect(panel.getByRole('heading', { name, exact: true })).toBeVisible();
+      }
+      await expect(panel.getByRole('button', { name: 'Install', exact: true })).toBeEnabled();
+      await panel.getByRole('button', { name: 'Back to extensions' }).click();
+    }
+    assert.equal(catalogWrites(), beforePages, 'browsing extension pages must not install or approve anything');
     // A separately installed model feed still presents its exact approved URL.
     await f.extensions.installLegacy('model-catalog');
     await catalog.getByRole('button', { name: 'Details for Model catalog' }).click();
@@ -155,12 +169,13 @@ async function scenario(browser, scheme, full) {
     await expect(feedDetails.getByRole('heading', { name: 'Panels' })).toHaveCount(0);
     await panel.getByRole('button', { name: 'Back to extensions' }).click();
     await expect(catalog.getByRole('button', { name: 'Details for Model catalog' })).toBeFocused();
-    await panel.locator('li', { hasText: 'Agent board' }).getByRole('button', { name: 'Install' }).click();
+    await catalog.getByRole('button', { name: 'Open Agent board page', exact: true }).click();
+    await panel.getByRole('button', { name: 'Install', exact: true }).click();
   } else {
     // Approved already (the Runner keeps it): show the board, from the panel's own picker if it shows another.
     const picker = page.getByRole('combobox', { name: 'Extension panel' });
     if (await picker.count()) await picker.selectOption({ label: 'Agent board' });
-    else await panel.getByRole('button', { name: 'Open Agent board' }).click();
+    else await panel.getByRole('button', { name: 'Open Agent board', exact: true }).click();
   }
 
   // ---- The approval sheet: exactly what it may do, in words.
@@ -360,11 +375,15 @@ async function scenario(browser, scheme, full) {
     const card = page.getByRole('listitem', { name: 'Mischief' });
     await expect(card).toContainText('On');
     await expect(page.getByRole('listitem', { name: 'Agent board' })).toContainText('Inspect task ownership');
+    await checkCompoundLearningPage(page, f);
     const clone = page.getByRole('list',{name:'Extension catalog'}).locator('li').filter({has:page.getByText('Clone Me',{exact:true})});
     await clone.getByRole('button',{name:'Install',exact:true}).click();
     await page.getByRole('dialog',{name:'Allow Clone Me?'}).getByRole('button',{name:'Allow and turn on'}).click();
     const cloneDetails = page.getByRole('region', { name: 'Clone Me details' });
     await expect(cloneDetails.getByRole('switch')).toBeChecked();
+    await page.getByRole('button', { name: 'Back to extensions' }).click();
+    await clone.getByRole('button', { name: 'Open Clone Me page', exact: true }).click();
+    await expect(cloneDetails).toContainText('Naming convention?');
     await cloneDetails.getByRole('button',{name:'Teach Clone Me'}).click();
     const interview = page.getByRole('dialog',{name:'Teach Clone Me'});
     await interview.getByRole('button',{name:'I prefer explicit errors.'}).click();
@@ -429,11 +448,21 @@ async function scenario(browser, scheme, full) {
     await extensions.click();
     await expect(extensions).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('listitem', { name: 'Mischief' })).toContainText('Off');
-    await expect(page.getByRole('listitem', { name: 'Mischief' }).getByRole('button', { name: /^Open / })).toHaveCount(0);
-    await page.getByRole('listitem', { name: 'Agent board' }).getByRole('button', { name: 'Open Agent board' }).click();
+    await expect(page.getByRole('listitem', { name: 'Mischief' }).getByRole('button', { name: 'Open Mischief', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Open Mischief page', exact: true }).click();
+    await expect(page.getByRole('region', { name: 'Mischief details' }).getByRole('switch')).not.toBeChecked();
+    await page.reload();
+    await expect(extensions).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('region', { name: 'Mischief details' }).getByRole('switch')).not.toBeChecked();
+    await page.getByRole('button', { name: 'Back to extensions' }).click();
+    await page.getByRole('listitem', { name: 'Agent board' }).getByRole('button', { name: 'Open Agent board', exact: true }).click();
     await expect(page.frameLocator('iframe.extension-frame').frameLocator('iframe').getByRole('main', { name: 'Mission tasks' })).toBeVisible();
     await page.getByRole('button', { name: 'Manage Agent board' }).click();
     await expect(page.getByRole('region', { name: 'Agent board details' })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('region', { name: 'Agent board details' })).toBeVisible();
+    await page.getByRole('button', { name: 'Back to extensions' }).click();
+    await expect(page.getByRole('list', { name: 'Extension catalog' })).toBeVisible();
     await page.keyboard.press('Meta+k');
     const palette = page.getByRole('dialog', { name: 'Command palette' });
     await palette.getByRole('combobox', { name: 'Search commands' }).fill('plugins');

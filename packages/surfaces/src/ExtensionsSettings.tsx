@@ -1,3 +1,4 @@
+import { LearningExtensionPage } from './LearningExtensionPage';
 import { CloneInterview } from './CloneInterview';
 import { SubscriptionPolicySettings } from './SubscriptionPolicySettings';
 import { ExtensionPreview, useExtensionCatalog } from './ExtensionCatalog';
@@ -12,29 +13,35 @@ import { SettingsGroup, SettingsHeader } from './settings-parts';
 import { useExtensions } from './useExtensions';
 import './extensions.css';
 
-export function ExtensionsSettings({ initialExtension, onOpenPanel, onManageAccounts }: {
+export function ExtensionsSettings({ collectionId, initialExtension, onBackToCatalog, onOpenPanel, onManageAccounts }: {
+  collectionId?: string;
   initialExtension?: string;
+  onBackToCatalog?(): void;
   onOpenPanel?(choice: ExtensionPanelChoice): void;
   onManageAccounts(): void;
 }) {
   const { value, error, change } = useExtensions();
   const [selectedId, setSelectedId] = useState(initialExtension);
+  useEffect(() => setSelectedId(initialExtension), [initialExtension]);
   const [lastOpened, setLastOpened] = useState(initialExtension);
+  const openedByName = useRef(false);
   const selected = value?.extensions.find(ext => ext.id === selectedId);
+  const available = value?.examples.find(entry => entry.id === selectedId && !entry.installed);
+  const page = selected || available;
   const root = useRef<HTMLDivElement>(null);
   const backButton = useRef<HTMLButtonElement>(null);
   const detailButton = useRef<HTMLButtonElement>(null);
   const focusCatalog = useRef(false);
   useEffect(() => {
-    if (selectedId && value && !selected) setSelectedId(undefined);
-  }, [selected?.id, selectedId, value]);
+    if (selectedId && value && !page) setSelectedId(undefined);
+  }, [page?.id, selectedId, value]);
   useEffect(() => {
-    if (selected) backButton.current?.focus();
+    if (page) backButton.current?.focus();
     else if (focusCatalog.current) {
       (detailButton.current || root.current?.querySelector<HTMLInputElement>('input[type=search]'))?.focus();
       focusCatalog.current = false;
     }
-  }, [selected?.id]);
+  }, [page?.id]);
   const [interview, setInterview] = useState(false);
   const [reviewing, setReviewing] = useState<Extension>();
   const [removing, setRemoving] = useState<Extension>();
@@ -53,6 +60,12 @@ export function ExtensionsSettings({ initialExtension, onOpenPanel, onManageAcco
     if (on && (ext.state === 'new' || added.grants.length || added.hosts.length)) { setReviewing(ext); return; }
     void run(ext.id, api => api.setExtensionEnabled({ id: ext.id, enabled: on }));
   };
+  const openPage = (id: string, byName: boolean) => {
+    openedByName.current = byName;
+    setLastOpened(id);
+    if (onBackToCatalog && onOpenPanel) onOpenPanel({ id, panel: '' });
+    else setSelectedId(id);
+  };
   const add = async (example: string) => {
     setBusy(example); setProblem('');
     let added: Extension | undefined;
@@ -60,17 +73,13 @@ export function ExtensionsSettings({ initialExtension, onOpenPanel, onManageAcco
     setBusy('');
     if (failed) setProblem(failed);
     else if (added) {
-      setLastOpened(added.id);
-      setSelectedId(added.id);
+      openPage(added.id, true);
       setReviewing(added);
     }
   };
   const copy = (text: string) => void navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => undefined);
   const { entries, controls } = useExtensionCatalog(value?.extensions || [], value?.examples || []);
-  const openOptions = (ext: Extension) => {
-    setLastOpened(ext.id);
-    setSelectedId(ext.id);
-  };
+  const pageLink = (id: string, name: string) => <button type="button" className="extension-page-link" ref={openedByName.current && lastOpened === id ? detailButton : undefined} aria-label={`Open ${name} page`} onClick={() => openPage(id, true)}>{name}<Icon name="chevronRight" size={14}/></button>;
   const openPanels = (ext: Extension) => onOpenPanel && ext.panels.map(panel =>
     <button type="button" key={panel.id} aria-label={`Open ${panel.title}`} onClick={() => onOpenPanel({ id: ext.id, panel: panel.id })}>
       Open {panel.title}
@@ -78,15 +87,26 @@ export function ExtensionsSettings({ initialExtension, onOpenPanel, onManageAcco
   const on = selected?.state === 'enabled' || selected?.state === 'review';
   const added = selected && widening(selected);
   return <div ref={root} className="extensions-settings">
-    {selected ? <>
-      <button type="button" className="extension-back" ref={backButton} onClick={() => { focusCatalog.current = true; setSelectedId(undefined); }}>Back to extensions</button>
-      <SettingsHeader title={selected.name || selected.id} description={selected.description}
-        actions={<span className={`extension-chip state-${selected.state}`}>{extensionStateLabel[selected.state]}</span>}/>
-    </> : <SettingsHeader title="Extensions" description="Find an extension and open its details to see what it adds and manage its settings."/>}
+    {page ? <>
+      <button type="button" className="extension-back" ref={backButton} onClick={() => { focusCatalog.current = true; setSelectedId(undefined); onBackToCatalog?.(); }}>Back to extensions</button>
+      <SettingsHeader title={page.name || page.id} description={page.description}
+        actions={selected && <span className={`extension-chip state-${selected.state}`}>{extensionStateLabel[selected.state]}</span>}/>
+    </> : <SettingsHeader title="Extensions" description="Select an extension to open its page."/>}
     {(error && !value) && <p className="settings-error" role="alert">{error}</p>}
     {problem && <p className="settings-error" role="alert">{problem}</p>}
     {!value && !error && <p className="settings-empty" role="status">Loading extensions…</p>}
-    {selected && added ? <div className="extension-details" role="region" aria-label={`${selected.name || selected.id} details`}>
+    {available && !selected ? <section className="extension-details extension-overview" aria-label={available.name + ' details'}>
+      <ExtensionPreview entry={available}/>
+      <button type="button" className="primary" disabled={!!busy} onClick={() => void add(available.id)}>{busy ? 'Installing…' : 'Install'}</button>
+    </section> : selected && added ? <div className="extension-details" role="region" aria-label={`${selected.name || selected.id} details`}>
+      {selected.state !== 'broken' && selected.accountPolicy?.switchOnLimit && <SubscriptionPolicySettings extension={selected} installed={value?.extensions ?? []} manage={onManageAccounts}/>}
+      {selected.panels.length > 0 && <SettingsGroup title="Panels">
+        {selected.panels.map(panel => <div key={panel.id} className="settings-row">
+          <div className="settings-row-text"><span className="settings-row-label">{panel.title}</span>{panel.description && <small>{panel.description}</small>}</div>
+          {on && onOpenPanel && <div className="settings-row-control"><button type="button" aria-label={`Open ${panel.title}`} onClick={() => onOpenPanel({ id: selected.id, panel: panel.id })}>Open panel</button></div>}
+        </div>)}
+      </SettingsGroup>}
+      {['clone-me', 'compound-engineering'].includes(selected.id) && <LearningExtensionPage extension={selected} collectionId={collectionId}/>}
       <SettingsGroup title="Settings">
         {selected.state !== 'broken' && <div className="settings-row extension-controls">
           {selected.state !== 'broken' && selected.state !== 'new' && <label className="extension-switch">
@@ -97,7 +117,7 @@ export function ExtensionsSettings({ initialExtension, onOpenPanel, onManageAcco
             {selected.state === 'new' ? 'Enable…' : 'Review new access'}
           </button>}
           {selected.state === 'enabled' && <button type="button" onClick={() => setReviewing(selected)}>Review access</button>}
-          {on && selected.grants.includes('answer:preferences') && selected.approvedGrants.includes('answer:preferences') &&
+          {selected.id !== 'clone-me' && on && selected.grants.includes('answer:preferences') && selected.approvedGrants.includes('answer:preferences') &&
             <button type="button" onClick={() => setInterview(true)}>Teach Clone Me</button>}
         </div>}
         {on && selected.accountPolicy && switchedProviders(selected).includes('claude') && <p className="extension-caution" role="note"><Icon name="alert" size={13}/> <span>{CLAUDE_SWITCHING_WARNING} <a href={CLAUDE_TERMS_URL} target="_blank" rel="noreferrer">Anthropic’s terms</a></span></p>}
@@ -106,13 +126,6 @@ export function ExtensionsSettings({ initialExtension, onOpenPanel, onManageAcco
           {selected.issues.filter(issue => issue.severity === 'error').map((issue, index) => <li key={index}><span className="where">line {issue.line}</span> {issue.message}</li>)}
         </ul>}
       </SettingsGroup>
-      {selected.state !== 'broken' && selected.accountPolicy?.switchOnLimit && <SubscriptionPolicySettings extension={selected} installed={value?.extensions ?? []} manage={onManageAccounts}/>}
-      {selected.panels.length > 0 && <SettingsGroup title="Panels">
-        {selected.panels.map(panel => <div key={panel.id} className="settings-row">
-          <div className="settings-row-text"><span className="settings-row-label">{panel.title}</span>{panel.description && <small>{panel.description}</small>}</div>
-          {on && onOpenPanel && <div className="settings-row-control"><button type="button" aria-label={`Open ${panel.title}`} onClick={() => onOpenPanel({ id: selected.id, panel: panel.id })}>Open panel</button></div>}
-        </div>)}
-      </SettingsGroup>}
       {selected.state !== 'broken' && <SettingsGroup title="Requested access">
         <ul className="extension-summary settings-row" aria-label={`What ${selected.name || selected.id} may do`}>
           {selected.grants.map(grant => {
@@ -137,17 +150,17 @@ export function ExtensionsSettings({ initialExtension, onOpenPanel, onManageAcco
       {!entries.length && !value.extensions.length && !value.examples.length && <p className="settings-empty">No extensions are available on this Runner.</p>}
       <ul className="extension-cards extension-gallery" aria-label="Extension catalog">{entries.map(ext => {
         if (!('state' in ext)) return <li key={ext.id} className="extension-card" aria-label={ext.name}>
-          <div className="extension-card-body"><div className="extension-card-title"><strong>{ext.name}</strong></div><p>{ext.description}</p><ExtensionPreview entry={ext}/></div>
+          <div className="extension-card-body"><div className="extension-card-title">{pageLink(ext.id, ext.name)}</div><p>{ext.description}</p><ExtensionPreview entry={ext}/></div>
           <div className="extension-card-actions"><button type="button" className="primary" disabled={!!busy} onClick={() => void add(ext.id)}>{busy === ext.id ? 'Installing…' : 'Install'}</button></div>
         </li>;
         const active = ext.state === 'enabled' || ext.state === 'review';
         return <li key={ext.id} className={`extension-card state-${ext.state}`} aria-label={ext.name || ext.id}>
           <div className="extension-card-body">
-            <div className="extension-card-title"><strong>{ext.name || ext.id}</strong><span className={`extension-chip state-${ext.state}`}>{extensionStateLabel[ext.state]}</span></div>
+            <div className="extension-card-title">{pageLink(ext.id, ext.name || ext.id)}<span className={`extension-chip state-${ext.state}`}>{extensionStateLabel[ext.state]}</span></div>
             {ext.description && <p>{ext.description}</p>}<ExtensionPreview entry={ext}/>
           </div>
           <div className="extension-card-actions">
-            <button type="button" ref={lastOpened === ext.id ? detailButton : undefined} aria-label={`Details for ${ext.name || ext.id}`} onClick={() => openOptions(ext)}>Details</button>
+            <button type="button" ref={!openedByName.current && lastOpened === ext.id ? detailButton : undefined} aria-label={`Details for ${ext.name || ext.id}`} onClick={() => openPage(ext.id, false)}>Details</button>
             {active && openPanels(ext)}
           </div>
         </li>;
@@ -169,6 +182,7 @@ export function ExtensionsSettings({ initialExtension, onOpenPanel, onManageAcco
       if (failed) throw failed;
       focusCatalog.current = true;
       setSelectedId(undefined);
+      onBackToCatalog?.();
       setRemoving(undefined);
     }}/>}
   </div>;

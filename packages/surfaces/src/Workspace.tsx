@@ -1,3 +1,4 @@
+import { ExtensionsSettings } from './ExtensionsSettings';
 import { useExtensions } from './useExtensions';
 import { isNavigationBack } from './navigation-back';
 import { useDisplayDetail } from './display-detail';
@@ -224,8 +225,13 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
   const [mobilePanelId, setMobilePanelId] = useState('');
   const display = useDisplayDetail(viewState);
   const missionsKey = `${viewState?.key || 'window'}:missions-open`;
-  const [surface, setSurface] = useState<'workspace' | 'settings' | 'missions'>(() => {
-    try { return !fixedWorkspaceId && sessionStorage.getItem(missionsKey) === '1' ? 'missions' : 'workspace'; } catch { return 'workspace'; }
+  const extensionPageKey = `${viewState?.key || 'window'}:extension-page`;
+  const [extensionPage, setExtensionPage] = useState<string | undefined>(() => {
+    try { return sessionStorage.getItem(extensionPageKey) || undefined; } catch { return undefined; }
+  });
+  const [surface, setSurface] = useState<'workspace' | 'settings' | 'missions' | 'extensions'>(() => {
+    try { if (!fixedWorkspaceId && sessionStorage.getItem(extensionPageKey) !== null) return 'extensions';
+      return !fixedWorkspaceId && sessionStorage.getItem(missionsKey) === '1' ? 'missions' : 'workspace'; } catch { return 'workspace'; }
   });
   const missionOpen = surface === 'missions';
   const workspaceOpen = surface === 'workspace';
@@ -233,10 +239,12 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
   const setSettings = (open: boolean) => setSurface(open ? 'settings' : 'workspace');
   useEffect(() => {
     try {
+      if (surface === 'extensions') sessionStorage.setItem(extensionPageKey, extensionPage || '');
+      else sessionStorage.removeItem(extensionPageKey);
       if (surface === 'missions') sessionStorage.setItem(missionsKey, '1');
       else sessionStorage.removeItem(missionsKey);
     } catch { /* navigation still works without browser storage */ }
-  }, [surface, missionsKey]);
+  }, [surface, missionsKey, extensionPageKey, extensionPage]);
   const [extensionRequest, setExtensionRequest] = useState<{ panelId: string; request: NonNullable<ModuleProps['extensionRequest']> }>();
   const [addSubscription, setAddSubscription] = useState(false);
   useEffect(() => { if (!settings) setAddSubscription(false); }, [settings]);
@@ -354,9 +362,10 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
   }, [onTargetChange, page.selection.collectionId, page.selection.sessionId, page.selection.commandId]);
   // Only changes of destination enter this window's history.
   const activeSettingsTab = settings ? settingsTab : undefined;
+  const activeExtension = surface === 'extensions' ? extensionPage : undefined;
   const place = useMemo(() => ({
-    workspaceID, pageId: page.id, sessionId: page.selection.sessionId, surface, settingsTab: activeSettingsTab
-  }), [workspaceID, page.id, page.selection.sessionId, surface, activeSettingsTab]);
+    workspaceID, pageId: page.id, sessionId: page.selection.sessionId, surface, settingsTab: activeSettingsTab, extensionPage: activeExtension
+  }), [workspaceID, page.id, page.selection.sessionId, surface, activeSettingsTab, activeExtension]);
   const [trail, setTrail] = useState<(typeof place)[]>([]);
   const lastPlace = useRef<typeof place | undefined>(place);
   useLayoutEffect(() => {
@@ -371,7 +380,7 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
     if (entry.sessionId && info && !info.sessions.some(s => s.id === entry.sessionId)) return false;
     if (entry.workspaceID === workspaceID && !layout.pages.some(p => p.id === entry.pageId)) return false;
     return entry.workspaceID !== workspaceID || entry.pageId !== place.pageId || entry.sessionId !== place.sessionId ||
-      entry.surface !== surface || entry.settingsTab !== activeSettingsTab;
+      entry.surface !== surface || entry.settingsTab !== activeSettingsTab || entry.extensionPage !== activeExtension;
   });
   const canGoBack = backIndex >= 0;
   const goBack = () => {
@@ -392,6 +401,7 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
     lastPlace.current = undefined;
     setTrail(trail.slice(0, backIndex));
     if (previous.settingsTab) setSettingsTab(previous.settingsTab);
+    if (previous.surface === 'extensions') setExtensionPage(previous.extensionPage);
     setSurface(previous.surface);
   };
   useEffect(() => {
@@ -531,7 +541,7 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
     setExtensionRequest({ panelId, request });
     return true;
   };
-  const manageExtensions = () => { setSettingsTab('extensions'); setSettings(true); };
+  const manageExtensions = () => { setExtensionPage(undefined); setSurface('extensions'); };
   /** Agents asked for by the person (Panels, the palette): back under Workspaces, unfolded, on every page of every workspace. */
   const bringBackAgents = () => {
     if (locked) return '';
@@ -1172,7 +1182,7 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
   return <WorkbenchContext.Provider value={missionOpen ? undefined : workbench}><main className="workspace-shell" data-workspace-details={display.workspaceDetails}>
     <LeaderMenu hint={keyboardHint}/>
     <CommandCenter viewState={viewState} navigator={navigator}/>
-    <WorkspaceHeader onBack={canGoBack ? goBack : undefined} app={fixedWorkspaceId ? undefined : host?.app} pages={layout.pages} selectedPage={page.id} missions={missionOpen} onOpenMissions={() => { selectMission(''); showMissionsPage(); }} settings={settings} pending={!!pending} fixedWorkspace={!!fixedWorkspaceId} navigatorOpen={navigatorOpen}
+    <WorkspaceHeader onBack={canGoBack ? goBack : undefined} app={fixedWorkspaceId ? undefined : host?.app} pages={layout.pages} selectedPage={page.id} missions={missionOpen} onOpenMissions={() => { selectMission(''); showMissionsPage(); }} settings={settings || surface === 'extensions'} pending={!!pending} fixedWorkspace={!!fixedWorkspaceId} navigatorOpen={navigatorOpen}
       collections={collections} selection={missionOpen ? emptyTarget() : page.selection} viewState={viewState} workspaceID={missionOpen ? '' : workspaceID} info={info} terminalReady={terminalReady} canShowNewSession={canShowNewSession}
       editing={editing} canOpenWorkspaceWindow={!!workspaceID && !!host?.openWorkspace && !fixedWorkspaceId}
       layoutMenu={workspaceOpen && !narrow && <>
@@ -1187,7 +1197,7 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
       onOpenNavigator={() => setNavigatorOpen(true)}
       onSelectPage={id => { setSettings(false); if (id !== layout.selectedPage) commit({ ...layout, selectedPage: id }); }}
       onOpenSettings={() => { if (settingsTab === 'extensions') setSettingsTab('subscriptions'); setSettings(true); }}
-      extensionsOpen={settings && settingsTab === 'extensions'} onManageExtensions={manageExtensions}
+      extensionsOpen={surface === 'extensions' || (settings && settingsTab === 'extensions')} onManageExtensions={manageExtensions}
       onOpenAttention={target => { setSettings(false); showSession(target); }}
       onShowChanges={showChanges}
       onBrowseFiles={focusFiles}
@@ -1232,6 +1242,12 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
       ? <MissionsPanel openMission={host?.openMission} collections={collections} viewState={viewState} onReturn={() => setSettings(false)}
           onShowSession={target => { setSettings(false); showSession(target); }}
           onShowPanel={(kind, target) => { setSettings(false); showPanelFor(kind, target); }}/>
+      : surface === 'extensions'
+      ? <section className="settings-page extension-destination" aria-label="Extensions">
+          <ExtensionsSettings collectionId={workspaceID} initialExtension={extensionPage} onBackToCatalog={() => setExtensionPage(undefined)}
+            onOpenPanel={choice => { if (choice.panel) openExtensionPanel(choice); else setExtensionPage(choice.id); }}
+            onManageAccounts={() => { setSettingsTab('subscriptions'); setSettings(true); }}/>
+        </section>
       : settings
       ? <SettingsPage initialAddSubscription={addSubscription} onOpenExtensionPanel={openExtensionPanel} app={host?.app} zoom={host?.zoom} tab={settingsTab} onTab={setSettingsTab} onShowProcesses={() => showModule('processes')} onRunInShell={runInShell} chooseRepositoryFolder={host?.chooseRepositoryFolder} viewState={viewState} openSignIn={host?.openSignIn} copySignInCode={host?.copySignInCode}/>
       : <>

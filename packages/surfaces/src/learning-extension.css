@@ -1,0 +1,11 @@
+.learning-extension { display: grid; gap: .85rem; min-width: 0; }
+.learning-extension > h3, .learning-extension-heading h3, .learning-extension > p, .learning-extension > dl { margin: 0; }
+.learning-extension-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.learning-extension-facts, .learning-extension > ul { display: grid; gap: .65rem; }
+.learning-extension-facts > div, .learning-extension > ul > li { padding: .7rem .85rem; border: 1px solid var(--line); border-radius: .5rem; }
+.learning-extension-facts dt { font-weight: 600; }
+.learning-extension-facts dd { margin: .25rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.learning-extension > ul { list-style: none; padding: 0; margin: 0; }
+.learning-extension-meta { display: block; margin-top: .3rem; color: var(--text-muted); font-size: .85em; }
+.learning-extension > button { justify-self: start; }
+.learning-extension-reader { display: flex; flex-direction: column; height: clamp(24rem, 65vh, 60rem); min-width: 0; overflow: hidden; }

@@ -233,6 +233,10 @@ type Bench struct {
 	enrollments      map[string]*Enrollment
 	AccountFactory   func(context.Context, accounts.Profile) (NativeAccount, error)
 	profileMu        sync.RWMutex
+	// profilesSeen is the saved profiles file as the last reload read it, and
+	// when; RefreshProfiles skips a reload while it has not changed.
+	profilesSeen   fileStamp
+	profilesReread time.Time
 	profiles         []accounts.Profile
 	mu               sync.Mutex
 	Config           Config
@@ -1568,7 +1572,46 @@ func (b *Bench) Profiles() []accounts.Profile {
 	}
 	return profiles
 }
+// fileStamp is what a stat says of a file: enough to see it changed.
+type fileStamp struct {
+	size    int64
+	modTime time.Time
+	exists  bool
+}
+
+func stampOf(path string) fileStamp {
+	info, err := os.Stat(path)
+	if err != nil {
+		return fileStamp{}
+	}
+	return fileStamp{size: info.Size(), modTime: info.ModTime(), exists: true}
+}
+
+// profilesFresh is how long RefreshProfiles trusts an unchanged profiles
+// file: the ACP agents it adds depend on programs installed on the PATH,
+// which no file says.
+const profilesFresh = 30 * time.Second
+
+// RefreshProfiles reloads the profiles when their saved file changed, or the
+// last reload is older than profilesFresh. Info calls it on every poll, every
+// few seconds from each window: an unchanged file costs one stat.
+func (b *Bench) RefreshProfiles() error {
+	stamp := stampOf(b.profilesPath())
+	b.profileMu.RLock()
+	unchanged := stamp == b.profilesSeen && time.Since(b.profilesReread) < profilesFresh
+	b.profileMu.RUnlock()
+	if unchanged {
+		return nil
+	}
+	return b.ReloadProfiles()
+}
+
+func (b *Bench) profilesPath() string {
+	return filepath.Join(b.Config.SubscriptionState, "accounts", "profiles.json")
+}
+
 func (b *Bench) ReloadProfiles() error {
+	stamp := stampOf(b.profilesPath())
 	b.profileMu.Lock()
 	defer b.profileMu.Unlock()
 	enrolled, err := accounts.LoadProfiles(b.Config.SubscriptionState)
@@ -1595,5 +1638,6 @@ func (b *Bench) ReloadProfiles() error {
 		next = append(next, p)
 	}
 	b.profiles = b.withACP(next)
+	b.profilesSeen, b.profilesReread = stamp, time.Now()
 	return nil
 }

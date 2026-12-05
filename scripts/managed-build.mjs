@@ -2,15 +2,15 @@
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, open, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { setAsideStaleLock } from './directory-lock.mjs';
 
-import { environmentPaths, startWorkingDesktop, waitForDesktop, DESKTOP_WINDOW_LIMIT_MS } from './environments.mjs';
-import { stopProcessGroup } from './desktop-dev.mjs';
+import { environmentPaths, startWorkingDesktop, waitForDesktop } from './environments.mjs';
+import { spawnProcessGroup, stopProcessGroup } from './desktop-dev.mjs';
 
 const exec = promisify(execFile);
 async function git(cwd, ...args) {
@@ -57,7 +57,7 @@ async function exists(path) {
 async function controlFile(lock) {
   return JSON.parse(await readFile(join(lock, 'control.json'), 'utf8'));
 }
-export async function stopDev(lock, beforeStop) {
+export async function stopDev(lock, beforeStop, wait = delay) {
   if (!await exists(lock)) return;
   const { pid } = JSON.parse(await readFile(join(lock, 'owner.json'), 'utf8'));
   if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error('Invalid Dev launcher owner');
@@ -80,13 +80,22 @@ export async function stopDev(lock, beforeStop) {
     } catch { /* fall back to the unchanged home checkout */ }
   }
   if (beforeStop) {
-    await beforeStop();
+    await beforeStop(control);
     if ((await controlFile(lock)).nonce !== control.nonce) throw new Error('Dev launcher changed during desktop handoff');
   }
   try { await writeFile(join(lock, 'stop-' + control.nonce), '', { flag: 'wx', mode: 0o600 }); }
   catch (error) { if (error.code !== 'EEXIST') throw error; }
-  for (let i = 0; i < 300 && await exists(lock); i++) await delay(100);
-  if (await exists(lock)) throw new Error('Dev launcher still holds its lock');
+  // Once requested, shutdown cannot be withdrawn. A dead owner may leave
+  // its directory behind; acquireLock in the next launcher reclaims it.
+  while (await exists(lock)) {
+    try { process.kill(pid, 0); }
+    catch (error) { if (error.code === 'ESRCH') break; throw error; }
+    const owner = await readFile(join(lock, 'owner.json'), 'utf8').catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    if (owner && JSON.parse(owner).pid !== pid) throw new Error('Another Dev launcher acquired the lock during shutdown');
+    await wait(100);
+  }
   return control;
 }
 async function launchDev({ source, root, revision, prepared, env }) {
@@ -129,6 +138,16 @@ async function withSource(home, root, revision, build) {
     return await build(await archiveSource(home, temp, revision));
   } finally { await rm(temp, { recursive: true, force: true }); }
 }
+// A session host or worker can outlive its launcher and still need its files.
+async function pruneDevBuilds(builds, current) {
+  const { stdout } = await exec('ps', ['-Aww', '-o', 'command='], { maxBuffer: 16 * 1024 * 1024 });
+  for (const entry of await readdir(builds, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !/^build-source-[a-zA-Z0-9]{6}$/.test(entry.name)) continue;
+    const directory = join(builds, entry.name);
+    if (directory !== current && !stdout.includes(directory + '/')) await rm(directory, { recursive: true });
+  }
+}
+
 async function dev({ home, root, revision, env }) {
   const previousRevision = await git(home, 'rev-parse', 'HEAD');
   const builds = join(root, 'dev', 'builds'), lock = join(root, 'dev', 'launch.lock');
@@ -148,20 +167,49 @@ async function dev({ home, root, revision, env }) {
     if (await git(home, 'rev-parse', 'HEAD') !== previousRevision) throw new Error('Home moved during Dev preparation');
     await git(home, 'merge-base', '--is-ancestor', 'HEAD', revision);
     if (syncHome) await git(home, 'read-tree', '--dry-run', '-u', '-m', 'HEAD', revision);
-    previous = await stopDev(lock, async () => {
+    previous = await stopDev(lock, async control => {
       const paths = environmentPaths(root, 'dev');
       const receipt = join(candidate, 'handoff-ready');
-      handoffDesktop = startWorkingDesktop(join(source, paths.productName + '.app'), paths.endpoint,
-        { ...env, LAZYBOX_DESKTOP_VALIDATION: '1', LAZYBOX_REQUIRE_WORKSPACE_READY: '1' }, receipt);
-      await once(handoffDesktop, 'spawn');
-      await waitForDesktop(receipt, handoffDesktop, () => false, DESKTOP_WINDOW_LIMIT_MS, 'workspace-ready');
-      env = { ...env, LAZYBOX_HANDOFF_DESKTOP_PID: String(handoffDesktop.pid) };
+      const cancel = new AbortController();
+      const abort = () => cancel.abort();
+      process.on('SIGINT', abort);
+      process.on('SIGTERM', abort);
+      try {
+        const options = { ...env, LAZYBOX_DESKTOP_VALIDATION: '1', LAZYBOX_REQUIRE_WORKSPACE_READY: '1' };
+        handoffDesktop = startWorkingDesktop(join(source, paths.productName + '.app'), paths.endpoint, options, receipt);
+        try {
+          await once(handoffDesktop, 'spawn');
+          await waitForDesktop(receipt, handoffDesktop, () => cancel.signal.aborted, 10_000, 'workspace-ready');
+        } catch (error) {
+          cancel.signal.throwIfAborted();
+          if (handoffDesktop.exitCode === null && !handoffDesktop.signalCode) await stopProcessGroup(handoffDesktop);
+          console.warn('Candidate handoff unavailable; opening the current desktop for the swap:', error.message);
+          const fallback = { ...env, LAZYBOX_DESKTOP_VALIDATION: '1' };
+          const oldReceipt = join(candidate, 'previous-desktop-ready');
+          handoffDesktop = control.prepared
+            ? startWorkingDesktop(join(control.source, paths.productName + '.app'), paths.endpoint, fallback, oldReceipt)
+            : spawnProcessGroup(join(root, 'build/dev/debug/lazybox-v2-desktop'), ['--endpoint', paths.endpoint],
+              { env: { ...fallback, LAZYBOX_DEV_DESKTOP_READY: oldReceipt }, stdio: 'inherit' });
+          await once(handoffDesktop, 'spawn');
+          await waitForDesktop(oldReceipt, handoffDesktop, () => cancel.signal.aborted, 10_000);
+        }
+        cancel.signal.throwIfAborted();
+        env = { ...env, LAZYBOX_HANDOFF_DESKTOP_PID: String(handoffDesktop.pid) };
+      } finally {
+        process.off('SIGINT', abort);
+        process.off('SIGTERM', abort);
+      }
     });
     await launchDev({ source, root, revision, prepared: true, env });
     live = true;
-    if (!await canSyncHome(home, revision)) return 'running (home retained its local recovery pin)';
-    await git(home, 'merge', '--ff-only', '--no-overwrite-ignore', revision);
-    return 'running';
+    try {
+      if (!await canSyncHome(home, revision)) return 'running (home retained its local recovery pin)';
+      if (await git(home, 'rev-parse', 'HEAD') !== previousRevision) return 'running (home moved during update)';
+      await git(home, 'merge', '--ff-only', '--no-overwrite-ignore', revision);
+      return 'running';
+    } catch (error) {
+      return `running (home not synced: ${error.message})`;
+    }
   } catch (error) {
     if (previous && !live) {
       try {
@@ -175,6 +223,7 @@ async function dev({ home, root, revision, env }) {
   } finally {
     if (handoffDesktop?.exitCode === null && !handoffDesktop.signalCode) await stopProcessGroup(handoffDesktop);
     if (!live) await rm(candidate, { recursive: true, force: true });
+    else await pruneDevBuilds(builds, candidate).catch(error => console.warn('Could not prune Dev builds:', error.message));
   }
 }
 async function waitForDev({ reader, child, log, lock, request, revision }) {

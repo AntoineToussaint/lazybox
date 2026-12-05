@@ -35,10 +35,15 @@ type Profile struct {
 // Login is a provider sign-in waiting for the person. A browser sign-in has
 // a URL to open and no Code; a device sign-in has a verification URL and the
 // one-time Code to enter there.
-type Login struct{ ID, URL, Code string }
+type Login struct {
+	ID, URL, Code string
+	// Terminal is the Lazybox terminal the provider's own sign-in runs in,
+	// where the person can finish it by hand; "" when it runs without one.
+	Terminal string
+}
 
-// LoginCommand is a provider's own sign-in command for a terminal the person
-// types in: the provider reads what they paste, Lazybox only shows it.
+// LoginCommand is a provider's own sign-in command, run in a terminal the
+// person can type in: the provider reads what they paste, Lazybox only shows it.
 type LoginCommand struct {
 	Program string
 	Args    []string
@@ -46,12 +51,14 @@ type LoginCommand struct {
 	Dir     string
 }
 
-// LoginProcess is a LoginCommand running in a terminal.
+// LoginProcess is a running LoginCommand.
 type LoginProcess interface {
 	// Wait returns the command's exit code once it has ended.
 	Wait(context.Context) (int, error)
-	// Stop hangs the terminal up.
+	// Stop ends the command (hangs its terminal up).
 	Stop() error
+	// Terminal is the Lazybox terminal it runs in, "" for none.
+	Terminal() string
 }
 
 // How a person signs in to a provider account.

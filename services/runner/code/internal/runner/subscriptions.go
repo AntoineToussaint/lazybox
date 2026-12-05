@@ -42,13 +42,6 @@ type EmailSuggester interface {
 // IdentifiedAccount is a native account that says whether it is signed in now
 // and to which address (empty when the provider does not say), and can sign
 // out: no error means no login is left.
-// TerminalLogin is a native account whose browser sign-in can move to a
-// terminal the person types in (claude.MoveLoginToTerminal); WaitLogin then
-// waits for the terminal's command.
-type TerminalLogin interface {
-	MoveLoginToTerminal(context.Context, func(accounts.LoginCommand) (accounts.LoginProcess, error)) error
-}
-
 type IdentifiedAccount interface {
 	SignedInAccount(context.Context) (email string, signedIn bool, err error)
 	SignOut(context.Context) error
@@ -117,15 +110,9 @@ type Enrollment struct {
 	cancel      context.CancelFunc
 	// released closes when an Again sign-in has closed the provider's process.
 	released chan struct{}
-	// TerminalID is the terminal the sign-in moved to (SignInInTerminal);
-	// toTerminal moves it there, nil when it cannot move.
+	// TerminalID is the Runner's terminal the provider's own sign-in runs in
+	// while it waits for the person, where they can finish it by hand.
 	TerminalID string
-	toTerminal func(context.Context, func(accounts.LoginCommand) (accounts.LoginProcess, error)) error
-}
-
-// CanMoveToTerminal: SignInInTerminal can take this sign-in.
-func (e Enrollment) CanMoveToTerminal() bool {
-	return e.State == "awaiting_login" && e.toTerminal != nil && e.TerminalID == ""
 }
 
 // signInMethod resolves the requested method for provider: the browser by
@@ -162,7 +149,11 @@ func (b *Bench) accountClient(ctx context.Context, p accounts.Profile) (NativeAc
 		return nil, err
 	}
 	if p.Provider == "claude" {
-		return claude.OpenAccount(ctx, b.Config.ClaudeBinary, env, p.Home)
+		client, err := claude.OpenAccount(ctx, b.Config.ClaudeBinary, env, p.Home)
+		if err == nil && b.Terminals != nil {
+			client.RunInTerminal(b.signInTerminal(p.Label))
+		}
+		return client, err
 	}
 	return codex.OpenAccount(ctx, b.Config.CodexBinary, env, b.Config.State, p.Isolation == "environment")
 }
@@ -327,7 +318,7 @@ func (b *Bench) signInAgain(ctx context.Context, flow *Enrollment, p accounts.Pr
 	finish := func(state, message, code string) {
 		b.mu.Lock()
 		flow.State, flow.Error, flow.ErrorCode = state, message, code
-		flow.URL, flow.UserCode, flow.toTerminal = "", "", nil
+		flow.URL, flow.UserCode, flow.TerminalID = "", "", ""
 		b.mu.Unlock()
 	}
 	// Runs after the provider's process is closed (deferred below).
@@ -406,8 +397,7 @@ func (b *Bench) signInAgain(ctx context.Context, flow *Enrollment, p accounts.Pr
 	if err == nil {
 		b.mu.Lock()
 		if flow.State == "starting" {
-			flow.State, flow.URL, flow.UserCode = "awaiting_login", login.URL, login.Code
-			flow.toTerminal = terminalLogin(client, flow.Method)
+			flow.State, flow.URL, flow.UserCode, flow.TerminalID = "awaiting_login", login.URL, login.Code, login.Terminal
 		}
 		b.mu.Unlock()
 		err = client.WaitLogin(ctx, login.ID)
@@ -485,7 +475,7 @@ func (b *Bench) enrollSubscription(ctx context.Context, flow *Enrollment, token 
 		flow.Error = message
 		flow.URL = ""
 		flow.UserCode = ""
-		flow.toTerminal = nil
+		flow.TerminalID = ""
 		b.mu.Unlock()
 	}
 	if flow.Provider == "claude" && token != "" {
@@ -545,7 +535,7 @@ func (b *Bench) enrollSubscription(ctx context.Context, flow *Enrollment, token 
 	flow.State = "awaiting_login"
 	flow.URL = login.URL
 	flow.UserCode = login.Code
-	flow.toTerminal = terminalLogin(client, flow.Method)
+	flow.TerminalID = login.Terminal
 	b.mu.Unlock()
 	if err = client.WaitLogin(ctx, login.ID); err != nil {
 		if ctx.Err() != nil {
@@ -596,7 +586,7 @@ func (b *Bench) enrollSubscription(ctx context.Context, flow *Enrollment, token 
 	flow.State = "added"
 	flow.URL = ""
 	flow.UserCode = ""
-	flow.toTerminal = nil
+	flow.TerminalID = ""
 	b.mu.Unlock()
 	// Reading quota is optional and never consumes a model turn.
 	if p.Provider == "claude" {
@@ -635,7 +625,7 @@ func (b *Bench) CancelEnrollment(id string) (Enrollment, error) {
 		flow.State = "cancelling"
 		flow.URL = ""
 		flow.UserCode = ""
-		flow.toTerminal = nil
+		flow.TerminalID = ""
 	}
 	return *flow, nil
 }

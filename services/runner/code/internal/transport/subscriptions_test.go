@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -1137,83 +1138,106 @@ func TestSignInAgainRefusesASubscriptionAnotherRunnerRemoved(t *testing.T) {
 	}
 }
 
-// terminalAccount is a provider whose browser sign-in can move to its own
-// prompt in a terminal (claude.AccountClient.MoveLoginToTerminal).
-type terminalAccount struct {
-	*fakeNativeAccount
-	dir    string
-	result chan error
-}
-
-func (a *terminalAccount) MoveLoginToTerminal(_ context.Context, start func(accounts.LoginCommand) (accounts.LoginProcess, error)) error {
-	// The provider's prompt: it signs in when the person enters the code.
-	p, err := start(accounts.LoginCommand{Program: "/bin/sh", Args: []string{"-c", `read code; test "$code" = from-the-page`}, Env: []string{"PATH=" + os.Getenv("PATH")}, Dir: a.dir})
-	if err != nil {
-		return err
+// A Claude sign-in runs, from its start, in a terminal of the Runner: no
+// workspace is needed, and any window finds it by the enrollment's
+// terminal_id. When the sign-in ends in another browser, the code that
+// attempt's page shows, typed at Claude's prompt there, signs in; one from
+// another attempt does not.
+func TestClaudeSignInRunsInARunnerTerminalAndTakesThatAttemptsCode(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("Python native CLI fixture unavailable")
 	}
-	go func() {
-		code, err := p.Wait(context.Background())
-		if err == nil && code != 0 {
-			err = errors.New("refused")
-		}
-		a.result <- err
-	}()
-	return nil
-}
-func (a *terminalAccount) WaitLogin(ctx context.Context, _ string) error {
-	select {
-	case err := <-a.result:
-		return err
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
-
-// A Claude sign-in that ends in another browser never reaches the provider's
-// callback: Settings moves it to the provider's own prompt in a terminal of
-// the workspace, the person enters the code there, and it is registered as a
-// browser sign-in is.
-func TestClaudeSignInFinishesInATerminal(t *testing.T) {
-	s, _ := collectionService(t)
-	allowClaudeSignIn(t, s)
-	collection := createTestCollection(t, s)
-	native := &terminalAccount{fakeNativeAccount: &fakeNativeAccount{authorize: make(chan struct{})}, dir: t.TempDir(), result: make(chan error, 1)}
-	s.Bench.AccountFactory = func(context.Context, accounts.Profile) (runner.NativeAccount, error) { return native, nil }
-	ctx := context.Background()
-	flow, err := s.AddSubscription(ctx, &pb.AddSubscriptionRequest{RequestKey: "terminal-claude", Provider: "claude", Label: "Personal"})
-	if err != nil {
+	binary := filepath.Join(t.TempDir(), "claude")
+	fixture := `#!/usr/bin/env python3
+import os,sys,json,subprocess,secrets
+home=os.environ['CLAUDE_CONFIG_DIR']
+if sys.argv[1:4]==['auth','login','--claudeai']:
+ state=secrets.token_hex(8)
+ subprocess.run([os.environ['BROWSER'],'https://claude.com/cai/oauth/authorize?state='+state+'&redirect_uri=http%3A%2F%2Flocalhost%3A54321%2Fcallback'],check=True)
+ print("If the browser didn't open, visit:\nhttps://claude.ai/oauth/authorize?state="+state,flush=True)
+ code=input('Paste code here if prompted > ').strip()
+ if code!='code-for-'+state:
+  print("That code wasn't accepted.");sys.exit(1)
+ open(home+'/fixture-auth','w').write('x')
+elif sys.argv[1:]==['auth','status']:
+ if not os.path.isfile(home+'/fixture-auth'):
+  print(json.dumps({'loggedIn':False}));sys.exit(1)
+ print(json.dumps({'loggedIn':True,'authMethod':'claude.ai','configDirectory':home,'email':'me@example.invalid'}))
+else:sys.exit(1)
+`
+	if err := os.WriteFile(binary, []byte(fixture), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	waiting := enrollmentState(t, s, flow.Id, "awaiting_login")
-	if !waiting.TerminalAvailable || waiting.SignInUrl == "" {
-		t.Fatalf("a browser sign-in does not offer the terminal: %+v", waiting)
-	}
-	terminal, err := s.SignInInTerminal(ctx, &pb.SignInInTerminalRequest{EnrollmentId: flow.Id, CollectionId: collection.Id, Cols: 80, Rows: 24, RequestKey: "sign-in"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if terminal.Place != "subscription-sign-in" {
-		t.Fatalf("sign-in terminal misplaced: %+v", terminal)
-	}
-	moved := enrollmentState(t, s, flow.Id, "awaiting_login")
-	if moved.TerminalId != terminal.Id || moved.TerminalAvailable || moved.SignInUrl != "" {
-		t.Fatalf("enrollment does not say where the sign-in went: %+v", moved)
-	}
-	again, err := s.SignInInTerminal(ctx, &pb.SignInInTerminalRequest{EnrollmentId: flow.Id, CollectionId: collection.Id, Cols: 80, Rows: 24, RequestKey: "sign-in-again"})
-	if err != nil || again.Id != terminal.Id {
-		t.Fatal("asking again started another sign-in", err)
-	}
-	if len(s.Bench.Profiles()) != 2 {
-		t.Fatal("registered before the provider confirmed")
-	}
-	if _, err = s.WriteTerminal(ctx, &pb.WriteTerminalRequest{TerminalId: terminal.Id, Data: []byte("from-the-page\n")}); err != nil {
-		t.Fatal(err)
-	}
-	enrollmentState(t, s, flow.Id, "added")
-	if saved, err := accounts.LoadProfiles(s.Bench.Config.State); err != nil || len(saved) != 1 {
-		t.Fatal("the sign-in finished in the terminal was not registered", err)
-	}
-	if _, err = s.SignInInTerminal(ctx, &pb.SignInInTerminalRequest{EnrollmentId: "claude-unknown", CollectionId: collection.Id, Cols: 80, Rows: 24}); err == nil {
-		t.Fatal("an unknown sign-in opened a terminal")
+	for _, mode := range []string{"this attempt's code", "another attempt's code"} {
+		t.Run(mode, func(t *testing.T) {
+			// A fresh Runner: no workspace exists, none is selected.
+			s, _ := collectionService(t)
+			allowClaudeSignIn(t, s)
+			s.Bench.Config.ClaudeBinary = binary
+			ctx := context.Background()
+			flow, err := s.AddSubscription(ctx, &pb.AddSubscriptionRequest{RequestKey: "claude-" + strings.ReplaceAll(mode, " ", "-"), Provider: "claude", Label: "Personal"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			waiting := enrollmentState(t, s, flow.Id, "awaiting_login")
+			if waiting.TerminalId == "" || waiting.SignInUrl == "" {
+				t.Fatalf("the sign-in does not say where it runs: %+v", waiting)
+			}
+			// The Runner's, found by its id from any window; no workspace lists it.
+			all, err := s.ListTerminals(ctx, &pb.ListTerminalsRequest{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var shown *pb.TerminalStatus
+			for _, terminal := range all.Terminals {
+				if terminal.Id == waiting.TerminalId {
+					shown = terminal
+				}
+			}
+			if shown == nil || shown.Place != "subscription-sign-in" {
+				t.Fatalf("the sign-in terminal is not listed: %+v", all.Terminals)
+			}
+			collection := createTestCollection(t, s)
+			if mine, _ := s.ListTerminals(ctx, &pb.ListTerminalsRequest{CollectionId: collection.Id}); len(mine.Terminals) != 0 {
+				t.Fatalf("a workspace lists the Runner's sign-in: %+v", mine.Terminals)
+			}
+			// What the person reads on the page this attempt's link opens.
+			terminal, err := s.Bench.Terminals.Get(waiting.TerminalId)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var output []byte
+			var state string
+			for after := uint64(0); state == ""; {
+				read, cancel := context.WithTimeout(ctx, 5*time.Second)
+				data, offset, _, err := terminal.Next(read, after)
+				cancel()
+				if err != nil {
+					t.Fatalf("the terminal never showed the attempt's link: %v %q", err, output)
+				}
+				output, after = append(output, data...), offset+uint64(len(data))
+				if _, rest, ok := strings.Cut(string(output), "authorize?state="); ok && strings.Contains(rest, "Paste code") {
+					state = strings.TrimSpace(strings.SplitN(rest, "\n", 2)[0])
+				}
+			}
+			code := "code-for-" + state
+			if mode == "another attempt's code" {
+				code = "code-for-an-earlier-attempt"
+			}
+			if _, err = s.WriteTerminal(ctx, &pb.WriteTerminalRequest{TerminalId: waiting.TerminalId, Data: []byte(code + "\r")}); err != nil {
+				t.Fatal(err)
+			}
+			if mode == "another attempt's code" {
+				enrollmentState(t, s, flow.Id, "failed")
+				return
+			}
+			done := enrollmentState(t, s, flow.Id, "added")
+			if done.TerminalId != "" {
+				t.Fatalf("a finished sign-in still names its terminal: %+v", done)
+			}
+			if saved, err := accounts.LoadProfiles(s.Bench.Config.State); err != nil || len(saved) != 1 {
+				t.Fatal("the sign-in finished in the terminal was not registered", err)
+			}
+		})
 	}
 }

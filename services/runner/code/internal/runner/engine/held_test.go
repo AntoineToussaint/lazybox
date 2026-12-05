@@ -77,6 +77,32 @@ func TestSteerAndStopBeforeTheTurnStartsAreHeldNotRefused(t *testing.T) {
 		}
 	})
 
+	t.Run("a held stop never sent leaves the provider's failure a failure", func(t *testing.T) {
+		e, s := bench(t, true)
+		ctx := contextFor(t)
+		if _, err := e.Apply(ctx, agent.Operation{ID: "turn", Kind: agent.Message, Text: "fix the tests"}); err != nil {
+			t.Fatal(err)
+		}
+		applied(t, s)
+		if _, err := e.Apply(ctx, agent.Operation{ID: "stop", Kind: agent.Interrupt}); err != nil {
+			t.Fatal(err)
+		}
+		// The provider fails the turn before reporting it: the stop never
+		// reached it, so this is its own failure, not the stop's report.
+		s.Events <- claudeStopReport[0]
+		s.Events <- agent.Event{Type: "turn_ended", Status: "failed"}
+		await(t, e, "turn_ended")
+		if failures := journaled(t, e, "failure"); len(failures) != 1 {
+			t.Fatalf("the provider's failure was dropped as the stop's report: %+v", failures)
+		}
+		if ended := journaled(t, e, "turn_ended"); len(ended) != 1 || ended[0].Status != "failed" {
+			t.Fatalf("a turn the stop never reached ended as %+v", ended)
+		}
+		if len(s.Applied) != 0 {
+			t.Fatal("a stop held for a turn that never started was sent")
+		}
+	})
+
 	t.Run("a turn that ends first takes the steer as its next message", func(t *testing.T) {
 		e, s := bench(t, true)
 		ctx := contextFor(t)

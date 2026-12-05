@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { fetch as nativeFetch } from '@tauri-apps/plugin-http';
+import { runnerFetch } from './runner-fetch';
 import { getAppearance, subscribeAppearance, MissionWindow, AgentWindow, ArtifactExportContext, ArtifactWindow, OpenHtmlInBrowserContext, PREFERENCE_EVENT, WebWindow, WindowControls, WindowErrorBoundary, Workspace, configureContextMenus, configureExternalTerminal, configureSystemSounds, configureTitleBar, configureVoice, installLinkRouting, openInViewer, runMenuAction, useActionRevision, useNativeActionMenu, useRunnerLocator, type NativeMenuItem } from '@lazybox/surfaces';
 import type { AddComputerStep, RunnerDirectoryHost, RunnerListing, SshHost } from '@lazybox/platform';
 import type { AppHost, AppInfo, ChatReturn, AttentionDestination, AttentionHost, NotificationPermission, AvailableUpdate, FeedbackDiagnostics, NativeWebViews, RecognitionEvent, RecognizerLanguage, RecognizerStatus, SpeechVoice, SurfaceHost, SurfaceTarget, TitleBarInset, ViewStateStore, UpdateError, UpdateErrorKind, UpdateProgress, VoiceHost, WebViewEvent, WorkspaceHost, ZoomHost } from '@lazybox/platform';
@@ -22,7 +22,8 @@ void syncWindowBackground();
 const openHtmlInBrowser = (html: string) => invoke<void>('open_html_preview_in_browser', { html });
 const saveArtifactExport = (filename: string, content: string) => invoke<boolean>('save_artifact_export', { filename, content });
 const publishMenu = (items: NativeMenuItem[], reserved: string[]) => invoke<void>('set_action_menu', { items, reserved });
-const fetchRunner: typeof globalThis.fetch = (input, init) => nativeFetch(input, { ...init, maxRedirections: 0 });
+// Every request to a Runner goes through the host's one shared client (runner-fetch.ts).
+const fetchRunner: typeof globalThis.fetch = runnerFetch;
 
 /**
  * Notifications are shown by the native host: the webview holds no

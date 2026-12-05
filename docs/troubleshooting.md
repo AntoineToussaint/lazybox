@@ -138,11 +138,17 @@ the notice offers **Attach again…** or **Send without it**.
 
 ## The window says Reconnecting
 
-The Runner restarted or the window lost it. Your agents are not affected — they
-keep running and the Runner re-attaches to them. The window follows a
-restarted Runner by itself and keeps your drafts. If it stays disconnected,
-run `lazybox service status`, then `lazybox service start` if the Runner is
-not running; `lazybox doctor` names anything else.
+The Runner restarted, or did not answer (a busy machine), and the window
+confirmed it with a quick check before saying so. Your agents are not affected —
+they keep running and the Runner re-attaches to them. Only the header says it:
+panels keep showing what they had, nothing you typed in a terminal is lost (it
+is typed once the Runner answers), and a message, a read or a resize that did
+not get through is sent again by itself. The window follows a restarted Runner
+by itself and keeps your drafts. After two minutes without an answer the window
+says the Runner is not answering. If it stays that way, run
+`lazybox service status`, then `lazybox service start` if the Runner is not
+running; `lazybox doctor` names anything else, and `uptime` shows whether the
+machine itself is overloaded.
 
 ## An agent seems stuck
 

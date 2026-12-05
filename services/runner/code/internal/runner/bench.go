@@ -228,15 +228,15 @@ type Bench struct {
 	// archivesEpoch counts invalidations of archives (forgetArchiveLocked):
 	// a load that ran across one is not kept. loading shares one load of an
 	// ended conversation among concurrent readers (Get).
-	archivesEpoch    uint64
-	loading          map[string]*archiveLoad
-	enrollments      map[string]*Enrollment
-	AccountFactory   func(context.Context, accounts.Profile) (NativeAccount, error)
-	profileMu        sync.RWMutex
+	archivesEpoch  uint64
+	loading        map[string]*archiveLoad
+	enrollments    map[string]*Enrollment
+	AccountFactory func(context.Context, accounts.Profile) (NativeAccount, error)
+	profileMu      sync.RWMutex
 	// profilesSeen is the saved profiles file as the last reload read it, and
 	// when; RefreshProfiles skips a reload while it has not changed.
-	profilesSeen   fileStamp
-	profilesReread time.Time
+	profilesSeen     fileStamp
+	profilesReread   time.Time
 	profiles         []accounts.Profile
 	mu               sync.Mutex
 	Config           Config
@@ -1572,6 +1572,7 @@ func (b *Bench) Profiles() []accounts.Profile {
 	}
 	return profiles
 }
+
 // fileStamp is what a stat says of a file: enough to see it changed.
 type fileStamp struct {
 	size    int64

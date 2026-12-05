@@ -175,12 +175,15 @@ try {
  // The email link opened in another browser: Claude's callback never comes. Its own prompt, in a terminal, takes the code its page shows.
  await dialog.getByRole('button',{name:'Finish in a terminal',exact:true}).click();
  await expect(dialog.getByText('Finish signing in in the terminal',{exact:true})).toBeVisible();
+ // The same attempt, in the Runner's own terminal: found by its id, whatever workspace the window shows.
  await expect(dialog.locator('.sign-in-terminal')).toContainText('Paste code here if prompted');
+ await expect(dialog).toContainText('This is the same sign-in as the page Lazybox opened');
  // The email's 6-digit number is not this code: the dialog says where it goes.
  await expect(dialog).toContainText('A 6-digit number from Claude’s email goes into the Claude page where you typed your email');
  await expect(dialog.getByRole('button',{name:'Open again',exact:true})).toHaveCount(0);
- const moved=fixture.mutations.filter(m=>m.method==='SignInInTerminal').at(-1).body;
- assert.ok(moved.collectionId,'the sign-in terminal belongs to the workspace');
+ const flowTerminal=[...fixture.enrollments.values()].find(flow=>flow.label==='Personal').terminalId;
+ assert.ok(flowTerminal,'a Claude sign-in names its terminal from its start');
+ assert.equal(fixture.mutations.filter(m=>m.method==='OpenTerminal').length,0,'finishing in a terminal opens no workspace terminal');
  fixture.completeEnrollment([...fixture.enrollments.values()].find(flow=>flow.label==='Personal').id);
  await expect(dialog).toBeHidden();
  const claude=page.getByRole('article',{name:'Personal subscription',exact:true});

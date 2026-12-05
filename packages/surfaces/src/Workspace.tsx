@@ -1242,7 +1242,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
             onManageAccounts={() => { setSettingsTab('subscriptions'); setSettings(true); }}/>
         </section>
       : settings
-      ? <SettingsPage workspaceId={workspaceID} initialAddSubscription={addSubscription} onOpenExtensionPanel={openExtensionPanel} app={host?.app} zoom={host?.zoom} tab={settingsTab} onTab={setSettingsTab} onShowProcesses={() => showModule('processes')} onRunInShell={runInShell} chooseRepositoryFolder={host?.chooseRepositoryFolder} viewState={viewState} openSignIn={host?.openSignIn} copySignInCode={host?.copySignInCode}/>
+      ? <SettingsPage initialAddSubscription={addSubscription} onOpenExtensionPanel={openExtensionPanel} app={host?.app} zoom={host?.zoom} tab={settingsTab} onTab={setSettingsTab} onShowProcesses={() => showModule('processes')} onRunInShell={runInShell} chooseRepositoryFolder={host?.chooseRepositoryFolder} viewState={viewState} openSignIn={host?.openSignIn} copySignInCode={host?.copySignInCode}/>
       : <>
         {locked && <div className="layout-locked" role="status">
           <Icon name="lock" size={14}/>

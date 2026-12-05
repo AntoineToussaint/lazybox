@@ -1348,7 +1348,7 @@ func (e *Engine) receive() {
 			if !rootEvent {
 				break
 			}
-			if e.stop.stopping() && stopReport(ev) {
+			if e.stop.issued() && stopReport(ev) {
 				// The provider's report of the stop Lazybox asked for (Claude:
 				// "[ede_diagnostic] … stop_reason=tool_use"): the turn was
 				// interrupted, nothing failed. It is not recorded, faults

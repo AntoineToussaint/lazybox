@@ -66,6 +66,11 @@ func (s *turnStop) clear() { s.asked, s.held = false, nil }
 // stopping reports whether the turn events now belong to is the stopped one.
 func (s *turnStop) stopping() bool { return s.asked && s.turn == s.current() }
 
+// issued reports whether that stop reached the provider: one still held was
+// never sent, so how the turn ends is the provider's own word, a failure a
+// real failure.
+func (s *turnStop) issued() bool { return s.stopping() && s.held == nil }
+
 // started is the main agent's turn_started: a stop asked for an earlier turn
 // is over.
 func (s *turnStop) started() {
@@ -76,10 +81,10 @@ func (s *turnStop) started() {
 	}
 }
 
-// ended is the main agent's turn_ended. It reports whether that turn was the
-// stopped one, and forgets the stop either way.
+// ended is the main agent's turn_ended. It reports whether that turn was
+// stopped by a stop the provider was sent, and forgets the stop either way.
 func (s *turnStop) ended() bool {
-	stopped := s.stopping()
+	stopped := s.issued()
 	if !s.open {
 		s.turns++ // A turn that ended without a turn_started.
 	}

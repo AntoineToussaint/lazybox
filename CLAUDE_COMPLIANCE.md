@@ -250,13 +250,14 @@ Anthropic.
 7. **A Claude sign-in can finish in a terminal** (R2, R3). Claude may email a
    sign-in link; opened in another browser than the one the sign-in started
    in, its page shows a code for "where you first tried to sign in" and
-   Claude's local callback never comes. **Finish in a terminal** stops the
-   background sign-in and runs the person's own `claude auth login` for that
-   subscription, unmodified, in a terminal of the workspace. The person pastes
-   the code at Claude's own prompt. Lazybox carries terminal input as any
-   terminal does: it never reads, parses, stores or sends the code, and Claude
-   alone exchanges it and saves the login. No paste box in Settings, which
-   would have Lazybox handle the code (R2).
+   Claude's local callback never comes. The person's own `claude auth login`,
+   unmodified, runs in a terminal of the Runner from the start; **Finish in a
+   terminal** shows it. It is the same sign-in attempt: the person opens the
+   link Claude prints there, and pastes the code that page shows at Claude's
+   own prompt. Lazybox carries terminal input as any terminal does: it never
+   reads, parses, stores or sends the code, and Claude alone exchanges it and
+   saves the login. No paste box in Settings, which would have Lazybox handle
+   the code (R2).
 
 ### Existing setups keep working
 

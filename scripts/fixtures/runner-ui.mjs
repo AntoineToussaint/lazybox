@@ -747,6 +747,8 @@ actions:
       }
       case 'Info': return json({ runnerId, restartAvailable: runner.restartAvailable, instanceId: runner.instanceId, profiles, pendingEnrollments: [...enrollments.values()].filter(flow => flow.state === 'awaiting_login').map(({ id, state, provider, label, profileId }) => ({ id, state, provider, label, profileId })), sessions: visibleSessions(), attachmentLimits: { maxFiles: 4, maxFileBytes: '20971520', maxMessageBytes: '20971520' } });
       case 'AddSubscription': {
+        // As the Runner (subscription_terminal.go): Claude's sign-in runs in a terminal of the Runner, no workspace's, from its start.
+        const signInTerminal = label => { const t={id:'terminal-'+(++terminalCount),requestKey:'',collectionId:'lazybox-runner',place:'subscription-sign-in',cwd:'/fixture/accounts/claude',directory:'',title:'Sign in · '+label,cols:80,rows:16,createdAt:Date.now(),output:Buffer.alloc(0),line:'',typeahead:'',ready:true,running:true,input:[],resizes:[],done:false,clients:new Set()}; terminals.set(t.id,t); terminalOutput(t,"If the browser didn't open, visit:\r\nhttps://claude.ai/oauth/authorize?state=fixture\r\nPaste code here if prompted > "); return t.id; };
         mutations.push({ method, body });
         const id = `enrollment-${body.requestKey}`;
         // Signing in again (profileId): only a saved subscription whose sign-in is gone, under its own ID and name.
@@ -755,21 +757,10 @@ actions:
         if (saved && !enrollments.has(id) && saved.availability?.state !== 'auth_required') return error('failed_precondition', 'this subscription is still signed in, as far as Lazybox knows; refresh it to check');
         if (saved) Object.assign(body, { provider: saved.provider, label: saved.label });
         // Codex signs in with the browser unless a device code is asked for (signInMethod "device").
-        if (!enrollments.has(id)) { const device = body.provider === 'codex' && body.signInMethod === 'device'; enrollments.set(id, { id, state: 'awaiting_login', profileId: saved?.id || `saved-${enrollments.size}`, signInAgain: !!saved, provider: body.provider, label: body.label, signInMethod: device ? 'device' : 'browser', signInUrl: body.provider === 'claude' ? 'https://claude.com/cai/oauth/authorize?state=fixture' : device ? 'https://auth.openai.com/codex/device' : 'https://auth.openai.com/oauth/authorize?state=fixture', userCode: device ? 'AUTH-FIXTURE-CODE' : '', terminalAvailable: body.provider === 'claude', terminalId: '' }); }
+        if (!enrollments.has(id)) { const device = body.provider === 'codex' && body.signInMethod === 'device'; enrollments.set(id, { id, state: 'awaiting_login', profileId: saved?.id || `saved-${enrollments.size}`, signInAgain: !!saved, provider: body.provider, label: body.label, signInMethod: device ? 'device' : 'browser', signInUrl: body.provider === 'claude' ? 'https://claude.com/cai/oauth/authorize?state=fixture' : device ? 'https://auth.openai.com/codex/device' : 'https://auth.openai.com/oauth/authorize?state=fixture', userCode: device ? 'AUTH-FIXTURE-CODE' : '', terminalId: body.provider === 'claude' ? signInTerminal(body.label) : '' }); }
         return json(enrollments.get(id));
       }
       case 'GetSubscriptionEnrollment': { const id=body.enrollmentId || `enrollment-${body.requestKey}`; return enrollments.has(id) ? json(enrollments.get(id)) : json({id, state:'expired',error:'The sign-in took too long and was stopped. Try again when you’re ready.'}); }
-      // As the Runner (subscription_terminal.go): Claude's own sign-in in a terminal of the workspace; the browser link stops.
-      case 'SignInInTerminal': {
-        mutations.push({method,body});const flow=enrollments.get(body.enrollmentId);const collection=collections.find(c=>c.id===body.collectionId);
-        if(!flow)return error('not_found','Unknown enrollment');if(!collection)return error('not_found','Workspace missing');
-        if(flow.terminalId)return json(terminalStatus(terminals.get(flow.terminalId)));
-        if(flow.state!=='awaiting_login'||!flow.terminalAvailable)return error('failed_precondition','this sign-in is not waiting for you, or cannot continue in a terminal');
-        const t={id:'terminal-'+(++terminalCount),requestKey:body.requestKey,collectionId:collection.id,place:'subscription-sign-in',cwd:'/fixture/accounts/claude',directory:'',title:'Sign in · '+flow.label,cols:body.cols,rows:body.rows,createdAt:Date.now(),output:Buffer.alloc(0),line:'',typeahead:'',ready:true,running:true,input:[],resizes:[],done:false,clients:new Set()};
-        terminals.set(t.id,t);terminalOutput(t,'Paste code here if prompted > ');
-        Object.assign(flow,{terminalId:t.id,terminalAvailable:false,signInUrl:''});
-        return json(terminalStatus(t));
-      }
       case 'CancelSubscriptionEnrollment': { const flow = enrollments.get(body.enrollmentId); if (!flow) return error('not_found', 'Unknown enrollment'); flow.state = 'cancelled'; flow.userCode = ''; flow.signInUrl = ''; return json(flow); }
       case 'RenameConversation': {const session=sessions.find(s=>s.id===body.sessionId);if(!session)return error('not_found','Missing conversation');session.title=body.title;mutations.push({method,body});return json({session});}
       // Pins and archive marks are the conversation's, kept by the Runner (a pin keeps its first time).

@@ -116,9 +116,6 @@ const (
 	// RunnerServiceCancelSubscriptionEnrollmentProcedure is the fully-qualified name of the
 	// RunnerService's CancelSubscriptionEnrollment RPC.
 	RunnerServiceCancelSubscriptionEnrollmentProcedure = "/lazybox.bench.v1.RunnerService/CancelSubscriptionEnrollment"
-	// RunnerServiceSignInInTerminalProcedure is the fully-qualified name of the RunnerService's
-	// SignInInTerminal RPC.
-	RunnerServiceSignInInTerminalProcedure = "/lazybox.bench.v1.RunnerService/SignInInTerminal"
 	// RunnerServiceRenameSubscriptionProcedure is the fully-qualified name of the RunnerService's
 	// RenameSubscription RPC.
 	RunnerServiceRenameSubscriptionProcedure = "/lazybox.bench.v1.RunnerService/RenameSubscription"
@@ -869,11 +866,6 @@ type RunnerServiceClient interface {
 	AddSubscription(context.Context, *connect.Request[gen.AddSubscriptionRequest]) (*connect.Response[gen.SubscriptionEnrollment], error)
 	GetSubscriptionEnrollment(context.Context, *connect.Request[gen.SubscriptionEnrollmentRequest]) (*connect.Response[gen.SubscriptionEnrollment], error)
 	CancelSubscriptionEnrollment(context.Context, *connect.Request[gen.SubscriptionEnrollmentRequest]) (*connect.Response[gen.SubscriptionEnrollment], error)
-	// Moves a browser sign-in waiting for the person to the provider's own
-	// sign-in in a terminal of the workspace, where its prompt takes the code
-	// its page shows when the sign-in ends in another browser
-	// (SubscriptionEnrollment.terminal_available).
-	SignInInTerminal(context.Context, *connect.Request[gen.SignInInTerminalRequest]) (*connect.Response[gen.TerminalStatus], error)
 	RenameSubscription(context.Context, *connect.Request[gen.RenameSubscriptionRequest]) (*connect.Response[gen.Profile], error)
 	RefreshSubscription(context.Context, *connect.Request[gen.RefreshSubscriptionRequest]) (*connect.Response[gen.Profile], error)
 	// Forget a subscription's recorded usage limit at the owner's word: it reads
@@ -1596,12 +1588,6 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+RunnerServiceCancelSubscriptionEnrollmentProcedure,
 			connect.WithSchema(runnerServiceMethods.ByName("CancelSubscriptionEnrollment")),
-			connect.WithClientOptions(opts...),
-		),
-		signInInTerminal: connect.NewClient[gen.SignInInTerminalRequest, gen.TerminalStatus](
-			httpClient,
-			baseURL+RunnerServiceSignInInTerminalProcedure,
-			connect.WithSchema(runnerServiceMethods.ByName("SignInInTerminal")),
 			connect.WithClientOptions(opts...),
 		),
 		renameSubscription: connect.NewClient[gen.RenameSubscriptionRequest, gen.Profile](
@@ -3017,7 +3003,6 @@ type runnerServiceClient struct {
 	addSubscription              *connect.Client[gen.AddSubscriptionRequest, gen.SubscriptionEnrollment]
 	getSubscriptionEnrollment    *connect.Client[gen.SubscriptionEnrollmentRequest, gen.SubscriptionEnrollment]
 	cancelSubscriptionEnrollment *connect.Client[gen.SubscriptionEnrollmentRequest, gen.SubscriptionEnrollment]
-	signInInTerminal             *connect.Client[gen.SignInInTerminalRequest, gen.TerminalStatus]
 	renameSubscription           *connect.Client[gen.RenameSubscriptionRequest, gen.Profile]
 	refreshSubscription          *connect.Client[gen.RefreshSubscriptionRequest, gen.Profile]
 	clearSubscriptionLimit       *connect.Client[gen.ClearSubscriptionLimitRequest, gen.Profile]
@@ -3388,11 +3373,6 @@ func (c *runnerServiceClient) GetSubscriptionEnrollment(ctx context.Context, req
 // CancelSubscriptionEnrollment calls lazybox.bench.v1.RunnerService.CancelSubscriptionEnrollment.
 func (c *runnerServiceClient) CancelSubscriptionEnrollment(ctx context.Context, req *connect.Request[gen.SubscriptionEnrollmentRequest]) (*connect.Response[gen.SubscriptionEnrollment], error) {
 	return c.cancelSubscriptionEnrollment.CallUnary(ctx, req)
-}
-
-// SignInInTerminal calls lazybox.bench.v1.RunnerService.SignInInTerminal.
-func (c *runnerServiceClient) SignInInTerminal(ctx context.Context, req *connect.Request[gen.SignInInTerminalRequest]) (*connect.Response[gen.TerminalStatus], error) {
-	return c.signInInTerminal.CallUnary(ctx, req)
 }
 
 // RenameSubscription calls lazybox.bench.v1.RunnerService.RenameSubscription.
@@ -4610,11 +4590,6 @@ type RunnerServiceHandler interface {
 	AddSubscription(context.Context, *connect.Request[gen.AddSubscriptionRequest]) (*connect.Response[gen.SubscriptionEnrollment], error)
 	GetSubscriptionEnrollment(context.Context, *connect.Request[gen.SubscriptionEnrollmentRequest]) (*connect.Response[gen.SubscriptionEnrollment], error)
 	CancelSubscriptionEnrollment(context.Context, *connect.Request[gen.SubscriptionEnrollmentRequest]) (*connect.Response[gen.SubscriptionEnrollment], error)
-	// Moves a browser sign-in waiting for the person to the provider's own
-	// sign-in in a terminal of the workspace, where its prompt takes the code
-	// its page shows when the sign-in ends in another browser
-	// (SubscriptionEnrollment.terminal_available).
-	SignInInTerminal(context.Context, *connect.Request[gen.SignInInTerminalRequest]) (*connect.Response[gen.TerminalStatus], error)
 	RenameSubscription(context.Context, *connect.Request[gen.RenameSubscriptionRequest]) (*connect.Response[gen.Profile], error)
 	RefreshSubscription(context.Context, *connect.Request[gen.RefreshSubscriptionRequest]) (*connect.Response[gen.Profile], error)
 	// Forget a subscription's recorded usage limit at the owner's word: it reads
@@ -5333,12 +5308,6 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		RunnerServiceCancelSubscriptionEnrollmentProcedure,
 		svc.CancelSubscriptionEnrollment,
 		connect.WithSchema(runnerServiceMethods.ByName("CancelSubscriptionEnrollment")),
-		connect.WithHandlerOptions(opts...),
-	)
-	runnerServiceSignInInTerminalHandler := connect.NewUnaryHandler(
-		RunnerServiceSignInInTerminalProcedure,
-		svc.SignInInTerminal,
-		connect.WithSchema(runnerServiceMethods.ByName("SignInInTerminal")),
 		connect.WithHandlerOptions(opts...),
 	)
 	runnerServiceRenameSubscriptionHandler := connect.NewUnaryHandler(
@@ -6779,8 +6748,6 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceGetSubscriptionEnrollmentHandler.ServeHTTP(w, r)
 		case RunnerServiceCancelSubscriptionEnrollmentProcedure:
 			runnerServiceCancelSubscriptionEnrollmentHandler.ServeHTTP(w, r)
-		case RunnerServiceSignInInTerminalProcedure:
-			runnerServiceSignInInTerminalHandler.ServeHTTP(w, r)
 		case RunnerServiceRenameSubscriptionProcedure:
 			runnerServiceRenameSubscriptionHandler.ServeHTTP(w, r)
 		case RunnerServiceRefreshSubscriptionProcedure:
@@ -7360,10 +7327,6 @@ func (UnimplementedRunnerServiceHandler) GetSubscriptionEnrollment(context.Conte
 
 func (UnimplementedRunnerServiceHandler) CancelSubscriptionEnrollment(context.Context, *connect.Request[gen.SubscriptionEnrollmentRequest]) (*connect.Response[gen.SubscriptionEnrollment], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.CancelSubscriptionEnrollment is not implemented"))
-}
-
-func (UnimplementedRunnerServiceHandler) SignInInTerminal(context.Context, *connect.Request[gen.SignInInTerminalRequest]) (*connect.Response[gen.TerminalStatus], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.SignInInTerminal is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) RenameSubscription(context.Context, *connect.Request[gen.RenameSubscriptionRequest]) (*connect.Response[gen.Profile], error) {

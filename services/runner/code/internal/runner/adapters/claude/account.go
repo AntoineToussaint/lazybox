@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"os"
 	"os/exec"
@@ -25,19 +26,15 @@ type AccountClient struct {
 	cancel                context.CancelFunc
 	binary, home, scratch string
 	env                   []string
-	mu                    sync.Mutex
-	command               *exec.Cmd
-	// stopCommand stops the background sign-in only (MoveLoginToTerminal).
-	stopCommand context.CancelFunc
-	// done closes when the background process has exited; finished when the
-	// sign-in has ended, in that process or in the terminal it moved to.
-	done, finished chan struct{}
-	moving         bool
-	terminal       accounts.LoginProcess
-	// commandErr is how the background process exited; err how the sign-in did.
-	commandErr, err error
-	suggested       string
-	closeOnce       sync.Once
+	// launch runs Claude's sign-in command: in a terminal the person can see
+	// and type in (RunInTerminal), else as a plain process.
+	launch    func(accounts.LoginCommand) (accounts.LoginProcess, error)
+	mu        sync.Mutex
+	process   accounts.LoginProcess
+	finished  chan struct{}
+	err       error
+	suggested string
+	closeOnce sync.Once
 }
 
 func OpenAccount(ctx context.Context, binary string, env []string, home string) (*AccountClient, error) {
@@ -69,8 +66,56 @@ func OpenAccount(ctx context.Context, binary string, env []string, home string) 
 	browser := helper
 	filtered = append(filtered, "BROWSER="+browser, "LAZYBOX_LOGIN_URL_FILE="+filepath.Join(scratch, "url"))
 	life, cancel := context.WithCancel(ctx)
-	return &AccountClient{ctx: life, cancel: cancel, binary: binary, home: home, scratch: scratch, env: filtered}, nil
+	return &AccountClient{ctx: life, cancel: cancel, binary: binary, home: home, scratch: scratch, env: filtered, launch: startProcess}, nil
 }
+
+// RunInTerminal runs the sign-in through launch, in a terminal the person can
+// see: Claude's own prompt there takes the code its page shows when the
+// sign-in ends in another browser than the one it started in (an email link
+// opened elsewhere), which the browser callback never receives. It is the
+// same sign-in attempt, so that code completes it. Claude reads the code;
+// Lazybox carries it as terminal input only. Call before Login.
+func (a *AccountClient) RunInTerminal(launch func(accounts.LoginCommand) (accounts.LoginProcess, error)) {
+	a.launch = launch
+}
+
+// process is the sign-in command run without a terminal.
+type process struct {
+	cmd  *exec.Cmd
+	done chan struct{}
+	err  error
+}
+
+func startProcess(command accounts.LoginCommand) (accounts.LoginProcess, error) {
+	cmd := exec.Command(command.Program, command.Args...)
+	cmd.Env, cmd.Dir = command.Env, command.Dir
+	// Kept open, never written: Claude waits at its prompt, not at an EOF.
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err = cmd.Start(); err != nil {
+		stdin.Close()
+		return nil, err
+	}
+	p := &process{cmd: cmd, done: make(chan struct{})}
+	go func() { p.err = cmd.Wait(); stdin.Close(); close(p.done) }()
+	return p, nil
+}
+func (p *process) Wait(ctx context.Context) (int, error) {
+	select {
+	case <-p.done:
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	}
+	var exit *exec.ExitError
+	if errors.As(p.err, &exit) {
+		return exit.ExitCode(), nil
+	}
+	return 0, p.err
+}
+func (p *process) Stop() error      { return p.cmd.Process.Kill() }
+func (p *process) Terminal() string { return "" }
 
 // SuggestEmail fills in the address on Claude's sign-in page; call it before Login.
 func (a *AccountClient) SuggestEmail(email string) { a.suggested = email }
@@ -79,14 +124,12 @@ func (a *AccountClient) SuggestEmail(email string) { a.suggested = email }
 func (a *AccountClient) CancelLogin(ctx context.Context, _ string) error {
 	a.cancel()
 	a.mu.Lock()
-	finished, terminal := a.finished, a.terminal
+	running, finished := a.process, a.finished
 	a.mu.Unlock()
-	if terminal != nil {
-		_ = terminal.Stop()
-	}
-	if finished == nil {
+	if running == nil {
 		return nil
 	}
+	_ = running.Stop()
 	select {
 	case <-finished:
 		return nil
@@ -141,43 +184,40 @@ func (a *AccountClient) Login(ctx context.Context, method string) (accounts.Logi
 		return accounts.Login{}, errors.New("Claude signs in only in the browser")
 	}
 	a.mu.Lock()
-	if a.command != nil || a.ctx.Err() != nil {
+	if a.process != nil || a.ctx.Err() != nil {
 		a.mu.Unlock()
 		return accounts.Login{}, errors.New("login already started or closed")
 	}
-	life, stop := context.WithCancel(a.ctx)
-	cmd := exec.CommandContext(life, a.binary, a.loginArgs()...)
-	cmd.Env = a.env
-	cmd.Dir = a.home
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		stop()
-		a.mu.Unlock()
-		return accounts.Login{}, err
+	program, err := exec.LookPath(a.binary)
+	if err == nil {
+		program, err = filepath.Abs(program)
 	}
-	if err = cmd.Start(); err != nil {
-		stop()
-		stdin.Close()
+	if err != nil {
+		a.mu.Unlock()
+		return accounts.Login{}, errors.New("Claude is not installed on the Runner's PATH")
+	}
+	running, err := a.launch(accounts.LoginCommand{Program: program, Args: a.loginArgs(), Env: a.env, Dir: a.home})
+	if err != nil {
 		a.mu.Unlock()
 		return accounts.Login{}, errors.New("Claude login could not start")
 	}
-	a.command, a.stopCommand = cmd, stop
-	a.done, a.finished = make(chan struct{}), make(chan struct{})
-	done, finished := a.done, a.finished
+	a.process, a.finished = running, make(chan struct{})
+	done := a.finished
 	go func() {
-		err := cmd.Wait()
-		stdin.Close()
-		a.mu.Lock()
-		a.commandErr = err
-		// Stopped to move to a terminal: the sign-in goes on there.
-		if !a.moving {
-			a.err = err
-			close(finished)
+		// Until the command itself ends: a cancelled sign-in stops it first.
+		code, err := running.Wait(context.Background())
+		if err == nil && code != 0 {
+			err = fmt.Errorf("Claude's sign-in exited with status %d", code)
 		}
+		a.mu.Lock()
+		a.err = err
 		a.mu.Unlock()
 		close(done)
 	}()
 	a.mu.Unlock()
+	if a.ctx.Err() != nil {
+		_ = running.Stop()
+	}
 	ticker := time.NewTicker(50 * time.Millisecond)
 	defer ticker.Stop()
 	deadline, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -193,7 +233,7 @@ func (a *AccountClient) Login(ctx context.Context, method string) (accounts.Logi
 				return accounts.Login{}, errors.New("Claude did not provide its local callback")
 			}
 			os.Remove(filepath.Join(a.scratch, "url"))
-			return accounts.Login{ID: "claude-native", URL: uri.String()}, nil
+			return accounts.Login{ID: "claude-native", URL: uri.String(), Terminal: running.Terminal()}, nil
 		}
 		select {
 		case <-deadline.Done():
@@ -207,99 +247,12 @@ func (a *AccountClient) Login(ctx context.Context, method string) (accounts.Logi
 	}
 }
 
-// ErrSignedIn: the browser sign-in completed before it could move to a terminal.
-var ErrSignedIn = errors.New("Claude has already signed in from the browser")
-
 func (a *AccountClient) loginArgs() []string {
 	args := []string{"auth", "login", "--claudeai"}
 	if a.suggested != "" {
 		args = append(args, "--email="+a.suggested)
 	}
 	return args
-}
-
-// MoveLoginToTerminal stops the browser sign-in and runs Claude's own sign-in
-// again through start, in a terminal the person types in. Its prompt takes the
-// code Claude's page shows when the sign-in ends in another browser, which the
-// browser callback cannot receive. Claude reads the code; Lazybox never sees
-// it as anything but terminal input. WaitLogin then waits for that command.
-func (a *AccountClient) MoveLoginToTerminal(ctx context.Context, start func(accounts.LoginCommand) (accounts.LoginProcess, error)) error {
-	a.mu.Lock()
-	if a.command == nil || a.moving || a.ctx.Err() != nil {
-		a.mu.Unlock()
-		return errors.New("this sign-in cannot move to a terminal")
-	}
-	select {
-	case <-a.finished:
-		a.mu.Unlock()
-		return errors.New("this sign-in has already ended")
-	default:
-	}
-	a.moving = true
-	done, finished, stop := a.done, a.finished, a.stopCommand
-	a.mu.Unlock()
-	// From here the sign-in ends only through end: WaitLogin and Close wait.
-	end := func(err error) {
-		a.mu.Lock()
-		a.err = err
-		a.mu.Unlock()
-		close(finished)
-	}
-	// The browser sign-in's callback must not save a login behind the one in
-	// the terminal: it ends before the terminal starts.
-	stop()
-	select {
-	case <-done:
-	case <-ctx.Done():
-		end(ctx.Err())
-		return ctx.Err()
-	}
-	a.mu.Lock()
-	completed := a.commandErr == nil
-	a.mu.Unlock()
-	if completed {
-		// The browser's callback arrived first: that sign-in stands.
-		end(nil)
-		return ErrSignedIn
-	}
-	// The terminal's Claude opens the person's browser itself.
-	env := make([]string, 0, len(a.env))
-	for _, value := range a.env {
-		key, _, _ := strings.Cut(value, "=")
-		if key != "BROWSER" && key != "LAZYBOX_LOGIN_URL_FILE" {
-			env = append(env, value)
-		}
-	}
-	program, err := exec.LookPath(a.binary)
-	if err == nil {
-		program, err = filepath.Abs(program)
-	}
-	if err != nil {
-		end(errors.New("Claude is not installed on the Runner's PATH"))
-		return errors.New("Claude is not installed on the Runner's PATH")
-	}
-	process, err := start(accounts.LoginCommand{Program: program, Args: a.loginArgs(), Env: env, Dir: a.home})
-	if err != nil {
-		end(err)
-		return err
-	}
-	a.mu.Lock()
-	a.terminal = process
-	a.mu.Unlock()
-	if a.ctx.Err() != nil {
-		_ = process.Stop()
-	}
-	go func() {
-		code, err := process.Wait(a.ctx)
-		if err == nil && code != 0 {
-			err = errors.New("Claude's sign-in in the terminal did not complete")
-		}
-		if err != nil {
-			_ = process.Stop()
-		}
-		end(err)
-	}()
-	return nil
 }
 
 func (a *AccountClient) WaitLogin(ctx context.Context, _ string) error {
@@ -349,15 +302,10 @@ func (a *AccountClient) Close() error {
 	a.closeOnce.Do(func() {
 		a.cancel()
 		a.mu.Lock()
-		done, finished, terminal := a.done, a.finished, a.terminal
+		running, finished := a.process, a.finished
 		a.mu.Unlock()
-		if terminal != nil {
-			_ = terminal.Stop()
-		}
-		if done != nil {
-			<-done
-		}
-		if finished != nil {
+		if running != nil {
+			_ = running.Stop()
 			<-finished
 		}
 		os.RemoveAll(a.scratch)

@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { useEffect, useState } from 'react';
 import type { AppHost, AppInfo } from '@lazybox/platform';
 import type { AgentCliCheck } from '@lazybox/protocol';
@@ -58,7 +59,7 @@ export function AboutSettings({ app }: { app?: AppHost }) {
   const cli = agentCli ? agentCliStatus(agentCli) : undefined;
   const move = async () => {
     setMoving('moving');
-    try { await app?.moveRunner?.(); setMoving('done'); } catch (error) { setMoving(String(error)); }
+    try { await app?.moveRunner?.(); setMoving('done'); } catch (error) { setMoving(humanError(error)); }
   };
   const checkError = update.error?.phase === 'check' ? update.error : undefined;
   return <>

@@ -1,3 +1,4 @@
+import { humanError, panelError } from './human-error';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Code, ConnectError, type RunnerClient } from '@lazybox/client-core';
 import type { WorkspaceAction, WorkspaceActionResult, WorkspaceRunState, WorkspaceRuntime, WorkspaceScriptSource, WorkspaceSetup } from '@lazybox/protocol';
@@ -119,7 +120,6 @@ export function changedLines(content: string, changed: readonly string[]): Set<n
 export const unsupported = (error: unknown) => error instanceof ConnectError && error.code === Code.Unimplemented;
 /** A refused approval because the file changed while the person read it. */
 export const staleApproval = (error: unknown) => error instanceof ConnectError && error.code === Code.FailedPrecondition;
-export const errorText = (error: unknown) => error instanceof ConnectError ? error.rawMessage : String(error);
 
 export type Notice = { text: string; tone: 'ok' | 'warn'; at: number };
 type Snapshot = { runtime?: WorkspaceRuntime; error: string; unsupported: boolean; notice?: Notice; busy: ReadonlySet<string> };
@@ -155,7 +155,8 @@ class RuntimeStore {
     } catch (error) {
       if (signal.aborted) return;
       if (unsupported(error)) this.emit({ unsupported: true, error: '' });
-      else this.emit({ error: errorText(error) });
+      // The Runner briefly away keeps the runtime shown; the header says Reconnecting.
+      else if (panelError(error)) this.emit({ error: panelError(error) });
     } finally { this.reading = false; }
   };
   notify(text: string, tone: Notice['tone'] = 'ok') { this.emit({ notice: text ? { text, tone, at: Date.now() } : undefined }); }
@@ -168,7 +169,7 @@ class RuntimeStore {
       if (runtime) this.emit({ runtime, error: '' });
       return { ok: true };
     } catch (error) {
-      this.notify(errorText(error), 'warn');
+      this.notify(humanError(error), 'warn');
       return { ok: false, error };
     } finally {
       const busy = new Set(this.snapshot.busy); busy.delete(key); this.emit({ busy });

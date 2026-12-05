@@ -68,13 +68,13 @@ export function RepositoryRequestCard({ request, api, onError, position, agentNa
     try {
       await api.declineRepositoryRequest({ requestId: view.id, reason: reason.trim() });
       setDone(`Declined · ${agent} is told`); setMode('done');
-    } catch (e) { onError(String(e)); setMode('declining'); }
+    } catch (e) { onError(humanError(e)); setMode('declining'); }
     finally { busy.current = false; }
   };
   const choose = async () => {
     if (busy.current) return;
     try { setError(''); const { collection } = await api.getCollection({ collectionId: view.workspace }); if (collection) setPicker(collection); }
-    catch (e) { setError(String(e)); }
+    catch (e) { setError(humanError(e)); }
   };
   const refresh = async () => {
     if (busy.current) return;

@@ -1,8 +1,9 @@
+import { humanError } from './human-error';
 import { useEffect, useRef, useState } from 'react';
 import { useRunner } from './RunnerContext';
 import { DraggableDialog, DialogHeader } from './DraggableDialog';
 import { Icon } from './Icons';
-import { changedLabel, changedLines, errorText, staleApproval, useWorkspaceRuntime } from './workspace-runtime';
+import { changedLabel, changedLines, staleApproval, useWorkspaceRuntime } from './workspace-runtime';
 import './workspace-runtime.css';
 
 /**
@@ -36,7 +37,7 @@ export function ScriptApprovalDialog({ workspaceId, member, onClose }: { workspa
     const result = await store.approve(source, runSetup);
     if (result.ok) { onClose(); return; }
     if (staleApproval(result.error)) { setReplaced(true); await store.refresh(); return; }
-    if (result.error) setError(errorText(result.error));
+    if (result.error) setError(humanError(result.error));
   };
   const lines = source.content.replace(/\n$/, '').split('\n');
   const title = `Review ${member}’s workspace scripts`;

@@ -327,7 +327,7 @@ function DesktopApp() {
   const { value: bootstrap, error, renew, follow } = useRunnerLocator(readBootstrap);
   const [reconnectError, setReconnectError] = useState('');
   const shown = reconnectError || error;
-  if (bootstrap) return <>{shown && <div className="error" role="alert">{shown}<button onClick={()=>void invoke('reconnect_view').then(()=>setReconnectError(''),e=>setReconnectError(String(e)))}>Reconnect this window</button></div>}<DesktopWindow bootstrap={bootstrap} followRestart={follow} renew={renew}/></>;
+  if (bootstrap) return <>{shown && <div className="error" role="alert">{shown}<button onClick={()=>void invoke('reconnect_view').then(()=>setReconnectError(''),e=>setReconnectError(e instanceof Error ? e.message : String(e)))}>Reconnect this window</button></div>}<DesktopWindow bootstrap={bootstrap} followRestart={follow} renew={renew}/></>;
   return <p role={error ? 'alert' : 'status'}>{error ? `Unable to restore this window: ${error}` : 'Restoring your windows…'}</p>;
 }
 // Web links open in the person's browser (or, with ⌥ or the Settings choice,

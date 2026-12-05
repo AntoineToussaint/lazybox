@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { Mission, MissionEvent } from '@lazybox/protocol';
 import { useRunner } from './RunnerContext';
@@ -50,7 +51,7 @@ export function MissionTimeline({ mission, now }: { mission: Mission; now: numbe
     try {
       const result = await api.getMission({missionId: mission.id, eventId: id});
       if (current === request.current) setChain(result.events);
-    } catch (err) { if (current === request.current) setError(String(err)); }
+    } catch (err) { if (current === request.current) setError(humanError(err)); }
   };
   const byId = useMemo(() => new Map(events.map(e => [e.id, e])), [events]);
   const open = useOpenConversation();

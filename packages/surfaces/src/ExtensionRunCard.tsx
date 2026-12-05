@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { useEffect, useState } from 'react';
 import type { RunnerClient } from '@lazybox/client-core';
 import { dismissExtensionRun, runActive, stopExtensionRun, type ExtensionRun } from './extension-runs';
@@ -24,7 +25,7 @@ export function ExtensionRunCard({ api, owner, run, onOpenTerminal }: { api: Run
   const close = async () => {
     setProblem('');
     try { await (active ? stopExtensionRun(owner) : dismissExtensionRun(owner)); }
-    catch (error) { setProblem(`Could not stop it: ${String(error)}`); }
+    catch (error) { setProblem(`Could not stop it: ${humanError(error)}`); }
   };
   return <section className={`extension-run is-${run.state}`} aria-label={run.title}>
     <header>

@@ -255,7 +255,7 @@ function TerminalView({ api, terminal, initialCommand, focusRef, autoFocus = tru
       flushSync(() => redraw(count => count + 1));
       onError('');
       if (result.keyboardControl === 'person') xterm.current?.focus();
-    } catch (error) { onError(String(error)); }
+    } catch (error) { onError(humanError(error)); }
     finally { setTransferring(false); }
   }
   // The shell outlives a Runner restart, so its view does too: requests use the

@@ -24,7 +24,6 @@ import { humanError } from './human-error';
  * Every write is an explicit click; the Runner owns Git and GitHub. */
 
 /** A failure in words (human-error.ts): the Runner's own, never the Connect wrapping. */
-export const errorText = humanError;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const submitOnModEnter = (submit: () => void) => (event: KeyboardEvent) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); submit(); } };
 /** Opens a modal with the caret at the end of its main field, ready to edit. */
@@ -55,7 +54,7 @@ function CommitDialog({ workspaceId, repo, conversation, onClose, onDone }: { wo
   const push = async (notice: string) => {
     setError(''); setBusy('Pushing…');
     try { const pushed = await api.pushWorkspaceBranch({ collectionId: workspaceId, member: repo.member }, { timeoutMs: 360000 }); onDone(`${notice} · pushed to ${pushed.upstream}`); }
-    catch (e) { setCommitted(notice); setError(`The push failed: ${errorText(e)}`); setBusy(''); }
+    catch (e) { setCommitted(notice); setError(`The push failed: ${humanError(e)}`); setBusy(''); }
   };
   const submit = async (andPush: boolean) => {
     if (committed) { if (!busy) await push(committed); return; }
@@ -66,7 +65,7 @@ function CommitDialog({ workspaceId, repo, conversation, onClose, onDone }: { wo
       const paths = all ? [] : commitPaths(repo.files.filter(file => selected.has(file.path)));
       const result = await api.commitWorkspaceChanges({ collectionId: workspaceId, member: repo.member, message, paths }, { timeoutMs: 150000 });
       notice = `Committed ${plural(result.files, 'file')} · ${result.commit.slice(0, 8)} ${result.subject}`;
-    } catch (e) { setError(errorText(e)); setBusy(''); return; }
+    } catch (e) { setError(humanError(e)); setBusy(''); return; }
     if (andPush) await push(notice); else onDone(notice);
   };
   // Closing after the commit reports it (the changes list refreshes), even with the push left undone.
@@ -104,7 +103,7 @@ function CreatePullRequestDialog({ workspaceId, repo, conversation, defaultBranc
     const controller = new AbortController();
     api.getPullRequestEvidence({ sessionId: source }, { signal: controller.signal, timeoutMs: 15000 }).then(
       value => { if (!controller.signal.aborted) setRecord({ session: source, markdown: value.markdown, error: '' }); },
-      error => { if (!controller.signal.aborted) setRecord({ session: source, markdown: '', error: errorText(error) }); },
+      error => { if (!controller.signal.aborted) setRecord({ session: source, markdown: '', error: humanError(error) }); },
     );
     return () => controller.abort();
   }, [api, source, recordVersion, repo.head]);
@@ -137,12 +136,12 @@ function CreatePullRequestDialog({ workspaceId, repo, conversation, defaultBranc
         try {
           pr.pilot = await api.setPullRequestPilot({ collectionId: workspaceId, member: repo.member, repository: pr.githubRepository, number: pr.number, sessionId: source, ci: repair, comments: reviews, reviewers: names }, { timeoutMs: 30000 });
         } catch (failure) {
-          onCreated(pr, `Opened #${pr.number}. Auto Pilot activation unconfirmed: ${errorText(failure)}`);
+          onCreated(pr, `Opened #${pr.number}. Auto Pilot activation unconfirmed: ${humanError(failure)}`);
           return;
         }
       }
       onCreated(pr, `Opened ${draftPr ? 'draft ' : ''}pull request #${pr.number}`);
-    } catch (e) { setError(errorText(e)); setBusy(''); }
+    } catch (e) { setError(humanError(e)); setBusy(''); }
   };
   const ask = () => void draft.ask('pr', repo.member, repo.commits.map(commit => commit.subject)).then(value => { if (value) { const split = splitPullRequestDraft(value); setTitle(split.title || title); setBody(split.body); setDrafted(true); setRecordVersion(version => version + 1); } }, () => {});
   return <DraggableDialog ref={dialog} className="ship-dialog" aria-label={`Create pull request for ${repo.member}`} onCancel={event => { if (busy) event.preventDefault(); else onClose(); }}>
@@ -196,7 +195,7 @@ function PullRequestCard({ workspaceId, member, pr, fix, launcher, onSendChecks,
   const merge = async () => {
     setBusy(true); setError('');
     try { onMerged(await api.mergePullRequest({ collectionId: workspaceId, member, number: pr.number, method, expectedHead: pr.headSha }, { timeoutMs: 60000 })); setConfirming(false); }
-    catch (e) { setError(errorText(e)); }
+    catch (e) { setError(humanError(e)); }
     finally { setBusy(false); }
   };
   // Behind a base its repository requires it to match: GitHub merges the base into the branch
@@ -213,7 +212,7 @@ function PullRequestCard({ workspaceId, member, pr, fix, launcher, onSendChecks,
       // The Inbox, the panel and the sidebar show it at once, not at their next poll.
       nudgeTrackedItems(api); nudgeGitSummaries(api);
     }
-    catch (e) { setError(errorText(e)); }
+    catch (e) { setError(humanError(e)); }
     finally { setBusy(false); }
   };
   return <section className={`ship-pr is-${state}`} aria-label={`Pull request #${pr.number}`}>
@@ -232,7 +231,7 @@ function PullRequestCard({ workspaceId, member, pr, fix, launcher, onSendChecks,
         {pr.pilot.active && <button type="button" disabled={busy} onClick={async () => {
           setBusy(true); setError('');
           try { await api.setPullRequestPilot({ collectionId: workspaceId, member, repository: pr.githubRepository, number: pr.number, pause: true }); onRefresh(); }
-          catch (failure) { setError(errorText(failure)); }
+          catch (failure) { setError(humanError(failure)); }
           finally { setBusy(false); }
         }}>Pause Auto Pilot</button>}</>}
       {launcher && <ReviewWithButton launcher={launcher} scope={{ scope: 'pr', member }} label="Review the PR with"/>}
@@ -279,7 +278,7 @@ export function RepositoryShip({ workspaceId, repo, conversation, launcher, onCh
       } catch (e) {
         if (control.signal.aborted) return;
         if (ConnectError.from(e).code === Code.Unimplemented) { setUnsupported(true); return; }
-        setPrError(errorText(e)); timer = setTimeout(() => void load(), 60000);
+        setPrError(humanError(e)); timer = setTimeout(() => void load(), 60000);
       }
     };
     void load();
@@ -292,7 +291,7 @@ export function RepositoryShip({ workspaceId, repo, conversation, launcher, onCh
   const push = async () => {
     setPushing(true); setError('');
     try { const pushed = await api.pushWorkspaceBranch({ collectionId: workspaceId, member: repo.member }, { timeoutMs: 360000 }); setNotice(`Pushed ${plural(repo.ahead, 'commit')} to ${pushed.upstream}`); onChanged(); setPrRevision(value => value + 1); }
-    catch (e) { setError(errorText(e)); }
+    catch (e) { setError(humanError(e)); }
     finally { setPushing(false); }
   };
   const sendChecks = () => { if (pr) onSendToAgent(failingChecksMessage(repo.member, pr)); };

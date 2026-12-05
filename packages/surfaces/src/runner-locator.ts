@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RunnerAuthority } from '@lazybox/client-core';
 import type { RunnerDirectoryHost, RunnerListing } from '@lazybox/platform';
+import { REFRESH_FAILURE_GRACE_MS, humanError } from './human-error';
 
 /** What a window's host reads to find its Runner (the desktop's endpoint file, through the native host). */
 export type LocatedRunner = { url: string; token: string };
@@ -21,7 +22,7 @@ export function useRunnerLocator<T extends LocatedRunner>(read: () => Promise<T>
   const [value, setValue] = useState<T>();
   const [error, setError] = useState('');
   const source = useRef(read); source.current = read;
-  const state = useRef<{ reading?: Promise<T | undefined>; following: number; seen: string }>({ following: 0, seen: '' });
+  const state = useRef<{ reading?: Promise<T | undefined>; following: number; seen: string; failingSince?: number }>({ following: 0, seen: '' });
   const reread = useCallback((): Promise<T | undefined> => {
     const current = state.current;
     if (current.reading) return current.reading;
@@ -31,9 +32,15 @@ export function useRunnerLocator<T extends LocatedRunner>(read: () => Promise<T>
       if (current.seen && current.seen !== seen) current.following = 0;
       current.seen = seen;
       setValue(previous => previous && previous.url === next.url && previous.token === next.token ? previous : next);
-      setError('');
+      setError(''); current.failingSince = undefined;
       return next;
-    }, failure => { setError(String(failure)); return undefined; }).finally(() => { current.reading = undefined; });
+    }, failure => {
+      // The locator is rewritten while a Runner restarts: one failed read is no
+      // alarm. Only one that keeps failing is shown, in the host's own words.
+      const now = Date.now(); current.failingSince ??= now;
+      if (now - current.failingSince >= REFRESH_FAILURE_GRACE_MS) setError(failure instanceof Error ? failure.message : String(failure));
+      return undefined;
+    }).finally(() => { current.reading = undefined; });
     return current.reading;
   }, []);
   useEffect(() => {
@@ -78,7 +85,7 @@ export function useRunnerListing(host: RunnerDirectoryHost | undefined, interval
       if (key !== latest.current) { latest.current = key; setListings(valid); }
       setError('');
       return valid;
-    }, failure => { setError(String(failure)); throw failure; }).finally(() => { reading.current = undefined; setReady(true); });
+    }, failure => { setError(humanError(failure)); throw failure; }).finally(() => { reading.current = undefined; setReady(true); });
     return reading.current;
   }, []);
   useEffect(() => {

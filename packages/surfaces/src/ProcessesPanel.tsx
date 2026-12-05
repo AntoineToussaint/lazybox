@@ -1,3 +1,4 @@
+import { panelError } from './human-error';
 import { peekProps } from './peek-model';
 import { useEffect, useRef, useState } from 'react';
 import type { HostedProcess, ProcessHosting, ProcessInventory } from '@lazybox/protocol';
@@ -33,7 +34,7 @@ function useProcesses() {
     const signal = alive.current?.signal;
     if (reading.current || signal?.aborted) return; reading.current = true;
     try { const next = await api.listProcesses({}, { signal, timeoutMs: 8000 }); if (!signal?.aborted) { setInventory(next); setError(''); } }
-    catch (e) { if (!signal?.aborted) setError(String(e)); }
+    catch (e) { const shown = panelError(e); if (!signal?.aborted && shown) setError(shown); }
     finally { reading.current = false; }
   };
   useEffect(() => {

@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { doubleClickTo } from './double-click';
 import { isReviewSnippet } from './snippet-usage';
 import { readPreference, writePreference } from "./view-state";
@@ -59,7 +60,7 @@ export function SnippetPicker({
           if (!controller.signal.aborted) { setRows(v.snippets); onCatalog(v.snippets); }
         },
         (e) => {
-          if (!controller.signal.aborted) setError(String(e));
+          if (!controller.signal.aborted) setError(humanError(e));
         },
       )
       .finally(() => {
@@ -109,7 +110,7 @@ export function SnippetPicker({
           isReviewSnippet(selected.key, selected.origin) ? "Review start was not confirmed. Close the picker and retry the retained draft." : "The send was not confirmed. Close this picker to retry the retained draft.",
         );
     } catch (e) {
-      setError(String(e));
+      setError(humanError(e));
     } finally {
       setBusy(false);
     }
@@ -197,7 +198,7 @@ export function SnippetPicker({
               <small>
                 {selected.origin} · {selected.category}
               </small>
-              <button className="snippet-favorite" aria-pressed={favorites.includes(selected.key)} onClick={()=>{const next=favorites.includes(selected.key)?favorites.filter(k=>k!==selected.key):[...favorites,selected.key];try{writePreference(store,favoritesKey,JSON.stringify(next));setFavorites(next);}catch(e){setError(`Could not save favorites: ${String(e)}`);}}}>{favorites.includes(selected.key)?'★ Favorite':'☆ Add to favorites'}</button>
+              <button className="snippet-favorite" aria-pressed={favorites.includes(selected.key)} onClick={()=>{const next=favorites.includes(selected.key)?favorites.filter(k=>k!==selected.key):[...favorites,selected.key];try{writePreference(store,favoritesKey,JSON.stringify(next));setFavorites(next);}catch(e){setError(`Could not save favorites: ${humanError(e)}`);}}}>{favorites.includes(selected.key)?'★ Favorite':'☆ Add to favorites'}</button>
               <p>{selected.description || selected.key}</p>
               <details key={`preview:${selected.key}`}><summary>Preview snippet text</summary><RichContent text={selected.body} /></details>
               {workspace && <SnippetSuggestions key={selected.key} workspace={workspace} snippet={selected.key}/>}

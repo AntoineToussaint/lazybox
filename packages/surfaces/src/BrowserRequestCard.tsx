@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { browserRequestHeading, browserRequestOf, decisionRows, pageOrigin, type DecisionRow } from './browser-model';
 import { Icon } from './Icons';
@@ -29,7 +30,7 @@ export function BrowserRequestCard({ request, api, onError, position, agentName 
       await api.decideBrowserRequest({ requestId: view.id, decision: row.decision, reason: why });
       setDone(row.decision === 'browse_freely' ? 'Full browser access enabled for this conversation' : row.decision === 'deny' ? (view.kind === 'login_fill' ? 'Fill denied' : `Denied · ${agent} is told`) : row.decision === 'workspace_previews' ? 'Allowed registered localhost previews in this workspace' : row.decision === 'workspace' ? `Allowed in this workspace · ${view.host}` : row.decision === 'conversation' ? `Allowed for this conversation · ${view.host}` : 'Allowed once');
       setMode('done');
-    } catch (e) { onError(String(e)); setMode(row.decision === 'deny' ? 'denying' : 'ask'); }
+    } catch (e) { onError(humanError(e)); setMode(row.decision === 'deny' ? 'denying' : 'ask'); }
     finally { busy.current = false; }
   };
   const activate = (row: DecisionRow) => {

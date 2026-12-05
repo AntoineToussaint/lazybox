@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { useEffect, useState } from 'react';
 import type { TurnChanges, TurnFile, WorkspaceDiff } from '@lazybox/protocol';
 import { CodeBlock } from './RichContent';
@@ -40,7 +41,7 @@ export function TurnChangesView({ sessionId, turn, prompt = '' }: { sessionId: s
         for (const repo of value.repositories) if (repo.files[0]) return { member: repo.member, file: repo.files[0] };
         return undefined;
       });
-    }, e => { if (!control.signal.aborted) setError(String(e)); });
+    }, e => { if (!control.signal.aborted) setError(humanError(e)); });
     return () => control.abort();
   }, [api, sessionId, turn, revision]);
   const key = selection ? JSON.stringify([sessionId, turn, selection.member, selection.file.path, revision]) : '';
@@ -49,7 +50,7 @@ export function TurnChangesView({ sessionId, turn, prompt = '' }: { sessionId: s
     if (!selection) return;
     const control = new AbortController();
     void api.readTurnDiff({ sessionId, turn, member: selection.member, path: selection.file.path, originalPath: selection.file.originalPath }, { signal: control.signal, timeoutMs: 30000 })
-      .then(value => { if (!control.signal.aborted) setDiff({ key, value }); }, e => { if (!control.signal.aborted) setDiffError(String(e)); });
+      .then(value => { if (!control.signal.aborted) setDiff({ key, value }); }, e => { if (!control.signal.aborted) setDiffError(humanError(e)); });
     return () => control.abort();
   }, [api, key]);
   const shown = diff?.key === key ? diff.value : undefined;

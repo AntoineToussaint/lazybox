@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Code, ConnectError, RunnerLink, type ConnectionState, type RunnerAuthority, type RunnerClient } from '@lazybox/client-core';
 import type { InfoResponse } from '@lazybox/protocol';
@@ -118,7 +119,7 @@ export function useRunnerState(connection: RunnerConnection, expectRestart?: () 
     setRestart({ phase: 'restarting' });
     const fail = (message: string) => { if (pending.current === waiting) pending.current = null; setRestart({ phase: 'failed', message }); };
     try { await expectRestart?.(); }
-    catch (error) { fail(`This window cannot follow a restarted Runner: ${String(error)}`); return; }
+    catch (error) { fail(`This window cannot follow a restarted Runner: ${humanError(error)}`); return; }
     try {
       const response = await api.restartRunner({}, { timeoutMs: 10000 });
       if (response.instanceId) waiting.previous = response.instanceId;

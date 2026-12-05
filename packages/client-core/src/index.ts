@@ -127,23 +127,55 @@ export type RunnerClient = ReturnType<typeof createClient<typeof RunnerService>>
 // A heartbeat (WatchEvents with `heartbeats`) is no record: it says the stream
 // is open and caught up, so an idle one reads Live instead of Connecting or
 // Reconnecting forever. A Runner that sends none leaves that to the next record.
+//
+// A Runner that sends heartbeats says something at least every quiet interval
+// (its watchHeartbeat, 15 s): records while it replays, a heartbeat once caught
+// up, then one per quiet interval. A stream that says nothing for `quietLimit`
+// is dead without having failed (a webview that stopped reading a streaming
+// body, a half-open connection): it is abandoned and reopened from its cursor,
+// as for a dropped one. Without this the view froze on its last record, Live,
+// for as long as the window stayed open.
+//
+// `heartbeats`: the caller asked for them, so every attempt is watched from
+// the moment it opens, including one that stalls after records but before its
+// first heartbeat. The Runner advertises no such capability: a Runner from
+// before heartbeats is recognised by its streams, two cut in a row for silence
+// without one heartbeat, and after that only a stream that sent a heartbeat is
+// watched. Without `heartbeats` (output streams), only a heartbeat arms it.
 export async function follow<T extends { cursor: bigint; heartbeat?: boolean }>(
   open: (after: bigint, signal: AbortSignal) => AsyncIterable<T>,
   signal: AbortSignal, receive: (event: T) => void, status: (value: string) => void,
   failed?: (error: ConnectError) => void,
   initialCursor = 0n,
-  { delay = reconnectDelay }: { delay?: (failures: number) => number } = {},
+  { delay = reconnectDelay, quietLimit = QUIET_STREAM_LIMIT, heartbeats = false }: { delay?: (failures: number) => number; quietLimit?: number; heartbeats?: boolean } = {},
 ) {
   let after = initialCursor;
   let firstAttempt = true;
   // Failures in a row: the wait grows with them, and the first event resets them.
   let failures = 0;
+  // Whether this Runner sends heartbeats: unknown until one arrives, or until
+  // SILENT_CUTS attempts in a row were cut for silence without one.
+  let sendsHeartbeats: boolean | undefined = heartbeats ? undefined : false;
+  let silentCuts = 0;
   while (!signal.aborted) {
+    const attempt = new AbortController();
+    const end = () => attempt.abort(signal.reason);
+    signal.addEventListener('abort', end, { once: true });
+    let beat = false, quiet = false;
+    const watchdog = quietWatchdog(quietLimit, () => { quiet = true; attempt.abort(new ConnectError(`the stream went quiet: nothing for ${Math.round(quietLimit / 1000)}s after cursor ${after}`, Code.Unavailable)); });
+    if (sendsHeartbeats !== false) watchdog.arm();
+    let iterator: AsyncIterator<T> | undefined;
     try {
       status(firstAttempt ? 'Connecting' : 'Reconnecting'); firstAttempt=false;
-      for await (const event of open(after, signal)) {
+      iterator = open(after, attempt.signal)[Symbol.asyncIterator]();
+      for (;;) {
+        // A stream that stopped reading may never settle its pending read: the attempt's end settles it instead.
+        const next = await untilAborted(iterator.next(), attempt.signal);
+        if (next.done) break;
+        const event = next.value;
         failures = 0;
-        if (event.heartbeat) { if (signal.aborted) return; status('Live'); continue; }
+        watchdog.heard(!!event.heartbeat);
+        if (event.heartbeat) { beat = true; sendsHeartbeats = true; silentCuts = 0; if (signal.aborted) return; status('Live'); continue; }
         if (event.cursor <= after) continue;
         if (event.cursor !== after + 1n) throw new ConnectError('Replay gap: retained cursor is not contiguous', Code.OutOfRange);
         if (signal.aborted) return;
@@ -156,14 +188,81 @@ export async function follow<T extends { cursor: bigint; heartbeat?: boolean }>(
       // A refused bearer is not final: a restarted Runner publishes a new one,
       // which the client adopts, so keep reconnecting from the same cursor.
       if ([Code.OutOfRange, Code.PermissionDenied, Code.FailedPrecondition, Code.ResourceExhausted, Code.NotFound].includes(code)) { status(String(error)); failed?.(ConnectError.from(error)); return; }
+      if (quiet && !beat && sendsHeartbeats === undefined && ++silentCuts >= SILENT_CUTS) sendsHeartbeats = false;
       status(`Disconnected: ${String(error)}`);
       const wait = delay(++failures);
       await new Promise<void>(resolve => {
         const done = () => { clearTimeout(timer); signal.removeEventListener('abort', done); resolve(); };
         const timer = setTimeout(done, wait); signal.addEventListener('abort', done, { once: true });
       });
+    } finally {
+      watchdog.stop();
+      signal.removeEventListener('abort', end);
+      // Aborting closes this attempt's request (the transport cancels its
+      // fetch). The loop no longer waits on a read that never settled; a
+      // generator stuck in it is released once that read settles.
+      if (!attempt.signal.aborted) attempt.abort();
+      void iterator?.return?.()?.catch(() => {});
     }
   }
+}
+
+/**
+ * `read`, or the signal's reason once it aborts. The abort listener is per
+ * read and removed when the read settles: a promise raced for a whole stream
+ * would keep a reaction, and its record, for every read of it.
+ */
+function untilAborted<V>(read: Promise<V>, signal: AbortSignal): Promise<V> {
+  if (signal.aborted) { read.catch(() => {}); return Promise.reject(signal.reason); }
+  return new Promise<V>((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener('abort', abort, { once: true });
+    read.then(
+      value => { signal.removeEventListener('abort', abort); resolve(value); },
+      error => { signal.removeEventListener('abort', abort); reject(error); },
+    );
+  });
+}
+
+/** How long a stream that sends heartbeats may say nothing: three of the Runner's 15 s intervals. */
+export const QUIET_STREAM_LIMIT = 45_000;
+/** Attempts in a row cut for silence without a heartbeat that identify a Runner that sends none. */
+const SILENT_CUTS = 2;
+
+/**
+ * Calls `quiet` once an armed stream says nothing for `limit`. Armed when the
+ * attempt opens (`arm`, for a Runner that sends heartbeats or may) or at its
+ * first heartbeat. Time the page itself did
+ * not run (a blocked main thread folding a long replay, a sleeping machine)
+ * is not the stream's silence: the window restarts after it. So a window
+ * whose timers the system throttles (hidden, occluded) is not judged while
+ * it is; once shown again, a dead stream is reopened within `limit`.
+ */
+function quietWatchdog(limit: number, quiet: () => void) {
+  const step = Math.max(1, Math.floor(limit / 3));
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let heardAt = 0, checkedAt = 0;
+  let done = false;
+  const stop = () => { done = true; if (timer) clearInterval(timer); timer = undefined; };
+  const arm = () => {
+    if (timer || done || !(limit > 0)) return;
+    heardAt ||= Date.now();
+    checkedAt = Date.now();
+    timer = setInterval(() => {
+      const now = Date.now();
+      if (now - checkedAt > 2 * step) heardAt = now;
+      checkedAt = now;
+      if (now - heardAt >= limit) { stop(); quiet(); }
+    }, step);
+  };
+  return {
+    arm,
+    heard(heartbeat: boolean) {
+      heardAt = Date.now();
+      if (heartbeat) arm();
+    },
+    stop,
+  };
 }
 
 /**

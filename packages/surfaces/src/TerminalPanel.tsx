@@ -1,4 +1,5 @@
 import { conversationName } from './conversation-model';
+import { humanError } from './human-error';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Terminal } from '@xterm/xterm';
@@ -320,11 +321,16 @@ function TerminalView({ api, terminal, initialCommand, focusRef, autoFocus = tru
       send(encoder.encode(data));
     });
     const binary = view.onBinary(data => send(Uint8Array.from(data, character => character.charCodeAt(0) & 255)));
+    // The size is state the Runner must end up with, not an event: a resize
+    // that did not reach it (the Runner restarting) is sent again, and the
+    // current size goes again whenever the output stream reconnects.
     let sized = '';
+    let retry: ReturnType<typeof setTimeout> | undefined;
     const resize = () => {
       try { fit.fit(); } catch { return; }
       const value = `${view.cols}x${view.rows}`; if (value === sized || exited.current) return; sized = value;
       onSize({ cols: view.cols, rows: view.rows });
+      clearTimeout(retry);
       void client.current.resizeTerminal({ terminalId: id, cols: view.cols, rows: view.rows }, { signal }).catch(error => {
         if (signal.aborted || exited.current) return;
         const failure = ConnectError.from(error);
@@ -333,9 +339,18 @@ function TerminalView({ api, terminal, initialCommand, focusRef, autoFocus = tru
           exited.current = true;
           return;
         }
-        onError(`Terminal resize failed: ${failure.rawMessage}`);
+        // Not sent: this size is still owed to the Runner.
+        if (sized === value) sized = '';
+        if (failure.code === Code.Unavailable) {
+          // The connection line already says the Runner is away; the size
+          // follows once it answers.
+          retry = setTimeout(() => { if (!signal.aborted) resize(); }, 1000);
+          return;
+        }
+        onError(`Terminal resize failed: ${humanError(failure)}`);
       });
     };
+    const resend = () => { sized = ''; resize(); };
     const observer = new ResizeObserver(() => resize()); observer.observe(element);
     requestAnimationFrame(() => { resize(); if (autoFocus) view.focus(); });
     const stageAtPrompt = (status: TerminalStatus | undefined) => {
@@ -358,9 +373,10 @@ function TerminalView({ api, terminal, initialCommand, focusRef, autoFocus = tru
       }
     }, 8000) : undefined;
     void (async () => {
-      let offset = 0n;
+      let offset = 0n, connectionLost = false;
       while (!signal.aborted) {
         try {
+          if (offset) connectionLost = true;
           setConnection(offset ? 'Reconnecting' : 'Connecting');
           for await (const event of client.current.watchTerminal({ terminalId: id, after: offset }, { signal })) {
             if (event.data.length) view.write(event.data, () => stageAtPrompt(event.status));
@@ -368,6 +384,8 @@ function TerminalView({ api, terminal, initialCommand, focusRef, autoFocus = tru
             offset = event.offset + BigInt(event.data.length);
             if (event.status?.done) exited.current = true;
             if (event.status) setStatus(event.status);
+            // Reconnected: the Runner may have missed a resize meanwhile.
+            if (offset && connectionLost) { connectionLost = false; resend(); }
             setConnection('Live');
             if (event.status?.done && !event.data.length) {
               done = true; view.options.disableStdin = true; view.options.cursorBlink = false;
@@ -386,7 +404,7 @@ function TerminalView({ api, terminal, initialCommand, focusRef, autoFocus = tru
         await new Promise<void>(resolve => { const timer = setTimeout(resolve, 1000); signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true }); });
       }
     })();
-    return () => { unfollow(); if (focusRef.current === focus) focusRef.current = null; control.abort(); clearTimeout(stageTimeout); observer.disconnect(); selectionListener.dispose(); input.dispose(); binary.dispose(); links.dispose(); element.removeEventListener('mousedown', press, true); hovered.current = ''; view.dispose(); };
+    return () => { unfollow(); if (focusRef.current === focus) focusRef.current = null; control.abort(); clearTimeout(stageTimeout); clearTimeout(retry); observer.disconnect(); selectionListener.dispose(); input.dispose(); binary.dispose(); links.dispose(); element.removeEventListener('mousedown', press, true); hovered.current = ''; view.dispose(); };
   }, [id]);
   return <div className="terminal-view">
     {error && <div className="error" role="alert">{error}</div>}

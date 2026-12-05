@@ -38,6 +38,23 @@ try {
  await expect.poll(()=>calls('ResizeTerminal').length).toBeGreaterThan(0);
  const [first]=fixture.terminals.values();
  assert.ok(first.cols>20&&first.rows>3&&!(first.cols===80&&first.rows===24),`fitted size ${first.cols}x${first.rows}`);
+ // The Runner restarting while the panel resizes: the size is owed, not an
+ // error. Nothing red appears, and the Runner gets the new size once it answers.
+ {
+  const refused=[];const watch=response=>{if(response.url().endsWith('/ResizeTerminal')&&response.status()===503)refused.push(response.url());};
+  page.on('response',watch);
+  const before=`${first.cols}x${first.rows}`;
+  fixture.runner.down=true;
+  await page.setViewportSize({width:1180,height:760});
+  await expect.poll(()=>refused.length,{message:'a resize was tried while the Runner was down'}).toBeGreaterThan(0);
+  await expect(panel).not.toContainText('Terminal resize failed');
+  fixture.runner.down=false;
+  await expect.poll(()=>`${first.cols}x${first.rows}`,{message:'the size reached the Runner once it answered'}).not.toBe(before);
+  await expect(panel).not.toContainText('Terminal resize failed');
+  page.off('response',watch);
+  await page.setViewportSize({width:1440,height:900});
+  await expect.poll(()=>`${first.cols}x${first.rows}`).toBe(before);
+ }
  // It opens beside the conversation, full height, rather than as a row under the page.
  const box=locator=>locator.boundingBox();
  let chatBox=await box(page.locator('.panel-chat')),termBox=await box(panel);

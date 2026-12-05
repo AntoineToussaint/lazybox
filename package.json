@@ -78,6 +78,7 @@
     "test:home-checkouts": "node scripts/test-home-checkouts.mjs",
     "test:terminal-share": "node scripts/test-terminal-share.mjs",
     "test:runner-restart": "node scripts/test-runner-restart.mjs",
+    "test:runner-blip": "node scripts/test-runner-blip.mjs",
     "test:runner-follow": "node scripts/test-runner-follow.mjs",
     "test:inbox": "node scripts/test-inbox.mjs",
     "test:multi-runner": "node scripts/test-multi-runner.mjs",

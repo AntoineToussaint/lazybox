@@ -543,14 +543,14 @@ extension seam, not a downloadable plugin sandbox or an orchestration scheduler.
 Future orchestration modules must call Runner-owned execution APIs; window
 lifecycle and layout must never own agent lifecycle.
 
-**Run** in the header starts the workspace's default action (a dev server, say)
+**Run** in the workspace bar starts the workspace's default action (a dev server, say)
 from its repositories' committed `.lazybox/workspace.yaml`; **Actions** and
 **Preview** panels list, control and show them. Each workspace gets its own
 block of ports, setup runs after its worktrees are created and an archive
 script before it is deleted, all once you approved the scripts. See
 [WORKSPACE_RUNTIME.md](WORKSPACE_RUNTIME.md).
 
-**Terminal** in the header opens your login shell in the workspace, on the
+**Terminal** in the workspace bar opens your login shell in the workspace, on the
 Runner, in a Terminal panel docked beside the work; the panel can also open one
 in a repository. The shell keeps running when the window closes or the Runner
 restarts. See [TERMINALS.md](TERMINALS.md).
@@ -792,7 +792,7 @@ any workspace page; chat has a compact context/usage disclosure. Select
 **Metered · track workspace cost** in a new session's gateway options. Direct
 sessions retain provider-reported observations where supported.
 
-The **Processes** panel (also from **Panels** in the workspace header) lists
+The **Processes** panel (also from **Panels** in the workspace bar) lists
 every agent, managed command and terminal the Runner hosts, across workspaces,
 with PID, uptime, CPU and memory: open, attach to (tmux) or stop any of them, and
 clean up processes no Runner supervises. See

@@ -17,7 +17,13 @@ try {
  await expect(composer).toBeVisible();await composer.fill('Keep this draft through navigation and resizing');
  await chat.evaluate(node=>node.dataset.qaIdentity='retained');
  const toolbar = page.locator('.workspace-header');
- const toolGroup = toolbar.getByRole('group',{name:'Alpha feature'});
+ // The window's header holds what is the same for every workspace; the workspace's own tools sit in the
+ // context bar beside its name, so the name is shown once.
+ const context = page.locator('.workspace-context');
+ const toolGroup = context.getByRole('group',{name:'Alpha feature'});
+ await expect(toolbar.getByRole('group',{name:'Alpha feature'})).toHaveCount(0);
+ // Text the header shows, not what a list (the voice focus) or a closed menu holds.
+ assert.equal(await toolbar.evaluate(header=>{const walk=document.createTreeWalker(header,NodeFilter.SHOW_TEXT);let found=0;while(walk.nextNode()){const node=walk.currentNode.parentElement;if(!node.closest('select')&&node.checkVisibility()&&walk.currentNode.textContent.includes('Alpha feature'))found++;}return found;}),0,'the header does not repeat the workspace name');
  await expect(toolGroup.getByRole('button',{name:'Browse files'})).toBeVisible();
  await expect(toolGroup.getByRole('button',{name:'New conversation'})).toBeVisible();
  await expect(toolGroup.getByRole('button',{name:/^Inbox/})).toHaveCount(0);
@@ -26,17 +32,25 @@ try {
  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
  await page.screenshot({path:'/tmp/lazybox-polish-desktop.png',animations:'disabled'});
  // Run arrives once the workspace's actions are read: the header is only as wide as it gets with it.
- const run=toolbar.getByRole('button',{name:/^Run /});
+ const run=context.getByRole('button',{name:/^Run /});
+ // Every page tab is whole and on screen: inside its strip, left of the header's controls, inside the window.
+ const tabsFit=()=>toolbar.evaluate(header=>{
+  const nav=header.querySelector(':scope > nav'),actions=header.querySelector('.workspace-header-actions').getBoundingClientRect(),strip=nav.getBoundingClientRect();
+  if(nav.scrollWidth>nav.clientWidth+1)return 'the page tabs scroll';
+  for(const tab of nav.querySelectorAll('button')){const box=tab.getBoundingClientRect();if(box.right>strip.right+1||box.right>actions.left+1||box.right>innerWidth)return `${tab.textContent} is cut`;}
+  return '';
+ });
  await expect(run.first()).toBeVisible();
  // Around each width the header changes at, and with text a little wider, as other systems' fonts are.
  for(const spacing of ['0','.35px']) {
-  const wider=await page.addStyleTag({content:`.workspace-header,.workspace-header *{letter-spacing:${spacing}}`});
-  for(const width of [1201,1200,1081,1080,941,940,900,820,768,761]) {
+  const wider=await page.addStyleTag({content:`.workspace-header,.workspace-header *,.workspace-context,.workspace-context *{letter-spacing:${spacing}}`});
+  for(const width of [1920,1600,1440,1401,1400,1280,1201,1200,1081,1080,941,940,900,820,768,761]) {
    await page.setViewportSize({width,height:844});
    await expect(run.first()).toBeVisible();
    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),{message:`no horizontal page overflow at ${width} px (letter spacing ${spacing})`}).toBeLessThanOrEqual(0);
-   // The page tabs may scroll when something is wider, but with icons for tools (1200 px and below) every one is on screen.
-   if(spacing==='0'&&width<=1200)assert.ok(await toolbar.locator(':scope > nav').evaluate(nav=>nav.scrollWidth<=nav.clientWidth+1),`every page tab fits at ${width} px`);
+   // The other controls become icons or move into menus first: every page tab is whole at every desktop width.
+   if(spacing==='0'||width>940)assert.equal(await tabsFit(),'',`every page tab fits at ${width} px (letter spacing ${spacing})`);
+   if(width===1440&&spacing==='0')await page.screenshot({path:'/tmp/lazybox-header-1440.png',clip:{x:0,y:0,width,height:120},animations:'disabled'});
   }
   await wider.evaluate(node=>node.remove());
  }

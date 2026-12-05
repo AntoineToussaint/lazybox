@@ -261,6 +261,8 @@ p.settings-empty[role=status]{border-style:solid;border-color:transparent;text-a
 .chat-settings-preview .tool-lines{margin:0}
 
 .enrollment-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+/* Claude's own sign-in prompt (Finish in a terminal): wide enough for its link, tall enough for its prompt. */
+.subscription-dialog .sign-in-terminal{display:flex;flex-direction:column;width:min(640px,80vw);height:260px;margin-top:8px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 /* Settings → Notifications → Sounds: which sound, a preview, on/off; one volume. */
 .sound-option .notification-sound-control{justify-content:flex-end}
 .sound-option .notification-sound-control select{min-width:0;flex:1;max-width:180px}

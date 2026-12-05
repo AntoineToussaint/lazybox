@@ -1,4 +1,5 @@
 import type { Collection, InfoResponse } from '@lazybox/protocol';
+import type { ReactNode } from 'react';
 import { agentTitle, isAcp } from './providers';
 import { conversationOption, mergeConversations } from './conversation-model';
 import { Icon } from './Icons';
@@ -9,9 +10,10 @@ import { RunnerBadge, useRunnerIdentity } from './RunnerDirectory';
  * The page's workspace (with its repositories) and conversation, chosen from
  * lists. While a chat panel shows the conversation its header names it, so
  * the conversation list keeps its place but shows only how many there are,
- * never the title a second time.
+ * never the title a second time. The workspace's own tools (WorkspaceTools)
+ * sit between the two, so what acts on the workspace is beside its name.
  */
-export function WorkspaceSwitcher({ selection, workspaceID, collections, info, locked, conversationShown = false, onSelect, onShowRepositories }: {
+export function WorkspaceSwitcher({ selection, workspaceID, collections, info, locked, conversationShown = false, tools, onSelect, onShowRepositories }: {
   selection: ViewTarget;
   workspaceID: string;
   collections: Collection[];
@@ -20,6 +22,7 @@ export function WorkspaceSwitcher({ selection, workspaceID, collections, info, l
   locked: boolean;
   /** A chat panel on the page shows the conversation already. */
   conversationShown?: boolean;
+  tools?: ReactNode;
   onSelect(target: ViewTarget): void;
   onShowRepositories(workspace?: Collection): void;
 }) {
@@ -41,6 +44,7 @@ export function WorkspaceSwitcher({ selection, workspaceID, collections, info, l
       </select></label>
       <button className="workspace-repositories-link" disabled={!workspace} onClick={() => onShowRepositories(workspace)}>{workspace?.members.length || 0} {workspace?.members.length === 1 ? 'repository' : 'repositories'}</button>
     </div>
+    {tools}
     <label className={`session-switcher${conversationShown ? ' is-compact' : ''}`}><span className="sr-only">Session</span>
       {conversationShown && <span className="session-switcher-face" aria-hidden="true"><Icon name="chat" size={13}/>{conversations.length} {conversations.length === 1 ? 'conversation' : 'conversations'}</span>}
       <select value={selection.sessionId} onChange={event => { const session = info?.sessions.find(value => value.id === event.target.value); onSelect({ collectionId: session ? session.collectionId : selection.collectionId, sessionId: event.target.value, commandId: '' }); }}>

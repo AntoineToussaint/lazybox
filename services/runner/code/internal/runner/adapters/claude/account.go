@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"os"
 	"os/exec"
@@ -25,12 +26,15 @@ type AccountClient struct {
 	cancel                context.CancelFunc
 	binary, home, scratch string
 	env                   []string
-	mu                    sync.Mutex
-	command               *exec.Cmd
-	done                  chan struct{}
-	err                   error
-	suggested             string
-	closeOnce             sync.Once
+	// launch runs Claude's sign-in command: in a terminal the person can see
+	// and type in (RunInTerminal), else as a plain process.
+	launch    func(accounts.LoginCommand) (accounts.LoginProcess, error)
+	mu        sync.Mutex
+	process   accounts.LoginProcess
+	finished  chan struct{}
+	err       error
+	suggested string
+	closeOnce sync.Once
 }
 
 func OpenAccount(ctx context.Context, binary string, env []string, home string) (*AccountClient, error) {
@@ -62,8 +66,56 @@ func OpenAccount(ctx context.Context, binary string, env []string, home string) 
 	browser := helper
 	filtered = append(filtered, "BROWSER="+browser, "LAZYBOX_LOGIN_URL_FILE="+filepath.Join(scratch, "url"))
 	life, cancel := context.WithCancel(ctx)
-	return &AccountClient{ctx: life, cancel: cancel, binary: binary, home: home, scratch: scratch, env: filtered}, nil
+	return &AccountClient{ctx: life, cancel: cancel, binary: binary, home: home, scratch: scratch, env: filtered, launch: startProcess}, nil
 }
+
+// RunInTerminal runs the sign-in through launch, in a terminal the person can
+// see: Claude's own prompt there takes the code its page shows when the
+// sign-in ends in another browser than the one it started in (an email link
+// opened elsewhere), which the browser callback never receives. It is the
+// same sign-in attempt, so that code completes it. Claude reads the code;
+// Lazybox carries it as terminal input only. Call before Login.
+func (a *AccountClient) RunInTerminal(launch func(accounts.LoginCommand) (accounts.LoginProcess, error)) {
+	a.launch = launch
+}
+
+// process is the sign-in command run without a terminal.
+type process struct {
+	cmd  *exec.Cmd
+	done chan struct{}
+	err  error
+}
+
+func startProcess(command accounts.LoginCommand) (accounts.LoginProcess, error) {
+	cmd := exec.Command(command.Program, command.Args...)
+	cmd.Env, cmd.Dir = command.Env, command.Dir
+	// Kept open, never written: Claude waits at its prompt, not at an EOF.
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err = cmd.Start(); err != nil {
+		stdin.Close()
+		return nil, err
+	}
+	p := &process{cmd: cmd, done: make(chan struct{})}
+	go func() { p.err = cmd.Wait(); stdin.Close(); close(p.done) }()
+	return p, nil
+}
+func (p *process) Wait(ctx context.Context) (int, error) {
+	select {
+	case <-p.done:
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	}
+	var exit *exec.ExitError
+	if errors.As(p.err, &exit) {
+		return exit.ExitCode(), nil
+	}
+	return 0, p.err
+}
+func (p *process) Stop() error      { return p.cmd.Process.Kill() }
+func (p *process) Terminal() string { return "" }
 
 // SuggestEmail fills in the address on Claude's sign-in page; call it before Login.
 func (a *AccountClient) SuggestEmail(email string) { a.suggested = email }
@@ -72,13 +124,14 @@ func (a *AccountClient) SuggestEmail(email string) { a.suggested = email }
 func (a *AccountClient) CancelLogin(ctx context.Context, _ string) error {
 	a.cancel()
 	a.mu.Lock()
-	done := a.done
+	running, finished := a.process, a.finished
 	a.mu.Unlock()
-	if done == nil {
+	if running == nil {
 		return nil
 	}
+	_ = running.Stop()
 	select {
-	case <-done:
+	case <-finished:
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()
@@ -131,39 +184,40 @@ func (a *AccountClient) Login(ctx context.Context, method string) (accounts.Logi
 		return accounts.Login{}, errors.New("Claude signs in only in the browser")
 	}
 	a.mu.Lock()
-	if a.command != nil || a.ctx.Err() != nil {
+	if a.process != nil || a.ctx.Err() != nil {
 		a.mu.Unlock()
 		return accounts.Login{}, errors.New("login already started or closed")
 	}
-	args := []string{"auth", "login", "--claudeai"}
-	if a.suggested != "" {
-		args = append(args, "--email="+a.suggested)
+	program, err := exec.LookPath(a.binary)
+	if err == nil {
+		program, err = filepath.Abs(program)
 	}
-	cmd := exec.CommandContext(a.ctx, a.binary, args...)
-	cmd.Env = a.env
-	cmd.Dir = a.home
-	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		a.mu.Unlock()
-		return accounts.Login{}, err
+		return accounts.Login{}, errors.New("Claude is not installed on the Runner's PATH")
 	}
-	if err = cmd.Start(); err != nil {
-		stdin.Close()
+	running, err := a.launch(accounts.LoginCommand{Program: program, Args: a.loginArgs(), Env: a.env, Dir: a.home})
+	if err != nil {
 		a.mu.Unlock()
 		return accounts.Login{}, errors.New("Claude login could not start")
 	}
-	a.command = cmd
-	a.done = make(chan struct{})
-	done := a.done
+	a.process, a.finished = running, make(chan struct{})
+	done := a.finished
 	go func() {
-		err := cmd.Wait()
-		stdin.Close()
+		// Until the command itself ends: a cancelled sign-in stops it first.
+		code, err := running.Wait(context.Background())
+		if err == nil && code != 0 {
+			err = fmt.Errorf("Claude's sign-in exited with status %d", code)
+		}
 		a.mu.Lock()
 		a.err = err
 		a.mu.Unlock()
 		close(done)
 	}()
 	a.mu.Unlock()
+	if a.ctx.Err() != nil {
+		_ = running.Stop()
+	}
 	ticker := time.NewTicker(50 * time.Millisecond)
 	defer ticker.Stop()
 	deadline, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -179,7 +233,7 @@ func (a *AccountClient) Login(ctx context.Context, method string) (accounts.Logi
 				return accounts.Login{}, errors.New("Claude did not provide its local callback")
 			}
 			os.Remove(filepath.Join(a.scratch, "url"))
-			return accounts.Login{ID: "claude-native", URL: uri.String()}, nil
+			return accounts.Login{ID: "claude-native", URL: uri.String(), Terminal: running.Terminal()}, nil
 		}
 		select {
 		case <-deadline.Done():
@@ -192,17 +246,26 @@ func (a *AccountClient) Login(ctx context.Context, method string) (accounts.Logi
 		}
 	}
 }
+
+func (a *AccountClient) loginArgs() []string {
+	args := []string{"auth", "login", "--claudeai"}
+	if a.suggested != "" {
+		args = append(args, "--email="+a.suggested)
+	}
+	return args
+}
+
 func (a *AccountClient) WaitLogin(ctx context.Context, _ string) error {
 	a.mu.Lock()
-	done := a.done
+	finished := a.finished
 	a.mu.Unlock()
-	if done == nil {
+	if finished == nil {
 		return errors.New("login has not started")
 	}
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
-	case <-done:
+	case <-finished:
 	}
 	a.mu.Lock()
 	err := a.err
@@ -239,10 +302,11 @@ func (a *AccountClient) Close() error {
 	a.closeOnce.Do(func() {
 		a.cancel()
 		a.mu.Lock()
-		done := a.done
+		running, finished := a.process, a.finished
 		a.mu.Unlock()
-		if done != nil {
-			<-done
+		if running != nil {
+			_ = running.Stop()
+			<-finished
 		}
 		os.RemoveAll(a.scratch)
 	})

@@ -65,6 +65,21 @@ func TestTurnStop(t *testing.T) {
 		t.Fatal("a failed stop stayed")
 	}
 	s.ended()
+	// A stop held for a turn not reported yet was never sent: a turn that
+	// ends before it starts was not stopped by it.
+	s.ask()
+	s.hold(agent.Operation{ID: "held", Kind: agent.Interrupt})
+	if !s.stopping() || s.issued() || s.ended() || s.held != nil {
+		t.Fatal("a held stop was taken for one the provider was sent")
+	}
+	// Held, then its turn starts: it is handed over once, and then issued.
+	s.ask()
+	s.hold(agent.Operation{ID: "held", Kind: agent.Interrupt})
+	s.started()
+	if op := s.take(); op == nil || op.ID != "held" || s.take() != nil || !s.issued() {
+		t.Fatal("a held stop did not reach its turn once")
+	}
+	s.ended()
 	// A stop waiting for a message that was never delivered is dropped.
 	s.ask()
 	s.undelivered()

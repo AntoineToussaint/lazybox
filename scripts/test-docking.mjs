@@ -280,8 +280,8 @@ try{
  await expect(chat).toBeHidden();
  await page.getByRole('navigation',{name:'Workspace panels'}).getByRole('button',{name:'Agent chat'}).click();
  await kept('phone switch');
- // The phone's header keeps the essentials; Files, Terminal and Help are in ⋯.
- for(const tool of await page.locator('.workspace-header-actions > .phone-overflow, .workspace-header-actions > .help-menu').all())await expect(tool).toBeHidden();
+ // The phone keeps the essentials; Files, Terminal and Help are in ⋯.
+ for(const tool of await page.locator('.workspace-context-tools .phone-overflow, .workspace-header-actions > .help-menu').all())await expect(tool).toBeHidden();
  await page.getByLabel('Page actions',{exact:true}).click();
  for(const name of ['Browse files','Open terminal',"What's new"])await expect(page.getByRole('group',{name:'Page actions menu'}).getByRole('button',{name,exact:true})).toBeVisible();
  await page.keyboard.press('Escape');

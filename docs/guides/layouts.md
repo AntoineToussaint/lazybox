@@ -16,7 +16,7 @@ From the panel's own header — no edit mode needed:
 | Dock it to an edge | **⋯ → Dock left / right / top / bottom**, or **drag the header** onto one of the four edge zones (`Esc` cancels). |
 | Fold it | Click its **title**: it collapses to its header (or a narrow tab beside another panel). Click again to unfold. |
 | Resize it | Drag the divider between panels. |
-| Close it | **×**. Bring it back from the **Panels** menu in the header. |
+| Close it | **×**. Bring it back from the **Panels** menu in the workspace bar. |
 
 **Inside panels**, drag the divider between a list and what it shows: the
 Changes file list and its review tray (and, when Changes is narrow, the Files /

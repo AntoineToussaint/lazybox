@@ -22,6 +22,8 @@ import { backWhen, comeback, resetTime, signInDefault, subscriptionName, untilTe
 import { showToast } from './toasts';
 import { SettingsHeader, settingsError, useNow } from './settings-parts';
 import { ConfirmDialog } from './ConfirmDialog';
+import { EmbeddedTerminal } from './TerminalPanel';
+import type { TerminalStatus } from '@lazybox/protocol';
 import { Icon } from './Icons';
 import { ProviderGroups } from './SubscriptionGroups';
 import { cardStatus, subscriptionCardGroups } from './subscription-groups';
@@ -212,6 +214,10 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState('');
+  // Claude's own sign-in prompt, when the sign-in moved to a terminal.
+  const [signInTerminal, setSignInTerminal] = useState<TerminalStatus>();
+  // The person chose to finish the sign-in at Claude's own prompt.
+  const [inTerminal, setInTerminal] = useState(false);
   useEffect(() => { setCopied(false); setCopyError(''); }, [flow?.id, flow?.userCode]);
   const [refreshing, setRefreshing] = useState<ReadonlySet<string>>(() => new Set());
   const usageInFlight = useRef(new Set<string>());
@@ -309,7 +315,7 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
     try { await start(kind, name, how, profileId); } finally { if (!lifetime.current?.signal.aborted) setSwitching(false); }
   };
   const close = () => { setAdding(false); if (!inFlight.current && attempt.current) {setRestoreRequest({key:attempt.current.key,provider:attempt.current.provider,profileId:attempt.current.profileId});attempt.current=undefined;} };
-  const clear = () => { setRestoreRequest(undefined); try {viewState?.setItem(`${storageKey}:request`, '');} catch {} dismissed.current.add(flowID); rememberFlow(''); setFlow(undefined); setAgain(undefined); setLabel(''); attempt.current = undefined; setError(''); close(); };
+  const clear = () => { setSignInTerminal(undefined); setInTerminal(false); setRestoreRequest(undefined); try {viewState?.setItem(`${storageKey}:request`, '');} catch {} dismissed.current.add(flowID); rememberFlow(''); setFlow(undefined); setAgain(undefined); setLabel(''); attempt.current = undefined; setError(''); close(); };
   const cancel = async () => {
     if (!flowID) return;
     try {
@@ -333,6 +339,20 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
     setCopied(false); setCopyError('');
     try { await navigator.clipboard.writeText(flow.signInUrl); setCopied(true); } catch { setCopyError('Could not copy the link.'); }
   };
+  // Claude's sign-in runs in a terminal of the Runner from its start, the
+  // same attempt as the page it opened: found by its id from any window, with
+  // or without a workspace, once the person asks to finish it there.
+  useEffect(() => {
+    const id = flow?.terminalId;
+    if (!inTerminal || !id || signInTerminal?.id === id) return;
+    const controller = new AbortController();
+    void api.listTerminals({ collectionId: '' }, { signal: controller.signal, timeoutMs: 10000 }).then(list => {
+      const found = list.terminals.find(value => value.id === id);
+      if (controller.signal.aborted) return;
+      if (found) setSignInTerminal(found); else setError('Could not find this sign-in’s terminal. Cancel, then sign in again.');
+    }).catch(() => { if (!controller.signal.aborted) setError('Could not open this sign-in’s terminal. Try again.'); });
+    return () => controller.abort();
+  }, [api, inTerminal, flow?.terminalId]);
   const open = async () => {
     if (!flow?.signInUrl) return;
     try {
@@ -401,7 +421,7 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
   const pending = !!flowID && !terminal(flow?.state);
   // Whose sign-in it must be, as the provider last named it.
   const againEmail = flow?.signInAgain ? profiles.find(profile => profile.id === flow.profileId)?.availability?.email : '';
-  const signInAs = flow?.signInAgain && <p className="sign-in-as">{againEmail ? <>Sign in as <strong>{againEmail}</strong>. </> : null}Your browser may already be signed in to another account. Use a private window, or switch accounts there first.</p>;
+  const signInAs = flow?.signInAgain && <p className="sign-in-as">{againEmail ? <>Sign in as <strong>{againEmail}</strong>. </> : null}Your browser may already be signed in to another account: switch accounts there first.{flow.provider === 'claude' && <> Claude may email you a sign-in link; if it opens in another browser, choose <strong>Finish in a terminal</strong> below.</>}</p>;
   // Where Lazybox can sign in again: an account it signed in itself, and for
   // Claude only while Claude sign-in in Lazybox is on (CLAUDE_COMPLIANCE.md).
   const cardSignIn = (profile: Profile) => {
@@ -571,6 +591,15 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
           <div className="device-code-control"><input className="device-code" aria-label="Sign-in code" readOnly value={flow.userCode} onFocus={event => event.currentTarget.select()}/><button onClick={() => void copyCode()}>{copied ? 'Copied' : 'Copy code'}</button><span className="copy-status" role="status">{copied ? 'Code copied to clipboard' : ''}</span>{copyError && <p role="alert">{copyError}</p>}</div>
           <div className="enrollment-actions"><button className="primary" data-autofocus onClick={() => void open()}>Open sign-in page <Icon name="external"/></button><button className="cancel-sign-in" onClick={() => void cancel()}>Cancel</button></div>
           {local && <p className="sign-in-hint">ChatGPT says device code sign-in is off? <button className="quiet sign-in-other" onClick={() => void signInWith('browser')}>Sign in with the browser instead</button></p>}
+        </> : flow?.state === 'awaiting_login' && flow.terminalId && inTerminal ? <>
+          <EnrollmentStatus tone="waiting" icon="pending">Finish signing in in the terminal</EnrollmentStatus>
+          {flow.signInAgain && againEmail && <p className="sign-in-as">Sign in as <strong>{againEmail}</strong>.</p>}
+          <p>This is the same sign-in as the page Lazybox opened. Open the link Claude prints below in the browser where you are signed in to Claude. When the page shows a long code with <strong>Copy code</strong>, copy it and paste it at Claude’s prompt below (click the terminal, then ⌘V). Lazybox continues when Claude says you’re signed in.</p>
+          <p className="sign-in-hint">A 6-digit number from Claude’s email goes into the Claude page where you typed your email, not here.</p>
+          {signInTerminal?.id === flow.terminalId
+            ? <div className="sign-in-terminal"><EmbeddedTerminal api={api} terminal={signInTerminal} focus onClose={() => void cancel()}/></div>
+            : <p role="status">Opening the terminal…</p>}
+          <div className="enrollment-actions"><button className="cancel-sign-in" onClick={() => void cancel()}>Cancel</button></div>
         </> : flow?.state === 'awaiting_login' ? <>
           <EnrollmentStatus tone="waiting" icon="pending">Finish signing in in your browser</EnrollmentStatus>
           {signInAs}
@@ -578,6 +607,7 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
           <div className="enrollment-actions">{flow.signInAgain && <button onClick={() => void copyLink()}>{copied ? 'Link copied' : 'Copy link'}</button>}<button className="primary" data-autofocus onClick={() => void open()}>{flow.signInAgain ? 'Open sign-in page' : 'Open again'} <Icon name="external"/></button><button className="cancel-sign-in" onClick={() => void cancel()}>Cancel</button></div>
           {copyError && <p role="alert">{copyError}</p>}
           {flow.provider === 'codex' && <button className="quiet sign-in-other" onClick={() => void signInWith('device')}>Use a code instead (for another device)</button>}
+          {flow.terminalId && <p className="sign-in-hint">Signed in from an email link in another browser, and Lazybox is still waiting? <button className="quiet sign-in-other" onClick={() => setInTerminal(true)}>Finish in a terminal</button></p>}
         </> : flow?.state === 'failed' && flow.errorCode === 'device_sign_in_disabled' ? <>
           <EnrollmentStatus tone="problem" icon="alert">Could not sign in with a code</EnrollmentStatus>
           <p>{flow.error}</p>

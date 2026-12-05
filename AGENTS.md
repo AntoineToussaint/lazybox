@@ -92,8 +92,12 @@ on this box. Run a long suite here only to reproduce a CI failure, or when CI
 does not run it. A pull request still merges only on green CI.
 
 **This box is shared with other agents.** The Makefile defaults to one Go
-build job, `GOMAXPROCS=1` and one Cargo job. Sample the load (`uptime` against
-the core count) before raising them.
+build job, `GOMAXPROCS=1` and one Cargo job, for builds and tests only: the
+Runner itself is a server and is launched without the limit. Sample the load
+(`uptime` against the core count) before raising them. Stop every background
+process a command of yours starts before it returns: a busy loop or a
+listener left running outlives you, starves every Runner on the machine, and
+can take a Runner's port.
 
 ## Conventions
 

@@ -2581,7 +2581,12 @@ type SubscriptionEnrollment struct {
 	ErrorCode string `protobuf:"bytes,10,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
 	// This signs in again to the saved subscription profile_id
 	// (AddSubscriptionRequest.profile_id).
-	SignInAgain   bool `protobuf:"varint,11,opt,name=sign_in_again,json=signInAgain,proto3" json:"sign_in_again,omitempty"`
+	SignInAgain bool `protobuf:"varint,11,opt,name=sign_in_again,json=signInAgain,proto3" json:"sign_in_again,omitempty"`
+	// The Runner's terminal the provider's own sign-in runs in while it waits
+	// (Claude): the same attempt as sign_in_url. When the sign-in ends in
+	// another browser, its page shows a code to paste at the provider's prompt
+	// there (WatchTerminal, WriteTerminal). Empty otherwise.
+	TerminalId    string `protobuf:"bytes,12,opt,name=terminal_id,json=terminalId,proto3" json:"terminal_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2691,6 +2696,13 @@ func (x *SubscriptionEnrollment) GetSignInAgain() bool {
 		return x.SignInAgain
 	}
 	return false
+}
+
+func (x *SubscriptionEnrollment) GetTerminalId() string {
+	if x != nil {
+		return x.TerminalId
+	}
+	return ""
 }
 
 type UsageWindow struct {
@@ -43607,7 +43619,7 @@ const file_api_proto_rawDesc = "" +
 	"profile_id\x18\x01 \x01(\tR\tprofileId\">\n" +
 	"\x1dClearSubscriptionLimitRequest\x12\x1d\n" +
 	"\n" +
-	"profile_id\x18\x01 \x01(\tR\tprofileId\"\xcb\x02\n" +
+	"profile_id\x18\x01 \x01(\tR\tprofileId\"\xec\x02\n" +
 	"\x16SubscriptionEnrollment\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x12\x1d\n" +
@@ -43622,7 +43634,9 @@ const file_api_proto_rawDesc = "" +
 	"\n" +
 	"error_code\x18\n" +
 	" \x01(\tR\terrorCode\x12\"\n" +
-	"\rsign_in_again\x18\v \x01(\bR\vsignInAgain\"\x8a\x01\n" +
+	"\rsign_in_again\x18\v \x01(\bR\vsignInAgain\x12\x1f\n" +
+	"\vterminal_id\x18\f \x01(\tR\n" +
+	"terminalId\"\x8a\x01\n" +
 	"\vUsageWindow\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12!\n" +
 	"\fused_percent\x18\x02 \x01(\x01R\vusedPercent\x12\x19\n" +

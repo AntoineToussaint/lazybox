@@ -854,6 +854,11 @@ message SubscriptionEnrollment {
   // This signs in again to the saved subscription profile_id
   // (AddSubscriptionRequest.profile_id).
   bool sign_in_again = 11;
+  // The Runner's terminal the provider's own sign-in runs in while it waits
+  // (Claude): the same attempt as sign_in_url. When the sign-in ends in
+  // another browser, its page shows a code to paste at the provider's prompt
+  // there (WatchTerminal, WriteTerminal). Empty otherwise.
+  string terminal_id = 12;
 }
 message UsageWindow {
   string name = 1;

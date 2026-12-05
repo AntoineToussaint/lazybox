@@ -348,7 +348,7 @@ When starting a conversation, expand **Model, gateway & permissions** and choose
 **Metered** to route supported provider requests through the Runner's local
 metering gateway. The selected subscription still supplies authentication.
 The chat's context disclosure shows provider-reported usage; missing categories
-or capacities stay unknown. Add **Usage & cost** through **Panels** in the workspace header to
+or capacities stay unknown. Add **Usage & cost** through **Panels** in the workspace bar to
 view the workspace aggregate across conversations and account rotation attempts.
 Workspace-bound Ask Lazybox planning conversations use the same attribution.
 
@@ -441,13 +441,21 @@ for verification and remaining mobile/layout limitations.
 
 ### Responsive workspace shell
 
-The header and workspace-row plus buttons open the same **New conversation**
+The workspace bar's and the workspace row's buttons open the same **New conversation**
 flow. The dialog names the target workspace and leads with **Start with last
 settings**. The custom launch form is immediately below it. Opening the dialog
-never starts an agent. The header groups Files, Run, Terminal and New conversation
-under the active workspace name. Inbox and Settings apply across workspaces.
-**Page actions** includes Review changes, page customization, layout configuration
-and opening another workspace window.
+never starts an agent.
+
+The window's header holds only what is the same for every workspace: the pages
+(Work, Missions, Extensions, Settings), the voice focus, the inbox, **New task**,
+Help, the Runner's status and **Page actions**. The workspace bar right below it
+names the workspace once and holds what acts on it: its pull requests, Files,
+Run, Terminal and New conversation, then the **Panels** and **Layout** menus and
+the conversation list. The page tabs are never cut: as the window narrows, the
+pull request pills move into **Page actions**, the tools keep only their icons,
+and the voice focus moves into **Page actions**, first. Only on a phone do the
+tabs scroll, with a fade at the edge. **Page actions** includes Review changes,
+page customization, layout configuration and opening another workspace window.
 
 At phone widths (760px and below), use **Open workspace navigator** in the top
 left to switch workspaces/conversations. The navigator overlays the active panel.

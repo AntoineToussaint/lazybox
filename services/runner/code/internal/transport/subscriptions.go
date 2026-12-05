@@ -24,7 +24,7 @@ func (s *Service) RemoveSubscription(ctx context.Context, r *pb.RemoveSubscripti
 	return s.Info(ctx, &pb.InfoRequest{})
 }
 func wireEnrollment(flow runner.Enrollment) *pb.SubscriptionEnrollment {
-	return &pb.SubscriptionEnrollment{Id: flow.ID, State: flow.State, ProfileId: flow.ProfileID, Provider: flow.Provider, Label: flow.Label, SignInUrl: flow.URL, UserCode: flow.UserCode, Error: flow.Error, SignInMethod: flow.Method, ErrorCode: flow.ErrorCode, SignInAgain: flow.Again}
+	return &pb.SubscriptionEnrollment{Id: flow.ID, State: flow.State, ProfileId: flow.ProfileID, Provider: flow.Provider, Label: flow.Label, SignInUrl: flow.URL, UserCode: flow.UserCode, Error: flow.Error, SignInMethod: flow.Method, ErrorCode: flow.ErrorCode, SignInAgain: flow.Again, TerminalId: flow.TerminalID}
 }
 func (s *Service) AddSubscription(ctx context.Context, p *pb.AddSubscriptionRequest) (*pb.SubscriptionEnrollment, error) {
 	var flow runner.Enrollment
@@ -63,6 +63,7 @@ func (s *Service) CancelSubscriptionEnrollment(ctx context.Context, p *pb.Subscr
 	}
 	return wireEnrollment(flow), nil
 }
+
 func (s *Service) RefreshSubscription(ctx context.Context, p *pb.RefreshSubscriptionRequest) (*pb.Profile, error) {
 	profile, err := s.Bench.RefreshSubscription(ctx, p.ProfileId)
 	if err != nil {

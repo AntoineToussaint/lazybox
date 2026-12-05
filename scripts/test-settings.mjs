@@ -172,6 +172,18 @@ try {
  assert.equal(fixture.mutations.filter(m=>m.method==='AddSubscription').at(-1).body.signInMethod||'','','Claude names no sign-in method');
  await dialog.getByRole('button',{name:'Open again',exact:true}).click();
  assert.equal((await page.evaluate(()=>window.__signInLinks)).at(-1),'https://claude.com/cai/oauth/authorize?state=fixture');
+ // The email link opened in another browser: Claude's callback never comes. Its own prompt, in a terminal, takes the code its page shows.
+ await dialog.getByRole('button',{name:'Finish in a terminal',exact:true}).click();
+ await expect(dialog.getByText('Finish signing in in the terminal',{exact:true})).toBeVisible();
+ // The same attempt, in the Runner's own terminal: found by its id, whatever workspace the window shows.
+ await expect(dialog.locator('.sign-in-terminal')).toContainText('Paste code here if prompted');
+ await expect(dialog).toContainText('This is the same sign-in as the page Lazybox opened');
+ // The email's 6-digit number is not this code: the dialog says where it goes.
+ await expect(dialog).toContainText('A 6-digit number from Claude’s email goes into the Claude page where you typed your email');
+ await expect(dialog.getByRole('button',{name:'Open again',exact:true})).toHaveCount(0);
+ const flowTerminal=[...fixture.enrollments.values()].find(flow=>flow.label==='Personal').terminalId;
+ assert.ok(flowTerminal,'a Claude sign-in names its terminal from its start');
+ assert.equal(fixture.mutations.filter(m=>m.method==='OpenTerminal').length,0,'finishing in a terminal opens no workspace terminal');
  fixture.completeEnrollment([...fixture.enrollments.values()].find(flow=>flow.label==='Personal').id);
  await expect(dialog).toBeHidden();
  const claude=page.getByRole('article',{name:'Personal subscription',exact:true});
@@ -305,7 +317,9 @@ try {
  await expect(dialog.getByText('Finish signing in in your browser',{exact:true})).toBeVisible();
  // It names the account first: the browser, which may be signed in to another one, opens only when asked.
  await expect(dialog).toContainText('Sign in as codex-fixture@example.invalid.');
- await expect(dialog).toContainText('Use a private window');
+ await expect(dialog).toContainText('switch accounts there first.');
+ // Codex has no email link to open elsewhere: the Claude-only way out is not offered.
+ await expect(dialog).not.toContainText('Finish in a terminal');
  await expect(dialog.getByRole('button',{name:'Copy link',exact:true})).toBeVisible();
  await page.waitForTimeout(500);assert.equal(await page.evaluate(()=>window.__signInLinks.length),linksBefore,'the sign-in page opened by itself');
  await dialog.screenshot({path:'.cache/settings-sign-in-as.png'});

@@ -56,6 +56,8 @@ try{
  await page.getByRole('button',{name:'Save model price',exact:true}).click();await expect(page.getByRole('status').filter({hasText:'Model price saved.'})).toBeVisible();
  const price=fixture.mutations.findLast(m=>m.method==='SetModelPrice').body.price;assert.equal(price.input,'10000');assert.equal(price.cacheRead,'250');assert.equal(price.cacheWrite5m,'12500');
  await mkdir('.cache',{recursive:true});await page.screenshot({path:'.cache/agent-pricing-settings.png'});
+ // A new conversation is the workspace's: its button is in the workspace bar, on the Work page.
+ await page.getByRole('navigation',{name:'Pages'}).getByRole('button',{name:'Work',exact:true}).click();
  await page.getByRole('button',{name:'New conversation',exact:true}).click();const setup=page.getByRole('dialog',{name:'New conversation',exact:true});await expect(setup.getByRole('button',{name:'Start with last settings'})).toBeFocused();
  await page.screenshot({path:'.cache/agent-startup.png'});
  await setup.getByRole('combobox',{name:'Agent',exact:true}).click();await setup.getByRole('option',{name:/^Codex/}).click();await setup.getByLabel('Account profile').selectOption('saved-codex');
@@ -87,6 +89,7 @@ try{
  // Reset the explicitly saved Runner default; one-off session YOLO must not be remembered.
  await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('tab',{name:'Agents & workspaces',exact:true}).click();await expect(page.getByLabel('Background',{exact:true})).toHaveValue('Founder, backend engineer for 15 years');await expect(page.getByLabel('Level in React',{exact:true})).toHaveValue('new');await page.getByLabel('Default permissions').selectOption('');await page.getByRole('button',{name:'Save agent settings'}).click();await expect(page.getByRole('status').filter({hasText:'Agent settings saved.'})).toBeVisible();
  const before=fixture.mutations.filter(m=>m.method==='OpenSession').length;
+ await page.getByRole('navigation',{name:'Pages'}).getByRole('button',{name:'Work',exact:true}).click();
  await page.getByRole('button',{name:'New conversation',exact:true}).click();
  await setup.getByLabel('Account profile').selectOption('codex-default');
  await setup.getByRole('button',{name:'Start with last settings',exact:true}).click();await expect.poll(()=>fixture.mutations.filter(m=>m.method==='OpenSession').length).toBe(before+1);await expect(setup).not.toBeVisible();

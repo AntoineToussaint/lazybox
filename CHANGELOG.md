@@ -23,6 +23,13 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-05.1] - 2026-12-05 · Finish a Claude sign-in in a terminal, and a tidier header
+
+- **Finish a Claude sign-in in a terminal** When Claude's email link opens in another browser and the sign-in never completes, choose **Finish in a terminal** in the sign-in dialog, with or without a workspace open. It shows Claude's own sign-in, the same attempt: open the link it prints in the browser where you are signed in, copy the code that page shows, and paste it at Claude's prompt. The 6-digit number from Claude's email goes into the Claude page where you typed your email.
+- **Steer and Stop right after sending** Steering a queued message, or stopping, just after a message was sent no longer fails with *Could not steer: … has not reported an active turn yet*: it waits for the agent's turn and reaches it as soon as it starts, with Claude, Codex and ACP agents alike.
+- **Every page tab, whole** Work, Missions, Extensions and Settings are never cut off, whatever the window's width: the other controls give up room first.
+- **The workspace's tools beside its name** Pull requests, Files, Run, Terminal, New conversation, Panels and Layout moved to the bar under the header, next to the workspace they act on. The header keeps what is the same for every workspace, and names the workspace only once.
+
 ## [2026-12-03.1] - 2026-12-03 · Deliver an issue through a mission
 
 - **Start a mission from an issue** Run `lazybox mission start --from owner/repo#123` to get a reviewed plan for your approval. Follow the work, checks, and pull request on the mission board, then accept delivery once CI passes on the reviewed head.

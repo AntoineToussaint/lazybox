@@ -30,7 +30,7 @@ turn, pending questions, queued messages and output intact.
   Runner, where **Restart Runner** restarts it without stopping any agent.
 - Settings → Agents & workspaces holds the defaults every new agent gets: its
   permission, workspace naming, and the shared context every agent is given.
-- **Processes** (the **Panels** menu in the header → Processes) lists everything it
+- **Processes** (the **Panels** menu in the workspace bar → Processes) lists everything it
   hosts — agents, commands, terminals — with CPU, memory, uptime, and Stop.
 
 ![Processes: every agent, command and terminal the Runner hosts](images/processes.webp)

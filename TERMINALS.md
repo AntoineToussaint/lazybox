@@ -6,7 +6,7 @@ interactive commands handed off by an agent.
 
 ## Use it
 
-- **Terminal** in the workspace header shows the page's **Terminal** panel and
+- **Terminal** in the workspace bar shows the page's **Terminal** panel and
   puts the keyboard in it. With no panel, it docks one on the right of the work
   (or where you last docked a terminal). It starts a shell in the workspace
   root only when none is running; otherwise it focuses the running one. It
@@ -21,7 +21,7 @@ interactive commands handed off by an agent.
   `repository_home` or `user_home`, resolved by the Runner from its own
   records) but is still this workspace's terminal, with its credential. Tabs switch between them; a tab's **×**
   closes that shell. Closing the last tab also closes the Terminal panel.
-- **Panels → Terminal** in the workspace header also adds it. It docks like
+- **Panels → Terminal** in the workspace bar also adds it. It docks like
   any other panel (see [Arrange panels](WORKSPACES.md#arrange-panels)). Opening or restoring the panel never starts a shell; it
   shows the workspace's running terminals.
 - A reload, another window, or a Runner restart re-attaches to the same shell

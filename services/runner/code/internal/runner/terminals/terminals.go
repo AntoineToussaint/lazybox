@@ -35,6 +35,17 @@ const InteractiveCommandPlace = "interactive-command"
 // ExtensionRunPlace is the Place of a terminal running an extension's command.
 const ExtensionRunPlace = "extension-run"
 
+// SubscriptionSignInPlace is the Place of a terminal running a provider's own
+// sign-in for a subscription, in its private folder
+// (runner/subscription_terminal.go). It is the Runner's, not a workspace's:
+// its CollectionID is RunnerOwner.
+const SubscriptionSignInPlace = "subscription-sign-in"
+
+// RunnerOwner is the CollectionID of a terminal that belongs to the Runner
+// rather than to a workspace (a subscription sign-in): no workspace lists,
+// closes or credentials it.
+const RunnerOwner = "lazybox-runner"
+
 // Spec is what a terminal runs and where. Env and Args are never persisted.
 type Spec struct {
 	CollectionID string `json:"collectionId"`
@@ -69,7 +80,7 @@ type Spec struct {
 // HasCredential reports whether the terminal gets a Runner credential: a
 // person's shell does, one command in place of a shell does not.
 func (s Spec) HasCredential() bool {
-	return s.Place != InteractiveCommandPlace && s.Place != ExtensionRunPlace
+	return s.Place != InteractiveCommandPlace && s.Place != ExtensionRunPlace && s.Place != SubscriptionSignInPlace
 }
 
 // Status is a terminal's state. Output [Offset-Retained, Offset) is readable.

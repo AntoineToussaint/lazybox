@@ -107,7 +107,7 @@ try {
   await expect(consolePanel).toHaveCount(0);
 
   // The way back: the Panels menu lists it, and it opens on the newest run.
-  await page.locator('.workspace-header-actions summary[aria-label="Panels"]').click();
+  await page.locator('.workspace-context-tools summary[aria-label="Panels"]').click();
   await page.getByRole('button', { name: 'Show Command output', exact: true }).click();
   await expect(consolePanel).toHaveCount(1);
   await expect(page.locator('.command-panel select')).toHaveValue(fourth.id);

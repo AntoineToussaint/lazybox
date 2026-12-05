@@ -79,7 +79,10 @@ export async function stopDev(lock, beforeStop) {
       if (field && await exists(join(field.slice(1), 'scripts', 'environments.mjs'))) control.source = field.slice(1);
     } catch { /* fall back to the unchanged home checkout */ }
   }
-  await beforeStop?.();
+  if (beforeStop) {
+    await beforeStop();
+    if ((await controlFile(lock)).nonce !== control.nonce) throw new Error('Dev launcher changed during desktop handoff');
+  }
   try { await writeFile(join(lock, 'stop-' + control.nonce), '', { flag: 'wx', mode: 0o600 }); }
   catch (error) { if (error.code !== 'EEXIST') throw error; }
   for (let i = 0; i < 300 && await exists(lock); i++) await delay(100);

@@ -137,6 +137,17 @@ test('running Dev must acknowledge its launcher-specific request and release its
   }
 });
 
+test('a launcher replaced while the handoff window loads receives no stop request', async t => {
+  const f = await fixture(t), lock = join(f.root, 'launch.lock');
+  await mkdir(lock);
+  await writeFile(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid }));
+  const control = join(lock, 'control.json');
+  await writeFile(control, JSON.stringify({ nonce: randomUUID(), source: f.home }));
+  await assert.rejects(stopDev(lock, () => writeFile(control, JSON.stringify({ nonce: randomUUID() }))),
+    /launcher changed during desktop handoff/);
+  assert.deepEqual((await fs.promises.readdir(lock)).sort(), ['control.json', 'owner.json']);
+});
+
 test('standalone Dev restarts and Working activates the staged revision without touching Dev', async t => {
   const f = await fixture(t);
   await mkdir(join(f.remote, 'scripts'));

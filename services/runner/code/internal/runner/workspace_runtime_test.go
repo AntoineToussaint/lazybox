@@ -426,18 +426,14 @@ func TestManagedBuildActionUsesApprovedHomeAndRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(c.Members[0].Path, "scripts")
-	if err := os.Mkdir(dir, 0o700); err != nil {
+	// Run the shipped scripts together so adding a launcher import does not
+	// silently change which part of the action this fixture exercises.
+	if err := os.CopyFS(dir, os.DirFS("../../../../../scripts")); err != nil {
 		t.Fatal(err)
 	}
-	// The action's script and what it imports.
-	for _, name := range []string{"managed-build.mjs", "directory-lock.mjs"} {
-		script, err := os.ReadFile(filepath.Join("../../../../../scripts", name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, name), script, 0o600); err != nil {
-			t.Fatal(err)
-		}
+	// Fetch the fixture's committed main locally before checking its dirty home.
+	if out, err := exec.Command("git", "-C", repo, "remote", "add", "origin", repo).CombinedOutput(); err != nil {
+		t.Fatalf("configure fixture origin: %v %s", err, out)
 	}
 	if err := os.WriteFile(filepath.Join(repo, "local-edit"), []byte("keep"), 0o600); err != nil {
 		t.Fatal(err)

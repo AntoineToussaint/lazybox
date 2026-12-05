@@ -41,6 +41,7 @@ export function MissionsPanel({ collections, viewState, onShowSession, onShowPan
   const [selected, setSelected] = useState('');
   const [creating, setCreating] = useState(false);
   const [postTarget, setPostTarget] = useState('');
+  const [deleting, setDeleting] = useState<Mission>();
   const choose = (id: string, post = '') => { setSelected(id); setPostTarget(post); };
   // A mission chosen in the command palette.
   useMissionSelection((id, post) => { setCreating(false); choose(id, post); });
@@ -59,6 +60,7 @@ export function MissionsPanel({ collections, viewState, onShowSession, onShowPan
           setDetachError('');
           void openMission(current.id).then(() => onReturn?.()).catch(error => setDetachError(message(error)));
         }}>Detach mission</button>}
+        {current && !creating && !current.error && <button type="button" className="danger" onClick={() => setDeleting(current)}>Delete mission…</button>}
         <button type="button" className="icon-button" aria-label="Refresh missions" title="Refresh" onClick={() => void missions.refresh()}><Icon name="refresh" size={14}/></button>
       </div>
     </header>
@@ -79,6 +81,13 @@ export function MissionsPanel({ collections, viewState, onShowSession, onShowPan
         {closed.length > 0 && <details><summary>Canceled missions ({closed.length})</summary>{closed.map(m => <MissionRow key={m.id} mission={m} collections={collections} choose={choose}/>)}</details>}
       </div>}
       {!creating && current && <MissionBoard key={current.id} missionId={current.id} postTarget={postTarget} collections={collections} viewState={viewState} onShowSession={onShowSession} onShowPanel={onShowPanel}/>}
+      {deleting && <NoteDialog title={`Delete “${deleting.title}”?`} confirm="Delete mission" danger
+        body="This stops mission activity and removes the mission from the list. Its workspaces, conversations, and audit history are kept."
+        onClose={() => setDeleting(undefined)} onConfirm={async () => {
+          await missions.update(deleting.id, { case: 'delete', value: true });
+          setDeleting(undefined);
+          choose('');
+        }}/>}
     </div>
   </section>;
 }
@@ -470,7 +479,7 @@ function latestConversations(sessions: readonly Session[]): Session[] {
   return [...rows.values()].filter(s => !s.successorExecutionId).sort((a, b) => Number(b.createdAtUnixMillis - a.createdAtUnixMillis));
 }
 
-function NoteDialog({ title, label, placeholder, confirm, body, required, danger, onClose, onConfirm }: { title: string; label: string; placeholder: string; confirm: string; body?: string; required?: boolean; danger?: boolean; onClose(): void; onConfirm(note: string): Promise<void> }) {
+function NoteDialog({ title, label, placeholder, confirm, body, required, danger, onClose, onConfirm }: { title: string; label?: string; placeholder?: string; confirm: string; body?: string; required?: boolean; danger?: boolean; onClose(): void; onConfirm(note: string): Promise<void> }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { dialog.current?.showModal(); }, []);
   const [note, setNote] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
@@ -483,7 +492,7 @@ function NoteDialog({ title, label, placeholder, confirm, body, required, danger
     <DialogHeader><h2>{title}</h2><button type="button" aria-label="Close" disabled={busy} onClick={onClose}>×</button></DialogHeader>
     <form onSubmit={submit}>
       {body && <p className="mission-muted">{body}</p>}
-      <label>{label}<textarea autoFocus rows={3} value={note} maxLength={2048} placeholder={placeholder} onChange={e => setNote(e.target.value)} onKeyDown={event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) event.currentTarget.form?.requestSubmit(); }}/></label>
+      {label && <label>{label}<textarea autoFocus rows={3} value={note} maxLength={2048} placeholder={placeholder} onChange={e => setNote(e.target.value)} onKeyDown={event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) event.currentTarget.form?.requestSubmit(); }}/></label>}
       {error && <p className="missions-error" role="alert">{error}</p>}
       <footer><button type="button" disabled={busy} onClick={onClose}>Back</button><button className={danger ? 'danger' : 'primary'} disabled={busy || (required && !note.trim())}>{busy ? 'Saving…' : confirm}</button></footer>
     </form>

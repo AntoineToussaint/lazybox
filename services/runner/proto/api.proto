@@ -3718,6 +3718,7 @@ message UpdateMissionRequest {
     string allow_process_digest = 20;
     string dismiss_notice = 21;
     BoardPost post_message = 22;
+    bool delete = 23;
   }
 }
 message BoardPost { string text = 1; repeated string task_ids = 2; string reply_to = 3; }
@@ -3962,6 +3963,7 @@ message Mission {
   // The currently published PR and CI observed on its exact head.
   MissionEvidence publication = 36;
   bool accepted = 37;
+  bool deleted = 38;
 }
 message MissionNotice {
   string event_id = 1;

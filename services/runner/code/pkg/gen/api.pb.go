@@ -29254,6 +29254,7 @@ type UpdateMissionRequest struct {
 	//	*UpdateMissionRequest_AllowProcessDigest
 	//	*UpdateMissionRequest_DismissNotice
 	//	*UpdateMissionRequest_PostMessage
+	//	*UpdateMissionRequest_Delete
 	Change        isUpdateMissionRequest_Change `protobuf_oneof:"change"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -29490,6 +29491,15 @@ func (x *UpdateMissionRequest) GetPostMessage() *BoardPost {
 	return nil
 }
 
+func (x *UpdateMissionRequest) GetDelete() bool {
+	if x != nil {
+		if x, ok := x.Change.(*UpdateMissionRequest_Delete); ok {
+			return x.Delete
+		}
+	}
+	return false
+}
+
 type isUpdateMissionRequest_Change interface {
 	isUpdateMissionRequest_Change()
 }
@@ -29579,6 +29589,10 @@ type UpdateMissionRequest_PostMessage struct {
 	PostMessage *BoardPost `protobuf:"bytes,22,opt,name=post_message,json=postMessage,proto3,oneof"`
 }
 
+type UpdateMissionRequest_Delete struct {
+	Delete bool `protobuf:"varint,23,opt,name=delete,proto3,oneof"`
+}
+
 func (*UpdateMissionRequest_Edit) isUpdateMissionRequest_Change() {}
 
 func (*UpdateMissionRequest_Cancel) isUpdateMissionRequest_Change() {}
@@ -29618,6 +29632,8 @@ func (*UpdateMissionRequest_AllowProcessDigest) isUpdateMissionRequest_Change() 
 func (*UpdateMissionRequest_DismissNotice) isUpdateMissionRequest_Change() {}
 
 func (*UpdateMissionRequest_PostMessage) isUpdateMissionRequest_Change() {}
+
+func (*UpdateMissionRequest_Delete) isUpdateMissionRequest_Change() {}
 
 type BoardPost struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -32136,6 +32152,7 @@ type Mission struct {
 	// The currently published PR and CI observed on its exact head.
 	Publication   *MissionEvidence `protobuf:"bytes,36,opt,name=publication,proto3" json:"publication,omitempty"`
 	Accepted      bool             `protobuf:"varint,37,opt,name=accepted,proto3" json:"accepted,omitempty"`
+	Deleted       bool             `protobuf:"varint,38,opt,name=deleted,proto3" json:"deleted,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -32425,6 +32442,13 @@ func (x *Mission) GetPublication() *MissionEvidence {
 func (x *Mission) GetAccepted() bool {
 	if x != nil {
 		return x.Accepted
+	}
+	return false
+}
+
+func (x *Mission) GetDeleted() bool {
+	if x != nil {
+		return x.Deleted
 	}
 	return false
 }
@@ -45861,7 +45885,7 @@ const file_api_proto_rawDesc = "" +
 	" \x03(\v28.lazybox.bench.v1.CreateMissionRequest.RoleBindingsEntryR\froleBindings\x1a?\n" +
 	"\x11RoleBindingsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xc4\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xde\n" +
 	"\n" +
 	"\x14UpdateMissionRequest\x12\x1d\n" +
 	"\n" +
@@ -45889,7 +45913,8 @@ const file_api_proto_rawDesc = "" +
 	"\x11promote_candidate\x18\x13 \x01(\v2$.lazybox.bench.v1.IntegrationPromoteH\x00R\x10promoteCandidate\x122\n" +
 	"\x14allow_process_digest\x18\x14 \x01(\tH\x00R\x12allowProcessDigest\x12'\n" +
 	"\x0edismiss_notice\x18\x15 \x01(\tH\x00R\rdismissNotice\x12@\n" +
-	"\fpost_message\x18\x16 \x01(\v2\x1b.lazybox.bench.v1.BoardPostH\x00R\vpostMessageB\b\n" +
+	"\fpost_message\x18\x16 \x01(\v2\x1b.lazybox.bench.v1.BoardPostH\x00R\vpostMessage\x12\x18\n" +
+	"\x06delete\x18\x17 \x01(\bH\x00R\x06deleteB\b\n" +
 	"\x06change\"U\n" +
 	"\tBoardPost\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x19\n" +
@@ -46125,7 +46150,7 @@ const file_api_proto_rawDesc = "" +
 	"\asummary\x18\x02 \x01(\tR\asummary\";\n" +
 	"\fGateDecision\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x12\n" +
-	"\x04note\x18\x02 \x01(\tR\x04note\"\x92\f\n" +
+	"\x04note\x18\x02 \x01(\tR\x04note\"\xac\f\n" +
 	"\aMission\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x14\n" +
@@ -46168,7 +46193,8 @@ const file_api_proto_rawDesc = "" +
 	"\fmission_gate\x18\" \x01(\tR\vmissionGate\x129\n" +
 	"\anotices\x18# \x03(\v2\x1f.lazybox.bench.v1.MissionNoticeR\anotices\x12C\n" +
 	"\vpublication\x18$ \x01(\v2!.lazybox.bench.v1.MissionEvidenceR\vpublication\x12\x1a\n" +
-	"\baccepted\x18% \x01(\bR\baccepted\"b\n" +
+	"\baccepted\x18% \x01(\bR\baccepted\x12\x18\n" +
+	"\adeleted\x18& \x01(\bR\adeleted\"b\n" +
 	"\rMissionNotice\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\"\n" +
@@ -48924,6 +48950,7 @@ func file_api_proto_init() {
 		(*UpdateMissionRequest_AllowProcessDigest)(nil),
 		(*UpdateMissionRequest_DismissNotice)(nil),
 		(*UpdateMissionRequest_PostMessage)(nil),
+		(*UpdateMissionRequest_Delete)(nil),
 	}
 	file_api_proto_msgTypes[422].OneofWrappers = []any{}
 	file_api_proto_msgTypes[462].OneofWrappers = []any{}

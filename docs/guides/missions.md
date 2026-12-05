@@ -19,6 +19,9 @@ can tell *claimed* from *verified* at a glance, across many agents.
 
 Choose **Detach mission** to keep the selected mission in its own window while you switch workspaces. The detached window stays on that mission across reloads. Opening the same mission again focuses its window. Opening a task conversation from a detached mission brings the main window forward or reopens it.
 
+Open a mission and choose **Delete mission…** to remove it from the mission list.
+Confirming stops mission activity and keeps its workspaces, conversations, and audit history.
+
 The board has four columns — **Ready**, **Working**, **Needs you**, **Done** —
 and each card shows the task's status, its trust, its evidence, the
 conversation working on it and whether that agent is alive.

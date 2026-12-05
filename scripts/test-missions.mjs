@@ -362,7 +362,18 @@ try {
   await conversationVerdict.locator('summary').click();
   await expect(conversationVerdict.locator('.delivery-criteria li')).toHaveCount(3);
   await workspace.screenshot({ path: '/tmp/lazybox-missions-conversation-verdict.png' });
-  console.log('missions: create, assign, evidence, report, accept and changes requested pass');
+  await detached.getByRole('button', { name: 'Delete mission…' }).click();
+  const deletion = detached.getByRole('dialog', { name: /Delete .*Ship the parser split/ });
+  await expect(deletion).toBeVisible();
+  await deletion.getByRole('button', { name: 'Back' }).click();
+  await expect(missionHeading).toBeVisible();
+  await detached.getByRole('button', { name: 'Delete mission…' }).click();
+  await deletion.getByRole('button', { name: 'Delete mission', exact: true }).click();
+  await expect(missionHeading).toHaveCount(0);
+  assert.ok(updates().some(update => update.delete === true));
+  await detached.reload();
+  await expect(detached.getByRole('status').filter({ hasText: 'This Mission is unavailable' })).toBeVisible();
+  console.log('missions: create, assign, evidence, report, accept, changes requested and delete pass');
 } finally {
   await browser?.close();
   await server.close();

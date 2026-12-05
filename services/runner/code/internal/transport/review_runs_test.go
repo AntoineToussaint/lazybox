@@ -32,7 +32,7 @@ type reviewFixture struct {
 
 func newReviewFixture(t *testing.T) *reviewFixture {
 	t.Helper()
-	f := &reviewFixture{terminalFixture: newServedRunner(t), codex: &agenttest.Adapter{}, claude: &agenttest.Adapter{}}
+	f := &reviewFixture{terminalFixture: newServedRunner(t), codex: &agenttest.Adapter{ReportsTurns: true}, claude: &agenttest.Adapter{ReportsTurns: true}}
 	f.mine = f.createWorkspace(t, "Parser").Collection
 	f.bench.Adapters["codex"] = f.codex
 	ctx := timeout(t)

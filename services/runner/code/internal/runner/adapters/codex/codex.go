@@ -550,7 +550,9 @@ func (s *session) Apply(ctx context.Context, op agent.Operation) (agent.Receipt,
 			params["input"] = inputs(op)
 		}
 		if op.Kind != agent.Message && turn == "" {
-			return r, errors.New("Codex has not reported an active turn yet")
+			// Its turn/start is in flight, or its turn/completed was just
+			// read: the engine holds the steer or stop for turn/started.
+			return r, fmt.Errorf("Codex has not reported an active turn yet: %w", agent.ErrNoTurn)
 		}
 		if op.Kind == agent.Steer {
 			method = "turn/steer"

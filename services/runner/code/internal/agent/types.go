@@ -338,14 +338,19 @@ type Operation struct {
 	// Priority marks messages promoted by Send now in the durable queue.
 	Priority bool `json:"priority,omitempty"`
 	// QueueEditID holds a queued message until its editor saves or cancels.
-	QueueEditID string  `json:"queueEditId,omitempty"`
-	ID          string  `json:"id"`
-	Kind        Kind    `json:"kind"`
-	Text        string  `json:"text,omitempty"`
-	Images      []Image `json:"images,omitempty"`
-	Files       []File  `json:"files,omitempty"`
-	RequestID   string  `json:"requestId,omitempty"`
-	Decision    string  `json:"decision,omitempty"`
+	QueueEditID string `json:"queueEditId,omitempty"`
+	// HeldSteer is how the person asked to deliver this queued message into
+	// the running turn ("steer" or "delegate") while the provider had not
+	// reported that turn yet (ErrNoTurn): it goes at the next turn_started,
+	// or as the next message if the turn ends first.
+	HeldSteer string  `json:"heldSteer,omitempty"`
+	ID        string  `json:"id"`
+	Kind      Kind    `json:"kind"`
+	Text      string  `json:"text,omitempty"`
+	Images    []Image `json:"images,omitempty"`
+	Files     []File  `json:"files,omitempty"`
+	RequestID string  `json:"requestId,omitempty"`
+	Decision  string  `json:"decision,omitempty"`
 	// Always, with an accepting Decision, names one of the "always allow"
 	// choices the request offered (its data's `always` list): the provider's
 	// own way to stop asking within that scope. Empty allows once.
@@ -580,6 +585,17 @@ const ModelRequiredFault = "model_required"
 var ErrModelRequired = errors.New("select a working model to deliver the queued prompt")
 
 var ErrTurnRunning = errors.New("the agent is still in a turn")
+
+// ErrNoTurn marks a steer or a stop the adapter did not send because the
+// provider has not reported the main agent's turn yet. The engine counts a
+// conversation busy from the moment it delivers a message, while the
+// provider's turn exists only once the provider says so (turn_started), and
+// no longer once it says it ended: between the two, there is nothing to steer
+// or stop. Nothing was sent: the engine holds the operation and sends it at
+// the next turn_started. A turn that ends first takes a held steer as the
+// next message, and a held stop as done. Only an adapter that reports
+// turn_started may return it, or the operation would wait for nothing.
+var ErrNoTurn = errors.New("the agent has not started its turn yet")
 
 // DeliveryRejectedFault is the fault of a conversation whose message the
 // provider refused (ErrRejected): a turn fault, so the next message

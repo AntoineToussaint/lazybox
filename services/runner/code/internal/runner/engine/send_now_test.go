@@ -92,6 +92,7 @@ func TestRequestedStopEndsTheTurnInterrupted(t *testing.T) {
 		t.Fatal(err)
 	}
 	applied(t, s)
+	turnStarted(t, e, s)
 	if _, err := e.Apply(ctx, agent.Operation{ID: "stop", Kind: agent.Interrupt}); err != nil {
 		t.Fatal(err)
 	}
@@ -313,6 +314,7 @@ func TestRepeatedSendNowKeepsPriorityOrderAndLetsEachTurnFinish(t *testing.T) {
 	}
 	send("original")
 	expect("original")
+	turnStarted(t, e, provider)
 	send("ordinary")
 	send("first")
 	send("second")
@@ -321,6 +323,7 @@ func TestRepeatedSendNowKeepsPriorityOrderAndLetsEachTurnFinish(t *testing.T) {
 	now("second")
 	provider.Events <- agent.Event{Type: "turn_ended", Status: "interrupted"}
 	expect("first")
+	turnStarted(t, e, provider)
 	send("third")
 	now("third")
 	for _, id := range []string{"second", "third", "ordinary"} {
@@ -387,6 +390,9 @@ func TestSteerDuringSendNowKeepsMessageQueued(t *testing.T) {
 		if op.ID != "follow" {
 			applied(t, provider)
 		}
+		if op.ID == "active" {
+			turnStarted(t, e, provider)
+		}
 	}
 	if _, err := e.DeliverQueued(ctx, "follow", DeliverSteer); err == nil {
 		t.Fatal("steered into the stopping turn")
@@ -395,9 +401,14 @@ func TestSteerDuringSendNowKeepsMessageQueued(t *testing.T) {
 	if op := applied(t, provider); op.ID != "urgent" {
 		t.Fatalf("next turn: %+v", op)
 	}
+	// Steered before the provider reported urgent's turn: held, not refused.
 	if _, err := e.DeliverQueued(ctx, "follow", DeliverSteer); err != nil {
 		t.Fatal(err)
 	}
+	if q := e.Snapshot().QueuedMessages; len(q) != 1 || q[0].OperationID != "follow" {
+		t.Fatalf("a held steer stays queued: %+v", q)
+	}
+	turnStarted(t, e, provider)
 	if op := applied(t, provider); op.Kind != agent.Steer || op.ID != "follow" {
 		t.Fatalf("steer: %+v", op)
 	}

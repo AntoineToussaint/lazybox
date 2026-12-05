@@ -1,5 +1,7 @@
 package engine
 
+import "github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
+
 // turnStop is the stop Lazybox asked the provider for (Stop, Send now), keyed
 // to the main agent's turn it was asked in: the running turn, or, between a
 // delivered message and its turn's first event, the turn that message starts.
@@ -14,6 +16,27 @@ type turnStop struct {
 	// asked is whether a stop is pending, for turn.
 	asked bool
 	turn  uint64
+	// held is the stop asked before the provider reported the turn it is
+	// for: there was nothing to send it to yet. take hands it over once the
+	// turn starts; whatever forgets the stop forgets it too.
+	held *agent.Operation
+}
+
+// live reports whether the provider has reported the main agent's turn and
+// not its end: the only time a stop or a steer has something to act on.
+func (s *turnStop) live() bool { return s.open }
+
+// hold keeps op, the stop just asked, until its turn starts.
+func (s *turnStop) hold(op agent.Operation) { s.held = &op }
+
+// take returns the held stop once its turn runs, and lets it go.
+func (s *turnStop) take() *agent.Operation {
+	if !s.open || !s.stopping() {
+		return nil
+	}
+	held := s.held
+	s.held = nil
+	return held
 }
 
 // current is the turn events belong to now: the running one, else the next.
@@ -33,12 +56,12 @@ func (s *turnStop) ask() uint64 {
 // forget takes back the stop asked for turn (it failed); a later one stays.
 func (s *turnStop) forget(turn uint64) {
 	if s.asked && s.turn == turn {
-		s.asked = false
+		s.asked, s.held = false, nil
 	}
 }
 
 // clear drops any stop: a new native session, or nothing left to stop.
-func (s *turnStop) clear() { s.asked = false }
+func (s *turnStop) clear() { s.asked, s.held = false, nil }
 
 // stopping reports whether the turn events now belong to is the stopped one.
 func (s *turnStop) stopping() bool { return s.asked && s.turn == s.current() }
@@ -49,7 +72,7 @@ func (s *turnStop) started() {
 	s.turns++
 	s.open = true
 	if s.asked && s.turn < s.turns {
-		s.asked = false
+		s.asked, s.held = false, nil
 	}
 }
 
@@ -60,7 +83,7 @@ func (s *turnStop) ended() bool {
 	if !s.open {
 		s.turns++ // A turn that ended without a turn_started.
 	}
-	s.open, s.asked = false, false
+	s.open, s.asked, s.held = false, false, nil
 	return stopped
 }
 
@@ -68,7 +91,7 @@ func (s *turnStop) ended() bool {
 // so that turn never starts.
 func (s *turnStop) undelivered() {
 	if !s.open {
-		s.asked = false
+		s.asked, s.held = false, nil
 	}
 }
 

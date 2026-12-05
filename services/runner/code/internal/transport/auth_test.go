@@ -65,7 +65,8 @@ func newAuthorityFixture(t *testing.T, configure ...func(*Service)) *authorityFi
 // credential its agent finds through LAZYBOX_V2_ENDPOINT.
 func (f *authorityFixture) open(t *testing.T) (*runner.Execution, *agenttest.Adapter, string) {
 	t.Helper()
-	fake := &agenttest.Adapter{}
+	// As Codex: a delivered message reports its turn.
+	fake := &agenttest.Adapter{ReportsTurns: true}
 	f.bench.Adapters["codex"] = fake
 	e, err := f.bench.OpenEmptyWorkspace("codex-default", accounts.Options{}, "direct")
 	if err != nil {

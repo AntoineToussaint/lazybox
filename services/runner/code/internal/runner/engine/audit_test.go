@@ -2,6 +2,7 @@ package engine
 
 import (
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -77,12 +78,15 @@ func TestAProviderErrorDoesNotBlockStopOrAnswers(t *testing.T) {
 }
 
 // Stop never waits behind a delivery in progress: a message waiting for its
-// code checkpoint (up to minutes) holds the delivery lock.
+// code checkpoint (up to minutes) holds the delivery lock. Its turn has not
+// started, so the stop is held for it, and stops it as soon as it starts.
 func TestAStopDoesNotWaitBehindADeliveryInProgress(t *testing.T) {
 	e, native := bench(t, false)
 	ctx := contextFor(t)
 	release := make(chan struct{})
-	defer close(release)
+	var once sync.Once
+	free := func() { once.Do(func() { close(release) }) }
+	defer free()
 	e.SetTurnHooks(TurnHooks{Before: func(agent.Operation) { <-release }})
 	if _, err := e.Apply(ctx, agent.Operation{ID: "first", Kind: agent.Message, Text: "build it"}); err != nil {
 		t.Fatal(err)
@@ -105,8 +109,13 @@ func TestAStopDoesNotWaitBehindADeliveryInProgress(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("Stop waited behind a delivery in progress")
 	}
+	free()
+	if op := applied(t, native); op.Kind != agent.Message {
+		t.Fatalf("delivered %s before the message", op.Kind)
+	}
+	turnStarted(t, e, native)
 	if op := applied(t, native); op.Kind != agent.Interrupt {
-		t.Fatalf("delivered %s before the stop", op.Kind)
+		t.Fatalf("the held stop did not reach the turn: %s", op.Kind)
 	}
 }
 

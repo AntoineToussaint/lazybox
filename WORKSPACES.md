@@ -1246,8 +1246,11 @@ whose checkout now belongs to another repository (its source was re-cloned or
 replaced, and the checkout re-added from the new clone) never blocks deletion:
 the dialog names that repository and asks for discard consent; deletion
 removes the checkout's files and prunes that repository's record of it, which
-keeps its commits and branches. A Git directory or a whole repository in a
-member's place is still refused, since its commits may exist nowhere else. Discarding
+keeps its commits and branches. A separate clone in a member's place (an
+agent cloned the repository there, say to cut a release) is discard-with-consent
+too: the dialog names its remote and what exists only in it (commits on no
+remote, changes, stashes), or says everything in it is on its remote. A bare
+Git repository in a member's place is still refused. Discarding
 removes read-only trees too (Go makes its module cache read-only): the Runner
 makes their folders writable first, never following links. If cleanup
 fails, the workspace stays out of the live list: Recently deleted shows the

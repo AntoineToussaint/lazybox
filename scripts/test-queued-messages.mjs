@@ -298,17 +298,20 @@ try{
  await expect(composer).toHaveValue('Keep this next draft');
  await composer.fill('');
  // A late journal event also resolves an already displayed transport failure.
+ // Lost every time (a single loss is resent by the client), so the send stays unconfirmed.
  let lateId;
- await page.route('**/Apply', async route => {
+ const lostSend = async route => {
    lateId = route.request().postDataJSON().operationId;
    await route.abort('failed');
- }, {times:1});
+ };
+ await page.route('**/Apply', lostSend);
  await composer.fill('Recover delayed confirmation');
  // The box already shows the next draft while the send before it finishes.
  await expect(chat.locator('.send-button')).toBeEnabled();
  await composer.press('Enter');
  await expect(composer).toHaveValue('Recover delayed confirmation');
- await expect(chat.getByText('The previous send was not confirmed.',{exact:false})).toBeVisible();
+ await expect(chat.getByText('The previous send was not confirmed.',{exact:false})).toBeVisible({timeout:15000});
+ await page.unroute('**/Apply', lostSend);
  channels[codex.id].push({type:'operation_accepted',operationId:lateId,text:'Recover delayed confirmation'});
  await expect(composer).toHaveValue('');
  await expect(chat.getByText('The previous send was not confirmed.',{exact:false})).toHaveCount(0);

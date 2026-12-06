@@ -98,6 +98,10 @@ func configureRunnerAt(ctx context.Context, config *adapters.Configuration, addr
 		lock.Close()
 		return nil, errors.New("test state already owned by another Runner")
 	}
+	if err := checkRunnerGeneration(cfg.State); err != nil {
+		lock.Close()
+		return nil, err
+	}
 	if worker := os.Getenv("LAZYBOX_V2_WORKER"); worker != "" {
 		cfg.Worker = worker
 	}

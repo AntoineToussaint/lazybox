@@ -122,6 +122,21 @@ integration. No framework replacement or external Hub API was selected by this r
   admitted in a burst (then admission needs a reservation, not a measurement).
   Affected: Runner execution (V2 008), [resource ownership](RESOURCE_OWNERSHIP.md#admission-configuration).
 
+## Missions redesign — minimum Runner generation
+
+Generation 0 introduces a startup compatibility check for shared Runner state.
+After acquiring the environment's Runner lock and before opening session,
+command or workspace stores, the Runner reads `compat.json` in the configured
+state directory. A missing file means legacy state. A present file must contain
+a nonnegative integer `minRunnerGeneration`. An unreadable or invalid marker,
+or a minimum above the binary's generation, stops startup with an error.
+
+Ship this reader before introducing state that requires generation 1. The
+first v2 mission must durably raise the minimum before it creates shared
+resources. Once that happens, rollback to a binary predating generation 0 is
+unsupported because it cannot enforce the marker. Lowering the minimum
+requires a compatible Runner to quiesce v2 work first.
+
 ## Proposed implementation defaults
 
 These defaults make the plan concrete. They remain proposals until their validation gates pass.

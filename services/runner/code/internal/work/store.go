@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/process"
 	"os"
 	"path/filepath"
 	"sort"
@@ -12,12 +11,18 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/process"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/recordlog"
 )
 
 // missionLimit bounds one mission's log. Missions are never truncated; a
 // mission that reaches it refuses further events (compaction to a snapshot
 // is ORCHESTRATION.md's answer, for a later slice).
 const missionLimit = 64 << 20
+
+// ErrFull indicates the mission log reached its bound.
+var ErrFull = recordlog.ErrFull
 
 // Store holds every mission's log under one directory, one file per mission,
 // and the folded state of each, rebuilt on every append. It is the only
@@ -34,7 +39,7 @@ type Store struct {
 
 type mission struct {
 	path   string
-	log    *file
+	log    *recordlog.File[Event]
 	events []Event
 	state  *State
 	// err: the log could not be read; the mission is listed, never written.
@@ -60,7 +65,7 @@ func Open(dir string) (*Store, error) {
 		}
 		id := strings.TrimSuffix(name, ".jsonl")
 		m := &mission{path: filepath.Join(missions, name)}
-		m.log, m.events, m.err = openFile(m.path, missionLimit)
+		m.log, m.events, m.err = recordlog.Open[Event](m.path, missionLimit)
 		if m.err == nil {
 			// Replay leniently: an event a newer Runner wrote stays in the log.
 			m.state = Replay(m.events)
@@ -71,7 +76,7 @@ func Open(dir string) (*Store, error) {
 		if m.err != nil {
 			m.state = &State{ID: id, Title: id}
 			if m.log != nil {
-				_ = m.log.close()
+				_ = m.log.Close()
 				m.log = nil
 			}
 		}
@@ -87,7 +92,7 @@ func (s *Store) Close() error {
 	var errs []error
 	for _, m := range s.missions {
 		if m.log != nil {
-			errs = append(errs, m.log.close())
+			errs = append(errs, m.log.Close())
 			m.log = nil
 		}
 	}
@@ -206,7 +211,7 @@ func (s *Store) CreateMission(actor Actor, idempotency string, payload MissionPa
 	}
 	payload.Title, payload.Brief = title, brief
 	m := &mission{path: filepath.Join(s.dir, "missions", id+".jsonl")}
-	if m.log, _, err = openFile(m.path, missionLimit); err != nil {
+	if m.log, _, err = recordlog.Open[Event](m.path, missionLimit); err != nil {
 		return nil, err
 	}
 	m.state = &State{tasks: map[string]*Task{}, goals: map[string]*Goal{}, idem: map[string]int{}}
@@ -221,7 +226,7 @@ func (s *Store) CreateMission(actor Actor, idempotency string, payload MissionPa
 	}
 	_, err = s.appendLocked(m, id, drafts)
 	if err != nil {
-		_ = m.log.close()
+		_ = m.log.Close()
 		_ = os.Remove(m.path)
 		return nil, err
 	}
@@ -343,7 +348,7 @@ func (s *Store) appendLocked(m *mission, missionID string, drafts []Draft) ([]Ev
 			return nil, err
 		}
 	}
-	if err := m.log.append(events); err != nil {
+	if err := m.log.Append(events...); err != nil {
 		if errors.Is(err, ErrFull) {
 			return nil, refuse("mission log reached %d MiB", missionLimit>>20)
 		}

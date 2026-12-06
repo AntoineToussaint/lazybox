@@ -201,10 +201,10 @@ try {
     assert.equal(fixture.mutations.length, 0, 'Dropping must not send or start an execution');
     await composer.fill('Read these files');
     await composer.press('Enter');
-    await expect(chat.getByRole('alert')).toContainText('Test delivery failure');
-    await expect(attached).toContainText(binary.name);
-    await composer.press('Enter');
+    // The Runner briefly unavailable: the message is resent with its operation id once it answers,
+    // attachments and all, with no error and nothing to press again.
     await expect(attached).toHaveCount(0);
+    await expect(chat.getByRole('alert')).toHaveCount(0);
     assert.equal(submissions.length, before + 2);
     assert.equal(submissions[before].operationId, submissions[before + 1].operationId);
     assert.deepEqual(submissions[before].message.attachments, submissions[before + 1].message.attachments);

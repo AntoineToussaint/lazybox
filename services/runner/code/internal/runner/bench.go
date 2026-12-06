@@ -22,6 +22,7 @@ import (
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/missionv2"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/adapters/acp"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/adapters/claude"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/adapters/codex"
@@ -192,6 +193,13 @@ type Execution struct {
 	browserTools bool
 }
 type Bench struct {
+	plannedGate      sync.RWMutex
+	legacyIntake     sync.RWMutex
+	Planned          *missionv2.Store
+	plannedDispatch  sync.Map
+	plannedLimitOnce sync.Once
+	plannedLimit     chan struct{}
+	ConsultantTool   func(context.Context, string, json.RawMessage) (string, error)
 	// PushReviewedBranch can be supplied by a repository transport. The default uses the authenticated Git publisher.
 	PushReviewedBranch func(context.Context, string, string, string, string, string) (gitpublish.Pushed, error)
 	extensionRunMu     sync.Mutex

@@ -40,12 +40,12 @@ export function nativeOptions(o: ExecutionOptions, env: NodeJS.ProcessEnv): Opti
 }
 
 function baseOptions(o: ExecutionOptions, env: NodeJS.ProcessEnv): Options {
-  const connectors = o.claudeAiConnectors === true && o.purpose !== 'reviewer';
+  const connectors = o.claudeAiConnectors === true && o.purpose !== 'reviewer' && o.purpose !== 'mission-consultant';
   const off: Settings = connectors ? {} : connectorsOff.setting;
   const permission: Partial<Options> =
     // The help assistant's only tools are Lazybox's settings: reading them is
     // allowed, and every update asks, whatever the Runner permission says.
-    readOnlyReviewer(o.purpose, o.permission) ? {
+    o.purpose === 'mission-consultant' ? { permissionMode: 'default', strictMcpConfig: true, settingSources: [], tools: [], settings: connectorsOff.setting } : readOnlyReviewer(o.purpose, o.permission) ? {
       permissionMode: 'default', strictMcpConfig: true,
       // Keep native read-only shell inspection. A saved Bash allow rule must
       // never bypass the reviewer's denial of commands that require permission.

@@ -1,3 +1,4 @@
+import { PlannedMissionDecisions } from '../PlannedMissionDecisions';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ConnectError, type DeviceSession } from '@lazybox/client-core';
 import { Decision, type Collection, type Session } from '@lazybox/protocol';
@@ -112,6 +113,7 @@ export function PhoneInbox({ device, collections, pins: pinStore, go, onRefresh 
       <button className="remote-icon-button" aria-label="Settings" onClick={() => go({ screen: 'settings' })}><Icon name="sliders" size={19}/></button>
     </header>
     <PullToRefresh onRefresh={onRefresh}>
+      {device.grants.includes("mission-decisions") && <PlannedMissionDecisions/>}
       <PushNudge onOpenSettings={() => go({ screen: 'settings' })}/>
       <PullRequestInboxSection collections={collections} phone canRespond={respond} deferredStates={actions.states} defer={action => actions.schedule(action)} onOpen={target => go(target.sessionId ? { session: target.sessionId } : {})}/>
       {!info ? <p className="remote-empty" role="status">Loading conversations…</p>

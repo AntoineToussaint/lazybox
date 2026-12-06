@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/statecompat"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/pkg/adapters"
 )
 
@@ -18,7 +19,8 @@ func TestRunnerGenerationFenceAtStartup(t *testing.T) {
 	}{
 		{"legacy", "", ""},
 		{"current", `{"minRunnerGeneration":0}`, ""},
-		{"future", `{"minRunnerGeneration":1}`, "requires Runner generation 1"},
+		{"pilot", `{"minRunnerGeneration":1}`, ""},
+		{"future", `{"minRunnerGeneration":2}`, "requires Runner generation 2"},
 		{"missing field", `{}`, "minRunnerGeneration"},
 		{"null", `{"minRunnerGeneration":null}`, "minRunnerGeneration"},
 		{"negative", `{"minRunnerGeneration":-1}`, "compat.json"},
@@ -54,7 +56,7 @@ func TestDanglingGenerationMarkerIsNotLegacyState(t *testing.T) {
 	if err := os.Symlink("missing", filepath.Join(dir, "compat.json")); err != nil {
 		t.Fatal(err)
 	}
-	if err := checkRunnerGeneration(dir); err == nil || !strings.Contains(err.Error(), "compat.json") {
+	if err := statecompat.Check(dir); err == nil || !strings.Contains(err.Error(), "compat.json") {
 		t.Fatalf("dangling compatibility marker: %v", err)
 	}
 }

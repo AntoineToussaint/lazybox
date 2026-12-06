@@ -19,6 +19,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agentshell"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/devices"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/gitinspect"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/missionv2"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/attachments"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/checkpoints"
@@ -482,6 +483,16 @@ func (s *Service) apply(ctx context.Context, r *pb.ApplyRequest, origin *agent.O
 		prompt = o.Steer
 	case *pb.ApplyRequest_Interrupt:
 		op.Kind = agent.Interrupt
+		if callerSession(ctx) == "" {
+			if mid, role := s.Bench.PlannedPrincipal(e.ID); mid != "" && role == "head" {
+				_, err := s.Bench.Planned.Change(mid, "owner", "interrupt/"+op.ID, op.ID, func(st missionv2.State) (missionv2.Event, error) {
+					return missionv2.Event{Type: "mission.control", Held: true, Cap: st.SpendCap, Note: "Owner interrupted the coordinator"}, nil
+				})
+				if err != nil {
+					return nil, pilotError(err)
+				}
+			}
+		}
 		// Stop on a reviewer mid-review stops its review, recorded before the
 		// turn ends so the turn it cuts short is not taken for a round's end.
 		if snap := e.Engine.Snapshot(); snap.Busy && !snap.Closed {

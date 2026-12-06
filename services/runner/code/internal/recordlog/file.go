@@ -34,7 +34,23 @@ type File[T any] struct {
 
 // Open reads every complete event of a log and leaves it open for appending.
 func Open[T any](path string, limit int64) (*File[T], []T, error) {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	return open[T](path, limit, false)
+}
+
+// Read opens existing history without repairing or creating any file.
+func Read[T any](path string) ([]T, error) {
+	f, rows, err := open[T](path, 0, true)
+	if err != nil {
+		return nil, err
+	}
+	return rows, f.Close()
+}
+func open[T any](path string, limit int64, readOnly bool) (*File[T], []T, error) {
+	flags := os.O_CREATE | os.O_RDWR
+	if readOnly {
+		flags = os.O_RDONLY
+	}
+	f, err := os.OpenFile(path, flags, 0600)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -45,7 +61,7 @@ func Open[T any](path string, limit int64) (*File[T], []T, error) {
 		line, err := reader.ReadBytes('\n')
 		if errors.Is(err, io.EOF) {
 			// A torn last line: never acknowledged, so it is not an event.
-			if len(line) > 0 {
+			if len(line) > 0 && !readOnly {
 				if err := f.Truncate(size); err != nil {
 					f.Close()
 					return nil, nil, err

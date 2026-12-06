@@ -1,0 +1,25 @@
+{
+  "schema": "mission-plan.v1",
+  "summary": "Implement and verify search",
+  "doneWhen": [
+    {
+      "id": "search-works",
+      "text": "Search returns the expected results",
+      "check": {"member": "api", "argv": ["go", "test", "./search/..."], "timeout": "5m", "inputs": ["go.mod", "search/*_test.go"]},
+      "signoff": "person"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "search",
+      "title": "Implement search",
+      "kind": "code",
+      "members": ["api"],
+      "dependsOn": [],
+      "brief": "Implement the search endpoint in the api repository.",
+      "doneWhen": [
+        {"id": "search-contract", "text": "Document the search contract", "signoff": "coordinator"}
+      ]
+    }
+  ]
+}

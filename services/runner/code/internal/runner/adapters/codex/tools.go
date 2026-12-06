@@ -18,6 +18,8 @@ const settingsChangeSchema = `{"type":"object","properties":{"revision":{"type":
 // other assistants (which have no Runner tools) none.
 func dynamicTools(purpose string, browser bool) []map[string]any {
 	switch {
+	case purpose == agent.Consultant:
+		return []map[string]any{{"type": "function", "name": agent.MissionReviewTool, "description": "Read the assigned review, inspect its pinned Git tree or file, submit a typed verdict, or request a delivery check. For submit/check supply the JSON request in payload.", "inputSchema": json.RawMessage(`{"type":"object","properties":{"action":{"type":"string","enum":["view","tree","file","submit","check"]},"member":{"type":"string"},"path":{"type":"string"},"payload":{"type":"string"}},"required":["action"],"additionalProperties":false}`)}}
 	case purpose == "help":
 		return []map[string]any{
 			{"type": "function", "name": agent.DocsSearchTool, "description": "Search the Lazybox documentation (the pages Help → Documentation shows) by a few words. Returns the best pages with their path, title and matching lines.", "inputSchema": json.RawMessage(`{"type":"object","properties":{"query":{"type":"string","description":"A few words about the topic, such as \"switch subscription limit\"."}},"required":["query"],"additionalProperties":false}`)},
@@ -57,7 +59,7 @@ func toolApproval(name string, args json.RawMessage) string {
 		return ""
 	}
 	switch name {
-	case agent.SettingsReadTool, agent.DocsSearchTool, agent.DocsReadTool, agent.ReviewFindingTool:
+	case agent.MissionReviewTool, agent.SettingsReadTool, agent.DocsSearchTool, agent.DocsReadTool, agent.ReviewFindingTool:
 		return ""
 	case agent.SettingsUpdateTool:
 		return "Change Lazybox settings"

@@ -107,8 +107,8 @@ func TestDeviceAllowlistIsPinned(t *testing.T) {
 	}
 	sort.Strings(got)
 	want := []string{
-		"AnswerConversationStart:respond", "Apply:respond", "GetCollection:read", "GetPushSettings:read", "GetSession:read", "ImportPullRequestReview:respond", "Info:read", "ListCollections:read", "ListCommands:read",
-		"ListHistory:read", "ListLinks:read", "ListWorkspaceChanges:read", "OpenSession:start", "PinConversation:respond", "ReadAttachment:read", "ReadCommand:read", "ReadSessionTail:read", "ReadWorkspaceDiff:read",
+		"ActOnPlannedMission:mission-decisions", "AnswerConversationStart:respond", "Apply:respond", "DecideMissionPlan:mission-decisions", "GetCollection:read", "GetPlannedMission:mission-decisions", "GetPushSettings:read", "GetSession:read", "ImportPullRequestReview:respond", "Info:read", "ListCollections:read", "ListCommands:read",
+		"ListHistory:read", "ListLinks:read", "ListPlannedMissions:mission-decisions", "ListWorkspaceChanges:read", "OpenSession:start", "PinConversation:respond", "ReadAttachment:read", "ReadCommand:read", "ReadSessionTail:read", "ReadWorkspaceDiff:read",
 		"ResumeSession:start", "SendPullRequestFailures:respond", "SendTestPush:read", "SetPushSettings:read", "WatchEvents:read:stream", "WatchOutput:read:stream",
 	}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
@@ -121,7 +121,7 @@ func TestDeviceAllowlistIsPinned(t *testing.T) {
 func TestDeviceCredentialIsDeniedEveryRPCOffTheAllowlist(t *testing.T) {
 	f := newDeviceFixture(t)
 	ctx := timeout(t)
-	_, token := f.pair(t, devices.GrantRespond, devices.GrantStart)
+	_, token := f.pair(t, devices.GrantRespond, devices.GrantStart, devices.GrantMissionDecisions)
 	desc := pb.RunnerService_ServiceDesc
 	checked := 0
 	for _, m := range desc.Methods {

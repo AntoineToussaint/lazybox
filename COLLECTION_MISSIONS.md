@@ -1,5 +1,7 @@
 # Collection-centred Missions
 
+For the current planned workflow and rollout, see [Missions](MISSIONS.md). This document describes the legacy workflow.
+
 **Status** Proposed for a single Runner. **Decision requested** Adopt reusable collection definitions and a revision-pinned Mission workflow. Pilot with human acceptance and opt-in integration into a Mission base. Existing manual Missions remain supported.
 
 ## Implementation status

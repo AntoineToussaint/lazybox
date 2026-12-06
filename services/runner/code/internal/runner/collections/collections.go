@@ -453,7 +453,7 @@ func (m *Manager) create(ctx context.Context, key string, spec Spec, id string) 
 	}
 	activeCount := 0
 	for _, item := range m.items {
-		if item.State != "deleted" {
+		if item.State != "deleted" && item.State != "archived" {
 			activeCount++
 		}
 	}

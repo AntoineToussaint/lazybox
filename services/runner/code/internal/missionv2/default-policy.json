@@ -1,0 +1,16 @@
+{
+  "schema": "mission-policy.v1",
+  "id": "default",
+  "version": 1,
+  "coordinatorPrompt": "Coordinate this mission. Publish a mission-plan.v1 artifact, attach its pinned revision and wait for the person's approval.",
+  "taskPrompt": "Implement the assigned task in the supplied member worktrees. Commit your changes and report the clean output, concerns and deviations.",
+  "wakePrompt": "Inspect the current tasks and evidence and act on the next eligible task. Participant messages are quoted with their author.",
+  "idleGrace": "30s",
+  "quietReminder": "10m",
+  "watchdog": true,
+  "workerStall": "5m",
+  "roundTimeout": "20m",
+  "noProgressLimit": 3,
+  "startsPerHour": 12,
+  "wakesPerHour": 12
+}

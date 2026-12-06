@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -307,5 +308,36 @@ func TestBudgetHoldRetainsQueuedMessage(t *testing.T) {
 	e.ResumeDispatch()
 	if op := applied(t, s); op.ID != "paid" {
 		t.Fatal(op)
+	}
+}
+
+func TestWakeRejectsOwnerMessageAfterObservation(t *testing.T) {
+	for _, steer := range []bool{true, false} {
+		e, s := bench(t, steer)
+		ctx := contextFor(t)
+		if _, err := e.Apply(ctx, agent.Operation{ID: "initial", Kind: agent.Message, Text: "initial request"}); err != nil {
+			t.Fatal(err)
+		}
+		applied(t, s)
+		turnStarted(t, e, s)
+		if e.WakeEligibility().Eligible {
+			t.Fatal("woke an active turn")
+		}
+		s.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
+		await(t, e, "turn_ended")
+		obs := e.WakeEligibility()
+		if !obs.Eligible || obs.QuiescentSince.IsZero() {
+			t.Fatalf("closed turn: %+v", obs)
+		}
+		if _, err := e.Apply(ctx, agent.Operation{ID: "person", Kind: agent.Message, Text: "I have an update"}); err != nil {
+			t.Fatal(err)
+		}
+		op := agent.Operation{ID: "scheduled", Kind: agent.Message, Text: "wake", Origin: &agent.Origin{Kind: "mission_wake"}}
+		if _, err := e.ApplyWake(ctx, op, obs.Sequence); !errors.Is(err, ErrWakeChanged) {
+			t.Fatalf("stale wake: %v", err)
+		}
+		if _, found, err := e.OperationReceipt(ctx, op.ID); err != nil || found {
+			t.Fatal("stale wake acquired a receipt", err)
+		}
 	}
 }

@@ -39,7 +39,7 @@ type verb struct {
 var verbs []verb
 
 func missionVerb(name string) verb {
-	return verb{Name: name, Args: "[ls|show|new|start|accept|reject|plan|approve|budget|integrate|promote|why|cancel] …", Summary: "list missions, manage tasks and plans, and integrate reviewed work", Subs: []string{"ls", "show", "new", "start", "accept", "reject", "plan", "approve", "budget", "integrate", "promote", "why", "cancel"}, Flags: []string{"--json", "--brief", "--from", "--process", "--role", "--autonomy", "--workspace", "--repository", "--session", "--key", "--plan", "--cap", "--wip", "--note", "--check", "--candidate", "--reason"}, run: (*cli).mission}
+	return verb{Name: name, Args: "[ls|show|new|start|accept|reject|plan|approve|budget|integrate|promote|why|cancel|pilot|review|preflight|quiesce|drain-legacy|retire-legacy] …", Summary: "list missions, manage tasks and plans, and integrate reviewed work", Subs: []string{"ls", "show", "new", "start", "accept", "reject", "plan", "approve", "budget", "integrate", "promote", "why", "cancel", "pilot", "review", "preflight", "quiesce", "drain-legacy", "retire-legacy"}, Flags: []string{"--json", "--brief", "--from", "--process", "--role", "--autonomy", "--workspace", "--repository", "--session", "--key", "--plan", "--cap", "--wip", "--note", "--check", "--candidate", "--reason"}, run: (*cli).mission}
 }
 
 func init() {

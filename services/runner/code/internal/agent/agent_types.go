@@ -36,12 +36,13 @@ type Type struct {
 
 // Purposes of the built-in types.
 const (
-	Coding   = "coding"
-	Reviewer = "reviewer"
-	Artifact = "artifact"
-	Help     = "help"
-	Planning = "planning"
-	Summary  = "summary"
+	Coding     = "coding"
+	Reviewer   = "reviewer"
+	Consultant = "mission-consultant"
+	Artifact   = "artifact"
+	Help       = "help"
+	Planning   = "planning"
+	Summary    = "summary"
 )
 
 var types = map[string]Type{
@@ -49,7 +50,8 @@ var types = map[string]Type{
 	// A reviewer reads a conversation's work and files findings. It belongs
 	// to its review: its card in the author's conversation and the review
 	// tray open it.
-	Reviewer: {Name: Reviewer, Label: "Reviewer", Workspace: true, ReachesInbox: true, CloseWhenDelivered: true, UI: "reviewer"},
+	Consultant: {Name: Consultant, Label: "Mission consultant", ReachesInbox: true, CloseWhenDelivered: true, UI: "reviewer"},
+	Reviewer:   {Name: Reviewer, Label: "Reviewer", Workspace: true, ReachesInbox: true, CloseWhenDelivered: true, UI: "reviewer"},
 	// An artifact companion works beside one artifact, opened from it.
 	Artifact: {Name: Artifact, Label: "Artifact companion", Workspace: true, Integrations: true, Reviewable: true, ReachesInbox: true, UI: "companion"},
 	Help:     {Name: Help, Label: "Ask Lazybox", Assistant: true, UI: "assistant"},

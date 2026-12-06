@@ -259,6 +259,12 @@ function RunningExtension({ extension, panelId, collections, workspaceId, onShow
         return { ...projectAttention(sessions, collectionsRef.current, seenRef.current), hasMore };
       },
       'commands.list': async params => projectCommands((await client.listCommands({ sessionId: stringParam(params, 'sessionId') })).commands),
+      'missions.board': async params => {
+        const after = String(params.afterSequence ?? '0');
+        if (!/^\d{1,20}$/.test(after) || BigInt(after) > 18446744073709551615n) throw new BridgeRefusal('bad-request', 'Invalid board cursor');
+        const rows = await client.missionBoardRead({ missionId: stringParam(params,'missionId'), afterSequence: BigInt(after) });
+        return { entries: rows.entries.map(p => ({sequence: String(p.sequence), replyTo: String(p.replyTo), actor:p.actor, recipient:p.recipient, text:p.text})) };
+      },
       'missions.list': async () => projectMissions((await client.listMissions({})).missions),
       'usage.read': async params => {
         const ids = typeof params.workspaceId === 'string' ? [params.workspaceId] : collectionsRef.current.filter(c => c.state !== 'deleted').map(c => c.id);

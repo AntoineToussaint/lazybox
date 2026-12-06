@@ -1,0 +1,553 @@
+package transport
+
+import (
+	"bufio"
+	"connectrpc.com/vanguard/vanguardgrpc"
+	"encoding/json"
+	"fmt"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/artifacts"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources/github/githubtest"
+	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+)
+
+func TestPlannedMissionAcceptsOnlyCheckedCandidate(t *testing.T) { plannedDeliveryScenario(t, "local") }
+func TestPlannedPullRequestRequiresCurrentPassingHead(t *testing.T) {
+	plannedDeliveryScenario(t, "pull-requests")
+}
+func TestPlannedFailedCandidateRequiresRepairAndNewEvidence(t *testing.T) {
+	plannedDeliveryScenario(t, "repair")
+}
+func TestPlannedResearchPinsExactReportVersion(t *testing.T) { plannedDeliveryScenario(t, "report") }
+func TestPlannedVerifierChangeNeedsOwnerAndFreshRun(t *testing.T) {
+	plannedDeliveryScenario(t, "verifier")
+}
+func plannedDeliveryScenario(t *testing.T, kind string) {
+	publish := kind == "pull-requests"
+	f := newServedRunner(t)
+	ctx := bearer(timeout(t), ownerToken)
+	var fake *githubtest.Server
+	if publish {
+		fake, _ = missionGitHubFixture(t, f)
+	}
+	ws := f.createWorkspace(t, "Planned source").Collection
+	req := &pb.CreatePlannedMissionRequest{RequestKey: "pilot", Title: "Ship search", Goal: "Deliver a working search file", ProfileId: "claude-default", Permission: "ask", SourceCollectionId: ws.Id, SpendCapMicrousd: 10000000}
+	if kind == "report" {
+		req.Deliverable = "report"
+		req.SourceCollectionId = ""
+	}
+	if publish {
+		req.Deliverable = "pull-requests"
+		req.Origin = &pb.Item{Ref: &pb.ItemRef{Provider: "github", Key: "fixture-team/api#812"}, Kind: "issue", Title: "Fix search", ClosingReference: "Fixes #812"}
+	}
+	m, err := f.client.CreatePlannedMission(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retry, err := f.client.CreatePlannedMission(ctx, req)
+	if err != nil || retry.CoordinatorSession != m.CoordinatorSession {
+		t.Fatalf("creation retry: %v %v", retry, err)
+	}
+	plan := plannedSearchFixture
+	if kind == "repair" {
+		plan = strings.Replace(plan, `"search.txt"`, `"repair.txt"`, 1)
+	}
+	if kind == "report" {
+		plan = strings.NewReplacer(`"kind":"code"`, `"kind":"research"`, `"members":["api"]`, `"members":[]`, `"member":"api"`, `"member":"reports"`, `["checks/**"]`, `["@recipe"]`, `"-f","search.txt"`, `"-s","delivery.txt"`).Replace(plan)
+	}
+	doc, err := f.bench.Artifacts.Put(m.CoordinatorWorkspace, artifacts.Put{Title: "Search", Kind: "plan", Format: "json", Content: plan})
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func() *pb.PlannedMission {
+		t.Helper()
+		result, err := f.client.GetPlannedMission(ctx, &pb.GetPlannedMissionRequest{MissionId: m.Id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	wait := func(pred func(*pb.PlannedMission) bool) {
+		t.Helper()
+		deadline := time.Now().Add(15 * time.Second)
+		for {
+			m = get()
+			if pred(m) {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("timed out: %+v", m)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	m = get()
+	m, err = f.client.AttachMissionPlan(ctx, &pb.AttachMissionPlanRequest{MissionId: m.Id, ExpectedGeneration: m.Generation, OperationId: "attach", ArtifactId: doc.ID, Version: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err = f.client.DecideMissionPlan(ctx, &pb.DecideMissionPlanRequest{MissionId: m.Id, ExpectedGeneration: m.Generation, OperationId: "approve", Approve: true, Digest: m.ProposedPlan.Digest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	taskID := "search"
+	act := func(action, subject, digest string) (*pb.PlannedMission, error) {
+		t.Helper()
+		for i := 0; i < 6; i++ {
+			m = get()
+			result, err := f.client.ActOnPlannedMission(ctx, &pb.PlannedActionRequest{MissionId: m.Id, OperationId: fmt.Sprintf("%s-%d", action, m.Generation), ExpectedGeneration: m.Generation, Action: action, TaskId: taskID, SubjectId: subject, ManifestDigest: digest, Note: "Verified the search deliverable"})
+			if status.Code(err) != codes.Aborted || get().Generation == m.Generation {
+				return result, err
+			}
+		}
+		return nil, fmt.Errorf("%s: generation changed on six consecutive reads", action)
+	}
+	if _, err = act("start", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	wait(func(m *pb.PlannedMission) bool { return len(m.Attempts) == 1 && m.Attempts[0].Status == "running" })
+	a := m.Attempts[0]
+	workspace, err := f.bench.Collections.Get(a.WorkspaceId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kind == "report" {
+		doc, err := f.bench.Artifacts.Put(workspace.ID, artifacts.Put{Kind: "report", Title: "Findings", Content: "Evidence collected for the mission"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		m = get()
+		if _, err = f.client.ActOnPlannedMission(ctx, &pb.PlannedActionRequest{MissionId: m.Id, ExpectedGeneration: m.Generation, OperationId: "report-artifact", Action: "report", TaskId: "search", SubjectId: a.Id, ArtifactId: doc.ID, ArtifactVersion: 1}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = f.bench.Artifacts.Put(workspace.ID, artifacts.Put{ID: doc.ID, Content: "Changed after report"}); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		dir := workspace.Members[0].Path
+		if err = os.WriteFile(filepath.Join(dir, "search.txt"), []byte("search\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = act("report", a.Id, ""); err == nil {
+			t.Fatal("dirty output accepted")
+		}
+		if kind == "verifier" {
+			if err = os.Mkdir(filepath.Join(dir, "checks"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err = os.WriteFile(filepath.Join(dir, "checks", "verify"), []byte("changed verifier"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			runGit(t, dir, "add", "checks")
+		}
+		runGit(t, dir, "add", "search.txt")
+		runGit(t, dir, "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-m", "Implement search")
+		if _, err = act("report", a.Id, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wait(func(m *pb.PlannedMission) bool { return m.Attempts[0].Status == "reported" })
+	if _, err = act("finish", a.Id, m.Attempts[0].ManifestDigest); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = act("candidate", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	wait(func(m *pb.PlannedMission) bool { return m.Candidate != nil && m.Candidate.Status == "ready" })
+	c := m.Candidate
+	if _, err = act("accept", c.Id, c.ManifestDigest); err == nil {
+		t.Fatal("accepted without a verified check")
+	}
+	check := &pb.MissionCheckRequest{MissionId: m.Id, OperationId: "check", Criterion: "delivered", SubjectId: c.Id, ManifestDigest: "wrong"}
+	if _, err = f.client.MissionCheck(ctx, check); err == nil {
+		t.Fatal("wrong manifest admitted")
+	}
+	check.ManifestDigest = c.ManifestDigest
+	receipt, err := f.client.MissionCheck(ctx, check)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait(func(m *pb.PlannedMission) bool { return len(m.Checks) == 1 && m.Checks[0].Status != "requested" })
+	if kind == "repair" {
+		if m.Checks[0].Status != "failed" || len(m.Repairs) != 1 || m.Repairs[0].Run != receipt.Id || m.Candidate.Status != "repair-required" {
+			t.Fatal(m.Checks, m.Repairs, m.Candidate)
+		}
+		if _, err = act("accept", c.Id, c.ManifestDigest); err == nil {
+			t.Fatal("failed candidate accepted")
+		}
+		taskID = m.Repairs[0].Id
+		if _, err = act("start", "", ""); err != nil {
+			t.Fatal(err)
+		}
+		wait(func(m *pb.PlannedMission) bool { return len(m.Attempts) == 2 && m.Attempts[1].Status == "running" })
+		repair := m.Attempts[1]
+		workspace, err := f.bench.Collections.Get(repair.WorkspaceId)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := workspace.Members[0].Path
+		if err = os.WriteFile(filepath.Join(dir, "repair.txt"), []byte("verified repair"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		runGit(t, dir, "add", "repair.txt")
+		runGit(t, dir, "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-m", "Repair failed candidate")
+		if _, err = act("report", repair.Id, ""); err != nil {
+			t.Fatal(err)
+		}
+		wait(func(m *pb.PlannedMission) bool { return m.Attempts[1].Status == "reported" })
+		if _, err = act("finish", repair.Id, m.Attempts[1].ManifestDigest); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = act("candidate", "", ""); err != nil {
+			t.Fatal(err)
+		}
+		wait(func(m *pb.PlannedMission) bool { return m.Candidate != nil && m.Candidate.Status == "ready" })
+		if m.Candidate.ManifestDigest == c.ManifestDigest {
+			t.Fatal("repair did not change the candidate")
+		}
+		c = m.Candidate
+		if _, err = act("accept", c.Id, c.ManifestDigest); err == nil {
+			t.Fatal("old evidence counted for repaired candidate")
+		}
+		check.OperationId = "repair-check"
+		check.SubjectId = c.Id
+		check.ManifestDigest = c.ManifestDigest
+		receipt, err = f.client.MissionCheck(ctx, check)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wait(func(m *pb.PlannedMission) bool { return len(m.Checks) == 2 && m.Checks[1].Status != "requested" })
+	}
+	if kind == "report" && (len(c.Reports) != 1 || c.Reports[0].Version != 1 || strings.Contains(c.Reports[0].Content, "Changed")) {
+		t.Fatal(c)
+	}
+	if kind == "verifier" {
+		if receipt.Status != "verifier-changed" || !strings.Contains(receipt.Detail, "checks/verify") {
+			t.Fatal(receipt)
+		}
+		if _, err = act("accept", c.Id, c.ManifestDigest); err == nil {
+			t.Fatal("accepted changed verifier")
+		}
+		m = get()
+		if _, err = f.client.ActOnPlannedMission(ctx, &pb.PlannedActionRequest{MissionId: m.Id, ExpectedGeneration: m.Generation, OperationId: "approve-inputs", Action: "approve-verifier", SubjectId: c.Id, ManifestDigest: c.ManifestDigest, Criterion: "delivered", VerifierDigest: receipt.VerifierDigest, Note: "Reviewed the verifier diff"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = act("accept", c.Id, c.ManifestDigest); err == nil {
+			t.Fatal("accepted without rerunning")
+		}
+		check.OperationId = "check-after-approval"
+		receipt, err = f.client.MissionCheck(ctx, check)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wait(func(m *pb.PlannedMission) bool { return len(m.Checks) == 2 && m.Checks[1].Status != "requested" })
+	}
+	if r := m.Checks[len(m.Checks)-1]; r.Status != "passed" || r.Id != receipt.Id {
+		t.Fatal(r)
+	}
+	if publish {
+		if _, err = act("accept", c.Id, c.ManifestDigest); err == nil {
+			t.Fatal("accepted unpublished PR")
+		}
+		if _, err = act("publish", c.Id, c.ManifestDigest); err != nil {
+			t.Fatal(err)
+		}
+		wait(func(m *pb.PlannedMission) bool { return len(m.Pulls) == 1 && m.Pulls[0].Number > 0 })
+		p := m.Pulls[0]
+		if p.Head != c.Members[0].Commit || p.Repository != "fixture-team/api" {
+			t.Fatal(p)
+		}
+		if _, err = act("accept", c.Id, c.ManifestDigest); err == nil {
+			t.Fatal("accepted failed CI")
+		}
+		fake.Update(func(s *githubtest.Server) {
+			s.Checks[p.Head] = []githubtest.Check{{Name: "build", Status: "completed", Conclusion: "success"}}
+			s.Pulls[p.Repository][0].HeadSHA = "different-published-head"
+		})
+		if _, err = act("accept", c.Id, c.ManifestDigest); err == nil {
+			t.Fatal("accepted a moved PR head")
+		}
+		fake.Update(func(s *githubtest.Server) { s.Pulls[p.Repository][0].HeadSHA = p.Head })
+	}
+	if _, err = act("accept", c.Id, c.ManifestDigest); err != nil {
+		t.Fatal(err)
+	}
+	wait(func(m *pb.PlannedMission) bool { return m.Status == "accepted" })
+	if kind == "local" {
+		closed := m
+		original, err := f.client.CreatePlannedMission(ctx, req)
+		if err != nil || original.Status != "planning" || original.CoordinatorSession != closed.CoordinatorSession {
+			t.Fatal("lost creation reply changed", original, err)
+		}
+		if _, err = act("reopen", "", ""); err != nil {
+			t.Fatal(err)
+		}
+		wait(func(m *pb.PlannedMission) bool { return m.Status == "approved" })
+		if m.Candidate != nil || m.CoordinatorSession == closed.CoordinatorSession || m.CoordinatorWorkspace == closed.CoordinatorWorkspace || m.ApprovedPlan.Digest != closed.ApprovedPlan.Digest {
+			t.Fatal("invalid reopen", m)
+		}
+	}
+}
+
+func TestPlannedConsultantReadsOnlyAssignedSnapshotAndCanSubmit(t *testing.T) {
+	f := newServedRunner(t)
+	ctx := bearer(timeout(t), ownerToken)
+	ws := f.createWorkspace(t, "Council").Collection
+	f.bench.ConsultantTool = f.service.PlannedReviewTool
+	m, err := f.client.CreatePlannedMission(ctx, &pb.CreatePlannedMissionRequest{Title: "Council review", Goal: "Independently assess search", RequestKey: "council", SourceCollectionId: ws.Id, ProfileId: "claude-default", ConsultantProfileId: "claude-default", Permission: "ask", SpendCapMicrousd: 10000000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile("../runner/artifacts/templates/mission-plan.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := f.bench.Artifacts.Put(m.CoordinatorWorkspace, artifacts.Put{Title: "Search", Kind: "plan", Format: "json", Content: string(raw)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err = f.client.AttachMissionPlan(ctx, &pb.AttachMissionPlanRequest{MissionId: m.Id, ExpectedGeneration: m.Generation, OperationId: "attach", ArtifactId: doc.ID, Version: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := f.bench.Planned.Get(m.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	review := st.CurrentRound()
+	fake := f.fake.Session
+	reviewer := bearer(timeout(t), agentToken(t, fake.Open.Env))
+	if fake.Open.Purpose != "mission-consultant" || fake.Open.Permission != "read-only" || fake.Open.Tools == nil {
+		t.Fatalf("unrestricted or unreachable consultant: %q %q", fake.Open.Purpose, fake.Open.Permission)
+	}
+	if _, err = f.client.MissionBoardRead(reviewer, &pb.MissionBoardReadRequest{MissionId: m.Id}); err == nil {
+		t.Fatal("consultant read the board")
+	}
+	if _, err = f.client.GetPlannedMission(reviewer, &pb.GetPlannedMissionRequest{MissionId: m.Id}); err == nil {
+		t.Fatal("consultant read private projection")
+	}
+	v, err := fake.Open.Tools(ctx, "lazybox_mission_review", []byte(`{"action":"view"}`))
+	if err != nil || !strings.Contains(v, review.Digest) {
+		t.Fatal(v, err)
+	}
+	if _, err = fake.Open.Tools(ctx, "lazybox_command", []byte(`{"action":"actions"}`)); err == nil {
+		t.Fatal("consultant gained a command tool")
+	}
+	verdict := &pb.MissionReviewSubmission{MissionId: m.Id, OperationId: "grounded", Cycle: 1, Round: 1, Digest: review.Digest, Verdict: "request-changes", Findings: []*pb.MissionReviewFinding{{Id: "gap", Severity: "blocker", Class: "must-fix", Claim: "Search coverage is limited", Proposal: "Add a negative case", Citations: []string{"plan@" + review.Digest + ":$.tasks[0].missing"}}}}
+	if _, err = f.client.MissionReviewSubmit(reviewer, verdict); err == nil {
+		t.Fatal("unresolved citation accepted")
+	}
+	verdict.OperationId = "corrected"
+	verdict.Findings[0].Citations = []string{"plan@" + review.Digest + ":$.tasks[0].brief"}
+	payload, err := protojson.Marshal(verdict)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args, err := json.Marshal(map[string]string{"action": "submit", "payload": string(payload)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = fake.Open.Tools(ctx, "lazybox_mission_review", args); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.client.MissionReviewView(reviewer, &pb.MissionReviewViewRequest{MissionId: m.Id}); err == nil {
+		t.Fatal("retired reviewer retained its credential")
+	}
+	m, err = f.client.GetPlannedMission(ctx, &pb.GetPlannedMissionRequest{MissionId: m.Id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(m.RequiredExceptions, "gap") {
+		t.Fatal("open blocker missing from decision", m.RequiredExceptions)
+	}
+	if _, err = f.client.DecideMissionPlan(ctx, &pb.DecideMissionPlanRequest{MissionId: m.Id, ExpectedGeneration: m.Generation, OperationId: "silent", Digest: review.Digest, Approve: true}); err == nil {
+		t.Fatal("silent blocker override")
+	}
+}
+
+func TestPlannedQuiesceFencesAndDrainsOnlyMissionResources(t *testing.T) {
+	f := newServedRunner(t)
+	ctx := bearer(timeout(t), ownerToken)
+	ws := f.createWorkspace(t, "Existing").Collection
+	req := &pb.CreatePlannedMissionRequest{Title: "Pilot", Goal: "Keep a resumable plan", RequestKey: "quiesce", ProfileId: "claude-default", Permission: "ask", SpendCapMicrousd: 5000000, SourceCollectionId: ws.Id}
+	m, err := f.client.CreatePlannedMission(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readMarker := func() uint64 {
+		t.Helper()
+		raw, err := os.ReadFile(filepath.Join(f.bench.Config.State, "compat.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var v struct {
+			Min uint64 `json:"minRunnerGeneration"`
+		}
+		if err = json.Unmarshal(raw, &v); err != nil {
+			t.Fatal(err)
+		}
+		return v.Min
+	}
+	if readMarker() != 1 {
+		t.Fatal("first v2 mission did not fence shared runtime")
+	}
+	// CI and release qualification may point this test at the actual R0 executable.
+	if older := os.Getenv("LAZYBOX_TEST_R0_RUNNER"); older != "" {
+		scratch := t.TempDir()
+		cmd := exec.CommandContext(ctx, older, "serve", "--state", f.bench.Config.State, "--config", filepath.Join(scratch, "config.json"), "--actions", filepath.Join(scratch, "actions.yaml"), "--worktrees", filepath.Join(scratch, "worktrees"), "--worker", filepath.Join(scratch, "worker.js"))
+		raw, err := cmd.CombinedOutput()
+		if err == nil || !strings.Contains(string(raw), "requires Runner generation 1") {
+			t.Fatalf("generation-zero Runner preflight: %v %s", err, raw)
+		}
+	}
+	if _, err = f.client.MissionMaintenance(ctx, &pb.MissionMaintenanceRequest{Action: "quiesce"}); err != nil {
+		t.Fatal(err)
+	}
+	if readMarker() != 0 || f.bench.Active(m.CoordinatorSession) {
+		t.Fatal("lowered fence before stopping the coordinator")
+	}
+	state, err := f.bench.History.Get(ctx, m.CoordinatorSession)
+	if err != nil || !state.Snapshot.Closed || state.ResumeBlocked == "" {
+		t.Fatalf("older Runner could resume: %+v %v", state, err)
+	}
+	if _, err = f.bench.Collections.Get(ws.Id); err != nil {
+		t.Fatal(err)
+	}
+	held, err := f.client.GetPlannedMission(ctx, &pb.GetPlannedMissionRequest{MissionId: m.Id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.client.ActOnPlannedMission(ctx, &pb.PlannedActionRequest{MissionId: m.Id, OperationId: "resume", ExpectedGeneration: held.Generation, Action: "resume"}); err != nil {
+		t.Fatal(err)
+	}
+	if readMarker() != 1 {
+		t.Fatal("reactivated without fencing")
+	}
+	if err = f.bench.PreparePlanned(ctx, m.Id); err != nil {
+		t.Fatal(err)
+	}
+	latest, err := f.client.GetPlannedMission(ctx, &pb.GetPlannedMissionRequest{MissionId: m.Id})
+	if err != nil || latest.Status != "planning" || latest.CoordinatorSession == m.CoordinatorSession || latest.CoordinatorWorkspace != m.CoordinatorWorkspace {
+		t.Fatalf("%+v %v", latest, err)
+	}
+	if older := os.Getenv("LAZYBOX_TEST_R0_RUNNER"); older != "" {
+		if _, err = f.client.MissionMaintenance(ctx, &pb.MissionMaintenanceRequest{Action: "quiesce"}); err != nil {
+			t.Fatal(err)
+		}
+		if err = f.bench.Close(); err != nil {
+			t.Fatal(err)
+		}
+		scratch := t.TempDir()
+		cmd := exec.CommandContext(ctx, older, "serve", "--state", f.bench.Config.State, "--config", filepath.Join(scratch, "config.json"), "--actions", filepath.Join(scratch, "actions.yaml"), "--worktrees", filepath.Join(scratch, "worktrees"), "--worker", filepath.Join(scratch, "worker.js"))
+		stdout, err := cmd.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd.Stderr = cmd.Stdout
+		if err = cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		ready := false
+		var log strings.Builder
+		scanner := bufio.NewScanner(stdout)
+		for scanner.Scan() {
+			line := scanner.Text()
+			log.WriteString(line + "\n")
+			if strings.Contains(line, " serving at ") {
+				ready = true
+				break
+			}
+		}
+		if ready {
+			_ = cmd.Process.Signal(syscall.SIGTERM)
+		}
+		if err = cmd.Wait(); !ready || err != nil {
+			t.Fatalf("R0 startup after quiesce: %v %s", err, log.String())
+		}
+	}
+
+}
+
+const plannedSearchFixture = `{"schema":"mission-plan.v1","summary":"Ship search","doneWhen":[{"id":"delivered","text":"search file exists","check":{"member":"api","argv":["/bin/test","-f","search.txt"],"inputs":["checks/**"],"timeout":"15s"},"signoff":"person"}],"tasks":[{"id":"search","title":"Search","kind":"code","members":["api"],"dependsOn":[],"brief":"Create search.txt","doneWhen":[{"id":"implemented","text":"search implemented","signoff":"coordinator"}]}]}`
+
+// TestPlannedMissionBrowserFixture serves the real owner RPC surface for the
+// browser test. Only the provider's proposed plan and committed edit are fixtures.
+func TestPlannedMissionBrowserFixture(t *testing.T) {
+	path := os.Getenv("LAZYBOX_TEST_PLANNED_ENDPOINT")
+	if path == "" {
+		t.Skip("started by test-planned-mission-flow.mjs")
+	}
+	f := newServedRunner(t)
+	ws := f.createWorkspace(t, "Planned source").Collection
+	server := grpc.NewServer(LocalAuthority(ownerToken, f.bench)...)
+	pb.RegisterRunnerServiceServer(server, f.service)
+	handler, err := vanguardgrpc.NewTranscoder(server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	httpServer := httptest.NewServer(handler)
+	defer httpServer.Close()
+	defer server.Stop()
+	raw, _ := json.Marshal(map[string]string{"url": httpServer.URL, "token": ownerToken, "workspace": ws.Id})
+	if err = os.WriteFile(path+".tmp", raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Rename(path+".tmp", path); err != nil {
+		t.Fatal(err)
+	}
+	tick := time.NewTicker(20 * time.Millisecond)
+	defer tick.Stop()
+	docID, worker := "", ""
+	for range tick.C {
+		missions := f.bench.Planned.List()
+		if len(missions) == 0 {
+			continue
+		}
+		m := missions[0]
+		if docID == "" && m.Status == "planning" {
+			d, err := f.bench.Artifacts.Put(m.Workspace, artifacts.Put{Title: "Search", Kind: "plan", Format: "json", Content: plannedSearchFixture})
+			if err != nil {
+				t.Fatal(err)
+			}
+			docID = d.ID
+			if err = os.WriteFile(path+".plan", []byte(docID), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if worker == "" && len(m.Attempts) > 0 && m.Attempts[0].Status == "running" {
+			a := m.Attempts[0]
+			w, err := f.bench.Collections.Get(a.Workspace)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir := w.Members[0].Path
+			if err = os.WriteFile(filepath.Join(dir, "search.txt"), []byte("implemented"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			runGit(t, dir, "add", "search.txt")
+			runGit(t, dir, "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-m", "Implement search")
+			worker = a.ID
+			if err = os.WriteFile(path+".worker", []byte(worker), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err = os.Stat(path + ".done"); err == nil {
+			if m.Status != "accepted" {
+				t.Fatal(m.Status)
+			}
+			return
+		}
+	}
+}

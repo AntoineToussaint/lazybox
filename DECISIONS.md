@@ -295,3 +295,9 @@ renewal/removal UI and validation with two real paid subscriptions remain open.
 ## Recording a resolved decision
 
 For each resolved entry, add the date, decision owner, chosen behavior, alternatives considered, rationale, experiment or audit evidence, affected roadmap packages, and conditions that would reopen it. Update the relevant product, architecture, or MVP document in the same change so the log and working plan remain aligned.
+
+## Planned missions use an additive protocol and a startup generation fence
+
+The fence-only release checks the minimum Runner generation before opening sessions, commands or mission stores. The planned release raises that floor before its first creation. Downgrading to the fence-only release requires confirmed quiescence. Rollback to a pre-fence binary is unsupported. Permanent legacy retirement closes downgrade to a legacy writer.
+
+Planned operations use a separate journal and additive RPCs. Keep the existing Buf baseline and legacy verbs throughout the compatibility window. Retiring the legacy writer on one installation preserves a read-only fold of its journals. Removing protocol fields or methods requires a separate versioned contract decision after the drain. [Mission rollout](MISSIONS.md#storage-compatibility-and-rollout)

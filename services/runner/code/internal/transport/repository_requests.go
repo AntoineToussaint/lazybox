@@ -63,6 +63,9 @@ func (s *Service) ListWorkspaceRepositories(_ context.Context, r *pb.ListWorkspa
 }
 
 func (s *Service) RequestRepository(ctx context.Context, r *pb.RequestRepositoryRequest) (*pb.RepositoryRequest, error) {
+	if mission, _ := s.Bench.PlannedPrincipal(callerSession(ctx)); mission != "" {
+		return nil, grpcError(codes.PermissionDenied, errors.New("revise the mission plan to change repository membership"))
+	}
 	if r.SessionId == "" {
 		return nil, grpcError(codes.InvalidArgument, errors.New("session required"))
 	}

@@ -1,3 +1,4 @@
+import { PlannedMissionDecisions } from './PlannedMissionDecisions';
 import { acceptsSpeaker, workspaceSpeaker } from './voice/voice-floor';
 import { quickQuestion } from './voice/quick-question';
 import { peekProps } from './peek-model';
@@ -129,6 +130,7 @@ function InboxDialog({ inbox, collections, selection, onClose, onOpen }: { inbox
     </header>
     <div className="inbox-body">
       <MissionInboxSection onOpen={onOpen}/>
+      <PlannedMissionDecisions/>
       <PullRequestInboxSection collections={collections} onOpen={onOpen}/>
       <GitHubInboxSections collections={collections} onOpen={onOpen}/>
       {!inbox.rows.length && <div className="inbox-empty"><Icon name="inbox" size={28}/><strong>No conversations yet</strong><p>Agents that need you will show up here, from every workspace.</p></div>}

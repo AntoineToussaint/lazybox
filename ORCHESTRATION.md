@@ -1,5 +1,7 @@
 # Orchestration: missions, events and a configurable process
 
+For the current planned workflow and rollout, see [Missions](MISSIONS.md). This document describes the legacy workflow.
+
 How Lazybox should let an agent manage other agents on one machine: keep the
 mission, split it into goals and tasks, start and watch workers, move work
 through phases, and leave a record a person can trust. It is a design,

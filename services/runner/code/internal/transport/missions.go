@@ -100,6 +100,11 @@ func (s *Service) CreateMission(ctx context.Context, r *pb.CreateMissionRequest)
 	if prior := store.Created(r.RequestKey); prior != nil {
 		return s.wireMission(ctx, prior, nil, true), nil
 	}
+	release, err := s.Bench.AdmitLegacyCreation()
+	if err != nil {
+		return nil, pilotError(err)
+	}
+	defer release()
 	collection, title, item, preset := r.CollectionId, r.Title, r.Origin, r.Preset
 	if r.StartFrom != "" {
 		if r.RequestKey == "" {

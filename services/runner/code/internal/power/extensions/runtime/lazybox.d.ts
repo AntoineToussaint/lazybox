@@ -127,7 +127,7 @@ declare namespace Lazybox {
     /** read:commands — a conversation's command runs, never their output. */
     commands: { list(sessionId: string): Promise<{ commands: Command[] }> };
     /** read:missions */
-    missions: { list(): Promise<{ missions: Mission[] }> };
+    missions: { list(): Promise<{ missions: Mission[] }>; /** read:mission-board */ board(missionId: string, afterSequence?: string): Promise<{ entries: {sequence: string; replyTo: string; actor: string; recipient: string; text: string}[] }> };
     /** read:usage — tokens and cost by workspace, conversation and model; with series, hour by hour too. */
     usage: { read(options?: { workspaceId?: string; series?: boolean }): Promise<Usage> };
     /** show:conversations — shows a conversation in the window. */

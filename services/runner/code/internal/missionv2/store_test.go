@@ -1,0 +1,243 @@
+package missionv2
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+)
+
+func planFixture(t *testing.T) *Plan {
+	t.Helper()
+	b, err := os.ReadFile("../runner/artifacts/templates/mission-plan.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := ParsePlan(string(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+func TestPlanActivationRequiresOrderedWritersAndIndependentMissionChecks(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		edit  func(*Plan)
+		valid bool
+	}{
+		{"valid", func(*Plan) {}, true},
+		{"review-disabled", func(p *Plan) { p.DoneWhen[0].Signoff = "reviewer" }, false},
+		{"mission-check-missing", func(p *Plan) { p.DoneWhen[0].Check = nil }, false},
+		{"task-reviewer", func(p *Plan) { p.Tasks[0].DoneWhen[0].Signoff = "reviewer" }, false},
+		{"missing-member", func(p *Plan) { p.Tasks[0].Members = []string{"foreign"} }, false},
+		{"parallel", func(p *Plan) { t2 := p.Tasks[0]; t2.ID = "second"; p.Tasks = append(p.Tasks, t2) }, false},
+		{"ordered", func(p *Plan) {
+			t2 := p.Tasks[0]
+			t2.ID = "second"
+			t2.DependsOn = []string{"search"}
+			p.Tasks = append(p.Tasks, t2)
+		}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := planFixture(t)
+			tc.edit(p)
+			err := p.Activate([]string{"api"}, false)
+			if (err == nil) != tc.valid {
+				t.Fatal(err)
+			}
+		})
+	}
+	p := planFixture(t)
+	p.Tasks[0].DependsOn = []string{"search"}
+	b, _ := json.Marshal(p)
+	if _, err := ParsePlan(string(b)); err == nil {
+		t.Fatal("cycle accepted")
+	}
+}
+func TestStoreRecoversOriginalOutcomeAndDropsTornDecision(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	members := []Member{{"api", "repo", "base"}}
+	calls := 0
+	before := func() error { calls++; return nil }
+	baseline := func() ([]Member, error) { return members, nil }
+	req := Creation{Title: "One", SpendCap: 500000}
+	m, err := s.Create("create", req, baseline, before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 {
+		t.Fatal(calls)
+	}
+	// Concurrent reserves cannot both commit the same last fraction of budget.
+	var wg sync.WaitGroup
+	admitted := make(chan bool, 4)
+	for _, op := range []string{"a", "b", "c", "d"} {
+		wg.Add(1)
+		go func() { defer wg.Done(); _, err := s.Reserve(m.ID, m.Head, op, op, 0); admitted <- err == nil }()
+	}
+	wg.Wait()
+	close(admitted)
+	count := 0
+	for ok := range admitted {
+		if ok {
+			count++
+		}
+	}
+	if count != 2 {
+		t.Fatal(count)
+	}
+	stream, err := s.stream(m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = stream.compact(); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(filepath.Join(dir, "missions-v2", m.ID+".jsonl"), os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.WriteString(`{"type":"plan.approved"`); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	recovered, err := s.Get(m.ID)
+	if err != nil || recovered.Generation != 3 || s.ActorMission(m.Head) != m.ID {
+		t.Fatal(recovered, err)
+	}
+	prior, err := s.Create("create", req, baseline, before)
+	if err != nil || prior.Generation != 1 || prior.Head != m.Head || calls != 1 {
+		t.Fatal(prior, err)
+	}
+	req.Title = "different"
+	if _, err = s.Create("create", req, baseline, before); !errors.Is(err, ErrConflict) {
+		t.Fatal(err)
+	}
+	var operation string
+	for _, r := range recovered.Reservations {
+		operation = r.Operation
+		break
+	}
+	unlock, ok := s.Admission(m.ID, m.Head, operation, 0)
+	if !ok {
+		t.Fatal("missing reservation")
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = s.Change(m.ID, "owner", "hold", true, func(State) (Event, error) { return Event{Type: "mission.control", Held: true, Cap: 500000}, nil })
+	}()
+	select {
+	case <-done:
+		t.Fatal("hold raced past paid admission")
+	case <-time.After(10 * time.Millisecond):
+	}
+	unlock()
+	<-done
+	if _, ok = s.Admission(m.ID, m.Head, operation, 0); ok {
+		t.Fatal("held turn admitted")
+	}
+}
+func TestTransitiveInputsAndStaleDescendantCannotEnterCandidate(t *testing.T) {
+	p := planFixture(t)
+	second := p.Tasks[0]
+	second.ID = "docs"
+	second.Members = []string{"docs"}
+	second.DependsOn = []string{"search"}
+	second.DoneWhen = []Criterion{{ID: "documented", Text: "Documented", Signoff: "person"}}
+	third := second
+	third.ID = "release"
+	third.Members = []string{"api", "docs"}
+	third.DependsOn = []string{"docs"}
+	third.DoneWhen = []Criterion{{ID: "tagged", Text: "Tagged", Signoff: "person"}}
+	p.Tasks = append(p.Tasks, second, third)
+	b, _ := json.Marshal(p)
+	_, policy, _ := ParsePolicy(DefaultPolicy)
+	st := State{Status: "approved", Approved: &Pin{Content: string(b), Digest: "p"}, Mission: Mission{PolicyPin: policy, Baseline: []Member{{"api", "same", "a"}, {"docs", "same", "d"}, {"other", "else", "o"}}}}
+	for _, task := range p.Tasks {
+		a, err := st.NewAttempt(task.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		foldAttempt(&st, Event{Type: "task.reserved", Attempt: &a})
+		if task.ID == "release" && (a.Inputs[0].Commit != "search-api" || a.Inputs[1].Commit != "docs-docs") {
+			t.Fatal(a.Inputs)
+		}
+		a.Status = "done"
+		a.Outputs = slices.Clone(a.Inputs)
+		for i := range a.Outputs {
+			a.Outputs[i].Commit = task.ID + "-" + a.Outputs[i].Key
+		}
+		foldAttempt(&st, Event{Type: "task.done", Attempt: &a})
+	}
+	c, err := st.NewCandidate()
+	if err != nil || c.Members[0].Commit != "release-api" || c.Members[1].Commit != "release-docs" || c.Members[2].Commit != "o" {
+		t.Fatal(c, err)
+	}
+	a, err := st.NewAttempt("search")
+	if err != nil {
+		t.Fatal(err)
+	}
+	foldAttempt(&st, Event{Type: "task.reserved", Attempt: &a})
+	if st.CurrentAttempt("release").Status != "stale" || st.CurrentAttempt("docs").Status != "stale" {
+		t.Fatal(st.Attempts)
+	}
+	if _, err := st.NewCandidate(); err == nil {
+		t.Fatal("accepted stale output")
+	}
+}
+
+func TestClockPicksOneIntentAcrossDowntimeAndReplaysUnknown(t *testing.T) {
+	p := planFixture(t)
+	body, _ := json.Marshal(p)
+	_, policy, _ := ParsePolicy(DefaultPolicy)
+	now := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	st := State{Generation: 12, Status: "approved", Approved: &Pin{Content: string(body), Digest: "p"}, Progress: 11,
+		Mission: Mission{Head: "head", Creation: Creation{Supervised: true}, PolicyPin: policy}}
+	st.Board = []Post{{Sequence: 7, Actor: "worker", Recipient: "coordinator", Text: "first"}}
+	tick, ok := st.DecideTick(now, 4, true, "")
+	if !ok || tick.Action != "wake" || tick.BoardThrough != 7 {
+		t.Fatal(tick)
+	}
+	fold(&st, Event{Type: "tick.decided", Sequence: 13, At: now, Tick: &tick})
+	if _, ok := st.DecideTick(now.Add(time.Hour), 5, true, ""); ok {
+		t.Fatal("second intent while delivery is unknown")
+	}
+	tick.Outcome = "delivery-unknown"
+	tick.ExistingReceipt = true
+	fold(&st, Event{Type: "tick.result", Sequence: 14, At: now, Tick: &tick})
+	if st.UnknownWakes != 1 || st.RecoveredReceipts != 1 || st.BoardCursor != 7 {
+		t.Fatal(st.Tick, st.BoardCursor)
+	}
+	if !st.Held {
+		t.Fatal("uncertain delivery must hold the mission")
+	}
+	fold(&st, Event{Type: "mission.control", Actor: "owner", Sequence: 15, At: now.Add(time.Minute), Held: false})
+	st.Attempts = []Attempt{{ID: "a", Task: p.Tasks[0].ID, Plan: "p", Status: "done"}}
+	tick, ok = st.DecideTick(now.Add(24*time.Hour), 5, false, "auth_required")
+	if !ok || tick.Action != "escalate" || tick.SlotsElapsed != 8640 {
+		t.Fatal(tick)
+	}
+	tick, ok = st.DecideTick(now.Add(24*time.Hour), 5, false, "")
+	if !ok || tick.Action != "evaluate" {
+		t.Fatal("completion should not wait for idle grace", tick)
+	}
+}

@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/atomicfile"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/process"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/recordlog"
 )
@@ -28,6 +29,7 @@ var ErrFull = recordlog.ErrFull
 // and the folded state of each, rebuilt on every append. It is the only
 // writer of those files.
 type Store struct {
+	frozen   atomic.Bool
 	changed  chan struct{}
 	mu       sync.Mutex
 	dir      string
@@ -54,6 +56,11 @@ func Open(dir string) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{changed: make(chan struct{}, 1), dir: dir, missions: map[string]*mission{}, Now: func() time.Time { return time.Now().UTC() }}
+	if _, err := os.Stat(filepath.Join(dir, "legacy-retired")); err == nil {
+		s.frozen.Store(true)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
 	entries, err := os.ReadDir(missions)
 	if err != nil {
 		return nil, err
@@ -65,7 +72,11 @@ func Open(dir string) (*Store, error) {
 		}
 		id := strings.TrimSuffix(name, ".jsonl")
 		m := &mission{path: filepath.Join(missions, name)}
-		m.log, m.events, m.err = recordlog.Open[Event](m.path, missionLimit)
+		if s.Frozen() {
+			m.events, m.err = recordlog.Read[Event](m.path)
+		} else {
+			m.log, m.events, m.err = recordlog.Open[Event](m.path, missionLimit)
+		}
 		if m.err == nil {
 			// Replay leniently: an event a newer Runner wrote stays in the log.
 			m.state = Replay(m.events)
@@ -83,6 +94,34 @@ func Open(dir string) (*Store, error) {
 		s.missions[id] = m
 	}
 	return s, nil
+}
+
+func (s *Store) Frozen() bool { return s.frozen.Load() }
+
+// Retire disables all mutations under the store lock after every journal can
+// be read and has either accepted delivery or confirmed cancellation cleanup.
+func (s *Store) Retire() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.Frozen() {
+		return nil
+	}
+	for _, m := range s.missions {
+		if m.err != nil || m.state == nil || !m.state.Accepted && !m.state.Stopped && !m.state.Deleted {
+			return errors.New("finish active missions and cancellation cleanup before retiring legacy")
+		}
+	}
+	if err := atomicfile.WriteFile(filepath.Join(s.dir, "legacy-retired"), []byte("frozen-v1\n")); err != nil {
+		return err
+	}
+	s.frozen.Store(true)
+	for _, m := range s.missions {
+		if m.log != nil {
+			_ = m.log.Close()
+			m.log = nil
+		}
+	}
+	return nil
 }
 
 // Close releases every log.
@@ -192,6 +231,9 @@ func (s *Store) CreateMission(actor Actor, idempotency string, payload MissionPa
 	if prior := s.createdLocked(idempotency); prior != nil {
 		return prior, nil
 	}
+	if s.Frozen() {
+		return nil, refuse("legacy mission history is read-only")
+	}
 	if pin.Repository != "" {
 		digest := pin.RepositoryLayer().Digest
 		if digest == "" {
@@ -261,6 +303,9 @@ func (s *Store) Append(missionID string, drafts ...Draft) (*State, []Event, erro
 }
 
 func (s *Store) appendLocked(m *mission, missionID string, drafts []Draft) ([]Event, error) {
+	if s.Frozen() {
+		return nil, refuse("legacy mission history is read-only")
+	}
 	at := s.Now().UTC()
 	seq := m.state.Seq
 	var events []Event

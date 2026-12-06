@@ -19,7 +19,7 @@ export function useWorkspaceCatalog(api: RunnerClient) {
       const sentAt = Date.now();
       // Bounded: a request stuck on a Runner that is going away must not stop
       // this poll from reaching its successor.
-      try { const result = await api.listCollections({}, { signal: control.signal, timeoutMs: 10000 }); if (!control.signal.aborted) { failingSince = undefined; setCollections(result.collections); setCatalogLoaded(true); setCatalogError(''); } }
+      try { const result = await api.listCollections({}, { signal: control.signal, timeoutMs: 10000 }); if (!control.signal.aborted) { failingSince = undefined; setCollections(result.collections.filter(c=>!c.missionId)); setCatalogLoaded(true); setCatalogError(''); } }
       catch (error) {
         if (control.signal.aborted) return;
         const failure = refreshFailure(failingSince, sentAt, Date.now(), error);

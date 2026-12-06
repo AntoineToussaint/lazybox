@@ -106,6 +106,8 @@ jobs:
       # box; a runner is ours alone, so builds use every core.
       - name: Use every core for builds
         run: echo "GO_BUILD_JOBS=$(sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
+      - name: Verify planned mission rollback with the fence-release Runner
+        run: npm run test:mission-compat
       - name: Vet
         run: make check-go GOMAXPROCS="$GO_BUILD_JOBS"
       - name: Test (GOMAXPROCS = cores)

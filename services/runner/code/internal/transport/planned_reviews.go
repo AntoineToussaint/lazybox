@@ -1,0 +1,178 @@
+package transport
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/missionv2"
+	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
+	"google.golang.org/grpc/codes"
+)
+
+func (s *Service) MissionReviewView(ctx context.Context, r *pb.MissionReviewViewRequest) (*pb.MissionReviewSubject, error) {
+	st, err := s.pilot(r.MissionId)
+	if err != nil {
+		return nil, pilotError(err)
+	}
+	current := st.CurrentRound()
+	if current == nil || current.Closed || current.Execution != callerSession(ctx) || !time.Now().Before(current.Deadline) {
+		return nil, grpcError(codes.PermissionDenied, errors.New("no current review assignment"))
+	}
+	out := wireSubject(st, *current)
+	for _, prior := range st.Rounds {
+		if prior.Phase != current.Phase || prior.Number >= current.Number || prior.Cycle != current.Cycle {
+			continue
+		}
+		if prior.Review != nil {
+			for _, f := range prior.Review.Findings {
+				out.OwnFindings = append(out.OwnFindings, &pb.MissionReviewFinding{Id: f.ID, Claim: f.Claim, Severity: f.Severity, Class: f.Class, Citations: f.Citations, Proposal: f.Proposal})
+			}
+		}
+		for finding, resp := range prior.Responses {
+			out.OwnResponses = append(out.OwnResponses, &pb.MissionFindingResponse{Cycle: prior.Cycle, Round: prior.Number, FindingId: finding, Decision: resp.Decision, Note: resp.Note, Task: resp.Task})
+		}
+	}
+	return out, nil
+}
+
+func (s *Service) MissionReviewSubmit(ctx context.Context, r *pb.MissionReviewSubmission) (*pb.MissionReviewReceipt, error) {
+	st, err := s.pilot(r.MissionId)
+	if err != nil {
+		return nil, pilotError(err)
+	}
+	actor := callerSession(ctx)
+	cr := st.CurrentRound()
+	if actor == "" || cr == nil || !slices.ContainsFunc(st.Rounds, func(v missionv2.Round) bool { return v.Execution == actor }) {
+		return nil, grpcError(codes.PermissionDenied, errors.New("assigned consultant required"))
+	}
+	rev := missionv2.Review{Verdict: r.Verdict, Criteria: r.Criteria}
+	for _, f := range r.Findings {
+		if f == nil {
+			return nil, pilotError(errors.New("missing finding"))
+		}
+		rev.Findings = append(rev.Findings, missionv2.Finding{ID: f.Id, Severity: f.Severity, Class: f.Class, Claim: f.Claim, Proposal: f.Proposal, Citations: f.Citations})
+	}
+	// An invalid submission is recorded as a concern, never as a verdict. A
+	// corrected submission uses a fresh key and supersedes the concern.
+	st, err = s.Bench.Planned.Change(st.ID, actor, r.OperationId, r, func(st missionv2.State) (missionv2.Event, error) {
+		cr := st.CurrentRound()
+		if cr == nil {
+			return missionv2.Event{}, missionv2.ErrConflict
+		}
+		var assigned *missionv2.Round
+		for i := range st.Rounds {
+			if st.Rounds[i].Execution == actor {
+				assigned = &st.Rounds[i]
+				break
+			}
+		}
+		if assigned == nil || assigned.Digest != r.Digest || assigned.Number != r.Round || assigned.Cycle != r.Cycle {
+			return missionv2.Event{}, fmt.Errorf("%w: current review subject is %s", missionv2.ErrConflict, cr.Digest)
+		}
+		if cr.Execution != actor || cr.Closed || !time.Now().Before(cr.Deadline) {
+			return missionv2.Event{Type: "council.late", Review: &rev, Finding: actor}, nil
+		}
+		if cr.Phase == "delivery" {
+			p, err := missionv2.ParsePlan(st.Approved.Content)
+			if err != nil {
+				return missionv2.Event{}, err
+			}
+			for id := range rev.Criteria {
+				if !slices.ContainsFunc(p.DoneWhen, func(c missionv2.Criterion) bool { return c.ID == id }) {
+					return missionv2.Event{}, fmt.Errorf("unknown mission criterion %s", id)
+				}
+			}
+		}
+		if err := cr.ValidateReview(rev, func(c string) error {
+			if strings.HasPrefix(c, "report@") {
+				digest, line, ok := strings.Cut(strings.TrimPrefix(c, "report@"), ":")
+				n, err := strconv.Atoi(line)
+				if !ok || err != nil || n < 1 {
+					return errors.New("expected report@digest:line")
+				}
+				for _, doc := range cr.Reports {
+					if doc.Digest == digest && n <= strings.Count(strings.TrimSuffix(doc.Content, "\n"), "\n")+1 {
+						return nil
+					}
+				}
+				return errors.New("line absent from pinned reports")
+			}
+			if strings.HasPrefix(c, "plan@") {
+				return missionv2.ResolvePlanCitation(cr.Plan, c)
+			}
+			member, rest, ok := strings.Cut(c, "@")
+			if !ok {
+				return errors.New("expected member@commit:path:line")
+			}
+			sha, rest, ok := strings.Cut(rest, ":")
+			at := strings.LastIndex(rest, ":")
+			if !ok || at < 1 {
+				return errors.New("expected a path and line number")
+			}
+			line, err := strconv.Atoi(rest[at+1:])
+			if err != nil {
+				return err
+			}
+			return s.Bench.Collections.CitedLine(ctx, cr.Workspace, member, sha, rest[:at], line)
+		}); err != nil {
+			return missionv2.Event{Type: "council.concern", Review: &rev, Note: err.Error()}, nil
+		}
+		return missionv2.Event{Type: "council.reviewed", Review: &rev}, nil
+	})
+	if err != nil {
+		return nil, pilotError(err)
+	}
+	cr = st.CurrentRound()
+	if st.LastLate == st.Generation {
+		return &pb.MissionReviewReceipt{Outcome: "late"}, nil
+	}
+	if cr.Concern != "" {
+		return nil, pilotError(errors.New(cr.Concern))
+	}
+	if cr.Closed && cr.Outcome == "submitted" {
+		s.Bench.SchedulePlanned(st.ID)
+	}
+	if !cr.Closed || cr.Outcome != "submitted" {
+		return &pb.MissionReviewReceipt{Outcome: "late"}, nil
+	}
+	return &pb.MissionReviewReceipt{Outcome: "submitted"}, nil
+}
+
+func (s *Service) RespondMissionFinding(ctx context.Context, r *pb.MissionFindingResponse) (*pb.PlannedMission, error) {
+	st, err := s.pilot(r.MissionId)
+	if err != nil {
+		return nil, pilotError(err)
+	}
+	actor, err := pilotActor(ctx, st, "head")
+	if err != nil {
+		return nil, err
+	}
+	st, err = s.Bench.Planned.Change(st.ID, actor, r.OperationId, r, func(st missionv2.State) (missionv2.Event, error) {
+		cr := st.CurrentRound()
+		if cr == nil || cr.Cycle != r.Cycle || cr.Number != r.Round || cr.Review == nil || !slices.ContainsFunc(cr.Review.Findings, func(f missionv2.Finding) bool { return f.ID == r.FindingId }) {
+			return missionv2.Event{}, missionv2.ErrConflict
+		}
+		if !slices.Contains([]string{"accepted", "rejected", "deferred"}, r.Decision) || strings.TrimSpace(r.Note) == "" {
+			return missionv2.Event{}, errors.New("give a finding decision and rationale")
+		}
+		if r.Decision == "deferred" {
+			if st.Proposed == nil {
+				return missionv2.Event{}, missionv2.ErrConflict
+			}
+			p, err := missionv2.ParsePlan(st.Proposed.Content)
+			if err != nil || !slices.ContainsFunc(p.Tasks, func(t missionv2.Task) bool { return t.ID == r.Task }) {
+				return missionv2.Event{}, fmt.Errorf("unknown deferred task %q", r.Task)
+			}
+		}
+		return missionv2.Event{Type: "council.responded", Finding: r.FindingId, Response: &missionv2.Response{Decision: r.Decision, Note: r.Note, Task: r.Task}}, nil
+	})
+	if err != nil {
+		return nil, pilotError(err)
+	}
+	return wirePlannedMission(st), nil
+}

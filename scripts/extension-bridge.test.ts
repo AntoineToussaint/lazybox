@@ -48,6 +48,14 @@ test('every method needs its grant; do needs do:<that action>', async () => {
   assert.equal(await host({ not: 'ours' }), undefined);
 });
 
+test('reading mission status and reading contributor messages have separate grants', async () => {
+  const summary = createBridgeHost({ grants: ['read:missions'], handlers: handlers() });
+  assert.equal((await summary(req('missions.board', { missionId: 'one' })))?.error?.grant, 'read:mission-board');
+  const board = createBridgeHost({ grants: ['read:mission-board'], handlers: handlers() });
+  assert.deepEqual((await board(req('missions.board', { missionId: 'one' })))?.result, { ok: 'missions.board' });
+  assert.equal((await board(req('missions.list')))?.error?.grant, 'read:missions');
+});
+
 test('a handler failure is an error reply, never a throw', async () => {
   const host = createBridgeHost({ grants: ['read:sessions', 'read:usage', 'read:missions', 'read:commands'], handlers: handlers({
     'sessions.list': async () => { throw new ConnectError('denied', Code.PermissionDenied); },
@@ -142,7 +150,7 @@ test('the bridge client, its types and the Runner agree on every method and gran
   const called = new Set([...sdk.matchAll(/call\('([a-z.]+)'/g)].map(m => m[1]));
   assert.deepEqual([...called].sort(), Object.keys(bridgeMethods).sort());
   assert.match(sdk, new RegExp(`var PROTOCOL = ${BRIDGE_PROTOCOL};`));
-  const goGrants = [...goSource.matchAll(/Grant\w+\s+= "([a-z:]+)"/g)].map(m => m[1]).filter(g => g !== 'do:');
+  const goGrants = [...goSource.matchAll(/Grant\w+\s+= "([a-z:-]+)"/g)].map(m => m[1]).filter(g => g !== 'do:');
   const bridgeGrants = [...new Set(Object.values(bridgeMethods).filter(g => g && g !== 'do:'))];
   // The Runner itself acts on these, not a panel: it schedules scan:disk and serves its report
   // on the content origin, answers routine questions (Clone Me) and reviews archives (Compound Engineering).

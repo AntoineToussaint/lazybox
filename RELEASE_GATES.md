@@ -251,6 +251,18 @@ it tested mixes modules served before the edit with modules compiled after.
 relative to a short calibration conversation opened alongside it. The
 absolute budgets apply only with `PERF_STRICT=1`, on a quiet machine.
 
+### Review screenshots are not checks
+
+A suite's `.cache/*.png` screenshots are for people reviewing a run, uploaded
+when a shard fails; nothing reads them back. Capturing one needs the page's
+renderer to produce a frame, which a loaded runner can delay past a step's
+timeout after every assertion of the step has passed (new-task in CI run
+47587477199: "fonts loaded", then the screenshot's timeout). Take them with
+`reviewShot` (`scripts/fixtures/review-shot.mjs`): within the step's own
+timeout, a frame not produced in time is skipped and logged, and any other
+failure still fails the gate. It never waits longer or retries
+(`scripts/review-shot.test.ts` reproduces the stall).
+
 ### Flaky in CI
 
 GitHub's runners are slower than a development machine (a few cores, a

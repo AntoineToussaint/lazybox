@@ -17,6 +17,7 @@ import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectContextPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
+import { reviewShot } from './fixtures/review-shot.mjs';
 
 const f = await startRunnerFixture();
 f.completeGitHub();
@@ -34,7 +35,8 @@ try {
   for (const scheme of ['dark', 'light']) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
     const errors = await collectContextPageErrors(context);
-    await context.addInitScript(() => localStorage.setItem('lazybox:workspace.conversation-tabs', 'off'));
+    // Only the app's own pages: the browser's first, blank document has no storage to write (Chromium refuses it).
+    await context.addInitScript(() => { if (location.protocol === 'http:') localStorage.setItem('lazybox:workspace.conversation-tabs', 'off'); });
     const page = await context.newPage(); page.setDefaultTimeout(15000);
     await page.goto(`${base}#token=${f.token}`);
 
@@ -42,7 +44,7 @@ try {
     const start = page.getByRole('region', { name: 'Start' });
     await expect(start.getByRole('heading', { name: 'Start something' })).toBeVisible();
     await expect(start.getByRole('button', { name: /New task/ })).toContainText('⌘N');
-    if (scheme === 'dark') await page.screenshot({ path: '.cache/new-sheet-empty-state-dark.png' });
+    if (scheme === 'dark') await reviewShot(page, { path: '.cache/new-sheet-empty-state-dark.png' });
 
     // ⌘N: the sheet, the message box focused.
     await page.keyboard.press('Meta+n');
@@ -76,7 +78,7 @@ try {
       await expect(sheet.getByTestId('new-task-branch')).toHaveText('feature/add-a-response-cache-to-the-api');
       await expect(sheet.locator('.new-task-name')).toHaveText('Add a response cache to the API');
       await search.fill('');
-      await page.screenshot({ path: '.cache/new-sheet-repos-dark.png' });
+      await reviewShot(page, { path: '.cache/new-sheet-repos-dark.png' });
       // Backspace in the empty search removes the last chip; picking again restores it.
       await page.keyboard.press('Backspace');
       await expect(sheet.locator('.new-task-chip')).toHaveCount(1);
@@ -119,8 +121,8 @@ try {
       // Mode: plan first.
       await sheet.getByRole('combobox', { name: 'Mode' }).selectOption('plan');
       await page.mouse.move(0, 0);
-      await sheet.screenshot({ path: '.cache/new-sheet-dark.png' });
-      await page.screenshot({ path: '.cache/new-sheet-page-dark.png' });
+      await reviewShot(sheet, { path: '.cache/new-sheet-dark.png' });
+      await reviewShot(page, { path: '.cache/new-sheet-page-dark.png' });
 
       // Enter in the message: the workspace, then the conversation, then the message — once each.
       await sheet.getByLabel('Personality').selectOption('hands-on-v2');
@@ -173,7 +175,7 @@ try {
       await expect(webPicker.locator('.start-from-section')).toHaveText(['Active', 'All branches']);
       await expect(webPicker.getByRole('option').nth(1)).toHaveText('feat/v2-command-output');
       await page.mouse.move(0, 0);
-      await sheet.screenshot({ path: '.cache/new-sheet-start-from-dark.png' });
+      await reviewShot(sheet, { path: '.cache/new-sheet-start-from-dark.png' });
       await webPicker.getByRole('combobox').fill('rel');
       await expect(webPicker.getByRole('option').first()).toHaveText('release/1.4');
       await webPicker.getByRole('option', { name: 'release/1.4' }).click();
@@ -254,9 +256,9 @@ try {
       // Light: the sheet as a person first sees it, remembered repositories and all.
       await prompt.fill(PROMPT);
       await page.mouse.move(0, 0);
-      await sheet.screenshot({ path: '.cache/new-sheet-light.png' });
+      await reviewShot(sheet, { path: '.cache/new-sheet-light.png' });
       await sheet.getByRole('combobox', { name: 'Add a repository' }).focus();
-      await page.screenshot({ path: '.cache/new-sheet-repos-light.png' });
+      await reviewShot(page, { path: '.cache/new-sheet-repos-light.png' });
       await page.keyboard.press('Escape');
       await page.keyboard.press('Escape');
       await expect(sheet).toHaveCount(0);
@@ -269,7 +271,7 @@ try {
     const box = await sheet.boundingBox();
     assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= 1024 && box.y + box.height <= 680, `the sheet fits at 1024×680: ${JSON.stringify(box)}`);
     await page.mouse.move(0, 0);
-    await page.screenshot({ path: `.cache/new-sheet-1024-${scheme}.png` });
+    await reviewShot(page, { path: `.cache/new-sheet-1024-${scheme}.png` });
     await page.keyboard.press('Escape');
     await drainPageErrors(errors);
     assert.deepEqual(errors, [], `no page errors (${scheme})`);

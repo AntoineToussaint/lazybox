@@ -113,18 +113,21 @@ and choose the branch and **full**. Manual runs default to full.
 | Catalog, spelling, export, private-file checks | Yes | Yes |
 | TypeScript, client and worker tests | Yes | Yes |
 | Codefly and Buf regeneration, wire compatibility | Yes | Yes |
-| Linux Go | Format, vet and the tests (`make test`) | Format, vet, the tests and restart race checks |
-| macOS Go and launcher | — | Full tests, restart race checks and launcher tests |
-| macOS Tauri | — | Build, format, tests and clippy |
+| Linux Go | Format, vet and the tests (`make test`); restart race checks when the change touches the restart packages | Format, vet, the tests and restart race checks |
+| macOS Go and launcher | When the change touches the launcher scripts | Full tests, restart race checks and launcher tests |
+| macOS Tauri | When the change touches the Tauri crate or the snippet helper | Build, format, tests and clippy |
 | Playwright | Every UI gate, across ten shards | Every UI gate, across ten shards |
 
 Both profiles publish the `ci` result. Fast CI runs the Go, client and worker
 unit suites and every UI gate before merge. When it ran only a few UI gates,
 changes that broke the others merged, and later failures went unseen while
-`main` was red (2026-11-25 to 2026-11-30). It does not run the launcher
-suite (`make test-environments`) or the Tauri crate's tests, which need macOS:
-a change to the launcher or the desktop host is qualified by a manual full run
-or by the push to `main`. What a packaged desktop build does to the pages it
+`main` was red (2026-11-25 to 2026-11-30). The launcher suite
+(`make test-environments`), the Tauri crate's tests and the restart race checks
+run on a pull request only when it changes what they check
+(`scripts/ci-changes.mjs`, from the files the pull request changes; a change to
+`ci.yml` or the `Makefile` runs them all). Before that rule, a pull request that
+added Tauri commands merged its tests unrun, and only a hand-run
+`make check-desktop` caught that three of them checked no caller. What a packaged desktop build does to the pages it
 serves is checked on every pull request by the `packaged-pages` gate
 (`scripts/test-packaged-pages.mjs`): it builds the desktop UI, serves it under
 the app's Content-Security-Policy as Tauri rewrites it, and fails when the

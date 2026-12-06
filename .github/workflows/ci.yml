@@ -1,6 +1,8 @@
 # Pull requests run the fast Linux profile: the Go, client and worker unit
 # suites and every UI gate. The launcher suite (make test-environments) and the
-# Tauri crate's tests need macOS and run in the full profile only. Main, release
+# Tauri crate's tests need macOS and run in the full profile, and in a pull
+# request that changes what they check (scripts/ci-changes.mjs), as do the
+# race checks of the restart packages. Main, release
 # gates and manual full runs add native macOS and the race checks. See
 # RELEASE_GATES.md for coverage by profile.
 
@@ -50,8 +52,16 @@ jobs:
       profile: ${{ steps.shards.outputs.profile }}
       ui: ${{ steps.shards.outputs.ui }}
       playwright-image: ${{ steps.shards.outputs.playwright-image }}
+      # What a pull request changes that only the full profile checks
+      # (scripts/ci-changes.mjs): those checks run for it too.
+      desktop: ${{ steps.changes.outputs.desktop }}
+      launcher: ${{ steps.changes.outputs.launcher }}
+      race: ${{ steps.changes.outputs.race }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # A pull request checks out its merge commit: its first parent is the base.
+          fetch-depth: 2
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -66,10 +76,15 @@ jobs:
           echo "ui=$matrix" >> "$GITHUB_OUTPUT"
           version="$(node -p 'require("./package-lock.json").packages["node_modules/@playwright/test"].version')"
           echo "playwright-image=mcr.microsoft.com/playwright:v${version}-noble" >> "$GITHUB_OUTPUT"
+      - name: Checks the change needs beyond the fast profile
+        id: changes
+        if: github.event_name == 'pull_request'
+        run: node scripts/ci-changes.mjs HEAD^1 HEAD | tee -a "$GITHUB_OUTPUT"
 
   go:
     needs: plan
-    if: needs.plan.outputs.profile == 'full'
+    # The launcher suite needs macOS: a pull request that changes it runs this job.
+    if: needs.plan.outputs.profile == 'full' || needs.plan.outputs.launcher == 'true'
     # One job, though two side by side would be faster: macOS runners are scarce,
     # and a job that never gets one fails the run (rerun-unacquired.yml then
     # runs it again).
@@ -176,7 +191,7 @@ jobs:
       - name: Test (GOMAXPROCS = cores)
         run: make test GOMAXPROCS="$GO_BUILD_JOBS"
       - name: Race-check the restart packages (GOMAXPROCS=1)
-        if: needs.plan.outputs.profile == 'full'
+        if: needs.plan.outputs.profile == 'full' || needs.plan.outputs.race == 'true'
         run: make test-outlive GOMAXPROCS=1
 
   generated:
@@ -258,7 +273,8 @@ jobs:
 
   desktop:
     needs: plan
-    if: needs.plan.outputs.profile == 'full'
+    # A pull request that changes the Tauri crate or the snippet helper runs it too.
+    if: needs.plan.outputs.profile == 'full' || needs.plan.outputs.desktop == 'true'
     name: desktop (Tauri fmt, test, clippy)
     runs-on: macos-15
     timeout-minutes: 40

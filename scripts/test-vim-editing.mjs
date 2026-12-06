@@ -143,6 +143,21 @@ try {
     await page.keyboard.press('Enter');
     await expect(message).toHaveValue('');
     await expect.poll(() => fixture.mutations.filter(call => call.method === 'Apply').length).toBe(sent + 2);
+    // Enter while the message before is still being confirmed sends this one right after it: the box
+    // already holds it, and it is never dropped. (Under load the first send was still settling when
+    // the next Enter came, and that Enter did nothing: a flaky failure, and a lost message for people.)
+    let releaseApply; const held = new Promise(resolve => { releaseApply = resolve; });
+    await page.route('**/Apply', async route => { await held; await route.continue(); }, { times: 1 });
+    await page.keyboard.type('first');
+    await page.keyboard.press('Enter');
+    await expect(message).toHaveValue('');
+    await page.keyboard.type('second');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('status').filter({ hasText: 'Your next message will send when this delivery is confirmed.' })).toBeVisible();
+    releaseApply();
+    await expect.poll(() => fixture.mutations.filter(call => call.method === 'Apply').length).toBe(sent + 4);
+    assert.deepEqual(fixture.mutations.filter(call => call.method === 'Apply').slice(-2).map(call => call.body.message?.text), ['first', 'second']);
+    await expect(message).toHaveValue('');
     await reviewShot(page, { path: `/tmp/lazybox-vim-composer-${engine.name()}.png` });
 
     // Monaco: Vim keys, a status line, :w saves, :q goes through the unsaved-changes guard.

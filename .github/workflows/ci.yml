@@ -369,6 +369,19 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 14
+      # Every failed attempt of a UI gate, flaky ones included, leaves a
+      # Playwright trace, final screenshots, DOM and accessibility tree in
+      # .cache/ui-failures/<gate>/attempt-<n>/ (fixtures/playwright.mjs). Kept
+      # whenever there is any, even when a retry passed: a flake explains itself.
+      - name: Upload UI failure evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-failures-${{ matrix.shard }}
+          path: .cache/ui-failures/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 14
       # Small, so always kept: it names what was flaky, and its times rebalance
       # the shards (`release-gates.mjs timings`).
       - name: Upload the gate report

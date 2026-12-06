@@ -293,6 +293,33 @@ use it because each has rarely lost text it typed, in WebKit. `chat-polish` and
 `terminal` use it because a click has rarely done nothing. Neither cause has been
 found yet. It retries nothing.
 
+### When a UI gate fails: its evidence
+
+A UI gate that fails leaves what explains it, so a flake that does not reproduce
+here still explains itself on its next occurrence. `fixtures/playwright.mjs`
+records it for every browser the suite launches, with no change to the suite:
+
+- a Playwright trace of each browser context: every action with its timing and
+  wait log, console messages, network and page errors. On a `--retry-flaky`
+  rerun, which runs only after a failure, the trace also keeps the DOM at every
+  action (`LAZYBOX_UI_TRACE=full`). A first attempt stays lean, because that DOM
+  cost passing suites a fifth to a quarter of their time;
+- each open page's final screenshot (`page-<n>.png`), DOM (`page-<n>.html`) and
+  accessibility tree (`page-<n>.aria.yml`), taken as the context closes.
+
+It is written privately as each context closes and kept only when the suite
+exits non-zero; a passing run deletes it. The gate runner gives each gate and
+attempt its own folder, `.cache/ui-failures/<gate>/attempt-<n>/` (cleared at a
+gate's first attempt), so a retry that passes keeps the failing attempt's
+evidence. A suite run directly keeps it in `.cache/ui-failures/<suite>/`. CI
+uploads the folder as the shard's `ui-failures-<shard>` artifact whenever it
+has any, and the job summary names it. Open a trace with
+`npx playwright show-trace <folder>/context-1/trace.zip`.
+
+Capturing never fails a gate: every step is bounded, and a step that cannot be
+taken (a renderer too busy to draw a screenshot, as with review screenshots
+above) is skipped and noted on stderr.
+
 Staging and `make check-release` never retry: `--retry-flaky` is refused for
 any profile but `ui`, a receipt from a retrying run is marked `retryFlaky`, and
 `promote` admits only a receipt whose every gate `passed` on its first run. A

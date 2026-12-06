@@ -261,7 +261,10 @@ timeout after every assertion of the step has passed (new-task in CI run
 `reviewShot` (`scripts/fixtures/review-shot.mjs`): within the step's own
 timeout, a frame not produced in time is skipped and logged, and any other
 failure still fails the gate. It never waits longer or retries
-(`scripts/review-shot.test.ts` reproduces the stall).
+(`scripts/review-shot.test.ts` reproduces the stall). Every suite's review
+screenshots go through it, pages and elements alike. A screenshot whose image
+is used (a fake page serving it as content) stays a plain call, and so do the
+few that already end in `.catch(() => {})`, which can never fail a gate.
 
 ### Flaky in CI
 

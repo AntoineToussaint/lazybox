@@ -16,6 +16,7 @@ import {testViteCache} from './fixtures/vite-cache.mjs';
 import {monacoVimCompat} from './monaco-vim-compat.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();const session=fixture.sessions[0];
 Object.assign(session,{busy:false,status:'done',conversationId:'conversation-alpha',agents:[{id:'root',status:'done'}]});
 const channel=fixture.openEvents(session.id);
@@ -57,7 +58,7 @@ try{
  const panel=page.getByRole('region',{name:'Artifacts'});
  await expect(panel.locator('.artifacts-empty')).toContainText('No artifacts yet');
  await expect(panel.locator('.artifacts-empty p')).toHaveText(/^Plans and reports show up here when an agent publishes one, or when you right-click a message or a Markdown file → Track as artifact\.$/);
- await page.screenshot({path:'.cache/find-artifacts-empty.png'});
+ await reviewShot(page, {path:'.cache/find-artifacts-empty.png'});
 
  // The agent publishes: a card in the conversation, and the chip in the header.
  const plan='# Rollout plan\n\nShip in three phases.\n\n1. Phase one\n2. Phase two\n';
@@ -69,7 +70,7 @@ try{
  await expect(card).toContainText('Plan · v1 · published by the agent');
  await expect(card.getByRole('button',{name:/^Compare/})).toHaveCount(0);
  await expect(chip).toHaveText('1 artifact',{timeout:20000});
- await page.screenshot({path:'.cache/find-artifacts-card.png'});
+ await reviewShot(page, {path:'.cache/find-artifacts-card.png'});
  // Open: the page in the workspace's Artifacts panel.
  await card.getByRole('button',{name:'Open'}).click();
  const article=page.getByRole('article',{name:'Rollout plan',exact:true});
@@ -100,7 +101,7 @@ try{
  await expect(rows.getByRole('option')).toHaveCount(1);
  await expect(rows.getByRole('option',{name:/Rollout plan/})).toBeVisible();
  await expect(panel.locator('.artifacts-list-header strong')).toHaveText('1 artifact from this conversation');
- await page.screenshot({path:'.cache/find-artifacts-chip.png'});
+ await reviewShot(page, {path:'.cache/find-artifacts-chip.png'});
  // The workspace command resets the conversation filter even with the panel already open.
  await composer.focus();
  await page.keyboard.press('Meta+k');await expect(palette).toBeVisible();
@@ -125,7 +126,7 @@ try{
  await expect(page.getByRole('combobox',{name:'Workspace',exact:true})).toHaveValue('beta');
  const beta=page.getByRole('article',{name:'Beta design spec'});
  await expect(beta.locator('.artifact-document')).toContainText('The beta design.');
- await page.screenshot({path:'.cache/find-artifacts-palette.png'});
+ await reviewShot(page, {path:'.cache/find-artifacts-palette.png'});
 
  // All workspaces: every workspace's artifacts, grouped by workspace, the one changed last first.
  const back=beta.getByRole('button',{name:'Back to artifacts'});
@@ -139,7 +140,7 @@ try{
  await expect(groups.nth(1).getByRole('option')).toHaveCount(2);
  await expect(groups.nth(1).getByRole('option').first()).toContainText('Security review');
  await expect(panel.locator('.artifacts-list-header strong')).toHaveText('3 artifacts in 2 workspaces');
- await page.screenshot({path:'.cache/find-artifacts-all.png'});
+ await reviewShot(page, {path:'.cache/find-artifacts-all.png'});
  // From the keyboard: the rows run across workspaces, and Enter reads one where it is.
  await groups.nth(0).getByRole('option').first().focus();
  await page.keyboard.press('ArrowDown');
@@ -164,7 +165,7 @@ try{
  });
  for(const [width,label] of [[0,'wide'],[230,'narrow']]){
   if(width)await panel.locator('.artifacts-list').evaluate((node,width)=>{node.style.setProperty('width',`${width}px`,'important');node.style.setProperty('flex','none','important');},width);await page.waitForTimeout(100);
-  for(const scheme of ['dark','light']){await page.emulateMedia({colorScheme:scheme});await page.waitForTimeout(150);await header.screenshot({path:`.cache/find-artifacts-header-${label}-${scheme}.png`});}
+  for(const scheme of ['dark','light']){await page.emulateMedia({colorScheme:scheme});await page.waitForTimeout(150);await reviewShot(header, {path:`.cache/find-artifacts-header-${label}-${scheme}.png`});}
   await page.emulateMedia({colorScheme:null});
   const r=await headerReport();
   assert.deepEqual(r.nested,[],`${label}: no bordered box inside another`);
@@ -211,7 +212,7 @@ try{
  await expect(messages.getByRole('group',{name:'Artifact “Project status”, v1'})).toHaveCount(0);
  const undo=merged.getByRole('button',{name:'Undo: restore 3 artifacts'});
  await expect(undo).toBeVisible({timeout:20000});
- await page.screenshot({path:'.cache/find-artifacts-merged-card.png'});
+ await reviewShot(page, {path:'.cache/find-artifacts-merged-card.png'});
 
  // The panel: only the live ones, and "Show retired (3)", reached and pressed from the keyboard.
  const workspaceRows=panel.getByRole('listbox',{name:'Artifacts'});
@@ -224,7 +225,7 @@ try{
  const retiredGroup=workspaceRows.getByRole('group',{name:'Retired'});
  await expect(retiredGroup.getByRole('option')).toHaveCount(3);
  await expect(retiredGroup.getByRole('option',{name:/Milestone plan/})).toContainText('Retired · superseded by “Project status”');
- for(const scheme of ['dark','light']){await page.emulateMedia({colorScheme:scheme});await page.waitForTimeout(150);await page.locator('.artifacts-panel').screenshot({path:`.cache/find-artifacts-retired-list-${scheme}.png`});}
+ for(const scheme of ['dark','light']){await page.emulateMedia({colorScheme:scheme});await page.waitForTimeout(150);await reviewShot(page.locator('.artifacts-panel'), {path:`.cache/find-artifacts-retired-list-${scheme}.png`});}
  await page.emulateMedia({colorScheme:null});
  // ↑/↓ run from the live rows into the retired ones; Enter opens one, with its banner.
  const liveRows=workspaceRows.getByRole('option').filter({hasNot:page.locator('.artifact-row-retired')});
@@ -238,7 +239,7 @@ try{
  await expect(banner).toContainText('Retired: superseded by Project status');
  await expect(banner).toContainText('by an agent');
  await expect(retiredPage.locator('.artifact-document')).toContainText('Overlapping.');
- for(const scheme of ['dark','light']){await page.emulateMedia({colorScheme:scheme});await page.waitForTimeout(150);await retiredPage.screenshot({path:`.cache/find-artifacts-retired-banner-${scheme}.png`});}
+ for(const scheme of ['dark','light']){await page.emulateMedia({colorScheme:scheme});await page.waitForTimeout(150);await reviewShot(retiredPage, {path:`.cache/find-artifacts-retired-banner-${scheme}.png`});}
  await page.emulateMedia({colorScheme:null});
  // The successor's name opens it.
  await banner.getByRole('button',{name:'Project status'}).focus();await page.keyboard.press('Enter');
@@ -263,7 +264,7 @@ try{
  await expect(merged.getByRole('button',{name:/^Undo/})).toHaveCount(0);
  assert.deepEqual(new Set(restores()),new Set(overlapping.map(a=>a.id)));
  await expect(panel.getByRole('button',{name:/retired \(/})).toHaveCount(0,{timeout:20000});
- await page.screenshot({path:'.cache/find-artifacts-merged-undone.png'});
+ await reviewShot(page, {path:'.cache/find-artifacts-merged-undone.png'});
 
  // `lazybox artifact retire` alone: its own card, with Undo.
  fixture.artifacts.agentRetire({...agent,artifactId:overlapping[2].id,supersededBy:status.id});

@@ -16,6 +16,7 @@ import {testViteCache} from './fixtures/vite-cache.mjs';
 import {createServer} from './fixtures/vite-cache.mjs';import react from '@vitejs/plugin-react';import {chromium,expect} from './fixtures/playwright.mjs';import {fileURLToPath} from 'node:url';import assert from 'node:assert/strict';import {mkdir} from 'node:fs/promises';import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f=await startRunnerFixture();
 const b64=value=>Buffer.from(JSON.stringify(value)).toString('base64');
 const now=Date.now();
@@ -68,7 +69,7 @@ try{
  // Claude cannot take a message mid-turn: no Steer, and the strip says so.
  await expect(item.getByRole('button',{name:'Steer'})).toHaveCount(0);
  await expect(strip.locator('.queued-note')).toHaveText(`Claude can’t take a message in the middle of a turn: Send now (${nowKey}) prioritizes your message. Earlier priority messages finish first.`);
- await page.screenshot({path:'.cache/queued-claude.png'});
+ await reviewShot(page, {path:'.cache/queued-claude.png'});
 
  // ── Send now is one click; its tooltip names the step it stops, and the key that sends the oldest queued message.
  // The poll still lists it after it is delivered (frozen again, with it queued): it is shown once, in the conversation.
@@ -76,7 +77,7 @@ try{
  assert.equal(f.sessions[0].queuedMessages.length,1);
  const sendNow=item.getByRole('button',{name:'Send now'});
  await expect(sendNow).toHaveAttribute('title',`Stop npm run dev and prioritize this message after earlier Send now requests (${nowKey})`);
- await page.screenshot({path:'.cache/queued-send-now.png'});
+ await reviewShot(page, {path:'.cache/queued-send-now.png'});
  await sendNow.click();
  await expect.poll(deliveries).toEqual([{operationId:f.mutations.find(m=>m.method==='Apply'&&m.body.message)?.body.operationId,how:'now'}]);
  assert.equal(claude.interrupted,1,'the Runner interrupts the turn');
@@ -100,7 +101,7 @@ try{
   assert.ok(startingAt>=0&&startingAt<stoppedAt&&stoppedAt<queuedAt&&queuedAt<repliedAt,`the turn, the stop, the message, then its turn: ${JSON.stringify(order)}`);
  };
  await sentNowOrder();
- await page.screenshot({path:'.cache/queued-sent-now.png'});
+ await reviewShot(page, {path:'.cache/queued-sent-now.png'});
 
  // A second shortcut keeps the running priority turn and waits behind it.
  await composer.fill('Actually use port 5000.');await composer.press(sendNowKey);
@@ -162,7 +163,7 @@ try{
  await expect(strip.getByRole('listitem').first().locator('.queued-actions').getByRole('button',{name:'Edit',exact:true})).toBeVisible();
  assert.deepEqual(await strip.getByRole('listitem').first().locator('.queued-actions button').evaluateAll(buttons=>buttons.map(button=>button.textContent.trim())),['Edit','Send now','Delete']);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'no horizontal page scroll');
- await page.screenshot({path:'.cache/queued-phone.png'});
+ await reviewShot(page, {path:'.cache/queued-phone.png'});
  await page.setViewportSize({width:1400,height:900});
  await expect.poll(async () => (await chat.boundingBox()).width).toBeGreaterThan(600);
 
@@ -187,14 +188,14 @@ try{
  await expect(strip.locator('.queued-note')).toContainText('Steer adds instructions to the current turn.');
  await agentSays(chat,codex,'Codex is reading the server logs.');
  await expect(youSaid(chat,'Also log the port it picked.')).toHaveCount(0);
- await page.screenshot({path:'.cache/queued-codex.png'});
+ await reviewShot(page, {path:'.cache/queued-codex.png'});
  await composer.focus(); await composer.press(sendNowKey);
  await expect.poll(()=>deliveries().at(-1)).toEqual({operationId:f.mutations.findLast(m=>m.method==='Apply'&&m.body.message)?.body.operationId,how:'steer'});
  assert.equal(codex.interrupted,undefined,'steering does not interrupt the turn');
  await expect(strip).toHaveCount(0,{timeout:5000});
  // Steered, it is said where it reached the running turn, and says so.
  await expect(youSaid(chat,'Also log the port it picked.')).toHaveCount(1);
- await expect(youSaid(chat,'Also log the port it picked.').locator('.message-tag')).toHaveText('steered');await expect(chat.getByRole('article',{name:'You, steered: Also log the port it picked.'})).toHaveCount(1);await expect(youSaid(chat,'Also log the port it picked.').locator('.eyebrow')).toHaveCount(0);await page.mouse.move(0,0);await youSaid(chat,'Also log the port it picked.').screenshot({path:'.cache/message-own-steered.png'});
+ await expect(youSaid(chat,'Also log the port it picked.').locator('.message-tag')).toHaveText('steered');await expect(chat.getByRole('article',{name:'You, steered: Also log the port it picked.'})).toHaveCount(1);await expect(youSaid(chat,'Also log the port it picked.').locator('.eyebrow')).toHaveCount(0);await page.mouse.move(0,0);await reviewShot(youSaid(chat,'Also log the port it picked.'), {path:'.cache/message-own-steered.png'});
 
  await composer.fill('Keep the current command running.');await composer.press(sendNowKey);
  await expect.poll(()=>f.mutations.findLast(m=>m.body.steer)?.body.steer.text).toBe('Keep the current command running.');
@@ -366,7 +367,7 @@ try{
    const text=await editingRow.locator('.queued-text').boundingBox(),edit=await editingRow.getByRole('button',{name:'Edit',exact:true}).boundingBox();
    assert.ok(edit.y>=text.y+text.height-1,'in a narrow strip the actions wrap under the text');
  }
- await page.screenshot({path:'.cache/queued-narrow-panel.png'});
+ await reviewShot(page, {path:'.cache/queued-narrow-panel.png'});
  await strip.evaluate(element=>{element.style.width='';});
  await editingRow.getByRole('button',{name:'Edit',exact:true}).click();
  const editor=editingRow.getByRole('textbox');

@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectContextPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
 const now = Date.now(), ms = value => String(value);
 const data = value => Buffer.from(JSON.stringify(value)).toString('base64');
@@ -167,7 +168,7 @@ try {
   await listening();
   await expect(pill.getByRole('note')).toContainText('If Right ⌥ does nothing, another app (ChatGPT, Raycast, Alfred) may use it.');
   await expect(pill.getByRole('note').getByRole('button', { name: 'Pick another key' })).toBeVisible();
-  await page.waitForTimeout(200); await page.screenshot({ path: '/tmp/lazybox-voice-key-tip.png' });
+  await page.waitForTimeout(200); await reviewShot(page, { path: '/tmp/lazybox-voice-key-tip.png' });
   await page.keyboard.press('Escape');
   await expect(pill).toHaveCount(0);
 
@@ -183,7 +184,7 @@ try {
   await expect(message).toHaveValue('Note: fix the login');
   await expect(live).toHaveText('fix the login');
   await expect(message).toHaveAttribute('aria-busy', 'true');
-  await page.waitForTimeout(300); await page.screenshot({ path: '/tmp/lazybox-voice-live.png' });
+  await page.waitForTimeout(300); await reviewShot(page, { path: '/tmp/lazybox-voice-live.png' });
   await say('fix the login bug', true);
   await expect(message).toHaveValue('Note: fix the login bug');
   await expect(live).toHaveCount(0);
@@ -414,7 +415,7 @@ try {
   await settings.getByRole('switch', { name: 'Send when I say “send”' }).check();
   await expect(settings.getByLabel('Send', { exact: true })).toHaveValue('send, send it, envoie, envoyer, envoie-le');
   await settings.getByLabel('Language').selectOption('fr-FR');
-  await page.screenshot({ path: '/tmp/lazybox-voice-settings.png', fullPage: true });
+  await reviewShot(page, { path: '/tmp/lazybox-voice-settings.png', fullPage: true });
   // A new dictation key, recorded; a key you type is refused.
   const dictateRow = settings.locator('.settings-row', { hasText: 'Into the message box' });
   await dictateRow.getByRole('button', { name: 'Change…' }).click();
@@ -483,7 +484,7 @@ try {
   await say('next agent that needs me');
   await expect(search).toHaveValue('Next agent that needs me');
   await expect(palette.getByRole('option').first()).toContainText('Next conversation that needs you');
-  await page.waitForTimeout(300); await page.screenshot({ path: '/tmp/lazybox-voice-palette.png' });
+  await page.waitForTimeout(300); await reviewShot(page, { path: '/tmp/lazybox-voice-palette.png' });
   await say('next agent that needs me', true);
   await release('Space', true);
   await expect(palette).toHaveCount(0);

@@ -8,6 +8,7 @@ import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 // the dialog's switch appear.
 import {testViteCache} from './fixtures/vite-cache.mjs';
 import {createServer} from './fixtures/vite-cache.mjs';import react from '@vitejs/plugin-react';import {webkit,expect} from './fixtures/playwright.mjs';import {fileURLToPath} from 'node:url';import {mkdir} from 'node:fs/promises';import assert from 'node:assert/strict';import {startRunnerFixture} from './fixtures/runner-ui.mjs';
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f=await startRunnerFixture();
 const now=Date.now(),reset=Math.floor(now/1000)+3*3600;
 const clock=seconds=>new Date(seconds*1000).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
@@ -61,7 +62,7 @@ try{
  await expect(chat.locator('.limit-card')).toHaveCount(0);
  await expect(chat.locator('.messages:visible .error')).toHaveCount(0);
  await raw(chat);
- await page.screenshot({path:'.cache/subscription-auto-switch.png'});
+ await reviewShot(page, {path:'.cache/subscription-auto-switch.png'});
  // The header's subscription chip opens Switch subscription… (the same as /subscription).
  await chat.getByRole('button',{name:'Subscription Work subscription 1: switch subscription'}).click();
  await expect(page.getByRole('dialog',{name:'Switch subscription'})).toBeVisible();
@@ -87,8 +88,8 @@ try{
  await expect(dialog.getByRole('checkbox',{name:'Switch automatically when a subscription reaches its limit'})).toHaveCount(0);
  await expect(dialog).toContainText('Lazybox switches only when you ask. Switching by itself at a limit is an extension: Settings → Extensions.');
  await dialog.getByRole('radio',{name:/Work subscription 3/}).check();
- await page.screenshot({path:'.cache/subscription-switch-dialog.png'});
- await page.emulateMedia({colorScheme:'dark'});await page.waitForTimeout(400);await page.screenshot({path:'.cache/subscription-switch-dialog-dark.png'});await page.emulateMedia({colorScheme:'light'});
+ await reviewShot(page, {path:'.cache/subscription-switch-dialog.png'});
+ await page.emulateMedia({colorScheme:'dark'});await page.waitForTimeout(400);await reviewShot(page, {path:'.cache/subscription-switch-dialog-dark.png'});await page.emulateMedia({colorScheme:'light'});
  // A message held for a working model goes as soon as the switch is done, and the dialog says so.
  const alpha=f.sessions.find(s=>s.id==='alpha-session'),alphaWas={busy:alpha.busy,fault:alpha.fault,queued:alpha.queued,status:alpha.status};
  Object.assign(alpha,{busy:false,fault:'model_required',queued:1,status:'failed'});
@@ -138,7 +139,7 @@ try{
  await expect(card.getByRole('heading')).toContainText('Work subscription 2 reached its Fable limit');
  await expect(card.getByRole('radio',{name:/Work subscription 1/})).toHaveCount(0);
  await expect(card.getByRole('button',{name:/^Switch to Work subscription 3/})).toBeVisible();
- await page.screenshot({path:'.cache/subscription-model-limit.png'});
+ await reviewShot(page, {path:'.cache/subscription-model-limit.png'});
  // Switch subscription says so and picks another by default, but still lets the person choose it.
  await chat.locator('summary[aria-label="Session actions"]').click();
  await page.getByRole('button',{name:'Switch subscription…'}).click();
@@ -169,7 +170,7 @@ try{
  await composer.fill('Also mention the shim fix');await composer.press('Enter');
  await expect(composer).toHaveValue('');
  await expect(card).toContainText('Your message is saved and will be sent once, when the conversation continues.');
- await page.screenshot({path:'.cache/subscription-limit-card.png'});
+ await reviewShot(page, {path:'.cache/subscription-limit-card.png'});
  // The limit card's list too: double-clicking is its Switch to … button.
  await expect(card.getByRole('button',{name:'Switch to Work subscription 1'})).toBeEnabled();
  await card.locator('.subscription-choice').filter({hasText:'Work subscription 1'}).dblclick();
@@ -195,7 +196,7 @@ try{
  await chat.locator('.limit-card').getByRole('button',{name:'Wait for reset'}).click();
  await expect(chat.locator('.limit-card.is-waiting')).toContainText(/Waiting for Work subscription 2: back .*at .* \(in .+\)\. The conversation continues on its own then\./);
  await expect(chat.locator('.limit-card.is-waiting').getByRole('button',{name:'Switch to Work subscription 1'})).toBeVisible();
- await page.screenshot({path:'.cache/subscription-waiting.png'});
+ await reviewShot(page, {path:'.cache/subscription-waiting.png'});
  await expect.poll(()=>f.mutations.filter(m=>m.method==='SwitchSubscription'&&m.body.sessionId==='gamma-session').map(m=>m.body),{timeout:20000}).toEqual([{sessionId:'gamma-session',profileId:'work-2'}]);
  await expect(chat.locator('.subscription-switched')).toHaveText('Continued on Work subscription 2');
  await expect(chat.locator('.limit-card')).toHaveCount(0);
@@ -215,7 +216,7 @@ try{
  await expect.poll(()=>f.mutations.findLast(m=>m.method==='SwitchSubscription')?.body).toEqual({sessionId:'delta-session',profileId:'work-1',enableRotation:true});
  const everywhere=chat.getByRole('region',{name:'Automatic switching'});
  await expect(everywhere).toContainText('Do the same for every Claude conversation?');
- await page.screenshot({path:'.cache/subscription-everywhere.png'});
+ await reviewShot(page, {path:'.cache/subscription-everywhere.png'});
  await everywhere.getByRole('button',{name:'Every conversation'}).click();
  await expect.poll(()=>f.mutations.findLast(m=>m.method==='SetSessionRotation')?.body).toEqual({sessionId:'delta-session',enabled:true,allSessions:true});
  await expect(everywhere).toHaveCount(0);
@@ -225,7 +226,7 @@ try{
  dialog=page.getByRole('dialog',{name:'Switch subscription'});
  const auto=dialog.getByRole('checkbox',{name:'Switch automatically when a subscription reaches its limit'});
  await expect(auto).toBeVisible();
- await page.screenshot({path:'.cache/subscription-switch-dialog-policy.png'});
+ await reviewShot(page, {path:'.cache/subscription-switch-dialog-policy.png'});
  await dialog.getByRole('button',{name:'Cancel'}).click();
 
  // When every Claude account is limited, the card offers a fresh Codex
@@ -248,10 +249,10 @@ try{
  await statusDialog.getByRole('button',{name:'Close subscription status'}).click();
  await expect(statusDialog).toHaveCount(0);
  const fallback=deltaCard.getByRole('button',{name:'Continue in a new Codex conversation'});
- await page.screenshot({path:'.cache/subscription-codex-fallback-light.png'});
+ await reviewShot(page, {path:'.cache/subscription-codex-fallback-light.png'});
  await page.emulateMedia({colorScheme:'dark'});
  await page.waitForTimeout(400);
- await page.screenshot({path:'.cache/subscription-codex-fallback-dark.png'});
+ await reviewShot(page, {path:'.cache/subscription-codex-fallback-dark.png'});
  limited.queuedMessages=[{operationId:'queued-verify',text:'Verify the staging environment.'}];
  limited.queued=1;
  await expect(deltaCard).toContainText('Your message is saved');
@@ -326,7 +327,7 @@ try{
  await expect(elsewhere.getByRole('radio',{checked:true})).toHaveCount(1);
  // Stopped at its limit (busy only with the queued message): no "still working" warning.
  await expect(elsewhere).not.toContainText('still working');
- await menuPage.screenshot({path:'.cache/continue-elsewhere-dialog.png'});
+ await reviewShot(menuPage, {path:'.cache/continue-elsewhere-dialog.png'});
  const continuedBeforeMenu=f.mutations.filter(m=>m.method==='ContinueElsewhere').length;
  // Double-clicking the one to continue in is the button (the next one, below, uses the button).
  await expect(elsewhere.getByRole('button',{name:'Continue in Codex'})).toBeEnabled();
@@ -388,7 +389,7 @@ try{
  await expect(switchDialog.getByRole('button',{name:/^Mark .* available/})).toHaveText(['Mark available','Mark available…','Mark available…']);
  await expect(switchDialog.getByRole('button',{name:'Mark Claude CLI sign-in available…'})).toBeVisible();
  await expect(switchDialog.getByRole('radio',{name:/Work subscription 2/})).not.toHaveAccessibleName(/Mark/);
- await markPage.screenshot({path:'.cache/subscription-switch-mark.png'});
+ await reviewShot(markPage, {path:'.cache/subscription-switch-mark.png'});
  // Reset elapsed: one click, no question.
  await switchDialog.getByRole('button',{name:'Mark Work subscription 2 available'}).click();
  await expect.poll(()=>f.mutations.findLast(m=>m.method==='ClearSubscriptionLimit')?.body).toEqual({profileId:'work-2'});
@@ -401,7 +402,7 @@ try{
  const confirm=switchDialog.getByRole('group',{name:'Confirm: Mark Work subscription 3 available'});
  await expect(confirm).toContainText(/limited, back (tomorrow )?at/);
  await expect(confirm.getByRole('button',{name:'Mark available'})).toBeFocused();
- await markPage.screenshot({path:'.cache/subscription-switch-mark-confirm.png'});
+ await reviewShot(markPage, {path:'.cache/subscription-switch-mark-confirm.png'});
  await markPage.keyboard.press('Escape');
  await expect(confirm).toHaveCount(0);
  await expect(switchDialog).toBeVisible();

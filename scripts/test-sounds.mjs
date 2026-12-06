@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectContextPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 /** A short sine beep as a 16-bit mono WAV. */
 function wav(seconds = 0.15, rate = 8000) {
   const samples = Math.round(seconds * rate), data = Buffer.alloc(samples * 2);
@@ -110,7 +111,7 @@ try {
     }
     await page.mouse.move(0, 0);
     await page.getByRole('heading', { name: 'Sounds' }).scrollIntoViewIfNeeded();
-    await page.screenshot({ path: `.cache/sounds-settings-${scheme}.png` });
+    await reviewShot(page, { path: `.cache/sounds-settings-${scheme}.png` });
     await drainPageErrors(errors);assert.deepEqual(errors, [], `no page errors (${scheme})`);
     await context.close();
   }

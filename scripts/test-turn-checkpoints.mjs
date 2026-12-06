@@ -11,6 +11,7 @@ import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import {testViteCache} from './fixtures/vite-cache.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f=await startRunnerFixture();
 const session=f.sessions[0];
 // Mid-turn: the third turn is running.
@@ -56,7 +57,7 @@ try{
  await expect(marker(3)).toContainText('Turn 3 · No file changes');
  {await action(3,'Revert to before this turn…');await expect(marker(3).getByRole('button',{name:/Show changes/})).toHaveCount(0);await closeMenu();}
  {const revert=await action(1,'Revert to before this turn…');await expect(revert).toBeEnabled();await closeMenu();}
- await page.screenshot({path:'.cache/turn-checkpoints-markers.png'});
+ await reviewShot(page, {path:'.cache/turn-checkpoints-markers.png'});
 
  // Revert asks first and lists exactly what will change; cancelling changes nothing.
  await (await action(1,'Revert to before this turn…')).click();
@@ -68,7 +69,7 @@ try{
  await expect(dialog).toContainText('1 commit made since stays on the branch');
  await expect(dialog).toContainText('The current files are saved first, so you can undo this revert.');
  await expect(dialog.getByRole('button',{name:'Cancel',exact:true})).toBeFocused();
- await page.screenshot({path:'.cache/turn-checkpoints-revert-dialog.png'});
+ await reviewShot(page, {path:'.cache/turn-checkpoints-revert-dialog.png'});
  await page.keyboard.press('Escape');
  await expect(dialog).toHaveCount(0);
  assert.equal(f.mutations.filter(m=>m.method==='RevertCode').length,0,'cancel reverted nothing');
@@ -83,7 +84,7 @@ try{
  await expect(toast).toContainText('Reverted 1 file to before turn 2.');
  await expect(chat).toContainText('Files reverted to before turn 2.');
  await expect(marker(2)).toContainText('Files reverted to before this turn');
- await page.screenshot({path:'.cache/turn-checkpoints-reverted.png'});
+ await reviewShot(page, {path:'.cache/turn-checkpoints-reverted.png'});
  await toast.getByRole('button',{name:'Undo revert'}).click();
  await expect(toast).toContainText('Revert undone. 1 file back as they were.');
  assert.deepEqual(f.mutations.findLast(m=>m.method==='UndoRevertCode').body,{sessionId:session.id,revertId:'r1'});
@@ -111,7 +112,7 @@ try{
  await files.getByRole('button',{name:/README\.md/}).click();await expect(files.getByRole('button',{name:/README\.md/})).toHaveClass('selected');await expect(files.getByRole('button',{name:/parser\.go/})).not.toHaveClass('selected');
  await expect(changes.locator('.diff-view')).toContainText('+api/README.md');
  await expect(changes.locator('.diff-comparison')).toHaveText('Before turn 1 → after it');
- await page.screenshot({path:'.cache/turn-checkpoints-changes.png'});
+ await reviewShot(page, {path:'.cache/turn-checkpoints-changes.png'});
  // The turns are a comparison like any other: pick another from the list.
  await page.getByLabel('Compare with').selectOption(`:turn:${session.id}:2`);
  await expect(page.getByRole('region',{name:'Changes in turn 2'})).toContainText('1 file changed in turn 2');

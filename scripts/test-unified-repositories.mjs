@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { startRunnerFixture } from "./fixtures/runner-ui.mjs";
 import { collectPageErrors, drainPageErrors } from "./fixtures/page-errors.mjs";
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
 Object.assign(f.github, {
   state: "connected",
@@ -88,7 +89,7 @@ try {
   await page.waitForTimeout(150);
   assert.equal(f.mutations.length, 0, "Enter must respect workspace name validation");
   await d.getByLabel("Workspace name", { exact: true }).fill("Datasource work");
-  await page.screenshot({ path: "/tmp/lazybox-unified-new-workspace.png" });
+  await reviewShot(page, { path: "/tmp/lazybox-unified-new-workspace.png" });
   await d
     .getByRole("button", { name: "Create workspace", exact: true })
     .click();
@@ -191,7 +192,7 @@ try {
     ),
     false,
   );
-  await page.screenshot({ path: "/tmp/lazybox-unified-repositories.png" });
+  await reviewShot(page, { path: "/tmp/lazybox-unified-repositories.png" });
   // A long selection must not hide the primary action on small screens.
   // The app took the bearer out of the address bar when it read it, so the page is at
   // /?view=workspace: going there again with #token= would only change the fragment and
@@ -232,7 +233,7 @@ try {
     assert.ok(nameBox.y>=0&&nameBox.y+nameBox.height<640,'name remains visible beside fixed actions');
     assert.equal(await d.evaluate(el=>el.scrollWidth>el.clientWidth),false,'no horizontal dialog overflow');
   }
-  await page.screenshot({path:'/tmp/lazybox-polish-repository-picker-phone.png'});
+  await reviewShot(page, {path:'/tmp/lazybox-polish-repository-picker-phone.png'});
   await d.getByRole('button',{name:'Cancel',exact:true}).click();
   await page.keyboard.press('Escape');
   await page.setViewportSize({width:1280,height:900});
@@ -246,7 +247,7 @@ try {
   await page.unroute('**/ListRepositories');
   await management.getByRole('button',{name:'Retry',exact:true}).click();
   await expect(management.getByRole('alert')).toHaveCount(0);
-  await page.screenshot({path:'/tmp/lazybox-polish-workspace-repositories.png'});
+  await reviewShot(page, {path:'/tmp/lazybox-polish-workspace-repositories.png'});
   await management.getByRole('button',{name:/Close/}).first().click().catch(()=>page.keyboard.press('Escape'));
   // Double-clicking a repository chooses it and creates the workspace at once.
   const before=f.mutations.filter(m=>m.method==='PrepareWorkspace').length;

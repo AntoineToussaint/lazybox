@@ -12,6 +12,7 @@ import {createServer} from './fixtures/vite-cache.mjs';import react from '@vitej
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 fixture.acp.install('gemini','0.68.0');
 const collection=fixture.collections[0],root=collection.root;
@@ -62,7 +63,7 @@ try{
  await expect(card.getByRole('group',{name:'Built into Lazybox'}).getByRole('button')).toHaveCount(0);
  await card.getByLabel('files: 2 tools').click();
  await expect(card.getByRole('list',{name:'Tools of files'}).getByRole('listitem')).toHaveText(['read','write']);
- await page.screenshot({path:'.cache/mcp-card.png'});
+ await reviewShot(page, {path:'.cache/mcp-card.png'});
  // Off and on again for this conversation: the agent lists again, and the newest list is the one card.
  await card.getByRole('button',{name:'Turn off files'}).click();
  await expect.poll(()=>actions().at(-1)).toEqual({name:'files',action:'disable'});
@@ -117,7 +118,7 @@ try{
  await expect(section).toContainText('3 servers are not in Lazybox yet.');
  await expect(page.locator('body')).not.toContainText('claude-secret-123');
  await expect(page.locator('body')).not.toContainText('header-secret-456');
- await page.screenshot({path:'.cache/mcp-found.png'});
+ await reviewShot(page, {path:'.cache/mcp-found.png'});
 
  // One click brings a server over, with the values the client never saw.
  await found.getByRole('button',{name:'Add devbox from Claude Code to Lazybox'}).click();
@@ -225,7 +226,7 @@ try{
  await expect(github).toContainText('Off');
  assert.deepEqual(last('SetMcpServerEnabled'),{name:'github'});
  await expect(toggle).not.toBeChecked();
- await page.screenshot({path:'.cache/mcp-settings.png'});
+ await reviewShot(page, {path:'.cache/mcp-settings.png'});
  await toggle.click();
  await expect(github).toContainText('On');
  assert.deepEqual(last('SetMcpServerEnabled'),{name:'github',enabled:true});

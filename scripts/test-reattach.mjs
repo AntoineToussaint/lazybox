@@ -21,6 +21,7 @@ import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import {monacoVimCompat} from './monaco-vim-compat.mjs';
 import { collectContextPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 // An agent of the chat publishes an artifact (its `lazybox artifact put`), once, when a scenario asks.
 const alpha=fixture.sessions.find(s=>s.id==='alpha-session');
@@ -49,7 +50,7 @@ async function scenario(browser,scheme){
  const context=await browser.newContext({viewport:{width:1440,height:900},colorScheme:scheme});
  const errors=await collectContextPageErrors(context);
  let page=await context.newPage();page.setDefaultTimeout(15000);
- const shot=(target,name)=>target.screenshot({path:`.cache/reattach-${name}-${scheme}.png`});
+ const shot=(target,name)=>reviewShot(target, {path:`.cache/reattach-${name}-${scheme}.png`});
  await page.goto(url);
  const tab=kind=>page.locator('.dv-tab').filter({has:page.locator(`[data-kind="${kind}"]`)});
  const content=kind=>page.locator(`[data-dock-panel]:has(> .panel-host > .panel-${kind})`);
@@ -115,7 +116,7 @@ async function scenario(browser,scheme){
  await expect(strip.getByRole('listitem')).toHaveCount(2);
  await expect(strip.getByRole('button',{name:'Put all back'})).toBeVisible();
  await page.bringToFront();await page.waitForTimeout(200);
- await strip.screenshot({path:`.cache/reattach-strip-${scheme}.png`});await shot(page,'main');
+ await reviewShot(strip, {path:`.cache/reattach-strip-${scheme}.png`});await shot(page,'main');
  const closedBoth=[chatWindow.waitForEvent('close'),popup.waitForEvent('close')];
  await strip.getByRole('button',{name:'Put all back'}).click();await Promise.all(closedBoth);
  await expect.poll(()=>within(content('chat'),chatAt)).toBe(true);
@@ -138,7 +139,7 @@ async function scenario(browser,scheme){
  await palette.getByRole('combobox',{name:'Search commands'}).fill('put back');
  await expect(palette.getByRole('option',{name:/Put Editor back in main window/})).toBeVisible();
  await expect(palette.getByRole('option',{name:/Put all windows back/})).toBeVisible();
- await palette.screenshot({path:`.cache/reattach-palette-${scheme}.png`});
+ await reviewShot(palette, {path:`.cache/reattach-palette-${scheme}.png`});
  closed=popup.waitForEvent('close');await palette.getByRole('option',{name:/Put Editor back in main window/}).click();await closed;
  await expect.poll(()=>within(content('editor'),editorAlone),{message:'the palette put the editor back'}).toBe(true);
  await expect(strip.getByRole('listitem')).toHaveCount(1);

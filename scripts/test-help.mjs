@@ -15,6 +15,7 @@ import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import {testViteCache} from './fixtures/vite-cache.mjs';
 import { collectContextPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture = await startRunnerFixture();
 const server = await createServer({...testViteCache(import.meta.url), configFile: false, root: fileURLToPath(new URL('../apps/web', import.meta.url)), plugins: [react()], server: {host: '127.0.0.1', port: 0, proxy: {'/lazybox.bench.v1.RunnerService/': {target: fixture.url}}}});
 let browser;
@@ -41,7 +42,7 @@ try {
   await expect(header).toContainText('Help');
   await expect(header).toContainText('using Claude (Claude CLI sign-in)');
   await expect(panel.getByRole('list', {name: 'Suggested questions'}).getByRole('button')).toHaveCount(5);
-  await page.screenshot({path: '.cache/help-ready.png'});
+  await reviewShot(page, {path: '.cache/help-ready.png'});
   // The switch menu lists every subscription with its state.
   await panel.locator('summary[aria-label="Choose the agent for Ask Lazybox"]').click();
   const menu = page.getByRole('group', {name: 'Choose the agent for Ask Lazybox menu'});
@@ -105,7 +106,7 @@ try {
   await expect(importer.getByRole('textbox', {name: 'Layout YAML'})).toHaveValue(yaml);
   await importer.getByRole('button', {name: 'Cancel'}).click();
   await expect(importer).toHaveCount(0);
-  await page.screenshot({path: '.cache/help-conversation.png'});
+  await reviewShot(page, {path: '.cache/help-conversation.png'});
   // Help is not the workspace's work: the sidebar does not list it.
   await expect(page.getByRole('navigation', {name: 'Workspaces'}).getByText('Conversation alpha-session')).toBeVisible();
   await expect(page.getByRole('navigation', {name: 'Workspaces'})).not.toContainText(sessionId);
@@ -127,7 +128,7 @@ try {
   await panel.locator('summary[aria-label="Choose the agent for Ask Lazybox"]').click();
   await expect(menu.getByRole('button', {name: /Claude · Claude CLI sign-in/})).toContainText(`Limit reached · back ${backDay}at`);
   await page.keyboard.press('Escape');
-  await page.screenshot({path: '.cache/help-fallback.png'});
+  await reviewShot(page, {path: '.cache/help-fallback.png'});
   await panel.getByRole('button', {name: 'How do I run my app from a workspace?'}).click();
   await expect.poll(() => fixture.mutations.filter(m => m.method === 'OpenAssistant').length).toBe(2);
   assert.equal(fixture.mutations.filter(m => m.method === 'OpenAssistant')[1].body.profileId, 'codex-saved');
@@ -148,7 +149,7 @@ try {
   await expect(claudeNeed).toContainText('Not installed');
   await expect(claudeNeed.locator('code')).toHaveText('curl -fsSL https://claude.ai/install.sh | bash');
   await expect(codexNeed).toContainText('Installed 0.98.0 · not signed in');
-  await page.screenshot({path: '.cache/help-nothing.png'});
+  await reviewShot(page, {path: '.cache/help-nothing.png'});
   // Install guide: the offline docs, at the section that explains it.
   await claudeNeed.getByRole('button', {name: 'How to install Claude Code'}).click();
   const docs = page.getByRole('dialog', {name: 'Documentation'});
@@ -201,7 +202,7 @@ try {
   await helpMenu('Welcome & getting started');
   const agents = page.getByRole('dialog', {name: 'Welcome to Lazybox'}).getByRole('list', {name: 'Agents on this computer'});
   await expect(agents.getByRole('listitem')).toHaveText(['Claude Code 2.1.311 installed · signed in', 'Codex not installed']);
-  await page.screenshot({path: '.cache/help-welcome.png'});
+  await reviewShot(page, {path: '.cache/help-welcome.png'});
   await page.keyboard.press('Escape');
 
   await helpMenu('Ask Lazybox…');

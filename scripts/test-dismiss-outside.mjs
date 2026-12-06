@@ -16,6 +16,7 @@ import assert from 'node:assert/strict';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectContextPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 const alpha=fixture.openEvents('alpha-session');
 alpha.push({type:'operation_accepted',operationId:'op-1',text:'Plan the release'});
@@ -59,7 +60,7 @@ try{
  await chip.click();
  await expect(prompts).toBeVisible();
  await expect(prompts.getByRole('searchbox',{name:'Find a prompt'})).toBeFocused();
- await page.screenshot({path:'.cache/dismiss-prompts-open.png'});
+ await reviewShot(page, {path:'.cache/dismiss-prompts-open.png'});
  // Escape closes it, and the focus is back in the message box.
  await page.keyboard.press('Escape');
  await expect(prompts).toHaveCount(0);
@@ -122,7 +123,7 @@ try{
  const historyButton=page.getByRole('button',{name:'Conversation history',exact:true});
  const history=page.getByRole('dialog',{name:'Conversation history'});
  await historyButton.click();await expect(history).toBeVisible();
- await page.screenshot({path:'.cache/dismiss-history-open.png'});
+ await reviewShot(page, {path:'.cache/dismiss-history-open.png'});
  await dragOut(history.locator('p').first());
  await expect(history).toBeVisible();
  // Typing a search is a query, not work: a click outside still closes it.
@@ -194,7 +195,7 @@ try{
  // The edits are kept: the dialog stays, its footer shakes, the title is what was typed.
  await expect(track).toBeVisible();
  await expect(track.locator('footer.dismiss-nudge')).toHaveCount(1);
- await page.screenshot({path:'.cache/dismiss-track-nudge.png'});
+ await reviewShot(page, {path:'.cache/dismiss-track-nudge.png'});
  await expect(track.getByLabel('Title')).toHaveValue('Release plan for 2.0');
  await expect(track.locator('footer.dismiss-nudge')).toHaveCount(0,{timeout:2000});
  assert.equal(fixture.mutations.filter(m=>m.method==='PutArtifact').length,0,'nothing was tracked');

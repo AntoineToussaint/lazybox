@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
 const now = Date.now(), ms = value => String(value);
 Object.assign(f.sessions[0], {title: 'Fix refund rounding', provider: 'claude', status: 'ready'});
@@ -65,7 +66,7 @@ try {
   assert.ok(f.tracked.requests.some(r => r.all), 'every workspace\'s links, in one request');
   // The branch's own pull request opens the PR loop, and still offers GitHub.
   await expect(pills.getByRole('link', {name: 'Open #812 on GitHub'})).toHaveAttribute('href', 'https://github.com/acme/api/pull/812');
-  await page.screenshot({path: '.cache/pull-requests-header.png'});
+  await reviewShot(page, {path: '.cache/pull-requests-header.png'});
   // 2. The sidebar: one badge per row, the most urgent pull request, and how many more.
   const alphaRow = page.locator('.workspace-row', {hasText: 'Alpha feature'}).first();
   await expect(alphaRow.locator('.git-pull').first()).toHaveText('#812');
@@ -101,7 +102,7 @@ try {
   await expect(waiting.locator('.pr-status')).toHaveClass(/is-success/);
   await expect(waiting.getByRole('link', {name: 'Open acme/platform#1121 on GitHub'})).toHaveAttribute('href', 'https://github.com/acme/platform/pull/1121');
   if (await page.locator('.collection-list').count()) assert.equal(await page.locator('.collection-list').evaluate(e => e.getBoundingClientRect().width), sidebarWidth, 'nothing resizes the sidebar');
-  await page.screenshot({path: '.cache/pull-requests-panel.png'});
+  await reviewShot(page, {path: '.cache/pull-requests-panel.png'});
 
   // The detail reader keeps general feedback separate from inline replies.
   let marked = false;
@@ -196,7 +197,7 @@ try {
   await expect(betaPill).toHaveAttribute('href', 'https://github.com/acme/platform/pull/1121');
   await expect(betaPill).toHaveText('#1121review required');
   await expect(betaPill.locator('.pr-dot')).toHaveClass(/is-success/);
-  await page.screenshot({path: '.cache/pull-requests-review-required.png'});
+  await reviewShot(page, {path: '.cache/pull-requests-review-required.png'});
 
   // 4. The conversation shows what Lazybox sent, as its chip, not the person's words.
   // (A fresh window: this one remembers the page it last showed for the workspace.)
@@ -205,7 +206,7 @@ try {
   const chip = chat.locator('.system-event').filter({hasText: 'Checks failed on acme/api#812'});
   await expect(chip).toBeVisible();
   await expect(chip).toContainText('lint, unit-api');
-  await chat.screenshot({path: '.cache/pull-requests-chip.png'});
+  await reviewShot(chat, {path: '.cache/pull-requests-chip.png'});
   await chat.close();
 
   // 5. The Inbox (the page's Agents panel, or its dialog where the page has none): a row per
@@ -242,7 +243,7 @@ try {
   let releaseSend;
   const release = new Promise(resolve => { releaseSend = resolve; });
   await page.route('**/SendPullRequestFailures', async route => { await release; await route.fetch(); await route.abort(); });
-  await page.screenshot({path: '.cache/pull-requests-inbox.png'});
+  await reviewShot(page, {path: '.cache/pull-requests-inbox.png'});
   await pullRows.first().getByRole('button', {name: 'Send the failures to Claude'}).click();
   try { await expect(siblingSend).toBeDisabled(); } finally { releaseSend(); }
   await expect.poll(() => sent('SendPullRequestFailures').length).toBe(2);
@@ -271,7 +272,7 @@ try {
   await reviewRow.getByRole('button', {name: 'Address the review'}).click();
   await expect(reviewRow.getByRole('status')).toContainText('No new review feedback was sent.');
   await expect(reviewRow.getByRole('link', {name: 'Open review'})).toHaveAttribute('href', 'https://github.com/acme/api/pull/77/files');
-  await reviewRow.screenshot({path: '.cache/pull-requests-external-review.png'});
+  await reviewShot(reviewRow, {path: '.cache/pull-requests-external-review.png'});
   assert.equal(f.tracked.sent.filter(item => item.method === 'ImportPullRequestReview').length, 0);
   f.tracked.externalReviewOnly = false;
   await pullRows.nth(1).getByRole('button', {name: /Dismiss acme\/api#77/}).click();
@@ -290,7 +291,7 @@ try {
   await behind.getByRole('button', {name: 'Update branch…'}).click();
   const askUpdate = behind.getByRole('group', {name: 'Confirm updating the branch'});
   await expect(askUpdate).toContainText('Update #94 with main? GitHub merges main into its branch');
-  await behind.screenshot({path: '.cache/pull-requests-behind.png'});
+  await reviewShot(behind, {path: '.cache/pull-requests-behind.png'});
   await askUpdate.getByRole('button', {name: 'Update #94'}).click();
   await expect.poll(() => sent('UpdatePullRequestBranch').length).toBe(1);
   const update = sent('UpdatePullRequestBranch')[0].body;
@@ -314,7 +315,7 @@ try {
   await expect(phoneRows.filter({hasText: 'acme/solutions#558'})).toContainText('Draft');
   await expect(phoneRows.first().getByRole('button', {name: 'Send the failures to Claude'})).toBeVisible();
   assert.equal(await phoneRows.nth(1).getByRole('button', {name: /Merge/}).count(), 0, 'a phone does not merge');
-  await phone.screenshot({path: '.cache/pull-requests-phone.png'});
+  await reviewShot(phone, {path: '.cache/pull-requests-phone.png'});
   assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'no sideways scrolling on a phone');
   await phoneRows.first().getByRole('button', {name: 'Send the failures to Claude'}).click();
   await expect.poll(() => sent('SendPullRequestFailures').length, {timeout: 15_000}).toBe(4);

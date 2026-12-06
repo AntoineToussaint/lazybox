@@ -18,6 +18,7 @@ import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture = await startRunnerFixture();
 const channel = fixture.openEvents('alpha-session');
 channel.push({ type: 'message_delta', text: 'Before any restart.' });
@@ -87,7 +88,7 @@ try {
   await expect(page.locator('.panel-terminal .terminal-tab')).toHaveCount(1);
   await screen.click(); await page.keyboard.type('pwd'); await page.keyboard.press('Enter');
   await expect(screen).toContainText('ran: pwd');
-  await mkdir('.cache', { recursive: true }); await page.screenshot({ path: '.cache/runner-follow-moved.png' });
+  await mkdir('.cache', { recursive: true }); await reviewShot(page, { path: '.cache/runner-follow-moved.png' });
 
   // 3. The Runner is unreachable after the list was known: the list stays as it is. Only the
   // header's indicator says so; no banner is put over the workspaces.
@@ -95,7 +96,7 @@ try {
   await expect(indicator).not.toHaveText('Connected', { timeout: 8000 });
   await watchList(1000, 'while the Runner was down');
   await expect(page.getByRole('status').filter({ hasText: 'Reconnecting to the Runner' })).toHaveCount(0);
-  await page.screenshot({ path: '.cache/runner-follow-down.png' });
+  await reviewShot(page, { path: '.cache/runner-follow-down.png' });
   fixture.runner.down = false;
   await expect(page.getByRole('status').filter({ hasText: 'Reconnecting to the Runner' })).toHaveCount(0, { timeout: 8000 });
   await expect(indicator).toHaveText('Connected');
@@ -105,7 +106,7 @@ try {
   await page.reload();
   await expect(page.getByRole('status').filter({ hasText: 'Reconnecting to the Runner… Your workspaces appear as soon as it answers.' })).toBeVisible({ timeout: 8000 });
   await expect(page.getByText('Start a task: its repositories, an agent and your first message, in a workspace of its own.')).toHaveCount(0);
-  await page.screenshot({ path: '.cache/runner-follow-reconnecting.png' });
+  await reviewShot(page, { path: '.cache/runner-follow-reconnecting.png' });
   fixture.runner.down = false;
   for (const name of names) await expect(list.getByText(name, { exact: true })).toBeVisible({ timeout: 8000 });
 
@@ -139,6 +140,6 @@ try {
   await drainPageErrors(errors);assert.equal(errors.length, 0, errors.join('\n'));
   console.log(`PASS: hot reload and unarmed restart on a new port followed without a reload (streams resumed from their cursor, ${fixture.runner.refusedBearers.length} stale-bearer requests retried), the workspace list never lost an entry, reconnecting and loading states instead of an empty list, no empty bearer. Fake Runner only.`);
 } catch (error) {
-  if (page) { await mkdir('.cache', { recursive: true }); await page.screenshot({ path: '.cache/runner-follow-failure.png', fullPage: true }); }
+  if (page) { await mkdir('.cache', { recursive: true }); await reviewShot(page, { path: '.cache/runner-follow-failure.png', fullPage: true }); }
   throw error;
 } finally { await browser?.close(); await server.close(); await fixture.close(); }

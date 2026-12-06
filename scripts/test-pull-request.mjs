@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 fixture.sessions[0].title='Ship API contract';
 const channel=fixture.openEvents('alpha-session');
@@ -42,7 +43,7 @@ try{
  channel.push({type:'operation_accepted',text:request.message.text});
  channel.push({type:'message_delta',text:'Here it is:\n```lazybox-commit\nAdd the API contract\n\nKeeps the web client and the API in step.\n```'});
  await expect(message).toHaveValue('Add the API contract\n\nKeeps the web client and the API in step.');await expect(dialog).toContainText('Written by the agent');
- await dialog.getByRole('checkbox',{name:/new-view\.tsx/}).uncheck();await expect(dialog).toContainText('1 of 2 changed files');await mkdir('.cache',{recursive:true});await page.screenshot({path:'.cache/pull-request-commit.png'});
+ await dialog.getByRole('checkbox',{name:/new-view\.tsx/}).uncheck();await expect(dialog).toContainText('1 of 2 changed files');await mkdir('.cache',{recursive:true});await reviewShot(page, {path:'.cache/pull-request-commit.png'});
  await message.press('Meta+Enter');await expect(dialog).toHaveCount(0);
  const committed=fixture.mutations.find(m=>m.method==='CommitWorkspaceChanges').body;assert.deepEqual(committed.paths,['contract.ts']);assert.match(committed.message,/^Add the API contract/);
  await expect(changes.getByRole('status').filter({hasText:'Committed 1 file'})).toBeVisible();
@@ -70,7 +71,7 @@ try{
  dialog=page.getByRole('dialog',{name:'Create pull request for api'});
  await expect(dialog.getByRole('textbox',{name:'Title'})).toHaveValue('Ship API contract');
  await expect(dialog.getByRole('textbox',{name:'Description'})).toHaveValue('## Changes\n\n- Add the API contract\n- Add the new view\n');
- await expect(dialog.getByRole('combobox',{name:'Base branch'})).toHaveValue('main');await expect(dialog).toContainText('fixture-team/api');await page.screenshot({path:'.cache/pull-request-create.png'});
+ await expect(dialog.getByRole('combobox',{name:'Base branch'})).toHaveValue('main');await expect(dialog).toContainText('fixture-team/api');await reviewShot(page, {path:'.cache/pull-request-create.png'});
  await dialog.getByText('Preview work record').click();await expect(dialog.locator('pre')).toHaveText(record);
  await dialog.getByRole('checkbox',{name:'Auto Pilot'}).check();
  const reviewers = dialog.getByRole('textbox',{name:'Request reviewers'});
@@ -108,7 +109,7 @@ try{
  await expect(card).toContainText('Checks · 1 failing · 1 running · 1 passed');
  await expect(card.getByRole('link',{name:'Open test on GitHub'})).toHaveAttribute('href','https://github.com/fixture-team/api/actions/runs/41/job/1');
  await expect(card.getByRole('button',{name:'Merge',exact:true})).toBeDisabled();await expect(card).toContainText('Checks are failing');
- await mkdir('.cache',{recursive:true});await page.screenshot({path:'.cache/pull-request-checks.png'});
+ await mkdir('.cache',{recursive:true});await reviewShot(page, {path:'.cache/pull-request-checks.png'});
 
  // 5. Failing checks go to the conversation's message box beside the changes; nothing is sent.
  const applies=fixture.mutations.filter(m=>m.method==='Apply').length;
@@ -131,7 +132,7 @@ try{
  api.mergeRefusal='';await confirm.getByRole('button',{name:'Confirm merge'}).click();
  await expect(card).toContainText('Merged');await expect(changes.getByRole('status').filter({hasText:'Merged #7 into main'})).toBeVisible();
  const merged=fixture.mutations.filter(m=>m.method==='MergePullRequest').at(-1).body;assert.equal(merged.method,'rebase');assert.equal(merged.expectedHead,api.head);assert.equal(String(merged.number),'7');
- await page.screenshot({path:'.cache/pull-request-merged.png'});
+ await reviewShot(page, {path:'.cache/pull-request-merged.png'});
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
  console.log('PASS: commit with an agent-drafted message, commit & push, PR from commits, checks with log links, failing checks to the composer unsent, protected merge explained, merge.');
 }finally{await browser?.close();await server.close();await fixture.close();}

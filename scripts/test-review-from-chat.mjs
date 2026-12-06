@@ -16,6 +16,7 @@ import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import {testViteCache} from './fixtures/vite-cache.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 const author=fixture.sessions[0];
 Object.assign(author,{title:'Harden the handler',provider:'claude',status:'ready',busy:false,agents:[{id:'root',name:'Main agent',status:'done'}]});
@@ -46,7 +47,7 @@ try{
  const button=review.getByRole('button',{name:'Review with Codex'});
  await expect(button).toBeVisible();
  await expect(button).toHaveAttribute('title',/^Review with Codex \(\] \] (⇧|Shift\+)r\)$/);
- await page.screenshot({path:'.cache/review-from-chat-header.png'});
+ await reviewShot(page, {path:'.cache/review-from-chat-header.png'});
  // One click: the same review Changes starts (the workspace's changes), the default reviewer left to the Runner.
  await box().fill('Keep this draft during review');
  await button.click();
@@ -75,7 +76,7 @@ try{
  await expect(page.getByRole('button',{name:/^Review with Claude/})).toBeDisabled();
  await page.keyboard.press('Escape');
  assert.equal(starts().length,1);
- await page.screenshot({path:'.cache/review-from-chat-tab.png'});
+ await reviewShot(page, {path:'.cache/review-from-chat-tab.png'});
 
  // A permission request in the background review is visible and reachable from its author.
  const card=chat().locator('.messages:visible').getByRole('group',{name:'Codex review'});
@@ -97,7 +98,7 @@ try{
  await expect(reviewTabs().first().locator('.dock-tab-badge')).toHaveText('3 findings',{timeout:15000});
  await expect(reviewTabs().first().locator('.dock-tab-badge')).toHaveAttribute('data-tone','warn');
  assert.equal(fixture.reviewOf('alpha').comments.filter(c=>c.reviewId===run.id).length,3);
- await page.screenshot({path:'.cache/review-from-chat-findings.png'});
+ await reviewShot(page, {path:'.cache/review-from-chat-findings.png'});
 
  // 3. The review card brings its tab to the front: no second panel, the work's tab kept.
  const chatTabs=await tabs().filter({has:page.locator('[data-kind=chat]')}).count();
@@ -119,7 +120,7 @@ try{
  await expect(listed.locator('.conversation-row').first()).not.toHaveAttribute('data-review-child','true');
  await expect(child.locator('.conversation-link')).toHaveAttribute('title',new RegExp(`Reviews “${author.title}”`));
  await expect(nav.locator('.workspace-agent').filter({hasText:author.title})).toHaveCount(0);
- await page.screenshot({path:'.cache/review-from-chat-sidebar.png'});
+ await reviewShot(page, {path:'.cache/review-from-chat-sidebar.png'});
  await child.getByRole('button').first().click();
  await expect(activeTab().filter({hasText:'Review · Codex'})).toHaveCount(1);
  await nav.getByText('Harden the handler',{exact:true}).first().click();
@@ -193,7 +194,7 @@ try{
  assert.notEqual(fallback.reviewerSessionId,author.id,'a fresh conversation reviews');
  await expect(chat().locator('.messages:visible .review-card').last().locator('.review-card-note')).toHaveText('Codex is not available, so a fresh Claude conversation reviews.');
  await expect(tabs().filter({hasText:'Review · Claude'}).first()).toBeVisible();
- await page.screenshot({path:'.cache/review-from-chat-fallback.png'});
+ await reviewShot(page, {path:'.cache/review-from-chat-fallback.png'});
  fixture.availability.codex.installed=true;
 
  // 8. Cancel review (GITHUB.md, "Cancelling a review"): from the card, the keyboard, the reviewer's ⋯ menu and ⌘K.
@@ -211,7 +212,7 @@ try{
  await expect(lastCard().getByRole('button',{name:'Cancel review'})).toHaveCount(0);
  assert.equal(fixture.sessions.find(s=>s.id===fallback.reviewerSessionId).closed,true,'its session ended');
  assert.equal(newest().stoppedBy,'You');
- await page.screenshot({path:'.cache/review-cancelled-card.png'});
+ await reviewShot(page, {path:'.cache/review-cancelled-card.png'});
  // Review again: the same scope, by the same reviewer.
  await lastCard().getByRole('button',{name:'Review again'}).click();
  await expect.poll(()=>starts().length).toBe(6);
@@ -228,7 +229,7 @@ try{
  await expect(ask).toBeVisible();
  await expect(ask).toContainText('1 finding filed');
  await expect(ask).toContainText('stays in the Review tray');
- await page.screenshot({path:'.cache/review-cancel-confirm.png'});
+ await reviewShot(page, {path:'.cache/review-cancel-confirm.png'});
  await page.keyboard.press('Escape');
  await expect(ask).toHaveCount(0);
  assert.equal(cancels().length,1,'Esc in the question keeps the review');
@@ -299,7 +300,7 @@ try{
  await expect(lastCard().getByRole('button',{name:'Cancel review'})).toHaveCount(0);
  await expect(lastCard().getByRole('button',{name:'Review again'})).toBeVisible();
  assert.equal(cancels().length,4,'ending it is not a cancel');
- await page.screenshot({path:'.cache/review-stopped-card.png'});
+ await reviewShot(page, {path:'.cache/review-stopped-card.png'});
 
  // Code review is also available as a template in the workspace's New tab menu.
  await page.close();

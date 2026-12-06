@@ -7,6 +7,7 @@ import { createRunnerClient } from '../packages/client-core/src/index.ts';
 import assert from 'node:assert/strict';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const endpointPath = process.env.LAZYBOX_V2_ENDPOINT;
 if (!endpointPath) throw new Error('Set LAZYBOX_V2_ENDPOINT; start the real Codefly Runner before this test');
 const endpoint = JSON.parse(await readFile(endpointPath, 'utf8'));
@@ -36,7 +37,7 @@ try {
   await page.goto(url);
   await expect(page.getByRole('combobox', { name: 'Agent', exact: true })).toHaveText(/^Claude/);
   await expect(page.getByLabel('Account profile')).toHaveValue('claude-default');
-  await page.screenshot({ path: '.cache/agent-window-setup.png', fullPage: true });
+  await reviewShot(page, { path: '.cache/agent-window-setup.png', fullPage: true });
   let opens = 0;
   page.on('request', request => { if (request.url().endsWith('/OpenSession')) opens++; });
   await page.getByLabel('Working directory').fill(directory);
@@ -132,7 +133,7 @@ try {
   await expect(page.getByLabel('Message')).toBeEnabled();
   if (process.env.LAZYBOX_V2_REAL === '1') await expect(page.locator('.message.message_delta')).toContainText('LAZYBOX_CLAUDE_WINDOW_OK');
   assert.equal(opens, 1, 'StrictMode and reload must attach rather than spawn another session');
-  await page.screenshot({ path: '.cache/agent-window-claude.png', fullPage: true });
+  await reviewShot(page, { path: '.cache/agent-window-claude.png', fullPage: true });
   await page.getByRole('button', { name: 'End session', exact: true }).click();
   await expect(page.getByRole('status')).toHaveText('Session ended');
   await page.getByRole('button', { name: 'New conversation', exact: true }).click();
@@ -172,7 +173,7 @@ try {
   assert.equal(await viewer.getByTestId('console-output').textContent(), 'first\nsecond\n');
   assert.equal(await readFile(directory + '/starts', 'utf8'), 'started\n');
   await drainPageErrors(errors);assert.deepEqual(errors, []);
-  await viewer.screenshot({ path: '.cache/console-viewer.png', fullPage: true });
+  await reviewShot(viewer, { path: '.cache/console-viewer.png', fullPage: true });
   console.log('PASS: authentication failure, Claude SDK session, Enter send / Shift+Enter newline / IME guard, generic multi-file picker and exact payload bytes (Apply intercepted), reload without duplicate spawn, explicit session end, Codex selection, independent command viewers, producer survives close, exact replay, command ran once.' + (process.env.LAZYBOX_V2_REAL === '1' ? ' Real Claude reply and transcript replay verified.' : ' No model inference requested.'));
 } finally {
   for (const session of sessions) {

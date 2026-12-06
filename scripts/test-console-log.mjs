@@ -16,6 +16,7 @@ import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectContextPageErrors, collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const E = '\x1b';
 const addresses = n => Array.from({ length: n }, (_, i) => i % 3 === 2 ? `[2a01:cb0d:5c4:${i}::1]:57771` : `192.168.${i}.21:57771`).join(' ');
 // The person's own paste, as Codefly wrote it, around a fuller multi-service run.
@@ -223,10 +224,10 @@ try {
     // Native controls in the dock (checkboxes, scrollbars) follow the theme: no dark checkboxes in a light window.
     assert.equal(await shotPage.locator('.dockview-theme-lazybox').first().evaluate(node => getComputedStyle(node).colorScheme), scheme);
     await expect(shown).toContainText('Running in 15.2s');
-    await shotPage.locator('.command-panel').screenshot({ path: `.cache/console-log-${scheme}-docked.png` });
+    await reviewShot(shotPage.locator('.command-panel'), { path: `.cache/console-log-${scheme}-docked.png` });
     await shotPage.getByRole('button', { name: 'Maximize Command output' }).click();
     await shown.locator('.log-row').filter({ hasText: 'GET /healthz' }).getByRole('button', { name: '×3' }).hover();
-    await shotPage.screenshot({ path: `.cache/console-log-${scheme}.png` });
+    await reviewShot(shotPage, { path: `.cache/console-log-${scheme}.png` });
     await drainPageErrors(errors);
     await shot.close();
   }
@@ -241,7 +242,7 @@ try {
     await expect(classic.locator('.log-row[data-milestone]')).toHaveCount(5);
     await expect(classic.getByRole('group', { name: 'Sources' })).toBeVisible();
     await expect(classic.locator('.log-level[data-level=error]')).toHaveText('ERROR');
-    await lightPage.screenshot({ path: '.cache/console-log-window.png' });
+    await reviewShot(lightPage, { path: '.cache/console-log-window.png' });
     await drainPageErrors(errors);
     await light.close();
   }
@@ -267,7 +268,7 @@ try {
     await expect(tail.locator('.log-level[data-level=warn]')).toHaveText('WARN');
     await expect(tail.locator('.log-row[data-milestone]')).toContainText('Running on :57772');
     assert.equal((await tail.textContent()).split('\n').length, 3, 'three lines, as before');
-    await bar.screenshot({ path: '.cache/console-log-live-bar.png' });
+    await reviewShot(bar, { path: '.cache/console-log-live-bar.png' });
     const messageX = () => tail.locator('.log-row:not([data-wide]) .log-msg').last().evaluate(node => node.getBoundingClientRect().x);
     const before = await messageX();
     run.write('21:31:01 api | next\n21:31:02 api | reading\n21:31:03 api | finished\n');

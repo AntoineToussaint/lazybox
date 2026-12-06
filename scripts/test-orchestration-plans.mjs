@@ -18,6 +18,7 @@ import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { testViteCache } from './fixtures/vite-cache.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const shots = fileURLToPath(new URL('../.cache/', import.meta.url));
 mkdirSync(shots, { recursive: true });
 let browser, server, fixture;
@@ -73,7 +74,7 @@ async function run(scheme, capped) {
   await expect(inbox.locator('.group-plans')).toContainText('Ship search · est. $8.50 · 1 shared path');
   await expect(inbox.locator('.group-plans').getByRole('button', { name: 'Review plan…' })).toBeFocused();
   await expect(inbox.locator('.agents-summary')).toHaveText('1 waiting for you');
-  await page.screenshot({ path: `${shots}orchestration-inbox-${scheme}.png` });
+  await reviewShot(page, { path: `${shots}orchestration-inbox-${scheme}.png` });
   // …and on the board, from where it opens too.
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Missions', exact: true }).click();
   await page.locator('.mission-directory-row').filter({hasText:'Ship search'}).first().click();
@@ -125,7 +126,7 @@ async function run(scheme, capped) {
   await sheet.getByLabel('Budget cap in dollars').fill('12');
   await sheet.getByLabel('Agents at once').fill('2');
   await expect(sheet.getByRole('button', { name: 'Approve with $12 cap' })).toBeEnabled();
-  await page.screenshot({ path: `${shots}orchestration-plan-${scheme}.png` });
+  await reviewShot(page, { path: `${shots}orchestration-plan-${scheme}.png` });
   await page.keyboard.press('Meta+Enter');
   await expect(sheet).toHaveCount(0);
   const approved = updates().find(u => u.approvePlan);
@@ -155,7 +156,7 @@ async function run(scheme, capped) {
   const stop = panel.locator('.mission-budget-stop');
   await expect(stop).toContainText('New agents paused. $9.40 spent and $3 reserved of the $12 budget.', { timeout: 10_000 });
   await expect(panel.locator('.mission-orchestrator-budget')).toHaveClass(/budget-exhausted/);
-  await page.screenshot({ path: `${shots}orchestration-budget-${scheme}.png` });
+  await reviewShot(page, { path: `${shots}orchestration-budget-${scheme}.png` });
   await stop.getByLabel('New budget cap in dollars').fill('25');
   await stop.getByRole('button', { name: 'Raise budget' }).click();
   await expect(stop).toHaveCount(0, { timeout: 10_000 });

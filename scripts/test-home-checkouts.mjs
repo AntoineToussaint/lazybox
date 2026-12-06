@@ -19,6 +19,7 @@ import {mkdir} from 'node:fs/promises';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 fixture.library.push({id:'infra',name:'infra-base',path:'/fixture/repos/infra-base',gitIdentity:'github:fixture-team/infra-base'});
 fixture.homes.set('infra',{path:'/fixture/home/src/infra-base'});
@@ -80,7 +81,7 @@ try {
  const dialog=page.getByRole('dialog',{name:'Repositories in Alpha feature'});
  const apiRow=dialog.getByRole('listitem',{name:'api home checkout'});
  await expect(apiRow).toContainText('No home checkout');
- await page.screenshot({path:`${shots}/home-checkouts-dialog-empty.png`});
+ await reviewShot(page, {path:`${shots}/home-checkouts-dialog-empty.png`});
  await apiRow.getByRole('button',{name:/^Create at /}).click();
  await expect.poll(()=>mutations('SetRepositoryHome').length).toBe(1);
  assert.deepEqual(mutations('SetRepositoryHome')[0].body,{repositoryId:'backend',action:'create'},'created at the suggested place');
@@ -104,7 +105,7 @@ try {
  await expect.poll(()=>mutations('UpdateRepositoryHome').length).toBe(1);
  await expect(apiRow).toContainText('main · clean');
  await expect(apiRow).not.toContainText('behind');
- await page.screenshot({path:`${shots}/home-checkouts-dialog.png`});
+ await reviewShot(page, {path:`${shots}/home-checkouts-dialog.png`});
  fixture.homes.get('backend').dirty=2;
  // ── Keyboard: the row's ⋯ opens its menu with the first item focused; Finder is one arrow away.
  await apiRow.getByRole('button',{name:'More for api home'}).focus();
@@ -130,7 +131,7 @@ try {
  assert.equal(calls('OpenTerminal').length,1,'one shell, no extra workspace shell');
  assert.equal(calls('OpenTerminal')[0].body.repositoryHome,'backend');
  await expect(screen.locator('textarea')).toBeFocused();
- await page.screenshot({path:`${shots}/home-checkouts-shell.png`});
+ await reviewShot(page, {path:`${shots}/home-checkouts-shell.png`});
  const directories=await panel.getByLabel('Terminal directory').locator('option').allTextContents();
  assert.ok(directories.includes('api home')&&directories.includes('web home')&&directories.includes('Home folder (~)'),`directories: ${directories}`);
 
@@ -146,12 +147,12 @@ try {
  const loginStatus=offers.locator('.home-run-row').nth(0).getByRole('status').first();
  await expect(loginStatus).toHaveText('Finished in api home · exit 0');
  await expect(screen.locator('textarea')).toBeFocused();
- await page.screenshot({path:`${shots}/home-checkouts-run.png`});
+ await reviewShot(page, {path:`${shots}/home-checkouts-run.png`});
  // The exit reaches the conversation without another click.
  await expect.poll(()=>applies().length).toBe(1);
  assert.equal(applies()[0].body.message.text,'`env -u ACME_TOKEN ./bin/acme login staging` completed successfully.');
  await expect(offers.locator('.home-run-row').nth(0)).toContainText('Told Claude');
- await page.screenshot({path:`${shots}/home-checkouts-told.png`});
+ await reviewShot(page, {path:`${shots}/home-checkouts-told.png`});
 
  // ── Paste (don't run): typed at the prompt of the same shell, waiting for the person's Return.
  await offers.getByRole('button',{name:`Other ways to run ${login}`}).click();
@@ -247,7 +248,7 @@ try {
  await block.getByRole('button',{name:'Run in the terminal',exact:true}).click();
  await expect.poll(()=>calls('OpenTerminal').length).toBe(4);
  await expect.poll(()=>[...fixture.terminals.values()].at(-1).input.join('')).toBe('make seed\r');
- await page.screenshot({path:`${shots}/home-checkouts-slow-shell.png`});
+ await reviewShot(page, {path:`${shots}/home-checkouts-slow-shell.png`});
  // A later message keeps earlier handoffs available.
  await expect(offers).toHaveCount(2);
  await expect(offers.last().locator('.home-run').first()).toHaveText(/Run in api home\s*make seed/);
@@ -320,7 +321,7 @@ try {
  await expect(settings.getByRole('listitem',{name:'backend home checkout'})).toContainText('main · clean');
  await expect(settings.getByRole('listitem',{name:'frontend home checkout'})).toContainText('/fixture/home/src/web');
  await settings.scrollIntoViewIfNeeded();
- await page.screenshot({path:`${shots}/home-checkouts-settings.png`});
+ await reviewShot(page, {path:`${shots}/home-checkouts-settings.png`});
  await drainPageErrors(errors);assert.deepEqual(errors,[],'no page errors');
  console.log('home checkouts: set and updated, opened in the shell, an agent\'s login run exactly in its home (the idle shell reused, never sent to the agent), pasted without running, told done, a slow shell waited for (the command shown once, and run), a busy shell left alone, keyboard reachable, listed in Settings');
 } finally {

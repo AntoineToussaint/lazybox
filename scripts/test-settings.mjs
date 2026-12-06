@@ -8,6 +8,7 @@ import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectContextPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture = await startRunnerFixture();
 // This suite enrolls Claude through Lazybox and toggles automatic switching per
 // account: both are opt-in (CLAUDE_COMPLIANCE.md). Claude sign-in in Lazybox
@@ -94,13 +95,13 @@ try {
  codex=page.getByRole('article',{name:'Team Codex subscription',exact:true});
  await expect(codex).toContainText('55% used');
  assert.deepEqual(fixture.mutations.find(m=>m.method==='RenameSubscription')?.body,{profileId:'codex-saved',label:'Team Codex'});
- await mkdir('.cache',{recursive:true});await page.screenshot({path:'.cache/settings-subscriptions.png',fullPage:true});
+ await mkdir('.cache',{recursive:true});await reviewShot(page, {path:'.cache/settings-subscriptions.png',fullPage:true});
  await page.getByRole('button',{name:'Add subscription',exact:true}).click();
  // Codex signs in with the browser on this computer: no code, Codex receives the callback itself.
  let dialog=page.getByRole('dialog');await dialog.getByLabel('Account name',{exact:true}).fill('Work');
  await dialog.getByRole('button',{name:'Continue in your browser',exact:true}).click();
  await expect(dialog.getByText('Finish signing in in your browser',{exact:true})).toBeVisible();
- await expect(dialog).toContainText('Lazybox continues when you’re done.');await dialog.screenshot({path:'.cache/settings-codex-browser-sign-in.png'});
+ await expect(dialog).toContainText('Lazybox continues when you’re done.');await reviewShot(dialog, {path:'.cache/settings-codex-browser-sign-in.png'});
  await expect(dialog.getByRole('textbox',{name:'Sign-in code',exact:true})).toHaveCount(0);
  assert.equal(fixture.mutations.filter(m=>m.method==='AddSubscription').at(-1).body.signInMethod,'browser');
  const browserPage='https://auth.openai.com/oauth/authorize?state=fixture';
@@ -137,7 +138,7 @@ try {
  storage=await page.evaluate(()=>JSON.stringify(localStorage));assert.ok(!storage.includes('AUTH-FIXTURE-CODE')&&!storage.includes('auth.openai.com'),'one-time auth data persisted');
  // The account refuses device codes: one line says why, and the browser is the way out.
  fixture.failEnrollment(enrollmentOf('Phone').id,'Device-code sign-in is off for this ChatGPT account. In a Business or Enterprise workspace, an admin turns it on.','device_sign_in_disabled');
- await expect(dialog).toContainText('Device-code sign-in is off for this ChatGPT account. In a Business or Enterprise workspace, an admin turns it on.');await dialog.screenshot({path:'.cache/settings-codex-device-refused.png'});
+ await expect(dialog).toContainText('Device-code sign-in is off for this ChatGPT account. In a Business or Enterprise workspace, an admin turns it on.');await reviewShot(dialog, {path:'.cache/settings-codex-device-refused.png'});
  await dialog.getByRole('button',{name:'Sign in with the browser instead',exact:true}).click();
  await expect(dialog.getByText('Finish signing in in your browser',{exact:true})).toBeVisible();
  assert.equal(enrollmentOf('Phone').signInMethod,'browser');
@@ -148,7 +149,7 @@ try {
  await expect(page.getByRole('article',{name:'Phone subscription',exact:true})).toHaveCount(0);
  // Starting with a code from the form, then another Codex sign-in holding the callback port.
  await page.getByRole('button',{name:'Add subscription',exact:true}).click();dialog=page.getByRole('dialog');
- await dialog.getByLabel('Account name',{exact:true}).fill('Busy');await dialog.screenshot({path:'.cache/settings-codex-form.png'});
+ await dialog.getByLabel('Account name',{exact:true}).fill('Busy');await reviewShot(dialog, {path:'.cache/settings-codex-form.png'});
  await dialog.getByRole('button',{name:'Use a code instead (for another device)',exact:true}).click();
  await expect(dialog.getByRole('button',{name:'Sign in with the browser instead',exact:true})).toBeVisible();
  await dialog.getByRole('button',{name:'Sign in with the browser instead',exact:true}).click();
@@ -204,8 +205,8 @@ try {
  await expect(codex.locator('h3')).toHaveCSS('white-space','normal');
  await expect(codex.locator('.subscription-email')).toHaveCSS('overflow-wrap','anywhere');
  await expect(groups.nth(0)).toHaveAttribute('aria-label','Claude');
- await page.screenshot({path:'.cache/settings-subscriptions-grouped.png',fullPage:true});
- await page.emulateMedia({colorScheme:'dark'});await page.waitForTimeout(400);await page.screenshot({path:'.cache/settings-subscriptions-grouped-dark.png',fullPage:true});await page.emulateMedia({colorScheme:'light'});
+ await reviewShot(page, {path:'.cache/settings-subscriptions-grouped.png',fullPage:true});
+ await page.emulateMedia({colorScheme:'dark'});await page.waitForTimeout(400);await reviewShot(page, {path:'.cache/settings-subscriptions-grouped-dark.png',fullPage:true});await page.emulateMedia({colorScheme:'light'});
  // Hold each refresh independently: refreshing one card must not disable its sibling.
  const held = new Map();
  const savedCodexUsage = () => fixture.profiles.find(profile=>profile.id==='codex-saved').availability.windows[0].usedPercent;
@@ -282,9 +283,9 @@ try {
  const titleSize=await dialog.locator('h2').evaluate(node=>parseFloat(getComputedStyle(node).fontSize));assert.ok(titleSize<=16,`dialog title is ${titleSize}px`);
  const statusSize=await dialog.locator('.enrollment-status').evaluate(node=>parseFloat(getComputedStyle(node).fontSize));assert.ok(statusSize<=14,`state line is ${statusSize}px`);
  await expect(dialog.getByRole('button',{name:'Try again',exact:true})).toBeFocused();
- await dialog.screenshot({path:'.cache/settings-subscription-expired.png'});
+ await reviewShot(dialog, {path:'.cache/settings-subscription-expired.png'});
  await dialog.getByRole('button',{name:'Close',exact:true}).click();await expect(dialog).toBeHidden();
- await page.screenshot({path:'.cache/settings-subscriptions-added.png',fullPage:true});
+ await reviewShot(page, {path:'.cache/settings-subscriptions-added.png',fullPage:true});
  // Settings → Process shows the effective orchestration process, read-only: phases left to right, then role cards.
  const before=fixture.mutations.length;
  await page.getByRole('tab',{name:'Process',exact:true}).click();
@@ -300,7 +301,7 @@ try {
  await expect(processView.locator('.process-issues')).toContainText('roles.worker.instructions.file');
  assert.equal(fixture.mutations.length,before,'reading the process changed something');
  assert.ok(await page.locator('.settings-page').evaluate(node=>node.scrollWidth<=node.clientWidth),'the process view overflows horizontally');
- await page.screenshot({path:'.cache/settings-process.png',fullPage:true});
+ await reviewShot(page, {path:'.cache/settings-process.png',fullPage:true});
  await page.getByRole('button',{name:'Work',exact:true}).click();
  await expect(page.getByRole('textbox',{name:'Message',exact:true})).toHaveValue('draft preserved while editing settings');
  assert.equal(fixture.calls.filter(c=>['OpenSession','OpenAssistant','Apply','CloseSession','StartCommand'].includes(c.method)).length,0,'settings started/stopped an agent or command');
@@ -318,7 +319,7 @@ try {
  codex=page.getByRole('article',{name:'Team Codex subscription',exact:true});
  await expect(codex).toContainText('Signed out by the provider.');await expect(codex).not.toContainText('Add the subscription again');
  await expect(page.getByRole('button',{name:/^Sign in again/})).toHaveCount(1);
- await page.screenshot({path:'.cache/settings-sign-in-again.png',fullPage:true});
+ await reviewShot(page, {path:'.cache/settings-sign-in-again.png',fullPage:true});
  const linksBefore=await page.evaluate(()=>window.__signInLinks.length);
  await codex.getByRole('button',{name:'Sign in again: Team Codex',exact:true}).click();dialog=page.getByRole('dialog');
  await expect(dialog.getByRole('heading',{name:'Sign in to Team Codex again',exact:true})).toBeVisible();
@@ -330,7 +331,7 @@ try {
  await expect(dialog).not.toContainText('Finish in a terminal');
  await expect(dialog.getByRole('button',{name:'Copy link',exact:true})).toBeVisible();
  await page.waitForTimeout(500);assert.equal(await page.evaluate(()=>window.__signInLinks.length),linksBefore,'the sign-in page opened by itself');
- await dialog.screenshot({path:'.cache/settings-sign-in-as.png'});
+ await reviewShot(dialog, {path:'.cache/settings-sign-in-as.png'});
  await dialog.getByRole('button',{name:'Open sign-in page',exact:true}).click();
  await expect.poll(()=>page.evaluate(()=>window.__signInLinks.length)).toBe(linksBefore+1);
  const lastSignIn=()=>[...fixture.enrollments.values()].at(-1);
@@ -346,7 +347,7 @@ try {
  fixture.failEnrollment(lastSignIn().id,'You signed in as other@example.invalid, but this subscription is codex-fixture@example.invalid.','wrong_account');
  await expect(dialog.getByText('That is another account',{exact:true})).toBeVisible();
  await expect(dialog).toContainText('You signed in as other@example.invalid');
- await dialog.screenshot({path:'.cache/settings-sign-in-again-wrong-account.png'});
+ await reviewShot(dialog, {path:'.cache/settings-sign-in-again-wrong-account.png'});
  const failedSignIn=lastSignIn().id;
  await dialog.getByRole('button',{name:'Try again',exact:true}).click();
  await expect.poll(()=>lastSignIn().id!==failedSignIn&&lastSignIn().profileId).toBe('codex-saved');
@@ -430,11 +431,11 @@ try {
  await expect.poll(async()=>new Set(await cardHeights()).size).toBe(1);
  assert.equal(await page.evaluate(()=>window.__resizeLoops),0,'measuring the cards caused a resize loop');
  await expect.poll(async()=>[...new Set(await cardHeights())]).toEqual([300]);
- await page.screenshot({path:'.cache/settings-ten-subscriptions.png',fullPage:true});
+ await reviewShot(page, {path:'.cache/settings-ten-subscriptions.png',fullPage:true});
  await page.setViewportSize({width:480,height:850});
  const narrowFirst=await cards.nth(0).boundingBox(),narrowSecond=await cards.nth(1).boundingBox();
  assert.ok(narrowSecond.y>narrowFirst.y,'narrow Settings view should use one column');
  assert.ok(await page.locator('.settings-page').evaluate(node=>node.scrollWidth<=node.clientWidth),'subscription identities cause horizontal overflow');
  await expect(page.getByRole('article',{name:'A long subscription name for the engineering team subscription',exact:true}).locator('.subscription-email')).toHaveText('long.account.identity@engineering.example.invalid');
  console.log('PASS: Settings enrollment (Codex browser sign-in, a code instead, device codes refused, a busy callback, cancel), signing in again from a signed-out card, per-account refresh, per-account automatic-switching opt-out, subscriptions grouped by provider, retained drafts, and compact ten-account layout with responsive wrapping. Fake authority only; no live login/inference.');
-} catch (error) {if(activePage){await activePage.screenshot({path:'.cache/settings-test-failure.png',fullPage:true});console.error(error);if(await activePage.locator('.subscription-dialog').count())console.error((await activePage.locator('.subscription-dialog').innerText()).slice(0,1500));}throw error;} finally {await browser?.close();await server.close();await fixture.close();}
+} catch (error) {if(activePage){await reviewShot(activePage, {path:'.cache/settings-test-failure.png',fullPage:true});console.error(error);if(await activePage.locator('.subscription-dialog').count())console.error((await activePage.locator('.subscription-dialog').innerText()).slice(0,1500));}throw error;} finally {await browser?.close();await server.close();await fixture.close();}

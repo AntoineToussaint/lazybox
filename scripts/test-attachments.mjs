@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 // Exercise the real shared composer against fake RPC, without accounts/inference.
 const fixture = await startRunnerFixture();
 const server = await createServer({...testViteCache(import.meta.url), configFile: false, root: fileURLToPath(new URL('../apps/web', import.meta.url)), plugins: [react(), drawingAssets()], server: { host: '127.0.0.1', port: 0, proxy: { '/lazybox.bench.v1.RunnerService/': { target: fixture.url } } } });
@@ -44,7 +45,7 @@ try {
       await chat.getByRole('button', { name: 'Draw', exact: true }).click();
       const editor = page.getByRole('dialog', { name: 'Drawing editor' });
       await expect(editor.locator('canvas.interactive')).toBeVisible();
-      await page.screenshot({ path: '.cache/drawing-editor.png' });
+      await reviewShot(page, { path: '.cache/drawing-editor.png' });
       const attach = editor.getByRole('button', { name: 'Attach drawing' });
       await expect(attach).toBeDisabled();
       await expect(editor.getByRole('radio', { name: /draw/i }).first()).toBeChecked();
@@ -323,7 +324,7 @@ try {
       assert.ok(box.x >= 0 && box.x + box.width <= 390, `a box stays on screen: ${JSON.stringify(box)}`);
     }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'no horizontal page scroll');
-    await page.screenshot({ path: '.cache/attachment-phone.png' });
+    await reviewShot(page, { path: '.cache/attachment-phone.png' });
     await attached.getByRole('button', { name: /^Open Pasted text · 31 lines/ }).tap();
     const viewer = page.getByRole('dialog', { name: /^Pasted text / });
     await expect(viewer).toBeVisible();

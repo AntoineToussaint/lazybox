@@ -12,6 +12,7 @@ import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 import { logFocus } from './fixtures/focus-log.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 const chatEvents=fixture.openEvents('alpha-session');
 const server=await createServer({...testViteCache(import.meta.url),configFile:false,root:fileURLToPath(new URL('../apps/web',import.meta.url)),plugins:[react()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:fixture.url}}}});
@@ -140,7 +141,7 @@ try {
  assert.ok(linkItems.includes('Copy')&&linkItems.includes('Add selection to draft'),'the terminal items follow');
  await linkMenu.getByRole('menuitem',{name:'Open in your browser'}).click();
  await expect.poll(linksOpened).toEqual([signIn,signIn]);
- await page.screenshot({path:'/tmp/lazybox-terminal-link.png'});
+ await reviewShot(page, {path:'/tmp/lazybox-terminal-link.png'});
  await screen.click();
 
  await panel.getByLabel('Terminal directory').selectOption('api');
@@ -157,7 +158,7 @@ try {
   return {scrollable,clearance};
  });
  assert.ok(overflow.scrollable && overflow.clearance >= 8, 'the horizontal scrollbar has room below the terminal tabs');
- await page.screenshot({path:'/tmp/lazybox-terminal.png'});
+ await reviewShot(page, {path:'/tmp/lazybox-terminal.png'});
  await panel.getByRole('button',{name:'Close terminal api',exact:true}).click();
  await expect(panel.getByRole('tab',{name:'api',exact:true})).toHaveCount(0);
  await expect(panel.getByRole('tab',{name:'Workspace root',exact:true})).toHaveAttribute('aria-selected','true');
@@ -189,7 +190,7 @@ try {
  assert.ok(shown.o.height>600,'output docked right spans the page height');
  assert.equal(await page.locator('.panel-chat').getAttribute('data-qa-identity'),'kept','closing and docking neighbours keeps the chat mounted');
  assert.equal(calls('WatchEvents').length,streams,'the chat did not reconnect');
- await page.screenshot({path:'/tmp/lazybox-docked-panels.png'});
+ await reviewShot(page, {path:'/tmp/lazybox-docked-panels.png'});
  await reload();
  const restored=await arrangement();
  assert.ok(Math.abs(restored.o.x-shown.o.x)<4&&Math.abs(restored.t.x-shown.t.x)<4,'reload keeps the docked layout');
@@ -221,10 +222,10 @@ try {
  await page.mouse.move(tab.x+tab.width/2+12,tab.y+tab.height/2+12,{steps:4});
  await page.mouse.move(chatArea.x+chatArea.width/2,chatArea.y+chatArea.height-30,{steps:10});
  await expect(page.locator('.dv-drop-target-anchor, .dv-drop-target-selection').first()).toBeVisible();
- await page.screenshot({path:'/tmp/lazybox-drag-bottom.png'});
+ await reviewShot(page, {path:'/tmp/lazybox-drag-bottom.png'});
  await page.mouse.up();
  await expect.poll(async()=>{const a=await arrangement();return a.t.y>=a.c.y+a.c.height-8;},{message:'dragging to the bottom of the chat docks the terminal below it'}).toBe(true);
- await page.screenshot({path:'/tmp/lazybox-dragged-terminal.png'});
+ await reviewShot(page, {path:'/tmp/lazybox-dragged-terminal.png'});
  assert.equal(await page.locator('.panel-chat').getAttribute('data-qa-identity'),'kept');
  await expect(page.locator('.panel-terminal').getByTestId('terminal')).toContainText('ran: ls -la');
 
@@ -244,7 +245,7 @@ try {
  await expect(page.getByLabel('Terminal panel actions',{exact:true})).toHaveCount(0);
  await expect(page.getByRole('button',{name:'Close Terminal panel',exact:true})).toBeVisible();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'no horizontal overflow on a phone');
- await page.screenshot({path:'/tmp/lazybox-terminal-phone.png'});
+ await reviewShot(page, {path:'/tmp/lazybox-terminal-phone.png'});
  await page.getByRole('button',{name:'Close Terminal panel',exact:true}).click();
  await expect(page.locator('.panel-terminal')).toHaveCount(0);
  await expect(page.locator('.panel-chat')).toBeVisible();
@@ -316,7 +317,7 @@ try {
  await expect(expired).toContainText('The command did not run');
  await expect(expired.locator('pre')).toBeHidden();
  await expect(expired.getByRole('button',{name:'Show terminal'})).toHaveCount(0);
- await expired.screenshot({path:'.cache/terminal-request-expired.png'});
+ await reviewShot(expired, {path:'.cache/terminal-request-expired.png'});
  await expired.getByText('View command',{exact:true}).click();
  await expect(expired.locator('pre')).toBeVisible();
  await expect(expired.locator('pre')).toHaveText(longArgv.join(' '));

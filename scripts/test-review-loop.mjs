@@ -17,6 +17,7 @@ import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import {testViteCache} from './fixtures/vite-cache.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 const author=fixture.sessions[0];
 Object.assign(author,{title:'Harden the handler',provider:'claude',status:'ready',busy:false,agents:[{id:'root',name:'Main agent',status:'done'}]});
@@ -92,7 +93,7 @@ try{
  await row.locator('details.review-timeline>summary').click();
  const timeline=row.locator('details.review-timeline ol');
  for(const line of ['Codex asked Claude: Should Handle ever log?','Claude answered Codex: No: return the error.','Sent 1 finding to','Round 2: Claude changed 1 file in turn 2','Resolved “The error is logged, not returned”: returns the error now','Clean: no blocker open after 2 rounds.'])await expect(timeline).toContainText(line);
- await page.screenshot({path:'.cache/review-loop-clean.png'});
+ await reviewShot(page, {path:'.cache/review-loop-clean.png'});
 
  // ---- Escalation: the same blocker still open after two fixes ------------
  const stuck=await start();
@@ -138,7 +139,7 @@ try{
  await page.locator('.messages:visible').first().waitFor();
  await chat.getByRole('textbox',{name:'Message',exact:true}).fill('');
  await expect(page.locator('section.panel-chat:visible .review-alert')).toContainText('Review needs you. The blocker “Errors are swallowed”',{timeout:15000});
- await page.screenshot({path:'.cache/review-loop-stuck.png'});
+ await reviewShot(page, {path:'.cache/review-loop-stuck.png'});
 
  // ---- Your controls: pause, resume, mode, take over -----------------------
  const third=await start('Review with Codex');
@@ -192,7 +193,7 @@ try{
   await triage.click();
   const finding=tray.locator('.review-tray-list').getByRole('listitem').filter({hasText:'Handle has no test for the error path'});
   for(const action of ['Accept','Dismiss','Ask Codex']){const button=finding.getByRole('button',{name:action});await button.scrollIntoViewIfNeeded();assert.ok(await hit(button),`${name}: ${action} is in reach, scrolled to`);}
-  for(const scheme of ['dark','light']){await page.emulateMedia({colorScheme:scheme});await page.mouse.move(0,0);await page.waitForTimeout(400);await page.screenshot({path:`.cache/review-tray-narrow-${name}-${scheme}.png`});}
+  for(const scheme of ['dark','light']){await page.emulateMedia({colorScheme:scheme});await page.mouse.move(0,0);await page.waitForTimeout(400);await reviewShot(page, {path:`.cache/review-tray-narrow-${name}-${scheme}.png`});}
   await page.emulateMedia({colorScheme:null});
   // Files and Review share the column: one click (or ←/→) between them, each where it was.
   await tabs.getByRole('tab',{name:/^Files/}).click();
@@ -208,7 +209,7 @@ try{
  await expect(changes.getByRole('navigation',{name:'Changed files'})).toBeVisible();
  await expect(tray).toBeVisible();
  assert.ok(await hit(fourthControls.getByRole('button',{name:'Take over'})),'wide: the loop controls are in reach');
- await page.mouse.move(0,0);await page.screenshot({path:'.cache/review-tray-wide.png'});
+ await page.mouse.move(0,0);await reviewShot(page, {path:'.cache/review-tray-wide.png'});
  await page.setViewportSize({width:1500,height:1000});
  // The loop controls work there.
  await fourthControls.getByRole('button',{name:'Pause'}).click();

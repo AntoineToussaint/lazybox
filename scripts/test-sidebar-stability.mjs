@@ -21,6 +21,7 @@ import assert from 'node:assert/strict';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectContextPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 // Five more workspaces, each with a conversation of its own.
 const names={gamma:'Gamma empty',delta:'Delta floating',epsilon:'Epsilon window',zeta:'Zeta popped',eta:'Eta arranged',theta:'Theta two pages'};
@@ -80,11 +81,11 @@ try{
   assert.ok(Math.abs(bottom[0]-bottom[1])<=1,`${where}: the sidebar reaches the bottom of the window (${bottom.join(' vs ')})`);
  };
  const visits=['beta','gamma','delta','epsilon','zeta','eta','alpha','gamma','eta','delta','beta','zeta','alpha'];
- for(const id of visits){await select(id).catch(async e=>{await p.screenshot({path:'.cache/sidebar-failure.png'});throw new Error(`selecting ${id}: ${e.message.split('\n')[0]}`);});await check(`switching to ${id}`);}
+ for(const id of visits){await select(id).catch(async e=>{await reviewShot(p, {path:'.cache/sidebar-failure.png'});throw new Error(`selecting ${id}: ${e.message.split('\n')[0]}`);});await check(`switching to ${id}`);}
  // A page with no content panel shows an empty content area beside the sidebar, not a sidebar across the page.
  await select('gamma');
  await expect(p.locator('.page-layout').getByRole('heading',{name:'No panels on this page'})).toBeVisible();
- await p.screenshot({path:'.cache/sidebar-empty-page.png'});
+ await reviewShot(p, {path:'.cache/sidebar-empty-page.png'});
  // A maximized group hides the sidebar; switching workspace from the keyboard (⌘2) brings it back at its width.
  await select('alpha');
  // Double-click maximizes a kept tab; a preview tab (with conversations as tabs turned off) is kept open first.
@@ -122,7 +123,7 @@ try{
  await showPage('Work');await closed('Agents closed, back to the first page');
  await reload();await closed('Agents closed, after a reload');
  await select('beta');await closed('Agents closed, after a reload, another workspace');
- await p.screenshot({path:'.cache/sidebar-agents-closed.png'});
+ await reviewShot(p, {path:'.cache/sidebar-agents-closed.png'});
  // Panels → Agents brings it back under Workspaces, everywhere; the sidebar keeps its width.
  const shown=async where=>{
   await expect(agentsPanel,where).toBeVisible();await check(where);

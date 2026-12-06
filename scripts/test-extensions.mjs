@@ -26,6 +26,7 @@ import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 import { checkCompoundLearningPage } from './fixtures/learning-extensions.mjs';
 import { logFocus } from './fixtures/focus-log.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const listen = handler => new Promise(resolve => { const s = createHttp(handler); s.listen(0, '127.0.0.1', () => resolve(s)); });
 // Where a malicious extension would send what it read: nothing may arrive.
 const leaks = [];
@@ -63,7 +64,7 @@ async function scenario(browser, scheme, full) {
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
   const errors = []; await collectPageErrors(page, errors); await logFocus(page);
-  const shot = name => page.screenshot({ path: `.cache/extensions-${name}-${scheme}.png` });
+  const shot = name => reviewShot(page, { path: `.cache/extensions-${name}-${scheme}.png` });
   await page.goto(url);
   await expect(page.locator('.page-layout .panel-chat').getByRole('textbox', { name: 'Message', exact: true })).toBeEnabled();
 
@@ -538,10 +539,10 @@ async function diskCleanup(browser) {
   await expect(page.locator('.panel-terminal')).toHaveCount(0);
   await expect(page.getByTestId('terminal')).toHaveCount(0);
   await workShown();
-  await page.screenshot({ path: '.cache/extensions-run.png' });
+  await reviewShot(page, { path: '.cache/extensions-run.png' });
   await run.getByRole('button', { name: 'Show output' }).click();
   await expect(run.getByTestId('terminal')).toContainText('running disk-cleanup/go');
-  await page.screenshot({ path: '.cache/extensions-run-output.png' });
+  await reviewShot(page, { path: '.cache/extensions-run-output.png' });
   await run.getByRole('button', { name: 'Hide output' }).click();
   // It shows in its own extension only.
   const picker = page.getByRole('combobox', { name: 'Extension panel' });
@@ -634,7 +635,7 @@ async function diskCleanup(browser) {
     await expect(shown.first()).toHaveAttribute('aria-selected', 'true');
   }
   await workShown();
-  await page.screenshot({ path: '.cache/extensions-run-review.png' });
+  await reviewShot(page, { path: '.cache/extensions-run-review.png' });
   // Only when asked does it show there, and then in one place; a clean end there is a success.
   await reviewing.getByRole('button', { name: 'Open in Terminal' }).click();
   await expect(tabs).toHaveCount(2);

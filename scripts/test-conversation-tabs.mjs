@@ -32,6 +32,7 @@ import {monacoVimCompat} from './monaco-vim-compat.mjs';
 import { collectContextPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 import { logFocus } from './fixtures/focus-log.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 // Five conversations in Alpha, so the sidebar lists them under the workspace, and the review of the first.
 const first=fixture.sessions.find(s=>s.id==='alpha-session');
@@ -135,7 +136,7 @@ async function tabsOn(){
  await expect.poll(previews).toEqual([]);
  assert.equal((await titles())[0],'Review of the main conversation','the tab that was there stays first');
  await expect.poll(()=>inFront('Review of the main conversation')).toBe(true);
- await page.screenshot({path:'.cache/conversation-tabs-recovered.png'});
+ await reviewShot(page, {path:'.cache/conversation-tabs-recovered.png'});
  // Returning to the page restores the saved layout without inserting a chat.
  const pages=page.getByRole('navigation',{name:'Pages'});
  await pages.getByRole('button',{name:'Files only',exact:true}).click();
@@ -282,7 +283,7 @@ async function previewTabs(){
  const reload=reloader(()=>page);
  await context.addInitScript(()=>{try{localStorage.setItem('lazybox:workspace.conversation-tabs','off');}catch{/* a popup without storage */}});
  const page=await context.newPage();page.setDefaultTimeout(15000);
- const shot=name=>page.screenshot({path:`.cache/conversation-tabs-${name}.png`});
+ const shot=name=>reviewShot(page, {path:`.cache/conversation-tabs-${name}.png`});
  await page.goto(`${origin}/?view=workspace&collection=alpha&session=alpha-session#token=${fixture.token}`);
  const {chatTabs,tab,groupOf,titles,previews,row,inFront,fontStyle}=tabsOf(page);
  const shown=page.locator('.page-layout .panel-chat').filter({visible:true});

@@ -13,6 +13,7 @@ import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import {acpJournal} from './fixtures/acp-ui-fake.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 fixture.acp.install('gemini','0.68.0');
 const launchProblem="OpenCode's help does not mention `acp`, which Lazybox starts it with: this version may not run in ACP mode. Update it (`npm install -g opencode-ai`), or edit how Lazybox starts it.";
@@ -51,7 +52,7 @@ try{
  await expect(card.getByLabel('Command',{exact:true})).toContainText('make deploy');
  // Every approval also offers turning Full access on for the conversation (#137).
  await expect(card.locator('.decision-row')).toHaveText([/Allow once/,/Always allow `?make deploy`? commands/,/Deny…/,/Allow and enable Full access/]);
- await page.screenshot({path:'.cache/acp-conversation.png'});
+ await reviewShot(page, {path:'.cache/acp-conversation.png'});
  await card.getByRole('button',{name:/Always allow/}).click();
  await expect.poll(()=>applied('approval').at(-1)).toEqual({requestId:pending[0].requestId,decision:'DECISION_ACCEPT',always:'allow-always'});
 
@@ -75,7 +76,7 @@ try{
  await form.getByLabel('Name').fill('Team agent');
  await form.getByLabel('Command line').fill('npx "@team/agent acp" --verbose');
  await form.getByLabel('Environment').fill('# keys\nTEAM_TOKEN=secret-value-123');
- await page.screenshot({path:'.cache/acp-add-agent.png'});
+ await reviewShot(page, {path:'.cache/acp-add-agent.png'});
  await form.getByRole('button',{name:'Add agent'}).click();
  await expect(section.getByRole('status')).toContainText('Team agent saved');
  let saved=fixture.mutations.findLast(m=>m.method==='SaveAcpAgent').body;
@@ -95,7 +96,7 @@ try{
  saved=fixture.mutations.findLast(m=>m.method==='SaveAcpAgent').body;
  assert.deepEqual(saved.env.map(e=>[e.name,e.value||'']),[['TEAM_TOKEN','']]);assert.equal(saved.id,'team-agent');
  assert.equal(fixture.acp.custom.get('team-agent').env.TEAM_TOKEN,'secret-value-123','an empty value keeps the saved one');
- await page.screenshot({path:'.cache/acp-settings.png'});
+ await reviewShot(page, {path:'.cache/acp-settings.png'});
 
  // ── New conversation: the picker lists every agent the Runner can start, with icons; keyboard only.
  await page.getByRole('navigation',{name:'Pages'}).getByRole('button', { name: 'Work', exact: true }).click();
@@ -108,7 +109,7 @@ try{
  await expect(list.locator('.agent-picker-group')).toHaveText('ACP agents · Preview');
  await expect(list.getByRole('option').filter({hasText:/^(Claude|Codex)/}).locator('.agent-preview')).toHaveCount(0);
  await expect(list.locator('svg').first()).toBeVisible();
- await page.screenshot({path:'.cache/acp-picker.png'});
+ await reviewShot(page, {path:'.cache/acp-picker.png'});
  await page.keyboard.press('g');await expect(picker).toHaveAttribute('aria-activedescendant',/option-2$/);
  await page.keyboard.press('Enter');await expect(list).toHaveCount(0);await expect(picker).toBeFocused();
  await expect(picker).toContainText('Gemini CLI');await expect(setup.getByLabel('Account profile')).toHaveValue('acp-gemini');
@@ -159,7 +160,7 @@ try{
  await expect(agyCard.locator('code')).toHaveText('agy acp --login');
  await expect(agyCard.locator('.shared-credential-note')).toContainText('"modelProvider": "gemini"');
  await expect(page.locator('body')).not.toContainText('gemini-secret-456');
- await page.screenshot({path:'.cache/acp-shared-credentials.png'});
+ await reviewShot(page, {path:'.cache/acp-shared-credentials.png'});
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
  console.log('PASS: Antigravity shows Gemini CLI’s shared API key by name (Agents, Subscriptions → Google); ACP agents labelled Preview (picker, Settings) and a failed launch-flag check shown in Settings; ACP conversation from the real adapter journal (tool lines, plan, command, reply, approval with the agent’s Always), Settings → Agents (installed with version, missing with install command, custom agent added/edited/removed, env values never shown), keyboard agent picker with icons. Fixture only.');
 }finally{await browser?.close();await server.close();await fixture.close();}

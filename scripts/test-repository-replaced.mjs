@@ -17,6 +17,7 @@ import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
 f.completeGitHub();
 const since = method => f.mutations.filter(m => m.method === method);
@@ -78,7 +79,7 @@ try {
   await expect(effects).toContainText('One workspace was made from the old copy: Alpha feature. It keeps working on its own worktrees and branches');
   const confirm = card.getByRole('button', { name: 'Replace and continue' });
   await expect(confirm).toBeFocused();
-  await page.screenshot({ path: '.cache/repository-replaced.png' });
+  await reviewShot(page, { path: '.cache/repository-replaced.png' });
   assert.equal(since('RefreshRepositoryIdentity').length, 0, 'The preview changes nothing');
   // Enter again: replaced, then the start goes on by itself and finishes.
   await page.keyboard.press('Enter');

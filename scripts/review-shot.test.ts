@@ -19,9 +19,14 @@ test('a review screenshot the renderer cannot produce in time is skipped, not a 
     await page.waitForFunction(() => true, undefined, { timeout: 10000 });
     await busy();
     assert.equal(await reviewShot(page, {}), undefined);
-    // Once it can draw again, it is captured as before.
+    // An element screenshot (a Locator) is a review screenshot too.
+    await page.waitForFunction(() => true, undefined, { timeout: 10000 });
+    await busy();
+    assert.equal(await reviewShot(page.locator('h1'), {}), undefined);
+    // Once it can draw again, both are captured as before.
     await page.waitForFunction(() => true, undefined, { timeout: 10000 });
     assert.ok((await reviewShot(page, {}))?.length);
+    assert.ok((await reviewShot(page.locator('h1'), {}))?.length);
   } finally {
     await browser.close();
   }

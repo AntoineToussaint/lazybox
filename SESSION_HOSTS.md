@@ -28,9 +28,20 @@ tool command in a session of its own (its shell is spawned detached), so what
 a command starts in the background is outside that group. The Runner sets
 Claude Code's `CLAUDE_CODE_SHELL_PREFIX` to a launcher (`<state>/bin/lazybox-tool-shell`,
 `internal/toolshell`) that runs each command and, when its shell ends, stops
-what the command left in its group, telling the agent. A process that leaves
-on purpose (`setsid`, `setpgid`), or one an older Lazybox left, is listed as
-escaped in the Processes panel, with Stop.
+what the command left in its group, telling the agent. Codex offers no such
+seam: its app-server runs each shell command as the leader of a process group
+(or, with a terminal, a session) of its own, and has no setting to wrap its
+shell. So an agent's session host keeps a ledger (`toolshell.Ledger`): every
+2 seconds it reads the process table and records the group of every process
+descending from the agent. A recorded group whose leader (the command's
+shell) has ended holds only what the command left running, re-parented to
+init, and is stopped; when the agent ends, every group it started is stopped.
+A command still running is never touched, nor is a Lazybox helper (its
+arguments name a `--lazybox-` mode: a `lazybox run` follower, a session host).
+The host notes what it stopped in the agent's stderr. A process that leaves
+before the ledger reads it (a group started and abandoned within 2 seconds),
+one whose ancestry the table no longer shows, or one an older Lazybox left,
+is listed as escaped in the Processes panel, with Stop.
 
 A host runs its program in one of three modes:
 

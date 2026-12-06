@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { RunnerClient } from '@lazybox/client-core';
 import type { RepositoryBranches } from '@lazybox/protocol';
@@ -116,7 +117,7 @@ export function StartFromPicker({ api, identity, repository, info, current, onIn
     let live = true;
     setAsking(true);
     askOrigin(api, identity)
-      .then(next => { if (live) onInfo(next); }, failure => { if (live) setFailure(String(failure).replace(/^(Connect)?Error: (\[\w+\] )?/, '')); })
+      .then(next => { if (live) onInfo(next); }, failure => { if (live) setFailure(humanError(failure)); })
       .finally(() => { if (live) setAsking(false); });
     return () => { live = false; };
   }, [api, identity]);

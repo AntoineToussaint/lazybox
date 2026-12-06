@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { useState } from 'react';
 import type { Mission, MissionTask, PlanContract } from '@lazybox/protocol';
 import { ReviewPlanButton } from './PlanSheet';
@@ -12,7 +13,7 @@ function PinnedSpec({ contract }: { contract: PlanContract }) {
   return <details onToggle={event => {
     if (!event.currentTarget.open || text || !api) return;
     void api.getArtifact({ collectionId: contract.collectionId, artifactId: contract.artifactId, version: contract.version })
-      .then(doc => setText(doc.content)).catch(error => setText(String(error)));
+      .then(doc => setText(doc.content)).catch(error => setText(humanError(error)));
   }}><summary>Spec {contract.artifactId}@{contract.version}</summary><pre>{text || 'Loading spec…'}</pre></details>;
 }
 

@@ -1,8 +1,9 @@
+import { humanError } from './human-error';
 import { useEffect, useState } from 'react';
 import type { CloneProfile, Collection, Extension } from '@lazybox/protocol';
 import { ArtifactPage } from './ArtifactPage';
 import { CloneInterview } from './CloneInterview';
-import { errorText } from './artifact-client';
+
 import { extensionHasGrant } from './extension-grants';
 import { useRunner } from './RunnerContext';
 import { useArtifacts } from './useArtifacts';
@@ -24,7 +25,7 @@ function CloneLearning() {
     setError('');
     api.getCloneProfile({}, { signal: controller.signal, timeoutMs: 10000 }).then(value => {
       if (!controller.signal.aborted) setProfile(value);
-    }, reason => { if (!controller.signal.aborted) setError(errorText(reason)); });
+    }, reason => { if (!controller.signal.aborted) setError(humanError(reason)); });
     return () => controller.abort();
   }, [api, revision]);
   const reload = () => setRevision(value => value + 1);
@@ -75,7 +76,7 @@ function CompoundLearning({ collectionId }: { collectionId: string }) {
     setWorkspaces(undefined);
     api.listCollections({ includeRetainedArtifactWorkspaces: true }, { signal: controller.signal, timeoutMs: 10000 }).then(value => {
       if (!controller.signal.aborted) setWorkspaces(value.collections);
-    }, reason => { if (!controller.signal.aborted) setError(errorText(reason)); });
+    }, reason => { if (!controller.signal.aborted) setError(humanError(reason)); });
     return () => controller.abort();
   }, [api, revision]);
   const workspace = workspaces?.find(item => item.id === selection) ?? workspaces?.[0];

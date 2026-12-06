@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { isNavigationBack } from './navigation-back';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { DraggableDialog, DialogHeader } from './DraggableDialog';
@@ -31,7 +32,7 @@ export function DocsViewer({ initial = 'README.md', onClose }: { /** The page to
   const scheme = useSyncExternalStore(subscribeAppearance, () => getAppearance().theme.scheme);
   useEffect(() => { const node = dialog.current; if (node && !node.open) node.showModal(); }, []);
   useEffect(() => {
-    void loadDocs().then(setPages, e => setError(`The documentation could not be loaded: ${String(e)}`));
+    void loadDocs().then(setPages, e => setError(`The documentation could not be loaded: ${humanError(e)}`));
     void loadDocImages().then(map => setImages(new Map(map)), () => {});
   }, []);
   const page = pages?.find(p => p.path === target.path) || pages?.[0];

@@ -223,7 +223,7 @@ func listedStatus(s commands.Status) *pb.CommandStatus {
 }
 
 func (s *Service) Info(ctx context.Context, r *pb.InfoRequest) (*pb.InfoResponse, error) {
-	if err := s.Bench.ReloadProfiles(); err != nil {
+	if err := s.Bench.RefreshProfiles(); err != nil {
 		return nil, rpcError(err)
 	}
 	w := &pb.InfoResponse{InstanceId: instance, RestartAvailable: s.Restart != nil, SharedSubscriptions: s.Bench.Config.SubscriptionState != s.Bench.Config.State, DefaultModel: s.Bench.Config.Defaults.Model, DefaultPermission: s.Bench.Config.Defaults.Permission, AttachmentLimits: &pb.AttachmentLimits{MaxFiles: attachments.MaxFiles, MaxFileBytes: attachments.MaxFileBytes, MaxMessageBytes: attachments.MaxMessageBytes}}

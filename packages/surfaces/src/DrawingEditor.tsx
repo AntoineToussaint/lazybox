@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { Excalidraw, convertToExcalidrawElements, exportToBlob, exportToCanvas, getCommonBounds, loadFromBlob, MainMenu } from '@excalidraw/excalidraw';
 import type { BinaryFileData, ExcalidrawImperativeAPI, ExcalidrawInitialDataState } from '@excalidraw/excalidraw/types';
@@ -88,7 +89,7 @@ export default function DrawingEditor({ diagram, file, onAttach, onMask, onError
         ...data,
         appState: { ...data.appState, activeTool: { type: 'freedraw', customType: null, locked: false, lastActiveTool: null } },
       });
-    }, error => { if (active) onError(String(error)); });
+    }, error => { if (active) onError(humanError(error)); });
     return () => { active = false; };
   }, [diagram, file, onError]);
   async function attach() {
@@ -99,7 +100,7 @@ export default function DrawingEditor({ diagram, file, onAttach, onMask, onError
     try {
       const blob = await exportToBlob({ elements, files: api.getFiles(), appState: { ...api.getAppState(), exportEmbedScene: true, exportBackground: true }, maxWidthOrHeight: 4096 });
       if (mounted.current) onAttach(new File([blob], diagram ? 'diagram.excalidraw.png' : 'drawing.excalidraw.png', { type: 'image/png' }));
-    } catch (error) { onError(String(error)); } finally { setSaving(false); }
+    } catch (error) { onError(humanError(error)); } finally { setSaving(false); }
   }
   async function attachMask() {
     if (!api || !file || !onMask || saving) return;
@@ -127,7 +128,7 @@ export default function DrawingEditor({ diagram, file, onAttach, onMask, onError
       const blob = await new Promise<Blob | null>(resolve => mask.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error('Could not export the edit mask.');
       if (mounted.current) onMask(new File([blob], 'edit-mask.png', { type: 'image/png' }));
-    } catch (error) { onError(String(error)); }
+    } catch (error) { onError(humanError(error)); }
     finally { URL.revokeObjectURL(original.src); setSaving(false); }
   }
   return <><div className="drawing-canvas" onKeyDownCapture={drawingHistoryShortcut} onClick={keepDrawingFocus}>{scene && <Excalidraw autoFocus onChange={elements => setHasElements(elements.some(element => !element.isDeleted))} theme={theme.scheme} initialData={scene} excalidrawAPI={setApi}

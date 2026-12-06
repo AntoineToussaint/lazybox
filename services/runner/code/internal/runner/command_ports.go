@@ -17,6 +17,10 @@ const portsFresh = 3 * time.Second
 type portCache struct {
 	mu      sync.Mutex
 	entries map[string]portEntry
+	// looking: the commands whose ports a background look is reading now.
+	looking map[string]bool
+	// look reads a process tree's listening ports; listenports.Of in the Runner.
+	look func(context.Context, int) ([]uint32, error)
 }
 
 type portEntry struct {
@@ -25,8 +29,11 @@ type portEntry struct {
 }
 
 // CommandPorts returns the TCP ports a running command's processes listen
-// on: what its `lazybox run` last reported for a pipe, or a look at a managed
-// command's process tree, reused for a few seconds. Nothing once it is done.
+// on: what its `lazybox run` last reported for a pipe, or what the last look
+// at a managed command's process tree found. A look (a process-table read and
+// an lsof, seconds on a loaded machine) never runs in the request: an old or
+// missing answer starts one in the background, shared by every caller, and
+// the next poll reads its result. Nothing once the command is done.
 func (b *Bench) CommandPorts(ctx context.Context, state commands.Status) []uint32 {
 	if state.Done {
 		b.ports.forget(state.ID)
@@ -36,30 +43,44 @@ func (b *Bench) CommandPorts(ctx context.Context, state commands.Status) []uint3
 		return state.Ports
 	}
 	b.ports.mu.Lock()
-	if e, ok := b.ports.entries[state.ID]; ok && time.Since(e.at) < portsFresh {
-		b.ports.mu.Unlock()
-		return e.ports
+	defer b.ports.mu.Unlock()
+	e, ok := b.ports.entries[state.ID]
+	if (!ok || time.Since(e.at) >= portsFresh) && !b.ports.looking[state.ID] {
+		if b.ports.looking == nil {
+			b.ports.looking = map[string]bool{}
+		}
+		b.ports.looking[state.ID] = true
+		go b.lookAtPorts(state.ID)
 	}
-	b.ports.mu.Unlock()
-	c, err := b.Commands.Get(state.ID)
-	if err != nil {
-		return nil
-	}
-	pid := c.PID()
-	if pid <= 0 {
-		return nil
-	}
-	ports, err := listenports.Of(ctx, pid)
-	if err != nil {
-		return nil
+	return e.ports
+}
+
+// lookAtPorts reads a managed command's listening ports into the cache.
+func (b *Bench) lookAtPorts(id string) {
+	var ports []uint32
+	found := false
+	if c, err := b.Commands.Get(id); err == nil {
+		if pid := c.PID(); pid > 0 {
+			ctx, cancel := context.WithTimeout(b.ctx, 10*time.Second)
+			look := b.ports.look
+			if look == nil {
+				look = listenports.Of
+			}
+			if got, err := look(ctx, pid); err == nil {
+				ports, found = got, true
+			}
+			cancel()
+		}
 	}
 	b.ports.mu.Lock()
 	defer b.ports.mu.Unlock()
-	if b.ports.entries == nil {
-		b.ports.entries = map[string]portEntry{}
+	delete(b.ports.looking, id)
+	if found {
+		if b.ports.entries == nil {
+			b.ports.entries = map[string]portEntry{}
+		}
+		b.ports.entries[id] = portEntry{at: time.Now(), ports: ports}
 	}
-	b.ports.entries[state.ID] = portEntry{at: time.Now(), ports: ports}
-	return ports
 }
 
 func (p *portCache) forget(id string) {

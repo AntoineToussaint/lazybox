@@ -41,6 +41,9 @@ func (s *Service) processInventory(ctx context.Context) *pb.ProcessInventory {
 	for _, p := range inventory.Processes {
 		out.Processes = append(out.Processes, hostedProcess(p))
 	}
+	if m := inventory.Machine; m != nil {
+		out.Machine = &pb.MachineLoad{Load1: m.Load[0], Load5: m.Load[1], Load15: m.Load[2], Cores: uint32(m.Cores)}
+	}
 	return out
 }
 
@@ -51,6 +54,7 @@ func processHosting(h runner.HostingState) *pb.ProcessHosting {
 func hostedProcess(p runner.HostedProcess) *pb.HostedProcess {
 	out := &pb.HostedProcess{Id: p.ID, Kind: p.Kind, Backend: p.Backend, State: p.State, Attached: p.Attached, HostPid: int32(p.HostPID), ProgramPid: int32(p.ProgramPID), UptimeSeconds: int64(p.Uptime.Seconds()), Label: p.Label, WorkspaceId: p.WorkspaceID, WorkspaceName: p.WorkspaceName, SessionId: p.ExecutionID, ConversationTitle: p.ConversationTitle, Provider: p.Provider, CommandId: p.CommandID, TerminalId: p.TerminalID, AttachCommand: p.AttachCommand}
 	out.Ports = p.Ports
+	out.CpuTimeSeconds = int64(p.CPUTime.Seconds())
 	if p.Usage != nil {
 		out.Usage = &pb.ProcessUsage{CpuPercent: p.Usage.CPU, MemoryBytes: p.Usage.Memory, ProcessCount: uint32(p.Usage.Processes)}
 	}

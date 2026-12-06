@@ -1,3 +1,4 @@
+import { listSessionCommands } from './command-list';
 import { useEffect, useRef } from 'react';
 import type { CommandReport, CommandStatus } from '@lazybox/protocol';
 import type { RunnerClient } from '@lazybox/client-core';
@@ -105,7 +106,7 @@ export function useSharedRuns(api: RunnerClient, sessionId: string, conversation
     const update = async () => {
       if (updating) return; updating = true;
       try {
-        const { commands } = await api.listCommands({ sessionId }, { signal: control.signal });
+        const { commands } = await listSessionCommands(api, sessionId, control.signal);
         for (const command of commands) {
           if (control.signal.aborted) return;
           if (command.shareWith !== conversationId || !command.done || tried.has(command.id)) continue;

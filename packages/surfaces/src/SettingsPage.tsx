@@ -1,3 +1,4 @@
+import { panelError } from './human-error';
 import { WebSettings } from './WebSettings';
 import { BrowserSettingsPanel } from './BrowserSettingsPanel';
 import { RuntimeSettings } from './RuntimeSettings';
@@ -61,6 +62,8 @@ function windowName(window: UsageWindow) {
  return bucket && bucket!=='codex' && bucket!=='model' ? `${bucket.replaceAll('_',' ')} · ${bare}` : bare;
 }
 const terminal = (state = '') => ['added', 'failed', 'cancelled', 'expired'].includes(state);
+/** A sign-in that could not be read for a reason other than the Runner briefly away (that is the header's Reconnecting). */
+const SIGN_IN_UNREADABLE = 'Could not read the sign-in request. It may still be running; retry the connection before adding another account.';
 /** Where a sign-in stands: one body-size line with its icon, not a second title. */
 function EnrollmentStatus({ tone, icon, children }: { tone: 'waiting' | 'problem' | 'stopped'; icon: string; children: ReactNode }) {
   return <p className={`enrollment-status tone-${tone}`}><Icon name={icon} size={15}/><span>{children}</span></p>;
@@ -263,9 +266,10 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
       try {
         const next = await api.getSubscriptionEnrollment({ enrollmentId: flowID }, { signal: controller.signal, timeoutMs: 10000 });
         if (controller.signal.aborted) return;
-        setFlow(next); attempt.current = undefined;
+        setFlow(next); attempt.current = undefined; setError(current => current === SIGN_IN_UNREADABLE ? '' : current);
         if (terminal(next.state)) { done = true; if (next.state === 'added') refresh(); }
-      } catch { if (!controller.signal.aborted) setError('Could not read the sign-in request. It may still be running; retry the connection before adding another account.'); }
+        // The Runner briefly away is the header's Reconnecting: the next read goes on as before.
+      } catch (error) { if (!controller.signal.aborted && panelError(error)) setError(SIGN_IN_UNREADABLE); }
       finally { loading = false; }
     };
     void update(); const timer = setInterval(() => void update(), 1500);

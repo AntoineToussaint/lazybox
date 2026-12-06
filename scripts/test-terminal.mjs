@@ -72,6 +72,24 @@ try {
  await screen.click();await page.keyboard.type('ls -la');await page.keyboard.press('Enter');
  await expect(screen).toContainText('ran: ls -la');
  assert.equal(first.input.join(''),'ls -la\r','keystrokes reach the shell in order');
+ // Keys typed while the Runner is away are kept, not dropped, and typed once it answers;
+ // a chunk whose answer was lost on the way back is sent again and typed once.
+ {
+  first.input.length=0;
+  fixture.runner.down=true;
+  await screen.click();await page.keyboard.type('pwd');
+  await expect(panel).not.toContainText('Terminal input failed');
+  await expect(panel).not.toContainText('Runner unreachable');
+  fixture.runner.down=false;
+  await expect.poll(()=>first.input.join(''),{message:'keys typed during the outage arrive after it'}).toBe('pwd');
+  fixture.loseWriteReplies=1;
+  await page.keyboard.type('!');
+  await expect.poll(()=>first.input.join('')).toBe('pwd!');
+  await page.keyboard.press('Enter');
+  await expect.poll(()=>first.input.join(''),{message:'a chunk sent again was typed twice, or lost'}).toBe('pwd!\r');
+  await expect(panel).not.toContainText('Terminal input failed');
+  first.input.length=0;
+ }
 
  // Select a single word in xterm beside an existing conversation draft.
  const composer=page.locator('.panel-chat').getByRole('textbox',{name:'Message',exact:true});

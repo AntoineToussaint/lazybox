@@ -3,6 +3,7 @@ package engine
 import (
 	"encoding/json"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,10 +22,18 @@ func TestGrantsAreKeptWithTheConversationAndCanBeTakenBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Written by the engine's snapshot writer: read once it has saved.
+	var savedMu sync.Mutex
 	var saved Snapshot
 	restored := agent.Grant{ID: "g-old", Label: "`make test`", Tool: "Bash", Spec: json.RawMessage(`{"id":"g-old","label":"` + "`make test`" + `","tool":"Bash","exact":"make test"}`)}
 	a := &agenttest.Adapter{}
-	e, err := NewPersisted(ctx, a, agent.Open{ID: "execution", Grants: []agent.Grant{restored}}, spool, func(s Snapshot, _ json.RawMessage) error { saved = s; return nil })
+	e, err := NewPersisted(ctx, a, agent.Open{ID: "execution", Grants: []agent.Grant{restored}}, spool, func(s Snapshot, _ json.RawMessage) error { savedMu.Lock(); saved = s; savedMu.Unlock(); return nil })
+	savedGrants := func() []agent.Grant {
+		_ = e.flushCapture()
+		savedMu.Lock()
+		defer savedMu.Unlock()
+		return saved.Grants
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,8 +55,8 @@ func TestGrantsAreKeptWithTheConversationAndCanBeTakenBack(t *testing.T) {
 	if len(got) != 2 || got[1].ID != "g-new" || got[1].Label != "commands starting with `npm run`" || got[1].Tool != "Bash" || string(got[1].Spec) != spec || got[1].GrantedAt.IsZero() {
 		t.Fatalf("grants after the provider reported one: %+v", got)
 	}
-	if len(saved.Grants) != 2 {
-		t.Fatalf("grants not saved with the snapshot: %+v", saved.Grants)
+	if len(savedGrants()) != 2 {
+		t.Fatalf("grants not saved with the snapshot: %+v", savedGrants())
 	}
 	if _, err := e.Apply(ctx, agent.Operation{ID: "r0", Kind: agent.RevokeGrant, GrantID: "g-child"}); err == nil {
 		t.Fatal("a grant the conversation does not hold was taken back")
@@ -61,8 +70,8 @@ func TestGrantsAreKeptWithTheConversationAndCanBeTakenBack(t *testing.T) {
 	if got := e.Snapshot().Grants; len(got) != 1 || got[0].ID != "g-new" {
 		t.Fatalf("after taking one back: %+v", got)
 	}
-	if len(saved.Grants) != 1 {
-		t.Fatalf("the taken-back grant is still saved: %+v", saved.Grants)
+	if len(savedGrants()) != 1 {
+		t.Fatalf("the taken-back grant is still saved: %+v", savedGrants())
 	}
 }
 
@@ -75,11 +84,19 @@ func TestAGrantTheProviderDroppedIsNoLongerKept(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Written by the engine's snapshot writer: read once it has saved.
+	var savedMu sync.Mutex
 	var saved Snapshot
 	wide := agent.Grant{ID: "g-wide", Label: "every Monitor request", Tool: "Monitor", Spec: json.RawMessage(`{"id":"g-wide","label":"every Monitor request","tool":"Monitor","all":true}`)}
 	exact := agent.Grant{ID: "g-exact", Label: "`make test`", Tool: "Bash", Spec: json.RawMessage(`{"id":"g-exact","label":"` + "`make test`" + `","tool":"Bash","exact":"make test"}`)}
 	a := &agenttest.Adapter{}
-	e, err := NewPersisted(ctx, a, agent.Open{ID: "execution", Grants: []agent.Grant{wide, exact}}, spool, func(s Snapshot, _ json.RawMessage) error { saved = s; return nil })
+	e, err := NewPersisted(ctx, a, agent.Open{ID: "execution", Grants: []agent.Grant{wide, exact}}, spool, func(s Snapshot, _ json.RawMessage) error { savedMu.Lock(); saved = s; savedMu.Unlock(); return nil })
+	savedGrants := func() []agent.Grant {
+		_ = e.flushCapture()
+		savedMu.Lock()
+		defer savedMu.Unlock()
+		return saved.Grants
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,8 +112,8 @@ func TestAGrantTheProviderDroppedIsNoLongerKept(t *testing.T) {
 	if got := e.Snapshot().Grants; len(got) != 1 || got[0].ID != "g-exact" {
 		t.Fatalf("grants after the provider dropped one: %+v", got)
 	}
-	if len(saved.Grants) != 1 || saved.Grants[0].ID != "g-exact" {
-		t.Fatalf("the dropped grant is still saved: %+v", saved.Grants)
+	if len(savedGrants()) != 1 || savedGrants()[0].ID != "g-exact" {
+		t.Fatalf("the dropped grant is still saved: %+v", savedGrants())
 	}
 }
 

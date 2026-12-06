@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { useEffect, useRef, useState } from 'react';
 import type { CodeRevert, RevertCodePreview, TurnCheckpoint } from '@lazybox/protocol';
 import { DraggableDialog, DialogHeader } from './DraggableDialog';
@@ -25,7 +26,7 @@ export function RevertCodeDialog({ sessionId, turn, later = 0, onClose, onRevert
     cancel.current?.focus();
     const control = new AbortController();
     void api.previewRevertCode({ sessionId, turn: turn.turn }, { signal: control.signal, timeoutMs: 60000 })
-      .then(setPreview, e => { if (!control.signal.aborted) setError(String(e)); });
+      .then(setPreview, e => { if (!control.signal.aborted) setError(humanError(e)); });
     return () => control.abort();
   }, [api, sessionId, turn.turn]);
   const files = preview?.repositories.reduce((sum, repo) => sum + repo.files.length, 0) || 0;
@@ -37,7 +38,7 @@ export function RevertCodeDialog({ sessionId, turn, later = 0, onClose, onRevert
     if (!canRevert) return;
     setBusy(true); setError('');
     try { onReverted(await api.revertCode({ sessionId, turn: turn.turn }, { timeoutMs: 180000 })); }
-    catch (e) { setError(String(e)); setBusy(false); }
+    catch (e) { setError(humanError(e)); setBusy(false); }
   };
   return <DraggableDialog ref={dialog} className="revert-code-dialog" aria-label={`Revert files to before turn ${turn.turn}`} aria-describedby="revert-code-description"
     onCancel={event => { if (busy) event.preventDefault(); else onClose(); }}>

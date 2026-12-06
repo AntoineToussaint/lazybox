@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ProviderAvailability } from '@lazybox/protocol';
 import { useRunner } from './RunnerContext';
@@ -25,7 +26,7 @@ export function useProviderAvailability(enabled = true, checkUpdates = false) {
       const next = await api.getProviderAvailability({ refresh, checkUpdates });
       if (call === latest.current) { setReport(next); setError(''); }
     } catch (e) {
-      if (call === latest.current) setError(String(e));
+      if (call === latest.current) setError(humanError(e));
     } finally {
       if (call === latest.current) setChecking(false);
     }

@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { UserActions } from '@lazybox/protocol';
 import { useRunner } from './RunnerContext';
@@ -28,7 +29,7 @@ export function useUserActionsFile(): { file?: UserActions; error: string; refre
         if (control.signal.aborted) return;
         setError('');
         if (next.revision !== revision.current) { revision.current = next.revision; setFile(next); }
-      } catch (e) { if (!control.signal.aborted) setError(String(e)); }
+      } catch (e) { if (!control.signal.aborted) setError(humanError(e)); }
       finally { busy = false; }
     };
     void load();

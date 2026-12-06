@@ -1,8 +1,9 @@
+import { humanError } from './human-error';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { Artifact } from '@lazybox/protocol';
 import type { RunnerClient } from '@lazybox/client-core';
 import { useRunner } from './RunnerContext';
-import { errorText, onArtifactsChanged } from './artifact-client';
+import { onArtifactsChanged } from './artifact-client';
 import type { FoundArtifact } from './artifact-model';
 
 /** How often a shown list rereads the Runner: a tracked file or an agent may add a version at any time. */
@@ -65,7 +66,7 @@ function entryFor(api: RunnerClient, collectionId: string): Entry {
         const previous = created.snapshot;
         const same = previous.loaded && !previous.error && signature([...previous.artifacts, ...previous.retired]) === signature(result.artifacts);
         if (!same) publish({ artifacts: result.artifacts.filter(a => !a.retired), retired: result.artifacts.filter(a => a.retired), loaded: true, error: '' });
-      }, error => { if (!control.signal.aborted) publish({ ...created.snapshot, loaded: true, error: errorText(error) }); })
+      }, error => { if (!control.signal.aborted) publish({ ...created.snapshot, loaded: true, error: humanError(error) }); })
         .finally(() => { created.busy = false; if (created.again && !control.signal.aborted) { created.again = false; created.load(); } });
     },
   };

@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { type ReactNode, createContext, Fragment, useContext, useEffect, useRef, useState } from "react";
 import type { WorkspaceHost } from "@lazybox/platform";
 import { useRunner } from "./RunnerContext";
@@ -86,7 +87,7 @@ export function RepositoryBrowser({
         setLocalPath("");
       }
     } catch (error) {
-      setSourceError(String(error));
+      setSourceError(humanError(error));
     } finally {
       setBusy(false);
     }
@@ -397,7 +398,7 @@ export function RepositoryBrowser({
                 await reload();
                 setRemoving(undefined);
               } catch (error) {
-                setSourceError(String(error));
+                setSourceError(humanError(error));
               } finally {
                 setBusy(false);
               }

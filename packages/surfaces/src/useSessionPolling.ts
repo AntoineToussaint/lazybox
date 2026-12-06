@@ -1,3 +1,4 @@
+import { listSessionCommands } from './command-list';
 import { useEffect, useRef, useState } from 'react';
 import type { RunnerClient } from '@lazybox/client-core';
 import type { Collection, CommandStatus, Session } from '@lazybox/protocol';
@@ -51,7 +52,7 @@ export function useSessionRefresh({ api, sessionID, connected, showCommands, rea
       refreshing = true;
       const sentAt = Date.now();
       try {
-        const [state, output] = await Promise.all([api.getSession({ sessionId: sessionID }, options()), showCommands ? api.listCommands({ sessionId: sessionID }, options()) : Promise.resolve({ commands: [] })]);
+        const [state, output] = await Promise.all([api.getSession({ sessionId: sessionID }, options()), showCommands ? listSessionCommands(api, sessionID, options().signal) : Promise.resolve({ commands: [] })]);
         if (!control.signal.aborted) {
           if (state.session?.successorExecutionId && !sending.current) {
             const next = await api.getSession({ sessionId: state.session.successorExecutionId }, options());

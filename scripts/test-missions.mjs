@@ -62,10 +62,10 @@ try {
     if (createKeys.length === 1) await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({code:'unavailable',message:'Retry creation'}) });
     else await route.continue();
   });
-  await panel.getByRole('button', { name: 'Create mission' }).click();
-  await expect(panel.getByRole('alert')).toContainText('Retry creation');
+  // A Runner briefly unavailable: the creation is resent with its request key once it answers, with no error.
   await panel.getByRole('button', { name: 'Create mission' }).click();
   await expect.poll(() => createKeys.length).toBe(2);
+  await expect(panel.getByRole('alert')).toHaveCount(0);
   assert.equal(createKeys[0],createKeys[1]);
   await page.unroute('**/CreateMission');
   await expect(panel.getByRole('heading', { name: 'Ship the parser split' })).toBeVisible();
@@ -97,10 +97,10 @@ try {
     await route.fetch();
     await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({code:'unavailable', message:'Task response lost'}) });
   });
-  await panel.getByRole('button', { name: 'Add task', exact: true }).click();
-  await expect(panel.getByRole('alert').first()).toContainText('Task response lost');
+  // The lost answer is resent with the same operation id once the Runner answers: one task, no error.
   await panel.getByRole('button', { name: 'Add task', exact: true }).click();
   await expect.poll(() => taskKeys.length).toBe(2);
+  await expect(panel.getByRole('alert')).toHaveCount(0);
   assert.equal(taskKeys[0], taskKeys[1]);
   await page.unroute('**/UpdateMission');
   await panel.getByRole('button', { name: 'Done', exact: true }).click();

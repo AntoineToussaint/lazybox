@@ -15,6 +15,7 @@ mod menu_close;
 mod notifications_macos;
 mod placement;
 mod release;
+mod runner_http;
 mod runners;
 mod sounds;
 mod terminal;
@@ -150,6 +151,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .manage(appearance::ThemeBackground::default())
         .manage(attention::Attention::default())
         .manage(runners::Runners::default())
+        .manage(runner_http::Requests::default())
         .manage(links::Links::default())
         .manage(host::HtmlPreviews::default())
         .manage(viewer::Viewers::default())
@@ -158,6 +160,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             host::runner_bootstrap,
             runners::runner_list,
             runners::runner_add,
+            runner_http::runner_fetch,
+            runner_http::runner_fetch_cancel,
+            runner_http::runner_fetch_read_body,
+            runner_http::runner_fetch_cancel_body,
             runners::runner_forget,
             links::remote_hosts,
             links::remote_add,
@@ -373,6 +379,7 @@ mod tests {
             include_str!("links.rs"),
             include_str!("release.rs"),
             include_str!("runners.rs"),
+            include_str!("runner_http.rs"),
             include_str!("sounds.rs"),
             include_str!("terminal.rs"),
             include_str!("title_bar.rs"),

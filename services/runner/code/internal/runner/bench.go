@@ -10,6 +10,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/assistant"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/availability"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/docstool"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/toolshell"
 	"log"
 	"os"
 	"path/filepath"
@@ -192,6 +193,12 @@ type Execution struct {
 	browserTools bool
 }
 type Bench struct {
+	// toolShell is the launcher agents' shell commands run through, which
+	// stops what a command leaves running (internal/toolshell); "" when it
+	// could not be installed: commands then run as Claude Code runs them.
+	toolShell string
+	// escapes caches which processes carry this Runner's mark (escaped.go).
+	escapes escapeMarks
 	// PushReviewedBranch can be supplied by a repository transport. The default uses the authenticated Git publisher.
 	PushReviewedBranch func(context.Context, string, string, string, string, string) (gitpublish.Pushed, error)
 	extensionRunMu     sync.Mutex
@@ -225,19 +232,28 @@ type Bench struct {
 	probes              int
 	History             sessionstore.Store
 	archives            map[string]*Execution
-	enrollments         map[string]*Enrollment
-	AccountFactory      func(context.Context, accounts.Profile) (NativeAccount, error)
-	profileMu           sync.RWMutex
-	profiles            []accounts.Profile
-	mu                  sync.Mutex
-	Config              Config
-	Accounts            *accounts.State
-	Commands            *commands.Manager
-	terminalStart       sync.Mutex
-	terminalHandoffs    sync.Map
-	Terminals           *terminals.Manager
-	Attachments         *attachments.Store
-	Collections         *collections.Manager
+	// archivesEpoch counts invalidations of archives (forgetArchiveLocked):
+	// a load that ran across one is not kept. loading shares one load of an
+	// ended conversation among concurrent readers (Get).
+	archivesEpoch  uint64
+	loading        map[string]*archiveLoad
+	enrollments    map[string]*Enrollment
+	AccountFactory func(context.Context, accounts.Profile) (NativeAccount, error)
+	profileMu      sync.RWMutex
+	// profilesSeen is the saved profiles file as the last reload read it, and
+	// when; RefreshProfiles skips a reload while it has not changed.
+	profilesSeen     fileStamp
+	profilesReread   time.Time
+	profiles         []accounts.Profile
+	mu               sync.Mutex
+	Config           Config
+	Accounts         *accounts.State
+	Commands         *commands.Manager
+	terminalStart    sync.Mutex
+	terminalHandoffs sync.Map
+	Terminals        *terminals.Manager
+	Attachments      *attachments.Store
+	Collections      *collections.Manager
 	// Artifacts holds each workspace's versioned documents (artifacts.go).
 	Artifacts *artifacts.Store
 	watchers  sync.WaitGroup
@@ -254,6 +270,8 @@ type Bench struct {
 	trims     sync.WaitGroup
 	// ports caches what each managed command listens on (CommandPorts).
 	ports portCache
+	// processTable is the last read of the process table (Processes).
+	processTable processTable
 	// waiting counts the `lazybox wait` calls on each command
 	// (command_finished.go).
 	waiting commandWaiters
@@ -471,6 +489,12 @@ func New(cfg Config) (*Bench, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	b := &Bench{History: history, archives: map[string]*Execution{}, Config: cfg, profiles: append([]accounts.Profile(nil), cfg.Profiles...), Accounts: accountState, Commands: manager, Attachments: files, Collections: groups, ctx: ctx, cancel: cancel, pending: map[string]bool{}, enrollments: map[string]*Enrollment{}, items: map[string]*Execution{}, agentKey: agentKey, hosting: hosts, Adapters: map[string]agent.Adapter{"codex": codex.Adapter{Binary: cfg.CodexBinary}, "claude": claude.Adapter{Worker: cfg.Worker, Binary: claudeProgram(cfg), Node: cfg.Node}}}
+	// Without it agents still work; what their commands leave running is then
+	// only found by the inventory (escaped processes), not stopped.
+	if b.toolShell, err = toolshell.Install(cfg.State); err != nil {
+		log.Printf("agents' shell commands run uncontained: %v", err)
+		b.toolShell = ""
+	}
 	if b.ACP, err = openACP(cfg.State); err != nil {
 		_ = b.Detach()
 		return nil, err
@@ -603,34 +627,77 @@ func New(cfg Config) (*Bench, error) {
 	return b, nil
 }
 
+// archiveLoad is one load of an ended conversation that readers share.
+type archiveLoad struct {
+	done chan struct{}
+	e    *Execution
+	err  error
+}
+
+// Get returns a live conversation, or an ended one read from its record and
+// journal. The database and the journal are read outside b.mu: every RPC
+// needs that lock, and a slow disk must not hold them all.
 func (b *Bench) Get(id string) (*Execution, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
 	if ids, err := b.History.Deleted(b.ctx, id); err != nil {
 		return nil, err
 	} else if len(ids) > 0 {
 		return nil, os.ErrNotExist
 	}
+	b.mu.Lock()
 	if e := b.items[id]; e != nil {
+		b.mu.Unlock()
 		return e, nil
 	}
 	if e := b.archives[id]; e != nil {
+		b.mu.Unlock()
 		return e, nil
 	}
+	if load := b.loading[id]; load != nil {
+		b.mu.Unlock()
+		<-load.done
+		return load.e, load.err
+	}
+	load := &archiveLoad{done: make(chan struct{})}
+	if b.loading == nil {
+		b.loading = map[string]*archiveLoad{}
+	}
+	b.loading[id] = load
+	epoch := b.archivesEpoch
+	b.mu.Unlock()
+	defer close(load.done)
 	record, err := b.History.Get(b.ctx, id)
+	var e *Execution
+	if err == nil {
+		e, err = b.restore(record)
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	delete(b.loading, id)
 	if err != nil {
+		load.err = err
 		return nil, err
 	}
-	e, err := b.restore(record)
-	if err != nil {
-		return nil, err
+	// It started meanwhile (a resume): the live one is the conversation.
+	if live := b.items[id]; live != nil {
+		load.e = live
+		return live, nil
 	}
 	// An attempt whose agent is still starting is no ended conversation: its
-	// stand-in is not kept, and readers are told to come back (Starting).
-	if !b.pending[id] {
+	// stand-in is not kept, and readers are told to come back (Starting). One
+	// forgotten while it loaded (deleted, resumed, reconciled) is not kept
+	// either: what was read may be what changed.
+	if !b.pending[id] && b.archivesEpoch == epoch {
 		b.archives[id] = e
 	}
+	load.e = e
 	return e, nil
+}
+
+// forgetArchiveLocked drops an ended conversation's stand-in, and any load
+// of it under way; b.mu is held.
+func (b *Bench) forgetArchiveLocked(id string) {
+	delete(b.archives, id)
+	b.archivesEpoch++
 }
 
 // Starting reports whether the attempt's record exists while its agent has
@@ -1518,7 +1585,47 @@ func (b *Bench) Profiles() []accounts.Profile {
 	}
 	return profiles
 }
+
+// fileStamp is what a stat says of a file: enough to see it changed.
+type fileStamp struct {
+	size    int64
+	modTime time.Time
+	exists  bool
+}
+
+func stampOf(path string) fileStamp {
+	info, err := os.Stat(path)
+	if err != nil {
+		return fileStamp{}
+	}
+	return fileStamp{size: info.Size(), modTime: info.ModTime(), exists: true}
+}
+
+// profilesFresh is how long RefreshProfiles trusts an unchanged profiles
+// file: the ACP agents it adds depend on programs installed on the PATH,
+// which no file says.
+const profilesFresh = 30 * time.Second
+
+// RefreshProfiles reloads the profiles when their saved file changed, or the
+// last reload is older than profilesFresh. Info calls it on every poll, every
+// few seconds from each window: an unchanged file costs one stat.
+func (b *Bench) RefreshProfiles() error {
+	stamp := stampOf(b.profilesPath())
+	b.profileMu.RLock()
+	unchanged := stamp == b.profilesSeen && time.Since(b.profilesReread) < profilesFresh
+	b.profileMu.RUnlock()
+	if unchanged {
+		return nil
+	}
+	return b.ReloadProfiles()
+}
+
+func (b *Bench) profilesPath() string {
+	return filepath.Join(b.Config.SubscriptionState, "accounts", "profiles.json")
+}
+
 func (b *Bench) ReloadProfiles() error {
+	stamp := stampOf(b.profilesPath())
 	b.profileMu.Lock()
 	defer b.profileMu.Unlock()
 	enrolled, err := accounts.LoadProfiles(b.Config.SubscriptionState)
@@ -1545,5 +1652,6 @@ func (b *Bench) ReloadProfiles() error {
 		next = append(next, p)
 	}
 	b.profiles = b.withACP(next)
+	b.profilesSeen, b.profilesReread = stamp, time.Now()
 	return nil
 }

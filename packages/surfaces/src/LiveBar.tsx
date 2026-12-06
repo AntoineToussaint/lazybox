@@ -1,3 +1,4 @@
+import { listSessionCommands } from './command-list';
 import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { agentTitle } from './providers';
 import { follow, type RunnerClient } from '@lazybox/client-core';
@@ -65,7 +66,7 @@ function useSessionCommands(api: RunnerClient, sessionId: string, active: boolea
     let timer: ReturnType<typeof setTimeout> | undefined;
     const update = async () => {
       try {
-        const result = await api.listCommands({ sessionId }, { signal: control.signal, timeoutMs: 5000 });
+        const result = await listSessionCommands(api, sessionId, control.signal);
         if (!control.signal.aborted) setCommands(result.commands);
       } catch { /* Keep the last known command until a poll succeeds. */ }
       if (!control.signal.aborted) timer = setTimeout(() => void update(), 1500);

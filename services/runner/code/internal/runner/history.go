@@ -258,7 +258,7 @@ func (b *Bench) handOverCarried(ctx context.Context, id string, next *Execution)
 	}
 	// The predecessor's listing is rebuilt from what is still carried.
 	b.mu.Lock()
-	delete(b.archives, id)
+	b.forgetArchiveLocked(id)
 	b.mu.Unlock()
 }
 

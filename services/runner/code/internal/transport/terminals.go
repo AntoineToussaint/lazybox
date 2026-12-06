@@ -84,7 +84,7 @@ func (s *Service) WriteTerminal(ctx context.Context, r *pb.WriteTerminalRequest)
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	if err = t.Write(r.Data); err != nil {
+	if err = t.WriteOnce(r.Writer, r.Sequence, r.Data); err != nil {
 		return nil, rpcError(err)
 	}
 	return wireTerminal(t.Status()), nil

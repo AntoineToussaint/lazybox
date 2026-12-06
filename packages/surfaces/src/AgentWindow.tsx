@@ -156,7 +156,9 @@ export function AgentWindow(props: AgentWindowProps) {
 }
 
 export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, copy, workingDirectory = '', emptyWorkspace = false, initialSessionId = '', collectionId = '', embedded = false, showCommands = true, allowStart = true, autoStart = false, onOpenChat, initialCommandId = '', initialCommandsOpen, mode = 'agent', viewState, onViewChange, onSessionChange, onOpenViewer, onOpenCommand, onShowBrowser, onOpenHandoff, onChatTitle, draftAddition, onDraftAdded, keyboardHint = null }: Omit<AgentWindowProps, 'connection'> & { keyboardHint?: KeyHint | null }) {
-  const { api, info, connecting, error: connectionError, refresh, revision } = useRunner();
+  const { api, info, connecting, error: connectionMessage, down: runnerDown, authFailed: runnerRefused, refresh, revision } = useRunner();
+  // Only an outage that lasted, or a refused credential, is this window's alarm; a blip is the header's quiet Reconnecting.
+  const connectionError = runnerDown || runnerRefused ? connectionMessage : '';
   const keymap = useKeymap(viewState);
   const composer = useRef<HTMLTextAreaElement>(null);
   const composerFocused = () => document.activeElement === composer.current || document.querySelector('[data-agent-composer]') === composer.current;

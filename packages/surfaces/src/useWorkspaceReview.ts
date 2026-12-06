@@ -1,10 +1,11 @@
+import { humanError } from './human-error';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { RunnerClient } from '@lazybox/client-core';
 import type { AddReviewCommentRequest, ReviewComment, WorkspaceReview } from '@lazybox/protocol';
 import { reviewMessage } from './review-model';
 import { conversationName } from './conversation-model';
 import { useRunner } from './RunnerContext';
-import { errorText } from './PullRequestFlow';
+
 
 /** One workspace's review comments, shared by every panel of the window (the
  * diff and the tray read the same snapshot) and kept current with the Runner,
@@ -42,7 +43,7 @@ class ReviewSource {
     this.loading = true;
     const before = this.changes;
     try { const review = await this.api.listReviewComments({ collectionId: this.workspaceId }, { timeoutMs: 15000 }); if (before === this.changes) this.set({ review, error: '', loaded: true }); }
-    catch (error) { if (before === this.changes) this.set({ error: errorText(error), loaded: true }); }
+    catch (error) { if (before === this.changes) this.set({ error: humanError(error), loaded: true }); }
     finally { this.loading = false; }
   }
   /** Runs a change; the reply is the whole review, so every panel updates at once. */
@@ -101,7 +102,7 @@ export function useWorkspaceReview(workspaceId: string) {
         await source.change(client => client.setReviewDisposition({ collectionId, ids: comments.map(c => c.id), disposition: 'sent', sessionId: destination.id, sessionTitle: conversationName(destination, ''), closeReviewers }));
       } catch (error) {
         void source.load();
-        throw new Error('Sent. The review findings could not be marked as sent: ' + errorText(error));
+        throw new Error('Sent. The review findings could not be marked as sent: ' + humanError(error));
       }
       return destination.id;
     },

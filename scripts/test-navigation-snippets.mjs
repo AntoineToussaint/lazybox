@@ -161,13 +161,11 @@ try {
     await route.abort();
   }, {times: 1});
   await dialog.getByRole("button", {name: "Start review", exact: true}).click();
-  await expect(dialog.getByRole("alert")).toContainText(/confirm/i);
-  await dialog.getByRole("button", {name: "Close snippets"}).click();
-  await page.getByRole("button", {name: "Send message", exact: true}).click();
-  await expect(message).toHaveValue("");
-  // The box empties as the review is asked for; the request reaches the Runner after.
+  // The answer was lost after the review started: it is resent with its request key once the
+  // Runner answers, which gives back the same review, with no error and nothing to press again.
   const startReviews = () => f.mutations.filter(m => m.method === "StartReview");
   await expect.poll(() => startReviews().length).toBe(2);
+  await expect(page.getByRole("alert").filter({hasText: /confirm/i})).toHaveCount(0);
   const starts = startReviews();
   assert.equal(starts[0].body.focus, "Review the current change carefully.");
   const reviewCard = page.locator(".review-card:visible").last();
@@ -181,7 +179,9 @@ try {
   await expect(message).toHaveValue("");
   const attempts=[];let reject=true;
   await page.route('**/Apply',async route=>{attempts.push(route.request().postDataJSON());if(reject){reject=false;await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({code:'unavailable',message:'Fixture delivery interruption'})});}else await route.continue();});
-  await page.getByRole('button',{name:'Snippets',exact:true}).click();await dialog.getByRole('searchbox').fill('test');await dialog.getByRole('button',{name:'Send snippet',exact:true}).click();await expect(dialog.getByRole('alert')).toContainText('not confirmed');await dialog.getByRole('button',{name:'Close snippets'}).click();await expect(message).toHaveValue('Run the relevant tests.');await page.getByRole('button',{name:'Send message',exact:true}).click();await expect(message).toHaveValue('');assert.equal(attempts.length,2);assert.equal(attempts[0].operationId,attempts[1].operationId);await page.unroute('**/Apply');
+  await page.getByRole('button',{name:'Snippets',exact:true}).click();await dialog.getByRole('searchbox').fill('test');await dialog.getByRole('button',{name:'Send snippet',exact:true}).click();
+  // Delivery briefly unavailable: the snippet is resent with its operation id once the Runner answers, with no error.
+  await expect.poll(()=>attempts.length).toBe(2);assert.equal(attempts[0].operationId,attempts[1].operationId);await expect(dialog).toHaveCount(0);await expect(page.getByRole('alert').filter({hasText:'not confirmed'})).toHaveCount(0);await page.unroute('**/Apply');
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("tab", { name: "Shortcuts" }).click();
   await page.getByLabel("Preset").selectOption("tmux");

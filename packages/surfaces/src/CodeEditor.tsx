@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import * as monaco from 'monaco-editor';
 import './monaco-languages';
@@ -143,7 +144,7 @@ export default function CodeEditor({path,value,readOnly,line,vim=false,modelKey,
     },
     quit(force){quit.current?.(force);},
    });
-  },error=>{if(!disposed)setVimError(`Vim editing could not load: ${String(error)}`);});
+  },error=>{if(!disposed)setVimError(`Vim editing could not load: ${humanError(error)}`);});
   return()=>{disposed=true;vimActive.current=false;exHandlers.delete(editor);if(adapter){adapter.dispose();editor.updateOptions({editContext:true});}};
  },[vim,path,modelKey,viewKey]);
  useEffect(()=>{const model=instance.current?.getModel();if(model&&model.getValue()!==value)replaceText(model,value);},[value]);

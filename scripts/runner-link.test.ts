@@ -62,10 +62,12 @@ test('a launcher restart on a new port is followed without being armed, and an u
   runner.origin = 'http://127.0.0.1:4555'; runner.token = 'moved';
   // The old port is gone. The request may have run there before it went away, so it fails as unavailable, once.
   await assert.rejects(api.openSession({ profileId: 'claude-default' }), (error: unknown) => ConnectError.from(error).code === Code.Unavailable);
-  assert.equal(runner.sent.length, 1);
+  // Liveness probes (Version) aside, the request went out once.
+  const requests = () => runner.sent.filter(r => !r.url.endsWith('/Version'));
+  assert.equal(requests().length, 1);
   assert.deepEqual(link.authority, { baseUrl: 'http://127.0.0.1:4555', token: 'moved' });
   assert.equal((await api.info({})).instanceId, 'fixture');
-  assert.deepEqual(runner.sent.map(r => r.url), ['http://127.0.0.1:4000/lazybox.bench.v1.RunnerService/OpenSession', 'http://127.0.0.1:4555/lazybox.bench.v1.RunnerService/Info']);
+  assert.deepEqual(requests().map(r => r.url), ['http://127.0.0.1:4000/lazybox.bench.v1.RunnerService/OpenSession', 'http://127.0.0.1:4555/lazybox.bench.v1.RunnerService/Info']);
 });
 
 test('a server stream refused after a restart is reopened once with the new bearer', async () => {
@@ -133,4 +135,65 @@ test('a followed stream backs off while it keeps failing, and starts over once a
   // About 1 s, doubling to 30 s, each between half and all of it.
   assert.deepEqual([1, 2, 3, 6, 7, 20].map(n => reconnectDelay(n, () => 1)), [1000, 2000, 4000, 30000, 30000, 30000]);
   assert.deepEqual([1, 2, 6].map(n => reconnectDelay(n, () => 0)), [500, 1000, 15000]);
+});
+
+// The window's connection state comes from every answer, not from one poll,
+// and a single reset is probed before it is an outage.
+test('one refused connection is probed before it counts; a Runner that stays away is reconnecting, then down, then connected again', async () => {
+  const { runner, fetch } = fakeRunner('http://127.0.0.1:4000', 'token');
+  let clock = 0;
+  const link = new RunnerLink({ baseUrl: runner.origin, token: 'token' }, { fetch, downAfterMs: 60_000, now: () => clock, probeDelay: () => 5 });
+  const states: string[] = []; link.subscribe(() => states.push(link.state));
+  // One connection refused, then the Runner answers the probe: no outage at all.
+  runner.delays.push(0);
+  let refuseOnce = true;
+  const flaky: typeof globalThis.fetch = async (input, init) => { if (refuseOnce) { refuseOnce = false; throw new TypeError('connection reset by peer'); } return fetch(input, init); };
+  const blip = new RunnerLink({ baseUrl: runner.origin, token: 'token' }, { fetch: flaky, probeDelay: () => 5 });
+  const blipStates: string[] = []; blip.subscribe(() => blipStates.push(blip.state));
+  await assert.rejects(blip.client().openSession({ profileId: 'p' }));
+  await blip.waitConnected();
+  assert.deepEqual(blipStates.filter(state => state !== 'connected'), [], 'a single reset was called an outage');
+  // Down for good: the probe fails, so the window says reconnecting, and down once downAfterMs has passed.
+  runner.down = true;
+  await assert.rejects(link.client().openSession({ profileId: 'p' }));
+  for (let wait = 0; link.state !== 'reconnecting' && wait < 200; wait++) await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(link.state, 'reconnecting');
+  clock = 61_000;
+  for (let wait = 0; link.state !== 'down' && wait < 200; wait++) await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(link.state, 'down');
+  runner.down = false;
+  await link.waitConnected();
+  assert.equal(link.state, 'connected');
+  assert.deepEqual([...new Set(states)], ['reconnecting', 'down', 'connected']);
+});
+
+test('a read, or a request keyed by its operation id, is sent again once the Runner answers; an unkeyed one is not', async () => {
+  const { runner, fetch } = fakeRunner('http://127.0.0.1:4000', 'token');
+  const link = new RunnerLink({ baseUrl: runner.origin, token: 'token' }, { fetch, probeDelay: () => 5 });
+  const api = link.client();
+  runner.down = true;
+  setTimeout(() => { runner.down = false; }, 30);
+  assert.equal((await api.info({})).instanceId, 'fixture', 'a read waited for the Runner and was answered');
+  const sent = (method: string) => runner.sent.filter(r => r.url.endsWith('/' + method)).length;
+  assert.equal(sent('Info'), 2);
+  runner.down = true; runner.sent.length = 0;
+  setTimeout(() => { runner.down = false; }, 30);
+  await api.apply({ sessionId: 's', operationId: 'op-1', operation: { case: 'message', value: { text: 'hello' } } });
+  assert.equal(sent('Apply'), 2, 'an operation with its own id is resent after the outage');
+  runner.down = true; runner.sent.length = 0;
+  setTimeout(() => { runner.down = false; }, 30);
+  await assert.rejects(api.openSession({ profileId: 'p' }), (error: unknown) => ConnectError.from(error).code === Code.Unavailable && ConnectError.from(error).rawMessage === 'Runner unreachable');
+  assert.equal(sent('OpenSession'), 1, 'a request that may have run is not repeated');
+});
+
+test('a followed stream that hears nothing for its idle limit is reopened', async () => {
+  const control = new AbortController(); let opened = 0; const received: bigint[] = [];
+  await follow(async function* (after, signal) {
+    opened++;
+    if (opened === 1) { yield { cursor: 1n }; await new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true })); }
+    yield { cursor: after + 1n };
+    control.abort();
+  }, control.signal, event => received.push(event.cursor), () => {}, undefined, 0n, { delay: () => 0, quietLimit: 20, heartbeats: true });
+  assert.equal(opened, 2, 'the silent stream was not reopened');
+  assert.deepEqual(received, [1n, 2n]);
 });

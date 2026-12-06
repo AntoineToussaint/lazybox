@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import type { ViewStateStore } from '@lazybox/platform';
 import { ActionMenu } from './ActionMenu';
@@ -103,13 +104,13 @@ ${layout}`].filter(Boolean).join('\n\n');
       } catch (e) {
         // The conversation is open: the question waits in its message box.
         try { writeDraft(viewState, id, { text: question, files: [], operationId: '' }); } catch { /* shown below */ }
-        setError(`Your question is still in the message box; send it again. ${String(e)}`);
+        setError(`Your question is still in the message box; send it again. ${humanError(e)}`);
       }
       if (coaching) setQuestion(undefined); else saveDraft('');
       adopt(id); refreshRunner();
       focus();
     } catch (e) {
-      setError(`${pick.choice.agent} could not start: ${String(e).replace(/^(Connect)?Error:\s*/, '')}`);
+      setError(`${pick.choice.agent} could not start: ${humanError(e)}`);
     } finally { setStarting(false); }
   };
   const submit = (event: FormEvent) => { event.preventDefault(); void ask(draft); };

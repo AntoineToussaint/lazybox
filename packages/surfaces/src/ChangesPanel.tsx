@@ -1,3 +1,4 @@
+import { panelError, humanError } from './human-error';
 import { conversationName } from './conversation-model';
 import { useFileOpener } from './file-links';
 import { useEffect, useId, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
@@ -115,7 +116,7 @@ export function ChangesPanel({ workspaceId, viewState, sessionId = '', onShowSes
     const load = async () => {
       if (busy) return; busy = true;
       try { const result = await api.listWorkspaceChanges({ collectionId: workspaceId, compare: compareRef(compare) }, { signal: control.signal, timeoutMs: 20000 }); if (!control.signal.aborted) { setRepos(result.repositories); setError(''); } }
-      catch (e) { if (!control.signal.aborted) setError(String(e)); }
+      catch (e) { const shown = panelError(e); if (!control.signal.aborted && shown) setError(shown); }
       finally { busy = false; if (!control.signal.aborted) setLoading(false); }
     };
     void load(); const timer = setInterval(() => void load(), 10000); return () => { control.abort(); clearInterval(timer); };
@@ -141,7 +142,7 @@ export function ChangesPanel({ workspaceId, viewState, sessionId = '', onShowSes
     setDiff(undefined); setDiffError(''); if (!selection) return;
     const control = new AbortController();
     void api.readWorkspaceDiff({ collectionId: workspaceId, member: selection.member, path: selection.path, staged: !selection.committed && staged, committed: selection.committed, compare: compareRef(compare) }, { signal: control.signal, timeoutMs: 20000 })
-      .then(value => { if (!control.signal.aborted) setDiff({ key: diffKey, value }); }, error => { if (!control.signal.aborted) setDiffError(String(error)); });
+      .then(value => { if (!control.signal.aborted) setDiff({ key: diffKey, value }); }, error => { if (!control.signal.aborted) setDiffError(humanError(error)); });
     return () => control.abort();
   }, [api, workspaceId, selection, staged, revision, compare, diffKey]);
   // Show a comment in its diff: the file it was made on, in the list it was

@@ -1,7 +1,8 @@
+import { humanError } from './human-error';
 import { useEffect, useState } from 'react';
 import type { WorkspaceRuntimeSettings } from '@lazybox/protocol';
 import { useRunner } from './RunnerContext';
-import { errorText, unsupported } from './workspace-runtime';
+import { unsupported } from './workspace-runtime';
 import './workspace-runtime.css';
 
 const placeholder = `# Same schema as .lazybox/workspace.yaml. Entries here add to or
@@ -20,7 +21,7 @@ export function RuntimeSettings() {
   const [busy, setBusy] = useState(false), [saved, setSaved] = useState('');
   const load = async () => {
     try { setSettings(await api.getWorkspaceRuntimeSettings({})); setError(''); }
-    catch (e) { if (unsupported(e)) setMissing(true); else setError(errorText(e)); }
+    catch (e) { if (unsupported(e)) setMissing(true); else setError(humanError(e)); }
   };
   useEffect(() => { void load(); }, [api]);
   if (missing) return <p className="settings-empty">This Runner does not run workspace actions yet. Update Lazybox to use them.</p>;
@@ -35,7 +36,7 @@ export function RuntimeSettings() {
       const next = await api.saveWorkspaceRuntimeSettings(settings);
       setSettings(next);
       setSaved(next.repositories.some(r => r.error) ? '' : 'Workspace settings saved. Running actions keep their ports and scripts until they restart.');
-    } catch (e) { setError(errorText(e)); }
+    } catch (e) { setError(humanError(e)); }
     finally { setBusy(false); }
   }}>
     <h2 id="runtime-settings-title">Workspaces</h2>

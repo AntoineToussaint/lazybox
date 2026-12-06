@@ -249,10 +249,16 @@ try {
  await page.getByRole('button',{name:'Add subscription',exact:true}).click();dialog=page.getByRole('dialog');
  await dialog.getByLabel('Provider',{exact:true}).selectOption('claude');await dialog.getByLabel('Account name',{exact:true}).fill('Travel');
  await dialog.getByRole('button',{name:'Continue with Claude',exact:true}).click();
- await expect(dialog.getByRole('alert')).toContainText('Could not confirm');
- await page.reload();await page.getByRole('button',{name:'Settings',exact:true}).click();
+ // The lost acknowledgement is resent with the same request key once the Runner answers (client-core):
+ // no error, no reload, one subscription.
+ await expect(dialog).toBeHidden();
  await expect(page.getByRole('article',{name:'Travel subscription',exact:true})).toBeVisible();
- await expect.poll(()=>fixture.calls.filter(c=>c.method==='GetSubscriptionEnrollment'&&c.body.requestKey).length).toBeGreaterThanOrEqual(1);
+ const adds=fixture.calls.filter(c=>c.method==='AddSubscription'&&c.body.label==='Travel');
+ assert.ok(adds.length>=2&&new Set(adds.map(c=>c.body.requestKey)).size===1,`resent with its request key: ${JSON.stringify(adds.map(c=>c.body.requestKey))}`);
+ await expect(page.getByRole('article',{name:'Travel subscription',exact:true})).toHaveCount(1);
+ // A fresh page for the steps that follow (they start from the default sign-in method).
+ await page.reload();await page.getByRole('button',{name:'Settings',exact:true}).click();
+ await expect(page.getByRole('article',{name:'Travel subscription',exact:true})).toHaveCount(1);
  // The recovered request was already done: nothing is left waiting, the next Add starts afresh.
  await page.getByRole('button',{name:'Add subscription',exact:true}).click();dialog=page.getByRole('dialog');
  await expect(dialog.getByLabel('Account name',{exact:true})).toHaveValue('');await dialog.getByRole('button',{name:'Close subscription dialog',exact:true}).click();
@@ -298,7 +304,9 @@ try {
  await page.getByRole('button',{name:'Work',exact:true}).click();
  await expect(page.getByRole('textbox',{name:'Message',exact:true})).toHaveValue('draft preserved while editing settings');
  assert.equal(fixture.calls.filter(c=>['OpenSession','OpenAssistant','Apply','CloseSession','StartCommand'].includes(c.method)).length,0,'settings started/stopped an agent or command');
- assert.equal(fixture.calls.filter(c=>c.method==='AddSubscription').length,10,'reload/lost acknowledgement duplicated account enrollment');
+ // A lost acknowledgement is resent with its request key: distinct requests, and no subscription twice.
+ assert.equal(new Set(fixture.calls.filter(c=>c.method==='AddSubscription').map(c=>c.body.requestKey)).size,10,'reload/lost acknowledgement duplicated account enrollment');
+ assert.equal(new Set(fixture.profiles.map(p=>p.id)).size,fixture.profiles.length,'a subscription was enrolled twice');
  assert.equal(JSON.stringify(fixture.profiles.filter(profile=>!profile.managed)),localAccounts,'Settings modified a local CLI reference');
  await drainPageErrors(errors);assert.equal(errors.length,0,errors.join('\n'));
  // A subscription the provider signed out signs in again from its card, in one click: same account, name and ID, nothing added.

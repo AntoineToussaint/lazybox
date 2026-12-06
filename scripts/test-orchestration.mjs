@@ -75,11 +75,10 @@ async function run(scheme) {
   await expect(sheet.locator('.grant-rules')).toContainText('Never approves, answers for you, passes a gate or accepts a task');
   await page.screenshot({ path: `${shots}orchestration-grant-${scheme}.png` });
   await page.route('**/UpdateMission', route => route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({code:'unavailable',message:'Grant unavailable'})}), { times: 1 });
+  // Briefly unavailable: the grant is resent once the Runner answers, with no error and nothing to press again.
   await sheet.getByRole('button', { name: 'Let it run agents' }).click();
-  await expect(sheet.getByRole('alert')).toContainText('Grant unavailable');
-  await sheet.getByRole('button', { name: 'Let it run agents' }).click();
-  assert.equal(fixture.missions.missions.length,1,'retry grants the mission that was already created');
   await expect(sheet).toHaveCount(0);
+  assert.equal(fixture.missions.missions.length,1,'the resent grant is for the mission that was already created');
   const granted = updates().find(u => u.grant);
   assert.equal(granted.grant.sessionId, 'alpha-session');
   assert.equal(granted.grant.ceiling.permission, 'ask');

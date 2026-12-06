@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { ConfirmDialog } from './ConfirmDialog';
 import { peekProps } from './peek-model';
 import { ActionMenu } from './ActionMenu';
@@ -154,7 +155,7 @@ export function WorkspaceRow({
               setEditing(false);
               onSaved();
             } catch (error) {
-              setError(String(error));
+              setError(humanError(error));
             } finally {
               pending.current = false;
               setSaving(false);

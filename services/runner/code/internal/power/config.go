@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -56,6 +57,36 @@ type loader[T any] struct {
 	read   bool
 	good   *T
 	state  loaded[T]
+	// stamp is what a stat said of the file at the last read, and readAt
+	// when: an unchanged stamp skips reading and hashing the file, every
+	// second, until loaderFresh has passed.
+	stamp  fileStamp
+	readAt time.Time
+}
+
+// loaderFresh bounds how long an unchanged stat is trusted: an edit that kept
+// the file's size and time (rare, deliberate) is still read within it.
+const loaderFresh = 30 * time.Second
+
+// fileStamp is what a stat says of a file: enough to see it was replaced or
+// written (an editor's rename gives a new inode, a write a new time).
+type fileStamp struct {
+	size    int64
+	modTime time.Time
+	inode   uint64
+	exists  bool
+}
+
+func stampFile(path string) fileStamp {
+	info, err := os.Stat(path)
+	if err != nil {
+		return fileStamp{}
+	}
+	stamp := fileStamp{size: info.Size(), modTime: info.ModTime(), exists: true}
+	if sys, ok := info.Sys().(*syscall.Stat_t); ok {
+		stamp.inode = uint64(sys.Ino)
+	}
+	return stamp
 }
 
 func newLoader[T any](path string, parse func([]byte) (T, []Issue, error)) *loader[T] {
@@ -64,6 +95,11 @@ func newLoader[T any](path string, parse func([]byte) (T, []Issue, error)) *load
 
 // reload reads the file again and reports whether anything changed.
 func (l *loader[T]) reload() bool {
+	stamp := stampFile(l.path)
+	if l.read && stamp == l.stamp && time.Since(l.readAt) < loaderFresh {
+		return false
+	}
+	l.stamp, l.readAt = stamp, time.Now()
 	data, err := readBounded(l.path)
 	digest := sha256.Sum256(data)
 	if err != nil {

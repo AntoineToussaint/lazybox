@@ -869,10 +869,13 @@ func (h *host) spawn(spec *Spec) error {
 	if cmd.Process != nil {
 		h.agent = cmd.Process.Pid
 	}
-	// An agent's own end: what its commands left running goes with it.
-	ended := make(chan struct{})
+	// An agent's own end: what its commands left running goes with it,
+	// before the host says the agent has exited (and may itself exit).
+	ended, contained := make(chan struct{}), make(chan struct{})
 	if h.cfg.Kind == "agent" && cmd.Process != nil {
-		go h.containCommands(cmd.Process.Pid, ended)
+		go h.containCommands(cmd.Process.Pid, ended, contained)
+	} else {
+		close(contained)
 	}
 	h.console.started(spec, h.agent)
 	readDone := make(chan struct{})
@@ -899,6 +902,7 @@ func (h *host) spawn(spec *Spec) error {
 			timer.Stop()
 		}
 		close(ended)
+		<-contained
 		h.mu.Lock()
 		h.gone = true
 		h.cond.Broadcast()
@@ -939,7 +943,8 @@ var containEvery = 2 * time.Second
 // with no such seam (Codex runs each command as the leader of a group of its
 // own) and anything that left the agent's group. The guard stops the
 // agent's own group; the host's group is never touched.
-func (h *host) containCommands(root int, ended <-chan struct{}) {
+func (h *host) containCommands(root int, ended <-chan struct{}, contained chan<- struct{}) {
+	defer close(contained)
 	skip := []int{syscall.Getpgrp()}
 	if group, err := syscall.Getpgid(root); err == nil {
 		skip = append(skip, group)

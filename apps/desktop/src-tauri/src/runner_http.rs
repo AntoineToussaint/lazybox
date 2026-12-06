@@ -176,7 +176,11 @@ fn sent_error(error: &reqwest::Error) -> String {
 
 /// Stops a request still waiting for its answer.
 #[tauri::command]
-pub fn runner_fetch_cancel(requests: State<'_, Requests>, id: String) {
+pub fn runner_fetch_cancel(webview: Webview, requests: State<'_, Requests>, id: String) {
+    // Only the app's pages start requests, so only they may stop one.
+    if !crate::host::is_app_window(webview.label()) {
+        return;
+    }
     if let Ok(mut sending) = requests.sending.lock()
         && let Some(task) = sending.remove(&id)
     {
@@ -188,9 +192,15 @@ pub fn runner_fetch_cancel(requests: State<'_, Requests>, id: String) {
 /// in 1 when the body is over.
 #[tauri::command]
 pub async fn runner_fetch_read_body(
+    webview: Webview,
     requests: State<'_, Requests>,
     rid: u64,
 ) -> Result<Response, String> {
+    // A response body is the app's pages' to read, as its request was theirs to send.
+    crate::host::allow(
+        crate::host::is_app_window(webview.label()),
+        "only the app's own pages read a Runner's answer",
+    )?;
     let Some(mut response) = requests
         .bodies
         .lock()
@@ -217,7 +227,11 @@ pub async fn runner_fetch_read_body(
 
 /// Lets a response's body go unread.
 #[tauri::command]
-pub fn runner_fetch_cancel_body(requests: State<'_, Requests>, rid: u64) {
+pub fn runner_fetch_cancel_body(webview: Webview, requests: State<'_, Requests>, rid: u64) {
+    // Only the app's pages read an answer, so only they may drop one.
+    if !crate::host::is_app_window(webview.label()) {
+        return;
+    }
     if let Ok(mut bodies) = requests.bodies.lock() {
         bodies.remove(&rid);
     }

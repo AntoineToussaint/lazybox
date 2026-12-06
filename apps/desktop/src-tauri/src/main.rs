@@ -379,6 +379,7 @@ mod tests {
             include_str!("links.rs"),
             include_str!("release.rs"),
             include_str!("runners.rs"),
+            include_str!("runner_http.rs"),
             include_str!("sounds.rs"),
             include_str!("terminal.rs"),
             include_str!("title_bar.rs"),

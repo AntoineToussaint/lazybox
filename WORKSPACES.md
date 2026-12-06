@@ -1250,7 +1250,19 @@ keeps its commits and branches. A separate clone in a member's place (an
 agent cloned the repository there, say to cut a release) is discard-with-consent
 too: the dialog names its remote and what exists only in it (commits on no
 remote, changes, stashes), or says everything in it is on its remote. A bare
-Git repository in a member's place is still refused. Discarding
+Git repository in a member's place is still refused.
+
+A repository whose **source copy is gone** (an old clone location Lazybox no
+longer uses, a deleted folder) can be **repaired** instead of deleted when the
+same repository is registered again (the same GitHub repository): the delete
+dialog offers **Repair** beside the discard warning (`RepairWorkspaceMember`).
+The checkout becomes a worktree of the current copy in place: Git's record is
+made beside it and moved in, so no file in it is written; its branch comes
+from the current copy (locally or `origin/<branch>`), and what differs from it
+stays as changes. A branch that was never pushed lived only in the vanished
+copy: **Repair from the base** starts it again at the workspace's base,
+keeping every file as changes, and says that commits made on it there cannot
+come back. Discarding
 removes read-only trees too (Go makes its module cache read-only): the Runner
 makes their folders writable first, never following links. If cleanup
 fails, the workspace stays out of the live list: Recently deleted shows the

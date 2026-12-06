@@ -197,3 +197,25 @@ test('a followed stream that hears nothing for its idle limit is reopened', asyn
   assert.equal(opened, 2, 'the silent stream was not reopened');
   assert.deepEqual(received, [1n, 2n]);
 });
+
+test('while the Runner is known to be away, reads wait for it instead of going out; they go the moment it answers', async () => {
+  const { runner, fetch } = fakeRunner('http://127.0.0.1:4000', 'token');
+  const link = new RunnerLink({ baseUrl: runner.origin, token: 'token' }, { fetch, probeDelay: () => 20 });
+  const api = link.client();
+  runner.down = true;
+  // A first read finds the Runner gone; the probe confirms it.
+  const first = api.info({});
+  for (let wait = 0; link.state === 'connected' && wait < 200; wait++) await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(link.state, 'reconnecting');
+  const reads = () => runner.sent.filter(r => !r.url.endsWith('/Version')).length;
+  const before = reads();
+  // Every view's poll now: none of them reaches the network while the Runner is away.
+  const polls = Array.from({ length: 20 }, () => api.listCollections({}));
+  await new Promise(resolve => setTimeout(resolve, 60));
+  assert.equal(reads(), before, `polls went out into an absent Runner: ${reads() - before}`);
+  // Back: each waiting read goes once, and is answered.
+  runner.down = false;
+  await Promise.all([first, ...polls]);
+  assert.equal(link.state, 'connected');
+  assert.ok(reads() - before <= 21, `the reads went more than once each: ${reads() - before}`);
+});

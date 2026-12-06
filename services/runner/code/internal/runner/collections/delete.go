@@ -17,6 +17,9 @@ type DeletionPreview struct {
 	DiscardReasons           []string
 	FilesOutsideRepositories bool
 	Blocked                  string
+	// Repairs are members whose source copy is gone but whose repository is
+	// registered again: RepairMember makes them usable instead of deleting.
+	Repairs []MemberRepair
 }
 
 func (m *Manager) deletionPreview(ctx context.Context, c Collection, active func(string) bool) (DeletionPreview, error) {
@@ -49,6 +52,9 @@ func (m *Manager) deletionPreview(ctx context.Context, c Collection, active func
 			verified := ok && m.common[repo.ID] == member.CommonDir
 			m.mu.Unlock()
 			if missingMemberSource(c, member) && missingWorktreeLink(member.Path, member.CommonDir) {
+				if plan, ok := m.planRepair(ctx, c, member); ok {
+					p.Repairs = append(p.Repairs, plan.MemberRepair)
+				}
 				p.Dirty = append(p.Dirty, member.Name)
 				p.DiscardReasons = append(p.DiscardReasons, member.Name+": the source Git directory is unavailable at its recorded path. Discarding removes the remaining workspace files. If the clone was moved or unmounted, run git worktree prune in it after deletion to release the branch.")
 				continue

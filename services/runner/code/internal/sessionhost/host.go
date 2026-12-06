@@ -25,6 +25,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/processguard"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/procid"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/redact"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/toolshell"
 )
 
 // Re-exec the importing binary in host mode before its normal entry point, the
@@ -868,6 +869,14 @@ func (h *host) spawn(spec *Spec) error {
 	if cmd.Process != nil {
 		h.agent = cmd.Process.Pid
 	}
+	// An agent's own end: what its commands left running goes with it,
+	// before the host says the agent has exited (and may itself exit).
+	ended, contained := make(chan struct{}), make(chan struct{})
+	if h.cfg.Kind == "agent" && cmd.Process != nil {
+		go h.containCommands(cmd.Process.Pid, ended, contained)
+	} else {
+		close(contained)
+	}
 	h.console.started(spec, h.agent)
 	readDone := make(chan struct{})
 	go func() {
@@ -892,6 +901,8 @@ func (h *host) spawn(spec *Spec) error {
 		if timer != nil {
 			timer.Stop()
 		}
+		close(ended)
+		<-contained
 		h.mu.Lock()
 		h.gone = true
 		h.cond.Broadcast()
@@ -919,6 +930,43 @@ func (h *host) spawn(spec *Spec) error {
 		h.console.exited(h.outcome)
 	}()
 	return nil
+}
+
+// containEvery is how often an agent's process tree is read for the process
+// groups its commands run in.
+var containEvery = 2 * time.Second
+
+// containCommands keeps the process groups the agent's commands run in
+// (toolshell.Ledger): a command that ended leaves nothing running, and when
+// the agent ends, neither does any command it started. Claude Code's are
+// contained per command by its shell prefix already; this covers an agent
+// with no such seam (Codex runs each command as the leader of a group of its
+// own) and anything that left the agent's group. The guard stops the
+// agent's own group; the host's group is never touched.
+func (h *host) containCommands(root int, ended <-chan struct{}, contained chan<- struct{}) {
+	defer close(contained)
+	skip := []int{syscall.Getpgrp()}
+	if group, err := syscall.Getpgid(root); err == nil {
+		skip = append(skip, group)
+	}
+	ledger := toolshell.NewLedger(root, skip...)
+	tick := time.NewTicker(containEvery)
+	defer tick.Stop()
+	report := func(stopped int, when string) {
+		if stopped > 0 {
+			_, _ = fmt.Fprintf(h.stderr, "\nsession host: stopped %d process(es) %s\n", stopped, when)
+		}
+	}
+	for {
+		select {
+		case <-ended:
+			report(ledger.Close(), "the agent's commands left running when it ended")
+			return
+		case <-tick.C:
+			stopped, _ := ledger.Observe()
+			report(stopped, "a finished command of the agent left running")
+		}
+	}
 }
 
 // readLines records an agent's JSONL output, one entry per line.

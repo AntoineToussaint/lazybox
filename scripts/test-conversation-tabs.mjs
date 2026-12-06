@@ -125,7 +125,8 @@ async function tabsOn(){
  // Every page of the context, collected before its init scripts.
  const errors=await collectContextPageErrors(context);
  const reload=reloader(()=>page);
- await context.addInitScript(([key,a,b])=>{if(sessionStorage.getItem('seeded'))return;sessionStorage.setItem('seeded','1');localStorage.setItem(`${key}:workspace:alpha:pages`,a);localStorage.setItem(`${key}:workspace:beta:pages`,b);},[scope,JSON.stringify(alpha),JSON.stringify(beta)]);
+ // Only on the app's own pages: the browser's blank first page has no storage (Chromium refuses it).
+ await context.addInitScript(([key,a,b])=>{if(location.protocol!=='http:'||sessionStorage.getItem('seeded'))return;sessionStorage.setItem('seeded','1');localStorage.setItem(`${key}:workspace:alpha:pages`,a);localStorage.setItem(`${key}:workspace:beta:pages`,b);},[scope,JSON.stringify(alpha),JSON.stringify(beta)]);
  const page=await context.newPage();page.setDefaultTimeout(15000);await logFocus(page);
  const {chatTabs,tab,titles,previews,row,inFront,workspace}=tabsOf(page);
  const all=['Review of the main conversation','Main alpha conversation','Second alpha conversation','Third alpha conversation','Fourth alpha conversation','Fifth alpha conversation'];

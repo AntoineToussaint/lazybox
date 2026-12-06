@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"time"
 )
@@ -24,7 +25,7 @@ func (b *Bench) watchArtifacts() {
 	b.watchers.Add(1)
 	go func() {
 		defer b.watchers.Done()
-		b.Artifacts.Watch(b.ctx, b.readArtifactFile, interval, debounce)
+		b.Artifacts.Watch(b.ctx, b.readArtifactFile, b.stampArtifactFile, interval, debounce)
 	}()
 }
 
@@ -45,6 +46,16 @@ func (b *Bench) readArtifactFile(ctx context.Context, workspace, path string) (s
 		return "", "larger than 1 MiB", nil
 	}
 	return file.Text, "", nil
+}
+
+// stampArtifactFile marks a tracked file through the workspace's confinement
+// rules without reading it: the watcher reads it again only when this changes.
+func (b *Bench) stampArtifactFile(ctx context.Context, workspace, path string) (string, error) {
+	stamp, err := b.Collections.StatFile(ctx, workspace, path)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%d:%d:%d:%d:%t", stamp.Size, stamp.Modified, stamp.Device, stamp.Inode, stamp.Directory), nil
 }
 
 // SessionWorkspace is the workspace an execution (live or saved) works in, or

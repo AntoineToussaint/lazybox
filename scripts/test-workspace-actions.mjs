@@ -24,9 +24,21 @@ try{
  const deleteAction=page.getByRole('button',{name:'Delete workspace…',exact:true});
  await expect(deleteAction).toBeVisible();
  await expect.poll(()=>deleteAction.evaluate(node=>{const r=node.getBoundingClientRect();return node.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),{timeout:2000}).toBe(true);
+ // A repository whose source copy is gone is offered a repair, next to deleting.
+ let repairable=true;const repairs=[];
+ const previewRepairs=async route=>{const response=await route.fetch();const json=await response.json();if(repairable)json.repairs=[{repository:'api',source:'api',fromBase:false,reason:'api: its source copy is gone; api has its branch beta. Repairing makes the checkout a worktree of it again and keeps every file in it.'}];await route.fulfill({response,json});};
+ await page.route('**/PreviewWorkspaceDeletion',previewRepairs);
+ await page.route('**/RepairWorkspaceMember',route=>{repairs.push(route.request().postDataJSON());repairable=false;return route.fulfill({json:{collection:{}}});});
  await page.getByRole('button',{name:'Delete workspace…',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'Delete workspace',exact:true});await expect(dialog).toBeVisible();await expect(dialog).toContainText('Beta release');await expect(dialog.getByRole('heading')).toHaveText('Delete workspace?');await expect(dialog.getByRole('button',{name:'Cancel',exact:true})).toBeFocused();await reviewShot(page, {path:'/tmp/lazybox-workspace-delete-dirty.png'});await page.getByRole('button',{name:'Cancel workspace deletion'}).click();await expect(dialog).toHaveCount(0);assert.equal(fixture.mutations.length,0);
  await actions.click();await page.getByRole('button',{name:'Delete workspace…',exact:true}).click();await expect(dialog).toBeVisible();await expect(dialog.getByRole('button',{name:'Delete workspace',exact:true})).toBeDisabled();
+ await expect(dialog.getByText('Repair instead of deleting',{exact:true})).toBeVisible();
+ await dialog.getByRole('button',{name:'Repair api',exact:true}).click();
+ await expect.poll(()=>repairs.length).toBe(1);assert.equal(repairs[0].repository,'api');assert.equal(!!repairs[0].fromBase,false);
+ // Checked again once repaired: nothing is left to repair.
+ await expect(dialog.getByText('Repair instead of deleting',{exact:true})).toHaveCount(0);
+ // previewRepairs stays: with nothing left to repair it passes the Runner's preview through.
+ await page.unroute('**/RepairWorkspaceMember');
  const removeArtifacts=dialog.getByRole('checkbox',{name:'Permanently delete workspace artifacts and all their versions'});
  await expect(removeArtifacts).not.toBeChecked();
  await removeArtifacts.check();

@@ -205,7 +205,14 @@ func Sweep() int {
 		}
 		pid = parent
 	}
-	group := syscall.Getpgrp()
+	return stopGroup(syscall.Getpgrp(), keep)
+}
+
+// stopGroup stops every member of process group but those in keep, and
+// reports how many it stopped. Each is checked to be the process seen before
+// it is signalled; members forked meanwhile are found on the next pass, until
+// none is left or sweepFor has passed.
+func stopGroup(group int, keep map[int]bool) int {
 	stopped := map[int]bool{}
 	deadline := time.Now().Add(sweepFor)
 	for sig := syscall.SIGTERM; time.Now().Before(deadline); {

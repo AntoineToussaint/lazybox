@@ -80,3 +80,20 @@ func environ(pid int) ([]string, error) {
 	_, _, env, err := procargs(pid)
 	return env, err
 }
+
+func all() ([]Process, error) {
+	procs, err := unix.SysctlKinfoProcSlice("kern.proc.all")
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Process, 0, len(procs))
+	for _, p := range procs {
+		out = append(out, Process{PID: int(p.Proc.P_pid), PPID: int(p.Eproc.Ppid), PGID: int(p.Eproc.Pgid)})
+	}
+	return out, nil
+}
+
+func args(pid int) ([]string, error) {
+	_, argv, _, err := procargs(pid)
+	return argv, err
+}

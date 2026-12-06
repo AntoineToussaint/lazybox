@@ -19,6 +19,15 @@ func Group(pgid int) ([]int, error) { return group(pgid) }
 // processes wanted a core, on average.
 func Load() ([3]float64, error) { return load() }
 
+// Process is one process of the table: its parent and its process group.
+type Process struct{ PID, PPID, PGID int }
+
+// All is every process the table lists, with its parent and group.
+func All() ([]Process, error) { return all() }
+
+// Args is process pid's arguments, the program's name first.
+func Args(pid int) ([]string, error) { return args(pid) }
+
 // Parent is process pid's parent PID.
 func Parent(pid int) (int, error) { return parent(pid) }
 

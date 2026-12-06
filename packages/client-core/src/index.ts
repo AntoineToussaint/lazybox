@@ -37,6 +37,8 @@ const IDEMPOTENT_RETRIES = 3;
  * Runner, so it is safe as well (idempotent()).
  */
 const IDEMPOTENT_METHOD = /^(Info|Version|Get|List|Read|Search|Describe|Find|Check|Resize)/;
+// What only reads: it waits for a Runner known to be away (RunnerLink.client).
+const READ_METHOD = /^(Info|Get|List|Read|Search|Describe|Find|Check)/;
 export function idempotent(method: string, message: unknown): boolean {
   if (IDEMPOTENT_METHOD.test(method)) return true;
   const fields = message as { operationId?: unknown; requestKey?: unknown } | undefined;
@@ -177,6 +179,14 @@ export class RunnerLink {
       // A request that could not reach the Runner, or got no answer in time,
       // makes the link probe it; only a probe that fails too is an outage.
       const failed = (error: unknown) => { const code = failureCode(error); if (!probe && (code === Code.Unavailable || code === Code.DeadlineExceeded)) link.unreachable(); };
+      // While the link knows the Runner is away (its probe failed too), a
+      // read waits for it instead of going out: every view's poll pauses
+      // during an outage, the probe and its back-off are the only traffic,
+      // and each waiting read goes the moment the Runner answers again.
+      if (!probe && !request.stream && READ_METHOD.test(request.method.name) && link.state !== 'connected') {
+        try { await link.waitConnected(request.signal); }
+        catch { throw new ConnectError('Runner unreachable: the Runner is away; this read waited for it', Code.Unavailable); }
+      }
       try { return answered(await attempt()); }
       catch (error) {
         const code = failureCode(error);

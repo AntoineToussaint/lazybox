@@ -218,9 +218,15 @@ field are in [DECISIONS.md](DECISIONS.md) D17.
   (`setsid`), outside the agent's guard group; what such a command leaves in
   its group is stopped by the tool-shell launcher (`internal/toolshell`, set
   as `CLAUDE_CODE_SHELL_PREFIX`), and what leaves it anyway is listed as
-  escaped, with Stop (`internal/runner/escaped.go`). Not qualified: Codex's
-  shell commands, and an escape whose environment Lazybox cannot read and whose
-  command line carries no shell snapshot.
+  escaped, with Stop (`internal/runner/escaped.go`). Qualified: Codex's
+  app-server (0.171.0) runs each shell command as the leader of a group or
+  session of its own (`utils/pty` `process_group.rs`), with no shell setting to
+  wrap; an agent's session host keeps a ledger of the groups its descendants
+  run in (`toolshell.Ledger`, read every 2 s) and stops a group's members once
+  its leader has ended, and every recorded group when the agent ends, never a
+  running command or a `--lazybox-` helper. Not qualified: a group started and
+  abandoned between two reads, and an escape whose environment Lazybox cannot
+  read and whose command line carries no shell snapshot.
 - Evidence for processes outside a session host: a `lazybox run` pipe's PID
   has no recorded start time, so a live PID there stays "unknown" (see
   [Unconfirmed ownership](#unconfirmed-ownership)).

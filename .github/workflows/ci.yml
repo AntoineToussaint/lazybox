@@ -416,12 +416,17 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
           PROFILE: ${{ needs.plan.outputs.profile }}
+          # What the plan selected beyond the fast profile (scripts/ci-changes.mjs):
+          # a selected job must pass, an unselected one must have been skipped.
+          GO: ${{ needs.plan.outputs.launcher }}
+          DESKTOP: ${{ needs.plan.outputs.desktop }}
         run: |
-          jq -e --arg profile "$PROFILE" '
+          jq -e --arg profile "$PROFILE" --arg go "$GO" --arg desktop "$DESKTOP" '
             ($profile == "fast" or $profile == "full") and
             all(to_entries[];
               . as $job |
-              if $profile == "fast" and ($job.key == "go" or $job.key == "desktop")
+              ($profile == "fast" and (($job.key == "go" and $go != "true") or ($job.key == "desktop" and $desktop != "true"))) as $unselected |
+              if $unselected
               then $job.value.result == "skipped"
               else $job.value.result == "success"
               end)

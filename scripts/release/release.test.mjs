@@ -304,9 +304,17 @@ test('dated notes merged after a version\'s section are collected by the next ve
   assert.deepEqual(unfoldedAbove(next, '0.1.0-pre.2'), []);
   const body = releaseBody(next, '0.1.0-pre.2');
   assert.ok(body.includes('After the section') && body.includes('After it too') && !body.includes('It sends'));
-  // The changelog's newest version is releasable as it stands.
-  const current = parseChangelog(await readFile(changelogPath, 'utf8'));
-  assert.deepEqual(unfoldedAbove(current, current.find(r => versionPattern.test(r.id)).id), []);
+  // The changelog as it stands: dated notes land on top after a version's section
+  // (CHANGELOG.md's preface), and the next version's section collects every one of them.
+  const text = await readFile(changelogPath, 'utf8');
+  const current = parseChangelog(text);
+  const pending = unfoldedAbove(current, current.find(r => versionPattern.test(r.id)).id);
+  const withNext = parseChangelog(text.replace(/^## \[/m, '## [99.0.0] - 2099-01-01 · Next\n\n- **Next** Thing.\n\n## ['));
+  assert.deepEqual(unfoldedAbove(withNext, '99.0.0'), []);
+  const nextBody = releaseBody(withNext, '99.0.0');
+  for (const release of current.filter(r => pending.includes(r.id))) {
+    assert.ok(release.items.every(item => nextBody.includes(item.title)), `${release.id} is not collected by the next version`);
+  }
 });
 
 // REMOTE_RUNNERS.md §5.2: the Linux Runner ships for x64 and arm64, each

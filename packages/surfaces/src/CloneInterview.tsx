@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { useEffect, useRef, useState } from 'react';
 import type { CloneProfile } from '@lazybox/protocol';
 import { aboutKey, AboutSuggestions, AboutYouSettings, emptyAbout } from './AboutYouSettings';
@@ -32,7 +33,7 @@ export function CloneInterview({ onClose }: { onClose(): void }) {
       initialAbout.current = loaded.aboutYou;
       setProfile(loaded);
     }, err => {
-      if (!controller.signal.aborted) setError(String(err));
+      if (!controller.signal.aborted) setError(humanError(err));
     });
     return () => { controller.abort(); analysis.current?.abort(); };
   }, [api]);
@@ -46,7 +47,7 @@ export function CloneInterview({ onClose }: { onClose(): void }) {
       const learned = await api.getCloneProfile({ learnFromHistory: true }, { signal: controller.signal, timeoutMs: 120000 });
       setProfile(current => current && { ...current, suggestions: learned.suggestions, questions: learned.questions, aboutSuggestions: learned.aboutSuggestions });
     } catch (err) {
-      if (!controller.signal.aborted) setError(String(err));
+      if (!controller.signal.aborted) setError(humanError(err));
     } finally {
       setLearning(false);
     }

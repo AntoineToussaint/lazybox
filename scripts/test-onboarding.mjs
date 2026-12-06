@@ -14,6 +14,7 @@ import {testViteCache} from './fixtures/vite-cache.mjs';
 import {releaseNotes} from '../packages/surfaces/src/release-notes.ts';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 const server=await createServer({...testViteCache(import.meta.url),configFile:false,root:fileURLToPath(new URL('../apps/web',import.meta.url)),plugins:[react()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:fixture.url}}}});
 let browser;
@@ -54,7 +55,7 @@ try{
   // The documentation ships with the app: a button, never a web link.
   await expect(welcome.getByRole('button',{name:/Read the documentation/})).toBeVisible();
   await expect(welcome.getByRole('link',{name:/Read the documentation/})).toHaveCount(0);
-  await page.screenshot({path:'.cache/onboarding-welcome.png'});
+  await reviewShot(page, {path:'.cache/onboarding-welcome.png'});
   // What's new is never shown on a first run: the newest release is recorded silently.
   await expect(page.getByRole('complementary',{name:"What's new"})).toHaveCount(0);
   assert.equal(await stored(page,whatsNewKey),releaseNotes[0].id);
@@ -102,7 +103,7 @@ try{
   await expect(docs.getByRole('navigation',{name:'Search results'}).getByRole('button').first()).toBeVisible();
   await docs.getByRole('searchbox',{name:'Search the documentation'}).press('Enter');
   await expect(docs.getByRole('navigation',{name:'Pages'})).toBeVisible();
-  await page.screenshot({path:'.cache/onboarding-docs.png'});
+  await reviewShot(page, {path:'.cache/onboarding-docs.png'});
   await page.keyboard.press('Escape');await expect(docs).toHaveCount(0);
   await drainPageErrors(errors);assert.deepEqual(errors,[]);
   await context.close();
@@ -135,7 +136,7 @@ try{
   if(between>0)await expect(card.locator('summary')).toHaveText(`${between} more since you last looked`);
   // It does not take focus from work.
   assert.equal(await card.evaluate(node=>node.contains(document.activeElement)),false);
-  await page.waitForTimeout(300);await page.screenshot({path:'.cache/onboarding-whats-new.png'});
+  await page.waitForTimeout(300);await reviewShot(page, {path:'.cache/onboarding-whats-new.png'});
   await card.getByRole('button',{name:'Got it'}).click();
   await expect(card).toHaveCount(0);
   assert.equal(await stored(page,whatsNewKey),releaseNotes[0].id);

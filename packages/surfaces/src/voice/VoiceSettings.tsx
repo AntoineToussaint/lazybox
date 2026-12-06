@@ -1,3 +1,4 @@
+import { humanError } from '../human-error';
 import { useRunner } from '../RunnerContext';
 import { wisprRecognizer } from './wispr-recognizer';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
@@ -49,7 +50,7 @@ export function VoiceSettings({ store }: { store?: ViewStateStore }) {
   const voice = useVoiceState();
   const refresh = () => {
     if (!recognizer) { setStatus(undefined); return; }
-    recognizer.status(preferences.language).then(setStatus, error => setProblem(String(error)));
+    recognizer.status(preferences.language).then(setStatus, error => setProblem(humanError(error)));
   };
   useEffect(refresh, [api, recognizer?.id, preferences.language]);
   useEffect(() => { recognizer?.languages().then(setLanguages, () => setLanguages([])); }, [recognizer?.id]);
@@ -64,7 +65,7 @@ export function VoiceSettings({ store }: { store?: ViewStateStore }) {
   const ask = async () => {
     if (!recognizer?.requestPermission) return;
     setAsking(true); setProblem('');
-    try { setStatus(await recognizer.requestPermission(preferences.language)); } catch (error) { setProblem(String(error)); } finally { setAsking(false); }
+    try { setStatus(await recognizer.requestPermission(preferences.language)); } catch (error) { setProblem(humanError(error)); } finally { setAsking(false); }
   };
   const blocked = (['microphone', 'speech'] as const).filter(pane => status && (status[pane] === 'denied' || status[pane] === 'restricted'));
   const needsAsking = !!status && (status.microphone === 'not-determined' || (system && status.speech === 'not-determined'));
@@ -88,7 +89,7 @@ export function VoiceSettings({ store }: { store?: ViewStateStore }) {
             {system && <span className="voice-permission" data-state={status?.speech || 'unsupported'}><Icon name="text" size={12}/>Speech recognition: {status ? permissionText[status.speech] : '…'}</span>}
             {needsAsking && recognizer?.requestPermission && <button type="button" className="primary" disabled={asking} onClick={() => void ask()}>{asking ? 'Waiting for your answer…' : 'Allow…'}</button>}
             {blocked.map(pane => recognizer?.openPrivacySettings
-              ? <button key={pane} type="button" onClick={() => void recognizer?.openPrivacySettings?.(pane).catch(error => setProblem(String(error)))}><Icon name="external" size={12}/>Open {pane === 'microphone' ? 'Microphone' : 'Speech Recognition'} settings</button>
+              ? <button key={pane} type="button" onClick={() => void recognizer?.openPrivacySettings?.(pane).catch(error => setProblem(humanError(error)))}><Icon name="external" size={12}/>Open {pane === 'microphone' ? 'Microphone' : 'Speech Recognition'} settings</button>
               : <small key={pane}>Allow the microphone in your browser’s site settings, then come back.</small>)}
             <button type="button" className="quiet" aria-label="Check the permissions again" title="Check again" onClick={refresh}><Icon name="refresh" size={12}/></button>
           </span>
@@ -214,7 +215,7 @@ function VoiceKey({ store, id, plain }: { store?: ViewStateStore; id: Action; pl
       const next = { ...keymap, [id]: binding };
       const problem = validateKeymap(next);
       if (problem) { setError(problem); return; }
-      try { saveKeymap(next, store); setError(''); setRecording(false); } catch (e) { setError(String(e).replace(/^Error:\s*/, '')); }
+      try { saveKeymap(next, store); setError(''); setRecording(false); } catch (e) { setError(humanError(e)); }
     };
     // A modifier pressed with nothing else yet: released alone, it is the key.
     let alone: string | null = null;
@@ -245,7 +246,7 @@ function VoiceKey({ store, id, plain }: { store?: ViewStateStore; id: Action; pl
   return <span className="voice-key">
     {recording ? <span role="status">Press the new key, or Right ⌥ alone…</span> : shown}
     <button type="button" className={recording ? 'is-recording' : undefined} onClick={() => { setError(''); setRecording(value => !value); }}>{recording ? 'Cancel' : 'Change…'}</button>
-    {!isDefault && !recording && <button type="button" className="quiet" onClick={() => { try { saveKeymap({ ...keymap, [id]: fallback }, store); setError(''); } catch (e) { setError(String(e).replace(/^Error:\s*/, '')); } }}>Reset</button>}
+    {!isDefault && !recording && <button type="button" className="quiet" onClick={() => { try { saveKeymap({ ...keymap, [id]: fallback }, store); setError(''); } catch (e) { setError(humanError(e)); } }}>Reset</button>}
     {error && <small className="settings-error" role="alert">{error}</small>}
   </span>;
 }

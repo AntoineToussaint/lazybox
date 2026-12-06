@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { exactTime, relativeTime, useActivityClock, validActivityTime } from './ActivityTime';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import type { FileLink } from './file-reference';
@@ -29,7 +30,7 @@ export function SessionCommands({ api, session, sessionID, commands, currentComm
     event.preventDefault();
     if (!shell.trim()) return;
     try { const output = await api.startCommand({ sessionId: sessionID, title: shell.slice(0, 64), argv: ['/bin/sh', '-c', shell] }); onSelect(output.id); }
-    catch (e) { onError(String(e)); }
+    catch (e) { onError(humanError(e)); }
   };
   return <details className="session-commands" open={open} onToggle={event => onToggle(event.currentTarget.open)}>
     <summary>Commands & output {commands.length > 0 && `(${commands.length})`}</summary>
@@ -49,8 +50,8 @@ export function SessionCommands({ api, session, sessionID, commands, currentComm
     </div>
     {currentCommand && <>
       <Console key={currentCommand} api={api} command={currentCommand} viewState={viewState} onError={onError} onSendToAgent={onSendToAgent}
-        onOpenViewer={onOpenViewer ? async () => { try { await onOpenViewer(sessionID, currentCommand); } catch (e) { onError(String(e)); } } : undefined}/>
-      <button className="cancel" onClick={async () => { try { await api.cancelCommand({ commandId: currentCommand }); } catch (e) { onError(String(e)); } }}>Cancel owned command</button>
+        onOpenViewer={onOpenViewer ? async () => { try { await onOpenViewer(sessionID, currentCommand); } catch (e) { onError(humanError(e)); } } : undefined}/>
+      <button className="cancel" onClick={async () => { try { await api.cancelCommand({ commandId: currentCommand }); } catch (e) { onError(humanError(e)); } }}>Cancel owned command</button>
     </>}
   </details>;
 }

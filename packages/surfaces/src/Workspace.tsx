@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { ExtensionsSettings } from './ExtensionsSettings';
 import { useExtensions } from './useExtensions';
 import { isNavigationBack } from './navigation-back';
@@ -300,7 +301,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
       const checked = parseLayout(JSON.stringify(fitAgentsEverywhere(settleLayout(next, previews), agentsChoice.current)));
       viewState?.setItem(key, JSON.stringify(checked)); current.current = checked; setLayout(checked); setError(''); if (reset) setLocked(false);
       return true;
-    } catch (error) { setError(String(error)); return false; }
+    } catch (error) { setError(humanError(error)); return false; }
   };
   const livePage = () => current.current.pages.find(value => value.id === page.id)!;
   const changePage = (next: WorkspacePage) => commit({ ...current.current, pages: current.current.pages.map(value => value.id === next.id ? next : value) });
@@ -345,7 +346,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
         viewState?.setItem(`${viewState.key}:active-workspace`, target.collectionId);
         setWorkspaceID(target.collectionId); current.current = next; setLayout(next); setLocked(!!unreadable); setEditing(false); setConfiguring(false); setError(unreadable);
         return true;
-      } catch (error) { setError(`Could not open workspace layout: ${String(error)}`); return false; }
+      } catch (error) { setError(`Could not open workspace layout: ${humanError(error)}`); return false; }
     }
     // Another conversation (or the workspace's start) shows in its tab or the preview tab; the same one keeps its tab.
     const live = livePage();
@@ -359,7 +360,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
     }
   }, [info, page.id, page.selection.sessionId, page.selection.collectionId]);
   useEffect(() => {
-    if (onTargetChange) void Promise.resolve(onTargetChange(page.selection)).catch(error => setError(String(error)));
+    if (onTargetChange) void Promise.resolve(onTargetChange(page.selection)).catch(error => setError(humanError(error)));
   }, [onTargetChange, page.selection.collectionId, page.selection.sessionId, page.selection.commandId]);
   // Only changes of destination enter this window's history.
   const activeSettingsTab = settings ? settingsTab : undefined;
@@ -450,7 +451,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
     if (selection.collectionId !== workspaceID) { select(selection, mode); setSettings(false); setNewSession(false); return; }
     const live = livePage();
     const open = detachedFor(live, selection);
-    if (open && chatHost) { if (changePage({ ...live, selection })) { setSettings(false); setNewSession(false); } void chatHost.openChat({ panelId: open.id, ...pinnedTarget(open) }).catch(error => setError(String(error))); return; }
+    if (open && chatHost) { if (changePage({ ...live, selection })) { setSettings(false); setNewSession(false); } void chatHost.openChat({ panelId: open.id, ...pinnedTarget(open) }).catch(error => setError(humanError(error))); return; }
     // Its tab if it has one, else the preview tab; never a second panel on the same conversation.
     if (tabs.open(selection, mode)) { setSettings(false); setNewSession(false); }
   };
@@ -718,7 +719,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
     const live = livePage(), target = resolveTarget(panel, live.selection);
     if (!target.sessionId) return;
     const open = detachedFor(live, target);
-    if (open) { try { await chatHost.openChat({ panelId: open.id, ...pinnedTarget(open) }); } catch (error) { setError(String(error)); } return; }
+    if (open) { try { await chatHost.openChat({ panelId: open.id, ...pinnedTarget(open) }); } catch (error) { setError(humanError(error)); } return; }
     setPending(panel.id);
     const before = live, startedIn = workspaceID;
     try {
@@ -730,7 +731,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
       // by now, that workspace's saved pages (as the chat of a closed window does).
       if (shownWorkspace.current === startedIn) changePage(before);
       else chatReturned.current({ panelId: panel.id, collectionId: startedIn, reason: 'closed' });
-      setError(String(error));
+      setError(humanError(error));
     }
     finally { setPending(''); }
   };
@@ -782,13 +783,13 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
     closeTabs: (target, which) => { const tab = tabs.tabOf(target)?.panel; if (tab) tabs.closeTabs(tab, which); },
     window: chatHost ? target => {
       const live = livePage(), open = detachedFor(live, target);
-      if (open) { void chatHost.openChat({ panelId: open.id, ...pinnedTarget(open) }).catch(error => setError(String(error))); return; }
+      if (open) { void chatHost.openChat({ panelId: open.id, ...pinnedTarget(open) }).catch(error => setError(humanError(error))); return; }
       const shown = shownPanels(live).find(panel => panel.kind === 'chat' && !panel.detached && resolveTarget(panel, live.selection).sessionId === target.sessionId);
       if (shown) { void detach(shown); return; }
       if (allPanels(live).length >= PANEL_LIMIT) { setError(`This page already has ${PANEL_LIMIT} panels; close one to open a conversation in its own window.`); return; }
       const panel: Panel = { id: crypto.randomUUID(), kind: 'chat', binding: { mode: 'pinned', target: { ...target, commandId: '' } }, detached: true };
       if (!changePage({ ...live, detached: [...live.detached, panel] })) return;
-      void chatHost.openChat({ panelId: panel.id, collectionId: target.collectionId, sessionId: target.sessionId }).catch(error => { changePage(live); setError(String(error)); });
+      void chatHost.openChat({ panelId: panel.id, collectionId: target.collectionId, sessionId: target.sessionId }).catch(error => { changePage(live); setError(humanError(error)); });
     } : undefined,
     showAgents: () => {
       const live = livePage(), agents = shownPanels(live).find(panel => panel.kind === 'agents');
@@ -807,7 +808,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
       const back = returnDetached(current.current, panel.id);
       if (back && commit({ ...back.layout, selectedPage: back.page })) { setSettings(false); focusAfter.ask({ panel: panel.id }); }
     }
-    catch (error) { setError(String(error)); }
+    catch (error) { setError(humanError(error)); }
     finally { setPending(''); }
   };
   /**
@@ -832,7 +833,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
       if (!other) return;
       viewState.setItem(workspaceKey(collectionId), JSON.stringify({ ...other.layout, selectedPage: shown ? other.page : other.layout.selectedPage }));
       if (shown) { setSettings(false); select({ collectionId, sessionId: '', commandId: '' }); focusAfter.ask({ panel: panelId }); }
-    } catch (error) { setError(`Could not put the chat back: ${String(error)}`); }
+    } catch (error) { setError(`Could not put the chat back: ${humanError(error)}`); }
   };
   useEffect(() => chatHost?.onChatReturn?.(request => chatReturned.current(request)), [chatHost]);
   // A saved chat whose window is gone (closed while this window was, or not restored) comes back to the page.
@@ -894,7 +895,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
   const later = useRef({ bringBack }); later.current = { bringBack };
   const otherWindows: OtherWindow[] = [
     ...detachedChats(layout).map(({ panel }) => ({ id: panel.id, title: titleOf(panel), icon: iconOf(panel),
-      show: () => void chatHost?.openChat({ panelId: panel.id, ...pinnedTarget(panel) }).catch(error => setError(String(error))),
+      show: () => void chatHost?.openChat({ panelId: panel.id, ...pinnedTarget(panel) }).catch(error => setError(humanError(error))),
       putBack: () => later.current.bringBack(panel), kind: 'chat' as const })),
     ...page.popouts.map(group => { const front = group.panels.find(value => value.id === group.active) || group.panels[0]; return { id: group.id,
       title: titleOf(front) + (group.panels.length > 1 ? ` +${group.panels.length - 1}` : ''), icon: iconOf(front),
@@ -942,11 +943,11 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
       if (panel.kind === 'web' && !webPopouts) {
         const url = liveTitles[panel.id]?.webUrl;
         if (url && host?.openWebWindow) {
-          void host.openWebWindow({ webId: panel.id, collectionId: workspaceID, url }).then(() => closePanel(panel)).catch(error => setError(String(error)));
+          void host.openWebWindow({ webId: panel.id, collectionId: workspaceID, url }).then(() => closePanel(panel)).catch(error => setError(humanError(error)));
         }
         return;
       }
-      void handle.popout(panel.id).catch(error => setError(String(error)));
+      void handle.popout(panel.id).catch(error => setError(humanError(error)));
     },
     minimize: setMinimized,
     dockTo,
@@ -1153,7 +1154,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
       return layout ? layoutYaml({ name: currentPage.name, layout }) : '';
     },
     onArrangeWindows: host?.arrangeWindows ? choice => {
-      void host.arrangeWindows!(choice).catch(error => setError(String(error)));
+      void host.arrangeWindows!(choice).catch(error => setError(humanError(error)));
     } : undefined,
     onReviewLayout: workspaceOpen && !locked && !narrow ? setImporting : undefined,
     workspaceId: workspaceID, openMission: host?.openMission, chooseRepositoryFolder: host?.chooseRepositoryFolder, collections, error: catalogError, loaded: catalogLoaded, refresh: refreshCatalog,
@@ -1250,7 +1251,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
           <button type="button" onClick={() => commit(defaultLayout({ ...initialTarget, collectionId: workspaceID }), true)}>Reset retained layout</button>
         </div>}
         {configuring && <LayoutConfiguration json={json} disabled={hasDetached || !!pending} onChange={setJSON} onClose={() => setConfiguring(false)}
-          onImport={() => { try { if (commit(repairLayout(parseLayout(json), undefined, previews), true)) setConfiguring(false); } catch (error) { setError(String(error)); } }}/>}
+          onImport={() => { try { if (commit(repairLayout(parseLayout(json), undefined, previews), true)) setConfiguring(false); } catch (error) { setError(humanError(error)); } }}/>}
         <WorkspaceSwitcher selection={page.selection} workspaceID={workspaceID} collections={collections} info={info} locked={!!pending || !!fixedWorkspaceId} conversationShown={kindsShown.get('chat') === 'shown' && !!page.selection.sessionId}
           tools={<WorkspaceTools workspaceID={workspaceID} workspaceName={collections.find(value => value.id === workspaceID)?.name || 'Current workspace'} pending={!!pending} ready={!!info}
             canShowNewSession={canShowNewSession} terminalReady={terminalReady} iconOnlyConversation={!fixedWorkspaceId} viewState={viewState}

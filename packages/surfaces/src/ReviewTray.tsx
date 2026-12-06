@@ -1,10 +1,11 @@
+import { humanError } from './human-error';
 import {openArtifact} from './artifact-events';
 import { openPeek } from './Peek';
 import { conversationName } from './conversation-model';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { ReviewComment, ReviewRun, Session } from '@lazybox/protocol';
 import { useRunner } from './RunnerContext';
-import { errorText } from './PullRequestFlow';
+
 import { Icon } from './Icons';
 import { LiveIndicator } from './LiveIndicator';
 import { composeInConversation } from './compose';
@@ -57,7 +58,7 @@ function DismissReason({ onDismiss, onCancel }: { onDismiss(reason: string): Pro
 /** A reviewer's finding's triage: Accept (pending, to send), Dismiss (with a reason), Ask the reviewer. */
 export function FindingActions({ comment, review, onAsk, compact = false }: { comment: ReviewComment; review: WorkspaceReviewState; onAsk(comment: ReviewComment): void; compact?: boolean }) {
   const [dismissing, setDismissing] = useState(false), [error, setError] = useState('');
-  const act = (run: () => Promise<unknown>) => { setError(''); return run().catch(e => setError(errorText(e))); };
+  const act = (run: () => Promise<unknown>) => { setError(''); return run().catch(e => setError(humanError(e))); };
   if (dismissing) return <DismissReason onCancel={() => setDismissing(false)} onDismiss={reason => act(() => review.setDisposition([comment.id], 'dismissed', undefined, reason)).then(() => setDismissing(false))}/>;
   return <span className={`review-finding-actions${compact ? ' is-compact' : ''}`} role="group" aria-label={`Triage “${comment.title}”`}>
     {isProposed(comment) && <button type="button" className="primary" title="Keep it: it goes to the agent with the next review you send" onClick={() => void act(() => review.setDisposition([comment.id], 'open'))}><Icon name="check" size={13}/>Accept</button>}
@@ -82,7 +83,7 @@ const clock = (unix: bigint) => new Date(Number(unix) * 1000).toLocaleTimeString
 /** One review's loop: where it is, the person's controls, and its timeline. */
 function ReviewLoop({ run, workspaceId, review }: { run: ReviewRun; workspaceId: string; review: WorkspaceReviewState }) {
   const [error, setError] = useState('');
-  const act = (action: string, loop = '', maxRounds = 0) => { setError(''); void review.updateRun(run.id, action, loop, maxRounds).catch(e => setError(errorText(e))); };
+  const act = (action: string, loop = '', maxRounds = 0) => { setError(''); void review.updateRun(run.id, action, loop, maxRounds).catch(e => setError(humanError(e))); };
   const line = loopLine(run), active = loopActive(run);
   if (!line && !run.timeline.length) return null;
   return <div className={`review-loop${loopNeedsYou(run) ? ' needs-you' : ''}`}>
@@ -197,7 +198,7 @@ export function ReviewTray({ id, workspaceId, review, conversation, focusReview 
     setBusy(true); setError('');
     try {
       onSend(await review.send(chosen, to.id, closeReviewers && chosen.some(c => !!c.reviewId)));
-    } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+    } catch (e) { setError(humanError(e)); } finally { setBusy(false); }
   };
   const authorSession = to;
   const startFixConversation = async () => {
@@ -220,7 +221,7 @@ export function ReviewTray({ id, workspaceId, review, conversation, focusReview 
         { collectionId: workspaceId, sessionId, commandId: '' }, { background: false });
       if (!openedBeside) showConversation({ collectionId: workspaceId, sessionId });
     } catch (e) {
-      setError(errorText(e));
+      setError(humanError(e));
     } finally {
       handingOff.current = false;
       setBusy(false);
@@ -304,7 +305,7 @@ export function ReviewTray({ id, workspaceId, review, conversation, focusReview 
       </button>
       <small className="review-muted">{!to ? 'No conversation in this workspace yet. Start one to send it comments.' : `Sends the selected comments directly to “${conversationName(to, 'the conversation')}” as one message.`}</small>
       {runs.length > 0 && <label className="review-auto check-row"><input type="checkbox" checked={closeReviewers} onChange={event => setCloseReviewers(event.target.checked)}/><span>Close the reviewer after sending</span></label>}
-      <label className="review-auto check-row"><input type="checkbox" checked={review.autoResolve} onChange={event => { const enabled = event.target.checked; void review.setAutoResolve(enabled).catch(e => setError(errorText(e))); }}/><span>Resolve sent comments when a commit changes their lines</span></label>
+      <label className="review-auto check-row"><input type="checkbox" checked={review.autoResolve} onChange={event => { const enabled = event.target.checked; void review.setAutoResolve(enabled).catch(e => setError(humanError(e))); }}/><span>Resolve sent comments when a commit changes their lines</span></label>
     </footer>
   </aside>;
 }

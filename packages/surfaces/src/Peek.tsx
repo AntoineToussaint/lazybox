@@ -1,3 +1,4 @@
+import { humanError, panelError } from './human-error';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { agentTitle } from './providers';
 import { ConnectError } from '@lazybox/client-core';
@@ -262,7 +263,6 @@ function PeekContent({ item, ...props }: { item: PeekItem } & ContentProps) {
   }
 }
 
-const errorText = (error: unknown) => ConnectError.from(error).rawMessage || String(error);
 function Problem({ children }: { children: ReactNode }) { return <p className="peek-problem" role="alert">{children}</p>; }
 function Loading({ what }: { what: string }) { return <p className="peek-loading" role="status">Loading {what}…</p>; }
 
@@ -274,7 +274,7 @@ function ConversationPeek({ sessionId, onResolved, onTitle }: { sessionId: strin
   useEffect(() => {
     if (live) return;
     const control = new AbortController();
-    api.getSession({ sessionId }, { signal: control.signal, timeoutMs: 8000 }).then(value => { if (!control.signal.aborted) setSaved(value.session); }, failure => { if (!control.signal.aborted) setError(errorText(failure)); });
+    api.getSession({ sessionId }, { signal: control.signal, timeoutMs: 8000 }).then(value => { if (!control.signal.aborted) setSaved(value.session); }, failure => { if (!control.signal.aborted) setError(humanError(failure)); });
     return () => control.abort();
   }, [api, sessionId, !!live]);
   const session = live || saved;
@@ -307,7 +307,7 @@ function StopTurn({ sessionId }: { sessionId: string }) {
     <button type="button" className="peek-stop" disabled={busy} title="Stop the agent's current turn" onClick={async () => {
       setBusy(true); setError('');
       try { await api.apply({ sessionId, operationId: crypto.randomUUID(), operation: { case: 'interrupt', value: {} } }); }
-      catch (failure) { setError(errorText(failure)); }
+      catch (failure) { setError(humanError(failure)); }
       finally { setBusy(false); }
     }}><Icon name="stop" size={12}/>{busy ? 'Stopping…' : 'Stop turn'}</button>
     {error && <span className="peek-problem" role="alert">{error}</span>}
@@ -326,7 +326,7 @@ function PeekComposer({ session }: { session: Session }) {
     try {
       await api.apply({ sessionId: session.id, operationId: crypto.randomUUID(), operation: { case: 'message', value: { text: message, attachments: [] } } }, { timeoutMs: 30000 });
       setText(''); setNotice(session.busy ? 'Sent. The agent reads it after its current step.' : 'Sent.');
-    } catch (failure) { setError(errorText(failure)); }
+    } catch (failure) { setError(humanError(failure)); }
     finally { setSending(false); }
   };
   return <form className="peek-composer" onSubmit={event => { event.preventDefault(); void send(); }}>
@@ -366,7 +366,7 @@ function ProcessPeek({ processId, onResolved, onTitle, onPeek }: { processId: st
       if (control.signal.aborted) return;
       const found = value.processes.find(p => p.id === processId);
       setProcess(found); setGone(!found); setError('');
-    }, failure => { if (!control.signal.aborted) setError(errorText(failure)); });
+    }, failure => { const shown = panelError(failure); if (!control.signal.aborted && shown) setError(shown); });
     void read(); const timer = setInterval(() => void read(), 3000);
     return () => { control.abort(); clearInterval(timer); };
   }, [api, processId]);
@@ -391,7 +391,7 @@ function ProcessPeek({ processId, onResolved, onTitle, onPeek }: { processId: st
           <button type="button" className="danger" disabled={stopping} onClick={async () => {
             setStopping(true); setError('');
             try { await api.stopProcess({ id: process.id }); setConfirming(false); setGone(true); }
-            catch (failure) { setError(errorText(failure)); }
+            catch (failure) { setError(humanError(failure)); }
             finally { setStopping(false); }
           }}>{stopping ? 'Stopping…' : 'Stop'}</button></span>
         : <button type="button" className="danger" onClick={() => setConfirming(true)}><Icon name="stop" size={12}/>Stop…</button>}
@@ -408,7 +408,7 @@ function ArtifactPeek({ workspaceId, artifactId, onResolved, onTitle }: { worksp
   useEffect(() => onArtifactsChanged(changed => { if (changed === workspaceId) setRevision(value => value + 1); }), [workspaceId]);
   useEffect(() => {
     const control = new AbortController();
-    api.getArtifact({ collectionId: workspaceId, artifactId }, { signal: control.signal, timeoutMs: 10000 }).then(value => { if (!control.signal.aborted) { setArtifact(value); setError(''); } }, failure => { if (!control.signal.aborted) setError(errorText(failure)); });
+    api.getArtifact({ collectionId: workspaceId, artifactId }, { signal: control.signal, timeoutMs: 10000 }).then(value => { if (!control.signal.aborted) { setArtifact(value); setError(''); } }, failure => { if (!control.signal.aborted) setError(humanError(failure)); });
     return () => control.abort();
   }, [api, workspaceId, artifactId, revision]);
   useEffect(() => { onResolved({ workspaceId }); if (artifact) onTitle(artifact.title); }, [artifact?.title]);
@@ -443,7 +443,7 @@ function FilePeek({ workspaceId, path, onResolved, onTitle }: { workspaceId: str
   const [file, setFile] = useState<WorkspaceFile>(), [error, setError] = useState('');
   useEffect(() => {
     const control = new AbortController();
-    api.readWorkspaceFile({ collectionId: workspaceId, path }, { signal: control.signal, timeoutMs: 10000 }).then(value => { if (!control.signal.aborted) setFile(value); }, failure => { if (!control.signal.aborted) setError(errorText(failure)); });
+    api.readWorkspaceFile({ collectionId: workspaceId, path }, { signal: control.signal, timeoutMs: 10000 }).then(value => { if (!control.signal.aborted) setFile(value); }, failure => { if (!control.signal.aborted) setError(humanError(failure)); });
     return () => control.abort();
   }, [api, workspaceId, path]);
   useEffect(() => { onResolved({ workspaceId }); onTitle(path); }, [path]);

@@ -22,6 +22,7 @@ import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectContextPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
 const alpha = f.sessions.find(s => s.id === 'alpha-session'), beta = f.sessions.find(s => s.id === 'beta-session');
 Object.assign(alpha, { title: 'Add a response cache', provider: 'claude', providerReference: '7c1e2a40-cache', status: 'done', busy: false, model: 'claude-opus-5-5', modelReported: true });
@@ -71,11 +72,11 @@ try {
     await expect(bar.locator('.session-switcher-face')).toHaveText(/\d+ conversations?/);
     assert.ok(!(await bar.innerText()).includes('Add a response cache'), 'the title is not repeated above the chat');
     await page.mouse.move(0, 0);
-    await page.screenshot({ path: `.cache/handoff-header-before-usage-${scheme}.png`, clip: { x: 0, y: 0, width: 1440, height: 260 } });
+    await reviewShot(page, { path: `.cache/handoff-header-before-usage-${scheme}.png`, clip: { x: 0, y: 0, width: 1440, height: 260 } });
     // Usage arrives: the meter shows, with its number.
     reported = true;
     await expect(header.getByRole('button', { name: 'Context and token cost' })).toContainText('31%', { timeout: 10000 });
-    await page.screenshot({ path: `.cache/handoff-header-with-usage-${scheme}.png`, clip: { x: 0, y: 0, width: 1440, height: 260 } });
+    await reviewShot(page, { path: `.cache/handoff-header-with-usage-${scheme}.png`, clip: { x: 0, y: 0, width: 1440, height: 260 } });
 
     // R12 · Continue in Claude Code…: the provider's own resume command, in the conversation's folder.
     await header.getByLabel('Session actions', { exact: true }).click();
@@ -85,7 +86,7 @@ try {
     // No debug facts: the direct gateway and an account the CLI does not report go unsaid.
     await expect(menu).not.toContainText('Gateway');
     await expect(menu).not.toContainText('Account not reported');
-    if (scheme === 'dark') await page.screenshot({ path: '.cache/handoff-session-menu-dark.png' });
+    if (scheme === 'dark') await reviewShot(page, { path: '.cache/handoff-session-menu-dark.png' });
     await resume.click();
     await expect.poll(() => copied(page)).toBe(`cd /fixture/collections/alpha && claude --resume 7c1e2a40-cache`);
     await expect(page.getByText(/Copied — paste it in your terminal/)).toBeVisible();
@@ -100,7 +101,7 @@ try {
     const toast = page.locator('.toast').filter({ hasText: 'paste it in your terminal' }).last();
     await expect(toast).toContainText('cd /fixture/collections/alpha');
     await expect.poll(() => copied(page)).toBe('cd /fixture/collections/alpha');
-    if (scheme === 'dark') await page.screenshot({ path: '.cache/handoff-terminal-web-dark.png' });
+    if (scheme === 'dark') await reviewShot(page, { path: '.cache/handoff-terminal-web-dark.png' });
 
     // R12 · A conversation on a separate subscription says why it cannot continue in the CLI.
     await page.locator('.workspace-row', { hasText: 'Beta release' }).click({ button: 'right' });
@@ -173,7 +174,7 @@ try {
       await expect(save).toBeDisabled();
       assert.deepEqual(await page.evaluate(() => window.__asked), ['alacritty --working-directory {dir}', 'alacritty --working-directory {dir}']);
       await page.mouse.move(0, 0);
-      await page.screenshot({ path: '.cache/handoff-terminal-settings-dark.png' });
+      await reviewShot(page, { path: '.cache/handoff-terminal-settings-dark.png' });
       await page.getByRole('button', { name: 'Work', exact: true }).click();
       await page.keyboard.press('Meta+k'); await page.keyboard.type('Open in Terminal'); await page.keyboard.press('Enter');
       // The request names the folder and "custom", never the command line: the host runs its own.
@@ -204,7 +205,7 @@ try {
     const [diffBox, trayBox] = [await changes.locator('.diff-view').boundingBox(), await tray.boundingBox()];
     assert.ok(trayBox.x + trayBox.width <= diffBox.x + 1, 'the tray covers no part of the diff');
     await page.mouse.move(0, 0);
-    await page.screenshot({ path: `.cache/handoff-review-1024-${scheme}.png` });
+    await reviewShot(page, { path: `.cache/handoff-review-1024-${scheme}.png` });
     // Escape closes it.
     await tray.getByRole('button', { name: /^All/ }).focus();
     await page.keyboard.press('Escape');

@@ -20,6 +20,7 @@ import {monacoVimCompat} from './monaco-vim-compat.mjs';
 import {SPLITS} from '../packages/surfaces/src/resizable-model.ts';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 for(const id of ['alpha','beta']){
  const api=fixture.shipState(id,'api');
@@ -29,7 +30,7 @@ for(const id of ['alpha','beta']){
 const doc=seedDesignDoc(fixture);
 const server=await createServer({...testViteCache(import.meta.url),configFile:false,root:fileURLToPath(new URL('../apps/web',import.meta.url)),logLevel:'warn',plugins:[react(),monacoVimCompat()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:fixture.url}}}});
 let browser;
-const shot=(page,name)=>page.screenshot({path:`.cache/resizable-${name}.png`});
+const shot=(page,name)=>reviewShot(page, {path:`.cache/resizable-${name}.png`});
 try{
  await mkdir('.cache',{recursive:true});await server.listen();
  browser=await webkit.launch({headless:true});

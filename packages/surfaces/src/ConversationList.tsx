@@ -1,3 +1,4 @@
+import { panelError } from './human-error';
 import { useListReorder } from './useListReorder';
 import { inOrder } from './workspace-order';
 import { showToast } from './toasts';
@@ -72,7 +73,7 @@ export function ConversationList({ collectionId = '', target, onTarget, compact 
         // Its live catalog is usable, but it cannot supply durable history.
         if (ConnectError.from(error).code === Code.Unimplemented) {
           unavailable = true; setUnsupported(true); setMore(false);
-        } else setError(String(error));
+        } else if (panelError(error)) setError(panelError(error));
       } finally { loading = false;if(!control.signal.aborted)setLoading(false); }
     };
     void load(); const timer = setInterval(() => void load(), 3000);

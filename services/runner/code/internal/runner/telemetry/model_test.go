@@ -29,6 +29,47 @@ func TestLatestModelExcludesChildrenAndOrdersReports(t *testing.T) {
 	}
 }
 
+// The latest model is read on every session view: it is answered from memory
+// until a write for that conversation, and reports never queue behind a
+// write under way.
+func TestLatestModelFollowsWritesAndNeverWaitsForOne(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "usage.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx := context.Background()
+	sc := Scope{Execution: "exec", Conversation: "conv", Profile: "account", Provider: "claude"}
+	if err = s.Put(ctx, Record{ID: "first", Scope: sc, Agent: "root", Model: "sonnet", ObservedAt: time.Now().Add(-time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	if model, err := s.LatestModel(ctx, "exec"); err != nil || model != "sonnet" {
+		t.Fatal(model, err)
+	}
+	if err = s.PutContext(ctx, ContextSnapshot{Scope: sc, Agent: "root", Model: "opus"}); err != nil {
+		t.Fatal(err)
+	}
+	if model, err := s.LatestModel(ctx, "exec"); err != nil || model != "opus" {
+		t.Fatalf("a remembered model outlived a newer report: %q %v", model, err)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err = tx.ExecContext(ctx, `UPDATE baselines SET body=body`); err != nil {
+		t.Fatal(err)
+	}
+	read, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if model, err := s.LatestModel(read, "exec"); err != nil || model != "opus" {
+		t.Fatalf("the latest model waited for a write under way: %q %v", model, err)
+	}
+	if _, err = s.Report(read, Query{Execution: "exec"}); err != nil {
+		t.Fatalf("a report waited for a write under way: %v", err)
+	}
+}
+
 func TestCommandRunsAreRecordedPerExecution(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "usage.db")
 	s, err := Open(path)

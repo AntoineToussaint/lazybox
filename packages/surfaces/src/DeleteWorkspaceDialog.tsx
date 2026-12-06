@@ -1,6 +1,6 @@
 import { ConnectError } from '@lazybox/client-core';
 import { useEffect, useState } from 'react';
-import type { Collection, WorkspaceDeletionPreview } from '@lazybox/protocol';
+import type { Collection, WorkspaceDeletionPreview, WorkspaceMemberRepair } from '@lazybox/protocol';
 import { ConfirmCheckbox, ConfirmDialog, ConfirmWarning } from './ConfirmDialog';
 import { OwnershipPanel } from './OwnershipPanel';
 import { announceDeletion } from './PendingDeletions';
@@ -18,13 +18,25 @@ export function DeleteWorkspaceDialog({ workspace, onClose, onDeleted }: {
   // Checked again once what a previous Lazybox left here is settled; the panel
   // is not shown a second time (a block that remains is then an error).
   const [settled, setSettled] = useState(false);
+  // A repository whose source copy is gone can often be repaired instead of deleted.
+  const [repaired, setRepaired] = useState(0);
+  const [repairing, setRepairing] = useState('');
+  const [repairError, setRepairError] = useState('');
+  const repair = async (item: WorkspaceMemberRepair) => {
+    setRepairing(item.repository); setRepairError('');
+    try {
+      await api.repairWorkspaceMember({ collectionId: workspace.id, repository: item.repository, fromBase: item.fromBase }, { timeoutMs: 60000 });
+      setRepaired(count => count + 1); refresh();
+    } catch (failure) { setRepairError(`${item.repository}: ${ConnectError.from(failure).rawMessage}`); }
+    finally { setRepairing(''); }
+  };
   useEffect(() => {
     const control = new AbortController();
     setPreview(undefined); setError('');
     void api.previewWorkspaceDeletion({ collectionId: workspace.id }, { signal: control.signal })
       .then(setPreview, error => { if (!control.signal.aborted) setError(ConnectError.from(error).rawMessage); });
     return () => control.abort();
-  }, [api, workspace.id, settled]);
+  }, [api, workspace.id, settled, repaired]);
   const active = preview?.activeSessionIds.length || 0;
   const dirty = !!preview && (preview.dirtyRepositories.length > 0 || preview.filesOutsideRepositories);
   // The one thing that blocks deletion outright: processes a previous Lazybox
@@ -49,6 +61,15 @@ export function DeleteWorkspaceDialog({ workspace, onClose, onDeleted }: {
       {!!active && <ConfirmWarning title={`${active} running ${active === 1 ? 'session' : 'sessions'}`}>
         <p>When the five minutes end, deletion will stop {active === 1 ? 'this session' : 'these sessions'} and their owned commands.</p>
         <ConfirmCheckbox label={`Stop ${active} active ${active === 1 ? 'session' : 'sessions'} and their owned commands`} checked={stop} disabled={busy} onChange={setStop}/>
+      </ConfirmWarning>}
+      {!unconfirmed && !!preview?.repairs.length && <ConfirmWarning title="Repair instead of deleting">
+        <ul className="workspace-repairs">{preview.repairs.map(item => <li key={item.repository}>
+          <span>{item.reason}</span>
+          <button type="button" disabled={busy || !!repairing} onClick={() => void repair(item)}>
+            {repairing === item.repository ? 'Repairing…' : item.fromBase ? `Repair ${item.repository} from the base` : `Repair ${item.repository}`}
+          </button>
+        </li>)}</ul>
+        {repairError && <p role="alert">{repairError}</p>}
       </ConfirmWarning>}
       {!unconfirmed && dirty && <ConfirmWarning title="Workspace contents will be discarded">
         {preview!.discardReasons.length > 0

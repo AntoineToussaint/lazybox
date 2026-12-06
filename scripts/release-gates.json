@@ -33,6 +33,7 @@
     { "id": "home-checkouts", "scope": "ui", "script": "test:home-checkouts" },
     { "id": "terminal-share", "scope": "ui", "script": "test:terminal-share" },
     { "id": "runner-restart", "scope": "ui", "script": "test:runner-restart" },
+    { "id": "runner-blip", "scope": "ui", "script": "test:runner-blip" },
     { "id": "runner-follow", "scope": "ui", "script": "test:runner-follow" },
     { "id": "workspace-actions", "scope": "ui", "script": "test:workspace-actions" },
     { "id": "stabilization", "scope": "ui", "script": "test:stabilization" },

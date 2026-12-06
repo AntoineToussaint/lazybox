@@ -3,7 +3,7 @@ import type { Session } from '@lazybox/protocol';
 import { useRunner } from './RunnerContext';
 import { conversationReader } from './transcript-cache';
 import { draftRequest, extractDraft, type DraftKind } from './pull-request-model';
-import { humanError as errorText } from './human-error';
+import { humanError } from './human-error';
 
 /** The conversation that did the work: the page's selection, else the
  * workspace's most recent open coding conversation. */
@@ -63,7 +63,7 @@ export function useAgentDraft(conversation?: Session) {
     unsubscribe = reader.subscribe(check);
     cancel.current = () => finish(undefined);
     setWaiting(true); setError('');
-    api.apply({ sessionId: conversation.id, operationId: crypto.randomUUID(), operation: { case: 'message', value: { text, attachments: [] } } }, { timeoutMs: 30000 }).then(check, failure => finish(undefined, new Error(errorText(failure))));
+    api.apply({ sessionId: conversation.id, operationId: crypto.randomUUID(), operation: { case: 'message', value: { text, attachments: [] } } }, { timeoutMs: 30000 }).then(check, failure => finish(undefined, new Error(humanError(failure))));
   });
   return { ask, waiting, error, available, unavailableReason, stop: () => cancel.current?.() };
 }

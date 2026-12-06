@@ -49,7 +49,9 @@ test('a dropped stream resumes after its own last cursor without duplicate outpu
   }, control.signal, event => received.push(event.cursor), status => statuses.push(status));
   assert.deepEqual(opened, [0n, 2n]);
   assert.deepEqual(received, [1n, 2n, 3n]);
-  assert(statuses.some(status => status.startsWith('Disconnected:')));
+  // Disconnected, never with the transport's own words after it.
+  assert(statuses.includes('Disconnected'));
+  assert(!statuses.some(status => status.includes('partition')));
   assert.equal(statuses.at(-1), 'Complete');
 });
 
@@ -87,7 +89,8 @@ test('a stream that heartbeats and then goes silent, never settling its read, is
   }, control.signal, event => received.push(event.cursor), status => statuses.push(status), undefined, 0n, { delay: () => 0, quietLimit: 60 });
   assert.deepEqual(opened, [0n, 1n]);
   assert.deepEqual(received, [1n, 2n]);
-  assert(statuses.some(status => /Disconnected: .*went quiet/.test(status)), statuses.join(' | '));
+  // It says it reconnects, never why in a transport's or watchdog's words.
+  assert(statuses.includes('Disconnected') && statuses.includes('Reconnecting'), statuses.join(' | '));
 });
 
 test('a stream that asked for heartbeats is watched from the start: a stall after a record, before the first heartbeat, is reopened', async () => {
@@ -169,7 +172,7 @@ test('gaps and stale execution identities are explicit terminal outcomes', async
 test('canceling a reader ends retry wait without reopening a subscription', async () => {
   const control = new AbortController(); let attempts = 0;
   await follow(async function* () { attempts++; throw new ConnectError('offline', Code.Unavailable); }, control.signal, () => {}, status => {
-    if (status.startsWith('Disconnected:')) queueMicrotask(() => control.abort());
+    if (status === 'Disconnected') queueMicrotask(() => control.abort());
   });
   assert.equal(attempts, 1);
 });

@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { useEffect, useState } from 'react';
 import type { HookRun, UserHook } from '@lazybox/protocol';
 import type { ViewStateStore } from '@lazybox/platform';
@@ -126,7 +127,7 @@ function HooksGroup({ hooks, onError }: { hooks: UserHook[]; onError(message: st
   useEffect(() => {
     if (!run?.commandId) { setLog(''); return; }
     const control = new AbortController();
-    void api.readCommand({ commandId: run.commandId, offset: 0n, limit: 64 << 10 }, { signal: control.signal }).then(r => { if (!control.signal.aborted) setLog(new TextDecoder().decode(r.data) || '(no output)'); }, e => { if (!control.signal.aborted) setLog(`The output could not be read: ${String(e)}`); });
+    void api.readCommand({ commandId: run.commandId, offset: 0n, limit: 64 << 10 }, { signal: control.signal }).then(r => { if (!control.signal.aborted) setLog(new TextDecoder().decode(r.data) || '(no output)'); }, e => { if (!control.signal.aborted) setLog(`The output could not be read: ${humanError(e)}`); });
     return () => control.abort();
   }, [api, run?.commandId, run?.state]);
   const test = async (id: string) => {

@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
 const session = f.sessions[0];
 Object.assign(session, { title: 'Composer info', provider: 'claude', model: 'claude-opus-5-5', modelReported: true, status: 'done', busy: false,
@@ -83,7 +84,7 @@ try {
     reads = 0; await page.waitForTimeout(3500);
     assert.ok(reads <= 2, `one usage poll every 3 s, not two (${reads} reads in 3.5 s)`);
     await page.mouse.move(0, 0);
-    await composer.screenshot({ path: `.cache/composer-info-wide-${scheme}.png` });
+    await reviewShot(composer, { path: `.cache/composer-info-wide-${scheme}.png` });
 
     // 60% warns, 85% is danger: here and in the header, in the theme's colours.
     const normal = await contextButton.locator('.composer-info-percent').evaluate(node => getComputedStyle(node).color);
@@ -101,7 +102,7 @@ try {
     assert.equal(danger, await token(page, 'danger'));
     assert.notEqual(normal, danger, 'the colour changes with the level');
     await page.mouse.move(0, 0);
-    await composer.screenshot({ path: `.cache/composer-info-danger-${scheme}.png` });
+    await reviewShot(composer, { path: `.cache/composer-info-danger-${scheme}.png` });
 
     // Codex can report a used count before it reports the capacity.
     capacity = undefined;
@@ -121,7 +122,7 @@ try {
       assert.ok(p.y + p.height <= c.y + 1, 'the popover opens above the meter');
       assert.ok(Math.abs(p.x - c.x) < 2 || p.x >= 11, 'aligned with the meter');
     }
-    if (scheme === 'dark') await page.screenshot({ path: '.cache/composer-info-popover.png' });
+    if (scheme === 'dark') await reviewShot(page, { path: '.cache/composer-info-popover.png' });
     await contextButton.click();
     await expect(popover).toHaveCount(0);
     // Keyboard: the same, from Tab and Enter.
@@ -142,11 +143,11 @@ try {
     assert.deepEqual(await shown(info), { agent: true, 'model-name': true, meter: true, percent: true });
     await narrow(composer, 430);
     await expect.poll(() => shown(info)).toEqual({ agent: true, 'model-name': true, meter: false, percent: true });
-    await composer.screenshot({ path: `.cache/composer-info-narrow-${scheme}.png` });
+    await reviewShot(composer, { path: `.cache/composer-info-narrow-${scheme}.png` });
     await narrow(composer, 360);
     await expect(modelButton).toBeVisible();
     await expect(contextButton).toContainText('91.2%');
-    await composer.screenshot({ path: `.cache/composer-info-slim-${scheme}.png` });
+    await reviewShot(composer, { path: `.cache/composer-info-slim-${scheme}.png` });
     {
       const r = await row.boundingBox(), send = await composer.locator('.send-button').boundingBox();
       assert.ok(send.y + send.height <= r.y + r.height + 1 && send.x + send.width <= r.x + r.width + 1, 'Send stays in the row');
@@ -158,7 +159,7 @@ try {
     await expect(contextButton).toHaveText('91.2%');
     await expect(modelButton).toBeVisible();
     await expect(contextButton.locator('.composer-info-meter')).toBeHidden();
-    await composer.screenshot({ path: `.cache/composer-info-phone-${scheme}.png` });
+    await reviewShot(composer, { path: `.cache/composer-info-phone-${scheme}.png` });
     {
       // One row on a phone, even with a notice chip: the percentage takes Attach's word, never Send's place.
       const i = await info.boundingBox(), send = await composer.locator('.send-button').boundingBox();

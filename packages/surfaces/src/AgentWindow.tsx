@@ -1,3 +1,4 @@
+import { nextSendDecision } from './next-send';
 import { DetachedVoiceFocus } from './voice/VoiceFocus';
 import { workspaceSpeaker } from './voice/voice-floor';
 import { Icon } from './Icons';
@@ -156,7 +157,9 @@ export function AgentWindow(props: AgentWindowProps) {
 }
 
 export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, copy, workingDirectory = '', emptyWorkspace = false, initialSessionId = '', collectionId = '', embedded = false, showCommands = true, allowStart = true, autoStart = false, onOpenChat, initialCommandId = '', initialCommandsOpen, mode = 'agent', viewState, onViewChange, onSessionChange, onOpenViewer, onOpenCommand, onShowBrowser, onOpenHandoff, onChatTitle, draftAddition, onDraftAdded, keyboardHint = null }: Omit<AgentWindowProps, 'connection'> & { keyboardHint?: KeyHint | null }) {
-  const { api, info, connecting, error: connectionError, refresh, revision } = useRunner();
+  const { api, info, connecting, error: connectionMessage, down: runnerDown, authFailed: runnerRefused, refresh, revision } = useRunner();
+  // Only an outage that lasted, or a refused credential, is this window's alarm; a blip is the header's quiet Reconnecting.
+  const connectionError = runnerDown || runnerRefused ? connectionMessage : '';
   const keymap = useKeymap(viewState);
   const composer = useRef<HTMLTextAreaElement>(null);
   const composerFocused = () => document.activeElement === composer.current || document.querySelector('[data-agent-composer]') === composer.current;
@@ -179,7 +182,8 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
     }, error => setError(humanError(error)));
   });
   // The next draft is editable while the previous send awaits its receipt.
-  useKeyboardAction('chat.send', () => { const focused = document.activeElement as HTMLTextAreaElement; if (focused === composer.current && !sendingRef.current && (canSend || missingFiles.length > 0 || !!message.trim())) focused.form?.requestSubmit(); });
+  // While a message is being confirmed the box holds the next one: Enter asks to send it next (send()).
+  useKeyboardAction('chat.send', () => { const focused = document.activeElement as HTMLTextAreaElement; if (focused === composer.current && (sendingRef.current ? !!followUp.current.trim() : (canSend || missingFiles.length > 0 || !!message.trim()))) focused.form?.requestSubmit(); });
 
   const assistant = purpose !== 'coding' && purpose !== 'artifact';
   const [sessionID, setSessionID] = useState(initialSessionId);
@@ -313,7 +317,14 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
     const intent = immediateSend.current;
     immediateSend.current = undefined;
     const delivery = !snippetText && intent && Date.now() - intent.at < 15_000 ? intent.delivery : 'message';
-    if (sendingRef.current || sending || draftAddition?.files?.length) return false;
+    if (sendingRef.current || sending) {
+      // Sent while the previous message is still being confirmed: the box already
+      // holds this next draft, and it goes right after, as Send now's does. Never
+      // dropped: an Enter that did nothing left a typed message unsent.
+      if (event && !snippetText && followUp.current.trim()) setNextPriority({session: sessionID, text: followUp.current, delivery});
+      return false;
+    }
+    if (draftAddition?.files?.length) return false;
     // `/command`: Lazybox's runs here, an unknown one asks first; the agent's goes on as the prompt.
     if (!snippetText && !files.length && !missingFiles.length && slash.intercept(message)) return false;
     const text = snippetText ?? message;
@@ -519,14 +530,18 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   }, [outgoing, queued, conversation, transcript.canceled, sessionID]);
   const queuedDelivery = useQueuedDelivery(api, sessionID, queued, transcript.turnBoundary);
   type ImmediateDelivery = 'sendNow' | 'steer';
-  const immediateSend = useRef<{ at: number; delivery: ImmediateDelivery } | undefined>(undefined);
-  const [nextPriority, setNextPriority] = useState<{session: string; text: string; delivery: ImmediateDelivery}>();
+  // How the next message goes once the one being sent is confirmed: as typed (Enter), now, or steered.
+  type NextDelivery = ImmediateDelivery | 'message';
+  const immediateSend = useRef<{ at: number; delivery: NextDelivery } | undefined>(undefined);
+  const [nextPriority, setNextPriority] = useState<{session: string; text: string; delivery: NextDelivery}>();
   // A second shortcut can arrive before the first receipt. Keep its draft
   // editable; an edit withdraws the request to send that particular text.
+  // One that cannot go yet waits (next-send.ts): never dropped on a passing condition.
   useEffect(() => {
-    if (sending || !nextPriority) return;
+    const decision = nextSendDecision(nextPriority, { sending, session: sessionID, message, uncertainSend: !!uncertainSend, canSend });
+    if (decision === 'none' || decision === 'wait') return;
     setNextPriority(undefined);
-    if (nextPriority.session !== sessionID || uncertainSend || nextPriority.text !== message || !canSend) return;
+    if (decision === 'drop' || !nextPriority) return;
     immediateSend.current = {at: Date.now(), delivery: nextPriority.delivery};
     composer.current?.form?.requestSubmit();
   }, [sending, nextPriority, sessionID, uncertainSend, message, canSend]);
@@ -993,7 +1008,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
             <span>{run.reviewerLabel}{run.paused ? ' · Paused' : run.phase === 'triage' ? ' · Findings ready' : run.phase === 'fixing' ? ' · Fixes in progress' : ''}</span>
             <button type="button" onClick={() => showReview({collectionId: chatReview.workspaceId, reviewId: run.id})}>View review</button>
           </div>)}
-          {sending && nextPriority?.session === sessionID && <p role="status" className="composer-hint">Your next message will send when this delivery is confirmed.</p>}
+          {nextPriority?.session === sessionID && <p role="status" className="composer-hint">Your next message will send when this delivery is confirmed.</p>}
           {!sending && followUpText && <p className="composer-hint">Next draft saved for after this send: {followUpText}</p>}
           {!talking && <Composer workingTurn={workingTurn} textarea={composer} fileInput={fileInput} agentName={agentName} embedded={embedded} session={session} sessionID={sessionID} viewState={viewState} keymap={keymap}
             talkButton={talkAvailable && <button type="button" className="talk-start" disabled={sending || restoring || !!uncertainSend || draftToSend()}

@@ -25,6 +25,8 @@
  * once when it is one line with nothing to fill in, else typed at the prompt
  * for the person to review and run with Return.
  */
+import { listSessionCommands } from './command-list';
+import { humanError } from './human-error';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import type { RunnerClient } from '@lazybox/client-core';
 import type { Collection, CommandStatus, Session, WorkspaceAction, WorkspaceRuntime } from '@lazybox/protocol';
@@ -458,10 +460,10 @@ export class CodeRuns {
   stop(commandId: string, action?: string) {
     const workspace = this.workspaceId();
     if (action && workspace) {
-      void this.api.stopWorkspaceAction({ collectionId: workspace, action }).then(result => { if (result.runtime) { this.runtime = result.runtime; this.emit(); } showMenuNotice('Stopping…'); }, error => showMenuNotice(`Could not stop: ${String(error)}`));
+      void this.api.stopWorkspaceAction({ collectionId: workspace, action }).then(result => { if (result.runtime) { this.runtime = result.runtime; this.emit(); } showMenuNotice('Stopping…'); }, error => showMenuNotice(`Could not stop: ${humanError(error)}`));
       return;
     }
-    void this.api.cancelCommand({ commandId }).then(() => showMenuNotice('Stopping…'), error => showMenuNotice(`Could not stop: ${String(error)}`));
+    void this.api.cancelCommand({ commandId }).then(() => showMenuNotice('Stopping…'), error => showMenuNotice(`Could not stop: ${humanError(error)}`));
   }
   openOutput(commandId: string) { this.actions?.openOutput?.(commandId); }
   /** Shows what a server serves: in this window's Web panel when it has one, else in the browser. */
@@ -480,7 +482,7 @@ export class CodeRuns {
       const folder = command.cwd && command.cwd !== root ? shortPath(command.cwd, root) : '';
       this.actions.draft(fixRequestMessage({ script, folder, exitCode: command.exitCode, signal: command.signal || undefined, output, truncated: from > 0 }),
         `Added the failed run and the end of its output. Review it and send to ${this.agentName}.`);
-    } catch (error) { showMenuNotice(`Could not read the output: ${String(error)}`); }
+    } catch (error) { showMenuNotice(`Could not read the output: ${humanError(error)}`); }
   }
 
   private follow() {
@@ -503,7 +505,7 @@ export class CodeRuns {
       } catch { /* No workspace actions (or an older Runner): blocks run as commands. */ }
     }
     try {
-      const { commands } = await this.api.listCommands({ sessionId: this.sessionId });
+      const { commands } = await listSessionCommands(this.api, this.sessionId);
       let changed = false;
       for (const command of commands) {
         if (command.sessionId !== this.sessionId || !scriptOf(command.argv)) continue;

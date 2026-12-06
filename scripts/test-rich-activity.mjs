@@ -1,6 +1,7 @@
 import {testViteCache} from './fixtures/vite-cache.mjs';
 import {createServer} from './fixtures/vite-cache.mjs';import react from '@vitejs/plugin-react';import {chromium,webkit,expect} from './fixtures/playwright.mjs';import {fileURLToPath} from 'node:url';import assert from 'node:assert/strict';import {mkdir} from 'node:fs/promises';import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();const session=fixture.sessions[0];session.busy=true;session.agents=[{id:'root',status:'running'}];
 const request={type:'approval',requestId:'approval-1',text:'Bash',providerDataJson:Buffer.from(JSON.stringify({tool:'Bash',input:{command:'ls && git log --oneline -5',description:'List repository contents and recent commits'},toolUseId:'tool-1'})).toString('base64')};session.pending=[request];session.status='waiting_approval';
 const channel=fixture.openEvents(session.id);channel.push(request);
@@ -24,7 +25,7 @@ try{
  await expect(page.getByRole('img',{name:'Mermaid diagram'})).toBeVisible();await expect.poll(()=>page.getByRole('img',{name:'Mermaid diagram'}).evaluate(img=>img.complete&&img.naturalWidth>0)).toBe(true);
  assert.equal(await page.evaluate(()=>window.__bad),undefined);await expect(page.locator('a[href^="javascript:"]')).toHaveCount(0);
  const json=page.locator('.code-block').filter({has:page.locator('header span',{hasText:'json'})});await json.getByRole('button',{name:'Copy code'}).click();assert.match((await page.evaluate(()=>window.__copies)).at(-1),/"ready": true/);
- await mkdir('.cache',{recursive:true});await page.screenshot({path:'.cache/rich-content-activity.png',fullPage:true});
+ await mkdir('.cache',{recursive:true});await reviewShot(page, {path:'.cache/rich-content-activity.png',fullPage:true});
  channel.push({type:'operation_accepted',text:'Invalid diagram'});channel.push({type:'message_delta',text:'```mermaid\ninvalid definitely not diagram\n```'});await expect(page.getByText('Mermaid does not recognise the diagram type “invalid”.')).toBeVisible();await expect(page.locator('.mermaid-block').last().locator('pre')).toContainText('invalid definitely not diagram');
  await page.getByLabel('Actions for Alpha feature',{exact:true}).click();await page.getByRole('button',{name:'Delete workspace…',exact:true}).click();
  const deletion=page.getByRole('dialog',{name:'Delete workspace',exact:true});await expect(deletion.getByRole('button',{name:'Delete workspace',exact:true})).toBeDisabled();

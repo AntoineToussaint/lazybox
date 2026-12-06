@@ -22,8 +22,17 @@ import (
 )
 
 type SQLite struct {
+	// db is the one writer; read is a pool of read-only connections, so a
+	// read (a conversation listed, a record loaded) never queues behind a
+	// write. In WAL mode a reader sees every committed write and never waits
+	// for the writer.
 	db   *sql.DB
+	read *sql.DB
 	lock *os.File
+	// records serves Get and Successor without a query while nothing that
+	// shapes the answer was written (cache.go): every window asks for every
+	// conversation's record each few seconds.
+	records recordCache
 }
 
 // OpenSQLite takes exclusive Runner ownership. A second Runner must not recover
@@ -109,7 +118,13 @@ func OpenSQLite(path string) (*SQLite, error) {
 			return fail(err)
 		}
 	}
-	return &SQLite{db: db, lock: lock}, nil
+	read, err := sql.Open("sqlite", uri.String()+"?_pragma=busy_timeout(5000)&_pragma=query_only(1)")
+	if err != nil {
+		db.Close()
+		return fail(err)
+	}
+	read.SetMaxOpenConns(4)
+	return &SQLite{db: db, read: read, lock: lock}, nil
 }
 func (s *SQLite) Create(ctx context.Context, r Record) error {
 	if r.ID == "" || r.ConversationID == "" || r.ID == r.Previous {
@@ -152,27 +167,42 @@ func (s *SQLite) Create(ctx context.Context, r Record) error {
 	if err != nil {
 		return fmt.Errorf("create execution record: %w", err)
 	}
+	defer s.records.changedAll()
 	return tx.Commit()
 }
 func decode(row *sql.Row) (Record, error) {
-	var data []byte
-	err := row.Scan(&data)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Record{}, os.ErrNotExist
-	}
+	data, err := scan(row)
 	if err != nil {
 		return Record{}, err
 	}
+	return unmarshal(data)
+}
+
+// scan reads a record's body: os.ErrNotExist when there is none.
+func scan(row *sql.Row) ([]byte, error) {
+	var data []byte
+	err := row.Scan(&data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, os.ErrNotExist
+	}
+	return data, err
+}
+
+func unmarshal(data []byte) (Record, error) {
 	var r Record
-	err = json.Unmarshal(data, &r)
+	err := json.Unmarshal(data, &r)
 	resolveTitle(&r)
 	return r, err
 }
 func (s *SQLite) Get(ctx context.Context, id string) (Record, error) {
-	return decode(s.db.QueryRowContext(ctx, selectedRecord+" WHERE a.id=?", id))
+	return s.records.read(ctx, "get:"+id, func() *sql.Row {
+		return s.read.QueryRowContext(ctx, selectedRecord+" WHERE a.id=?", id)
+	})
 }
 func (s *SQLite) Successor(ctx context.Context, id string) (Record, error) {
-	return decode(s.db.QueryRowContext(ctx, selectedRecord+" WHERE a.previous=?", id))
+	return s.records.read(ctx, "successor:"+id, func() *sql.Row {
+		return s.read.QueryRowContext(ctx, selectedRecord+" WHERE a.previous=?", id)
+	})
 }
 func (s *SQLite) Amend(ctx context.Context, id string, change func(*Record)) error {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -193,6 +223,7 @@ func (s *SQLite) Amend(ctx context.Context, id string, change func(*Record)) err
 	if _, err = tx.ExecContext(ctx, "UPDATE attempts SET body=? WHERE id=?", body, id); err != nil {
 		return err
 	}
+	defer s.records.changed(r.ConversationID)
 	return tx.Commit()
 }
 func (s *SQLite) SaveState(ctx context.Context, id string, state engine.Snapshot, settings json.RawMessage) error {
@@ -215,6 +246,8 @@ func (s *SQLite) SaveState(ctx context.Context, id string, state engine.Snapshot
 	if _, err = tx.ExecContext(ctx, "UPDATE attempts SET body=? WHERE id=?", body, id); err != nil {
 		return err
 	}
+	// The root's snapshot also names every attempt of the conversation.
+	defer s.records.changed(r.ConversationID)
 	return tx.Commit()
 }
 
@@ -237,7 +270,7 @@ func resolveTitle(r *Record) {
 
 func (s *SQLite) Identity(ctx context.Context) (string, error) {
 	var id string
-	err := s.db.QueryRowContext(ctx, "SELECT value FROM metadata WHERE key='runner_id'").Scan(&id)
+	err := s.read.QueryRowContext(ctx, "SELECT value FROM metadata WHERE key='runner_id'").Scan(&id)
 	return id, err
 }
 
@@ -247,6 +280,8 @@ func (s *SQLite) Rename(ctx context.Context, id, title string) error {
 	if title == "" || !utf8.ValidString(title) || utf8.RuneCountInString(title) > 120 || strings.IndexFunc(title, unicode.IsControl) >= 0 {
 		return errors.New("conversation name must contain 1..120 characters without controls")
 	}
+	// The conversation's title or marks: rare, so every cached record goes.
+	defer s.records.changedAll()
 	result, err := s.db.ExecContext(ctx, `INSERT INTO conversation_metadata(id,title) SELECT conversation_id,? FROM attempts WHERE id=? ON CONFLICT(id) DO UPDATE SET title=excluded.title`, title, id)
 	if err != nil {
 		return err
@@ -265,6 +300,8 @@ func (s *SQLite) SetGeneratedTitle(ctx context.Context, id, title string) error 
 	if title == "" || !utf8.ValidString(title) || utf8.RuneCountInString(title) > 120 || strings.IndexFunc(title, unicode.IsControl) >= 0 {
 		return errors.New("generated title must contain 1..120 characters without controls")
 	}
+	// The conversation's title or marks: rare, so every cached record goes.
+	defer s.records.changedAll()
 	result, err := s.db.ExecContext(ctx, `INSERT INTO conversation_metadata(id,title,generated) SELECT conversation_id,'',? FROM attempts WHERE id=? ON CONFLICT(id) DO UPDATE SET generated=excluded.generated`, title, id)
 	if err != nil {
 		return err
@@ -298,6 +335,8 @@ func (s *SQLite) mark(ctx context.Context, id, column string, on bool) error {
 		at = time.Now().UTC().UnixMilli()
 		update = column + "=CASE WHEN conversation_metadata." + column + ">0 THEN conversation_metadata." + column + " ELSE excluded." + column + " END"
 	}
+	// The conversation's title or marks: rare, so every cached record goes.
+	defer s.records.changedAll()
 	result, err := s.db.ExecContext(ctx, `INSERT INTO conversation_metadata(id,title,`+column+`) SELECT conversation_id,'',? FROM attempts WHERE id=? ON CONFLICT(id) DO UPDATE SET `+update, at, id)
 	if err != nil {
 		return err
@@ -332,7 +371,7 @@ func (s *SQLite) Query(ctx context.Context, q Query) ([]Record, error) {
 		args = append(args, q.Search)
 	}
 	args = append(args, limit, offset)
-	rows, err := s.db.QueryContext(ctx, selectedRecord+where+` ORDER BY (SELECT MIN(c.created_at) FROM attempts c WHERE c.conversation_id=a.conversation_id) DESC,a.conversation_id DESC LIMIT ? OFFSET ?`, args...)
+	rows, err := s.read.QueryContext(ctx, selectedRecord+where+` ORDER BY (SELECT MIN(c.created_at) FROM attempts c WHERE c.conversation_id=a.conversation_id) DESC,a.conversation_id DESC LIMIT ? OFFSET ?`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -352,7 +391,7 @@ func (s *SQLite) Query(ctx context.Context, q Query) ([]Record, error) {
 	}
 	return result, rows.Err()
 }
-func (s *SQLite) Close() error { return errors.Join(s.db.Close(), s.lock.Close()) }
+func (s *SQLite) Close() error { return errors.Join(s.read.Close(), s.db.Close(), s.lock.Close()) }
 
 // ClaimAction's unique insert fences concurrent calls and survives a Runner restart.
 func (s *SQLite) ClaimAction(ctx context.Context, id string) (bool, []byte, error) {

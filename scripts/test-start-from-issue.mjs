@@ -20,6 +20,7 @@ import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
 f.completeGitHub();
 f.runner.journalMessages = true;
@@ -74,7 +75,7 @@ try {
   const comments = sheet.getByRole('checkbox', { name: /Include the comments \(2\)/ });
   await expect(comments).toBeChecked();
   await page.mouse.move(0, 0);
-  await sheet.screenshot({ path: '.cache/start-from-issue-sheet-dark.png' });
+  await reviewShot(sheet, { path: '.cache/start-from-issue-sheet-dark.png' });
   await comments.uncheck();
   await expect(shown).not.toContainText('Repro: refund');
   await expect(shown).toContainText('Refunds of 0.005 round down');
@@ -117,7 +118,7 @@ try {
   await expect(origin.locator('.item-origin-title')).toHaveText('Fix refund rounding');
   await expect(origin.locator('.item-state-dot')).toHaveAttribute('data-tone', 'open');
   await page.mouse.move(0, 0);
-  await page.screenshot({ path: '.cache/start-from-issue-conversation-dark.png' });
+  await reviewShot(page, { path: '.cache/start-from-issue-conversation-dark.png' });
 
   // The palette: "Start from an issue…" opens the sheet on its picker, assigned to you first.
   await page.keyboard.press('Meta+k');
@@ -139,7 +140,7 @@ try {
   await expect(firstRow.locator('.item-picker-time')).toHaveText(/ago|just now/);
   await expect(firstRow).toHaveAttribute('aria-selected', 'true');
   await page.mouse.move(0, 0);
-  await page.screenshot({ path: '.cache/start-from-issue-picker-dark.png' });
+  await reviewShot(page, { path: '.cache/start-from-issue-picker-dark.png' });
   // ↓↑ move the choice; Tab widens the scope; typing searches.
   await page.keyboard.press('ArrowDown');
   await expect(list.getByRole('option').nth(1)).toHaveAttribute('aria-selected', 'true');
@@ -169,7 +170,7 @@ try {
   await expect(notice).toHaveText(/fixture-team\/api#812 already has a workspace, Fix refund rounding/);
   await expect(sheet.getByRole('button', { name: /^Start another/ }).last()).toBeVisible();
   await page.mouse.move(0, 0);
-  await sheet.screenshot({ path: '.cache/start-from-issue-started-dark.png' });
+  await reviewShot(sheet, { path: '.cache/start-from-issue-started-dark.png' });
   // Start another: the notice goes; the branch is a new one beside the first.
   await notice.getByRole('button', { name: 'Start another' }).click();
   await expect(notice).toHaveCount(0);
@@ -223,7 +224,7 @@ try {
   await expect(source.locator('.item-source-title')).toHaveText('Fix refund rounding');
   await source.getByRole('button', { name: 'What the agent gets' }).click();
   await page.mouse.move(0, 0);
-  await sheet.screenshot({ path: '.cache/start-from-issue-sheet-light.png' });
+  await reviewShot(sheet, { path: '.cache/start-from-issue-sheet-light.png' });
   // At 1024×680 the sheet with the preview open still fits.
   await page.setViewportSize({ width: 1024, height: 680 });
   const box = await sheet.boundingBox();
@@ -232,7 +233,7 @@ try {
   await expect(notice).toBeVisible();
   const startButton = await sheet.locator('footer button.primary').boundingBox();
   assert.ok(startButton && startButton.y + startButton.height <= Math.min(680, box.y + box.height), `Start is inside the sheet, on screen, at 1024×680: ${JSON.stringify({ startButton, box })}`);
-  await page.screenshot({ path: '.cache/start-from-issue-1024-light.png' });
+  await reviewShot(page, { path: '.cache/start-from-issue-1024-light.png' });
   // Wrapped controls on a narrow window must not push the actions off screen.
   await page.setViewportSize({ width: 390, height: 680 });
   const narrow = await sheet.boundingBox();

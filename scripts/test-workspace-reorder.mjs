@@ -16,6 +16,7 @@ import assert from 'node:assert/strict';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
 // Eight workspaces: more than a short window shows, so the list scrolls.
 for (const [id, name] of [['gamma', 'Gamma docs'], ['delta', 'Delta notes'], ['epsilon', 'Epsilon API'], ['zeta', 'Zeta billing'], ['eta', 'Eta search'], ['theta', 'Theta mobile']])
@@ -57,7 +58,7 @@ try {
   await page.waitForTimeout(800);
   await expect(page.locator('.workspace-hover')).toHaveCount(0);
   assert.equal(await page.evaluate(() => String(window.getSelection())), '', 'the drag selected text');
-  await page.screenshot({path: '.cache/workspace-reorder-drag-dark.png'});
+  await reviewShot(page, {path: '.cache/workspace-reorder-drag-dark.png'});
   await page.mouse.up();
   const afterDrag = ['Beta release', 'Gamma docs', 'Alpha feature', 'Delta notes', 'Epsilon API', 'Zeta billing', 'Eta search', 'Theta mobile'];
   await expect(names).toHaveText(afterDrag);
@@ -147,7 +148,7 @@ try {
   await page.mouse.move(epsilon.x, epsilon.y); await page.mouse.down();
   await page.mouse.move(epsilon.x, epsilon.y - 150, {steps: 12});
   await expect(nav.locator('[data-drop]')).toHaveCount(1);
-  await page.screenshot({path: '.cache/workspace-reorder-drag-light.png'});
+  await reviewShot(page, {path: '.cache/workspace-reorder-drag-light.png'});
   await page.keyboard.press('Escape'); await page.mouse.up();
   const original=f.sessions.find(s=>s.collectionId==='alpha');
   original.title='First discussion';

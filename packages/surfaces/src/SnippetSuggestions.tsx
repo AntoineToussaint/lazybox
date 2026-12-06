@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { useEffect, useState } from 'react';
 import { artifactsChanged } from './artifact-client';
 import { useRunner } from './RunnerContext';
@@ -17,10 +18,10 @@ export function SnippetSuggestions({ workspace, snippet }: { workspace: string; 
     const controller = new AbortController();
     api.getCollection({ collectionId: workspace }, { signal: controller.signal }).then(result => {
       if (!controller.signal.aborted) setHourly(result.collection?.hourlyWorkflowReview);
-    }, error => { if (!controller.signal.aborted) setMessage(String(error)); });
+    }, error => { if (!controller.signal.aborted) setMessage(humanError(error)); });
     api.listSnippets({}, { signal: controller.signal }).then(result => {
       if (!controller.signal.aborted) setKeys(result.snippets.map(s => s.key));
-    }, error => { if (!controller.signal.aborted) setCatalogError(String(error)); });
+    }, error => { if (!controller.signal.aborted) setCatalogError(humanError(error)); });
     return () => controller.abort();
   }, [api, open, workspace, snippet]);
   const schedule = async (enabled: boolean) => {
@@ -28,7 +29,7 @@ export function SnippetSuggestions({ workspace, snippet }: { workspace: string; 
     try {
       const result = await api.setWorkflowReviewSchedule({collectionId: workspace, hourly: enabled});
       setHourly(result.collection?.hourlyWorkflowReview);
-    } catch (error) { setMessage(String(error)); }
+    } catch (error) { setMessage(humanError(error)); }
     finally { setBusy(false); }
   };
   const review = async () => {
@@ -38,7 +39,7 @@ export function SnippetSuggestions({ workspace, snippet }: { workspace: string; 
       artifactsChanged(workspace);
       setMessage(result.proposalTitles.length ? 'See workspace Artifacts for ' + result.proposalTitles.join(', ') + '.' : 'No repeated requests found in the retained workspace history.');
       setFeedback(''); setKey(snippet || '');
-    } catch (error) { setMessage(String(error)); }
+    } catch (error) { setMessage(humanError(error)); }
     finally { setBusy(false); }
   };
   return <details className="snippet-suggestions" open={open} onToggle={event => setOpen(event.currentTarget.open)}>

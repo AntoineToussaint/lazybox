@@ -1,3 +1,4 @@
+import { humanError, panelError } from './human-error';
 import { MailboxSettings, ReleaseWatchSettings } from './Mailbox';
 import { useEffect, useRef, useState } from 'react';
 import { Code, ConnectError } from '@lazybox/client-core';
@@ -35,7 +36,7 @@ export function GitHubSettings({ openSignIn, copySignInCode, onConnectionChange 
     void readConnection(control.signal).catch(error => {
       if (control.signal.aborted) return;
       if (ConnectError.from(error).code === Code.Unimplemented) setUnsupported(true);
-      else setError(String(error));
+      else setError(humanError(error));
     });
     return () => control.abort();
   }, [api]);
@@ -52,7 +53,8 @@ export function GitHubSettings({ openSignIn, copySignInCode, onConnectionChange 
           // Changing flow state first would abort this request in effect cleanup.
           await readConnection(control.signal); onConnectionChange?.(); requestKey.current = '';
         } else setFlow(next);
-      } catch (error) { if (!control.signal.aborted) setError(String(error)); }
+        setError('');
+      } catch (error) { const shown = panelError(error); if (!control.signal.aborted && shown) setError(shown); }
       finally { pending = false; }
     };
     const timer = setInterval(() => void poll(), 1500); void poll();
@@ -61,7 +63,7 @@ export function GitHubSettings({ openSignIn, copySignInCode, onConnectionChange 
   const run = async (name: string, action: (signal: AbortSignal) => Promise<void>) => {
     if (busyRef.current) return; busyRef.current = true; setBusy(name); setError('');
     const signal = lifetime.current!.signal;
-    try { await action(signal); } catch (error) { if (!signal.aborted) setError(String(error)); }
+    try { await action(signal); } catch (error) { if (!signal.aborted) setError(humanError(error)); }
     finally { busyRef.current = false; if (!signal.aborted) setBusy(''); }
   };
   const open = async (url: string) => {

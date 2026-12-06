@@ -27,6 +27,7 @@ import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { testViteCache } from './fixtures/vite-cache.mjs';
 import { collectContextPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const shots = fileURLToPath(new URL('../.cache/', import.meta.url));
 mkdirSync(shots, { recursive: true });
 const f = await startRunnerFixture();
@@ -132,7 +133,7 @@ try {
   // ── Push: one tap from the Inbox asks the phone, subscribes with the Runner's key, tells the Runner.
   const nudge = phone.getByRole('complementary', { name: 'Notifications' });
   await expect(nudge).toContainText('Know when an agent needs you');
-  await phone.screenshot({ path: `${shots}remote-inbox-dark.png`, animations: 'disabled' });
+  await reviewShot(phone, { path: `${shots}remote-inbox-dark.png`, animations: 'disabled' });
   await nudge.getByRole('button', { name: 'Turn on notifications' }).click();
   await expect(phone.getByText('Notifications are on. You will hear when an agent needs you.')).toBeVisible();
   assert.equal(await phone.evaluate(() => localStorage.getItem('__push:asked')), '1', 'asked once, inside the tap');
@@ -153,7 +154,7 @@ try {
   const snackbar = phone.locator('.remote-snackbar');
   await expect(snackbar).toContainText('Allowed · Bump dependencies');
   await expect(deps.getByRole('status')).toContainText('Allowing…');
-  await phone.screenshot({ path: `${shots}remote-row-undo-dark.png`, animations: 'disabled' });
+  await reviewShot(phone, { path: `${shots}remote-row-undo-dark.png`, animations: 'disabled' });
   await snackbar.getByRole('button', { name: 'Undo' }).click();
   await expect(deps.getByRole('button', { name: 'Allow', exact: true })).toBeVisible();
   await phone.waitForTimeout(5000);
@@ -171,7 +172,7 @@ try {
   const confirm = phone.getByRole('dialog', { name: 'Allow this?' });
   await expect(confirm).toContainText('rm -rf build dist');
   await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
-  await phone.screenshot({ path: `${shots}remote-confirm-dark.png`, animations: 'disabled' });
+  await reviewShot(phone, { path: `${shots}remote-confirm-dark.png`, animations: 'disabled' });
   await confirm.getByRole('button', { name: 'Cancel' }).click();
   await risky.getByRole('button', { name: 'Deny' }).click();
   const denySheet = phone.getByRole('dialog', { name: 'Deny this request?' });
@@ -215,7 +216,7 @@ try {
   const working = row('Index the API');
   await swipe(phone, working, -120);
   await expect(working).toHaveAttribute('data-open', 'true');
-  await phone.screenshot({ path: `${shots}remote-swipe-tray-dark.png`, animations: 'disabled' });
+  await reviewShot(phone, { path: `${shots}remote-swipe-tray-dark.png`, animations: 'disabled' });
   await working.locator('.remote-swipe-tray').getByRole('button', { name: 'Stop' }).click();
   const stopSheet = phone.getByRole('dialog', { name: 'Stop this turn?' });
   await stopSheet.getByRole('button', { name: 'Stop', exact: true }).click();
@@ -226,7 +227,7 @@ try {
   await expect(sheet.getByRole('button')).toHaveText(['Open conversation', 'Pin', 'Cancel']);
   // It opens on Cancel, not on its first action, and Esc gives focus back to the ⋯ that opened it.
   await expect(sheet.getByRole('button', { name: 'Cancel' })).toBeFocused();
-  await phone.screenshot({ path: `${shots}remote-action-sheet-dark.png`, animations: 'disabled' });
+  await reviewShot(phone, { path: `${shots}remote-action-sheet-dark.png`, animations: 'disabled' });
   await phone.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);
   await expect(row('Deploy preview').getByRole('button', { name: 'Actions for Deploy preview' })).toBeFocused();
@@ -254,7 +255,7 @@ try {
   dev.write('  ➜  page reload src/App.tsx\n');
   await expect(phone.locator('.remote-console')).toContainText('page reload src/App.tsx');
   await expect(phone.locator('.console-stop')).toHaveCount(0);
-  await phone.screenshot({ path: `${shots}remote-command-dark.png`, animations: 'disabled' });
+  await reviewShot(phone, { path: `${shots}remote-command-dark.png`, animations: 'disabled' });
   await phone.getByRole('button', { name: 'Back to conversation' }).click();
   await phone.getByRole('button', { name: 'Back to inbox' }).click();
 
@@ -270,7 +271,7 @@ try {
   await phone.getByRole('button', { name: 'Send a test' }).click();
   await expect(phone.getByText('Sent. It should arrive within a few seconds.')).toBeVisible();
   assert.deepEqual(f.remote.pushes.at(-1), { device: deviceId, endpoint: subscribed[0].body.subscription.endpoint, payload: { title: 'Notifications work', kind: 'test', url: '/?view=remote', tag: 'test' } });
-  await phone.screenshot({ path: `${shots}remote-settings-dark.png`, fullPage: true, animations: 'disabled' });
+  await reviewShot(phone, { path: `${shots}remote-settings-dark.png`, fullPage: true, animations: 'disabled' });
   f.remote.pushFailure = 'This phone’s notification subscription ended; turn notifications on again on the phone.';
   await phone.getByRole('button', { name: 'Send a test' }).click();
   await expect(phone.getByRole('alert')).toContainText('subscription ended');
@@ -306,11 +307,11 @@ try {
   await phone.locator('.request').getByRole('button', { name: 'Allow once' }).click();
   // It uses the network, so the phone asks first, as a row does.
   await expect(phone.getByRole('dialog', { name: 'Allow this?' })).toContainText('Uses the network');
-  await phone.screenshot({ path: `${shots}remote-conversation-confirm-dark.png`, animations: 'disabled' });
+  await reviewShot(phone, { path: `${shots}remote-conversation-confirm-dark.png`, animations: 'disabled' });
   await phone.getByRole('dialog', { name: 'Allow this?' }).getByRole('button', { name: 'Allow', exact: true }).click();
   await expect.poll(() => applies(b => b.approval?.requestId === 'a-lock').map(m => m.device)).toEqual([deviceId]);
   await expect.poll(shown).toEqual([]);
-  await phone.screenshot({ path: `${shots}remote-conversation-dark.png`, animations: 'disabled' });
+  await reviewShot(phone, { path: `${shots}remote-conversation-dark.png`, animations: 'disabled' });
   // A flagged request on that page asks first too.
   Object.assign(f.sessions.find(s => s.id === 'approval-session'), { status: 'waiting_approval', pending: [{ type: 'approval', requestId: 'a-force', text: 'Bash', providerDataJson: data({ input: { command: 'git push --force origin main' } }) }] });
   await phone.locator('.request').getByRole('button', { name: 'Allow once' }).click({ timeout: 10_000 });
@@ -339,12 +340,12 @@ try {
   Object.assign(f.sessions.find(s => s.id === 'choice-session'), { status: 'waiting_input', busy: false, pending: [{ type: 'question', requestId: 'q-db-2', providerDataJson: data({ input: { questions: [{ question: 'Run the migrations now?', options: [{ label: 'Yes' }, { label: 'After review' }] }] } }) }] });
   const light = await phoneContext('light');
   const lightPhone = await pairPhone(light, 'Pixel light');
-  await lightPhone.screenshot({ path: `${shots}remote-inbox-light.png`, animations: 'disabled' });
+  await reviewShot(lightPhone, { path: `${shots}remote-inbox-light.png`, animations: 'disabled' });
   await lightPhone.getByRole('button', { name: 'Settings' }).click();
-  await lightPhone.screenshot({ path: `${shots}remote-settings-light.png`, fullPage: true, animations: 'disabled' });
+  await reviewShot(lightPhone, { path: `${shots}remote-settings-light.png`, fullPage: true, animations: 'disabled' });
   await lightPhone.getByRole('button', { name: 'Back to inbox' }).click();
   await lightPhone.locator('.remote-row').filter({ hasText: 'Deploy preview' }).getByRole('button', { name: 'Actions for Deploy preview' }).click();
-  await lightPhone.screenshot({ path: `${shots}remote-action-sheet-light.png`, animations: 'disabled' });
+  await reviewShot(lightPhone, { path: `${shots}remote-action-sheet-light.png`, animations: 'disabled' });
   await light.close();
 
   // ── An iPhone in a Safari tab: notifications need the Home Screen first, and the phone says how.
@@ -354,7 +355,7 @@ try {
   await ios.getByRole('button', { name: 'Show me how' }).click();
   await expect(ios.locator('.remote-install')).toContainText('Add to Home Screen');
   await expect(ios.getByRole('button', { name: 'Turn on notifications' })).toHaveCount(0);
-  await ios.screenshot({ path: `${shots}remote-ios-install-dark.png`, fullPage: true, animations: 'disabled' });
+  await reviewShot(ios, { path: `${shots}remote-ios-install-dark.png`, fullPage: true, animations: 'disabled' });
   await iphone.close();
 
   // ── Revoking the phone on the computer ends its notifications with it.

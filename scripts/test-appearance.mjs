@@ -17,6 +17,7 @@ import { seedConversation, visitKeyPages } from './fixtures/appearance-pages.mjs
 import { TOKENS } from '../packages/surfaces/src/appearance/tokens.ts';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture = await startRunnerFixture();
 seedConversation(fixture);
 const server = await createServer({ ...testViteCache(import.meta.url), configFile: false, logLevel: 'error', root: fileURLToPath(new URL('../apps/web', import.meta.url)), plugins: [react()], server: { host: '127.0.0.1', port: 0, proxy: { '/lazybox.bench.v1.RunnerService/': { target: fixture.url } } } });
@@ -88,7 +89,7 @@ try {
   const audit = async (page, scheme, name) => {
     // A colour part-way through a transition is no token: the audit reads where it ends.
     await page.evaluate(() => Promise.allSettled(document.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished)));
-    await page.screenshot({ path: `.cache/appearance-${scheme}-${name}.png` });
+    await reviewShot(page, { path: `.cache/appearance-${scheme}-${name}.png` });
     assert.equal(await page.evaluate(() => document.documentElement.dataset.scheme), scheme, `${name} is ${scheme}`);
     assert.deepEqual(await untokenizedColours(page), [], `${scheme} ${name}: every colour is a theme token`);
     assert.deepEqual(await lowContrastText(page), [], `${scheme} ${name}: body text is 4.5:1 or better`);
@@ -121,7 +122,7 @@ try {
   assert.equal(await css('surface'), '#282a36');
   await page.getByRole('button', { name: 'Work', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Parser fix' })).toBeVisible();
-  await page.screenshot({ path: '.cache/appearance-dracula-conversation.png' });
+  await reviewShot(page, { path: '.cache/appearance-dracula-conversation.png' });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('tab', { name: 'Appearance', exact: true }).click();
   await panel.getByRole('radio', { name: /^Dark high contrast/ }).click();
@@ -152,7 +153,7 @@ try {
   await chat.getByLabel('Line width').selectOption('80');
   assert.equal(await css('chat-max-width'), '80ch');
   assert.deepEqual(await lowContrastText(page), [], 'Settings → Chat keeps body text readable');
-  await page.screenshot({ path: '.cache/appearance-settings-chat.png' });
+  await reviewShot(page, { path: '.cache/appearance-settings-chat.png' });
   await page.getByRole('tab', { name: 'Appearance', exact: true }).click();
   await panel.getByRole('radiogroup', { name: 'Density' }).getByRole('radio', { name: 'Relaxed', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-density', 'relaxed');
@@ -161,7 +162,7 @@ try {
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduce');
   await panel.getByLabel('appearance ui size value').fill('14');
   assert.equal(await css('text-scale'), String(14 / 13));
-  await page.screenshot({ path: '.cache/appearance-settings-changed.png', fullPage: true });
+  await reviewShot(page, { path: '.cache/appearance-settings-changed.png', fullPage: true });
 
   // Kept across a reload; the conversation reads with the new chat text. (Going to the first URL again
   // would not reload: the app took #token= out of the address bar, so it only changes the fragment.)
@@ -173,7 +174,7 @@ try {
   assert.equal(await page.locator('.rich-content p').first().evaluate(p => getComputedStyle(p).fontSize), '16px');
   assert.ok(await page.locator('.messages-content').first().evaluate(n => n.getBoundingClientRect().width < 900), 'chat lines are capped');
   assert.deepEqual(await lowContrastText(page), [], 'Solarized at 7:1 keeps body text readable');
-  await page.screenshot({ path: '.cache/appearance-solarized-conversation.png' });
+  await reviewShot(page, { path: '.cache/appearance-solarized-conversation.png' });
 
   // A user theme: listed, applied, hot reloaded, and its mistakes shown.
   const theme = (accent, extra = {}) => JSON.stringify({ name: 'Midnight', appearance: 'dark', tokens: { bg: '#05060a', surface: '#0b0d14', 'surface-raised': '#121522', line: '#252a3a', text: '#e8ecf5', 'text-muted': '#8b93a7', accent, ...extra } });
@@ -206,7 +207,7 @@ try {
   await expect(midnight).toContainText('last good version');
   await expect(midnight).toHaveAttribute('aria-checked', 'true');
   assert.deepEqual(await untokenizedColours(page), [], 'a user theme reaches every colour too');
-  await page.screenshot({ path: '.cache/appearance-user-theme.png' });
+  await reviewShot(page, { path: '.cache/appearance-user-theme.png' });
 
   // A new theme starts from the current colours, as a file to edit.
   await panel.getByRole('button', { name: 'New theme from current' }).click();
@@ -285,7 +286,7 @@ try {
     await expect(problems).toContainText('did you mean "accent"?');
     await expect(page.getByText('settings.yaml: a problem')).toBeVisible();
     await panel.evaluate(n => { for (let p = n.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY)) p.scrollTop = 0; window.scrollTo(0, 0); });
-    await page.screenshot({ path: `.cache/appearance-file-${scheme}.png` });
+    await reviewShot(page, { path: `.cache/appearance-file-${scheme}.png` });
     await page.getByRole('tab', { name: 'Notifications', exact: true }).click();
     await expect(page.getByText('settings.yaml', { exact: true })).toBeVisible();
     await expect(page.getByRole('list', { name: 'Problems in settings.yaml' })).toHaveCount(0);
@@ -297,7 +298,7 @@ try {
     await expect(panel.getByRole('radio', { name: 'Theme accent' })).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByText('settings.yaml: a problem'), 'a fixed mistake takes its toast with it').toHaveCount(0);
     await panel.evaluate(n => { for (let p = n.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY)) p.scrollTop = 0; window.scrollTo(0, 0); });
-    await page.screenshot({ path: `.cache/appearance-file-defaults-${scheme}.png` });
+    await reviewShot(page, { path: `.cache/appearance-file-defaults-${scheme}.png` });
 
     // A change, then the window reloads at once: the change wins over the file's older value.
     await panel.getByRole('radio', { name: 'Rose', exact: true }).click();

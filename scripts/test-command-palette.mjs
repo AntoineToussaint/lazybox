@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectContextPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
 const now = Date.now(), ms = value => String(value);
 const data = value => Buffer.from(JSON.stringify(value)).toString('base64');
@@ -80,7 +81,7 @@ try {
   await expect(palette.locator('.command-palette-prefixes')).toContainText('/Files');
   await expect(palette.getByRole('group', {name: 'Needs you'}).getByRole('option')).toHaveText([/Ship release notes/]);
   await expect(palette.getByRole('group', {name: 'Actions'}).getByRole('option').filter({hasText: 'New conversation'}).locator('kbd')).toHaveText(['⇧⌘N']);
-  await page.screenshot({path: '/tmp/lazybox-palette-empty.png'});
+  await reviewShot(page, {path: '/tmp/lazybox-palette-empty.png'});
   const paletteBounds = () => Promise.all([palette, palette.locator('footer')].map(locator => locator.boundingBox()));
   const unfiltered = await paletteBounds();
   await search.fill('zzqxyunmatched');
@@ -158,7 +159,7 @@ try {
   assert.deepEqual(await overlay.boundingBox(), shortcutsBounds);
   await overlay.getByRole('searchbox', {name: 'Filter shortcuts'}).fill('needs you');
   await expect(overlay.locator('.shortcut-row')).toHaveCount(2);
-  await page.screenshot({path: '/tmp/lazybox-shortcuts.png'});
+  await reviewShot(page, {path: '/tmp/lazybox-shortcuts.png'});
   await page.keyboard.press(`${mod}+/`);
   await expect(overlay).toHaveCount(0);
   // ? typed in the message box is text, not the overlay.
@@ -201,7 +202,7 @@ try {
   await expect(toast.locator('.toast-hint')).toHaveText('⌘J');
   assert.deepEqual(await page.evaluate(() => window.__notices.map(n => n.title)), [], 'a focused window shows a toast, not a banner');
   assert.ok((await page.evaluate(() => window.__notes)).length >= 2, 'the needs-you sound played');
-  await page.screenshot({path: '/tmp/lazybox-toast.png'});
+  await reviewShot(page, {path: '/tmp/lazybox-toast.png'});
 
   // ⌘J cycles through what needs the person, across workspaces; ⌘⇧J goes back.
   await page.keyboard.press(`${mod}+j`);

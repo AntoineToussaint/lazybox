@@ -1,12 +1,12 @@
 import { conversationName } from './conversation-model';
-import { humanError } from './human-error';
+import { humanError, isTransient, panelError } from './human-error';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { controlAnswered, keyboardControlOf, listAskedAt } from './terminal-control';
-import { Code, ConnectError, type RunnerClient } from '@lazybox/client-core';
+import { Code, ConnectError, reconnectDelay, runnerLink, type RunnerClient } from '@lazybox/client-core';
 import type { Collection, TerminalStatus } from '@lazybox/protocol';
 import type { ViewStateStore } from '@lazybox/platform';
 import { useRunner } from './RunnerContext';
@@ -135,7 +135,7 @@ export function TerminalPanel({ workspaceId, collections, viewState, onClosePane
       const where = directory.startsWith('home:') ? { repositoryHome: directory.slice(5) } : directory === '~' ? { userHome: true } : { directory };
       const terminal = await api.openTerminal({ collectionId: workspaceId, ...where, cols: size.current.cols, rows: size.current.rows, requestKey: crypto.randomUUID() });
       known.current?.add(terminal.id); choose(terminal.id); await refresh();
-    } catch (error) { setError(String(error)); }
+    } catch (error) { setError(humanError(error)); }
     finally { setOpening(false); }
   };
   const close = async (id: string, cleanExit = false) => {
@@ -143,7 +143,7 @@ export function TerminalPanel({ workspaceId, collections, viewState, onClosePane
       await api.closeTerminal({ terminalId: id });
       const remaining = await refresh();
       if (remaining && (cleanExit ? remaining.every(terminal => terminal.done) : remaining.length === 0)) onClosePanel?.();
-    } catch (error) { setError(String(error)); }
+    } catch (error) { setError(humanError(error)); }
   };
   // Another workspace starts from an empty list. A Runner restart (a new
   // address or bearer, so a new `api`) does not: its terminals outlive it, so
@@ -156,7 +156,8 @@ export function TerminalPanel({ workspaceId, collections, viewState, onClosePane
     const update = async () => {
       if (updating) return; updating = true;
       try { await refresh(control.signal); if (!control.signal.aborted) { setListError(''); consumeRef.current(); } }
-      catch (error) { if (!control.signal.aborted) setListError(`Could not list terminals: ${String(error)}`); }
+      // The Runner briefly away keeps the tabs as they were (the header says Reconnecting).
+      catch (error) { const shown = panelError(error); if (!control.signal.aborted && shown) setListError(`Could not list terminals: ${shown}`); }
       finally { updating = false; }
     };
     void update(); const timer = setInterval(() => void update(), 2000);
@@ -254,7 +255,7 @@ function TerminalView({ api, terminal, initialCommand, focusRef, autoFocus = tru
       flushSync(() => redraw(count => count + 1));
       onError('');
       if (result.keyboardControl === 'person') xterm.current?.focus();
-    } catch (error) { onError(String(error)); }
+    } catch (error) { onError(humanError(error)); }
     finally { setTransferring(false); }
   }
   // The shell outlives a Runner restart, so its view does too: requests use the
@@ -300,19 +301,36 @@ function TerminalView({ api, terminal, initialCommand, focusRef, autoFocus = tru
     const focus = () => view.focus(); focusRef.current = focus;
     const control = new AbortController(), signal = control.signal;
     let done = false;
-    // Input is sent in order, one request at a time; keys typed meanwhile are batched.
-    let pending: Uint8Array[] = [], sending = false;
+    // Input is sent in order, one request at a time; keys typed meanwhile are
+    // batched. Every chunk is numbered for this view (writer): one whose
+    // answer is lost while the Runner is away is kept and sent again once it
+    // answers, and the Runner types it once (WriteTerminalRequest.sequence).
+    // Nothing typed is ever dropped for a Runner that comes back.
+    const writer = crypto.randomUUID();
+    let pending: Uint8Array[] = [], chunks: { sequence: bigint; data: Uint8Array }[] = [], sequence = 0n, sending = false;
     const flush = async () => {
       if (sending) return; sending = true;
       try {
-        while (pending.length && !signal.aborted) {
-          const joined = new Uint8Array(pending.reduce((total, part) => total + part.length, 0));
-          let at = 0; for (const part of pending) { joined.set(part, at); at += part.length; }
-          pending = [];
-          for (let start = 0; start < joined.length; start += inputLimit) await client.current.writeTerminal({ terminalId: id, data: joined.subarray(start, start + inputLimit) }, { signal });
+        for (let failures = 0; (pending.length || chunks.length) && !signal.aborted && !done;) {
+          if (!chunks.length) {
+            const joined = new Uint8Array(pending.reduce((total, part) => total + part.length, 0));
+            let at = 0; for (const part of pending) { joined.set(part, at); at += part.length; }
+            pending = [];
+            for (let start = 0; start < joined.length; start += inputLimit) chunks.push({ sequence: ++sequence, data: joined.subarray(start, start + inputLimit) });
+          }
+          const chunk = chunks[0];
+          try {
+            await client.current.writeTerminal({ terminalId: id, data: chunk.data, writer, sequence: chunk.sequence }, { signal });
+            chunks.shift(); failures = 0;
+          } catch (error) {
+            if (signal.aborted || done) return;
+            if (!isTransient(error)) { onError(`Terminal input failed: ${humanError(error)}`); chunks = []; pending = []; return; }
+            // Kept: sent again, with the same number, once the Runner answers.
+            const link = runnerLink(client.current);
+            await (link ? link.waitConnected(signal) : new Promise<void>(resolve => setTimeout(resolve, reconnectDelay(++failures)))).catch(() => {});
+          }
         }
-      } catch (error) { if (!signal.aborted && !done) onError(`Terminal input failed: ${String(error)}`); pending = []; }
-      finally { sending = false; }
+      } finally { sending = false; }
     };
     const send = (data: Uint8Array) => { if (done || watchRef.current) return; pending.push(data); void flush(); };
     const input = view.onData(data => {
@@ -373,7 +391,7 @@ function TerminalView({ api, terminal, initialCommand, focusRef, autoFocus = tru
       }
     }, 8000) : undefined;
     void (async () => {
-      let offset = 0n, connectionLost = false;
+      let offset = 0n, connectionLost = false, failures = 0;
       while (!signal.aborted) {
         try {
           if (offset) connectionLost = true;
@@ -384,6 +402,7 @@ function TerminalView({ api, terminal, initialCommand, focusRef, autoFocus = tru
             offset = event.offset + BigInt(event.data.length);
             if (event.status?.done) exited.current = true;
             if (event.status) setStatus(event.status);
+            failures = 0;
             // Reconnected: the Runner may have missed a resize meanwhile.
             if (offset && connectionLost) { connectionLost = false; resend(); }
             setConnection('Live');
@@ -399,9 +418,13 @@ function TerminalView({ api, terminal, initialCommand, focusRef, autoFocus = tru
           if (signal.aborted) return;
           const code = ConnectError.from(error).code;
           if (code === Code.NotFound) { setConnection('Closed'); return; }
-          setConnection(`Disconnected: ${String(error)}`);
+          // Never the transport's words; the stream reopens by itself, waiting
+          // longer while it keeps failing.
+          setConnection('Reconnecting');
+          failures++;
         }
-        await new Promise<void>(resolve => { const timer = setTimeout(resolve, 1000); signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true }); });
+        const wait = failures ? reconnectDelay(failures) : 1000;
+        await new Promise<void>(resolve => { const timer = setTimeout(resolve, wait); signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true }); });
       }
     })();
     return () => { unfollow(); if (focusRef.current === focus) focusRef.current = null; control.abort(); clearTimeout(stageTimeout); clearTimeout(retry); observer.disconnect(); selectionListener.dispose(); input.dispose(); binary.dispose(); links.dispose(); element.removeEventListener('mousedown', press, true); hovered.current = ''; view.dispose(); };

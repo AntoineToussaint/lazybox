@@ -1,9 +1,10 @@
+import { humanError } from './human-error';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RunnerClient } from '@lazybox/client-core';
 import type { ReviewRun, Session, StartReviewRequest } from '@lazybox/protocol';
 import { useRunner } from './RunnerContext';
 import { useRunnerSettings } from './RunnerSettings';
-import { errorText } from './PullRequestFlow';
+
 import { reviewInProgress, reviewerChoices, unavailableAgents, type ReviewerChoice } from './review-model';
 import { useProviderAvailability } from './useProviderAvailability';
 import { refreshWorkspaceReview, useWorkspaceReview } from './useWorkspaceReview';
@@ -142,7 +143,7 @@ export function useReviewLauncher(workspaceId: string, source?: Pick<Session, 'i
         profileId: named ? choice.profileId : '', provider: named && !choice.profileId ? choice.provider : '', focus: focus.trim(), model: '', templateId, requestKey });
       if (started.run?.state === 'failed') setError(started.run.detail);
       return started;
-    } catch (e) { setError(errorText(e)); }
+    } catch (e) { setError(humanError(e)); }
     finally { starting.current = false; setBusy(''); }
   };
   return { choices, start, busy, error, setError, unavailable, activeFor };

@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import { startRunnerFixture, defaultModelPrices } from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture = await startRunnerFixture();
 // A ~/.zshenv that puts V1's lazybox first: the Runner's shell integration fixed it.
 fixture.versionInfo.agentCli = { cli: '/Applications/Lazybox.app/Contents/Resources/runtime/bin/lazybox', shell: '/bin/zsh', shadow: '/Users/me/.cargo/bin/lazybox', shadowIn: ['zsh -c', 'zsh -lc'], unfixed: [], fixed: true, problem: '', checkedAtUnixMillis: String(Date.now()), notice: 'Your shell startup files put another lazybox first on PATH (/Users/me/.cargo/bin/lazybox, in zsh -c, zsh -lc). Lazybox puts its own back first in every agent and workspace terminal shell, so agents run this Lazybox\'s lazybox; nothing to do.' };
@@ -53,7 +54,7 @@ try {
   const past = page.getByRole('article', { name: 'Limit already over subscription', exact: true });
   await expect(past.locator('.subscription-back')).toHaveText('Should be available again — checking…');
   await expect(past.locator('.usage-window').first()).toContainText('Reset');
-  await page.screenshot({ path: '.cache/settings-polish-checking.png', fullPage: true });
+  await reviewShot(page, { path: '.cache/settings-polish-checking.png', fullPage: true });
   release();
   await expect(past.locator('.account-state')).toHaveText('Available');
   await expect(past.locator('.subscription-back')).toHaveCount(0);
@@ -64,7 +65,7 @@ try {
   await expect(page.getByRole('article', { name: 'Limit without a time subscription', exact: true }).locator('.subscription-back')).toContainText('reset time not reported');
   await expect(page.getByRole('article', { name: 'Saved Codex subscription', exact: true }).locator('.subscription-next-reset')).toHaveText(/^Weekly limit resets .+ \(in 2d\)$/);
   await expect(page.locator('.settings-page')).not.toContainText('Reported window has ended');
-  await page.screenshot({ path: '.cache/settings-polish-subscriptions.png', fullPage: true });
+  await reviewShot(page, { path: '.cache/settings-polish-subscriptions.png', fullPage: true });
 
   // The sections are a tab list the arrow keys walk.
   await page.getByRole('tab', { name: 'Subscriptions', exact: true }).focus();
@@ -102,9 +103,9 @@ try {
   await expect(claude.locator('tbody tr').first()).toContainText('$10.00');
   await expect(claude.locator('tbody tr').first()).toContainText('Nov 3, 2026');
   await expect(page.locator('.pricing-settings')).not.toContainText('anthropic-standard');
-  await layout(1440); await page.screenshot({ path: '.cache/settings-polish-pricing-1440.png', fullPage: true });
+  await layout(1440); await reviewShot(page, { path: '.cache/settings-polish-pricing-1440.png', fullPage: true });
   await layout(900);
-  await layout(480); await page.screenshot({ path: '.cache/settings-polish-pricing-480.png', fullPage: true });
+  await layout(480); await reviewShot(page, { path: '.cache/settings-polish-pricing-480.png', fullPage: true });
   await layout(360);
   await page.setViewportSize({ width: 1440, height: 1000 });
 
@@ -125,7 +126,7 @@ try {
   await expect(dialog.getByLabel('Exact model ID')).toHaveValue('claude-opus-5');
   await expect(dialog.getByLabel('Input', { exact: true })).toHaveValue('5');
   await expect(dialog).toContainText('Saving makes this your own price');
-  await page.screenshot({ path: '.cache/settings-polish-price-dialog.png' });
+  await reviewShot(page, { path: '.cache/settings-polish-price-dialog.png' });
   await dialog.getByLabel('Input', { exact: true }).fill('4.5');
   await dialog.getByRole('button', { name: 'Save model price', exact: true }).click();
   await expect(dialog).toHaveCount(0);
@@ -158,7 +159,7 @@ try {
   dialog = page.getByRole('dialog', { name: 'Edit model price' });
   await dialog.getByRole('button', { name: 'Remove custom price…', exact: true }).click();
   await expect(dialog.getByRole('group', { name: 'Remove custom price' })).toContainText('Remove your price for claude-new-1?');
-  await page.screenshot({ path: '.cache/settings-polish-price-remove.png' });
+  await reviewShot(page, { path: '.cache/settings-polish-price-remove.png' });
   const beforeRemove = fixture.mutations.length;
   await dialog.getByRole('button', { name: 'Keep it', exact: true }).click();
   assert.equal(fixture.mutations.length, beforeRemove);
@@ -194,5 +195,5 @@ try {
   }
   await drainPageErrors(errors);assert.deepEqual(errors, []);
   console.log('PASS: pricing table (no overlap, no sideways scroll at 1440/900/480/360px, search, sort, edit, add, confirmed remove), subscription "back at" line, one automatic refresh after a passed reset, About says which lazybox agents reach (fixed / needs full path), keyboard section navigation, phone layout of every section. Fake Runner only.');
-} catch (error) { await page?.screenshot({ path: '.cache/settings-polish-failure.png', fullPage: true }); throw error; }
+} catch (error) { if (page) await reviewShot(page, { path: '.cache/settings-polish-failure.png', fullPage: true }); throw error; }
 finally { await browser?.close(); await server.close(); await fixture.close(); }

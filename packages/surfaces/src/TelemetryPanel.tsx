@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { useEffect, useMemo, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import type { ContextSnapshot, TelemetryReport } from '@lazybox/protocol';
@@ -165,7 +166,7 @@ export function TelemetryPanel({workspaceId,executionId,conversationId,messages,
  useEffect(()=>{
   setError('');if(!workspaceId&&!executionId&&!conversationId)return;
   const controller=new AbortController();let reading=false;
-  const update=async()=>{if(reading)return;reading=true;try{const r=await api.getTelemetry(conversationId?{conversation:conversationId}:executionId?{execution:executionId}:{workspace:workspaceId},{signal:controller.signal,timeoutMs:USAGE_READ_LIMIT_MS});if(!controller.signal.aborted){setRead({subject,report:r});setError('');}}catch(e){if(!controller.signal.aborted)setError(String(e));}finally{reading=false;}};
+  const update=async()=>{if(reading)return;reading=true;try{const r=await api.getTelemetry(conversationId?{conversation:conversationId}:executionId?{execution:executionId}:{workspace:workspaceId},{signal:controller.signal,timeoutMs:USAGE_READ_LIMIT_MS});if(!controller.signal.aborted){setRead({subject,report:r});setError('');}}catch(e){if(!controller.signal.aborted)setError(humanError(e));}finally{reading=false;}};
   void update();const timer=setInterval(()=>void update(),3000);return()=>{controller.abort();clearInterval(timer);};
  },[api,workspaceId,executionId,conversationId]);
  // Another workspace or conversation closes the popover. Not conversationId: it is the execution's

@@ -16,6 +16,7 @@ import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { testViteCache } from './fixtures/vite-cache.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture = await startRunnerFixture();
 fixture.versionInfo.version = '0.1.0';
 const releases = [
@@ -69,7 +70,7 @@ try {
     await expect(panel.getByRole('switch', { name: 'Check automatically' })).toBeChecked();
     await expect(panel).toContainText('Stable');
     await expect(panel.getByRole('button', { name: 'Check now' })).toBeEnabled();
-    await page.screenshot({ path: `.cache/updates-available-${scheme}.png` });
+    await reviewShot(page, { path: `.cache/updates-available-${scheme}.png` });
 
     await panel.getByRole('button', { name: 'Add to terminal' }).click();
     await expect(panel.getByText('/usr/local/bin/lazybox', { exact: true })).toBeVisible();
@@ -92,7 +93,7 @@ try {
     await expect(dialog.getByRole('note')).toContainText('an approval that is waiting stays waiting');
     await expect(dialog).toContainText('checked against the signing key');
     await expect(dialog.getByRole('button', { name: 'Install and restart' })).toBeFocused();
-    await page.screenshot({ path: `.cache/updates-dialog-${scheme}.png` });
+    await reviewShot(page, { path: `.cache/updates-dialog-${scheme}.png` });
 
     // (c) Remind me later: the dialog closes, the header goes quiet, and Settings says until when.
     await dialog.getByRole('button', { name: 'Remind me later' }).click();
@@ -127,7 +128,7 @@ try {
     // What was already found stays offered; the failed check is said beside it.
     await expect(again.locator('.update-status')).toContainText('Lazybox 0.2.0 is available');
     await expect(again.locator('.update-status')).toContainText('could not reach GitHub');
-    if (scheme === 'dark') await page.screenshot({ path: '.cache/updates-offline-dark.png' });
+    if (scheme === 'dark') await reviewShot(page, { path: '.cache/updates-offline-dark.png' });
     state.feed = 'missing';
     await again.getByRole('button', { name: 'Check now' }).click();
     await expect(again.locator('.update-status')).toContainText('No update information is published');
@@ -145,7 +146,7 @@ try {
     await expect(install.getByRole('alert')).toContainText('not signed with Lazybox\'s key, so it was not installed');
     assert.deepEqual(state.installed, []);
     await expect(install.getByRole('button', { name: 'Try again' })).toBeVisible();
-    if (scheme === 'dark') await page.screenshot({ path: '.cache/updates-signature-dark.png' });
+    if (scheme === 'dark') await reviewShot(page, { path: '.cache/updates-signature-dark.png' });
     await install.getByRole('button', { name: 'Close' }).click();
 
     // (g) A signed update installs only on the click, then the app comes back on it and says so.
@@ -154,14 +155,14 @@ try {
     await again.getByRole('button', { name: "What's new and install…" }).click();
     await page.getByRole('dialog', { name: 'Lazybox 0.2.0' }).getByRole('button', { name: 'Install and restart' }).click();
     await expect(page.getByRole('dialog', { name: 'Lazybox 0.2.0' }).getByRole('status')).toContainText(/Downloading… \d+%/);
-    if (scheme === 'dark') await page.screenshot({ path: '.cache/updates-installing-dark.png' });
+    if (scheme === 'dark') await reviewShot(page, { path: '.cache/updates-installing-dark.png' });
     await page.waitForURL(/version=0\.2\.0/);
     assert.deepEqual(state.installed, ['0.2.0']);
     const updated = page.getByRole('complementary', { name: "What's new" });
     await expect(updated).toContainText('Updated to Lazybox 0.2.0');
     await expect(updated).not.toBeFocused();
     assert.equal(await page.evaluate(k => localStorage.getItem(k), PREF('updates.installing')), '', 'read once');
-    if (scheme === 'dark') await page.screenshot({ path: '.cache/updates-updated-dark.png' });
+    if (scheme === 'dark') await reviewShot(page, { path: '.cache/updates-updated-dark.png' });
     await updated.getByRole('button', { name: 'Got it' }).click();
     const after = await openUpdates(page);
     await expect(after.locator('.update-status')).toContainText('Lazybox 0.2.0 is up to date');
@@ -171,7 +172,7 @@ try {
     fixture.versionInfo.version = '0.1.0';
     await page.reload(); const mismatch = await openUpdates(page);
     await expect(mismatch.getByRole('alert')).toContainText('The Runner is still 0.1.0 and the app is 0.2.0');
-    if (scheme === 'dark') await page.screenshot({ path: '.cache/updates-mismatch-dark.png' });
+    if (scheme === 'dark') await reviewShot(page, { path: '.cache/updates-mismatch-dark.png' });
     await mismatch.getByRole('button', { name: 'Move the Runner now' }).click();
     await expect(mismatch).toContainText('The Runner restarted on this release. Agents kept running.');
     assert.deepEqual(state.moved.slice(-1), ['0.2.0']);
@@ -229,7 +230,7 @@ try {
       new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date('2026-11-17T10:00:00Z'))));
     await expect(sourcePanel.getByRole('button', { name: 'Check now' })).toHaveCount(0);
     await expect(sourcePanel.getByRole('switch', { name: 'Check automatically' })).toHaveCount(0);
-    if (scheme === 'dark') await page.screenshot({ path: '.cache/updates-source-dark.png' });
+    if (scheme === 'dark') await reviewShot(page, { path: '.cache/updates-source-dark.png' });
     await expect(page.getByRole('tab', { name: 'Updates', exact: true })).toHaveCount(0);
     await expect(page.getByRole('tab', { name: 'About', exact: true })).toHaveCount(0);
     await expect(sourcePanel.getByRole('button', { name: "What's new" })).toBeVisible();

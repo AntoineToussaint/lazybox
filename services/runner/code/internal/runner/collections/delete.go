@@ -17,6 +17,9 @@ type DeletionPreview struct {
 	DiscardReasons           []string
 	FilesOutsideRepositories bool
 	Blocked                  string
+	// Repairs are members whose source copy is gone but whose repository is
+	// registered again: RepairMember makes them usable instead of deleting.
+	Repairs []MemberRepair
 }
 
 func (m *Manager) deletionPreview(ctx context.Context, c Collection, active func(string) bool) (DeletionPreview, error) {
@@ -49,6 +52,9 @@ func (m *Manager) deletionPreview(ctx context.Context, c Collection, active func
 			verified := ok && m.common[repo.ID] == member.CommonDir
 			m.mu.Unlock()
 			if missingMemberSource(c, member) && missingWorktreeLink(member.Path, member.CommonDir) {
+				if plan, ok := m.planRepair(ctx, c, member); ok {
+					p.Repairs = append(p.Repairs, plan.MemberRepair)
+				}
 				p.Dirty = append(p.Dirty, member.Name)
 				p.DiscardReasons = append(p.DiscardReasons, member.Name+": the source Git directory is unavailable at its recorded path. Discarding removes the remaining workspace files. If the clone was moved or unmounted, run git worktree prune in it after deletion to release the branch.")
 				continue
@@ -58,6 +64,23 @@ func (m *Manager) deletionPreview(ctx context.Context, c Collection, active func
 				// workspace. Both cases require explicit discard consent.
 				p.Dirty = append(p.Dirty, member.Name)
 				p.DiscardReasons = append(p.DiscardReasons, member.Name+": files remain after Git worktree registration was removed.")
+				continue
+			}
+			if other, ok := foreignWorktree(c, member); ok {
+				// Its source was re-cloned or replaced and the checkout
+				// re-added from the new clone. Its commits are that
+				// repository's; only the checkout's files go.
+				reason := member.Name + ": its checkout now belongs to another repository (" + other + ") than the one Lazybox recorded, so it cannot be removed as this workspace's worktree. Discarding deletes its files; that repository keeps its commits and branches, and its record of this checkout is pruned."
+				if changed, err := m.worktreeFileReason(ctx, member.Path); err == nil && changed != "" {
+					reason += " It has " + changed + "."
+				}
+				p.Dirty = append(p.Dirty, member.Name)
+				p.DiscardReasons = append(p.DiscardReasons, reason)
+				continue
+			}
+			if reason, ok := m.separateClone(ctx, c, member); ok {
+				p.Dirty = append(p.Dirty, member.Name)
+				p.DiscardReasons = append(p.DiscardReasons, reason)
 				continue
 			}
 			return p, fmt.Errorf("%s: %w", member.Name, err)
@@ -277,11 +300,31 @@ func (m *Manager) FinishDeletion(ctx context.Context, id string, discard bool, a
 			return fail(err)
 		}
 	}
+	// Repositories whose stale record of a deleted checkout is pruned once
+	// its files are gone.
+	var prune []string
 	for _, member := range c.Members {
 		m.mu.Lock()
 		repo, ok := m.repos[member.RepositoryID]
 		verified := ok && m.common[repo.ID] == member.CommonDir
 		m.mu.Unlock()
+		if other, foreign := foreignWorktree(c, member); foreign {
+			if !discard {
+				return fail(fmt.Errorf("%s: its checkout belongs to another repository; review and explicitly discard", member.Name))
+			}
+			prune = append(prune, other)
+			continue // Its files go with the workspace folder below.
+		}
+		if _, clone := m.separateClone(ctx, c, member); clone {
+			if !discard {
+				return fail(fmt.Errorf("%s: a separate clone took its place; review and explicitly discard", member.Name))
+			}
+			// Its recorded repository may still list the checkout it replaced.
+			if _, err := os.Stat(member.CommonDir); err == nil {
+				prune = append(prune, member.CommonDir)
+			}
+			continue // The clone goes with the workspace folder below.
+		}
 		if missingMemberSource(c, member) {
 			if _, err := os.Lstat(member.Path); errors.Is(err, os.ErrNotExist) {
 				continue // A previous attempt may already have removed this member.
@@ -320,6 +363,12 @@ func (m *Manager) FinishDeletion(ctx context.Context, id string, discard bool, a
 	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fail(err)
+	}
+	for _, common := range prune {
+		// Prune drops only records whose checkout is gone: nothing live in
+		// that repository is touched. Best effort: a stale record only
+		// keeps its branch from being checked out elsewhere.
+		_, _ = m.git(ctx, common, "worktree", "prune")
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -490,4 +539,99 @@ func makeRemovable(root string) error {
 		return nil
 	}
 	return err
+}
+
+// foreignWorktree reports the repository (its common Git directory) a member
+// now belongs to when its checkout, in its own place in the workspace, is a
+// worktree of another repository than the one Lazybox recorded: its .git is a
+// file naming <other>/worktrees/<name>. A Git directory or a whole repository
+// in its place is not a checkout and never counts: its commits may exist
+// nowhere else.
+func foreignWorktree(c Collection, member Member) (string, bool) {
+	if member.Path != filepath.Join(c.Root, member.Name) {
+		return "", false
+	}
+	if canonical, err := filepath.EvalSymlinks(member.Path); err != nil || canonical != member.Path {
+		return "", false
+	}
+	link := filepath.Join(member.Path, ".git")
+	info, err := os.Lstat(link)
+	if err != nil || !info.Mode().IsRegular() {
+		return "", false
+	}
+	data, err := os.ReadFile(link)
+	if err != nil {
+		return "", false
+	}
+	admin, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir:")
+	if !ok {
+		return "", false
+	}
+	admin = strings.TrimSpace(admin)
+	if !filepath.IsAbs(admin) {
+		admin = filepath.Join(member.Path, admin)
+	}
+	if filepath.Base(filepath.Dir(admin)) != "worktrees" {
+		return "", false
+	}
+	other, err := filepath.EvalSymlinks(filepath.Dir(filepath.Dir(admin)))
+	if err != nil || other == member.CommonDir {
+		return "", false
+	}
+	if _, err := os.Stat(filepath.Join(admin, "gitdir")); err != nil {
+		return "", false
+	}
+	return other, true
+}
+
+// separateClone reports a member whose place in the workspace holds a whole,
+// non-bare clone instead of its checkout (an agent cloned the repository
+// there, say to cut a release), with what discarding it loses: commits on no
+// remote, changes, stashes. A bare repository is not a clone a person works
+// in and never counts.
+func (m *Manager) separateClone(ctx context.Context, c Collection, member Member) (string, bool) {
+	if member.Path != filepath.Join(c.Root, member.Name) {
+		return "", false
+	}
+	if canonical, err := filepath.EvalSymlinks(member.Path); err != nil || canonical != member.Path {
+		return "", false
+	}
+	if info, err := os.Lstat(filepath.Join(member.Path, ".git")); err != nil || !info.IsDir() {
+		return "", false
+	}
+	if top, err := m.git(ctx, member.Path, "rev-parse", "--show-toplevel"); err != nil || top != member.Path {
+		return "", false
+	}
+	if bare, err := m.git(ctx, member.Path, "rev-parse", "--is-bare-repository"); err != nil || bare != "false" {
+		return "", false
+	}
+	remote, _ := m.git(ctx, member.Path, "config", "--get", "remote.origin.url")
+	if remote == "" {
+		remote = "no remote"
+	}
+	var lost []string
+	if out, err := m.git(ctx, member.Path, "rev-list", "--count", "HEAD", "--branches", "--not", "--remotes"); err != nil {
+		lost = append(lost, "commits Lazybox could not check against its remote")
+	} else if n := strings.TrimSpace(out); n != "0" {
+		word := "commits"
+		if n == "1" {
+			word = "commit"
+		}
+		lost = append(lost, n+" "+word+" on no remote")
+	}
+	if changed, err := m.worktreeFileReason(ctx, member.Path); err != nil {
+		lost = append(lost, "changes Lazybox could not check")
+	} else if changed != "" {
+		lost = append(lost, changed)
+	}
+	if stashes, err := m.git(ctx, member.Path, "stash", "list"); err == nil && strings.TrimSpace(stashes) != "" {
+		lost = append(lost, "stashed changes")
+	}
+	reason := member.Name + ": a separate clone (" + remote + ") took the place of its checkout, so Lazybox cannot remove it as this workspace's worktree. Discarding deletes the clone"
+	if len(lost) == 0 {
+		reason += "; everything in it is on its remote."
+	} else {
+		reason += " and what exists only in it: " + strings.Join(lost, ", ") + "."
+	}
+	return reason, true
 }

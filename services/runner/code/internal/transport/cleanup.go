@@ -19,7 +19,25 @@ func (s *Service) PreviewWorkspaceDeletion(ctx context.Context, r *pb.Collection
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	return &pb.WorkspaceDeletionPreview{ActiveSessionIds: p.Active, DirtyRepositories: p.Dirty, DiscardReasons: p.DiscardReasons, FilesOutsideRepositories: p.FilesOutsideRepositories, Blocked: p.Blocked, SupportsKeepArtifacts: true}, nil
+	w := &pb.WorkspaceDeletionPreview{ActiveSessionIds: p.Active, DirtyRepositories: p.Dirty, DiscardReasons: p.DiscardReasons, FilesOutsideRepositories: p.FilesOutsideRepositories, Blocked: p.Blocked, SupportsKeepArtifacts: true}
+	for _, repair := range p.Repairs {
+		w.Repairs = append(w.Repairs, &pb.WorkspaceMemberRepair{Repository: repair.Member, Source: repair.Repository, FromBase: repair.FromBase, Reason: repair.Reason})
+	}
+	return w, nil
+}
+
+// RepairWorkspaceMember makes a repository whose source copy is gone usable
+// again, instead of deleting the workspace.
+func (s *Service) RepairWorkspaceMember(ctx context.Context, r *pb.RepairWorkspaceMemberRequest) (*pb.CollectionResponse, error) {
+	m, err := s.collectionStore()
+	if err != nil {
+		return nil, err
+	}
+	c, err := m.RepairMember(ctx, r.CollectionId, r.Repository, r.FromBase)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	return &pb.CollectionResponse{Collection: wireCollection(c)}, nil
 }
 func (s *Service) DeleteWorkspace(ctx context.Context, r *pb.DeleteWorkspaceRequest) (*pb.CollectionResponse, error) {
 	c, err := s.Bench.DeleteWorkspace(ctx, r.CollectionId, r.ConfirmName, r.DiscardChanges, r.StopSessions, r.KeepArtifacts)

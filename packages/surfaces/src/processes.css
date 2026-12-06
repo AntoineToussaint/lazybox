@@ -4,6 +4,8 @@
 .processes-count{display:flex;align-items:baseline;gap:10px;min-width:0}
 .processes-count strong{font-size:calc(12px * var(--text-scale));font-weight:600;color:var(--text,var(--text));white-space:nowrap}
 .processes-count span{font-size:calc(11px * var(--text-scale));color:var(--muted,var(--text-muted));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* The machine's load: warn when programs wait for a core. */
+.processes-count .processes-load.tone-warn{color:var(--warn,var(--text))}
 .processes-tools{display:flex;align-items:center;gap:10px}
 .workspace-shell .processes-scope{display:inline-flex;flex-direction:row;align-items:center;gap:6px;font-size:calc(11px * var(--text-scale));white-space:nowrap;cursor:pointer}
 .processes-scope input{margin:0}

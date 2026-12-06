@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { useEffect, useRef, useState } from 'react';
 import type { NotificationPermission } from '@lazybox/platform';
 import type { NotificationPreferences } from './attention';
@@ -45,7 +46,7 @@ export function NotificationSettings() {
       await host!.notifyAttention!({ key: 'lazybox-test', title: 'Lazybox notifications are on', body: 'You will be told when a conversation needs you.', collectionId: '', sessionId: '' });
       reportRefusal('');
       setStatus(host?.systemSettings ? 'Sent: macOS accepted it.' : 'Sent. If nothing appeared, check this app in your system notification settings.');
-    } catch (error) { reportRefusal(error); setStatus(`Could not send: ${String(error).replace(/^Error: /, '')}`); }
+    } catch (error) { reportRefusal(error); setStatus(`Could not send: ${humanError(error)}`); }
   };
   return <section className="notification-settings" aria-labelledby="notification-settings-title">
     <SettingsHeader id="notification-settings-title" title="Notifications" description="Lazybox tells you when a conversation you are not looking at needs you: a small toast while Lazybox is in front, a system notification when it is not. Every conversation, notified or not, is in the Inbox."/>

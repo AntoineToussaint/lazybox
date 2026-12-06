@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 fixture.library.splice(0,fixture.library.length,...['api','web'].map((name,i)=>({id:i?'frontend':'backend',name,gitIdentity:`github:team/${name}`,sourceUrl:`https://github.com/team/${name}`,path:`/fixture/${name}`})));
 fixture.profiles.push({id:'saved-codex',provider:'codex',label:'Codex personal',managed:true,isolation:'environment'});
@@ -36,10 +37,10 @@ try{
  await about.getByRole('button',{name:'Add an area'}).click();await about.getByLabel('Area 2',{exact:true}).fill('React');await about.getByLabel('Level in React',{exact:true}).selectOption('new');
  await about.getByRole('button',{name:'Add an area'}).click();await about.getByRole('button',{name:'Remove area 3',exact:true}).click();await expect(about.getByLabel('Area 3',{exact:true})).toHaveCount(0);
  await page.getByLabel('How to talk to you',{exact:true}).fill('Short answers. Capitals are emphasis, not anger.');
- await mkdir('.cache',{recursive:true});await page.locator('.about-you').screenshot({path:'.cache/agent-settings-about-you.png'});
+ await mkdir('.cache',{recursive:true});await reviewShot(page.locator('.about-you'), {path:'.cache/agent-settings-about-you.png'});
  // claude.ai connectors stay out of Lazybox sessions until the person turns them on.
  const connectors=page.getByRole('switch',{name:'Use my claude.ai connectors in Lazybox sessions'});
- await expect(connectors).not.toBeChecked();await mkdir('.cache',{recursive:true});await page.locator('.settings-row').filter({has:connectors}).screenshot({path:'.cache/agent-settings-connectors.png'});
+ await expect(connectors).not.toBeChecked();await mkdir('.cache',{recursive:true});await reviewShot(page.locator('.settings-row').filter({has:connectors}), {path:'.cache/agent-settings-connectors.png'});
  await page.getByRole('button',{name:'Save agent settings'}).click();await expect(page.getByRole('status').filter({hasText:'Agent settings saved.'})).toBeVisible();
  assert.equal(fixture.mutations.findLast(m=>m.method==='SaveRunnerSettings').body.claudeAiConnectors??false,false);
  const savedAbout=fixture.mutations.findLast(m=>m.method==='SaveRunnerSettings').body.aboutYou;
@@ -55,11 +56,11 @@ try{
  for(const [label,value] of [['Input','10'],['Output','50'],['Cache read','0.25'],['Cache write · 5 minutes','12.5'],['Cache write · 1 hour','20']])await page.getByLabel(label,{exact:true}).fill(value);
  await page.getByRole('button',{name:'Save model price',exact:true}).click();await expect(page.getByRole('status').filter({hasText:'Model price saved.'})).toBeVisible();
  const price=fixture.mutations.findLast(m=>m.method==='SetModelPrice').body.price;assert.equal(price.input,'10000');assert.equal(price.cacheRead,'250');assert.equal(price.cacheWrite5m,'12500');
- await mkdir('.cache',{recursive:true});await page.screenshot({path:'.cache/agent-pricing-settings.png'});
+ await mkdir('.cache',{recursive:true});await reviewShot(page, {path:'.cache/agent-pricing-settings.png'});
  // A new conversation is the workspace's: its button is in the workspace bar, on the Work page.
  await page.getByRole('navigation',{name:'Pages'}).getByRole('button',{name:'Work',exact:true}).click();
  await page.getByRole('button',{name:'New conversation',exact:true}).click();const setup=page.getByRole('dialog',{name:'New conversation',exact:true});await expect(setup.getByRole('button',{name:'Start with last settings'})).toBeFocused();
- await page.screenshot({path:'.cache/agent-startup.png'});
+ await reviewShot(page, {path:'.cache/agent-startup.png'});
  await setup.getByRole('combobox',{name:'Agent',exact:true}).click();await setup.getByRole('option',{name:/^Codex/}).click();await setup.getByLabel('Account profile').selectOption('saved-codex');
  await setup.getByRole('combobox',{name:'Permissions',exact:true}).selectOption('yolo');await setup.getByText('Model & context',{exact:true}).click();await setup.getByLabel('Additional session context').fill('Inspect this workspace');
  await setup.getByRole('button',{name:'Start Codex ↗',exact:true}).click();await expect(setup).not.toBeVisible();
@@ -75,7 +76,7 @@ try{
  await expect(proposed).toContainText('I am new to Terraform, walk me through it');await expect(proposed).toContainText('So agents explain Terraform concepts. · From infra');
  await expect(page.locator('.about-stale')).toContainText('You last reviewed this in Mar 2026');
  await expect(page.locator('.about-old-line')).toHaveText([' One line unchanged since Mar 2026: “Founder, backend engineer for 15 years”']);
- await mkdir('.cache',{recursive:true});await page.locator('.about-you').screenshot({path:'.cache/agent-settings-about-you-proposals.png'});
+ await mkdir('.cache',{recursive:true});await reviewShot(page.locator('.about-you'), {path:'.cache/agent-settings-about-you-proposals.png'});
  await proposed.getByRole('button',{name:'Dismiss How to talk to you: Answer in French.'}).click();
  await expect(proposed.getByText('Answer in French.')).toHaveCount(0);assert.deepEqual(fixture.mutations.findLast(m=>m.method==='DismissAboutSuggestions').body,{ids:['p2']});
  await proposed.getByRole('button',{name:'Add Expertise: Terraform · New to it'}).click();await expect(page.getByLabel('Level in Terraform',{exact:true})).toHaveValue('new');

@@ -1,4 +1,5 @@
 import { missionPlanMarkdown } from './mission-plan';
+import { humanError } from './human-error';
 import { RoadmapDocument, roadmapOutline } from './RoadmapDocument';
 import { specOrPlanDocument } from './artifact-sections';
 import { deliveryOutcomeMarkdown } from './delivery-model';
@@ -11,7 +12,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Artifact, ArtifactVersion, Collection } from '@lazybox/protocol';
 import { ActionMenu } from './ActionMenu';
 import { RoadmapDialog, CreateIssueDialog, DeleteArtifactDialog, DiffStats, DiffView, SaveToRepositoryDialog } from './ArtifactDialogs';
-import { artifactsChanged, errorText, restoreArtifacts, retireArtifact } from './artifact-client';
+import { artifactsChanged, restoreArtifacts, retireArtifact } from './artifact-client';
 import { TodoList, todoMarkdown, todoProgress } from './TodoList';
 import { ARTIFACT_KINDS, agentReference, ago, asKind, kindIcon, kindLabel, lineDiff, pinnedArtifactReference, roadmapMissionPlan, slug, structuredMarkdown, versionOrigin } from './artifact-model';
 import { extractToc, readingMinutes, tocOutline, withoutRepeatedTitle } from './artifact-reader';
@@ -172,7 +173,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
       if (control.signal.aborted) return;
       setArtifact(latest); setError(''); setMissing(false); setLoads(value => value + 1);
       setContents(current => current.get(latest.contentVersion) === latest.content ? current : new Map(current).set(latest.contentVersion, latest.content));
-    }, e => { if (!control.signal.aborted) { const text = errorText(e); setError(text); setMissing(/not.?found|no such|does not exist/i.test(text)); } });
+    }, e => { if (!control.signal.aborted) { const text = humanError(e); setError(text); setMissing(/not.?found|no such|does not exist/i.test(text)); } });
     return () => control.abort();
   }, [api, collectionId, artifactId, stamp, poll]);
   // Without a list (its own window), the page watches for new versions itself.
@@ -226,7 +227,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
     for (const number of [shown, view === 'changes' ? baseNumber : 0]) {
       if (!number || contents.has(number)) continue;
       void api.getArtifact({ collectionId, artifactId, version: number }, { signal: control.signal, timeoutMs: 10000 })
-        .then(result => { if (!control.signal.aborted) setContents(current => new Map(current).set(result.contentVersion, result.content)); }, e => { if (!control.signal.aborted) setError(errorText(e)); });
+        .then(result => { if (!control.signal.aborted) setContents(current => new Map(current).set(result.contentVersion, result.content)); }, e => { if (!control.signal.aborted) setError(humanError(e)); });
     }
     return () => control.abort();
   }, [api, collectionId, artifactId, shown, baseNumber, view, contents]);
@@ -314,12 +315,12 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
   const kind = asKind(artifact.kind);
   const update = async (change: { title?: string; kind?: string; stopTracking?: boolean }, said: string) => {
     try { setArtifact(await api.updateArtifact({ collectionId, artifactId, ...change }, { timeoutMs: 10000 })); artifactsChanged(collectionId); say(said); }
-    catch (e) { setError(errorText(e)); }
+    catch (e) { setError(humanError(e)); }
   };
   // Retiring is reversible and keeps every version: no confirmation, and Restore is on the banner it leaves.
   const retire = async () => {
     try { setArtifact(await retireArtifact(api, collectionId, artifactId)); say('Retired. It keeps every version; Restore brings it back.'); }
-    catch (e) { setError(errorText(e)); }
+    catch (e) { setError(humanError(e)); }
   };
   const restore = async () => {
     try {
@@ -328,7 +329,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
       say('Restored. It is back in the list.');
       // The banner that held the focus is gone: the page's actions keep it.
       requestAnimationFrame(() => moreMenu.current?.querySelector('summary')?.focus());
-    } catch (e) { setError(errorText(e)); }
+    } catch (e) { setError(humanError(e)); }
   };
   const saveRevision = async (body: string, message: string, expectedVersion = latestNumber) => {
     if (republishing) return false;
@@ -344,16 +345,16 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
       artifactsChanged(collectionId);
       say(message);
       return true;
-    } catch (e) { setError(errorText(e)); return false; }
+    } catch (e) { setError(humanError(e)); return false; }
     finally { setRepublishing(false); }
   };
   const showSuccessor = () => {
     if (!supersededBy) return;
     if (openArtifact({ collectionId, artifactId: supersededBy })) return;
-    if (host.openArtifact) void host.openArtifact({ collectionId, artifactId: supersededBy }).catch(e => setError(errorText(e)));
+    if (host.openArtifact) void host.openArtifact({ collectionId, artifactId: supersededBy }).catch(e => setError(humanError(e)));
   };
   const retiredBy = artifact.retired?.by?.kind === 'agent' ? 'an agent' : 'you';
-  const copy = async (text: string, said: string) => { try { await navigator.clipboard.writeText(text); say(said); } catch (e) { setError(`Copy failed: ${errorText(e)}`); } };
+  const copy = async (text: string, said: string) => { try { await navigator.clipboard.writeText(text); say(said); } catch (e) { setError(`Copy failed: ${humanError(e)}`); } };
   const exportContent = structured ? currentText : content;
   const downloadFile = async (payload: string, extension: string, mime: string) => {
     if (savePending.current) return;
@@ -374,7 +375,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       say(`Download started for ${filename}.`);
-    } catch (error) { setError(`Could not export the artifact: ${errorText(error)}`); }
+    } catch (error) { setError(`Could not export the artifact: ${humanError(error)}`); }
     finally { savePending.current = false; }
   };
   const download = (source = false) => {
@@ -404,7 +405,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
         const dark = document.documentElement.dataset.scheme === 'dark';
         void downloadFile(exportDocumentHTML(sheet, node, dark), 'html', 'text/html');
       } else {
-        void printDocument(sheet, node).catch(error => setError(`Could not open the print dialog: ${errorText(error)}`));
+        void printDocument(sheet, node).catch(error => setError(`Could not open the print dialog: ${humanError(error)}`));
       }
     };
     ready();
@@ -485,7 +486,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
             try {
               const plan = roadmap ? typedMissionPlan(roadmap, artifact.title, artifactId, shown) : roadmapMissionPlan(currentText ?? '', artifact.title, artifactId, shown);
               void downloadFile(JSON.stringify(plan, null, 2), 'mission.json', 'application/json');
-            } catch (e) { setError(errorText(e)); }
+            } catch (e) { setError(humanError(e)); }
           }}><Icon name="download"/><span>Download mission plan</span></button>}
           {structured && <button type="button" disabled={content === undefined} onClick={() => download(true)}><Icon name="download"/><span>Download .json</span></button>}
           {!Preview && <><button type="button" disabled={reading === undefined} onClick={() => exportRendered('html')}><Icon name="download"/><span>Download .html</span></button>
@@ -493,7 +494,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
           <button type="button" disabled={!collection?.members.length} onClick={() => setDialog('save')}><Icon name="repository"/><span>Save to repository…</span></button>
           <button type="button" disabled={!collection?.members.length} onClick={() => setDialog('issue')}><Icon name="external"/><span>Create GitHub issue…</span></button></>}
         </ActionMenu>
-        {!standalone && host.openArtifact && <button type="button" className="artifact-tool artifact-open-window" aria-label="Open in its own window" title="Open in its own window" onClick={() => void host.openArtifact!({ collectionId, artifactId }).catch(e => setError(errorText(e)))}><Icon name="external" size={14}/></button>}
+        {!standalone && host.openArtifact && <button type="button" className="artifact-tool artifact-open-window" aria-label="Open in its own window" title="Open in its own window" onClick={() => void host.openArtifact!({ collectionId, artifactId }).catch(e => setError(humanError(e)))}><Icon name="external" size={14}/></button>}
         <ActionMenu ref={moreMenu} label="Artifact actions" className="artifact-more-menu">
           {roadmap && <button type="button" disabled={shown !== latestNumber || !!artifact.retired || !!artifact.trackedPath} onClick={() => setRoadmapInput({ version: shown, markdown: '', existing: roadmap })}><Icon name="pencil"/><span>Edit roadmap milestones…</span></button>}
           <button type="button" disabled={content === undefined || !shown} onClick={() => setRoadmapInput({ version: shown, markdown: artifact.format === 'html' ? '' : currentText ?? '' })}><Icon name="artifact"/><span>Create implementation roadmap…</span></button>
@@ -502,7 +503,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
           )}><Icon name="send"/><span>{conversationId || onDiscuss ? 'Draft mission proposal in chat…' : 'Copy mission proposal brief'}</span></button>}
           {onDiscuss && <button type="button" onClick={() => void copy(discussionReference(), 'Copied artifact reference.')}><Icon name="copy"/><span>Copy artifact reference</span></button>}
           <button type="button" onClick={() => { setView('document'); setRenaming(true); }}><Icon name="pencil"/><span>Rename</span></button>
-          {!standalone && host.openArtifact && <button type="button" className="artifact-menu-window" onClick={() => void host.openArtifact!({ collectionId, artifactId }).catch(e => setError(errorText(e)))}><Icon name="external"/><span>Open in its own window</span></button>}
+          {!standalone && host.openArtifact && <button type="button" className="artifact-menu-window" onClick={() => void host.openArtifact!({ collectionId, artifactId }).catch(e => setError(humanError(e)))}><Icon name="external"/><span>Open in its own window</span></button>}
           <button type="button" disabled={!message || !onShowSession} title={!onShowSession && message ? 'Open it from the workspace window' : undefined} onClick={openMessage}><Icon name="chat"/><span>Open source message</span></button>
           <button type="button" disabled={!filePath || !workbench} onClick={openFile}><Icon name="file"/><span>Open source file</span></button>
           {artifact.trackedPath && <button type="button" onClick={() => void update({ stopTracking: true }, `Stopped following ${artifact.trackedPath}. Its versions are kept.`)}><Icon name="close"/><span>Stop syncing with file</span></button>}

@@ -96,6 +96,17 @@ type Engine struct {
 	startOnce         sync.Once
 	closeErr          error
 	capture           func(Snapshot, json.RawMessage) error
+	// The snapshot capture saves is derived from the journal, and saving it
+	// (a database write synced to disk) is slow: an event marks it due and
+	// capture.go writes the latest one outside e.mu, so reading the state
+	// (Snapshot, Info) never waits on a disk flush. snapshotVersion counts
+	// the snapshots taken (under e.mu); captureMu orders the writes, and
+	// savedVersion (under captureMu) is the newest written, so an older
+	// snapshot never overwrites a newer one.
+	snapshotVersion uint64
+	captureMu       sync.Mutex
+	savedVersion    uint64
+	captureWake     chan struct{}
 	// durable records what a later Runner needs to re-attach; nil disables it.
 	durable     func(Attachment) error
 	lastDurable []byte
@@ -1221,14 +1232,19 @@ func (e *Engine) recordLocked(value any) (ok, retry bool) {
 		e.state.Fault = fmt.Sprintf("event capture failed: %v", err)
 		return false, false
 	}
-	// The journal holds the event; the snapshot is derived from it and is
-	// saved again with the next event, or by the retry.
-	if err := e.persistLocked(); err != nil {
+	// The journal holds the event. What a later Runner re-attaches with is
+	// saved now; the snapshot, derived from the journal, is saved soon after
+	// outside the lock (capture.go), again with the next event, or by the retry.
+	if err := e.persistDurableLocked(); err != nil {
 		e.storageFailedLocked(err, false)
 		e.retryPersistLocked()
-	} else {
-		e.storageSavedLocked()
+		return true, false
 	}
+	if e.capture == nil {
+		e.storageSavedLocked()
+		return true, false
+	}
+	e.captureSoonLocked()
 	return true, false
 }
 
@@ -1503,6 +1519,10 @@ func (e *Engine) Close() error {
 			}
 		}
 		e.mu.Unlock()
+		// The ended conversation's snapshot is written before Close returns.
+		if err := e.flushCapture(); err != nil {
+			log.Printf("conversation %s: ended, but its state could not be saved: %v", e.state.ID, err)
+		}
 		_ = e.journal.Close()
 	})
 	return e.closeErr
@@ -1517,7 +1537,7 @@ func (e *Engine) Settings() json.RawMessage {
 }
 func (e *Engine) persistLocked() error {
 	if e.capture != nil {
-		if err := e.capture(e.snapshotLocked(), e.Settings()); err != nil {
+		if err := e.saveSnapshot(e.takeSnapshotLocked()); err != nil {
 			return err
 		}
 	}

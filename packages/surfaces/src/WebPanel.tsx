@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { ViewStateStore, WebWindowTarget } from '@lazybox/platform';
 import { useContextMenuContribution } from './ContextMenu';
@@ -82,7 +83,7 @@ export function WebPanel({ panelId = '', workspaceId, viewState, onPanelTitle, o
     try {
       await openWindow({ webId: panelId || crypto.randomUUID(), url: page, collectionId: workspaceId });
       onClosePanel?.();
-    } catch (error) { setDetachError(String(error)); }
+    } catch (error) { setDetachError(humanError(error)); }
   };
   // The panel header's right-click menu moves the page too.
   useContextMenuContribution<{ id?: string }>('panel', context => context.detail?.id === panelId && openWindow ? [{ label: 'Move to a new window', icon: 'external', disabled: !page && 'Open a page first', run: () => void detach() }] : []);

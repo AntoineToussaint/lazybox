@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { useState, type FormEvent } from 'react';
 import { Icon } from './Icons';
 import { AddComputerSheet } from './AddComputerSheet';
@@ -30,20 +31,20 @@ export function RunnersSettings() {
     if (!host?.add || !path.trim()) return;
     setAdding(true); setError('');
     try { await host.add(path.trim()); setPath(''); await directory.reread(); }
-    catch (failure) { setError(String(failure).replace(/^Error: /, '')); }
+    catch (failure) { setError(humanError(failure)); }
     finally { setAdding(false); }
   };
   const forget = async (row: RunnerView) => {
     if (!host?.forget) return;
     setError('');
     try { await host.forget(row.id); setPreferences(withoutRunner(preferences, row.id)); await directory.reread(); }
-    catch (failure) { setError(String(failure).replace(/^Error: /, '')); }
+    catch (failure) { setError(humanError(failure)); }
   };
   const remove = async (row: RunnerView) => {
     if (!host?.removeComputer || !row.listing) return;
     setError('');
     try { await host.removeComputer(row.listing.name); setPreferences(withoutRunner(preferences, row.id)); await directory.reread(); }
-    catch (failure) { setError(String(failure).replace(/^Error: /, '')); }
+    catch (failure) { setError(humanError(failure)); }
   };
   return <>
     <SettingsHeader title="Runners" description="Every Runner this window can show: Dev and Working, the installed app's, a standalone Runner or another checkout, and Runners on your other computers. A window shows its own Runner; another Runner on this computer shows only when you turn on Show in this window. The page shows one at a time; Workspaces, Agents, the Inbox and ⌘K show every Runner shown."/>

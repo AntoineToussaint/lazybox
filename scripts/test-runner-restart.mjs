@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture = await startRunnerFixture();
 const server = await createServer({...testViteCache(import.meta.url), configFile: false, root: fileURLToPath(new URL('../apps/web', import.meta.url)), plugins: [react()], server: { host: '127.0.0.1', port: 0, proxy: { '/lazybox.bench.v1.RunnerService/': { target: fixture.url } } } });
 const restarts = () => fixture.mutations.filter(m => m.method === 'RestartRunner').length;
@@ -49,7 +50,7 @@ try {
   await expect(indicator).toHaveText('Slow to respond');
   await expect(page.getByText('Could not refresh conversation history.', { exact: true })).toHaveCount(0);
   await expect(page.locator('.connection-error')).toHaveCount(0);
-  await page.screenshot({ path: '.cache/runner-health-slow.png' });
+  await reviewShot(page, { path: '.cache/runner-health-slow.png' });
   // A snapshot that stays late while the Runner answers everything else is a busy Runner, however long it
   // lasts: still "Slow to respond", never reconnecting (on a loaded machine Info took 5 to 33 s while the
   // Runner answered Version in 0.1 s, and the window called it gone).
@@ -59,7 +60,8 @@ try {
   await expect(indicator).toHaveText('Slow to respond');
   await expect(page.locator('.connection-error')).toHaveCount(0);
   // A Runner that answers nothing at all is the header's quiet Reconnecting…, never a red banner (that waits for minutes without a Runner).
-  const versionRpc = '**/Version';
+  // Every request, not only Info and Version: the window counts any answer as a Runner that is there.
+  const versionRpc = '**/lazybox.bench.v1.RunnerService/**';
   await page.route(versionRpc, route => route.fulfill({ status: 504, json: { code: 'deadline_exceeded', message: 'Fixture Runner did not answer' } }));
   await expect(indicator).toHaveText('Reconnecting…', { timeout: 20000 });
   await expect(page.locator('.connection-error')).toHaveCount(0);
@@ -84,7 +86,7 @@ try {
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('Agents, managed commands and terminals keep running');
   await expect(dialog.getByRole('button', { name: 'Restart Runner', exact: true })).toBeFocused();
-  await page.screenshot({ path: '.cache/runner-restart-confirm.png' });
+  await reviewShot(page, { path: '.cache/runner-restart-confirm.png' });
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   assert.equal(restarts(), 0, 'cancelling the confirmation restarted the Runner');
@@ -100,10 +102,10 @@ try {
   await expect.poll(() => fixture.runner.down).toBe(true);
   await page.waitForTimeout(1200);
   await expect(page.locator('.connection-error')).toHaveCount(0);
-  await page.screenshot({ path: '.cache/runner-restart-restarting.png' });
+  await reviewShot(page, { path: '.cache/runner-restart-restarting.png' });
   await expect(page.getByRole('status').filter({ hasText: 'Runner restarted.' })).toBeVisible({ timeout: 10000 });
   await expect(indicator).toHaveText('Restarted');
-  await page.screenshot({ path: '.cache/runner-restart-restarted.png' });
+  await reviewShot(page, { path: '.cache/runner-restart-restarted.png' });
   assert.equal(restarts(), 1, 'one confirmation must send exactly one restart');
   await expect(indicator).toHaveText('Connected', { timeout: 12000 });
   await expect(page.getByRole('status').filter({ hasText: 'Runner restarted.' })).toHaveCount(0);
@@ -120,7 +122,7 @@ try {
   const alert = page.getByRole('alert').filter({ hasText: 'Could not restart the Runner.' });
   await expect(alert).toContainText('no space left on device');
   await expect(indicator).toHaveText('Restart failed');
-  await page.screenshot({ path: '.cache/runner-restart-failed.png' });
+  await reviewShot(page, { path: '.cache/runner-restart-failed.png' });
   fixture.runner.restartError = '';
   await alert.getByRole('button', { name: 'Try again', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Runner restarted.' })).toBeVisible({ timeout: 10000 });
@@ -131,12 +133,12 @@ try {
   await expect(section.getByRole('button', { name: /Restart Runner/ })).toHaveCount(0, { timeout: 10000 });
   await expect(section).toContainText('Restart is not available for this Runner.');
   await expect(section).toContainText('make runner-service-stop');
-  await page.screenshot({ path: '.cache/runner-restart-unavailable.png' });
+  await reviewShot(page, { path: '.cache/runner-restart-unavailable.png' });
   assert.equal(restarts(), 3);
   assert.equal(fixture.calls.filter(c => ['OpenSession', 'Apply', 'CloseSession', 'StopSessionResources', 'CancelCommand', 'CloseTerminal'].includes(c.method)).length, 0, 'restarting touched an agent, command or terminal');
   await drainPageErrors(errors);assert.equal(errors.length, 0, errors.join('\n'));
   console.log('PASS: Restart Runner confirm (keyboard and Escape), restarting/restarted states without a disconnect alarm, retained draft, refused restart with retry, unavailable explanation. Fake Runner only.');
 } catch (error) {
-  if (page) await page.screenshot({ path: '.cache/runner-restart-failure.png', fullPage: true });
+  if (page) await reviewShot(page, { path: '.cache/runner-restart-failure.png', fullPage: true });
   throw error;
 } finally { await browser?.close(); await server.close(); await fixture.close(); }

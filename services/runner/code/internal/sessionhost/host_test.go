@@ -77,6 +77,20 @@ func fakeAgent() {
 			c := exec.Command("/bin/sleep", "300")
 			_ = c.Start()
 			emit(out, "grandchild", c.Process.Pid)
+		case m.Method == "groupcommand":
+			// A shell command as Codex's app-server runs one: the leader of
+			// a process group of its own, which starts a background job.
+			var script string
+			_ = json.Unmarshal(m.Params, &script)
+			c := exec.Command("/bin/sh", "-c", script)
+			c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+			pipe, _ := c.StdoutPipe()
+			_ = c.Start()
+			line, _ := bufio.NewReader(pipe).ReadString('\n')
+			loop, _ := strconv.Atoi(strings.TrimSpace(line))
+			emit(out, "groupcommand", []int{c.Process.Pid, loop})
+			out.Flush()
+			go func() { _ = c.Wait() }()
 		case m.Method == "exit":
 			out.Flush()
 			code, _ := strconv.Atoi(string(m.Params))
@@ -1311,4 +1325,53 @@ func TestANonJSONLineCutThroughACredentialDoesNotLeakIt(t *testing.T) {
 		}
 	}
 	_ = c.Release()
+}
+
+// An agent's command run as the leader of a process group of its own (as
+// Codex runs them) leaves a background busy loop: the session host stops it
+// once the command's shell has ended. A command still running is left until
+// the agent ends, and then stopped with it.
+func TestAnAgentHostStopsWhatItsCommandsLeftRunning(t *testing.T) {
+	dir := root(t)
+	ctx := deadline(t)
+	c, err := Launch(ctx, dir, Options{Kind: "agent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = c.Spawn(ctx, agentSpec()); err != nil {
+		t.Fatal(err)
+	}
+	m := next(t, c)
+	_ = c.Ack(m.Seq)
+	command := func(script string) (int, int) {
+		t.Helper()
+		params, _ := json.Marshal(script)
+		_ = c.Send(json.RawMessage(`{"method":"groupcommand","params":` + string(params) + `}`))
+		_, got := method(t, next(t, c))
+		var pids []int
+		if err := json.Unmarshal(got, &pids); err != nil || len(pids) != 2 {
+			t.Fatalf("fixture command: %s", got)
+		}
+		t.Cleanup(func() { _ = syscall.Kill(-pids[0], syscall.SIGKILL); _ = syscall.Kill(pids[1], syscall.SIGKILL) })
+		return pids[0], pids[1]
+	}
+	shell, loop := command("( while :; do :; done ) & echo $!; sleep 2.5")
+	running, still := command("( while :; do :; done ) & echo $!; sleep 300")
+	eventually(t, "the finished command's shell did not end", func() bool { return !alive(shell) })
+	eventually(t, "the busy loop a finished command left was not stopped", func() bool { return !alive(loop) })
+	if !alive(running) || !alive(still) {
+		t.Fatal("a command still running was stopped")
+	}
+	_ = c.Terminate()
+	for {
+		_, exit, err := c.Next(deadline(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if exit != nil {
+			break
+		}
+	}
+	_ = c.Release()
+	eventually(t, "the agent ended, and its running command kept going", func() bool { return !alive(running) && !alive(still) })
 }

@@ -31,6 +31,8 @@ try {
     if (method === 'GetProviderAvailability') return route.fulfill({ json: { providers: [] } });
     // Whether an extension adds to the message's actions (editing a sent one): a read too.
     if (method === 'ListExtensions') return route.fulfill({ json: { extensions: [], examples: [] } });
+    // The window's liveness check: it reads nothing and starts nothing.
+    if (method === 'Version') return route.fulfill({ json: {} });
     assert.equal(method, 'OpenSession', `unexpected provider RPC: ${method}`);
     opens.push(route.request().postDataJSON());
     return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ code: 'unavailable', message: 'Fixture stops before provider startup' }) });

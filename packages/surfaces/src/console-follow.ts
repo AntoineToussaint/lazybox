@@ -1,3 +1,4 @@
+import { listSessionCommands } from './command-list';
 import { useEffect, useRef } from 'react';
 import type { CommandStatus } from '@lazybox/protocol';
 import type { RunnerClient } from '@lazybox/client-core';
@@ -144,7 +145,7 @@ export function useRunFollowing(api: RunnerClient, sessionId: string, context: (
       if (updating) return; updating = true;
       try {
         const listedAt = Date.now();
-        const { commands } = await api.listCommands({ sessionId }, { signal: control.signal });
+        const { commands } = await listSessionCommands(api, sessionId, control.signal);
         if (control.signal.aborted) return;
         const now = Date.now(), news = watch.next(commands, listedAt, now);
         if (!news.fresh.length && !news.candidates.length) return;

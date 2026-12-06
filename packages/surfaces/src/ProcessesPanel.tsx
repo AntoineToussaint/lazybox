@@ -1,3 +1,4 @@
+import { panelError } from './human-error';
 import { peekProps } from './peek-model';
 import { useEffect, useRef, useState } from 'react';
 import type { HostedProcess, ProcessHosting, ProcessInventory } from '@lazybox/protocol';
@@ -5,7 +6,7 @@ import { useRunner } from './RunnerContext';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icons';
 import { requestTerminal } from './TerminalPanel';
-import { backendLabel, formatMemory, formatUptime, groupProcesses, listeningLabel, processState, stopConsequence } from './processes-model';
+import { backendLabel, formatMemory, formatUptime, groupProcesses, listeningLabel, machineLoad, processState, stopConsequence } from './processes-model';
 import type { ViewTarget } from './workspace-model';
 import './processes.css';
 import { contextMenu, copyText } from './ContextMenu';
@@ -33,7 +34,7 @@ function useProcesses() {
     const signal = alive.current?.signal;
     if (reading.current || signal?.aborted) return; reading.current = true;
     try { const next = await api.listProcesses({}, { signal, timeoutMs: 8000 }); if (!signal?.aborted) { setInventory(next); setError(''); } }
-    catch (e) { if (!signal?.aborted) setError(String(e)); }
+    catch (e) { const shown = panelError(e); if (!signal?.aborted && shown) setError(shown); }
     finally { reading.current = false; }
   };
   useEffect(() => {
@@ -65,7 +66,9 @@ export function ProcessesPanel({ workspaceId = '', onShowSession, onShowPanel }:
   const [notice, setNotice] = useState('');
   const processes = inventory?.processes || [];
   const groups = groupProcesses(processes, onlyHere ? workspaceId : '');
-  const orphans = processes.filter(p => !p.attached);
+  const orphans = processes.filter(p => !p.attached && p.kind !== 'escaped');
+  const escaped = processes.filter(p => p.kind === 'escaped');
+  const load = machineLoad(inventory?.machine);
   const counted = (kind: string) => processes.filter(p => p.attached && p.kind === kind).length;
   const summary = [plural(counted('agent'), 'agent'), plural(counted('command'), 'command'), plural(counted('terminal'), 'terminal')].join(' · ');
 
@@ -83,7 +86,7 @@ export function ProcessesPanel({ workspaceId = '', onShowSession, onShowPanel }:
 
   return <section className="processes-panel" aria-label="Hosted processes">
     <header className="processes-header">
-      <div className="processes-count"><strong>{inventory ? plural(processes.length - orphans.length, 'process', 'processes') + ' running' : 'Processes'}</strong>{inventory && <span>{summary}</span>}</div>
+      <div className="processes-count"><strong>{inventory ? plural(processes.length - orphans.length - escaped.length, 'process', 'processes') + ' running' : 'Processes'}</strong>{inventory && <span>{summary}</span>}{load && <span className={`processes-load${load.busy ? ' tone-warn' : ''}`} title="The machine's load average over the last minute: more than its cores means programs wait for one, the Runner included.">{load.label}</span>}</div>
       <div className="processes-tools">
         {workspaceId && <label className="processes-scope"><input type="checkbox" checked={onlyHere} onChange={e => setOnlyHere(e.target.checked)}/>This workspace only</label>}
         <button type="button" className="icon-button" aria-label="Refresh processes" title="Refresh" onClick={() => void refresh()}><Icon name="refresh" size={14}/></button>
@@ -118,6 +121,7 @@ function ProcessRow({ process: p, showWorkspace, canOpen, onOpen, onCopy, onStop
   const where = [
     p.kind === 'agent' ? agentTitle(p.provider, [], p.provider) : '',
     p.kind === 'command' && p.conversationTitle ? `in “${p.conversationTitle}”` : '',
+    p.kind === 'escaped' && p.conversationTitle ? `started in “${p.conversationTitle}”` : '',
     showWorkspace ? p.workspaceName : '',
   ].filter(place => place && place !== p.label);
   const facts = [
@@ -126,8 +130,9 @@ function ProcessRow({ process: p, showWorkspace, canOpen, onOpen, onCopy, onStop
     formatUptime(p.uptimeSeconds) && `up ${formatUptime(p.uptimeSeconds)}`,
     p.usage && `${p.usage.cpuPercent.toFixed(1)}% CPU`,
     p.usage && formatMemory(p.usage.memoryBytes),
-    p.usage && p.usage.processCount > 2 && plural(p.usage.processCount, 'process', 'processes'),
-    backendLabel(p.backend),
+    p.usage && (p.kind === 'escaped' ? p.usage.processCount > 1 : p.usage.processCount > 2) && plural(p.usage.processCount, 'process', 'processes'),
+    p.kind === 'escaped' && Number(p.cpuTimeSeconds) > 0 && `${formatUptime(p.cpuTimeSeconds)} of CPU used`,
+    backendLabel(p.backend, p.kind),
   ].filter(Boolean);
   return <li className={`process-row tone-${state.tone}`} aria-label={`${p.label}, ${state.label}`} tabIndex={0} {...peekProps({ kind: 'process', processId: p.id, title: p.label })} onContextMenu={contextMenu('process', () => [
     canOpen && { label: 'Open', icon: p.kind === 'agent' ? 'chat' : p.kind === 'command' ? 'output' : 'terminal', run: onOpen },

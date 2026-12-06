@@ -13,6 +13,7 @@ import {testViteCache} from './fixtures/vite-cache.mjs';
 import {createServer} from './fixtures/vite-cache.mjs';import react from '@vitejs/plugin-react';import {chromium,expect} from './fixtures/playwright.mjs';import {fileURLToPath} from 'node:url';import assert from 'node:assert/strict';import {mkdir} from 'node:fs/promises';import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const b64=value=>Buffer.from(JSON.stringify(value)).toString('base64');
 const fixture=await startRunnerFixture();const session=fixture.sessions[0];session.agents=[];session.status='ready';
 const root=session.workingDirectory;
@@ -49,7 +50,7 @@ try{
  const [first,token,tests]=[blocks.nth(0),blocks.nth(1),blocks.nth(2)];
  await expect(first.getByRole('button',{name:'Run in the terminal',exact:true})).toBeVisible();
  await expect(first.getByRole('button',{name:'Copy code'})).toBeVisible();
- await page.screenshot({path:'.cache/code-run-blocks.png'});
+ await reviewShot(page, {path:'.cache/code-run-blocks.png'});
 
  // ── Asking the agent (▾, no terminal) sends the exact block, beside the draft, which stays.
  const ask=async(block,name='Ask Claude to run it (no terminal)')=>{await block.getByRole('button',{name:'More ways to run'}).click();await menu.getByRole('menuitem',{name}).click();};
@@ -74,7 +75,7 @@ try{
  await expect.poll(()=>applies().length).toBe(2);
  assert.equal(applies()[1].body.message.text,'Run this and tell me the result:\n```sh\nmake test\n```','a console block goes as the script it runs');
  await expect(tests.locator('.code-run-chip')).toHaveText('Queued — runs after the current turn');
- await page.screenshot({path:'.cache/code-run-queued.png'});
+ await reviewShot(page, {path:'.cache/code-run-queued.png'});
  session.queued=0;session.busy=false;
  await expect(tests.locator('.code-run-chip')).toHaveText('Sent to Claude',{timeout:5000});
 
@@ -90,7 +91,7 @@ try{
  await expect(folder).toHaveValue(root);
  assert.deepEqual(await folder.locator('option').allTextContents(),[`Workspace root — ${root}`,`api — ${root}/api`,`web — ${root}/web`]);
  await expect(card.getByRole('button',{name:/^Run/})).toBeFocused();
- await page.screenshot({path:'.cache/code-run-confirm.png'});
+ await reviewShot(page, {path:'.cache/code-run-confirm.png'});
  await folder.selectOption(`${root}/api`);
  await card.getByRole('textbox',{name:'Script'}).focus();await page.keyboard.press('Enter');
  await expect.poll(()=>starts().length).toBe(1);
@@ -113,7 +114,7 @@ try{
  const failing=tests.getByRole('form',{name:'Run this yourself'});
  await failing.getByRole('button',{name:/^Run/}).click();
  await expect(tests.locator('.code-run-self .code-run-chip')).toHaveText(/^✗ exit 2/,{timeout:5000});
- await page.screenshot({path:'.cache/code-run-failed.png'});
+ await reviewShot(page, {path:'.cache/code-run-failed.png'});
  await tests.getByRole('button',{name:'Ask Claude to fix'}).click();
  await expect(composer).toHaveValue(/^a draft I am still writing\n\nI ran this myself and it failed \(exit 2\):\n```sh\nmake test\n```\nIts output:\n```text\n\$ make test\nexit 2\n```\nFind out why and fix it\.$/);
  await expect(composer).toBeFocused();
@@ -166,7 +167,7 @@ try{
  await first.focus();await page.keyboard.press('Alt+Enter');
  const readOnly=first.getByRole('form',{name:'Run this yourself'});
  await expect(readOnly.getByRole('note').first()).toHaveText('This conversation is read-only: Claude may not change anything here, but this command runs as you and can.');
- await page.screenshot({path:'.cache/code-run-read-only.png'});
+ await reviewShot(page, {path:'.cache/code-run-read-only.png'});
  await readOnly.getByRole('button',{name:/^Run/}).click();
  await expect.poll(()=>starts().length).toBe(4);
  await expect(readOnly).toHaveCount(0);
@@ -245,7 +246,7 @@ try{
  await expect(serverChip).toHaveText(/^Running · port 5173/,{timeout:5000});
  const selfRun=vite.locator('.code-run-self');
  await expect(selfRun.getByRole('button',{name:'Open preview'})).toBeVisible();
- await page.screenshot({path:'.cache/code-run-server.png'});
+ await reviewShot(page, {path:'.cache/code-run-server.png'});
  await selfRun.getByRole('button',{name:'Open preview'}).click();
  await expect(page.getByRole('textbox',{name:'Address',exact:true}).first()).toHaveValue('http://localhost:5173/');
  await selfRun.getByRole('button',{name:'Stop'}).click();
@@ -263,7 +264,7 @@ try{
  assert.equal(starts().length,5,'the action ran, not a command');
  const actionChip=api.locator('.code-run-self .code-run-chip');
  await expect(actionChip).toHaveText(`Running · port ${fixture.previewPort}action api/dev`);
- await page.screenshot({path:'.cache/code-run-action.png'});
+ await reviewShot(page, {path:'.cache/code-run-action.png'});
  await api.locator('.code-run-self').getByRole('button',{name:'Stop'}).click();
  await expect.poll(()=>fixture.mutations.some(m=>m.method==='StopWorkspaceAction'&&m.body.action==='api/dev')).toBe(true);
  await expect(actionChip).toHaveText(/^■ Stopped/,{timeout:5000});

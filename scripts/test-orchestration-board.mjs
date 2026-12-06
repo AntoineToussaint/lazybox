@@ -18,6 +18,7 @@ import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { testViteCache } from './fixtures/vite-cache.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const shots = fileURLToPath(new URL('../.cache/', import.meta.url));
 mkdirSync(shots, { recursive: true });
 let browser, server, fixture;
@@ -80,7 +81,7 @@ async function run(scheme) {
   // A card flags its overlap; review full holds new agents.
   await expect(panel.locator(`.mission-card[data-task="${rankTask.id}"] .flag-overlap`)).toContainText('Overlaps “Index the corpus”');
   await expect(panel.locator('.mission-review-held')).toContainText('1 task waits for your review; new agents are held');
-  await page.screenshot({ path: `${shots}orchestration-page-${scheme}.png` });
+  await reviewShot(page, { path: `${shots}orchestration-page-${scheme}.png` });
 
   // Tabs: ←/→ move, the choice stays.
   const tabs = panel.getByRole('tablist', { name: 'Mission views' });
@@ -102,7 +103,7 @@ async function run(scheme) {
   await gate.getByRole('button', {name:/after #/}).click();
   await expect(timeline.locator('.timeline-row.lit')).toContainText('reported done');
   await expect(timeline.locator('.timeline-row').filter({ hasText: 'Overlap:' })).toBeVisible();
-  await page.screenshot({ path: `${shots}orchestration-timeline-${scheme}.png` });
+  await reviewShot(page, { path: `${shots}orchestration-timeline-${scheme}.png` });
 
   await page.setViewportSize({ width: 640, height: 900 });
   await expect(timeline.locator('.timeline-lane-head').first()).toBeHidden();
@@ -123,7 +124,7 @@ async function run(scheme) {
   await listRead;
   await expect(threads.first()).toContainText('Index the corpus');
   await expect(panel.locator('.thread-message.kind-report')).toContainText('Indexed 1,204 files');
-  await page.screenshot({ path: `${shots}orchestration-messages-${scheme}.png` });
+  await reviewShot(page, { path: `${shots}orchestration-messages-${scheme}.png` });
 
   await panel.getByRole('checkbox', { name: 'Rank results' }).check();
   await panel.getByLabel('Mission message', {exact:true}).fill('Use contract v2');
@@ -143,7 +144,7 @@ async function run(scheme) {
   await expect(panel.locator('.mission-leases tbody tr')).toContainText('search/lex/');
   await expect(panel.locator('.lease-mode')).toHaveText('exclusive');
   await expect(panel.locator('.overlap-list li')).toContainText('Index the corpus and Rank results both changed search/rank.go');
-  await page.screenshot({ path: `${shots}orchestration-leases-${scheme}.png` });
+  await reviewShot(page, { path: `${shots}orchestration-leases-${scheme}.png` });
   await tabs.getByRole('tab', { name: 'Tasks' }).click();
   await expect(panel.locator('.mission-columns')).toBeVisible();
   await tabs.getByRole('tab', { name: /Timeline/ }).click();

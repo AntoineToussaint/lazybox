@@ -13,6 +13,7 @@ import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { testViteCache } from './fixtures/vite-cache.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
 const now = Date.now(), ms = value => String(value);
 const data = value => Buffer.from(JSON.stringify(value)).toString('base64');
@@ -82,7 +83,7 @@ try {
     for (const box of await phone.locator('.remote-row-open').evaluateAll(rows => rows.map(row => row.getBoundingClientRect().height))) assert.ok(box >= 44, 'rows are thumb-sized');
   }
   await phone.setViewportSize({ width: 390, height: 844 });
-  await phone.screenshot({ path: '/tmp/lazybox-phone-inbox.png' });
+  await reviewShot(phone, { path: '/tmp/lazybox-phone-inbox.png' });
 
   // Approve from the phone.
   await approvalRow.locator('.remote-row-open').click();
@@ -102,7 +103,7 @@ try {
   const composer = phone.getByRole('textbox', { name: 'Message' });
   const composerBox = await composer.boundingBox();
   assert.ok(composerBox.y + composerBox.height <= 844, 'the composer stays on screen');
-  await phone.screenshot({ path: '/tmp/lazybox-phone-approval.png' });
+  await reviewShot(phone, { path: '/tmp/lazybox-phone-approval.png' });
   await approval.getByRole('button', { name: 'Allow once' }).click();
   await expect.poll(() => f.mutations.filter(m => m.method === 'Apply' && m.body.approval).map(m => [m.body.sessionId, m.body.approval.requestId, m.body.approval.decision, m.device])).toEqual([['approval-session', 'a-deps', 'DECISION_ACCEPT', [...f.remote.devices.keys()][0]]]);
   // The phone's back gesture returns to the inbox.
@@ -145,7 +146,7 @@ try {
   await expect.poll(()=>nextRequests().length).toBe(2);
   assert.equal(nextRequests()[0].body.operationId, nextRequests()[1].body.operationId);
   await expect(composer).toHaveValue('');
-  await phone.screenshot({ path: '/tmp/lazybox-phone-conversation.png' });
+  await reviewShot(phone, { path: '/tmp/lazybox-phone-conversation.png' });
   await phone.getByRole('button', { name: 'Back to inbox' }).click();
   await expect(phone.locator('.group-review')).toHaveCount(0);
 

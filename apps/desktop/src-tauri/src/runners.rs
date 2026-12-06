@@ -144,6 +144,16 @@ pub struct Runners {
     allowed: Mutex<HashSet<String>>,
 }
 
+impl Runners {
+    /// Every Runner origin the app's pages may call besides their own (runner_http).
+    pub fn allowed_origins(&self) -> Vec<String> {
+        self.allowed
+            .lock()
+            .map(|allowed| allowed.iter().cloned().collect())
+            .unwrap_or_default()
+    }
+}
+
 const ADDED_LIMIT: usize = 32;
 const PROBE: Duration = Duration::from_millis(250);
 

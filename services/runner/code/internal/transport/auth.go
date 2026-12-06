@@ -522,13 +522,15 @@ func agentDenial(method string) string {
 // owner is the bearer in the owner's endpoint file; agents verifies scoped
 // execution and terminal credentials, and nil accepts the owner alone.
 func LocalAuthority(owner string, agents AgentCredentials) []grpc.ServerOption {
+	// Authorized calls only take a slot: a refused one costs nothing more.
+	admission := NewAdmission(admissionSlots, admissionWait)
 	return []grpc.ServerOption{
 		grpc.ChainUnaryInterceptor(func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 			who, err := authorize(ctx, owner, agents, info.FullMethod, req)
 			if err != nil {
 				return nil, err
 			}
-			return handler(context.WithValue(ctx, principalKey{}, who), req)
+			return admission.Unary(context.WithValue(ctx, principalKey{}, who), req, info, handler)
 		}),
 		grpc.ChainStreamInterceptor(func(srv any, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
 			who, err := authorize(stream.Context(), owner, agents, info.FullMethod, nil)

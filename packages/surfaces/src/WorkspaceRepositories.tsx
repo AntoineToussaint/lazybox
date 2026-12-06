@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { ConnectError } from '@lazybox/client-core';
 import { useEffect, useRef, useState } from 'react';
 import type { Collection, Repository } from '@lazybox/protocol';
@@ -51,7 +52,7 @@ export function WorkspaceRepositories({ workspace, onClose, onSaved, chooseRepos
     void api.listRepositories({}, { signal: controller.signal }).then(value => {
       if (!controller.signal.aborted) setRepos(value.repositories);
     }).catch(error => {
-      if (!controller.signal.aborted) setError(String(error));
+      if (!controller.signal.aborted) setError(humanError(error));
     }).finally(() => {
       if (!controller.signal.aborted) setLoading(false);
     });

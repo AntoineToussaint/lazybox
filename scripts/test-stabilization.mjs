@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 const channel=fixture.openEvents('alpha-session');
 channel.push({type:'operation_accepted',text:'FIRST_PROMPT'});
@@ -68,7 +69,7 @@ try {
  await page.getByRole('navigation',{name:'Workspace conversations'}).getByRole('button',{name:/Conversation alpha-session/}).click();
  await page.getByRole('button',{name:'the file',exact:true}).click({modifiers:['Alt']});
  const preview=page.getByRole('dialog',{name:'File preview',exact:true});await expect(preview).toContainText('A retained file.');await expect(preview.locator('.monaco-editor')).toBeVisible();assert.ok((await preview.boundingBox()).height>700,'file surface must use the available height');
- assert.equal(fixture.calls.filter(call=>call.method==='ReadWorkspaceFile').at(-1).body.path,'api/README.md');await page.screenshot({path:'/tmp/lazybox-file-preview.png'});await page.getByRole('button',{name:'Close file preview'}).click();
+ assert.equal(fixture.calls.filter(call=>call.method==='ReadWorkspaceFile').at(-1).body.path,'api/README.md');await reviewShot(page, {path:'/tmp/lazybox-file-preview.png'});await page.getByRole('button',{name:'Close file preview'}).click();
  await page.getByRole('navigation',{name:'Workspace conversations'}).getByRole('button',{name:/Saved conversation/}).click();
  await expect(page.getByRole('textbox',{name:'Message',exact:true})).toBeEnabled();
  const before=fixture.mutations.length;assert.equal(fixture.mutations.some(m=>m.method==='ResumeSession'),false);
@@ -109,6 +110,6 @@ try {
  await expect(banner).toHaveCount(0);
  assert.deepEqual(fixture.mutations.filter(m=>m.method==='ResumeSession').at(-1).body,{sessionId:'alpha-session'});
  assert.equal(fixture.sessions.some(s=>s.id==='alpha-session-continued'),false,'Resume started a second conversation');
- await page.screenshot({path:'/tmp/lazybox-stabilization.png'});
+ await reviewShot(page, {path:'/tmp/lazybox-stabilization.png'});
  await drainPageErrors(errors);assert.deepEqual(errors,[],'no page errors');console.log('PASS: rename identity and placement, retained long transcript, earlier messages, reading position, deleted workspace history, visible replay failure/retry, file preview, send-to-resume and successor restoration, a conversation failed by a lost stream recovering on re-adoption and Resume reconnecting in place. Fixture only.');
 } finally {await browser?.close();await server.close();await fixture.close();}

@@ -210,6 +210,10 @@ service RunnerService {
   rpc UndoDeletion(UndoDeletionRequest) returns (ListPendingDeletionsResponse);
   rpc PreviewWorkspaceDeletion(CollectionRequest) returns (WorkspaceDeletionPreview);
   rpc DeleteWorkspace(DeleteWorkspaceRequest) returns (CollectionResponse);
+  // Owner only. Makes a repository whose source copy is gone a worktree of
+  // its repository's current registration again, keeping its branch and every
+  // file (WorkspaceDeletionPreview.repairs offers it).
+  rpc RepairWorkspaceMember(RepairWorkspaceMemberRequest) returns (CollectionResponse);
   rpc ContinueSession(ContinueSessionRequest) returns (SessionResponse);
   // Opens a new conversation that continues another, in the same workspace,
   // on any subscription of any agent, and sends it a brief of the source.
@@ -2557,6 +2561,12 @@ message TerminalEvent {
 message WriteTerminalRequest {
   string terminal_id = 1;
   bytes data = 2;
+  // Who is typing (one id per terminal view) and the number of this chunk
+  // among theirs, from 1. A chunk sent again after a lost answer (the Runner
+  // briefly out of reach) carries the same pair, and the Runner types it once.
+  // Empty writer: every request is typed, as before.
+  string writer = 3;
+  uint64 sequence = 4;
 }
 message ResizeTerminalRequest {
   string terminal_id = 1;
@@ -2636,6 +2646,25 @@ message WorkspaceDeletionPreview {
   bool supports_keep_artifacts = 5;
   // Human-readable reasons for each repository requiring discard consent.
   repeated string discard_reasons = 6;
+  // Repositories whose source copy is gone but which can be repaired instead
+  // of deleted (RepairWorkspaceMember).
+  repeated WorkspaceMemberRepair repairs = 7;
+}
+message WorkspaceMemberRepair {
+  // The workspace's repository (member) name.
+  string repository = 1;
+  // The registration that takes it: the current copy of the same repository.
+  string source = 2;
+  // Its branch was never pushed: the repair starts it again at the
+  // workspace's base, keeping the files as changes (needs from_base).
+  bool from_base = 3;
+  string reason = 4;
+}
+message RepairWorkspaceMemberRequest {
+  string collection_id = 1;
+  string repository = 2;
+  // Consent to start the branch again at the workspace's base.
+  bool from_base = 3;
 }
 message DeleteWorkspaceRequest {
   string collection_id = 1;
@@ -2780,7 +2809,7 @@ message ProcessUsage {
 message HostedProcess {
   // The session host's id.
   string id = 1;
-  // "agent", "command" or "terminal".
+  // "agent", "command", "terminal", or "escaped" (cpu_time_seconds).
   string kind = 2;
   // "sessionhost" or "tmux": what started this process's host; "run" for a
   // `lazybox run` that went on in the background, which has no session host
@@ -2808,6 +2837,19 @@ message HostedProcess {
   ProcessUsage usage = 18;
   // TCP ports a command's processes listen on.
   repeated uint32 ports = 19;
+  // Kind "escaped": a process group an agent or a command of this Runner
+  // started that left every session host (re-parented, or detached on
+  // purpose) and runs with no owner; id is "escaped:<pgid>", StopProcess
+  // stops it. This is the CPU it has used since it started.
+  int64 cpu_time_seconds = 20;
+}
+// The whole machine's load, so starvation shows even when no process here
+// is the cause.
+message MachineLoad {
+  double load1 = 1;
+  double load5 = 2;
+  double load15 = 3;
+  uint32 cores = 4;
 }
 message ProcessHosting {
   // The backend new processes use, and the Runner configuration's default.
@@ -2824,6 +2866,8 @@ message ProcessInventory {
   ProcessHosting hosting = 2;
   // Hosts that could not be listed, for example an unreadable directory.
   string problem = 3;
+  // Absent when the system does not say.
+  MachineLoad machine = 4;
 }
 message CleanUpOrphanProcessesResponse {
   uint32 stopped = 1;

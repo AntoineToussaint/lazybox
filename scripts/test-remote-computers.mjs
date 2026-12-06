@@ -18,6 +18,7 @@ import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const dev = await startRunnerFixture(), box = await startRunnerFixture();
 dev.versionInfo.version = '0.1.22-dev';
 box.versionInfo.version = '0.1.22';
@@ -110,7 +111,7 @@ try {
       const options = sheet.getByRole('listbox', { name: 'SSH hosts' }).getByRole('option');
       await expect(options).toHaveCount(3);
       await expect(options.first()).toContainText('me@10.0.0.2');
-      await sheet.screenshot({ path: `.cache/remote-computers-hosts-${scheme}.png` });
+      await reviewShot(sheet, { path: `.cache/remote-computers-hosts-${scheme}.png` });
 
       // A host that does not answer: the step fails in plain words; Back returns to the list.
       await filter.fill('offline-box');
@@ -135,7 +136,7 @@ try {
       await expect(sheet.locator('.add-computer-steps')).toContainText('Linux arm64 · systemd · 38 GB free');
       await expect(sheet.getByRole('status')).toContainText('build-box is added');
       assert.deepEqual(state.adds, ['offline-box', 'build-box']);
-      await sheet.screenshot({ path: `.cache/remote-computers-steps-${scheme}.png` });
+      await reviewShot(sheet, { path: `.cache/remote-computers-steps-${scheme}.png` });
       await sheet.getByRole('button', { name: 'Done' }).click();
       await expect(sheet).toHaveCount(0);
 
@@ -189,7 +190,7 @@ try {
       await expect(page.getByRole('combobox', { name: 'Workspace', exact: true }).locator('option:checked')).toHaveText('GPU training');
       await expect.poll(() => calls(box, 'GetCollection').length + calls(box, 'ListCollections').length).toBeGreaterThan(before);
       await page.mouse.move(0, 0);
-      await page.screenshot({ path: '.cache/remote-computers-page-dark.png' });
+      await reviewShot(page, { path: '.cache/remote-computers-page-dark.png' });
 
       // Remove: forgotten here (and revoked there); the sidebar has one computer again.
       await settings();

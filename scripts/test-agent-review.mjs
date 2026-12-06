@@ -19,6 +19,7 @@ import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import {testViteCache} from './fixtures/vite-cache.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 const author=fixture.sessions[0];
 Object.assign(author,{title:'Harden the handler',provider:'claude',status:'ready',busy:false,agents:[{id:'root',name:'Main agent',status:'done'}]});
@@ -58,7 +59,7 @@ try{
  // 1. One click: Codex (the other provider than Claude, the author) reviews the changes.
  const reviewWith=changes.getByRole('group',{name:'Review with another agent'});
  await expect(reviewWith.getByRole('button',{name:'Review with Codex'})).toBeVisible();
- await page.screenshot({path:'.cache/agent-review-start.png'});
+ await reviewShot(page, {path:'.cache/agent-review-start.png'});
  fixture.runnerSettings.review = {...fixture.runnerSettings.review,loop:'off'};
  await reviewWith.getByRole('button',{name:'Review with Codex'}).click();
  await expect.poll(()=>starts().length).toBe(1);
@@ -89,7 +90,7 @@ try{
  await expect(tray.locator('.review-tray-list').getByRole('listitem')).toHaveCount(1);
  await tray.getByRole('combobox',{name:'Severity'}).selectOption('');
  await expect(tray.getByRole('combobox',{name:'Author'})).toContainText('Codex');
- await page.screenshot({path:'.cache/agent-review-findings.png'});
+ await reviewShot(page, {path:'.cache/agent-review-findings.png'});
  // In the diff: a finding card with its severity, title and triage.
  const finding=changes.getByRole('article',{name:'Blocker finding on lines 3–4'});
  await expect(finding).toContainText('The error is logged, not returned');await expect(finding).toContainText('from Codex');
@@ -146,7 +147,7 @@ try{
  // 6. The author's conversation shows the outcome.
  const card=page.locator('.messages:visible').getByRole('group',{name:'Codex review'});
  await expect(card).toContainText('Codex reviewed changes · 1 blocker',{timeout:15000});
- await page.screenshot({path:'.cache/agent-review-card.png'});
+ await reviewShot(page, {path:'.cache/agent-review-card.png'});
  await card.getByRole('button',{name:'Open review'}).click();
  await expect(tray.getByRole('list',{name:'Agent reviews'})).toContainText('Codex reviewed changes · 1 blocker');
 
@@ -205,7 +206,7 @@ try{
  await expect(turnCard).not.toContainText('Clean');
  await expect(turnCard.getByRole('button',{name:'Send 2 findings to Claude'})).toHaveClass(/primary/);
  await expect(turnCard.getByRole('button',{name:'Open review'})).not.toHaveClass(/primary/);
- await page.screenshot({path:'.cache/agent-review-majors-open.png'});
+ await reviewShot(page, {path:'.cache/agent-review-majors-open.png'});
  const sentBefore=fixture.mutations.filter(m=>m.method==='Apply').length;
  const authorBox=page.locator('section.panel-chat:visible').getByRole('textbox',{name:'Message',exact:true});
  await authorBox.fill('Keep my draft');
@@ -272,7 +273,7 @@ try{
  await expect(brief).toHaveValue(/You are an independent reviewer/);
  await page.getByRole('button',{name:'Save agent settings'}).click();
  await expect.poll(()=>fixture.mutations.filter(m=>m.method==='SaveRunnerSettings').at(-1)?.body.review?.template||'').toBe('');
- await page.screenshot({path:'.cache/agent-review-settings.png'});
+ await reviewShot(page, {path:'.cache/agent-review-settings.png'});
 
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
  for(const active of fixture.reviewOf('alpha').runs.filter(r=>r.scope==='changes' && r.state==='running'))fixture.finishReview(active.id);

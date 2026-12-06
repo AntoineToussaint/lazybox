@@ -42,8 +42,10 @@ func (s *store) attach(a Attachment) error {
 // received so far. Readers of the journal see an event as soon as it is
 // written, before the receive loop saves the snapshot under the engine's
 // lock; taking that lock (Snapshot) waits for the save.
+// persisted is the snapshot the store holds once the engine has saved its
+// latest state (it saves it soon after each event, outside its lock).
 func persisted(e *Engine, s *store) Snapshot {
-	e.Snapshot()
+	_ = e.flushCapture()
 	snapshot, _ := s.saved()
 	return snapshot
 }

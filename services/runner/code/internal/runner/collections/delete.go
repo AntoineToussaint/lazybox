@@ -60,6 +60,18 @@ func (m *Manager) deletionPreview(ctx context.Context, c Collection, active func
 				p.DiscardReasons = append(p.DiscardReasons, member.Name+": files remain after Git worktree registration was removed.")
 				continue
 			}
+			if other, ok := foreignWorktree(c, member); ok {
+				// Its source was re-cloned or replaced and the checkout
+				// re-added from the new clone. Its commits are that
+				// repository's; only the checkout's files go.
+				reason := member.Name + ": its checkout now belongs to another repository (" + other + ") than the one Lazybox recorded, so it cannot be removed as this workspace's worktree. Discarding deletes its files; that repository keeps its commits and branches, and its record of this checkout is pruned."
+				if changed, err := m.worktreeFileReason(ctx, member.Path); err == nil && changed != "" {
+					reason += " It has " + changed + "."
+				}
+				p.Dirty = append(p.Dirty, member.Name)
+				p.DiscardReasons = append(p.DiscardReasons, reason)
+				continue
+			}
 			return p, fmt.Errorf("%s: %w", member.Name, err)
 		}
 		reason, err := m.worktreeFileReason(ctx, member.Path)
@@ -277,11 +289,21 @@ func (m *Manager) FinishDeletion(ctx context.Context, id string, discard bool, a
 			return fail(err)
 		}
 	}
+	// Repositories whose stale record of a deleted checkout is pruned once
+	// its files are gone.
+	var prune []string
 	for _, member := range c.Members {
 		m.mu.Lock()
 		repo, ok := m.repos[member.RepositoryID]
 		verified := ok && m.common[repo.ID] == member.CommonDir
 		m.mu.Unlock()
+		if other, foreign := foreignWorktree(c, member); foreign {
+			if !discard {
+				return fail(fmt.Errorf("%s: its checkout belongs to another repository; review and explicitly discard", member.Name))
+			}
+			prune = append(prune, other)
+			continue // Its files go with the workspace folder below.
+		}
 		if missingMemberSource(c, member) {
 			if _, err := os.Lstat(member.Path); errors.Is(err, os.ErrNotExist) {
 				continue // A previous attempt may already have removed this member.
@@ -320,6 +342,12 @@ func (m *Manager) FinishDeletion(ctx context.Context, id string, discard bool, a
 	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fail(err)
+	}
+	for _, common := range prune {
+		// Prune drops only records whose checkout is gone: nothing live in
+		// that repository is touched. Best effort: a stale record only
+		// keeps its branch from being checked out elsewhere.
+		_, _ = m.git(ctx, common, "worktree", "prune")
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -490,4 +518,47 @@ func makeRemovable(root string) error {
 		return nil
 	}
 	return err
+}
+
+// foreignWorktree reports the repository (its common Git directory) a member
+// now belongs to when its checkout, in its own place in the workspace, is a
+// worktree of another repository than the one Lazybox recorded: its .git is a
+// file naming <other>/worktrees/<name>. A Git directory or a whole repository
+// in its place is not a checkout and never counts: its commits may exist
+// nowhere else.
+func foreignWorktree(c Collection, member Member) (string, bool) {
+	if member.Path != filepath.Join(c.Root, member.Name) {
+		return "", false
+	}
+	if canonical, err := filepath.EvalSymlinks(member.Path); err != nil || canonical != member.Path {
+		return "", false
+	}
+	link := filepath.Join(member.Path, ".git")
+	info, err := os.Lstat(link)
+	if err != nil || !info.Mode().IsRegular() {
+		return "", false
+	}
+	data, err := os.ReadFile(link)
+	if err != nil {
+		return "", false
+	}
+	admin, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir:")
+	if !ok {
+		return "", false
+	}
+	admin = strings.TrimSpace(admin)
+	if !filepath.IsAbs(admin) {
+		admin = filepath.Join(member.Path, admin)
+	}
+	if filepath.Base(filepath.Dir(admin)) != "worktrees" {
+		return "", false
+	}
+	other, err := filepath.EvalSymlinks(filepath.Dir(filepath.Dir(admin)))
+	if err != nil || other == member.CommonDir {
+		return "", false
+	}
+	if _, err := os.Stat(filepath.Join(admin, "gitdir")); err != nil {
+		return "", false
+	}
+	return other, true
 }

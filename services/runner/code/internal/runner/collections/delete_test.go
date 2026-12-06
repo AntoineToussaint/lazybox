@@ -894,3 +894,36 @@ func TestDeletionRemovesReadOnlyTrees(t *testing.T) {
 		t.Fatalf("the link's target changed: %v %v", info.Mode(), err)
 	}
 }
+
+// A member whose checkout now belongs to another repository (its source was
+// re-cloned or replaced, and the checkout re-added from the new clone) never
+// blocks deleting the workspace with "worktree belongs to a different
+// repository": it is reported damaged, deleted only with discard consent,
+// and the other repository keeps its commits while its stale record of the
+// checkout is pruned. Neither repository loses a branch.
+func TestDeleteMemberThatBelongsToAnotherRepository(t *testing.T) {
+	repo := repoTest(t)
+	m := newTest(t, t.TempDir(), repo)
+	c, err := m.Create(context.Background(), "moved-source", specTest(repo.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	member := c.Members[0]
+	other := repoTest(t)
+	gitTest(t, repo.Path, "worktree", "remove", member.Path)
+	gitTest(t, other.Path, "worktree", "add", "-b", "other-work", member.Path)
+	if err := m.validate(context.Background(), member); err == nil || !strings.Contains(err.Error(), "different repository") {
+		t.Fatalf("fixture is not the reported damage: %v", err)
+	}
+	preview, err := m.PreviewDeletion(context.Background(), c.ID, func(string) bool { return false })
+	if err != nil || len(preview.DiscardReasons) != 1 || !strings.Contains(preview.DiscardReasons[0], other.Path) {
+		t.Fatalf("the preview does not say whose checkout it is: %+v, %v", preview, err)
+	}
+	assertDiscardDeletes(t, m, repo, c)
+	if listed := gitTest(t, other.Path, "worktree", "list", "--porcelain"); strings.Contains(listed, member.Path) {
+		t.Fatalf("the other repository still records the deleted checkout:\n%s", listed)
+	}
+	if gitTest(t, other.Path, "rev-parse", "--verify", "refs/heads/other-work") == "" {
+		t.Fatal("the other repository lost its branch")
+	}
+}

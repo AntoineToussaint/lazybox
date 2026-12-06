@@ -1,3 +1,4 @@
+import { nextSendDecision } from './next-send';
 import { DetachedVoiceFocus } from './voice/VoiceFocus';
 import { workspaceSpeaker } from './voice/voice-floor';
 import { Icon } from './Icons';
@@ -535,10 +536,12 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   const [nextPriority, setNextPriority] = useState<{session: string; text: string; delivery: NextDelivery}>();
   // A second shortcut can arrive before the first receipt. Keep its draft
   // editable; an edit withdraws the request to send that particular text.
+  // One that cannot go yet waits (next-send.ts): never dropped on a passing condition.
   useEffect(() => {
-    if (sending || !nextPriority) return;
+    const decision = nextSendDecision(nextPriority, { sending, session: sessionID, message, uncertainSend: !!uncertainSend, canSend });
+    if (decision === 'none' || decision === 'wait') return;
     setNextPriority(undefined);
-    if (nextPriority.session !== sessionID || uncertainSend || nextPriority.text !== message || !canSend) return;
+    if (decision === 'drop' || !nextPriority) return;
     immediateSend.current = {at: Date.now(), delivery: nextPriority.delivery};
     composer.current?.form?.requestSubmit();
   }, [sending, nextPriority, sessionID, uncertainSend, message, canSend]);
@@ -1005,7 +1008,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
             <span>{run.reviewerLabel}{run.paused ? ' · Paused' : run.phase === 'triage' ? ' · Findings ready' : run.phase === 'fixing' ? ' · Fixes in progress' : ''}</span>
             <button type="button" onClick={() => showReview({collectionId: chatReview.workspaceId, reviewId: run.id})}>View review</button>
           </div>)}
-          {sending && nextPriority?.session === sessionID && <p role="status" className="composer-hint">Your next message will send when this delivery is confirmed.</p>}
+          {nextPriority?.session === sessionID && <p role="status" className="composer-hint">Your next message will send when this delivery is confirmed.</p>}
           {!sending && followUpText && <p className="composer-hint">Next draft saved for after this send: {followUpText}</p>}
           {!talking && <Composer workingTurn={workingTurn} textarea={composer} fileInput={fileInput} agentName={agentName} embedded={embedded} session={session} sessionID={sessionID} viewState={viewState} keymap={keymap}
             talkButton={talkAvailable && <button type="button" className="talk-start" disabled={sending || restoring || !!uncertainSend || draftToSend()}

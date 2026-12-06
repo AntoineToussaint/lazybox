@@ -99,7 +99,7 @@ export class RunnerLink {
         const next: ConnectionState = this.now() - this.unreachableSince >= this.downAfterMs ? 'down' : 'reconnecting';
         if (this.state !== next) { this.state = next; this.notify(); }
         // A probe never keeps a process alive by itself (Node: tests, the CLI).
-        await new Promise(resolve => { const timer: { unref?(): void } = setTimeout(resolve, (this.options.probeDelay ?? probeDelay)(attempt)); timer.unref?.(); });
+        await new Promise(resolve => { const timer = setTimeout(resolve, (this.options.probeDelay ?? probeDelay)(attempt)) as unknown as { unref?(): void }; timer.unref?.(); });
       }
     } finally { this.probing = false; }
   }

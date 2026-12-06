@@ -59,7 +59,8 @@ try {
   await expect(indicator).toHaveText('Slow to respond');
   await expect(page.locator('.connection-error')).toHaveCount(0);
   // A Runner that answers nothing at all is the header's quiet Reconnecting…, never a red banner (that waits for minutes without a Runner).
-  const versionRpc = '**/Version';
+  // Every request, not only Info and Version: the window counts any answer as a Runner that is there.
+  const versionRpc = '**/lazybox.bench.v1.RunnerService/**';
   await page.route(versionRpc, route => route.fulfill({ status: 504, json: { code: 'deadline_exceeded', message: 'Fixture Runner did not answer' } }));
   await expect(indicator).toHaveText('Reconnecting…', { timeout: 20000 });
   await expect(page.locator('.connection-error')).toHaveCount(0);

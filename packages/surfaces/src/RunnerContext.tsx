@@ -95,7 +95,13 @@ export function useRunnerState(connection: RunnerConnection, expectRestart?: () 
         // feeds it, and it probes with Version, which reads nothing). Info is
         // the heaviest question the window asks: one that comes too late from
         // a Runner that still answers is a busy Runner, never an outage.
-        if (!control.signal.aborted) setSlow(ConnectError.from(error).code === Code.DeadlineExceeded);
+        if (!control.signal.aborted) {
+          const late = ConnectError.from(error).code === Code.DeadlineExceeded;
+          setSlow(late);
+          // Late is busy or gone: the link probes with Version, which says
+          // which. One that answers keeps the window connected (and slow).
+          if (late) link.unreachable();
+        }
       }
       finally {
         updating = false;
@@ -111,7 +117,7 @@ export function useRunnerState(connection: RunnerConnection, expectRestart?: () 
     // Poll faster while a restart is under way, so the window reconnects promptly.
     void update(); const timer = setInterval(() => void update(), restarting ? 1000 : 3000);
     return () => { control.abort(); clearInterval(timer); };
-  }, [api, revision, restarting]);
+  }, [api, link, revision, restarting]);
   const restartRunner = useCallback(async () => {
     if (pending.current) return;
     const waiting = { previous: latest.current?.instanceId || '', deadline: Date.now() + RESTART_TIMEOUT_MS };

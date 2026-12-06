@@ -1,9 +1,9 @@
-import { test } from 'node:test';
+import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TestGuard, testBinaries, timeoutLine } from './go-test-guard.mjs';
 import { UNIT_TEST_TIMEOUT_MS } from './unit-test-timeouts.mjs';
@@ -93,13 +93,40 @@ test('only the go command\'s own test binaries are candidates', () => {
 
 const hasGo = spawnSync('go', ['version']).status === 0;
 
-test('a hung test is stopped with a goroutine dump and named; the run fails and the next package still runs', { skip: !hasGo && 'needs go' }, async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'lazybox-go-guard-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  await writeFile(join(dir, 'go.mod'), 'module example.com/guard\n\ngo 1.21\n');
-  await writeFile(join(dir, 'hang_test.go'), 'package guard\n\nimport (\n\t"testing"\n\t"time"\n)\n\nfunc TestFine(t *testing.T) {}\n\nfunc TestHangs(t *testing.T) {\n\ttime.Sleep(time.Second)\n\tt.Run("inner", func(t *testing.T) { t.Log("waiting"); time.Sleep(time.Hour) })\n}\n');
-  await mkdir(join(dir, 'other'));
-  await writeFile(join(dir, 'other', 'other_test.go'), 'package other\n\nimport "testing"\n\nfunc TestOther(t *testing.T) {}\n');
+// The fixtures below are compiled here, before the tests time anything: on a
+// cold build cache (a fresh CI machine) compiling the testing package and the
+// fixtures took most of the 30 s every unit test has, and the hung-test case
+// ran out of it. The tests then measure only what the guard does.
+const fixtures = {};
+before(async () => {
+  if (!hasGo) return;
+  const write = async (root, files) => {
+    for (const [name, text] of Object.entries(files)) {
+      await mkdir(dirname(join(root, name)), { recursive: true });
+      await writeFile(join(root, name), text);
+    }
+  };
+  fixtures.hang = await mkdtemp(join(tmpdir(), 'lazybox-go-guard-'));
+  await write(fixtures.hang, {
+    'go.mod': 'module example.com/guard\n\ngo 1.21\n',
+    'hang_test.go': 'package guard\n\nimport (\n\t"testing"\n\t"time"\n)\n\nfunc TestFine(t *testing.T) {}\n\nfunc TestHangs(t *testing.T) {\n\ttime.Sleep(time.Second)\n\tt.Run("inner", func(t *testing.T) { t.Log("waiting"); time.Sleep(time.Hour) })\n}\n',
+    'other/other_test.go': 'package other\n\nimport "testing"\n\nfunc TestOther(t *testing.T) {}\n',
+  });
+  fixtures.pass = await mkdtemp(join(tmpdir(), 'lazybox-go-guard-'));
+  await write(fixtures.pass, {
+    'go.mod': 'module example.com/pass\n\ngo 1.21\n',
+    'pass_test.go': 'package pass\n\nimport "testing"\n\nfunc TestFine(t *testing.T) {}\n',
+  });
+  for (const dir of [fixtures.hang, fixtures.pass]) {
+    // Builds every test binary and runs no test: the cache then holds them.
+    const built = spawnSync('go', ['test', '-count=1', '-run', '^$', './...'], { cwd: dir, encoding: 'utf8', env: { ...process.env, GOFLAGS: '' } });
+    if (built.status !== 0) throw new Error(`could not build the guard's Go fixtures: ${built.stdout}${built.stderr}`);
+  }
+}, { timeout: 600_000 });
+after(() => Promise.all(Object.values(fixtures).map(dir => rm(dir, { recursive: true, force: true }))));
+
+test('a hung test is stopped with a goroutine dump and named; the run fails and the next package still runs', { skip: !hasGo && 'needs go' }, async () => {
+  const dir = fixtures.hang;
   const guard = fileURLToPath(new URL('go-test-guard.mjs', import.meta.url));
   const child = spawn(process.execPath, [guard, '--limit-ms=1500', '-count=1', '-p=1', './...'], { cwd: dir, env: { ...process.env, GOFLAGS: '' } });
   let out = '';
@@ -119,11 +146,8 @@ test('a hung test is stopped with a goroutine dump and named; the run fails and 
   assert.match(out, /FAIL: a test ran over the 1\.5 s limit on every unit test \(AGENTS\.md\):\n    TestHangs\/inner \(example\.com\/guard\): stopped after \d+\.\d s of TestHangs\n/);
 });
 
-test('a passing run passes, with go test\'s exit status', { skip: !hasGo && 'needs go' }, async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'lazybox-go-guard-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  await writeFile(join(dir, 'go.mod'), 'module example.com/pass\n\ngo 1.21\n');
-  await writeFile(join(dir, 'pass_test.go'), 'package pass\n\nimport "testing"\n\nfunc TestFine(t *testing.T) {}\n');
+test('a passing run passes, with go test\'s exit status', { skip: !hasGo && 'needs go' }, async () => {
+  const dir = fixtures.pass;
   const guard = fileURLToPath(new URL('go-test-guard.mjs', import.meta.url));
   const run = spawnSync(process.execPath, [guard, '-count=1', './...'], { cwd: dir, encoding: 'utf8', env: { ...process.env, GOFLAGS: '' } });
   assert.equal(run.status, 0, run.stdout + run.stderr);

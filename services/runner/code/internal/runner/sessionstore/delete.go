@@ -29,6 +29,7 @@ func (s *SQLite) Deleted(ctx context.Context, id string) ([]string, error) {
 // Delete removes every attempt and the conversation title in one transaction.
 // Create rejects tombstoned parents so an in-flight resume cannot resurrect it.
 func (s *SQLite) Delete(ctx context.Context, id string) ([]string, error) {
+	defer s.records.changedAll()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err

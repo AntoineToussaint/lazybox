@@ -375,6 +375,65 @@ func TestPlannedConsultantReadsOnlyAssignedSnapshotAndCanSubmit(t *testing.T) {
 	if _, err = f.client.DecideMissionPlan(ctx, &pb.DecideMissionPlanRequest{MissionId: m.Id, ExpectedGeneration: m.Generation, OperationId: "silent", Digest: review.Digest, Approve: true}); err == nil {
 		t.Fatal("silent blocker override")
 	}
+	// A new revision may consume the second round; a third requires a new
+	// owner cycle. The final approval records each row on the latest bytes.
+	attachRevision := func(n uint32) *pb.PlannedMission {
+		t.Helper()
+		revision, err := f.bench.Artifacts.Put(st.Workspace, artifacts.Put{ID: doc.ID, Content: strings.Replace(string(raw), "Implement and verify search", fmt.Sprintf("Verify revision %d", n), 1)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i < 6; i++ {
+			current, err := f.client.GetPlannedMission(ctx, &pb.GetPlannedMissionRequest{MissionId: st.ID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			next, err := f.client.AttachMissionPlan(ctx, &pb.AttachMissionPlanRequest{MissionId: st.ID, ExpectedGeneration: current.Generation, OperationId: fmt.Sprintf("attach-%d-%d", n, current.Generation), ArtifactId: revision.ID, Version: n})
+			if status.Code(err) == codes.Aborted {
+				continue
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			return next
+		}
+		t.Fatal("revision could not acquire a stable generation")
+		return nil
+	}
+	second := attachRevision(2)
+	if second.Council.Round != 2 || second.Council.Plan.Digest != second.ProposedPlan.Digest {
+		t.Fatal(second.Council)
+	}
+	secondReviewer := bearer(timeout(t), agentToken(t, f.fake.Session.Open.Env))
+	view, err := f.client.MissionReviewView(secondReviewer, &pb.MissionReviewViewRequest{MissionId: st.ID})
+	if err != nil || len(view.OwnFindings) != 1 || view.OwnFindings[0].Id != "gap" {
+		t.Fatal(view, err)
+	}
+	if _, err = f.client.MissionReviewSubmit(secondReviewer, &pb.MissionReviewSubmission{MissionId: st.ID, OperationId: "stale", Cycle: 1, Round: 2, Digest: review.Digest, Verdict: "approve"}); err == nil {
+		t.Fatal("old digest accepted")
+	}
+	if _, err = f.client.MissionReviewSubmit(secondReviewer, &pb.MissionReviewSubmission{MissionId: st.ID, OperationId: "second-review", Cycle: 1, Round: 2, Digest: second.ProposedPlan.Digest, Verdict: "approve"}); err != nil {
+		t.Fatal(err)
+	}
+	third := attachRevision(3)
+	if third.Council.Round != 2 || !slices.Contains(third.RequiredExceptions, "unreviewed-revision") {
+		t.Fatal("extra review or invisible delta", third)
+	}
+	for i := 0; i < 6; i++ {
+		current, err := f.client.GetPlannedMission(ctx, &pb.GetPlannedMissionRequest{MissionId: st.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		accepted, err := f.client.DecideMissionPlan(ctx, &pb.DecideMissionPlanRequest{MissionId: st.ID, OperationId: fmt.Sprintf("decide-%d", current.Generation), ExpectedGeneration: current.Generation, Digest: third.ProposedPlan.Digest, Approve: true, Exceptions: map[string]string{"unreviewed-revision": "I reviewed the changed plan summary"}})
+		if status.Code(err) == codes.Aborted {
+			continue
+		}
+		if err != nil || accepted.ApprovedPlan.Version != 3 {
+			t.Fatal(accepted, err)
+		}
+		return
+	}
+	t.Fatal("approval could not acquire a stable generation")
 }
 
 func TestPlannedQuiesceFencesAndDrainsOnlyMissionResources(t *testing.T) {

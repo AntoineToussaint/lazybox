@@ -210,6 +210,10 @@ service RunnerService {
   rpc UndoDeletion(UndoDeletionRequest) returns (ListPendingDeletionsResponse);
   rpc PreviewWorkspaceDeletion(CollectionRequest) returns (WorkspaceDeletionPreview);
   rpc DeleteWorkspace(DeleteWorkspaceRequest) returns (CollectionResponse);
+  // Owner only. Makes a repository whose source copy is gone a worktree of
+  // its repository's current registration again, keeping its branch and every
+  // file (WorkspaceDeletionPreview.repairs offers it).
+  rpc RepairWorkspaceMember(RepairWorkspaceMemberRequest) returns (CollectionResponse);
   rpc ContinueSession(ContinueSessionRequest) returns (SessionResponse);
   // Opens a new conversation that continues another, in the same workspace,
   // on any subscription of any agent, and sends it a brief of the source.
@@ -2625,6 +2629,25 @@ message WorkspaceDeletionPreview {
   bool supports_keep_artifacts = 5;
   // Human-readable reasons for each repository requiring discard consent.
   repeated string discard_reasons = 6;
+  // Repositories whose source copy is gone but which can be repaired instead
+  // of deleted (RepairWorkspaceMember).
+  repeated WorkspaceMemberRepair repairs = 7;
+}
+message WorkspaceMemberRepair {
+  // The workspace's repository (member) name.
+  string repository = 1;
+  // The registration that takes it: the current copy of the same repository.
+  string source = 2;
+  // Its branch was never pushed: the repair starts it again at the
+  // workspace's base, keeping the files as changes (needs from_base).
+  bool from_base = 3;
+  string reason = 4;
+}
+message RepairWorkspaceMemberRequest {
+  string collection_id = 1;
+  string repository = 2;
+  // Consent to start the branch again at the workspace's base.
+  bool from_base = 3;
 }
 message DeleteWorkspaceRequest {
   string collection_id = 1;

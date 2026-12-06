@@ -342,6 +342,9 @@ const (
 	// RunnerServiceDeleteWorkspaceProcedure is the fully-qualified name of the RunnerService's
 	// DeleteWorkspace RPC.
 	RunnerServiceDeleteWorkspaceProcedure = "/lazybox.bench.v1.RunnerService/DeleteWorkspace"
+	// RunnerServiceRepairWorkspaceMemberProcedure is the fully-qualified name of the RunnerService's
+	// RepairWorkspaceMember RPC.
+	RunnerServiceRepairWorkspaceMemberProcedure = "/lazybox.bench.v1.RunnerService/RepairWorkspaceMember"
 	// RunnerServiceContinueSessionProcedure is the fully-qualified name of the RunnerService's
 	// ContinueSession RPC.
 	RunnerServiceContinueSessionProcedure = "/lazybox.bench.v1.RunnerService/ContinueSession"
@@ -1009,6 +1012,10 @@ type RunnerServiceClient interface {
 	UndoDeletion(context.Context, *connect.Request[gen.UndoDeletionRequest]) (*connect.Response[gen.ListPendingDeletionsResponse], error)
 	PreviewWorkspaceDeletion(context.Context, *connect.Request[gen.CollectionRequest]) (*connect.Response[gen.WorkspaceDeletionPreview], error)
 	DeleteWorkspace(context.Context, *connect.Request[gen.DeleteWorkspaceRequest]) (*connect.Response[gen.CollectionResponse], error)
+	// Owner only. Makes a repository whose source copy is gone a worktree of
+	// its repository's current registration again, keeping its branch and every
+	// file (WorkspaceDeletionPreview.repairs offers it).
+	RepairWorkspaceMember(context.Context, *connect.Request[gen.RepairWorkspaceMemberRequest]) (*connect.Response[gen.CollectionResponse], error)
 	ContinueSession(context.Context, *connect.Request[gen.ContinueSessionRequest]) (*connect.Response[gen.SessionResponse], error)
 	// Opens a new conversation that continues another, in the same workspace,
 	// on any subscription of any agent, and sends it a brief of the source.
@@ -2046,6 +2053,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("DeleteWorkspace")),
 			connect.WithClientOptions(opts...),
 		),
+		repairWorkspaceMember: connect.NewClient[gen.RepairWorkspaceMemberRequest, gen.CollectionResponse](
+			httpClient,
+			baseURL+RunnerServiceRepairWorkspaceMemberProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("RepairWorkspaceMember")),
+			connect.WithClientOptions(opts...),
+		),
 		continueSession: connect.NewClient[gen.ContinueSessionRequest, gen.SessionResponse](
 			httpClient,
 			baseURL+RunnerServiceContinueSessionProcedure,
@@ -3079,6 +3092,7 @@ type runnerServiceClient struct {
 	undoDeletion                 *connect.Client[gen.UndoDeletionRequest, gen.ListPendingDeletionsResponse]
 	previewWorkspaceDeletion     *connect.Client[gen.CollectionRequest, gen.WorkspaceDeletionPreview]
 	deleteWorkspace              *connect.Client[gen.DeleteWorkspaceRequest, gen.CollectionResponse]
+	repairWorkspaceMember        *connect.Client[gen.RepairWorkspaceMemberRequest, gen.CollectionResponse]
 	continueSession              *connect.Client[gen.ContinueSessionRequest, gen.SessionResponse]
 	continueElsewhere            *connect.Client[gen.ContinueElsewhereRequest, gen.SessionResponse]
 	watchEvents                  *connect.Client[gen.WatchEventsRequest, gen.JournalEvent]
@@ -3753,6 +3767,11 @@ func (c *runnerServiceClient) PreviewWorkspaceDeletion(ctx context.Context, req 
 // DeleteWorkspace calls lazybox.bench.v1.RunnerService.DeleteWorkspace.
 func (c *runnerServiceClient) DeleteWorkspace(ctx context.Context, req *connect.Request[gen.DeleteWorkspaceRequest]) (*connect.Response[gen.CollectionResponse], error) {
 	return c.deleteWorkspace.CallUnary(ctx, req)
+}
+
+// RepairWorkspaceMember calls lazybox.bench.v1.RunnerService.RepairWorkspaceMember.
+func (c *runnerServiceClient) RepairWorkspaceMember(ctx context.Context, req *connect.Request[gen.RepairWorkspaceMemberRequest]) (*connect.Response[gen.CollectionResponse], error) {
+	return c.repairWorkspaceMember.CallUnary(ctx, req)
 }
 
 // ContinueSession calls lazybox.bench.v1.RunnerService.ContinueSession.
@@ -4733,6 +4752,10 @@ type RunnerServiceHandler interface {
 	UndoDeletion(context.Context, *connect.Request[gen.UndoDeletionRequest]) (*connect.Response[gen.ListPendingDeletionsResponse], error)
 	PreviewWorkspaceDeletion(context.Context, *connect.Request[gen.CollectionRequest]) (*connect.Response[gen.WorkspaceDeletionPreview], error)
 	DeleteWorkspace(context.Context, *connect.Request[gen.DeleteWorkspaceRequest]) (*connect.Response[gen.CollectionResponse], error)
+	// Owner only. Makes a repository whose source copy is gone a worktree of
+	// its repository's current registration again, keeping its branch and every
+	// file (WorkspaceDeletionPreview.repairs offers it).
+	RepairWorkspaceMember(context.Context, *connect.Request[gen.RepairWorkspaceMemberRequest]) (*connect.Response[gen.CollectionResponse], error)
 	ContinueSession(context.Context, *connect.Request[gen.ContinueSessionRequest]) (*connect.Response[gen.SessionResponse], error)
 	// Opens a new conversation that continues another, in the same workspace,
 	// on any subscription of any agent, and sends it a brief of the source.
@@ -5764,6 +5787,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		RunnerServiceDeleteWorkspaceProcedure,
 		svc.DeleteWorkspace,
 		connect.WithSchema(runnerServiceMethods.ByName("DeleteWorkspace")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceRepairWorkspaceMemberHandler := connect.NewUnaryHandler(
+		RunnerServiceRepairWorkspaceMemberProcedure,
+		svc.RepairWorkspaceMember,
+		connect.WithSchema(runnerServiceMethods.ByName("RepairWorkspaceMember")),
 		connect.WithHandlerOptions(opts...),
 	)
 	runnerServiceContinueSessionHandler := connect.NewUnaryHandler(
@@ -6900,6 +6929,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServicePreviewWorkspaceDeletionHandler.ServeHTTP(w, r)
 		case RunnerServiceDeleteWorkspaceProcedure:
 			runnerServiceDeleteWorkspaceHandler.ServeHTTP(w, r)
+		case RunnerServiceRepairWorkspaceMemberProcedure:
+			runnerServiceRepairWorkspaceMemberHandler.ServeHTTP(w, r)
 		case RunnerServiceContinueSessionProcedure:
 			runnerServiceContinueSessionHandler.ServeHTTP(w, r)
 		case RunnerServiceContinueElsewhereProcedure:
@@ -7631,6 +7662,10 @@ func (UnimplementedRunnerServiceHandler) PreviewWorkspaceDeletion(context.Contex
 
 func (UnimplementedRunnerServiceHandler) DeleteWorkspace(context.Context, *connect.Request[gen.DeleteWorkspaceRequest]) (*connect.Response[gen.CollectionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.DeleteWorkspace is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) RepairWorkspaceMember(context.Context, *connect.Request[gen.RepairWorkspaceMemberRequest]) (*connect.Response[gen.CollectionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.RepairWorkspaceMember is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) ContinueSession(context.Context, *connect.Request[gen.ContinueSessionRequest]) (*connect.Response[gen.SessionResponse], error) {

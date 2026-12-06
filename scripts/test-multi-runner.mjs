@@ -22,6 +22,7 @@ import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const dev = await startRunnerFixture(), working = await startRunnerFixture();
 const now = Date.now(), ms = value => String(value);
 const data = value => Buffer.from(JSON.stringify(value)).toString('base64');
@@ -87,7 +88,7 @@ try {
     await expect(groups).toHaveCount(0);
     await expect(page.locator('.panel-collections')).not.toContainText('Billing service');
     assert.equal(working.calls.length, workingCalls, 'a Runner the window does not show is not called');
-    await page.screenshot({ path: `.cache/multi-runner-own-only-${scheme}.png` });
+    await reviewShot(page, { path: `.cache/multi-runner-own-only-${scheme}.png` });
     const showInWindow = async (...ids) => {
       await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Settings' }).click();
       await page.getByRole('tab', { name: 'Runners', exact: true }).click();
@@ -163,7 +164,7 @@ try {
     await expect(release.locator('.runner-badge')).toHaveText('Dev');
     await expect(migrate).toHaveAttribute('data-state', 'needs-input');
     await page.mouse.move(0, 0);
-    await page.screenshot({ path: `.cache/multi-runner-window-${scheme}.png` });
+    await reviewShot(page, { path: `.cache/multi-runner-window-${scheme}.png` });
     await page.locator('.panel-collections').screenshot({ path: `.cache/multi-runner-sidebar-${scheme}.png` }).catch(() => {});
 
     if (scheme === 'dark') {
@@ -196,7 +197,7 @@ try {
       await expect(page.getByRole('combobox', { name: 'Workspace', exact: true }).locator('option:checked')).toHaveText('Billing service');
       const card = page.locator('.request').filter({ hasText: 'npm run migrate' });
       await expect(card).toBeVisible();
-      await page.screenshot({ path: '.cache/multi-runner-other-page-dark.png' });
+      await reviewShot(page, { path: '.cache/multi-runner-other-page-dark.png' });
       await card.getByRole('button', { name: 'Allow once' }).click();
       await expect.poll(() => mutations(working, 'Apply').filter(m => m.body.approval?.requestId === 'a-migrate').length).toBe(1);
       assert.equal(mutations(dev, 'Apply').length, devApplies, 'an approval on Working never reaches Dev');
@@ -234,7 +235,7 @@ try {
       await expect(runnerMenu.getByRole('menuitemradio', { name: /Working/ })).toHaveAttribute('aria-checked', 'true');
       await expect(runnerMenu.getByRole('menuitemradio', { name: /Working/ })).toBeFocused();
       await expect(runnerMenu.getByRole('menuitemradio', { name: /Release/ })).toBeDisabled();
-      await sheet.screenshot({ path: '.cache/multi-runner-new-task-dark.png' });
+      await reviewShot(sheet, { path: '.cache/multi-runner-new-task-dark.png' });
       await runnerMenu.getByRole('menuitemradio', { name: /Dev/ }).click();
       await expect(sheet).toHaveAccessibleName('New task on Dev');
       await expect(runnerPick).toHaveAccessibleName('on Dev');
@@ -359,7 +360,7 @@ try {
       await expect(inboxButton).toHaveAccessibleName('Inbox, 1 conversation needs attention');
       assert.equal(await page.locator('.error[role=alert]').count(), 0, 'another Runner going away is not an error on this page');
       await page.mouse.move(0, 0);
-      await page.screenshot({ path: '.cache/multi-runner-offline-dark.png' });
+      await reviewShot(page, { path: '.cache/multi-runner-offline-dark.png' });
       working.runner.down = false;
       await expect(workingGroup).toHaveAttribute('data-health', 'online', { timeout: 10_000 });
       await expect(agents.locator('li').filter({ hasText: 'Rewrite the docs navigation' })).toHaveCount(1);
@@ -377,7 +378,7 @@ try {
       const docsRow = inbox.locator('.inbox-item').filter({ hasText: 'Rewrite the docs navigation' });
       await expect(docsRow.locator('.runner-badge')).toHaveText('Working');
       await expect(inbox.locator('.inbox-item').filter({ hasText: 'Ship release notes' }).locator('.runner-badge')).toHaveText('Dev');
-      await inbox.screenshot({ path: '.cache/multi-runner-inbox-dark.png' });
+      await reviewShot(inbox, { path: '.cache/multi-runner-inbox-dark.png' });
       await docsRow.locator('.inbox-row').click();
       await expect(inbox).toHaveCount(0);
       await expect(workingGroup).toHaveAttribute('data-active', 'true');
@@ -389,7 +390,7 @@ try {
       await page.getByRole('tab', { name: 'Runners', exact: true }).click();
       const list = page.getByRole('list', { name: 'Runners' });
       await expect(list.locator('.runners-item')).toHaveCount(3);
-      await page.screenshot({ path: '.cache/multi-runner-settings-dark.png' });
+      await reviewShot(page, { path: '.cache/multi-runner-settings-dark.png' });
       await list.locator('.runners-item[data-runner=release]').getByRole('switch').click();
       await expect(list.locator('.runners-item[data-runner=release]')).toHaveAttribute('data-hidden', 'true');
       await list.locator('.runners-item[data-runner=working]').getByRole('button', { name: 'Make primary' }).click();

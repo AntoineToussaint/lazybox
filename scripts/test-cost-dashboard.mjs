@@ -23,6 +23,7 @@ import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
 import { DAY, today, series, conversations, report } from './fixtures/cost-dashboard.mjs';
+import { reviewShot } from './fixtures/review-shot.mjs';
 const dollars = v => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
 const spent = (from, to = Infinity, keep = () => true) => series.filter(b => b.at >= from && b.at < to && keep(b)).reduce((n, b) => n + (b.usd || 0), 0);
 
@@ -59,7 +60,7 @@ async function scenario(browser, scheme, full) {
   let shooting = false;
   await collectPageErrors(page, errors);
   page.on('console', m => { if (m.type() === 'error' && m.location().url.includes('/x/') && !shooting) errors.push(`console: ${m.text()} @ ${m.location().url}`); });
-  const shot = async (locator, name) => { shooting = true; await locator.screenshot({ path: `.cache/cost-dashboard-${name}-${scheme}.png` }); await page.waitForTimeout(150); shooting = false; };
+  const shot = async (locator, name) => { shooting = true; await reviewShot(locator, { path: `.cache/cost-dashboard-${name}-${scheme}.png` }); await page.waitForTimeout(150); shooting = false; };
   if (full) await f.extensions.installLegacy('cost-dashboard');
   await page.goto(url);
   await expect(page.locator('.page-layout .panel-chat').getByRole('textbox', { name: 'Message', exact: true })).toBeEnabled();

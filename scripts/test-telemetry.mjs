@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 const server=await createServer({...testViteCache(import.meta.url),configFile:false,root:fileURLToPath(new URL('../apps/web',import.meta.url)),plugins:[react()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:fixture.url}}}});
 let browser;
@@ -34,7 +35,7 @@ try{
  await expect(panel).toContainText('80K');await expect(panel).toContainText('1M');
  await expect(panel.locator('.context-deferred')).toContainText('Outside context');await expect(panel.getByRole('meter')).toHaveAttribute('aria-valuenow','80000');
  await expect(panel.locator('.context-meter>span').first()).toHaveAttribute('style',/width: 2.45%;/);
- await page.screenshot({path:'.cache/telemetry-context.png'});
+ await reviewShot(page, {path:'.cache/telemetry-context.png'});
  await panel.locator('.token-cost>summary').click();
  await expect(panel).toContainText('API-equivalent');
  // What has no price says which model and why, never "+ unpriced".
@@ -45,7 +46,7 @@ try{
  // At phone width the header folds the meter into its ⋯ details (chat-header R11/R12): open that first.
  // Wait for the header to fold (it re-lays out after the resize), then open its details.
  const more=page.getByRole('button',{name:/^More details/});await expect(more).toBeVisible();await more.click();
- await trigger.click();await expect(panel).toBeVisible();const bounds=await panel.boundingBox();assert.ok(bounds.x>=0&&bounds.x+bounds.width<=420);await page.screenshot({path:'.cache/telemetry-context-narrow.png'});await page.keyboard.press('Escape');await page.setViewportSize({width:1500,height:1100});
+ await trigger.click();await expect(panel).toBeVisible();const bounds=await panel.boundingBox();assert.ok(bounds.x>=0&&bounds.x+bounds.width<=420);await reviewShot(page, {path:'.cache/telemetry-context-narrow.png'});await page.keyboard.press('Escape');await page.setViewportSize({width:1500,height:1100});
  // Every request, not only Info: the window counts any answer as a Runner that is there.
  await page.route('**/lazybox.bench.v1.RunnerService/**',route=>route.fulfill({status:503,json:{code:'unavailable',message:'Fixture Runner restarting'}}));
  // A Runner that does not answer is not an alarm: the header says Reconnecting…, quietly, and nothing turns red.
@@ -72,7 +73,7 @@ try{
  for(const name of ['Hide details','Retry now','Dismiss']){const box=await strip.getByRole('button',{name,exact:true}).boundingBox();assert.ok(box&&box.width>0&&box.x+box.width<=420,`${name} is on screen at 420 px`);}
  await page.setViewportSize({width:1500,height:1100});
  // Left open, the details do not come back open with the next outage (checked below, after the reconnect).
- await page.screenshot({path:'.cache/connection-banner.png',clip:{x:0,y:0,width:1500,height:120}});
+ await reviewShot(page, {path:'.cache/connection-banner.png',clip:{x:0,y:0,width:1500,height:120}});
  // × hides the banner for this outage only: the header keeps saying how the Runner is, and the next outage shows it again.
  const unavailable=route=>route.fulfill({status:503,json:{code:'unavailable',message:'Fixture Runner restarting'}});
  const banner=page.getByText('Runner unreachable.',{exact:true});

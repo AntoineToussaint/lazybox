@@ -17,6 +17,7 @@ import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { testViteCache } from './fixtures/vite-cache.mjs';
 import { collectContextPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture = await startRunnerFixture();
 const session = fixture.sessions[0];
 Object.assign(session, { busy: false, status: 'done' });
@@ -131,7 +132,7 @@ try {
   await win.reload();
   await expect(sidebar).toBeVisible();
   await expect.poll(width).toBe(before + 32);
-  await win.screenshot({ path: '.cache/artifact-window-list.png' });
+  await reviewShot(win, { path: '.cache/artifact-window-list.png' });
 
   // Deleting the shown artifact shows the next one in the list; the window stays.
   await row('Load test report').click();
@@ -162,7 +163,7 @@ try {
   await expect(showList).toBeFocused();
   const overflow = await win.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   assert.ok(overflow <= 0, `no horizontal scroll at 1000 px (${overflow})`);
-  await win.screenshot({ path: '.cache/artifact-window-narrow.png' });
+  await reviewShot(win, { path: '.cache/artifact-window-narrow.png' });
   // Wide again: the list as it was left there.
   await win.setViewportSize({ width: 1400, height: 900 });
   await expect(sidebar).toBeVisible();

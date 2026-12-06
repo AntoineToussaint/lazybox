@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { startRunnerFixture } from "./fixtures/runner-ui.mjs";
 import { collectPageErrors, drainPageErrors } from "./fixtures/page-errors.mjs";
 import { logFocus } from "./fixtures/focus-log.mjs";
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
 f.openEvents(f.sessions[0].id);
 Object.assign(f.library[0], {
@@ -76,7 +77,7 @@ try {
   let dialog = page.getByRole("dialog", { name: "New workspace", exact: true });
   // Creating starts on the name, its suggestion selected so typing replaces it.
   await expect(dialog.getByLabel("Workspace name", { exact: true })).toBeFocused();
-  await page.screenshot({ path: "/tmp/lazybox-navigation-workspace.png" });
+  await reviewShot(page, { path: "/tmp/lazybox-navigation-workspace.png" });
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   const message = page.getByRole("textbox", { name: "Message", exact: true });
   await message.fill("A");
@@ -248,7 +249,7 @@ try {
   await expect(alpha.locator(".workspace-agent-more")).toHaveText("+2");
   await expect(alpha.locator(".workspace-agent-more")).toHaveAttribute("title", "3 conversations");
   await expect(page.locator(".workspace-conversations")).toHaveCount(0);
-  await page.screenshot({ path: "/tmp/lazybox-navigation-multiple.png" });
+  await reviewShot(page, { path: "/tmp/lazybox-navigation-multiple.png" });
   await drainPageErrors(errors);assert.deepEqual(errors, []);
   console.log(
     "PASS unified single conversation, multiple children, icon actions, initial search focus, literal bracket, Vim/tmux navigation, snippet preview/insert/send and saved shortcut settings. Fixture only.",

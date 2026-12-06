@@ -23,6 +23,7 @@ import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import {monacoVimCompat} from './monaco-vim-compat.mjs';
 import { collectContextPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 // A second conversation in Alpha, so ⇧⌘] has somewhere to go.
 const first=fixture.sessions.find(s=>s.collectionId==='alpha');
@@ -38,7 +39,7 @@ async function scenario(browser,scheme){
  const errors=await collectContextPageErrors(context);
  await context.addInitScript(()=>{try{localStorage.setItem('lazybox:workspace.conversation-tabs','off');}catch{/* a popup without storage */}});
  const page=await context.newPage();page.setDefaultTimeout(15000);
- const shot=name=>page.screenshot({path:`.cache/layout-keyboard-${name}-${scheme}.png`});
+ const shot=name=>reviewShot(page, {path:`.cache/layout-keyboard-${name}-${scheme}.png`});
  await page.goto(url);
  const tab=kind=>page.locator('.dv-tab').filter({has:page.locator(`[data-kind="${kind}"]`)});
  // A typed-in conversation stays in its tab, so ⇧⌘] opens the next one in a preview tab beside it: the chat is the one in view.

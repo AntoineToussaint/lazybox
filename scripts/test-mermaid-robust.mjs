@@ -18,6 +18,7 @@ import assert from 'node:assert/strict';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const sequence=`sequenceDiagram
     participant U as User
     participant C as Claude (claude.ai / Desktop)
@@ -119,7 +120,7 @@ try{
  assert.equal(main.log.console.filter(line=>line.startsWith('error: Mermaid diagram not rendered (syntax)')).length,1,'logged once, not on every render');
  // Not retried: a parse error is the text's.
  assert.equal(await bad.getByRole('status').textContent(),'Mermaid could not read line 3 near “: oops”.');
- await mkdir('.cache',{recursive:true});await page.screenshot({path:'.cache/mermaid-robust.png'});
+ await mkdir('.cache',{recursive:true});await reviewShot(page, {path:'.cache/mermaid-robust.png'});
 
  // 5. Theme colours Mermaid's parser refuses. Mermaid itself throws on them…
  const viaApp=await page.evaluate(async({surfaces,sequence})=>{

@@ -14,6 +14,7 @@ import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import {testViteCache} from './fixtures/vite-cache.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 fixture.sessions[0].title='Harden the handler';
 const api=fixture.shipState('alpha','api');
@@ -62,7 +63,7 @@ try{
  const field=composer.getByRole('textbox',{name:'Comment'});await expect(field).toBeFocused();
  await expect(diff.getByRole('row',{selected:true})).toHaveCount(2);
  await field.fill('Return the error instead of **logging** it.');
- await mkdir('.cache',{recursive:true});await page.screenshot({path:'.cache/review-compose.png'});
+ await mkdir('.cache',{recursive:true});await reviewShot(page, {path:'.cache/review-compose.png'});
  await field.press('Meta+Enter');await expect(composer).toHaveCount(0);
  const added=fixture.mutations.find(m=>m.method==='AddReviewComment').body;
  assert.deepEqual({member:added.member,path:added.path,side:added.side,startLine:added.startLine,snippet:added.snippet,view:added.view},
@@ -106,7 +107,7 @@ try{
  await changes.getByRole('button',{name:'Refresh changes'}).click();
  const elsewhere=changes.getByRole('region',{name:'Comments not on lines in this diff'});
  await expect(elsewhere).toContainText('1 comment on lines not in this diff');await expect(elsewhere.getByRole('article',{name:'Comment on lines 3–4'})).toBeVisible();
- await page.screenshot({path:'.cache/review-outdated.png'});
+ await reviewShot(page, {path:'.cache/review-outdated.png'});
 
  // The Runner delivers the message. Losing the subsequent disposition reply reports that partial success.
  const applies=fixture.mutations.filter(m=>m.method==='Apply').length;
@@ -124,7 +125,7 @@ try{
  const sent=reviewWrites().find(m=>m.method==='SetReviewDisposition').body;assert.equal(sent.disposition,'sent');assert.equal(sent.sessionId,'alpha-session');assert.equal(sent.ids.length,2);
  await expect(tray).toContainText('2 sent');await expect(tray).toContainText('Nothing pending');
  await expect(thread).toContainText('Sent to “Harden the handler”');
- await page.screenshot({path:'.cache/review-sent.png'});
+ await reviewShot(page, {path:'.cache/review-sent.png'});
 
  // 6. Another window of the same Runner shows the same review; a change there
  // reaches this one.

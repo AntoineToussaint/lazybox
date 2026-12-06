@@ -181,7 +181,8 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
     }, error => setError(humanError(error)));
   });
   // The next draft is editable while the previous send awaits its receipt.
-  useKeyboardAction('chat.send', () => { const focused = document.activeElement as HTMLTextAreaElement; if (focused === composer.current && !sendingRef.current && (canSend || missingFiles.length > 0 || !!message.trim())) focused.form?.requestSubmit(); });
+  // While a message is being confirmed the box holds the next one: Enter asks to send it next (send()).
+  useKeyboardAction('chat.send', () => { const focused = document.activeElement as HTMLTextAreaElement; if (focused === composer.current && (sendingRef.current ? !!followUp.current.trim() : (canSend || missingFiles.length > 0 || !!message.trim()))) focused.form?.requestSubmit(); });
 
   const assistant = purpose !== 'coding' && purpose !== 'artifact';
   const [sessionID, setSessionID] = useState(initialSessionId);
@@ -315,7 +316,14 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
     const intent = immediateSend.current;
     immediateSend.current = undefined;
     const delivery = !snippetText && intent && Date.now() - intent.at < 15_000 ? intent.delivery : 'message';
-    if (sendingRef.current || sending || draftAddition?.files?.length) return false;
+    if (sendingRef.current || sending) {
+      // Sent while the previous message is still being confirmed: the box already
+      // holds this next draft, and it goes right after, as Send now's does. Never
+      // dropped: an Enter that did nothing left a typed message unsent.
+      if (event && !snippetText && followUp.current.trim()) setNextPriority({session: sessionID, text: followUp.current, delivery});
+      return false;
+    }
+    if (draftAddition?.files?.length) return false;
     // `/command`: Lazybox's runs here, an unknown one asks first; the agent's goes on as the prompt.
     if (!snippetText && !files.length && !missingFiles.length && slash.intercept(message)) return false;
     const text = snippetText ?? message;
@@ -521,8 +529,10 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   }, [outgoing, queued, conversation, transcript.canceled, sessionID]);
   const queuedDelivery = useQueuedDelivery(api, sessionID, queued, transcript.turnBoundary);
   type ImmediateDelivery = 'sendNow' | 'steer';
-  const immediateSend = useRef<{ at: number; delivery: ImmediateDelivery } | undefined>(undefined);
-  const [nextPriority, setNextPriority] = useState<{session: string; text: string; delivery: ImmediateDelivery}>();
+  // How the next message goes once the one being sent is confirmed: as typed (Enter), now, or steered.
+  type NextDelivery = ImmediateDelivery | 'message';
+  const immediateSend = useRef<{ at: number; delivery: NextDelivery } | undefined>(undefined);
+  const [nextPriority, setNextPriority] = useState<{session: string; text: string; delivery: NextDelivery}>();
   // A second shortcut can arrive before the first receipt. Keep its draft
   // editable; an edit withdraws the request to send that particular text.
   useEffect(() => {

@@ -3,6 +3,7 @@ import {testViteCache} from './fixtures/vite-cache.mjs';
 import {createServer} from './fixtures/vite-cache.mjs';import react from '@vitejs/plugin-react';import {chromium,webkit,expect} from './fixtures/playwright.mjs';import {fileURLToPath} from 'node:url';import assert from 'node:assert/strict';import {mkdir} from 'node:fs/promises';import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const b64=value=>Buffer.from(JSON.stringify(value)).toString('base64');
 const fixture=await startRunnerFixture();const session=fixture.sessions[0];session.busy=true;session.status='running';session.agents=[{id:'root',status:'running'}];
 const root=session.workingDirectory;
@@ -111,7 +112,7 @@ try{
  await expect(messages.locator('[data-tool-id=fail]')).toHaveCount(0);
  await expect(messages.locator('[data-tool-id=edit] > .tool-line-row')).toHaveText(/^Edited/);
  await expect(messages.locator('.tool-line-row')).toHaveCount(2);
- await page.screenshot({path:'.cache/activity-detail-quiet.png'});
+ await reviewShot(page, {path:'.cache/activity-detail-quiet.png'});
  await turn.getByRole('button',{name:/^Worked for/}).click();
  await expect(turn.getByRole('list',{name:'Steps'}).locator(':scope > .tool-line')).toHaveCount(14);
  await expect(turn.locator('[data-tool-id=fail] .tool-line-problem')).toHaveText('FAIL src/access.test.ts › owner can read');
@@ -131,7 +132,7 @@ try{
  await settings.getByRole('radio',{name:/Verbose/}).check();
  await expect(preview).toHaveAttribute('aria-label','Preview of Verbose');
  await expect(preview.locator('.tool-meta span',{hasText:/^exit 0$/})).toHaveCount(0);
- await page.screenshot({path:'.cache/activity-detail-settings.png'});
+ await reviewShot(page, {path:'.cache/activity-detail-settings.png'});
  await page.reload();
  await expect(messages.getByText(/^Thought for 1\.4s$/)).toHaveCount(8);
  await expect(messages.locator('.tool-meta span',{hasText:/^exit 0$/})).toHaveCount(0);

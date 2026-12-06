@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture = await startRunnerFixture();
 Object.assign(fixture.sessions[0], { title: 'Ship the front door with a long conversation title', busy: true, status: 'running' });
 const server = await createServer({ ...testViteCache(import.meta.url), configFile: false, logLevel: 'error', root: fileURLToPath(new URL('../apps/web', import.meta.url)), plugins: [react()], server: { host: '127.0.0.1', port: 0, proxy: { '/lazybox.bench.v1.RunnerService/': { target: fixture.url } } } });
@@ -55,7 +56,7 @@ try {
     }
     const bar = chat.getByRole('region', { name: 'What the agent is doing' });
     assert.ok(inside(await bar.getByRole('button', { name: 'Interrupt' }).boundingBox(), await bar.boundingBox()), 'Interrupt stays inside the live bar');
-    await page.screenshot({ path: '.cache/polish-pass-narrow-chat.png' });
+    await reviewShot(page, { path: '.cache/polish-pass-narrow-chat.png' });
     await page.context().close();
   }
 
@@ -79,7 +80,7 @@ try {
     const bar = chat.getByRole('region', { name: 'What the agent is doing' });
     const step = await bar.locator('.live-activity').boundingBox(), stop = await bar.getByRole('button', { name: 'Interrupt' }).boundingBox();
     assert.ok(Math.abs((step.y + step.height / 2) - (stop.y + stop.height / 2)) < 8, 'the step and Interrupt share a row');
-    await page.screenshot({ path: '.cache/polish-pass-phone.png' });
+    await reviewShot(page, { path: '.cache/polish-pass-phone.png' });
     await page.context().close();
   }
 
@@ -106,7 +107,7 @@ try {
   // 4. Half a laptop screen: the header fits. Page tabs and the page menu stay on screen, nothing scrolls sideways.
   for (const width of [800, 900, 1024, 1100]) {
     const page = await open({ width, height: 900 });
-    if (width === 800) await page.screenshot({ path: '.cache/polish-pass-half-screen.png' });
+    if (width === 800) await reviewShot(page, { path: '.cache/polish-pass-half-screen.png' });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `no sideways page scroll at ${width}px`);
     for (const control of [page.locator('.workspace-header > nav').getByRole('button', { name: 'Work', exact: true }), page.locator('.workspace-header > nav').getByRole('button', { name: 'Settings', exact: true }), page.locator('.workspace-header-actions summary[aria-label="Page actions"]'), page.getByRole('button', { name: 'New conversation', exact: true }).first()]) {
       const bounds = await control.boundingBox();
@@ -171,7 +172,7 @@ try {
       await expect(page.locator('.request .approval-what').getByRole('button', { name: /Copy/ })).toBeVisible();
       // "Request details" is a control: tall enough to hit.
       assert.ok((await page.locator('.request .request-metadata > summary').first().boundingBox()).height >= 24, 'the details disclosure is at least 24px tall');
-      if (width === 390) await page.screenshot({ path: '.cache/polish-pass-approval-phone.png' });
+      if (width === 390) await reviewShot(page, { path: '.cache/polish-pass-approval-phone.png' });
       await drainPageErrors(errors);
       await page.context().close();
     }
@@ -198,7 +199,7 @@ try {
       assert.ok(button.y >= now.y && button.y + button.height <= now.y + now.height + 1 && button.y + button.height <= 900, 'Send answer stays inside the card and the window');
     }
     await expect(card.getByText('Check option 6', { exact: true })).toBeVisible();
-    await page.screenshot({ path: '.cache/polish-pass-question.png' });
+    await reviewShot(page, { path: '.cache/polish-pass-question.png' });
     await drainPageErrors(errors);
     await page.context().close();
   }

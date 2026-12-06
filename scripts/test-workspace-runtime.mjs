@@ -15,6 +15,7 @@ import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { testViteCache } from './fixtures/vite-cache.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture = await startRunnerFixture();
 const server = await createServer({ ...testViteCache(import.meta.url), configFile: false, root: fileURLToPath(new URL('../apps/web', import.meta.url)), plugins: [react()], server: { host: '127.0.0.1', port: 0, proxy: { '/lazybox.bench.v1.RunnerService/': { target: fixture.url } } } });
 const mutations = method => fixture.mutations.filter(m => m.method === method);
@@ -34,7 +35,7 @@ try {
   const run = page.getByRole('group', { name: 'Run', exact: true });
   await expect(run.getByRole('button', { name: 'Run dev', exact: true })).toBeVisible();
   await expect(run.getByRole('button', { name: 'Review web’s scripts', exact: true })).toBeVisible();
-  await page.screenshot({ path: '.cache/runtime-header.png', clip: { x: 640, y: 0, width: 800, height: 60 } });
+  await reviewShot(page, { path: '.cache/runtime-header.png', clip: { x: 640, y: 0, width: 800, height: 60 } });
 
   // Run starts it here and stops it in Beta release, where it was running: it says so.
   await run.getByRole('button', { name: 'Run dev', exact: true }).click();
@@ -44,7 +45,7 @@ try {
   await expect(live).toBeVisible();
   await expect(live).toContainText(`:${fixture.previewPort}`);
   await expect(run.getByRole('button', { name: 'Stop dev', exact: true })).toBeEnabled();
-  await page.screenshot({ path: '.cache/runtime-running.png', clip: { x: 520, y: 0, width: 920, height: 110 } });
+  await reviewShot(page, { path: '.cache/runtime-running.png', clip: { x: 520, y: 0, width: 920, height: 110 } });
 
   // The live status opens the preview: the page itself, in the workspace.
   await live.click();
@@ -72,13 +73,13 @@ try {
   const [opened] = await Promise.all([context.waitForEvent('page'), preview.getByRole('button', { name: 'Open in browser', exact: true }).click()]);
   await expect.poll(() => opened.url()).toBe(`${home}about`);
   await opened.close();
-  await page.screenshot({ path: '.cache/runtime-preview.png' });
+  await reviewShot(page, { path: '.cache/runtime-preview.png' });
 
   // The menu runs the others and offers the panels.
   await run.getByLabel('More actions', { exact: true }).click();
   const menu = page.getByRole('group', { name: 'More actions menu', exact: true });
   await expect(menu.getByRole('button', { name: 'Run storybook', exact: true })).toBeDisabled();
-  await page.screenshot({ path: '.cache/runtime-menu.png' });
+  await reviewShot(page, { path: '.cache/runtime-menu.png' });
   await menu.getByRole('button', { name: 'Run test', exact: true }).click();
   await expect.poll(() => mutations('StartWorkspaceAction').at(-1).body.action).toBe('api/test');
   await run.getByLabel('More actions', { exact: true }).click();
@@ -99,7 +100,7 @@ try {
   await expect(dev.getByTestId('console-output')).toContainText(`ready on ${home.slice(0, -1)}`);
   await dev.getByRole('button', { name: 'Restart dev', exact: true }).click();
   await expect.poll(() => mutations('StartWorkspaceAction').at(-1).body).toMatchObject({ action: 'api/dev', restart: true });
-  await page.screenshot({ path: '.cache/runtime-actions.png' });
+  await reviewShot(page, { path: '.cache/runtime-actions.png' });
 
   // Review: the file, its changed entries marked, and what approving means. Not now changes nothing.
   await run.getByRole('button', { name: 'Review web’s scripts', exact: true }).click();
@@ -108,7 +109,7 @@ try {
   await expect(dialog.getByRole('list', { name: 'Changed entries' })).toHaveText(/Setup script\s*Action “storybook”/);
   await expect(dialog.locator('.approval-file .is-changed')).toHaveCount(7);
   await expect(dialog.getByRole('button', { name: 'Not now', exact: true })).toBeFocused();
-  await page.screenshot({ path: '.cache/runtime-approval.png' });
+  await reviewShot(page, { path: '.cache/runtime-approval.png' });
   await dialog.getByRole('button', { name: 'Not now', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   assert.equal(mutations('ApproveWorkspaceScripts').length, 0, 'Not now approved something');
@@ -124,7 +125,7 @@ try {
   await expect(run.getByRole('button', { name: /Review/ })).toHaveCount(0);
   await expect(actions.getByRole('group', { name: 'web setup, Running' })).toBeVisible();
   await expect(actions.getByRole('listitem', { name: 'storybook, Not running' }).getByRole('button', { name: 'Start storybook', exact: true })).toBeEnabled();
-  await page.screenshot({ path: '.cache/runtime-setup.png' });
+  await reviewShot(page, { path: '.cache/runtime-setup.png' });
   // The setup status opens its log.
   await settingUp.click();
   await expect(actions.getByRole('group', { name: 'web setup, Running' }).getByTestId('console-output')).toContainText('pnpm install');
@@ -155,7 +156,7 @@ try {
   await settings.getByRole('button', { name: 'Save workspace settings' }).click();
   await expect(settings.getByRole('status')).toContainText('Workspace settings saved.');
   assert.equal(mutations('SaveWorkspaceRuntimeSettings').at(-1).body.repositories.find(r => r.repositoryId === 'backend').config, 'actions:\n  lint:\n    run: npm run lint\n');
-  await page.screenshot({ path: '.cache/runtime-settings.png' });
+  await reviewShot(page, { path: '.cache/runtime-settings.png' });
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Work' }).click();
 
   // A phone: the control is one icon, and nothing scrolls sideways.
@@ -167,7 +168,7 @@ try {
   await page.getByRole('navigation', { name: 'Workspace panels' }).getByRole('button', { name: 'Actions', exact: true }).click();
   await expect(actions.getByRole('listitem', { name: 'dev, Running' })).toBeVisible();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'no horizontal overflow on a phone');
-  await page.screenshot({ path: '.cache/runtime-phone.png' });
+  await reviewShot(page, { path: '.cache/runtime-phone.png' });
 
   await drainPageErrors(errors);assert.deepEqual(errors, []);
   console.log('Workspace runtime: ran, previewed, listed, logged, restarted, stopped; scripts reviewed and approved by hash; settings saved.');

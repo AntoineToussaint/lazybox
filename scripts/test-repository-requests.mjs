@@ -8,6 +8,7 @@ import {testViteCache} from './fixtures/vite-cache.mjs';
 import {createServer} from './fixtures/vite-cache.mjs';import react from '@vitejs/plugin-react';import {chromium,webkit,expect} from './fixtures/playwright.mjs';import {fileURLToPath} from 'node:url';import assert from 'node:assert/strict';import {mkdir} from 'node:fs/promises';import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const b64=value=>Buffer.from(JSON.stringify(value)).toString('base64');
 const fixture=await startRunnerFixture();const session=fixture.sessions[0];
 Object.assign(session,{title:'Fix the parser',provider:'claude',busy:true,status:'running',agents:[{id:'root',status:'running'}]});
@@ -43,7 +44,7 @@ try{
  await expect(card).toBeFocused();
  // The conversation waits on the person, and says so.
  await expect(page.locator('.chat-status [role=status]')).toHaveText('Waiting for a repository');
- await page.screenshot({path:'.cache/repository-request-card.png'});
+ await reviewShot(page, {path:'.cache/repository-request-card.png'});
 
  // ── The Inbox lists it as needing the person.
  const inboxButton=page.locator('.inbox-action');
@@ -53,7 +54,7 @@ try{
  const row=page.locator('.panel-agents li[data-state="needs-input"]').filter({hasText:'Fix the parser'});
  await expect(row.locator('.agent-meta')).toContainText('Repository request');
  await expect(row.locator('.agent-meta')).toContainText('Add acme/module-directory to this workspace');
- await page.screenshot({path:'.cache/repository-request-inbox.png'});
+ await reviewShot(page, {path:'.cache/repository-request-inbox.png'});
  await row.locator('.agent-row').click();
 
  // A failed addition leaves the request open and shows the Runner's next step.
@@ -76,7 +77,7 @@ try{
  await card.getByRole('button',{name:'Add acme/module-directory'}).click();
  await expect(card.getByRole('status')).toContainText('Preparing acme/module-directory');
  await expect(card.getByRole('progressbar',{name:'Adding acme/module-directory'})).toBeVisible();
- await page.screenshot({path:'.cache/repository-request-adding.png'});
+ await reviewShot(page, {path:'.cache/repository-request-adding.png'});
  assert.equal(await (await done).jsonValue(),'Added acme/module-directory · Claude is told');
  assert.deepEqual(mutations('PrepareWorkspace').map(({collectionId,repositoryIdentities,repositoryRequestId,requestKey})=>({collectionId,repositoryIdentities,repositoryRequestId,key:requestKey.startsWith('repository-request:repo-module:')})),
   [{collectionId:'alpha',repositoryIdentities:['github:acme/module-directory'],repositoryRequestId:'repo-module',key:true}]);
@@ -97,7 +98,7 @@ try{
  await expect(dialog.getByRole('searchbox',{name:'Find repositories'})).toHaveValue('tool');
  await expect(dialog.getByRole('checkbox',{name:'acme/tools-legacy'})).toBeChecked();
  await expect(dialog.getByRole('checkbox',{name:'acme/tools',exact:true})).not.toBeChecked();
- await page.screenshot({path:'.cache/repository-request-choose.png'});
+ await reviewShot(page, {path:'.cache/repository-request-choose.png'});
  await dialog.getByRole('checkbox',{name:'acme/tools-legacy'}).uncheck();
  await dialog.getByRole('checkbox',{name:'acme/tools',exact:true}).check();
  await dialog.getByRole('button',{name:'Add to workspace'}).click();
@@ -115,7 +116,7 @@ try{
  await page.keyboard.press('n');
  const reason=card.getByRole('textbox',{name:/Why not\?/});await expect(reason).toBeFocused();
  await reason.fill('Use the upstream parser; the fork is abandoned');
- await page.screenshot({path:'.cache/repository-request-decline.png'});
+ await reviewShot(page, {path:'.cache/repository-request-decline.png'});
  await page.keyboard.press('Enter');
  await expect.poll(()=>mutations('DeclineRepositoryRequest')).toEqual([{requestId:'repo-fork',reason:'Use the upstream parser; the fork is abandoned'}]);
  await expect(card).toHaveCount(0);
@@ -148,7 +149,7 @@ try{
  await expect(proposal.first().locator('.repository-reason')).toContainText('So agents explain Terraform concepts.');
  await expect(page.locator('.inbox-action')).toHaveAccessibleName(/Inbox, 1 conversation needs attention/);
  await expect(page.locator('.panel-agents li[data-state="needs-input"]').filter({hasText:'Fix the parser'}).locator('.agent-meta')).toContainText('Profile suggestion');
- await page.screenshot({path:'.cache/profile-proposal-card.png'});
+ await reviewShot(page, {path:'.cache/profile-proposal-card.png'});
  await proposal.first().getByRole('button',{name:'Add to my profile'}).click();
  await expect(page.locator('.request.profile-proposal-card')).toHaveCount(1);
  assert.deepEqual(mutations('AcceptAboutSuggestions'),[{ids:['about-1']}]);
@@ -172,7 +173,7 @@ try{
  await page.setViewportSize({width:420,height:900});
  await expect(card).toBeVisible();
  assert.ok(await card.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'the card does not overflow a narrow window');
- await page.screenshot({path:'.cache/repository-request-narrow.png'});
+ await reviewShot(page, {path:'.cache/repository-request-narrow.png'});
 
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
  console.log('Repository requests: card, inbox, add with progress, choose another, decline with a reason, no match, a profile suggestion added and dismissed, narrow.');

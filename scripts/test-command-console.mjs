@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture = await startRunnerFixture();
 const server = await createServer({...testViteCache(import.meta.url), configFile: false, root: fileURLToPath(new URL('../apps/web', import.meta.url)), plugins: [react()], server: { host: '127.0.0.1', port: 0, proxy: { '/lazybox.bench.v1.RunnerService/': { target: fixture.url } } } });
 let browser;
@@ -270,7 +271,7 @@ try {
     // The desktop app adds the pop-out icon (26 px and a gap): the picker still has that much to give.
     assert.ok((await view.locator('.command-panel .command-picker').boundingBox()).width >= 72 + 34, 'room for the pop-out icon in the row');
     await expect(tools.getByRole('group', { name: 'Output text size' })).toBeHidden();
-    await view.screenshot({ path: '.cache/console-header-700.png' });
+    await reviewShot(view, { path: '.cache/console-header-700.png' });
     await menu.click();
     await expect(view.getByRole('button', { name: /^Smaller text/ })).toBeVisible();
     await view.keyboard.press('Escape');

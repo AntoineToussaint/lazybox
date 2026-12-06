@@ -19,6 +19,7 @@ import {monacoVimCompat} from './monaco-vim-compat.mjs';
 import {reportTitle,seedReport} from './fixtures/artifact-sample.mjs';
 import { collectContextPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();const session=fixture.sessions[0];
 Object.assign(session,{busy:false,status:'done',conversationId:'conversation-alpha',agents:[{id:'root',status:'done'}]});
 fixture.collections.push({id:'former',name:'Former project',state:'deleted',keepArtifacts:true,members:[]});
@@ -70,7 +71,7 @@ try{
  await expect(artifactPage.locator('.artifact-document')).toContainText('Phase one: dual read');
  await expect(artifactPage.locator('.artifact-meta')).toContainText('From a chat message');
  await expect(artifactPage.getByLabel('Version',{exact:true})).toHaveValue('1');
- await page.screenshot({path:'.cache/artifacts-tracked.png'});
+ await reviewShot(page, {path:'.cache/artifacts-tracked.png'});
 
  // A later message of the same conversation offers an update, shown as a diff first.
  channel.push({type:'operation_accepted',text:'Refine it'});
@@ -84,7 +85,7 @@ try{
  await expect(diff.locator('.artifact-diff-line.is-add')).toHaveCount(2);
  await expect(diff.locator('.artifact-diff-line.is-remove')).toHaveCount(1);
  await expect(update.locator('.artifact-diff-stats')).toContainText('+2−1');
- await page.screenshot({path:'.cache/artifacts-update-diff.png'});
+ await reviewShot(page, {path:'.cache/artifacts-update-diff.png'});
  await update.getByRole('button',{name:'Save as v2'}).click();
  await expect(update).toHaveCount(0);
  await expect(artifactPage.locator('.artifact-document')).toContainText('Phase four: remove the old path');
@@ -151,7 +152,7 @@ try{
  await expect(detached.getByRole('heading',{name:'Datasource rollout plan',level:1})).toBeVisible();
  await expect(detached.locator('.artifact-document')).toContainText('Phase four');
  assert.match(detached.url(),/view=artifact/);
- await detached.screenshot({path:'.cache/artifacts-window.png'});
+ await reviewShot(detached, {path:'.cache/artifacts-window.png'});
  // Focus from the same opener, then from a separate browsing context in
  // the same browser session. The selected historical version survives both.
  await detached.getByLabel('Version',{exact:true}).selectOption('1');
@@ -228,7 +229,7 @@ try{
  if(await keptPage.getByRole('button',{name:'Back to artifacts'}).isVisible())await keptPage.getByRole('button',{name:'Back to artifacts'}).click();
  await elsewhere.getByRole('option',{name:/Plan from Beta/}).click();
  await expect(page.getByRole('article',{name:'Plan from Beta'})).toBeVisible();
- await page.screenshot({path:'.cache/artifacts-panel.png'});
+ await reviewShot(page, {path:'.cache/artifacts-panel.png'});
  const fromBeta=page.getByRole('article',{name:'Plan from Beta'});
  // Opening an artifact in Alpha's dock uses Beta's companion and preserves the workspace chat.
  const companionButton=fromBeta.getByRole('button',{name:'Agent companion',exact:true});
@@ -297,7 +298,7 @@ try{
  await expect(fileChoice).toBeChecked();await expect(fileChoice).toBeFocused();
  await expect(trackWrote.getByLabel('Title')).toHaveCount(0);
  await expect(trackWrote.getByRole('button',{name:'Track file'})).toBeEnabled();
- await page.screenshot({path:'.cache/artifacts-track-file-choice.png'});
+ await reviewShot(page, {path:'.cache/artifacts-track-file-choice.png'});
  await trackWrote.getByRole('radio',{name:/this message’s text/}).check();
  await expect(trackWrote.getByLabel('Title')).toBeVisible();
  await trackWrote.getByRole('button',{name:'Cancel'}).click();await expect(trackWrote).toHaveCount(0);
@@ -386,7 +387,7 @@ try{
  assert.ok(phone.overflow<=0&&phone.pageOverflow<=0,`no horizontal scroll at 360 px (${phone.overflow}, ${phone.pageOverflow})`);
  assert.ok(phone.title>=26&&phone.title<=32,`a ${phone.title}px title at 360 px`);
  await expect(reportPage.getByLabel('Kind',{exact:true})).toBeVisible();
- await reader.screenshot({path:'.cache/artifacts-report-360.png'});
+ await reviewShot(reader, {path:'.cache/artifacts-report-360.png'});
  await drainPageErrors(errors);
  await reader.close();
  await drainPageErrors(errors);assert.deepEqual(errors,[]);

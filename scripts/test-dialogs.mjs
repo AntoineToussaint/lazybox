@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture = await startRunnerFixture();
 const server = await createServer({...testViteCache(import.meta.url), configFile: false, root: fileURLToPath(new URL('../apps/web', import.meta.url)), plugins: [react()], server: { host: '127.0.0.1', port: 0, proxy: { '/lazybox.bench.v1.RunnerService/': { target: fixture.url } } } });
 let browser;
@@ -103,7 +104,7 @@ try {
     assert.ok(measured.ratio >= 4.5, `${colorScheme}: the danger label reads on its fill (${JSON.stringify(measured)})`);
     assert.equal(await stop.evaluate(node => getComputedStyle(node.querySelector('h2')).fontSize), '15px', `${colorScheme}: the shared dialog title size`);
     await page.waitForTimeout(150);
-    await stop.screenshot({ path: `.cache/dialogs-stop-${colorScheme}.png` });
+    await reviewShot(stop, { path: `.cache/dialogs-stop-${colorScheme}.png` });
     await stop.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(stop).toHaveCount(0);
     // And a dialog with a primary action: New workspace, starting on its name.
@@ -112,7 +113,7 @@ try {
     const created = page.getByRole('dialog', { name: 'New workspace', exact: true });
     await expect(created.getByLabel('Workspace name', { exact: true })).toBeFocused();
     await page.waitForTimeout(150);
-    await created.screenshot({ path: `.cache/dialogs-new-workspace-${colorScheme}.png` });
+    await reviewShot(created, { path: `.cache/dialogs-new-workspace-${colorScheme}.png` });
     await created.getByRole('button', { name: 'Close workspace dialog' }).click();
     await expect(created).toHaveCount(0);
   }

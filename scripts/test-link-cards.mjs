@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectContextPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 // The desktop's image policy: a card's picture must not need the site.
 const desktop = JSON.parse(await readFile(new URL('../apps/desktop/src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
 const imagePolicy = desktop.app.security.csp.split(';').find(directive => directive.trim().startsWith('img-src '));
@@ -62,7 +63,7 @@ try {
   await expect(cards).toHaveCount(1);
   await expect(card('site.example')).toContainText('/guide');
   await composer.pressSequentially(' and tell me');
-  await page.screenshot({ path: '.cache/link-card-idle.png' });
+  await reviewShot(page, { path: '.cache/link-card-idle.png' });
   assert.deepEqual(asked(), [], 'a paste contacts nothing');
 
   // Show preview asks once, for that link, and shows the page's picture and title.
@@ -83,7 +84,7 @@ try {
   await expect.poll(() => image.evaluate(node => node.complete && node.naturalWidth)).toBeGreaterThan(0);
   assert.match(await image.getAttribute('src'), /^blob:/);
   assert.deepEqual(asked(), [link]);
-  await page.screenshot({ path: '.cache/link-card-ready.png' });
+  await reviewShot(page, { path: '.cache/link-card-ready.png' });
 
   // Deleting the link removes its card; removing a card keeps its link and returns to the message.
   await composer.fill('Never mind');
@@ -107,7 +108,7 @@ try {
   await expect(card('Broken picture')).toContainText('No picture');
   await expect(card('Broken picture').locator('img')).toHaveCount(0);
   await expect(card('down.example')).toContainText('No preview available');
-  await page.screenshot({ path: '.cache/link-card-states.png' });
+  await reviewShot(page, { path: '.cache/link-card-states.png' });
   fixture.runner.linkPreviews[down] = { title: 'Back again' };
   await page.getByRole('button', { name: `Try again: ${down}` }).click();
   await expect(card('Back again')).toContainText('No picture');
@@ -118,7 +119,7 @@ try {
     const box = await item.boundingBox();
     assert.ok(box.x >= 0 && box.x + box.width <= 390, `the card fits: ${JSON.stringify(box)}`);
   }
-  await page.screenshot({ path: '.cache/link-card-narrow.png' });
+  await reviewShot(page, { path: '.cache/link-card-narrow.png' });
 
   // Sending sends the text alone, and the cards go with it.
   const text = await composer.inputValue();

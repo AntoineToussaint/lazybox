@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 const server=await createServer({...testViteCache(import.meta.url),configFile:false,root:fileURLToPath(new URL('../apps/web',import.meta.url)),plugins:[react()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:fixture.url}}}});
 let browser;
@@ -30,7 +31,7 @@ try {
  await expect(toolbar.getByRole('button',{name:'Review changes',exact:true})).toHaveCount(0);
  const streams=fixture.calls.filter(c=>c.method==='WatchEvents').length;
  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
- await page.screenshot({path:'/tmp/lazybox-polish-desktop.png',animations:'disabled'});
+ await reviewShot(page, {path:'/tmp/lazybox-polish-desktop.png',animations:'disabled'});
  // Run arrives once the workspace's actions are read: the header is only as wide as it gets with it.
  const run=context.getByRole('button',{name:/^Run /});
  // Every page tab is whole and on screen: inside its strip, left of the header's controls, inside the window.
@@ -50,7 +51,7 @@ try {
    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),{message:`no horizontal page overflow at ${width} px (letter spacing ${spacing})`}).toBeLessThanOrEqual(0);
    // The other controls become icons or move into menus first: every page tab is whole at every desktop width.
    if(spacing==='0'||width>940)assert.equal(await tabsFit(),'',`every page tab fits at ${width} px (letter spacing ${spacing})`);
-   if(width===1440&&spacing==='0')await page.screenshot({path:'/tmp/lazybox-header-1440.png',clip:{x:0,y:0,width,height:120},animations:'disabled'});
+   if(width===1440&&spacing==='0')await reviewShot(page, {path:'/tmp/lazybox-header-1440.png',clip:{x:0,y:0,width,height:120},animations:'disabled'});
   }
   await wider.evaluate(node=>node.remove());
  }
@@ -68,7 +69,7 @@ try {
    await expect(drawer.getByRole('button',{name:'Close workspace navigator'})).toBeFocused();
    await drawer.getByLabel('Actions for Alpha feature',{exact:true}).click();
    await expect(drawer.getByRole('button',{name:'Delete workspace…',exact:true})).toBeVisible();
-   await page.screenshot({path:'/tmp/lazybox-polish-phone-navigation.png'});
+   await reviewShot(page, {path:'/tmp/lazybox-polish-phone-navigation.png'});
    await page.keyboard.press('Escape');await expect(drawer).toBeVisible();await page.keyboard.press('Escape');await expect(drawer).toHaveCount(0);
    await page.getByRole('navigation',{name:'Workspace panels'}).getByRole('button',{name:'Command output',exact:true}).click();
    await expect(chat).not.toBeVisible();
@@ -77,14 +78,14 @@ try {
    const setup=page.getByRole('dialog',{name:'New conversation',exact:true});await expect(setup).toBeVisible();
    await expect(setup.getByRole('button',{name:'Start with last settings'})).toBeVisible();await setup.getByRole('button',{name:'Close new conversation'}).click();
    await expect(composer).toHaveValue('Keep this draft through navigation and resizing');
-   const send=await chat.locator('.send-button').boundingBox();assert.ok(send.x>300,'send stays at the trailing edge');await page.screenshot({path:'/tmp/lazybox-polish-phone.png'});
+   const send=await chat.locator('.send-button').boundingBox();assert.ok(send.x>300,'send stays at the trailing edge');await reviewShot(page, {path:'/tmp/lazybox-polish-phone.png'});
    await page.getByRole('button',{name:'Open workspace navigator'}).click();
    await drawer.getByRole('button',{name:'New conversation in Alpha feature'}).click();
    await expect(drawer).toHaveCount(0);await expect(setup).toBeVisible();
-   await page.screenshot({path:'/tmp/lazybox-polish-phone-new-conversation.png'});
+   await reviewShot(page, {path:'/tmp/lazybox-polish-phone-new-conversation.png'});
    await setup.getByRole('button',{name:'Close new conversation'}).click();
    await page.getByRole('button',{name:'Open workspace navigator'}).click();await page.setViewportSize({width:1024,height:844});await expect(drawer).toHaveCount(0);
-  } else await page.screenshot({path:`/tmp/lazybox-polish-tablet-${width}.png`});
+  } else await reviewShot(page, {path:`/tmp/lazybox-polish-tablet-${width}.png`});
  }
  assert.equal(fixture.calls.filter(c=>c.method==='WatchEvents').length,streams,'navigation and panels must not reconnect the chat');
  assert.equal(fixture.mutations.length,0,'presentation does not create or stop agent execution');await drainPageErrors(errors);assert.deepEqual(errors,[]);

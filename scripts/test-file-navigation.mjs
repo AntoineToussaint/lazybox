@@ -11,6 +11,7 @@ import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import {monacoVimCompat} from './monaco-vim-compat.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 const channel=fixture.openEvents('alpha-session');
 const server=await createServer({...testViteCache(import.meta.url),configFile:false,root:fileURLToPath(new URL('../apps/web',import.meta.url)),plugins:[react(),monacoVimCompat()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:fixture.url}}}});
@@ -102,7 +103,7 @@ try{
  await expect(tabs(1).nth(1)).toHaveClass(/is-active/);
  const order=await tabs(1).allTextContents();
  await page.keyboard.press('Meta+Alt+ArrowLeft');await expect(tabs(1).nth(0)).toHaveClass(/is-active/);
- await page.screenshot({path:'.cache/file-navigation-split.png'});
+ await reviewShot(page, {path:'.cache/file-navigation-split.png'});
 
  // The arrangement survives a reload.
  await page.reload();
@@ -174,7 +175,7 @@ try{
  await tree.locator('[data-path="api"]').click();await expect(tree.locator('[data-path="api"]')).toHaveAttribute('aria-expanded','false');
  await page.getByRole('button',{name:'Reveal active file'}).click();
  await expect(tree.locator('[data-path="web/config.toml"]')).toHaveAttribute('aria-selected','true');
- await page.screenshot({path:'.cache/file-navigation.png'});
+ await reviewShot(page, {path:'.cache/file-navigation.png'});
  await noLoadingText();
  await drainPageErrors(errors);assert.deepEqual(errors,[],'page errors: '+errors.join(' | '));
  console.log('PASS: Files tree with repositories and keyboard navigation, preview/pinned tabs, drag reorder, dirty markers and save, unsaved-close guard, split right/down with per-group tabs, keyboard reorder, persisted layout, Cmd/Ctrl+P fuzzy finder, link resolution (unique, chooser, missing), quick look, reveal. WebKit fixtures only.');

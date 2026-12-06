@@ -3,6 +3,7 @@
 import {testViteCache} from './fixtures/vite-cache.mjs';
 import {createServer} from './fixtures/vite-cache.mjs';import react from '@vitejs/plugin-react';import {chromium,expect} from './fixtures/playwright.mjs';import {fileURLToPath} from 'node:url';import assert from 'node:assert/strict';import {mkdir} from 'node:fs/promises';import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();const session=fixture.sessions[0];session.busy=true;session.agents=[{id:'root',status:'running'}];
 const encode=value=>Buffer.from(JSON.stringify(value)).toString('base64');
 const change={revision:1,reason:'You asked new coding sessions to ask before running tools.',changes:{permission:'ask',claudeContext:'Prefer small, reviewable commits.'}};
@@ -21,7 +22,7 @@ try{
  const context=proposal.locator('dl>div').filter({hasText:'Additional Claude context'});
  await expect(context.getByLabel('Current value')).toHaveText('(empty)');await expect(context.getByLabel('Proposed value')).toHaveText(change.changes.claudeContext);
  await expect(card.getByText('Requested input')).toHaveCount(0);await expect(proposal.getByRole('alert')).toHaveCount(0);
- await mkdir('.cache',{recursive:true});await page.screenshot({path:'.cache/settings-approval.png',fullPage:true});
+ await mkdir('.cache',{recursive:true});await reviewShot(page, {path:'.cache/settings-approval.png',fullPage:true});
  await card.getByRole('button',{name:'Allow once',exact:true}).click();
  await expect.poll(()=>fixture.mutations.some(m=>m.method==='Apply'&&JSON.stringify(m.body).includes('settings-1'))).toBe(true);
  session.pending=[];channel.push({type:'request_resolved',requestId:'settings-1'});await expect(card).toHaveCount(0);

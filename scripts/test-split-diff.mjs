@@ -15,6 +15,7 @@ import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import {testViteCache} from './fixtures/vite-cache.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 const api=fixture.shipState('alpha','api');
 api.files=[{path:'src/handler.go',indexStatus:' ',worktreeStatus:'M'},{path:'README.md',indexStatus:' ',worktreeStatus:'M'}];
@@ -82,7 +83,7 @@ try{
  await expect(signature.locator('.review-split-side').first()).toContainText('func Handle() {');
  await expect(signature.locator('.review-split-side').nth(1)).toContainText('func Handle() error {');
  await expect.poll(()=>diff.locator('mark.diff-word').allTextContents().then(t=>t.join(''))).toBe('error  nil');
- await mkdir('.cache',{recursive:true});await page.screenshot({path:'.cache/split-diff.png'});
+ await mkdir('.cache',{recursive:true});await reviewShot(page, {path:'.cache/split-diff.png'});
 
  // 6. Comments in split: a new-side line from the right, a removed line from the left.
  await signature.hover();

@@ -24,6 +24,7 @@ import { testViteCache } from './fixtures/vite-cache.mjs';
 import { designDocV2, seedDesignDoc } from './fixtures/artifact-sample.mjs';
 import { collectContextPageErrors, collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture = await startRunnerFixture();
 const session = fixture.sessions[0];
 const doc = seedDesignDoc(fixture, { sessionId: session.id });
@@ -290,7 +291,7 @@ try {
   await htmlToc.getByRole('link', { name: 'Upgrade' }).click();
   await expect(htmlToc.getByRole('link', { name: 'Upgrade' })).toHaveAttribute('aria-current', 'location');
   await expect.poll(() => page.locator('.artifact-scroll').evaluate(node => node.scrollTop)).toBeGreaterThan(400);
-  await page.screenshot({ path: '.cache/artifact-reader-html.png' });
+  await reviewShot(page, { path: '.cache/artifact-reader-html.png' });
   // A page that sets html, body { height: 100% } is measured by its content, never by the frame it fills.
   const full = fixture.artifacts.agentPut({ collectionId: 'alpha', sessionId: session.id, title: 'Full height', format: 'html',
     content: `<style>html,body{height:100%}</style>${sectionText('Alpha')}${sectionText('Beta')}<details><summary>Appendix</summary>${'<p>Appendix line.</p>'.repeat(30)}</details><p>The last line.</p>` });
@@ -566,7 +567,7 @@ try {
   await expect(rendered.locator('.doc-diff-block.is-added tr.is-marked').first()).toContainText('2. Dual reads');
   await expect(rendered.locator('.doc-diff-block.is-added tr.is-marked')).toHaveCount(3);
   await expect(rendered.locator('.doc-diff-fold').first()).toContainText('unchanged block');
-  await page.screenshot({ path: '.cache/artifact-reader-changes-check.png' });
+  await reviewShot(page, { path: '.cache/artifact-reader-changes-check.png' });
   await article.getByRole('radio', { name: 'Text' }).click();
   await expect(article.getByRole('region', { name: 'Changes from v1 to v2' }).locator('.artifact-diff-line.is-add')).toHaveCount(5);
   await article.getByRole('radio', { name: 'Rendered' }).click();
@@ -623,7 +624,7 @@ try {
   assert.equal(print.margin, '22mm 20mm 24mm', 'page margins of a real document');
   assert.ok(print.bodySize >= 13 && print.bodySize <= 15, `body text at ${print.bodySize}px (10.5pt)`);
   assert.equal(print.background, 'rgb(255, 255, 255)');
-  await page.screenshot({ path: '.cache/artifact-reader-print.png', fullPage: true });
+  await reviewShot(page, { path: '.cache/artifact-reader-print.png', fullPage: true });
   const pdf = await page.pdf({ format: 'A4', printBackground: true, preferCSSPageSize: true });
   await writeFile('.cache/artifact-reader-print.pdf', pdf);
   const pages = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
@@ -685,7 +686,7 @@ try {
   await expect(row.locator('.artifact-kind-icon')).toBeVisible();
   await expect(row.getByRole('img', { name: 'Updated since you last looked' })).toBeVisible();
   await expect(list.getByRole('option', { name: /Review findings/ }).getByRole('img', { name: 'Updated since you last looked' })).toBeVisible();
-  await panelPage.screenshot({ path: '.cache/artifact-reader-panel-list-1440-light.png' });
+  await reviewShot(panelPage, { path: '.cache/artifact-reader-panel-list-1440-light.png' });
   await row.click();
   await expect(panelPage.getByRole('article', { name: 'Datasource migration' }).getByRole('heading', { level: 1 })).toBeVisible();
   const panelDiagram = panelPage.getByRole('img', { name: 'Mermaid diagram' });
@@ -728,18 +729,18 @@ try {
     await expect.poll(() => view.getByRole('img', { name: 'Mermaid diagram' }).evaluate(img => img.complete && img.naturalWidth > 0).catch(() => false)).toBe(true);
     await shot.evaluate(() => document.fonts.ready); await shot.waitForTimeout(600);
     const name = what => `.cache/artifact-reader-${what}-${width}-${scheme}.png`;
-    await shot.screenshot({ path: name('top') });
+    await reviewShot(shot, { path: name('top') });
     await view.locator('#architecture').evaluate(h => h.scrollIntoView({ block: 'start' })); await shot.waitForTimeout(300);
-    await shot.screenshot({ path: name('diagram') });
+    await reviewShot(shot, { path: name('diagram') });
     await view.locator('#rollout-plan').evaluate(h => h.scrollIntoView({ block: 'start' })); await shot.waitForTimeout(300);
-    await shot.screenshot({ path: name('tables') });
+    await reviewShot(shot, { path: name('tables') });
     await view.locator('#milestones').evaluate(h => h.scrollIntoView({ block: 'start' })); await shot.waitForTimeout(300);
-    await shot.screenshot({ path: name('end') });
+    await reviewShot(shot, { path: name('end') });
     await view.getByRole('button', { name: /^History/ }).click(); await shot.waitForTimeout(300);
-    await shot.screenshot({ path: name('history') });
+    await reviewShot(shot, { path: name('history') });
     await view.getByRole('button', { name: 'Close history' }).click();
     await view.getByRole('tab', { name: 'Changes' }).click(); await shot.waitForTimeout(800);
-    await shot.screenshot({ path: name('changes') });
+    await reviewShot(shot, { path: name('changes') });
     await shots.close();
   }
   await drainPageErrors(errors);assert.deepEqual(errors, []);

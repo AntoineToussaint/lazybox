@@ -20,6 +20,7 @@ import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectContextPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
 const server = await createServer({ ...testViteCache(import.meta.url), configFile: false, logLevel: 'error', root: fileURLToPath(new URL('../apps/web', import.meta.url)), plugins: [react()], server: { host: '127.0.0.1', port: 0, proxy: { '/lazybox.bench.v1.RunnerService/': { target: f.url } } } });
 await server.listen(); await mkdir('.cache', { recursive: true });
@@ -43,7 +44,7 @@ async function scenario(browser, scheme, full) {
   await context.addInitScript(() => { window.__clipboard = ''; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { window.__clipboard = text; }, readText: async () => window.__clipboard, write: async () => undefined, read: async () => [] } }); });
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
-  const shot = name => page.screenshot({ path: `.cache/config-files-${name}-${scheme}.png` });
+  const shot = name => reviewShot(page, { path: `.cache/config-files-${name}-${scheme}.png` });
   await page.goto(url);
   const composer = page.locator('.page-layout .panel-chat').getByRole('textbox', { name: 'Message', exact: true });
   await expect(composer).toBeEnabled();

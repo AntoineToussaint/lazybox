@@ -18,6 +18,7 @@ import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { testViteCache } from './fixtures/vite-cache.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const shots = fileURLToPath(new URL('../.cache/', import.meta.url));
 mkdirSync(shots, { recursive: true });
 let browser, server, fixture;
@@ -73,7 +74,7 @@ async function run(scheme) {
   // A conversation-scoped grant can start agents immediately.
   await expect(sheet.getByLabel(/Approve its plan first/)).not.toBeChecked();
   await expect(sheet.locator('.grant-rules')).toContainText('Never approves, answers for you, passes a gate or accepts a task');
-  await page.screenshot({ path: `${shots}orchestration-grant-${scheme}.png` });
+  await reviewShot(page, { path: `${shots}orchestration-grant-${scheme}.png` });
   await page.route('**/UpdateMission', route => route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({code:'unavailable',message:'Grant unavailable'})}), { times: 1 });
   // Briefly unavailable: the grant is resent once the Runner answers, with no error and nothing to press again.
   await sheet.getByRole('button', { name: 'Let it run agents' }).click();
@@ -117,7 +118,7 @@ async function run(scheme) {
   // Too long for the row, it ends in "…" rather than being cut mid-letter (text-overflow needs a block, not a flex row).
   const lineageBox = await asking.locator('.agent-lineage').evaluate(node => { const style = getComputedStyle(node); return { display: style.display, overflow: style.textOverflow }; });
   assert.deepEqual(lineageBox, { display: 'block', overflow: 'ellipsis' });
-  await page.screenshot({ path: `${shots}orchestration-agents-${scheme}.png` });
+  await reviewShot(page, { path: `${shots}orchestration-agents-${scheme}.png` });
   index.pending = []; index.status = 'running'; index.busy = true;
 
   // A child's message is an event of the conversation, from the child, never "You".
@@ -140,7 +141,7 @@ async function run(scheme) {
   await expect(card.locator('.orchestrator-children li').first()).toContainText('Index the corpus');
   await expect(card.locator('.orchestrator-children li').first()).toContainText('Working');
   await expect(card.locator('.orchestrator-never')).toContainText('never approves');
-  await page.screenshot({ path: `${shots}orchestration-badge-${scheme}.png` });
+  await reviewShot(page, { path: `${shots}orchestration-badge-${scheme}.png` });
   await page.keyboard.press('Escape');
   await expect(card).toHaveCount(0);
 
@@ -156,7 +157,7 @@ async function run(scheme) {
   await expect(brief.locator('.system-event-detail')).toHaveText('worker');
   await brief.locator('.system-event-toggle').click();
   await expect(brief.locator('.system-event-text-sent')).toContainText('Done when: go test ./search passes');
-  await page.screenshot({ path: `${shots}orchestration-child-${scheme}.png` });
+  await reviewShot(page, { path: `${shots}orchestration-child-${scheme}.png` });
   await chat.locator('.lineage-crumb').click();
   await expect(chat.locator('.orchestrator-chip')).toBeVisible({ timeout: 10_000 });
 
@@ -168,7 +169,7 @@ async function run(scheme) {
   await expect(panel.locator('.mission-orchestrator-count')).toHaveText('2/3 agents');
   await expect(panel.locator('.mission-card .mission-lineage')).toHaveCount(2);
   await expect(panel.locator('.mission-card').filter({ hasText: 'Rank results' }).locator('.mission-lineage')).toContainText('researcher');
-  await page.screenshot({ path: `${shots}orchestration-board-${scheme}.png` });
+  await reviewShot(page, { path: `${shots}orchestration-board-${scheme}.png` });
 
   await page.getByRole('navigation', {name: 'Pages'}).getByRole('button', {name: 'Work', exact: true}).click();
   // Revoke from the badge: confirmed, then gone; its agents keep running.

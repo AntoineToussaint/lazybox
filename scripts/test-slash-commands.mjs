@@ -7,6 +7,7 @@
 import {testViteCache} from './fixtures/vite-cache.mjs';
 import {createServer} from './fixtures/vite-cache.mjs';import react from '@vitejs/plugin-react';import {webkit,expect} from './fixtures/playwright.mjs';import {fileURLToPath} from 'node:url';import {mkdir} from 'node:fs/promises';import assert from 'node:assert/strict';import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f=await startRunnerFixture();
 const data=value=>Buffer.from(JSON.stringify(value)).toString('base64');
 const catalog={commands:[{name:'compact',description:'Clear history but keep a summary',argumentHint:'<instructions>',builtin:true},{name:'review-pr',description:'Review a pull request',argumentHint:'<number>'},{name:'init',description:'Initialize a CLAUDE.md',argumentHint:'',builtin:true},{name:'model',description:'native',argumentHint:''}],models:[{value:'claude-opus-5-5',displayName:'Opus 5.5',description:'Most capable'},{value:'claude-sonnet-5',displayName:'Sonnet 5',description:'Fast and capable'}]};
@@ -48,7 +49,7 @@ try{
  await expect(menu.getByRole('option',{name:/^\/model( |$)/})).toHaveCount(1,'Lazybox\'s /model stands in for the agent\'s');
  await expect(menu.getByRole('option').filter({hasText:'Run tests'})).toBeVisible();
  assert.equal(await message.getAttribute('aria-controls'),await menu.getAttribute('id'),'the box names its menu');
- await page.screenshot({path:'.cache/slash-menu.png'});
+ await reviewShot(page, {path:'.cache/slash-menu.png'});
 
  // Filtering as you type; ↑/↓ move; Esc closes and leaves the text.
  await page.keyboard.type('mo');
@@ -82,7 +83,7 @@ try{
  const models=chat.getByRole('listbox',{name:'/model choices'});
  await expect(models.getByRole('option')).toHaveText([/Opus 5\.5.*Current/,/Fable 5\.2/,/Haiku 5\.5/,/^Sonnet 5claude-sonnet-5/,/Sonnet 5\.5.*claude-sonnet-5-5/]);
  await expect(models.getByRole('option',{selected:true})).toContainText('Fable 5.2','keyboard selection starts on the first alternative');
- await page.screenshot({path:'.cache/slash-model.png'});
+ await reviewShot(page, {path:'.cache/slash-model.png'});
  // Choosing the current model does nothing: the menu closes, no card, nothing applied.
  const appliedBefore=applies().length;
  await page.keyboard.press('ArrowUp');await expect(models.getByRole('option',{selected:true})).toContainText('Current');
@@ -264,7 +265,7 @@ try{
  await expect(sessionMenu).not.toContainText('Account not reported');
  await expect(sessionMenu.getByRole('button',{name:'Copy session ID'})).toBeVisible();
  await expect(sessionMenu).not.toContainText('alpha-session');
- await page.screenshot({path:'.cache/slash-session-menu.png'});
+ await reviewShot(page, {path:'.cache/slash-session-menu.png'});
  await sessionMenu.getByRole('group',{name:'Model'}).getByRole('button',{name:'Opus 5.5',exact:true}).click();
  await expect.poll(()=>applies().at(-1)?.body.model?.model).toBe('claude-opus-5-5');
  await page.keyboard.press('Escape');
@@ -340,7 +341,7 @@ try{
  const restart=betaChat.getByRole('alert').filter({hasText:'Switch to Sonnet 5.5?'});
  await expect(restart).toHaveText(/^Switch to Sonnet 5\.5\? An older Lazybox started this conversation's agent, so switching restarts it and your conversation continues\./);
  await expect(betaChat.locator('.restart-model')).toHaveCount(1);
- await page.screenshot({path:'.cache/slash-model-restart.png'});
+ await reviewShot(page, {path:'.cache/slash-model-restart.png'});
  // The card has the keyboard: Esc cancels and gives the box back; Enter restarts and gives it back.
  const restartNow=restart.getByRole('button',{name:'Restart now'});
  await expect(restartNow).toBeFocused();
@@ -476,7 +477,7 @@ try{
  await expect(modelGroup.locator('button[aria-pressed=true]')).toHaveCount(1);
  await expect(modelGroup.locator('button[data-model]')).toHaveCount(4);
  const more=modelGroup.getByRole('button',{name:'More (9)'});
- await page.screenshot({path:'.cache/slash-session-menu-default.png'});
+ await reviewShot(page, {path:'.cache/slash-session-menu-default.png'});
  // Choosing the current mode changes nothing.
  const workApplied=applies().filter(m=>m.body.sessionId==="codex-default-session").length;
  await yolo.click();

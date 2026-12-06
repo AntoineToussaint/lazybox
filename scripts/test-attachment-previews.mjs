@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectContextPageErrors, collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 // Exercise the desktop image policy with the shared surface in Chromium.
 const desktop = JSON.parse(await readFile(new URL('../apps/desktop/src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
 const imagePolicy = desktop.app.security.csp.split(';').find(directive => directive.trim().startsWith('img-src '));
@@ -110,7 +111,7 @@ try {
   assert.ok(card.x >= 0 && card.y >= 0 && card.x + card.width <= VIEWPORT.width && card.y + card.height <= VIEWPORT.height, 'the preview stays inside the window');
   assert.ok(card.y + card.height <= box.y, 'above the composer, not over the thumbnail');
   assert.equal(await preview.evaluate(node => getComputedStyle(node).pointerEvents), 'none', 'the preview never takes the pointer');
-  await page.screenshot({ path: '.cache/attachment-preview-hover.png' });
+  await reviewShot(page, { path: '.cache/attachment-preview-hover.png' });
   await page.mouse.move(5, 5);
   await expect(preview).toHaveCount(0);
 
@@ -130,7 +131,7 @@ try {
   await expect(lightbox.getByRole('img')).toBeVisible();
   assert.deepEqual(await lightbox.getByRole('img').evaluate(img => [img.naturalWidth, img.naturalHeight]), [1600, 900], 'the lightbox shows the original');
   await expect(lightbox).toContainText('1600 × 900');
-  await settle(page); await page.screenshot({ path: '.cache/attachment-lightbox.png' });
+  await settle(page); await reviewShot(page, { path: '.cache/attachment-lightbox.png' });
   await page.keyboard.press('Escape');
   await expect(lightbox).toHaveCount(0);
   await expect(thumb).toBeFocused();
@@ -196,7 +197,7 @@ try {
   await sentThumb.hover(); await expect(preview).toBeVisible(); await expect(preview).toContainText('1600 × 900');
   await settle(page);
   assert.ok(!overlaps(await preview.boundingBox(), await sentThumb.boundingBox()), 'the preview never covers its thumbnail');
-  await page.screenshot({ path: '.cache/attachment-sent-preview.png' });
+  await reviewShot(page, { path: '.cache/attachment-sent-preview.png' });
   await sentThumb.click(); await expect(lightbox).toBeVisible();
   await page.keyboard.press('Escape'); await expect(lightbox).toHaveCount(0);
   assert.equal(reads(sentPath), 1, 'hover and lightbox reuse the loaded image');
@@ -246,7 +247,7 @@ try {
     await page.mouse.wheel(0, 400);
     await expect.poll(() => pre.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
     await expect(preview, 'the pointer on the preview keeps it open').toBeVisible();
-    await page.screenshot({ path: '.cache/attachment-paste-preview.png' });
+    await reviewShot(page, { path: '.cache/attachment-paste-preview.png' });
     await page.keyboard.press('Escape');
     await expect(preview, 'Escape dismisses a hovered preview without focusing the box').toHaveCount(0);
     assert.equal(await composer.evaluate(node => node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))), true, 'the dismissed preview releases its Escape listener');
@@ -308,7 +309,7 @@ try {
     const field = viewer.getByRole('textbox', { name: /^Text of Pasted text/ });
     await expect(field).toHaveValue(python);
     await field.evaluate(node => node.setSelectionRange(node.value.length, node.value.length)); await field.pressSequentially('\nprint(os.getcwd())');
-    await settle(page); await page.screenshot({ path: '.cache/attachment-text-viewer.png' });
+    await settle(page); await reviewShot(page, { path: '.cache/attachment-text-viewer.png' });
     await viewer.getByRole('button', { name: 'Save' }).click();
     await expect(viewer).toHaveCount(0);
     const edited = attached.getByRole('button', { name: /^Open Pasted Python · 143 lines/ });
@@ -383,7 +384,7 @@ try {
     // Every box is the same height.
     const heights = await attached.locator('li').evaluateAll(items => items.map(item => Math.round(item.getBoundingClientRect().height)));
     assert.ok(Math.max(...heights) - Math.min(...heights) <= 2, `consistent sizes: ${heights}`);
-    await settle(page); await page.screenshot({ path: '.cache/attachment-boxes.png' });
+    await settle(page); await reviewShot(page, { path: '.cache/attachment-boxes.png' });
     // Hover a PDF: its pages and size. Focus a file: its details; Enter keeps them open.
     await pdfBox.hover();
     await expect(page.getByRole('tooltip')).toContainText('PDF · 3 pages');

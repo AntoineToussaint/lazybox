@@ -43,6 +43,10 @@ type deviceRule struct {
 // GitHub, terminals, commands, files, deletion, processes, restart, devices,
 // and any RPC added later — is reachable with a device credential.
 var deviceRPCs = map[string]deviceRule{
+	pb.RunnerService_ListPlannedMissions_FullMethodName:  {grant: devices.GrantMissionDecisions},
+	pb.RunnerService_GetPlannedMission_FullMethodName:    {grant: devices.GrantMissionDecisions},
+	pb.RunnerService_DecideMissionPlan_FullMethodName:    {grant: devices.GrantMissionDecisions},
+	pb.RunnerService_ActOnPlannedMission_FullMethodName:  {grant: devices.GrantMissionDecisions, allow: func(req any) bool { r, ok := req.(*pb.PlannedActionRequest); return ok && r.Action == "accept" }},
 	pb.RunnerService_Info_FullMethodName:                 {grant: devices.GrantRead},
 	pb.RunnerService_ListHistory_FullMethodName:          {grant: devices.GrantRead},
 	pb.RunnerService_GetSession_FullMethodName:           {grant: devices.GrantRead},

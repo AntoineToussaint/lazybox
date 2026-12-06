@@ -37,48 +37,8 @@ func TestMissionCancelAccept(t *testing.T)     { issueMissionScenario(t, "accept
 
 func issueMissionScenario(t *testing.T, cancelAt string) {
 	f := newServedRunner(t)
-	source := f.bench.Collections.Repositories()[0].Path
-	remote := filepath.Join(t.TempDir(), "remote.git")
-	runGit(t, source, "init", "--bare", "-b", "main", remote)
-	runGit(t, source, "config", "user.name", "Fixture")
-	runGit(t, source, "config", "user.email", "test@example.invalid")
-	runGit(t, source, "config", "url."+remote+".insteadOf", "https://github.com/fixture-team/api.git")
-	runGit(t, source, "remote", "add", "origin", "https://github.com/fixture-team/api.git")
-	runGit(t, source, "push", "origin", "main")
-	fake := githubtest.New(t, "ghp_personal_fixture")
-	fake.Repos["fixture-team/api"] = "main"
-	fake.AddIssue("fixture-team/api", githubtest.Issue{Number: 812, Title: "Parser fixes", Body: "Handle refunds"})
-	f.bench.GitHub.Close()
-	auth, err := githubconnection.NewFileStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.bench.GitHub, err = githubconnection.New(auth, &fixtureGitHub{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = f.service.ConnectGitHubPersonalToken(timeout(t), &pb.ConnectGitHubPersonalTokenRequest{Token: fake.Token}); err != nil {
-		t.Fatal(err)
-	}
-	f.bench.GitHubPulls = github.NewAt(fake.URL)
-	f.bench.GitHubIssues = github.NewAt(fake.URL)
-	pushes := 0
-	f.bench.PushReviewedBranch = func(ctx context.Context, path, token, branch, head, destination string) (gitpublish.Pushed, error) {
-		pushed, err := (gitpublish.Git{}).PushReviewed(ctx, path, token, branch, head, destination)
-		if err != nil {
-			return pushed, err
-		}
-		pushes++
-		fake.SetHead("fixture-team/api", destination, head)
-		result := "failure"
-		if pushes > 1 {
-			result = "success"
-		}
-		fake.Update(func(s *githubtest.Server) {
-			s.Checks[head] = []githubtest.Check{{Name: "build", Status: "completed", Conclusion: result, URL: "https://example.invalid/jobs/build"}}
-		})
-		return pushed, nil
-	}
+	fake, pushes := missionGitHubFixture(t, f)
+	var err error
 	ws := f.createWorkspace(t, "Issue").Collection
 	claude, codex := &agenttest.Adapter{}, &agenttest.Adapter{}
 	f.bench.Adapters["claude"], f.bench.Adapters["codex"] = claude, codex
@@ -286,8 +246,8 @@ func issueMissionScenario(t *testing.T, cancelAt string) {
 		return
 	}
 	pr := fake.Pull("fixture-team/api", int(state.Publication.Number))
-	if pushes != 2 || pr == nil || pr.Merged || pr.HeadSHA != state.Publication.Head || !strings.Contains(pr.Body, "Fixes #812") || state.RetriesLeft(ci.ID) != 0 {
-		t.Fatalf("pushes=%d pr=%+v publication=%+v", pushes, pr, state.Publication)
+	if *pushes != 2 || pr == nil || pr.Merged || pr.HeadSHA != state.Publication.Head || !strings.Contains(pr.Body, "Fixes #812") || state.RetriesLeft(ci.ID) != 0 {
+		t.Fatalf("pushes=%d pr=%+v publication=%+v", *pushes, pr, state.Publication)
 	}
 	if ui != "" {
 		wait(func(s *work.State) bool { return s.Accepted })
@@ -324,4 +284,52 @@ func issueMissionScenario(t *testing.T, cancelAt string) {
 		t.Fatalf("phase progression %v; review rounds %v", phases, rounds)
 	}
 
+}
+
+// missionGitHubFixture publishes real commits to a local bare remote and serves GitHub observations for its heads.
+func missionGitHubFixture(t *testing.T, f *terminalFixture) (*githubtest.Server, *int) {
+	t.Helper()
+	source := f.bench.Collections.Repositories()[0].Path
+	remote := filepath.Join(t.TempDir(), "remote.git")
+	runGit(t, source, "init", "--bare", "-b", "main", remote)
+	runGit(t, source, "config", "user.name", "Fixture")
+	runGit(t, source, "config", "user.email", "test@example.invalid")
+	runGit(t, source, "config", "url."+remote+".insteadOf", "https://github.com/fixture-team/api.git")
+	runGit(t, source, "remote", "add", "origin", "https://github.com/fixture-team/api.git")
+	runGit(t, source, "push", "origin", "main")
+	fake := githubtest.New(t, "ghp_personal_fixture")
+	fake.Repos["fixture-team/api"] = "main"
+	fake.AddIssue("fixture-team/api", githubtest.Issue{Number: 812, Title: "Parser fixes", Body: "Handle refunds"})
+	f.bench.GitHub.Close()
+	auth, err := githubconnection.NewFileStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.bench.GitHub, err = githubconnection.New(auth, &fixtureGitHub{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.service.ConnectGitHubPersonalToken(timeout(t), &pb.ConnectGitHubPersonalTokenRequest{Token: fake.Token}); err != nil {
+		t.Fatal(err)
+	}
+	f.bench.GitHubPulls = github.NewAt(fake.URL)
+	f.bench.GitHubIssues = github.NewAt(fake.URL)
+	pushes := 0
+	f.bench.PushReviewedBranch = func(ctx context.Context, path, token, branch, head, destination string) (gitpublish.Pushed, error) {
+		pushed, err := (gitpublish.Git{}).PushReviewed(ctx, path, token, branch, head, destination)
+		if err != nil {
+			return pushed, err
+		}
+		pushes++
+		fake.SetHead("fixture-team/api", destination, head)
+		result := "failure"
+		if pushes > 1 {
+			result = "success"
+		}
+		fake.Update(func(s *githubtest.Server) {
+			s.Checks[head] = []githubtest.Check{{Name: "build", Status: "completed", Conclusion: result, URL: "https://example.invalid/jobs/build"}}
+		})
+		return pushed, nil
+	}
+	return fake, &pushes
 }

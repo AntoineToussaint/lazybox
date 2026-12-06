@@ -472,3 +472,47 @@ func TestMissionCreatedBeforeIssueOrigins(t *testing.T) {
 		t.Fatalf("legacy mission: %+v %v", s, err)
 	}
 }
+
+func TestRetiredHistoryReopensReadOnly(t *testing.T) {
+	dir := t.TempDir()
+	s := newStore(t, dir)
+	m := mustOK[*State](t)(s.Create(Human, "before", "Completed work", ""))
+	if err := s.Retire(); err == nil {
+		t.Fatal("froze an active mission")
+	}
+	m = mustOK[*State](t)(s.CancelMission(m.ID, Human, "cancel", "end"))
+	if err := s.Retire(); err == nil {
+		t.Fatal("froze before cleanup finished")
+	}
+	if _, _, err := s.Append(m.ID, Draft{Type: MissionStopped, Subject: MissionSubject, Actor: Actor{Kind: ActorLazybox}, Idempotency: "stop", CausedBy: m.Events[len(m.Events)-1].ID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Retire(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Create(Human, "later", "Later", ""); err == nil {
+		t.Fatal("created in frozen store")
+	}
+	// A frozen reader must preserve even the unacknowledged suffix of historical bytes.
+	golden, err := os.ReadFile("testdata/missions/verified-accepted.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "missions", "m_verified.jsonl")
+	golden = append(golden, '{')
+	if err = os.WriteFile(path, golden, 0600); err != nil {
+		t.Fatal(err)
+	}
+	reader := newStore(t, dir)
+	old, err := reader.Mission("m_verified")
+	if err != nil || !reader.Frozen() || len(old.Tasks) == 0 {
+		t.Fatalf("frozen projection: %v %v", old, err)
+	}
+	if _, err = reader.EditMission(old.ID, Human, "post-freeze", "Changed", ""); err == nil {
+		t.Fatal("edited frozen mission")
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || string(after) != string(golden) {
+		t.Fatal("frozen reader modified the journal", err)
+	}
+}

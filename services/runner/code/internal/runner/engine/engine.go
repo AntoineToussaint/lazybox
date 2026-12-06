@@ -151,6 +151,8 @@ type Engine struct {
 type TurnHooks struct {
 	// CanStart checks the paid-turn budget before removing a queued message.
 	CanStart func() bool
+	// AdmitMessage verifies a durable paid reservation for the exact queued operation.
+	AdmitMessage func(agent.Operation) (release func(), allowed bool)
 	// Before runs before a message is delivered, once its turn is marked
 	// busy. The delivery waits for it, so it must be bounded.
 	Before func(op agent.Operation)
@@ -1055,10 +1057,27 @@ func (e *Engine) dispatch() {
 		e.mu.Unlock()
 		return
 	}
-	if guard := e.hooks.CanStart; guard != nil && e.queue[0].Kind == agent.Message {
-		id := e.queue[0].ID
+	var release func()
+	defer func() {
+		if release != nil {
+			release()
+		}
+	}()
+	if guard, admit := e.hooks.CanStart, e.hooks.AdmitMessage; (guard != nil || admit != nil) && e.queue[0].Kind == agent.Message {
+		message := e.queue[0]
+		id := message.ID
 		e.mu.Unlock()
-		if !guard() {
+		if guard != nil && !guard() {
+			return
+		}
+		if admit != nil {
+			var allowed bool
+			release, allowed = admit(message)
+			if !allowed {
+				return
+			}
+		}
+		if e.ctx.Err() != nil {
 			return
 		}
 		e.mu.Lock()
@@ -1101,6 +1120,10 @@ func (e *Engine) dispatch() {
 	e.turnInput = op
 	before := e.hooks.Before
 	e.mu.Unlock()
+	if release != nil {
+		release()
+		release = nil
+	}
 	if before != nil && op.Kind == agent.Message {
 		before(op)
 	}

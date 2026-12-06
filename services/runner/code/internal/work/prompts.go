@@ -5,6 +5,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/recordlog"
 )
 
 // Prompt sources (ORCHESTRATION.md §6): who told the agent to do this.
@@ -73,22 +75,21 @@ var maxPromptEvents = 4000
 // snippet chain are derived from it.
 type Prompts struct {
 	mu     sync.Mutex
-	path   string
-	log    *file
+	log    *recordlog.File[Event]
 	events []Event
 	Now    func() time.Time
 }
 
 // OpenPrompts reads the prompt log, compacting it when it is over its bounds.
 func OpenPrompts(path string) (*Prompts, error) {
-	log, events, err := openFile(path, 0)
+	log, events, err := recordlog.Open[Event](path, 0)
 	if err != nil {
 		return nil, err
 	}
-	p := &Prompts{path: path, log: log, events: events, Now: func() time.Time { return time.Now().UTC() }}
-	if len(events) > maxPromptEvents || log.size > maxPromptBytes {
+	p := &Prompts{log: log, events: events, Now: func() time.Time { return time.Now().UTC() }}
+	if len(events) > maxPromptEvents || log.Size() > maxPromptBytes {
 		if err := p.compact(); err != nil {
-			_ = log.close()
+			_ = log.Close()
 			return nil, err
 		}
 	}
@@ -100,7 +101,7 @@ func (p *Prompts) compact() error {
 	if len(keep) > maxPromptEvents/2 {
 		keep = keep[len(keep)-maxPromptEvents/2:]
 	}
-	if err := p.log.rewrite(p.path, keep); err != nil {
+	if err := p.log.Rewrite(keep); err != nil {
 		return err
 	}
 	p.events = append([]Event(nil), keep...)
@@ -110,7 +111,7 @@ func (p *Prompts) compact() error {
 func (p *Prompts) Close() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.log.close()
+	return p.log.Close()
 }
 
 // Submitted reports whether the Runner recorded this conversation operation
@@ -168,11 +169,11 @@ func (p *Prompts) Submit(actor Actor, prompt PromptPayload, next []string) error
 		}
 		events = append(events, Event{ID: newID(at), Seq: seq + 2, At: at, Subject: subject, Type: SnippetSent, V: Versions[SnippetSent], Actor: actor, CausedBy: events[0].ID, Payload: snippet})
 	}
-	if err := p.log.append(events); err != nil {
+	if err := p.log.Append(events...); err != nil {
 		return err
 	}
 	p.events = append(p.events, events...)
-	if len(p.events) > maxPromptEvents || p.log.size > maxPromptBytes {
+	if len(p.events) > maxPromptEvents || p.log.Size() > maxPromptBytes {
 		return p.compact()
 	}
 	return nil
@@ -195,7 +196,7 @@ func (p *Prompts) Forget(conversations ...string) error {
 	if len(kept) == len(p.events) {
 		return nil
 	}
-	if err := p.log.rewrite(p.path, kept); err != nil {
+	if err := p.log.Rewrite(kept); err != nil {
 		return err
 	}
 	p.events = kept

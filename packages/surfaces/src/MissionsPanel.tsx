@@ -1,3 +1,4 @@
+import { PlannedMissions, usePlannedCatalog } from './PlannedMissions';
 import { ItemOriginChip } from "./WorkItems";
 import { peekProps } from './peek-model';
 import { SubscriptionOptions } from './SubscriptionGroups';
@@ -38,6 +39,8 @@ const profileKey = 'missions:assign-profile', tabKey = 'missions:tab';
  */
 export function MissionsPanel({ collections, viewState, onShowSession, onShowPanel, onReturn, openMission, pinned }: Pick<ModuleProps, 'collections' | 'viewState' | 'onShowSession' | 'onShowPanel' | 'openMission'> & { pinned?: string; onReturn?(): void }) {
   const missions = useMissions();
+  const [planned, setPlanned] = useState(false);
+  const plannedCatalog=usePlannedCatalog();
   const [selected, setSelected] = useState('');
   const [creating, setCreating] = useState(false);
   const [postTarget, setPostTarget] = useState('');
@@ -49,12 +52,15 @@ export function MissionsPanel({ collections, viewState, onShowSession, onShowPan
   const current = pinned !== undefined ? missions.missions.find(m => m.id === pinned) : missions.missions.find(m => m.id === selected);
   useEffect(() => { if (pinned && current) document.title = current.title + ' · Missions'; }, [pinned, current?.title]);
   const open = missions.missions.filter(m => !m.canceled), closed = missions.missions.filter(m => m.canceled);
+  const selectedPlanned=plannedCatalog.missions.find(m=>m.id===(pinned || selected));
+  if (planned || selectedPlanned) return <PlannedMissions key={selectedPlanned?.id || 'directory'} catalog={plannedCatalog} initialMission={selectedPlanned?.id} collections={collections} onBack={() => {setPlanned(false);choose('')}}/>;
   return <section className="missions-panel" aria-label="Missions and tasks">
     <header className="missions-header">
       {pinned === undefined && current && !creating && <button type="button" className="quiet" onClick={() => choose('')}>All missions</button>}
       {!current && !creating && pinned === undefined && <strong className="missions-heading">Missions</strong>}
       {creating && <strong className="missions-heading">New mission</strong>}
       <div className="missions-tools">
+        {pinned === undefined && !current && !creating && <button type="button" onClick={() => setPlanned(true)}>Planned missions</button>}
         {pinned === undefined && !creating && !current && missions.missions.length > 0 && <button type="button" className="mission-new" onClick={() => setCreating(true)}><Icon name="plus" size={13}/> New mission</button>}
         {openMission && current && !creating && <button type="button" className="quiet" onClick={() => {
           setDetachError('');
@@ -70,7 +76,10 @@ export function MissionsPanel({ collections, viewState, onShowSession, onShowPan
       {missions.error && <p className="missions-notice tone-warn" role="status">Missions unavailable; retrying. {missions.error}</p>}
       {!missions.loaded && !missions.error && <p className="missions-empty" role="status">Loading missions…</p>}
       {creating && <NewMission onCancel={missions.missions.length ? () => setCreating(false) : undefined} onCreate={async (title, brief) => { const m = await missions.create(title, brief); choose(m.id); setCreating(false); }}/>}
-      {pinned === undefined && !creating && missions.loaded && !missions.missions.length && <div className="missions-intro">
+      {pinned===undefined && !creating && !current && plannedCatalog.missions.length>0 && <div className="mission-directory">
+        {plannedCatalog.missions.map(m=><button type="button" className="mission-directory-row" key={m.id} onClick={()=>choose(m.id)}><strong>{m.title}</strong><span>{m.goal}</span><small>{m.status}</small></button>)}
+      </div>}
+      {pinned === undefined && !creating && missions.loaded && !missions.missions.length && !plannedCatalog.missions.length && <div className="missions-intro">
         <Icon name="target" size={26}/>
         <h3>Create your first mission</h3>
         <p>Describe the outcome. You can assign tasks to conversations in different workspaces on this Runner.</p>
@@ -103,7 +112,7 @@ function MissionRow({ mission, collections, choose }: { mission: Mission; collec
     : pendingPlans([mission]).length ? 'Review plan'
     : mission.missionGate || attention?.title;
   return <button type="button" className="mission-directory-row" onClick={() => choose(mission.id)}>
-    <strong>{mission.title}</strong><span>{workspaceNames(mission, collections)}</span>
+    <strong>{mission.title}</strong><small>Legacy</small><span>{workspaceNames(mission, collections)}</span>
     <small>{decision && !mission.canceled ? `Needs you · ${decision}` : missionSummary(mission)}</small>
   </button>;
 }

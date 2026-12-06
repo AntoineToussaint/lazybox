@@ -425,6 +425,20 @@ service RunnerService {
   rpc SendTestPush(SendTestPushRequest) returns (SendTestPushResponse);
   // Missions (ORCHESTRATION.md slice 1), owner only. A mission's board is
   // derived from its event log and live observations; nothing else is stored.
+  // Owner-controlled Missions pilot. Legacy mission records have their own reader.
+  rpc MissionMaintenance(MissionMaintenanceRequest) returns (MissionMaintenanceStatus);
+  rpc ActOnPlannedMission(PlannedActionRequest) returns (PlannedMission);
+  rpc MissionCheck(MissionCheckRequest) returns (PlannedCheckRun);
+  rpc CreatePlannedMission(CreatePlannedMissionRequest) returns (PlannedMission);
+  rpc GetPlannedMission(GetPlannedMissionRequest) returns (PlannedMission);
+  rpc ListPlannedMissions(ListPlannedMissionsRequest) returns (ListPlannedMissionsResponse);
+  rpc AttachMissionPlan(AttachMissionPlanRequest) returns (PlannedMission);
+  rpc DecideMissionPlan(DecideMissionPlanRequest) returns (PlannedMission);
+  rpc MissionReviewView(MissionReviewViewRequest) returns (MissionReviewSubject);
+  rpc MissionReviewSubmit(MissionReviewSubmission) returns (MissionReviewReceipt);
+  rpc RespondMissionFinding(MissionFindingResponse) returns (PlannedMission);
+  rpc MissionBoardRead(MissionBoardReadRequest) returns (MissionBoardEntries);
+  rpc MissionBoardPost(MissionBoardPostRequest) returns (MissionBoardEntries);
   rpc ListMissions(ListMissionsRequest) returns (ListMissionsResponse);
   rpc GetMission(GetMissionRequest) returns (Mission);
   rpc CreateMission(CreateMissionRequest) returns (Mission);
@@ -1866,6 +1880,9 @@ message Collection {
   int64 created_at_unix_millis = 12;
   bool hourly_workflow_review = 13;
   repeated string conversation_order = 14;
+  string mission_id = 15;
+  string mission_role = 16;
+  string mission_task = 17;
 }
 message CreateCollectionRequest {
   string request_key = 1;
@@ -5184,3 +5201,235 @@ message MarkPullCommentRequest { string collection_id = 1; ItemRef ref = 2; stri
 message PullCommentMark { bool read = 1; }
 message ReplyToPullRequest { string collection_id = 1; ItemRef ref = 2; int64 root = 3; string body = 4; string operation_id = 5; }
 message PullReply { string url = 1; }
+
+message CreatePlannedMissionRequest {
+  string request_key = 1;
+  string title = 2;
+  string goal = 3;
+  string source_collection_id = 4;
+  string profile_id = 5;
+  string model = 6;
+  string permission = 7;
+  // Integer microdollars avoid rounding a reservation down at the cap.
+  uint64 spend_cap_microusd = 8;
+  bool delivery_review = 9;
+  string consultant_profile_id = 10;
+  string consultant_model = 11;
+  bool supervised = 12;
+  uint32 max_running_tasks = 13;
+  string deliverable = 14;
+  repeated PlannedStart members = 15;
+  Item origin = 16;
+}
+message PlannedStart { string key = 1; string repository_id = 2; string branch = 3; }
+message PlannedPull {string member = 1; string head = 2; string repository = 3; string url = 4; string branch = 5; int64 number = 6; string checks = 7;}
+message GetPlannedMissionRequest { string mission_id = 1; }
+message ListPlannedMissionsRequest {}
+message ListPlannedMissionsResponse { repeated PlannedMission missions = 1; }
+message PlannedMission {
+  string id = 1;
+  string title = 2;
+  string goal = 3;
+  uint64 generation = 4;
+  string coordinator_workspace = 5;
+  string coordinator_session = 6;
+  string status = 7;
+  string request_key = 8;
+  PinnedMissionPlan proposed_plan = 9;
+  PinnedMissionPlan approved_plan = 10;
+  uint64 spend_cap_microusd = 11;
+  repeated PlannedMember baseline = 12;
+  string detail = 13;
+  MissionReviewSubject council = 14;
+  repeated MissionReviewSubmission reviews = 15;
+  repeated MissionFindingResponse responses = 16;
+  repeated PlannedAttempt attempts = 17;
+  PlannedCandidate candidate = 18;
+  repeated PlannedCheckRun checks = 19;
+  repeated string required_exceptions = 20;
+  bool held = 21;
+  map<string,string> verifiers = 22;
+  bool supervised = 23;
+  uint32 max_running_tasks = 24;
+  PlannedTick last_tick = 25;
+  repeated string affected_tasks = 26;
+  string policy_digest = 27;
+  string deliverable = 28;
+  repeated PlannedPull pulls = 29;
+  Item origin = 30;
+  repeated PlannedRepair repairs = 31;
+  PlannedMissionMetrics metrics = 32;
+  string policy_content = 33;
+}
+message PlannedMissionMetrics {
+  uint64 charged_microusd = 1;
+  uint64 reserved_microusd = 2;
+  uint32 accepted_tasks = 3;
+  uint64 wake_intents = 4;
+  uint64 unknown_wakes = 5;
+  uint64 recovered_wake_receipts = 6;
+}
+message PlannedRepair {string id = 1; string criterion = 2; string brief = 3; string member = 4; repeated string depends_on = 5; string run = 6;
+}
+message PlannedMember {
+  string key = 1;
+  string repository_id = 2;
+  string commit = 3;
+}
+message PinnedMissionPlan {
+  string workspace_id = 1;
+  string artifact_id = 2;
+  uint32 version = 3;
+  string digest = 4;
+  string content = 5;
+}
+message AttachMissionPlanRequest {
+  string mission_id = 1;
+  string operation_id = 2;
+  uint64 expected_generation = 3;
+  string artifact_id = 4;
+  uint32 version = 5;
+}
+message DecideMissionPlanRequest {
+  string mission_id = 1;
+  string operation_id = 2;
+  uint64 expected_generation = 3;
+  string digest = 4;
+  bool approve = 5;
+  string note = 6;
+  map<string,string> exceptions = 7;
+}
+message MissionBoardReadRequest {
+  string mission_id = 1;
+  uint64 after_sequence = 2;
+}
+message MissionBoardPostRequest {
+  string mission_id = 1;
+  string operation_id = 2;
+  string text = 3;
+  string recipient = 4;
+  uint64 reply_to = 5;
+}
+message PlannedBoardReceipt {string execution = 1; string state = 2;}
+message MissionBoardEntry {
+  repeated PlannedBoardReceipt deliveries = 7;
+  uint64 sequence = 1;
+  string actor = 2;
+  string text = 3;
+  string recipient = 4;
+  uint64 reply_to = 5;
+}
+message MissionBoardEntries { repeated MissionBoardEntry entries = 1; }
+
+message MissionReviewViewRequest { string mission_id = 1; }
+message MissionReviewSubject {
+  repeated PlannedReport reports = 18;
+  string mission_id = 1;
+  string phase = 2;
+  string digest = 3;
+  string goal = 4;
+  PinnedMissionPlan plan = 5;
+  uint32 cycle = 6;
+  uint32 round = 7;
+  int64 deadline_unix_millis = 8;
+  string state = 9;
+  repeated PlannedMember members = 10;
+  repeated MissionFindingResponse own_responses = 11;
+  repeated MissionReviewFinding own_findings = 12;
+}
+message MissionReviewFinding {
+  string id = 1;
+  string severity = 2;
+  string class = 3;
+  string claim = 4;
+  repeated string citations = 5;
+  string proposal = 6;
+}
+message MissionReviewSubmission {
+  string mission_id = 1;
+  string operation_id = 2;
+  string digest = 3;
+  uint32 cycle = 4;
+  uint32 round = 5;
+  string verdict = 6;
+  repeated MissionReviewFinding findings = 7;
+  map<string,string> criteria = 8;
+}
+message MissionReviewReceipt { string outcome = 1; }
+message MissionFindingResponse {
+  string mission_id = 1;
+  string operation_id = 2;
+  string finding_id = 3;
+  uint32 cycle = 4;
+  uint32 round = 5;
+  string decision = 6;
+  string note = 7;
+  string task = 8;
+}
+
+// All owner decisions compare the generation rendered by that client.
+message PlannedActionRequest {
+  string mission_id = 1;
+  string operation_id = 2;
+  uint64 expected_generation = 3;
+  string action = 4;
+  string task_id = 5;
+  string subject_id = 6;
+  string manifest_digest = 7;
+  string note = 8;
+  uint64 spend_cap_microusd = 9;
+  string criterion = 10;
+  string verifier_digest = 11;
+  string concerns = 12;
+  string deviations = 13;
+  map<string,string> exceptions = 14;
+  string policy_content = 15;
+  string artifact_id = 16;
+  uint32 artifact_version = 17;
+}
+message PlannedReport { string task = 1; string artifact_id = 2; uint32 version = 3; string workspace = 4; string digest = 5; string content = 6; }
+message PlannedAttempt {
+  PlannedReport report = 10;
+  string id = 1;
+  string task_id = 2;
+  string status = 3;
+  string workspace_id = 4;
+  string session_id = 5;
+  repeated PlannedMember inputs = 6;
+  repeated PlannedMember outputs = 7;
+  string manifest_digest = 8;
+  map<string,string> dependencies = 9;
+}
+message PlannedCandidate {
+  repeated PlannedReport reports = 7;
+  string id = 1;
+  string status = 2;
+  string workspace_id = 3;
+  string manifest_digest = 4;
+  repeated PlannedMember members = 5;
+  map<string,string> attempts = 6;
+}
+message MissionCheckRequest {
+  string mission_id = 1;
+  string criterion = 2;
+  string subject_id = 3;
+  string manifest_digest = 4;
+  string operation_id = 5;
+}
+message PlannedCheckRun {
+  string id = 1;
+  string criterion = 2;
+  string subject_id = 3;
+  string manifest_digest = 4;
+  string recipe_digest = 5;
+  string verifier_digest = 6;
+  string status = 7;
+  string detail = 8;
+  int32 exit_code = 9;
+  bool signalled = 10;
+}
+
+message PlannedTick {string action=1;string outcome=2;int64 slot=3;uint64 board_through=4;string detail=5; int64 idle_millis=6; uint64 slots_elapsed=7;}
+
+message MissionMaintenanceRequest { string action=1; }
+message MissionMaintenanceStatus { uint32 active_legacy=1; uint32 unreadable_legacy=2; uint32 active_planned=3; bool legacy_drain=4; bool quiesced=5; bool legacy_retired=6; }

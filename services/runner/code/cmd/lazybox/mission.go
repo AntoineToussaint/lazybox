@@ -16,6 +16,7 @@ import (
 // `budget` are the person's decisions, owner verbs like `mission accept`.
 
 const missionUsage = `Usage:
+  lazybox mission pilot|review help
   lazybox mission start --from OWNER/REPO#ISSUE
   lazybox mission board [--mission ID] [--after SEQ] [--tasks ID,ID] [--reply POST_ID] [--key KEY] [post MESSAGE]
   lazybox mission why EVENT
@@ -72,10 +73,29 @@ func (c *cli) mission(args []string) error {
 	if len(args) == 0 {
 		return c.missionTasks(args)
 	}
+	if c.getenv("LAZYBOX_V2_MISSION") != "" && args[0] != "review" && args[0] != "pilot" || args[0] == "status" || args[0] == "task" || args[0] == "check" || args[0] == "post" || args[0] == "report" || args[0] == "signoff" || args[0] == "findings" || args[0] == "respond" || args[0] == "plan" && len(args) > 1 && args[1] == "put" {
+		return c.plannedParticipant(args)
+	}
+	if args[0] == "pilot" || args[0] == "review" {
+		return c.plannedMission(args[0], args[1:])
+	}
 	if c.subcommandHelp(args, missionUsage) {
 		return nil
 	}
 	switch args[0] {
+	case "quiesce", "preflight", "drain-legacy", "retire-legacy":
+		if len(args) != 1 {
+			return fail(exitUsage, "maintenance takes no mission ID")
+		}
+		cl, err := c.dial()
+		if err != nil {
+			return err
+		}
+		out, err := got(cl.MissionMaintenance(c.ctx, connect.NewRequest(&pb.MissionMaintenanceRequest{Action: args[0]})))
+		if err != nil {
+			return err
+		}
+		return c.printProtoJSON(out)
 	case "board":
 		return c.missionBoard(args[1:])
 	case "why":

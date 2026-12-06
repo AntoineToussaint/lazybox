@@ -67,7 +67,7 @@ func (b *Bench) StartMissionDriver() {
 		defer b.watchers.Done()
 		clock := time.NewTicker(time.Second)
 		defer clock.Stop()
-		for b.ctx.Err() == nil {
+		for b.ctx.Err() == nil && !b.Work.Frozen() {
 			for _, m := range b.Work.Missions() {
 				if m.Err != nil {
 					continue
@@ -97,6 +97,11 @@ func (b *Bench) StartMissionDriver() {
 					defer b.watchers.Done()
 					defer b.missionDrains.Delete(id)
 					defer cancel()
+					b.legacyIntake.RLock()
+					defer b.legacyIntake.RUnlock()
+					if b.Work.Frozen() {
+						return
+					}
 					unlock := b.orch().lock("drive/" + id)
 					defer unlock()
 					err := b.drainMission(ctx, id)

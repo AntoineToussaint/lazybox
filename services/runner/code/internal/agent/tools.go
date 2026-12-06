@@ -4,6 +4,8 @@ import "encoding/json"
 
 // CommandTool is the Runner tool through which agents start and inspect
 // managed commands.
+const MissionReviewTool = "lazybox_mission_review"
+
 const CommandTool = "lazybox_command"
 
 // ReviewFindingTool writes a proposed finding for the current reviewer only.
@@ -56,7 +58,7 @@ func DocsTool(name string) bool {
 // revision it was proposed against, so a second run applies nothing once the
 // first did — it is refused as a conflict.
 func ToolReplaySafe(name string, args json.RawMessage) bool {
-	if SettingsTool(name) || DocsTool(name) {
+	if name == MissionReviewTool || SettingsTool(name) || DocsTool(name) {
 		return true
 	}
 	if BrowserTool(name) {

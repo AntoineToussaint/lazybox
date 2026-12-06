@@ -1,25 +1,24 @@
-package work
+// Package recordlog stores typed records as newline-delimited JSON. Callers serialize access.
+package recordlog
 
 import (
 	"bufio"
 	"bytes"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
-	"time"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/atomicfile"
 )
 
-// file is one append-only JSONL log: one event per line, written and fsynced
+// File is one append-only JSONL log: one event per line, written and fsynced
 // before an append returns. A line without its newline was never
 // acknowledged (the Runner stopped mid-write); opening truncates it.
-type file struct {
+type File[T any] struct {
+	path string
 	f    *os.File
 	size int64
 	// limit bounds the file; an append past it is refused.
@@ -28,27 +27,41 @@ type file struct {
 	// size may be on disk, so nothing more is written until a rewrite
 	// replaces the file.
 	broken error
-	// unsyncedDir is set when a rewrite's rename landed but syncing its
-	// directory failed. The rewrite stands (the file is the log now); the
-	// next append syncs the directory first, so nothing more is acknowledged
-	// until the rename is durable.
+	// unsyncedDir is the directory to sync before acknowledging another
+	// record, after creating the log or replacing it during compaction.
 	unsyncedDir string
 }
 
-// openFile reads every complete event of a log and leaves it open for appending.
-func openFile(path string, limit int64) (*file, []Event, error) {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+// Open reads every complete event of a log and leaves it open for appending.
+func Open[T any](path string, limit int64) (*File[T], []T, error) {
+	return open[T](path, limit, false)
+}
+
+// Read opens existing history without repairing or creating any file.
+func Read[T any](path string) ([]T, error) {
+	f, rows, err := open[T](path, 0, true)
+	if err != nil {
+		return nil, err
+	}
+	return rows, f.Close()
+}
+func open[T any](path string, limit int64, readOnly bool) (*File[T], []T, error) {
+	flags := os.O_CREATE | os.O_RDWR
+	if readOnly {
+		flags = os.O_RDONLY
+	}
+	f, err := os.OpenFile(path, flags, 0600)
 	if err != nil {
 		return nil, nil, err
 	}
-	var events []Event
+	var events []T
 	reader := bufio.NewReaderSize(f, 64<<10)
 	var size int64
 	for {
 		line, err := reader.ReadBytes('\n')
 		if errors.Is(err, io.EOF) {
 			// A torn last line: never acknowledged, so it is not an event.
-			if len(line) > 0 {
+			if len(line) > 0 && !readOnly {
 				if err := f.Truncate(size); err != nil {
 					f.Close()
 					return nil, nil, err
@@ -60,7 +73,7 @@ func openFile(path string, limit int64) (*file, []Event, error) {
 			f.Close()
 			return nil, nil, err
 		}
-		var e Event
+		var e T
 		if err := json.Unmarshal(bytes.TrimSpace(line), &e); err != nil {
 			f.Close()
 			return nil, nil, fmt.Errorf("corrupt event at byte %d of %s: %w", size, path, err)
@@ -68,25 +81,32 @@ func openFile(path string, limit int64) (*file, []Event, error) {
 		events = append(events, e)
 		size += int64(len(line))
 	}
-	return &file{f: f, size: size, limit: limit}, events, nil
+	log := &File[T]{path: path, f: f, size: size, limit: limit}
+	if size == 0 {
+		// The directory entry may be new. Make its name durable before
+		// acknowledging the first record written to it.
+		log.unsyncedDir = filepath.Dir(path)
+	}
+	return log, events, nil
 }
 
 // ErrFull: the log reached its bound.
 var ErrFull = errors.New("the log is full")
 
-// append writes events as one write and one fsync.
-func (l *file) append(events []Event) error {
+// Append writes the records in one write and fsync. A crash can preserve a prefix
+// of a batch. Store a decision and its intent together in a single record.
+func (l *File[T]) Append(records ...T) error {
 	if l.broken != nil {
 		return l.broken
 	}
 	if l.unsyncedDir != "" {
 		if err := atomicfile.SyncDir(l.unsyncedDir); err != nil {
-			return fmt.Errorf("the log's last rewrite is not durable yet: %w", err)
+			return fmt.Errorf("the log's directory entry is not durable yet: %w", err)
 		}
 		l.unsyncedDir = ""
 	}
 	var buffer bytes.Buffer
-	for _, e := range events {
+	for _, e := range records {
 		line, err := json.Marshal(e)
 		if err != nil {
 			return err
@@ -117,11 +137,12 @@ func (l *file) append(events []Event) error {
 	return nil
 }
 
-// rewrite replaces the log with events (compaction of the prompt log).
-func (l *file) rewrite(path string, events []Event) error {
+// Rewrite replaces the log with the supplied records.
+func (l *File[T]) Rewrite(records []T) error {
+	path := l.path
 	tmp := path + ".tmp"
 	var buffer bytes.Buffer
-	for _, e := range events {
+	for _, e := range records {
 		line, err := json.Marshal(e)
 		if err != nil {
 			return err
@@ -154,36 +175,7 @@ func (l *file) rewrite(path string, events []Event) error {
 	return nil
 }
 
-func (l *file) close() error { return l.f.Close() }
+func (l *File[T]) Close() error { return l.f.Close() }
 
-// newID is a ULID-shaped identifier: 48 bits of milliseconds and 80 random
-// bits in Crockford base32, so IDs sort by creation time.
-func newID(at time.Time) string {
-	const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
-	var raw [16]byte
-	ms := uint64(at.UnixMilli())
-	for i := 5; i >= 0; i-- {
-		raw[i] = byte(ms)
-		ms >>= 8
-	}
-	_, _ = rand.Read(raw[6:])
-	var out strings.Builder
-	// 128 bits read as 130 with two leading zero bits: 26 characters.
-	acc, bits := uint64(0), 2
-	for _, b := range raw {
-		acc = acc<<8 | uint64(b)
-		bits += 8
-		for bits >= 5 {
-			bits -= 5
-			out.WriteByte(alphabet[(acc>>uint(bits))&31])
-		}
-	}
-	return out.String()
-}
-
-// shortID is a readable identifier with a kind prefix: m_3f9a2c1b.
-func shortID(prefix string) string {
-	var raw [4]byte
-	_, _ = rand.Read(raw[:])
-	return fmt.Sprintf("%s_%x", prefix, raw)
-}
+// Size returns the length of the complete records in bytes.
+func (l *File[T]) Size() int64 { return l.size }

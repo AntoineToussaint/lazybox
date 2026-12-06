@@ -30,6 +30,9 @@ func liveEngine(e *Execution) (*engine.Engine, error) {
 // reset). This is the person's explicit choice and needs no account policy;
 // enableRotation also turns automatic switching on for it, which does.
 func (b *Bench) SwitchSubscription(ctx context.Context, e *Execution, profileID string, enableRotation bool) error {
+	if id, _ := b.PlannedPrincipal(e.ID); id != "" {
+		return errors.New("subscription is pinned by the mission assignment")
+	}
 	live, err := liveEngine(e)
 	if err != nil {
 		return err

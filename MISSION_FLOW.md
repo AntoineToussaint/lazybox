@@ -1,5 +1,7 @@
 # Mission flow: from an issue to a delivered pull request
 
+For the current planned workflow and rollout, see [Missions](MISSIONS.md). This document describes the legacy workflow.
+
 **Status:** roadmap, written 2026-12-03, on branch `feature/flow`. Delivered
 as **one branch, one pull request**. The milestones below set the order of the
 work and the checklist the pull request is reviewed against.

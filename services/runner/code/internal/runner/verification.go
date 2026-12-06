@@ -402,7 +402,11 @@ func (b *Bench) removeFinishedVerificationCheckouts() {
 	}
 	for _, status := range b.Commands.List("") {
 		if status.Spec.Kind == "verification" && status.Done {
-			_ = b.Checkpoints.RemoveVerificationCheckout(status.Spec.Cwd)
+			if status.Spec.VerificationRoot != "" {
+				_ = b.Checkpoints.RemoveVerificationCheckout(status.Spec.VerificationRoot)
+			} else {
+				_ = b.Checkpoints.RemoveVerificationCheckout(status.Spec.Cwd)
+			}
 		}
 	}
 }

@@ -7,6 +7,7 @@ import { connectionView } from '../src/models/connection';
 import { useRunner } from '../src/runner/RunnerProvider';
 import { markRead, useSeen } from '../src/runner/seen';
 import { actionSheet, answer, applyOperation, approval, askDenyReason, confirmAllow, useDeferred } from '../src/runner/actions';
+import { MissionDecisions } from '../src/ui/MissionDecisions';
 import { InboxRow, type RowHandlers } from '../src/ui/InboxRow';
 import { Button, ConnectionBanner, Icon, IconButton, haptic, stateStyle } from '../src/ui/kit';
 import { space, useTheme } from '../src/ui/theme';
@@ -106,6 +107,7 @@ function Inbox() {
       stickySectionHeadersEnabled={false}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.muted}/>}
       ListHeaderComponent={<>
+        {api && device?.grants.includes('mission-decisions') && <MissionDecisions api={api}/>}
         {connection.banner && <ConnectionBanner label={connection.label} detail={connection.detail} onRetry={() => void refresh()}/>}
         {view.summary ? <Text style={[styles.summary, { color: view.needsYou ? theme.warn : theme.muted }]} testID="inbox-summary">{view.summary}</Text> : null}
       </>}

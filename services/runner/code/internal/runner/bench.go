@@ -23,6 +23,7 @@ import (
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/missionv2"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/adapters/acp"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/adapters/claude"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/adapters/codex"
@@ -193,6 +194,13 @@ type Execution struct {
 	browserTools bool
 }
 type Bench struct {
+	plannedGate      sync.RWMutex
+	legacyIntake     sync.RWMutex
+	Planned          *missionv2.Store
+	plannedDispatch  sync.Map
+	plannedLimitOnce sync.Once
+	plannedLimit     chan struct{}
+	ConsultantTool   func(context.Context, string, json.RawMessage) (string, error)
 	// toolShell is the launcher agents' shell commands run through, which
 	// stops what a command leaves running (internal/toolshell); "" when it
 	// could not be installed: commands then run as Claude Code runs them.

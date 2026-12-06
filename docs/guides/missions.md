@@ -1,5 +1,7 @@
 # Missions and evidence
 
+For planning councils, pinned candidates and approved checks, see [Planned missions](../../MISSIONS.md).
+
 > **Preview.** Missions work end to end for one person, but several pieces are
 > still to come — see [What is not there yet](#what-is-not-there-yet).
 

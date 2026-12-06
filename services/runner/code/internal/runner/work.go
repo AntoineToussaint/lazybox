@@ -14,6 +14,7 @@ import (
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/gitpublish"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/missionv2"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/commands"
 	workitems "github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/items"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/snippets"
@@ -34,10 +35,19 @@ func (b *Bench) openWork() error {
 		_ = store.Close()
 		return err
 	}
+	planned, err := missionv2.Open(b.Config.State)
+	if err != nil {
+		_ = store.Close()
+		_ = prompts.Close()
+		return err
+	}
+	b.Planned = planned
 	b.Work, b.Prompts = store, prompts
 	if err := b.openDelivery(); err != nil {
 		_ = store.Close()
 		_ = prompts.Close()
+		_ = planned.Close()
+		b.Planned = nil
 		b.Work, b.Prompts = nil, nil
 		return err
 	}
@@ -46,6 +56,9 @@ func (b *Bench) openWork() error {
 
 func (b *Bench) closeWork() error {
 	var errs []error
+	if b.Planned != nil {
+		errs = append(errs, b.Planned.Close())
+	}
 	if b.Work != nil {
 		errs = append(errs, b.Work.Close())
 	}

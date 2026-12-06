@@ -134,14 +134,15 @@ func (b *Bench) ExtensionScope(token string) (string, []string, error) {
 // hookObserver turns state changes into events. Its first pass only records
 // what is already there: a Runner restart replays nothing.
 type hookObserver struct {
-	mu       sync.Mutex
-	started  bool
-	pending  map[string]bool
-	turns    map[string]time.Time
-	faults   map[string]string
-	known    map[string]bool
-	version  uint64
-	missions map[string]uint64
+	mu             sync.Mutex
+	started        bool
+	pending        map[string]bool
+	turns          map[string]time.Time
+	faults         map[string]string
+	known          map[string]bool
+	version        uint64
+	plannedVersion uint64
+	missions       map[string]uint64
 }
 
 // ObserveHookEvents looks once for new events and dispatches them. The
@@ -222,6 +223,21 @@ func (b *Bench) ObserveHookEvents() {
 		}
 	}
 	events = append(events, b.missionEvents(o, baseline)...)
+	if b.Planned != nil && o.plannedVersion != b.Planned.Version() {
+		o.plannedVersion = b.Planned.Version()
+		for _, s := range b.Planned.List() {
+			for _, accept := range s.Acceptances {
+				if accept.Sequence <= o.missions[s.ID] {
+					continue
+				}
+				o.missions[s.ID] = accept.Sequence
+				if baseline {
+					continue
+				}
+				events = append(events, power.Event{Name: power.EventMissionAccepted, At: accept.At, Mission: &power.Mission{ID: s.ID, Title: s.Title, Note: accept.Note, Origin: s.Origin}, Workspace: b.workspaceRef(accept.Workspace), Reason: "accepted", Key: "mission/" + s.ID + "/" + accept.Candidate})
+			}
+		}
+	}
 	o.mu.Unlock()
 	for _, ev := range events {
 		b.power.Hooks.Dispatch(ev)

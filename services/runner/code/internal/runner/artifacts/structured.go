@@ -8,12 +8,13 @@ import (
 	"strings"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/delivery"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/missionv2"
 )
 
 //go:embed templates/*.json
 var templates embed.FS
 
-var starterNames = []string{"pr-walkthrough", "incident-timeline", "release-checklist", "roadmap", "delivery-spec", "requirements"}
+var starterNames = []string{"pr-walkthrough", "incident-timeline", "release-checklist", "roadmap", "mission-plan", "delivery-spec", "requirements"}
 
 // Template returns an editable artifact example by kind or named starter.
 func Template(kind string) (string, error) {
@@ -52,6 +53,12 @@ func validateStructured(kind, content string) error {
 	var schema string
 	_ = json.Unmarshal(body["schema"], &schema)
 	switch {
+	case kind == "plan" && schema == missionv2.PlanSchema:
+		_, err := missionv2.ParsePlan(content)
+		if err != nil {
+			return fmt.Errorf("%w: %v", ErrInvalid, err)
+		}
+		return nil
 	case kind == "plan" && schema == "roadmap.v1":
 		return validateRoadmap(content)
 	case kind == "spec" && schema == "spec.v2":

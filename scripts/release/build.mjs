@@ -577,7 +577,8 @@ async function main() {
   const noteVersion = releases.some(r => r.id === version) ? version : prerelease ? releases.find(r => versionPattern.test(r.id))?.id : undefined;
   if (!noteVersion) throw new Error(`CHANGELOG.md has no section for ${version}; add "## [${version}] - YYYY-MM-DD · Title" at the top, then run node scripts/release/changelog.mjs --write`);
   if (noteVersion !== version) console.log(`  ${version} is a test version: using the notes of ${noteVersion}.`);
-  const unfolded = noteVersion === version ? unfoldedAbove(releases, version) : [];
+  // Source installs bundle all changelog entries and do not publish release notes.
+  const unfolded = !options.source && noteVersion === version ? unfoldedAbove(releases, version) : [];
   if (unfolded.length) throw new Error(`CHANGELOG.md has dated sections above ${version}'s (${unfolded.join(', ')}), which its release notes would leave out: fold them into its section, then node scripts/release/changelog.mjs --write`);
 
   const key = options.source ? { pubkey: undefined, env: {}, kind: 'none' } : await updaterKey(options.publishable);

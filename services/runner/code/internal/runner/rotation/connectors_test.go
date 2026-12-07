@@ -88,7 +88,7 @@ func TestARequestedSwitchNamesWhatItLost(t *testing.T) {
 	s, native := connectorFixture(t, map[string][]string{"a": {"Gmail", "Slack"}, "b": {"Gmail"}})
 	<-native.opened
 	switcher := s.(agent.ProfileSwitcher)
-	if err := switcher.SwitchProfile("b", false); err != nil {
+	if err := switcher.SwitchProfile("b", false, false); err != nil {
 		t.Fatal(err)
 	}
 	changed := receive(t, s, "profile_changed")
@@ -99,7 +99,7 @@ func TestARequestedSwitchNamesWhatItLost(t *testing.T) {
 	if lost, _ := data["missingConnectors"].([]any); len(lost) != 1 || lost[0] != "Slack" {
 		t.Fatalf("the switch says %s", changed.Data)
 	}
-	if err := switcher.SwitchProfile("c", false); err != nil {
+	if err := switcher.SwitchProfile("c", false, false); err != nil {
 		t.Fatal(err)
 	}
 	if changed = receive(t, s, "profile_changed"); json.Unmarshal(changed.Data, &data) != nil || data["connectorsUnknown"] != true {

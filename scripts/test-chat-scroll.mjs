@@ -259,34 +259,51 @@ async function run(name,engine){
   await follows('Sending a message');
   streaming();await streamDone;streaming=undefined;
   // Quiet activity can leave even a full transcript window shorter than the pane.
-  for(let i=0;i<100;i++){channel.push({type:'operation_accepted',text:'Short prompt '+i});channel.push({type:'message_delta',text:'Short reply '+i});}
+  for(let i=-100;i<100;i++){channel.push({type:'operation_accepted',text:'Short prompt '+i});channel.push({type:'message_delta',text:'Short reply '+i});}
   await expect(pane).toContainText('Short reply 99');
   // A slow downward wheel reaches the prefetch zone before the bottom.
-  // With uniform rows, an additional page should leave the thumb's size
-  // steady and let the reader continue through every intermediate reply.
+  // A single forward page exposes all of the newly arrived replies.
   await pane.evaluate(node=>{node.scrollTop=node.scrollHeight-3*node.clientHeight;node.dispatchEvent(new Event('scroll'));});
   await expect(latest).toBeVisible();
   for(let i=100;i<120;i++){channel.push({type:'operation_accepted',text:'Short prompt '+i});channel.push({type:'message_delta',text:'Short reply '+i});}
   await expect(pane.getByRole('button',{name:'Show later messages'})).toBeVisible();
-  const savedHeight=await pane.evaluate(node=>node.scrollHeight);
   const height=await pane.evaluate(node=>node.clientHeight);
   for(let step=0;step<5 && !(await pane.textContent()).includes('Short reply 100');step++){
    await wheel(Math.round(height/3));
    await pane.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   }
   await expect(pane).toContainText('Short reply 100');
-  assert.ok(Math.abs(await pane.evaluate(node=>node.scrollHeight)-savedHeight)<height/2,'Paging through uniform rows must not double the scroll range');
+  await expect(pane).toContainText('Short reply 119');
+  await expect(pane.getByRole('button',{name:'Show later messages'})).toHaveCount(0);
   await expect(latest).toBeVisible();
   await latest.click();
 
   // Move to just outside the upward prefetch zone, then wheel across it.
   await pane.evaluate(node=>{node.scrollTop=node.clientHeight+60;node.dispatchEvent(new Event('scroll'));});
   const beforeUp=await pane.evaluate(node=>({height:node.scrollHeight,first:node.querySelector('[data-message-id]').dataset.messageId}));
-  await wheel(-160);
+  // Momentum delivers more deltas before the gesture settles. Paging must
+  // keep the range and mounted rows stable through those frames.
+  const duringWheel=await pane.evaluate(async node=>{
+   for(let tick=0;tick<8;tick++){
+    node.dispatchEvent(new WheelEvent('wheel',{deltaY:-20,bubbles:true}));
+    node.scrollTop-=20;
+    node.dispatchEvent(new Event('scroll'));
+    await new Promise(requestAnimationFrame);
+   }
+   const top=node.getBoundingClientRect().top;
+   const row=[...node.querySelectorAll('[data-message-id]')].find(row=>row.getBoundingClientRect().bottom>top);
+   return {range:{height:node.scrollHeight,first:node.querySelector('[data-message-id]').dataset.messageId},
+    anchor:{id:row.dataset.messageId,offset:row.getBoundingClientRect().top-top}};
+  });
+  assert.deepEqual(duringWheel.range,beforeUp,'Keep the scroll range fixed during a wheel gesture');
   await expect.poll(()=>pane.locator('[data-message-id]').first().getAttribute('data-message-id')).not.toBe(beforeUp.first);
-  assert.ok(Math.abs(await pane.evaluate(node=>node.scrollHeight)-beforeUp.height)<height/2,'Paging upward through uniform rows should preserve the scrollbar range');
+  await expect(pane).toContainText('Short reply 119');
+  await expect(pane.getByRole('button',{name:'Show later messages'})).toHaveCount(0);
+  assert.ok(await pane.locator('[data-message-id]').count()>=150,'One older page should bring in about 120 rows alongside the recent tail');
+  const wheelOffset=await pane.evaluate((node,id)=>node.querySelector(`[data-message-id="${CSS.escape(id)}"]`).getBoundingClientRect().top-node.getBoundingClientRect().top,duringWheel.anchor.id);
+  assert.ok(Math.abs(wheelOffset-duringWheel.anchor.offset)<=2,'Keep the visible message in place when wheel paging commits');
   await latest.click();
-  // At the 180-message limit a compact window can show its final row
+  // At the 360-message limit a compact window can show its final row
   // even within the upward prefetch zone. There is nothing safe to drop.
   const earlier=pane.getByRole('button',{name:'Show earlier messages'});
   for(let step=0;step<3;step++)await earlier.evaluate(button=>button.click());
@@ -297,7 +314,7 @@ async function run(name,engine){
    node.scrollTop=20;
    node.dispatchEvent(new Event('scroll'));
    const rows=node.querySelectorAll('[data-message-id]');
-   if(rows.length!==180||rows[179].getBoundingClientRect().top>=node.getBoundingClientRect().bottom||node.scrollTop<2)throw Error('Invalid compact-window fixture: '+[rows.length,node.scrollTop,rows[rows.length-1].getBoundingClientRect().top,node.clientHeight]);
+   if(rows.length!==360||rows[359].getBoundingClientRect().top>=node.getBoundingClientRect().bottom||node.scrollTop<2)throw Error('Invalid compact-window fixture: '+[rows.length,node.scrollTop,rows[rows.length-1].getBoundingClientRect().top,node.clientHeight]);
    node.dispatchEvent(new WheelEvent('wheel',{deltaY:-1,bubbles:true}));
    node.scrollTop-=1;
    node.dispatchEvent(new Event('scroll'));
@@ -315,6 +332,7 @@ async function run(name,engine){
   await expect(pane).toContainText('FINAL_VISIBLE_LINE');
   await expect(latest).toBeHidden();
   await compact.evaluate(node=>node.remove());
+  await expect.poll(gap).toBeLessThan(3);
   await pane.evaluate(node=>{node.scrollTop=node.scrollHeight-node.clientHeight-250;node.dispatchEvent(new Event('scroll'));});
   await expect(latest).toBeVisible();
   channel.push({type:'operation_accepted',text:'Follow a compact window'});
@@ -332,12 +350,19 @@ async function run(name,engine){
   // At the top of a history window, its paging button can be the first visible
   // element. The first actual message should stay on screen as older rows mount.
   const heldRow=await pane.evaluate(node=>{
+   node.dispatchEvent(new PointerEvent('pointerdown',{button:0,pointerType:'mouse',bubbles:true}));
    node.scrollTop=0;
    const row=[...node.querySelectorAll('[data-message-id]')].find(item=>item.getBoundingClientRect().height>0);
    const held={id:row.dataset.messageId,offset:row.getBoundingClientRect().top-node.getBoundingClientRect().top};
    node.dispatchEvent(new Event('scroll'));
    return held;
   });
+  const duringDrag=await pane.evaluate(async node=>{
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+   return [...node.querySelectorAll('[data-message-id]')].find(row=>row.getBoundingClientRect().height>0)?.dataset.messageId;
+  });
+  assert.equal(duringDrag,heldRow.id,'Keep the native scrollbar range steady while the pointer is held');
+  await pane.evaluate(node=>node.dispatchEvent(new PointerEvent('pointerup',{button:0,pointerType:'mouse',bubbles:true})));
   await expect.poll(()=>pane.evaluate((node,held)=>{
    const row=node.querySelector('[data-message-id="'+CSS.escape(held.id)+'"]');
    const first=[...node.querySelectorAll('[data-message-id]')].find(item=>item.getBoundingClientRect().height>0);

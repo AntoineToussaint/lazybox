@@ -43,6 +43,11 @@ f.sessions.push({id:'gamma-session',collectionId:'gamma',workId:'gamma',title:'T
 const gamma=f.openEvents('gamma-session');
 for(const event of [{type:'operation_accepted',text:'Tidy the docs folder'},limitEvent(soon),{type:'turn_ended',status:'failed'}])gamma.push(event);
 
+// Epsilon runs two sub-agents: a switch would stop them, so the person chooses first.
+f.collections.push({id:'epsilon',name:'Epsilon parser',workId:'epsilon',root:'/fixture/collections/epsilon',state:'ready',ownerExecutionId:'epsilon-session',members:[{spec:{name:'api',repositoryId:'backend',baseRef:'main',branch:'lazybox/epsilon/api'},path:'/fixture/collections/epsilon/api',baseCommit:'c'.repeat(40),ready:true}]});
+f.sessions.push({id:'epsilon-session',collectionId:'epsilon',workId:'epsilon',title:'Rewrite the parser',provider:'claude',profileId:'work-1',gatewayId:'direct',workingDirectory:'/fixture/collections/epsilon',capabilities:{files:true,images:true,resume:true,livePermission:true,subagents:true},permission:'ask',pending:[],status:'running',busy:false,rotationProfileIds:[],agents:[{id:'root',status:'done',lastTurnStatus:'completed'},{id:'attempt-0:claude-tool:t1',parentId:'root',name:'Port the lexer',kind:'local_agent',status:'running'},{id:'attempt-0:claude-tool:t2',parentId:'root',name:'Update the grammar docs',kind:'local_agent',status:'running'}]});
+f.openEvents('epsilon-session').push({type:'operation_accepted',text:'Rewrite the parser'});
+
 const server=await createServer({...testViteCache(import.meta.url),configFile:false,logLevel:'error',root:fileURLToPath(new URL('../apps/web',import.meta.url)),plugins:[react()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:f.url}}}});let browser;
 const raw=chat=>Promise.all([expect(chat).not.toContainText(/exhausted|rate_limit|provider failure|provider_error/i),expect(chat.locator('.account-notice')).toHaveCount(0)]);
 try{
@@ -420,6 +425,58 @@ try{
  await markPage.keyboard.press('Escape');
  await expect(switchDialog).toHaveCount(0);
  await markPage.close();
+ // 7. Sub-agents running: switching to another subscription would stop them. The person waits for them, or stops them and switches now.
+ const subPage=await context.newPage();subPage.setDefaultTimeout(15000);
+ await collectPageErrors(subPage,errors);
+ await subPage.goto(`${base}/?view=workspace&collection=epsilon&session=epsilon-session#token=${f.token}`);
+ const epsilon=f.sessions.find(s=>s.id==='epsilon-session');
+ const switchesOf=()=>f.mutations.filter(m=>m.method==='SwitchSubscription'&&m.body.sessionId==='epsilon-session');
+ const openSwitch=async()=>{await subPage.locator('.embedded-chat:visible').first().locator('summary[aria-label="Session actions"]').click();await subPage.getByRole('button',{name:'Switch subscription…'}).click();const d=subPage.getByRole('dialog',{name:'Switch subscription'});await d.getByRole('radio',{name:/Work subscription 3/}).check();await d.getByRole('button',{name:/Switch to Work subscription 3/}).click();return d;};
+ await openSwitch();
+ let choice=subPage.getByRole('dialog',{name:'Sub-agents are running'});
+ await expect(choice).toBeVisible();
+ await expect(choice.locator('h2')).toHaveText('2 sub-agents are running');
+ await expect(choice.locator('.subagents-choice-list li')).toHaveText(['Port the lexer','Update the grammar docs']);
+ await expect(choice.getByRole('button',{name:'Cancel',exact:true})).toBeFocused();
+ assert.equal(switchesOf().length,0,'nothing switches before the person chooses');
+ await reviewShot(subPage,{path:'.cache/subscription-switch-subagents.png'});
+ // Switch when they finish: nothing yet; a card says so, and the switch goes once they end.
+ await choice.getByRole('button',{name:'Switch when they finish'}).click();
+ await expect(choice).toHaveCount(0);
+ const waitCard=subPage.getByRole('region',{name:'Switch waiting for sub-agents'});
+ await expect(waitCard).toContainText('Switching to Work subscription 3 when the sub-agents finish. 2 sub-agents are running.');
+ assert.equal(switchesOf().length,0,'waiting switches nothing');
+ // Switch now… from the card asks again; Cancel keeps waiting off and switches nothing.
+ await waitCard.getByRole('button',{name:'Switch now…'}).click();
+ choice=subPage.getByRole('dialog',{name:'Sub-agents are running'});
+ await choice.getByRole('button',{name:'Cancel',exact:true}).click();
+ await expect(choice).toHaveCount(0);
+ await expect(waitCard).toHaveCount(0);
+ assert.equal(switchesOf().length,0,'cancel switches nothing');
+ // Wait again, then the sub-agents end: the switch goes, once, without stopping anything.
+ await openSwitch();
+ await subPage.getByRole('dialog',{name:'Sub-agents are running'}).getByRole('button',{name:'Switch when they finish'}).click();
+ await expect(waitCard).toBeVisible();
+ for(const a of epsilon.agents)if(a.id!=='root')a.status='done';
+ await expect.poll(()=>switchesOf().length).toBe(1);
+ assert.deepEqual({profileId:switchesOf()[0].body.profileId,stop:!!switchesOf()[0].body.stopSubagents},{profileId:'work-3',stop:false});
+ await expect(waitCard).toHaveCount(0);
+ // Running again on work-3: Switch now and stop them sends the confirmation.
+ Object.assign(epsilon,{status:'running',busy:false,profileId:'work-3',fault:''});
+ epsilon.agents.push({id:'attempt-1:claude-tool:t3',parentId:'root',name:'Port the lexer again',kind:'local_agent',status:'running'});
+ await subPage.reload();
+ await subPage.locator('.embedded-chat:visible').first().locator('summary[aria-label="Session actions"]').click();
+ await subPage.getByRole('button',{name:'Switch subscription…'}).click();
+ const back=subPage.getByRole('dialog',{name:'Switch subscription'});
+ await back.getByRole('radio',{name:/Work subscription 1/}).check();
+ await back.getByRole('button',{name:/Switch to Work subscription 1/}).click();
+ choice=subPage.getByRole('dialog',{name:'Sub-agents are running'});
+ await expect(choice.locator('h2')).toHaveText('1 sub-agent is running');
+ await choice.getByRole('button',{name:'Switch now and stop them'}).click();
+ await expect(choice).toHaveCount(0);
+ await expect.poll(()=>switchesOf().length).toBe(2);
+ assert.deepEqual({profileId:switchesOf()[1].body.profileId,stop:switchesOf()[1].body.stopSubagents},{profileId:'work-1',stop:true});
+ await subPage.close();
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
- console.log('PASS automatic switch line, one limit card in words (Switch to the best subscription, picker of the same provider in order, wait), the header chip opens Switch subscription, nothing switches by itself without an account policy, a message sent while limited goes once, wait-for-reset resumes once, ⋯ Switch subscription; with Subscription Management allowed: Always switch automatically and the everywhere question; Switch subscription refreshes usage and marks a limited subscription available. Fixture only.');
+ console.log('PASS sub-agents running: the switch asks first (switch when they finish, or switch now and stop them); waiting switches once they end; automatic switch line, one limit card in words (Switch to the best subscription, picker of the same provider in order, wait), the header chip opens Switch subscription, nothing switches by itself without an account policy, a message sent while limited goes once, wait-for-reset resumes once, ⋯ Switch subscription; with Subscription Management allowed: Always switch automatically and the everywhere question; Switch subscription refreshes usage and marks a limited subscription available. Fixture only.');
 }finally{await browser?.close();await server.close();await f.close();}

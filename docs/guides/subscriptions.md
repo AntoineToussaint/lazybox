@@ -121,6 +121,15 @@ itself when every account of an agent is used up, see the
 Double-click a subscription that can take work in either dialog, or on the limit card, to use it
 at once.
 
+Switching restarts the agent on the other subscription, and sub-agents it is
+still running stop with it. When some are running, Lazybox asks first: **Switch
+when they finish** waits (while the conversation is open) and switches once the
+last one ends; **Switch now and stop them** switches at once. Either way the
+agent on the new subscription is told which sub-agents were stopped, what they
+were doing and where they worked, so it can restart one deliberately. A Claude
+conversation keeps its full history across the switch; others continue from a
+summary of it.
+
 In **Switch subscription…**, the refresh icon beside the close button asks the
 provider for the usage of every subscription you signed in to in Lazybox, so a
 row that reads *Reset elapsed · usage unconfirmed* turns into what the provider

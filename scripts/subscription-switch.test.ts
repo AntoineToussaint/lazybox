@@ -2,7 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { JournalEventSchema, ProfileSchema, SessionSchema, type Profile, type Session } from '@lazybox/protocol';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { backAt, backWhen, bestChoice, clearOffer, comeback, exitFault, failureSentence, faultSentence, limitHeadline, limitStatus, modelLimit, profilesFor, resetTime, sessionLimit, signInDefault, stoppedBy, subscriptionChoices, subscriptionDetail, subscriptionName, switchedLine, switchesItself, switchLabel, switchNote, connectorNote, withConnectorNotes, transportFault, turnFault, untilText } from '../packages/surfaces/src/subscription-model.ts';
+import { backAt, backWhen, bestChoice, clearOffer, comeback, exitFault, failureSentence, faultSentence, limitHeadline, limitStatus, modelLimit, profilesFor, resetTime, sessionLimit, signInDefault, stoppedBy, subscriptionChoices, subscriptionDetail, subscriptionName, switchedLine, switchesItself, switchLabel, switchNote, connectorNote, withConnectorNotes, transportFault, turnFault, untilText, runningSubagents, subagentsRunningText } from '../packages/surfaces/src/subscription-model.ts';
 import { foldTranscript, emptyTranscript } from '../packages/surfaces/src/transcript-model.ts';
 import { liveStatus } from '../packages/surfaces/src/live-status.ts';
 import { continuationPrompt } from '../packages/surfaces/src/continuation-prompt.ts';
@@ -280,4 +280,21 @@ test('a picker says before the switch which claude.ai connectors the conversatio
   const choice = (id: string, current = false) => ({ id, provider: 'claude', name: id, ready: true, detail: 'Available', resetAt: 0, current, refreshable: false, clear: undefined });
   assert.deepEqual(withConnectorNotes([choice('a', true), choice('b'), choice('c')] as never, 'a', listings).map(c => c.detail), ['Available', 'Available · without Slack', 'Available']);
   assert.deepEqual(withConnectorNotes([choice('b')] as never, 'a', undefined).map(c => c.detail), ['Available']);
+});
+
+// Switching closes the agent's process: the sub-agents it still runs are the
+// ones the person is asked about; finished ones, and the main agent, are not.
+test('running sub-agents are the ones a switch would stop', () => {
+  const session = create(SessionSchema, { agents: [
+    { id: 'root', status: 'running' },
+    { id: 'a', name: 'Port the lexer', status: 'running' },
+    { id: 'b', name: 'Agent', status: 'waiting_approval' },
+    { id: 'c', name: 'Update docs', status: 'done' },
+    { id: 'd', name: 'Old', status: 'stopped' },
+    { id: 'e', name: 'Starting one', status: 'starting' },
+  ] });
+  assert.deepEqual(runningSubagents(session), [{ id: 'a', name: 'Port the lexer' }, { id: 'b', name: 'Sub-agent' }, { id: 'e', name: 'Starting one' }]);
+  assert.deepEqual(runningSubagents(undefined), []);
+  assert.equal(subagentsRunningText(1), '1 sub-agent is running');
+  assert.equal(subagentsRunningText(2), '2 sub-agents are running');
 });

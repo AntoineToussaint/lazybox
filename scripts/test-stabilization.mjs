@@ -33,8 +33,9 @@ try {
  for(let i=0;i<805;i++)channel.push({type:'message_delta',text:`part${i} `});
  await expect(page.locator('.messages:visible')).toContainText('part804');
  await expect(page.locator('.messages:visible')).toContainText('FIRST_PROMPT');await expect(page.locator('.messages:visible')).toContainText('ANSWER_BEGINNING');
- for(let i=0;i<110;i++){channel.push({type:'operation_accepted',text:`Prompt ${i}`});channel.push({type:'message_delta',text:`Reply ${i}\n\n${'long answer '.repeat(30)}`});}
- await expect(page.locator('.messages:visible')).toContainText('Reply 109');
+ // More turns than the chat keeps mounted while browsing (useChatScroll's HISTORY_WINDOW, 360 messages), so reaching the start drops the latest turns.
+ for(let i=0;i<200;i++){channel.push({type:'operation_accepted',text:`Prompt ${i}`});channel.push({type:'message_delta',text:`Reply ${i}\n\n${'long answer '.repeat(30)}`});}
+ await expect(page.locator('.messages:visible')).toContainText('Reply 199');
  const pane=page.locator('.messages:visible');
  // Earlier history: the button mounts the next step, and nearing the top mounts it on its own.
  await expect(pane).not.toContainText('FIRST_PROMPT');await page.getByRole('button',{name:'Show earlier messages'}).click();

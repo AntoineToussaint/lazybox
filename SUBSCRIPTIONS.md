@@ -46,10 +46,25 @@ imports no Claude subscription token.
 and execution ID. Account failures arrive as structured provider events. On
 subscription exhaustion, throttling, or authentication failure it selects an
 eligible isolated profile of the same provider, cancels the old attempt,
-confirms native process exit, then opens a fresh native conversation with a
-bounded portable checkpoint. Model, explicit permission selection, gateway,
-Collection lease, command IDs, operation receipts, and queued messages stay
-with the execution. This is a handoff, not cross-account native resume.
+confirms native process exit, then continues the conversation on the new
+account. Model, explicit permission selection, gateway, Collection lease,
+command IDs, operation receipts, and queued messages stay with the execution.
+
+When the provider adapter can carry the native conversation
+(`agent.SessionCarrier`), the switch resumes it under the new account with its
+whole history. Claude does: its conversation is
+`CLAUDE_CONFIG_DIR/projects/<project>/<session>.jsonl` plus the `<session>/`
+directory of its sub-agents' transcripts, which hold no credentials; once the
+old process has exited the Claude adapter copies exactly those into the new
+account's directory and the new process opens with `resume`. Verified on
+2026-12-07 with Claude Code 2.1.333: a session written under one account
+resumed under an account of another organization with its history, sub-agent
+reports and signed thinking blocks intact. Nothing of either account's sign-in
+is read or written. If carrying or the resumed start fails, the switch falls
+back to a fresh native conversation with a bounded portable checkpoint. Codex
+has no carrier yet and always uses the checkpoint. A resumed conversation
+still gets a short checkpoint (what changed, the stopped sub-agents, Runner
+evidence), without repeating the history.
 
 The checkpoint contains public conversation text, retained command metadata,
 and current Collection HEAD/status observations. Missing/truncated source
@@ -57,6 +72,18 @@ facts are explicit. The successor must inspect current work before acting;
 completed edits and external actions are not replayed. Images are not copied
 into the text checkpoint. Old native approvals and child IDs are scoped to
 an attempt and cannot be reused by a replacement process.
+
+Sub-agents (the provider's in-process children, such as Claude's Agent tool)
+run inside the native process, so a switch stops them; no new account can
+inherit a running one. The rotation layer keeps, from the events it relays,
+the sub-agents still running (durable across a Runner restart). Every
+switch's checkpoint has an `INTERRUPTED SUB-AGENTS` section: each one's id,
+name and kind, last activity and step, the worktree or branch it reported (or
+that it asked for its own worktree, whose path Claude reports only when a
+sub-agent finishes), and a summary of its task, saying that it was stopped and
+must be restarted deliberately if still needed. Automatic rotation proceeds
+while sub-agents run (they share the exhausted account) and names them the
+same way.
 
 Account availability is retained under the configured Runner state directory.
 Native reset times permit a later probe. A throttled account without a native
@@ -82,6 +109,13 @@ message instead (durable across a Runner restart). Choosing the conversation's
 current subscription after its reset continues the same native conversation in
 place. The person may pick a subscription whose last observation is a limit:
 a refusal comes back as a limit again.
+
+A switch to another subscription while sub-agents run is refused
+(`FAILED_PRECONDITION`, naming them) unless the request sets
+`stop_subagents`, the person's choice to stop them. The client asks first:
+"2 sub-agents are running", with **Switch when they finish** (it switches,
+once, when the last one ends, while the conversation is open) or **Switch now
+and stop them**. Retrying on the current subscription keeps them running.
 
 At an account limit (exhausted, throttled, sign-in or billing) a conversation
 still accepts messages: they are journaled once, wait in the queue and are

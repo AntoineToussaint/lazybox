@@ -3,13 +3,13 @@
 // (lazybox.js), its types (lazybox.d.ts), the Runner's grants and icons and
 // the content policies in step with it.
 import { create } from '@bufbuild/protobuf';
-import { CollectionSchema, MissionSchema, SessionSchema, TelemetryReportSchema, type Session } from '@lazybox/protocol';
+import { CollectionSchema, PlannedMissionSchema, SessionSchema, TelemetryReportSchema, type Session } from '@lazybox/protocol';
 import { ConnectError, Code } from '@connectrpc/connect';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BRIDGE_PROTOCOL, BridgeRefusal, bridgeMethods, createBridgeHost, grantFor, parseBridgeRequest, rateLimiter, type BridgeHandlers } from '../packages/surfaces/src/extension-bridge.ts';
-import { projectAttention, projectConversations, projectMissions, projectUsage } from '../packages/surfaces/src/extension-data.ts';
+import { projectAttention, projectConversations, projectPlannedMissions, projectUsage } from '../packages/surfaces/src/extension-data.ts';
 import { describeGrant, widening, extensionHasGrant } from '../packages/surfaces/src/extension-grants.ts';
 
 const runtime = (name: string) => readFileSync(new URL(`../services/runner/code/internal/power/extensions/runtime/${name}`, import.meta.url), 'utf8');
@@ -48,6 +48,14 @@ test('every method needs its grant; do needs do:<that action>', async () => {
   assert.equal(await host({ not: 'ours' }), undefined);
 });
 
+test('reading mission status and reading contributor messages have separate grants', async () => {
+  const summary = createBridgeHost({ grants: ['read:missions'], handlers: handlers() });
+  assert.equal((await summary(req('missions.board', { missionId: 'one' })))?.error?.grant, 'read:mission-board');
+  const board = createBridgeHost({ grants: ['read:mission-board'], handlers: handlers() });
+  assert.deepEqual((await board(req('missions.board', { missionId: 'one' })))?.result, { ok: 'missions.board' });
+  assert.equal((await board(req('missions.list')))?.error?.grant, 'read:missions');
+});
+
 test('a handler failure is an error reply, never a throw', async () => {
   const host = createBridgeHost({ grants: ['read:sessions', 'read:usage', 'read:missions', 'read:commands'], handlers: handlers({
     'sessions.list': async () => { throw new ConnectError('denied', Code.PermissionDenied); },
@@ -83,26 +91,35 @@ test('conversations go out with titles and status, never messages, paths or acco
   assert.doesNotMatch(JSON.stringify(conversations), /secret|\/home/);
 });
 
-test('missions project dependency IDs and distinguish active and previous owners', () => {
-  const mission = create(MissionSchema, { title: 'Upgrade', brief: 'private brief', error: 'private error path', tasks: [
-    { id: 'a', title: 'Migrate', attempt: { title: 'Engineer', role: 'worker', sessionId: 'current', profileId: 'private profile' } },
-    { id: 'b', title: 'Verify', blockedBy: ['a'], attempt: { title: 'Verifier', sessionId: 'old', endedAtUnixMillis: 42n } },
-    { id: 'c', title: 'Publish', blockedBy: ['b'] },
-    { id: 'closed', attempt: { sessionId: 'history', live: 'closed' } },
-    { id: 'reserved', attempt: { sessionId: 'planned', live: 'reserved' } },
-    { id: 'deleted', attempt: { sessionId: 'gone', live: 'closed', outcome: 'deleted', endedAtUnixMillis: 24n } },
-    { id: 'missing', attempt: { sessionId: 'lost', live: 'missing' } },
-  ] });
-  const view = projectMissions([mission]).missions[0];
-  assert.equal(view.unreadable, true);
-  assert.deepEqual(view.tasks[0].owner, { title: 'Engineer', role: 'worker', sessionId: 'current', ended: false, canOpen: true });
-  assert.equal(view.tasks[1].owner?.ended, true);
-  assert.deepEqual(view.tasks[1].blockedBy, ['a']);
+test('planned missions go out in the legacy shape: plan tasks, dependencies, states and latest owners', () => {
+  const plan = { schema: 'mission-plan.v1', summary: 'private summary', doneWhen: [], tasks: [
+    { id: 'a', title: 'Migrate', brief: 'private brief', members: ['api'], dependsOn: [] },
+    { id: 'b', title: 'Verify', brief: '', members: ['api'], dependsOn: ['a'] },
+    { id: 'c', title: 'Publish', brief: '', members: ['api'], dependsOn: ['b'] },
+    { id: 'd', title: 'Announce', brief: '', members: ['api'], dependsOn: [] },
+    { id: 'e', title: 'Retry', brief: '', members: ['api'], dependsOn: [] },
+  ] };
+  const mission = create(PlannedMissionSchema, { id: 'm', title: 'Upgrade', goal: 'private goal', status: 'running', approvedPlan: { content: JSON.stringify(plan) },
+    attempts: [
+      { id: 'a1', taskId: 'a', status: 'stale', sessionId: 'old', workspaceId: 'private-workspace' },
+      { id: 'a2', taskId: 'a', status: 'running', sessionId: 'current' },
+      { id: 'b1', taskId: 'b', status: 'reported', sessionId: 'verifier' },
+      { id: 'e1', taskId: 'e', status: 'stopped', sessionId: '' },
+    ],
+    repairs: [{ id: 'r1', criterion: 'tests', brief: 'private repair', member: 'api', dependsOn: ['b'] }] });
+  const view = projectPlannedMissions([mission], id => id === 'current' ? 'Engineer' : '').missions[0];
+  assert.deepEqual([view.canceled, view.accepted, view.unreadable, view.awaitingReview], [false, false, false, 1]);
+  assert.deepEqual(view.tasks.map(t => [t.id, t.status, t.blockedBy]), [
+    ['a', 'working', []], ['b', 'needs_you', ['a']], ['c', 'blocked', ['b']], ['d', 'ready', []], ['e', 'failed', []], ['r1', 'blocked', ['b']]]);
+  assert.deepEqual(view.tasks[0].owner, { title: 'Engineer', role: '', sessionId: 'current', ended: false, canOpen: true });
+  assert.deepEqual(view.tasks[4].owner, { title: '', role: '', sessionId: '', ended: true, canOpen: false });
   assert.equal(view.tasks[2].owner, undefined);
-  assert.deepEqual(view.tasks.slice(3).map(t => [t.id, t.owner?.ended, t.owner?.canOpen]), [
-    ['closed', false, true], ['reserved', false, false], ['deleted', true, false], ['missing', false, false],
-  ]);
   assert.doesNotMatch(JSON.stringify(view), /private/);
+  const broken = projectPlannedMissions([create(PlannedMissionSchema, { id: 'x', title: 'Broken', status: 'cancelled', proposedPlan: { content: '{' } })]).missions[0];
+  assert.deepEqual([broken.canceled, broken.unreadable, broken.tasks], [true, true, []]);
+  assert.deepEqual(projectPlannedMissions([create(PlannedMissionSchema, { id: 'n', title: 'New', status: 'draft' })]).missions[0].tasks, []);
+  const cycle = { ...plan, tasks: [{ id: 'x', title: 'X', dependsOn: ['y'] }, { id: 'y', title: 'Y', dependsOn: ['x'] }] };
+  assert.deepEqual(projectPlannedMissions([create(PlannedMissionSchema, { id: 'c', title: 'Cycle', approvedPlan: { content: JSON.stringify(cycle) } })]).missions[0].tasks.map(t => t.status), ['blocked', 'blocked']);
 });
 
 test('attention goes out as the Inbox shows it', () => {
@@ -142,7 +159,7 @@ test('the bridge client, its types and the Runner agree on every method and gran
   const called = new Set([...sdk.matchAll(/call\('([a-z.]+)'/g)].map(m => m[1]));
   assert.deepEqual([...called].sort(), Object.keys(bridgeMethods).sort());
   assert.match(sdk, new RegExp(`var PROTOCOL = ${BRIDGE_PROTOCOL};`));
-  const goGrants = [...goSource.matchAll(/Grant\w+\s+= "([a-z:]+)"/g)].map(m => m[1]).filter(g => g !== 'do:');
+  const goGrants = [...goSource.matchAll(/Grant\w+\s+= "([a-z:-]+)"/g)].map(m => m[1]).filter(g => g !== 'do:');
   const bridgeGrants = [...new Set(Object.values(bridgeMethods).filter(g => g && g !== 'do:'))];
   // The Runner itself acts on these, not a panel: it schedules scan:disk and serves its report
   // on the content origin, answers routine questions (Know Me) and reviews archives (Compound Engineering).

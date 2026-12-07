@@ -6,6 +6,11 @@ import { fileURLToPath } from 'node:url';
 import { UNIT_TEST_TIMEOUT_MS, unitTestTimeoutViolations, unlistedTestFiles } from './unit-test-timeouts.mjs';
 
 const profiles = new Set(['release', 'core', 'native', 'ui']);
+// What a gate needs from its host beyond the profile's own image. `isolation`:
+// the verification sandbox (bubblewrap on Linux, Seatbelt on macOS), which a
+// Runner check refuses to run without and an unprivileged container cannot
+// provide. CI runs such gates in a job on the host (ci.yml `ui-host`).
+const hostNeeds = new Set(['isolation']);
 const sha = value => createHash('sha256').update(value).digest('hex');
 
 // A newly added npm test must be admitted, aliased to an admitted test, or
@@ -32,7 +37,9 @@ export async function loadGateCatalog(root) {
     }
     const timeoutMs = gate.timeoutMs ?? 180_000;
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) throw new Error(`Invalid deadline for ${gate.id}`);
-    return { id: gate.id, scope: gate.scope, command, args, timeoutMs };
+    const needs = gate.needs ?? [];
+    if (!Array.isArray(needs) || !needs.every(need => hostNeeds.has(need)) || new Set(needs).size !== needs.length) throw new Error(`Invalid host needs for ${gate.id}`);
+    return { id: gate.id, scope: gate.scope, command, args, timeoutMs, needs };
   });
   for (const item of catalog.external) {
     if (typeof item.reason !== 'string' || !item.reason.trim()) throw new Error('Live gates need an explicit reason');
@@ -232,7 +239,7 @@ export function validateReleaseReceipt(report, catalog, sourceDigest) {
 
 async function main() {
   const [action, profile = 'release', ...rest] = process.argv.slice(2);
-  const usage = 'Use release-gates.mjs list [profile] | shards <profile> <count> [--only <id,...>] | run [profile] [--only <id,...>] [--report <path>] [--retry-flaky] [--fail-fast] | timings <report...>';
+  const usage = 'Use release-gates.mjs list [profile] | shards <profile> <count> [--only <id,...>] [--needs isolation] | run [profile] [--only <id,...>] [--report <path>] [--retry-flaky] [--fail-fast] | timings <report...>';
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const timingsFile = join(root, 'scripts/gate-timings.json');
   const catalog = await loadGateCatalog(root);
@@ -246,9 +253,17 @@ async function main() {
     return;
   }
   if (action === 'shards') {
-    const [count, flag, selection] = rest;
-    if (rest.length !== 1 && !(rest.length === 3 && flag === '--only' && selection)) throw new Error(usage);
-    const shards = shardGates(selectGates(catalog, profile, selection?.split(',')), Number(count), JSON.parse(readFileSync(timingsFile, 'utf8')));
+    // Without --needs: the gates any host runs. With --needs N: only the gates
+    // that need N, for the job that provides it. Together they cover the profile.
+    const [count, ...flags] = rest, options = {};
+    for (let index = 0; index < flags.length; index += 2) {
+      const [flag, value] = [flags[index], flags[index + 1]];
+      if (!['--only', '--needs'].includes(flag) || !value || flag.slice(2) in options) throw new Error(usage);
+      options[flag.slice(2)] = value;
+    }
+    if (options.needs && !hostNeeds.has(options.needs)) throw new Error(usage);
+    const selected = selectGates(catalog, profile, options.only?.split(',')).filter(gate => options.needs ? gate.needs.includes(options.needs) : !gate.needs.length);
+    const shards = shardGates(selected, Number(count), JSON.parse(readFileSync(timingsFile, 'utf8')));
     console.log(JSON.stringify({ include: shards.map((gates, index) => ({ shard: `${index + 1}-of-${shards.length}`, gates: gates.join(',') })) }));
     return;
   }

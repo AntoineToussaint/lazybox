@@ -30,6 +30,7 @@ const fixed: Record<string, Omit<GrantText, 'grant'>> = {
   'show:runtime': { icon: 'play', title: 'Open workspace runtime panels', detail: 'Focus a preview, command log or setup row', tone: 'act' },
   'draft:artifact': { icon: 'artifact', title: 'Suggest a new workspace artifact', detail: 'Open a review dialog for you to save', tone: 'act' },
   'read:commands': { icon: 'output', title: 'See a conversation’s commands', detail: 'What ran and how it ended — not the output', tone: 'read' },
+  'read:mission-board': { icon: 'target', title: 'Read mission boards', detail: 'Messages posted to a planned mission', tone: 'read' },
   'read:missions': { icon: 'target', title: 'See your missions', detail: 'Missions, their tasks and status', tone: 'read' },
   'read:usage': { icon: 'chart', title: 'See token use and cost', detail: 'Tokens and dollars by workspace, conversation and model, hour by hour', tone: 'read' },
   'show:conversations': { icon: 'eye', title: 'Show a conversation', detail: 'Bring a conversation or a workspace forward in the window', tone: 'act' },

@@ -97,7 +97,9 @@ func readJSON(t *testing.T, path string, value any) {
 }
 
 type environment struct {
-	from, to  string
+	from, to string
+	// worktrees is where the workspaces' worktrees are, when not in the root.
+	worktrees string
 	workspace collections.Collection
 	// external is a repository outside the root: it does not move.
 	external string
@@ -109,11 +111,19 @@ type environment struct {
 // Runner's own packages: a source copy the importer made inside the state, a
 // repository outside the root, one workspace with a worktree of each, and a
 // record in every store a relocation rewrites.
-func populated(t *testing.T) environment {
+func populated(t *testing.T) environment { t.Helper(); return populatedWith(t, false) }
+
+// populatedWith is populated, with its worktrees outside the root when
+// kept is set (storage.json's "workspaces"), as the Runner records them.
+func populatedWith(t *testing.T, kept bool) environment {
 	t.Helper()
 	from, to := place(t)
 	directory := filepath.Join(from, "working")
 	state, worktrees := filepath.Join(directory, "state"), filepath.Join(directory, "collections")
+	if kept {
+		worktrees = filepath.Join(filepath.Dir(from), "workspaces", "working")
+		writeJSON(t, filepath.Join(state, "worktree-root.json"), map[string]string{"worktreeRoot": worktrees})
+	}
 	upstream, external := filepath.Join(filepath.Dir(from), "upstream"), filepath.Join(filepath.Dir(from), "external")
 	seed(t, upstream)
 	seed(t, external)
@@ -177,7 +187,11 @@ func populated(t *testing.T) environment {
 	}
 	// The launcher's selection of a shared subscription store: this environment's own.
 	writeJSON(t, filepath.Join(from, "subscriptions.json"), map[string]any{"version": 1, "state": state})
-	return environment{from: from, to: to, workspace: workspace, external: external, updated: conversation.UpdatedAt}
+	env := environment{from: from, to: to, workspace: workspace, external: external, updated: conversation.UpdatedAt}
+	if kept {
+		env.worktrees = worktrees
+	}
+	return env
 }
 
 func quote(s string) string { data, _ := json.Marshal(s); return string(data) }
@@ -289,6 +303,39 @@ func verify(t *testing.T, env environment) {
 	}
 	if _, err = os.Lstat(filepath.Join(directory, "launch.lock")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the launcher lock was not released: %v", err)
+	}
+}
+
+// Worktrees that storage.json keeps outside the root stay where they are,
+// and are repaired: their records and Git files name the moved source copy.
+func TestRelocateRepairsWorktreesKeptOutsideTheRoot(t *testing.T) {
+	env := populatedWith(t, true)
+	if _, err := Run(context.Background(), Options{From: env.from, To: env.to}); err != nil {
+		t.Fatal(err)
+	}
+	manager, err := collections.New(env.worktrees, nil)
+	if err != nil {
+		t.Fatalf("the workspaces do not open where they are kept: %v", err)
+	}
+	defer manager.Close()
+	if _, err = manager.Acquire(context.Background(), env.workspace.ID, "OWNER", func(string) bool { return false }); err != nil {
+		t.Fatalf("the workspace does not validate after the move: %v", err)
+	}
+	moved, err := manager.Get(env.workspace.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(env.to, "working", "state", "repositories", "github-42", "source.git")
+	if moved.Members[0].Path != env.workspace.Members[0].Path || moved.Members[0].CommonDir != source {
+		t.Fatalf("member: %+v, want it where it was, on %s", moved.Members[0], source)
+	}
+	if list := git(t, source, "worktree", "list", "--porcelain"); !strings.Contains(list, "worktree "+moved.Members[0].Path+"\n") {
+		t.Fatalf("the moved source copy lists its worktrees as:\n%s", list)
+	}
+	var record struct{ WorktreeRoot string }
+	readJSON(t, filepath.Join(env.to, "working", "state", "worktree-root.json"), &record)
+	if record.WorktreeRoot != env.worktrees {
+		t.Fatalf("the Runner's record of its worktrees: %s", record.WorktreeRoot)
 	}
 }
 

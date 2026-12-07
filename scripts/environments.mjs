@@ -10,14 +10,38 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID, createHash } from 'node:crypto';
 import { runnerArguments, runnerLaunchEnvironment, runnerSettings } from './runner-command.mjs';
 import { setAsideStaleLock } from './directory-lock.mjs';
-import { registerRunner, userActionsFile } from './user-config.mjs';
+import { lazyboxConfigDir, registerRunner, userActionsFile } from './user-config.mjs';
+import { resolveEnvironments, storageFile, worktreesFor } from './storage.mjs';
 import { loadGateCatalog, validateReleaseReceipt } from './release-gates.mjs';
 import { startDesktopDevServer, desktopDevConfig, stopProcessGroup, spawnProcessGroup } from './desktop-dev.mjs';
 
-export function environmentPaths(root, channel) {
+// `worktrees` follows storage.json (storage.mjs): its workspaces folder for
+// the root it names, else <root>/<channel>/collections.
+export function environmentPaths(root, channel, { env = process.env } = {}) {
   if (!['dev', 'working'].includes(channel)) throw new Error('Choose dev or working');
   const directory = resolve(root, channel);
-  return { directory, state: join(directory, 'state'), config: join(directory, 'runner.config.json'), endpoint: join(directory, 'state', 'endpoint.json'), lock: join(directory, 'launch.lock'), identifier: channel === 'dev' ? 'ai.lazybox.v2.dev' : 'ai.lazybox.v2.working', productName: channel === 'dev' ? 'Lazybox Dev' : 'Lazybox' };
+  return { directory, state: join(directory, 'state'), config: join(directory, 'runner.config.json'), endpoint: join(directory, 'state', 'endpoint.json'), lock: join(directory, 'launch.lock'), identifier: channel === 'dev' ? 'ai.lazybox.v2.dev' : 'ai.lazybox.v2.working', productName: channel === 'dev' ? 'Lazybox Dev' : 'Lazybox', ...worktreesFor(root, channel, env) };
+}
+
+/**
+ * Refuses a launch that would start an empty environment beside the person's
+ * data: the root is this checkout's default (nobody chose it), it holds no
+ * conversations for this environment, and the environment's locator (the
+ * last launch's, ~/.config/lazybox/runners) names another root that does.
+ * That is a launch that forgot LAZYBOX_V2_ENVIRONMENTS, or a second checkout.
+ * A root chosen in storage.json or LAZYBOX_V2_ENVIRONMENTS is never refused.
+ */
+export async function refuseEmptyBesideData(channel, paths, from, env = process.env) {
+  if (from !== 'default') return;
+  let locator;
+  try { locator = JSON.parse(await readFile(join(lazyboxConfigDir(env), 'runners', `${channel}.json`), 'utf8')); } catch { return; }
+  if (typeof locator.state !== 'string' || resolve(locator.state) === resolve(paths.state)) return;
+  const has = async path => { try { await lstat(path); return true; } catch { return false; } };
+  if (await has(join(paths.state, 'sessions.db')) || !await has(join(locator.state, 'sessions.db'))) return;
+  const other = dirname(dirname(locator.state));
+  throw new Error(`${channel === 'dev' ? 'Dev' : 'Working'}'s conversations are in ${other}, but this launch would start an empty ${channel === 'dev' ? 'Dev' : 'Working'} in ${dirname(paths.directory)}. `
+    + `To use them, set "environments" to ${JSON.stringify(other)} in ${storageFile(env)} (or LAZYBOX_V2_ENVIRONMENTS=${other}). `
+    + `To start a separate one here on purpose, run with LAZYBOX_V2_ENVIRONMENTS=${dirname(paths.directory)}.`);
 }
 export function releasePath(root, id) {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(id)) throw new Error('Invalid release ID');
@@ -629,8 +653,9 @@ async function prepareDev(environmentRoot) {
   await cp(app, join(root, paths.productName + '.app'), { recursive: true, errorOnExist: true, force: false });
 }
 
-async function launch(environmentRoot, channel, { validate = false, prepared = false } = {}) {
+async function launch(environmentRoot, channel, { validate = false, prepared = false, from = 'environment' } = {}) {
   const paths = environmentPaths(environmentRoot, channel);
+  if (!validate) await refuseEmptyBesideData(channel, paths, from);
   const isolated = validate || channel === 'working' && process.env.LAZYBOX_DESKTOP_VALIDATION === '1';
   const unlock = await acquireLock(paths.lock);
   let control, runner, desktop, worker, ui, cliWatch, finished, stopping = false;
@@ -770,7 +795,7 @@ async function launch(environmentRoot, channel, { validate = false, prepared = f
 }
 async function main() {
   if (process.platform !== 'darwin') throw new Error('The channel launcher currently supports macOS');
-  const environmentRoot = resolve(process.env.LAZYBOX_V2_ENVIRONMENTS || join(root, '.cache', 'environments'));
+  const { root: environmentRoot, from } = resolveEnvironments({ checkout: root });
   await mkdir(environmentRoot, { recursive: true });
   const canonical = await realpath(environmentRoot);
   validateEnvironmentRoot(root, canonical);
@@ -785,10 +810,13 @@ async function main() {
   if (command === 'share-subscriptions') return shareSubscriptions(canonical, process.argv[3] || '');
   if (command === 'prepare-dev') return prepareDev(canonical);
   if (command === 'validate-prepared-dev') return launch(canonical, 'dev', { validate: true, prepared: true });
-  if (command === 'prepared-dev') return launch(canonical, 'dev', { prepared: true });
-  if (['dev', 'working'].includes(command)) return launch(canonical, command);
+  if (command === 'prepared-dev') return launch(canonical, 'dev', { prepared: true, from });
+  if (['dev', 'working'].includes(command)) return launch(canonical, command, { from });
   if (command === 'status') {
-    for (const channel of ['working', 'dev']) { const paths = environmentPaths(canonical, channel); let release = channel === 'dev' ? 'current source' : 'not pinned'; if (channel === 'working') { try { release = JSON.parse(await readFile(join(paths.directory, 'current.json'), 'utf8')).id; } catch {} } console.log(`${channel}: ${release}\n  state: ${paths.state}\n  app: ${paths.identifier}`); } return;
+    // Every path, and where it came from (storage.mjs).
+    const said = { default: 'default', 'storage.json': `from ${storageFile(process.env)}`, environment: 'from LAZYBOX_V2_ENVIRONMENTS' };
+    console.log(`root: ${canonical} (${said[from]})`);
+    for (const channel of ['working', 'dev']) { const paths = environmentPaths(canonical, channel); let release = channel === 'dev' ? 'current source' : 'not pinned'; if (channel === 'working') { try { release = JSON.parse(await readFile(join(paths.directory, 'current.json'), 'utf8')).id; } catch {} } console.log(`${channel}: ${release}\n  state: ${paths.state}\n  workspaces: ${paths.worktrees} (${said[paths.worktreesFrom]})\n  app: ${paths.identifier}`); } return;
   }
   throw new Error('Use environments.mjs dev|prepare-dev|validate-prepared-dev|prepared-dev|working|stage|promote <release>|share-subscriptions <state>|status');
 }

@@ -17,7 +17,6 @@ test('an element says what it is with data-peek, and only well-formed items are 
 test('one key per item, whatever its title', () => {
   assert.equal(peekKey({ kind: 'conversation', sessionId: 's', title: 'a' }), peekKey({ kind: 'conversation', sessionId: 's', title: 'b' }));
   assert.notEqual(peekKey({ kind: 'artifact', workspaceId: 'a', artifactId: '1' }), peekKey({ kind: 'artifact', workspaceId: 'b', artifactId: '1' }));
-  assert.equal(peekKey({ kind: 'mission-task', taskId: 't' }), 'mission-task:t');
 });
 
 test('a list keeps the order shown, each item once, and leaves sub-agents to their own panel', () => {

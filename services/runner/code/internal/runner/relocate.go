@@ -72,6 +72,24 @@ func RelocateState(state string, move func(string) string) (StateRelocation, err
 			return done, err
 		}
 	}
+	// The worktree folder the workspaces are in (checkWorktreeRoot) moves with them.
+	record := filepath.Join(state, worktreeRootRecord)
+	if data, err := os.ReadFile(record); err == nil {
+		var was struct {
+			WorktreeRoot string `json:"worktreeRoot"`
+		}
+		if err = json.Unmarshal(data, &was); err != nil {
+			return done, fmt.Errorf("%s: %w", record, err)
+		}
+		if now := move(was.WorktreeRoot); now != was.WorktreeRoot {
+			out, _ := json.Marshal(map[string]string{"worktreeRoot": now})
+			if err = writeFileAtomic(record, out); err != nil {
+				return done, err
+			}
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return done, err
+	}
 	return done, nil
 }
 

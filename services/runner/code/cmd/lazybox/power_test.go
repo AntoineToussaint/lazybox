@@ -59,7 +59,8 @@ type testRunner struct {
 	collection *pb.Collection
 }
 
-func newTestRunner(t *testing.T) *testRunner {
+// newTestRunner starts a Runner; seed writes into its state before it starts.
+func newTestRunner(t *testing.T, seed ...func(state string)) *testRunner {
 	t.Helper()
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	repo := t.TempDir()
@@ -78,6 +79,9 @@ func newTestRunner(t *testing.T) *testRunner {
 	}))
 	t.Cleanup(server.Close)
 	state := t.TempDir()
+	for _, write := range seed {
+		write(state)
+	}
 	b, err := runner.New(runner.Config{State: state, OutputFallbackRoot: t.TempDir(), WorktreeRoot: t.TempDir(), Address: server.URL,
 		Repositories: []collections.Repository{{ID: "api", Path: repo}}})
 	if err != nil {
@@ -465,14 +469,23 @@ func TestActionsAndHooksVerbs(t *testing.T) {
 	}
 }
 
+// Legacy missions are retired: ls and show read the ones a Runner kept, both
+// nouns behave the same, and every legacy change is refused.
 func TestMissionsVerb(t *testing.T) {
-	r := newTestRunner(t)
-	out := r.cli(r.owner(), "", "missions", "new", "Ship", "the", "parser", "--brief", "Make it fast")
-	if out.code != 0 {
-		t.Fatalf("new: %+v", out)
-	}
-	id := strings.TrimSpace(out.stdout)
-	for _, args := range [][]string{nil, {"ls"}, {"show", id, "--json"}, {"help"}, {"reject", id, "unknown", "--note", "needs work"}} {
+	const id = "m_legacy"
+	log := `{"id":"01","seq":1,"at":"2026-11-16T14:00:01Z","mission":"m_legacy","subject":"mission","type":"mission.created","v":1,"actor":{"kind":"human"},"payload":{"title":"Ship the parser","brief":"Make it fast"}}
+{"id":"02","seq":2,"at":"2026-11-16T14:00:02Z","mission":"m_legacy","subject":"task:t_1","type":"task.created","v":1,"actor":{"kind":"human"},"payload":{"task":"t_1","title":"Split the lexer"}}
+`
+	r := newTestRunner(t, func(state string) {
+		dir := filepath.Join(state, "work", "missions")
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, id+".jsonl"), []byte(log), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	})
+	for _, args := range [][]string{nil, {"ls"}, {"show", id, "--json"}, {"help"}, {"new", "Another"}, {"accept", id, "t_1"}} {
 		singular := r.cli(r.owner(), "", append([]string{"mission"}, args...)...)
 		plural := r.cli(r.owner(), "", append([]string{"missions"}, args...)...)
 		if singular.code != plural.code || singular.stdout != plural.stdout || singular.stderr != plural.stderr || fmt.Sprint(singular.err) != fmt.Sprint(plural.err) {
@@ -481,22 +494,24 @@ func TestMissionsVerb(t *testing.T) {
 	}
 	for _, noun := range []string{"mission", "missions"} {
 		completion := findVerb(noun)
-		for _, sub := range []string{"integrate", "promote", "new", "reject", "plan"} {
+		for _, sub := range []string{"pilot", "review", "ls", "show", "preflight"} {
 			if !slices.Contains(completion.Subs, sub) {
 				t.Errorf("%s completion missing %s", noun, sub)
 			}
 		}
 	}
-	if out = r.cli(r.owner(), "", "missions"); !strings.Contains(out.stdout, "Ship the parser") || !strings.Contains(out.stdout, id) {
+	if out := r.cli(r.owner(), "", "missions"); !strings.Contains(out.stdout, "Ship the parser") || !strings.Contains(out.stdout, id) {
 		t.Fatalf("ls: %+v", out)
 	}
-	if out = r.cli(r.owner(), "", "missions", "show", id, "--json"); !strings.Contains(out.stdout, "Make it fast") {
+	if out := r.cli(r.owner(), "", "missions", "show", id, "--json"); !strings.Contains(out.stdout, "Make it fast") || !strings.Contains(out.stdout, "Split the lexer") {
 		t.Fatalf("show: %+v", out)
 	}
-	if out = r.cli(r.owner(), "", "missions", "accept", id, "no-task"); out.code == 0 {
-		t.Fatalf("accept of a missing task succeeded: %+v", out)
+	for _, args := range [][]string{{"new", "Another"}, {"accept", id, "t_1"}, {"cancel", id}} {
+		if out := r.cli(r.owner(), "", append([]string{"missions"}, args...)...); out.code != exitDenied || !strings.Contains(fmt.Sprint(out.err), "retired") {
+			t.Fatalf("%v was not refused as retired: %+v", args, out)
+		}
 	}
-	if out = r.cli(r.owner(), "", "missions", "show", "nope"); out.code != exitNotFound {
+	if out := r.cli(r.owner(), "", "missions", "show", "nope"); out.code != exitNotFound {
 		t.Fatalf("show missing: %+v", out)
 	}
 }

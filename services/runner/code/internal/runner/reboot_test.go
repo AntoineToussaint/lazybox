@@ -18,7 +18,6 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/engine"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sessionhost"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 )
 
 // The reboot gate (SESSION_HOSTS.md, "After a reboot"). A reboot is the one
@@ -43,8 +42,6 @@ type rebootFixture struct {
 	Conversation  string `json:"conversation"`
 	Finished      string `json:"finished"`
 	Running       string `json:"running"`
-	Mission       string `json:"mission"`
-	Task          string `json:"task"`
 }
 
 // fixtureRebootRunner leaves a conversation as a person's day would before
@@ -97,17 +94,6 @@ func fixtureRebootRunner() {
 		fail(err)
 	}
 	until("queued message", func() bool { return e.Engine.Snapshot().Queued == 1 })
-	mission, err := b.Work.Create(work.Human, "mission", "Ship the release", "Everything comes back after a reboot")
-	if err != nil {
-		fail(err)
-	}
-	_, task, err := b.Work.AddTask(mission.ID, work.Human, "task", "", "Release notes", "Write them", nil)
-	if err != nil {
-		fail(err)
-	}
-	if _, _, err = b.Work.Assign(mission.ID, task, work.Human, "assign", work.AttemptPayload{Conversation: conversationOf(e), Execution: e.ID}); err != nil {
-		fail(err)
-	}
 	idle, err := b.Open("claude-default", os.Getenv("RUNNER_REPO"), "", accounts.Options{}, "direct", "", "")
 	if err != nil {
 		fail(err)
@@ -127,7 +113,7 @@ func fixtureRebootRunner() {
 		r, err := b.History.Get(ctx, busy.ID)
 		return err == nil && r.Snapshot.Busy && r.Snapshot.Status == agent.Running
 	})
-	data, _ := json.Marshal(rebootFixture{Execution: e.ID, IdleExecution: idle.ID, BusyExecution: busy.ID, Conversation: conversationOf(e), Finished: finished.Status().ID, Running: running.Status().ID, Mission: mission.ID, Task: task})
+	data, _ := json.Marshal(rebootFixture{Execution: e.ID, IdleExecution: idle.ID, BusyExecution: busy.ID, Conversation: conversationOf(e), Finished: finished.Status().ID, Running: running.Status().ID})
 	fmt.Println(string(data))
 	select {}
 }
@@ -270,15 +256,6 @@ func TestRebootBringsBackEverythingAndResumesTheAgent(t *testing.T) {
 	checkpoints, err := b.CodeCheckpoints(before.Execution)
 	if err != nil || len(checkpoints.Turns) < 1 || checkpoints.Turns[0].After == nil {
 		t.Fatalf("turn checkpoints lost: %+v %v", checkpoints, err)
-	}
-
-	// The mission and the task this conversation works on.
-	mission, err := b.Work.Mission(before.Mission)
-	if err != nil {
-		t.Fatalf("mission lost: %v", err)
-	}
-	if mission.Title != "Ship the release" || len(mission.Tasks) != 1 {
-		t.Fatalf("mission came back changed: %+v", mission)
 	}
 
 	// Command history: the finished command as it was, the running one ended

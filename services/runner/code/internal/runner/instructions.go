@@ -2,7 +2,14 @@ package runner
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"sort"
+	"strings"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
@@ -29,8 +36,60 @@ func (b *Bench) SetPermission(ctx context.Context, e *Execution, operationID, mo
 	}
 	// The conversation says what changed, where the person reads it.
 	_ = b.Record(e, agent.Event{Type: "permission_changed", Text: mode, Status: "live"})
+	if mode == "yolo" {
+		b.allowWaiting(ctx, e, operationID)
+	}
 	return r, nil
 }
+
+// allowWaiting approves the requests already waiting that Full access would
+// not have asked about. The new mode reaches only the agent's next requests:
+// without this, the person who chose Full access on one of several cards
+// still had to allow every other one by hand. A request that is settled
+// meanwhile, or that the agent no longer waits for, stays as it is: its card
+// shows it.
+func (b *Bench) allowWaiting(ctx context.Context, e *Execution, operationID string) {
+	pending := e.Engine.Snapshot().Pending
+	ids := make([]string, 0, len(pending))
+	for id, request := range pending {
+		if fullAccessCovers(request) {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids) // a stable order, for a stable record
+	for _, id := range ids {
+		// Derived from the permission change, so retrying that change
+		// retries these approvals instead of sending new ones.
+		sum := sha256.Sum256([]byte(operationID + "\x00" + id))
+		r, err := e.Engine.Apply(ctx, agent.Operation{ID: "full-access-" + hex.EncodeToString(sum[:16]), Kind: agent.Approve, RequestID: id, Decision: "accept"})
+		if err != nil || r.Error != "" || r.Delivery == "failed" {
+			continue
+		}
+		_ = b.PlanApproved(ctx, e, pending[id])
+	}
+}
+
+// fullAccessCovers says whether Full access lets request through without
+// asking, as the providers apply it to new requests: every tool approval but
+// a change to Lazybox's own settings, which always asks, and a request for
+// more access that names nothing Lazybox can grant.
+func fullAccessCovers(request agent.Event) bool {
+	if request.Type != "approval" {
+		return false
+	}
+	var data struct {
+		Tool      string `json:"tool"`
+		Grantable *bool  `json:"grantable"`
+	}
+	_ = json.Unmarshal(request.Data, &data)
+	if data.Tool == agent.SettingsUpdateTool || strings.HasPrefix(data.Tool, "mcp__lazybox_settings__") {
+		return false
+	}
+	return request.Text != codexPermissionsRequest || (data.Grantable != nil && *data.Grantable)
+}
+
+// codexPermissionsRequest is Codex asking for more access than it has.
+const codexPermissionsRequest = "item/permissions/requestApproval"
 
 // planExit says whether request is the plan's own exit approval in a Claude
 // conversation that is planning.
@@ -57,6 +116,23 @@ func (b *Bench) PlanApproved(ctx context.Context, e *Execution, request agent.Ev
 }
 
 func (b *Bench) permissionAllowed(e *Execution, mode string, exitPlan bool) error {
+	if id, role := b.PlannedPrincipal(e.ID); id != "" {
+		st, err := b.Planned.Get(id)
+		if err != nil {
+			return err
+		}
+		runtime := b.Preferences.Snapshot().Permission
+		if runtime == "" {
+			runtime = b.Config.Defaults.Permission
+		}
+		ceiling := work.NarrowerPermission(st.Permission, runtime)
+		if role == "consultant" {
+			ceiling = "read-only"
+		}
+		if role == "revoked" || work.NarrowerPermission(ceiling, mode) != mode {
+			return errors.New("permission exceeds mission assignment")
+		}
+	}
 	if !agent.PermissionModes[mode] {
 		return errors.New("permission must be ask, read-only or yolo")
 	}
@@ -90,6 +166,9 @@ func (b *Bench) remember(ctx context.Context, e *Execution, mode string, exitPla
 // live permission changes: the agent is ended between turns and the same
 // provider conversation resumes in a new agent started in that mode.
 func (b *Bench) RestartWithPermission(ctx context.Context, e *Execution, mode string) (*Execution, error) {
+	if id, _ := b.PlannedPrincipal(e.ID); id != "" {
+		return nil, errors.New("restart requires a new mission assignment")
+	}
 	if err := b.permissionAllowed(e, mode, false); err != nil {
 		return nil, err
 	}
@@ -138,6 +217,9 @@ func (b *Bench) restart(ctx context.Context, e *Execution) (*Execution, error) {
 // Asked for during a turn, the change waits for that turn to end (the
 // adapters apply it to the next one), and the conversation says so.
 func (b *Bench) SetModelAndEffort(ctx context.Context, e *Execution, operationID, model, effort string) (agent.Receipt, error) {
+	if id, _ := b.PlannedPrincipal(e.ID); id != "" {
+		return agent.Receipt{}, errors.New("model is pinned by the mission assignment")
+	}
 	e.modelChange.Lock()
 	defer e.modelChange.Unlock()
 	if err := agent.ValidEffort(e.Profile.Provider, effort); err != nil {

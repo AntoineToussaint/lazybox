@@ -1,0 +1,133 @@
+{
+  "about": "How storage.json resolves Lazybox's data paths. \"app\" is the folder the installed app keeps its own data folder in (<app>/Lazybox), never the data folder itself. Read by internal/installation (Go: app, worktrees of the installed release) and scripts/storage.mjs (launchers: environments, worktrees of Dev and Working), so both follow one rule. $HOME and $CHECKOUT stand for the test's home and checkout; config is $HOME/.config/lazybox. \"workspaces\" moves the worktrees of the installed release, and of Dev and Working only in the root storage.json names (\"environments\"): any other root, such as a test's isolated one or another checkout's default, keeps its worktrees in its own collections folder, so two Runners never share one.",
+  "cases": [
+    {
+      "name": "no storage.json: the defaults",
+      "storage": null,
+      "expect": {
+        "environments": "$CHECKOUT/.cache/environments",
+        "environmentsFrom": "default",
+        "app": "$HOME/Library/Application Support/Lazybox",
+        "appFrom": "default",
+        "worktrees": {
+          "dev": "$CHECKOUT/.cache/environments/dev/collections",
+          "working": "$CHECKOUT/.cache/environments/working/collections",
+          "lazybox": "$HOME/Library/Application Support/Lazybox/workspaces"
+        },
+        "worktreesFrom": "default"
+      }
+    },
+    {
+      "name": "every path chosen",
+      "storage": "{\"version\": 1, \"environments\": \"/data/environments\", \"app\": \"/data/app/\", \"workspaces\": \"/scratch/workspaces\"}",
+      "expect": {
+        "environments": "/data/environments",
+        "environmentsFrom": "storage.json",
+        "app": "/data/app/Lazybox",
+        "appFrom": "storage.json",
+        "worktrees": {
+          "dev": "/scratch/workspaces/dev",
+          "working": "/scratch/workspaces/working",
+          "lazybox": "/scratch/workspaces/lazybox"
+        },
+        "worktreesFrom": "storage.json"
+      }
+    },
+    {
+      "name": "only the worktrees moved: the installed release's; a checkout's default root keeps its own",
+      "storage": "{\"version\": 1, \"workspaces\": \"/scratch/workspaces\"}",
+      "expect": {
+        "environments": "$CHECKOUT/.cache/environments",
+        "environmentsFrom": "default",
+        "app": "$HOME/Library/Application Support/Lazybox",
+        "appFrom": "default",
+        "worktrees": {
+          "dev": "$CHECKOUT/.cache/environments/dev/collections",
+          "working": "$CHECKOUT/.cache/environments/working/collections",
+          "lazybox": "/scratch/workspaces/lazybox"
+        },
+        "worktreesFrom": {
+          "dev": "default",
+          "working": "default",
+          "lazybox": "storage.json"
+        }
+      }
+    },
+    {
+      "name": "LAZYBOX_V2_ENVIRONMENTS wins over storage.json",
+      "env": {
+        "LAZYBOX_V2_ENVIRONMENTS": "/override"
+      },
+      "storage": "{\"version\": 1, \"environments\": \"/data/environments\"}",
+      "expect": {
+        "environments": "/override",
+        "environmentsFrom": "environment",
+        "app": "$HOME/Library/Application Support/Lazybox",
+        "appFrom": "default",
+        "worktrees": {
+          "dev": "/override/dev/collections",
+          "working": "/override/working/collections",
+          "lazybox": "$HOME/Library/Application Support/Lazybox/workspaces"
+        },
+        "worktreesFrom": "default"
+      }
+    },
+    {
+      "name": "the chosen root named again by LAZYBOX_V2_ENVIRONMENTS keeps its worktrees moved",
+      "env": {
+        "LAZYBOX_V2_ENVIRONMENTS": "/data/environments"
+      },
+      "storage": "{\"version\": 1, \"environments\": \"/data/environments\", \"workspaces\": \"/scratch/workspaces\"}",
+      "expect": {
+        "environments": "/data/environments",
+        "environmentsFrom": "environment",
+        "app": "$HOME/Library/Application Support/Lazybox",
+        "appFrom": "default",
+        "worktrees": {
+          "dev": "/scratch/workspaces/dev",
+          "working": "/scratch/workspaces/working",
+          "lazybox": "/scratch/workspaces/lazybox"
+        },
+        "worktreesFrom": "storage.json"
+      }
+    },
+    {
+      "name": "another root (an isolated test's) never uses the person's worktrees folder",
+      "env": {
+        "LAZYBOX_V2_ENVIRONMENTS": "/tmp/isolated"
+      },
+      "storage": "{\"version\": 1, \"environments\": \"/data/environments\", \"workspaces\": \"/scratch/workspaces\"}",
+      "expect": {
+        "environments": "/tmp/isolated",
+        "environmentsFrom": "environment",
+        "app": "$HOME/Library/Application Support/Lazybox",
+        "appFrom": "default",
+        "worktrees": {
+          "dev": "/tmp/isolated/dev/collections",
+          "working": "/tmp/isolated/working/collections",
+          "lazybox": "/scratch/workspaces/lazybox"
+        },
+        "worktreesFrom": {
+          "dev": "default",
+          "working": "default",
+          "lazybox": "storage.json"
+        }
+      }
+    },
+    {
+      "name": "a relative path is refused",
+      "storage": "{\"version\": 1, \"workspaces\": \"scratch\"}",
+      "error": "must be an absolute path"
+    },
+    {
+      "name": "a file that is not JSON is refused",
+      "storage": "{version: 1",
+      "error": "is not valid JSON"
+    },
+    {
+      "name": "a file without its version is refused",
+      "storage": "{\"environments\": \"/data\"}",
+      "error": "version must be 1"
+    }
+  ]
+}

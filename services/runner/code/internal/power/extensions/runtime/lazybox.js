@@ -156,7 +156,7 @@
     },
     attention: { list: function (options) { return call('attention.list', options); } },
     commands: { list: function (sessionId) { return call('commands.list', { sessionId: sessionId }); } },
-    missions: { list: function () { return call('missions.list'); } },
+    missions: { list: function () { return call('missions.list'); }, board: function (missionId, afterSequence) { return call('missions.board', {missionId: missionId, afterSequence: afterSequence || '0'}); } },
     usage: { read: function (options) { return call('usage.read', options); } },
     conversations: { show: function (sessionId) { return call('conversations.show', { sessionId: sessionId }); } },
     messages: { send: function (sessionId, text) { return call('messages.send', { sessionId: sessionId, text: text }); } },

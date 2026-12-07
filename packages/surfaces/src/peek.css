@@ -47,9 +47,6 @@
 .peek-command .console,.peek-process .console{min-height:240px}
 
 .peek-document{font-size:calc(13px * var(--text-scale));line-height:1.6}
-.peek-task section{margin:10px 0}
-.peek-task h3{margin:0 0 4px;font-size:calc(12px * var(--text-scale));text-transform:uppercase;letter-spacing:.04em;color:var(--muted,var(--text-muted))}
-.peek-reason{margin:0 0 8px;font-size:calc(13px * var(--text-scale));color:var(--text,var(--text-soft))}
 .peek-folder{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:calc(13px * var(--text-scale))}
 .peek-folder li{display:flex;align-items:center;gap:6px}
 .peek-file{min-height:0}

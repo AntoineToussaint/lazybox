@@ -12,7 +12,6 @@ import { useRunner } from './RunnerContext';
 import { openRelatedConversation } from './conversation-requests';
 import { showConversation } from './review-client';
 import { openArtifact } from './artifact-events';
-import { requestOrchestrate } from './OrchestratorBadge';
 import { humanError } from './human-error';
 
 type RowId = 'start' | 'start-new' | 'start-here' | 'edit' | 'deny';
@@ -48,9 +47,8 @@ const permissionWords: Record<string, string> = { yolo: 'Full access', 'read-onl
  * the brief, where it would work (and with how many others) and on which
  * agent; Start opens it as a tab beside this one, Start in a new workspace
  * gives it branches of its own, Edit… changes the title, brief, agent or
- * workspace first, and Deny tells the agent why. Letting this conversation
- * start agents itself is the Orchestrator grant, one link away. On a phone
- * (`remote`) it is Start or Deny, as asked.
+ * workspace first, and Deny tells the agent why. On a phone (`remote`) it
+ * is Start or Deny, as asked.
  */
 export function ConversationRequestCard({ request, api, session, onError, position, agentName = 'the agent', remote = false }: RequestCardProps & { remote?: boolean }) {
   const view = useMemo(() => startRequestOf(request), [request.providerDataJson, request.requestId]);
@@ -188,8 +186,6 @@ export function ConversationRequestCard({ request, api, session, onError, positi
         {keys && <Kbd>{row.key.toUpperCase()}</Kbd>}
       </button>)}
     </div>}
-    {!remote && panel === 'rows' && <button type="button" className="link-button start-grant" onClick={() => requestOrchestrate(session)}>
-      <Icon name="shield" size={12}/>Let this conversation start agents (orchestrator grant)…</button>}
     {sending && <small role="status" className="request-sending">Sending…</small>}
     {error && <p className="error" role="alert">{error}</p>}
   </article>;

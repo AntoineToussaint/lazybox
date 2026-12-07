@@ -32,6 +32,9 @@ func liveEngine(e *Execution) (*engine.Engine, error) {
 // Switching to another subscription ends the sub-agents still running: it is
 // refused while any runs (agent.ErrSubagentsRunning) unless stopSubagents.
 func (b *Bench) SwitchSubscription(ctx context.Context, e *Execution, profileID string, enableRotation, stopSubagents bool) error {
+	if id, _ := b.PlannedPrincipal(e.ID); id != "" {
+		return errors.New("subscription is pinned by the mission assignment")
+	}
 	live, err := liveEngine(e)
 	if err != nil {
 		return err

@@ -244,10 +244,84 @@ If a terminal launcher starts from inside a Lazybox agent, it strips the
 parent agent's provider authentication overrides before spawning its Runner.
 The Runner then selects accounts from its own subscription configuration.
 
-The default environment root is `.cache/environments`. Override it with
-`LAZYBOX_V2_ENVIRONMENTS=/absolute/path` consistently for all commands. A custom root must be outside source or inside
+The default environment root is `.cache/environments`. Choose another once in
+`~/.config/lazybox/storage.json` ([Where Lazybox keeps its
+data](#where-lazybox-keeps-its-data)); `LAZYBOX_V2_ENVIRONMENTS=/absolute/path`
+still overrides it for one command. A custom root must be outside source or inside
 an excluded state/build directory, so a snapshot cannot include itself.
-`make environments` shows the selected releases and resolved state paths.
+`make environments` shows the selected releases and every resolved path, with
+where it came from.
+
+## Where Lazybox keeps its data
+
+One file says it for every checkout, launcher, the `lazybox` CLI and the
+installed app: `${XDG_CONFIG_HOME:-~/.config}/lazybox/storage.json`, beside the
+Runner locators. Every field is optional.
+
+```json
+{
+  "version": 1,
+  "environments": "/Volumes/Fast/lazybox",
+  "app": "/Volumes/Fast",
+  "workspaces": "/Volumes/Scratch/lazybox-workspaces"
+}
+```
+
+| Field | Moves | Default |
+| --- | --- | --- |
+| `environments` | Dev and Working run from a checkout: `<root>/dev`, `<root>/working`, `<root>/releases` | `<checkout>/.cache/environments` |
+| `app` | The folder the installed app keeps its data folder in: `<app>/Lazybox` (`<app>/lazybox` on Linux) | `~/Library/Application Support`, `$XDG_DATA_HOME` on Linux |
+| `workspaces` | Workspaces' git worktrees: `<workspaces>/dev`, `/working`, `/lazybox` | inside each environment |
+
+Worktrees are most of the bytes (a busy Dev holds tens of gigabytes) and can
+be recreated from Git; the state (conversations, journals, subscriptions)
+cannot. `workspaces` lets them live on another disk, or out of a backup, while
+the state stays where it is.
+
+The rules, the same in the launchers (`scripts/storage.mjs`) and the Go
+installation package, and tested against one set of cases
+(`services/runner/code/internal/installation/testdata/storage-cases.json`):
+
+- `LAZYBOX_V2_ENVIRONMENTS` wins over `environments`, then the default.
+- `workspaces` applies to Dev and Working only in the root `environments`
+  names. Any other root (a test's isolated one, a second checkout's default)
+  keeps its worktrees in `<root>/<channel>/collections`, so two Runners never
+  share a worktree folder. Without `environments`, `workspaces` moves only the
+  installed app's worktrees.
+- `app` and `workspaces` name folders Lazybox keeps a folder of its own in;
+  only that child is Lazybox's. `lazybox uninstall --remove-data` deletes the
+  child, and only when it holds what Lazybox puts there (its state and
+  settings, its workspace store), never the folder you named.
+- A `storage.json` Lazybox cannot use (not JSON, no `"version": 1`, a relative
+  path) stops every launcher and the CLI with the file named. Nothing falls
+  back to the default: that would open an empty Lazybox beside your data.
+
+Two guards keep a changed setting from hiding your data:
+
+- **The Runner refuses another worktree folder** while the one it last used
+  still holds workspaces or repositories (it records it in
+  `state/worktree-root.json`; a Runner from before the record checks the
+  folder it used by default, so setting `workspaces` before the first start
+  of an upgrade does not hide them). The workspace records and the
+  repository library live with the worktrees, so starting elsewhere would
+  open with none of them. Set `workspaces` back, or write the new folder into
+  that record to start empty on purpose. Moving existing worktrees to another
+  folder is not supported yet.
+- **A launcher refuses to start an empty environment beside your data**: when
+  the root is this checkout's default (nobody chose it), it holds no
+  conversations for that environment, and the environment's locator
+  (`~/.config/lazybox/runners/<channel>.json`, written by its last launch)
+  names another root that does. That is a launch that forgot the root, or a
+  second checkout. A root chosen in `storage.json` or `LAZYBOX_V2_ENVIRONMENTS`
+  is never refused; set one to start a separate environment on purpose.
+
+`make relocate` (below) moves the root and saves the new one as
+`environments` in `storage.json`, so no later command needs the variable. It
+also repairs worktrees `workspaces` keeps outside the root: they do not move,
+but their records and Git files name the moved source copies.
+
+`lazybox doctor` shows the installed app's data and worktree folders and where
+each came from; `make environments` shows Dev's and Working's.
 
 | Resource | Working | Dev |
 | --- | --- | --- |

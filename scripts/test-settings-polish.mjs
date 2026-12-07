@@ -187,7 +187,7 @@ try {
 
   // Every section fits a phone without sideways scrolling.
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const tab of ['Subscriptions', 'Pricing', 'Repositories', 'Agents & workspaces', 'Workspaces', 'Process', 'Notifications', 'Shortcuts', 'Devices', 'Runner', 'About & updates']) {
+  for (const tab of ['Subscriptions', 'Pricing', 'Repositories', 'Agents & workspaces', 'Workspaces', 'Notifications', 'Shortcuts', 'Devices', 'Runner', 'About & updates']) {
     await page.getByRole('tab', { name: tab, exact: true }).click();
     await page.waitForTimeout(250);
     assert.ok(await page.locator('.settings-page').evaluate(n => n.scrollWidth <= n.clientWidth), `${tab} scrolls sideways on a phone`);

@@ -42,7 +42,7 @@ Run tests, builds, linters, installs and other noisy commands as ` + "`lazybox r
 - If you need a line that was dropped, read the full-output file it printed instead of running the command again.
 - Use ` + "`lazybox run --raw -- <command>`" + ` only when you must parse the exact output, such as a diff or JSON.
 - Commands get no input. Pass non-interactive flags (--yes, CI=1) rather than waiting for a prompt.
-- Start long PR and CI watches with ` + "`lazybox run --background -- gh pr checks NUMBER --watch`" + `. If a follow-up was authorized and depends on success, put the entire conditional shell command in the same background run. Return control to the conversation once the Runner gives the command id. The Runner delivers its completion here; do not immediately call wait, sleep, or poll on that id.
+- Start long PR and CI watches with ` + "`lazybox run --background -- lazybox items wait NUMBER`" + `, not ` + "`gh pr checks --watch`" + `: it waits for the checks of the commit you pushed (this checkout's HEAD, or ` + "`--head SHA`" + `), never the previous head's, and exits 0 when they pass, 1 with the failing checks listed, 5 on timeout. If a follow-up was authorized and depends on success, put the entire conditional shell command in the same background run. Return control to the conversation once the Runner gives the command id. The Runner delivers its completion here; do not immediately call wait, sleep, or poll on that id.
 - Servers and watchers never exit; start them with ` + "`lazybox run -- <command>`" + ` too, never with & or nohup. One still running after 20s that listens on a port or looks like a server (npm run dev, docker compose up, --watch) moves to the background, and lazybox run returns with its command id, URL, latest output and output file (` + "`--background`" + ` moves it at once). ` + "`lazybox ls`" + ` lists your commands; ` + "`lazybox stop ID`" + ` stops one.
 - A test run, a check or a build is waited for even when it opens a port. If a command you expected to end was moved to the background anyway, never poll it with a sleep loop: ` + "`lazybox wait ID`" + ` blocks until it ends, prints its result and exits with its status; and if you do not wait, Lazybox sends you its result when it ends.
 - If the workspace defines actions (the command tool's action "actions" lists them, with their URL), start its dev server with "start_action" instead: it gets the workspace's own port, and the user sees it in Run and Preview.
@@ -125,7 +125,6 @@ func (b *Bench) FinishPipe(c *commands.Command, cause error, signal string, repo
 		return nil
 	}
 	state := c.Status()
-	b.recordRun(state, report)
 	// A run that went on in the background ended: its agent, which was told
 	// only "running in the background", hears the result, unless it is
 	// waiting for it or the end was asked for.

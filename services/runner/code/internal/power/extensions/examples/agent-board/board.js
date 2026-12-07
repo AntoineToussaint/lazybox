@@ -85,7 +85,7 @@ function render() {
   const focusedTask = document.activeElement?.dataset.task;
   board.replaceChildren();
   if (!mission || mission.unreadable || !mission.tasks.length) {
-    if (!mission) summary.textContent = 'Create a mission to see its tasks and owners here.';
+    if (!mission) summary.textContent = 'Start a planned mission to see its tasks and owners here.';
     else summary.textContent = mission.unreadable ? 'The Runner could not read this mission.' : 'This mission has no tasks yet.';
     return;
   }

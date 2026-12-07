@@ -3,13 +3,14 @@ package transport
 import (
 	"context"
 	"errors"
+	"path/filepath"
+	"testing"
+
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/githubconnection"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/repositories"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/repositorycatalog"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources/github"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
-	"path/filepath"
-	"testing"
 )
 
 type catalogGitHub struct {

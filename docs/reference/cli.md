@@ -89,7 +89,8 @@ Panels for `--panel` and `shot`: `chat`, `console`, `terminal`, `assistant`,
 
 | Command | What it does |
 | --- | --- |
-| `lazybox mission [ls\|show ID\|new TITLE --brief B\|accept ID TASK\|reject ID TASK --note N]` | [Missions](../guides/missions.md) and their tasks; accept or send back work. |
+| `lazybox mission pilot ls` · `pilot show MISSION` · `pilot board MISSION [--after SEQ]` · `pilot create\|attach\|decide\|act\|post\|check\|respond FILE\|-` | Read and drive [planned missions](../guides/missions.md) from your terminal; write commands take a JSON request, retried with the same `operationId`. |
+| `lazybox mission preflight\|drain-legacy\|quiesce\|retire-legacy` | Owner maintenance for the [mission rollout](../../MISSIONS.md#storage-compatibility-and-rollout). |
 | `lazybox artifact put FILE\|- --title T --kind plan` · `get ID [--version N]` · `list` | Publish and read a workspace's [artifacts](../guides/artifacts.md). Used by agents, from inside their workspace. |
 | `lazybox actions [ls\|validate [FILE]\|schema\|path\|init\|run ID]` | Your [actions file](configuration.md#actionsyaml-your-actions-and-hooks): list what loaded and its problems, check a file, print the schema, create it, or have the window run an action. |
 | `lazybox hooks [ls\|runs\|test ID\|log RUN]` | Your hooks, their recent runs, a test run, a run's output. |
@@ -100,9 +101,9 @@ Panels for `--panel` and `shot`: `chat`, `console`, `terminal`, `assistant`,
 | `lazybox config set FILE KEY VALUE` · `--remove` | Change one value, keeping comments: `config set keys palette.open Mod+y`, `config set settings notifications.review true`. A change with a problem (a key already taken) is refused and nothing is written. |
 | `lazybox config export [--out F] [--actions]` · `import F\|- [--dry-run]` | Every config file in one YAML bundle (actions.yaml only with `--actions`: its webhook headers may be secrets), and back: each file is checked first, a replaced one is kept as `.bak`. |
 | `lazybox extension new <id> [--example E]` · `validate [<id>\|PATH…]` · `list` · `path` | Your [extensions](extensions.md#lazybox-extension): a starter (or an example) in the extensions folder, each checked by `file:line`, what each may do and whether it is on. Approving is in the app. |
-| `lazybox process validate\|show\|explain EVENT\|events\|schema` | Check [`.lazybox/process.yaml`](configuration.md#lazyboxprocessyaml-how-missions-run) from files, no Runner needed. |
 | `lazybox link URL [--role delivers\|mentions] [--workspace W]` | Track a [pull request](../guides/review-agent-work.md#pull-requests-your-agents-open) this workspace delivers (the default for a pull request URL), or list an item it only mentions. An agent links to its own workspace; you name one with `--workspace`. |
 | `lazybox items [--workspace W \| --all]` | The workspace's tracked pull requests: state, checks (failing ones with their links), review, and what it mentions. `--all` is every workspace's (your credential). |
+| `lazybox items wait [PR] [--head SHA] [--timeout 45m]` | Wait until a tracked pull request's checks end on one commit: by default this checkout's `HEAD` when it is on the pull request's branch, never the previous push's. Exits 0 when they pass (or the pull request is merged), 1 when they fail (listing the failing checks) or it is closed, 5 on timeout. The pull request is `310`, `#310`, `owner/name#310` or its URL; with none, the workspace's only open one. |
 
 ## Commands agents run
 
@@ -113,9 +114,7 @@ Agents in Lazybox use these on their own; you rarely type them.
 | `lazybox review add --file F --line N[-M] --severity blocker\|major\|minor\|nit --title T [--body B]` · `list` · `resolve ID` · `reopen ID` · `cancel [ID]` | A reviewer agent files its findings in your [Review tray](../guides/review-agent-work.md) and settles them in later rounds. `review cancel` is yours: it stops a review under way. |
 | `lazybox ask author\|reviewer "question" [--timeout 90s] [--no-wait]` | The author and the reviewer of a review ask each other; the reply comes back. |
 | `lazybox conversation new --title T (--brief B\|-\|--brief-artifact ID) [--workspace same\|new [--start-from B]] [--provider P] [--model M]` | An agent asks you to start a conversation; you approve it in a card. |
-| `lazybox agents spawn\|ls\|send\|wait\|watch\|stop\|report …` | An [orchestrator](../guides/orchestrator.md) starts and drives its own agents, within the grant you gave it; they report back. |
-| `lazybox mission plan <file\|->` · `approve\|reject <mission> [--plan ID] [--cap $] [--wip N] [--note …]` · `budget <mission> --cap $` | An orchestrator proposes its plan; you approve it with a budget, reject it, or raise the budget. |
-| `lazybox lease claim <path> [--exclusive] [--ttl 2h] [--task ID]` · `release <id\|path>` · `ls` | An agent's advisory lease on the paths its task changes. Overlaps are recorded; nothing is locked. |
+| `lazybox mission status\|board\|findings` · `plan put FILE\|-` · `task start\|stop\|retry TASK` · `post [--to TASK\|coordinator\|all] TEXT` · `report TEXT` · `check CRITERION` · `signoff CRITERION --note T` | Inside a [planned mission](../guides/missions.md)'s coordinator or worker: publish the plan, run tasks, talk on the board, report and check. |
 | `lazybox delivery bind <spec-id>@<version>` · `status` · `publish` · `review <criterion> passed\|failed` | Bind a delivery spec to a conversation, so `lazybox run --check <criterion> -- cmd` records evidence against it; see or publish the verdict. |
 
 ## Command output

@@ -13,6 +13,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/codecheckpoints"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/engine"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/telemetry"
 )
 
 // checkpointTimeout bounds one turn's checkpoint; the turn waits for it.
@@ -69,14 +70,41 @@ func (b *Bench) watchTurns(e *Execution) {
 	code := !agent.IsAssistant(e.Purpose) && (b.Checkpoints != nil || b.Reviews != nil)
 	conversation := conversationOf(e)
 	hooks := engine.TurnHooks{
-		CanStart: func() bool { return b.missionTurnAllowed(conversation) },
+		AdmitMessage: func(op agent.Operation) (func(), bool) { return b.admitPlannedTurn(e, op) },
 		After: func(operation string, ended time.Time) {
-			allowed := b.missionTurnAllowed(conversation)
+			if id, _ := b.PlannedPrincipal(e.ID); id != "" {
+				// A provider without attributable pricing consumes its reservation.
+				if state, err := b.Planned.Get(id); err == nil {
+					if _, ok := state.Reservations[e.ID+"/"+operation]; ok {
+						var measured uint64
+						complete := false
+						if b.Telemetry != nil {
+							ctx, cancel := context.WithTimeout(b.ctx, 5*time.Second)
+							report, err := b.Telemetry.Report(ctx, telemetry.Query{Execution: e.ID, Prices: b.Preferences.Rates(), Since: state.Created, Until: ended.Add(time.Nanosecond)})
+							cancel()
+							complete = err == nil && len(report.Groups) > 0
+							var nanos uint64
+							for _, g := range report.Groups {
+								if g.Nanos != nil && *g.Nanos > 0 {
+									nanos += uint64(*g.Nanos)
+								}
+								if g.Nanos == nil || g.Unpriced != 0 || g.Incomplete != 0 {
+									complete = false
+								}
+							}
+							measured = (nanos + 999) / 1000
+						}
+						_ = b.Planned.SettleMeasured(id, e.ID, operation, measured, complete)
+						b.SchedulePlanned(id)
+					}
+				}
+				return
+			}
 			// Beside the checkpoint, never ahead of it: naming waits on the provider.
 			go b.nameConversation(e)
 			// A turn its dead subscription stopped may continue in another
 			// agent, when an account policy asks (continuation.go).
-			if allowed && !agent.IsAssistant(e.Purpose) {
+			if !agent.IsAssistant(e.Purpose) {
 				go b.continueAfterLimit(e)
 			}
 			if !code {
@@ -91,10 +119,8 @@ func (b *Bench) watchTurns(e *Execution) {
 					return b.Checkpoints.EndTurn(ctx, conversation, repos, operation, ended)
 				})
 			}
-			// After the checkpoint: a review asks what the turn changed, and
-			// a mission's attempts are checked for overlap (orchestrator_lease.go).
+			// After the checkpoint: a review asks what the turn changed.
 			b.reviewTurnEnded(e, operation)
-			b.overlapTurnEnded(e)
 		},
 	}
 	if !agent.IsAssistant(e.Purpose) {

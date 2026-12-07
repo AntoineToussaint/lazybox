@@ -106,7 +106,7 @@ before you attach them. Security problems go privately, as
   but an early preview can still change how they are stored. Keep the work
   that matters committed and pushed: a workspace's worktrees live in
   `~/Library/Application Support/Lazybox/workspaces`.
-- **Previews.** Missions, agents that run agents, the phone, Gemini CLI,
+- **Previews.** Missions, the phone, Gemini CLI,
   Goose and other ACP agents are marked Preview in the app: they work, but are
   incomplete.
 - **YOLO and full access.** An agent with full access runs anything without

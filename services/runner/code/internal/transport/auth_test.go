@@ -3,12 +3,13 @@ package transport
 import (
 	"context"
 	"encoding/json"
-	"google.golang.org/protobuf/proto"
 	"net"
 	"net/http/httptest"
 	"os"
 	"testing"
 	"time"
+
+	"google.golang.org/protobuf/proto"
 
 	"connectrpc.com/connect"
 	"connectrpc.com/vanguard/vanguardgrpc"

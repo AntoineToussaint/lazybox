@@ -22,7 +22,7 @@ func (s *Service) deliveryOutcome(sessionID, missionID, taskID string) (delivery
 		}
 		return s.Bench.DeliveryOutcome(e)
 	case sessionID == "" && missionID != "" && taskID != "":
-		return s.Bench.TaskDeliveryOutcome(missionID, taskID)
+		return delivery.Outcome{}, legacyRetired()
 	}
 	return delivery.Outcome{}, grpcError(codes.InvalidArgument, errors.New("look an outcome up by session, or by mission and task"))
 }

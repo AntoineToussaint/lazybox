@@ -151,6 +151,65 @@ func TestPlanApprovedLeavesPlanMode(t *testing.T) {
 	}
 }
 
+// Full access chosen on one of several cards allowed that card only: the
+// others, asked under the old mode, still waited for the person.
+func TestFullAccessAllowsTheRequestsAlreadyWaiting(t *testing.T) {
+	b, err := New(Config{State: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	fake := &agenttest.Adapter{LivePermission: true}
+	b.Adapters["codex"] = fake
+	e, err := b.OpenEmptyWorkspace("codex-default", accounts.Options{Permission: "ask"}, "direct")
+	if err != nil {
+		t.Fatal(err)
+	}
+	waiting := []agent.Event{
+		{Type: "approval", RequestID: "first", Text: "item/commandExecution/requestApproval", Data: []byte(`{"command":"git status"}`)},
+		{Type: "approval", RequestID: "second", Text: "Edit", Data: []byte(`{"tool":"Edit"}`)},
+		{Type: "approval", RequestID: "third", Text: "item/permissions/requestApproval", Data: []byte(`{"grantable":true}`)},
+		{Type: "approval", RequestID: "settings", Text: "update_settings", Data: []byte(`{"tool":"mcp__lazybox_settings__update_settings"}`)},
+		{Type: "approval", RequestID: "nothing-to-grant", Text: "item/permissions/requestApproval", Data: []byte(`{"grantable":false}`)},
+		{Type: "question", RequestID: "colour", Text: "AskUserQuestion"},
+	}
+	for _, request := range waiting {
+		fake.Session.Events <- request
+	}
+	waitHistory(t, func() bool { return len(e.Engine.Snapshot().Pending) == len(waiting) })
+	if _, err = b.SetPermission(context.Background(), e, "full", "yolo", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := applied(t, fake.Session); got.Kind != agent.Permission {
+		t.Fatalf("the mode changes first: %+v", got)
+	}
+	allowed := map[string]bool{}
+	for range 3 {
+		op := applied(t, fake.Session)
+		if op.Kind != agent.Approve || op.Decision != "accept" {
+			t.Fatalf("expected an approval: %+v", op)
+		}
+		allowed[op.RequestID] = true // the provider is answered under its own request id
+	}
+	if !allowed["first"] || !allowed["second"] || !allowed["third"] {
+		t.Fatalf("every request Full access covers is allowed: %v", allowed)
+	}
+	select {
+	case op := <-fake.Session.Applied:
+		t.Fatalf("settings changes, requests Lazybox cannot grant and questions still wait for the person: %+v", op)
+	default:
+	}
+	// The same change again (a retried RPC) sends nothing new.
+	if _, err = b.SetPermission(context.Background(), e, "full", "yolo", ""); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case op := <-fake.Session.Applied:
+		t.Fatalf("a retried change must not approve again: %+v", op)
+	default:
+	}
+}
+
 func TestFullAccessLeavesPlanForPendingClaudePlanExit(t *testing.T) {
 	b, err := New(Config{State: t.TempDir()})
 	if err != nil {

@@ -150,6 +150,63 @@ func (b *Bench) AddRequestedRepositories(ctx context.Context, key, workspaceID, 
 	return b.prepareWorkspace(ctx, key, workspaceID, "", "", identities, starts, requestID, nil, progress)
 }
 
+// CatalogRepository is the Runner repository for a catalog identity, added
+// from its local checkout or cloned from GitHub first, as PrepareWorkspace
+// does for each repository it is given.
+func (b *Bench) CatalogRepository(ctx context.Context, identity string) (string, error) {
+	if b.Collections == nil {
+		return "", errors.New("workspace storage unavailable")
+	}
+	rows, _, err := b.RepositoryCatalogSnapshot(ctx, false)
+	if err != nil {
+		return "", err
+	}
+	for _, row := range rows {
+		if row.Identity == identity {
+			return b.materializeRepository(ctx, identity, row, func(string, string) error { return nil })
+		}
+	}
+	return "", fmt.Errorf("repository %s is no longer in the catalog; refresh and retry", identity)
+}
+
+// materializeRepository makes a catalog row a Runner repository: a local
+// checkout is added, a GitHub repository cloned; one already on the Runner
+// is checked against what GitHub now has under its name.
+func (b *Bench) materializeRepository(ctx context.Context, id string, row repositorycatalog.Entry, progress func(string, string) error) (string, error) {
+	repoID := row.RepositoryID
+	if repoID != "" {
+		if err := b.replacedCopy(ctx, id, row.Name, repoID); err != nil {
+			return "", fmt.Errorf("could not prepare %s: %w", row.Name, err)
+		}
+		return repoID, nil
+	}
+	var repo collections.Repository
+	var err error
+	if row.LocalPath != "" {
+		repo, err = b.Collections.AddLocalRepository(ctx, row.LocalPath, "")
+	} else if row.GitHubID > 0 {
+		err = b.GitHub.WithCredential(ctx, func(token string) error {
+			remote, e := b.GitHubAPI.Repository(ctx, token, row.GitHubID)
+			if e != nil {
+				return e
+			}
+			if "github:"+strings.ToLower(remote.FullName) != id {
+				// The ID Lazybox listed under this name is another
+				// name's now: the name means another repository.
+				return &RepositoryReplaced{Identity: id, Name: row.Name}
+			}
+			repo, e = b.RepositoryImporter.ImportWithProgress(ctx, remote, token, func(message string) error { return progress(id, row.Name+" · "+message) })
+			return e
+		})
+	} else {
+		err = errors.New("repository has no usable source")
+	}
+	if err != nil {
+		return "", fmt.Errorf("could not prepare %s: %w", row.Name, err)
+	}
+	return repo.ID, nil
+}
+
 func (b *Bench) prepareWorkspace(ctx context.Context, key, workspaceID, name, branch string, identities []string, starts map[string]string, requestID string, origin *collections.Origin, progress func(string, string) error) (collections.Collection, error) {
 	if b.Collections == nil {
 		return collections.Collection{}, errors.New("workspace storage unavailable")
@@ -196,34 +253,9 @@ func (b *Bench) prepareWorkspace(ctx context.Context, key, workspaceID, name, br
 		if err = progress(id, "Preparing "+row.Name); err != nil {
 			return collections.Collection{}, err
 		}
-		repoID := row.RepositoryID
-		if repoID == "" {
-			var repo collections.Repository
-			if row.LocalPath != "" {
-				repo, err = b.Collections.AddLocalRepository(ctx, row.LocalPath, "")
-			} else if row.GitHubID > 0 {
-				err = b.GitHub.WithCredential(ctx, func(token string) error {
-					remote, e := b.GitHubAPI.Repository(ctx, token, row.GitHubID)
-					if e != nil {
-						return e
-					}
-					if "github:"+strings.ToLower(remote.FullName) != id {
-						// The ID Lazybox listed under this name is another
-						// name's now: the name means another repository.
-						return &RepositoryReplaced{Identity: id, Name: row.Name}
-					}
-					repo, e = b.RepositoryImporter.ImportWithProgress(ctx, remote, token, func(message string) error { return progress(id, row.Name+" · "+message) })
-					return e
-				})
-			} else {
-				err = errors.New("repository has no usable source")
-			}
-			if err != nil {
-				return collections.Collection{}, fmt.Errorf("could not prepare %s: %w", row.Name, err)
-			}
-			repoID = repo.ID
-		} else if err = b.replacedCopy(ctx, id, row.Name, repoID); err != nil {
-			return collections.Collection{}, fmt.Errorf("could not prepare %s: %w", row.Name, err)
+		repoID, err := b.materializeRepository(ctx, id, row, progress)
+		if err != nil {
+			return collections.Collection{}, err
 		}
 		// Recent branches are suggestions. Only this request can override the default.
 		start, chosen := starts[id]

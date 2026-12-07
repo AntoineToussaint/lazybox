@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyTranscript, foldTranscript, type Transcript } from '../packages/surfaces/src/transcript-model.ts';
 import { connectionLine, isSystemEvent, legacyOrigin, messageOrigin, restartTitle, systemEventView } from '../packages/surfaces/src/system-events.ts';
+import { waitSubject } from '../packages/surfaces/src/waits.ts';
 import { backgroundCommands, newestFirstTree, recentWork, runningSummary, waitsOnly, workCounts, workSummary, workTotals, type Subagent, type SubagentStatus } from '../packages/surfaces/src/subagent-model.ts';
 import { dollars, unpricedHelp, unpricedLine, usageBreakdown } from '../packages/surfaces/src/usage-model.ts';
 
@@ -207,7 +208,9 @@ test('a command that only waits is said to wait, not to run', () => {
   const loop = agent('loop', 'command', 'running', { command: 'until grep -q "exit" /tmp/out.log; do sleep 15; done; tail -5 /tmp/out.log' });
   const tests = agent('tests', 'command', 'running', { description: 'Run the unit tests', command: 'go test ./...' });
   const retry = agent('retry', 'command', 'running', { description: 'Rebuild until the flaky step passes', command: 'until make build; do sleep 5; done' });
-  for (const waiting of [ci, loop, agent('w', 'command', 'running', { command: 'gh run watch 123' }), agent('s', 'command', 'running', { command: 'sleep 300; gh pr view 9' }), agent('p', 'command', 'running', { description: 'Polling the deploy status', command: './deploy-status.sh' })]) assert.equal(waitsOnly(waiting), true, waiting.id);
+  for (const waiting of [ci, loop, agent('w', 'command', 'running', { command: 'gh run watch 123' }), agent('s', 'command', 'running', { command: 'sleep 300; gh pr view 9' }), agent('p', 'command', 'running', { description: 'Polling the deploy status', command: './deploy-status.sh' }), agent('i', 'command', 'running', { command: 'lazybox items wait 310' })]) assert.equal(waitsOnly(waiting), true, waiting.id);
+  // Lazybox's own wait for a pull request's checks is a wait for CI.
+  assert.equal(waitSubject({ command: 'lazybox items wait 310 --head 1a2b3c4' }), 'CI');
   // What the agent said it does wins over how the script looks: a retry of real work is work.
   for (const working of [tests, retry, agent('n', 'command', 'running', { command: 'npm run build' }), agent('e', 'command', 'running')]) assert.equal(waitsOnly(working), false, working.id);
   const status = (a: Subagent) => a.status;

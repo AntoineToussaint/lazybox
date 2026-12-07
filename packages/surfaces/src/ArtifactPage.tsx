@@ -1,3 +1,4 @@
+import { missionPlanMarkdown } from './mission-plan';
 import { humanError } from './human-error';
 import { RoadmapDocument, roadmapOutline } from './RoadmapDocument';
 import { specOrPlanDocument } from './artifact-sections';
@@ -249,6 +250,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
     if (artifact?.kind === 'todo-list') return todoMarkdown(body);
     const parsed = JSON.parse(body);
     if (artifact?.kind === 'plan' && parsed.schema === 'roadmap.v1') return roadmapMarkdown(parsed);
+    if (artifact?.kind === 'plan' && parsed.schema === 'mission-plan.v1') return missionPlanMarkdown(parsed);
     if (artifact?.kind === 'spec' && parsed.schema === 'requirements.v1') return requirementsMarkdown(parsed);
     if (artifact?.kind === 'report' && parsed.schema === 'delivery-outcome.v1') return deliveryOutcomeMarkdown(parsed);
     if (artifact?.kind === 'report' && parsed.schema === 'lessons.v1') return lessonsMarkdown(parsed);

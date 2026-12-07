@@ -15,9 +15,9 @@
 // in a tab; ⌘-click opens a tab behind the one in front; typing in a preview
 // tab keeps it; a row's Open beside splits right; a tab dragged to an edge
 // splits; ⌘W closes a tab (the conversation keeps going) and ⇧⌘T reopens it
-// where it was; a reload keeps every tab, preview or not; an orchestrator's
-// agent opens as a tab next to its parent, behind it, and a preview parent is
-// kept first. WebKit (the desktop app's engine), the browser build, against
+// where it was; a reload keeps every tab, preview or not; a conversation an
+// agent asked to start opens as a tab next to its parent, behind it, and a
+// preview parent is kept first. WebKit (the desktop app's engine), the browser build, against
 // the fake Runner fixture.
 import {testViteCache} from './fixtures/vite-cache.mjs';
 import {createServer} from './fixtures/vite-cache.mjs';
@@ -82,7 +82,7 @@ try{
  await tabsOn();
  await previewTabs();
  await sourceAfterResume();
- console.log('PASS conversation tabs: with tabs on, a page an earlier build left with only its review in the preview tab comes back with every open conversation as a kept tab (capped), a click focuses its tab, a closed tab stays closed across a reload, a tab dropped on the sidebar stays out of it, ⌘W never closes the sidebar, a deleted conversation’s tab closes, another workspace’s conversation opens on its own page, a page from before tabs keeps its conversation as a kept tab, and the setting turns preview tabs back on; with it off, the preview tab (italic) is replaced by the next click, double-click and typing keep it, ⌘-click opens behind, one tab per conversation, the sidebar follows the tab in front, drag to an edge splits, Open beside splits right, tab menus, ⌘W and ⇧⌘T, ⌃⇥ walks tabs, a reload keeps the tabs, an orchestrator’s agent opens next to its parent and a preview parent is kept. Sidebar and tab icons agree, and a workspace handoff preserves the receiving draft and links to its source. WebKit, fake Runner fixture.');
+ console.log('PASS conversation tabs: with tabs on, a page an earlier build left with only its review in the preview tab comes back with every open conversation as a kept tab (capped), a click focuses its tab, a closed tab stays closed across a reload, a tab dropped on the sidebar stays out of it, ⌘W never closes the sidebar, a deleted conversation’s tab closes, another workspace’s conversation opens on its own page, a page from before tabs keeps its conversation as a kept tab, and the setting turns preview tabs back on; with it off, the preview tab (italic) is replaced by the next click, double-click and typing keep it, ⌘-click opens behind, one tab per conversation, the sidebar follows the tab in front, drag to an edge splits, Open beside splits right, tab menus, ⌘W and ⇧⌘T, ⌃⇥ walks tabs, a reload keeps the tabs, a conversation an agent asked to start opens next to its parent and a preview parent is kept. Sidebar and tab icons agree, and a workspace handoff preserves the receiving draft and links to its source. WebKit, fake Runner fixture.');
 }finally{
  await browser?.close();
  await server.close();
@@ -393,21 +393,18 @@ async function previewTabs(){
  await expect.poll(previews).toEqual(before.previews);
  await expect(page.locator('.dv-groupview').filter({has:chatTabs})).toHaveCount(3);
 
- // ---- An orchestrator's agent opens as a tab next to its parent, behind it; a preview parent is kept first.
- const mission=fixture.missions.handle('CreateMission',{title:'Ship search'}).value;
- fixture.missions.handle('UpdateMission',{missionId:mission.id,grant:{sessionId:'alpha-session',ceiling:{maxChildren:3}}});
- fixture.missions.spawnChild('alpha-session',{title:'Index the corpus',role:'worker'});
+ // ---- A conversation an agent asked to start opens as a tab next to its parent, behind it; a preview parent is kept first.
  await tab('Main alpha conversation').click();
  await tab('Main alpha conversation').click({button:'right'});
  await page.getByRole('menuitem',{name:'Use as preview tab',exact:true}).click();
  await expect.poll(()=>fontStyle('Main alpha conversation')).toBe('italic');
+ const asker=fixture.sessions.find(s=>s.id==='alpha-session');
+ asker.pending=[...(asker.pending||[]),{type:'conversation_request',requestId:'start-index',text:'Start a conversation: Index the corpus',
+  providerDataJson:Buffer.from(JSON.stringify({id:'start-index',sessionId:asker.id,conversationId:asker.id,collectionId:'alpha',fromTitle:'Main alpha conversation',title:'Index the corpus',brief:'Index the corpus.',reason:'You asked me to in this chat.',workspace:'same',provider:'claude',profileId:'claude-default',permission:'ask',sharedWith:0,state:'pending',createdAtUnixMillis:String(Date.now())})).toString('base64')}];
  const parent=page.locator(`[data-dock-panel="${await tab('Main alpha conversation').getAttribute('data-panel-tab')}"]`);
- const chip=parent.locator('.orchestrator-chip');
- await expect(chip).toBeVisible({timeout:20_000});
- await chip.click();
- const child=page.locator('.orchestrator-children li').filter({hasText:'Index the corpus'});
- await expect(child).toBeVisible({timeout:20_000});
- await child.getByRole('button').click();
+ const startCard=parent.locator('.request.start-request-card');
+ await expect(startCard).toHaveCount(1,{timeout:20_000});
+ await startCard.locator('.decision-row[data-row=start]').click();
  await expect.poll(titles).toEqual([...before.titles,'Index the corpus']);
  await expect.poll(()=>inFront('Main alpha conversation'),{message:'the parent stays in front'}).toBe(true);
  assert.equal(await fontStyle('Index the corpus'),'normal');

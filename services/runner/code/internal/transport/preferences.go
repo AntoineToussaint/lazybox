@@ -3,6 +3,11 @@ package transport
 import (
 	"context"
 	"errors"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/preferences"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/reviews"
@@ -11,10 +16,6 @@ import (
 	petname "github.com/dustinkirkland/golang-petname"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/encoding/protojson"
-	"slices"
-	"sort"
-	"strings"
-	"time"
 )
 
 // GetClaudeAuth reports how Claude agents authenticate; never the key.

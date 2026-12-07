@@ -375,13 +375,17 @@ service RunnerService {
   rpc StopProcess(StopProcessRequest) returns (ProcessInventory);
   // Owner only. The safe sweep: stops every host this Runner does not hold.
   rpc CleanUpOrphanProcesses(CleanUpOrphanProcessesRequest) returns (CleanUpOrphanProcessesResponse);
-  // Owner only. The orchestration process (ORCHESTRATION.md §4) a mission
+  // Owner only. The orchestration process (the retired legacy missions design (MISSIONS.md)) a mission
   // in a workspace would run: a built-in preset, the user's process file and
   // the repository's committed .lazybox/process.yaml, resolved under the
   // user's ceiling and validated. Read-only; nothing runs it yet.
-  rpc GetOrchestrationProcess(OrchestrationProcessRequest) returns (OrchestrationProcess);
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc GetOrchestrationProcess(OrchestrationProcessRequest) returns (OrchestrationProcess) { option deprecated = true; }
   // Owner only. What that process does on one event type, in firing order.
-  rpc ExplainOrchestrationProcess(ExplainOrchestrationProcessRequest) returns (OrchestrationProcessExplanation);
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc ExplainOrchestrationProcess(ExplainOrchestrationProcessRequest) returns (OrchestrationProcessExplanation) { option deprecated = true; }
   // Owner only. Per-turn code checkpoints: the workspace's files saved to a
   // private ref before each agent turn and after it, uncommitted and untracked
   // files included. Lists a conversation's turns and reverts.
@@ -429,14 +433,40 @@ service RunnerService {
   rpc GetPushSettings(GetPushSettingsRequest) returns (PushSettings);
   rpc SetPushSettings(SetPushSettingsRequest) returns (PushSettings);
   rpc SendTestPush(SendTestPushRequest) returns (SendTestPushResponse);
-  // Missions (ORCHESTRATION.md slice 1), owner only. A mission's board is
+  // Missions (the retired legacy missions design (MISSIONS.md)), owner only. A mission's board is
   // derived from its event log and live observations; nothing else is stored.
-  rpc ListMissions(ListMissionsRequest) returns (ListMissionsResponse);
-  rpc GetMission(GetMissionRequest) returns (Mission);
-  rpc CreateMission(CreateMissionRequest) returns (Mission);
+  // Owner-controlled Missions pilot. Legacy mission records have their own reader.
+  rpc MissionMaintenance(MissionMaintenanceRequest) returns (MissionMaintenanceStatus);
+  rpc ActOnPlannedMission(PlannedActionRequest) returns (PlannedMission);
+  rpc MissionCheck(MissionCheckRequest) returns (PlannedCheckRun);
+  rpc CreatePlannedMission(CreatePlannedMissionRequest) returns (PlannedMission);
+  rpc GetPlannedMission(GetPlannedMissionRequest) returns (PlannedMission);
+  rpc ListPlannedMissions(ListPlannedMissionsRequest) returns (ListPlannedMissionsResponse);
+  rpc AttachMissionPlan(AttachMissionPlanRequest) returns (PlannedMission);
+  rpc DecideMissionPlan(DecideMissionPlanRequest) returns (PlannedMission);
+  rpc MissionReviewView(MissionReviewViewRequest) returns (MissionReviewSubject);
+  rpc MissionReviewSubmit(MissionReviewSubmission) returns (MissionReviewReceipt);
+  rpc RespondMissionFinding(MissionFindingResponse) returns (PlannedMission);
+  rpc MissionBoardRead(MissionBoardReadRequest) returns (MissionBoardEntries);
+  rpc MissionBoardPost(MissionBoardPostRequest) returns (MissionBoardEntries);
+  // Owner only. The mission policies a new mission can pin: the built-in
+  // policy and every file in the Runner's policies folder, read on each call.
+  // A file that is not a valid policy is listed with its reason.
+  rpc ListMissionPolicies(ListMissionPoliciesRequest) returns (MissionPolicyFolder);
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc ListMissions(ListMissionsRequest) returns (ListMissionsResponse) { option deprecated = true; }
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc GetMission(GetMissionRequest) returns (Mission) { option deprecated = true; }
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc CreateMission(CreateMissionRequest) returns (Mission) { option deprecated = true; }
   // One typed change: a goal, a task, an assignment, a report, a decision at
   // a gate, a cancellation. Refused changes say why and write nothing.
-  rpc UpdateMission(UpdateMissionRequest) returns (Mission);
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc UpdateMission(UpdateMissionRequest) returns (Mission) { option deprecated = true; }
   // Owner only. Sent prompts, newest first, from the Runner's prompt log, with
   // the snippet chain a conversation offers next.
   // Review human inputs within one workspace and publish editable proposals.
@@ -449,27 +479,49 @@ service RunnerService {
   // (UpdateMission grant); every other verb reaches only the caller's own
   // lineage: the children it started, or its parent. None approves, answers,
   // passes a gate or accepts a task.
-  rpc SpawnAgent(SpawnAgentRequest) returns (AgentLineage);
-  rpc AgentMissionBoard(AgentMissionBoardRequest) returns (AgentMissionBoardResponse);
-  rpc ListAgentLineage(AgentLineageRequest) returns (AgentLineage);
-  rpc SendAgentMessage(SendAgentMessageRequest) returns (AgentMessageReceipt);
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc SpawnAgent(SpawnAgentRequest) returns (AgentLineage) { option deprecated = true; }
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc AgentMissionBoard(AgentMissionBoardRequest) returns (AgentMissionBoardResponse) { option deprecated = true; }
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc ListAgentLineage(AgentLineageRequest) returns (AgentLineage) { option deprecated = true; }
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc SendAgentMessage(SendAgentMessageRequest) returns (AgentMessageReceipt) { option deprecated = true; }
   // Waits, at most timeout_seconds (bounded), until the targets reach a state
   // or (until "event") anything happens in the lineage after after_seq.
-  rpc WaitAgents(WaitAgentsRequest) returns (AgentLineage);
-  rpc StopChildAgent(StopChildAgentRequest) returns (AgentLineage);
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc WaitAgents(WaitAgentsRequest) returns (AgentLineage) { option deprecated = true; }
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc StopChildAgent(StopChildAgentRequest) returns (AgentLineage) { option deprecated = true; }
   // A child reports its own task done to the person (and its parent).
-  rpc ReportAgentTask(ReportAgentTaskRequest) returns (AgentLineage);
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc ReportAgentTask(ReportAgentTaskRequest) returns (AgentLineage) { option deprecated = true; }
   // An orchestrator proposes how it would split the mission into agents,
   // with an estimate (`lazybox mission plan`). It waits for the person's
   // approval (UpdateMission approve_plan, owner only) before any of them
   // starts when the grant requires a plan.
-  rpc ProposePlan(ProposePlanRequest) returns (MissionPlan);
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc ProposePlan(ProposePlanRequest) returns (MissionPlan) { option deprecated = true; }
   // Advisory path leases (`lazybox lease`): an agent leases paths for its own
   // task (an orchestrator, for its agents' tasks). Nothing is blocked; an
   // edit inside another task's exclusive lease is recorded as an overlap.
-  rpc ClaimLease(ClaimLeaseRequest) returns (MissionLeases);
-  rpc ReleaseLease(ReleaseLeaseRequest) returns (MissionLeases);
-  rpc ListLeases(LeasesRequest) returns (MissionLeases);
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc ClaimLease(ClaimLeaseRequest) returns (MissionLeases) { option deprecated = true; }
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc ReleaseLease(ReleaseLeaseRequest) returns (MissionLeases) { option deprecated = true; }
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc ListLeases(LeasesRequest) returns (MissionLeases) { option deprecated = true; }
   // Artifacts: versioned documents (plans, reports, specs, notes) of one
   // workspace, kept by the Runner (ARTIFACTS.md). An agent credential may list,
   // read and put artifacts of its own execution's workspace only
@@ -1926,6 +1978,9 @@ message Collection {
   // a turn that could not checkpoint one, a repair): only those that do not
   // work are listed. Empty when every one works, or before the first check.
   repeated CollectionMemberHealth health = 15;
+  string mission_id = 16;
+  string mission_role = 17;
+  string mission_task = 18;
 }
 // Why a workspace repository does not work, in plain words.
 message CollectionMemberHealth {
@@ -5440,6 +5495,283 @@ message MarkPullCommentRequest { string collection_id = 1; ItemRef ref = 2; stri
 message PullCommentMark { bool read = 1; }
 message ReplyToPullRequest { string collection_id = 1; ItemRef ref = 2; int64 root = 3; string body = 4; string operation_id = 5; }
 message PullReply { string url = 1; }
+
+message CreatePlannedMissionRequest {
+  string request_key = 1;
+  string title = 2;
+  string goal = 3;
+  string source_collection_id = 4;
+  string profile_id = 5;
+  string model = 6;
+  string permission = 7;
+  // Integer microdollars avoid rounding a reservation down at the cap.
+  uint64 spend_cap_microusd = 8;
+  bool delivery_review = 9;
+  string consultant_profile_id = 10;
+  string consultant_model = 11;
+  // The per-minute supervisor: when the coordinator is idle and the mission
+  // is not done, the Runner asks it to continue, and two workers may run on
+  // disjoint member chains. Omitted means supervised; false is a manual pilot.
+  optional bool supervised = 12;
+  uint32 max_running_tasks = 13;
+  string deliverable = 14;
+  repeated PlannedStart members = 15;
+  Item origin = 16;
+  // A digest listed by ListMissionPolicies; empty pins the built-in policy.
+  // The mission pins these bytes, so a later edit of the file never changes it.
+  string policy_digest = 17;
+}
+message ListMissionPoliciesRequest {}
+message MissionPolicy {
+  // The file name in the policies folder; empty for the built-in policy.
+  string file = 1;
+  bool builtin = 2;
+  string id = 3;
+  string name = 4;
+  string description = 5;
+  // Empty when error is set: an invalid file cannot be chosen.
+  string digest = 6;
+  uint32 version = 7;
+  // The council roster's named consultant roles; empty for one unnamed consultant.
+  repeated string roles = 8;
+  string content = 9;
+  string error = 10;
+}
+message MissionPolicyFolder {
+  string directory = 1;
+  repeated MissionPolicy policies = 2;
+}
+// A mission member's start. The repository is a Runner repository ID or,
+// when that is empty, a repository catalog identity (as PrepareWorkspace
+// takes): the Runner adds or clones it first. An empty branch is origin's default.
+message PlannedStart { string key = 1; string repository_id = 2; string branch = 3; string identity = 4; }
+message PlannedPull {string member = 1; string head = 2; string repository = 3; string url = 4; string branch = 5; int64 number = 6; string checks = 7;}
+message GetPlannedMissionRequest { string mission_id = 1; }
+message ListPlannedMissionsRequest {}
+message ListPlannedMissionsResponse { repeated PlannedMission missions = 1; }
+message PlannedMission {
+  string id = 1;
+  string title = 2;
+  string goal = 3;
+  uint64 generation = 4;
+  string coordinator_workspace = 5;
+  string coordinator_session = 6;
+  string status = 7;
+  string request_key = 8;
+  PinnedMissionPlan proposed_plan = 9;
+  PinnedMissionPlan approved_plan = 10;
+  uint64 spend_cap_microusd = 11;
+  repeated PlannedMember baseline = 12;
+  string detail = 13;
+  MissionReviewSubject council = 14;
+  repeated MissionReviewSubmission reviews = 15;
+  repeated MissionFindingResponse responses = 16;
+  repeated PlannedAttempt attempts = 17;
+  PlannedCandidate candidate = 18;
+  repeated PlannedCheckRun checks = 19;
+  repeated string required_exceptions = 20;
+  bool held = 21;
+  map<string,string> verifiers = 22;
+  bool supervised = 23;
+  uint32 max_running_tasks = 24;
+  PlannedTick last_tick = 25;
+  repeated string affected_tasks = 26;
+  string policy_digest = 27;
+  string deliverable = 28;
+  repeated PlannedPull pulls = 29;
+  Item origin = 30;
+  repeated PlannedRepair repairs = 31;
+  PlannedMissionMetrics metrics = 32;
+  string policy_content = 33;
+}
+message PlannedMissionMetrics {
+  uint64 charged_microusd = 1;
+  uint64 reserved_microusd = 2;
+  uint32 accepted_tasks = 3;
+  uint64 wake_intents = 4;
+  uint64 unknown_wakes = 5;
+  uint64 recovered_wake_receipts = 6;
+}
+message PlannedRepair {string id = 1; string criterion = 2; string brief = 3; string member = 4; repeated string depends_on = 5; string run = 6;
+}
+message PlannedMember {
+  string key = 1;
+  string repository_id = 2;
+  string commit = 3;
+}
+message PinnedMissionPlan {
+  string workspace_id = 1;
+  string artifact_id = 2;
+  uint32 version = 3;
+  string digest = 4;
+  string content = 5;
+}
+message AttachMissionPlanRequest {
+  string mission_id = 1;
+  string operation_id = 2;
+  uint64 expected_generation = 3;
+  string artifact_id = 4;
+  uint32 version = 5;
+}
+message DecideMissionPlanRequest {
+  string mission_id = 1;
+  string operation_id = 2;
+  uint64 expected_generation = 3;
+  string digest = 4;
+  bool approve = 5;
+  string note = 6;
+  map<string,string> exceptions = 7;
+}
+message MissionBoardReadRequest {
+  string mission_id = 1;
+  uint64 after_sequence = 2;
+}
+message MissionBoardPostRequest {
+  string mission_id = 1;
+  string operation_id = 2;
+  string text = 3;
+  string recipient = 4;
+  uint64 reply_to = 5;
+}
+message PlannedBoardReceipt {string execution = 1; string state = 2;}
+message MissionBoardEntry {
+  repeated PlannedBoardReceipt deliveries = 7;
+  uint64 sequence = 1;
+  string actor = 2;
+  string text = 3;
+  string recipient = 4;
+  uint64 reply_to = 5;
+}
+message MissionBoardEntries { repeated MissionBoardEntry entries = 1; }
+
+message MissionReviewViewRequest { string mission_id = 1; }
+message MissionReviewSubject {
+  repeated PlannedReport reports = 18;
+  string mission_id = 1;
+  string phase = 2;
+  string digest = 3;
+  string goal = 4;
+  PinnedMissionPlan plan = 5;
+  uint32 cycle = 6;
+  uint32 round = 7;
+  int64 deadline_unix_millis = 8;
+  string state = 9;
+  repeated PlannedMember members = 10;
+  repeated MissionFindingResponse own_responses = 11;
+  repeated MissionReviewFinding own_findings = 12;
+  // The viewing consultant's roster role; empty for a single consultant.
+  string role = 19;
+  // The owner's view of every seat of the round and its state; a
+  // consultant's own view never lists the other seats.
+  repeated MissionReviewSeat seats = 20;
+}
+message MissionReviewSeat {
+  string role = 1;
+  string state = 2;
+}
+message MissionReviewFinding {
+  string id = 1;
+  string severity = 2;
+  string class = 3;
+  string claim = 4;
+  repeated string citations = 5;
+  string proposal = 6;
+  // The roster role that raised the finding, set by the Runner.
+  string role = 7;
+}
+message MissionReviewSubmission {
+  string mission_id = 1;
+  string operation_id = 2;
+  string digest = 3;
+  uint32 cycle = 4;
+  uint32 round = 5;
+  string verdict = 6;
+  repeated MissionReviewFinding findings = 7;
+  map<string,string> criteria = 8;
+  // The roster role of the seat that submitted, set by the Runner; a
+  // submission's own value is ignored (the seat is the caller's).
+  string role = 9;
+}
+message MissionReviewReceipt { string outcome = 1; }
+message MissionFindingResponse {
+  string mission_id = 1;
+  string operation_id = 2;
+  string finding_id = 3;
+  uint32 cycle = 4;
+  uint32 round = 5;
+  string decision = 6;
+  string note = 7;
+  string task = 8;
+  // The roster role whose finding this answers; empty for a single consultant.
+  string role = 9;
+}
+
+// All owner decisions compare the generation rendered by that client.
+message PlannedActionRequest {
+  string mission_id = 1;
+  string operation_id = 2;
+  uint64 expected_generation = 3;
+  string action = 4;
+  string task_id = 5;
+  string subject_id = 6;
+  string manifest_digest = 7;
+  string note = 8;
+  uint64 spend_cap_microusd = 9;
+  string criterion = 10;
+  string verifier_digest = 11;
+  string concerns = 12;
+  string deviations = 13;
+  map<string,string> exceptions = 14;
+  string policy_content = 15;
+  string artifact_id = 16;
+  uint32 artifact_version = 17;
+}
+message PlannedReport { string task = 1; string artifact_id = 2; uint32 version = 3; string workspace = 4; string digest = 5; string content = 6; }
+message PlannedAttempt {
+  PlannedReport report = 10;
+  string id = 1;
+  string task_id = 2;
+  string status = 3;
+  string workspace_id = 4;
+  string session_id = 5;
+  repeated PlannedMember inputs = 6;
+  repeated PlannedMember outputs = 7;
+  string manifest_digest = 8;
+  map<string,string> dependencies = 9;
+}
+message PlannedCandidate {
+  repeated PlannedReport reports = 7;
+  string id = 1;
+  string status = 2;
+  string workspace_id = 3;
+  string manifest_digest = 4;
+  repeated PlannedMember members = 5;
+  map<string,string> attempts = 6;
+}
+message MissionCheckRequest {
+  string mission_id = 1;
+  string criterion = 2;
+  string subject_id = 3;
+  string manifest_digest = 4;
+  string operation_id = 5;
+}
+message PlannedCheckRun {
+  string id = 1;
+  string criterion = 2;
+  string subject_id = 3;
+  string manifest_digest = 4;
+  string recipe_digest = 5;
+  string verifier_digest = 6;
+  string status = 7;
+  string detail = 8;
+  int32 exit_code = 9;
+  bool signalled = 10;
+}
+
+message PlannedTick {string action=1;string outcome=2;int64 slot=3;uint64 board_through=4;string detail=5; int64 idle_millis=6; uint64 slots_elapsed=7;}
+
+message MissionMaintenanceRequest { string action=1; }
+message MissionMaintenanceStatus { uint32 active_legacy=1; uint32 unreadable_legacy=2; uint32 active_planned=3; bool legacy_drain=4; bool quiesced=5; bool legacy_retired=6; uint32 unreadable_planned=7; }
 
 // The Learning inbox (ListLessons).
 message ListLessonsRequest {}

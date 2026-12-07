@@ -122,6 +122,21 @@ integration. No framework replacement or external Hub API was selected by this r
   admitted in a burst (then admission needs a reservation, not a measurement).
   Affected: Runner execution (V2 008), [resource ownership](RESOURCE_OWNERSHIP.md#admission-configuration).
 
+## Missions redesign — minimum Runner generation
+
+Generation 0 introduces a startup compatibility check for shared Runner state.
+After acquiring the environment's Runner lock and before opening session,
+command or workspace stores, the Runner reads `compat.json` in the configured
+state directory. A missing file means legacy state. A present file must contain
+a nonnegative integer `minRunnerGeneration`. An unreadable or invalid marker,
+or a minimum above the binary's generation, stops startup with an error.
+
+Ship this reader before introducing state that requires generation 1. The
+first v2 mission must durably raise the minimum before it creates shared
+resources. Once that happens, rollback to a binary predating generation 0 is
+unsupported because it cannot enforce the marker. Lowering the minimum
+requires a compatible Runner to quiesce v2 work first.
+
 ## Proposed implementation defaults
 
 These defaults make the plan concrete. They remain proposals until their validation gates pass.
@@ -280,3 +295,15 @@ renewal/removal UI and validation with two real paid subscriptions remain open.
 ## Recording a resolved decision
 
 For each resolved entry, add the date, decision owner, chosen behavior, alternatives considered, rationale, experiment or audit evidence, affected roadmap packages, and conditions that would reopen it. Update the relevant product, architecture, or MVP document in the same change so the log and working plan remain aligned.
+
+## Planned missions use an additive protocol and a startup generation fence
+
+The fence-only release checks the minimum Runner generation before opening sessions, commands or mission stores. The planned release raises that floor before its first creation. Downgrading to the fence-only release requires confirmed quiescence. Rollback to a pre-fence binary is unsupported. Permanent legacy retirement closes downgrade to a legacy writer.
+
+Planned operations use a separate journal and additive RPCs. Keep the existing Buf baseline and legacy verbs throughout the compatibility window. Retiring the legacy writer on one installation preserves a read-only fold of its journals. Removing protocol fields or methods requires a separate versioned contract decision after the drain. [Mission rollout](MISSIONS.md#storage-compatibility-and-rollout)
+
+## Legacy missions retired, protocol kept deprecated
+
+The clients no longer create, drive or decide legacy missions: the task board, orchestrator grants, `lazybox agents`, leases, the orchestration process and orchestrator plans are gone. The Runner serves `ListMissions` and `GetMission` from a frozen read-only reader and refuses every mutating legacy RPC with `FailedPrecondition` ("legacy missions retired; use planned missions"). The Missions page lists old missions read-only.
+
+The legacy RPCs and messages stay in `api.proto`, deprecated, and `contracts/runner-v1.binpb` is unchanged, so older clients get a clear refusal rather than an unknown method. Removing them from the protocol is a separate contract decision, taken once no supported client calls them. [Legacy missions](MISSIONS.md#legacy-missions-retired)

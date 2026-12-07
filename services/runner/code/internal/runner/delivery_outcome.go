@@ -6,11 +6,9 @@ import (
 	"fmt"
 	"os"
 	"sync"
-	"time"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/delivery"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/artifacts"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 )
 
 // Delivery outcomes (audits/2026-11-22/delivery-outcomes-roadmap.md, milestone E).
@@ -123,88 +121,12 @@ func (b *Bench) DeliveryOutcome(e *Execution) (delivery.Outcome, error) {
 		return delivery.Outcome{}, errors.New("delivery evidence is unavailable on this Runner")
 	}
 	conversation := conversationOf(e)
-	check, _, mission, err := b.missionContract(conversation)
-	if err != nil {
-		return delivery.Outcome{}, err
-	}
-	if mission {
-		return b.TaskDeliveryOutcome(check.Subject.Mission, check.Subject.Task)
-	}
 	if binding, ok := b.Delivery.Binding(conversation); ok {
 		o := delivery.Project(binding.Contract, binding.Attempt, delivery.Subject{Conversation: conversation}, b.currentCandidate(e.CollectionID), "", b.Delivery.Observations())
 		b.markOutputs(&o)
 		return o, nil
 	}
-	if missionID, taskID, ok := b.lastMissionTask(conversation); ok {
-		return b.TaskDeliveryOutcome(missionID, taskID)
-	}
-	return delivery.Outcome{}, fmt.Errorf("%w: bind a spec with `lazybox delivery bind <spec-id>@<version>`, or work a Mission task whose plan pins one", ErrNoContract)
-}
-
-// lastMissionTask is the task of the latest Mission attempt conversation worked.
-func (b *Bench) lastMissionTask(conversation string) (string, string, bool) {
-	if b.Work == nil || conversation == "" {
-		return "", "", false
-	}
-	var mission, task string
-	var latest time.Time
-	for _, m := range b.Work.Missions() {
-		if m.State == nil {
-			continue
-		}
-		for _, t := range m.State.Tasks {
-			for _, at := range t.Attempts {
-				if at.Conversation == conversation && !at.Assigned.Before(latest) {
-					mission, task, latest = m.State.ID, t.ID, at.Assigned
-				}
-			}
-		}
-	}
-	return mission, task, mission != ""
-}
-
-// TaskDeliveryOutcome is the outcome of a Mission task's latest attempt,
-// against its approved plan's contract.
-func (b *Bench) TaskDeliveryOutcome(missionID, taskID string) (delivery.Outcome, error) {
-	if b.Delivery == nil || b.Work == nil {
-		return delivery.Outcome{}, errors.New("delivery evidence is unavailable on this Runner")
-	}
-	state, err := b.Work.Mission(missionID)
-	if err != nil {
-		return delivery.Outcome{}, err
-	}
-	t := state.Task(taskID)
-	if t == nil {
-		return delivery.Outcome{}, os.ErrNotExist
-	}
-	at := t.Current()
-	if at == nil {
-		return delivery.Outcome{}, fmt.Errorf("%w: the task has no attempt yet", ErrNoContract)
-	}
-	_, plan := state.ApprovedTaskPlan(at.Grant, t.ID)
-	if plan == nil || plan.Contract == nil || len(plan.Contract.Bindings) == 0 {
-		return delivery.Outcome{}, fmt.Errorf("%w: the task's approved plan pins no spec.v2 contract", ErrNoContract)
-	}
-	o := delivery.Project(fromPlanContract(plan.Contract), at.ID, delivery.Subject{Conversation: at.Conversation, Mission: missionID, Task: taskID},
-		b.currentCandidate(at.Workspace), taskDecision(state, t), b.Delivery.Observations())
-	b.markOutputs(&o)
-	return o, nil
-}
-
-// taskDecision is the person's latest decision at the task's gate.
-func taskDecision(state *work.State, t *work.Task) string {
-	if state.Done(t) {
-		return delivery.Accepted
-	}
-	for i := len(t.Gates) - 1; i >= 0; i-- {
-		switch t.Gates[i].Type {
-		case work.GateRejected:
-			return delivery.Rejected
-		case work.GatePassed:
-			return ""
-		}
-	}
-	return ""
+	return delivery.Outcome{}, fmt.Errorf("%w: bind a spec with `lazybox delivery bind <spec-id>@<version>`", ErrNoContract)
 }
 
 // markOutputs names each command run and says whether its full output is still kept.
@@ -261,17 +183,6 @@ func (b *Bench) PublishDeliveryOutcome(o delivery.Outcome, workspace, artifactID
 // DeliveryWorkspace is the workspace an outcome's work happens in: its
 // conversation's, else the Mission attempt's.
 func (b *Bench) DeliveryWorkspace(o delivery.Outcome) string {
-	if b.Work != nil && o.Subject.Mission != "" {
-		if state, err := b.Work.Mission(o.Subject.Mission); err == nil {
-			if t := state.Task(o.Subject.Task); t != nil {
-				for _, at := range t.Attempts {
-					if at.ID == o.Attempt && at.Workspace != "" {
-						return at.Workspace
-					}
-				}
-			}
-		}
-	}
 	for _, e := range b.List() {
 		if conversationOf(e) == o.Subject.Conversation {
 			return e.CollectionID

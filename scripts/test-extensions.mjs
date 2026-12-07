@@ -39,10 +39,9 @@ const f = await startRunnerFixture();
 // Something needs the person: a question waiting in Beta.
 Object.assign(f.sessions.find(s => s.id === 'beta-session'), { title: 'Pick the database', status: 'waiting_input', pending: [{ type: 'question', requestId: 'q-db', text: 'Postgres or SQLite?' }] });
 Object.assign(f.sessions.find(s => s.id === 'alpha-session'), { title: 'Fix the parser' });
-const mission = f.missions.create('Parser rollout');
-const implement = f.missions.addTask(mission, 'Implement the parser');
-f.missions.assign(mission, implement, f.sessions.find(s => s.id === 'alpha-session'));
-f.missions.addTask(mission, 'Run compatibility checks', '', [implement.id]);
+// A planned mission (lazybox.missions.list reads planned missions): one task running in Alpha, one waiting on it.
+const mission = f.missions.seedPlanned({ title: 'Parser rollout', tasks: [{ id: 'implement', title: 'Implement the parser' }, { id: 'compat', title: 'Run compatibility checks', dependsOn: ['implement'] }],
+  attempts: [{ taskId: 'implement', status: 'running', sessionId: 'alpha-session' }] });
 const server = await createServer({ ...testViteCache(import.meta.url), configFile: false, logLevel: 'error', root: fileURLToPath(new URL('../apps/web', import.meta.url)), plugins: [react()], server: { host: '127.0.0.1', port: 0, proxy: { '/lazybox.bench.v1.RunnerService/': { target: f.url } } } });
 await server.listen(); await mkdir('.cache', { recursive: true });
 const shown = `http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=alpha-session`;
@@ -215,6 +214,8 @@ async function scenario(browser, scheme, full) {
     await panel.getByRole('button', { name: 'Back to extensions' }).click();
     await expect(catalog.getByRole('button', { name: 'Details for Model catalog' })).toBeFocused();
     await catalog.getByRole('button', { name: 'Open Agent board page', exact: true }).click();
+    // The catalog's own Install buttons stay on screen until the page has switched: wait for the board's page first.
+    await expect(panel.getByRole('heading', { name: 'Agent board', exact: true })).toBeVisible();
     await panel.getByRole('button', { name: 'Install', exact: true }).click();
   } else {
     // Approved already (the Runner keeps it): show the board, from the panel's own picker if it shows another.
@@ -268,12 +269,9 @@ async function scenario(browser, scheme, full) {
   await expect(blocked).toContainText('Depends on: Implement the parser');
   await expect(blocked).toContainText('Unassigned');
   if (full) {
-    const lifecycle = f.missions.create('Recover assignments');
-    const decision = f.missions.addTask(lifecycle, 'Decide the schema');
-    f.missions.assign(lifecycle, decision, f.sessions.find(s => s.id === 'beta-session'));
-    const previous = f.missions.addTask(lifecycle, 'Inspect the failed migration');
-    f.missions.assign(lifecycle, previous, f.sessions.find(s => s.id === 'alpha-session'));
-    Object.assign(previous.attempts.at(-1), { ended: true, endedAt: String(Date.now()), outcome: 'stopped' });
+    // A reported task waits for the person; a stopped attempt failed, its conversation the last owner.
+    const lifecycle = f.missions.seedPlanned({ title: 'Recover assignments', tasks: [{ id: 'decide', title: 'Decide the schema' }, { id: 'inspect', title: 'Inspect the failed migration' }],
+      attempts: [{ taskId: 'decide', status: 'reported', sessionId: 'beta-session' }, { taskId: 'inspect', status: 'stopped', sessionId: 'alpha-session' }] });
     await board.getByRole('button', {name:'Refresh'}).click();
     await board.getByLabel('Mission', {exact:true}).selectOption(lifecycle.id);
     await expect(board.getByRole('region', {name:'Needs you'})).toContainText('Decide the schema');
@@ -317,7 +315,7 @@ async function scenario(browser, scheme, full) {
     await expect(blocked).toContainText('Run compatibility checks');
     await expect(board.getByText('Unassigned', {exact:true})).toHaveCount(0);
     await boardFrame.evaluate(() => window.restoreMissionProjection());
-    const emptyMission = f.missions.create('New mission');
+    const emptyMission = f.missions.seedPlanned({ title: 'New mission' });
     await board.getByRole('button', {name:'Refresh'}).click();
     await board.getByLabel('Mission', {exact:true}).selectOption(emptyMission.id);
     await expect(board.getByText('This mission has no tasks yet.')).toBeVisible();

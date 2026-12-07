@@ -2,12 +2,13 @@ package runner
 
 import (
 	"context"
+	"strings"
+	"testing"
+
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent/agenttest"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/collections"
-	"strings"
-	"testing"
 )
 
 func TestAgentPreferencesAreResolvedOnceAndResumeKeepsContextAndPermissions(t *testing.T) {

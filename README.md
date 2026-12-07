@@ -88,8 +88,7 @@ picks them up where they were.
 **And:** versioned plans and reports as [artifacts](docs/guides/artifacts.md) ·
 [voice](docs/guides/voice.md), on-device · a `lazybox` [CLI](docs/reference/cli.md)
 that does what the app does · [extensions](docs/guides/extensions.md), panels
-of your own · [missions](docs/guides/missions.md) and
-[agents that run agents](docs/guides/orchestrator.md) *(preview)* · your
+of your own · [missions](docs/guides/missions.md) *(preview)* · your
 [phone as a remote](docs/guides/phone.md) *(preview)*.
 
 ## Known limitations

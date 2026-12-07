@@ -23,6 +23,11 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-07.1] - 2026-12-07 · Bundled extensions stay current
+
+- **Bundled extensions update themselves** An extension Lazybox ships that you installed and never changed now moves to the version Lazybox ships, keeping what you allowed it; anything new it asks for waits for your approval. Settings → Extensions says *Lazybox updated N extensions*, each from old to new name and version.
+- **Your edits are kept** An extension you changed is never updated for you: its page says *Update available: you edited this extension*. **Show the difference** compares your copy with the shipped one, and **Replace with the shipped version** keeps your copy in the extensions folder's `.retired` folder.
+
 ## [2026-12-05.1] - 2026-12-05 · Finish a Claude sign-in in a terminal, and a tidier header
 
 - **Finish a Claude sign-in in a terminal** When Claude's email link opens in another browser and the sign-in never completes, choose **Finish in a terminal** in the sign-in dialog, with or without a workspace open. It shows Claude's own sign-in, the same attempt: open the link it prints in the browser where you are signed in, copy the code that page shows, and paste it at Claude's prompt. The 6-digit number from Claude's email goes into the Claude page where you typed your email.

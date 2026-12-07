@@ -178,3 +178,17 @@ button.extension-chip{cursor:pointer}
 .extension-retired p{margin:0 0 6px}
 .extension-retired ul{margin:0 0 8px;padding-left:18px}
 .extension-retired code{word-break:break-all}
+.extension-chip.state-update{border-color:var(--info-line);background:var(--info-bg)}
+.extension-update{margin:0 0 12px;border:1px solid var(--info-line);border-radius:8px;padding:10px 14px}
+.extension-update p{margin:0 0 6px}
+.draggable-dialog.confirm-dialog.extension-shipped-diff{width:min(760px,calc(100vw - 32px))}
+.shipped-diff-files{list-style:none;margin:12px 0 0;padding:0;max-height:min(50vh,420px);overflow:auto}
+.shipped-diff-files li+li{margin-top:12px}
+.shipped-diff-path{margin:0 0 4px}
+.shipped-diff-path small{color:var(--text-muted)}
+.shipped-diff-binary{margin:0;color:var(--text-muted)}
+.shipped-diff-lines{margin:0;padding:6px 8px;border:1px solid var(--line);border-radius:6px;font-family:var(--font-mono);font-size:calc(11.5px * var(--text-scale));line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.shipped-diff-lines>span>span{display:block;min-height:1.5em}
+.shipped-diff-lines .diff-add{background:var(--diff-add-bg)}
+.shipped-diff-lines .diff-remove{background:var(--diff-del-bg)}
+.shipped-diff-lines .diff-fold{color:var(--text-muted)}

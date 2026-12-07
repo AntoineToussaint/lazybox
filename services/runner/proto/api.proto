@@ -586,8 +586,13 @@ service RunnerService {
   rpc SetExtensionEnabled(SetExtensionEnabledRequest) returns (Extensions);
   // Owner only. Deletes an extension's folder and its approval.
   rpc RemoveExtension(RemoveExtensionRequest) returns (Extensions);
-  // Owner only. Copies one of the bundled examples into the folder, not yet approved.
+  // Owner only. Copies one of the bundled examples into the folder, not yet
+  // approved; with replace_edited, replaces the installed copy with it.
   rpc InstallExampleExtension(InstallExampleExtensionRequest) returns (Extensions);
+  // Owner only. How an installed copy of a bundled example differs from the
+  // version Lazybox ships now, file by file (EXTENSIONS.md, "When Lazybox
+  // updates a bundled extension").
+  rpc DiffShippedExtension(DiffShippedExtensionRequest) returns (ShippedExtensionDiff);
   // Owner only. Opens one panel of a running extension: the address of its
   // sandboxed page on the extension content origin, and the credential the
   // app's bridge calls the Runner with for it, which admits its approved
@@ -5114,6 +5119,46 @@ message Extensions {
   // Installed extensions Lazybox removed because it no longer ships them
   // (EXTENSIONS.md, When Lazybox stops shipping an extension), oldest first.
   repeated RetiredExtension retired = 7;
+  // Installed copies of bundled examples Lazybox replaced with the version it
+  // ships now (EXTENSIONS.md, When Lazybox updates a bundled extension),
+  // oldest first.
+  repeated UpdatedExtension updated = 8;
+}
+message UpdatedExtension {
+  string id = 1;
+  string old_name = 2;
+  string old_version = 3;
+  string name = 4;
+  string version = 5;
+  // The new version asks for grants or hosts that were not approved: it runs
+  // with what was until the person approves the rest.
+  bool needs_approval = 6;
+  int64 updated_at_unix_millis = 7;
+}
+// A copy of a bundled example the person edited: the version Lazybox ships
+// now, which it offers and never applies.
+message ExtensionShippedUpdate {
+  string name = 1;
+  string version = 2;
+}
+message DiffShippedExtensionRequest { string id = 1; }
+message ShippedExtensionDiff {
+  string id = 1;
+  // The shipped version's name and version.
+  string name = 2;
+  string version = 3;
+  // Only the files that differ.
+  repeated ShippedFileDiff files = 4;
+}
+message ShippedFileDiff {
+  string path = 1;
+  // "changed", "added" (only in the shipped version) or "removed" (only in
+  // the installed copy).
+  string change = 2;
+  string installed = 3;
+  string shipped = 4;
+  // Not text, or too large to show: only that it differs.
+  bool binary = 5;
 }
 message RetiredExtension {
   string id = 1;
@@ -5152,6 +5197,9 @@ message Extension {
   // unset when the manifest declares none.
   ExtensionAccountPolicy account_policy = 18;
   ExtensionListing listing = 19;
+  // Set on a copy of a bundled example the person edited, while Lazybox
+  // ships another version.
+  ExtensionShippedUpdate shipped_update = 20;
 }
 message ExtensionAccountPolicy {
   // The providers it applies to: "claude", "codex".
@@ -5197,7 +5245,14 @@ message SetExtensionEnabledRequest {
   bool enabled = 2;
 }
 message RemoveExtensionRequest { string id = 1; }
-message InstallExampleExtensionRequest { string example = 1; }
+message InstallExampleExtensionRequest {
+  string example = 1;
+  // Replace the installed copy (one the person edited) with the version
+  // Lazybox ships now. Their copy is moved to .retired/<id>-<date> in the
+  // extensions folder first; the approval is kept, so what the shipped
+  // version asks for beyond it needs approving.
+  bool replace_edited = 2;
+}
 message OpenExtensionPanelRequest {
   string id = 1;
   // A panel id; empty opens its first.

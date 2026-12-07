@@ -266,6 +266,7 @@ const (
 	RunnerService_SetExtensionEnabled_FullMethodName          = "/lazybox.bench.v1.RunnerService/SetExtensionEnabled"
 	RunnerService_RemoveExtension_FullMethodName              = "/lazybox.bench.v1.RunnerService/RemoveExtension"
 	RunnerService_InstallExampleExtension_FullMethodName      = "/lazybox.bench.v1.RunnerService/InstallExampleExtension"
+	RunnerService_DiffShippedExtension_FullMethodName         = "/lazybox.bench.v1.RunnerService/DiffShippedExtension"
 	RunnerService_OpenExtensionPanel_FullMethodName           = "/lazybox.bench.v1.RunnerService/OpenExtensionPanel"
 	RunnerService_ListWorkspaceRepositories_FullMethodName    = "/lazybox.bench.v1.RunnerService/ListWorkspaceRepositories"
 	RunnerService_RequestRepository_FullMethodName            = "/lazybox.bench.v1.RunnerService/RequestRepository"
@@ -874,8 +875,13 @@ type RunnerServiceClient interface {
 	SetExtensionEnabled(ctx context.Context, in *SetExtensionEnabledRequest, opts ...grpc.CallOption) (*Extensions, error)
 	// Owner only. Deletes an extension's folder and its approval.
 	RemoveExtension(ctx context.Context, in *RemoveExtensionRequest, opts ...grpc.CallOption) (*Extensions, error)
-	// Owner only. Copies one of the bundled examples into the folder, not yet approved.
+	// Owner only. Copies one of the bundled examples into the folder, not yet
+	// approved; with replace_edited, replaces the installed copy with it.
 	InstallExampleExtension(ctx context.Context, in *InstallExampleExtensionRequest, opts ...grpc.CallOption) (*Extensions, error)
+	// Owner only. How an installed copy of a bundled example differs from the
+	// version Lazybox ships now, file by file (EXTENSIONS.md, "When Lazybox
+	// updates a bundled extension").
+	DiffShippedExtension(ctx context.Context, in *DiffShippedExtensionRequest, opts ...grpc.CallOption) (*ShippedExtensionDiff, error)
 	// Owner only. Opens one panel of a running extension: the address of its
 	// sandboxed page on the extension content origin, and the credential the
 	// app's bridge calls the Runner with for it, which admits its approved
@@ -3455,6 +3461,16 @@ func (c *runnerServiceClient) InstallExampleExtension(ctx context.Context, in *I
 	return out, nil
 }
 
+func (c *runnerServiceClient) DiffShippedExtension(ctx context.Context, in *DiffShippedExtensionRequest, opts ...grpc.CallOption) (*ShippedExtensionDiff, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ShippedExtensionDiff)
+	err := c.cc.Invoke(ctx, RunnerService_DiffShippedExtension_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *runnerServiceClient) OpenExtensionPanel(ctx context.Context, in *OpenExtensionPanelRequest, opts ...grpc.CallOption) (*ExtensionPanelSession, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ExtensionPanelSession)
@@ -4250,8 +4266,13 @@ type RunnerServiceServer interface {
 	SetExtensionEnabled(context.Context, *SetExtensionEnabledRequest) (*Extensions, error)
 	// Owner only. Deletes an extension's folder and its approval.
 	RemoveExtension(context.Context, *RemoveExtensionRequest) (*Extensions, error)
-	// Owner only. Copies one of the bundled examples into the folder, not yet approved.
+	// Owner only. Copies one of the bundled examples into the folder, not yet
+	// approved; with replace_edited, replaces the installed copy with it.
 	InstallExampleExtension(context.Context, *InstallExampleExtensionRequest) (*Extensions, error)
+	// Owner only. How an installed copy of a bundled example differs from the
+	// version Lazybox ships now, file by file (EXTENSIONS.md, "When Lazybox
+	// updates a bundled extension").
+	DiffShippedExtension(context.Context, *DiffShippedExtensionRequest) (*ShippedExtensionDiff, error)
 	// Owner only. Opens one panel of a running extension: the address of its
 	// sandboxed page on the extension content origin, and the credential the
 	// app's bridge calls the Runner with for it, which admits its approved
@@ -5063,6 +5084,9 @@ func (UnimplementedRunnerServiceServer) RemoveExtension(context.Context, *Remove
 }
 func (UnimplementedRunnerServiceServer) InstallExampleExtension(context.Context, *InstallExampleExtensionRequest) (*Extensions, error) {
 	return nil, status.Error(codes.Unimplemented, "method InstallExampleExtension not implemented")
+}
+func (UnimplementedRunnerServiceServer) DiffShippedExtension(context.Context, *DiffShippedExtensionRequest) (*ShippedExtensionDiff, error) {
+	return nil, status.Error(codes.Unimplemented, "method DiffShippedExtension not implemented")
 }
 func (UnimplementedRunnerServiceServer) OpenExtensionPanel(context.Context, *OpenExtensionPanelRequest) (*ExtensionPanelSession, error) {
 	return nil, status.Error(codes.Unimplemented, "method OpenExtensionPanel not implemented")
@@ -9538,6 +9562,24 @@ func _RunnerService_InstallExampleExtension_Handler(srv interface{}, ctx context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_DiffShippedExtension_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DiffShippedExtensionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).DiffShippedExtension(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_DiffShippedExtension_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).DiffShippedExtension(ctx, req.(*DiffShippedExtensionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RunnerService_OpenExtensionPanel_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(OpenExtensionPanelRequest)
 	if err := dec(in); err != nil {
@@ -10861,6 +10903,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "InstallExampleExtension",
 			Handler:    _RunnerService_InstallExampleExtension_Handler,
+		},
+		{
+			MethodName: "DiffShippedExtension",
+			Handler:    _RunnerService_DiffShippedExtension_Handler,
 		},
 		{
 			MethodName: "OpenExtensionPanel",

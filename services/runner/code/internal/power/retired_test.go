@@ -16,11 +16,13 @@ func sum(data string) string {
 	return hex.EncodeToString(s[:])
 }
 
-// The catalog lists the examples #300 took out of the catalog, none of
-// which Lazybox ships now.
-func TestRetiredCatalogListsOnlyUnshippedExamples(t *testing.T) {
-	var catalog retiredCatalog
-	if err := json.Unmarshal(shippedFiles, &catalog); err != nil {
+// The catalog lists the examples #300 took out of the catalog, none of which
+// Lazybox ships now, and every example it ships with this build's files as
+// one of its versions: an example changed without regenerating the catalog
+// fails here.
+func TestShippedCatalogIsCurrent(t *testing.T) {
+	catalog, err := parseShippedCatalog()
+	if err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"cost-dashboard", "disk-cleanup", "edit-messages", "handoff-brief", "mailbox", "model-catalog", "onepassword", "pr-explainer", "preview-desk", "release-watch", "reminders", "runner-radar", "workspace-bootstrap"} {
@@ -29,9 +31,10 @@ func TestRetiredCatalogListsOnlyUnshippedExamples(t *testing.T) {
 			t.Errorf("%s: no shipped manifest in the catalog", id)
 		}
 	}
+	_, current := bundled()
 	for _, x := range ExtensionExamples() {
-		if _, ok := catalog.Extensions[x.ID]; ok {
-			t.Errorf("%s is shipped and listed as retired", x.ID)
+		if entry, ok := catalog.Extensions[x.ID]; !ok || !entry.shippedVersion(current[x.ID]) {
+			t.Errorf("shipped_extensions.json does not list the files of %s as this build embeds them: run `node scripts/shipped-extensions.mjs` (after rebasing on main) and commit the catalog", x.ID)
 		}
 		data, _ := extensionAssets.ReadFile("extensions/examples/" + x.ID + "/" + ExtensionManifestName)
 		if m, _, _ := ParseExtension(data); m.Author != lazyboxAuthor {

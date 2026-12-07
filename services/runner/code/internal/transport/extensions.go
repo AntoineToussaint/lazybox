@@ -157,11 +157,29 @@ func (s *Service) RemoveExtension(_ context.Context, r *pb.RemoveExtensionReques
 }
 
 func (s *Service) InstallExampleExtension(_ context.Context, r *pb.InstallExampleExtensionRequest) (*pb.Extensions, error) {
-	snap, err := s.Bench.Extensions().InstallExample(r.Example)
+	install := s.Bench.Extensions().InstallExample
+	if r.ReplaceEdited {
+		install = func(id string) (power.ExtensionsSnapshot, error) {
+			return s.Bench.Extensions().ReplaceWithShipped(id, time.Now())
+		}
+	}
+	snap, err := install(r.Example)
 	if err != nil {
 		return nil, extensionError(err)
 	}
 	return wireExtensions(snap), nil
+}
+
+func (s *Service) DiffShippedExtension(_ context.Context, r *pb.DiffShippedExtensionRequest) (*pb.ShippedExtensionDiff, error) {
+	shipped, files, err := s.Bench.Extensions().ShippedDiff(r.Id)
+	if err != nil {
+		return nil, extensionError(err)
+	}
+	out := &pb.ShippedExtensionDiff{Id: r.Id, Name: shipped.Name, Version: shipped.Version}
+	for _, f := range files {
+		out.Files = append(out.Files, &pb.ShippedFileDiff{Path: f.Path, Change: f.Change, Installed: f.Installed, Shipped: f.Shipped, Binary: f.Binary})
+	}
+	return out, nil
 }
 
 func (s *Service) OpenExtensionPanel(_ context.Context, r *pb.OpenExtensionPanelRequest) (*pb.ExtensionPanelSession, error) {
@@ -198,6 +216,9 @@ func wireExtensions(snap power.ExtensionsSnapshot) *pb.Extensions {
 		if p := m.AccountPolicy; p != nil {
 			w.AccountPolicy = &pb.ExtensionAccountPolicy{Providers: p.Providers, SwitchOnLimit: p.SwitchOnLimit, Accounts: p.Accounts, ContinueIn: p.ContinueIn}
 		}
+		if u := e.ShippedUpdate; u != nil {
+			w.ShippedUpdate = &pb.ExtensionShippedUpdate{Name: u.Name, Version: u.Version}
+		}
 		for _, i := range e.Issues {
 			w.Issues = append(w.Issues, &pb.UserActionIssue{Path: i.Path, Line: uint32(i.Line), Message: i.Message, Severity: i.Severity})
 		}
@@ -205,6 +226,9 @@ func wireExtensions(snap power.ExtensionsSnapshot) *pb.Extensions {
 	}
 	for _, r := range snap.Retired {
 		out.Retired = append(out.Retired, &pb.RetiredExtension{Id: r.ID, Name: r.Name, Edited: r.Edited, KeptAt: r.KeptAt, RetiredAtUnixMillis: r.RetiredAt})
+	}
+	for _, u := range snap.Updated {
+		out.Updated = append(out.Updated, &pb.UpdatedExtension{Id: u.ID, OldName: u.OldName, OldVersion: u.OldVersion, Name: u.Name, Version: u.Version, NeedsApproval: u.NeedsApproval, UpdatedAtUnixMillis: u.UpdatedAt})
 	}
 	for _, x := range power.ExtensionExamples() {
 		installed := slices.ContainsFunc(snap.Extensions, func(e power.ExtensionInfo) bool { return e.ID == x.ID })

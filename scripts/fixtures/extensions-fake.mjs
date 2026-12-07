@@ -7,7 +7,7 @@
 // one reads the manifests' subset here; the Go tests cover the real one) and
 // its persistence: approvals live in memory.
 import { createServer } from 'node:http';
-import { cp, mkdtemp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, extname, normalize } from 'node:path';
@@ -81,18 +81,18 @@ export async function createExtensionsFake({ mutations }) {
     // An account policy (EXTENSIONS.md): the subset parser keeps its key; its two fields are read from the text.
     const accountPolicy = m.accountPolicy !== undefined ? { providers: grants.filter(g => g.startsWith('switch:')).map(g => g.slice(7)), switchOnLimit: /^\s+switchOnLimit:\s*true\b/m.test(text), accounts: (text.match(/^\s+accounts:\s*\[([^\]]*)\]/m)?.[1] || '').split(',').map(v => v.trim()).filter(Boolean), continueIn: (text.match(/^\s+continueIn:\s*\[([^\]]*)\]/m)?.[1] || '').split(',').map(v => v.trim()).filter(Boolean) } : undefined;
     const state = issues.length || !m.name ? 'broken' : !a ? 'new' : !a.enabled ? 'disabled' : !subset(grants, a.grants) || !subset(hosts, a.hosts) ? 'review' : 'enabled';
-    return { id, listing: await listing(folder,m), name: m.name || '', version: m.version || '', description: m.description || '', author: m.author || '', homepage: '', path: folder, state, panels, grants, hosts, ...(accountPolicy ? { accountPolicy } : {}), approvedGrants: a?.grants || [], approvedHosts: a?.hosts || [], approvedAtUnixMillis: a ? String(a.at) : '0', error: m.name ? '' : 'the manifest needs a name', issues, digest: createHash('sha256').update(digest).digest('hex').slice(0, 16) };
+    return { id, listing: await listing(folder,m), name: m.name || '', version: m.version || '', description: m.description || '', author: m.author || '', homepage: '', path: folder, state, panels, grants, hosts, ...(accountPolicy ? { accountPolicy } : {}), approvedGrants: a?.grants || [], approvedHosts: a?.hosts || [], approvedAtUnixMillis: a ? String(a.at) : '0', error: m.name ? '' : 'the manifest needs a name', issues, ...(fake.shippedUpdates[id] ? { shippedUpdate: fake.shippedUpdates[id] } : {}), digest: createHash('sha256').update(digest).digest('hex').slice(0, 16) };
   }
   async function list() {
     const extensions = [];
-    for (const entry of (await readdir(dir, { withFileTypes: true })).filter(e => e.isDirectory()).sort((a, b) => a.name.localeCompare(b.name))) extensions.push(await scan(entry.name));
+    for (const entry of (await readdir(dir, { withFileTypes: true })).filter(e => e.isDirectory() && !e.name.startsWith('.')).sort((a, b) => a.name.localeCompare(b.name))) extensions.push(await scan(entry.name));
     // Sessions whose grants no longer hold are revoked, as the Runner does.
     for (const [token, s] of sessions) {
       const ext = extensions.find(e => e.id === s.id);
       const effective = ext && (ext.state === 'enabled' || ext.state === 'review') ? [ext.grants.filter(g => ext.approvedGrants.includes(g)).join(), ext.hosts.filter(h => ext.approvedHosts.includes(h)).join()].join('|') : '';
       if (effective !== s.signature) { sessions.delete(token); creds.delete(s.credential); }
     }
-    return { directory: dir, extensions, examples: examples.map(x => ({ ...x, installed: extensions.some(e => e.id === x.id) })), retired: fake.retired, revision: String(revision++), protocol: 1 };
+    return { directory: dir, extensions, examples: examples.map(x => ({ ...x, installed: extensions.some(e => e.id === x.id) })), retired: fake.retired, updated: fake.updated, revision: String(revision++), protocol: 1 };
   }
 
   const server = createServer(async (req, res) => {
@@ -129,6 +129,10 @@ export async function createExtensionsFake({ mutations }) {
     dir, origin, approvals, sessions, creds, knowMe,
     /** Installed extensions the Runner retired at start (no longer shipped). */
     retired: [],
+    /** Installed copies the Runner updated to the shipped version at start. */
+    updated: [],
+    /** Copies the person edited, by id: the shipped version on offer ({ name, version }). The Go tests decide which. */
+    shippedUpdates: {},
     async showSampleDiskReport() { diskReport = await readFile(join(power, '../testdata/disk-report.html'), 'utf8'); },
     /** RPCs extension credentials made, and those refused. */
     calls: [], denied: [],
@@ -172,6 +176,14 @@ export async function createExtensionsFake({ mutations }) {
         case 'InstallExampleExtension': {
           mutations.push({ method, body });
           if (!examples.some(x => x.id === body.example)) return { error: { code: 'failed_precondition', message: `there is no example "${body.example}"` } };
+          if (body.replaceEdited) {
+            // The edited copy is kept aside, the approval stays (refresh.go, ReplaceWithShipped).
+            await mkdir(join(dir, '.retired'), { recursive: true });
+            await rename(join(dir, body.example), join(dir, '.retired', `${body.example}-2026-12-07`));
+            await cp(join(examplesDir, body.example), join(dir, body.example), { recursive: true });
+            delete fake.shippedUpdates[body.example];
+            return { value: await list() };
+          }
           if (existsSync(join(dir, body.example))) return { error: { code: 'failed_precondition', message: 'already exists; an existing extension is never replaced' } };
           await cp(join(examplesDir, body.example), join(dir, body.example), { recursive: true });
           return { value: await list() };
@@ -192,6 +204,21 @@ export async function createExtensionsFake({ mutations }) {
           if (body.enabled && (!subset(ext.grants, a.grants) || !subset(ext.hosts, a.hosts))) return { error: { code: 'failed_precondition', message: `${ext.name} asks for more than you approved; review it first` } };
           a.enabled = !!body.enabled;
           return { value: await list() };
+        }
+        case 'DiffShippedExtension': {
+          const example = examples.find(x => x.id === body.id);
+          if (!example || !existsSync(join(dir, body.id))) return { error: { code: 'not_found', message: 'there is no such extension' } };
+          const names = async folder => (await readdir(folder, { recursive: true, withFileTypes: true })).filter(e => e.isFile()).map(e => join(e.parentPath, e.name).slice(folder.length + 1));
+          const mine = await names(join(dir, body.id)), theirs = await names(join(examplesDir, body.id));
+          const files = [];
+          for (const path of [...new Set([...mine, ...theirs])].sort()) {
+            const a = mine.includes(path) ? await readFile(join(dir, body.id, path)) : undefined, b = theirs.includes(path) ? await readFile(join(examplesDir, body.id, path)) : undefined;
+            if (a && b && a.equals(b)) continue;
+            const binary = !path.endsWith('.yaml') && !path.endsWith('.html') && !path.endsWith('.js') && !path.endsWith('.css');
+            files.push({ path, change: !a ? 'added' : !b ? 'removed' : 'changed', installed: binary || !a ? '' : a.toString('utf8'), shipped: binary || !b ? '' : b.toString('utf8'), binary });
+          }
+          const m = parseManifest(await readFile(join(examplesDir, body.id, 'extension.yaml'), 'utf8'));
+          return { value: { id: body.id, name: m.name, version: m.version, files } };
         }
         case 'RemoveExtension': {
           mutations.push({ method, body });

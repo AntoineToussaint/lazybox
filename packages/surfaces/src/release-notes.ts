@@ -9,6 +9,15 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-07.1',
+    date: '2026-12-07',
+    title: 'Bundled extensions stay current',
+    items: [
+      { title: 'Bundled extensions update themselves', body: 'An extension Lazybox ships that you installed and never changed now moves to the version Lazybox ships, keeping what you allowed it; anything new it asks for waits for your approval. Settings → Extensions says *Lazybox updated N extensions*, each from old to new name and version.' },
+      { title: 'Your edits are kept', body: 'An extension you changed is never updated for you: its page says *Update available: you edited this extension*. **Show the difference** compares your copy with the shipped one, and **Replace with the shipped version** keeps your copy in the extensions folder\'s `.retired` folder.' },
+    ],
+  },
+  {
     id: '2026-12-05.1',
     date: '2026-12-05',
     title: 'Finish a Claude sign-in in a terminal, and a tidier header',

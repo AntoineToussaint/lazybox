@@ -161,14 +161,69 @@ Each one is logged, and recorded in the Runner's state
 extensions it no longer ships* with the list and where an edited one was
 kept, until you dismiss it. Starting again retires nothing more.
 
-What Lazybox shipped is `internal/power/retired_extensions.json`, every file of
-every version of each retired example, by SHA-256. The pull request that takes
-an example out of the catalog regenerates it from the history of main:
-`node scripts/retired-extensions.mjs <id>`.
-
 Dev and Working share one extensions folder (`~/.config/lazybox/extensions`),
 so whichever Runner starts first on the new version retires them for both;
 the other's leftover approvals name no folder and are ignored.
+
+### When Lazybox updates a bundled extension
+
+A new Lazybox that changes an example it still ships (its name, description,
+caption, version or any file) brings the change to copies already installed.
+At start, right after retiring, the Runner compares every installed folder
+named after a shipped example with every version Lazybox shipped of it
+(`internal/power/refresh.go`):
+
+- **The version Lazybox ships now** is left alone.
+- **Exactly an older version** (unedited: its visible files, hidden ones
+  aside, are exactly the files of one shipped version, byte for byte, none
+  more and none fewer) is replaced with the current files: they are written
+  beside it in a hidden folder, swapped in, and the old copy is then deleted.
+  Its approval is kept as it was. When the new version asks for nothing new,
+  it stays on; when it asks for more grants or hosts, it shows as *Asks for
+  more* and runs with what was approved until you review it (see above), so
+  nothing new is ever granted by an update. Its open panels close, as when an
+  approval changes, and the commands its grants ran stop once no grant holds
+  them.
+- **A copy you edited** (matches no version) is never touched. Its page says
+  *Update available: you edited this extension*, with **Show the
+  difference**: the files that differ, yours against the shipped one, and
+  **Replace with the shipped version**, which moves your copy to
+  `.retired/<id>-<date>` in the extensions folder first (as retiring does)
+  and keeps the approval the same way. Its card in the catalog says *Update
+  available*. Your own extension under an example's name (none of its files
+  is one Lazybox shipped, other than the starter's, and it does not name
+  Lazybox as its author) is not marked.
+
+Each update is logged and recorded in the Runner's state
+(`extensions-updated.json`); Settings → Extensions says *Lazybox updated N
+extensions* in the same notice as retired ones, each as old → new name and
+version and whether it needs your approval, until you dismiss it. Starting
+again updates nothing more.
+
+Dev and Working may share the folder: the first Runner to start on the new
+version updates it, holding the folder's lock (`.lazybox-refresh.lock`) while
+it compares and swaps; the other waits for the lock, then finds every copy
+current and does nothing. Each keeps its own approval, so each says *Asks for
+more* on its own when the new version asks for more; only the Runner that
+updated the copy lists it in its notice. A Runner stopped in the middle of a
+swap leaves a hidden `.staging-*` or `.replaced-*` folder, which the next
+start removes or puts back.
+
+### What Lazybox shipped
+
+`internal/power/shipped_extensions.json` is every version of every example
+Lazybox ever bundled, still shipped or retired, by the SHA-256 of each file:
+the example's folder at each commit of main that touched it, plus the folder
+as this checkout has it (the files a build embeds are always a shipped
+version). Both passes read it. Regenerate it whenever an example changes, is
+added or leaves the catalog, after rebasing on main, and commit it:
+
+```bash
+node scripts/shipped-extensions.mjs
+```
+
+`TestShippedCatalogIsCurrent` (`internal/power`) fails, naming the command,
+when an example's files are not one of its listed versions.
 
 ## Bundled workflow plugins
 
@@ -550,7 +605,9 @@ command as an ordinary terminal.
 | `internal/power/extension_content.go` | The content origin and its two policies |
 | `internal/power/extensions/runtime/` | `shell.html/js/css`, `lazybox.js` (the bridge client), `lazybox.css`, `lazybox.d.ts`, `policy.json` |
 | `internal/power/extensions/examples/` | Bundled catalog |
-| `internal/power/retired.go`, `retired_extensions.json`, `scripts/retired-extensions.mjs` | Retiring installed copies of examples no longer shipped, and the files they shipped with |
+| `internal/power/retired.go`, `shipped_extensions.json`, `scripts/shipped-extensions.mjs` | Retiring installed copies of examples no longer shipped; every version of every example Lazybox shipped, and the script that writes it |
+| `internal/power/refresh.go` | Updating unedited copies of older versions of shipped examples, marking edited ones, the difference and *Replace with the shipped version* |
+| `ShippedDiffDialog.tsx`, `retired-extensions.ts` | The difference dialog; the updated and retired notice |
 | `internal/transport/extension_auth.go`, `extensions.go` | The credential's allowlist; the owner-only RPCs |
 | `cmd/lazybox/extension.go` | `lazybox extension new\|validate\|list\|path` |
 | `packages/surfaces/src/extension-bridge.ts`, `extension-data.ts`, `extension-grants.ts` | The bridge host, the projections, the grants in words |
@@ -563,10 +620,28 @@ command as an ordinary terminal.
   and open panel, an edited one and one older than the history kept in
   `.retired/`, a person's own under a retired name, a still-shipped example
   and an unrelated one kept, a second start retiring nothing;
-  `TestRetiredCatalogListsOnlyUnshippedExamples`), `internal/transport`
+  `TestShippedCatalogIsCurrent`), `internal/transport`
   (`TestExtensionsCarryWhatWasRetired`), `scripts/retired-extensions.test.ts`
   (the notice once per Runner, until dismissed) and `test:extensions` (the
   notice in the catalog, dismissed for every window).
+- Updating what Lazybox still ships: `internal/power`
+  (`TestRefreshShippedExtensions`: an unedited older copy updated with its
+  approval kept and its open panel closed, one whose new version asks for a
+  grant more updated and waiting for approval of that grant only, an edited
+  copy untouched and marked, the current version, a person's own and a
+  person's own under an example's name untouched, a second start updating
+  nothing; `TestRefreshShippedTwoRunnersOneFolder`: the second Runner waits
+  for the folder's lock and finds nothing to do;
+  `TestRefreshShippedRecoversAnInterruptedSwap`;
+  `TestReplaceEditedWithShipped`; `TestShippedCatalogIsCurrent`: the catalog
+  lists the files this build embeds), `internal/runner`
+  (`TestRunnerStartUpdatesAnOlderBundledExtension`: Mission Planning 1.0.0 as
+  shipped is updated at start), `internal/transport`
+  (`TestExtensionsCarryWhatWasUpdated`,
+  `TestReplaceAnEditedExtensionWithTheShippedVersion`),
+  `scripts/retired-extensions.test.ts` (old → new, one Dismiss for both) and
+  `test:extensions` (the notice; the edited copy's difference and *Replace
+  with the shipped version*, the edit kept in `.retired/`).
 - Model catalog: `internal/power` (`TestModelCatalogGrantIsTheExactAddress`),
   `internal/runner/modelcatalog` (a mistake refuses the whole catalog, what a
   feed leaves out, the last good copy, upgrades, redirects, size, approval

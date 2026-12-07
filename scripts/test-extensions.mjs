@@ -19,7 +19,8 @@ import { createServer as createHttp } from 'node:http';
 import react from '@vitejs/plugin-react';
 import { webkit, expect } from './fixtures/playwright.mjs';
 import { fileURLToPath } from 'node:url';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
@@ -88,6 +89,8 @@ async function scenario(browser, scheme, full) {
   // ---- An empty Extensions panel: the examples, one click to add.
   // The Runner retired extensions it no longer ships: said once, until dismissed.
   if (full) f.extensions.retired = [{ id: 'mailbox', name: 'Mailbox', edited: false, keptAt: '', retiredAtUnixMillis: '1796637600000' }, { id: 'reminders', name: 'Reminders', edited: true, keptAt: '/config/extensions/.retired/reminders-2026-12-07', retiredAtUnixMillis: '1796637600000' }];
+  // And it updated an unedited older copy to the version it ships now: said in the same notice.
+  if (full) f.extensions.updated = [{ id: 'clone-me', oldName: 'Clone Me', oldVersion: '1.0.0', name: 'Know Me', version: '1.1.0', needsApproval: true, updatedAtUnixMillis: '1796637600000' }];
   await page.locator('summary[aria-label="Panels"]').click();
   await page.getByRole('button', { name: 'New Extensions panel', exact: true }).click();
   const panel = page.locator('.extension-home, .extension-panel').first();
@@ -95,9 +98,11 @@ async function scenario(browser, scheme, full) {
     await expect(panel.getByRole('list', { name: 'Extension catalog' })).toBeVisible();
     await expect(panel.getByText('Agent board', { exact: true })).toBeVisible();
     await expect(panel.getByText('Mischief', { exact: true })).toBeVisible(); // waiting for approval
-    const retiredNotice = panel.getByRole('status', { name: 'Retired extensions' });
+    const retiredNotice = panel.getByRole('status', { name: 'Updated and retired extensions' });
+    await expect(retiredNotice).toContainText('Lazybox updated 1 extension.');
+    await expect(retiredNotice.getByRole('list', { name: 'Updated' }).getByRole('listitem')).toHaveText(['Clone Me 1.0.0 → Know Me 1.1.0 · needs your approval for what it now asks']);
     await expect(retiredNotice).toContainText('Lazybox retired 2 extensions it no longer ships.');
-    await expect(retiredNotice.getByRole('listitem')).toHaveText(['Mailbox', 'Reminders · you had changed it, so its folder is kept at /config/extensions/.retired/reminders-2026-12-07']);
+    await expect(retiredNotice.getByRole('list', { name: 'Retired' }).getByRole('listitem')).toHaveText(['Mailbox', 'Reminders · you had changed it, so its folder is kept at /config/extensions/.retired/reminders-2026-12-07']);
     await retiredNotice.getByRole('button', { name: 'Dismiss' }).click();
     await expect(retiredNotice).toHaveCount(0);
     const search = panel.getByRole('searchbox', {name:'Search extensions'});
@@ -129,7 +134,7 @@ async function scenario(browser, scheme, full) {
     await late.getByRole('button', { name: 'New Extensions panel', exact: true }).click();
     const lateStatus = late.getByRole('combobox', { name: 'Installation status' });
     await expect(lateStatus).toBeVisible();
-    await expect(late.getByRole('status', { name: 'Retired extensions' }), 'a dismissed retirement notice stays dismissed in another window').toHaveCount(0);
+    await expect(late.locator('section.extension-retired'), 'a dismissed retirement notice stays dismissed in another window').toHaveCount(0);
     await lateStatus.selectOption('available');
     await late.evaluate(() => { const focus = HTMLElement.prototype.focus; HTMLElement.prototype.focus = function (...args) { window.taken.push(this.getAttribute('aria-label') || this.className); return focus.apply(this, args); }; });
     await late.waitForTimeout(2200);
@@ -396,6 +401,27 @@ async function scenario(browser, scheme, full) {
     await knowMe.getByRole('button', { name: 'Open Know Me page', exact: true }).click();
     await expect(knowMeDetails.getByRole('list', { name: 'Remembered answers' })).toContainText('Naming convention?');
     await expect(knowMeDetails.getByRole('button', { name: /Teach Clone Me|Save preferences/ })).toHaveCount(0);
+
+    // An edited copy of a bundled example: marked, compared, and replaced only when asked, the edit kept aside.
+    const cloneManifest = await readFile(join(f.extensions.dir, 'clone-me', 'extension.yaml'), 'utf8');
+    const editedManifest = cloneManifest.replace(/^description: .*$/m, 'description: My own wording.');
+    await f.extensions.writeFile('clone-me', 'extension.yaml', editedManifest);
+    f.extensions.shippedUpdates['clone-me'] = { name: 'Know Me', version: '2.0.0' };
+    const updateNote = knowMeDetails.getByRole('note', { name: 'Update available' });
+    await expect(updateNote).toContainText('Update available: you edited this extension. Lazybox ships Know Me version 2.0.0.');
+    await updateNote.getByRole('button', { name: 'Show the difference' }).click();
+    const compare = page.getByRole('dialog', { name: 'Difference from the shipped Know Me' });
+    const changed = compare.getByRole('listitem', { name: 'extension.yaml' });
+    await expect(changed).toContainText('- description: My own wording.');
+    await expect(changed).toContainText('+ description: Tell your agents who you are and how you work');
+    await shot('shipped-diff');
+    await compare.getByRole('button', { name: 'Replace with the shipped version' }).click();
+    await expect(compare).toHaveCount(0);
+    await expect(updateNote).toHaveCount(0);
+    assert.deepEqual(f.mutations.findLast(m => m.method === 'InstallExampleExtension').body, { example: 'clone-me', replaceEdited: true });
+    assert.equal(await readFile(join(f.extensions.dir, '.retired', 'clone-me-2026-12-07', 'extension.yaml'), 'utf8'), editedManifest, 'the edited copy was not kept');
+    assert.equal(await readFile(join(f.extensions.dir, 'clone-me', 'extension.yaml'), 'utf8'), cloneManifest);
+    await expect(knowMeDetails.getByRole('switch', { name: 'Know Me on' })).toBeChecked();
     await page.getByRole('button', { name: 'Back to extensions' }).click();
     await shot('settings');
     await card.getByRole('button', { name: 'Details for Mischief' }).click();

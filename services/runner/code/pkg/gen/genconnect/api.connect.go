@@ -763,6 +763,9 @@ const (
 	// RunnerServiceInstallExampleExtensionProcedure is the fully-qualified name of the RunnerService's
 	// InstallExampleExtension RPC.
 	RunnerServiceInstallExampleExtensionProcedure = "/lazybox.bench.v1.RunnerService/InstallExampleExtension"
+	// RunnerServiceDiffShippedExtensionProcedure is the fully-qualified name of the RunnerService's
+	// DiffShippedExtension RPC.
+	RunnerServiceDiffShippedExtensionProcedure = "/lazybox.bench.v1.RunnerService/DiffShippedExtension"
 	// RunnerServiceOpenExtensionPanelProcedure is the fully-qualified name of the RunnerService's
 	// OpenExtensionPanel RPC.
 	RunnerServiceOpenExtensionPanelProcedure = "/lazybox.bench.v1.RunnerService/OpenExtensionPanel"
@@ -1409,8 +1412,13 @@ type RunnerServiceClient interface {
 	SetExtensionEnabled(context.Context, *connect.Request[gen.SetExtensionEnabledRequest]) (*connect.Response[gen.Extensions], error)
 	// Owner only. Deletes an extension's folder and its approval.
 	RemoveExtension(context.Context, *connect.Request[gen.RemoveExtensionRequest]) (*connect.Response[gen.Extensions], error)
-	// Owner only. Copies one of the bundled examples into the folder, not yet approved.
+	// Owner only. Copies one of the bundled examples into the folder, not yet
+	// approved; with replace_edited, replaces the installed copy with it.
 	InstallExampleExtension(context.Context, *connect.Request[gen.InstallExampleExtensionRequest]) (*connect.Response[gen.Extensions], error)
+	// Owner only. How an installed copy of a bundled example differs from the
+	// version Lazybox ships now, file by file (EXTENSIONS.md, "When Lazybox
+	// updates a bundled extension").
+	DiffShippedExtension(context.Context, *connect.Request[gen.DiffShippedExtensionRequest]) (*connect.Response[gen.ShippedExtensionDiff], error)
 	// Owner only. Opens one panel of a running extension: the address of its
 	// sandboxed page on the extension content origin, and the credential the
 	// app's bridge calls the Runner with for it, which admits its approved
@@ -2964,6 +2972,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("InstallExampleExtension")),
 			connect.WithClientOptions(opts...),
 		),
+		diffShippedExtension: connect.NewClient[gen.DiffShippedExtensionRequest, gen.ShippedExtensionDiff](
+			httpClient,
+			baseURL+RunnerServiceDiffShippedExtensionProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("DiffShippedExtension")),
+			connect.WithClientOptions(opts...),
+		),
 		openExtensionPanel: connect.NewClient[gen.OpenExtensionPanelRequest, gen.ExtensionPanelSession](
 			httpClient,
 			baseURL+RunnerServiceOpenExtensionPanelProcedure,
@@ -3335,6 +3349,7 @@ type runnerServiceClient struct {
 	setExtensionEnabled          *connect.Client[gen.SetExtensionEnabledRequest, gen.Extensions]
 	removeExtension              *connect.Client[gen.RemoveExtensionRequest, gen.Extensions]
 	installExampleExtension      *connect.Client[gen.InstallExampleExtensionRequest, gen.Extensions]
+	diffShippedExtension         *connect.Client[gen.DiffShippedExtensionRequest, gen.ShippedExtensionDiff]
 	openExtensionPanel           *connect.Client[gen.OpenExtensionPanelRequest, gen.ExtensionPanelSession]
 	listWorkspaceRepositories    *connect.Client[gen.ListWorkspaceRepositoriesRequest, gen.WorkspaceRepositories]
 	requestRepository            *connect.Client[gen.RequestRepositoryRequest, gen.RepositoryRequest]
@@ -4587,6 +4602,11 @@ func (c *runnerServiceClient) InstallExampleExtension(ctx context.Context, req *
 	return c.installExampleExtension.CallUnary(ctx, req)
 }
 
+// DiffShippedExtension calls lazybox.bench.v1.RunnerService.DiffShippedExtension.
+func (c *runnerServiceClient) DiffShippedExtension(ctx context.Context, req *connect.Request[gen.DiffShippedExtensionRequest]) (*connect.Response[gen.ShippedExtensionDiff], error) {
+	return c.diffShippedExtension.CallUnary(ctx, req)
+}
+
 // OpenExtensionPanel calls lazybox.bench.v1.RunnerService.OpenExtensionPanel.
 func (c *runnerServiceClient) OpenExtensionPanel(ctx context.Context, req *connect.Request[gen.OpenExtensionPanelRequest]) (*connect.Response[gen.ExtensionPanelSession], error) {
 	return c.openExtensionPanel.CallUnary(ctx, req)
@@ -5271,8 +5291,13 @@ type RunnerServiceHandler interface {
 	SetExtensionEnabled(context.Context, *connect.Request[gen.SetExtensionEnabledRequest]) (*connect.Response[gen.Extensions], error)
 	// Owner only. Deletes an extension's folder and its approval.
 	RemoveExtension(context.Context, *connect.Request[gen.RemoveExtensionRequest]) (*connect.Response[gen.Extensions], error)
-	// Owner only. Copies one of the bundled examples into the folder, not yet approved.
+	// Owner only. Copies one of the bundled examples into the folder, not yet
+	// approved; with replace_edited, replaces the installed copy with it.
 	InstallExampleExtension(context.Context, *connect.Request[gen.InstallExampleExtensionRequest]) (*connect.Response[gen.Extensions], error)
+	// Owner only. How an installed copy of a bundled example differs from the
+	// version Lazybox ships now, file by file (EXTENSIONS.md, "When Lazybox
+	// updates a bundled extension").
+	DiffShippedExtension(context.Context, *connect.Request[gen.DiffShippedExtensionRequest]) (*connect.Response[gen.ShippedExtensionDiff], error)
 	// Owner only. Opens one panel of a running extension: the address of its
 	// sandboxed page on the extension content origin, and the credential the
 	// app's bridge calls the Runner with for it, which admits its approved
@@ -6822,6 +6847,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("InstallExampleExtension")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceDiffShippedExtensionHandler := connect.NewUnaryHandler(
+		RunnerServiceDiffShippedExtensionProcedure,
+		svc.DiffShippedExtension,
+		connect.WithSchema(runnerServiceMethods.ByName("DiffShippedExtension")),
+		connect.WithHandlerOptions(opts...),
+	)
 	runnerServiceOpenExtensionPanelHandler := connect.NewUnaryHandler(
 		RunnerServiceOpenExtensionPanelProcedure,
 		svc.OpenExtensionPanel,
@@ -7436,6 +7467,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceRemoveExtensionHandler.ServeHTTP(w, r)
 		case RunnerServiceInstallExampleExtensionProcedure:
 			runnerServiceInstallExampleExtensionHandler.ServeHTTP(w, r)
+		case RunnerServiceDiffShippedExtensionProcedure:
+			runnerServiceDiffShippedExtensionHandler.ServeHTTP(w, r)
 		case RunnerServiceOpenExtensionPanelProcedure:
 			runnerServiceOpenExtensionPanelHandler.ServeHTTP(w, r)
 		case RunnerServiceListWorkspaceRepositoriesProcedure:
@@ -8467,6 +8500,10 @@ func (UnimplementedRunnerServiceHandler) RemoveExtension(context.Context, *conne
 
 func (UnimplementedRunnerServiceHandler) InstallExampleExtension(context.Context, *connect.Request[gen.InstallExampleExtensionRequest]) (*connect.Response[gen.Extensions], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.InstallExampleExtension is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) DiffShippedExtension(context.Context, *connect.Request[gen.DiffShippedExtensionRequest]) (*connect.Response[gen.ShippedExtensionDiff], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.DiffShippedExtension is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) OpenExtensionPanel(context.Context, *connect.Request[gen.OpenExtensionPanelRequest]) (*connect.Response[gen.ExtensionPanelSession], error) {

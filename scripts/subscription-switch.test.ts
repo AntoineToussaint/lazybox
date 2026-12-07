@@ -2,7 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { JournalEventSchema, ProfileSchema, SessionSchema, type Profile, type Session } from '@lazybox/protocol';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { backAt, backWhen, bestChoice, clearOffer, comeback, exitFault, failureSentence, faultSentence, limitHeadline, limitStatus, modelLimit, profilesFor, resetTime, runningSubagents, sessionLimit, subagentsRunningText, signInDefault, stoppedBy, subscriptionChoices, subscriptionDetail, subscriptionName, switchedLine, switchesItself, switchLabel, switchNote, transportFault, turnFault, untilText } from '../packages/surfaces/src/subscription-model.ts';
+import { backAt, backWhen, bestChoice, clearOffer, comeback, exitFault, failureSentence, faultSentence, limitHeadline, limitStatus, modelLimit, profilesFor, resetTime, sessionLimit, signInDefault, stoppedBy, subscriptionChoices, subscriptionDetail, subscriptionName, switchedLine, switchesItself, switchLabel, switchNote, connectorNote, withConnectorNotes, transportFault, turnFault, untilText, runningSubagents, subagentsRunningText } from '../packages/surfaces/src/subscription-model.ts';
 import { foldTranscript, emptyTranscript } from '../packages/surfaces/src/transcript-model.ts';
 import { liveStatus } from '../packages/surfaces/src/live-status.ts';
 import { continuationPrompt } from '../packages/surfaces/src/continuation-prompt.ts';
@@ -208,6 +208,9 @@ test('an automatic switch is one quiet line; the limit itself adds nothing to th
   assert.equal(switchedLine(switchNote('work-2', 'retry_same_profile', { from: 'work-2' }), names, noon), 'Continued on Work subscription 2');
   // A journal written before switches carried their origin still reads.
   assert.equal(switchedLine(switchNote('work-1', 'checkpoint_handoff', {}), names, noon), 'Switched to Work subscription 1');
+  // A switch to an account without one of the conversation's claude.ai connectors says what was lost.
+  assert.equal(switchedLine(switchNote('work-3', 'checkpoint_handoff', { from: 'work-1', fromState: 'available', missingConnectors: ['Slack', 7, ''] }), names, noon), 'Switched to Work subscription 3 · without Slack (claude.ai connector of Work subscription 1)');
+  assert.equal(switchedLine(switchNote('work-3', 'checkpoint_handoff', { from: 'work-1', connectorsUnknown: true }), names, noon), 'Switched to Work subscription 3 · its claude.ai connectors were never listed');
 });
 
 test('a new Codex subscription signs in with the browser only from the Runner\'s computer', () => {
@@ -265,6 +268,18 @@ test('a handoff from an ended conversation still says the subscription stopped i
   assert.equal(stoppedBy({ fault: 'provider_error' } as Session), '');
   assert.equal(stoppedBy(undefined), '');
   assert.match(continuationPrompt('', [], [], '', { limit: stoppedBy(ended) }), /lost its sign-in/);
+});
+
+test('a picker says before the switch which claude.ai connectors the conversation would lose', () => {
+  const listings = [{ profileId: 'a', connectors: ['Gmail', 'Slack'], listedAt: 10n }, { profileId: 'b', connectors: ['Gmail'], listedAt: 10n }, { profileId: 'c', connectors: ['Gmail', 'Slack'], listedAt: 10n }, { profileId: 'd', connectors: [], listedAt: 0n }];
+  assert.equal(connectorNote('a', 'b', listings), 'without Slack');
+  assert.equal(connectorNote('a', 'c', listings), '');
+  assert.equal(connectorNote('a', 'd', listings), 'claude.ai connectors not listed');
+  assert.equal(connectorNote('b', 'a', listings), '');
+  assert.equal(connectorNote('d', 'b', listings), '', 'nothing known to lose from a subscription never listed');
+  const choice = (id: string, current = false) => ({ id, provider: 'claude', name: id, ready: true, detail: 'Available', resetAt: 0, current, refreshable: false, clear: undefined });
+  assert.deepEqual(withConnectorNotes([choice('a', true), choice('b'), choice('c')] as never, 'a', listings).map(c => c.detail), ['Available', 'Available · without Slack', 'Available']);
+  assert.deepEqual(withConnectorNotes([choice('b')] as never, 'a', undefined).map(c => c.detail), ['Available']);
 });
 
 // Switching closes the agent's process: the sub-agents it still runs are the

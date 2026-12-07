@@ -1,7 +1,7 @@
 import type { McpServerConfig, McpServerStatus } from '@anthropic-ai/claude-agent-sdk';
 
 /** One of the person's MCP servers, as the Runner names it in `open` (agent.MCPServer). */
-export type PersonServer = { name: string; transport: string; command?: string; args?: string[]; env?: Record<string, string>; url?: string; headers?: Record<string, string> };
+export type PersonServer = { name: string; transport: string; command?: string; args?: string[]; env?: Record<string, string>; url?: string; headers?: Record<string, string>; headersHelper?: string };
 
 /**
  * The person's MCP servers (Settings → MCP servers) as SDK configuration.
@@ -16,7 +16,14 @@ export function personServers(list: unknown, reserved: Iterable<string> = []): R
   for (const server of Array.isArray(list) ? list as PersonServer[] : []) {
     if (!server || typeof server.name !== 'string' || !server.name || taken.has(server.name)) continue;
     if (server.transport === 'stdio' && server.command) out[server.name] = { type: 'stdio', command: server.command, args: server.args || [], ...(server.env ? { env: server.env } : {}) };
-    else if ((server.transport === 'http' || server.transport === 'sse') && server.url) out[server.name] = { type: server.transport, url: server.url, ...(server.headers ? { headers: server.headers } : {}) };
+    else if ((server.transport === 'http' || server.transport === 'sse') && server.url) {
+      // headersHelper: a server Lazybox signed in to (mcpservers/oauth.go).
+      // Claude Code runs it whenever it connects and its output overrides
+      // headers, so a session outlives its token. Claude Code's own schema
+      // accepts it on http and sse servers; the SDK's type does not name it.
+      out[server.name] = { type: server.transport, url: server.url, ...(server.headers ? { headers: server.headers } : {}),
+        ...(typeof server.headersHelper === 'string' && server.headersHelper ? { headersHelper: server.headersHelper } : {}) } as McpServerConfig;
+    }
   }
   return out;
 }

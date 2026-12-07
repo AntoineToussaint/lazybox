@@ -36,6 +36,10 @@ type Data struct {
 	// PlainTitles keeps conversations titled by their first message: no
 	// title is generated after the first turn. Off by default.
 	PlainTitles bool `json:"plainTitles,omitempty"`
+	// IgnoreLocalMCP gives agents only the MCP servers kept in Lazybox, not
+	// the ones of the person's own Claude Code and Codex configuration. Off
+	// by default.
+	IgnoreLocalMCP bool `json:"ignoreLocalMcpServers,omitempty"`
 	// ClaudeSubscriptionSignIn lets Lazybox offer a Claude subscription
 	// sign-in and run conversations on the subscriptions saved that way. Off
 	// by default (CLAUDE_COMPLIANCE.md).

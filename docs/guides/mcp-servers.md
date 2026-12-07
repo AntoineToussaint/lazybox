@@ -14,8 +14,11 @@ running).
 Claude Code and Codex each keep MCP servers in their own configuration
 (`claude mcp add`, `~/.codex/config.toml`). A subscription you add in Lazybox
 runs its agent in a configuration of its own, kept apart from your CLI
-sign-in, so none of those servers reached your Lazybox conversations and
-`/mcp` showed none of them. You do not have to add them again by hand.
+sign-in. Lazybox now passes your own servers to every agent as they are,
+whichever subscription runs it: a server you added with `claude mcp add`
+(for every project) or in `~/.codex/config.toml` just works. **Found on this
+computer** marks those as *in use*. To give agents only the servers kept in
+Lazybox, tick **Give agents only the servers kept in Lazybox**.
 
 ## Bring over the ones you already have
 
@@ -50,6 +53,36 @@ after importing).
 Values stay on the Runner and are never shown again. To change a server,
 **Edit** it: leave a value empty to keep the saved one, remove its line to
 drop it. The switch keeps a server without giving it to new agents.
+
+## Services: Notion, Linear, Sentry and more
+
+**Services** lists tools that publish their own MCP server, the same ones
+you may know as claude.ai connectors. **Add** one, then **Sign in** on its
+row: your browser opens the service's page, and once you approve, every
+agent on every subscription can use it, Claude, Codex and ACP agents alike.
+You sign in once; Lazybox keeps the sign-in and renews it. **Sign out**
+forgets it.
+
+On a phone or another computer, the service sends your browser back to a
+page that does not load (it is on the Runner's computer). Copy that page's
+address, paste it under the server in Settings and choose **Finish
+sign-in**.
+
+GitHub takes a personal access token instead: create one on GitHub, paste it
+and **Add**. A server you add by hand can sign in the same way: tick **Signs
+in through the browser** for a remote server.
+
+## Your claude.ai connectors, per subscription
+
+Connectors such as Slack or Gmail belong to a claude.ai account, so each
+Claude subscription has its own, and Lazybox cannot copy them from one
+account to another. **Claude.ai connectors by subscription** shows which
+subscription has which (**Refresh** asks each one). Where a service is in
+**Services**, add it there instead and it reaches every subscription. When
+connectors are on, a conversation switches by itself at a limit only to a
+subscription known to have the same connectors. If none has, it stops and
+tells you what each would lose, so you choose. The switch list shows the same
+thing next to each subscription, e.g. *without Slack*.
 
 ## Choose which agents get a server
 
@@ -89,8 +122,9 @@ From the card you can:
 - **Refresh** the list, or **Manage…** to open Settings → MCP servers;
 - **Reconnect** a server, or **Turn off** / **Turn on** one for this
   conversation only (Claude);
-- **Sign in** to a remote server (Codex): the conversation shows a link to
-  the sign-in page, and the server connects once you finish there.
+- **Sign in** to a remote server the agent signs in to itself (Codex): the
+  conversation shows a link to the sign-in page. Servers in your Lazybox
+  list sign in once in Settings instead.
 
 On a paired phone the card is read-only: reconnecting a server or turning
 one off is done from your computer.
@@ -100,10 +134,11 @@ or one that is not running, `/mcp` opens Settings → MCP servers instead.
 
 ## Limits
 
-- Under Claude, a remote server that signs you in through the browser
-  (OAuth) stays *needs sign-in*: Claude's SDK gives Lazybox no way to run
-  that sign-in. Use a token header if the server offers one. Codex can sign
-  in from the card.
+- A service that does not let apps register to sign in (Slack, Gmail,
+  Asana…) can't be signed in by Lazybox: use its claude.ai connector, or a
+  token header if it offers one.
+- A running Codex or ACP conversation keeps the sign-in it started with;
+  Claude picks up a renewed sign-in on its own.
 - The connectors of your claude.ai account (Gmail, Notion…) are Claude's own
   and reach Claude agents only. They are off by default; turn them on under
   **Settings → Agents & workspaces → Documents and connectors**.

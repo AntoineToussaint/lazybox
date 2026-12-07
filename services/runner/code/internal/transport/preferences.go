@@ -43,7 +43,7 @@ func wireClaudeAuth(a runner.ClaudeAuth) *pb.ClaudeAuth {
 
 func (s *Service) GetRunnerSettings(context.Context, *pb.InfoRequest) (*pb.RunnerSettings, error) {
 	d, rates := s.Bench.Preferences.SnapshotRates()
-	w := &pb.RunnerSettings{Revision: d.Revision, Naming: d.Naming, Permission: d.Permission, Context: d.Context, ClaudeContext: d.ClaudeContext, CodexContext: d.CodexContext, ProcessBackend: d.ProcessBackend, RotationExcludedProfileIds: d.RotationExcluded, ClaudeAiConnectors: d.ClaudeAIConnectors, PlainTitles: d.PlainTitles, SuggestedName: petname.Generate(3, "-"),
+	w := &pb.RunnerSettings{Revision: d.Revision, Naming: d.Naming, Permission: d.Permission, Context: d.Context, ClaudeContext: d.ClaudeContext, CodexContext: d.CodexContext, ProcessBackend: d.ProcessBackend, RotationExcludedProfileIds: d.RotationExcluded, ClaudeAiConnectors: d.ClaudeAIConnectors, PlainTitles: d.PlainTitles, IgnoreLocalMcpServers: d.IgnoreLocalMCP, SuggestedName: petname.Generate(3, "-"),
 		ClaudeSubscriptionSignIn: d.ClaudeSubscriptionSignIn, ClaudeSignInCarriedOver: d.ClaudeSignInCarriedOver, Notices: d.Notices, AutomaticSwitchingProviders: s.Bench.AutomaticSwitchingProviders(),
 		Review:   &pb.ReviewSettings{Reviewer: d.Review.Reviewer, Template: d.Review.Template, AutoStart: d.Review.AutoStart, DefaultTemplate: reviews.DefaultTemplate, Loop: firstNonEmptyString(d.Review.Loop, reviews.LoopAuto), MaxRounds: uint32(reviews.ClampRounds(d.Review.MaxRounds)), ReviewerMode: d.Review.ReviewerModeOf(), ReviewerModel: d.Review.ReviewerModel},
 		AboutYou: wireAbout(d.About)}
@@ -103,7 +103,7 @@ func (s *Service) SaveRunnerSettings(ctx context.Context, r *pb.RunnerSettings) 
 			notices = append(notices, id)
 		}
 	}
-	err := s.Bench.Preferences.Save(preferences.Data{Revision: r.Revision, Naming: r.Naming, Permission: r.Permission, Context: r.Context, ClaudeContext: r.ClaudeContext, CodexContext: r.CodexContext, ProcessBackend: r.ProcessBackend, RotationExcluded: r.RotationExcludedProfileIds, ClaudeAIConnectors: r.ClaudeAiConnectors, PlainTitles: r.PlainTitles,
+	err := s.Bench.Preferences.Save(preferences.Data{Revision: r.Revision, Naming: r.Naming, Permission: r.Permission, Context: r.Context, ClaudeContext: r.ClaudeContext, CodexContext: r.CodexContext, ProcessBackend: r.ProcessBackend, RotationExcluded: r.RotationExcludedProfileIds, ClaudeAIConnectors: r.ClaudeAiConnectors, PlainTitles: r.PlainTitles, IgnoreLocalMCP: r.IgnoreLocalMcpServers,
 		ClaudeSubscriptionSignIn: r.ClaudeSubscriptionSignIn, ClaudeSignInCarriedOver: current.ClaudeSignInCarriedOver && r.ClaudeSubscriptionSignIn, Notices: notices, Migration: current.Migration, Review: review, About: about})
 	if err != nil {
 		return nil, settingsError(err)

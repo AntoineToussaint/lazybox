@@ -10,6 +10,12 @@ type ExecutionOptions = {
   browser?: boolean;
   /** The session may load the person's claude.ai connectors; anything but true turns them off. */
   claudeAiConnectors?: boolean;
+  /**
+   * The project's auto-memory directory every subscription of the person
+   * shares (the Runner's accounts.MemoryDirectory). Claude Code reads no
+   * memory through a link, so the session is pointed at it by setting.
+   */
+  memoryDirectory?: string;
 };
 
 /**
@@ -61,7 +67,14 @@ function baseOptions(o: ExecutionOptions, env: NodeJS.ProcessEnv): Options {
       // Claude's read-only auto-allow, which would otherwise run it unasked.
       : o.permission === 'ask' ? { permissionMode: 'default', settings: { permissions: { ask: [...COMMAND_TOOL_NAMES] }, ...off } }
       : {};
-  const flagSettings = permission.settings ?? (connectors ? undefined : off);
+  const base = permission.settings ?? (connectors ? undefined : off);
+  // Only a coding agent writes memory: the help assistant, planning,
+  // summaries and a mission consultant run without tools, and a reviewer
+  // reads the code alone.
+  const memory = o.memoryDirectory && !['help', 'planning', 'summary', 'reviewer', 'mission-consultant'].includes(o.purpose || '')
+    ? { autoMemoryDirectory: o.memoryDirectory } satisfies Settings : undefined;
+  // base is always an object here; Options.settings also takes a file path.
+  const flagSettings = memory ? { ...(typeof base === 'object' ? base : {}), ...memory } : base;
   return {
     cwd: o.cwd, model: o.model || undefined, effort: o.effort || undefined, resume: o.resume || undefined,
     ...(o.context ? { systemPrompt: { type: 'preset', preset: 'claude_code', append: o.context } } : {}),

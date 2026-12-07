@@ -160,7 +160,7 @@ export async function startRunnerFixture() {
   const availabilityRank = { available: 0, unverified: 1, limited: 2, billing: 3, sign_in: 4 };
   // ACP agents (acp-ui-fake.mjs): none installed until a test says so.
   const acp = createAcpFake({ profiles, mutations });
-  const mcp = createMcpFake({ mutations });
+  const mcp = createMcpFake({ mutations, ignoreLocal: () => !!runnerSettings.ignoreLocalMcpServers });
   const availabilityReport = (checkUpdates = false) => ({ checkedAtUnixMillis: String(Date.now()), providers: ['claude', 'codex'].map(provider => {
     const program = availability[provider];
     const subscriptions = profiles.filter(p => p.provider === provider).map(p => { const s = availability.states[p.id] || { state: 'available', detail: 'Signed in' }; return { profileId: p.id, label: p.label || '', isolation: p.isolation, managed: !!p.managed, state: s.state, resetAt: String(s.resetAt || 0), detail: s.detail || '' }; })
@@ -677,7 +677,7 @@ actions:
         mutations.push({method,body});const {defaultTemplate:_,...review}=body.review||runnerSettings.review||{};
         // The request is the whole of what it saves, as the Runner reads it: proto3 JSON leaves out a field at its zero
         // value (an empty list, false, ''), which is saved as that zero value, never the previous one kept.
-        const zero={naming:'',permission:'',context:'',claudeContext:'',codexContext:'',processBackend:'',rotationExcludedProfileIds:[],claudeAiConnectors:false,plainTitles:false,claudeSubscriptionSignIn:false,notices:[]};
+        const zero={naming:'',permission:'',context:'',claudeContext:'',codexContext:'',processBackend:'',rotationExcludedProfileIds:[],claudeAiConnectors:false,plainTitles:false,claudeSubscriptionSignIn:false,ignoreLocalMcpServers:false,notices:[]};
         // A save never adds a notice; it dismisses the ones it leaves out. The switching providers are the Runner's own.
         // Read-only on the wire: the proposals waiting are the Runner's, and one the saved profile now says is answered, like a confirmed review.
         const {automaticSwitchingProviders:__,aboutSuggestions:___,...saved}=body;

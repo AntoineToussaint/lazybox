@@ -31,6 +31,12 @@ type Server struct {
 	Agents []string `json:"agents,omitempty"`
 	// Disabled keeps the server without giving it to new agents.
 	Disabled bool `json:"disabled,omitempty"`
+	// OAuth: a remote server that signs in through the browser. The Runner
+	// signs in once and gives every agent a fresh token (SignIns).
+	OAuth bool `json:"oauth,omitempty"`
+	// Preset is the catalog entry it was added from (Presets); empty when
+	// entered by hand.
+	Preset string `json:"preset,omitempty"`
 }
 
 // Limits of one server and of the registry. They bound a request, not a
@@ -90,8 +96,14 @@ func (s Server) Validate() error {
 		if s.Command != "" || len(s.Args) > 0 || len(s.Env) > 0 {
 			return errors.New("a remote MCP server has no command, arguments or environment")
 		}
+		if s.OAuth && s.Headers["Authorization"] != "" {
+			return errors.New("a server that signs in through the browser takes no Authorization header")
+		}
 	default:
 		return errors.New("an MCP server is local (stdio) or remote (http, sse)")
+	}
+	if s.OAuth && s.Transport == agent.MCPStdio {
+		return errors.New("only a remote MCP server signs in through the browser")
 	}
 	for _, arg := range s.Args {
 		if strings.ContainsRune(arg, 0) || len(arg) > maxValue {
@@ -242,6 +254,9 @@ func (r *Registry) Save(s Server) (Server, error) {
 		}
 		keep(s.Env, old.Env)
 		keep(s.Headers, old.Headers)
+		if s.Preset == "" {
+			s.Preset = old.Preset
+		}
 	}
 	s.Env, s.Headers = withoutEmpty(s.Env), withoutEmpty(s.Headers)
 	if err := s.Validate(); err != nil {

@@ -101,6 +101,24 @@ const (
 	// RunnerServiceImportMcpServerProcedure is the fully-qualified name of the RunnerService's
 	// ImportMcpServer RPC.
 	RunnerServiceImportMcpServerProcedure = "/lazybox.bench.v1.RunnerService/ImportMcpServer"
+	// RunnerServiceAddMcpPresetProcedure is the fully-qualified name of the RunnerService's
+	// AddMcpPreset RPC.
+	RunnerServiceAddMcpPresetProcedure = "/lazybox.bench.v1.RunnerService/AddMcpPreset"
+	// RunnerServiceStartMcpSignInProcedure is the fully-qualified name of the RunnerService's
+	// StartMcpSignIn RPC.
+	RunnerServiceStartMcpSignInProcedure = "/lazybox.bench.v1.RunnerService/StartMcpSignIn"
+	// RunnerServiceCompleteMcpSignInProcedure is the fully-qualified name of the RunnerService's
+	// CompleteMcpSignIn RPC.
+	RunnerServiceCompleteMcpSignInProcedure = "/lazybox.bench.v1.RunnerService/CompleteMcpSignIn"
+	// RunnerServiceSignOutMcpServerProcedure is the fully-qualified name of the RunnerService's
+	// SignOutMcpServer RPC.
+	RunnerServiceSignOutMcpServerProcedure = "/lazybox.bench.v1.RunnerService/SignOutMcpServer"
+	// RunnerServiceRefreshMcpConnectorsProcedure is the fully-qualified name of the RunnerService's
+	// RefreshMcpConnectors RPC.
+	RunnerServiceRefreshMcpConnectorsProcedure = "/lazybox.bench.v1.RunnerService/RefreshMcpConnectors"
+	// RunnerServiceGetMcpHeadersProcedure is the fully-qualified name of the RunnerService's
+	// GetMcpHeaders RPC.
+	RunnerServiceGetMcpHeadersProcedure = "/lazybox.bench.v1.RunnerService/GetMcpHeaders"
 	// RunnerServiceGetTelemetryProcedure is the fully-qualified name of the RunnerService's
 	// GetTelemetry RPC.
 	RunnerServiceGetTelemetryProcedure = "/lazybox.bench.v1.RunnerService/GetTelemetry"
@@ -930,6 +948,29 @@ type RunnerServiceClient interface {
 	// Copies a found server into Lazybox, with its environment and header
 	// values: the Runner reads them, and no client sees them.
 	ImportMcpServer(context.Context, *connect.Request[gen.ImportMcpServerRequest]) (*connect.Response[gen.McpCatalog], error)
+	// Adds a server from the catalog of services that publish a remote MCP
+	// server (McpCatalog.presets), under the preset's name.
+	AddMcpPreset(context.Context, *connect.Request[gen.AddMcpPresetRequest]) (*connect.Response[gen.McpCatalog], error)
+	// Starts the browser sign-in of a remote server that signs in with OAuth:
+	// the Runner registers itself with the service, and answers the page the
+	// person opens. The Runner keeps the token and refreshes it; every agent
+	// that is given the server, whichever provider and subscription runs it,
+	// uses it. The catalog says when the sign-in finished.
+	StartMcpSignIn(context.Context, *connect.Request[gen.StartMcpSignInRequest]) (*connect.Response[gen.McpSignIn], error)
+	// Finishes a started sign-in with the address the person's browser ended
+	// on, pasted into Lazybox: the browser returns to the Runner's loopback
+	// address, which a browser on another computer cannot reach.
+	CompleteMcpSignIn(context.Context, *connect.Request[gen.CompleteMcpSignInRequest]) (*connect.Response[gen.McpCatalog], error)
+	// Forgets a server's sign-in.
+	SignOutMcpServer(context.Context, *connect.Request[gen.SignOutMcpServerRequest]) (*connect.Response[gen.McpCatalog], error)
+	// Lists again the claude.ai connectors of each Claude subscription
+	// (McpCatalog.connector_accounts), without starting a turn.
+	RefreshMcpConnectors(context.Context, *connect.Request[gen.McpCatalogRequest]) (*connect.Response[gen.McpCatalog], error)
+	// Agent credential: the HTTP headers of a signed-in server this agent was
+	// given, with a token valid now. Claude asks it through `lazybox mcp
+	// headers` (its headersHelper) whenever it connects, so a session outlives
+	// its token and the Runner.
+	GetMcpHeaders(context.Context, *connect.Request[gen.GetMcpHeadersRequest]) (*connect.Response[gen.McpHeaders], error)
 	GetTelemetry(context.Context, *connect.Request[gen.TelemetryRequest]) (*connect.Response[gen.TelemetryReport], error)
 	RenameCollection(context.Context, *connect.Request[gen.RenameCollectionRequest]) (*connect.Response[gen.CollectionResponse], error)
 	AddSubscription(context.Context, *connect.Request[gen.AddSubscriptionRequest]) (*connect.Response[gen.SubscriptionEnrollment], error)
@@ -1760,6 +1801,42 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+RunnerServiceImportMcpServerProcedure,
 			connect.WithSchema(runnerServiceMethods.ByName("ImportMcpServer")),
+			connect.WithClientOptions(opts...),
+		),
+		addMcpPreset: connect.NewClient[gen.AddMcpPresetRequest, gen.McpCatalog](
+			httpClient,
+			baseURL+RunnerServiceAddMcpPresetProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("AddMcpPreset")),
+			connect.WithClientOptions(opts...),
+		),
+		startMcpSignIn: connect.NewClient[gen.StartMcpSignInRequest, gen.McpSignIn](
+			httpClient,
+			baseURL+RunnerServiceStartMcpSignInProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("StartMcpSignIn")),
+			connect.WithClientOptions(opts...),
+		),
+		completeMcpSignIn: connect.NewClient[gen.CompleteMcpSignInRequest, gen.McpCatalog](
+			httpClient,
+			baseURL+RunnerServiceCompleteMcpSignInProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("CompleteMcpSignIn")),
+			connect.WithClientOptions(opts...),
+		),
+		signOutMcpServer: connect.NewClient[gen.SignOutMcpServerRequest, gen.McpCatalog](
+			httpClient,
+			baseURL+RunnerServiceSignOutMcpServerProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("SignOutMcpServer")),
+			connect.WithClientOptions(opts...),
+		),
+		refreshMcpConnectors: connect.NewClient[gen.McpCatalogRequest, gen.McpCatalog](
+			httpClient,
+			baseURL+RunnerServiceRefreshMcpConnectorsProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("RefreshMcpConnectors")),
+			connect.WithClientOptions(opts...),
+		),
+		getMcpHeaders: connect.NewClient[gen.GetMcpHeadersRequest, gen.McpHeaders](
+			httpClient,
+			baseURL+RunnerServiceGetMcpHeadersProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("GetMcpHeaders")),
 			connect.WithClientOptions(opts...),
 		),
 		getTelemetry: connect.NewClient[gen.TelemetryRequest, gen.TelemetryReport](
@@ -3338,6 +3415,12 @@ type runnerServiceClient struct {
 	removeMcpServer              *connect.Client[gen.RemoveMcpServerRequest, gen.McpCatalog]
 	setMcpServerEnabled          *connect.Client[gen.SetMcpServerEnabledRequest, gen.McpCatalog]
 	importMcpServer              *connect.Client[gen.ImportMcpServerRequest, gen.McpCatalog]
+	addMcpPreset                 *connect.Client[gen.AddMcpPresetRequest, gen.McpCatalog]
+	startMcpSignIn               *connect.Client[gen.StartMcpSignInRequest, gen.McpSignIn]
+	completeMcpSignIn            *connect.Client[gen.CompleteMcpSignInRequest, gen.McpCatalog]
+	signOutMcpServer             *connect.Client[gen.SignOutMcpServerRequest, gen.McpCatalog]
+	refreshMcpConnectors         *connect.Client[gen.McpCatalogRequest, gen.McpCatalog]
+	getMcpHeaders                *connect.Client[gen.GetMcpHeadersRequest, gen.McpHeaders]
 	getTelemetry                 *connect.Client[gen.TelemetryRequest, gen.TelemetryReport]
 	renameCollection             *connect.Client[gen.RenameCollectionRequest, gen.CollectionResponse]
 	addSubscription              *connect.Client[gen.AddSubscriptionRequest, gen.SubscriptionEnrollment]
@@ -3711,6 +3794,36 @@ func (c *runnerServiceClient) SetMcpServerEnabled(ctx context.Context, req *conn
 // ImportMcpServer calls lazybox.bench.v1.RunnerService.ImportMcpServer.
 func (c *runnerServiceClient) ImportMcpServer(ctx context.Context, req *connect.Request[gen.ImportMcpServerRequest]) (*connect.Response[gen.McpCatalog], error) {
 	return c.importMcpServer.CallUnary(ctx, req)
+}
+
+// AddMcpPreset calls lazybox.bench.v1.RunnerService.AddMcpPreset.
+func (c *runnerServiceClient) AddMcpPreset(ctx context.Context, req *connect.Request[gen.AddMcpPresetRequest]) (*connect.Response[gen.McpCatalog], error) {
+	return c.addMcpPreset.CallUnary(ctx, req)
+}
+
+// StartMcpSignIn calls lazybox.bench.v1.RunnerService.StartMcpSignIn.
+func (c *runnerServiceClient) StartMcpSignIn(ctx context.Context, req *connect.Request[gen.StartMcpSignInRequest]) (*connect.Response[gen.McpSignIn], error) {
+	return c.startMcpSignIn.CallUnary(ctx, req)
+}
+
+// CompleteMcpSignIn calls lazybox.bench.v1.RunnerService.CompleteMcpSignIn.
+func (c *runnerServiceClient) CompleteMcpSignIn(ctx context.Context, req *connect.Request[gen.CompleteMcpSignInRequest]) (*connect.Response[gen.McpCatalog], error) {
+	return c.completeMcpSignIn.CallUnary(ctx, req)
+}
+
+// SignOutMcpServer calls lazybox.bench.v1.RunnerService.SignOutMcpServer.
+func (c *runnerServiceClient) SignOutMcpServer(ctx context.Context, req *connect.Request[gen.SignOutMcpServerRequest]) (*connect.Response[gen.McpCatalog], error) {
+	return c.signOutMcpServer.CallUnary(ctx, req)
+}
+
+// RefreshMcpConnectors calls lazybox.bench.v1.RunnerService.RefreshMcpConnectors.
+func (c *runnerServiceClient) RefreshMcpConnectors(ctx context.Context, req *connect.Request[gen.McpCatalogRequest]) (*connect.Response[gen.McpCatalog], error) {
+	return c.refreshMcpConnectors.CallUnary(ctx, req)
+}
+
+// GetMcpHeaders calls lazybox.bench.v1.RunnerService.GetMcpHeaders.
+func (c *runnerServiceClient) GetMcpHeaders(ctx context.Context, req *connect.Request[gen.GetMcpHeadersRequest]) (*connect.Response[gen.McpHeaders], error) {
+	return c.getMcpHeaders.CallUnary(ctx, req)
 }
 
 // GetTelemetry calls lazybox.bench.v1.RunnerService.GetTelemetry.
@@ -5097,6 +5210,29 @@ type RunnerServiceHandler interface {
 	// Copies a found server into Lazybox, with its environment and header
 	// values: the Runner reads them, and no client sees them.
 	ImportMcpServer(context.Context, *connect.Request[gen.ImportMcpServerRequest]) (*connect.Response[gen.McpCatalog], error)
+	// Adds a server from the catalog of services that publish a remote MCP
+	// server (McpCatalog.presets), under the preset's name.
+	AddMcpPreset(context.Context, *connect.Request[gen.AddMcpPresetRequest]) (*connect.Response[gen.McpCatalog], error)
+	// Starts the browser sign-in of a remote server that signs in with OAuth:
+	// the Runner registers itself with the service, and answers the page the
+	// person opens. The Runner keeps the token and refreshes it; every agent
+	// that is given the server, whichever provider and subscription runs it,
+	// uses it. The catalog says when the sign-in finished.
+	StartMcpSignIn(context.Context, *connect.Request[gen.StartMcpSignInRequest]) (*connect.Response[gen.McpSignIn], error)
+	// Finishes a started sign-in with the address the person's browser ended
+	// on, pasted into Lazybox: the browser returns to the Runner's loopback
+	// address, which a browser on another computer cannot reach.
+	CompleteMcpSignIn(context.Context, *connect.Request[gen.CompleteMcpSignInRequest]) (*connect.Response[gen.McpCatalog], error)
+	// Forgets a server's sign-in.
+	SignOutMcpServer(context.Context, *connect.Request[gen.SignOutMcpServerRequest]) (*connect.Response[gen.McpCatalog], error)
+	// Lists again the claude.ai connectors of each Claude subscription
+	// (McpCatalog.connector_accounts), without starting a turn.
+	RefreshMcpConnectors(context.Context, *connect.Request[gen.McpCatalogRequest]) (*connect.Response[gen.McpCatalog], error)
+	// Agent credential: the HTTP headers of a signed-in server this agent was
+	// given, with a token valid now. Claude asks it through `lazybox mcp
+	// headers` (its headersHelper) whenever it connects, so a session outlives
+	// its token and the Runner.
+	GetMcpHeaders(context.Context, *connect.Request[gen.GetMcpHeadersRequest]) (*connect.Response[gen.McpHeaders], error)
 	GetTelemetry(context.Context, *connect.Request[gen.TelemetryRequest]) (*connect.Response[gen.TelemetryReport], error)
 	RenameCollection(context.Context, *connect.Request[gen.RenameCollectionRequest]) (*connect.Response[gen.CollectionResponse], error)
 	AddSubscription(context.Context, *connect.Request[gen.AddSubscriptionRequest]) (*connect.Response[gen.SubscriptionEnrollment], error)
@@ -5923,6 +6059,42 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		RunnerServiceImportMcpServerProcedure,
 		svc.ImportMcpServer,
 		connect.WithSchema(runnerServiceMethods.ByName("ImportMcpServer")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceAddMcpPresetHandler := connect.NewUnaryHandler(
+		RunnerServiceAddMcpPresetProcedure,
+		svc.AddMcpPreset,
+		connect.WithSchema(runnerServiceMethods.ByName("AddMcpPreset")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceStartMcpSignInHandler := connect.NewUnaryHandler(
+		RunnerServiceStartMcpSignInProcedure,
+		svc.StartMcpSignIn,
+		connect.WithSchema(runnerServiceMethods.ByName("StartMcpSignIn")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceCompleteMcpSignInHandler := connect.NewUnaryHandler(
+		RunnerServiceCompleteMcpSignInProcedure,
+		svc.CompleteMcpSignIn,
+		connect.WithSchema(runnerServiceMethods.ByName("CompleteMcpSignIn")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceSignOutMcpServerHandler := connect.NewUnaryHandler(
+		RunnerServiceSignOutMcpServerProcedure,
+		svc.SignOutMcpServer,
+		connect.WithSchema(runnerServiceMethods.ByName("SignOutMcpServer")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceRefreshMcpConnectorsHandler := connect.NewUnaryHandler(
+		RunnerServiceRefreshMcpConnectorsProcedure,
+		svc.RefreshMcpConnectors,
+		connect.WithSchema(runnerServiceMethods.ByName("RefreshMcpConnectors")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceGetMcpHeadersHandler := connect.NewUnaryHandler(
+		RunnerServiceGetMcpHeadersProcedure,
+		svc.GetMcpHeaders,
+		connect.WithSchema(runnerServiceMethods.ByName("GetMcpHeaders")),
 		connect.WithHandlerOptions(opts...),
 	)
 	runnerServiceGetTelemetryHandler := connect.NewUnaryHandler(
@@ -7521,6 +7693,18 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceSetMcpServerEnabledHandler.ServeHTTP(w, r)
 		case RunnerServiceImportMcpServerProcedure:
 			runnerServiceImportMcpServerHandler.ServeHTTP(w, r)
+		case RunnerServiceAddMcpPresetProcedure:
+			runnerServiceAddMcpPresetHandler.ServeHTTP(w, r)
+		case RunnerServiceStartMcpSignInProcedure:
+			runnerServiceStartMcpSignInHandler.ServeHTTP(w, r)
+		case RunnerServiceCompleteMcpSignInProcedure:
+			runnerServiceCompleteMcpSignInHandler.ServeHTTP(w, r)
+		case RunnerServiceSignOutMcpServerProcedure:
+			runnerServiceSignOutMcpServerHandler.ServeHTTP(w, r)
+		case RunnerServiceRefreshMcpConnectorsProcedure:
+			runnerServiceRefreshMcpConnectorsHandler.ServeHTTP(w, r)
+		case RunnerServiceGetMcpHeadersProcedure:
+			runnerServiceGetMcpHeadersHandler.ServeHTTP(w, r)
 		case RunnerServiceGetTelemetryProcedure:
 			runnerServiceGetTelemetryHandler.ServeHTTP(w, r)
 		case RunnerServiceRenameCollectionProcedure:
@@ -8136,6 +8320,30 @@ func (UnimplementedRunnerServiceHandler) SetMcpServerEnabled(context.Context, *c
 
 func (UnimplementedRunnerServiceHandler) ImportMcpServer(context.Context, *connect.Request[gen.ImportMcpServerRequest]) (*connect.Response[gen.McpCatalog], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ImportMcpServer is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) AddMcpPreset(context.Context, *connect.Request[gen.AddMcpPresetRequest]) (*connect.Response[gen.McpCatalog], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.AddMcpPreset is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) StartMcpSignIn(context.Context, *connect.Request[gen.StartMcpSignInRequest]) (*connect.Response[gen.McpSignIn], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.StartMcpSignIn is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) CompleteMcpSignIn(context.Context, *connect.Request[gen.CompleteMcpSignInRequest]) (*connect.Response[gen.McpCatalog], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.CompleteMcpSignIn is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) SignOutMcpServer(context.Context, *connect.Request[gen.SignOutMcpServerRequest]) (*connect.Response[gen.McpCatalog], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.SignOutMcpServer is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) RefreshMcpConnectors(context.Context, *connect.Request[gen.McpCatalogRequest]) (*connect.Response[gen.McpCatalog], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.RefreshMcpConnectors is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) GetMcpHeaders(context.Context, *connect.Request[gen.GetMcpHeadersRequest]) (*connect.Response[gen.McpHeaders], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.GetMcpHeaders is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) GetTelemetry(context.Context, *connect.Request[gen.TelemetryRequest]) (*connect.Response[gen.TelemetryReport], error) {

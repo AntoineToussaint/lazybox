@@ -33,8 +33,10 @@ func (b *Bench) sessionAdapter(e *Execution, selected accounts.Profile, options 
 		// Switching by itself at a limit needs an account policy now, not only
 		// when the conversation started (account_policy.go).
 		Switching: func() bool { _, ok := b.AccountPolicy(provider); return ok },
+		Missing:   b.MissingConnectors,
 		Resolve: func(p accounts.Profile, open agent.Open) (agent.Open, error) {
 			open.Isolated = p.Isolation == "environment"
+			open.MemoryDirectory = b.memoryDirectory(p, open.Cwd)
 			// A new attempt on a saved Claude subscription needs Claude sign-in
 			// in Lazybox; re-attaching to a running one starts nothing.
 			if open.Host == nil || open.Host.Attach == nil {
@@ -42,6 +44,7 @@ func (b *Bench) sessionAdapter(e *Execution, selected accounts.Profile, options 
 					return open, err
 				}
 			}
+			b.shareSubscription(p)
 			next, err := b.profileEnv(p)
 			if err != nil {
 				return open, err
@@ -81,6 +84,7 @@ func (b *Bench) sessionOpen(e *Execution, contextText, resume string) agent.Open
 	open.Tools = b.executionTools(e, e.Env)
 	open.Browser = e.browserTools
 	open.MCPServers = b.mcpServersFor(e.Purpose, e.Profile.Provider)
+	open.MemoryDirectory = b.memoryDirectory(e.Profile, e.Cwd)
 	return open
 }
 
@@ -300,6 +304,7 @@ func (b *Bench) adopt(r sessionstore.Record) error {
 			return errors.New("saved gateway is no longer configured")
 		}
 	}
+	b.shareSubscription(selected)
 	env, err := b.profileEnv(selected)
 	if err != nil {
 		return err

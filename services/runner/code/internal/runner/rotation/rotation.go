@@ -32,6 +32,13 @@ type Adapter struct {
 	// itself. Without it a limit stops the conversation and the person
 	// switches (SwitchProfile).
 	Switching func() bool
+	// Missing names the claude.ai connectors a conversation on subscription
+	// from loses on subscription to (Bench.MissingConnectors), and whether
+	// that is known: a subscription never listed is not. Switching by itself
+	// goes only to a subscription known to lose none; when only others have
+	// capacity it does not switch, and says why, so the person chooses. A
+	// switch the person asked for names what was lost. Nil: nothing to keep.
+	Missing func(from, to string) (lost []string, known bool)
 }
 
 // profiles are the subscriptions signed in now when Current is set, so a
@@ -508,7 +515,13 @@ func (s *session) rotate(reason, modelLimit string) error {
 	if len(candidates) == 0 {
 		return errors.New("no enabled subscription has available capacity; authenticate or wait for reset")
 	}
-	return s.switchLocked(reason, modelLimit, candidates, true, false)
+	// Decided before anything stops: the running attempt is untouched when
+	// no subscription keeps the conversation's connectors.
+	if candidates, held := s.keepingConnectors(candidates); len(candidates) == 0 {
+		return held
+	} else {
+		return s.switchLocked(reason, modelLimit, candidates, true, false)
+	}
 }
 
 // SwitchProfile moves the conversation to profile id because the person asked
@@ -582,6 +595,65 @@ func (s *session) switchData(from, reason string, requested bool) json.RawMessag
 	return data
 }
 
+// connectorsLost is what moving to subscription id loses of the
+// conversation's claude.ai connectors, and whether that is known.
+func (s *session) connectorsLost(id string) ([]string, bool) {
+	if s.adapter.Missing == nil {
+		return nil, true
+	}
+	return s.adapter.Missing(s.profile.ID, id)
+}
+
+// keepingConnectors are the candidates an automatic switch may take: those
+// known to keep every claude.ai connector of the conversation, in order.
+// When none is, the error says which connectors the others lack, or that
+// their connectors are unknown, for the person to choose.
+func (s *session) keepingConnectors(candidates []accounts.Profile) ([]accounts.Profile, error) {
+	var keep []accounts.Profile
+	var reasons []string
+	for _, p := range candidates {
+		lost, known := s.connectorsLost(p.ID)
+		switch {
+		case known && len(lost) == 0:
+			keep = append(keep, p)
+		case !known:
+			reasons = append(reasons, fmt.Sprintf("%s has not listed its claude.ai connectors", nameOf(p)))
+		default:
+			reasons = append(reasons, fmt.Sprintf("%s lacks %s", nameOf(p), strings.Join(lost, ", ")))
+		}
+	}
+	if len(keep) > 0 {
+		return keep, nil
+	}
+	return nil, fmt.Errorf("did not switch by itself: this conversation would lose claude.ai connectors (%s). Switch subscription yourself to continue without them, or list them again in Settings → MCP servers", strings.Join(reasons, "; "))
+}
+
+func nameOf(p accounts.Profile) string {
+	if p.Label != "" {
+		return p.Label
+	}
+	return p.ID
+}
+
+// withMissing adds to a switch's data the claude.ai connectors it lost, as
+// "missingConnectors", or that the new subscription's are unknown
+// ("connectorsUnknown"): the conversation's switch line says so.
+func withMissing(data json.RawMessage, missing []string, known bool) json.RawMessage {
+	fields := map[string]any{}
+	_ = json.Unmarshal(data, &fields)
+	if len(missing) > 0 {
+		fields["missingConnectors"] = missing
+	}
+	if !known {
+		fields["connectorsUnknown"] = true
+	}
+	out, err := json.Marshal(fields)
+	if err != nil {
+		return data
+	}
+	return out
+}
+
 // handoffPrompt is the portable checkpoint a new native conversation starts
 // from. continueTurn asks it to finish the latest request; otherwise the
 // person's next message follows it.
@@ -624,6 +696,10 @@ func (s *session) switchLocked(reason, modelLimit string, candidates []accounts.
 	type prepared struct {
 		profile accounts.Profile
 		open    agent.Open
+		// What the switch to it loses of the conversation's connectors,
+		// decided before the running attempt stops.
+		lost  []string
+		known bool
 	}
 	var ready []prepared
 	var failures []error
@@ -636,7 +712,8 @@ func (s *session) switchLocked(reason, modelLimit string, candidates []accounts.
 			failures = append(failures, fmt.Errorf("%s: credential context unavailable", p.ID))
 			continue
 		}
-		ready = append(ready, prepared{p, open})
+		lost, known := s.connectorsLost(p.ID)
+		ready = append(ready, prepared{p, open, lost, known})
 	}
 	if len(ready) == 0 {
 		return fmt.Errorf("subscription rotation failed: %s", strings.TrimSpace(fmt.Sprint(errors.Join(failures...))))
@@ -707,7 +784,11 @@ func (s *session) switchLocked(reason, modelLimit string, candidates []accounts.
 		if !continueTurn {
 			status = "checkpoint_next_message"
 		}
-		if !s.emit(agent.Event{Type: "profile_changed", Text: p.ID, SessionID: native.Reference(), Status: status, Data: withResumed(data, resumed)}) {
+		changed := withResumed(data, resumed)
+		if lost := candidate.lost; len(lost) > 0 || !candidate.known {
+			changed = withMissing(changed, lost, candidate.known)
+		}
+		if !s.emit(agent.Event{Type: "profile_changed", Text: p.ID, SessionID: native.Reference(), Status: status, Data: changed}) {
 			native.Close()
 			return s.ctx.Err()
 		}

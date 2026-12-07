@@ -263,15 +263,23 @@ export function switchesItself(session: Pick<Session, 'rotationProfileIds'> | un
 }
 
 /** A switch as the Runner journaled it (profile_changed). */
-export type SwitchNote = { from: string; to: string; mode: string; requested: boolean; fromState: string; resetAt: number };
+/** missing: the claude.ai connectors the conversation lost (the new subscription's account lacks them); unknown: the new subscription's were never listed. */
+export type SwitchNote = { from: string; to: string; mode: string; requested: boolean; fromState: string; resetAt: number; missing: string[]; unknown?: boolean };
 
 export function switchNote(to: string, mode: string, data: Record<string, unknown>): SwitchNote {
-  return { to, mode, from: typeof data.from === 'string' ? data.from : '', requested: data.requested === true, fromState: typeof data.fromState === 'string' ? data.fromState : '', resetAt: seconds(typeof data.resetAt === 'number' ? data.resetAt : 0) };
+  const missing = Array.isArray(data.missingConnectors) ? data.missingConnectors.filter((name): name is string => typeof name === 'string' && name !== '') : [];
+  return { to, mode, from: typeof data.from === 'string' ? data.from : '', requested: data.requested === true, fromState: typeof data.fromState === 'string' ? data.fromState : '', resetAt: seconds(typeof data.resetAt === 'number' ? data.resetAt : 0), missing, ...(data.connectorsUnknown === true ? { unknown: true } : {}) };
 }
 
 /** The one quiet line a switch leaves in the conversation. */
 export function switchedLine(note: SwitchNote, nameFor: (id: string) => string, now = Date.now()): string {
   if (note.mode === 'retry_same_profile') return `Continued on ${nameFor(note.to)}`;
+  const lost = note.missing?.length ? ` · without ${note.missing.join(', ')} (claude.ai ${note.missing.length === 1 ? 'connector' : 'connectors'} of ${nameFor(note.from)})`
+    : note.unknown ? ` · its claude.ai connectors were never listed` : '';
+  return switchedOnly(note, nameFor, now) + lost;
+}
+
+function switchedOnly(note: SwitchNote, nameFor: (id: string) => string, now: number): string {
   const line = `Switched to ${nameFor(note.to)}`;
   if (!note.from || note.from === note.to || !isLimitState(note.fromState)) return line;
   const back = backAt(note.resetAt, now), from = nameFor(note.from);
@@ -388,6 +396,36 @@ export type SignInMethod = 'browser' | 'device';
 export function signInDefault(hostname: string): SignInMethod {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
   return host === 'localhost' || host.endsWith('.localhost') || host === '::1' || /^127(\.\d{1,3}){3}$/.test(host) ? 'browser' : 'device';
+}
+
+/** One Claude subscription's claude.ai connectors as last listed (McpConnectorAccount). */
+export type ConnectorListing = { profileId: string; connectors: readonly string[]; listedAt: bigint | number };
+
+/**
+ * What moving a conversation from one subscription to another does to its
+ * claude.ai connectors, said before the switch, as the Runner decides it
+ * (Bench.MissingConnectors): nothing when the current one was never listed or
+ * has none; "connectors not listed" when the other was never listed; else the
+ * ones it lacks.
+ */
+export function connectorNote(fromId: string, toId: string, listings: readonly ConnectorListing[]): string {
+  if (fromId === toId) return '';
+  const listed = (id: string) => listings.find(l => l.profileId === id && Number(l.listedAt) > 0);
+  const from = listed(fromId);
+  if (!from || !from.connectors.length) return '';
+  const to = listed(toId);
+  if (!to) return 'claude.ai connectors not listed';
+  const lost = from.connectors.filter(name => !to.connectors.includes(name));
+  return lost.length ? `without ${lost.join(', ')}` : '';
+}
+
+/** The choices of a picker, each saying what switching to it does to the conversation's claude.ai connectors. */
+export function withConnectorNotes(choices: readonly SubscriptionChoice[], currentId: string, listings: readonly ConnectorListing[] | undefined): SubscriptionChoice[] {
+  if (!listings?.length) return [...choices];
+  return choices.map(c => {
+    const note = c.current ? '' : connectorNote(currentId, c.id, listings);
+    return note ? { ...c, detail: c.detail ? `${c.detail} · ${note}` : note } : c;
+  });
 }
 
 /** Statuses of a sub-agent the agent's process still runs. */

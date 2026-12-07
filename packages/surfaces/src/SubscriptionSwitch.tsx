@@ -6,7 +6,7 @@ import { useRunner } from './RunnerContext';
 import { DraggableDialog, DialogHeader } from './DraggableDialog';
 import { readPreference, writePreference } from './view-state';
 import { useRunnerSettings } from './RunnerSettings';
-import { backAt, backWhen, comeback, bestChoice, isLimitState, limitHeadline, modelLimit, profilesFor, resetTime, runningSubagents, sessionLimit, subagentsRunningText, subscriptionChoices, subscriptionDetail, subscriptionName, subscriptionReady, switchesItself, switchLabel, usageRefreshable, type SubscriptionChoice } from './subscription-model';
+import { backAt, backWhen, comeback, bestChoice, isLimitState, limitHeadline, modelLimit, profilesFor, resetTime, sessionLimit, subscriptionChoices, subscriptionDetail, subscriptionName, subscriptionReady, switchesItself, switchLabel, usageRefreshable, withConnectorNotes, type ConnectorListing, type SubscriptionChoice, runningSubagents, subagentsRunningText } from './subscription-model';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icons';
 import { bestOtherAgent, cardStatus, continuationChoices, groupByProvider, subscriptionGroups } from './subscription-groups';
@@ -130,6 +130,25 @@ function SubagentsChoice({ running, target, onClose, onWait, onStop }: { running
  * first. Arrow keys move through every choice, across groups. Double-clicking
  * one that can be chosen does what the dialog's main button does with it.
  */
+/**
+ * The claude.ai connectors of each Claude subscription, read once while
+ * connectors are on in Lazybox: a picker says before the switch which ones
+ * the conversation would lose (withConnectorNotes).
+ */
+function useConnectorListings(provider: string): ConnectorListing[] | undefined {
+  const { api } = useRunner();
+  const { settings } = useRunnerSettings();
+  const on = provider === 'claude' && !!settings?.claudeAiConnectors;
+  const [listings, setListings] = useState<ConnectorListing[]>();
+  useEffect(() => {
+    if (!on) { setListings(undefined); return; }
+    let live = true;
+    api.getMcpCatalog({}, { timeoutMs: 15000 }).then(catalog => { if (live) setListings(catalog.connectorAccounts); }, () => {});
+    return () => { live = false; };
+  }, [api, on]);
+  return listings;
+}
+
 function ChoiceList({ choices, value, onChange, onActivate, name, disabled, action }: { choices: SubscriptionChoice[]; value: string; onChange(id: string): void; onActivate(choice: SubscriptionChoice): void; name: string; disabled?: boolean; action?(choice: SubscriptionChoice): ReactNode }) {
   return <div className="subscription-choices" role="radiogroup" aria-label="Subscriptions">
     <ProviderGroups groups={groupByProvider(choices, choice => choice.provider)} className="subscription-choice-group">{items => items.map(choice => {
@@ -226,7 +245,8 @@ function LimitCard({ session, profiles, provider, automatic, viewState, switchTo
   const limit = sessionLimit(session) as Exclude<ReturnType<typeof sessionLimit>, ''>;
   const [now, setNow] = useState(Date.now);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 15000); return () => clearInterval(timer); }, []);
-  const choices = useMemo(() => subscriptionChoices(currentProfiles, provider, session.profileId, now), [currentProfiles, provider, session.profileId, now]);
+  const listings = useConnectorListings(provider);
+  const choices = useMemo(() => withConnectorNotes(subscriptionChoices(currentProfiles, provider, session.profileId, now), session.profileId, listings), [currentProfiles, provider, session.profileId, now, listings]);
   const others = choices.filter(c => !c.current && c.ready);
   const [choice, setChoice] = useState('');
   const selected = others.find(c => c.id === choice) || others[0];
@@ -376,8 +396,9 @@ function SwitchDialog({ session, profiles, provider, automatic, onClose, onSessi
   // One out of the model this conversation was refused at says so and is never the default, but the person may still pick it.
   const stoppedModel = modelLimit(session);
   const able = subscriptionChoices(profilesFor(session, usage.profiles), provider, session.profileId, now).filter(c => c.ready);
-  const choices = subscriptionChoices(usage.profiles, provider, session.profileId, now)
-    .map(c => stoppedModel && c.ready && !able.some(a => a.id === c.id) ? { ...c, detail: `${c.detail} · ${stoppedModel.model} limit reached` } : c);
+  const listings = useConnectorListings(provider);
+  const choices = withConnectorNotes(subscriptionChoices(usage.profiles, provider, session.profileId, now)
+    .map(c => stoppedModel && c.ready && !able.some(a => a.id === c.id) ? { ...c, detail: `${c.detail} · ${stoppedModel.model} limit reached` } : c), session.profileId, listings);
   const others = choices.filter(c => !c.current);
   const best = bestChoice(able) || bestChoice(choices);
   const [choice, setChoice] = useState(() => best?.id || '');

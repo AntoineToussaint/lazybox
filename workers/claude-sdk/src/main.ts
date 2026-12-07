@@ -6,6 +6,7 @@ import { readOnlyReviewer, nativeOptions } from './options.js';
 import { TurnInterrupts, interruptTurn } from './interrupt.js';
 import { exitAfter, readStream } from './stream.js';
 import { readQuota } from './usage.js';
+import { listConnectors } from './connectors.js';
 import { NativeStatus } from './status.js';
 import { CommandCatalog } from './catalog.js';
 import { contextReporter } from './context.js';
@@ -221,6 +222,7 @@ async function handle(request: Request) {
   try {
     const p = request.params;
     if (request.method === 'account_usage') { if (session) throw new Error('account query requires a dedicated worker'); reply(request.id, await readQuota(p)); return; }
+    if (request.method === 'account_connectors') { if (session) throw new Error('account query requires a dedicated worker'); reply(request.id, await listConnectors(p)); return; }
     if (request.method === 'open') {
       if (session) throw new Error('already opened');
       reply(request.id, await open(p));

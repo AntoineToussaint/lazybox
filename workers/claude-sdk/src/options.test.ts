@@ -109,6 +109,23 @@ test('restarting a reviewer in the selected mode restores its native tools', () 
   }
 });
 
+// Every subscription of the person shares a project's memory: a coding
+// session is pointed at the shared directory, the other purposes are not.
+test('a coding session uses the memory directory every subscription shares', () => {
+  const dir = '/state/subscriptions/shared/claude/projects/-repo/memory';
+  for (const permission of [undefined, 'ask', 'yolo', 'read-only']) {
+    const options = nativeOptions({ cwd: '/repo', permission, memoryDirectory: dir }, {});
+    assert.equal((options.settings as { autoMemoryDirectory?: string }).autoMemoryDirectory, dir, String(permission));
+  }
+  const withConnectors = nativeOptions({ cwd: '/repo', claudeAiConnectors: true, memoryDirectory: dir }, {});
+  assert.deepEqual(withConnectors.settings, { autoMemoryDirectory: dir });
+  for (const purpose of ['help', 'planning', 'summary', 'reviewer', 'mission-consultant']) {
+    const options = nativeOptions({ cwd: '/repo', purpose, memoryDirectory: dir }, {});
+    assert.equal((options.settings as { autoMemoryDirectory?: string } | undefined)?.autoMemoryDirectory, undefined, purpose);
+  }
+  assert.equal((nativeOptions({ cwd: '/repo' }, {}).settings as { autoMemoryDirectory?: string }).autoMemoryDirectory, undefined);
+});
+
 test('a mission consultant starts without native tools, inherited settings or browser access', () => {
   const configured = nativeOptions({ cwd:'/fixture', purpose:'mission-consultant', permission:'read-only', browser:true },{});
   assert.equal(configured.strictMcpConfig,true);

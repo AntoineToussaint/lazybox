@@ -146,6 +146,11 @@ func run() error {
 		defer stop()
 		return artifactVerb(ctx, *endpointPath, args[1:], os.Stdin, os.Stdout, os.Stderr)
 	}
+	if args[0] == "mcp" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return mcpVerb(ctx, *endpointPath, args[1:], os.Stdout, os.Stderr)
+	}
 	if args[0] == "log" {
 		// From a person's own terminal, the registered Runner (pipe_target.go).
 		*endpointPath = ownerEndpoint(os.Getenv, *endpointPath, *runnerName)

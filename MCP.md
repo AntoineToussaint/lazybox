@@ -70,6 +70,25 @@ not speak is still left out by its adapter.
 > out drops it. This is the rule ACP agents' environments already follow
 > ([ACP.md](ACP.md)).
 
+## Your own servers, as they are
+
+A server of the person's own configuration that is for every project (Claude
+Code's user servers in `~/.claude.json`, Codex's `[mcp_servers.*]`) reaches
+every agent without an import, whichever subscription runs it
+(`Bench.localMCP`). The Runner re-reads the configuration when each agent
+starts, so `claude mcp add` is enough. It is left out when:
+
+- it belongs to one project (`projects.<path>`, a `.mcp.json`): a repository
+  must not put a command in every agent;
+- Lazybox keeps a server of the same name, in any case: the registry wins;
+- Lazybox could not run it (`Server.Validate`);
+- the person turned this off (**Give agents only the servers kept in
+  Lazybox**, `RunnerSettings.ignore_local_mcp_servers`).
+
+The first of a name wins, Claude Code's before Codex's. Settings shows such a
+found server as *in use* (`McpFoundServer.in_use`); importing it is still how
+to change it for Lazybox only or to keep it when the file changes.
+
 ## Discovery and import
 
 `mcpservers.Discover` reads, and never writes, the person's own configuration,
@@ -132,9 +151,117 @@ The servers of a provider's own configuration are untouched: a conversation
 on the person's own CLI sign-in still loads those, and a project's
 `.mcp.json` still loads for Claude as Claude Code decides. Where a name is in
 both, the one Lazybox passes is the one the provider is told at session start.
+The person's own servers for every project are passed too ("Your own
+servers, as they are"), so a subscription with a private configuration
+directory has them as well.
 
 A change reaches the agents started (or restarted) afterwards. A running
 agent keeps the servers it started with; nothing is hot-swapped.
+
+## Sign-in
+
+A remote server that signs in through the browser (`Server.oauth`) is signed
+in by the Runner, once, for every agent (`mcpservers/oauth.go`). An agent
+never runs the flow, so it works the same under Claude (whose SDK has none),
+Codex and an ACP agent, and on every subscription.
+
+```mermaid
+sequenceDiagram
+  participant P as Person (Settings)
+  participant R as Runner
+  participant S as Service (MCP + OAuth)
+  participant A as Agent (any provider)
+  P->>R: StartMcpSignIn(name)
+  R->>S: POST server URL (unsigned)
+  S-->>R: 401 + resource_metadata
+  R->>S: protected resource + authorization server metadata
+  R->>S: register client (RFC 7591), redirect 127.0.0.1:<port>
+  R-->>P: page to open (PKCE S256, state)
+  P->>S: signs in
+  S->>R: redirect with code
+  R->>S: code + verifier → tokens
+  Note over R: mcp-sign-ins.json, 0600
+  A->>R: session start: Authorization header
+  A->>R: Claude: headersHelper `lazybox mcp headers NAME` on each connection
+  R->>S: refresh when it expires within 2 min
+```
+
+- Discovery follows the MCP authorization specification: the server's
+  `WWW-Authenticate` names its protected resource metadata (RFC 9728), then
+  the authorization server's metadata (RFC 8414, then OpenID discovery).
+  A service that registers no client (no `registration_endpoint`) is refused
+  with a sentence: give it a token header, or keep its claude.ai connector.
+- The browser returns to a loopback port the Runner opens for that sign-in
+  (RFC 8252); a page with another `state` is refused. The sign-in gives up
+  after 10 minutes.
+- A browser on another computer (a phone, a remote desktop) cannot reach
+  that loopback port: the service's answer lands on a page that does not
+  load, whose address holds the code and state. Settings asks for that
+  address while a sign-in waits, and `CompleteMcpSignIn` finishes it with
+  the same checks: the state must be this sign-in's.
+- Tokens live in the Runner's state, owner only, keyed by server name, with
+  the URL they were issued for: a changed URL signs in again. Removing the
+  server forgets its sign-in; `SignOutMcpServer` forgets it alone.
+- Every agent is given `Authorization: Bearer <token>` valid when it starts.
+  Claude is also given a `headersHelper`, `lazybox mcp headers NAME`, which
+  Claude Code runs whenever it connects and whose output replaces the
+  headers: a long session outlives its token and a Runner restart. The
+  helper calls `GetMcpHeaders` with the agent's own credential; the Runner
+  answers only for a server that agent's provider and purpose are given, and
+  only while the server has the URL the agent started with: the helper is
+  `lazybox mcp headers NAME --url-sha256 HEX` (`mcpservers.URLFingerprint`).
+  A server edited or replaced under the same name, and signed in again,
+  never gives its token to a session started on the old URL; that session
+  is told to restart.
+  Codex and ACP agents keep the header they started with until they restart.
+- A refresh the service refuses (`invalid_grant`) drops the token, and the
+  catalog says *needs sign-in* with the reason.
+- Each sign-in and sign-out starts a new generation of the server's
+  sign-in. A refresh asked under one generation is dropped if another began
+  meanwhile: a sign-out during a refresh stays a sign-out, and a refused old
+  refresh never removes a newer sign-in.
+
+### Services
+
+`McpCatalog.presets` are services that publish a remote MCP server, added in
+one step (`AddMcpPreset`) under the service's name: the Lazybox equivalent of
+a claude.ai connector, for every agent and subscription
+(`mcpservers/presets.go`). Each oauth preset was checked on 2026-12-07 to
+answer an unsigned request with its OAuth metadata and to register clients
+with PKCE. GitHub registers no client and takes a personal access token
+(`auth: token`): the client saves it as a header. Slack, Asana, Box, HubSpot
+and Google register no client and take no token: they stay claude.ai
+connectors.
+
+## claude.ai connectors by subscription
+
+A claude.ai connector belongs to a claude.ai account. Lazybox never reads or
+copies that account's sign-in ([CLAUDE_COMPLIANCE.md](CLAUDE_COMPLIANCE.md)),
+so it cannot give one account's connectors to another. It says which
+subscription has which instead:
+
+- `RefreshMcpConnectors` asks each Claude subscription's own Claude Code, in
+  its own configuration directory, for its connectors, like the quota
+  refresh: no prompt, no usage (`workers/claude-sdk/src/connectors.ts`,
+  `account_connectors`). The lists are kept in `mcp-connectors.json`
+  (`McpCatalog.connector_accounts`); a failed listing keeps the last one with
+  the reason.
+- While connectors are on in Lazybox (Settings → Documents and connectors),
+  a conversation keeps its connectors across a switch, or the person is told
+  before (`rotation.Adapter.Missing`, `Bench.MissingConnectors`):
+  - Switching by itself at a limit goes only to a subscription **known** to
+    have every connector of the current one. It is decided before the
+    running attempt stops. When the subscriptions with capacity lack one,
+    or were never listed, the conversation does not switch: it stops at the
+    limit and says what each would lose ("Personal lacks Slack", "Work has
+    not listed its claude.ai connectors"), and the person chooses.
+  - The switch picker says, next to each subscription, what moving there
+    would lose: *without Slack*, or *claude.ai connectors not listed*.
+  - A switch the person makes anyway says it in the conversation: *Switched
+    to Work · without Slack (claude.ai connector of Personal)*
+    (`profile_changed` `missingConnectors`, `connectorsUnknown`).
+  - A conversation on a subscription never listed, or whose account has no
+    connectors, has nothing known to lose.
 
 ## What a conversation connected to
 
@@ -170,7 +297,7 @@ its servers again:
 | --- | --- | --- |
 | `reconnect` | SDK `reconnectMcpServer` | not offered |
 | `enable`, `disable` (this conversation only) | SDK `toggleMcpServer` | not offered |
-| `sign_in` | not offered (below) | `mcpServer/oauth/login`: an `mcp_sign_in` event carries the page to open; `mcpServer/oauthLogin/completed` becomes `mcp_signed_in` and a fresh list |
+| `sign_in` | not offered: a registry server signs in through the Runner ("Sign-in") | `mcpServer/oauth/login`: an `mcp_sign_in` event carries the page to open; `mcpServer/oauthLogin/completed` becomes `mcp_signed_in` and a fresh list |
 
 Lazybox's own servers take no action: a conversation needs them. The
 sign-in page is a link the person clicks, never opened by the client on its
@@ -181,20 +308,20 @@ cannot answer: there `/mcp` opens Settings → MCP servers.
 
 ## Not done
 
-- **OAuth sign-in for Claude.** Codex's app-server runs a remote server's
-  browser sign-in, and `/mcp` offers it. The Claude Agent SDK exposes none,
-  so under Claude a server that authorizes through the browser stays
-  *needs sign-in* and the card says to give it a token header. The fix that
-  would serve every provider is the Runner running the OAuth flow itself
-  for a registry server and passing each agent the token; it is not built.
+- **Live sign-in for running Codex and ACP agents.** They keep the header
+  they started with; a sign-in or refresh reaches them when they restart.
+  Claude asks again on every connection.
 - **Codex's reconnect and per-conversation switch.** app-server has neither.
 - **A project's `.mcp.json` in a workspace.** Discovery reads the
   `.mcp.json` of projects Claude Code has been used in, not of a Lazybox
   workspace's worktrees. Whether Claude loads a worktree's `.mcp.json`
   unasked under a Lazybox subscription has not been verified.
-- **Plugins' servers and claude.ai connectors.** A Claude Code plugin's MCP
-  servers are not discovered. The connectors of a claude.ai account are
-  Claude's own cloud servers, not entries in this list: they are a setting
+- **Plugins' servers.** A Claude Code plugin's MCP servers are not
+  discovered.
+- **claude.ai connectors without a public server.** Slack, Gmail and the
+  others with no server Lazybox can sign in to stay with their claude.ai
+  account (above). Lazybox shows the difference and warns at a switch; it
+  cannot remove it. The connectors setting is in
   ([ARTIFACTS.md](ARTIFACTS.md), "Documents and connectors").
 - **Per-workspace or per-subscription lists.** A server names the providers
   it is given to, not a workspace, a subscription or one conversation.
@@ -205,9 +332,11 @@ cannot answer: there `/mcp` opens Settings → MCP servers.
 
 | Part | File |
 | --- | --- |
-| Registry and discovery | `services/runner/code/internal/runner/mcpservers/` |
-| Runner operations, delivery | `internal/runner/mcp_servers.go`; `sessionOpen` in `adopt.go`; `agent.MCPServer`, `agent.Type.Integrations` |
+| Registry, discovery, sign-in, presets | `services/runner/code/internal/runner/mcpservers/` (`oauth.go`, `presets.go`) |
+| Runner operations, delivery | `internal/runner/mcp_servers.go`, `internal/runner/mcp_connectors.go`; `sessionOpen` in `adopt.go`; `agent.MCPServer`, `agent.Type.Integrations` |
+| Headers helper | `cmd/lazybox/mcp.go` (`lazybox mcp headers`) |
+| Connector listing | `adapters/claude/connectors.go`, `workers/claude-sdk/src/connectors.ts`; `rotation.Adapter.Missing` |
 | Adapters | `adapters/claude/claude.go` (`open`), `adapters/codex/mcp.go`, `adapters/acp/mcp.go`; `workers/claude-sdk/src/mcp.ts` |
-| Wire | `GetMcpCatalog`, `SaveMcpServer`, `RemoveMcpServer`, `SetMcpServerEnabled`, `ImportMcpServer` in `proto/api.proto`; owner only (`internal/transport/mcp_servers.go`) |
+| Wire | `GetMcpCatalog`, `SaveMcpServer`, `RemoveMcpServer`, `SetMcpServerEnabled`, `ImportMcpServer`, `AddMcpPreset`, `StartMcpSignIn`, `CompleteMcpSignIn`, `SignOutMcpServer`, `RefreshMcpConnectors` in `proto/api.proto`, owner only; `GetMcpHeaders`, an agent's for its own servers (`internal/transport/mcp_servers.go`, `auth.go`) |
 | Client | `McpSettings.tsx`, `McpServersCard.tsx`, `mcp-model.ts`, `mcp.css`; `/mcp` in `slash-commands.ts`; the one-card fold in `transcript-model.ts` |
 | Tests | `mcpservers/*_test.go`, `internal/runner/mcp_servers_test.go`, `internal/transport/mcp_servers_test.go`, adapter tests, `scripts/mcp-model.test.ts`, `workers/claude-sdk/src/mcp.test.ts`, the `mcp` UI gate (`scripts/test-mcp.mjs`, `fixtures/mcp-ui-fake.mjs`) |

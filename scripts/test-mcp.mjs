@@ -56,7 +56,7 @@ try{
  await expect(card).toContainText('6 servers · 2 connected · 4 need you · 4 tools');
  await expect(card.locator('.mcp-card-group')).toHaveText([/^Your MCP servers1\s*tracker\s*needs sign-in/,/^This project \(\.mcp\.json\)1\s*files\s*2 tools/,/^Claude configuration1\s*remote\s*needs sign-in/,/^claude\.ai connectors1\s*claude\.ai Gmail\s*needs sign-in/,/^Plugins1\s*plugin:vercel:vercel\s*failed/,/^Built into Lazybox1\s*lazybox\s*2 tools/]);
  // What is wrong is said, with what to do about it.
- await expect(card.getByRole('group',{name:'Your MCP servers'})).toContainText('Give it a token header in Settings → MCP servers.');
+ await expect(card.getByRole('group',{name:'Your MCP servers'})).toContainText('Sign in to it in Settings → MCP servers, or give it a token header there.');
  await expect(card.getByRole('group',{name:'claude.ai connectors'})).toContainText('Connect it on claude.ai');
  await expect(card.getByRole('group',{name:'Plugins'})).toContainText('spawn vercel-mcp ENOENT');
  // Lazybox's own tools take no action; a server's tools are one click away.
@@ -168,6 +168,8 @@ try{
  await form.getByLabel('Transport').selectOption('sse');
  await expect(form).toContainText('Only Claude speaks SSE');
  await form.getByLabel('Headers').fill('Authorization: Bearer docs-secret-000');
+ // A remote server can sign in through the browser instead; this one takes a header, so it stays unticked.
+ await expect(form.getByRole('checkbox',{name:'Signs in through the browser'})).not.toBeChecked();
  // One list, and each server for the agents it names: this one for Claude and Gemini, not Codex.
  await expect(form.getByRole('radio',{name:'Every agent'})).toBeChecked();
  await form.getByRole('radio',{name:'Only these'}).check();
@@ -235,6 +237,102 @@ try{
  await expect(managed.getByRole('listitem')).toHaveText([/devbox/,/docs/,/repl/,/tracker/]);
  assert.equal(fixture.mcp.servers.has('github'),false);
 
+ // ── Services: added once and signed in to by the Runner, for every agent and subscription.
+ fixture.mcp.offer({id:'notion',name:'notion',title:'Notion',url:'https://mcp.notion.com/mcp',description:'Pages and databases.',docs:'https://developers.notion.com/docs/mcp'});
+ fixture.mcp.offer({id:'github',name:'github',title:'GitHub',url:'https://api.githubcopilot.com/mcp/',description:'Repositories, issues and pull requests.',docs:'https://github.com/github/github-mcp-server',auth:'token',tokenHeader:'Authorization',tokenPrefix:'Bearer '});
+ fixture.mcp.offer({id:'linear',name:'linear',title:'Linear',url:'https://mcp.linear.app/mcp',description:'Issues, projects and cycles.'});
+ fixture.mcp.account({profileId:'claude-work',label:'Work',connectors:['Notion','Gmail'],listedAt:String(Math.floor(Date.now()/1000)-300)},{connectors:['Notion','Gmail','Linear']});
+ fixture.mcp.account({profileId:'claude-home',label:'Home',connectors:[],listedAt:'0'},{error:'Not signed in to claude.ai'});
+ fixture.mcp.discover({name:'everywhere',source:'claude',file:claudeFile,transport:'stdio',command:'everywhere-mcp',inUse:true});
+ await section.getByRole('button',{name:'Check again'}).click();
+ const services=section.getByRole('list',{name:'Services'});
+ await expect(services.getByRole('listitem')).toHaveText([/^Notion\s*Browser sign-in\s*Pages and databases\.\s*About its MCP server\s*Add$/,/^GitHub\s*Token\s*Repositories, issues and pull requests\./,/^Linear\s*Browser sign-in/]);
+ await expect(services.getByRole('link',{name:'About the Notion MCP server'})).toHaveAttribute('href','https://developers.notion.com/docs/mcp');
+ // The claude.ai connectors each subscription has, and the ones Lazybox can give every subscription.
+ const connectors=section.getByRole('table',{name:'claude.ai connectors by subscription'});
+ await expect(section).toContainText('one missing from a subscription is not available to conversations on it');
+ await expect(connectors.getByRole('row')).toHaveText([/Subscription\s*Connectors\s*Listed/,/^Work\s*NotionAdd to Lazybox\s*Gmail\s*Listed 5 min ago$/,/^Home\s*None\s*Never listed$/]);
+ // A service that signs in through the browser: added, then signed in from its row.
+ await services.getByRole('button',{name:'Add Notion'}).click();
+ await expect(section.getByRole('status')).toContainText('Notion added. Sign in to it under In Lazybox.');
+ assert.deepEqual(last('AddMcpPreset'),{id:'notion'});
+ await expect(services.getByRole('listitem').first()).toContainText('Added');
+ await expect(connectors.getByRole('row',{name:/^Work/})).toContainText('NotionIn Lazybox');
+ const notion=managed.getByRole('listitem').filter({hasText:'mcp.notion.com'});
+ await expect(notion).toContainText('Needs sign-in');
+ await page.context().route('https://auth.example/**',route=>route.fulfill({contentType:'text/html',body:'<title>Sign in</title>'}));
+ const popup=page.waitForEvent('popup');
+ await notion.getByRole('button',{name:'Sign in to notion'}).click();
+ assert.equal((await popup).url(),'https://auth.example/authorize?server=notion','the sign-in page was not opened');
+ assert.deepEqual(last('StartMcpSignIn'),{name:'notion'});
+ await expect(notion).toContainText('Signing in…');
+ await expect(notion.getByRole('link',{name:'Open the sign-in page again'})).toHaveAttribute('href','https://auth.example/authorize?server=notion');
+ // The page reads the catalog again until the sign-in ends.
+ fixture.mcp.signInDone('notion');
+ await expect(notion).toContainText('Signed in');
+ await expect(notion.getByRole('button',{name:'Sign in to notion'})).toHaveCount(0);
+ await reviewShot(page, {path:'.cache/mcp-services.png'});
+ await notion.getByRole('button',{name:'Sign out of notion'}).click();
+ await expect(section.getByRole('status')).toContainText('Signed out of notion.');
+ assert.deepEqual(last('SignOutMcpServer'),{name:'notion'});
+ await expect(notion).toContainText('Needs sign-in');
+ // A sign-in that fails says why.
+ await notion.getByRole('button',{name:'Sign in to notion'}).click();
+ await expect(notion).toContainText('Signing in…');
+ fixture.mcp.signInDone('notion','the service refused the client');
+ await expect(notion.getByRole('note')).toHaveText('The last sign-in failed: the service refused the client');
+ // From a browser that is not on the Runner's computer the service's answer never reaches the Runner: the person pastes the address it ended on.
+ await notion.getByRole('button',{name:'Sign in to notion'}).click();
+ await expect(notion).toContainText('Signing in…');
+ const pasteBox=notion.getByLabel('Address your browser ended on for notion');
+ await pasteBox.fill('http://127.0.0.1:50123/callback?code=c&state=stale');
+ await notion.getByRole('button',{name:'Finish sign-in'}).click();
+ await expect(section.getByRole('alert')).toContainText('another sign-in');
+ await pasteBox.fill('http://127.0.0.1:50123/callback?code=c&state=current');
+ await notion.getByRole('button',{name:'Finish sign-in'}).click();
+ await expect(section.getByRole('status')).toContainText('Signed in to notion.');
+ assert.deepEqual(last('CompleteMcpSignIn'),{name:'notion',address:'http://127.0.0.1:50123/callback?code=c&state=current'});
+ await expect(notion).toContainText('Signed in');
+ await notion.getByRole('button',{name:'Sign out of notion'}).click();
+ await expect(notion).toContainText('Needs sign-in');
+ // A service that takes a token: the token goes in the header the service reads, and is never shown.
+ const githubService=services.getByRole('listitem').filter({hasText:'GitHub'});
+ await githubService.getByRole('button',{name:'Add GitHub'}).click();
+ await expect(section.getByRole('alert')).toHaveText('Paste a GitHub token first.');
+ await githubService.getByLabel('GitHub token').fill('ghp_secret-token-321');
+ await githubService.getByRole('button',{name:'Add GitHub'}).click();
+ await expect(section.getByRole('status')).toContainText('GitHub added. New conversations get it.');
+ assert.deepEqual(last('SaveMcpServer'),{name:'github',transport:'http',url:'https://api.githubcopilot.com/mcp/',headers:[{name:'Authorization',value:'Bearer ghp_secret-token-321'}]});
+ assert.equal(fixture.mcp.servers.get('github').headers.Authorization,'Bearer ghp_secret-token-321');
+ await expect(githubService).toContainText('Added');
+ await expect(githubService.getByLabel('GitHub token')).toHaveCount(0);
+ await expect(managed.getByRole('listitem').filter({hasText:'api.githubcopilot.com'})).toContainText('Headers: Authorization');
+ // Listing the connectors again; a match is added from the table.
+ await section.getByRole('button',{name:'Refresh',exact:true}).click();
+ await expect(connectors.getByRole('row')).toHaveText([/Subscription/,/^Work\s*NotionIn Lazybox\s*Gmail\s*LinearAdd to Lazybox\s*Listed just now$/,/^Home\s*Not signed in to claude\.ai\s*Never listed$/]);
+ assert.deepEqual(last('RefreshMcpConnectors'),{});
+ await connectors.getByRole('button',{name:'Add Linear to Lazybox'}).click();
+ await expect(section.getByRole('status')).toContainText('Linear added.');
+ assert.deepEqual(last('AddMcpPreset'),{id:'linear'});
+ await expect(connectors.getByRole('row',{name:/^Work/})).toContainText('LinearIn Lazybox');
+
+ // ── A server of the person's own configuration already reaches every agent, unless agents get only Lazybox's.
+ const everywhere=found.getByRole('listitem').filter({hasText:'everywhere-mcp'});
+ await expect(everywhere).toContainText('Reaches every agent');
+ await expect(everywhere).toContainText('Every agent already gets it from your configuration');
+ await expect(everywhere.getByRole('button')).toHaveCount(0);
+ const onlyLazybox=section.getByRole('switch',{name:'Give agents only the servers kept in Lazybox, not those of my own Claude Code and Codex configuration'});
+ await expect(onlyLazybox).not.toBeChecked();
+ await onlyLazybox.click();
+ await expect(section.getByRole('status')).toContainText('New conversations get only the servers in Lazybox.');
+ assert.equal(last('SaveRunnerSettings').ignoreLocalMcpServers,true);
+ await expect(onlyLazybox).toBeChecked();
+ await expect(everywhere.getByRole('button',{name:'Add everywhere from Claude Code to Lazybox'})).toBeVisible();
+ await onlyLazybox.click();
+ await expect(section.getByRole('status')).toContainText('New conversations also get the servers of your own configuration.');
+ assert.equal(last('SaveRunnerSettings').ignoreLocalMcpServers??false,false);
+ await expect(everywhere).toContainText('Reaches every agent');
+
  // ── Found from the Settings search, and the connectors of claude.ai are one click away.
  await page.getByRole('searchbox').first().fill('connector');
  await page.getByRole('button',{name:/MCP servers and connectors/}).click();
@@ -242,5 +340,5 @@ try{
  await section.getByRole('button',{name:'Agents & workspaces'}).click();
  await expect(page.getByRole('tab',{name:'Agents & workspaces',exact:true})).toHaveAttribute('aria-selected','true');
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
- console.log('PASS: /mcp shows a running conversation’s servers as a card (groups, tools, hints, off/on, reconnect, sign-in, a refused action); Settings → MCP servers lists Lazybox’s servers and the ones found in Claude Code and Codex (values never shown); a found server is added alone or all at once; a local and a remote server are added by hand with their mistakes said; an edit keeps the name and the saved values; a server is given to every agent or only to the agents it names; a server is turned off, on and removed; /mcp opens the page where the agent cannot list its servers.');
+ console.log('PASS: /mcp shows a running conversation’s servers as a card (groups, tools, hints, off/on, reconnect, sign-in, a refused action); Settings → MCP servers lists Lazybox’s servers and the ones found in Claude Code and Codex (values never shown); a found server is added alone or all at once; a local and a remote server are added by hand with their mistakes said; an edit keeps the name and the saved values; a server is given to every agent or only to the agents it names; a server is turned off, on and removed; a service is added and signed in to (signed out, a failed sign-in said) or added with its token; the claude.ai connectors of each subscription are listed and refreshed, and a match added; a server already reaching every agent is said, and agents limited to Lazybox’s servers; /mcp opens the page where the agent cannot list its servers.');
 }finally{await browser?.close();await server.close();await fixture.close();}

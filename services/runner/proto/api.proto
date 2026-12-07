@@ -62,6 +62,29 @@ service RunnerService {
   // Copies a found server into Lazybox, with its environment and header
   // values: the Runner reads them, and no client sees them.
   rpc ImportMcpServer(ImportMcpServerRequest) returns (McpCatalog);
+  // Adds a server from the catalog of services that publish a remote MCP
+  // server (McpCatalog.presets), under the preset's name.
+  rpc AddMcpPreset(AddMcpPresetRequest) returns (McpCatalog);
+  // Starts the browser sign-in of a remote server that signs in with OAuth:
+  // the Runner registers itself with the service, and answers the page the
+  // person opens. The Runner keeps the token and refreshes it; every agent
+  // that is given the server, whichever provider and subscription runs it,
+  // uses it. The catalog says when the sign-in finished.
+  rpc StartMcpSignIn(StartMcpSignInRequest) returns (McpSignIn);
+  // Finishes a started sign-in with the address the person's browser ended
+  // on, pasted into Lazybox: the browser returns to the Runner's loopback
+  // address, which a browser on another computer cannot reach.
+  rpc CompleteMcpSignIn(CompleteMcpSignInRequest) returns (McpCatalog);
+  // Forgets a server's sign-in.
+  rpc SignOutMcpServer(SignOutMcpServerRequest) returns (McpCatalog);
+  // Lists again the claude.ai connectors of each Claude subscription
+  // (McpCatalog.connector_accounts), without starting a turn.
+  rpc RefreshMcpConnectors(McpCatalogRequest) returns (McpCatalog);
+  // Agent credential: the HTTP headers of a signed-in server this agent was
+  // given, with a token valid now. Claude asks it through `lazybox mcp
+  // headers` (its headersHelper) whenever it connects, so a session outlives
+  // its token and the Runner.
+  rpc GetMcpHeaders(GetMcpHeadersRequest) returns (McpHeaders);
   rpc GetTelemetry(TelemetryRequest) returns (TelemetryReport);
   rpc RenameCollection(RenameCollectionRequest) returns (CollectionResponse);
   rpc AddSubscription(AddSubscriptionRequest) returns (SubscriptionEnrollment);
@@ -755,6 +778,11 @@ message RunnerSettings { uint64 revision = 1; string naming = 2; string permissi
   // answered. Adding one to about_you and saving, or DismissAboutSuggestions,
   // answers it.
   repeated AboutSuggestion about_suggestions = 19;
+  // Agents are given only the MCP servers kept in Lazybox, not the ones of
+  // the person's own Claude Code and Codex configuration. Off by default:
+  // a server added with `claude mcp add` or in ~/.codex/config.toml reaches
+  // every agent, whichever subscription runs it (MCP.md).
+  bool ignore_local_mcp_servers = 20;
 }
 // AboutYou describes the person, not the agent: every new coding agent is
 // told it, and running ones hear a change with their next message.
@@ -1119,6 +1147,15 @@ message McpServer {
   // The providers whose agents are given it ("claude", "codex",
   // "acp:gemini"…). Empty: every agent.
   repeated string agents = 9;
+  // A remote server that signs in through the browser (OAuth). The Runner
+  // signs in once (StartMcpSignIn) and gives every agent a fresh token.
+  bool oauth = 10;
+  // "signed-in", "needs-sign-in" or "signing-in"; empty without OAuth.
+  string sign_in = 11;
+  // The preset it was added from (McpPreset.id); empty when entered by hand.
+  string preset = 12;
+  // A sign-in that failed, why; empty otherwise.
+  string sign_in_error = 13;
 }
 // An MCP server found in a tool's own configuration, not managed by Lazybox.
 message McpFoundServer {
@@ -1136,10 +1173,82 @@ message McpFoundServer {
   string key = 6;
   // Lazybox already manages a server of this name.
   bool managed = 7;
+  // Agents are given it as it is, without an import: it is configured for
+  // every project, ignore_local_mcp_servers is off, and Lazybox keeps no
+  // server of its name.
+  bool in_use = 8;
 }
 message McpCatalog {
   repeated McpServer servers = 1;
   repeated McpFoundServer found = 2;
+  // Services that publish a remote MCP server, to add in one step: what a
+  // claude.ai connector is, for every agent and subscription.
+  repeated McpPreset presets = 3;
+  // The claude.ai connectors of each Claude subscription, as last listed.
+  repeated McpConnectorAccount connector_accounts = 4;
+}
+message McpPreset {
+  // Names it to AddMcpPreset.
+  string id = 1;
+  // The server's name once added.
+  string name = 2;
+  // What the person reads: "Notion", "Linear"…
+  string title = 3;
+  string url = 4;
+  // "http" or "sse".
+  string transport = 5;
+  string description = 6;
+  // The service's page about its MCP server.
+  string docs = 7;
+  // Lazybox already keeps a server of this name.
+  bool added = 8;
+  // How it signs in: "oauth" (the browser, StartMcpSignIn) or "token" (a
+  // token the person creates on the service, sent as a header).
+  string auth = 9;
+  // For "token": the header it is sent in, and what to put before it
+  // ("Authorization", "Bearer ").
+  string token_header = 10;
+  string token_prefix = 11;
+}
+// The claude.ai connectors one Claude subscription's account has.
+message McpConnectorAccount {
+  string profile_id = 1;
+  string label = 2;
+  // The connectors' names as claude.ai shows them ("Slack", "Gmail"…).
+  repeated string connectors = 3;
+  // When they were listed (Unix seconds); 0: never.
+  int64 listed_at = 4;
+  // Why they could not be listed; empty otherwise.
+  string error = 5;
+}
+message AddMcpPresetRequest {
+  string id = 1;
+}
+message StartMcpSignInRequest {
+  string name = 1;
+}
+message McpSignIn {
+  // The page the person opens to sign in.
+  string url = 1;
+}
+message SignOutMcpServerRequest {
+  string name = 1;
+}
+message GetMcpHeadersRequest {
+  string name = 1;
+  // The first 16 hex digits of the SHA-256 of the server's URL when the
+  // agent started: headers are refused once the server's URL changed, so a
+  // running session never sends a new server's token to the old address.
+  // Required of an agent.
+  string url_sha256 = 2;
+}
+message CompleteMcpSignInRequest {
+  string name = 1;
+  // The whole address the browser ended on (it carries the code and state).
+  string address = 2;
+}
+message McpHeaders {
+  repeated McpPair headers = 1;
 }
 message McpCatalogRequest {}
 message McpPair {
@@ -1158,6 +1267,8 @@ message SaveMcpServerRequest {
   bool disabled = 8;
   // The providers whose agents are given it; empty is every agent.
   repeated string agents = 9;
+  // Signs in through the browser (OAuth); see McpServer.oauth.
+  bool oauth = 10;
 }
 message RemoveMcpServerRequest {
   string name = 1;

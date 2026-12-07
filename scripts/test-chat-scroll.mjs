@@ -315,6 +315,7 @@ async function run(name,engine){
   await expect(pane).toContainText('FINAL_VISIBLE_LINE');
   await expect(latest).toBeHidden();
   await compact.evaluate(node=>node.remove());
+  await expect.poll(gap).toBeLessThan(3);
   await pane.evaluate(node=>{node.scrollTop=node.scrollHeight-node.clientHeight-250;node.dispatchEvent(new Event('scroll'));});
   await expect(latest).toBeVisible();
   channel.push({type:'operation_accepted',text:'Follow a compact window'});
@@ -332,12 +333,19 @@ async function run(name,engine){
   // At the top of a history window, its paging button can be the first visible
   // element. The first actual message should stay on screen as older rows mount.
   const heldRow=await pane.evaluate(node=>{
+   node.dispatchEvent(new PointerEvent('pointerdown',{button:0,pointerType:'mouse',bubbles:true}));
    node.scrollTop=0;
    const row=[...node.querySelectorAll('[data-message-id]')].find(item=>item.getBoundingClientRect().height>0);
    const held={id:row.dataset.messageId,offset:row.getBoundingClientRect().top-node.getBoundingClientRect().top};
    node.dispatchEvent(new Event('scroll'));
    return held;
   });
+  const duringDrag=await pane.evaluate(async node=>{
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+   return [...node.querySelectorAll('[data-message-id]')].find(row=>row.getBoundingClientRect().height>0)?.dataset.messageId;
+  });
+  assert.equal(duringDrag,heldRow.id,'Keep the native scrollbar range steady while the pointer is held');
+  await pane.evaluate(node=>node.dispatchEvent(new PointerEvent('pointerup',{button:0,pointerType:'mouse',bubbles:true})));
   await expect.poll(()=>pane.evaluate((node,held)=>{
    const row=node.querySelector('[data-message-id="'+CSS.escape(held.id)+'"]');
    const first=[...node.querySelectorAll('[data-message-id]')].find(item=>item.getBoundingClientRect().height>0);

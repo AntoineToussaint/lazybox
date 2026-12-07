@@ -11,12 +11,12 @@ export async function checkCompoundLearningPage(page, fixture) {
   reviews.delete(id);
   entry.meta.id = archiveId;
   reviews.set(archiveId, entry);
-  const card = page.getByRole('list', { name: 'Extension catalog' }).locator('li').filter({ has: page.getByText('Compound Engineering', { exact: true }) });
+  const card = page.getByRole('list', { name: 'Extension catalog' }).locator('li').filter({ has: page.getByText('Lessons', { exact: true }) });
   await card.getByRole('button', { name: 'Install', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Allow Compound Engineering?' }).getByRole('button', { name: 'Allow and turn on' }).click();
-  const region = page.getByRole('region', { name: 'Compound Engineering reviews' });
+  await page.getByRole('dialog', { name: 'Allow Lessons?' }).getByRole('button', { name: 'Allow and turn on' }).click();
+  const region = page.getByRole('region', { name: 'Lessons reviews' });
   await region.getByLabel('Workspace').selectOption('beta');
-  await expect(region).toContainText('An archive with no new lesson creates no proposal');
+  await expect(region).toContainText('including one that found no new lesson');
   await region.getByLabel('Workspace').selectOption('alpha');
   await region.getByRole('button', { name: 'Archive review for retry handling' }).click();
   await expect(region).toContainText(content);

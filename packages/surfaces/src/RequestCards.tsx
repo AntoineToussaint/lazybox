@@ -15,6 +15,8 @@ import { ConversationRequestCard } from './ConversationRequestCard';
 import { ProfileProposalCard } from './ProfileProposalCard';
 import './requests.css';
 import { humanError } from './human-error';
+import { actionEnabled, runAction, useActionRevision } from './actions';
+import { isKnowMeAnswer } from './know-me-model';
 
 /**
  * The agent's questions and approvals, answered in place, at least as well as
@@ -236,7 +238,7 @@ function QuestionCard({ request, api, session, onError, position, canRemember = 
       onSubmit={() => void send()} complete={complete}/>)}
     {/* The raw request is a diagnostic: shown only for a question Lazybox could not read. */}
     {!questions.length && <details className="request-metadata"><summary>Request details</summary><CodeBlock text={JSON.stringify(data, null, 2)} language="json"/><small className="mono">{request.requestId}</small></details>}
-    {canRemember && questions.length > 0 && questions.every(q => !q.secret) && <label><input type="checkbox" checked={remember} onChange={event => setRemember(event.target.checked)}/> Let Clone Me reuse this answer for identical questions in this workspace</label>}
+    {canRemember && questions.length > 0 && questions.every(q => !q.secret) && <label><input type="checkbox" checked={remember} onChange={event => setRemember(event.target.checked)}/> Let Know Me reuse this answer for identical questions in this workspace</label>}
     <footer className="question-footer">
       <small className="question-hint" aria-hidden="true">{questions.some(q => q.options.length) ? '1–9 to choose · ↑↓ to move · ' : ''}⌘↵ to send</small>
       <button type="button" className="primary question-send" disabled={waiting || !complete} onClick={() => void send()}>{waiting ? 'Sending…' : 'Send answer'}</button>
@@ -297,9 +299,18 @@ function QuestionField({ question: q, index, total, answer, disabled, onPick, on
 
 /* ───────────────────────── In the transcript ───────────────────────── */
 
+/** Who answered for the person: Know Me, with a link to why in its answer log, or the agent named. */
+function AnsweredBy({ note }: { note: Extract<AnswerNote, { kind: 'answered' }> }) {
+  useActionRevision();
+  if (!note.from) return null;
+  if (!isKnowMeAnswer(note.from)) return <strong>{note.from} · </strong>;
+  const why = !!note.operationId && actionEnabled('know-me.open');
+  return <><strong>Answered by Know Me</strong>{why && <> <button type="button" className="request-answered-why" title="Open this answer in Know Me’s answer log" onClick={() => runAction('know-me.open', note.operationId)}>Why?</button></>} · </>;
+}
+
 /** How a request was answered: one quiet line where it was asked. */
 export function AnsweredLine({ note }: { note: AnswerNote }) {
-  if (note.kind === 'answered') return <div className="request-answered" role="note" data-kind="answered"><Icon name="check" size={13}/><span>{note.from && <strong>{note.from} · </strong>}{note.answers.map((a, i) => <span key={i}>{i > 0 && ' · '}{a.question}: <strong>{a.answer}</strong></span>)}</span></div>;
+  if (note.kind === 'answered') return <div className="request-answered" role="note" data-kind="answered"><Icon name="check" size={13}/><span><AnsweredBy note={note}/>{note.answers.map((a, i) => <span key={i}>{i > 0 && ' · '}{a.question}: <strong>{a.answer}</strong></span>)}</span></div>;
   if (note.kind === 'always') return <div className="request-answered" role="note" data-kind="always"><Icon name="shield" size={13}/><span>Always allowed <strong><CodeText text={note.label}/></strong>{note.scope ? ` ${scopeWords(note.scope)}` : ''}</span></div>;
   return <div className="request-answered" role="note" data-kind="declined"><Icon name="close" size={13}/><span>Denied {note.tool}{note.target ? <> · <code>{note.target.length > 80 ? note.target.slice(0, 79) + '…' : note.target}</code></> : null}{note.reason ? <> — “{note.reason}”</> : null}</span></div>;
 }

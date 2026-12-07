@@ -1,0 +1,10 @@
+/* "Remember?" under one of the person's messages (RememberChip.tsx): aligned
+   with the message, one quiet line that wraps only when it must. The message
+   above keeps its bottom margin, so the chip tucks up under it. */
+.message.operation_accepted:has(+ .remember-chip) { margin-bottom: 4px; }
+.remember-chip { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; row-gap: 2px; width: fit-content; max-width: 100%; box-sizing: border-box; margin: 0 0 14px; padding: 2px 4px 2px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--text-muted); font-size: calc(12px * var(--text-scale, 1)); line-height: 1.5; }
+.remember-chip > svg { flex: none; color: var(--accent); }
+.remember-chip-label { font-weight: 600; color: var(--text); }
+.remember-chip-rule { color: var(--text); overflow-wrap: anywhere; }
+.remember-chip button { min-height: 0; padding: 2px 8px; border-radius: 999px; font: inherit; white-space: nowrap; }
+.remember-chip-done { padding-right: 10px; border-style: dashed; }

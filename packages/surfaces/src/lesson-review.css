@@ -1,0 +1,5 @@
+/* LessonReview.tsx: the review conversation's bar that finishes the close it was started from. */
+.lesson-review-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--surface-raised, var(--bg-subtle));font-size:calc(12.5px * var(--text-scale));color:var(--text-secondary)}
+.lesson-review-bar>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.lesson-review-bar>button{flex:none;padding:4px 10px;border:1px solid var(--line-strong);border-radius:6px}
+.lesson-review-bar>.lesson-review-error{flex-basis:100%;color:var(--danger-strong)}

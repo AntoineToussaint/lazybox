@@ -105,12 +105,149 @@ and the Extensions panel show it before approval. Older manifests are listed
 under Other. The bundled screenshots use fixture data and can be refreshed
 with `node scripts/capture-extension-previews.mjs`.
 
-Archive reviews and coding-style interviews read bounded excerpts. When recent tool output fills the journal excerpt, the Runner retrieves the initiating user message from its turn index so the review still has the request and its citation.
+Archive reviews and Know Me's learning read bounded excerpts. When recent tool output fills the journal excerpt, the Runner retrieves the initiating user message from its turn index so the review still has the request and its citation.
 
-Clone Me uses the Runner-managed `answer:preferences` grant. Open **Teach Clone Me** on the Clone Me details page in Settings → Extensions to describe coding style, testing expectations and decisions you want to make. The interview suggests explicit preferences found in retained messages. **Learn from recent conversations** asks a read-only assistant on your most recent coding account to find explicit preferences and tailor follow-up questions from bounded conversation excerpts. Each suggested coding preference quotes a complete line you wrote, including its conditions. Inferred preferences can be explored in the interview. The same review proposes entries for **About you** (your background, your expertise per area, your strengths, what you are growing in, how to talk to you), each with the quote from your own messages it rests on; a proposal whose quote is not in a message you sent is dropped. Choose **Add** on the ones you accept. Saving shares the confirmed profile with coding agents. Saving only coding preferences keeps any About you edits made in Settings while the interview was open. If both editors change About you, the Runner asks you to reopen a stale interview before saving its changes. About you is the profile in Settings → Agents & workspaces ([ABOUT_YOU.md](../../ABOUT_YOU.md)). The interview lists saved answers by workspace and lets you forget individual answers. An owner can mark a non-secret answer for reuse in the same workspace. Before reusing it, the assistant checks the question, the saved answer and your current “ask me when” preferences. Authorization, disclosure, deployment, spending and destructive decisions stay with you. Older answers saved without a workspace are ignored. For new single-choice questions, the assistant considers choices named in your confirmed profile. Needs-input hooks fire immediately, including while the assistant is checking. A successful Clone Me answer resolves the pending question in the conversation.
+**Know Me** is the `clone-me` extension: its id, its `answer:preferences` grant and its state file (`<state>/clone-preferences.json`) keep their old names, so an installation and its approval made as *Clone Me* keep working. Its page is the extension's page in Settings → Extensions.
 
-Compound Engineering uses `review:archives`. Archiving a workspace or
-conversation starts a read-only summary assistant with recent conversation
-excerpts and the source account. Workspace reviews reserve evidence space across recent conversations and preserve the latest user corrections alongside agent responses. New reusable lessons appear in workspace Artifacts with proposed edits and verification steps. A review that finds no new lesson finishes without publishing a proposal.
-For a standalone conversation, the proposal stays in History as **Compound Engineering · documentation review**. Closing a tab leaves the conversation running. Programs in actions.yaml can
+- **About you** is the one profile Settings → Agents & workspaces → About you edits ([ABOUT_YOU.md](../../ABOUT_YOU.md)). The page saves it with the settings (`SaveRunnerSettings`), and an entry an agent proposes joins the same profile when you add it. There is no second copy.
+- **Style, Verification and Ask me about** are lists of items (`CloneProfile.preferences`), one line each, each with where it came from: *written* (you wrote it) or *learned*, with the conversation it was learned from when known. The Runner dates each item. Coding agents are told them in the `about-you` section of their briefing, a label and then the section's items, one per line: the same text the free-text profile gave, so the migration changes no running conversation's briefing. A profile saved before items is read as items, every non-blank line one item of its section, in order, and written as items on its next save; the text fields (`style`, `testing`, `ask_when`) stay, a line per item, for an older client, whose save keeps each line's item and where it came from.
+- **Learn from my conversations** asks a read-only assistant on your most recent coding account for preferences, each a complete line you wrote, filed under `style`, `testing` or `ask_when`; a line not in a message you sent is dropped. Each proposal names the conversation of yours it quotes. Questions it asks carry the section their answer belongs in. The same review proposes entries for About you, each with the quote it rests on. Nothing is saved until you add it; a proposal you dismiss is not proposed again.
+- **Remembered answers**: an owner can mark a non-secret answer for reuse in the same workspace (*Let Know Me reuse this answer*). Each can be forgotten. Older answers saved without a workspace are ignored.
+- **Answer routine questions for me** (`CloneProfile.auto_answer`): on once the extension is approved, off by the person's choice. While it is on, for a new single-choice question whose options one of your Style or Verification items names, or one with a remembered answer, the assistant checks that the preference applies, your *Ask me about* items, and that the question is not about authorization, disclosure, deployment, spending or destructive changes; it answers, or returns `ASK` with a reason. Off, no question is consulted on. A save that does not carry the switch keeps it. Needs-input hooks fire immediately, including while the assistant is checking.
+- **Answer activity** (`CloneProfile.activity`, `<state>/clone-activity.json`, the newest 200): each answer Know Me gave, with when, the workspace, the conversation, the question, the answer and why (the item that named it, or the remembered answer it reused), and each question it left to the person with the assistant's reason. Its id is the answer's operation id, so the conversation's *Answered by Know Me* line links to its entry (**Why?**).
+- **No Undo.** An answer is delivered to the agent as soon as it is applied, and the engine refuses a second answer to a resolved request, so an answer cannot be withdrawn before the agent acts. The log offers **Don't answer this kind of question again** instead, which deletes the item the answer rested on, or forgets the remembered answer it reused.
+
+**Lessons** (subtitle *Compound Engineering*) uses `review:archives`. Its
+id stays `compound-engineering` and its grant `review:archives`, so an install
+and its approval made under the old name keep working. It reviews work for
+lessons in two ways, and never reviews the same work twice. Both publish a
+typed report (below), and **Settings → Learning** gathers every proposal.
+
+**With the person, when closing work.** While it is on, the **Archive
+workspace**, **Delete workspace** and **Archive conversation** dialogs offer
+**Review this work for lessons first**. Choosing it archives and deletes
+nothing: it opens a review conversation, **Lessons from <workspace or
+conversation>**, and the work stays as it is. The review is a normal agent
+conversation in the same workspace, so it can read the repositories. It runs on
+the reviewed work's subscription, model and gateway, with permission **Ask**.
+Its first message, from Lazybox, carries the evidence the silent review reads:
+recent conversation excerpts, and each repository's `AGENTS.md` and the nested
+ones the work names. It asks the agent to summarise what happened, propose
+concrete lessons each with its evidence, and wait for the person's approval;
+the agent never edits the instruction files itself. The approved proposals are
+published as a `lessons.v1` document (`lazybox artifact template lessons`
+prints the format) with `lazybox artifact put FILE --id archive-…` to the
+review's report, which exists from the start (**Review in progress**). The
+Runner refuses a version that does not validate and names the reason, so the
+agent fixes it and puts it again. A review with no lesson publishes outcome
+`no-lessons`. The brief lists the lessons the person rejected, so they are not
+proposed again. A
+bar above the review conversation, **Review done? Finish closing …**, opens
+the close's own dialog (**Archive workspace…**, **Delete workspace…** or
+**Archive conversation…**), without offering the review again. Archiving the
+workspace from it ends the review conversation first, as archiving waits for
+the workspace's agents. **Review for lessons**, in a workspace's and a
+conversation's menus and in the command palette, starts the same review at
+any time. Asking again for the same work opens the review already started.
+The Runner refuses `StartLessonReview` while the extension or its grant is
+off. A deleted workspace whose artifacts are kept keeps the review's report:
+choose it, marked *(deleted workspace)*, on the extension's page.
+
+**Silently, when work is archived.** Declining the review archives as before,
+and the archive still starts the silent review: a read-only summary assistant
+with recent conversation excerpts and the source account. It is skipped when
+the person started a review of that work with them (the two share one claim per
+workspace or conversation). Deleting never starts it. Workspace reviews reserve evidence space across recent conversations and preserve the latest user corrections alongside agent responses. The assistant answers with a `lessons.v1` document, or `NO_CHANGE`; the report, **Lessons · <workspace or conversation>**, is that document, or, for `NO_CHANGE`, a `no-lessons` record, so "reviewed, nothing new" is visible and never looks like "never ran". A reply that does not validate is published as **Review failed** with the reason.
+For a standalone conversation, the review stays in History as **Lessons · <conversation>**.
+
+**The `lessons.v1` report.** A JSON report (kind `report`, schema
+`lessons.v1`) with an `outcome` (`proposals`, `no-lessons` or
+`in-progress`), a `summary`, and `proposals`. Each proposal has an `id`, a
+one-line `title`, a `scope` (`repository`, with `target.path`, a workspace
+path such as `api/AGENTS.md` to a Markdown file, and `target.new` for a file
+the edit creates; or `personal`, with a `section`: `style`, `verification` or
+`ask`), the exact `edit` (`text`, and `find` for the text it replaces, which
+must appear once; without `find` the text is added at the end), an optional
+`rationale`, and 1 to 8 pieces of `evidence` (a verbatim `quote`, its
+`conversation` and the `turn` of its excerpt). Older prose reports stay
+Markdown and are listed as *Older report*.
+
+**The Learning inbox.** Settings → Learning, under the **Learning** heading
+with Know Me (linked to its own page), lists every pending lesson of every
+workspace, deleted ones whose artifacts are kept included, newest first, with
+its quoted evidence and **Open conversation**; the pending count badges the
+Learning section. Reviews without a proposal are listed as **Reviewed: no new
+lessons**, **Review in progress**, **Review failed** or **Older report**.
+The person's decisions are kept apart from the reports, in
+`lessons-inbox.json` in the Runner's state folder:
+
+- **Accept** on a repository lesson applies it as a pull request. Several
+  lessons of one repository can be selected and applied as one. The commit is
+  never made in the person's checkout or a worktree with their changes: the
+  Runner creates a fresh workspace, **Lessons · <date>**, on a new
+  `lessons/<date>` branch (`-2`, `-3`… when taken here or on origin) from the repository's
+  default branch, refreshed from origin first; makes the exact edits through
+  the workspace's confined file access; commits them (`docs(agents): …`);
+  pushes with the GitHub connection's credential; and opens the pull request,
+  whose body quotes each lesson's evidence and names its review, workspace,
+  conversation and turn; a quoted line that may hold a secret (the pattern
+  the Remember chips use) is withheld, since the repository may be public. Lazybox tracks it like any pull request a workspace
+  delivers, and the lessons become **Applied** with its link. A retry after a
+  failure resumes the same workspace and branch. Without a GitHub connection
+  the inbox says so, the lesson stays **Accepted**, and **Copy edit** copies
+  the file and the exact change.
+- **Add to Know Me** on a lesson about the person files it in their profile
+  (an item of Know Me's Style, Verification or Ask me about, learned from
+  the conversation its evidence quotes; Know Me must be on) and marks it
+  applied.
+- **Edit** replaces the exact edit, validated as the report is.
+- A decision holds for the proposal it was made on: when the review
+  publishes again with other content under the same id, that is a new
+  lesson, pending, and the earlier decision (and edit) no longer applies.
+- **Reject** is remembered by the lesson's fingerprint (its scope, its file
+  within the repository or profile section, and its text, ignoring case and
+  spacing): the same lesson proposed by any later review is not pending again
+  (*You rejected this lesson in another review*), and both reviews are told
+  what the person rejected.
+
+The inbox's RPCs (`ListLessons`, `DecideLesson`, `ApplyLessons`,
+`AddLessonToKnowMe`) are owner only and refused while Lessons is off.
+
+<a id="remember-chips"></a>**"Remember?" chips.** Learning also happens where
+the person says what they want (`runner/remember_chips.go`). After the Runner
+accepts a message the person typed (not a snippet, a quick reply or anything
+Lazybox sent), and only while Lessons or Know Me is on:
+
+- **Detection.** Lines of up to 240 bytes that read like a rule (*always*,
+  *never*, *don't*, *prefer*, *from now on*, *make sure*…) and hold nothing
+  like a secret or an identifier (*token*, *password*, an email address, a
+  long key) are candidates; a message without one is not checked at all.
+  Otherwise one classifier pass runs in the background, through the same
+  read-only assistant as Know Me's learning, on the conversation's own
+  account and model: it is asked for at most one explicit, lasting rule, never
+  a one-off instruction for the task at hand. Its answer counts only if it is
+  a whole line the person wrote (the guard Know Me's learning uses, so "never
+  push unless the tests pass" is never offered as "never push"). It is not
+  offered when Know Me already keeps it or the person dismissed it there,
+  when it was dismissed on a chip, or when the person rejected it in the
+  Learning inbox (its lesson fingerprint), nor twice in one conversation.
+- **Budget.** Each message is checked at most once, and at most 30 checks run
+  in any 24 hours; both are counted in the Runner's state, so a restart does
+  not reset them.
+- **Storage and wire.** Chips live in `remember-chips.json` in the Runner's
+  state with the conversation and the message (its operation) they are under.
+  `Session.remember_chips` lists a conversation's chips, offered and decided
+  (dismissed ones are not listed), with what the person can choose now, so
+  every window shows them with the session it already reads.
+- **Choices** (`DecideRememberChip`, owner only; a chip is decided once):
+  *This repository* (Lessons on) publishes a `lessons.v1` report with one
+  repository proposal: `- <the rule>` added at the end of the nearest
+  AGENTS.md, from the conversation's directory up to its repository's root
+  (at a workspace's root, the repository the message names, or the first),
+  or the root's as a new file; its evidence is the quote, the conversation and
+  the message's turn. It waits in the inbox, pending, for Accept → pull
+  request like any lesson. *Just me* (Know Me on) files the rule through the
+  `AddPersonalLesson` seam: an item of Style, Verification or Ask me about,
+  learned from the conversation. *Dismiss* hides the chip and remembers the
+  rule. Closing a tab leaves the conversation running. Programs in actions.yaml can
 also subscribe to `workspace.archived` and `conversation.archived`.

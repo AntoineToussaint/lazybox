@@ -461,6 +461,9 @@ const (
 	OriginConversationBrief    = "conversation_brief"
 	OriginConversationStarted  = "conversation_started"
 	OriginConversationDeclined = "conversation_declined"
+	// Lessons' (Compound Engineering) brief to a conversation that reviews a piece of
+	// work for lessons with the person (runner/lesson_reviews.go).
+	OriginLessonReviewBrief = "lesson_review_brief"
 )
 
 // Delivery is "acknowledged" only if the provider actually replied. A pipe

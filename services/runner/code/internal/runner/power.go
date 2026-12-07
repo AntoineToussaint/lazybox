@@ -74,6 +74,13 @@ func (b *Bench) openPower() {
 	if _, err := b.power.Extensions.RetireUnshipped(time.Now()); err != nil {
 		log.Printf("extensions: retiring the ones Lazybox no longer ships: %v", err)
 	}
+	// An unedited copy of an older version of an example it still ships is
+	// updated to the current one, with what was approved; an edited one is
+	// only marked. Dev and Working may share the folder: the second waits for
+	// the first and finds nothing to do.
+	if _, err := b.power.Extensions.RefreshShipped(time.Now()); err != nil {
+		log.Printf("extensions: updating the ones Lazybox ships: %v", err)
+	}
 	b.ReconcileWorkspaceInstructions()
 	b.watchers.Add(1)
 	go func() {

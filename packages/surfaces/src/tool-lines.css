@@ -56,6 +56,7 @@ code.tool-target{font-family:var(--font-mono);font-size:calc(11.5px * var(--code
 .request-answered strong{font-weight:500;color:var(--text-secondary)}
 .request-answered span{min-width:0;overflow-wrap:anywhere}
 .request-answered code{font-family:var(--font-mono);font-size:calc(11.5px * var(--code-scale));color:var(--text-secondary)}
+.request-answered-why{padding:0;border:0;background:transparent;color:var(--accent);font:inherit;text-decoration:underline;cursor:pointer}
 .tool-thinking .tool-line-row{cursor:default}
 .tool-thinking .tool-line-row:hover{background:none;color:var(--text-subtle)}
 .tool-thinking[data-state=running] .tool-verb{color:var(--accent)}

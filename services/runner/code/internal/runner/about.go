@@ -26,7 +26,7 @@ var expertiseGuidance = map[string]string{
 const staleNote = "The person last confirmed this over six months ago: treat the levels as possibly out of date, and tell them when what you see contradicts one."
 
 // codingPreamble introduces the coding preferences the person confirmed in
-// Clone Me's interview: part of who they are, so part of this section.
+// Know Me: part of who they are, so part of this section.
 const codingPreamble = "Coding preferences they confirmed. Consult them for routine coding questions; ask the person when an answer is missing or conflicts with the task:"
 
 // aboutBriefing is the "about-you" section of a briefing: the person's

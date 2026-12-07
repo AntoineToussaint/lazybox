@@ -1,0 +1,22 @@
+/* Know Me (KnowMePage.tsx): lists of items, each with where it came from and its actions. */
+.know-me{display:grid;gap:.85rem;min-width:0}
+.know-me-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;width:100%;min-width:0}
+.know-me-list > li{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;min-width:0}
+.know-me-list > li[data-focused]{outline:2px solid var(--focus);outline-offset:1px}
+.know-me-list > li[data-declined] strong{color:var(--text-muted)}
+.know-me-item{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
+.know-me-item q{overflow-wrap:anywhere}
+.know-me-item input{margin-top:4px;width:100%}
+.know-me-source,.know-me-reason,.know-me-stopped,.know-me-item small{color:var(--text-muted);font-size:.9em}
+.know-me .link-button{padding:0;border:0;background:transparent;color:var(--accent);font:inherit;font-size:.9em;text-decoration:underline;cursor:pointer;text-align:start}
+.know-me-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px;flex:none;max-width:60%}
+.know-me-actions button{white-space:nowrap}
+.know-me-file{display:inline-flex;align-items:center;gap:4px;color:var(--text-muted);font-size:.9em}
+.know-me-file select{width:auto}
+.know-me-add,.know-me-edit{display:flex;gap:6px;width:100%}
+.know-me-add input,.know-me-edit input{flex:1;min-width:0}
+.know-me-learn{display:flex;align-items:center;gap:10px}
+.know-me-learn small{color:var(--text-muted)}
+.know-me-note{margin:12px 16px}
+.know-me-about-save{display:flex;align-items:center;justify-content:flex-end;gap:10px}
+.know-me-about-save .settings-error{margin:0}

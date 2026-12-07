@@ -20,6 +20,7 @@ import type { FileLink } from './file-reference';
 import { useTranscript } from './useTranscript';
 import { useLiveStatus } from './LiveIndicator';
 import { useExtensions } from './useExtensions';
+import { LessonReviewBar } from './LessonReview';
 import { extensionHasGrant } from './extension-grants';
 import { useRestartPreview } from './useRestartPreview';
 import { RewindPicker } from './RewindPicker';
@@ -952,6 +953,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
             {embedded && <><button type="button" onClick={() => showConversation({ collectionId: chatReview.workspaceId, sessionId: chatReview.asReviewer!.sourceSessionId })}>Open author conversation</button>
               <button type="button" onClick={() => showReview({ collectionId: chatReview.workspaceId, reviewId: chatReview.asReviewer!.id })}>Review tray</button></>}
           </div>}
+          {session?.lessonReview && <LessonReviewBar session={session}/>}
           {transcript.error && <TranscriptNotice error={transcript.error} onRetry={transcript.retry}/>}
           {handoffMessage && session?.collectionId && onOpenHandoff && <ConversationHandoff source={session} message={handoffMessage}
             open={onOpenHandoff} onClose={() => setHandoffMessage(undefined)}/>}

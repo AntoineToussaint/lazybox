@@ -165,17 +165,18 @@ export function requestNote(type: string, data: Record<string, any>, requestText
 
 /** How a request was answered, in one quiet line of the conversation. */
 export type AnswerNote =
-  | { kind: 'answered'; from?: string; answers: { question: string; answer: string }[] }
+  | { kind: 'answered'; from?: string; answers: { question: string; answer: string }[]; operationId?: string }
   | { kind: 'always'; tool: string; target: string; label: string; scope: string }
   | { kind: 'declined'; tool: string; target: string; reason: string };
 
-export function answerNote(note: RequestNote | undefined, response: Record<string, any>): AnswerNote | undefined {
+export function answerNote(note: RequestNote | undefined, response: Record<string, any>, operationId = ''): AnswerNote | undefined {
   if (response.kind === 'answer') {
     const answers = Object.entries(object(response.answers)).map(([key, values]) => {
       const q = note?.kind === 'question' ? note.questions.find(q => q.key === key) : undefined;
       return { question: q?.header || q?.text || key, answer: (Array.isArray(values) ? values : [values]).join(', ') };
     });
-    return answers.length ? { kind: 'answered', answers, ...(response.from ? {from: text(response.from)} : {}) } : undefined;
+    // Who answered for the person (Know Me), and the operation its log names.
+    return answers.length ? { kind: 'answered', answers, ...(response.from ? {from: text(response.from), ...(operationId ? { operationId } : {})} : {}) } : undefined;
   }
   if (response.kind !== 'approve') return;
   const tool = note?.kind === 'approval' ? note.tool : 'Request', target = note?.kind === 'approval' ? note.target : '';

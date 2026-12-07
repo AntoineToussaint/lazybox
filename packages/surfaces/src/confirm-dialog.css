@@ -31,3 +31,8 @@
 .confirm-dialog footer{margin-top:22px}
 /* Ticks every box above: a secondary footer button, apart from Cancel and the confirm button. */
 .confirm-dialog footer .confirm-check-all{margin-right:auto}
+/* Another way out than confirming (ConfirmDialog's alternative): a secondary button on a line of its own above
+   the usual ones, under the hint that says what it does. */
+.confirm-dialog footer:has(.confirm-alternative){flex-wrap:wrap;row-gap:10px}
+.confirm-dialog footer .confirm-alternative{order:-1;flex:1 0 100%;border:1px solid var(--line-strong);background:var(--surface-raised, transparent)}
+.confirm-alternative-hint{margin:14px 0 0;font-size:calc(12px * var(--text-scale));color:var(--text-muted)}

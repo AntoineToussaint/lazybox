@@ -36,20 +36,35 @@ const RetiredExtensionsDir = ".retired"
 // lazyboxAuthor is the author every bundled example's manifest names.
 const lazyboxAuthor = "Lazybox"
 
-// shippedFiles is every file of every version of the examples Lazybox no
-// longer bundles, by SHA-256 (scripts/retired-extensions.mjs writes it from
-// the repository's history).
+// shippedFiles is every version of every example Lazybox ever bundled, still
+// shipped or retired, by the SHA-256 of each file
+// (scripts/shipped-extensions.mjs writes it from the history of main and this
+// checkout).
 //
-//go:embed retired_extensions.json
+//go:embed shipped_extensions.json
 var shippedFiles []byte
 
-type retiredCatalog struct {
-	Extensions map[string]struct {
-		Files map[string][]string `json:"files"`
-		// StarterShared are sums the starter also wrote: they say nothing of
-		// where a folder came from.
-		StarterShared []string `json:"starterShared"`
-	} `json:"extensions"`
+type shippedCatalog struct {
+	Extensions map[string]shippedEntry `json:"extensions"`
+}
+
+type shippedEntry struct {
+	// Files: every SHA-256 each file had in any version.
+	Files map[string][]string `json:"files"`
+	// StarterShared are sums the starter also wrote: they say nothing of
+	// where a folder came from.
+	StarterShared []string `json:"starterShared"`
+	// Versions: each shipped version, oldest first, as the index of each of
+	// its files' sum in Files.
+	Versions []map[string]int `json:"versions"`
+}
+
+func parseShippedCatalog() (shippedCatalog, error) {
+	var catalog shippedCatalog
+	if err := json.Unmarshal(shippedFiles, &catalog); err != nil {
+		return catalog, fmt.Errorf("shipped extensions catalog: %w", err)
+	}
+	return catalog, nil
 }
 
 func (e *Extensions) retiredPath() string {
@@ -66,9 +81,9 @@ func (e *Extensions) retiredPath() string {
 // holds none of the shipped files and does not name Lazybox as its author
 // (the person's own, under the same name) is never touched. Running it again does nothing: what it retired is gone.
 func (e *Extensions) RetireUnshipped(now time.Time) ([]RetiredExtension, error) {
-	var catalog retiredCatalog
-	if err := json.Unmarshal(shippedFiles, &catalog); err != nil {
-		return nil, fmt.Errorf("retired extensions catalog: %w", err)
+	catalog, err := parseShippedCatalog()
+	if err != nil {
+		return nil, err
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()

@@ -98,7 +98,7 @@ func rpcError(err error) error {
 	if errors.Is(err, journal.ErrFull) || errors.Is(err, runner.ErrRepositoryRequestLimit) || errors.Is(err, runner.ErrConversationStartLimit) {
 		code = codes.ResourceExhausted
 	}
-	if errors.Is(err, runner.ErrInvalidRepositoryRequest) || errors.Is(err, runner.ErrInvalidConversationStart) || errors.Is(err, agent.ErrInvalidModel) {
+	if errors.Is(err, runner.ErrInvalidRepositoryRequest) || errors.Is(err, runner.ErrInvalidConversationStart) || errors.Is(err, runner.ErrInvalidLessonReview) || errors.Is(err, agent.ErrInvalidModel) {
 		code = codes.InvalidArgument
 	}
 	return grpcError(code, err)
@@ -598,7 +598,10 @@ func (s *Service) apply(ctx context.Context, r *pb.ApplyRequest, origin *agent.O
 		}
 	}
 	if prompt != nil && receipt.Error == "" {
-		s.Bench.RecordPrompt(e, p.OperationId, prompt.Text, promptSource(prompt.Source))
+		source := promptSource(prompt.Source)
+		s.Bench.RecordPrompt(e, p.OperationId, prompt.Text, source)
+		// A lasting rule in it may be offered on a chip; checked in the background.
+		s.Bench.OfferRememberChip(e, p.OperationId, prompt.Text, source.Kind)
 	}
 	if briefing.Text != "" && receipt.Error == "" {
 		// The message, and the update with it, is accepted. If recording that
@@ -1276,6 +1279,11 @@ func (s *Service) sessionView(ctx context.Context, e *runner.Execution) (*pb.Ses
 	}
 	view.PinnedAtUnixMillis = record.PinnedAt
 	view.ArchivedAtUnixMillis = record.ArchivedAt
+	if r, ok := s.Bench.LessonReviewOf(e); ok {
+		view.LessonReview = &pb.LessonReview{CollectionId: r.Workspace, ConversationId: r.Conversation, SessionId: r.Session, Subject: r.Subject, Close: r.Close, ArtifactId: r.Artifact}
+	}
+	// The "Remember?" chips under the person's messages, kept with the conversation.
+	view.RememberChips = s.rememberChips(firstNonEmpty(record.ConversationID, e.ID))
 	// Creation order belongs to the conversation, not its latest continuation.
 	if record.ConversationID != record.ID {
 		root, err := s.Bench.History.Get(ctx, record.ConversationID)

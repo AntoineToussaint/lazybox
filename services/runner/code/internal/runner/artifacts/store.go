@@ -499,6 +499,10 @@ func (s *Store) create(ws, title, kind, content string, author Author, source So
 // identifies a round for idempotent retries across Runner restarts. An empty
 // TurnID preserves the original single-result behavior.
 func (s *Store) PublishReview(ws, id, title, content, schema string, source Source) (Document, error) {
+	return s.publishReview(ws, id, title, content, schema, "markdown", source)
+}
+
+func (s *Store) publishReview(ws, id, title, content, schema, format string, source Source) (Document, error) {
 	if err := validWorkspace(ws); err != nil {
 		return Document{}, err
 	}
@@ -524,7 +528,7 @@ func (s *Store) PublishReview(ws, id, title, content, schema string, source Sour
 		}
 		return s.document(existing, existing.Latest())
 	}
-	return s.createWithID(ws, id, title, "report", content, Author{Kind: "agent", SessionID: source.SessionID}, source, "", schema, "markdown", "")
+	return s.createWithID(ws, id, title, "report", content, Author{Kind: "agent", SessionID: source.SessionID}, source, "", schema, format, "")
 }
 
 func (s *Store) createWithID(ws, id, title, kind, content string, author Author, source Source, tracked, schema, format, creationDigest string, links ...Link) (Document, error) {
@@ -537,7 +541,7 @@ func (s *Store) createWithID(ws, id, title, kind, content string, author Author,
 		var header struct{ Schema string }
 		if json.Unmarshal([]byte(content), &header) == nil {
 			for _, candidate := range Kinds {
-				if header.Schema == candidate+".v1" || candidate == "spec" && (header.Schema == "spec.v2" || header.Schema == delivery.RequirementsSchema) || candidate == "report" && header.Schema == delivery.OutcomeSchema {
+				if header.Schema == candidate+".v1" || candidate == "spec" && (header.Schema == "spec.v2" || header.Schema == delivery.RequirementsSchema) || candidate == "report" && (header.Schema == delivery.OutcomeSchema || header.Schema == LessonsSchema) {
 					format = "json"
 					if kind == "" {
 						kind = candidate

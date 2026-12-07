@@ -754,6 +754,24 @@ const (
 	// RunnerServiceUpdateConfigFileProcedure is the fully-qualified name of the RunnerService's
 	// UpdateConfigFile RPC.
 	RunnerServiceUpdateConfigFileProcedure = "/lazybox.bench.v1.RunnerService/UpdateConfigFile"
+	// RunnerServiceStartLessonReviewProcedure is the fully-qualified name of the RunnerService's
+	// StartLessonReview RPC.
+	RunnerServiceStartLessonReviewProcedure = "/lazybox.bench.v1.RunnerService/StartLessonReview"
+	// RunnerServiceListLessonsProcedure is the fully-qualified name of the RunnerService's ListLessons
+	// RPC.
+	RunnerServiceListLessonsProcedure = "/lazybox.bench.v1.RunnerService/ListLessons"
+	// RunnerServiceDecideLessonProcedure is the fully-qualified name of the RunnerService's
+	// DecideLesson RPC.
+	RunnerServiceDecideLessonProcedure = "/lazybox.bench.v1.RunnerService/DecideLesson"
+	// RunnerServiceApplyLessonsProcedure is the fully-qualified name of the RunnerService's
+	// ApplyLessons RPC.
+	RunnerServiceApplyLessonsProcedure = "/lazybox.bench.v1.RunnerService/ApplyLessons"
+	// RunnerServiceAddLessonToKnowMeProcedure is the fully-qualified name of the RunnerService's
+	// AddLessonToKnowMe RPC.
+	RunnerServiceAddLessonToKnowMeProcedure = "/lazybox.bench.v1.RunnerService/AddLessonToKnowMe"
+	// RunnerServiceDecideRememberChipProcedure is the fully-qualified name of the RunnerService's
+	// DecideRememberChip RPC.
+	RunnerServiceDecideRememberChipProcedure = "/lazybox.bench.v1.RunnerService/DecideRememberChip"
 	// RunnerServiceGetCloneProfileProcedure is the fully-qualified name of the RunnerService's
 	// GetCloneProfile RPC.
 	RunnerServiceGetCloneProfileProcedure = "/lazybox.bench.v1.RunnerService/GetCloneProfile"
@@ -784,6 +802,9 @@ const (
 	// RunnerServiceInstallExampleExtensionProcedure is the fully-qualified name of the RunnerService's
 	// InstallExampleExtension RPC.
 	RunnerServiceInstallExampleExtensionProcedure = "/lazybox.bench.v1.RunnerService/InstallExampleExtension"
+	// RunnerServiceDiffShippedExtensionProcedure is the fully-qualified name of the RunnerService's
+	// DiffShippedExtension RPC.
+	RunnerServiceDiffShippedExtensionProcedure = "/lazybox.bench.v1.RunnerService/DiffShippedExtension"
 	// RunnerServiceOpenExtensionPanelProcedure is the fully-qualified name of the RunnerService's
 	// OpenExtensionPanel RPC.
 	RunnerServiceOpenExtensionPanelProcedure = "/lazybox.bench.v1.RunnerService/OpenExtensionPanel"
@@ -1461,6 +1482,38 @@ type RunnerServiceClient interface {
 	// Owner only. Sandboxed panel extensions (EXTENSIONS.md): the folders in the
 	// config folder's extensions/, each with what its manifest asks for, what
 	// the person approved, and its state. Reloaded every second.
+	// Owner only. Compound Engineering (EXTENSIONS.md): a conversation in the
+	// workspace that reviews a piece of work for lessons with the person: what
+	// happened, and proposed edits to the repository instructions, each with its
+	// evidence, written only once the person approves. Refused while the
+	// extension or its review:archives grant is off. One review per piece of
+	// work: asking again returns the review already started.
+	StartLessonReview(context.Context, *connect.Request[gen.StartLessonReviewRequest]) (*connect.Response[gen.SessionResponse], error)
+	// Owner only. The Learning inbox (EXTENSIONS.md, "Lessons"): every lesson
+	// the reviews proposed (lessons.v1 reports) across all workspaces, deleted
+	// ones whose artifacts were kept included, with the person's decision on
+	// each, and the reviews that proposed nothing ("Reviewed: no new lessons").
+	// Refused while Lessons or its review:archives grant is off.
+	ListLessons(context.Context, *connect.Request[gen.ListLessonsRequest]) (*connect.Response[gen.LessonInbox], error)
+	// Owner only. Accept, reject (remembered: the same lesson is not proposed
+	// again) or edit one proposed lesson.
+	DecideLesson(context.Context, *connect.Request[gen.DecideLessonRequest]) (*connect.Response[gen.LessonProposal], error)
+	// Owner only. Applies repository lessons of one repository as one pull
+	// request: a fresh workspace on a lessons/<date> branch from the default
+	// branch, the edits committed and pushed, the pull request opened and
+	// tracked; the lessons become applied. Refused (failed_precondition)
+	// without a GitHub connection: the person copies the edit instead.
+	ApplyLessons(context.Context, *connect.Request[gen.ApplyLessonsRequest]) (*connect.Response[gen.LessonApplication], error)
+	// Owner only. Files a personal lesson in the person's profile (the Know Me
+	// seam, runner.AddPersonalLesson) and marks it applied.
+	AddLessonToKnowMe(context.Context, *connect.Request[gen.AddLessonToKnowMeRequest]) (*connect.Response[gen.LessonProposal], error)
+	// Owner only. The person's choice on a "Remember?" chip under one of their
+	// messages (Session.remember_chips): "repository" proposes the rule as a
+	// lesson for the nearest AGENTS.md, pending in the Learning inbox (Lessons
+	// must be on); "personal" adds it to Know Me (the AddPersonalLesson seam;
+	// Know Me must be on); "dismiss" hides it, and the same rule is not offered
+	// again. A chip is decided once; the same choice again returns it.
+	DecideRememberChip(context.Context, *connect.Request[gen.DecideRememberChipRequest]) (*connect.Response[gen.RememberChip], error)
 	GetCloneProfile(context.Context, *connect.Request[gen.GetCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error)
 	SaveCloneProfile(context.Context, *connect.Request[gen.SaveCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error)
 	// An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
@@ -1480,8 +1533,13 @@ type RunnerServiceClient interface {
 	SetExtensionEnabled(context.Context, *connect.Request[gen.SetExtensionEnabledRequest]) (*connect.Response[gen.Extensions], error)
 	// Owner only. Deletes an extension's folder and its approval.
 	RemoveExtension(context.Context, *connect.Request[gen.RemoveExtensionRequest]) (*connect.Response[gen.Extensions], error)
-	// Owner only. Copies one of the bundled examples into the folder, not yet approved.
+	// Owner only. Copies one of the bundled examples into the folder, not yet
+	// approved; with replace_edited, replaces the installed copy with it.
 	InstallExampleExtension(context.Context, *connect.Request[gen.InstallExampleExtensionRequest]) (*connect.Response[gen.Extensions], error)
+	// Owner only. How an installed copy of a bundled example differs from the
+	// version Lazybox ships now, file by file (EXTENSIONS.md, "When Lazybox
+	// updates a bundled extension").
+	DiffShippedExtension(context.Context, *connect.Request[gen.DiffShippedExtensionRequest]) (*connect.Response[gen.ShippedExtensionDiff], error)
 	// Owner only. Opens one panel of a running extension: the address of its
 	// sandboxed page on the extension content origin, and the credential the
 	// app's bridge calls the Runner with for it, which admits its approved
@@ -3017,6 +3075,42 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("UpdateConfigFile")),
 			connect.WithClientOptions(opts...),
 		),
+		startLessonReview: connect.NewClient[gen.StartLessonReviewRequest, gen.SessionResponse](
+			httpClient,
+			baseURL+RunnerServiceStartLessonReviewProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("StartLessonReview")),
+			connect.WithClientOptions(opts...),
+		),
+		listLessons: connect.NewClient[gen.ListLessonsRequest, gen.LessonInbox](
+			httpClient,
+			baseURL+RunnerServiceListLessonsProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ListLessons")),
+			connect.WithClientOptions(opts...),
+		),
+		decideLesson: connect.NewClient[gen.DecideLessonRequest, gen.LessonProposal](
+			httpClient,
+			baseURL+RunnerServiceDecideLessonProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("DecideLesson")),
+			connect.WithClientOptions(opts...),
+		),
+		applyLessons: connect.NewClient[gen.ApplyLessonsRequest, gen.LessonApplication](
+			httpClient,
+			baseURL+RunnerServiceApplyLessonsProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ApplyLessons")),
+			connect.WithClientOptions(opts...),
+		),
+		addLessonToKnowMe: connect.NewClient[gen.AddLessonToKnowMeRequest, gen.LessonProposal](
+			httpClient,
+			baseURL+RunnerServiceAddLessonToKnowMeProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("AddLessonToKnowMe")),
+			connect.WithClientOptions(opts...),
+		),
+		decideRememberChip: connect.NewClient[gen.DecideRememberChipRequest, gen.RememberChip](
+			httpClient,
+			baseURL+RunnerServiceDecideRememberChipProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("DecideRememberChip")),
+			connect.WithClientOptions(opts...),
+		),
 		getCloneProfile: connect.NewClient[gen.GetCloneProfileRequest, gen.CloneProfile](
 			httpClient,
 			baseURL+RunnerServiceGetCloneProfileProcedure,
@@ -3075,6 +3169,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+RunnerServiceInstallExampleExtensionProcedure,
 			connect.WithSchema(runnerServiceMethods.ByName("InstallExampleExtension")),
+			connect.WithClientOptions(opts...),
+		),
+		diffShippedExtension: connect.NewClient[gen.DiffShippedExtensionRequest, gen.ShippedExtensionDiff](
+			httpClient,
+			baseURL+RunnerServiceDiffShippedExtensionProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("DiffShippedExtension")),
 			connect.WithClientOptions(opts...),
 		),
 		openExtensionPanel: connect.NewClient[gen.OpenExtensionPanelRequest, gen.ExtensionPanelSession](
@@ -3445,6 +3545,12 @@ type runnerServiceClient struct {
 	completeUiRequest            *connect.Client[gen.CompleteUiRequestRequest, gen.UiRequest]
 	getConfigFiles               *connect.Client[gen.GetConfigFilesRequest, gen.ConfigFiles]
 	updateConfigFile             *connect.Client[gen.UpdateConfigFileRequest, gen.ConfigFiles]
+	startLessonReview            *connect.Client[gen.StartLessonReviewRequest, gen.SessionResponse]
+	listLessons                  *connect.Client[gen.ListLessonsRequest, gen.LessonInbox]
+	decideLesson                 *connect.Client[gen.DecideLessonRequest, gen.LessonProposal]
+	applyLessons                 *connect.Client[gen.ApplyLessonsRequest, gen.LessonApplication]
+	addLessonToKnowMe            *connect.Client[gen.AddLessonToKnowMeRequest, gen.LessonProposal]
+	decideRememberChip           *connect.Client[gen.DecideRememberChipRequest, gen.RememberChip]
 	getCloneProfile              *connect.Client[gen.GetCloneProfileRequest, gen.CloneProfile]
 	saveCloneProfile             *connect.Client[gen.SaveCloneProfileRequest, gen.CloneProfile]
 	proposeAboutYou              *connect.Client[gen.ProposeAboutYouRequest, gen.AboutSuggestion]
@@ -3455,6 +3561,7 @@ type runnerServiceClient struct {
 	setExtensionEnabled          *connect.Client[gen.SetExtensionEnabledRequest, gen.Extensions]
 	removeExtension              *connect.Client[gen.RemoveExtensionRequest, gen.Extensions]
 	installExampleExtension      *connect.Client[gen.InstallExampleExtensionRequest, gen.Extensions]
+	diffShippedExtension         *connect.Client[gen.DiffShippedExtensionRequest, gen.ShippedExtensionDiff]
 	openExtensionPanel           *connect.Client[gen.OpenExtensionPanelRequest, gen.ExtensionPanelSession]
 	listWorkspaceRepositories    *connect.Client[gen.ListWorkspaceRepositoriesRequest, gen.WorkspaceRepositories]
 	requestRepository            *connect.Client[gen.RequestRepositoryRequest, gen.RepositoryRequest]
@@ -4726,6 +4833,36 @@ func (c *runnerServiceClient) UpdateConfigFile(ctx context.Context, req *connect
 	return c.updateConfigFile.CallUnary(ctx, req)
 }
 
+// StartLessonReview calls lazybox.bench.v1.RunnerService.StartLessonReview.
+func (c *runnerServiceClient) StartLessonReview(ctx context.Context, req *connect.Request[gen.StartLessonReviewRequest]) (*connect.Response[gen.SessionResponse], error) {
+	return c.startLessonReview.CallUnary(ctx, req)
+}
+
+// ListLessons calls lazybox.bench.v1.RunnerService.ListLessons.
+func (c *runnerServiceClient) ListLessons(ctx context.Context, req *connect.Request[gen.ListLessonsRequest]) (*connect.Response[gen.LessonInbox], error) {
+	return c.listLessons.CallUnary(ctx, req)
+}
+
+// DecideLesson calls lazybox.bench.v1.RunnerService.DecideLesson.
+func (c *runnerServiceClient) DecideLesson(ctx context.Context, req *connect.Request[gen.DecideLessonRequest]) (*connect.Response[gen.LessonProposal], error) {
+	return c.decideLesson.CallUnary(ctx, req)
+}
+
+// ApplyLessons calls lazybox.bench.v1.RunnerService.ApplyLessons.
+func (c *runnerServiceClient) ApplyLessons(ctx context.Context, req *connect.Request[gen.ApplyLessonsRequest]) (*connect.Response[gen.LessonApplication], error) {
+	return c.applyLessons.CallUnary(ctx, req)
+}
+
+// AddLessonToKnowMe calls lazybox.bench.v1.RunnerService.AddLessonToKnowMe.
+func (c *runnerServiceClient) AddLessonToKnowMe(ctx context.Context, req *connect.Request[gen.AddLessonToKnowMeRequest]) (*connect.Response[gen.LessonProposal], error) {
+	return c.addLessonToKnowMe.CallUnary(ctx, req)
+}
+
+// DecideRememberChip calls lazybox.bench.v1.RunnerService.DecideRememberChip.
+func (c *runnerServiceClient) DecideRememberChip(ctx context.Context, req *connect.Request[gen.DecideRememberChipRequest]) (*connect.Response[gen.RememberChip], error) {
+	return c.decideRememberChip.CallUnary(ctx, req)
+}
+
 // GetCloneProfile calls lazybox.bench.v1.RunnerService.GetCloneProfile.
 func (c *runnerServiceClient) GetCloneProfile(ctx context.Context, req *connect.Request[gen.GetCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error) {
 	return c.getCloneProfile.CallUnary(ctx, req)
@@ -4774,6 +4911,11 @@ func (c *runnerServiceClient) RemoveExtension(ctx context.Context, req *connect.
 // InstallExampleExtension calls lazybox.bench.v1.RunnerService.InstallExampleExtension.
 func (c *runnerServiceClient) InstallExampleExtension(ctx context.Context, req *connect.Request[gen.InstallExampleExtensionRequest]) (*connect.Response[gen.Extensions], error) {
 	return c.installExampleExtension.CallUnary(ctx, req)
+}
+
+// DiffShippedExtension calls lazybox.bench.v1.RunnerService.DiffShippedExtension.
+func (c *runnerServiceClient) DiffShippedExtension(ctx context.Context, req *connect.Request[gen.DiffShippedExtensionRequest]) (*connect.Response[gen.ShippedExtensionDiff], error) {
+	return c.diffShippedExtension.CallUnary(ctx, req)
 }
 
 // OpenExtensionPanel calls lazybox.bench.v1.RunnerService.OpenExtensionPanel.
@@ -5491,6 +5633,38 @@ type RunnerServiceHandler interface {
 	// Owner only. Sandboxed panel extensions (EXTENSIONS.md): the folders in the
 	// config folder's extensions/, each with what its manifest asks for, what
 	// the person approved, and its state. Reloaded every second.
+	// Owner only. Compound Engineering (EXTENSIONS.md): a conversation in the
+	// workspace that reviews a piece of work for lessons with the person: what
+	// happened, and proposed edits to the repository instructions, each with its
+	// evidence, written only once the person approves. Refused while the
+	// extension or its review:archives grant is off. One review per piece of
+	// work: asking again returns the review already started.
+	StartLessonReview(context.Context, *connect.Request[gen.StartLessonReviewRequest]) (*connect.Response[gen.SessionResponse], error)
+	// Owner only. The Learning inbox (EXTENSIONS.md, "Lessons"): every lesson
+	// the reviews proposed (lessons.v1 reports) across all workspaces, deleted
+	// ones whose artifacts were kept included, with the person's decision on
+	// each, and the reviews that proposed nothing ("Reviewed: no new lessons").
+	// Refused while Lessons or its review:archives grant is off.
+	ListLessons(context.Context, *connect.Request[gen.ListLessonsRequest]) (*connect.Response[gen.LessonInbox], error)
+	// Owner only. Accept, reject (remembered: the same lesson is not proposed
+	// again) or edit one proposed lesson.
+	DecideLesson(context.Context, *connect.Request[gen.DecideLessonRequest]) (*connect.Response[gen.LessonProposal], error)
+	// Owner only. Applies repository lessons of one repository as one pull
+	// request: a fresh workspace on a lessons/<date> branch from the default
+	// branch, the edits committed and pushed, the pull request opened and
+	// tracked; the lessons become applied. Refused (failed_precondition)
+	// without a GitHub connection: the person copies the edit instead.
+	ApplyLessons(context.Context, *connect.Request[gen.ApplyLessonsRequest]) (*connect.Response[gen.LessonApplication], error)
+	// Owner only. Files a personal lesson in the person's profile (the Know Me
+	// seam, runner.AddPersonalLesson) and marks it applied.
+	AddLessonToKnowMe(context.Context, *connect.Request[gen.AddLessonToKnowMeRequest]) (*connect.Response[gen.LessonProposal], error)
+	// Owner only. The person's choice on a "Remember?" chip under one of their
+	// messages (Session.remember_chips): "repository" proposes the rule as a
+	// lesson for the nearest AGENTS.md, pending in the Learning inbox (Lessons
+	// must be on); "personal" adds it to Know Me (the AddPersonalLesson seam;
+	// Know Me must be on); "dismiss" hides it, and the same rule is not offered
+	// again. A chip is decided once; the same choice again returns it.
+	DecideRememberChip(context.Context, *connect.Request[gen.DecideRememberChipRequest]) (*connect.Response[gen.RememberChip], error)
 	GetCloneProfile(context.Context, *connect.Request[gen.GetCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error)
 	SaveCloneProfile(context.Context, *connect.Request[gen.SaveCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error)
 	// An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
@@ -5510,8 +5684,13 @@ type RunnerServiceHandler interface {
 	SetExtensionEnabled(context.Context, *connect.Request[gen.SetExtensionEnabledRequest]) (*connect.Response[gen.Extensions], error)
 	// Owner only. Deletes an extension's folder and its approval.
 	RemoveExtension(context.Context, *connect.Request[gen.RemoveExtensionRequest]) (*connect.Response[gen.Extensions], error)
-	// Owner only. Copies one of the bundled examples into the folder, not yet approved.
+	// Owner only. Copies one of the bundled examples into the folder, not yet
+	// approved; with replace_edited, replaces the installed copy with it.
 	InstallExampleExtension(context.Context, *connect.Request[gen.InstallExampleExtensionRequest]) (*connect.Response[gen.Extensions], error)
+	// Owner only. How an installed copy of a bundled example differs from the
+	// version Lazybox ships now, file by file (EXTENSIONS.md, "When Lazybox
+	// updates a bundled extension").
+	DiffShippedExtension(context.Context, *connect.Request[gen.DiffShippedExtensionRequest]) (*connect.Response[gen.ShippedExtensionDiff], error)
 	// Owner only. Opens one panel of a running extension: the address of its
 	// sandboxed page on the extension content origin, and the credential the
 	// app's bridge calls the Runner with for it, which admits its approved
@@ -7043,6 +7222,42 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("UpdateConfigFile")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceStartLessonReviewHandler := connect.NewUnaryHandler(
+		RunnerServiceStartLessonReviewProcedure,
+		svc.StartLessonReview,
+		connect.WithSchema(runnerServiceMethods.ByName("StartLessonReview")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceListLessonsHandler := connect.NewUnaryHandler(
+		RunnerServiceListLessonsProcedure,
+		svc.ListLessons,
+		connect.WithSchema(runnerServiceMethods.ByName("ListLessons")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceDecideLessonHandler := connect.NewUnaryHandler(
+		RunnerServiceDecideLessonProcedure,
+		svc.DecideLesson,
+		connect.WithSchema(runnerServiceMethods.ByName("DecideLesson")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceApplyLessonsHandler := connect.NewUnaryHandler(
+		RunnerServiceApplyLessonsProcedure,
+		svc.ApplyLessons,
+		connect.WithSchema(runnerServiceMethods.ByName("ApplyLessons")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceAddLessonToKnowMeHandler := connect.NewUnaryHandler(
+		RunnerServiceAddLessonToKnowMeProcedure,
+		svc.AddLessonToKnowMe,
+		connect.WithSchema(runnerServiceMethods.ByName("AddLessonToKnowMe")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceDecideRememberChipHandler := connect.NewUnaryHandler(
+		RunnerServiceDecideRememberChipProcedure,
+		svc.DecideRememberChip,
+		connect.WithSchema(runnerServiceMethods.ByName("DecideRememberChip")),
+		connect.WithHandlerOptions(opts...),
+	)
 	runnerServiceGetCloneProfileHandler := connect.NewUnaryHandler(
 		RunnerServiceGetCloneProfileProcedure,
 		svc.GetCloneProfile,
@@ -7101,6 +7316,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		RunnerServiceInstallExampleExtensionProcedure,
 		svc.InstallExampleExtension,
 		connect.WithSchema(runnerServiceMethods.ByName("InstallExampleExtension")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceDiffShippedExtensionHandler := connect.NewUnaryHandler(
+		RunnerServiceDiffShippedExtensionProcedure,
+		svc.DiffShippedExtension,
+		connect.WithSchema(runnerServiceMethods.ByName("DiffShippedExtension")),
 		connect.WithHandlerOptions(opts...),
 	)
 	runnerServiceOpenExtensionPanelHandler := connect.NewUnaryHandler(
@@ -7711,6 +7932,18 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceGetConfigFilesHandler.ServeHTTP(w, r)
 		case RunnerServiceUpdateConfigFileProcedure:
 			runnerServiceUpdateConfigFileHandler.ServeHTTP(w, r)
+		case RunnerServiceStartLessonReviewProcedure:
+			runnerServiceStartLessonReviewHandler.ServeHTTP(w, r)
+		case RunnerServiceListLessonsProcedure:
+			runnerServiceListLessonsHandler.ServeHTTP(w, r)
+		case RunnerServiceDecideLessonProcedure:
+			runnerServiceDecideLessonHandler.ServeHTTP(w, r)
+		case RunnerServiceApplyLessonsProcedure:
+			runnerServiceApplyLessonsHandler.ServeHTTP(w, r)
+		case RunnerServiceAddLessonToKnowMeProcedure:
+			runnerServiceAddLessonToKnowMeHandler.ServeHTTP(w, r)
+		case RunnerServiceDecideRememberChipProcedure:
+			runnerServiceDecideRememberChipHandler.ServeHTTP(w, r)
 		case RunnerServiceGetCloneProfileProcedure:
 			runnerServiceGetCloneProfileHandler.ServeHTTP(w, r)
 		case RunnerServiceSaveCloneProfileProcedure:
@@ -7731,6 +7964,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceRemoveExtensionHandler.ServeHTTP(w, r)
 		case RunnerServiceInstallExampleExtensionProcedure:
 			runnerServiceInstallExampleExtensionHandler.ServeHTTP(w, r)
+		case RunnerServiceDiffShippedExtensionProcedure:
+			runnerServiceDiffShippedExtensionHandler.ServeHTTP(w, r)
 		case RunnerServiceOpenExtensionPanelProcedure:
 			runnerServiceOpenExtensionPanelHandler.ServeHTTP(w, r)
 		case RunnerServiceListWorkspaceRepositoriesProcedure:
@@ -8752,6 +8987,30 @@ func (UnimplementedRunnerServiceHandler) UpdateConfigFile(context.Context, *conn
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.UpdateConfigFile is not implemented"))
 }
 
+func (UnimplementedRunnerServiceHandler) StartLessonReview(context.Context, *connect.Request[gen.StartLessonReviewRequest]) (*connect.Response[gen.SessionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.StartLessonReview is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ListLessons(context.Context, *connect.Request[gen.ListLessonsRequest]) (*connect.Response[gen.LessonInbox], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ListLessons is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) DecideLesson(context.Context, *connect.Request[gen.DecideLessonRequest]) (*connect.Response[gen.LessonProposal], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.DecideLesson is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ApplyLessons(context.Context, *connect.Request[gen.ApplyLessonsRequest]) (*connect.Response[gen.LessonApplication], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ApplyLessons is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) AddLessonToKnowMe(context.Context, *connect.Request[gen.AddLessonToKnowMeRequest]) (*connect.Response[gen.LessonProposal], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.AddLessonToKnowMe is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) DecideRememberChip(context.Context, *connect.Request[gen.DecideRememberChipRequest]) (*connect.Response[gen.RememberChip], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.DecideRememberChip is not implemented"))
+}
+
 func (UnimplementedRunnerServiceHandler) GetCloneProfile(context.Context, *connect.Request[gen.GetCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.GetCloneProfile is not implemented"))
 }
@@ -8790,6 +9049,10 @@ func (UnimplementedRunnerServiceHandler) RemoveExtension(context.Context, *conne
 
 func (UnimplementedRunnerServiceHandler) InstallExampleExtension(context.Context, *connect.Request[gen.InstallExampleExtensionRequest]) (*connect.Response[gen.Extensions], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.InstallExampleExtension is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) DiffShippedExtension(context.Context, *connect.Request[gen.DiffShippedExtensionRequest]) (*connect.Response[gen.ShippedExtensionDiff], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.DiffShippedExtension is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) OpenExtensionPanel(context.Context, *connect.Request[gen.OpenExtensionPanelRequest]) (*connect.Response[gen.ExtensionPanelSession], error) {

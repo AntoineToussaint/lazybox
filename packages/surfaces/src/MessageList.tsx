@@ -33,6 +33,7 @@ import { LineageLine } from './AgentMessages';
 import { splitItemContext } from './item-context';
 import { QuotedItemChip } from './WorkItems';
 import { McpServersCard } from './McpServersCard';
+import { RememberChipSlot } from './RememberChip';
 
 const ownName = (id: string) => id;
 /** The start of a message, for its accessible name. */
@@ -236,9 +237,11 @@ export const MessageList = memo(function MessageList({ messages, visible, end: r
     const edit = onEdit && canEditPrompt(m) && editing !== m.id && <button type="button" className="prompt-edit" aria-label="Edit message" title="Edit this message and continue the conversation from here" onClick={() => setEditing(m.id)}><Icon name="pencil" size={11}/>Edit</button>;
     const editor = onEdit && editing === m.id && canEditPrompt(m) ? <PromptEditor text={m.text} onCancel={() => setEditing('')} onSubmit={async text => { await onEdit(m, text); setEditing(''); }}/> : undefined;
     const content = <MessageRow editor={editor} turnControl={m.type === 'operation_accepted' && <>{control}{edit}{onBranch && canRestartPrompt(m) && <button type="button" className="text-button" onClick={() => onBranch(m)}>Restart from here…</button>}</>} message={m} agentName={agentName} onOpenFile={onOpenFile} nameFor={nameFor} sessionId={sessionId} menu={menu} turn={turns?.get(m.id)} alwaysShowTime={alwaysShowTime}/>;
+    // Under the person's own message: "Remember?" when it states a lasting rule.
+    const chip = m.type === 'operation_accepted' && !m.origin && !m.command && editing !== m.id && <RememberChipSlot operationId={m.operationId}/>;
     return <Fragment key={m.id}>{mode && m.type === 'tools'
       ? <ToolLineContext.Provider value={{ ...scope, detail: mode }}>{content}</ToolLineContext.Provider>
-      : content}{checkpoint.marker(m.id)}</Fragment>;
+      : content}{chip}{checkpoint.marker(m.id)}</Fragment>;
   };
   return <>
     {hidden > 0 && <button type="button" className="show-earlier" onClick={onShowEarlier}>Show earlier messages <small>{hidden.toLocaleString()} more</small></button>}

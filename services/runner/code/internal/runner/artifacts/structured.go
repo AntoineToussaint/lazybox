@@ -14,7 +14,7 @@ import (
 //go:embed templates/*.json
 var templates embed.FS
 
-var starterNames = []string{"pr-walkthrough", "incident-timeline", "release-checklist", "roadmap", "mission-plan", "delivery-spec", "requirements"}
+var starterNames = []string{"pr-walkthrough", "incident-timeline", "release-checklist", "roadmap", "mission-plan", "delivery-spec", "requirements", "lessons"}
 
 // Template returns an editable artifact example by kind or named starter.
 func Template(kind string) (string, error) {
@@ -71,6 +71,9 @@ func validateStructured(kind, content string) error {
 			return fmt.Errorf("%w: %v", ErrInvalid, err)
 		}
 		return nil
+	case kind == "report" && schema == LessonsSchema:
+		_, err := ParseLessons(content)
+		return err
 	case kind == "report" && schema == delivery.OutcomeSchema:
 		if _, err := delivery.ParseOutcome(content); err != nil {
 			return fmt.Errorf("%w: %v", ErrInvalid, err)

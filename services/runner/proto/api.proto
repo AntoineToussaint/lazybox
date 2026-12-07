@@ -583,6 +583,38 @@ service RunnerService {
   // Owner only. Sandboxed panel extensions (EXTENSIONS.md): the folders in the
   // config folder's extensions/, each with what its manifest asks for, what
   // the person approved, and its state. Reloaded every second.
+  // Owner only. Compound Engineering (EXTENSIONS.md): a conversation in the
+  // workspace that reviews a piece of work for lessons with the person: what
+  // happened, and proposed edits to the repository instructions, each with its
+  // evidence, written only once the person approves. Refused while the
+  // extension or its review:archives grant is off. One review per piece of
+  // work: asking again returns the review already started.
+  rpc StartLessonReview(StartLessonReviewRequest) returns (SessionResponse);
+  // Owner only. The Learning inbox (EXTENSIONS.md, "Lessons"): every lesson
+  // the reviews proposed (lessons.v1 reports) across all workspaces, deleted
+  // ones whose artifacts were kept included, with the person's decision on
+  // each, and the reviews that proposed nothing ("Reviewed: no new lessons").
+  // Refused while Lessons or its review:archives grant is off.
+  rpc ListLessons(ListLessonsRequest) returns (LessonInbox);
+  // Owner only. Accept, reject (remembered: the same lesson is not proposed
+  // again) or edit one proposed lesson.
+  rpc DecideLesson(DecideLessonRequest) returns (LessonProposal);
+  // Owner only. Applies repository lessons of one repository as one pull
+  // request: a fresh workspace on a lessons/<date> branch from the default
+  // branch, the edits committed and pushed, the pull request opened and
+  // tracked; the lessons become applied. Refused (failed_precondition)
+  // without a GitHub connection: the person copies the edit instead.
+  rpc ApplyLessons(ApplyLessonsRequest) returns (LessonApplication);
+  // Owner only. Files a personal lesson in the person's profile (the Know Me
+  // seam, runner.AddPersonalLesson) and marks it applied.
+  rpc AddLessonToKnowMe(AddLessonToKnowMeRequest) returns (LessonProposal);
+  // Owner only. The person's choice on a "Remember?" chip under one of their
+  // messages (Session.remember_chips): "repository" proposes the rule as a
+  // lesson for the nearest AGENTS.md, pending in the Learning inbox (Lessons
+  // must be on); "personal" adds it to Know Me (the AddPersonalLesson seam;
+  // Know Me must be on); "dismiss" hides it, and the same rule is not offered
+  // again. A chip is decided once; the same choice again returns it.
+  rpc DecideRememberChip(DecideRememberChipRequest) returns (RememberChip);
   rpc GetCloneProfile(GetCloneProfileRequest) returns (CloneProfile);
   rpc SaveCloneProfile(SaveCloneProfileRequest) returns (CloneProfile);
   // An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
@@ -602,8 +634,13 @@ service RunnerService {
   rpc SetExtensionEnabled(SetExtensionEnabledRequest) returns (Extensions);
   // Owner only. Deletes an extension's folder and its approval.
   rpc RemoveExtension(RemoveExtensionRequest) returns (Extensions);
-  // Owner only. Copies one of the bundled examples into the folder, not yet approved.
+  // Owner only. Copies one of the bundled examples into the folder, not yet
+  // approved; with replace_edited, replaces the installed copy with it.
   rpc InstallExampleExtension(InstallExampleExtensionRequest) returns (Extensions);
+  // Owner only. How an installed copy of a bundled example differs from the
+  // version Lazybox ships now, file by file (EXTENSIONS.md, "When Lazybox
+  // updates a bundled extension").
+  rpc DiffShippedExtension(DiffShippedExtensionRequest) returns (ShippedExtensionDiff);
   // Owner only. Opens one panel of a running extension: the address of its
   // sandboxed page on the extension content origin, and the credential the
   // app's bridge calls the Runner with for it, which admits its approved
@@ -1722,6 +1759,13 @@ message Session {
   // attempts before it. The timeline of this attempt is shorter than its
   // predecessor's from there, so a reader must not keep what it read past it.
   uint64 cut_cursor = 51;
+  // Set on a conversation that reviews a piece of work for lessons.
+  LessonReview lesson_review = 52;
+  // "Remember?" chips under the person's messages in this conversation (its
+  // attempts included): a lasting rule they stated, offered to keep for the
+  // repository or for them, and the ones they kept. Dismissed ones are not
+  // listed. Kept in the Runner's state, so they outlive a reload or restart.
+  repeated RememberChip remember_chips = 53;
 }
 // AgentType is one kind of agent: a coding agent, a reviewer, an artifact
 // companion, an Ask Lazybox assistant. Clients read these instead of
@@ -4942,6 +4986,30 @@ message BrowserSettings {
 message ClearBrowserDataRequest {
   string collection_id = 1;
 }
+message StartLessonReviewRequest {
+  string collection_id = 1;
+  // The conversation reviewed (any attempt of it); empty reviews every
+  // conversation of the workspace.
+  string session_id = 2;
+  // The close the person started and is finishing after the review:
+  // archive_workspace, delete_workspace or archive_conversation; empty when
+  // the review was asked for at another time.
+  string close = 3;
+}
+// A conversation that reviews a piece of work for lessons (StartLessonReview).
+message LessonReview {
+  // The work reviewed: a workspace, and one of its conversations or none.
+  string collection_id = 1;
+  string conversation_id = 2;
+  // The reviewed conversation's latest attempt when the review started.
+  string session_id = 3;
+  // The workspace's or conversation's name when the review started.
+  string subject = 4;
+  // The close the person started (StartLessonReviewRequest.close).
+  string close = 5;
+  // The report the approved proposal is published to (an archive-… report).
+  string artifact_id = 6;
+}
 message GetCloneProfileRequest { bool learn_from_history = 1; }
 message RememberedCloneAnswer {
   string id = 1;
@@ -4963,6 +5031,77 @@ message CloneProfile {
   // Read only: profile entries learned from the person's conversations.
   // Drafts: none reaches a briefing until the person accepts it and saves.
   repeated AboutSuggestion about_suggestions = 9;
+  // Know Me's preferences, one item each (style, testing and ask_when are
+  // the same items, one per line, for an older client). A save uses them
+  // only with SaveCloneProfileRequest.items set.
+  repeated ClonePreference preferences = 10;
+  // Read only: what learning proposes, each filed under the section the
+  // model chose. Drafts: nothing is saved until the person adds one.
+  repeated CloneSuggestion proposals = 11;
+  // "Answer routine questions for me": Know Me answers a routine question
+  // only while it is on. On by default once the extension is approved; a save
+  // without it keeps the saved choice.
+  optional bool auto_answer = 12;
+  // Read only: what Know Me answered, and declined to answer, newest first.
+  repeated CloneAnswerActivity activity = 13;
+  // Read only: questions learning asks, each with the section the model
+  // proposes for the answer.
+  repeated CloneQuestion interview = 14;
+}
+// ClonePreference is one Know Me preference and where it came from.
+message ClonePreference {
+  string id = 1;
+  // "style", "testing" or "ask_when".
+  string section = 2;
+  // One line.
+  string text = 3;
+  // "written" (the person wrote it) or "learned" (from a conversation).
+  string source = 4;
+  // For a learned one, when known: the conversation it came from.
+  string collection_id = 5;
+  string session_id = 6;
+  string conversation_id = 7;
+  string conversation_title = 8;
+  // Read only: when it was added, in Unix milliseconds; 0 when not known.
+  int64 added_at_unix_millis = 9;
+}
+// CloneSuggestion is a preference learning proposes, quoting the person.
+message CloneSuggestion {
+  string text = 1;
+  // The section the model proposes: "style", "testing" or "ask_when".
+  string section = 2;
+  string collection_id = 3;
+  string session_id = 4;
+  string conversation_id = 5;
+  string conversation_title = 6;
+}
+// CloneQuestion is a question learning asks the person.
+message CloneQuestion {
+  string question = 1;
+  // The section the model proposes for the answer.
+  string section = 2;
+}
+// CloneAnswerActivity is one routine question Know Me answered, or declined
+// to answer, for the person.
+message CloneAnswerActivity {
+  // For an answer: the operation that answered (the journal's operationId).
+  string id = 1;
+  int64 at_unix_millis = 2;
+  string collection_id = 3;
+  string workspace = 4;
+  string session_id = 5;
+  string conversation_id = 6;
+  string conversation_title = 7;
+  string question = 8;
+  // The answer given; empty when it declined.
+  string answer = 9;
+  bool declined = 10;
+  // Why: the preference that named the answer, the remembered answer it
+  // reused, or why it left the question to the person.
+  string reason = 11;
+  // What it used: a preference, or a remembered answer.
+  string preference_id = 12;
+  string remembered_id = 13;
 }
 // AboutSuggestion is one profile entry an interview proposes, with the
 // person's own words it rests on.
@@ -5010,6 +5149,12 @@ message SaveCloneProfileRequest {
   // The About you values shown when the interview opened. If supplied on an
   // About edit, the Runner saves only while the current values still match.
   AboutYou expected_about_you = 4;
+  // profile.preferences is the whole list to save (a Know Me page). Without
+  // it, the Runner reads style, testing and ask_when as an older client
+  // wrote them, keeping each line's item and where it came from.
+  bool items = 5;
+  // Proposals the person dismissed: learning does not propose them again.
+  repeated string dismiss_suggestions = 6;
 }
 message ListExtensionsRequest { string known_catalog = 1; }
 message Extensions {
@@ -5025,6 +5170,46 @@ message Extensions {
   // Installed extensions Lazybox removed because it no longer ships them
   // (EXTENSIONS.md, When Lazybox stops shipping an extension), oldest first.
   repeated RetiredExtension retired = 7;
+  // Installed copies of bundled examples Lazybox replaced with the version it
+  // ships now (EXTENSIONS.md, When Lazybox updates a bundled extension),
+  // oldest first.
+  repeated UpdatedExtension updated = 8;
+}
+message UpdatedExtension {
+  string id = 1;
+  string old_name = 2;
+  string old_version = 3;
+  string name = 4;
+  string version = 5;
+  // The new version asks for grants or hosts that were not approved: it runs
+  // with what was until the person approves the rest.
+  bool needs_approval = 6;
+  int64 updated_at_unix_millis = 7;
+}
+// A copy of a bundled example the person edited: the version Lazybox ships
+// now, which it offers and never applies.
+message ExtensionShippedUpdate {
+  string name = 1;
+  string version = 2;
+}
+message DiffShippedExtensionRequest { string id = 1; }
+message ShippedExtensionDiff {
+  string id = 1;
+  // The shipped version's name and version.
+  string name = 2;
+  string version = 3;
+  // Only the files that differ.
+  repeated ShippedFileDiff files = 4;
+}
+message ShippedFileDiff {
+  string path = 1;
+  // "changed", "added" (only in the shipped version) or "removed" (only in
+  // the installed copy).
+  string change = 2;
+  string installed = 3;
+  string shipped = 4;
+  // Not text, or too large to show: only that it differs.
+  bool binary = 5;
 }
 message RetiredExtension {
   string id = 1;
@@ -5063,6 +5248,9 @@ message Extension {
   // unset when the manifest declares none.
   ExtensionAccountPolicy account_policy = 18;
   ExtensionListing listing = 19;
+  // Set on a copy of a bundled example the person edited, while Lazybox
+  // ships another version.
+  ExtensionShippedUpdate shipped_update = 20;
 }
 message ExtensionAccountPolicy {
   // The providers it applies to: "claude", "codex".
@@ -5108,7 +5296,14 @@ message SetExtensionEnabledRequest {
   bool enabled = 2;
 }
 message RemoveExtensionRequest { string id = 1; }
-message InstallExampleExtensionRequest { string example = 1; }
+message InstallExampleExtensionRequest {
+  string example = 1;
+  // Replace the installed copy (one the person edited) with the version
+  // Lazybox ships now. Their copy is moved to .retired/<id>-<date> in the
+  // extensions folder first; the approval is kept, so what the shipped
+  // version asks for beyond it needs approving.
+  bool replace_edited = 2;
+}
 message OpenExtensionPanelRequest {
   string id = 1;
   // A panel id; empty opens its first.
@@ -5522,3 +5717,134 @@ message PlannedTick {string action=1;string outcome=2;int64 slot=3;uint64 board_
 
 message MissionMaintenanceRequest { string action=1; }
 message MissionMaintenanceStatus { uint32 active_legacy=1; uint32 unreadable_legacy=2; uint32 active_planned=3; bool legacy_drain=4; bool quiesced=5; bool legacy_retired=6; uint32 unreadable_planned=7; }
+
+// The Learning inbox (ListLessons).
+message ListLessonsRequest {}
+// A quote that justifies a lesson, and where it is from.
+message LessonEvidence {
+  string quote = 1;
+  // The conversation quoted, and the journal sequence of its excerpt.
+  string conversation_id = 2;
+  uint64 turn = 3;
+}
+// One proposed lesson and the person's decision on it.
+message LessonProposal {
+  // "<workspace>/<report>/<proposal id>": what DecideLesson, ApplyLessons and
+  // AddLessonToKnowMe name.
+  string key = 1;
+  string collection_id = 2;
+  string collection_name = 3;
+  bool collection_deleted = 4;
+  // The review's lessons.v1 report.
+  string artifact_id = 5;
+  string review_title = 6;
+  int64 reviewed_at_unix_millis = 7;
+  string title = 8;
+  // repository or personal.
+  string scope = 9;
+  // A repository lesson's file, "<repository folder>/<path>", and whether the edit creates it.
+  string path = 10;
+  bool new_file = 11;
+  // A personal lesson's profile section: style, verification or ask.
+  string section = 12;
+  // The exact edit as it stands: find (replaced, when given) and text.
+  string find = 13;
+  string text = 14;
+  string rationale = 15;
+  repeated LessonEvidence evidence = 16;
+  // pending, accepted, rejected or applied.
+  string status = 17;
+  // The person changed the edit the review proposed.
+  bool edited = 18;
+  // The person rejected the same lesson in another review.
+  bool previously_rejected = 19;
+  // Where an applied lesson went: pull-request or know-me.
+  string applied_to = 20;
+  string pull_request_url = 21;
+  int64 pull_request_number = 22;
+  // The GitHub repository (owner/name) of its pull request.
+  string repository = 23;
+  // The workspace and branch Apply committed in.
+  string applied_collection_id = 24;
+  string branch = 25;
+}
+// A review that has no proposal to decide.
+message LessonReviewResult {
+  string collection_id = 1;
+  string collection_name = 2;
+  bool collection_deleted = 3;
+  string artifact_id = 4;
+  string title = 5;
+  // no-lessons ("Reviewed: no new lessons"), in-progress, failed, or legacy
+  // (a prose report from before lessons.v1).
+  string outcome = 6;
+  string summary = 7;
+  int64 at_unix_millis = 8;
+}
+message LessonInbox {
+  // Newest first.
+  repeated LessonProposal proposals = 1;
+  repeated LessonReviewResult reviews = 2;
+  // How many proposals wait for a decision.
+  uint32 pending = 3;
+  // Apply as PR is available; otherwise the inbox offers Copy edit.
+  bool github_connected = 4;
+}
+message DecideLessonRequest {
+  string key = 1;
+  // accept, reject or edit.
+  string decision = 2;
+  // edit: the new exact edit.
+  string find = 3;
+  string text = 4;
+}
+message ApplyLessonsRequest { repeated string keys = 1; }
+// What ApplyLessons did.
+message LessonApplication {
+  // The lessons workspace, its repository folder and branch.
+  string collection_id = 1;
+  string member = 2;
+  string branch = 3;
+  string repository = 4;
+  string pull_request_url = 5;
+  int64 pull_request_number = 6;
+  string commit = 7;
+  repeated LessonProposal proposals = 8;
+}
+message AddLessonToKnowMeRequest { string key = 1; }
+
+// A "Remember?" chip: a lasting rule the person stated in one of their
+// messages, quoted whole, that Lazybox offers to remember (EXTENSIONS.md,
+// "Learning").
+message RememberChip {
+  string id = 1;
+  // The person's message it is under: its operation in the conversation.
+  string operation_id = 2;
+  string conversation_id = 3;
+  string session_id = 4;
+  string collection_id = 5;
+  // The rule: one whole line of the message, in the person's words.
+  string text = 6;
+  // Where "Just me" files it in Know Me: style, verification or ask.
+  string section = 7;
+  // Where "This repository" proposes it: the nearest AGENTS.md, a workspace
+  // path ("api/AGENTS.md"); empty when the conversation is in no repository.
+  string target_path = 8;
+  // offered, repository (a pending lesson in the inbox) or personal (an
+  // item of Know Me).
+  string status = 9;
+  // For repository: the lesson's key in the Learning inbox.
+  string lesson_key = 10;
+  int64 created_at_unix_millis = 11;
+  int64 decided_at_unix_millis = 12;
+  // What the person can choose now: Lessons is on and there is a target;
+  // Know Me is on.
+  bool repository_available = 13;
+  bool personal_available = 14;
+}
+
+message DecideRememberChipRequest {
+  string chip_id = 1;
+  // repository, personal or dismiss.
+  string choice = 2;
+}

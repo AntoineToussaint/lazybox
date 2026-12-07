@@ -79,6 +79,17 @@ func wirePlannedMission(st missionv2.State) *pb.PlannedMission {
 	slices.Sort(out.AffectedTasks)
 	if r := st.CurrentRound(); r != nil {
 		out.Council = wireSubject(st, *r)
+		out.Council.Role = ""
+		out.Council.State = st.CouncilState()
+		if seats := st.Council(); len(seats) > 1 || r.Role != "" {
+			for _, seat := range seats {
+				state := seat.Outcome
+				if !seat.Closed {
+					state = "open"
+				}
+				out.Council.Seats = append(out.Council.Seats, &pb.MissionReviewSeat{Role: seat.Role, State: state})
+			}
+		}
 	}
 	for _, r := range st.Rounds {
 		if r.Refused != nil {
@@ -88,14 +99,14 @@ func wirePlannedMission(st missionv2.State) *pb.PlannedMission {
 			}
 		}
 		if r.Review != nil {
-			review := &pb.MissionReviewSubmission{MissionId: st.ID, Cycle: r.Cycle, Round: r.Number, Digest: r.Digest, Verdict: r.Review.Verdict, Criteria: r.Review.Criteria}
+			review := &pb.MissionReviewSubmission{MissionId: st.ID, Cycle: r.Cycle, Round: r.Number, Digest: r.Digest, Verdict: r.Review.Verdict, Criteria: r.Review.Criteria, Role: r.Role}
 			for _, f := range r.Review.Findings {
-				review.Findings = append(review.Findings, &pb.MissionReviewFinding{Id: f.ID, Severity: f.Severity, Class: f.Class, Claim: f.Claim, Citations: f.Citations, Proposal: f.Proposal})
+				review.Findings = append(review.Findings, &pb.MissionReviewFinding{Id: f.ID, Severity: f.Severity, Class: f.Class, Claim: f.Claim, Citations: f.Citations, Proposal: f.Proposal, Role: r.Role})
 			}
 			out.Reviews = append(out.Reviews, review)
 		}
 		for id, resp := range r.Responses {
-			out.Responses = append(out.Responses, &pb.MissionFindingResponse{MissionId: st.ID, Cycle: r.Cycle, Round: r.Number, FindingId: id, Decision: resp.Decision, Note: resp.Note, Task: resp.Task})
+			out.Responses = append(out.Responses, &pb.MissionFindingResponse{MissionId: st.ID, Cycle: r.Cycle, Round: r.Number, FindingId: id, Decision: resp.Decision, Note: resp.Note, Task: resp.Task, Role: r.Role})
 		}
 	}
 	return out
@@ -135,7 +146,7 @@ func wireSubject(st missionv2.State, r missionv2.Round) *pb.MissionReviewSubject
 		state = "open"
 	}
 	members := r.Members
-	out := &pb.MissionReviewSubject{MissionId: st.ID, Goal: st.Goal, Phase: r.Phase, Digest: r.Digest, Plan: wirePin(pin), Cycle: r.Cycle, Round: r.Number, DeadlineUnixMillis: r.Deadline.UnixMilli(), State: state, Members: wireMembers(members)}
+	out := &pb.MissionReviewSubject{MissionId: st.ID, Goal: st.Goal, Phase: r.Phase, Digest: r.Digest, Plan: wirePin(pin), Cycle: r.Cycle, Round: r.Number, DeadlineUnixMillis: r.Deadline.UnixMilli(), State: state, Members: wireMembers(members), Role: r.Role}
 	for _, p := range r.Reports {
 		out.Reports = append(out.Reports, wireReport(p))
 	}
@@ -160,7 +171,7 @@ func (s *Service) CreatePlannedMission(ctx context.Context, r *pb.CreatePlannedM
 			origin = ws.Origin
 		}
 	}
-	st, err := s.Bench.CreatePlanned(ctx, r.RequestKey, missionv2.Creation{Members: members, Origin: origin, Deliverable: r.Deliverable, Supervised: r.Supervised, MaxRunning: r.MaxRunningTasks, Title: r.Title, Goal: r.Goal, Source: r.SourceCollectionId, Profile: r.ProfileId, Model: r.Model, Permission: r.Permission, SpendCap: r.SpendCapMicrousd, DeliveryReview: r.DeliveryReview, ConsultantProfile: r.ConsultantProfileId, ConsultantModel: r.ConsultantModel})
+	st, err := s.Bench.CreatePlanned(ctx, r.RequestKey, missionv2.Creation{Members: members, Origin: origin, Deliverable: r.Deliverable, Supervised: r.Supervised, MaxRunning: r.MaxRunningTasks, Title: r.Title, Goal: r.Goal, Source: r.SourceCollectionId, Profile: r.ProfileId, Model: r.Model, Permission: r.Permission, SpendCap: r.SpendCapMicrousd, DeliveryReview: r.DeliveryReview, ConsultantProfile: r.ConsultantProfileId, ConsultantModel: r.ConsultantModel, PolicyDigest: r.PolicyDigest})
 	if err != nil {
 		return nil, pilotError(err)
 	}
@@ -222,13 +233,12 @@ func (s *Service) AttachMissionPlan(ctx context.Context, r *pb.AttachMissionPlan
 		pin := &missionv2.Pin{Workspace: st.Workspace, Artifact: doc.ID, Version: r.Version, Content: doc.Content, Digest: missionv2.Digest(doc.Content)}
 		e := missionv2.Event{Type: "plan.proposed", Plan: pin}
 		if st.ConsultantProfile != "" {
-			if prev := st.CurrentRound(); prev != nil && !prev.Closed {
+			if st.CouncilOpen() {
 				return e, errors.New("current review round is still open")
 			}
 			// A head revision continues the plan cycle; only the person opens another.
 			if cycle, number, ok := st.NextRound("plan"); ok {
-				round := st.NewRound("plan", pin.Digest, pin, st.Baseline, cycle, number)
-				e.Round = &round
+				e.SetCouncil(st.NewCouncil("plan", pin.Digest, pin, st.Baseline, cycle, number))
 			}
 		}
 		return e, nil
@@ -254,7 +264,7 @@ func (s *Service) DecideMissionPlan(ctx context.Context, r *pb.DecideMissionPlan
 		if st.Held || st.Status != "awaiting-approval" || !st.Current(r.ExpectedGeneration) || st.Proposed == nil || st.Proposed.Digest != r.Digest {
 			return missionv2.Event{}, missionv2.ErrConflict
 		}
-		if cr := st.CurrentRound(); cr != nil && !cr.Closed {
+		if st.CouncilOpen() {
 			return missionv2.Event{}, errors.New("council has not closed")
 		}
 		var verifiers map[string]string

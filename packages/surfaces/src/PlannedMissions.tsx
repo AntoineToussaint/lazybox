@@ -7,6 +7,7 @@ import { ChatPanel } from './AgentWindow';
 import { ItemPicker } from './WorkItems';
 import type { Item, Repository } from '@lazybox/protocol';
 import type { MissionPlanDocument } from './mission-plan';
+import { CouncilSeats, MissionPolicyPicker } from './MissionPolicyPicker';
 
 type Draft = {
   title: string;
@@ -22,6 +23,7 @@ type Draft = {
   model: string;
   consultantModel: string;
   members: { key: string; repositoryId: string; branch: string }[];
+  policyDigest: string;
   origin?: Pick<Item, 'ref' | 'title' | 'kind' | 'url' | 'closingReference'>;
 };
 const emptyDraft: Draft = {
@@ -38,6 +40,7 @@ const emptyDraft: Draft = {
   model: '',
   consultantModel: '',
   members: [],
+  policyDigest: '',
 };
 type Action = Partial<
   Pick<
@@ -415,6 +418,10 @@ export function PlannedMissions({
                   onChange={(e) => update({ cap: e.target.value })}
                 />
               </label>
+              <MissionPolicyPicker
+                value={draft.policyDigest}
+                onChange={(policyDigest) => update({ policyDigest })}
+              />
               <button className="primary" disabled={busy || !runner}>
                 Create planned mission
               </button>
@@ -734,9 +741,10 @@ function PlannedDetail({
               {m.council.phase} review · cycle {m.council.cycle}, round {m.council.round} · {m.council.state}
             </p>
           )}
+          <CouncilSeats council={m.council} />
           {m.reviews.map((r) => (
-            <section key={r.cycle + '/' + r.round + '/' + r.digest}>
-              <h4>{r.verdict}</h4>
+            <section key={r.cycle + '/' + r.round + '/' + r.digest + '/' + r.role}>
+              <h4>{r.role ? r.role + ' · ' + r.verdict : r.verdict}</h4>
               {r.findings.map((f) => (
                 <p key={f.id}>
                   {f.id} · {f.severity} · {f.claim} {f.citations.join(', ')} {f.proposal}
@@ -745,7 +753,8 @@ function PlannedDetail({
             </section>
           ))}
           {m.responses.map((r) => (
-            <p key={r.cycle + '/' + r.round + '/' + r.findingId}>
+            <p key={r.cycle + '/' + r.round + '/' + r.role + '/' + r.findingId}>
+              {r.role && r.role + ' · '}
               {r.findingId} · {r.decision} · {r.note}
             </p>
           ))}

@@ -86,12 +86,13 @@ try {
   finished = new Promise((resolve) => proc.once('exit', (code, signal) => resolve(code ?? signal)));
   const native = JSON.parse(await fixture(endpoint));
   await page.route(
-    /RunnerService\/(CreatePlannedMission|ListPlannedMissions|GetPlannedMission|AttachMissionPlan|DecideMissionPlan|ActOnPlannedMission|MissionCheck|MissionBoardRead|MissionBoardPost)$/,
+    /RunnerService\/(CreatePlannedMission|ListMissionPolicies|ListPlannedMissions|GetPlannedMission|AttachMissionPlan|DecideMissionPlan|ActOnPlannedMission|MissionCheck|MissionBoardRead|MissionBoardPost)$/,
     async (route) => {
       const req = route.request(),
         body = req.postDataJSON();
       if (req.url().endsWith('/CreatePlannedMission')) {
         assert.equal(body.sourceCollectionId, 'alpha');
+        assert.equal(body.policyDigest, native.policy, 'the chosen installed policy is pinned by digest');
         body.sourceCollectionId = native.workspace;
       }
       const response = await route.fetch({
@@ -109,6 +110,11 @@ try {
   await page.getByLabel('Goal', { exact: true }).fill('Deliver search.txt');
   await page.getByLabel('Baseline workspace').selectOption('alpha');
   await page.getByLabel('Coordinator', { exact: true }).selectOption('claude-default');
+  // The policy picker lists the built-in policy and the installed files; an
+  // invalid file is shown with the Runner's reason and cannot be chosen.
+  await expect(page.getByRole('list', { name: 'Invalid policy files' })).toContainText('broken.json');
+  await page.getByLabel('Mission policy').selectOption({ label: 'Fixture council · v1 · fixture.json' });
+  await expect(page.getByText('Consultants: design, security')).toBeVisible();
   await click('Create planned mission');
   await page.getByLabel('Plan artifact').fill(await fixture(endpoint + '.plan'));
   await click('Attach revision');

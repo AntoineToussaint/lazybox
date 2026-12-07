@@ -644,6 +644,9 @@ const (
 	// RunnerServiceMissionBoardPostProcedure is the fully-qualified name of the RunnerService's
 	// MissionBoardPost RPC.
 	RunnerServiceMissionBoardPostProcedure = "/lazybox.bench.v1.RunnerService/MissionBoardPost"
+	// RunnerServiceListMissionPoliciesProcedure is the fully-qualified name of the RunnerService's
+	// ListMissionPolicies RPC.
+	RunnerServiceListMissionPoliciesProcedure = "/lazybox.bench.v1.RunnerService/ListMissionPolicies"
 	// RunnerServiceListMissionsProcedure is the fully-qualified name of the RunnerService's
 	// ListMissions RPC.
 	RunnerServiceListMissionsProcedure = "/lazybox.bench.v1.RunnerService/ListMissions"
@@ -1297,6 +1300,10 @@ type RunnerServiceClient interface {
 	RespondMissionFinding(context.Context, *connect.Request[gen.MissionFindingResponse]) (*connect.Response[gen.PlannedMission], error)
 	MissionBoardRead(context.Context, *connect.Request[gen.MissionBoardReadRequest]) (*connect.Response[gen.MissionBoardEntries], error)
 	MissionBoardPost(context.Context, *connect.Request[gen.MissionBoardPostRequest]) (*connect.Response[gen.MissionBoardEntries], error)
+	// Owner only. The mission policies a new mission can pin: the built-in
+	// policy and every file in the Runner's policies folder, read on each call.
+	// A file that is not a valid policy is listed with its reason.
+	ListMissionPolicies(context.Context, *connect.Request[gen.ListMissionPoliciesRequest]) (*connect.Response[gen.MissionPolicyFolder], error)
 	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
 	// frozen legacy records; every change is refused with FailedPrecondition.
 	//
@@ -2795,6 +2802,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("MissionBoardPost")),
 			connect.WithClientOptions(opts...),
 		),
+		listMissionPolicies: connect.NewClient[gen.ListMissionPoliciesRequest, gen.MissionPolicyFolder](
+			httpClient,
+			baseURL+RunnerServiceListMissionPoliciesProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ListMissionPolicies")),
+			connect.WithClientOptions(opts...),
+		),
 		listMissions: connect.NewClient[gen.ListMissionsRequest, gen.ListMissionsResponse](
 			httpClient,
 			baseURL+RunnerServiceListMissionsProcedure,
@@ -3408,6 +3421,7 @@ type runnerServiceClient struct {
 	respondMissionFinding        *connect.Client[gen.MissionFindingResponse, gen.PlannedMission]
 	missionBoardRead             *connect.Client[gen.MissionBoardReadRequest, gen.MissionBoardEntries]
 	missionBoardPost             *connect.Client[gen.MissionBoardPostRequest, gen.MissionBoardEntries]
+	listMissionPolicies          *connect.Client[gen.ListMissionPoliciesRequest, gen.MissionPolicyFolder]
 	listMissions                 *connect.Client[gen.ListMissionsRequest, gen.ListMissionsResponse]
 	getMission                   *connect.Client[gen.GetMissionRequest, gen.Mission]
 	createMission                *connect.Client[gen.CreateMissionRequest, gen.Mission]
@@ -4511,6 +4525,11 @@ func (c *runnerServiceClient) MissionBoardPost(ctx context.Context, req *connect
 	return c.missionBoardPost.CallUnary(ctx, req)
 }
 
+// ListMissionPolicies calls lazybox.bench.v1.RunnerService.ListMissionPolicies.
+func (c *runnerServiceClient) ListMissionPolicies(ctx context.Context, req *connect.Request[gen.ListMissionPoliciesRequest]) (*connect.Response[gen.MissionPolicyFolder], error) {
+	return c.listMissionPolicies.CallUnary(ctx, req)
+}
+
 // ListMissions calls lazybox.bench.v1.RunnerService.ListMissions.
 //
 // Deprecated: do not use.
@@ -5327,6 +5346,10 @@ type RunnerServiceHandler interface {
 	RespondMissionFinding(context.Context, *connect.Request[gen.MissionFindingResponse]) (*connect.Response[gen.PlannedMission], error)
 	MissionBoardRead(context.Context, *connect.Request[gen.MissionBoardReadRequest]) (*connect.Response[gen.MissionBoardEntries], error)
 	MissionBoardPost(context.Context, *connect.Request[gen.MissionBoardPostRequest]) (*connect.Response[gen.MissionBoardEntries], error)
+	// Owner only. The mission policies a new mission can pin: the built-in
+	// policy and every file in the Runner's policies folder, read on each call.
+	// A file that is not a valid policy is listed with its reason.
+	ListMissionPolicies(context.Context, *connect.Request[gen.ListMissionPoliciesRequest]) (*connect.Response[gen.MissionPolicyFolder], error)
 	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
 	// frozen legacy records; every change is refused with FailedPrecondition.
 	//
@@ -6821,6 +6844,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("MissionBoardPost")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceListMissionPoliciesHandler := connect.NewUnaryHandler(
+		RunnerServiceListMissionPoliciesProcedure,
+		svc.ListMissionPolicies,
+		connect.WithSchema(runnerServiceMethods.ByName("ListMissionPolicies")),
+		connect.WithHandlerOptions(opts...),
+	)
 	runnerServiceListMissionsHandler := connect.NewUnaryHandler(
 		RunnerServiceListMissionsProcedure,
 		svc.ListMissions,
@@ -7637,6 +7666,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceMissionBoardReadHandler.ServeHTTP(w, r)
 		case RunnerServiceMissionBoardPostProcedure:
 			runnerServiceMissionBoardPostHandler.ServeHTTP(w, r)
+		case RunnerServiceListMissionPoliciesProcedure:
+			runnerServiceListMissionPoliciesHandler.ServeHTTP(w, r)
 		case RunnerServiceListMissionsProcedure:
 			runnerServiceListMissionsHandler.ServeHTTP(w, r)
 		case RunnerServiceGetMissionProcedure:
@@ -8602,6 +8633,10 @@ func (UnimplementedRunnerServiceHandler) MissionBoardRead(context.Context, *conn
 
 func (UnimplementedRunnerServiceHandler) MissionBoardPost(context.Context, *connect.Request[gen.MissionBoardPostRequest]) (*connect.Response[gen.MissionBoardEntries], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.MissionBoardPost is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ListMissionPolicies(context.Context, *connect.Request[gen.ListMissionPoliciesRequest]) (*connect.Response[gen.MissionPolicyFolder], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ListMissionPolicies is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) ListMissions(context.Context, *connect.Request[gen.ListMissionsRequest]) (*connect.Response[gen.ListMissionsResponse], error) {

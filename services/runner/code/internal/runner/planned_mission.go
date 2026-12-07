@@ -50,6 +50,12 @@ func (b *Bench) CreatePlanned(ctx context.Context, key string, req missionv2.Cre
 	if _, ok := work.PermissionRank(req.Permission); !ok {
 		return missionv2.State{}, errors.New("select a permission ceiling")
 	}
+	if req.PolicyDigest != "" {
+		// Only a new request uses these bytes; a retry returns its original
+		// outcome even after the file changed. An unresolved digest leaves
+		// the content empty and creation refuses it with the reason.
+		req.PolicyContent, _ = missionv2.ResolvePolicy(b.Config.MissionPolicyDirectory, req.PolicyDigest)
+	}
 	state, err := b.Planned.Create(key, req, func() ([]missionv2.Member, error) {
 		if err := b.ReloadProfiles(); err != nil {
 			return nil, err
@@ -213,16 +219,28 @@ func (b *Bench) preparePlanned(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	r := st.CurrentRound()
-	if r == nil || r.Closed {
-		return nil
+	// Every open seat of the round reviews at once, each blind to the others.
+	for _, r := range st.Council() {
+		if r.Closed {
+			continue
+		}
+		if !time.Now().Before(r.Deadline) {
+			if err = b.ClosePlannedRound(ctx, id, r, "missing"); err != nil {
+				return err
+			}
+			continue
+		}
+		brief := fmt.Sprintf("Independently review mission %s, cycle %d round %d. Use the mission_review tool with action view for the pinned subject of %s. Its tree and file actions read the assigned Git snapshot. Submit a JSON MissionReviewSubmission with missionId, operationId, cycle, round, digest, verdict, findings and delivery criteria using action submit.", id, r.Cycle, r.Number, id)
+		title := "Review · " + st.Title
+		if r.Role != "" {
+			brief = fmt.Sprintf("You are the %s consultant of this mission's council. %s\nOther consultants review the same subject independently; you do not see their findings.\n", r.Role, st.ConsultantPrompt(r.Role)) + brief
+			title = "Review (" + r.Role + ") · " + st.Title
+		}
+		if err = b.startPlannedActor(ctx, st, r.Execution, r.Workspace, st.ConsultantProfile, st.ConsultantModel, "read-only", title, "consultant", brief, r.Members); err != nil {
+			return err
+		}
 	}
-	if !time.Now().Before(r.Deadline) {
-		return b.ClosePlannedRound(ctx, id, *r, "missing")
-	}
-	brief := fmt.Sprintf("Independently review mission %s, cycle %d round %d. Use the mission_review tool with action view for the pinned subject of %s. Its tree and file actions read the assigned Git snapshot. Submit a JSON MissionReviewSubmission with missionId, operationId, cycle, round, digest, verdict, findings and delivery criteria using action submit.", id, r.Cycle, r.Number, id)
-	members := r.Members
-	return b.startPlannedActor(ctx, st, r.Execution, r.Workspace, st.ConsultantProfile, st.ConsultantModel, "read-only", "Review · "+st.Title, "consultant", brief, members)
+	return nil
 }
 
 func (b *Bench) startPlannedActor(ctx context.Context, s missionv2.State, id, workspace, profile, model, permission, title, role, brief string, members []missionv2.Member) error {
@@ -307,11 +325,11 @@ func (b *Bench) startPlannedActor(ctx context.Context, s missionv2.State, id, wo
 
 func (b *Bench) ClosePlannedRound(ctx context.Context, id string, r missionv2.Round, outcome string) error {
 	_, err := b.Planned.Change(id, "kernel", "close/"+r.Execution, outcome, func(st missionv2.State) (missionv2.Event, error) {
-		current := st.CurrentRound()
-		if current == nil || current.Execution != r.Execution || current.Closed {
+		current := st.Seat(r.Execution)
+		if current == nil || current.Closed {
 			return missionv2.Event{}, missionv2.ErrConflict
 		}
-		return missionv2.Event{Type: "council.closed", Note: outcome}, nil
+		return missionv2.Event{Type: "council.closed", Note: outcome, Finding: r.Execution}, nil
 	})
 	if err != nil {
 		return err
@@ -441,12 +459,13 @@ func (b *Bench) SchedulePlanned(id string) {
 			}
 			r := state.CurrentRound()
 			if !state.Held && state.Status != "accepted" && state.Status != "cancelled" {
-				for _, closed := range state.Rounds {
+				for _, seats := range councilRounds(state) {
 					if err != nil {
 						break
 					}
-					if closed.Closed && !closed.Notified {
-						err = b.notifyPlannedHead(b.ctx, state, closed)
+					// The head hears of a round once every seat has closed.
+					if !slices.ContainsFunc(seats, func(s missionv2.Round) bool { return !s.Closed }) && slices.ContainsFunc(seats, func(s missionv2.Round) bool { return !s.Notified }) {
+						err = b.notifyPlannedHead(b.ctx, state, seats)
 					}
 				}
 				var delay time.Duration
@@ -458,7 +477,7 @@ func (b *Bench) SchedulePlanned(id string) {
 						err = b.tickPlanned(b.ctx, state)
 					}
 				}
-				if r != nil && !r.Closed {
+				if r != nil && state.CouncilOpen() {
 					until := max(time.Until(r.Deadline), time.Millisecond)
 					if delay == 0 || until < delay {
 						delay = until
@@ -516,7 +535,24 @@ func (b *Bench) SchedulePlanned(id string) {
 	}()
 }
 
-func (b *Bench) notifyPlannedHead(ctx context.Context, st missionv2.State, r missionv2.Round) error {
+// councilRounds groups a mission's rounds into their seats, in order.
+func councilRounds(st missionv2.State) [][]missionv2.Round {
+	var out [][]missionv2.Round
+	for _, r := range st.Rounds {
+		if n := len(out); n > 0 {
+			last := out[n-1][0]
+			if last.Phase == r.Phase && last.Cycle == r.Cycle && last.Number == r.Number && last.Digest == r.Digest {
+				out[n-1] = append(out[n-1], r)
+				continue
+			}
+		}
+		out = append(out, []missionv2.Round{r})
+	}
+	return out
+}
+
+func (b *Bench) notifyPlannedHead(ctx context.Context, st missionv2.State, seats []missionv2.Round) error {
+	r := seats[0]
 	release := b.LockPlannedAction()
 	defer release()
 	current, err := b.Planned.Get(st.ID)
@@ -526,10 +562,12 @@ func (b *Bench) notifyPlannedHead(ctx context.Context, st missionv2.State, r mis
 	if current.Quiesced || current.Held || current.Status == "accepted" || current.Status == "cancelled" {
 		return nil
 	}
-	if err := b.FinishConsultant(ctx, r); errors.Is(err, collections.ErrOwnerActive) {
-		return nil // the stopped consultant is not inactive yet; retried shortly, not a failure
-	} else if err != nil {
-		return err
+	for _, seat := range seats {
+		if err := b.FinishConsultant(ctx, seat); errors.Is(err, collections.ErrOwnerActive) {
+			return nil // the stopped consultant is not inactive yet; retried shortly, not a failure
+		} else if err != nil {
+			return err
+		}
 	}
 	e, err := b.Get(st.Head)
 	if err != nil {
@@ -537,6 +575,13 @@ func (b *Bench) notifyPlannedHead(ctx context.Context, st missionv2.State, r mis
 	}
 	op := "round-closed-" + r.Execution
 	text := fmt.Sprintf("Mission %s council round %d closed (%s). Read the findings and respond to must-fix items.", st.ID, r.Number, r.Outcome)
+	if len(seats) > 1 || r.Role != "" {
+		var outcomes []string
+		for _, seat := range seats {
+			outcomes = append(outcomes, seat.Role+" "+seat.Outcome)
+		}
+		text = fmt.Sprintf("Mission %s council round %d closed (%s). Read each role's findings and respond to must-fix items, naming the role.", st.ID, r.Number, strings.Join(outcomes, ", "))
+	}
 	live, ok := e.Engine.(interface {
 		OperationReceipt(context.Context, string) (agent.Receipt, bool, error)
 	})
@@ -622,7 +667,7 @@ func (b *Bench) resumePlannedDispatch(ctx context.Context, st missionv2.State) e
 	for _, a := range st.Attempts {
 		actors = append(actors, a.Execution)
 	}
-	if r := st.CurrentRound(); r != nil {
+	for _, r := range st.Council() {
 		actors = append(actors, r.Execution)
 	}
 	waiting := false

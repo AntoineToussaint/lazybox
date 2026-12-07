@@ -531,9 +531,9 @@ func New(cfg Config) (*Bench, error) {
 	if err == nil && groups != nil {
 		b.RepositoryImporter, err = repositories.New(filepath.Join(cfg.State, "repositories"), groups, repositories.Git{})
 		if err == nil {
-			// A bare source copy outside the state becomes Lazybox's own,
-			// with its workspaces' checkouts (collections/adopt.go).
-			groups.SetSourcesRoot(filepath.Join(cfg.State, "repositories"))
+			// A bare source copy outside the importer's folder becomes
+			// Lazybox's own, with its workspaces' checkouts
+			// (collections/adopt.go); repositories.New set that folder.
 			for _, adoption := range groups.AdoptOutsideSources(ctx) {
 				log.Printf("repositories: %s", adoption)
 			}

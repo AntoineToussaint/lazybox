@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -127,5 +128,134 @@ func TestImportCopiesAFoundServerWithItsValues(t *testing.T) {
 	}
 	if err = b.ImportMCPServer("claude\x1fnowhere\x1f\x1fgone"); err == nil {
 		t.Fatal("imported a server that is not in any configuration")
+	}
+}
+
+// A server Lazybox signed in to reaches every provider with a token valid
+// when the agent starts; Claude also gets the headers helper that asks the
+// Runner again on every connection. Only an agent given the server gets an
+// answer from the helper.
+func TestSignedInServersReachEveryProviderWithAFreshToken(t *testing.T) {
+	state := t.TempDir()
+	tokens := `{"notion": {"accessToken": "now", "clientId": "c", "tokenUrl": "https://t", "url": "https://mcp.notion.com/mcp"}}`
+	if err := os.WriteFile(filepath.Join(state, "mcp-sign-ins.json"), []byte(tokens), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cli := t.TempDir()
+	b, err := New(Config{State: state, CLIDir: cli})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	if err = b.AddMCPPreset("notion"); err != nil {
+		t.Fatal(err)
+	}
+	if err = b.AddMCPPreset("notion"); err == nil {
+		t.Fatal("added a preset twice")
+	}
+	if err = b.SaveMCPServer(mcpservers.Server{Name: "claude-only", Command: "x", Agents: []string{"claude"}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, provider := range []string{"claude", "codex"} {
+		var notion agent.MCPServer
+		for _, s := range b.mcpServersFor(agent.Coding, provider) {
+			if s.Name == "notion" {
+				notion = s
+			}
+		}
+		if notion.Headers["Authorization"] != "Bearer now" {
+			t.Fatalf("%s got %+v", provider, notion)
+		}
+		if want := ""; provider == "claude" {
+			want = filepath.Join(cli, "lazybox") + " mcp headers notion"
+			if notion.HeadersHelper != want {
+				t.Fatalf("claude helper %q", notion.HeadersHelper)
+			}
+		} else if notion.HeadersHelper != want {
+			t.Fatalf("%s got a helper %q", provider, notion.HeadersHelper)
+		}
+	}
+	catalog, err := b.MCPCatalog()
+	if err != nil || catalog.SignIn["notion"][0] != mcpservers.SignedIn || !catalog.PresetAdded["notion"] || catalog.PresetAdded["linear"] {
+		t.Fatalf("catalog %+v, %v", catalog.SignIn, err)
+	}
+	if h, err := b.MCPHeaders(context.Background(), "", "notion"); err != nil || h["Authorization"] != "Bearer now" {
+		t.Fatalf("owner asked: %v, %v", h, err)
+	}
+	fake := &agenttest.Adapter{}
+	b.Adapters["codex"] = fake
+	e, err := b.OpenEmptyWorkspace("codex-default", accounts.Options{}, "direct")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h, err := b.MCPHeaders(context.Background(), e.ID, "notion"); err != nil || h["Authorization"] != "Bearer now" {
+		t.Fatalf("an agent given it asked: %v, %v", h, err)
+	}
+	if _, err := b.MCPHeaders(context.Background(), e.ID, "claude-only"); err == nil {
+		t.Fatal("a Codex agent got the headers of a server for Claude only")
+	}
+	if _, err := b.MCPHeaders(context.Background(), "nobody", "notion"); err == nil {
+		t.Fatal("an unknown agent got headers")
+	}
+	if err = b.RemoveMCPServer("notion"); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(filepath.Join(state, "mcp-sign-ins.json"))
+	if strings.Contains(string(data), "now") {
+		t.Fatalf("a removed server kept its token: %s", data)
+	}
+}
+
+// The person's own servers for every project reach agents as they are: no
+// import, whichever subscription runs the agent. One project's servers, a
+// name Lazybox keeps and the person's choice to turn this off keep them out.
+func TestThePersonsOwnServersReachEveryAgent(t *testing.T) {
+	home := t.TempDir()
+	config := `{"mcpServers": {"devbox": {"command": "devbox-mcp"}, "shadowed": {"command": "theirs"}},
+		"projects": {"/p": {"mcpServers": {"one-project": {"command": "p"}}}}}`
+	if err := os.WriteFile(filepath.Join(home, ".claude.json"), []byte(config), 0600); err != nil {
+		t.Fatal(err)
+	}
+	b, err := New(Config{State: t.TempDir(), MCPEnvironment: func(name string) string { return map[string]string{"HOME": home}[name] }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	if err = b.SaveMCPServer(mcpservers.Server{Name: "Shadowed", Command: "mine"}); err != nil {
+		t.Fatal(err)
+	}
+	names := func() string {
+		var out []string
+		for _, s := range b.mcpServersFor(agent.Coding, "codex") {
+			out = append(out, s.Name+"="+s.Command)
+		}
+		return strings.Join(out, ",")
+	}
+	if got := names(); got != "Shadowed=mine,devbox=devbox-mcp" {
+		t.Fatalf("agents get %s", got)
+	}
+	catalog, err := b.MCPCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	inUse := 0
+	for _, f := range catalog.Found {
+		if catalog.InUse[f.Key()] {
+			inUse++
+			if f.Server.Name != "devbox" {
+				t.Fatalf("%s shown as in use", f.Server.Name)
+			}
+		}
+	}
+	if inUse != 1 {
+		t.Fatalf("%d found servers in use", inUse)
+	}
+	prefs := b.Preferences.Snapshot()
+	prefs.IgnoreLocalMCP = true
+	if err = b.Preferences.Save(prefs); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(); got != "Shadowed=mine" {
+		t.Fatalf("with local servers turned off, agents get %s", got)
 	}
 }

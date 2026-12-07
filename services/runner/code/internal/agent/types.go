@@ -50,6 +50,10 @@ type Open struct {
 	// ClaudeAIConnectors: a Claude session may load the person's claude.ai
 	// connectors (cloud MCP servers). False turns them off for the session.
 	ClaudeAIConnectors bool
+	// MemoryDirectory is the Claude auto-memory directory every subscription
+	// of the person shares for this project (accounts.MemoryDirectory). Empty
+	// keeps Claude Code's own.
+	MemoryDirectory string
 	// MCPServers are the person's MCP servers (Settings → MCP servers), given
 	// to the agent whichever provider runs it. Like Env they are private
 	// child-process state: environment and header values are credentials.
@@ -77,6 +81,10 @@ type MCPServer struct {
 	Env       map[string]string `json:"env,omitempty"`
 	URL       string            `json:"url,omitempty"`
 	Headers   map[string]string `json:"headers,omitempty"`
+	// HeadersHelper is a command that prints the headers as a JSON object,
+	// run whenever the agent connects: a signed-in server's fresh token.
+	// Claude runs it; other providers send Headers.
+	HeadersHelper string `json:"headersHelper,omitempty"`
 }
 
 // MCP transports.

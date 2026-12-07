@@ -208,6 +208,8 @@ test('an automatic switch is one quiet line; the limit itself adds nothing to th
   assert.equal(switchedLine(switchNote('work-2', 'retry_same_profile', { from: 'work-2' }), names, noon), 'Continued on Work subscription 2');
   // A journal written before switches carried their origin still reads.
   assert.equal(switchedLine(switchNote('work-1', 'checkpoint_handoff', {}), names, noon), 'Switched to Work subscription 1');
+  // A switch to an account without one of the conversation's claude.ai connectors says what was lost.
+  assert.equal(switchedLine(switchNote('work-3', 'checkpoint_handoff', { from: 'work-1', fromState: 'available', missingConnectors: ['Slack', 7, ''] }), names, noon), 'Switched to Work subscription 3 · without Slack (claude.ai connector of Work subscription 1)');
 });
 
 test('a new Codex subscription signs in with the browser only from the Runner\'s computer', () => {

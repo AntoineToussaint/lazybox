@@ -293,6 +293,12 @@ type Bench struct {
 	// MCP is the person's MCP servers, given to every coding agent
 	// (mcp_servers.go).
 	MCP *mcpservers.Registry
+	// MCPSignIns signs remote MCP servers in through the browser, once for
+	// every agent (mcpservers/oauth.go).
+	MCPSignIns *mcpservers.SignIns
+	// connectors are the claude.ai connectors of each Claude subscription,
+	// as last listed (mcp_connectors.go).
+	connectors *connectorListings
 	// agentKey derives each execution's scoped credential (agent_credentials.go).
 	agentKey []byte
 	// hosting starts every agent, command and terminal host (hosting.go).
@@ -508,6 +514,11 @@ func New(cfg Config) (*Bench, error) {
 		_ = b.Detach()
 		return nil, err
 	}
+	if b.MCPSignIns, err = mcpservers.OpenSignIns(filepath.Join(cfg.State, "mcp-sign-ins.json")); err != nil {
+		_ = b.Detach()
+		return nil, err
+	}
+	b.connectors = openConnectorListings(filepath.Join(cfg.State, "mcp-connectors.json"))
 	b.profiles = b.withACP(b.profiles)
 	b.Availability = &availability.Cache{Probe: availability.DefaultProbe(cfg.Worker, cfg.Node, cfg.ClaudeBinary, cfg.CodexBinary, claudeProgram(cfg))}
 	b.Availability.Probe.Agents, b.Availability.Probe.AgentProgram = b.ACPAgents, b.acpProgram
@@ -1018,6 +1029,7 @@ func (b *Bench) openWithID(id, profile, cwd, resume string, options accounts.Opt
 	if err = b.startAllowed(selected); err != nil {
 		return nil, err
 	}
+	b.shareSubscription(selected)
 	env, err := b.profileEnv(selected)
 	if err != nil {
 		return nil, err
@@ -1220,6 +1232,7 @@ func (b *Bench) start(e *Execution, title string, argv []string, pinnedEnv []str
 			for _, p := range b.Profiles() {
 				if p.ID == id {
 					var err error
+					b.shareSubscription(p)
 					env, err = b.profileEnv(p)
 					if err != nil {
 						return nil, err

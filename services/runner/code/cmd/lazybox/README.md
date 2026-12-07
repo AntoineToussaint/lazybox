@@ -213,6 +213,11 @@ watchers").
 `lazybox artifact put|get|list` publishes and reads workspace artifacts
 (`ARTIFACTS.md`).
 
+`lazybox mcp headers NAME` prints the HTTP headers of an MCP server Lazybox
+signed in to, with a token valid now, as one JSON object. The Runner gives it
+to Claude as that server's `headersHelper`; an agent's credential gets an
+answer only for a server that agent is given (`MCP.md`, "Sign-in").
+
 `lazybox run --check CRITERION -- cmd` records the run as the check of a
 delivery criterion (exit 0 passes, any other exit fails), and `--needs
 CRITERION` as a prerequisite (a non-zero exit blocks it). Both wait for the

@@ -1,4 +1,4 @@
-import type { McpFoundServer, McpServer } from '@lazybox/protocol';
+import type { McpConnectorAccount, McpFoundServer, McpPreset, McpServer } from '@lazybox/protocol';
 import { parseCommandLine, parseEnvLines } from './providers';
 
 /** What Settings → MCP servers edits: one server as the person types it. */
@@ -16,6 +16,8 @@ export type McpDraft = {
   agents: string[];
   disabled: boolean;
   editing: boolean;
+  /** A remote server that signs in through the browser: an edit keeps it so. */
+  oauth?: boolean;
   /** Editing a local server: its command and arguments as saved, and the line they read as. */
   saved?: { line: string; command: string; args: string[] };
 };
@@ -62,6 +64,7 @@ export function draftOf(server: McpServer): McpDraft {
     name: server.name, transport: server.transport, command: server.transport === 'stdio' ? serverTarget(server) : '', url: server.url,
     env: server.envNames.map(name => `${name}=`).join('\n'), headers: server.headerNames.map(name => `${name}: `).join('\n'),
     agents: [...server.agents], disabled: server.disabled, editing: true,
+    ...(server.oauth ? { oauth: true } : {}),
     ...(server.transport === 'stdio' ? { saved: { line: serverTarget(server), command: server.command, args: [...server.args] } } : {}),
   };
 }
@@ -80,7 +83,7 @@ export function parseHeaderLines(text: string): { entries: Pair[]; error: string
   return { entries, error: '' };
 }
 
-export type SaveRequest = { name: string; transport: string; command: string; args: string[]; env: Pair[]; url: string; headers: Pair[]; disabled: boolean; agents: string[] };
+export type SaveRequest = { name: string; transport: string; command: string; args: string[]; env: Pair[]; url: string; headers: Pair[]; disabled: boolean; agents: string[]; oauth?: boolean };
 
 /** The request that saves a draft, or the sentence that says what is missing. */
 export function saveRequest(draft: McpDraft, taken: readonly string[] = []): { request?: SaveRequest; error: string } {
@@ -103,7 +106,7 @@ export function saveRequest(draft: McpDraft, taken: readonly string[] = []): { r
   if (!/^https?:\/\/[^\s/]+/i.test(url)) return { error: 'Enter the server’s URL, starting with https:// or http://.' };
   const headers = parseHeaderLines(draft.headers);
   if (headers.error) return { error: headers.error };
-  return { request: { name, transport: draft.transport === 'sse' ? 'sse' : 'http', command: '', args: [], env: [], url, headers: headers.entries, disabled: draft.disabled, agents: draft.agents }, error: '' };
+  return { request: { name, transport: draft.transport === 'sse' ? 'sse' : 'http', command: '', args: [], env: [], url, headers: headers.entries, disabled: draft.disabled, agents: draft.agents, ...(draft.oauth ? { oauth: true } : {}) }, error: '' };
 }
 
 const base = (path: string) => path.replace(/\/+$/, '').split('/').pop() || path;
@@ -116,11 +119,13 @@ export function sourceLabel(found: Pick<McpFoundServer, 'source' | 'project'>): 
   return `Claude Code${project}`;
 }
 
-export type FoundRow = { found: McpFoundServer; label: string; state: 'new' | 'managed' | 'duplicate' };
+export type FoundRow = { found: McpFoundServer; label: string; state: 'new' | 'managed' | 'duplicate' | 'in-use' };
 
 /**
  * The found servers as rows. One Lazybox already manages by that name is
- * "managed"; a later one of a name an earlier row offers is a "duplicate"
+ * "managed"; one agents are given as it is (configured for every project,
+ * and agents are not limited to Lazybox's servers) is "in-use", with nothing
+ * to import; a later one of a name an earlier row offers is a "duplicate"
  * (the same server configured for several projects), so only one is offered.
  */
 export function foundRows(found: readonly McpFoundServer[]): FoundRow[] {
@@ -128,7 +133,7 @@ export function foundRows(found: readonly McpFoundServer[]): FoundRow[] {
   return found.map(f => {
     const name = f.server?.name || '';
     const key = name.toLowerCase();
-    const state = f.managed ? 'managed' : offered.has(key) ? 'duplicate' : 'new';
+    const state = f.managed ? 'managed' : f.inUse ? 'in-use' : offered.has(key) ? 'duplicate' : 'new';
     if (state === 'new') offered.add(key);
     return { found: f, label: sourceLabel(f), state };
   });
@@ -204,7 +209,7 @@ export function statusSummary(list: McpStatusList): string {
 export function statusHint(server: McpStatus): string {
   if (server.status === 'needs-auth' && !server.actions.includes('sign_in')) {
     if (server.group === 'claudeai') return 'Connect it on claude.ai (Settings → Connectors), then reconnect.';
-    if (server.group === 'lazybox') return 'It wants a sign-in this agent cannot run here. Give it a token header in Settings → MCP servers.';
+    if (server.group === 'lazybox') return 'Sign in to it in Settings → MCP servers, or give it a token header there.';
     return 'It wants a sign-in this agent cannot run here. Sign in with the agent’s own CLI, or add the server with a token in Settings → MCP servers.';
   }
   return server.status === 'failed' ? server.error : '';
@@ -215,3 +220,47 @@ export const ACTION_LABELS: Record<string, string> = { reconnect: 'Reconnect', e
 
 /** Starts the id of an operation the card itself sends: its answer updates the card where it is (transcript-model.ts). */
 export const MCP_CARD_OPERATION = 'mcp-card:';
+
+/** "Signed in", "Needs sign-in", "Signing in…": an OAuth server's sign-in, and the tone it shows in; undefined without OAuth. */
+export function signInState(server: Pick<McpServer, 'oauth' | 'signIn'>): { text: string; tone: 'ok' | 'warn' | 'muted' } | undefined {
+  if (!server.oauth) return undefined;
+  if (server.signIn === 'signed-in') return { text: 'Signed in', tone: 'ok' };
+  if (server.signIn === 'signing-in') return { text: 'Signing in…', tone: 'muted' };
+  return { text: 'Needs sign-in', tone: 'warn' };
+}
+
+/** A sign-in is under way in the browser: the catalog is read again until it ends. */
+export const signingIn = (servers: readonly Pick<McpServer, 'signIn'>[]) => servers.some(server => server.signIn === 'signing-in');
+
+/** The request that adds a token preset with the person's token, sent in the header the service reads; or what is missing. */
+export function presetTokenRequest(preset: Pick<McpPreset, 'name' | 'title' | 'transport' | 'url' | 'tokenHeader' | 'tokenPrefix'>, token: string): { request?: SaveRequest; error: string } {
+  const prefix = preset.tokenPrefix || '', word = prefix.trim();
+  let value = token.trim();
+  // A token pasted with its prefix ("Bearer …") is not prefixed twice.
+  if (word && value.toLowerCase().startsWith(`${word.toLowerCase()} `)) value = value.slice(word.length).trim();
+  if (!value) return { error: `Paste a ${preset.title} token first.` };
+  if (/\s/.test(value)) return { error: 'A token is one word, without spaces or line breaks.' };
+  return { request: { name: preset.name, transport: preset.transport === 'sse' ? 'sse' : 'http', command: '', args: [], env: [], url: preset.url, headers: [{ name: preset.tokenHeader || 'Authorization', value: prefix + value }], disabled: false, agents: [] }, error: '' };
+}
+
+/** What a preset title and a claude.ai connector name compare as: lower case, without a parenthesis ("Atlassian (Jira, Confluence)") or a ".com". */
+const serviceKey = (name: string) => name.toLowerCase().replace(/\(.*?\)/g, '').replace(/\.com\b/g, '').trim();
+
+/** The preset of the same service as a claude.ai connector, if Lazybox offers one. */
+export function presetForConnector(connector: string, presets: readonly McpPreset[]): McpPreset | undefined {
+  const key = serviceKey(connector);
+  return key ? presets.find(preset => serviceKey(preset.title) === key || preset.name.toLowerCase() === key) : undefined;
+}
+
+/** "Listed 5 min ago", "Never listed": when a subscription's connectors were last read. `now` is Unix milliseconds. */
+export function listedLabel(account: Pick<McpConnectorAccount, 'listedAt'>, now = Date.now()): string {
+  const at = Number(account.listedAt) * 1000;
+  if (!at) return 'Never listed';
+  const minutes = Math.max(0, Math.round((now - at) / 60000));
+  if (minutes < 1) return 'Listed just now';
+  if (minutes < 60) return `Listed ${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `Listed ${hours} h ago`;
+  const days = Math.round(hours / 24);
+  return `Listed ${days} ${days === 1 ? 'day' : 'days'} ago`;
+}

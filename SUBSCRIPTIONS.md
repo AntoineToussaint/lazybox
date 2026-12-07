@@ -446,6 +446,40 @@ Pin a session to its own verified credential/configuration context. Switching on
 
 Record support per adapter: isolated concurrent profiles, serialized switching, or unsupported. Report limitations to scheduling and UI. Test switching one profile while another execution remains active.
 
+## What subscriptions share
+
+A subscription decides which account pays; what is the person's is the same
+on every one. Credential isolation keeps each subscription in its own
+configuration directory, and the provider also keeps the person's own things
+there, so without sharing each subscription would learn and keep its own
+memory, skills and instructions. Before an agent starts on a subscription
+Lazybox keeps, the Runner shares them through one store beside the
+subscriptions (`SubscriptionState/shared`, `accounts.Share`):
+
+| What | Claude | Codex |
+| --- | --- | --- |
+| Skills (`skills/*`, not `skills/synced`, the account's own) | linked to the store | linked to the store |
+| User instructions | `CLAUDE.md` linked | `AGENTS.md` linked |
+| Sub-agents, slash commands, output styles | `agents/*`, `commands/*`, `output-styles/*` linked | — |
+| Auto-memory | the session's `autoMemoryDirectory` is the project's shared memory | — |
+| MCP servers | the Runner's list and the person's own ([MCP.md](MCP.md)) | same |
+
+- **Memory.** Claude Code refuses to read memory through a link, so the
+  session is pointed at the store with its `autoMemoryDirectory` setting,
+  keyed by the project's repository root (every worktree of a repository
+  shares one memory). Memory a subscription wrote before is merged into the
+  store once: files by name, `MEMORY.md` indexes line by line.
+- **Conflicts.** When two subscriptions hold different versions of one
+  entry, the newer is kept and the other moved under `shared/backups/`;
+  nothing is deleted.
+- **Stays per subscription:** credentials, `.claude.json` and `auth.json`,
+  settings, transcripts, caches and databases, and the account's synced
+  skills. The person's own CLI sign-in keeps its own directory and memory:
+  it is theirs, and Lazybox does not move it.
+- claude.ai connectors belong to the account and cannot be shared; Lazybox
+  lists them per subscription and warns when a switch loses one
+  ([MCP.md](MCP.md), "claude.ai connectors by subscription").
+
 ## Checkpoint contents
 
 **Continue in another agent…** (the conversation's ⋯ menu and header context

@@ -113,7 +113,7 @@ func (a Adapter) Open(ctx context.Context, o agent.Open) (agent.Session, error) 
 	// The conversation's "always allow" choices so far: the new worker holds
 	// them (a worker started before grants ignores the field). mcpServers are
 	// the person's own servers, added to the ones the worker serves itself.
-	params := map[string]any{"cwd": o.Cwd, "purpose": o.Purpose, "model": o.Model, "effort": o.Effort, "resume": o.Resume, "forkThread": o.ForkThread, "forkAfterTurn": o.ForkAfterTurn, "permission": o.Permission, "workflow": o.Workflow, "binary": a.Binary, "context": o.Context, "browser": o.Browser, "claudeAiConnectors": o.ClaudeAIConnectors, "mcpServers": o.MCPServers, "grants": agent.GrantSpecs(o.Grants)}
+	params := map[string]any{"cwd": o.Cwd, "purpose": o.Purpose, "model": o.Model, "effort": o.Effort, "resume": o.Resume, "forkThread": o.ForkThread, "forkAfterTurn": o.ForkAfterTurn, "permission": o.Permission, "workflow": o.Workflow, "binary": a.Binary, "context": o.Context, "browser": o.Browser, "claudeAiConnectors": o.ClaudeAIConnectors, "memoryDirectory": o.MemoryDirectory, "mcpServers": o.MCPServers, "grants": agent.GrantSpecs(o.Grants)}
 	if o.ForkThread != "" && o.ForkAfterTurn == "" && o.ForkAfterMessage != "" {
 		// The turn was recorded without its fork point: the worker finds where
 		// it ended in Claude's own transcript, by the id of its last message.

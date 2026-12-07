@@ -263,15 +263,22 @@ export function switchesItself(session: Pick<Session, 'rotationProfileIds'> | un
 }
 
 /** A switch as the Runner journaled it (profile_changed). */
-export type SwitchNote = { from: string; to: string; mode: string; requested: boolean; fromState: string; resetAt: number };
+/** missing: the claude.ai connectors the conversation lost (the new subscription's account lacks them). */
+export type SwitchNote = { from: string; to: string; mode: string; requested: boolean; fromState: string; resetAt: number; missing: string[] };
 
 export function switchNote(to: string, mode: string, data: Record<string, unknown>): SwitchNote {
-  return { to, mode, from: typeof data.from === 'string' ? data.from : '', requested: data.requested === true, fromState: typeof data.fromState === 'string' ? data.fromState : '', resetAt: seconds(typeof data.resetAt === 'number' ? data.resetAt : 0) };
+  const missing = Array.isArray(data.missingConnectors) ? data.missingConnectors.filter((name): name is string => typeof name === 'string' && name !== '') : [];
+  return { to, mode, from: typeof data.from === 'string' ? data.from : '', requested: data.requested === true, fromState: typeof data.fromState === 'string' ? data.fromState : '', resetAt: seconds(typeof data.resetAt === 'number' ? data.resetAt : 0), missing };
 }
 
 /** The one quiet line a switch leaves in the conversation. */
 export function switchedLine(note: SwitchNote, nameFor: (id: string) => string, now = Date.now()): string {
   if (note.mode === 'retry_same_profile') return `Continued on ${nameFor(note.to)}`;
+  const lost = note.missing?.length ? ` · without ${note.missing.join(', ')} (claude.ai ${note.missing.length === 1 ? 'connector' : 'connectors'} of ${nameFor(note.from)})` : '';
+  return switchedOnly(note, nameFor, now) + lost;
+}
+
+function switchedOnly(note: SwitchNote, nameFor: (id: string) => string, now: number): string {
   const line = `Switched to ${nameFor(note.to)}`;
   if (!note.from || note.from === note.to || !isLimitState(note.fromState)) return line;
   const back = backAt(note.resetAt, now), from = nameFor(note.from);

@@ -14,6 +14,16 @@ test('the person\'s servers become SDK configuration, local and remote', () => {
   });
 });
 
+test('a server Lazybox signed in to carries the headers helper Claude Code runs on every connection', () => {
+  assert.deepEqual(personServers([
+    { name: 'notion', transport: 'http', url: 'https://mcp.notion.com/mcp', headers: { Authorization: 'Bearer now' }, headersHelper: '/opt/lazybox mcp headers notion' },
+    { name: 'plain', transport: 'sse', url: 'https://mcp.example/sse', headersHelper: '' },
+  ]), {
+    notion: { type: 'http', url: 'https://mcp.notion.com/mcp', headers: { Authorization: 'Bearer now' }, headersHelper: '/opt/lazybox mcp headers notion' },
+    plain: { type: 'sse', url: 'https://mcp.example/sse' },
+  });
+});
+
 test('a definition the worker cannot run is left out, and a worker that is sent none has none', () => {
   assert.deepEqual(personServers([{ name: 'x', transport: 'stdio' }, { name: 'y', transport: 'pipe', url: 'https://a' }, { transport: 'stdio', command: 'a' }, null]), {});
   assert.deepEqual(personServers(undefined), {});

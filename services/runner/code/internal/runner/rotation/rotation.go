@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -32,6 +33,11 @@ type Adapter struct {
 	// itself. Without it a limit stops the conversation and the person
 	// switches (SwitchProfile).
 	Switching func() bool
+	// Missing names the claude.ai connectors a conversation on subscription
+	// from loses on subscription to (Bench.MissingConnectors); nil: none.
+	// Switching by itself prefers a subscription that loses none, and the
+	// switch names what was lost.
+	Missing func(from, to string) []string
 }
 
 // profiles are the subscriptions signed in now when Current is set, so a
@@ -547,6 +553,19 @@ func (s *session) switchData(from, reason string, requested bool) json.RawMessag
 	return data
 }
 
+// withMissing adds the claude.ai connectors the switch lost to its data, as
+// "missingConnectors": the conversation's switch line names them.
+func withMissing(data json.RawMessage, missing []string) json.RawMessage {
+	fields := map[string]any{}
+	_ = json.Unmarshal(data, &fields)
+	fields["missingConnectors"] = missing
+	out, err := json.Marshal(fields)
+	if err != nil {
+		return data
+	}
+	return out
+}
+
 // handoffPrompt is the portable checkpoint a new native conversation starts
 // from. continueTurn asks it to finish the latest request; otherwise the
 // person's next message follows it.
@@ -584,6 +603,14 @@ func (s *session) switchLocked(reason, modelLimit string, candidates []accounts.
 	}
 	var ready []prepared
 	var failures []error
+	if !requested && s.adapter.Missing != nil {
+		// Keep the conversation's tools: a subscription that has every
+		// claude.ai connector of this one goes first, in the pool's order.
+		candidates = slices.Clone(candidates)
+		slices.SortStableFunc(candidates, func(a, b accounts.Profile) int {
+			return len(s.adapter.Missing(s.profile.ID, a.ID)) - len(s.adapter.Missing(s.profile.ID, b.ID))
+		})
+	}
 	for _, p := range candidates {
 		open := s.open
 		open.Profile = p.ID
@@ -598,7 +625,8 @@ func (s *session) switchLocked(reason, modelLimit string, candidates []accounts.
 	if len(ready) == 0 {
 		return fmt.Errorf("subscription rotation failed: %s", strings.TrimSpace(fmt.Sprint(errors.Join(failures...))))
 	}
-	data := s.switchData(s.profile.ID, reason, requested)
+	from := s.profile.ID
+	data := s.switchData(from, reason, requested)
 	if !s.emit(agent.Event{Type: "profile_switching", Status: reason}) {
 		return s.ctx.Err()
 	}
@@ -641,7 +669,13 @@ func (s *session) switchLocked(reason, modelLimit string, candidates []accounts.
 		if !continueTurn {
 			status = "checkpoint_next_message"
 		}
-		if !s.emit(agent.Event{Type: "profile_changed", Text: p.ID, SessionID: native.Reference(), Status: status, Data: data}) {
+		changed := data
+		if s.adapter.Missing != nil {
+			if missing := s.adapter.Missing(from, p.ID); len(missing) > 0 {
+				changed = withMissing(data, missing)
+			}
+		}
+		if !s.emit(agent.Event{Type: "profile_changed", Text: p.ID, SessionID: native.Reference(), Status: status, Data: changed}) {
 			native.Close()
 			return s.ctx.Err()
 		}

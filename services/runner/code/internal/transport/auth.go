@@ -112,6 +112,13 @@ var agentRPCs = map[string]func(agents AgentCredentials, who principal, req any)
 	// Reading is open across workspaces: an agent reads and lists any of the
 	// person's artifacts (one workspace builds on another's plan or review).
 	// Writing stays in its own workspace (PutArtifact, RetireArtifact).
+	// Claude's headers helper (`lazybox mcp headers`) asks for a signed-in
+	// MCP server's token whenever it connects; the Runner answers only for a
+	// server this agent is given (Bench.MCPHeaders).
+	pb.RunnerService_GetMcpHeaders_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
+		_, ok := req.(*pb.GetMcpHeadersRequest)
+		return ok && who.session != ""
+	},
 	pb.RunnerService_ListArtifacts_FullMethodName: func(agents AgentCredentials, who principal, req any) bool {
 		_, ok := req.(*pb.ListArtifactsRequest)
 		return ok

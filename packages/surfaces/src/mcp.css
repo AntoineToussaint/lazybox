@@ -74,3 +74,14 @@
 .mcp-for legend{padding:0;margin-bottom:7px;font-size:calc(12px * var(--text-scale));color:var(--text-tertiary)}
 .mcp-for label{display:inline-flex;align-items:center;gap:6px;margin-right:16px;font-size:calc(12.5px * var(--text-scale))}
 .mcp-for-agents{display:flex;flex-wrap:wrap;gap:6px 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px}
+.mcp-state.tone-warn{color:var(--s-warn);background:var(--s-warn-bg)}
+.mcp-title{font-weight:600;font-size:calc(12.5px * var(--text-scale))}
+.mcp-token{display:flex;gap:6px;align-items:center;margin-top:4px}
+.mcp-token input{flex:1;min-width:0;max-width:320px}
+.mcp-token button{display:inline-flex;align-items:center;gap:5px;padding:6px 9px;font-size:calc(11.5px * var(--text-scale))}
+.mcp-muted{color:var(--text-muted)}
+.mcp-connectors{width:100%;border-collapse:collapse;font-size:calc(12px * var(--text-scale))}
+.mcp-connectors th,.mcp-connectors td{text-align:left;vertical-align:top;padding:8px 16px;border-top:1px solid var(--s-line,var(--line-subtle))}
+.mcp-connectors thead th{border-top:0;color:var(--text-muted);font-weight:500}
+.mcp-connectors ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}
+.mcp-connectors li{display:flex;align-items:center;gap:8px;flex-wrap:wrap}

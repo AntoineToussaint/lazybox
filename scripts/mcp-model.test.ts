@@ -1,8 +1,8 @@
 import { create } from '@bufbuild/protobuf';
-import { JournalEventSchema, McpFoundServerSchema, McpServerSchema } from '@lazybox/protocol';
+import { JournalEventSchema, McpFoundServerSchema, McpPresetSchema, McpServerSchema } from '@lazybox/protocol';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MCP_CARD_OPERATION, agentsLabel, blankDraft, draftOf, foundRows, parseHeaderLines, parseMcpStatusList, reachNote, saveRequest, serverTarget, sourceLabel, statusGroups, statusHint, statusSummary, statusText, transportLabel } from '../packages/surfaces/src/mcp-model.ts';
+import { MCP_CARD_OPERATION, agentsLabel, blankDraft, draftOf, foundRows, listedLabel, parseHeaderLines, parseMcpStatusList, presetForConnector, presetTokenRequest, reachNote, saveRequest, serverTarget, signInState, signingIn, sourceLabel, statusGroups, statusHint, statusSummary, statusText, transportLabel } from '../packages/surfaces/src/mcp-model.ts';
 import { emptyTranscript, foldTranscript } from '../packages/surfaces/src/transcript-model.ts';
 import { listsMcpServers } from '../packages/surfaces/src/slash-commands.ts';
 
@@ -70,6 +70,49 @@ test('found servers say where they are configured, and a name is offered once', 
   assert.equal(sourceLabel({ source: 'project', project: '/work/site' }), '.mcp.json · site');
   const rows = foundRows([found('a', 'claude'), found('a', 'claude', '/work/app'), found('b', 'codex', '', true), found('c', 'project', '/work/app')]);
   assert.deepEqual(rows.map(row => [row.found.server?.name, row.label, row.state]), [['a', 'Claude Code', 'new'], ['a', 'Claude Code · app', 'duplicate'], ['b', 'Codex', 'managed'], ['c', '.mcp.json · app', 'new']]);
+  // One agents are given as it is has nothing to import, and does not take its name from a later row.
+  const inUse = create(McpFoundServerSchema, { server: { name: 'd', transport: 'stdio', command: 'd' }, source: 'claude', inUse: true, key: 'claude::d' });
+  assert.deepEqual(foundRows([inUse, found('d', 'codex')]).map(row => row.state), ['in-use', 'new']);
+});
+
+test('an OAuth server says where its sign-in is, and an edit keeps it signing in through the browser', () => {
+  assert.equal(signInState(server({ name: 'x', transport: 'http' })), undefined);
+  assert.deepEqual(['signed-in', 'needs-sign-in', 'signing-in', ''].map(signIn => signInState(server({ oauth: true, signIn }))),
+    [{ text: 'Signed in', tone: 'ok' }, { text: 'Needs sign-in', tone: 'warn' }, { text: 'Signing in…', tone: 'muted' }, { text: 'Needs sign-in', tone: 'warn' }]);
+  assert.equal(signingIn([server({ signIn: 'signed-in' }), server({})]), false);
+  assert.equal(signingIn([server({ signIn: 'needs-sign-in' }), server({ signIn: 'signing-in' })]), true);
+  const notion = server({ name: 'notion', transport: 'http', url: 'https://mcp.notion.com/mcp', oauth: true, preset: 'notion' });
+  assert.equal(draftOf(notion).oauth, true);
+  assert.equal(saveRequest(draftOf(notion)).request?.oauth, true);
+  assert.equal('oauth' in saveRequest({ ...blankDraft, name: 'r', transport: 'http', url: 'https://r.example' }).request!, false);
+  // A remote server added by hand with "Signs in through the browser" ticked.
+  assert.equal(saveRequest({ ...blankDraft, name: 'wiki', transport: 'http', url: 'https://wiki.example/mcp', oauth: true }).request?.oauth, true);
+});
+
+test('a token service is added with its token in the header it reads, prefixed once', () => {
+  const github = create(McpPresetSchema, { id: 'github', name: 'github', title: 'GitHub', url: 'https://api.githubcopilot.com/mcp/', transport: 'http', auth: 'token', tokenHeader: 'Authorization', tokenPrefix: 'Bearer ' });
+  assert.deepEqual(presetTokenRequest(github, ' ghp_abc ').request,
+    { name: 'github', transport: 'http', command: '', args: [], env: [], url: 'https://api.githubcopilot.com/mcp/', headers: [{ name: 'Authorization', value: 'Bearer ghp_abc' }], disabled: false, agents: [] });
+  assert.deepEqual(presetTokenRequest(github, 'bearer ghp_abc').request?.headers, [{ name: 'Authorization', value: 'Bearer ghp_abc' }]);
+  assert.deepEqual(presetTokenRequest(create(McpPresetSchema, { name: 'k', title: 'K', url: 'https://k.example', transport: 'sse', tokenHeader: 'X-Key' }), 'abc').request?.headers, [{ name: 'X-Key', value: 'abc' }]);
+  assert.equal(presetTokenRequest(github, '  ').error, 'Paste a GitHub token first.');
+  assert.match(presetTokenRequest(github, 'two words').error, /one word/);
+});
+
+test('a claude.ai connector is matched to the service Lazybox offers, and its listing reads as an age', () => {
+  const presets = [create(McpPresetSchema, { id: 'atlassian', name: 'atlassian', title: 'Atlassian (Jira, Confluence)' }), create(McpPresetSchema, { id: 'monday', name: 'monday', title: 'monday.com' }), create(McpPresetSchema, { id: 'notion', name: 'notion', title: 'Notion' })];
+  assert.equal(presetForConnector('NOTION', presets)?.id, 'notion');
+  assert.equal(presetForConnector('Atlassian', presets)?.id, 'atlassian');
+  assert.equal(presetForConnector('Monday', presets)?.id, 'monday');
+  assert.equal(presetForConnector('Gmail', presets), undefined);
+  assert.equal(presetForConnector('', presets), undefined);
+  const now = Date.UTC(2026, 11, 7, 12);
+  const at = (ms: number) => ({ listedAt: BigInt(Math.floor((now - ms) / 1000)) });
+  assert.equal(listedLabel({ listedAt: 0n }, now), 'Never listed');
+  assert.equal(listedLabel(at(20_000), now), 'Listed just now');
+  assert.equal(listedLabel(at(5 * 60_000), now), 'Listed 5 min ago');
+  assert.equal(listedLabel(at(3 * 3_600_000), now), 'Listed 3 h ago');
+  assert.equal(listedLabel(at(26 * 3_600_000), now), 'Listed 1 day ago');
 });
 
 test('/mcp is offered in every conversation: a list where the agent has one, Settings elsewhere', () => {
@@ -102,7 +145,7 @@ test('the list an agent sends is read as the card shows it, and a line alone is 
     ['Your MCP servers', ['alpha', 'zeta']], ['Codex configuration', ['remote', 'odd']], ['claude.ai connectors', ['gmail']], ['Plugins', ['broken']], ['Built into Lazybox', ['lazybox']]]);
   assert.deepEqual(list.servers.map(statusText), ['2 tools', '3 tools', 'needs sign-in', 'needs sign-in', 'failed', 'needs sign-in', 'failed']);
   assert.equal(statusText({ status: 'connected', tools: 1 }), '1 tool');
-  assert.match(statusHint(list.servers[2]), /token header in Settings → MCP servers/);
+  assert.match(statusHint(list.servers[2]), /^Sign in to it in Settings → MCP servers, or give it a token header there\./);
   assert.match(statusHint(list.servers[3]), /Connect it on claude\.ai/);
   assert.equal(statusHint(list.servers[4]), 'spawn ENOENT');
   assert.equal(statusHint(list.servers[5]), '', 'a server the agent can sign in to needs no advice');

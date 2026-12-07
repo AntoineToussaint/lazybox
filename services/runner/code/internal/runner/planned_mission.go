@@ -165,9 +165,7 @@ func (b *Bench) PreparePlanned(ctx context.Context, id string) error {
 	return b.preparePlanned(ctx, id)
 }
 func (b *Bench) preparePlanned(ctx context.Context, id string) error {
-	lock, _ := b.plannedLocks.LoadOrStore(id, new(sync.Mutex))
-	lock.(*sync.Mutex).Lock()
-	defer lock.(*sync.Mutex).Unlock()
+	defer b.lockPlannedMission(id)()
 	st, err := b.Planned.Get(id)
 	if err != nil {
 		return err
@@ -218,7 +216,7 @@ func (b *Bench) preparePlanned(ctx context.Context, id string) error {
 		return nil
 	}
 	if !time.Now().Before(r.Deadline) {
-		return b.ClosePlannedRound(ctx, id, *r, "missing")
+		return b.closePlannedRound(ctx, id, *r, "missing")
 	}
 	brief := fmt.Sprintf("Independently review mission %s, cycle %d round %d. Use the mission_review tool with action view for the pinned subject of %s. Its tree and file actions read the assigned Git snapshot. Submit a JSON MissionReviewSubmission with missionId, operationId, cycle, round, digest, verdict, findings and delivery criteria using action submit.", id, r.Cycle, r.Number, id)
 	members := r.Members
@@ -305,7 +303,25 @@ func (b *Bench) startPlannedActor(ctx context.Context, s missionv2.State, id, wo
 	return nil
 }
 
+// lockPlannedMission serializes everything that starts or ends a mission's
+// actors; it returns the unlock.
+func (b *Bench) lockPlannedMission(id string) func() {
+	lock, _ := b.plannedLocks.LoadOrStore(id, new(sync.Mutex))
+	lock.(*sync.Mutex).Lock()
+	return lock.(*sync.Mutex).Unlock
+}
+
+// ClosePlannedRound closes a council round and stops its consultant. It holds
+// the mission's lock, so it never interleaves with a preparation that is
+// starting that consultant: either the consultant started first and is
+// stopped here, or the round is closed first and is never started.
 func (b *Bench) ClosePlannedRound(ctx context.Context, id string, r missionv2.Round, outcome string) error {
+	defer b.lockPlannedMission(id)()
+	return b.closePlannedRound(ctx, id, r, outcome)
+}
+
+// closePlannedRound is ClosePlannedRound for a caller holding the mission's lock.
+func (b *Bench) closePlannedRound(ctx context.Context, id string, r missionv2.Round, outcome string) error {
 	_, err := b.Planned.Change(id, "kernel", "close/"+r.Execution, outcome, func(st missionv2.State) (missionv2.Event, error) {
 		current := st.CurrentRound()
 		if current == nil || current.Execution != r.Execution || current.Closed {

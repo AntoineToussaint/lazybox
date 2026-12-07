@@ -124,6 +124,18 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// A missed review is one whose consultant started and never reported:
+		// close the round only once its consultant is live.
+		deadline := time.Now().Add(15 * time.Second)
+		for {
+			if _, err := f.bench.Get(st.CurrentRound().Execution); err == nil {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("the round's consultant %s never started", st.CurrentRound().Execution)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
 		closedWorkspaces = append(closedWorkspaces, st.CurrentRound().Workspace)
 		if err = f.bench.ClosePlannedRound(ctx, m.Id, *st.CurrentRound(), "missing"); err != nil {
 			t.Fatal(err)

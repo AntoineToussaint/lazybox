@@ -287,6 +287,25 @@ func (m *Manager) openRepository(ctx context.Context, r *Repository) (string, er
 	return filepath.EvalSymlinks(common)
 }
 
+// reopenLocked opens again a repository whose folder could not be opened when
+// the Runner started. A source folder that comes back (restored, re-cloned,
+// remounted) serves its workspaces at once, without a Runner restart. The
+// caller holds m.mu.
+func (m *Manager) reopenLocked(ctx context.Context, id string) {
+	r, ok := m.repos[id]
+	if !ok || (r.Unavailable == "" && m.common[id] != "") {
+		return
+	}
+	common, err := m.openRepository(ctx, &r)
+	if err != nil {
+		r.Unavailable = err.Error()
+		m.repos[id] = r
+		return
+	}
+	r.Unavailable = ""
+	m.repos[id], m.common[id] = m.resolveRepositorySource(ctx, r), common
+}
+
 func (m *Manager) Repositories() []Repository {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -645,6 +664,7 @@ func (m *Manager) planMembers(ctx context.Context, c Collection, specs []MemberS
 		if len(s.BaseRef) > 1024 || len(s.Branch) > 256 {
 			return Collection{}, errors.New("base ref or branch exceeds collection limits")
 		}
+		m.reopenLocked(ctx, s.RepositoryID)
 		r, ok := m.repos[s.RepositoryID]
 		if !ok {
 			return Collection{}, fmt.Errorf("unknown repository %q", s.RepositoryID)
@@ -758,6 +778,7 @@ func (m *Manager) provision(ctx context.Context, c Collection) (Collection, erro
 		if member.Ready && len(c.AddRequests) != 0 {
 			continue
 		}
+		m.reopenLocked(ctx, member.RepositoryID)
 		r, ok := m.repos[member.RepositoryID]
 		if !ok || m.common[r.ID] != member.CommonDir {
 			return fail(fmt.Errorf("repository %q: expected Git source %q is unavailable or changed", member.Name, member.CommonDir))
@@ -873,6 +894,7 @@ func (m *Manager) Acquire(ctx context.Context, id, owner string, active func(str
 		return Collection{}, errors.New("workspace session capacity exceeded")
 	}
 	for _, member := range c.Members {
+		m.reopenLocked(ctx, member.RepositoryID)
 		if m.common[member.RepositoryID] != member.CommonDir {
 			return Collection{}, fmt.Errorf("repository %q: expected Git source %q is unavailable or changed", member.Name, member.CommonDir)
 		}

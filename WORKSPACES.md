@@ -388,7 +388,10 @@ an entry of its own: the removed entry stays, hidden, because the workspaces
 made from it name its Git directory and need it to be deleted. The library persists across Runner restarts. A registered
 repository whose folder is missing at startup (moved, deleted, unmounted) is
 marked unavailable instead of stopping the Runner: every workspace still
-loads, and creating a workspace from it says why it cannot. Adding the
+loads, and creating a workspace from it says why it cannot. A folder that
+comes back at the same path (put back, re-cloned, remounted) is opened again
+the next time anything needs it: its workspaces attach sessions, start and
+delete again without a Runner restart. Adding the
 repository again fixes it: from the same path it is the same entry again; from
 a new path (the folder was moved) the working clone gets an entry of its own
 and the unavailable one is hidden, kept for the workspaces made from it. A checkout needs an

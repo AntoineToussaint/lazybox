@@ -48,6 +48,7 @@ func (m *Manager) deletionPreview(ctx context.Context, c Collection, active func
 		}
 		if err = m.validate(ctx, member); err != nil {
 			m.mu.Lock()
+			m.reopenLocked(ctx, member.RepositoryID)
 			repo, ok := m.repos[member.RepositoryID]
 			verified := ok && m.common[repo.ID] == member.CommonDir
 			m.mu.Unlock()
@@ -305,6 +306,7 @@ func (m *Manager) FinishDeletion(ctx context.Context, id string, discard bool, a
 	var prune []string
 	for _, member := range c.Members {
 		m.mu.Lock()
+		m.reopenLocked(ctx, member.RepositoryID)
 		repo, ok := m.repos[member.RepositoryID]
 		verified := ok && m.common[repo.ID] == member.CommonDir
 		m.mu.Unlock()
@@ -384,6 +386,7 @@ func (m *Manager) FinishDeletion(ctx context.Context, id string, discard bool, a
 // removeWorktree also accepts an already-removed worktree so callers can retry
 // after Git succeeds and saving the workspace record fails.
 func (m *Manager) removeWorktree(ctx context.Context, member Member, discard bool) error {
+	m.reopenLocked(ctx, member.RepositoryID)
 	repo, ok := m.repos[member.RepositoryID]
 	if !ok || m.common[repo.ID] != member.CommonDir {
 		return errors.New("source repository changed; cleanup refused")

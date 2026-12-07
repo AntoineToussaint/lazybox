@@ -242,6 +242,47 @@ func TestMissingRepositoryFoldersAreUnavailableNotFatal(t *testing.T) {
 	}
 }
 
+// A source folder missing when the Runner started and restored afterwards
+// (put back, re-cloned) serves its workspaces again without a Runner restart:
+// sessions attach, new workspaces start from it and its workspaces delete.
+func TestRestoredRepositoryFolderServesItsWorkspacesWithoutRestart(t *testing.T) {
+	ctx := context.Background()
+	repo := repoTest(t)
+	root := t.TempDir()
+	m := newTest(t, root, repo)
+	c, err := m.Create(ctx, "survivor", specTest(repo.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = m.Close(); err != nil {
+		t.Fatal(err)
+	}
+	away := repo.Path + ".away"
+	if err = os.Rename(repo.Path, away); err != nil {
+		t.Fatal(err)
+	}
+	m = newTest(t, root, repo)
+	if r, _ := m.Repository(repo.ID); r.Unavailable == "" {
+		t.Fatal("a missing folder should be unavailable at start")
+	}
+	inactive := func(string) bool { return false }
+	if _, err = m.Acquire(ctx, c.ID, "before", inactive); err == nil {
+		t.Fatal("attached to a workspace whose source is missing")
+	}
+	if err = os.Rename(away, repo.Path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = m.Acquire(ctx, c.ID, "after", inactive); err != nil {
+		t.Fatalf("restored source still refused: %v", err)
+	}
+	if r, _ := m.Repository(repo.ID); r.Unavailable != "" {
+		t.Fatalf("restored source still unavailable: %s", r.Unavailable)
+	}
+	if _, err = m.Create(ctx, "fresh", specTest(repo.ID)); err != nil {
+		t.Fatalf("new workspace from the restored source: %v", err)
+	}
+}
+
 // A GitHub repository whose folder was moved is unavailable after a restart;
 // adding it at its new path registers the working clone, not the unavailable
 // entry, and that entry stays (hidden) for the workspaces made from it.

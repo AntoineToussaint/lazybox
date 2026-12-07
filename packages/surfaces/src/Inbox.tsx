@@ -1,5 +1,4 @@
-import { acceptsSpeaker, workspaceSpeaker } from './voice/voice-floor';
-import { quickQuestion } from './voice/quick-question';
+import { workspaceSpeaker } from './voice/voice-floor';
 import { peekProps } from './peek-model';
 import { typedField, useBackdropDismiss } from './dismiss';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
@@ -189,19 +188,12 @@ function useAttentionNotifier(inbox: ReturnType<typeof useMergedInbox>, count: n
     const notices = attentionChanges(before, inbox.rows, () => false, row => { const other = runnerOf(row); const name = (other ? other.collections : collections).find(value => value.id === row.session.collectionId)?.name; return other ? [other.label, name].filter(Boolean).join(' · ') : name; })
       .map(notice => { const row = inbox.rows.find(value => value.key === notice.key); return row && row.runner !== inbox.here ? { ...notice, runner: row.runner } : notice; });
     const openNotice = (notice: (typeof notices)[number]) => open.current({ collectionId: notice.collectionId, sessionId: notice.sessionId, commandId: '', ...(notice.runner ? { runner: notice.runner } : {}) });
-    const audible = notices.filter(notice => {
+    for (const notice of notices) {
       const other = notice.runner ? others.current?.find(r => r.id === notice.runner) : undefined;
       const name = (other ? other.collections : collections).find(c => c.id === notice.collectionId)?.name || 'Workspace';
-      const speaker = workspaceSpeaker(other?.state?.info?.runnerId || notice.runner || info?.runnerId, notice.collectionId, name);
-      notice.speaker = speaker;
-      if (acceptsSpeaker(speaker)) return true;
-      const row = previous.current?.get(notice.key);
-      const request = notice.speech?.requestId;
-      const owningApi = notice.runner ? other?.state?.api : api;
-      if (row && request && owningApi) void quickQuestion(row, request, speaker, owningApi, other && store ? { ...store, root: other.root } : store, () => !!previous.current?.get(notice.key)?.requests.includes(request));
-      return false;
-    });
-    announceAttention(audible, notice => {
+      notice.speaker = workspaceSpeaker(other?.state?.info?.runnerId || notice.runner || info?.runnerId, notice.collectionId, name);
+    }
+    announceAttention(notices, notice => {
       const current = previous.current?.get(notice.key);
       if (!current || current.state !== notice.kind) return false;
       const requestId = notice.speech?.requestId;

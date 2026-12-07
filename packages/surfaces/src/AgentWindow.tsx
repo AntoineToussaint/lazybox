@@ -1,5 +1,4 @@
 import { nextSendDecision } from './next-send';
-import { DetachedVoiceFocus } from './voice/VoiceFocus';
 import { workspaceSpeaker } from './voice/voice-floor';
 import { Icon } from './Icons';
 import { useDisplayDetail } from './display-detail';
@@ -937,8 +936,8 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
                 onSwitchSubscription={() => setSwitchingSubscription(true)} onGiveBrowser={() => void giveBrowser()} onContinueElsewhere={chooseElsewhere}
                 onNewSession={newSession} onClose={() => void close()} onDelete={() => session && void deletion.remove(session, newSession)} activity={activity} models={slash.models} extra={chatReview.menuItems}/>}/>
             : <SessionHeader agentName={agentName} session={session} sessionID={sessionID} title={title} status={status} model={model.active} inspection={inspection}
-              accountName={shownAccount} lifecycle={<><DetachedVoiceFocus/>{detailButton}{lifecycle}</>}/>}
-          {talking && <TalkControls key={sessionID} pending={pendingTalkRequest} workspace={voiceWorkspace} speaker={speaker} conversation={session?.conversationId || sessionID} sessionID={sessionID} store={viewState} busy={workingTurn}
+              accountName={shownAccount} lifecycle={<>{detailButton}{lifecycle}</>}/>}
+          {talking && <TalkControls key={sessionID} pending={pendingTalkRequest} workspace={voiceWorkspace} speaker={speaker} sessionID={sessionID} store={viewState} busy={workingTurn}
             send={text => send(undefined, text)} exit={() => setTalkSession('')}
             expanded={talkHistory} expand={() => setTalkHistory(value => !value)} reply={talkReply.text} ended={talkReply.cursor}/>}
           {drop.dragging && <div className="file-drop-hint" role="status">Drop files to attach</div>}

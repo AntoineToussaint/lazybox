@@ -447,14 +447,13 @@ settings**. The custom launch form is immediately below it. Opening the dialog
 never starts an agent.
 
 The window's header holds only what is the same for every workspace: the pages
-(Work, Missions, Extensions, Settings), the voice focus, the inbox, **New task**,
+(Work, Missions, Extensions, Settings), the inbox, **New task**,
 Help, the Runner's status and **Page actions**. The workspace bar right below it
 names the workspace once and holds what acts on it: its pull requests, Files,
 Run, Terminal and New conversation, then the **Panels** and **Layout** menus and
 the conversation list. The page tabs are never cut: as the window narrows, the
-pull request pills move into **Page actions**, the tools keep only their icons,
-and the voice focus moves into **Page actions**, first. Only on a phone do the
-tabs scroll, with a fade at the edge. **Page actions** includes Review changes,
+pull request pills move into **Page actions** and the tools keep only their
+icons. Only on a phone do the tabs scroll, with a fade at the edge. **Page actions** includes Review changes,
 page customization, layout configuration and opening another workspace window.
 
 At phone widths (760px and below), use **Open workspace navigator** in the top

@@ -284,10 +284,9 @@ from a terminal is attributed to the terminal by TCC):
 ## Shared desktop audio
 
 All same-origin Lazybox windows use the Web Locks API for exclusive audio
-ownership. A reply retains its queue position across sentences. In Focus mode,
-it releases the audio lock at each sentence boundary so a waiting question can
-take the floor, speak, and collect an answer. Microphone capture takes the same
-lock. Focus and the current speaker are shared across windows; workspace and
-conversation identities, rather than display names, scope voice preferences
-and quick-question permissions. Answers carry the originating Runner, session,
-request and question identifiers.
+ownership. Replies queue in arrival order on a reply lock, then read whole
+under the audio lock, which microphone capture also takes. The current speaker
+is shared across windows; workspace identities, rather than display names,
+scope voice preferences. There is no per-workspace voice focus and no spoken
+quick questions: every workspace is heard, and requests are answered in the
+conversation or the inbox.

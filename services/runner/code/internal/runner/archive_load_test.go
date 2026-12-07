@@ -47,6 +47,21 @@ func TestASlowConversationLoadDoesNotHoldTheRunner(t *testing.T) {
 			t.Fatal("the load never began")
 		}
 	}
+	// The second reader joins the load before it is released: otherwise it
+	// could arrive after a failed load ended and start one of its own.
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		b.mu.Lock()
+		load := b.loading["ended-conversation"]
+		joined := load != nil && load.joined == 1
+		b.mu.Unlock()
+		if joined {
+			break
+		}
+		if time.Now().After(end) {
+			close(slow.release)
+			t.Fatal("the second reader never joined the load")
+		}
+	}
 	listed := make(chan struct{})
 	go func() { b.List(); close(listed) }()
 	select {

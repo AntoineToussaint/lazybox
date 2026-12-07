@@ -174,6 +174,7 @@ async function scenario(browser, scheme, full) {
     await instructions.getByLabel('Shared AGENTS.md', { exact: true }).fill('Verify both repositories.');
     await instructions.getByRole('button', { name: 'Save and link workspaces' }).click();
     await expect.poll(() => savedInstructions?.mode === 'managed' && savedInstructions.text).toBe('Verify both repositories.');
+    await reviewShot(instructions, { path: '.cache/extensions-workspace-instructions.png' });
 
     await panel.getByRole('button', { name: 'Back to extensions' }).click();
 

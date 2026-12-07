@@ -300,6 +300,12 @@ type removal struct {
 	Detail string `json:"detail,omitempty"`
 }
 
+// within reports whether path is folder or inside it.
+func within(folder, path string) bool {
+	rel, err := filepath.Rel(folder, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../") && !filepath.IsAbs(rel)
+}
+
 // uninstallPlan lists what `lazybox uninstall` removes, in order. Data (the
 // Runner's state, the app's own storage and the logs) is in it only when asked.
 func uninstallPlan(in installation.Installer, removeData bool) []removal {
@@ -331,12 +337,43 @@ func uninstallPlan(in installation.Installer, removeData bool) []removal {
 	if !removeData {
 		return plan
 	}
-	if exists(p.Support) {
+	worktrees := func() string {
+		// Workspace folders only: not the store beside them (.lazybox-collections).
+		entries, _ := os.ReadDir(p.Worktrees)
+		n := 0
+		for _, e := range entries {
+			if !strings.HasPrefix(e.Name(), ".") {
+				n++
+			}
+		}
+		if n > 0 {
+			return fmt.Sprintf("%d workspace folder(s) with their git worktrees: uncommitted or unpushed work in them is lost", n)
+		}
+		return ""
+	}
+	// storage.json may keep the worktrees outside the data folder: they are
+	// removed on their own, or they would be left behind, said deleted.
+	// A folder is deleted whole only when it holds what Lazybox puts there
+	// (its state, its settings, its workspace store): storage.json names
+	// folders by hand, and a mistyped one may be anything.
+	inside := within(p.Support, p.Worktrees)
+	ours := func(folder string, marks ...string) bool {
+		for _, mark := range marks {
+			if exists(filepath.Join(folder, mark)) {
+				return true
+			}
+		}
+		return false
+	}
+	if exists(p.Support) && ours(p.Support, "state", "runner.config.json") {
 		detail := "conversations, subscriptions, settings and Runner state"
-		if entries, err := os.ReadDir(p.Worktrees); err == nil && len(entries) > 0 {
-			detail += fmt.Sprintf(", and %d workspace folder(s) with their git worktrees: uncommitted or unpushed work in them is lost", len(entries))
+		if w := worktrees(); inside && w != "" {
+			detail += ", and " + w
 		}
 		plan = append(plan, removal{What: "Lazybox data", Path: p.Support, Data: true, Detail: detail})
+	}
+	if !inside && exists(p.Worktrees) && ours(p.Worktrees, ".lazybox-collections") {
+		plan = append(plan, removal{What: "workspaces", Path: p.Worktrees, Data: true, Detail: worktrees()})
 	}
 	if exists(p.Logs) {
 		plan = append(plan, removal{What: "logs", Path: p.Logs, Data: true})

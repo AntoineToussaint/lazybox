@@ -85,3 +85,29 @@ export function startsFor(identities: readonly string[], chosen: Readonly<Record
   for (const identity of identities) out[identity] = chosen[identity] ?? '';
   return out;
 }
+
+/** One member of a new planned mission (the Runner's PlannedStart). */
+export type PlannedStartChoice = { key: string; repositoryId: string; identity: string; branch: string };
+
+/**
+ * A planned mission's members from the repository chooser New workspace
+ * uses: each chosen repository by its catalog identity (the Runner adds or
+ * clones it, as for a workspace), starting from the branch chosen for it,
+ * else origin's default. Each is named after its repository, as the
+ * Runner's member names allow, and unique: `api`, then `api-2`.
+ */
+export function plannedStarts(
+  identities: readonly string[],
+  names: Readonly<Record<string, string>>,
+  chosen: Readonly<Record<string, string>>,
+): PlannedStartChoice[] {
+  const taken = new Set<string>();
+  return identities.map(identity => {
+    const name = names[identity] || identity.replace(/^[a-z]+:/, '');
+    const base = (name.slice(name.lastIndexOf('/') + 1).replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^[^a-zA-Z0-9]+/, '') || 'repository').slice(0, 120);
+    let key = base;
+    for (let n = 2; taken.has(key.toLowerCase()); n++) key = `${base}-${n}`;
+    taken.add(key.toLowerCase());
+    return { key, repositoryId: '', identity, branch: (chosen[identity] ?? '').trim() };
+  });
+}

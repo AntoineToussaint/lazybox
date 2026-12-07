@@ -86,12 +86,13 @@ try {
   finished = new Promise((resolve) => proc.once('exit', (code, signal) => resolve(code ?? signal)));
   const native = JSON.parse(await fixture(endpoint));
   await page.route(
-    /RunnerService\/(CreatePlannedMission|ListPlannedMissions|GetPlannedMission|AttachMissionPlan|DecideMissionPlan|ActOnPlannedMission|MissionCheck|MissionBoardRead|MissionBoardPost)$/,
+    /RunnerService\/(CreatePlannedMission|ListMissionPolicies|ListPlannedMissions|GetPlannedMission|AttachMissionPlan|DecideMissionPlan|ActOnPlannedMission|MissionCheck|MissionBoardRead|MissionBoardPost)$/,
     async (route) => {
       const req = route.request(),
         body = req.postDataJSON();
       if (req.url().endsWith('/CreatePlannedMission')) {
         assert.equal(body.sourceCollectionId, 'alpha');
+        assert.equal(body.policyDigest, native.policy, 'the chosen installed policy is pinned by digest');
         body.sourceCollectionId = native.workspace;
       }
       const response = await route.fetch({
@@ -107,8 +108,44 @@ try {
   await click('Planned missions');
   await page.getByLabel('Outcome', { exact: true }).fill('Ship search');
   await page.getByLabel('Goal', { exact: true }).fill('Deliver search.txt');
+  // Supervised (the per-minute nudge of an idle coordinator) is the default.
+  await expect(page.getByLabel('Supervise idle work and allow two disjoint workers')).toBeChecked();
+  // Repositories are chosen as New workspace chooses them: search, then the
+  // branch each starts from ("from main ▾"); the request names them by identity.
+  await page.getByLabel('Coordinator', { exact: true }).selectOption('claude-default');
+  let sent;
+  const refuse = async (route) => {
+    sent = route.request().postDataJSON();
+    await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'failed_precondition', message: 'fixture: request recorded' }) });
+  };
+  await page.route(/RunnerService\/CreatePlannedMission$/, refuse);
+  const chooser = page.locator('fieldset.mission-repositories');
+  await chooser.getByRole('searchbox', { name: 'Find repositories' }).fill('backend');
+  await chooser.getByRole('checkbox', { name: 'backend', exact: true }).check();
+  // Enter in the repository search filters; it does not submit the mission.
+  await chooser.getByRole('searchbox', { name: 'Find repositories' }).press('Enter');
+  await chooser.locator('[data-start-from="local:backend"]').click();
+  const startPicker = chooser.getByRole('dialog', { name: 'Start backend from' });
+  await expect(startPicker.getByRole('combobox')).toBeFocused();
+  await page.keyboard.type('release/1.4');
+  await expect(startPicker.getByRole('option').first()).toContainText('release/1.4');
+  await page.keyboard.press('Enter');
+  await expect(startPicker).toHaveCount(0);
+  await expect(chooser.locator('[data-start-from="local:backend"]')).toHaveText(/from\s*release\/1\.4/);
+  assert.equal(sent, undefined, 'choosing repositories and branches submitted nothing');
+  await click('Create planned mission');
+  await expect(page.getByRole('alert')).toContainText('fixture: request recorded');
+  await page.unroute(/RunnerService\/CreatePlannedMission$/, refuse);
+  assert.deepEqual(sent.members, [{ key: 'backend', identity: 'local:backend', branch: 'release/1.4' }], 'the mission starts from the chosen repository and branch');
+  assert.equal(sent.supervised, true, 'a new mission is supervised unless unticked');
+  assert.equal(sent.sourceCollectionId, undefined);
   await page.getByLabel('Baseline workspace').selectOption('alpha');
   await page.getByLabel('Coordinator', { exact: true }).selectOption('claude-default');
+  // The policy picker lists the built-in policy and the installed files; an
+  // invalid file is shown with the Runner's reason and cannot be chosen.
+  await expect(page.getByRole('list', { name: 'Invalid policy files' })).toContainText('broken.json');
+  await page.getByLabel('Mission policy').selectOption({ label: 'Fixture council · v1 · fixture.json' });
+  await expect(page.getByText('Consultants: design, security')).toBeVisible();
   await click('Create planned mission');
   await page.getByLabel('Plan artifact').fill(await fixture(endpoint + '.plan'));
   await click('Attach revision');

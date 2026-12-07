@@ -19,22 +19,24 @@ func (s *Service) MissionReviewView(ctx context.Context, r *pb.MissionReviewView
 	if err != nil {
 		return nil, pilotError(err)
 	}
-	current := st.CurrentRound()
-	if current == nil || current.Closed || current.Execution != callerSession(ctx) || !time.Now().Before(current.Deadline) {
+	current := st.Seat(callerSession(ctx))
+	if current == nil || current.Closed || !time.Now().Before(current.Deadline) {
 		return nil, grpcError(codes.PermissionDenied, errors.New("no current review assignment"))
 	}
 	out := wireSubject(st, *current)
+	// A consultant sees only its own role's earlier findings and the
+	// responses to them: roster seats review blind to each other.
 	for _, prior := range st.Rounds {
-		if prior.Phase != current.Phase || prior.Number >= current.Number || prior.Cycle != current.Cycle {
+		if prior.Phase != current.Phase || prior.Number >= current.Number || prior.Cycle != current.Cycle || prior.Role != current.Role {
 			continue
 		}
 		if prior.Review != nil {
 			for _, f := range prior.Review.Findings {
-				out.OwnFindings = append(out.OwnFindings, &pb.MissionReviewFinding{Id: f.ID, Claim: f.Claim, Severity: f.Severity, Class: f.Class, Citations: f.Citations, Proposal: f.Proposal})
+				out.OwnFindings = append(out.OwnFindings, &pb.MissionReviewFinding{Id: f.ID, Claim: f.Claim, Severity: f.Severity, Class: f.Class, Citations: f.Citations, Proposal: f.Proposal, Role: prior.Role})
 			}
 		}
 		for finding, resp := range prior.Responses {
-			out.OwnResponses = append(out.OwnResponses, &pb.MissionFindingResponse{Cycle: prior.Cycle, Round: prior.Number, FindingId: finding, Decision: resp.Decision, Note: resp.Note, Task: resp.Task})
+			out.OwnResponses = append(out.OwnResponses, &pb.MissionFindingResponse{Cycle: prior.Cycle, Round: prior.Number, FindingId: finding, Decision: resp.Decision, Note: resp.Note, Task: resp.Task, Role: prior.Role})
 		}
 	}
 	return out, nil
@@ -60,8 +62,7 @@ func (s *Service) MissionReviewSubmit(ctx context.Context, r *pb.MissionReviewSu
 	// An invalid submission is recorded as a concern, never as a verdict. A
 	// corrected submission uses a fresh key and supersedes the concern.
 	st, err = s.Bench.Planned.Change(st.ID, actor, r.OperationId, r, func(st missionv2.State) (missionv2.Event, error) {
-		cr := st.CurrentRound()
-		if cr == nil {
+		if st.CurrentRound() == nil {
 			return missionv2.Event{}, missionv2.ErrConflict
 		}
 		var assigned *missionv2.Round
@@ -72,9 +73,11 @@ func (s *Service) MissionReviewSubmit(ctx context.Context, r *pb.MissionReviewSu
 			}
 		}
 		if assigned == nil || assigned.Digest != r.Digest || assigned.Number != r.Round || assigned.Cycle != r.Cycle {
-			return missionv2.Event{}, fmt.Errorf("%w: current review subject is %s", missionv2.ErrConflict, cr.Digest)
+			return missionv2.Event{}, fmt.Errorf("%w: current review subject is %s", missionv2.ErrConflict, st.CurrentRound().Digest)
 		}
-		if cr.Execution != actor || cr.Closed || !time.Now().Before(cr.Deadline) {
+		// Each seat reports for itself; the round stays open for the others.
+		cr := st.Seat(actor)
+		if cr == nil || cr.Closed || !time.Now().Before(cr.Deadline) {
 			return missionv2.Event{Type: "council.late", Review: &rev, Finding: actor}, nil
 		}
 		if cr.Phase == "delivery" {
@@ -127,8 +130,8 @@ func (s *Service) MissionReviewSubmit(ctx context.Context, r *pb.MissionReviewSu
 	if err != nil {
 		return nil, pilotError(err)
 	}
-	cr = st.CurrentRound()
-	if st.LastLate == st.Generation {
+	cr = st.Seat(actor)
+	if st.LastLate == st.Generation || cr == nil {
 		return &pb.MissionReviewReceipt{Outcome: "late"}, nil
 	}
 	if cr.Concern != "" {
@@ -153,7 +156,12 @@ func (s *Service) RespondMissionFinding(ctx context.Context, r *pb.MissionFindin
 		return nil, err
 	}
 	st, err = s.Bench.Planned.Change(st.ID, actor, r.OperationId, r, func(st missionv2.State) (missionv2.Event, error) {
-		cr := st.CurrentRound()
+		var cr *missionv2.Round
+		for _, seat := range st.Council() {
+			if seat.Role == r.Role {
+				cr = &seat
+			}
+		}
 		if cr == nil || cr.Cycle != r.Cycle || cr.Number != r.Round || cr.Review == nil || !slices.ContainsFunc(cr.Review.Findings, func(f missionv2.Finding) bool { return f.ID == r.FindingId }) {
 			return missionv2.Event{}, missionv2.ErrConflict
 		}
@@ -169,7 +177,7 @@ func (s *Service) RespondMissionFinding(ctx context.Context, r *pb.MissionFindin
 				return missionv2.Event{}, fmt.Errorf("unknown deferred task %q", r.Task)
 			}
 		}
-		return missionv2.Event{Type: "council.responded", Finding: r.FindingId, Response: &missionv2.Response{Decision: r.Decision, Note: r.Note, Task: r.Task}}, nil
+		return missionv2.Event{Type: "council.responded", Finding: r.FindingId, Role: r.Role, Response: &missionv2.Response{Decision: r.Decision, Note: r.Note, Task: r.Task}}, nil
 	})
 	if err != nil {
 		return nil, pilotError(err)

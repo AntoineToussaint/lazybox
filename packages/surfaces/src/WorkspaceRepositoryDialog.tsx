@@ -3,13 +3,13 @@ import { Code, ConnectError } from "@lazybox/client-core";
 import type { ViewStateStore } from "@lazybox/platform";
 import type { Collection } from "@lazybox/protocol";
 import { DraggableDialog, DialogHeader } from "./DraggableDialog";
-import { RepositoryBrowser } from "./RepositoryBrowser";
+import { RepositoryStartChooser, startFromKey } from "./RepositoryStartChooser";
 import { useRepositoryCatalog } from "./repository-catalog";
 import { useRunner } from "./RunnerContext";
 import { useRunnerSettings } from "./RunnerSettings";
 import { branchForName, suggestWorkspaceName } from "./repository-model";
 import { Icon } from "./Icons";
-import { askOrigin, forgetStarts, StartFromChip, StartFromPicker, useRepositoryStarts } from "./StartFrom";
+import { askOrigin, forgetStarts, useRepositoryStarts } from "./StartFrom";
 import { parseTaskChoices, rememberTask, TASK_CHOICES_PREFERENCE } from "./new-task-model";
 import { readPreference, writePreference } from "./view-state";
 import { startsFor } from "./start-from-model";
@@ -140,10 +140,6 @@ export function WorkspaceRepositoryDialog({
   }, [copy, catalog, copyLoaded]);
   const repositoryName = (identity: string) =>
     catalog?.entries.find((r) => r.identity === identity)?.name || identity.replace(/^github:/, "");
-  const closeStart = (identity: string) => {
-    setStartPicker(undefined);
-    requestAnimationFrame(() => dialog.current?.querySelector<HTMLElement>(`[data-start-from="${CSS.escape(identity)}"]`)?.focus());
-  };
   const canSave = !conflict && copyLoaded && !!(selected.size || empty) && !!(workspace || name.trim());
   // A double-clicked repository is added, then the dialog finishes on the next
   // render, once the name suggestion reflects the new selection.
@@ -215,11 +211,7 @@ export function WorkspaceRepositoryDialog({
       aria-label={workspace ? "Add repository to workspace" : copy ? "Clone workspace" : "New workspace"}
       onKeyDownCapture={(e) => {
         // ⌥B: where the branch starts — the focused repository's, else the first chosen.
-        if (!e.altKey || e.metaKey || e.ctrlKey || e.code !== "KeyB" || busy || empty || !chosen.length) return;
-        e.preventDefault();
-        e.stopPropagation();
-        const focused = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-start-from]")?.dataset.startFrom;
-        setStartPicker(focused && chosen.includes(focused) ? focused : chosen[0]);
+        if (!busy && !empty) startFromKey(e, chosen, setStartPicker);
       }}
       onCancel={(e) => {
         if (busy) e.preventDefault();
@@ -321,35 +313,17 @@ export function WorkspaceRepositoryDialog({
         </div>
       )}
       {!empty && <div className="workspace-picker-body">
-        <RepositoryBrowser
+        <RepositoryStartChooser
           splitSelection={!workspace}
-          renderBranch={identity => (<>
-            <StartFromChip
-              identity={identity}
-              repository={repositoryName(identity)}
-              branch={starts[identity] ?? ""}
-              info={startInfo[identity]}
-              disabled={busy}
-              expanded={startPicker === identity}
-              onOpen={() => (startPicker === identity ? closeStart(identity) : setStartPicker(identity))}
-            />
-            {startPicker === identity && !busy && (
-              <StartFromPicker
-                api={api}
-                identity={identity}
-                repository={repositoryName(identity)}
-                info={startInfo[identity]}
-                current={starts[identity] ?? ""}
-                onInfo={(info) => setStartInfo(identity, info)}
-                onClose={() => closeStart(identity)}
-                onPick={(picked) => {
-                  setStarts((current) => ({ ...current, [identity]: picked }));
-                  setGoneStarts(({ [identity]: _, ...rest }) => rest);
-                  closeStart(identity);
-                }}
-              />
-            )}
-          </>)}
+          starts={starts}
+          onStart={(identity, picked) => {
+            setStarts((current) => ({ ...current, [identity]: picked }));
+            setGoneStarts(({ [identity]: _, ...rest }) => rest);
+          }}
+          startInfo={startInfo}
+          onStartInfo={setStartInfo}
+          startPicker={startPicker}
+          onStartPicker={setStartPicker}
           selected={selected}
           included={included}
           disabled={busy || !copyLoaded}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -78,6 +79,10 @@ func (c *cli) diagnose(ctx context.Context) []check {
 	var checks []check
 	add := func(k check) { checks = append(checks, k) }
 	in, err := c.setup().installer()
+	if storage := (*installation.StorageError)(nil); errors.As(err, &storage) {
+		add(check{ID: "storage", Title: "Data", Status: checkFail, Detail: storage.Error(), Fix: "Fix or remove " + storage.Path + " (ENVIRONMENTS.md \"Where Lazybox keeps its data\"); nothing starts on another folder meanwhile"})
+		return checks
+	}
 	if err != nil {
 		add(check{ID: "release", Title: "Release", Status: checkFail, Detail: err.Error(), Fix: platformFix(
 			"Install Lazybox from its disk image or `brew install --cask lazybox`, then run the `lazybox` it ships",
@@ -96,6 +101,9 @@ func (c *cli) diagnose(ctx context.Context) []check {
 	} else {
 		add(check{ID: "release", Title: "Release", Status: checkOK, Detail: release + " at " + app})
 	}
+
+	// Where the data is, and who chose it (storage.json, or the default).
+	add(check{ID: "storage", Title: "Data", Status: checkOK, Detail: fmt.Sprintf("%s (%s) · workspaces %s (%s)", in.Paths.Support, in.Paths.SupportFrom, in.Paths.Worktrees, in.Paths.WorktreesFrom)})
 
 	// The service and the Runner it runs.
 	report := c.serviceStatus(ctx, in)

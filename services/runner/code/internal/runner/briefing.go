@@ -77,6 +77,7 @@ var builtinBriefings = []builtinBriefing{
 		{version: 8, since: "When reviewing in read-only mode", note: "Reviews start read-only. The person can change permissions in this conversation. Follow their selected mode when running commands or editing files."},
 		{version: 9, since: "lazybox wait ID", note: "A test run, a check or a build is waited for even when it opens a port. For a command that was moved to the background, never poll with a sleep loop: `lazybox wait ID` blocks until it ends, prints its result and exits with its status; if you do not wait, Lazybox sends you its result when it ends."},
 		{version: 10, since: "Start long PR and CI watches", note: "Start long PR watches with `lazybox run --background -- gh pr checks NUMBER --watch`. Let the Runner deliver completion so the conversation stays available."},
+		{version: 11, since: "lazybox items wait NUMBER", note: "Wait for a pull request's CI with `lazybox run --background -- lazybox items wait NUMBER` instead of `gh pr checks --watch`: it waits for the checks of the commit you pushed (this checkout's HEAD, or `--head SHA`), never the previous head's, and exits 0 when they pass, 1 with the failing checks listed, 5 on timeout."},
 	}},
 	{id: "documents", text: documentsBriefing, changes: []briefingChange{
 		{version: 1, since: "lazybox artifact put", note: "Publish plans, specs and reports you write for the person as Lazybox artifacts: `lazybox artifact put <file|-> --title \"…\" --kind plan|spec|report|notes|other`, and each revision as a new version with `--id ID`."},

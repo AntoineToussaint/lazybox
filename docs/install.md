@@ -181,6 +181,15 @@ Where things are:
 | Runner log | `~/Library/Logs/Lazybox/runner.log` |
 | Your actions and hooks, CLI Runner list | `~/.config/lazybox/` |
 
+To keep the data elsewhere, or the worktrees (most of the bytes) on another
+disk, name the folders in `~/.config/lazybox/storage.json` before the first
+start: `{"version": 1, "app": "/Volumes/Fast", "workspaces":
+"/Volumes/Scratch"}` keeps the data in `/Volumes/Fast/Lazybox` and the
+worktrees in `/Volumes/Scratch/lazybox`; Lazybox only ever deletes those
+folders of its own, never the ones you named. `lazybox doctor` shows where they are
+and why. See [Where Lazybox keeps its
+data](../ENVIRONMENTS.md#where-lazybox-keeps-its-data).
+
 ## Updates
 
 Lazybox offers updates and never forces one. **Settings → About & updates** (or

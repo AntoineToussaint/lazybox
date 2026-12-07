@@ -57,6 +57,8 @@ export function createMissionFake({ sessions }) {
       case 'GetMission': { const m = legacy.find(v => v.id === body.missionId); return m ? { value: m } : { error: { code: 'not_found', message: 'mission not found' } }; }
       case 'CreateMission': case 'UpdateMission': return refuse(LEGACY_RETIRED);
       case 'ListPlannedMissions': return { value: { missions: planned } };
+      // Explicitly fake: only the built-in policy, no policies folder.
+      case 'ListMissionPolicies': return { value: { directory: '', policies: [{ builtin: true, id: 'default', version: 1, digest: 'fixture-default-policy', roles: [] }] } };
       case 'ListPromptHistory': return { value: { prompts: prompts.filter(p => (!body.conversationId || p.conversationId === conversationOf(body.conversationId)) && (!body.collectionId || p.collectionId === body.collectionId)), lastSnippet: '', nextSnippets: [], recentSnippets: [] } };
     }
     return undefined;

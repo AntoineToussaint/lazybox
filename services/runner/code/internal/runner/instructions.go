@@ -2,7 +2,12 @@ package runner
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"sort"
+	"strings"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 
@@ -31,8 +36,60 @@ func (b *Bench) SetPermission(ctx context.Context, e *Execution, operationID, mo
 	}
 	// The conversation says what changed, where the person reads it.
 	_ = b.Record(e, agent.Event{Type: "permission_changed", Text: mode, Status: "live"})
+	if mode == "yolo" {
+		b.allowWaiting(ctx, e, operationID)
+	}
 	return r, nil
 }
+
+// allowWaiting approves the requests already waiting that Full access would
+// not have asked about. The new mode reaches only the agent's next requests:
+// without this, the person who chose Full access on one of several cards
+// still had to allow every other one by hand. A request that is settled
+// meanwhile, or that the agent no longer waits for, stays as it is: its card
+// shows it.
+func (b *Bench) allowWaiting(ctx context.Context, e *Execution, operationID string) {
+	pending := e.Engine.Snapshot().Pending
+	ids := make([]string, 0, len(pending))
+	for id, request := range pending {
+		if fullAccessCovers(request) {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids) // a stable order, for a stable record
+	for _, id := range ids {
+		// Derived from the permission change, so retrying that change
+		// retries these approvals instead of sending new ones.
+		sum := sha256.Sum256([]byte(operationID + "\x00" + id))
+		r, err := e.Engine.Apply(ctx, agent.Operation{ID: "full-access-" + hex.EncodeToString(sum[:16]), Kind: agent.Approve, RequestID: id, Decision: "accept"})
+		if err != nil || r.Error != "" || r.Delivery == "failed" {
+			continue
+		}
+		_ = b.PlanApproved(ctx, e, pending[id])
+	}
+}
+
+// fullAccessCovers says whether Full access lets request through without
+// asking, as the providers apply it to new requests: every tool approval but
+// a change to Lazybox's own settings, which always asks, and a request for
+// more access that names nothing Lazybox can grant.
+func fullAccessCovers(request agent.Event) bool {
+	if request.Type != "approval" {
+		return false
+	}
+	var data struct {
+		Tool      string `json:"tool"`
+		Grantable *bool  `json:"grantable"`
+	}
+	_ = json.Unmarshal(request.Data, &data)
+	if data.Tool == agent.SettingsUpdateTool || strings.HasPrefix(data.Tool, "mcp__lazybox_settings__") {
+		return false
+	}
+	return request.Text != codexPermissionsRequest || (data.Grantable != nil && *data.Grantable)
+}
+
+// codexPermissionsRequest is Codex asking for more access than it has.
+const codexPermissionsRequest = "item/permissions/requestApproval"
 
 // planExit says whether request is the plan's own exit approval in a Claude
 // conversation that is planning.

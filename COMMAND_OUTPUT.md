@@ -555,7 +555,8 @@ Interactive commands appear as command steps in the conversation. A
 successful exit appears in plain language, with a numeric exit code shown
 for failures.
 
-Start PR watches with `lazybox run --background -- gh pr checks NUMBER --watch`.
+Start PR watches with `lazybox run --background -- lazybox items wait NUMBER`
+([GITHUB.md](GITHUB.md#waiting-for-checks)).
 The conversation can accept messages while the Runner watches and delivers the
 result. For an existing foreground shell wait, the live bar offers **Interrupt
 wait and send message** for the current draft or first queued message. Interrupting

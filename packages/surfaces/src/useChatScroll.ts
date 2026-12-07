@@ -145,6 +145,9 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
    // Exchange offscreen rows at both ends so a wheel step through history
    // does not double the native scrollbar range or evict the visible row.
    const index=(bounds?.end??0)-1;
+   // With every remaining row on screen there is nothing to exchange.
+   // Leave prefetch idle; reaching the edge or Show earlier can extend it.
+   if(index===end-1&&visibleMessages>=limit)return;
    if(index>=0){
     const available=end-visibleMessages-start;
     const drop=Math.min(available,Math.floor((end-index-1)/2));

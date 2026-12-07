@@ -105,6 +105,11 @@ func (c Collection) provisioningState() string {
 	return "creating"
 }
 
+func (c Collection) hasUnfinishedSetup() bool {
+	return c.State == "failed" || c.State == "creating" ||
+		(c.State == "ready" && slices.ContainsFunc(c.Members, func(member Member) bool { return !member.Ready }))
+}
+
 var component = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$`)
 
 // Manager serializes provisioning and attachment. The filesystem lock excludes
@@ -596,12 +601,12 @@ func (m *Manager) addRepositories(ctx context.Context, id, key string, specs []M
 		if previous != fingerprint {
 			return Collection{}, errors.New("request key already used for different repositories")
 		}
-		if c.State == "ready" && !slices.ContainsFunc(c.Members, func(member Member) bool { return !member.Ready }) {
+		if c.State == "ready" && !c.hasUnfinishedSetup() {
 			return c, nil
 		}
 		return m.provision(ctx, c)
 	}
-	if c.State != "ready" {
+	if c.hasUnfinishedSetup() {
 		resumed, err := m.resumeSetup(ctx, c)
 		if err != nil {
 			return resumed, err
@@ -664,13 +669,13 @@ func (e *SetupUnfinished) Error() string {
 
 func (e *SetupUnfinished) Unwrap() error { return e.Cause }
 
-// resumeSetup finishes the pinned plan of a workspace left "failed" or
-// "creating" before anything new is planned into it. The caller holds m.mu,
+// resumeSetup finishes an unfinished pinned plan before anything new is
+// planned, including a ready workspace with a pending addition. The caller holds m.mu,
 // and every provisioning runs under it, so "creating" here means a Runner
 // stopped mid-setup, never a setup still running. Worktrees already made are
 // validated, never recreated (provision).
 func (m *Manager) resumeSetup(ctx context.Context, c Collection) (Collection, error) {
-	if c.State != "failed" && c.State != "creating" {
+	if !c.hasUnfinishedSetup() {
 		return Collection{}, fmt.Errorf("workspace is %s and cannot take repositories", c.State)
 	}
 	resumed, err := m.provision(ctx, c)

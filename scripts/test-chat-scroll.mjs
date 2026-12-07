@@ -292,7 +292,7 @@ async function run(name,engine){
   await expect.poll(()=>pane.locator('[data-message-id]').first().getAttribute('data-message-id')).not.toBe(beforeUp.first);
   assert.ok(Math.abs(await pane.evaluate(node=>node.scrollHeight)-beforeUp.height)<height/2,'Paging upward through uniform rows should preserve the scrollbar range');
   await latest.click();
-  // At the 180-message limit a compact window can show its final row
+  // At or above the 180-message budget a compact window can show its final row
   // even within the upward prefetch zone. There is nothing safe to drop.
   const earlier=pane.getByRole('button',{name:'Show earlier messages'});
   for(let step=0;step<3;step++)await earlier.evaluate(button=>button.click());
@@ -303,7 +303,7 @@ async function run(name,engine){
    node.scrollTop=20;
    node.dispatchEvent(new Event('scroll'));
    const rows=node.querySelectorAll('[data-message-id]');
-   if(rows.length!==180||rows[179].getBoundingClientRect().top>=node.getBoundingClientRect().bottom||node.scrollTop<2)throw Error('Invalid compact-window fixture: '+[rows.length,node.scrollTop,rows[rows.length-1].getBoundingClientRect().top,node.clientHeight]);
+   if(rows.length<180||rows[rows.length-1].getBoundingClientRect().top>=node.getBoundingClientRect().bottom||node.scrollTop<2)throw Error('Invalid compact-window fixture: '+[rows.length,node.scrollTop,rows[rows.length-1].getBoundingClientRect().top,node.clientHeight]);
    node.dispatchEvent(new WheelEvent('wheel',{deltaY:-1,bubbles:true}));
    node.scrollTop-=1;
    node.dispatchEvent(new Event('scroll'));

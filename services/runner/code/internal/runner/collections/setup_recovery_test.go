@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// failedAddition leaves a ready, empty workspace "failed": a plain file sits
+// failedAddition leaves a ready workspace with an unfinished addition: a plain file sits
 // where the "api" worktree must go, so its setup cannot finish.
 func failedAddition(t *testing.T, ctx context.Context, m *Manager, repo Repository) (Collection, string) {
 	t.Helper()
@@ -28,8 +28,8 @@ func failedAddition(t *testing.T, ctx context.Context, m *Manager, repo Reposito
 		t.Fatal("addition into a blocked path succeeded")
 	}
 	c, err = m.Get(c.ID)
-	if err != nil || c.State != "failed" || c.Error == "" {
-		t.Fatalf("state = %q, error = %q, err = %v; want failed with a reason", c.State, c.Error, err)
+	if err != nil || c.State != "ready" || c.Error == "" {
+		t.Fatalf("state = %q, error = %q, err = %v; want ready with the addition failure", c.State, c.Error, err)
 	}
 	return c, blocker
 }
@@ -80,7 +80,7 @@ func TestUnfinishedSetupExplainsItselfAndRecoversByRemoval(t *testing.T) {
 		t.Fatalf("message does not explain the failure: %q", msg)
 	}
 	c, _ = m.Get(c.ID)
-	if len(c.Members) != 1 || c.AddRequests["add-web"] != "" || c.State != "failed" {
+	if len(c.Members) != 1 || c.AddRequests["add-web"] != "" || c.State != "ready" {
 		t.Fatalf("refused addition changed the plan: members = %d, state = %q, requests = %v", len(c.Members), c.State, c.AddRequests)
 	}
 

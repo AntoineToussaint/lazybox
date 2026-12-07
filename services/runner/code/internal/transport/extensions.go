@@ -165,6 +165,9 @@ func wireExtensions(snap power.ExtensionsSnapshot) *pb.Extensions {
 		}
 		out.Extensions = append(out.Extensions, w)
 	}
+	for _, r := range snap.Retired {
+		out.Retired = append(out.Retired, &pb.RetiredExtension{Id: r.ID, Name: r.Name, Edited: r.Edited, KeptAt: r.KeptAt, RetiredAtUnixMillis: r.RetiredAt})
+	}
 	for _, x := range power.ExtensionExamples() {
 		installed := slices.ContainsFunc(snap.Extensions, func(e power.ExtensionInfo) bool { return e.ID == x.ID })
 		out.Examples = append(out.Examples, &pb.ExtensionExample{Id: x.ID, Name: x.Name, Description: x.Description, Installed: installed, Listing: &pb.ExtensionListing{Category: x.Category, Keywords: x.Keywords, Caption: x.Caption, PreviewJpeg: x.PreviewJPEG}})

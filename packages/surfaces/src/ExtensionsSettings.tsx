@@ -11,6 +11,7 @@ import type { ExtensionPanelChoice } from './PanelRegistry';
 import { Icon } from './Icons';
 import { SettingsGroup, SettingsHeader } from './settings-parts';
 import { useExtensions } from './useExtensions';
+import { readRetiredSeen, retiredSummary, unseenRetired, writeRetiredSeen } from './retired-extensions';
 import './extensions.css';
 
 export function ExtensionsSettings({ collectionId, initialExtension, onBackToCatalog, onOpenPanel, onManageAccounts }: {
@@ -48,6 +49,9 @@ export function ExtensionsSettings({ collectionId, initialExtension, onBackToCat
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState('');
   const [copied, setCopied] = useState(false);
+  const [seenRetired, setSeenRetired] = useState<bigint>();
+  const retired = value ? unseenRetired(value.retired, seenRetired ?? readRetiredSeen(value.directory)) : [];
+  const dismissRetired = () => { if (!value) return; setSeenRetired(writeRetiredSeen(value.directory, value.retired)); };
   const run = async (id: string, act: Parameters<typeof change>[0]) => {
     setBusy(id); setProblem('');
     const failed = await change(act);
@@ -146,6 +150,11 @@ export function ExtensionsSettings({ collectionId, initialExtension, onBackToCat
       </SettingsGroup>
       <ExtensionPreview entry={selected}/>
     </div> : value && <>
+      {retired.length > 0 && <section className="extension-retired settings-row is-stacked" role="status" aria-label="Retired extensions">
+        <p><strong>{retiredSummary(retired)}</strong> They were removed with what you allowed them.</p>
+        <ul>{retired.map(r => <li key={`${r.id}-${r.retiredAtUnixMillis}`}>{r.name || r.id}{r.edited && r.keptAt ? <> · you had changed it, so its folder is kept at <code>{r.keptAt}</code></> : null}</li>)}</ul>
+        <div className="settings-row-control"><button type="button" onClick={dismissRetired}>Dismiss</button></div>
+      </section>}
       {controls}
       {!entries.length && !value.extensions.length && !value.examples.length && <p className="settings-empty">No extensions are available on this Runner.</p>}
       <ul className="extension-cards extension-gallery" aria-label="Extension catalog">{entries.map(ext => {

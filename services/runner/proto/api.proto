@@ -4971,6 +4971,17 @@ message Extensions {
   uint64 revision = 4;
   // The extension protocol this Runner serves.
   uint32 protocol = 5;
+  // Installed extensions Lazybox removed because it no longer ships them
+  // (EXTENSIONS.md, When Lazybox stops shipping an extension), oldest first.
+  repeated RetiredExtension retired = 7;
+}
+message RetiredExtension {
+  string id = 1;
+  string name = 2;
+  // The person had changed its files: its folder was kept at kept_at.
+  bool edited = 3;
+  string kept_at = 4;
+  int64 retired_at_unix_millis = 5;
 }
 message Extension {
   // Its folder's name.

@@ -653,9 +653,12 @@ func New(cfg Config) (*Bench, error) {
 
 // archiveLoad is one load of an ended conversation that readers share.
 type archiveLoad struct {
-	done chan struct{}
-	e    *Execution
-	err  error
+	// joined counts the readers waiting on this load besides its owner
+	// (under b.mu): one load serves them all.
+	joined int
+	done   chan struct{}
+	e      *Execution
+	err    error
 }
 
 // Get returns a live conversation, or an ended one read from its record and
@@ -677,6 +680,7 @@ func (b *Bench) Get(id string) (*Execution, error) {
 		return e, nil
 	}
 	if load := b.loading[id]; load != nil {
+		load.joined++
 		b.mu.Unlock()
 		<-load.done
 		return load.e, load.err

@@ -96,20 +96,6 @@ type Collection struct {
 	CreatedAt int64 `json:"createdAt,omitempty"`
 }
 
-// AddRequests can only be recorded after initial provisioning succeeded.
-// Extending a usable workspace must not revoke access to its existing members.
-func (c Collection) provisioningState() string {
-	if len(c.AddRequests) > 0 {
-		return "ready"
-	}
-	return "creating"
-}
-
-func (c Collection) hasUnfinishedSetup() bool {
-	return c.State == "failed" || c.State == "creating" ||
-		(c.State == "ready" && slices.ContainsFunc(c.Members, func(member Member) bool { return !member.Ready }))
-}
-
 var component = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$`)
 
 // Manager serializes provisioning and attachment. The filesystem lock excludes
@@ -262,12 +248,6 @@ func New(root string, repositories []Repository) (*Manager, error) {
 		}
 		if c.State != "creating" && c.State != "ready" && c.State != "failed" && c.State != "archived" && c.State != "deleting" && c.State != "deleted" {
 			return fail(errors.New("invalid collection state"))
-		}
-		// Older Runners marked the entire workspace failed after an addition.
-		// Keep the error and unfinished members; Acquire still validates the root
-		// and every established worktree before admitting another conversation.
-		if (c.State == "failed" || c.State == "creating") && c.provisioningState() == "ready" {
-			c.State = "ready"
 		}
 		names := map[string]bool{}
 		for _, member := range c.Members {
@@ -601,12 +581,12 @@ func (m *Manager) addRepositories(ctx context.Context, id, key string, specs []M
 		if previous != fingerprint {
 			return Collection{}, errors.New("request key already used for different repositories")
 		}
-		if c.State == "ready" && !c.hasUnfinishedSetup() {
+		if c.State == "ready" {
 			return c, nil
 		}
 		return m.provision(ctx, c)
 	}
-	if c.hasUnfinishedSetup() {
+	if c.State != "ready" {
 		resumed, err := m.resumeSetup(ctx, c)
 		if err != nil {
 			return resumed, err
@@ -645,6 +625,7 @@ func (m *Manager) addRepositories(ctx context.Context, id, key string, specs []M
 		return Collection{}, err
 	}
 	c.AddRequests[key] = fingerprint
+	c.State = "creating"
 	c.Version = 4
 	if err = m.save(c); err != nil {
 		return Collection{}, err
@@ -669,13 +650,13 @@ func (e *SetupUnfinished) Error() string {
 
 func (e *SetupUnfinished) Unwrap() error { return e.Cause }
 
-// resumeSetup finishes an unfinished pinned plan before anything new is
-// planned, including a ready workspace with a pending addition. The caller holds m.mu,
+// resumeSetup finishes the pinned plan of a workspace left "failed" or
+// "creating" before anything new is planned into it. The caller holds m.mu,
 // and every provisioning runs under it, so "creating" here means a Runner
 // stopped mid-setup, never a setup still running. Worktrees already made are
 // validated, never recreated (provision).
 func (m *Manager) resumeSetup(ctx context.Context, c Collection) (Collection, error) {
-	if !c.hasUnfinishedSetup() {
+	if c.State != "failed" && c.State != "creating" {
 		return Collection{}, fmt.Errorf("workspace is %s and cannot take repositories", c.State)
 	}
 	resumed, err := m.provision(ctx, c)
@@ -793,12 +774,9 @@ func (m *Manager) planMembers(ctx context.Context, c Collection, specs []MemberS
 }
 
 func (m *Manager) provision(ctx context.Context, c Collection) (Collection, error) {
-	c.State, c.Error = c.provisioningState(), ""
+	c.State, c.Error = "creating", ""
 	fail := func(err error) (Collection, error) {
-		if c.State == "creating" {
-			c.State = "failed"
-		}
-		c.Error = err.Error()
+		c.State, c.Error = "failed", err.Error()
 		return clone(c), errors.Join(err, m.save(c))
 	}
 	if err := os.MkdirAll(c.Root, 0700); err != nil {
@@ -842,7 +820,7 @@ func (m *Manager) provision(ctx context.Context, c Collection) (Collection, erro
 			return fail(err)
 		}
 		if err = m.validate(ctx, *member); err != nil {
-			return fail(fmt.Errorf("%s: %w", member.Name, err))
+			return fail(err)
 		}
 		if !member.Ready {
 			head, err := m.git(ctx, member.Path, "rev-parse", "HEAD")
@@ -923,9 +901,6 @@ func (m *Manager) Acquire(ctx context.Context, id, owner string, active func(str
 	if c.OwnershipUncertain {
 		return Collection{}, errors.New("collection has unreconciled ownership from a previous Runner; verify its agent and commands have stopped before reconciliation")
 	}
-	if err := validateRoot(c.Root); err != nil {
-		return Collection{}, err
-	}
 	c = clone(c)
 	owners := []string{}
 	found := false
@@ -942,12 +917,6 @@ func (m *Manager) Acquire(ctx context.Context, id, owner string, active func(str
 		return Collection{}, errors.New("workspace session capacity exceeded")
 	}
 	for _, member := range c.Members {
-		if !member.Ready {
-			if c.provisioningState() != "ready" {
-				return Collection{}, errors.New("initial workspace provisioning is incomplete")
-			}
-			continue
-		}
 		m.reopenLocked(ctx, member.RepositoryID)
 		if m.common[member.RepositoryID] != member.CommonDir {
 			return Collection{}, fmt.Errorf("repository %q: expected Git source %q is unavailable or changed", member.Name, member.CommonDir)

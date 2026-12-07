@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import type { ConfigFiles } from '@lazybox/protocol';
 import { useRunner } from './RunnerContext';
 import { showToast } from './toasts';
+import { humanError } from './human-error';
 
 const name = 'extensions/workspace-instructions';
 
@@ -46,7 +47,7 @@ export function WorkspaceInstructionsSettings({ chooseMarkdownFile }: { chooseMa
       setMode(next.mode || 'link');
       setPath(next.mode === 'link' ? next.path : '');
       setText(next.text);
-    }).catch(error => { if (!control.signal.aborted) setError(String(error)); });
+    }).catch(error => { if (!control.signal.aborted) setError(humanError(error)); });
     return () => control.abort();
   }, [api]);
 
@@ -59,7 +60,7 @@ export function WorkspaceInstructionsSettings({ chooseMarkdownFile }: { chooseMa
       setSource(saved);
       showToast({ id: name, tone: 'info', title: 'Workspace instructions saved', body: coverageLabel(saved) });
     } catch (error) {
-      setError(String(error));
+      setError(humanError(error));
     } finally {
       setWorking(false);
     }
@@ -71,7 +72,7 @@ export function WorkspaceInstructionsSettings({ chooseMarkdownFile }: { chooseMa
       const file = await chooseMarkdownFile?.();
       if (file) setPath(file);
     } catch (error) {
-      setError(String(error));
+      setError(humanError(error));
     }
   };
   const refresh = async () => {
@@ -80,7 +81,7 @@ export function WorkspaceInstructionsSettings({ chooseMarkdownFile }: { chooseMa
     try {
       setSource(readSource(await api.getConfigFiles({}, { timeoutMs: 5000 })));
     } catch (error) {
-      setError(String(error));
+      setError(humanError(error));
     } finally {
       setChecking(false);
     }

@@ -29,7 +29,7 @@ func (m *Manager) syncInstructionsLink(c Collection) {
 		_ = removeInstructionsLink(c, m.instructionsLink)
 		return
 	}
-	if resolved, err := filepath.EvalSymlinks(c.Root); err != nil || resolved != c.Root {
+	if err := validateRoot(c.Root); err != nil {
 		return
 	}
 	root, err := os.OpenRoot(c.Root)
@@ -50,7 +50,7 @@ func removeInstructionsLink(c Collection, target string) error {
 	if target == "" {
 		return nil
 	}
-	if resolved, err := filepath.EvalSymlinks(c.Root); err != nil || resolved != c.Root {
+	if err := validateRoot(c.Root); err != nil {
 		return nil
 	}
 	root, err := os.OpenRoot(c.Root)

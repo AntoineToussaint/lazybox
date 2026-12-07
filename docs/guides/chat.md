@@ -158,17 +158,6 @@ files the restart works on:
 was working, one with attachments, or an older one Lazybox has no identifier
 for cannot be restarted from, and the list says why.
 
-Right-click an agent reply and choose **Fork after this turn…** to continue
-from that turn in a separate conversation. Choose **Use current workspace
-files** to fork in the same workspace, or **New workspace from this turn** to
-restore a saved checkpoint in a separate workspace. A failed repository addition
-does not block a same-workspace fork: the existing repositories remain available,
-and the incomplete addition is reported separately. The Runner still validates
-the established worktrees, process ownership, and selected conversation boundary.
-A stopped or failed turn can also be forked: the new conversation keeps the
-partial reply through that turn. The turn must have ended and have a recorded
-provider boundary.
-
 ## Hand off to another conversation
 
 The workspace sidebar and chat tabs show an agent icon next to each conversation.
@@ -634,8 +623,8 @@ pack filename as its origin.
 ### Agent and command permissions
 
 Use the shield beside the model picker to change the conversation’s permissions.
-**Full access** applies to the agent’s own tools, its sub-agents’ commands and ordinary Lazybox-managed
-commands. Forks keep the source conversation’s permission setting. Interactive terminal handoffs and changes to Lazybox settings still
+**Full access** applies to the agent’s own tools and ordinary Lazybox-managed
+commands. Interactive terminal handoffs and changes to Lazybox settings still
 need your review. **CLI settings** inherits the agent’s native settings while
 Lazybox’s command approvals stay in effect. Hover over the shield to see the
 agent’s last report. The existing `/permissions yolo` shortcut selects Full

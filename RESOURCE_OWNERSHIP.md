@@ -194,15 +194,6 @@ slot. Command admission is atomic across concurrent requests. Limits apply to on
 Runner; they are not a distributed Hub budget or a limit on provider-internal
 subagents. Restart is required to adopt changed Runner configuration.
 
-Idle conversations retain their provider process and count toward the agent
-limit, including when their workspace is not selected. Forking needs one more
-slot; it does not end the source conversation. At the limit, the Runner reports
-the live and starting counts, the configured limit, and how to raise it. This is
-a capacity error, separate from a Runner that is shutting down. For an installed
-release, edit `maxLiveAgents` in the `runner.config.json` named in
-[INSTALL.md](INSTALL.md), then restart the Runner; session hosts keep existing
-agents alive across that restart.
-
 `commandMemoryBudget` (bytes; omitted or zero: half of the machine's physical
 memory) is the memory the Runner's managed commands may hold between them. A
 command asked for while they hold it, or while the machine's kernel is at its

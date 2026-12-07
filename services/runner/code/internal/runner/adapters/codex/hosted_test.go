@@ -140,7 +140,7 @@ func fixtureAppServer() {
 			}
 			if os.Getenv("FIXTURE_NATIVE_APPROVAL") != "" {
 				thread := "thread-1"
-				if os.Getenv("FIXTURE_APPROVAL_ENDS") == "subagent" || os.Getenv("FIXTURE_NATIVE_APPROVAL_THREAD") == "subagent" {
+				if os.Getenv("FIXTURE_APPROVAL_ENDS") == "subagent" {
 					thread = "thread-2" // a sub-agent's thread asks
 				}
 				send(map[string]any{"id": 42, "method": "item/commandExecution/requestApproval", "params": map[string]any{"threadId": thread, "turnId": "turn-1", "command": "rm -rf build", "proposedExecpolicyAmendment": []string{"rm", "-rf"}}})
@@ -231,11 +231,7 @@ func fixtureAppServer() {
 				_ = json.Unmarshal(m.Result.Decision, &decision)
 				send(map[string]any{"method": "item/agentMessage/delta", "params": map[string]any{"threadId": "thread-1", "delta": "decision=" + decision}})
 				if os.Getenv("FIXTURE_SECOND_COMMAND") != "" {
-					thread := "thread-1"
-					if os.Getenv("FIXTURE_SECOND_COMMAND") == "subagent" {
-						thread = "thread-2"
-					}
-					send(map[string]any{"id": 44, "method": "item/commandExecution/requestApproval", "params": map[string]any{"threadId": thread, "turnId": "turn-1", "command": "ls staging-services"}})
+					send(map[string]any{"id": 44, "method": "item/commandExecution/requestApproval", "params": map[string]any{"threadId": "thread-1", "turnId": "turn-1", "command": "ls staging-services"}})
 					continue
 				}
 				if os.Getenv("FIXTURE_KEEP_TURN") == "" {
@@ -973,104 +969,44 @@ func TestYOLOManagedCommandDoesNotAskForApproval(t *testing.T) {
 }
 
 func TestFullAccessStopsNativeCommandPromptsInRunningTurn(t *testing.T) {
-	for _, actor := range []string{"root", "subagent"} {
-		t.Run(actor, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			binary, err := os.Executable()
-			if err != nil {
-				t.Fatal(err)
-			}
-			s, err := (Adapter{Binary: binary}).Open(ctx, agent.Open{
-				Cwd: t.TempDir(), Permission: "ask",
-				Env: append(os.Environ(), "FIXTURE_NATIVE_APPROVAL=1", "FIXTURE_SECOND_COMMAND="+actor),
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer s.Close()
-			if _, err := s.Apply(ctx, agent.Operation{ID: "first", Kind: agent.Message, Text: "Inspect staging"}); err != nil {
-				t.Fatal(err)
-			}
-			changed := false
-			for {
-				ev, err := s.Receive(ctx)
-				if err != nil {
-					t.Fatal(err)
-				}
-				switch ev.Type {
-				case "approval":
-					if changed {
-						t.Fatalf("second native command still asked after enabling Full access: %s", ev.RequestID)
-					}
-					if _, err := s.Apply(ctx, agent.Operation{ID: "permission", Kind: agent.Permission, Permission: "yolo"}); err != nil {
-						t.Fatal(err)
-					}
-					if _, err := s.Apply(ctx, agent.Operation{ID: "approve", Kind: agent.Approve, RequestID: ev.RequestID, Decision: "accept"}); err != nil {
-						t.Fatal(err)
-					}
-					changed = true
-				case "turn_ended":
-					if !changed {
-						t.Fatal("expected the first command to ask")
-					}
-					return
-				}
-			}
-		})
-	}
-}
-
-// A pending native command belongs to the app-server; reattachment must
-// honor the saved permission and clear its old approval card exactly once.
-func TestFullAccessResolvesPendingNativeChildCommandAfterReattach(t *testing.T) {
-	t.Setenv("FIXTURE_NATIVE_APPROVAL", "1")
-	t.Setenv("FIXTURE_NATIVE_APPROVAL_THREAD", "subagent")
-	root := fixtureRoot(t)
-	self, _ := os.Executable()
-	cwd := t.TempDir()
-	first, err := (Adapter{Binary: self}).Open(context.Background(), agent.Open{Cwd: cwd, Permission: "ask", Host: &agent.Hosting{Root: root}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = first.Apply(context.Background(), agent.Operation{ID: "go", Kind: agent.Message, Text: "Inspect"}); err != nil {
-		t.Fatal(err)
-	}
-	approval := receive(t, first, "approval")
-	if approval.AgentID == "root" {
-		t.Fatal("expected sub-agent approval")
-	}
-	if _, err = first.Apply(context.Background(), agent.Operation{ID: "permission", Kind: agent.Permission, Permission: "yolo"}); err != nil {
-		t.Fatal(err)
-	}
-	state := first.(agent.Durable).DurableState()
-	if err = first.(agent.Detacher).Detach(); err != nil {
-		t.Fatal(err)
-	}
-	again, err := (Adapter{Binary: self}).Open(context.Background(), agent.Open{Cwd: cwd, Permission: "yolo", Host: &agent.Hosting{Root: root, Attach: &agent.Attachment{State: state, Reference: "thread-1", Cursor: approval.Cursor}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer again.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	resolved := false
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := (Adapter{Binary: binary}).Open(ctx, agent.Open{
+		Cwd: t.TempDir(), Permission: "ask",
+		Env: append(os.Environ(), "FIXTURE_NATIVE_APPROVAL=1", "FIXTURE_SECOND_COMMAND=1"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.Apply(ctx, agent.Operation{ID: "first", Kind: agent.Message, Text: "Inspect staging"}); err != nil {
+		t.Fatal(err)
+	}
+	changed := false
 	for {
-		event, err := again.Receive(ctx)
+		ev, err := s.Receive(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
-		switch event.Type {
+		switch ev.Type {
 		case "approval":
-			t.Fatal("Full access still asks for the pending child command")
-		case "request_resolved":
-			if event.RequestID != approval.RequestID || event.AgentID != approval.AgentID {
-				t.Fatalf("wrong approval resolved: %+v", event)
+			if changed {
+				t.Fatalf("second native command still asked after enabling Full access: %s", ev.RequestID)
 			}
-			resolved = true
+			if _, err := s.Apply(ctx, agent.Operation{ID: "permission", Kind: agent.Permission, Permission: "yolo"}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.Apply(ctx, agent.Operation{ID: "approve", Kind: agent.Approve, RequestID: ev.RequestID, Decision: "accept"}); err != nil {
+				t.Fatal(err)
+			}
+			changed = true
 		case "turn_ended":
-			if !resolved {
-				t.Fatal("old approval card was not resolved")
+			if !changed {
+				t.Fatal("expected the first command to ask")
 			}
 			return
 		}

@@ -48,15 +48,12 @@ func TestAgentAdmissionReservesPendingStartsAndReleasesConfirmedExit(t *testing.
 	if second == nil || !strings.Contains(second.Error(), "capacity") {
 		t.Fatalf("pending start did not reserve capacity: %v", second)
 	}
-	if !strings.Contains(second.Error(), "0 live, 1 starting; limit 1") {
-		t.Fatalf("admission did not explain the reserved capacity: %v", second)
-	}
 	e := <-started
 	if err = <-failed; err != nil {
 		t.Fatal(err)
 	}
-	if _, err = b.OpenEmptyWorkspace("codex-default", accounts.Options{}, "direct"); err == nil || !strings.Contains(err.Error(), "1 live, 0 starting; limit 1") {
-		t.Fatalf("live execution limit was not explained: %v", err)
+	if _, err = b.OpenEmptyWorkspace("codex-default", accounts.Options{}, "direct"); err == nil {
+		t.Fatal("live execution exceeded configured limit")
 	}
 	if err = e.Engine.Close(); err != nil {
 		t.Fatal(err)

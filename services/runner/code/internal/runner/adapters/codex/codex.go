@@ -980,15 +980,9 @@ func (s *session) read() {
 					}
 				}
 				// Codex applies new sandbox settings at turn/start. While the old
-				// turn continues, honor Full access for the conversation's commands,
-				// including its sub-agents and unanswered requests after reattachment.
-				// Native approval replies are safe to redeliver: the app-server owns
-				// execution and consumes each request once. Recorded decisions win above.
-				if m.Method == "item/commandExecution/requestApproval" && !answered && root != "" && p.ThreadID != "" && s.fullAccess() && offersCommandAccept(m.Params) {
+				// turn continues, honor Full access on new root command requests.
+				if m.Method == "item/commandExecution/requestApproval" && !m.Redelivered && root != "" && p.ThreadID == root && s.fullAccess() && offersCommandAccept(m.Params) {
 					if err := s.p.Reply(m.ID, map[string]string{"decision": "accept"}); err == nil {
-						if m.Redelivered {
-							emit(agent.Event{Type: "request_resolved", RequestID: id, AgentID: ev.AgentID, Status: "accepted"})
-						}
 						return
 					}
 				}

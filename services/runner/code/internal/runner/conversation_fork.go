@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/codecheckpoints"
@@ -26,29 +25,6 @@ type conversationFork struct {
 	// the source's successor (RewindConversation), instead of starting a
 	// conversation of its own with a copy of the history.
 	cut uint64
-}
-
-// readForkBoundary already strips provider metadata from inherited replies.
-// Keep their text in bounded chunks instead of syncing every streamed token
-// separately when the child's journal is created. Prompts and turn boundaries
-// stay separate, and the source journal is untouched.
-func compactForkHistory(history []agent.Event) []agent.Event {
-	var compacted []agent.Event
-	for at := 0; at < len(history); {
-		event := history[at]
-		at++
-		if event.Type == "message_delta" {
-			var text strings.Builder
-			text.WriteString(event.Text)
-			for at < len(history) && history[at].Type == "message_delta" && text.Len()+len(history[at].Text) <= 64<<10 {
-				text.WriteString(history[at].Text)
-				at++
-			}
-			event.Text = text.String()
-		}
-		compacted = append(compacted, event)
-	}
-	return compacted
 }
 
 // recordedBy says which turns of e's conversation a fork can be cut after:
@@ -86,7 +62,7 @@ func (b *Bench) CheckRestartBoundary(ctx context.Context, source string, before 
 	return err
 }
 
-// ForkConversation starts a separate provider conversation from an ended turn boundary.
+// ForkConversation starts a separate provider conversation from a completed boundary.
 func (b *Bench) ForkConversation(ctx context.Context, source, after string, before uint64, checkpointFiles bool, requestKey string) (*Execution, error) {
 	if source == "" || (after == "") == (before == 0) {
 		return nil, errors.New("select one conversation boundary")
@@ -135,6 +111,9 @@ func (b *Bench) ForkConversation(ctx context.Context, source, after string, befo
 	fork.provider = e.Saved.Provider
 	fork.profileBinding = e.Saved.ProfileBindings[state.Profile]
 	options := e.Options
+	if options.Permission != "read-only" {
+		options.Permission = "ask"
+	}
 	options.NoRotation = true
 	options.RotationProfiles = nil
 	cwd, collection := e.Cwd, e.CollectionID
@@ -263,9 +242,9 @@ func (b *Bench) forkBoundary(ctx context.Context, e *Execution, timeline *Timeli
 // provider session, is one a fork can be cut after (recordedBy).
 func readForkBoundary(ctx context.Context, timeline *Timeline, native func(cursor uint64, session string) bool, after string, before uint64) (conversationFork, error) {
 	var fork conversationFork
-	var lastEnded agent.Event
+	var lastCompleted agent.Event
 	// The provider's id of the running turn's latest message, and of the last
-	// ended turn's last one: where a turn recorded without a native id ended.
+	// completed turn's last one: where a turn recorded without a native id ended.
 	var message, lastMessage string
 	var replyCursor uint64
 	var historyLength, turnStartIndex int
@@ -284,7 +263,7 @@ func readForkBoundary(ctx context.Context, timeline *Timeline, native func(curso
 		}
 		if cursor == before {
 			if unknownHistory && localTurn {
-				return fork, errors.New("the previous turn has no retained ended boundary on this provider session")
+				return fork, errors.New("the previous turn has no retained completed boundary on this provider session")
 			}
 			if active || laterTurn {
 				return fork, errors.New("this prompt arrived before the previous turn completed")
@@ -304,8 +283,8 @@ func readForkBoundary(ctx context.Context, timeline *Timeline, native func(curso
 			if prompt.ImageCount > 0 || len(prompt.Data.Files) > 0 {
 				return fork, errors.New("edit and retry requires a prompt without attachments")
 			}
-			if lastEnded.SessionID != "" {
-				fork.thread, fork.turn = lastEnded.SessionID, lastEnded.TurnID
+			if lastCompleted.SessionID != "" {
+				fork.thread, fork.turn = lastCompleted.SessionID, lastCompleted.TurnID
 				if fork.turn == "" {
 					fork.message = lastMessage
 				}
@@ -387,14 +366,11 @@ func readForkBoundary(ctx context.Context, timeline *Timeline, native func(curso
 			message = ""
 			// A turn recorded without its native id is still a boundary when it
 			// names its last message: the adapter finds where it ended.
-			// A stopped or failed turn is a stable fork point too. Success
-			// is an outcome, not evidence that the native boundary exists.
-			knownEnd := event.Status == "completed" || event.Status == "interrupted" || event.Status == "failed"
-			unknownHistory = !native(cursor, event.SessionID) || !knownEnd || (event.TurnID == "" && ended == "")
+			unknownHistory = !native(cursor, event.SessionID) || event.Status != "completed" || (event.TurnID == "" && ended == "")
 			if unknownHistory {
 				continue
 			}
-			lastEnded, lastMessage = event, ended
+			lastCompleted, lastMessage = event, ended
 			historyLength = len(fork.history)
 			if after != "" && after == event.TurnID {
 				fork.thread, fork.turn, fork.cursor, fork.operation = event.SessionID, after, replyCursor, operation
@@ -402,5 +378,5 @@ func readForkBoundary(ctx context.Context, timeline *Timeline, native func(curso
 			}
 		}
 	}
-	return conversationFork{}, errors.New("this message has no supported ended conversation boundary")
+	return conversationFork{}, errors.New("this message has no supported completed conversation boundary")
 }

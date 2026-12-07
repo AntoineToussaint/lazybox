@@ -35,7 +35,7 @@ func (m *Manager) RemoveRepositoryMember(ctx context.Context, id, name string, a
 	}
 	// A workspace whose setup failed (or was interrupted: provisioning runs
 	// under m.mu) can drop the repository that broke it; that is how it recovers.
-	unfinished := c.hasUnfinishedSetup()
+	unfinished := c.State == "failed" || c.State == "creating"
 	if c.State != "ready" && !unfinished {
 		return Collection{}, fmt.Errorf("workspace is %s; repositories cannot be removed from it", c.State)
 	}
@@ -94,7 +94,7 @@ func (m *Manager) RemoveRepositoryMember(ctx context.Context, id, name string, a
 	}
 	if unfinished {
 		// The removal stands either way. If the rest of the plan still cannot
-		// finish, the record keeps the new reason for the person.
+		// finish, the record keeps "failed" and the new reason for the person.
 		c, _ = m.provision(ctx, c)
 	}
 	return c, nil

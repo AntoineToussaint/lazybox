@@ -1,6 +1,6 @@
+import { humanError } from './human-error';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { DialogHeader, DraggableDialog } from './DraggableDialog';
-import { humanError } from './human-error';
 import './confirm-dialog.css';
 
 /**

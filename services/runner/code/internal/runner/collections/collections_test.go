@@ -264,9 +264,6 @@ func TestPartialProvisionIsPreservedAndResumedAfterRestart(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(c.Members[0].Path, "untracked")); err != nil {
 		t.Fatal("existing work deleted")
 	}
-	if _, err := m.Acquire(context.Background(), failed.ID, "premature", func(string) bool { return false }); err == nil {
-		t.Fatal("attached before initial workspace provisioning finished")
-	}
 	// Remove only the fixture's blocker, as an operator would after inspection.
 	if err := os.Remove(filepath.Join(c.Members[1].Path, "blocker")); err != nil {
 		t.Fatal(err)

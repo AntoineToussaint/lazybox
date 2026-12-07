@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { humanError, panelError } from '../packages/surfaces/src/human-error.ts';
 
@@ -27,7 +28,7 @@ function sources(root: string): string[] {
 
 test('no view shows a failure in the transport’s own words', () => {
   const found: string[] = [];
-  for (const file of sources(new URL('../packages/surfaces/src', import.meta.url).pathname)) {
+  for (const file of sources(fileURLToPath(new URL('../packages/surfaces/src', import.meta.url)))) {
     readFileSync(file, 'utf8').split('\n').forEach((line, index) => {
       for (const [what, shape] of shapes) if (shape.test(line)) found.push(`${file.split('/src/').at(-1)}:${index + 1}: ${what}`);
     });

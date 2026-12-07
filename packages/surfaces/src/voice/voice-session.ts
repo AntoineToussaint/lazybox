@@ -1,4 +1,4 @@
-import { acceptsSpeaker, announceSpeaker, floorLock, focus, microphoneLease, registerFloorRecovery, releaseSpeaker, requestQuietMicrophone, replyLock, subscribe, withFloor, type Speaker } from './voice-floor';
+import { announceSpeaker, floorLock, microphoneLease, registerFloorRecovery, releaseSpeaker, requestQuietMicrophone, replyLock, withFloor, type Speaker } from './voice-floor';
 import type { RunnerClient } from '@lazybox/client-core';
 import { cloudSpeech } from './cloud-speech';
 import { useEffect, useState, useSyncExternalStore } from 'react';
@@ -398,10 +398,8 @@ export function saveWorkspaceVoice(store: ViewStateStore | undefined, workspace:
 export async function readAloud(text: string, voice?: string, api?: RunnerClient, speaker?: Speaker, signal?: AbortSignal, key?: string): Promise<boolean> {
   const selected = voice || preferences.voice;
   const synth = selected.startsWith('openai:') ? api && cloudSpeech(api) : synthesizer();
-  if (!synth || !text.trim() || (dictating() && !state.automaticTurn) || !acceptsSpeaker(speaker)) return false;
+  if (!synth || !text.trim() || (dictating() && !state.automaticTurn)) return false;
   const control = new AbortController();
-  const initialFocus = focus();
-  const changed = subscribe(() => { if (focus() !== initialFocus) control.abort(); });
   const aborted = () => control.abort();
   signal?.addEventListener('abort', aborted);
   let stopping: Promise<void> | undefined;
@@ -410,32 +408,29 @@ export async function readAloud(text: string, voice?: string, api?: RunnerClient
   try {
     if (signal?.aborted) return false;
     return await withFloor(replyLock, control.signal, async () => {
-      if (control.signal.aborted || focus() !== initialFocus || (key && !claimReading(key))) return false;
-      // Keep ordinary replies FIFO. A quick question can take the audio lock
-      // between sentences while the original reply retains its queue position.
-      const parts = speaker && initialFocus ? Array.from(new Intl.Segmenter(undefined, { granularity: 'sentence' }).segment(text), item => item.segment) : [text];
-      for (const part of parts) {
-        const sentence = withFloor(floorLock, control.signal, async () => {
-          if (control.signal.aborted || focus() !== initialFocus) return;
-          cancelPlayback = aborted;
-          set({ reading: true });
-          const intro = announceSpeaker(speaker);
-          try { await synth.speak(part.startsWith(intro) ? part : intro + part, { voice: selected, rate: preferences.rate }); }
-          finally {
-            await stopping;
-            cancelPlayback = undefined;
-            releaseSpeaker(); set({ reading: false });
-          }
-        });
-        requestQuietMicrophone();
-        await sentence;
-      }
+      if (control.signal.aborted || (key && !claimReading(key))) return false;
+      // Replies queue in order on the reply lock, then take the audio lock,
+      // which the microphone shares.
+      const turn = withFloor(floorLock, control.signal, async () => {
+        if (control.signal.aborted) return;
+        cancelPlayback = aborted;
+        set({ reading: true });
+        const intro = announceSpeaker(speaker);
+        try { await synth.speak(text.startsWith(intro) ? text : intro + text, { voice: selected, rate: preferences.rate }); }
+        finally {
+          await stopping;
+          cancelPlayback = undefined;
+          releaseSpeaker(); set({ reading: false });
+        }
+      });
+      requestQuietMicrophone();
+      await turn;
       return !control.signal.aborted;
     });
   } catch (error) {
     if (!control.signal.aborted) showToast({ id: 'voice:read', tone: 'info', title: 'Could not read aloud', body: error instanceof Error ? error.message : String(error) });
     return false;
-  } finally { changed(); signal?.removeEventListener('abort', aborted); control.signal.removeEventListener('abort', stop); }
+  } finally { signal?.removeEventListener('abort', aborted); control.signal.removeEventListener('abort', stop); }
 }
 let cancelPlayback: (() => void) | undefined;
 export async function stopReading(): Promise<void> { cancelPlayback?.(); }
@@ -485,7 +480,7 @@ function flushAttentionSpeech() {
   const batch = queued;
   queued = [];
   if (!preferences.readNeedsYou || !synthesizer()) return;
-  const fresh = batch.filter(item => acceptsSpeaker(item.speaker) && item.pending() && claimReading(item.id));
+  const fresh = batch.filter(item => item.pending() && claimReading(item.id));
   const first = fresh.at(-1);
   if (!first) return;
   const line = speakableText(first.text, 'full');

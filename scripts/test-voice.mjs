@@ -698,8 +698,8 @@ try {
   await drainPageErrors(errors);
   assert.deepEqual(errors, [], 'no page errors on the speechless browser or the phone');
   await phoneContext.close();
-  // Two real windows share the floor; a short interruption answers the
-  // background request and then releases the focused reply's next sentence.
+  // Two real windows share the floor: a reply from another workspace waits
+  // its turn and is then read in the window showing it.
   const team = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await collectContextPageErrors(team, errors);
   await team.addInitScript(fakeSpeech);
@@ -710,8 +710,10 @@ try {
     await tab.goto(`${origin}/?view=workspace&collection=${id}&session=${id}-session#token=${f.token}`);
     await expect(tab.getByRole('textbox', {name:'Message', exact:true})).toBeVisible();
   }
+  // Voice is never narrowed to one workspace: no focus picker in the header.
+  await expect(desktop.getByLabel('Voice focus')).toHaveCount(0);
   await mobile.getByRole('button', {name:'Talk', exact:true}).click();
-  await mobile.getByLabel('Allow quick questions from this agent').check();
+  await expect(mobile.getByLabel('Allow quick questions from this agent')).toHaveCount(0);
   await mobile.getByRole('button', {name:'End Talk'}).click();
   await desktop.getByRole('button', {name:'Settings', exact:true}).click();
   await desktop.getByRole('tab', {name:'Voice'}).click();
@@ -724,54 +726,14 @@ try {
   result(alpha, 'floor-a', 'First update.');
   await expect.poll(() => desktop.evaluate(() => window.__spoken.at(-1)?.text)).toBe('Alpha feature. First update.');
   result(beta, 'floor-b', 'Second update.');
-  await expect(desktop.locator('.voice-focus')).toContainText('waiting');
+  await expect.poll(() => mobile.evaluate(() => navigator.locks.query().then(locks => locks.pending.length))).toBeGreaterThan(0);
   assert.equal(await mobile.evaluate(() => window.__speaking()), false);
   await desktop.evaluate(() => window.__finishSpeaking());
   await expect.poll(() => mobile.evaluate(() => window.__spoken.at(-1)?.text)).toBe('Beta release. Second update.');
   await mobile.evaluate(() => window.__finishSpeaking());
-  await desktop.getByLabel('Voice focus').selectOption({label:'Alpha feature'});
-  await expect(mobile.getByLabel('Voice focus').locator('option:checked')).toHaveText('Alpha feature');
-  result(alpha, 'floor-focus', 'First sentence. Second sentence.');
-  await expect.poll(() => desktop.evaluate(() => window.__spoken.at(-1)?.text.trim())).toBe('Alpha feature. First sentence.');
-  const questionId = 'quick-version';
-  Object.assign(f.sessions[1], {status:'waiting_input', agents:root('waiting_input', Date.now()), pending:[{
-    type:'question', requestId:questionId, providerDataJson:data({questions:[{id:'version',question:'Which version?',options:[{label:'Dev'},{label:'Working'}]}]})
-  }]});
-  await expect(desktop.locator('.voice-focus')).toContainText('waiting', {timeout:15000});
+  result(alpha, 'floor-two', 'First sentence. Second sentence.');
+  await expect.poll(() => desktop.evaluate(() => window.__spoken.at(-1)?.text.trim())).toBe('Alpha feature. First sentence. Second sentence.');
   await desktop.evaluate(() => window.__finishSpeaking());
-  const invitation = 'Beta release has a quick question. Hear it?';
-  const tabs = [desktop, mobile];
-  await expect.poll(async () => (await Promise.all(tabs.map(t => t.evaluate(() => window.__spoken.at(-1)?.text)))).includes(invitation)).toBe(true);
-  const owner = await desktop.evaluate(() => window.__spoken.at(-1)?.text) === invitation ? desktop : mobile;
-  const answer = async text => {
-    await owner.evaluate(() => window.__finishSpeaking());
-    await expect.poll(() => owner.evaluate(() => !!window.__speech.active)).toBe(true);
-    await owner.evaluate(t => window.__speech.say(t, true), text);
-  };
-  await answer('yes');
-  await expect.poll(() => owner.evaluate(() => window.__spoken.at(-1)?.text)).toBe('Which version? Dev or Working');
-  const answers = () => f.mutations.filter(m => m.method === 'Apply' && m.body.answer?.requestId === questionId);
-  assert.equal(answers().length, 0);
-  await answer('Working');
-  await expect.poll(() => answers().length).toBe(1);
-  assert.equal(answers()[0].body.sessionId, 'beta-session');
-  assert.deepEqual(answers()[0].body.answer.answers.version.values, ['Working']);
-  await expect.poll(() => desktop.evaluate(() => window.__spoken.at(-1)?.text.trim())).toBe('Alpha feature. Second sentence.');
-  await expect(desktop.getByLabel('Voice focus').locator('option:checked')).toHaveText('Alpha feature');
-  await desktop.getByLabel('Voice focus').selectOption({label:'Beta release'});
-  await expect.poll(() => desktop.evaluate(() => window.__speaking())).toBe(false);
-  await desktop.getByLabel('Voice focus').selectOption({label:'Alpha feature'});
-  const deferred = 'quick-later';
-  Object.assign(f.sessions[1], {status:'waiting_input', agents:root('waiting_input', Date.now()), pending:[{
-    type:'question', requestId:deferred, providerDataJson:data({questions:[{id:'version',question:'Which version now?'}]})
-  }]});
-  await expect.poll(async () => (await Promise.all(tabs.map(t => t.evaluate(() => window.__speaking() && window.__spoken.at(-1)?.text)))).includes(invitation), {timeout:15000}).toBe(true);
-  const laterOwner = await desktop.evaluate(() => window.__speaking()) ? desktop : mobile;
-  await laterOwner.evaluate(() => window.__finishSpeaking());
-  await expect.poll(() => laterOwner.evaluate(() => !!window.__speech.active)).toBe(true);
-  await laterOwner.evaluate(() => window.__speech.say('later', true));
-  await expect.poll(() => laterOwner.evaluate(() => !!window.__speech.active)).toBe(false);
-  assert.equal(f.mutations.some(m => m.body.answer?.requestId === deferred), false);
   // Keep the microphone permission query in flight. Return its result in
   // the same event that yields the startup to the reader, before React
   // commits the next capture. No scheduling delays or real prompts required.
@@ -798,9 +760,7 @@ try {
   const commands = desktop.getByRole('dialog', {name:'Command palette'});
   await commands.getByRole('combobox', {name:'Search commands'}).fill('>read latest reply');
   await commands.getByRole('option').first().click();
-  await expect.poll(() => desktop.evaluate(() => window.__spoken.at(-1)?.text.trim())).toMatch(/First sentence\.$/);
-  await desktop.evaluate(() => window.__finishSpeaking());
-  await expect.poll(() => desktop.evaluate(() => window.__spoken.at(-1)?.text.trim())).toBe('Second sentence.');
+  await expect.poll(() => desktop.evaluate(() => window.__speaking() && window.__spoken.at(-1)?.text.trim())).toMatch(/First sentence\. Second sentence\.$/);
   await desktop.evaluate(() => window.__finishSpeaking());
   await expect(mobile.locator('.talk-panel [role=status]')).toHaveText('Listening');
 
@@ -816,20 +776,15 @@ try {
     await expect(status).toContainText('Talk paused.');
     await expect(mobile.locator('.request.' + request.type + '-card')).toBeVisible();
     await expect.poll(() => mobile.evaluate(() => !!window.__speech.active)).toBe(false);
-    await expect.poll(() => mobile.evaluate(() => window.__spoken.at(-1)?.text)).toContain('Talk paused.');
+    await expect.poll(() => mobile.evaluate(() => window.__spoken.at(-1)?.text)).toMatch(/^(Alpha feature\. )?Talk paused\. .*(Which target|Read project files)/);
     await mobile.evaluate(() => window.__finishSpeaking());
-    // Focus mode renders one sentence at a time.
-    await expect.poll(() => mobile.evaluate(() => window.__spoken.at(-1)?.text)).toMatch(/Which target|Read project files/);
     f.sessions[0].pending = [];
     await expect(status).toHaveText('Listening');
     await expect.poll(() => mobile.evaluate(() => !!window.__speech.active)).toBe(true);
   }
   await mobile.setViewportSize({ width: 390, height: 844 });
   await mobile.getByLabel('Page actions', {exact:true}).click();
-  const phoneFocus = mobile.getByLabel('Voice focus');
-  await expect(phoneFocus).toBeVisible();
-  await phoneFocus.selectOption({label:'Beta release'});
-  await expect(desktop.getByLabel('Voice focus').locator('option:checked')).toHaveText('Beta release');
+  await expect(mobile.getByLabel('Voice focus')).toHaveCount(0);
   assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await drainPageErrors(errors);
   assert.deepEqual(errors, [], "no page errors during cross-window Talk");

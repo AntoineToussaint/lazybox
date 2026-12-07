@@ -1549,8 +1549,10 @@ func (e *Engine) persistLocked() error {
 // ended conversation, and for a fault that must be reconciled first: any but
 // an account limit, or a model the current subscription refused, which
 // another one may run. Delivery waits for the switch: nothing queued reaches
-// the old subscription once it begins.
-func (e *Engine) SwitchProfile(id string) error {
+// the old subscription once it begins. stopSubagents is the person's choice to
+// stop the sub-agents still running, which a switch otherwise refuses
+// (agent.ErrSubagentsRunning).
+func (e *Engine) SwitchProfile(id string, stopSubagents bool) error {
 	e.opMu.Lock()
 	defer e.opMu.Unlock()
 	e.mu.Lock()
@@ -1580,7 +1582,7 @@ func (e *Engine) SwitchProfile(id string) error {
 	// An interrupted or running request continues now; an idle conversation
 	// hands over with the next message. A message held for a working model was
 	// never sent: no request was interrupted, and that message is the next one.
-	return switcher.SwitchProfile(id, state.Fault != "" && !held || state.Busy)
+	return switcher.SwitchProfile(id, state.Fault != "" && !held || state.Busy, stopSubagents)
 }
 
 // SetRotation replaces the subscriptions this conversation switches to

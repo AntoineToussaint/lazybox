@@ -1567,6 +1567,10 @@ actions:
         if(session.closed)return error('failed_precondition','the conversation has ended; resume it to continue');
         const target=profiles.find(p=>p.id===body.profileId);if(!target)return error('failed_precondition','subscription not found');
         const from=session.profileId,channel=eventStreams.get(session.id),data=value=>Buffer.from(JSON.stringify(value)).toString('base64');
+        // Like the Runner: another subscription closes the agent's process, so running sub-agents need the person's choice.
+        const live=(session.agents||[]).filter(a=>a.id!=='root'&&['starting','running','waiting_input','waiting_approval'].includes(a.status));
+        if(from!==target.id&&live.length&&!body.stopSubagents)return error('failed_precondition',`sub-agents are running: ${live.length} running (${live.map(a=>JSON.stringify(a.name)).join(', ')}); switching subscription stops them. Switch when they finish, or switch now and stop them`);
+        if(from!==target.id)for(const a of live)a.status='stopped';
         const resetAt=Number(session.account?.resetAt||0),fromState=session.account?.state||'available';
         if(from===target.id){channel?.push({type:'profile_changed',text:from,status:'retry_same_profile',providerDataJson:data({from,fromState,resetAt,requested:true})});}
         else{channel?.push({type:'profile_switching',status:'requested'});channel?.push({type:'profile_changed',text:target.id,status:'checkpoint_handoff',providerDataJson:data({from,fromState,resetAt,requested:true})});}

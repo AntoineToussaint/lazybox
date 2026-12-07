@@ -81,20 +81,39 @@ type session struct {
 	// observeFailing: saving the account state failed and was reported;
 	// only run reads or writes it.
 	observeFailing bool
+	// subagents are the sub-agents running in the current native process, by
+	// their attempt-prefixed id; spawns the spawning calls not yet matched to
+	// one (subagents.go).
+	subagents map[string]*subagent
+	spawns    map[string]spawnCall
+	// interrupted are the sub-agents the last switch stopped, until the
+	// checkpoint that names them is delivered.
+	interrupted []subagent
+	// now is the clock; tests set it.
+	now func() time.Time
+	// resumed: the provider carried the native conversation to this attempt
+	// (agent.SessionCarrier), so its checkpoint need not repeat the history.
+	resumed bool
 }
 
 // durable is this layer's re-attachment state; Native is the current native
 // session's own state.
 type durable struct {
-	Attempt    uint64          `json:"attempt"`
-	Profile    string          `json:"profile"`
-	Checkpoint bool            `json:"checkpoint,omitempty"`
-	Native     json.RawMessage `json:"native,omitempty"`
+	Attempt    uint64 `json:"attempt"`
+	Profile    string `json:"profile"`
+	Checkpoint bool   `json:"checkpoint,omitempty"`
+	// Subagents run in the native process; Interrupted were stopped by the
+	// last switch and are still owed to its checkpoint. A re-attaching
+	// Runner keeps both.
+	Subagents   []subagent      `json:"subagents,omitempty"`
+	Interrupted []subagent      `json:"interrupted,omitempty"`
+	Resumed     bool            `json:"resumed,omitempty"`
+	Native      json.RawMessage `json:"native,omitempty"`
 }
 
 func (s *session) publish() {
 	s.stateMu.Lock()
-	s.state = durable{Attempt: s.attempt, Profile: s.profile.ID, Checkpoint: s.checkpoint}
+	s.state = durable{Attempt: s.attempt, Profile: s.profile.ID, Checkpoint: s.checkpoint, Subagents: s.running(), Interrupted: s.interrupted, Resumed: s.resumed}
 	s.stateNow = s.current
 	s.stateMu.Unlock()
 }
@@ -181,6 +200,13 @@ func (a Adapter) Open(ctx context.Context, o agent.Open) (agent.Session, error) 
 	if transcript != "" {
 		// A re-attached session rebuilds its handoff excerpt from the journal.
 		s.remember(transcript)
+	}
+	s.interrupted, s.resumed = resumed.Interrupted, resumed.Resumed
+	for _, a := range resumed.Subagents {
+		if s.subagents == nil {
+			s.subagents = map[string]*subagent{}
+		}
+		s.subagents[a.ID] = &a
 	}
 	s.publish()
 	if agent.IsAssistant(o.Purpose) {
@@ -283,6 +309,7 @@ func (s *session) Apply(ctx context.Context, op agent.Operation) (agent.Receipt,
 	receipt, err := s.current.Apply(ctx, op)
 	if err == nil && carried {
 		s.checkpoint = false
+		s.interrupted = nil
 		s.publish()
 	}
 	if err == nil && op.Kind == agent.Permission {
@@ -368,6 +395,7 @@ func (s *session) run() {
 		root := ev.AgentID == "" || ev.AgentID == "root"
 		s.mu.Lock()
 		s.nameRefusal(&ev, root)
+		s.track(ev, root, s.clock())
 		s.mu.Unlock()
 		if ev.Account != nil {
 			s.mu.Lock()
@@ -487,7 +515,11 @@ func (s *session) rotate(reason, modelLimit string) error {
 // (agent.ProfileSwitcher). Unlike automatic rotation it takes the chosen
 // profile even when its last observation says it is unavailable: the person
 // may know better, and a provider refusal comes back as a limit again.
-func (s *session) SwitchProfile(id string, continueTurn bool) error {
+// Switching closes the native process and every sub-agent it runs: while any
+// runs it is refused (agent.ErrSubagentsRunning) unless stopSubagents says the
+// person chose to stop them. Retrying on the current subscription keeps the
+// process, and them.
+func (s *session) SwitchProfile(id string, continueTurn, stopSubagents bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.ctx.Err() != nil {
@@ -503,6 +535,9 @@ func (s *session) SwitchProfile(id string, continueTurn bool) error {
 		if p.ID == id {
 			if p.Provider != s.profile.Provider {
 				return errors.New("a conversation can only switch to a subscription of its own provider")
+			}
+			if running := s.running(); len(running) > 0 && !stopSubagents {
+				return subagentsRunningError(running)
 			}
 			return s.switchLocked("requested", "", []accounts.Profile{p}, continueTurn, true)
 		}
@@ -550,17 +585,25 @@ func (s *session) switchData(from, reason string, requested bool) json.RawMessag
 // handoffPrompt is the portable checkpoint a new native conversation starts
 // from. continueTurn asks it to finish the latest request; otherwise the
 // person's next message follows it.
+// When the provider carried the native conversation (s.resumed), its history
+// is already there: the checkpoint says only what changed.
 func (s *session) handoffPrompt(continueTurn bool) string {
 	prompt := "Subscription handoff in the SAME Runner execution and working directory. This is a portable conversation checkpoint, not a native session restore. Inspect current files and retained command IDs before continuing. Do not repeat completed changes, commands or external actions. Previous approvals are invalid. "
+	if s.resumed {
+		prompt = "Subscription handoff in the SAME Runner execution and working directory. This conversation was resumed natively on another subscription: its history above is intact. Inspect current files and retained command IDs before continuing. Do not repeat completed changes, commands or external actions. Previous approvals are invalid. "
+	}
 	if continueTurn {
 		prompt += "Continue the latest user request.\n"
 	} else {
 		prompt += "The latest user request was finished; the user's next message follows this checkpoint.\n"
 	}
-	if s.omitted {
-		prompt += "Earlier conversation was omitted to fit the checkpoint. Ask if necessary.\n"
+	if !s.resumed {
+		if s.omitted {
+			prompt += "Earlier conversation was omitted to fit the checkpoint. Ask if necessary.\n"
+		}
+		prompt += s.history
 	}
-	prompt += s.history
+	prompt += interruptedSection(s.interrupted, s.clock())
 	if s.adapter.Evidence != nil {
 		evidence := s.adapter.Evidence()
 		if len(evidence) > 128<<10 {
@@ -602,11 +645,17 @@ func (s *session) switchLocked(reason, modelLimit string, candidates []accounts.
 	if !s.emit(agent.Event{Type: "profile_switching", Status: reason}) {
 		return s.ctx.Err()
 	}
-	// No replacement writer starts until the old native process has exited.
+	// No replacement writer starts until the old native process has exited;
+	// its sub-agents end with it, and the checkpoint names them (with any an
+	// earlier switch stopped whose checkpoint was not delivered yet).
+	s.interrupted = append(s.running(), s.interrupted...)
+	s.forgetSubagents()
+	from, reference := s.open, s.current.Reference()
 	s.attemptCancel()
 	if err := s.current.Close(); err != nil {
 		return fmt.Errorf("old provider did not close cleanly: %w", err)
 	}
+	carrier, carries := s.adapter.Native.(agent.SessionCarrier)
 	for _, candidate := range ready {
 		p, open := candidate.profile, candidate.open
 		if s.ctx.Err() != nil {
@@ -616,8 +665,24 @@ func (s *session) switchLocked(reason, modelLimit string, candidates []accounts.
 			failures = append(failures, fmt.Errorf("%s: capacity no longer available", p.ID))
 			continue
 		}
+		// The provider may continue the native conversation itself, with its
+		// whole history, under the new account; otherwise, or if that fails,
+		// the new session starts from the portable checkpoint.
+		resumed := false
+		if carries && reference != "" {
+			if open.Resume, resumed = carryTo(carrier, from, open, reference); !resumed {
+				open.Resume = ""
+			}
+		}
 		attempt, stop := context.WithCancel(s.ctx)
 		native, err := s.adapter.Native.Open(attempt, open)
+		if err != nil && resumed {
+			log.Printf("subscription %s: resuming the carried conversation failed, starting from the checkpoint: %v", p.ID, err)
+			stop()
+			attempt, stop = context.WithCancel(s.ctx)
+			open.Resume, resumed = "", false
+			native, err = s.adapter.Native.Open(attempt, open)
+		}
 		if err != nil {
 			stop()
 			if errors.Is(err, agent.ErrUnsupported) {
@@ -627,6 +692,7 @@ func (s *session) switchLocked(reason, modelLimit string, candidates []accounts.
 			}
 			continue
 		}
+		s.resumed = resumed
 		prompt := s.handoffPrompt(true)
 		s.attempt++
 		s.current = native
@@ -641,7 +707,7 @@ func (s *session) switchLocked(reason, modelLimit string, candidates []accounts.
 		if !continueTurn {
 			status = "checkpoint_next_message"
 		}
-		if !s.emit(agent.Event{Type: "profile_changed", Text: p.ID, SessionID: native.Reference(), Status: status, Data: data}) {
+		if !s.emit(agent.Event{Type: "profile_changed", Text: p.ID, SessionID: native.Reference(), Status: status, Data: withResumed(data, resumed)}) {
 			native.Close()
 			return s.ctx.Err()
 		}
@@ -653,10 +719,49 @@ func (s *session) switchLocked(reason, modelLimit string, candidates []accounts.
 			native.Close()
 			return fmt.Errorf("checkpoint delivery failed for %s; delivery must be reconciled before retry", p.ID)
 		}
+		s.interrupted = nil
+		s.publish()
 		return nil
 	}
 	return fmt.Errorf("subscription rotation failed: %s", strings.TrimSpace(fmt.Sprint(errors.Join(failures...))))
 }
+
+// carryTo asks the provider to carry the native conversation to open's
+// account; false leaves the switch to the portable checkpoint.
+func carryTo(carrier agent.SessionCarrier, from, open agent.Open, reference string) (string, bool) {
+	resume, err := carrier.Carry(from, open, reference)
+	if err != nil || resume == "" {
+		if !errors.Is(err, agent.ErrUnsupported) {
+			log.Printf("subscription %s: conversation not carried, starting from the checkpoint: %v", open.Profile, err)
+		}
+		return "", false
+	}
+	return resume, true
+}
+
+// withResumed marks a switch's data with how the conversation continued.
+func withResumed(data json.RawMessage, resumed bool) json.RawMessage {
+	if !resumed {
+		return data
+	}
+	var fields map[string]any
+	if json.Unmarshal(data, &fields) != nil {
+		return data
+	}
+	fields["resumed"] = true
+	if out, err := json.Marshal(fields); err == nil {
+		return out
+	}
+	return data
+}
+
+func (s *session) clock() time.Time {
+	if s.now != nil {
+		return s.now()
+	}
+	return time.Now()
+}
+
 func (s *session) Receive(ctx context.Context) (agent.Event, error) {
 	select {
 	case ev, ok := <-s.events:

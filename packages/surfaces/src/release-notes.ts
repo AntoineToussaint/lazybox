@@ -9,6 +9,16 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-07.4',
+    date: '2026-12-07',
+    title: 'Switching subscription keeps sub-agents\' work in view',
+    items: [
+      { title: 'Switching subscription asks before stopping sub-agents', body: 'When sub-agents are still running, Switch subscription says so and offers *Switch when they finish* or *Switch now and stop them*, instead of stopping them silently.' },
+      { title: 'The new subscription knows what was stopped', body: 'After any switch, automatic ones included, the agent is told which sub-agents were stopped, what they were doing and where they worked, so it can restart one deliberately.' },
+      { title: 'Claude keeps its whole conversation across a switch', body: 'A Claude conversation moved to another subscription resumes with its full history instead of a summary.' },
+    ],
+  },
+  {
     id: '2026-12-07.3',
     date: '2026-12-07',
     title: 'Learning: Know Me and Lessons',

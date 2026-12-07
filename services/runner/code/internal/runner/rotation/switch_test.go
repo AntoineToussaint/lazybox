@@ -49,7 +49,7 @@ func TestRequestedSwitchContinuesTheInterruptedRequest(t *testing.T) {
 	if first.closed.Load() || len(a.opened) != 0 {
 		t.Fatal("a conversation without automatic switching rotated")
 	}
-	if err := switcher(t, s).SwitchProfile("b", true); err != nil {
+	if err := switcher(t, s).SwitchProfile("b", true, false); err != nil {
 		t.Fatal(err)
 	}
 	receive(t, s, "profile_switching")
@@ -94,7 +94,7 @@ func TestIdleSwitchCarriesTheCheckpointWithTheNextMessageOnce(t *testing.T) {
 	applied(t, first)
 	first.Events <- agent.Event{Type: "message_delta", Text: "Renamed."}
 	receive(t, s, "message_delta")
-	if err := switcher(t, s).SwitchProfile("b", false); err != nil {
+	if err := switcher(t, s).SwitchProfile("b", false, false); err != nil {
 		t.Fatal(err)
 	}
 	if changed := receive(t, s, "profile_changed"); changed.Status != "checkpoint_next_message" {
@@ -128,10 +128,10 @@ func TestIdleSwitchCarriesTheCheckpointWithTheNextMessageOnce(t *testing.T) {
 func TestSwitchToTheCurrentSubscriptionRetriesInPlace(t *testing.T) {
 	s, a, _ := fixture(t, nil)
 	first := <-a.opened
-	if err := switcher(t, s).SwitchProfile("a", false); err == nil {
+	if err := switcher(t, s).SwitchProfile("a", false, false); err == nil {
 		t.Fatal("a conversation with nothing interrupted retried")
 	}
-	if err := switcher(t, s).SwitchProfile("a", true); err != nil {
+	if err := switcher(t, s).SwitchProfile("a", true, false); err != nil {
 		t.Fatal(err)
 	}
 	if changed := receive(t, s, "profile_changed"); changed.Status != "retry_same_profile" || changed.Text != "a" {
@@ -150,7 +150,7 @@ func TestSwitchRefusesAnotherProviderAndAnUnknownProfile(t *testing.T) {
 	first := <-a.opened
 	s.(*session).adapter.Profiles = append(s.(*session).adapter.Profiles, accounts.Profile{ID: "codex", Provider: "codex", Isolation: "environment"})
 	for _, id := range []string{"codex", "missing"} {
-		if err := switcher(t, s).SwitchProfile(id, true); err == nil {
+		if err := switcher(t, s).SwitchProfile(id, true, false); err == nil {
 			t.Fatalf("switched to %s", id)
 		}
 	}
@@ -218,7 +218,7 @@ func TestSwitchReachesASubscriptionAddedAfterTheConversationStarted(t *testing.T
 	late := snapshot[0]
 	late.ID = "late"
 	s.(*session).adapter.Current = func() []accounts.Profile { return append(append([]accounts.Profile(nil), snapshot...), late) }
-	if err := switcher(t, s).SwitchProfile("late", true); err != nil {
+	if err := switcher(t, s).SwitchProfile("late", true, false); err != nil {
 		t.Fatal(err)
 	}
 	receive(t, s, "profile_switching")

@@ -389,3 +389,21 @@ export function signInDefault(hostname: string): SignInMethod {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
   return host === 'localhost' || host.endsWith('.localhost') || host === '::1' || /^127(\.\d{1,3}){3}$/.test(host) ? 'browser' : 'device';
 }
+
+/** Statuses of a sub-agent the agent's process still runs. */
+const RUNNING_SUBAGENT = new Set(['starting', 'running', 'waiting_input', 'waiting_approval']);
+
+/**
+ * The sub-agents still running in the conversation's agent process. Switching
+ * to another subscription closes that process, so they would stop: the Runner
+ * refuses the switch until the person chooses (stop_subagents).
+ */
+export function runningSubagents(session?: Session): { id: string; name: string }[] {
+  return (session?.agents || []).filter(agent => agent.id !== 'root' && RUNNING_SUBAGENT.has(agent.status))
+    .map(agent => ({ id: agent.id, name: agent.name && agent.name !== 'Agent' ? agent.name : 'Sub-agent' }));
+}
+
+/** "2 sub-agents are running", as the confirmation says it. */
+export function subagentsRunningText(count: number): string {
+  return count === 1 ? '1 sub-agent is running' : `${count} sub-agents are running`;
+}

@@ -6,7 +6,8 @@ import { useRunner } from './RunnerContext';
 import { DraggableDialog, DialogHeader } from './DraggableDialog';
 import { readPreference, writePreference } from './view-state';
 import { useRunnerSettings } from './RunnerSettings';
-import { backAt, backWhen, comeback, bestChoice, isLimitState, limitHeadline, modelLimit, profilesFor, resetTime, sessionLimit, subscriptionChoices, subscriptionDetail, subscriptionName, subscriptionReady, switchesItself, switchLabel, usageRefreshable, type SubscriptionChoice } from './subscription-model';
+import { backAt, backWhen, comeback, bestChoice, isLimitState, limitHeadline, modelLimit, profilesFor, resetTime, runningSubagents, sessionLimit, subagentsRunningText, subscriptionChoices, subscriptionDetail, subscriptionName, subscriptionReady, switchesItself, switchLabel, usageRefreshable, type SubscriptionChoice } from './subscription-model';
+import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icons';
 import { bestOtherAgent, cardStatus, continuationChoices, groupByProvider, subscriptionGroups } from './subscription-groups';
 import { agentTitle } from './providers';
@@ -54,13 +55,31 @@ export function SubscriptionControls({ session, profiles, viewState, dialogOpen,
   const limit = sessionLimit(session);
   // Continued in a new conversation (ContinueElsewhere): the Runner keeps the link, so every device offers it.
   const continuation = limit && session.continuedInSessionId;
-  const switchTo = async (profileId: string, always: boolean) => {
-    const result = await api.switchSubscription({ sessionId: session.id, profileId, enableRotation: always });
+  const send = async (profileId: string, always: boolean, stopSubagents = false) => {
+    const result = await api.switchSubscription({ sessionId: session.id, profileId, enableRotation: always, stopSubagents });
     if (result.session) onSession(result.session);
     refresh();
     if (always && automatic && profileId !== session.profileId && !readPreference(viewState, askedKey)) setAskEverywhere(true);
   };
-  useEffect(() => setAskEverywhere(false), [session.id]);
+  // Switching to another subscription closes the agent's process, and its
+  // running sub-agents with it: the person chooses first (SubagentsChoice).
+  // Retrying on the current subscription keeps them.
+  const running = runningSubagents(session);
+  const [asking, setAsking] = useState<{ profileId: string; always: boolean }>();
+  const [deferred, setDeferred] = useState<{ profileId: string; always: boolean }>();
+  const switchTo = async (profileId: string, always: boolean) => {
+    if (profileId !== session.profileId && running.length > 0) { setAsking({ profileId, always }); return; }
+    await send(profileId, always);
+  };
+  // "Switch when they finish": once none runs, while the conversation is open.
+  const finished = !!deferred && running.length === 0;
+  useEffect(() => {
+    if (!finished || !deferred) return;
+    setDeferred(undefined);
+    send(deferred.profileId, deferred.always).catch(error => onError(failureText(error)));
+  }, [finished]);
+  useEffect(() => { setAskEverywhere(false); setAsking(undefined); setDeferred(undefined); }, [session.id]);
+  const targetName = (id: string) => subscriptionName(profiles.find(p => p.id === id), id);
   return <>
     {continuation ? <button type="button" className="text-button" onClick={() => onOpenContinuation(continuation)}>Open continued conversation</button> : limit ? <LimitCard key={session.id} session={session} profiles={profiles} provider={provider} automatic={automatic} viewState={viewState} switchTo={switchTo} onError={onError} onContinueElsewhere={onContinueElsewhere} onChooseElsewhere={onChooseElsewhere}/>
       : askEverywhere ? <EverywherePrompt provider={provider} onAnswer={async everywhere => {
@@ -70,8 +89,39 @@ export function SubscriptionControls({ session, profiles, viewState, dialogOpen,
         try { const result = await api.setSessionRotation({ sessionId: session.id, enabled: true, allSessions: true }); if (result.session) onSession(result.session); refresh(); }
         catch (error) { onError(failureText(error)); }
       }}/> : null}
+    {deferred && running.length > 0 && <section className="limit-card is-waiting" aria-label="Switch waiting for sub-agents">
+      <p className="limit-card-line"><strong>Switching to {targetName(deferred.profileId)} when the sub-agents finish.</strong> {subagentsRunningText(running.length)}.</p>
+      <div className="limit-card-actions">
+        <button type="button" onClick={() => { setDeferred(undefined); setAsking(deferred); }}>Switch now…</button>
+        <button type="button" onClick={() => setDeferred(undefined)}>Don’t switch</button>
+      </div>
+    </section>}
     {dialogOpen && <SwitchDialog session={session} profiles={profiles} provider={provider} automatic={automatic} onClose={onCloseDialog} onSession={onSession} switchTo={switchTo}/>}
+    {/* After the Switch subscription dialog has closed, so the focus it gives back does not leave this one. */}
+    {asking && !dialogOpen && <SubagentsChoice running={running} target={targetName(asking.profileId)}
+      onClose={() => setAsking(undefined)}
+      onWait={() => { setDeferred(asking); setAsking(undefined); }}
+      onStop={async () => { await send(asking.profileId, asking.always, true); setAsking(undefined); }}/>}
   </>;
+}
+
+/**
+ * Switching closes the agent's process, and the sub-agents it still runs stop
+ * with it: the new subscription's agent learns which, but not their work in
+ * progress. The person waits for them, or stops them and switches now.
+ */
+function SubagentsChoice({ running, target, onClose, onWait, onStop }: { running: { id: string; name: string }[]; target: string; onClose(): void; onWait(): void; onStop(): Promise<void> }) {
+  const shown = running.slice(0, 5);
+  return <ConfirmDialog title={`${subagentsRunningText(running.length)}`} label="Sub-agents are running" subject={`Switch to ${target}`}
+    confirm="Switch now and stop them" working={`Switching to ${target}…`} cancelLabel="Cancel" closeLabel="Cancel the switch"
+    alternative={{ label: 'Switch when they finish', working: 'Waiting…', run: onWait }}
+    details={<>
+      <ul className="subagents-choice-list">{shown.map(agent => <li key={agent.id}>{agent.name}</li>)}{running.length > shown.length && <li>and {running.length - shown.length} more</li>}</ul>
+      <p className="confirm-kept">The new subscription’s agent is told which sub-agents were stopped, so it can restart one if it is still needed.</p>
+    </>}
+    onClose={onClose} onConfirm={onStop}>
+    Switching subscription restarts the agent on {target}. The sub-agents it is running stop with it, and their unfinished work stays as it is.
+  </ConfirmDialog>;
 }
 
 /**

@@ -251,6 +251,10 @@ const (
 	RunnerService_GetConfigFiles_FullMethodName               = "/lazybox.bench.v1.RunnerService/GetConfigFiles"
 	RunnerService_UpdateConfigFile_FullMethodName             = "/lazybox.bench.v1.RunnerService/UpdateConfigFile"
 	RunnerService_StartLessonReview_FullMethodName            = "/lazybox.bench.v1.RunnerService/StartLessonReview"
+	RunnerService_ListLessons_FullMethodName                  = "/lazybox.bench.v1.RunnerService/ListLessons"
+	RunnerService_DecideLesson_FullMethodName                 = "/lazybox.bench.v1.RunnerService/DecideLesson"
+	RunnerService_ApplyLessons_FullMethodName                 = "/lazybox.bench.v1.RunnerService/ApplyLessons"
+	RunnerService_AddLessonToKnowMe_FullMethodName            = "/lazybox.bench.v1.RunnerService/AddLessonToKnowMe"
 	RunnerService_GetCloneProfile_FullMethodName              = "/lazybox.bench.v1.RunnerService/GetCloneProfile"
 	RunnerService_SaveCloneProfile_FullMethodName             = "/lazybox.bench.v1.RunnerService/SaveCloneProfile"
 	RunnerService_ProposeAboutYou_FullMethodName              = "/lazybox.bench.v1.RunnerService/ProposeAboutYou"
@@ -825,6 +829,24 @@ type RunnerServiceClient interface {
 	// extension or its review:archives grant is off. One review per piece of
 	// work: asking again returns the review already started.
 	StartLessonReview(ctx context.Context, in *StartLessonReviewRequest, opts ...grpc.CallOption) (*SessionResponse, error)
+	// Owner only. The Learning inbox (EXTENSIONS.md, "Lessons"): every lesson
+	// the reviews proposed (lessons.v1 reports) across all workspaces, deleted
+	// ones whose artifacts were kept included, with the person's decision on
+	// each, and the reviews that proposed nothing ("Reviewed: no new lessons").
+	// Refused while Lessons or its review:archives grant is off.
+	ListLessons(ctx context.Context, in *ListLessonsRequest, opts ...grpc.CallOption) (*LessonInbox, error)
+	// Owner only. Accept, reject (remembered: the same lesson is not proposed
+	// again) or edit one proposed lesson.
+	DecideLesson(ctx context.Context, in *DecideLessonRequest, opts ...grpc.CallOption) (*LessonProposal, error)
+	// Owner only. Applies repository lessons of one repository as one pull
+	// request: a fresh workspace on a lessons/<date> branch from the default
+	// branch, the edits committed and pushed, the pull request opened and
+	// tracked; the lessons become applied. Refused (failed_precondition)
+	// without a GitHub connection: the person copies the edit instead.
+	ApplyLessons(ctx context.Context, in *ApplyLessonsRequest, opts ...grpc.CallOption) (*LessonApplication, error)
+	// Owner only. Files a personal lesson in the person's profile (the Know Me
+	// seam, runner.AddPersonalLesson) and marks it applied.
+	AddLessonToKnowMe(ctx context.Context, in *AddLessonToKnowMeRequest, opts ...grpc.CallOption) (*LessonProposal, error)
 	GetCloneProfile(ctx context.Context, in *GetCloneProfileRequest, opts ...grpc.CallOption) (*CloneProfile, error)
 	SaveCloneProfile(ctx context.Context, in *SaveCloneProfileRequest, opts ...grpc.CallOption) (*CloneProfile, error)
 	// An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
@@ -3275,6 +3297,46 @@ func (c *runnerServiceClient) StartLessonReview(ctx context.Context, in *StartLe
 	return out, nil
 }
 
+func (c *runnerServiceClient) ListLessons(ctx context.Context, in *ListLessonsRequest, opts ...grpc.CallOption) (*LessonInbox, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LessonInbox)
+	err := c.cc.Invoke(ctx, RunnerService_ListLessons_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) DecideLesson(ctx context.Context, in *DecideLessonRequest, opts ...grpc.CallOption) (*LessonProposal, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LessonProposal)
+	err := c.cc.Invoke(ctx, RunnerService_DecideLesson_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) ApplyLessons(ctx context.Context, in *ApplyLessonsRequest, opts ...grpc.CallOption) (*LessonApplication, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LessonApplication)
+	err := c.cc.Invoke(ctx, RunnerService_ApplyLessons_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) AddLessonToKnowMe(ctx context.Context, in *AddLessonToKnowMeRequest, opts ...grpc.CallOption) (*LessonProposal, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LessonProposal)
+	err := c.cc.Invoke(ctx, RunnerService_AddLessonToKnowMe_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *runnerServiceClient) GetCloneProfile(ctx context.Context, in *GetCloneProfileRequest, opts ...grpc.CallOption) (*CloneProfile, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CloneProfile)
@@ -4126,6 +4188,24 @@ type RunnerServiceServer interface {
 	// extension or its review:archives grant is off. One review per piece of
 	// work: asking again returns the review already started.
 	StartLessonReview(context.Context, *StartLessonReviewRequest) (*SessionResponse, error)
+	// Owner only. The Learning inbox (EXTENSIONS.md, "Lessons"): every lesson
+	// the reviews proposed (lessons.v1 reports) across all workspaces, deleted
+	// ones whose artifacts were kept included, with the person's decision on
+	// each, and the reviews that proposed nothing ("Reviewed: no new lessons").
+	// Refused while Lessons or its review:archives grant is off.
+	ListLessons(context.Context, *ListLessonsRequest) (*LessonInbox, error)
+	// Owner only. Accept, reject (remembered: the same lesson is not proposed
+	// again) or edit one proposed lesson.
+	DecideLesson(context.Context, *DecideLessonRequest) (*LessonProposal, error)
+	// Owner only. Applies repository lessons of one repository as one pull
+	// request: a fresh workspace on a lessons/<date> branch from the default
+	// branch, the edits committed and pushed, the pull request opened and
+	// tracked; the lessons become applied. Refused (failed_precondition)
+	// without a GitHub connection: the person copies the edit instead.
+	ApplyLessons(context.Context, *ApplyLessonsRequest) (*LessonApplication, error)
+	// Owner only. Files a personal lesson in the person's profile (the Know Me
+	// seam, runner.AddPersonalLesson) and marks it applied.
+	AddLessonToKnowMe(context.Context, *AddLessonToKnowMeRequest) (*LessonProposal, error)
 	GetCloneProfile(context.Context, *GetCloneProfileRequest) (*CloneProfile, error)
 	SaveCloneProfile(context.Context, *SaveCloneProfileRequest) (*CloneProfile, error)
 	// An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
@@ -4913,6 +4993,18 @@ func (UnimplementedRunnerServiceServer) UpdateConfigFile(context.Context, *Updat
 }
 func (UnimplementedRunnerServiceServer) StartLessonReview(context.Context, *StartLessonReviewRequest) (*SessionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method StartLessonReview not implemented")
+}
+func (UnimplementedRunnerServiceServer) ListLessons(context.Context, *ListLessonsRequest) (*LessonInbox, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListLessons not implemented")
+}
+func (UnimplementedRunnerServiceServer) DecideLesson(context.Context, *DecideLessonRequest) (*LessonProposal, error) {
+	return nil, status.Error(codes.Unimplemented, "method DecideLesson not implemented")
+}
+func (UnimplementedRunnerServiceServer) ApplyLessons(context.Context, *ApplyLessonsRequest) (*LessonApplication, error) {
+	return nil, status.Error(codes.Unimplemented, "method ApplyLessons not implemented")
+}
+func (UnimplementedRunnerServiceServer) AddLessonToKnowMe(context.Context, *AddLessonToKnowMeRequest) (*LessonProposal, error) {
+	return nil, status.Error(codes.Unimplemented, "method AddLessonToKnowMe not implemented")
 }
 func (UnimplementedRunnerServiceServer) GetCloneProfile(context.Context, *GetCloneProfileRequest) (*CloneProfile, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetCloneProfile not implemented")
@@ -9148,6 +9240,78 @@ func _RunnerService_StartLessonReview_Handler(srv interface{}, ctx context.Conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_ListLessons_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListLessonsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ListLessons(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ListLessons_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ListLessons(ctx, req.(*ListLessonsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_DecideLesson_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DecideLessonRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).DecideLesson(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_DecideLesson_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).DecideLesson(ctx, req.(*DecideLessonRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_ApplyLessons_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ApplyLessonsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ApplyLessons(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ApplyLessons_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ApplyLessons(ctx, req.(*ApplyLessonsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_AddLessonToKnowMe_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AddLessonToKnowMeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).AddLessonToKnowMe(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_AddLessonToKnowMe_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).AddLessonToKnowMe(ctx, req.(*AddLessonToKnowMeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RunnerService_GetCloneProfile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetCloneProfileRequest)
 	if err := dec(in); err != nil {
@@ -10591,6 +10755,22 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "StartLessonReview",
 			Handler:    _RunnerService_StartLessonReview_Handler,
+		},
+		{
+			MethodName: "ListLessons",
+			Handler:    _RunnerService_ListLessons_Handler,
+		},
+		{
+			MethodName: "DecideLesson",
+			Handler:    _RunnerService_DecideLesson_Handler,
+		},
+		{
+			MethodName: "ApplyLessons",
+			Handler:    _RunnerService_ApplyLessons_Handler,
+		},
+		{
+			MethodName: "AddLessonToKnowMe",
+			Handler:    _RunnerService_AddLessonToKnowMe_Handler,
 		},
 		{
 			MethodName: "GetCloneProfile",

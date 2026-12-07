@@ -17,7 +17,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 )
 
-// A lesson review is Compound Engineering's interactive review (EXTENSIONS.md):
+// A lesson review is the interactive review of Lessons (Compound Engineering; EXTENSIONS.md):
 // a normal agent conversation in the reviewed workspace, briefed with the
 // evidence the silent archive review reads, that summarises the work and
 // proposes instruction edits for the person to discuss and approve. Its report
@@ -153,7 +153,7 @@ func (b *Bench) lessonReviewed(ctx context.Context, workspace, conversation stri
 func (b *Bench) StartLessonReview(ctx context.Context, workspace, session, close string) (*Execution, error) {
 	// The extension's grant gates it here, whatever a client shows.
 	if !b.workflowEnabled(power.GrantCompound) {
-		return nil, errors.New("turn on Compound Engineering first: Settings → Extensions")
+		return nil, errors.New("turn on Lessons first: Settings → Extensions")
 	}
 	if b.History == nil || b.Collections == nil || b.Artifacts == nil {
 		return nil, errors.New("lesson reviews need workspaces")
@@ -293,11 +293,14 @@ func (b *Bench) startLessonReview(ctx context.Context, r LessonReview) (*Executi
 	}
 	// The report exists from the start, so the extension's page shows the
 	// review under way; the approved proposal is its next version.
-	if _, err = b.Artifacts.PublishReview(r.Workspace, r.Artifact, title, "A lesson review of "+lessonScope(r)+" is under way in the conversation “"+title+"”. The proposal the person approves replaces this text.", "", artifacts.Source{Kind: "agent", SessionID: e.ID, ConversationID: r.Review, TurnID: "started"}); err != nil {
+	// A lessons.v1 report (artifacts/lessons.go): every version the agent
+	// publishes to it is validated, and the inbox lists its proposals.
+	placeholder := artifacts.Lessons{Schema: artifacts.LessonsSchema, Outcome: artifacts.LessonsInProgress, Summary: "A lesson review of " + lessonScope(r) + " is under way in the conversation “" + title + "”. The proposals the person approves replace this."}
+	if _, err = b.Artifacts.PublishLessons(r.Workspace, r.Artifact, lessonTitle(r.Subject), placeholder, artifacts.Source{Kind: "agent", SessionID: e.ID, ConversationID: r.Review, TurnID: "started"}); err != nil {
 		return e, err
 	}
-	origin := agent.Origin{Kind: agent.OriginLessonReviewBrief, Summary: "Compound Engineering: review " + lessonScope(r) + " for lessons with you", From: "Compound Engineering"}
-	if _, err = b.deliverAgentMessage(ctx, e, "lesson-review-"+e.ID, lessonBrief(r, title, evidence, paths), origin, work.PromptSource{Kind: work.SourceAgent}); err != nil {
+	origin := agent.Origin{Kind: agent.OriginLessonReviewBrief, Summary: "Lessons: review " + lessonScope(r) + " for lessons with you", From: "Lessons"}
+	if _, err = b.deliverAgentMessage(ctx, e, "lesson-review-"+e.ID, lessonBrief(r, title, evidence+b.rejectedLessonsNote(), paths), origin, work.PromptSource{Kind: work.SourceAgent}); err != nil {
 		b.recordLineageEvent(e, "lesson_review_started", "Its brief was not delivered: "+err.Error(), map[string]any{"workspace": r.Workspace, "conversation": r.Conversation})
 		return e, err
 	}
@@ -317,9 +320,9 @@ func lessonBrief(r LessonReview, title, evidence string, paths []string) string 
 	var brief strings.Builder
 	fmt.Fprintf(&brief, "%s\n\nReview %s for lessons, with the person, in this conversation. You are in the same workspace and can read its repositories.\n\n", title, lessonScope(r))
 	brief.WriteString("1. Summarise what happened: the goal, what was done, what went wrong or took longer than it should have, and every correction the person made.\n")
-	brief.WriteString("2. Propose concrete edits to the repository instructions (AGENTS.md and similar files: CLAUDE.md, nested AGENTS.md, skills). For each proposal give the target path, quote the current wording it changes, give the exact replacement or insertion, and cite its evidence: the conversation and the [sequence] of the excerpt that justify it. Put repository-wide rules in the root AGENTS.md, narrower rules in the closest AGENTS.md, and detailed procedures in linked files or skills. Skip one-off requests, personal preferences and what the instructions already say. If there is no reusable lesson, say so.\n")
-	brief.WriteString("3. Then wait for the person. Discuss the proposals and change them as they ask. Write nothing before they approve: edit a file only when they ask you to.\n")
-	fmt.Fprintf(&brief, "4. When they approve, publish the approved proposal as this review's report: write it to a file and run `lazybox artifact put FILE --id %s`. It replaces the report's placeholder, and Compound Engineering lists it.\n\n", r.Artifact)
+	brief.WriteString("2. Propose lessons, each on its own: concrete edits to the repository instructions (the nearest AGENTS.md, or a new one at a path), and lasting preferences the person stated about how they work (about them, not the repository). For each, give the target path, quote the current wording it changes, give the exact replacement or insertion, and cite its evidence: a verbatim quote, the conversation and the [sequence] of the excerpt that justify it. Put repository-wide rules in the root AGENTS.md, narrower rules in the closest AGENTS.md, and detailed procedures in linked files. Skip one-off requests, what the instructions already say, and the lessons the person rejected. If there is no reusable lesson, say so.\n")
+	brief.WriteString("3. Then wait for the person. Discuss the proposals and change them as they ask. Write nothing before they approve: never edit the instruction files yourself. The person applies accepted lessons from Settings → Learning, which opens a pull request.\n")
+	fmt.Fprintf(&brief, "4. When they approve, publish the approved proposals as this review's report, a lessons.v1 document: run `lazybox artifact template lessons` for its format, write yours to a file, and run `lazybox artifact put FILE --id %s`. Each proposal has an id, a title, a scope (repository, with target.path such as api/AGENTS.md; or personal, with a section: style, verification or ask), the exact edit (edit.text, and edit.find for the text it replaces), and evidence (quote, conversation, turn). The Runner refuses a document that does not validate and says why: fix it and put it again. With no lesson, publish outcome no-lessons and no proposals, so the review is recorded. It replaces the report's placeholder, and the Learning inbox lists each proposal.\n\n", r.Artifact)
 	if len(paths) > 0 {
 		fmt.Fprintf(&brief, "Instruction files read for this review: %s.\n", strings.Join(paths, ", "))
 	} else {

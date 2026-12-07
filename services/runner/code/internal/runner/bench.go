@@ -207,6 +207,11 @@ type Bench struct {
 	// and their claims (lesson_reviews.go).
 	lessonMu      sync.Mutex
 	lessonReviews map[string]LessonReview
+	// lessonInboxMu guards the person's decisions on proposed lessons;
+	// lessonApplyMu lets one Apply as PR run at a time (lessons_inbox.go).
+	lessonInboxMu sync.Mutex
+	lessonInbox   *lessonDecisions
+	lessonApplyMu sync.Mutex
 	// aboutMu guards the profile entries agents proposed (about_proposals.go).
 	aboutMu            sync.Mutex
 	missionDrains      sync.Map // mission ID to the cancel function for its active effects

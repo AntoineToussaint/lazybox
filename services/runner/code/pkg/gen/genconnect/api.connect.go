@@ -718,6 +718,18 @@ const (
 	// RunnerServiceStartLessonReviewProcedure is the fully-qualified name of the RunnerService's
 	// StartLessonReview RPC.
 	RunnerServiceStartLessonReviewProcedure = "/lazybox.bench.v1.RunnerService/StartLessonReview"
+	// RunnerServiceListLessonsProcedure is the fully-qualified name of the RunnerService's ListLessons
+	// RPC.
+	RunnerServiceListLessonsProcedure = "/lazybox.bench.v1.RunnerService/ListLessons"
+	// RunnerServiceDecideLessonProcedure is the fully-qualified name of the RunnerService's
+	// DecideLesson RPC.
+	RunnerServiceDecideLessonProcedure = "/lazybox.bench.v1.RunnerService/DecideLesson"
+	// RunnerServiceApplyLessonsProcedure is the fully-qualified name of the RunnerService's
+	// ApplyLessons RPC.
+	RunnerServiceApplyLessonsProcedure = "/lazybox.bench.v1.RunnerService/ApplyLessons"
+	// RunnerServiceAddLessonToKnowMeProcedure is the fully-qualified name of the RunnerService's
+	// AddLessonToKnowMe RPC.
+	RunnerServiceAddLessonToKnowMeProcedure = "/lazybox.bench.v1.RunnerService/AddLessonToKnowMe"
 	// RunnerServiceGetCloneProfileProcedure is the fully-qualified name of the RunnerService's
 	// GetCloneProfile RPC.
 	RunnerServiceGetCloneProfileProcedure = "/lazybox.bench.v1.RunnerService/GetCloneProfile"
@@ -1350,6 +1362,24 @@ type RunnerServiceClient interface {
 	// extension or its review:archives grant is off. One review per piece of
 	// work: asking again returns the review already started.
 	StartLessonReview(context.Context, *connect.Request[gen.StartLessonReviewRequest]) (*connect.Response[gen.SessionResponse], error)
+	// Owner only. The Learning inbox (EXTENSIONS.md, "Lessons"): every lesson
+	// the reviews proposed (lessons.v1 reports) across all workspaces, deleted
+	// ones whose artifacts were kept included, with the person's decision on
+	// each, and the reviews that proposed nothing ("Reviewed: no new lessons").
+	// Refused while Lessons or its review:archives grant is off.
+	ListLessons(context.Context, *connect.Request[gen.ListLessonsRequest]) (*connect.Response[gen.LessonInbox], error)
+	// Owner only. Accept, reject (remembered: the same lesson is not proposed
+	// again) or edit one proposed lesson.
+	DecideLesson(context.Context, *connect.Request[gen.DecideLessonRequest]) (*connect.Response[gen.LessonProposal], error)
+	// Owner only. Applies repository lessons of one repository as one pull
+	// request: a fresh workspace on a lessons/<date> branch from the default
+	// branch, the edits committed and pushed, the pull request opened and
+	// tracked; the lessons become applied. Refused (failed_precondition)
+	// without a GitHub connection: the person copies the edit instead.
+	ApplyLessons(context.Context, *connect.Request[gen.ApplyLessonsRequest]) (*connect.Response[gen.LessonApplication], error)
+	// Owner only. Files a personal lesson in the person's profile (the Know Me
+	// seam, runner.AddPersonalLesson) and marks it applied.
+	AddLessonToKnowMe(context.Context, *connect.Request[gen.AddLessonToKnowMeRequest]) (*connect.Response[gen.LessonProposal], error)
 	GetCloneProfile(context.Context, *connect.Request[gen.GetCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error)
 	SaveCloneProfile(context.Context, *connect.Request[gen.SaveCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error)
 	// An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
@@ -2834,6 +2864,30 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("StartLessonReview")),
 			connect.WithClientOptions(opts...),
 		),
+		listLessons: connect.NewClient[gen.ListLessonsRequest, gen.LessonInbox](
+			httpClient,
+			baseURL+RunnerServiceListLessonsProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ListLessons")),
+			connect.WithClientOptions(opts...),
+		),
+		decideLesson: connect.NewClient[gen.DecideLessonRequest, gen.LessonProposal](
+			httpClient,
+			baseURL+RunnerServiceDecideLessonProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("DecideLesson")),
+			connect.WithClientOptions(opts...),
+		),
+		applyLessons: connect.NewClient[gen.ApplyLessonsRequest, gen.LessonApplication](
+			httpClient,
+			baseURL+RunnerServiceApplyLessonsProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ApplyLessons")),
+			connect.WithClientOptions(opts...),
+		),
+		addLessonToKnowMe: connect.NewClient[gen.AddLessonToKnowMeRequest, gen.LessonProposal](
+			httpClient,
+			baseURL+RunnerServiceAddLessonToKnowMeProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("AddLessonToKnowMe")),
+			connect.WithClientOptions(opts...),
+		),
 		getCloneProfile: connect.NewClient[gen.GetCloneProfileRequest, gen.CloneProfile](
 			httpClient,
 			baseURL+RunnerServiceGetCloneProfileProcedure,
@@ -3250,6 +3304,10 @@ type runnerServiceClient struct {
 	getConfigFiles               *connect.Client[gen.GetConfigFilesRequest, gen.ConfigFiles]
 	updateConfigFile             *connect.Client[gen.UpdateConfigFileRequest, gen.ConfigFiles]
 	startLessonReview            *connect.Client[gen.StartLessonReviewRequest, gen.SessionResponse]
+	listLessons                  *connect.Client[gen.ListLessonsRequest, gen.LessonInbox]
+	decideLesson                 *connect.Client[gen.DecideLessonRequest, gen.LessonProposal]
+	applyLessons                 *connect.Client[gen.ApplyLessonsRequest, gen.LessonApplication]
+	addLessonToKnowMe            *connect.Client[gen.AddLessonToKnowMeRequest, gen.LessonProposal]
 	getCloneProfile              *connect.Client[gen.GetCloneProfileRequest, gen.CloneProfile]
 	saveCloneProfile             *connect.Client[gen.SaveCloneProfileRequest, gen.CloneProfile]
 	proposeAboutYou              *connect.Client[gen.ProposeAboutYouRequest, gen.AboutSuggestion]
@@ -4437,6 +4495,26 @@ func (c *runnerServiceClient) StartLessonReview(ctx context.Context, req *connec
 	return c.startLessonReview.CallUnary(ctx, req)
 }
 
+// ListLessons calls lazybox.bench.v1.RunnerService.ListLessons.
+func (c *runnerServiceClient) ListLessons(ctx context.Context, req *connect.Request[gen.ListLessonsRequest]) (*connect.Response[gen.LessonInbox], error) {
+	return c.listLessons.CallUnary(ctx, req)
+}
+
+// DecideLesson calls lazybox.bench.v1.RunnerService.DecideLesson.
+func (c *runnerServiceClient) DecideLesson(ctx context.Context, req *connect.Request[gen.DecideLessonRequest]) (*connect.Response[gen.LessonProposal], error) {
+	return c.decideLesson.CallUnary(ctx, req)
+}
+
+// ApplyLessons calls lazybox.bench.v1.RunnerService.ApplyLessons.
+func (c *runnerServiceClient) ApplyLessons(ctx context.Context, req *connect.Request[gen.ApplyLessonsRequest]) (*connect.Response[gen.LessonApplication], error) {
+	return c.applyLessons.CallUnary(ctx, req)
+}
+
+// AddLessonToKnowMe calls lazybox.bench.v1.RunnerService.AddLessonToKnowMe.
+func (c *runnerServiceClient) AddLessonToKnowMe(ctx context.Context, req *connect.Request[gen.AddLessonToKnowMeRequest]) (*connect.Response[gen.LessonProposal], error) {
+	return c.addLessonToKnowMe.CallUnary(ctx, req)
+}
+
 // GetCloneProfile calls lazybox.bench.v1.RunnerService.GetCloneProfile.
 func (c *runnerServiceClient) GetCloneProfile(ctx context.Context, req *connect.Request[gen.GetCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error) {
 	return c.getCloneProfile.CallUnary(ctx, req)
@@ -5127,6 +5205,24 @@ type RunnerServiceHandler interface {
 	// extension or its review:archives grant is off. One review per piece of
 	// work: asking again returns the review already started.
 	StartLessonReview(context.Context, *connect.Request[gen.StartLessonReviewRequest]) (*connect.Response[gen.SessionResponse], error)
+	// Owner only. The Learning inbox (EXTENSIONS.md, "Lessons"): every lesson
+	// the reviews proposed (lessons.v1 reports) across all workspaces, deleted
+	// ones whose artifacts were kept included, with the person's decision on
+	// each, and the reviews that proposed nothing ("Reviewed: no new lessons").
+	// Refused while Lessons or its review:archives grant is off.
+	ListLessons(context.Context, *connect.Request[gen.ListLessonsRequest]) (*connect.Response[gen.LessonInbox], error)
+	// Owner only. Accept, reject (remembered: the same lesson is not proposed
+	// again) or edit one proposed lesson.
+	DecideLesson(context.Context, *connect.Request[gen.DecideLessonRequest]) (*connect.Response[gen.LessonProposal], error)
+	// Owner only. Applies repository lessons of one repository as one pull
+	// request: a fresh workspace on a lessons/<date> branch from the default
+	// branch, the edits committed and pushed, the pull request opened and
+	// tracked; the lessons become applied. Refused (failed_precondition)
+	// without a GitHub connection: the person copies the edit instead.
+	ApplyLessons(context.Context, *connect.Request[gen.ApplyLessonsRequest]) (*connect.Response[gen.LessonApplication], error)
+	// Owner only. Files a personal lesson in the person's profile (the Know Me
+	// seam, runner.AddPersonalLesson) and marks it applied.
+	AddLessonToKnowMe(context.Context, *connect.Request[gen.AddLessonToKnowMeRequest]) (*connect.Response[gen.LessonProposal], error)
 	GetCloneProfile(context.Context, *connect.Request[gen.GetCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error)
 	SaveCloneProfile(context.Context, *connect.Request[gen.SaveCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error)
 	// An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
@@ -6607,6 +6703,30 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("StartLessonReview")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceListLessonsHandler := connect.NewUnaryHandler(
+		RunnerServiceListLessonsProcedure,
+		svc.ListLessons,
+		connect.WithSchema(runnerServiceMethods.ByName("ListLessons")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceDecideLessonHandler := connect.NewUnaryHandler(
+		RunnerServiceDecideLessonProcedure,
+		svc.DecideLesson,
+		connect.WithSchema(runnerServiceMethods.ByName("DecideLesson")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceApplyLessonsHandler := connect.NewUnaryHandler(
+		RunnerServiceApplyLessonsProcedure,
+		svc.ApplyLessons,
+		connect.WithSchema(runnerServiceMethods.ByName("ApplyLessons")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceAddLessonToKnowMeHandler := connect.NewUnaryHandler(
+		RunnerServiceAddLessonToKnowMeProcedure,
+		svc.AddLessonToKnowMe,
+		connect.WithSchema(runnerServiceMethods.ByName("AddLessonToKnowMe")),
+		connect.WithHandlerOptions(opts...),
+	)
 	runnerServiceGetCloneProfileHandler := connect.NewUnaryHandler(
 		RunnerServiceGetCloneProfileProcedure,
 		svc.GetCloneProfile,
@@ -7251,6 +7371,14 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceUpdateConfigFileHandler.ServeHTTP(w, r)
 		case RunnerServiceStartLessonReviewProcedure:
 			runnerServiceStartLessonReviewHandler.ServeHTTP(w, r)
+		case RunnerServiceListLessonsProcedure:
+			runnerServiceListLessonsHandler.ServeHTTP(w, r)
+		case RunnerServiceDecideLessonProcedure:
+			runnerServiceDecideLessonHandler.ServeHTTP(w, r)
+		case RunnerServiceApplyLessonsProcedure:
+			runnerServiceApplyLessonsHandler.ServeHTTP(w, r)
+		case RunnerServiceAddLessonToKnowMeProcedure:
+			runnerServiceAddLessonToKnowMeHandler.ServeHTTP(w, r)
 		case RunnerServiceGetCloneProfileProcedure:
 			runnerServiceGetCloneProfileHandler.ServeHTTP(w, r)
 		case RunnerServiceSaveCloneProfileProcedure:
@@ -8242,6 +8370,22 @@ func (UnimplementedRunnerServiceHandler) UpdateConfigFile(context.Context, *conn
 
 func (UnimplementedRunnerServiceHandler) StartLessonReview(context.Context, *connect.Request[gen.StartLessonReviewRequest]) (*connect.Response[gen.SessionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.StartLessonReview is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ListLessons(context.Context, *connect.Request[gen.ListLessonsRequest]) (*connect.Response[gen.LessonInbox], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ListLessons is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) DecideLesson(context.Context, *connect.Request[gen.DecideLessonRequest]) (*connect.Response[gen.LessonProposal], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.DecideLesson is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ApplyLessons(context.Context, *connect.Request[gen.ApplyLessonsRequest]) (*connect.Response[gen.LessonApplication], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ApplyLessons is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) AddLessonToKnowMe(context.Context, *connect.Request[gen.AddLessonToKnowMeRequest]) (*connect.Response[gen.LessonProposal], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.AddLessonToKnowMe is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) GetCloneProfile(context.Context, *connect.Request[gen.GetCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error) {

@@ -7,6 +7,10 @@ import {KeyboardSettings} from './KeyboardSettings';
 import { PowerSettings } from './PowerSettings';
 import { SubscriptionPolicyCounts } from './SubscriptionPolicySettings';
 import { ExtensionsSettings } from './ExtensionsSettings';
+import { LearningSettings } from './LearningSettings';
+import { useLessonInbox } from './LessonsInbox';
+import { useExtensions } from './useExtensions';
+import { extensionHasGrant } from './extension-grants';
 import { NotificationSettings } from './NotificationSettings';
 import { VoiceSettings } from './voice/VoiceSettings';
 import { ChatSettings } from './ChatSettings';
@@ -68,7 +72,7 @@ const SIGN_IN_UNREADABLE = 'Could not read the sign-in request. It may still be 
 function EnrollmentStatus({ tone, icon, children }: { tone: 'waiting' | 'problem' | 'stopped'; icon: string; children: ReactNode }) {
   return <p className={`enrollment-status tone-${tone}`}><Icon name={icon} size={15}/><span>{children}</span></p>;
 }
-export type SettingsTab = 'appearance' | 'chat' | 'subscriptions' | 'repositories' | 'agents' | 'mcp' | 'workspaces' | 'pricing' | 'notifications' | 'voice' | 'web' | 'browser' | 'devices' | 'keyboard' | 'runners' | 'runner' | 'process' | 'power' | 'extensions' | 'about';
+export type SettingsTab = 'appearance' | 'chat' | 'subscriptions' | 'repositories' | 'agents' | 'mcp' | 'workspaces' | 'pricing' | 'notifications' | 'voice' | 'web' | 'browser' | 'devices' | 'keyboard' | 'runners' | 'runner' | 'process' | 'power' | 'extensions' | 'learning' | 'about';
 /** The sections, in the order and groups the sidebar shows them. */
 export const settingsTabs: { id: SettingsTab; label: string; icon: string; group: string }[] = [
   { id: 'subscriptions', label: 'Subscriptions', icon: 'card', group: 'Accounts' },
@@ -78,6 +82,7 @@ export const settingsTabs: { id: SettingsTab; label: string; icon: string; group
   { id: 'mcp', label: 'MCP servers', icon: 'puzzle', group: 'Work' },
   { id: 'workspaces', label: 'Workspaces', icon: 'folder', group: 'Work' },
   { id: 'process', label: 'Process', icon: 'activity', group: 'Work' },
+  { id: 'learning', label: 'Learning', icon: 'notes', group: 'Work' },
   { id: 'appearance', label: 'Appearance', icon: 'palette', group: 'Preferences' },
   { id: 'chat', label: 'Chat', icon: 'chat', group: 'Preferences' },
   { id: 'notifications', label: 'Notifications', icon: 'bell', group: 'Preferences' },
@@ -98,6 +103,7 @@ const settingsTopics: { id: SettingsTab; label: string; keywords: string; anchor
   { id: 'chat', label: 'Conversation tabs', anchor: 'chat-conversation-tabs', keywords: 'open close preview conversations chat tabs' },
   { id: 'appearance', label: 'Display and zoom', keywords: 'theme dark light font text size zoom scale colour color' },
   { id: 'extensions', label: 'Extensions', keywords: 'plugin plugins installed panels' },
+  { id: 'learning', label: 'Lessons inbox', keywords: 'learning lessons compound engineering agents.md instructions review proposals accept reject pull request clone know me' },
   { id: 'mcp', label: 'MCP servers and connectors', keywords: 'mcp model context protocol server servers tool tools integration integrations connector connectors import claude codex stdio http' },
   { id: 'agents', label: 'About you', anchor: 'about-you', keywords: 'profile me myself background experience expertise seniority junior senior strengths weaknesses learning growing communication style tone language personalize personalise' },
   { id: 'agents', label: 'Agent configuration', keywords: 'claude codex model effort permissions acp terminal updates update version upgrade' },
@@ -472,7 +478,12 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
     });
     return () => timers.forEach(clearTimeout);
   });
-  const select = (next: SettingsTab, focus = false) => { setTab(next); if (focus) requestAnimationFrame(() => document.getElementById(`${next}-tab`)?.focus()); };
+  // Lessons (Compound Engineering): its inbox's pending count badges the Learning section.
+  const { value: extensions } = useExtensions();
+  const lessonsOn = !!extensions?.extensions.some(extension => extension.id === 'compound-engineering' && extensionHasGrant(extension, 'review:archives'));
+  const lessons = useLessonInbox(lessonsOn);
+  const [extensionPage, setExtensionPage] = useState<string>();
+  const select = (next: SettingsTab, focus = false) => { if (next !== 'extensions') setExtensionPage(undefined); setTab(next); if (focus) requestAnimationFrame(() => document.getElementById(`${next}-tab`)?.focus()); };
   const words = query.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
   const terms = words.filter(word => !['the', 'a', 'in', 'to', 'of', 'how', 'do', 'i', 'show', 'can', 'make'].includes(word));
   const results = terms.length ? [...settingsTopics, ...settingsTabs.map(section => ({ ...section, keywords: section.group, anchor: undefined }))]
@@ -514,7 +525,7 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
       <nav hidden={!!query.trim()} className="settings-tabs" role="tablist" aria-label="Settings sections" aria-orientation="vertical" onKeyDown={onTabKey}>
         {settingsTabs.map((t, i) => <Fragment key={t.id}>
           {t.group !== settingsTabs[i - 1]?.group && <span className="settings-nav-group" aria-hidden="true">{t.group}</span>}
-          <button type="button" id={`${t.id}-tab`} role="tab" aria-selected={tab === t.id} aria-controls={`${t.id}-panel`} tabIndex={tab === t.id ? 0 : -1} onClick={() => select(t.id)}><Icon name={t.icon} size={15}/><span>{t.label}</span></button>
+          <button type="button" id={`${t.id}-tab`} role="tab" aria-selected={tab === t.id} aria-controls={`${t.id}-panel`} tabIndex={tab === t.id ? 0 : -1} onClick={() => select(t.id)}><Icon name={t.icon} size={15}/><span>{t.label}</span>{t.id === 'learning' && !!lessons.inbox?.pending && <span className="settings-tab-badge" aria-label={`${lessons.inbox.pending} pending lessons`}>{lessons.inbox.pending}</span>}</button>
         </Fragment>)}
       </nav>
     </aside>
@@ -529,7 +540,8 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
     {panel('keyboard', <KeyboardSettings store={viewState}/>)}
     {panel('power', <PowerSettings viewState={viewState}/>)}
     {panel('runners', <RunnersSettings/>)}
-    {panel('extensions', <ExtensionsSettings onOpenPanel={onOpenExtensionPanel} onManageAccounts={() => { setStatusFilter('All statuses'); select('subscriptions', true); }}/>)}
+    {panel('learning', <LearningSettings lessonsOn={lessonsOn} extensions={extensions?.extensions || []} lessons={lessons} onOpenExtension={id => { select('extensions'); setExtensionPage(id); }}/>)}
+    {panel('extensions', <ExtensionsSettings initialExtension={extensionPage} onOpenPanel={onOpenExtensionPanel} onManageAccounts={() => { setStatusFilter('All statuses'); select('subscriptions', true); }}/>)}
     {panel('runner', <RunnerSection onShowProcesses={onShowProcesses}/>)}
     {panel('process', <OrchestrationProcessSettings/>)}
     {panel('about', <AboutSettings app={app}/>)}

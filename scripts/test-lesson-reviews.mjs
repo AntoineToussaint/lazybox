@@ -1,4 +1,4 @@
-// Compound Engineering asks on close (EXTENSIONS.md, "Compound Engineering"),
+// Lessons (Compound Engineering) asks on close (EXTENSIONS.md, "Lessons"),
 // against the fake Runner, in WebKit (TEST_CHROMIUM=1 for Chromium): while the
 // extension is off, the Archive workspace, Delete workspace and Archive
 // conversation dialogs and the menus are as before; once it is on, each
@@ -59,7 +59,7 @@ try {
   await workspaces.locator('.workspace-row', {hasText: 'Alpha feature'}).click({button: 'right'});
   await expect(menu.getByRole('menuitem', {name: 'Review for lessons'})).toHaveCount(0);
   await page.keyboard.press('Escape');
-  assert.deepEqual(started(), [], 'nothing asked for a review while Compound Engineering is off');
+  assert.deepEqual(started(), [], 'nothing asked for a review while Lessons is off');
 
   // ---- On: Delete workspace offers the review; choosing it opens the review and deletes nothing.
   await f.extensions.handle('InstallExampleExtension', {example: 'compound-engineering'});
@@ -137,8 +137,8 @@ try {
   Object.assign(f.collections.find(c => c.id === 'beta'), {state: 'deleted', keepArtifacts: true});
   await page.keyboard.press('Meta+,');
   await page.getByRole('tab', {name: 'Extensions'}).click();
-  await page.getByRole('button', {name: 'Open Compound Engineering page', exact: true}).click();
-  const reviews = page.getByRole('region', {name: 'Compound Engineering reviews'});
+  await page.getByRole('button', {name: 'Open Lessons page', exact: true}).click();
+  const reviews = page.getByRole('region', {name: 'Lessons reviews'});
   await reviews.getByLabel('Workspace').selectOption('beta');
   await expect(reviews.getByRole('button', {name: 'Lessons from Beta release', exact: true})).toBeVisible();
   await expect(reviews).toContainText('Review in progress');

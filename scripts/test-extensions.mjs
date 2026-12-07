@@ -150,7 +150,7 @@ async function scenario(browser, scheme, full) {
     await shot('home');
     const catalogWrites = () => f.mutations.filter(m => ['InstallExampleExtension', 'ApproveExtension'].includes(m.method)).length;
     const beforePages = catalogWrites();
-    for (const name of ['Agent board', 'Clone Me', 'Compound Engineering', 'Mission Planning', 'Subscription Management']) {
+    for (const name of ['Agent board', 'Clone Me', 'Lessons', 'Mission Planning', 'Subscription Management']) {
       await catalog.getByRole('button', { name: 'Open ' + name + ' page', exact: true }).click();
       await expect(panel.getByRole('heading', { name, exact: true })).toBeVisible();
       if (name === 'Mission Planning') {

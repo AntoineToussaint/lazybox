@@ -2,6 +2,7 @@ import { humanError } from './human-error';
 import { RoadmapDocument, roadmapOutline } from './RoadmapDocument';
 import { specOrPlanDocument } from './artifact-sections';
 import { deliveryOutcomeMarkdown } from './delivery-model';
+import { lessonsMarkdown } from './lessons-model';
 import { roadmapMarkdown, typedMissionPlan, type Roadmap } from './roadmap';
 import { requirementsMarkdown } from './requirements';
 import { ArtifactSource, useArtifactSourceDraft } from './ArtifactSource';
@@ -250,6 +251,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
     if (artifact?.kind === 'plan' && parsed.schema === 'roadmap.v1') return roadmapMarkdown(parsed);
     if (artifact?.kind === 'spec' && parsed.schema === 'requirements.v1') return requirementsMarkdown(parsed);
     if (artifact?.kind === 'report' && parsed.schema === 'delivery-outcome.v1') return deliveryOutcomeMarkdown(parsed);
+    if (artifact?.kind === 'report' && parsed.schema === 'lessons.v1') return lessonsMarkdown(parsed);
     const typed = body === content ? fieldDocument : specOrPlanDocument(parsed);
     return typed?.markdown ?? structuredMarkdown(parsed);
   };

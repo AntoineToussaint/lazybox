@@ -383,9 +383,9 @@ func (b *Bench) Archived(ctx context.Context, workspace, session, transition str
 	go func() {
 		defer b.watchers.Done()
 		if err := b.reviewArchive(workspace, session, ev.Key); err != nil {
-			log.Printf("Compound Engineering review %s: %v", ev.Key, err)
+			log.Printf("Lessons review %s: %v", ev.Key, err)
 			if workspace != "" && b.ctx.Err() == nil && b.workflowEnabled(power.GrantCompound) {
-				_, _ = b.Artifacts.PublishReview(workspace, archiveArtifactID(ev.Key), "Compound Engineering · documentation review", "The archive review could not finish.\n\n"+err.Error(), "", artifacts.Source{Kind: "edit", TurnID: "failure"})
+				_, _ = b.Artifacts.PublishReview(workspace, archiveArtifactID(ev.Key), lessonTitle(b.lessonSubject(b.ctx, workspace, session)), "The archive review could not finish.\n\n"+err.Error(), "", artifacts.Source{Kind: "edit", TurnID: "failure"})
 			}
 			_ = b.History.ReleaseAction(b.ctx, reviewKey)
 			return
@@ -610,19 +610,58 @@ func (b *Bench) reviewArchive(workspace, session, key string) error {
 	if source == nil || !b.workflowEnabled(power.GrantCompound) {
 		return nil
 	}
-	const prompt = "Review the supplied conversation excerpts as evidence. Propose durable documentation improvements. For each proposal, name the target path, quote its relevant current wording when supplied, give the exact replacement or insertion, and cite the conversation and event that justify it. Omit proposals already covered by the supplied instructions. Put repository-wide rules in root AGENTS.md, narrower rules in the closest applicable AGENTS.md, and detailed procedures in linked reference files or skills. Flag paths needing verification. Skip one-off requests and personal preferences. If there is no new reusable repository lesson, return exactly NO_CHANGE. Otherwise return Markdown for human review and explain how to verify each proposed change."
-	reply, assistant, err := b.workflowAnalysis(ctx, source, evidence, prompt)
+	reply, assistant, err := b.workflowAnalysis(ctx, source, evidence+b.rejectedLessonsNote(), silentLessonsPrompt)
 	if err != nil {
 		return err
 	}
-	if !b.workflowEnabled(power.GrantCompound) || strings.TrimSpace(reply) == "NO_CHANGE" {
+	if !b.workflowEnabled(power.GrantCompound) {
 		return nil
 	}
-	if workspace == "" {
-		return b.History.Rename(ctx, assistant.ID, "Compound Engineering · documentation review")
+	title := lessonTitle(b.lessonSubject(ctx, workspace, session))
+	// No new lesson is a result, recorded: the inbox says "Reviewed: no new lessons".
+	doc := artifacts.Lessons{Schema: artifacts.LessonsSchema, Outcome: artifacts.LessonsNone, Summary: "Reviewed: no new lessons."}
+	if strings.TrimSpace(reply) != "NO_CHANGE" {
+		if doc, err = parseLessonsReply(reply); err != nil {
+			return fmt.Errorf("the review's proposals were refused: %w", err)
+		}
 	}
-	_, err = b.Artifacts.PublishReview(workspace, archiveArtifactID(key), "Compound Engineering · documentation review", reply, "", artifacts.Source{Kind: "agent", SessionID: assistant.ID, ConversationID: conversationOf(assistant), TurnID: "completed"})
+	if workspace == "" {
+		return b.History.Rename(ctx, assistant.ID, title)
+	}
+	_, err = b.Artifacts.PublishLessons(workspace, archiveArtifactID(key), title, doc, artifacts.Source{Kind: "agent", SessionID: assistant.ID, ConversationID: conversationOf(assistant), TurnID: "completed"})
 	return err
+}
+
+// silentLessonsPrompt asks the archive review for a lessons.v1 document
+// (artifacts/lessons.go), or NO_CHANGE.
+const silentLessonsPrompt = `Review the supplied conversation excerpts as evidence. Propose durable lessons: improvements to the repository instructions, and lasting preferences the person stated about how they work. Omit what the supplied instructions already say, one-off requests, and lessons the person rejected. Put repository-wide rules in the root AGENTS.md, narrower rules in the closest applicable AGENTS.md, and detailed procedures in linked reference files.
+
+If there is no new reusable lesson, return exactly NO_CHANGE. Otherwise return only a JSON object, no Markdown around it:
+{"schema":"lessons.v1","outcome":"proposals","summary":"what happened, in two sentences","proposals":[
+ {"id":"short-slug","title":"one line","scope":"repository","target":{"path":"<repository folder>/AGENTS.md"},"edit":{"find":"exact current text to replace, or omit to add at the end","text":"the exact text"},"rationale":"why it lasts, and how to verify it","evidence":[{"quote":"the person's words, verbatim","conversation":"<the id after Conversation>","turn":<the [number] of the excerpt>}]},
+ {"id":"another-slug","title":"one line","scope":"personal","section":"style|verification|ask","edit":{"text":"the preference, in the person's words"},"evidence":[...]}]}
+target.path is a workspace path as the evidence names files ("Current api/AGENTS.md" is api/AGENTS.md); add "new":true to create a file. Every proposal cites at least one verbatim quote.`
+
+// parseLessonsReply reads the assistant's lessons.v1 reply, fenced or not.
+func parseLessonsReply(reply string) (artifacts.Lessons, error) {
+	raw := strings.TrimSpace(reply)
+	raw = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(raw, "```json"), "```"), "```"))
+	return artifacts.ParseLessons(raw)
+}
+
+// lessonSubject is the reviewed work's name: the conversation's title, or the workspace's.
+func (b *Bench) lessonSubject(ctx context.Context, workspace, session string) string {
+	if session != "" {
+		if e, err := b.Get(session); err == nil {
+			return b.conversationName(ctx, e)
+		}
+	}
+	if b.Collections != nil {
+		if ws, err := b.Collections.Get(workspace); err == nil && ws.Name != "" {
+			return ws.Name
+		}
+	}
+	return "archived work"
 }
 
 // LearnCloneStyle uses the most recent coding conversation's account for an

@@ -55,7 +55,7 @@ try {
     let target = sheet;
     if (id === 'compound-engineering') {
       const doc = fixture.artifacts.agentPut({collectionId:'alpha',sessionId:'alpha-session',kind:'report',
-        title:'Compound Engineering · documentation review',
+        title:'Lessons · API handoff',
         content:'## Proposed change to AGENTS.md\nThe API team repeated the same verification step in two conversations.\n\n**Add to api/AGENTS.md**\n\nRun the API contract tests after changing a response field. The procedure is in docs/testing.md.\n\n**Evidence** · API handoff, event 14.'});
       const reader = await browser.newPage({viewport:{width:560,height:450},colorScheme});
       await reader.goto('http://127.0.0.1:'+server.httpServer.address().port+'/?view=artifact&collection=alpha&artifact='+doc.id+'#token='+fixture.token);

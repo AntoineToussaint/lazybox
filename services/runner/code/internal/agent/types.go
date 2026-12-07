@@ -453,7 +453,7 @@ const (
 	OriginConversationBrief    = "conversation_brief"
 	OriginConversationStarted  = "conversation_started"
 	OriginConversationDeclined = "conversation_declined"
-	// Compound Engineering's brief to a conversation that reviews a piece of
+	// Lessons' (Compound Engineering) brief to a conversation that reviews a piece of
 	// work for lessons with the person (runner/lesson_reviews.go).
 	OriginLessonReviewBrief = "lesson_review_brief"
 )

@@ -21,7 +21,7 @@ export type LessonWork = { collectionId: string; sessionId?: string };
 export const REVIEW_FIRST = 'Review this work for lessons first';
 export const REVIEW_FOR_LESSONS = 'Review for lessons';
 
-/** Whether Compound Engineering is on, and starting a review: it opens as a tab. */
+/** Whether Lessons (Compound Engineering) is on, and starting a review: it opens as a tab. */
 export function useLessonReviews() {
   const { api, refresh } = useRunner();
   const { value } = useExtensions();
@@ -48,7 +48,7 @@ export function useLessonOffer(work: LessonWork | undefined, close: LessonClose,
   const what = close === 'delete_workspace' ? 'Nothing is deleted' : 'Nothing is archived';
   return {
     label: REVIEW_FIRST, working: 'Starting the review…',
-    hint: `Compound Engineering can open a conversation that reviews this work with you and proposes improvements to the repository instructions. ${what} until you finish from it.`,
+    hint: `Lessons can open a conversation that reviews this work with you and proposes improvements to the repository instructions, which you then accept in Settings → Learning. ${what} until you finish from it.`,
     run: async () => { await start(work, close); onStarted(); },
   };
 }

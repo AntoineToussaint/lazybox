@@ -109,8 +109,11 @@ Archive reviews and coding-style interviews read bounded excerpts. When recent t
 
 Clone Me uses the Runner-managed `answer:preferences` grant. Open **Teach Clone Me** on the Clone Me details page in Settings → Extensions to describe coding style, testing expectations and decisions you want to make. The interview suggests explicit preferences found in retained messages. **Learn from recent conversations** asks a read-only assistant on your most recent coding account to find explicit preferences and tailor follow-up questions from bounded conversation excerpts. Each suggested coding preference quotes a complete line you wrote, including its conditions. Inferred preferences can be explored in the interview. The same review proposes entries for **About you** (your background, your expertise per area, your strengths, what you are growing in, how to talk to you), each with the quote from your own messages it rests on; a proposal whose quote is not in a message you sent is dropped. Choose **Add** on the ones you accept. Saving shares the confirmed profile with coding agents. Saving only coding preferences keeps any About you edits made in Settings while the interview was open. If both editors change About you, the Runner asks you to reopen a stale interview before saving its changes. About you is the profile in Settings → Agents & workspaces ([ABOUT_YOU.md](../../ABOUT_YOU.md)). The interview lists saved answers by workspace and lets you forget individual answers. An owner can mark a non-secret answer for reuse in the same workspace. Before reusing it, the assistant checks the question, the saved answer and your current “ask me when” preferences. Authorization, disclosure, deployment, spending and destructive decisions stay with you. Older answers saved without a workspace are ignored. For new single-choice questions, the assistant considers choices named in your confirmed profile. Needs-input hooks fire immediately, including while the assistant is checking. A successful Clone Me answer resolves the pending question in the conversation.
 
-Compound Engineering uses `review:archives`. It reviews work for lessons in
-two ways, and never reviews the same work twice.
+**Lessons** (subtitle *Compound Engineering*) uses `review:archives`. Its
+id stays `compound-engineering` and its grant `review:archives`, so an install
+and its approval made under the old name keep working. It reviews work for
+lessons in two ways, and never reviews the same work twice. Both publish a
+typed report (below), and **Settings → Learning** gathers every proposal.
 
 **With the person, when closing work.** While it is on, the **Archive
 workspace**, **Delete workspace** and **Archive conversation** dialogs offer
@@ -122,11 +125,15 @@ the reviewed work's subscription, model and gateway, with permission **Ask**.
 Its first message, from Lazybox, carries the evidence the silent review reads:
 recent conversation excerpts, and each repository's `AGENTS.md` and the nested
 ones the work names. It asks the agent to summarise what happened, propose
-concrete instruction edits each with its evidence, and wait for the person's
-approval before writing anything. A file is edited only when the person asks.
-The approved proposal is published with `lazybox artifact put FILE --id
-archive-…` to the review's report, which exists from the start (**Review in
-progress** on the extension's page) and is listed with the archive reviews. A
+concrete lessons each with its evidence, and wait for the person's approval;
+the agent never edits the instruction files itself. The approved proposals are
+published as a `lessons.v1` document (`lazybox artifact template lessons`
+prints the format) with `lazybox artifact put FILE --id archive-…` to the
+review's report, which exists from the start (**Review in progress**). The
+Runner refuses a version that does not validate and names the reason, so the
+agent fixes it and puts it again. A review with no lesson publishes outcome
+`no-lessons`. The brief lists the lessons the person rejected, so they are not
+proposed again. A
 bar above the review conversation, **Review done? Finish closing …**, opens
 the close's own dialog (**Archive workspace…**, **Delete workspace…** or
 **Archive conversation…**), without offering the review again. Archiving the
@@ -142,6 +149,54 @@ choose it, marked *(deleted workspace)*, on the extension's page.
 and the archive still starts the silent review: a read-only summary assistant
 with recent conversation excerpts and the source account. It is skipped when
 the person started a review of that work with them (the two share one claim per
-workspace or conversation). Deleting never starts it. Workspace reviews reserve evidence space across recent conversations and preserve the latest user corrections alongside agent responses. New reusable lessons appear in workspace Artifacts with proposed edits and verification steps. A review that finds no new lesson finishes without publishing a proposal.
-For a standalone conversation, the proposal stays in History as **Compound Engineering · documentation review**. Closing a tab leaves the conversation running. Programs in actions.yaml can
+workspace or conversation). Deleting never starts it. Workspace reviews reserve evidence space across recent conversations and preserve the latest user corrections alongside agent responses. The assistant answers with a `lessons.v1` document, or `NO_CHANGE`; the report, **Lessons · <workspace or conversation>**, is that document, or, for `NO_CHANGE`, a `no-lessons` record, so "reviewed, nothing new" is visible and never looks like "never ran". A reply that does not validate is published as **Review failed** with the reason.
+For a standalone conversation, the review stays in History as **Lessons · <conversation>**.
+
+**The `lessons.v1` report.** A JSON report (kind `report`, schema
+`lessons.v1`) with an `outcome` (`proposals`, `no-lessons` or
+`in-progress`), a `summary`, and `proposals`. Each proposal has an `id`, a
+one-line `title`, a `scope` (`repository`, with `target.path`, a workspace
+path such as `api/AGENTS.md` to a Markdown file, and `target.new` for a file
+the edit creates; or `personal`, with a `section`: `style`, `verification` or
+`ask`), the exact `edit` (`text`, and `find` for the text it replaces, which
+must appear once; without `find` the text is added at the end), an optional
+`rationale`, and 1 to 8 pieces of `evidence` (a verbatim `quote`, its
+`conversation` and the `turn` of its excerpt). Older prose reports stay
+Markdown and are listed as *Older report*.
+
+**The Learning inbox.** Settings → Learning, under the **Learning** heading
+with Clone Me (linked to its own page), lists every pending lesson of every
+workspace, deleted ones whose artifacts are kept included, newest first, with
+its quoted evidence and **Open conversation**; the pending count badges the
+Learning section. Reviews without a proposal are listed as **Reviewed: no new
+lessons**, **Review in progress**, **Review failed** or **Older report**.
+The person's decisions are kept apart from the reports, in
+`lessons-inbox.json` in the Runner's state folder:
+
+- **Accept** on a repository lesson applies it as a pull request. Several
+  lessons of one repository can be selected and applied as one. The commit is
+  never made in the person's checkout or a worktree with their changes: the
+  Runner creates a fresh workspace, **Lessons · <date>**, on a new
+  `lessons/<date>` branch (`-2`, `-3`… when taken) from the repository's
+  default branch, refreshed from origin first; makes the exact edits through
+  the workspace's confined file access; commits them (`docs(agents): …`);
+  pushes with the GitHub connection's credential; and opens the pull request,
+  whose body quotes each lesson's evidence and names its review, workspace,
+  conversation and turn. Lazybox tracks it like any pull request a workspace
+  delivers, and the lessons become **Applied** with its link. A retry after a
+  failure resumes the same workspace and branch. Without a GitHub connection
+  the inbox says so, the lesson stays **Accepted**, and **Copy edit** copies
+  the file and the exact change.
+- **Add to Know Me** on a lesson about the person files it in their profile
+  (today Clone Me's: the line joins Coding style, Verification or Ask me
+  about; Clone Me must be on) and marks it applied.
+- **Edit** replaces the exact edit, validated as the report is.
+- **Reject** is remembered by the lesson's fingerprint (its scope, its file
+  within the repository or profile section, and its text, ignoring case and
+  spacing): the same lesson proposed by any later review is not pending again
+  (*You rejected this lesson in another review*), and both reviews are told
+  what the person rejected.
+
+The inbox's RPCs (`ListLessons`, `DecideLesson`, `ApplyLessons`,
+`AddLessonToKnowMe`) are owner only and refused while Lessons is off. Closing a tab leaves the conversation running. Programs in actions.yaml can
 also subscribe to `workspace.archived` and `conversation.archived`.

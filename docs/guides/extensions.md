@@ -8,11 +8,11 @@ what you allow** it, which Lazybox shows you in words before it runs. It cannot
 read your files, terminals or messages, run commands, change a setting, see a
 credential, or reach any site you did not allow.
 
-Clone Me and Compound Engineering are background workflows run by the Runner.
+Clone Me and Lessons (Compound Engineering) are background workflows run by the Runner; **Settings → Learning** groups them.
 Open **Extensions** in the main navigation to browse installed and available extensions together. Select an extension’s name to open its page, even before installation. The Extensions tab restores the open page when you reload. Use **Back to extensions** to return to the catalog. Search by name or purpose, filter by category or installation status, and select a thumbnail to enlarge its preview. After approval, choose
-**Teach Clone Me** to assign interview answers to code style, verification, or decisions that need your input. Compound Engineering checks applicable repository instructions and publishes proposed edits with citations to the archived conversation in workspace Artifacts. Use **Archive workspace…** in the workspace menu or **Archive conversation** to trigger a review.
+**Teach Clone Me** to assign interview answers to code style, verification, or decisions that need your input. Lessons checks applicable repository instructions and proposes lessons, each with its exact edit and a quote from the conversation it rests on. Use **Archive workspace…** in the workspace menu, **Archive conversation**, or **Review for lessons** to start a review; decide on its proposals in **Settings → Learning**.
 
-The **Clone Me** page shows your confirmed preferences and remembered answers. On the **Compound Engineering** page, choose a workspace and open an archive review to read its proposed changes.
+The **Clone Me** page shows your confirmed preferences and remembered answers. **Settings → Learning** lists every pending lesson across your workspaces: **Accept** opens a pull request for a repository lesson, **Add to Know Me** files a lesson about you in your profile, **Edit** changes the exact edit first, and **Reject** is remembered so the lesson is not proposed again. On the **Lessons** page, choose a workspace to read each of its reviews.
 
 Saving coding preferences in **Teach Clone Me** preserves edits made in Settings → Agents & workspaces → About you. If both windows edit the shared profile, the Runner compares the current profile with the one the interview opened. A conflict keeps the newer profile and asks you to reopen the interview.
 
@@ -30,7 +30,7 @@ Open **Inbox** to answer a blocked conversation, investigate failed pull request
 | Mission & Orchestration | Mission Planning | Define an outcome, acceptance checks and dependencies before submitting a plan for approval. |
 | Mission & Orchestration | Agent board | Inspect task ownership and dependencies while a mission runs. |
 | Improve Agent Work | Clone Me | Teach agents your preferences and review suggested profile changes. |
-| Improve Agent Work | Compound Engineering | Review proposed repository guidance grounded in archived work. |
+| Improve Agent Work | Lessons (Compound Engineering) | Accept, edit or reject lessons from closed work, and apply them as pull requests. |
 | Subscription Management | Subscription Management | Manage the accounts that can take over when a provider reaches a subscription limit. |
 
 The panel's bar switches between your extensions (*All extensions…* lists

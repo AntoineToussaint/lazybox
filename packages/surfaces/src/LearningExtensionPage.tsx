@@ -53,14 +53,14 @@ function ArchiveReviews({ workspace }: { workspace: Collection }) {
   const review = items.find(item => item.id === selected);
   if (error) return <LoadError error={error} retry={reload}/>;
   if (!loaded) return <p role="status">Loading reviews…</p>;
-  if (!items.length) return <p>Archive a conversation or workspace, or choose Review for lessons, to review its reusable repository lessons here. An archive with no new lesson creates no proposal.</p>;
+  if (!items.length) return <p>Archive a conversation or workspace, or choose Review for lessons, to review it for reusable lessons. Each review is listed here, including one that found no new lesson.</p>;
   if (review) return <>
     <button type="button" onClick={() => setSelected('')}>Back to archive reviews</button>
     <div className="learning-extension-reader"><ArtifactPage collectionId={workspace.id} artifactId={review.id} summary={review} collection={workspace} onDeleted={() => setSelected('')}/></div>
   </>;
   return <ul>{items.map(item => <li key={item.id}>
     <button type="button" onClick={() => setSelected(item.id)}>{item.title}</button>
-    <span className="learning-extension-meta">{{ failure: 'Review failed', started: 'Review in progress' }[item.versions.at(-1)?.source?.turnId || ''] || 'Review proposal'} · {new Date(Number(item.updatedAtUnixMillis)).toLocaleString()}</span>
+    <span className="learning-extension-meta">{{ failure: 'Review failed', started: 'Review in progress' }[item.versions.at(-1)?.source?.turnId || ''] || (item.versions.at(-1)?.schema === 'lessons.v1' ? 'Review result' : 'Review proposal')} · {new Date(Number(item.updatedAtUnixMillis)).toLocaleString()}</span>
   </li>)}</ul>;
 }
 
@@ -80,7 +80,8 @@ function CompoundLearning({ collectionId }: { collectionId: string }) {
     return () => controller.abort();
   }, [api, revision]);
   const workspace = workspaces?.find(item => item.id === selection) ?? workspaces?.[0];
-  return <section className="learning-extension" aria-label="Compound Engineering reviews"><h3>Archive reviews</h3>
+  return <section className="learning-extension" aria-label="Lessons reviews"><h3>Reviews</h3>
+    <p>Decide on each proposed lesson in Settings → Learning, where they are gathered from every workspace.</p>
     {error ? <LoadError error={error} retry={() => setRevision(value => value + 1)}/> : !workspaces ? <p role="status">Loading workspaces…</p> : !workspace ? <p>Archive reviews appear here once you have a workspace.</p> : <>
       <label>Workspace <select value={workspace.id} onChange={event => setSelection(event.target.value)}>{workspaces.map(item => <option key={item.id} value={item.id}>{item.name}{item.state === 'deleted' ? ' (deleted workspace)' : ''}</option>)}</select></label>
       <ArchiveReviews key={workspace.id} workspace={workspace}/>

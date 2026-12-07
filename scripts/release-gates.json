@@ -36,6 +36,7 @@
     { "id": "runner-follow", "scope": "ui", "script": "test:runner-follow" },
     { "id": "workspace-actions", "scope": "ui", "script": "test:workspace-actions" },
     { "id": "lesson-reviews", "scope": "ui", "script": "test:lesson-reviews" },
+    { "id": "lessons-inbox", "scope": "ui", "script": "test:lessons-inbox" },
     { "id": "workspace-health", "scope": "ui", "script": "test:workspace-health" },
     { "id": "stabilization", "scope": "ui", "script": "test:stabilization" },
     { "id": "editor-navigation", "scope": "ui", "script": "test:editor-navigation" },

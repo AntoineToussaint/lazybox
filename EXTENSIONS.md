@@ -80,11 +80,15 @@ Runner acts on them itself.
 
 The Runner also implements two optional workflows. Clone Me uses
 `answer:preferences` to conduct a coding-style interview and consult confirmed
-preferences for agent questions. Compound Engineering uses `review:archives`
-to review closed work and propose improvements to repository instructions:
-closing a workspace or conversation asks whether to review it for lessons
-first, in a conversation the person takes part in, and an archive the person
-did not review that way is reviewed silently. Their assistants use the
+preferences for agent questions. **Lessons** (subtitle *Compound
+Engineering*; its id stays `compound-engineering`) uses `review:archives` to
+review closed work and propose lessons: closing a workspace or conversation
+asks whether to review it for lessons first, in a conversation the person
+takes part in, and an archive the person did not review that way is reviewed
+silently. Each review publishes a typed `lessons.v1` report, one proposal per
+lesson; **Settings → Learning** gathers them from every workspace into one
+inbox, where the person accepts (as a pull request, or into their profile),
+edits or rejects each. Their assistants use the
 configured provider account. These grants expose
 no history or files to extension JavaScript. See the [catalog and workflow
 reference](docs/reference/extensions.md#catalog-listings-and-background-workflows).
@@ -159,7 +163,7 @@ Open **Inbox** to answer a blocked conversation, investigate failed pull request
 | Mission & Orchestration | Mission Planning | Define an outcome, acceptance checks and dependencies before submitting a plan for approval. |
 | Mission & Orchestration | Agent board | Inspect task ownership and dependencies while a mission runs. |
 | Improve Agent Work | Clone Me | Teach agents your preferences and review suggested profile changes. |
-| Improve Agent Work | Compound Engineering | Review closed work for lessons with you, and approve repository guidance grounded in it. |
+| Improve Agent Work | Lessons (Compound Engineering) | Review closed work for lessons, then accept each proposed instruction edit as a pull request from Settings → Learning. |
 | Subscription Management | Subscription Management | Manage the accounts that can take over when a provider reaches a subscription limit. |
 
 ## Account policy

@@ -65,6 +65,8 @@ export async function startRunnerFixture() {
     const inName=q.includes('/')?null:match(base);const positions=inName||match(0);if(!positions)return null;return {path,positions,score:(inName?100:0)-path.length};};
   const eventStreams=new Map();
   const artifactStore=artifactFixture({workspaceFiles,mutations});
+  // The Learning inbox (runner/lessons_inbox.go): tests put proposals and reviews here; decisions change them as the Runner does.
+  const lessons = { proposals: [], reviews: [], githubConnected: false, nextPull: 1 };
   // Messages a conversation accepted while at a subscription limit, by operation.
   const waitingMessages=new WeakMap();
   // A saved conversation without a channel: one line per execution of its lineage, and a sub-agent's line.
@@ -733,12 +735,12 @@ actions:
         if (!workspace) return error('not_found','workspace missing');
         workspace.state='archived'; mutations.push({method,body}); return json({collection:workspace});
       }
-      // Compound Engineering's review of work for lessons (runner/lesson_reviews.go): refused while the
+      // Lessons' (Compound Engineering) review of work for lessons (runner/lesson_reviews.go): refused while the
       // extension's grant is off; one review per piece of work, a conversation of its workspace with a report.
       case 'StartLessonReview': {
         mutations.push({ method, body });
         const on = (await extensions.handle('ListExtensions', {})).value.extensions.some(e => (e.state === 'enabled' || e.state === 'review') && e.grants.includes('review:archives') && e.approvedGrants.includes('review:archives'));
-        if (!on) return error('failed_precondition', 'turn on Compound Engineering first: Settings → Extensions');
+        if (!on) return error('failed_precondition', 'turn on Lessons first: Settings → Extensions');
         const workspace = collections.find(c => c.id === body.collectionId);
         if (!workspace) return error('not_found', 'workspace missing');
         if (workspace.state !== 'ready') return error('invalid_argument', `invalid lesson review: the workspace is ${workspace.state}; a review runs in a ready workspace`);
@@ -757,6 +759,31 @@ actions:
         artifactStore.artifacts.delete(report.id); entry.meta.id = artifactId; entry.versions[0].header.source = { ...entry.versions[0].header.source, turnId: 'started' }; artifactStore.artifacts.set(artifactId, entry);
         if (runner.journalMessages) openEvents(session.id);
         return json({ session });
+      }
+      // The Learning inbox (runner/lessons_inbox.go), refused while Lessons is off, as StartLessonReview.
+      case 'ListLessons': case 'DecideLesson': case 'ApplyLessons': case 'AddLessonToKnowMe': {
+        const on = (await extensions.handle('ListExtensions', {})).value.extensions.some(e => (e.state === 'enabled' || e.state === 'review') && e.grants.includes('review:archives') && e.approvedGrants.includes('review:archives'));
+        if (!on) return error('failed_precondition', 'turn on Lessons first: Settings → Extensions');
+        const pending = () => lessons.proposals.filter(p => p.status === 'pending').length;
+        if (method === 'ListLessons') return json({ proposals: lessons.proposals, reviews: lessons.reviews, pending: pending(), githubConnected: lessons.githubConnected });
+        mutations.push({ method, body });
+        const find = key => lessons.proposals.find(p => p.key === key);
+        if (method === 'DecideLesson') {
+          const p = find(body.key);
+          if (!p) return error('invalid_argument', 'invalid lesson decision: no proposed lesson');
+          if (body.decision === 'reject') { p.status = 'rejected'; for (const other of lessons.proposals) if (other !== p && other.status === 'pending' && other.text === p.text) Object.assign(other, { status: 'rejected', previouslyRejected: true }); }
+          else if (body.decision === 'accept') p.status = 'accepted';
+          else if (body.decision === 'edit') { if (!(body.text || '').trim()) return error('invalid_argument', 'invalid lesson decision: edit.text, the exact text to add, is required'); Object.assign(p, { find: body.find || '', text: body.text, edited: true }); }
+          else return error('invalid_argument', 'invalid lesson decision: decide accept, reject or edit');
+          return json(p);
+        }
+        if (method === 'AddLessonToKnowMe') { const p = find(body.key); Object.assign(p, { status: 'applied', appliedTo: 'know-me' }); return json(p); }
+        const chosen = (body.keys || []).map(find);
+        if (!chosen.length || chosen.some(p => !p || p.scope !== 'repository' || !['pending', 'accepted'].includes(p.status))) return error('invalid_argument', 'invalid lesson decision: these lessons cannot be applied');
+        if (!lessons.githubConnected) { for (const p of chosen) p.status = 'accepted'; return error('failed_precondition', "GitHub isn't connected: connect it in Settings → Repositories to apply lessons as a pull request, or copy the edit"); }
+        const number = lessons.nextPull++, branch = `lessons/2026-12-07${number > 1 ? '-' + number : ''}`, url = `https://github.com/team/api/pull/${number}`;
+        for (const p of chosen) Object.assign(p, { status: 'applied', appliedTo: 'pull-request', pullRequestUrl: url, pullRequestNumber: String(number), repository: 'team/api', branch, appliedCollectionId: 'lessons-workspace' });
+        return json({ collectionId: 'lessons-workspace', member: 'api', branch, repository: 'team/api', pullRequestUrl: url, pullRequestNumber: String(number), commit: 'abc123', proposals: chosen });
       }
       case 'RenameCollection': { const workspace=collections.find(c=>c.id===body.collectionId);if(!workspace)return error('not_found','workspace missing');workspace.name=body.name;mutations.push({method,body});return json({collection:workspace}); }
       case 'RestartRunner': {
@@ -1596,7 +1623,7 @@ actions:
   const endpoint = join(directory, 'endpoint.json');
   const publish = () => writeFile(endpoint, JSON.stringify({ url, token, runnerId: 'fixturerunneridentity' }), { mode: 0o600 });
   await publish();
-  return { unlisted, set refuseRun(message) { refuseRun = message; }, set refuseStop(message) { refuseStop = message; }, set loseRunReply(lose) { loseRunReply = lose; }, set loseWriteReplies(count) { loseWriteReplies = count; }, claudeAuth, arrangement, get runnerSettings() { return runnerSettings; }, freezeSession: id => frozenSessions.set(id, structuredClone(sessions.find(value => value.id === id))), thawSession: id => frozenSessions.delete(id), items, versionInfo, reviewBriefs, fileFinding, finishReview, authorFixed, resolveFinding, reopenFinding, exchange, power, config, extensions, browser, artifacts: artifactStore, themeFolder, remote, checkpoints, setCheckpoints, attachments, set telemetry(fn) { telemetry = fn; }, set attachmentReadDelayMs(value) { attachmentReadDelayMs = value; }, set terminalStartDelayMs(value) { terminalStartDelayMs = value; }, terminalOutput, set tailReadDelayMs(value) { tailReadDelayMs = value; }, runner, missions, processes, processHosting, terminals, commands, runtimeCommands, runtimes, runtimeFor, finishSetup, runtimeTiming, previewPort, startRun, startTerminalRun, streamCommand, claimedShares, githubRepositories, preparationFailures, prepared, startFrom, branchListings, ownership, replacedRepositories, refreshedRepositories, repositoryRequests, workspaceFiles, openEvents, reviews, reviewOf, diffs, workingFiles,
+  return { unlisted, set refuseRun(message) { refuseRun = message; }, set refuseStop(message) { refuseStop = message; }, set loseRunReply(lose) { loseRunReply = lose; }, set loseWriteReplies(count) { loseWriteReplies = count; }, claudeAuth, arrangement, get runnerSettings() { return runnerSettings; }, freezeSession: id => frozenSessions.set(id, structuredClone(sessions.find(value => value.id === id))), thawSession: id => frozenSessions.delete(id), items, versionInfo, reviewBriefs, fileFinding, finishReview, authorFixed, resolveFinding, reopenFinding, exchange, power, config, extensions, browser, artifacts: artifactStore, lessons, themeFolder, remote, checkpoints, setCheckpoints, attachments, set telemetry(fn) { telemetry = fn; }, set attachmentReadDelayMs(value) { attachmentReadDelayMs = value; }, set terminalStartDelayMs(value) { terminalStartDelayMs = value; }, terminalOutput, set tailReadDelayMs(value) { tailReadDelayMs = value; }, runner, missions, processes, processHosting, terminals, commands, runtimeCommands, runtimes, runtimeFor, finishSetup, runtimeTiming, previewPort, startRun, startTerminalRun, streamCommand, claimedShares, githubRepositories, preparationFailures, prepared, startFrom, branchListings, ownership, replacedRepositories, refreshedRepositories, repositoryRequests, workspaceFiles, openEvents, reviews, reviewOf, diffs, workingFiles,
     availability, acp, mcp, tracked,
     /** A conversation's open journal, without replacing it (openEvents starts a new one). */
     eventsOf: id => eventStreams.get(id),

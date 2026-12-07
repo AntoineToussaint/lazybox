@@ -542,6 +542,24 @@ service RunnerService {
   // extension or its review:archives grant is off. One review per piece of
   // work: asking again returns the review already started.
   rpc StartLessonReview(StartLessonReviewRequest) returns (SessionResponse);
+  // Owner only. The Learning inbox (EXTENSIONS.md, "Lessons"): every lesson
+  // the reviews proposed (lessons.v1 reports) across all workspaces, deleted
+  // ones whose artifacts were kept included, with the person's decision on
+  // each, and the reviews that proposed nothing ("Reviewed: no new lessons").
+  // Refused while Lessons or its review:archives grant is off.
+  rpc ListLessons(ListLessonsRequest) returns (LessonInbox);
+  // Owner only. Accept, reject (remembered: the same lesson is not proposed
+  // again) or edit one proposed lesson.
+  rpc DecideLesson(DecideLessonRequest) returns (LessonProposal);
+  // Owner only. Applies repository lessons of one repository as one pull
+  // request: a fresh workspace on a lessons/<date> branch from the default
+  // branch, the edits committed and pushed, the pull request opened and
+  // tracked; the lessons become applied. Refused (failed_precondition)
+  // without a GitHub connection: the person copies the edit instead.
+  rpc ApplyLessons(ApplyLessonsRequest) returns (LessonApplication);
+  // Owner only. Files a personal lesson in the person's profile (the Know Me
+  // seam, runner.AddPersonalLesson) and marks it applied.
+  rpc AddLessonToKnowMe(AddLessonToKnowMeRequest) returns (LessonProposal);
   rpc GetCloneProfile(GetCloneProfileRequest) returns (CloneProfile);
   rpc SaveCloneProfile(SaveCloneProfileRequest) returns (CloneProfile);
   // An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
@@ -5272,3 +5290,98 @@ message MarkPullCommentRequest { string collection_id = 1; ItemRef ref = 2; stri
 message PullCommentMark { bool read = 1; }
 message ReplyToPullRequest { string collection_id = 1; ItemRef ref = 2; int64 root = 3; string body = 4; string operation_id = 5; }
 message PullReply { string url = 1; }
+
+// The Learning inbox (ListLessons).
+message ListLessonsRequest {}
+// A quote that justifies a lesson, and where it is from.
+message LessonEvidence {
+  string quote = 1;
+  // The conversation quoted, and the journal sequence of its excerpt.
+  string conversation_id = 2;
+  uint64 turn = 3;
+}
+// One proposed lesson and the person's decision on it.
+message LessonProposal {
+  // "<workspace>/<report>/<proposal id>": what DecideLesson, ApplyLessons and
+  // AddLessonToKnowMe name.
+  string key = 1;
+  string collection_id = 2;
+  string collection_name = 3;
+  bool collection_deleted = 4;
+  // The review's lessons.v1 report.
+  string artifact_id = 5;
+  string review_title = 6;
+  int64 reviewed_at_unix_millis = 7;
+  string title = 8;
+  // repository or personal.
+  string scope = 9;
+  // A repository lesson's file, "<repository folder>/<path>", and whether the edit creates it.
+  string path = 10;
+  bool new_file = 11;
+  // A personal lesson's profile section: style, verification or ask.
+  string section = 12;
+  // The exact edit as it stands: find (replaced, when given) and text.
+  string find = 13;
+  string text = 14;
+  string rationale = 15;
+  repeated LessonEvidence evidence = 16;
+  // pending, accepted, rejected or applied.
+  string status = 17;
+  // The person changed the edit the review proposed.
+  bool edited = 18;
+  // The person rejected the same lesson in another review.
+  bool previously_rejected = 19;
+  // Where an applied lesson went: pull-request or know-me.
+  string applied_to = 20;
+  string pull_request_url = 21;
+  int64 pull_request_number = 22;
+  // The GitHub repository (owner/name) of its pull request.
+  string repository = 23;
+  // The workspace and branch Apply committed in.
+  string applied_collection_id = 24;
+  string branch = 25;
+}
+// A review that has no proposal to decide.
+message LessonReviewResult {
+  string collection_id = 1;
+  string collection_name = 2;
+  bool collection_deleted = 3;
+  string artifact_id = 4;
+  string title = 5;
+  // no-lessons ("Reviewed: no new lessons"), in-progress, failed, or legacy
+  // (a prose report from before lessons.v1).
+  string outcome = 6;
+  string summary = 7;
+  int64 at_unix_millis = 8;
+}
+message LessonInbox {
+  // Newest first.
+  repeated LessonProposal proposals = 1;
+  repeated LessonReviewResult reviews = 2;
+  // How many proposals wait for a decision.
+  uint32 pending = 3;
+  // Apply as PR is available; otherwise the inbox offers Copy edit.
+  bool github_connected = 4;
+}
+message DecideLessonRequest {
+  string key = 1;
+  // accept, reject or edit.
+  string decision = 2;
+  // edit: the new exact edit.
+  string find = 3;
+  string text = 4;
+}
+message ApplyLessonsRequest { repeated string keys = 1; }
+// What ApplyLessons did.
+message LessonApplication {
+  // The lessons workspace, its repository folder and branch.
+  string collection_id = 1;
+  string member = 2;
+  string branch = 3;
+  string repository = 4;
+  string pull_request_url = 5;
+  int64 pull_request_number = 6;
+  string commit = 7;
+  repeated LessonProposal proposals = 8;
+}
+message AddLessonToKnowMeRequest { string key = 1; }

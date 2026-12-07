@@ -100,7 +100,7 @@ func TestRefreshShippedExtensions(t *testing.T) {
 	oldBoard := replaced(t, replaced(t, board, "version: 2.0.0", "version: 1.0.0"), "name: Agent board", "name: Mission board")
 	planning := bundledManifest(t, "mission-planning")
 	oldPlanning := replaced(t, replaced(t, planning, "grants: [read:workspaces, read:sessions, send:messages]", "grants: [read:workspaces, read:sessions]"), "version: 1.1.0", "version: 1.0.0")
-	editedClone := replaced(t, bundledManifest(t, "clone-me"), "name: Clone Me", "name: My Clone")
+	editedClone := replaced(t, bundledManifest(t, "clone-me"), "name: Know Me", "name: My Clone")
 	withShipped(t, map[string][]map[string]string{
 		"agent-board":           {withManifest(t, "agent-board", oldBoard), current["agent-board"]},
 		"mission-planning":      {withManifest(t, "mission-planning", oldPlanning), current["mission-planning"]},
@@ -138,7 +138,7 @@ func TestRefreshShippedExtensions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u := e.Snapshot().Extensions; u[1].ID != "clone-me" || u[1].ShippedUpdate == nil || u[1].ShippedUpdate.Name != "Clone Me" {
+	if u := e.Snapshot().Extensions; u[1].ID != "clone-me" || u[1].ShippedUpdate == nil || u[1].ShippedUpdate.Name != "Know Me" {
 		t.Fatalf("the edited copy is not marked: %+v", u[1])
 	}
 
@@ -178,7 +178,7 @@ func TestRefreshShippedExtensions(t *testing.T) {
 	if grants, _ := p.Effective(); p.State != ExtensionReview || !sameSet(p.ApprovedGrants, []string{"read:workspaces", "read:sessions"}) || !sameSet(grants, []string{"read:workspaces", "read:sessions"}) {
 		t.Fatalf("mission planning after its update: %s approved %v", p.State, p.ApprovedGrants)
 	}
-	if c, _ := snap.Find("clone-me"); c.ShippedUpdate == nil || c.ShippedUpdate.Version != "1.1.0" {
+	if c, _ := snap.Find("clone-me"); c.ShippedUpdate == nil || c.ShippedUpdate.Version != "2.0.0" {
 		t.Fatalf("clone-me %+v", c.ShippedUpdate)
 	}
 	for _, id := range []string{"agent-board", "mission-planning", "compound-engineering", "mine", "subscription-rotation"} {

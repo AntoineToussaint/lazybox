@@ -37,25 +37,25 @@ func TestReplaceAnEditedExtensionWithTheShippedVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(manifest, []byte(strings.Replace(string(data), "name: Clone Me", "name: My Clone", 1)), 0o600); err != nil {
+	if err := os.WriteFile(manifest, []byte(strings.Replace(string(data), "name: Know Me", "name: My Clone", 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	list, err := s.ListExtensions(ctx, &pb.ListExtensionsRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u := list.Extensions[0].ShippedUpdate; u == nil || u.Name != "Clone Me" {
+	if u := list.Extensions[0].ShippedUpdate; u == nil || u.Name != "Know Me" {
 		t.Fatalf("the edited copy is not marked: %+v", list.Extensions[0])
 	}
 	diff, err := s.DiffShippedExtension(ctx, &pb.DiffShippedExtensionRequest{Id: "clone-me"})
-	if err != nil || len(diff.Files) != 1 || diff.Files[0].Path != power.ExtensionManifestName || !strings.Contains(diff.Files[0].Installed, "My Clone") || !strings.Contains(diff.Files[0].Shipped, "name: Clone Me") || diff.Name != "Clone Me" {
+	if err != nil || len(diff.Files) != 1 || diff.Files[0].Path != power.ExtensionManifestName || !strings.Contains(diff.Files[0].Installed, "My Clone") || !strings.Contains(diff.Files[0].Shipped, "name: Know Me") || diff.Name != "Know Me" {
 		t.Fatalf("diff %v %+v", err, diff)
 	}
 	list, err = s.InstallExampleExtension(ctx, &pb.InstallExampleExtensionRequest{Example: "clone-me", ReplaceEdited: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e := list.Extensions[0]; e.Name != "Clone Me" || e.ShippedUpdate != nil || e.State != power.ExtensionEnabled {
+	if e := list.Extensions[0]; e.Name != "Know Me" || e.ShippedUpdate != nil || e.State != power.ExtensionEnabled {
 		t.Fatalf("after replacing %+v", e)
 	}
 	kept, _ := filepath.Glob(filepath.Join(s.Bench.Extensions().Dir(), power.RetiredExtensionsDir, "clone-me-*", power.ExtensionManifestName))

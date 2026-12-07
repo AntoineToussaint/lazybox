@@ -11,10 +11,9 @@ export const releaseNotes: readonly Release[] = [
   {
     id: '2026-12-07.1',
     date: '2026-12-07',
-    title: 'Shared instructions and steadier conversations',
+    title: 'Shared workspace instructions and conversation tools',
     items: [
       { title: 'One instructions file across workspaces', body: 'Install Workspace instructions to link an existing AGENTS.md or maintain one in Lazybox. Existing and new workspaces share symlinks to the source; a file picker and per-workspace status show what is linked, skipped or unavailable.' },
-      { title: 'Keep your place in a conversation', body: 'Scrolling across loaded history pages preserves the visible message, including after delayed scroll events and collapsed activity. Clicking the pinned prompt reveals it below the top edge so the previous prompt can become pinned.' },
       { title: 'Fork without losing your workspace or permissions', body: 'Fork supported interrupted and failed turns using the current workspace, including when adding a repository failed. Long forks copy streamed history in bounded chunks. Forks preserve permission settings, and Codex sub-agent commands honor Full access.' },
       { title: 'Clearer capacity errors', body: 'When the Runner cannot start another conversation, it reports the live-agent count and configured limit separately from a shutting-down Runner.' },
     ],

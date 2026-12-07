@@ -322,7 +322,7 @@ the agent goes on.
 
 ## Follow what it does
 
-Even a small scroll up from the bottom pauses following and leaves you where you scrolled. Scroll down to read later turns in order. Crossing a loaded history boundary brings in the adjacent messages and preserves your reading position. Releasing the scrollbar at a page boundary also loads adjacent messages. Press End in the transcript or choose **Jump to latest** to skip to and follow the newest reply.
+Scroll up to read an earlier turn while the agent works. Scroll down to read later turns in order. Reaching the end of a loaded page reveals more history. Press End in the transcript or choose **Jump to latest** to follow the newest reply.
 
 Long conversations show their latest turns first while earlier history loads in pages.
 If an earlier page fails, you can still read incoming replies. Use **Retry** to rebuild
@@ -522,9 +522,9 @@ Select text in a workspace shell beside your chat and click **Send to agent** to
 - **Recall:** `↑` in an empty message box brings back what you sent, newest
   first — this conversation's, then every other's — like a shell; `↓` walks back.
 - **Jump to a prompt:** the top of the transcript shows a one-line preview of
-  the prompt above the part you’re reading. Click it to reveal the full message
-  just below the top edge; the preview then shows the previous prompt, so
-  repeated clicks walk backward through your prompts. A very short window hides the preview to keep its lines for the transcript. The marker rail and `⌥↑` / `⌥↓` also move between your messages.
+  the prompt you’re reading. Click it to jump to your full message. A very
+  short window hides the preview to keep its lines for the transcript. The marker
+  rail and `⌥↑` / `⌥↓` also move between your messages.
 - **Copy a prompt:** click **Copy message** on any of your sent message bubbles.
 - **Snippets** (`]] s`, or the snippet icon in the message box): a searchable
   picker over Lazybox's snippet catalog. Choose **Preview snippet text** to read

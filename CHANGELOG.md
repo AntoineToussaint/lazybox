@@ -23,10 +23,9 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
-## [2026-12-07.1] - 2026-12-07 · Shared instructions and steadier conversations
+## [2026-12-07.1] - 2026-12-07 · Shared workspace instructions and conversation tools
 
 - **One instructions file across workspaces** Install Workspace instructions to link an existing AGENTS.md or maintain one in Lazybox. Existing and new workspaces share symlinks to the source; a file picker and per-workspace status show what is linked, skipped or unavailable.
-- **Keep your place in a conversation** Scrolling across loaded history pages preserves the visible message, including after delayed scroll events and collapsed activity. Clicking the pinned prompt reveals it below the top edge so the previous prompt can become pinned.
 - **Fork without losing your workspace or permissions** Fork supported interrupted and failed turns using the current workspace, including when adding a repository failed. Long forks copy streamed history in bounded chunks. Forks preserve permission settings, and Codex sub-agent commands honor Full access.
 - **Clearer capacity errors** When the Runner cannot start another conversation, it reports the live-agent count and configured limit separately from a shutting-down Runner.
 ## [2026-12-05.1] - 2026-12-05 · Finish a Claude sign-in in a terminal, and a tidier header

@@ -79,7 +79,7 @@ class ExtensionBoundary extends Component<{ children: ReactNode }, { error?: str
   }
 }
 
-function ExtensionPanel({ viewState, collections, workspaceId, onShowPanel, onPanelTitle, extensionRequest }: ModuleProps) {
+function ExtensionPanel({ chooseMarkdownFile, viewState, collections, workspaceId, onShowPanel, onPanelTitle, extensionRequest }: ModuleProps) {
   const key = viewState ? `${viewState.key}:extension` : '';
   const [choice, setChoiceState] = useState<Choice | undefined>(() => extensionRequest ? extensionRequest.choice : readChoice(viewState, key));
   const setChoice = (next?: Choice) => { setChoiceState(next); try { viewState?.setItem(key, next ? JSON.stringify(next) : ''); } catch { /* a convenience */ } };
@@ -115,7 +115,7 @@ function ExtensionPanel({ viewState, collections, workspaceId, onShowPanel, onPa
   if (checking && choice && !extension) return <div className="extension-state" role="status"><p>Loading extensions…</p></div>;
   if (!choice || !extension || !panel) return <div className="extension-home">
     {choice && !page && <p role="status">The extension this panel showed ({choice.id}) is no longer in your extensions folder.</p>}
-    <ExtensionsSettings collectionId={workspaceId} initialExtension={page?.id} onBackToCatalog={() => setChoice(undefined)} onOpenPanel={setChoice} onManageAccounts={() => runAction('settings.open', 'subscriptions')}/>
+    <ExtensionsSettings chooseMarkdownFile={chooseMarkdownFile} collectionId={workspaceId} initialExtension={page?.id} onBackToCatalog={() => setChoice(undefined)} onOpenPanel={setChoice} onManageAccounts={() => runAction('settings.open', 'subscriptions')}/>
   </div>;
   return <RunningExtension key={`${extension.id}/${panel.id}`} extension={extension} panelId={panel.id} collections={collections} workspaceId={workspaceId} onShowPanel={onShowPanel} onClose={() => setChoice(undefined)} onManage={() => setChoice({ id: extension.id, panel: '' })} onSwitch={setChoice}/>;
 }

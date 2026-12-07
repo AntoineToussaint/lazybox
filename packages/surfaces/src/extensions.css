@@ -147,6 +147,17 @@ button.extension-chip{cursor:pointer}
 .extension-run-output > .terminal-view { min-width: 0; }
 .disk-cleanup-actions p { margin: 3px 0 0; color: var(--text-secondary); font-size: calc(12px * var(--text-scale)); }
 
+.workspace-instructions-settings form{display:grid;gap:8px;justify-items:start;width:100%}
+.workspace-instructions-settings label{display:grid;gap:4px;width:100%}
+.workspace-instructions-settings :is(input,textarea){width:100%;box-sizing:border-box;font:inherit}
+.workspace-instructions-settings :is(p,code){overflow-wrap:anywhere}
+.workspace-instructions-picker,.workspace-instructions-coverage-heading{display:flex;align-items:end;gap:8px;width:100%}
+.workspace-instructions-picker label{flex:1;min-width:0}
+.workspace-instructions-picker button,.workspace-instructions-coverage-heading button{flex-shrink:0}
+.workspace-instructions-coverage{display:grid;gap:6px;width:100%;padding-top:8px;border-top:1px solid var(--line-subtle)}
+.workspace-instructions-coverage-heading{align-items:center;justify-content:space-between}
+.workspace-instructions-coverage ul{display:grid;gap:4px;list-style:none;padding:0}
+.workspace-instructions-coverage li{display:flex;justify-content:space-between;gap:8px}
 .extension-back { margin-bottom: 12px; }
 .extension-details { display: grid; gap: 16px; }
 .extension-details .extension-folder code { white-space: normal; overflow-wrap: anywhere; }

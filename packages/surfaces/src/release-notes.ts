@@ -9,6 +9,14 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-07.1',
+    date: '2026-12-07',
+    title: 'Shared workspace instructions',
+    items: [
+      { title: 'One instructions file across workspaces', body: 'Install Workspace instructions to link an existing AGENTS.md or maintain one in Lazybox. Existing and new workspaces share symlinks to the source; a file picker and per-workspace status show what is linked, skipped or unavailable.' },
+    ],
+  },
+  {
     id: '2026-12-05.1',
     date: '2026-12-05',
     title: 'Finish a Claude sign-in in a terminal, and a tidier header',

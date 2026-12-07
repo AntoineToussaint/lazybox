@@ -530,6 +530,30 @@ export function leftoverDevDesktops(processList, environmentRoot, paths) {
   }
   return pids;
 }
+/** How long a Runner asked to stop may take before its process group is ended. */
+export const RUNNER_STOP_LIMIT_MS = 20_000;
+/**
+ * Asks the Runner to stop (SIGINT) and waits for it, at most `limitMs`; past
+ * that its process group is killed, so a Runner stuck in its shutdown never
+ * keeps the launch lock (and an update) waiting. Agents, their commands and
+ * terminals live in session hosts, each in a process group of its own: they
+ * are never in the Runner's group and keep running.
+ */
+export async function stopRunner(runner, finished, limitMs = RUNNER_STOP_LIMIT_MS, log = message => console.error(message)) {
+  if (!runner?.pid || !finished) return finished;
+  if (runner.exitCode === null && !runner.signalCode) {
+    try { runner.kill('SIGINT'); } catch { /* already gone */ }
+  }
+  let timer;
+  const late = new Promise(resolve => { timer = setTimeout(() => resolve(true), limitMs); });
+  const stuck = await Promise.race([finished.then(() => false), late]);
+  clearTimeout(timer);
+  if (!stuck) return finished;
+  log(`The Runner (pid ${runner.pid}) did not stop within ${Math.round(limitMs / 1000)} s; ending it. Agents, commands and terminals keep running in their session hosts.`);
+  try { process.kill(-runner.pid, 'SIGKILL'); }
+  catch (error) { if (error.code !== 'ESRCH') throw error; }
+  return finished;
+}
 /** Asks each process to stop and waits until all are gone; throws naming those still running after `limitMs`. */
 export async function stopProcesses(pids, limitMs = 10_000) {
   const left = new Set();
@@ -697,9 +721,8 @@ async function launch(environmentRoot, channel, { validate = false, prepared = f
     failure = error;
   } finally {
     control?.close();
-    runner?.kill('SIGINT');
     const settled = await Promise.allSettled([
-      stopProcessGroup(desktop), stopProcessGroup(worker), cliWatch?.close(), ui?.server.close(), finished,
+      stopRunner(runner, finished), stopProcessGroup(desktop), stopProcessGroup(worker), cliWatch?.close(), ui?.server.close(),
     ]);
     process.removeListener('SIGINT', stop); process.removeListener('SIGTERM', stop);
     try { await unlock(); }

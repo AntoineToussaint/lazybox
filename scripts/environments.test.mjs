@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { startWorkingDesktop, environmentPaths, releasePath, includeSource, validateEnvironmentRoot, shareSubscriptions, sharedSubscriptionState, freezeRunnerReload, workingTauriConfig, pruneFailedCandidate, sweepFailedCandidates } from './environments.mjs';
+import { stopRunner, startWorkingDesktop, environmentPaths, releasePath, includeSource, validateEnvironmentRoot, shareSubscriptions, sharedSubscriptionState, freezeRunnerReload, workingTauriConfig, pruneFailedCandidate, sweepFailedCandidates } from './environments.mjs';
 import { startDesktopDevServer, desktopDevConfig, stopProcessGroup, spawnProcessGroup } from './desktop-dev.mjs';
 import { uiWatcher } from './ui-watch.mjs';
 import { spawn } from 'node:child_process';
@@ -625,4 +625,44 @@ test('two launchers that find the same dead environment lock never both take it'
     assert.deepEqual(await readdir(join(root, 'dev')), ['launch.lock']);
     await winners[0].value();
   }
+});
+
+// The Dev Runner of 2026-12-07 hung in its shutdown (a window's live stream
+// kept gRPC's GracefulStop waiting), held Dev's launch lock, and latest-to-dev
+// left the app Not connected. The launcher ends a Runner that does not stop in
+// time; a session host, in its own process group, keeps running.
+test('a Runner that ignores its stop is ended in time, and its session host survives', async () => {
+  const hostScript = "setInterval(() => {}, 1000)";
+  const runnerScript = `
+    const { spawn } = require('node:child_process');
+    const host = spawn(process.execPath, ['-e', ${JSON.stringify(hostScript)}], { detached: true, stdio: 'ignore' });
+    host.unref();
+    process.on('SIGINT', () => {});
+    console.log(host.pid);
+    setInterval(() => {}, 1000);`;
+  const runner = spawnProcessGroup(process.execPath, ['-e', runnerScript], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const [line] = await once(runner.stdout, 'data');
+  const host = Number(String(line).trim());
+  const finished = new Promise(resolve => runner.once('exit', (code, signal) => resolve({ code, signal })));
+  const logged = [];
+  try {
+    const started = Date.now();
+    const result = await stopRunner(runner, finished, 300, message => logged.push(message));
+    assert.equal(result.signal, 'SIGKILL');
+    assert(Date.now() - started < 5000, 'ended well within the test');
+    assert.match(logged.join('\n'), /did not stop within/);
+    assert.doesNotThrow(() => process.kill(host, 0), 'the session host keeps running');
+  } finally {
+    try { process.kill(host, 'SIGKILL'); } catch { /* gone */ }
+  }
+});
+
+test('a Runner that stops when asked is not killed', async () => {
+  const runner = spawnProcessGroup(process.execPath, ['-e', "process.on('SIGINT', () => process.exit(0)); setInterval(() => {}, 1000); console.log('up')"], { stdio: ['ignore', 'pipe', 'inherit'] });
+  await once(runner.stdout, 'data');
+  const finished = new Promise(resolve => runner.once('exit', (code, signal) => resolve({ code, signal })));
+  const logged = [];
+  const result = await stopRunner(runner, finished, 5000, message => logged.push(message));
+  assert.deepEqual(result, { code: 0, signal: null });
+  assert.deepEqual(logged, []);
 });

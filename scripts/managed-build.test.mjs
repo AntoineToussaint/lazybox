@@ -144,14 +144,18 @@ test('a committed Dev shutdown waits past the old 30-second polling limit', asyn
   await writeFile(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid }));
   await writeFile(join(lock, 'control.json'), JSON.stringify(control));
   let elapsed = 0;
+  const said = [];
   assert.deepEqual(await stopDev(lock, undefined, async ms => {
     elapsed += ms;
     if (elapsed > 30_000) {
       await fs.promises.access(join(lock, 'stop-' + control.nonce));
       await rm(lock, { recursive: true });
     }
-  }), control);
+  }, message => said.push(message)), control);
   assert.ok(elapsed > 30_000);
+  // Never a silent wait: it names what it waits for, and says so again.
+  assert.match(said[0], new RegExp(`Stopping the running Dev \\(launcher pid ${process.pid}\\)`));
+  assert.ok(said.filter(message => /Still waiting/.test(message)).length >= 3, said.join('\n'));
 });
 
 test('a launcher replaced while the handoff window loads receives no stop request', async t => {

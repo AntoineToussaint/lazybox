@@ -1872,6 +1872,20 @@ message Collection {
   int64 created_at_unix_millis = 12;
   bool hourly_workflow_review = 13;
   repeated string conversation_order = 14;
+  // Its repositories' last health check (Runner start, an agent opening it,
+  // a turn that could not checkpoint one, a repair): only those that do not
+  // work are listed. Empty when every one works, or before the first check.
+  repeated CollectionMemberHealth health = 15;
+}
+// Why a workspace repository does not work, in plain words.
+message CollectionMemberHealth {
+  string member = 1;
+  // source_missing (the clone it belongs to is gone), foreign_worktree,
+  // separate_clone, link_missing, folder_missing or broken.
+  string state = 2;
+  string detail = 3;
+  // Repair can bring it back (RepairWorkspaceMember).
+  bool repairable = 4;
 }
 message CreateCollectionRequest {
   string request_key = 1;

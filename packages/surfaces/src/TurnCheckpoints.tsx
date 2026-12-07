@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { CodeRevert, TurnCheckpoint } from '@lazybox/protocol';
+import type { CodeRevert, CollectionMemberHealth, TurnCheckpoint } from '@lazybox/protocol';
 import { ActionMenu } from './ActionMenu';
 import { ActionMenuItems } from './ActionMenuItems';
 import { DraggableDialog, DialogHeader } from './DraggableDialog';
@@ -13,6 +13,7 @@ import { plural, showTurnChanges, stoppedUndo, turnEnds, turnSummary, undoable, 
 import './turn-checkpoints.css';
 import { useReviewLauncher } from './review-client';
 import { reviewMenuItems } from './ReviewLauncher';
+import { brokenRepositories, checkpointCause } from './workspace-health';
 
 /** Which conversation's checkpoints the message list shows, and whether its agent is mid-turn. */
 export type CheckpointScope = { sessionId: string; workspaceId: string; busy: boolean; /** The author's provider and subscription: the default reviewer is the other provider. */ provider?: string; profileId?: string };
@@ -33,7 +34,7 @@ function turnMenuItems(turn: TurnCheckpoint, busy: boolean, onShow: () => void, 
   ];
 }
 
-function TurnMarker({ turn, busy, reverted, interrupted, onShow, onRevert, onUndo, undoing, review }: { turn: TurnCheckpoint; busy: boolean; reverted?: CodeRevert; /** The undo of `reverted` was cut off by a Runner stop: it is finished from here. */ interrupted?: boolean; onShow(): void; onRevert(): void; onUndo(): void; undoing: boolean; review: MenuItem[] }) {
+function TurnMarker({ turn, busy, reverted, interrupted, onShow, onRevert, onUndo, undoing, review, health }: { turn: TurnCheckpoint; busy: boolean; /** The workspace's broken repositories: why a repository was not checkpointed, in plain words. */ health: readonly CollectionMemberHealth[]; reverted?: CodeRevert; /** The undo of `reverted` was cut off by a Runner stop: it is finished from here. */ interrupted?: boolean; onShow(): void; onRevert(): void; onUndo(): void; undoing: boolean; review: MenuItem[] }) {
   const failed = turn.before.filter(repo => repo.error);
   const items = turnMenuItems(turn, busy, onShow, onRevert, review);
   return <div className="turn-checkpoint" role="group" aria-label={`Turn ${turn.turn} checkpoint`} data-turn={turn.turn} data-reverted={reverted ? '' : undefined} onContextMenu={contextMenu('turn', () => items, { turn: turn.turn }, `Turn ${turn.turn} actions`)}>
@@ -41,7 +42,7 @@ function TurnMarker({ turn, busy, reverted, interrupted, onShow, onRevert, onUnd
     <span className="turn-checkpoint-summary" title={`Checkpoint saved before turn ${turn.turn}${turn.endedAtUnixMillis ? ' and after it' : ''}, uncommitted and untracked files included`}>
       Turn {turn.turn} · {turnSummary(turn)}
     </span>
-    {failed.length > 0 && <span className="turn-checkpoint-warning" title={failed.map(repo => `${repo.member}: ${repo.error}`).join('\n')}>{failed.length === turn.before.length ? 'Not checkpointed' : `${plural(failed.length, 'repository')} not checkpointed`}</span>}
+    {failed.length > 0 && <span className="turn-checkpoint-warning" title={failed.map(repo => checkpointCause(repo, health)).join('\n')}>{failed.length === turn.before.length ? 'Not checkpointed' : failed.length === 1 ? `${failed[0].member} not checkpointed` : `${plural(failed.length, 'repository')} not checkpointed`}</span>}
     {reverted && <span className="turn-checkpoint-reverted" role="status">{interrupted ? 'Undo was interrupted: some files may not be back' : 'Files reverted to before this turn'}<button type="button" disabled={undoing || busy} onClick={onUndo}>{undoing ? 'Undoing…' : interrupted ? 'Finish undo' : 'Undo revert'}</button></span>}
     {items.some(Boolean) && <ActionMenu className="turn-checkpoint-menu" label={`Turn ${turn.turn} actions`}>
       <ActionMenuItems icons items={items}/>
@@ -68,6 +69,17 @@ export function useCheckpointUI(messages: readonly TranscriptMessage[], scope?: 
   const launcher = useReviewLauncher(scope?.workspaceId || '', scope ? { id: sessionId, provider: scope.provider || '', profileId: scope.profileId || '' } : undefined);
   const reviewItems = (turn: TurnCheckpoint) => reviewMenuItems(launcher, { scope: 'turn', turn: turn.turn }, 'this turn');
   useEffect(() => { setConfirming(undefined); setViewing(undefined); setToast(undefined); }, [sessionId]);
+  // A repository a turn could not checkpoint: the workspace's health check says why, in plain words.
+  const workspaceId = scope?.workspaceId || '';
+  const failedTurns = [...checkpoints.turns.values()].filter(turn => turn.before.some(repo => repo.error)).length;
+  const [health, setHealth] = useState<CollectionMemberHealth[]>([]);
+  useEffect(() => {
+    if (!workspaceId || !failedTurns) { setHealth([]); return; }
+    const control = new AbortController();
+    void api.getCollection({ collectionId: workspaceId }, { signal: control.signal, timeoutMs: 10000 })
+      .then(answer => { if (!control.signal.aborted) setHealth(brokenRepositories(answer.collection)); }, () => { /* Git's own words still show */ });
+    return () => control.abort();
+  }, [api, workspaceId, failedTurns]);
   // A toast for a revert stays until dismissed or replaced; one without an action fades.
   useEffect(() => { if (!toast || toast.undo || toast.problems.length) return; const timer = setTimeout(() => setToast(undefined), 8000); return () => clearTimeout(timer); }, [toast]);
   // An undo a Runner stop cut off is finished by undoing its revert again; else the latest revert can be undone.
@@ -92,7 +104,7 @@ export function useCheckpointUI(messages: readonly TranscriptMessage[], scope?: 
     if (!scope || !turn) return null;
     // The running turn has no marker yet: what it changed is not known.
     if (!turn.endedAtUnixMillis && busy) return null;
-    return <TurnMarker turn={turn} busy={busy} reverted={revertedTurn === turn.turn ? last : undefined} interrupted={!!stopped} undoing={undoing} review={reviewItems(turn)}
+    return <TurnMarker turn={turn} busy={busy} reverted={revertedTurn === turn.turn ? last : undefined} interrupted={!!stopped} undoing={undoing} review={reviewItems(turn)} health={health}
       onShow={() => show(turn)} onRevert={() => setConfirming(turn)} onUndo={() => last && void undo(last)}/>;
   };
   /** The marker's two actions, for the context menu of any message in that turn. */

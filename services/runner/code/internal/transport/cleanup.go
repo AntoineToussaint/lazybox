@@ -38,7 +38,10 @@ func (s *Service) RepairWorkspaceMember(ctx context.Context, r *pb.RepairWorkspa
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	return &pb.CollectionResponse{Collection: wireCollection(c)}, nil
+	// Repaired: checked again before answering, so the warning the person
+	// acted on, and what the workspace's agents are told, go at once.
+	_, _ = m.CheckHealth(ctx, r.CollectionId)
+	return &pb.CollectionResponse{Collection: s.wireCollection(c)}, nil
 }
 
 // ReviveWorkspaceRepository clones a repository whose copy was deleted again,
@@ -77,7 +80,7 @@ func (s *Service) DeleteWorkspace(ctx context.Context, r *pb.DeleteWorkspaceRequ
 	if s.Bench.Reviews != nil {
 		_ = s.Bench.Reviews.Forget(r.CollectionId)
 	}
-	return &pb.CollectionResponse{Collection: wireCollection(c)}, nil
+	return &pb.CollectionResponse{Collection: s.wireCollection(c)}, nil
 }
 func (s *Service) StopSessionResources(ctx context.Context, r *pb.SessionRequest) (*pb.SessionResponse, error) {
 	if err := s.Bench.StopExecution(ctx, r.SessionId); err != nil {

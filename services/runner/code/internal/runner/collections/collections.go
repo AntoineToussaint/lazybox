@@ -131,6 +131,10 @@ type Manager struct {
 	// names the repositories the Runner's configuration lists (adopt.go).
 	sourcesRoot string
 	configured  map[string]bool
+	// health is each workspace's last member check (health.go), behind its
+	// own lock: reading it never waits for Git work under mu.
+	healthMu sync.Mutex
+	health   map[string]healthEntry
 }
 
 func New(root string, repositories []Repository) (*Manager, error) {
@@ -157,7 +161,7 @@ func New(root string, repositories []Repository) (*Manager, error) {
 		return nil, errors.New("worktree root already owned by another Runner")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	m := &Manager{root: root, lock: lock, repos: map[string]Repository{}, common: map[string]string{}, items: map[string]Collection{}, ctx: ctx, cancel: cancel, configured: map[string]bool{}}
+	m := &Manager{root: root, lock: lock, repos: map[string]Repository{}, common: map[string]string{}, items: map[string]Collection{}, ctx: ctx, cancel: cancel, configured: map[string]bool{}, health: map[string]healthEntry{}}
 	for _, r := range repositories {
 		m.configured[r.ID] = true
 	}

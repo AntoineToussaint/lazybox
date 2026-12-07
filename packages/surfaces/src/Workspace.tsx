@@ -53,6 +53,7 @@ import { useHandoffMenus, useTerminalAction } from './handoff';
 import { LayoutConfiguration, PageConfig } from './PageEditor';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 import { WorkspaceTools } from './WorkspaceTools';
+import { WorkspaceHealthBanner } from './WorkspaceHealthBanner';
 import { readPreference, writePreference } from './view-state';
 import { clampSidebar, MobilePanel, MobilePanelSwitcher, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN } from './PanelLayout';
 import { WorkspacePanel, type PanelActions, type SharedModuleProps } from './WorkspacePanel';
@@ -1267,6 +1268,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
             onShowChanges={showChanges} onBrowseFiles={focusFiles} onShowTerminal={showTerminal} onNewConversation={() => beginConversation()}
             onShowModule={kind => kind === 'terminal' ? showTerminal() : kind === 'web' ? void openWeb({ url: '', newPanel: true }) : void showModule(kind)}/>}
           onSelect={select} onShowRepositories={setRepositoryWorkspace}/>
+        <WorkspaceHealthBanner workspace={collections.find(value => value.id === workspaceID)} onChanged={refreshCatalog} onDeleted={() => select({ collectionId: '', sessionId: '', commandId: '' })}/>
         {editing && <PageConfig page={page} layout={layout} hasDetached={hasDetached} pending={!!pending} commit={commit} changePage={changePage} onDone={() => setEditing(false)}/>}
         {narrow && mobilePanels.length > 1 && <MobilePanelSwitcher panels={mobilePanels} active={mobilePanel} title={panel => registry[panel.kind]?.title || panel.kind}
           onChoose={panel => { setMobilePanelId(panel.id); const group = groupOf(livePage(), panel.id); if (group && (group.minimized || group.active !== panel.id)) changePage(activatePanel(livePage(), panel.id)); if (panel.kind === 'console') putConsoleAway(false); }}/>}

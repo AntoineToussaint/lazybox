@@ -257,17 +257,22 @@ type Bench struct {
 	// Artifacts holds each workspace's versioned documents (artifacts.go).
 	Artifacts *artifacts.Store
 	watchers  sync.WaitGroup
-	ctx       context.Context
-	cancel    context.CancelFunc
-	items     map[string]*Execution
-	opening   int
-	closed    bool
-	pending   map[string]bool
-	starts    sync.WaitGroup
-	closeOnce sync.Once
-	closeErr  error
-	trimming  atomic.Bool
-	trims     sync.WaitGroup
+	// healthChecking: workspaces whose health check runs now ("" for all),
+	// true when it is to run once more as it ends.
+	healthChecking map[string]bool
+	// healthChecks: the health checks running now, for a caller that needs their result.
+	healthChecks sync.WaitGroup
+	ctx          context.Context
+	cancel       context.CancelFunc
+	items        map[string]*Execution
+	opening      int
+	closed       bool
+	pending      map[string]bool
+	starts       sync.WaitGroup
+	closeOnce    sync.Once
+	closeErr     error
+	trimming     atomic.Bool
+	trims        sync.WaitGroup
 	// ports caches what each managed command listens on (CommandPorts).
 	ports portCache
 	// processTable is the last read of the process table (Processes).
@@ -630,6 +635,9 @@ func New(cfg Config) (*Bench, error) {
 	}
 	b.watchPendingDeletions()
 	b.watchReviewWorkflows()
+	// Every workspace's repositories, once: a broken one is shown before
+	// anyone works in it (workspace_health.go).
+	b.CheckWorkspaceHealth("")
 	return b, nil
 }
 
@@ -841,6 +849,8 @@ func (b *Bench) openWithID(id, profile, cwd, resume string, options accounts.Opt
 		if err != nil {
 			return nil, err
 		}
+		// An agent opens the workspace: its repositories are checked again.
+		b.CheckWorkspaceHealth(collectionID)
 		defer func() {
 			b.mu.Lock()
 			attached := b.items[id] != nil

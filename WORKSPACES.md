@@ -1314,6 +1314,21 @@ restored from GitHub, or (never pushed) waiting for consent to start again at
 the base, then recreated there with its files as uncommitted changes. A folder
 at the recorded path that is not that repository is refused, never replaced.
 
+A broken repository does not wait for the delete dialog to be noticed. The
+Runner's **health check** (`collections/health.go`) tells apart a source clone
+that is gone, a checkout that now belongs to another repository, a separate
+clone in its place, a missing Git link and a missing folder, with read-only
+`git rev-parse` calls and no network. It runs when the Runner starts, when an
+agent opens the workspace, when a turn could not checkpoint one of its
+repositories, and after a repair; requests only read its last result. The
+workspace list carries it (`Collection.health`, broken repositories only):
+the workspace's row shows a warning mark, the open workspace a banner under
+its bar naming each repository and the cause in plain words, with **Repair**
+where it applies, **Delete workspace…** and **Details**; a turn's "not
+checkpointed" warning names the same cause instead of Git's text. Agents in
+the workspace are told, in their briefing, which repositories not to work in,
+and told again once they work.
+
 Discarding removes read-only trees too (Go makes its module cache read-only): the Runner
 makes their folders writable first, never following links. If cleanup
 fails, the workspace stays out of the live list: Recently deleted shows the

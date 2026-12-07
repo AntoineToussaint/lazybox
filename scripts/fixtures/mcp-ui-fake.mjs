@@ -1,6 +1,6 @@
 // The fake Runner's MCP servers: what GetMcpCatalog answers, and SaveMcpServer,
 // RemoveMcpServer, SetMcpServerEnabled, ImportMcpServer, AddMcpPreset,
-// StartMcpSignIn, SignOutMcpServer and RefreshMcpConnectors. Explicitly fake:
+// StartMcpSignIn, CompleteMcpSignIn, SignOutMcpServer and RefreshMcpConnectors. Explicitly fake:
 // nothing is started or connected to, no service is signed in to (a test
 // finishes a sign-in with signInDone), and no claude.ai account is asked.
 // Like the Runner (mcpservers), a value is write-only: the catalog names
@@ -70,7 +70,7 @@ export function createMcpFake({ mutations, ignoreLocal = () => false }) {
     /** RPCs this fake answers, or undefined. */
     handle(method, body) {
       if (method === 'GetMcpCatalog') return { value: catalog() };
-      if (!['SaveMcpServer', 'RemoveMcpServer', 'SetMcpServerEnabled', 'ImportMcpServer', 'AddMcpPreset', 'StartMcpSignIn', 'SignOutMcpServer', 'RefreshMcpConnectors'].includes(method)) return undefined;
+      if (!['SaveMcpServer', 'RemoveMcpServer', 'SetMcpServerEnabled', 'ImportMcpServer', 'AddMcpPreset', 'StartMcpSignIn', 'CompleteMcpSignIn', 'SignOutMcpServer', 'RefreshMcpConnectors'].includes(method)) return undefined;
       mutations.push({ method, body });
       if (method === 'AddMcpPreset') {
         const p = presets.find(candidate => candidate.id === body.id);
@@ -84,6 +84,14 @@ export function createMcpFake({ mutations, ignoreLocal = () => false }) {
         if (!s?.oauth) return { error: { code: 'failed_precondition', message: `${body.name} does not sign in through the browser` } };
         Object.assign(s, { signIn: 'signing-in', signInError: '' });
         return { value: { url: `https://auth.example/authorize?server=${body.name}` } };
+      }
+      if (method === 'CompleteMcpSignIn') {
+        // The address a browser on another computer ended on: its state must be this sign-in's.
+        const s = servers.get(body.name);
+        if (s?.signIn !== 'signing-in') return { error: { code: 'failed_precondition', message: `no sign-in to ${body.name} is waiting: start it again` } };
+        if (!/[?&]state=current(&|$)/.test(body.address || '')) return { error: { code: 'failed_precondition', message: 'that address is from another sign-in' } };
+        Object.assign(s, { signIn: 'signed-in', signInError: '' });
+        return { value: catalog() };
       }
       if (method === 'SignOutMcpServer') {
         const s = servers.get(body.name);

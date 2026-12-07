@@ -1,6 +1,7 @@
 package accounts
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -60,7 +61,7 @@ func TestShareMovesThePersonsEntriesToOneStoreAndLinksEverySubscription(t *testi
 	put(t, filepath.Join(a.Home, ".claude.json"), `{"oauthAccount":{}}`, old)
 	put(t, filepath.Join(a.Home, "settings.json"), `{}`, old)
 
-	report, err := Share(store, a)
+	report, err := Share(store, a, Personal{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +85,7 @@ func TestShareMovesThePersonsEntriesToOneStoreAndLinksEverySubscription(t *testi
 	}
 
 	// A subscription that never had them reads them.
-	if _, err = Share(store, b); err != nil {
+	if _, err = Share(store, b, Personal{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := read(t, filepath.Join(b.Home, "agents", "reviewer.md")); got != "reviewer" {
@@ -96,7 +97,7 @@ func TestShareMovesThePersonsEntriesToOneStoreAndLinksEverySubscription(t *testi
 		t.Fatalf("a reads %q", got)
 	}
 	// Again: nothing to do.
-	if report, err = Share(store, a); err != nil || report.Linked+report.Adopted+report.Merged+report.BackedUp != 0 {
+	if report, err = Share(store, a, Personal{}); err != nil || report.Linked+report.Adopted+report.Merged+report.BackedUp != 0 {
 		t.Fatalf("second share %+v %v", report, err)
 	}
 }
@@ -121,7 +122,7 @@ func TestShareMergesDivergentMemoryAndBacksUpTheOlderVersion(t *testing.T) {
 	put(t, filepath.Join(b.Home, "CLAUDE.md"), "new rules", newerTime)
 
 	for _, p := range []Profile{a, b} {
-		if _, err := Share(store, p); err != nil {
+		if _, err := Share(store, p, Personal{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -178,7 +179,7 @@ func TestShareLeavesWhatIsNotThePersonsSharedEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range []Profile{claude, codex} {
-		if _, err := Share(store, p); err != nil {
+		if _, err := Share(store, p, Personal{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -196,7 +197,7 @@ func TestShareLeavesWhatIsNotThePersonsSharedEntries(t *testing.T) {
 
 	own := Profile{ID: "claude-default", Provider: "claude", Home: filepath.Join(root, "own")}
 	put(t, filepath.Join(own.Home, "CLAUDE.md"), "mine", at)
-	if report, err := Share(store, own); err != nil || report.Adopted != 0 {
+	if report, err := Share(store, own, Personal{}); err != nil || report.Adopted != 0 {
 		t.Fatalf("the person's own directory was changed: %+v %v", report, err)
 	}
 }
@@ -204,7 +205,7 @@ func TestShareLeavesWhatIsNotThePersonsSharedEntries(t *testing.T) {
 // Sessions on every subscription use the memory directory Claude Code would
 // use for the project, in the store: every worktree of a repository and
 // every directory under its root share one.
-func TestMemoryDirectoryKeysTheProjectAsClaudeCodeDoes(t *testing.T) {
+func TestMemoryDirectoryKeysEachProjectByItsRoot(t *testing.T) {
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -238,7 +239,137 @@ func TestMemoryDirectoryKeysTheProjectAsClaudeCodeDoes(t *testing.T) {
 	if got := MemoryDirectory(store, plain); got != filepath.Join(store, "claude", "projects", key(plain), "memory") {
 		t.Fatalf("outside a repository: %q", got)
 	}
-	if got := MemoryDirectory(store, "/"+strings.Repeat("x", 201)); got != "" {
-		t.Fatalf("a key Claude Code would hash: %q", got)
+	long := filepath.Join(root, strings.Repeat("x", 230))
+	if err := os.MkdirAll(long, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if got := MemoryDirectory(store, long); got == "" || len(filepath.Base(filepath.Dir(got))) > 93 {
+		t.Fatalf("a long path: %q", got)
+	}
+}
+
+// Two repositories whose paths Claude Code names alike ("/src/foo-bar",
+// "/src/foo/bar") never share a memory. Memory kept under that common
+// name is merged into the first one to claim it, never into the other.
+func TestCollidingPathsKeepSeparateMemories(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := SharedStore(root)
+	dashed, nested := filepath.Join(root, "src", "foo-bar"), filepath.Join(root, "src", "foo", "bar")
+	for _, repo := range []string{dashed, nested} {
+		put(t, filepath.Join(repo, ".git", "HEAD"), "ref: refs/heads/main", time.Now())
+	}
+	if legacyKey(dashed) != legacyKey(nested) {
+		t.Fatal("the fixture's paths must share Claude Code's name")
+	}
+	// What subscriptions wrote under that name before memory was shared.
+	put(t, filepath.Join(store, "claude", "projects", legacyKey(dashed), "memory", "notes.md"), "foo-bar's notes", time.Now())
+	first := MemoryDirectory(store, dashed)
+	second := MemoryDirectory(store, nested)
+	if first == "" || second == "" || first == second {
+		t.Fatalf("one memory for two repositories: %q, %q", first, second)
+	}
+	if got := read(t, filepath.Join(first, "notes.md")); got != "foo-bar's notes" {
+		t.Fatalf("the first project's memory %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(second, "notes.md")); err == nil {
+		t.Fatal("the other repository got the claimed memory")
+	}
+	// Memory arriving later under the claimed name goes to its claimant only.
+	put(t, filepath.Join(store, "claude", "projects", legacyKey(dashed), "memory", "later.md"), "later", time.Now())
+	MemoryDirectory(store, nested)
+	if _, err := os.Stat(filepath.Join(second, "later.md")); err == nil {
+		t.Fatal("the other repository merged memory claimed by the first")
+	}
+	MemoryDirectory(store, dashed)
+	if got := read(t, filepath.Join(first, "later.md")); got != "later" {
+		t.Fatalf("the claimant's later memory %q", got)
+	}
+}
+
+// A subscription that never had any of it reads the person's own
+// configuration: their instructions, skills, sub-agents and settings, the
+// settings without the keys that belong to an account. The person's
+// directory is never written, and a subscription's own settings are kept
+// aside, not lost.
+func TestACleanSubscriptionInheritsThePersonsConfiguration(t *testing.T) {
+	root := t.TempDir()
+	store := SharedStore(root)
+	own := filepath.Join(root, "home", ".claude")
+	now := time.Now()
+	put(t, filepath.Join(own, "CLAUDE.md"), "answer briefly", now)
+	put(t, filepath.Join(own, "skills", "release", "SKILL.md"), "release", now)
+	put(t, filepath.Join(own, "skills", "synced", "x", "SKILL.md"), "an account's own", now)
+	put(t, filepath.Join(own, "agents", "critic.md"), "critic", now)
+	put(t, filepath.Join(own, "settings.json"), `{"model":"opus","hooks":{"Stop":[{"hooks":[{"type":"command","command":"say done"}]}]},"permissions":{"allow":["Bash(ls:*)"]},"env":{"ANTHROPIC_API_KEY":"secret"},"apiKeyHelper":"/bin/key","forceLoginMethod":"claudeai"}`, now)
+	clean := profile(root, "claude-new", "claude")
+	if err := os.MkdirAll(clean.Home, 0700); err != nil {
+		t.Fatal(err)
+	}
+	report, err := Share(store, clean, Personal{Claude: own})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Personal != 3 {
+		t.Fatalf("report %+v", report)
+	}
+	if got := read(t, filepath.Join(clean.Home, "CLAUDE.md")); got != "answer briefly" {
+		t.Fatalf("instructions %q", got)
+	}
+	if got := read(t, filepath.Join(clean.Home, "skills", "release", "SKILL.md")); got != "release" {
+		t.Fatalf("skill %q", got)
+	}
+	if got := read(t, filepath.Join(clean.Home, "agents", "critic.md")); got != "critic" {
+		t.Fatalf("sub-agent %q", got)
+	}
+	if _, err := os.Lstat(filepath.Join(clean.Home, "skills", "synced")); err == nil {
+		t.Fatal("an account's synced skills reached another subscription")
+	}
+	var settings map[string]any
+	if err := json.Unmarshal([]byte(read(t, filepath.Join(clean.Home, "settings.json"))), &settings); err != nil {
+		t.Fatal(err)
+	}
+	if settings["model"] != "opus" || settings["hooks"] == nil || settings["permissions"] == nil {
+		t.Fatalf("preferences lost: %v", settings)
+	}
+	for _, key := range []string{"env", "apiKeyHelper", "forceLoginMethod"} {
+		if _, ok := settings[key]; ok {
+			t.Fatalf("%s reached a subscription", key)
+		}
+	}
+	if strings.Contains(read(t, filepath.Join(store, "claude", "settings.json")), "secret") {
+		t.Fatal("a credential reached the store")
+	}
+	// The person changes their instructions: every subscription reads it.
+	put(t, filepath.Join(own, "CLAUDE.md"), "answer in French", time.Now())
+	if got := read(t, filepath.Join(clean.Home, "CLAUDE.md")); got != "answer in French" {
+		t.Fatalf("after the person's change %q", got)
+	}
+	// A subscription with settings of its own: kept aside, then the person's.
+	other := profile(root, "claude-old", "claude")
+	put(t, filepath.Join(other.Home, "settings.json"), `{"model":"haiku"}`, time.Now())
+	if _, err := Share(store, other, Personal{Claude: own}); err != nil {
+		t.Fatal(err)
+	}
+	linkedTo(t, filepath.Join(other.Home, "settings.json"), filepath.Join(store, "claude", "settings.json"))
+	backups, _ := filepath.Glob(filepath.Join(store, "backups", "claude-old", "settings.json.*"))
+	if len(backups) != 1 || read(t, backups[0]) != `{"model":"haiku"}` {
+		t.Fatalf("the subscription's own settings: %v", backups)
+	}
+	// The person's directory is untouched.
+	if info, err := os.Lstat(filepath.Join(own, "CLAUDE.md")); err != nil || !info.Mode().IsRegular() {
+		t.Fatalf("the person's file changed: %v", err)
+	}
+	// A personal entry removed is no longer shared.
+	if err := os.RemoveAll(filepath.Join(own, "agents", "critic.md")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Share(store, clean, Personal{Claude: own}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(store, "claude", "agents", "critic.md")); err == nil {
+		t.Fatal("a removed personal entry is still shared")
 	}
 }

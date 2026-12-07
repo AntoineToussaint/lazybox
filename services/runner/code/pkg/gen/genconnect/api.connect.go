@@ -107,6 +107,9 @@ const (
 	// RunnerServiceStartMcpSignInProcedure is the fully-qualified name of the RunnerService's
 	// StartMcpSignIn RPC.
 	RunnerServiceStartMcpSignInProcedure = "/lazybox.bench.v1.RunnerService/StartMcpSignIn"
+	// RunnerServiceCompleteMcpSignInProcedure is the fully-qualified name of the RunnerService's
+	// CompleteMcpSignIn RPC.
+	RunnerServiceCompleteMcpSignInProcedure = "/lazybox.bench.v1.RunnerService/CompleteMcpSignIn"
 	// RunnerServiceSignOutMcpServerProcedure is the fully-qualified name of the RunnerService's
 	// SignOutMcpServer RPC.
 	RunnerServiceSignOutMcpServerProcedure = "/lazybox.bench.v1.RunnerService/SignOutMcpServer"
@@ -891,6 +894,10 @@ type RunnerServiceClient interface {
 	// that is given the server, whichever provider and subscription runs it,
 	// uses it. The catalog says when the sign-in finished.
 	StartMcpSignIn(context.Context, *connect.Request[gen.StartMcpSignInRequest]) (*connect.Response[gen.McpSignIn], error)
+	// Finishes a started sign-in with the address the person's browser ended
+	// on, pasted into Lazybox: the browser returns to the Runner's loopback
+	// address, which a browser on another computer cannot reach.
+	CompleteMcpSignIn(context.Context, *connect.Request[gen.CompleteMcpSignInRequest]) (*connect.Response[gen.McpCatalog], error)
 	// Forgets a server's sign-in.
 	SignOutMcpServer(context.Context, *connect.Request[gen.SignOutMcpServerRequest]) (*connect.Response[gen.McpCatalog], error)
 	// Lists again the claude.ai connectors of each Claude subscription
@@ -1620,6 +1627,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+RunnerServiceStartMcpSignInProcedure,
 			connect.WithSchema(runnerServiceMethods.ByName("StartMcpSignIn")),
+			connect.WithClientOptions(opts...),
+		),
+		completeMcpSignIn: connect.NewClient[gen.CompleteMcpSignInRequest, gen.McpCatalog](
+			httpClient,
+			baseURL+RunnerServiceCompleteMcpSignInProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("CompleteMcpSignIn")),
 			connect.WithClientOptions(opts...),
 		),
 		signOutMcpServer: connect.NewClient[gen.SignOutMcpServerRequest, gen.McpCatalog](
@@ -3092,6 +3105,7 @@ type runnerServiceClient struct {
 	importMcpServer              *connect.Client[gen.ImportMcpServerRequest, gen.McpCatalog]
 	addMcpPreset                 *connect.Client[gen.AddMcpPresetRequest, gen.McpCatalog]
 	startMcpSignIn               *connect.Client[gen.StartMcpSignInRequest, gen.McpSignIn]
+	completeMcpSignIn            *connect.Client[gen.CompleteMcpSignInRequest, gen.McpCatalog]
 	signOutMcpServer             *connect.Client[gen.SignOutMcpServerRequest, gen.McpCatalog]
 	refreshMcpConnectors         *connect.Client[gen.McpCatalogRequest, gen.McpCatalog]
 	getMcpHeaders                *connect.Client[gen.GetMcpHeadersRequest, gen.McpHeaders]
@@ -3457,6 +3471,11 @@ func (c *runnerServiceClient) AddMcpPreset(ctx context.Context, req *connect.Req
 // StartMcpSignIn calls lazybox.bench.v1.RunnerService.StartMcpSignIn.
 func (c *runnerServiceClient) StartMcpSignIn(ctx context.Context, req *connect.Request[gen.StartMcpSignInRequest]) (*connect.Response[gen.McpSignIn], error) {
 	return c.startMcpSignIn.CallUnary(ctx, req)
+}
+
+// CompleteMcpSignIn calls lazybox.bench.v1.RunnerService.CompleteMcpSignIn.
+func (c *runnerServiceClient) CompleteMcpSignIn(ctx context.Context, req *connect.Request[gen.CompleteMcpSignInRequest]) (*connect.Response[gen.McpCatalog], error) {
+	return c.completeMcpSignIn.CallUnary(ctx, req)
 }
 
 // SignOutMcpServer calls lazybox.bench.v1.RunnerService.SignOutMcpServer.
@@ -4728,6 +4747,10 @@ type RunnerServiceHandler interface {
 	// that is given the server, whichever provider and subscription runs it,
 	// uses it. The catalog says when the sign-in finished.
 	StartMcpSignIn(context.Context, *connect.Request[gen.StartMcpSignInRequest]) (*connect.Response[gen.McpSignIn], error)
+	// Finishes a started sign-in with the address the person's browser ended
+	// on, pasted into Lazybox: the browser returns to the Runner's loopback
+	// address, which a browser on another computer cannot reach.
+	CompleteMcpSignIn(context.Context, *connect.Request[gen.CompleteMcpSignInRequest]) (*connect.Response[gen.McpCatalog], error)
 	// Forgets a server's sign-in.
 	SignOutMcpServer(context.Context, *connect.Request[gen.SignOutMcpServerRequest]) (*connect.Response[gen.McpCatalog], error)
 	// Lists again the claude.ai connectors of each Claude subscription
@@ -5453,6 +5476,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		RunnerServiceStartMcpSignInProcedure,
 		svc.StartMcpSignIn,
 		connect.WithSchema(runnerServiceMethods.ByName("StartMcpSignIn")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceCompleteMcpSignInHandler := connect.NewUnaryHandler(
+		RunnerServiceCompleteMcpSignInProcedure,
+		svc.CompleteMcpSignIn,
+		connect.WithSchema(runnerServiceMethods.ByName("CompleteMcpSignIn")),
 		connect.WithHandlerOptions(opts...),
 	)
 	runnerServiceSignOutMcpServerHandler := connect.NewUnaryHandler(
@@ -6947,6 +6976,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceAddMcpPresetHandler.ServeHTTP(w, r)
 		case RunnerServiceStartMcpSignInProcedure:
 			runnerServiceStartMcpSignInHandler.ServeHTTP(w, r)
+		case RunnerServiceCompleteMcpSignInProcedure:
+			runnerServiceCompleteMcpSignInHandler.ServeHTTP(w, r)
 		case RunnerServiceSignOutMcpServerProcedure:
 			runnerServiceSignOutMcpServerHandler.ServeHTTP(w, r)
 		case RunnerServiceRefreshMcpConnectorsProcedure:
@@ -7534,6 +7565,10 @@ func (UnimplementedRunnerServiceHandler) AddMcpPreset(context.Context, *connect.
 
 func (UnimplementedRunnerServiceHandler) StartMcpSignIn(context.Context, *connect.Request[gen.StartMcpSignInRequest]) (*connect.Response[gen.McpSignIn], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.StartMcpSignIn is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) CompleteMcpSignIn(context.Context, *connect.Request[gen.CompleteMcpSignInRequest]) (*connect.Response[gen.McpCatalog], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.CompleteMcpSignIn is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) SignOutMcpServer(context.Context, *connect.Request[gen.SignOutMcpServerRequest]) (*connect.Response[gen.McpCatalog], error) {

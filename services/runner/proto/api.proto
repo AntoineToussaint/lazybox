@@ -71,6 +71,10 @@ service RunnerService {
   // that is given the server, whichever provider and subscription runs it,
   // uses it. The catalog says when the sign-in finished.
   rpc StartMcpSignIn(StartMcpSignInRequest) returns (McpSignIn);
+  // Finishes a started sign-in with the address the person's browser ended
+  // on, pasted into Lazybox: the browser returns to the Runner's loopback
+  // address, which a browser on another computer cannot reach.
+  rpc CompleteMcpSignIn(CompleteMcpSignInRequest) returns (McpCatalog);
   // Forgets a server's sign-in.
   rpc SignOutMcpServer(SignOutMcpServerRequest) returns (McpCatalog);
   // Lists again the claude.ai connectors of each Claude subscription
@@ -1143,6 +1147,16 @@ message SignOutMcpServerRequest {
 }
 message GetMcpHeadersRequest {
   string name = 1;
+  // The first 16 hex digits of the SHA-256 of the server's URL when the
+  // agent started: headers are refused once the server's URL changed, so a
+  // running session never sends a new server's token to the old address.
+  // Required of an agent.
+  string url_sha256 = 2;
+}
+message CompleteMcpSignInRequest {
+  string name = 1;
+  // The whole address the browser ended on (it carries the code and state).
+  string address = 2;
 }
 message McpHeaders {
   repeated McpPair headers = 1;

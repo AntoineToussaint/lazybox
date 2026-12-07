@@ -32,6 +32,9 @@ type fakeService struct {
 	refreshes  int
 	refuseNext bool
 	expiresIn  int
+	// block holds a refresh until closed; arrived says one is held.
+	block   chan struct{}
+	arrived chan struct{}
 }
 
 func newFakeService(t *testing.T) *fakeService {
@@ -65,6 +68,13 @@ func newFakeService(t *testing.T) *fakeService {
 	mux.HandleFunc("/auth/token", func(w http.ResponseWriter, r *http.Request) {
 		r.ParseForm()
 		f.mu.Lock()
+		block, arrived := f.block, f.arrived
+		f.mu.Unlock()
+		if block != nil && r.Form.Get("grant_type") == "refresh_token" {
+			arrived <- struct{}{}
+			<-block
+		}
+		f.mu.Lock()
 		defer f.mu.Unlock()
 		if r.Form.Get("client_id") != "client-1" || r.Form.Get("resource") != f.srv.URL+"/mcp" {
 			t.Errorf("token request %v", r.Form)
@@ -91,6 +101,30 @@ func newFakeService(t *testing.T) *fakeService {
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
 	return f
+}
+
+// authorize plays the person's browser on another computer: it signs in on
+// the service and ends on the Runner's loopback address, which it cannot
+// reach. Its address bar holds the answer.
+func (f *fakeService) authorize(page string) string {
+	u, err := url.Parse(page)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	q := u.Query()
+	f.mu.Lock()
+	f.challenge = q.Get("code_challenge")
+	f.mu.Unlock()
+	return q.Get("redirect_uri") + "?" + url.Values{"code": {"the-code"}, "state": {q.Get("state")}}.Encode()
+}
+
+// expireSoon makes the kept token of name due for a refresh.
+func expireSoon(s *SignIns, name string) {
+	s.mu.Lock()
+	t := s.tokens[name]
+	t.Expiry = time.Now().Add(time.Minute)
+	s.tokens[name] = t
+	s.mu.Unlock()
 }
 
 // browse plays the person's browser: it opens the authorization page, and
@@ -280,5 +314,120 @@ func TestPresetsAreValidServers(t *testing.T) {
 	}
 	if err := (Server{Name: "x", Transport: "http", URL: "https://x", OAuth: true, Headers: map[string]string{"Authorization": "Bearer t"}}).Validate(); err == nil {
 		t.Fatal("a signed-in server kept its own Authorization header")
+	}
+}
+
+// A browser on another computer cannot reach the Runner's loopback address:
+// the person pastes the address it ended on, and the sign-in finishes. An
+// address from another sign-in is refused.
+func TestSignInFinishesWithTheAddressPastedFromAnotherComputer(t *testing.T) {
+	f := newFakeService(t)
+	s, err := OpenSignIns(filepath.Join(t.TempDir(), "t.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := Server{Name: "notion", Transport: "http", URL: f.srv.URL + "/mcp", OAuth: true}
+	if err = s.Complete("notion", "http://127.0.0.1:1/callback?code=x&state=y"); err == nil {
+		t.Fatal("completed a sign-in that was never started")
+	}
+	page, err := s.Start(context.Background(), server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ended := f.authorize(page)
+	forged := strings.Replace(ended, "state=", "state=x", 1)
+	if err = s.Complete("notion", forged); err == nil || !strings.Contains(err.Error(), "another sign-in") {
+		t.Fatalf("a forged address: %v", err)
+	}
+	if err = s.Complete("notion", "  "+ended+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	waitState(t, s, server, SignedIn)
+	if h, err := s.Header(context.Background(), server); err != nil || h["Authorization"] != "Bearer access-1" {
+		t.Fatalf("header %v, %v", h, err)
+	}
+}
+
+// A sign-out while a refresh is on its way stays a sign-out: the refreshed
+// token is dropped, in memory and on disk.
+func TestSignOutDuringARefreshStaysSignedOut(t *testing.T) {
+	f := newFakeService(t)
+	path := filepath.Join(t.TempDir(), "t.json")
+	s, err := OpenSignIns(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := Server{Name: "notion", Transport: "http", URL: f.srv.URL + "/mcp", OAuth: true}
+	page, err := s.Start(context.Background(), server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.browse(page)
+	waitState(t, s, server, SignedIn)
+	expireSoon(s, "notion")
+	f.mu.Lock()
+	f.block, f.arrived = make(chan struct{}), make(chan struct{}, 1)
+	f.mu.Unlock()
+	type answer struct {
+		h   map[string]string
+		err error
+	}
+	got := make(chan answer, 1)
+	go func() { h, err := s.Header(context.Background(), server); got <- answer{h, err} }()
+	<-f.arrived
+	if err = s.Forget("notion"); err != nil {
+		t.Fatal(err)
+	}
+	close(f.block)
+	a := <-got
+	if a.err != nil || a.h != nil {
+		t.Fatalf("a refresh after sign-out gave %v, %v", a.h, a.err)
+	}
+	if state, _ := s.State(server); state != NeedsSignIn {
+		t.Fatalf("after sign-out and refresh: %q", state)
+	}
+	data, _ := os.ReadFile(path)
+	if strings.Contains(string(data), "access-") {
+		t.Fatalf("the refreshed token was written back: %s", data)
+	}
+}
+
+// A refresh of an old sign-in that the service refuses does not remove the
+// sign-in that replaced it meanwhile.
+func TestARefusedOldRefreshKeepsANewerSignIn(t *testing.T) {
+	f := newFakeService(t)
+	s, err := OpenSignIns(filepath.Join(t.TempDir(), "t.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := Server{Name: "notion", Transport: "http", URL: f.srv.URL + "/mcp", OAuth: true}
+	page, err := s.Start(context.Background(), server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.browse(page)
+	waitState(t, s, server, SignedIn)
+	expireSoon(s, "notion")
+	f.mu.Lock()
+	f.block, f.arrived, f.refuseNext = make(chan struct{}), make(chan struct{}, 1), true
+	f.mu.Unlock()
+	got := make(chan map[string]string, 1)
+	go func() { h, _ := s.Header(context.Background(), server); got <- h }()
+	<-f.arrived
+	// The person signs in again while the old refresh is held.
+	page, err = s.Start(context.Background(), server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, body := f.browse(page); code != http.StatusOK {
+		t.Fatalf("second sign-in: %d %s", code, body)
+	}
+	waitState(t, s, server, SignedIn)
+	close(f.block)
+	if h := <-got; h["Authorization"] != "Bearer access-2" {
+		t.Fatalf("the held refresh answered %v, want the newer sign-in", h)
+	}
+	if state, _ := s.State(server); state != SignedIn {
+		t.Fatalf("the refused old refresh signed the newer sign-in out: %q", state)
 	}
 }

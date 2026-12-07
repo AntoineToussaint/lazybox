@@ -48,6 +48,10 @@ func (s *Service) StartMcpSignIn(ctx context.Context, r *pb.StartMcpSignInReques
 	return &pb.McpSignIn{Url: page}, nil
 }
 
+func (s *Service) CompleteMcpSignIn(_ context.Context, r *pb.CompleteMcpSignInRequest) (*pb.McpCatalog, error) {
+	return s.mcpCatalog(s.Bench.CompleteMCPSignIn(r.Name, r.Address))
+}
+
 func (s *Service) SignOutMcpServer(_ context.Context, r *pb.SignOutMcpServerRequest) (*pb.McpCatalog, error) {
 	return s.mcpCatalog(s.Bench.SignOutMCPServer(r.Name))
 }
@@ -62,7 +66,7 @@ func (s *Service) RefreshMcpConnectors(ctx context.Context, _ *pb.McpCatalogRequ
 // GetMcpHeaders is the one MCP RPC an agent credential may call (auth.go):
 // the headers of a signed-in server the calling agent is given.
 func (s *Service) GetMcpHeaders(ctx context.Context, r *pb.GetMcpHeadersRequest) (*pb.McpHeaders, error) {
-	headers, err := s.Bench.MCPHeaders(ctx, callerSession(ctx), r.Name)
+	headers, err := s.Bench.MCPHeaders(ctx, callerSession(ctx), r.Name, r.UrlSha256)
 	if err != nil {
 		return nil, rpcError(err)
 	}

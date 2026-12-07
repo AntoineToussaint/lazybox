@@ -167,7 +167,7 @@ func TestSignedInServersReachEveryProviderWithAFreshToken(t *testing.T) {
 			t.Fatalf("%s got %+v", provider, notion)
 		}
 		if want := ""; provider == "claude" {
-			want = filepath.Join(cli, "lazybox") + " mcp headers notion"
+			want = filepath.Join(cli, "lazybox") + " mcp headers notion --url-sha256 " + mcpservers.URLFingerprint("https://mcp.notion.com/mcp")
 			if notion.HeadersHelper != want {
 				t.Fatalf("claude helper %q", notion.HeadersHelper)
 			}
@@ -179,7 +179,7 @@ func TestSignedInServersReachEveryProviderWithAFreshToken(t *testing.T) {
 	if err != nil || catalog.SignIn["notion"][0] != mcpservers.SignedIn || !catalog.PresetAdded["notion"] || catalog.PresetAdded["linear"] {
 		t.Fatalf("catalog %+v, %v", catalog.SignIn, err)
 	}
-	if h, err := b.MCPHeaders(context.Background(), "", "notion"); err != nil || h["Authorization"] != "Bearer now" {
+	if h, err := b.MCPHeaders(context.Background(), "", "notion", ""); err != nil || h["Authorization"] != "Bearer now" {
 		t.Fatalf("owner asked: %v, %v", h, err)
 	}
 	fake := &agenttest.Adapter{}
@@ -188,20 +188,37 @@ func TestSignedInServersReachEveryProviderWithAFreshToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h, err := b.MCPHeaders(context.Background(), e.ID, "notion"); err != nil || h["Authorization"] != "Bearer now" {
+	started := mcpservers.URLFingerprint("https://mcp.notion.com/mcp")
+	if h, err := b.MCPHeaders(context.Background(), e.ID, "notion", started); err != nil || h["Authorization"] != "Bearer now" {
 		t.Fatalf("an agent given it asked: %v, %v", h, err)
 	}
-	if _, err := b.MCPHeaders(context.Background(), e.ID, "claude-only"); err == nil {
+	if _, err := b.MCPHeaders(context.Background(), e.ID, "notion", ""); err == nil {
+		t.Fatal("an agent got headers without naming the URL it started with")
+	}
+	if _, err := b.MCPHeaders(context.Background(), e.ID, "claude-only", started); err == nil {
 		t.Fatal("a Codex agent got the headers of a server for Claude only")
 	}
-	if _, err := b.MCPHeaders(context.Background(), "nobody", "notion"); err == nil {
+	if _, err := b.MCPHeaders(context.Background(), "nobody", "notion", started); err == nil {
 		t.Fatal("an unknown agent got headers")
+	}
+	// The owner points notion elsewhere and signs in to the new server: the
+	// running agent, reconnecting with the URL it started with, gets nothing,
+	// so the new token never goes to the old address.
+	if err = b.SaveMCPServer(mcpservers.Server{Name: "notion", Transport: agent.MCPHTTP, URL: "https://other.example/mcp", OAuth: true}); err != nil {
+		t.Fatal(err)
+	}
+	b.MCPSignIns = signedIn(t, state, "notion", "https://other.example/mcp", "replacement")
+	if h, err := b.MCPHeaders(context.Background(), e.ID, "notion", started); err == nil || h != nil || !strings.Contains(err.Error(), "changed since this agent started") {
+		t.Fatalf("an agent started on the old URL got %v, %v", h, err)
+	}
+	if h, err := b.MCPHeaders(context.Background(), e.ID, "notion", mcpservers.URLFingerprint("https://other.example/mcp")); err != nil || h["Authorization"] != "Bearer replacement" {
+		t.Fatalf("an agent started on the new URL got %v, %v", h, err)
 	}
 	if err = b.RemoveMCPServer("notion"); err != nil {
 		t.Fatal(err)
 	}
-	data, _ := os.ReadFile(filepath.Join(state, "mcp-sign-ins.json"))
-	if strings.Contains(string(data), "now") {
+	data, _ := os.ReadFile(filepath.Join(state, "replacement-sign-ins.json"))
+	if strings.Contains(string(data), "replacement") {
 		t.Fatalf("a removed server kept its token: %s", data)
 	}
 }
@@ -258,4 +275,19 @@ func TestThePersonsOwnServersReachEveryAgent(t *testing.T) {
 	if got := names(); got != "Shadowed=mine" {
 		t.Fatalf("with local servers turned off, agents get %s", got)
 	}
+}
+
+// signedIn is a sign-in store holding one token for name at serverURL.
+func signedIn(t *testing.T, dir, name, serverURL, token string) *mcpservers.SignIns {
+	t.Helper()
+	path := filepath.Join(dir, "replacement-sign-ins.json")
+	data := `{"` + name + `": {"accessToken": "` + token + `", "clientId": "c", "tokenUrl": "https://t", "url": "` + serverURL + `"}}`
+	if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := mcpservers.OpenSignIns(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
 }

@@ -8,6 +8,7 @@ import { agentsLabel, blankDraft, draftOf, foundRows, listedLabel, presetForConn
 import { agentTitle, isAcp } from './providers';
 import { useProviderAvailability } from './useProviderAvailability';
 import { openInBrowser } from './web-links';
+import { signInDefault } from './subscription-model';
 import './mcp.css';
 
 const serverIcon = (transport: string) => transport === 'stdio' ? 'terminal' : 'globe';
@@ -39,6 +40,10 @@ export function McpSettings({ onOpenAgents }: { onOpenAgents?(): void }) {
   const [place, setPlace] = useState<Place>('servers');
   const [tokens, setTokens] = useState<Record<string, string>>({});
   const [signInPage, setSignInPage] = useState<{ name: string; url: string }>();
+  // The address a browser ended on, pasted to finish a sign-in (CompleteMcpSignIn), by server.
+  const [pasted, setPasted] = useState<Record<string, string>>({});
+  // The browser returns to the Runner's own loopback address: from another computer it cannot, and the person pastes the address.
+  const [onRunner] = useState(() => signInDefault(typeof location === 'undefined' ? '' : location.hostname) === 'browser');
   const [listing, setListing] = useState(false);
   const { settings, setSettings } = useRunnerSettings();
   const [savingSettings, setSavingSettings] = useState(false);
@@ -108,6 +113,13 @@ export function McpSettings({ onOpenAgents }: { onOpenAgents?(): void }) {
     } catch (e) { setError(settingsError(e)); }
     finally { setBusy(false); }
   };
+  const completeSignIn = async (server: McpServer, event: FormEvent) => {
+    event.preventDefault();
+    const address = (pasted[server.name] || '').trim();
+    if (!address) { begin('servers'); setError('Paste the address your browser ended on first.'); return; }
+    await change(() => api.completeMcpSignIn({ name: server.name, address }), `Signed in to ${server.name}. Every agent can use it now.`);
+    setPasted(p => ({ ...p, [server.name]: '' }));
+  };
   const addPreset = (preset: McpPreset) => preset.auth === 'token'
     ? document.getElementById(`${id}-token-${preset.id}`)?.focus()
     : void change(() => api.addMcpPreset({ id: preset.id }), `${preset.title} added. Sign in to it under In Lazybox.`, 'services');
@@ -155,6 +167,11 @@ export function McpSettings({ onOpenAgents }: { onOpenAgents?(): void }) {
               {server.headerNames.length > 0 && <small>Headers: {server.headerNames.join(', ')}</small>}
               {reachNote(server.transport) && <small>{reachNote(server.transport)}</small>}
               {server.oauth && server.signIn === 'signing-in' && signInPage?.name === server.name && <small>Finish signing in in your browser. <a href={signInPage.url} target="_blank" rel="noreferrer">Open the sign-in page again</a></small>}
+              {server.oauth && server.signIn === 'signing-in' && <form className="mcp-sign-in-paste" onSubmit={event => void completeSignIn(server, event)}>
+                <small>{onRunner ? 'If your browser ends on a page that does not load, paste its address here.' : 'Your browser is not on the Runner’s computer, so the page the service sends you back to will not load: copy its address and paste it here.'}</small>
+                <input className="mono" value={pasted[server.name] || ''} disabled={busy} spellCheck={false} autoComplete="off" placeholder="http://127.0.0.1:…/callback?code=…" aria-label={`Address your browser ended on for ${server.name}`} onChange={e => setPasted(p => ({ ...p, [server.name]: e.target.value }))}/>
+                <button type="submit" disabled={busy}>Finish sign-in</button>
+              </form>}
               {server.signInError && <small className="mcp-server-note" role="note">The last sign-in failed: {server.signInError}</small>}
             </div>
             <div className="mcp-server-actions">

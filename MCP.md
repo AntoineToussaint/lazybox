@@ -194,6 +194,11 @@ sequenceDiagram
 - The browser returns to a loopback port the Runner opens for that sign-in
   (RFC 8252); a page with another `state` is refused. The sign-in gives up
   after 10 minutes.
+- A browser on another computer (a phone, a remote desktop) cannot reach
+  that loopback port: the service's answer lands on a page that does not
+  load, whose address holds the code and state. Settings asks for that
+  address while a sign-in waits, and `CompleteMcpSignIn` finishes it with
+  the same checks: the state must be this sign-in's.
 - Tokens live in the Runner's state, owner only, keyed by server name, with
   the URL they were issued for: a changed URL signs in again. Removing the
   server forgets its sign-in; `SignOutMcpServer` forgets it alone.
@@ -202,10 +207,19 @@ sequenceDiagram
   Claude Code runs whenever it connects and whose output replaces the
   headers: a long session outlives its token and a Runner restart. The
   helper calls `GetMcpHeaders` with the agent's own credential; the Runner
-  answers only for a server that agent's provider and purpose are given.
+  answers only for a server that agent's provider and purpose are given, and
+  only while the server has the URL the agent started with: the helper is
+  `lazybox mcp headers NAME --url-sha256 HEX` (`mcpservers.URLFingerprint`).
+  A server edited or replaced under the same name, and signed in again,
+  never gives its token to a session started on the old URL; that session
+  is told to restart.
   Codex and ACP agents keep the header they started with until they restart.
 - A refresh the service refuses (`invalid_grant`) drops the token, and the
   catalog says *needs sign-in* with the reason.
+- Each sign-in and sign-out starts a new generation of the server's
+  sign-in. A refresh asked under one generation is dropped if another began
+  meanwhile: a sign-out during a refresh stays a sign-out, and a refused old
+  refresh never removes a newer sign-in.
 
 ### Services
 
@@ -233,11 +247,21 @@ subscription has which instead:
   (`McpCatalog.connector_accounts`); a failed listing keeps the last one with
   the reason.
 - While connectors are on in Lazybox (Settings → Documents and connectors),
-  automatic switching at a limit prefers a subscription that has every
-  connector of the current one, and a switch that loses some says so in the
-  conversation: *Switched to Work · without Slack (claude.ai connector of
-  Personal)* (`rotation.Adapter.Missing`, `profile_changed`
-  `missingConnectors`).
+  a conversation keeps its connectors across a switch, or the person is told
+  before (`rotation.Adapter.Missing`, `Bench.MissingConnectors`):
+  - Switching by itself at a limit goes only to a subscription **known** to
+    have every connector of the current one. It is decided before the
+    running attempt stops. When the subscriptions with capacity lack one,
+    or were never listed, the conversation does not switch: it stops at the
+    limit and says what each would lose ("Personal lacks Slack", "Work has
+    not listed its claude.ai connectors"), and the person chooses.
+  - The switch picker says, next to each subscription, what moving there
+    would lose: *without Slack*, or *claude.ai connectors not listed*.
+  - A switch the person makes anyway says it in the conversation: *Switched
+    to Work · without Slack (claude.ai connector of Personal)*
+    (`profile_changed` `missingConnectors`, `connectorsUnknown`).
+  - A conversation on a subscription never listed, or whose account has no
+    connectors, has nothing known to lose.
 
 ## What a conversation connected to
 
@@ -313,6 +337,6 @@ cannot answer: there `/mcp` opens Settings → MCP servers.
 | Headers helper | `cmd/lazybox/mcp.go` (`lazybox mcp headers`) |
 | Connector listing | `adapters/claude/connectors.go`, `workers/claude-sdk/src/connectors.ts`; `rotation.Adapter.Missing` |
 | Adapters | `adapters/claude/claude.go` (`open`), `adapters/codex/mcp.go`, `adapters/acp/mcp.go`; `workers/claude-sdk/src/mcp.ts` |
-| Wire | `GetMcpCatalog`, `SaveMcpServer`, `RemoveMcpServer`, `SetMcpServerEnabled`, `ImportMcpServer`, `AddMcpPreset`, `StartMcpSignIn`, `SignOutMcpServer`, `RefreshMcpConnectors` in `proto/api.proto`, owner only; `GetMcpHeaders`, an agent's for its own servers (`internal/transport/mcp_servers.go`, `auth.go`) |
+| Wire | `GetMcpCatalog`, `SaveMcpServer`, `RemoveMcpServer`, `SetMcpServerEnabled`, `ImportMcpServer`, `AddMcpPreset`, `StartMcpSignIn`, `CompleteMcpSignIn`, `SignOutMcpServer`, `RefreshMcpConnectors` in `proto/api.proto`, owner only; `GetMcpHeaders`, an agent's for its own servers (`internal/transport/mcp_servers.go`, `auth.go`) |
 | Client | `McpSettings.tsx`, `McpServersCard.tsx`, `mcp-model.ts`, `mcp.css`; `/mcp` in `slash-commands.ts`; the one-card fold in `transcript-model.ts` |
 | Tests | `mcpservers/*_test.go`, `internal/runner/mcp_servers_test.go`, `internal/transport/mcp_servers_test.go`, adapter tests, `scripts/mcp-model.test.ts`, `workers/claude-sdk/src/mcp.test.ts`, the `mcp` UI gate (`scripts/test-mcp.mjs`, `fixtures/mcp-ui-fake.mjs`) |

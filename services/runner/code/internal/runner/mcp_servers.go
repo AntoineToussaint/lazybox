@@ -73,7 +73,7 @@ func (b *Bench) mcpServersFor(purpose, provider string) []agent.MCPServer {
 				}
 			}
 			if provider == "claude" {
-				server.HeadersHelper = b.mcpHeadersHelper(s.Name)
+				server.HeadersHelper = b.mcpHeadersHelper(s)
 			}
 		}
 		out = append(out, server)
@@ -92,9 +92,11 @@ func (b *Bench) ctxOrBackground() context.Context {
 }
 
 // mcpHeadersHelper is the command Claude runs for a signed-in server's
-// headers: the CLI asks the Runner with the agent's own credential. Empty
+// headers: the CLI asks the Runner with the agent's own credential, naming
+// the server and the URL the agent was given, so that a server changed or
+// replaced since never gives its token to this session (MCPHeaders). Empty
 // when the Runner does not know its CLI.
-func (b *Bench) mcpHeadersHelper(name string) string {
+func (b *Bench) mcpHeadersHelper(s mcpservers.Server) string {
 	if b.Config.CLIDir == "" {
 		return ""
 	}
@@ -102,7 +104,7 @@ func (b *Bench) mcpHeadersHelper(name string) string {
 	if strings.ContainsAny(cli, " \t\n'\"\\$`") {
 		return ""
 	}
-	return cli + " mcp headers " + name
+	return cli + " mcp headers " + s.Name + " --url-sha256 " + mcpservers.URLFingerprint(s.URL)
 }
 
 // localMCP are the servers of the person's own configuration agents are
@@ -265,9 +267,11 @@ func (b *Bench) SignOutMCPServer(name string) error {
 }
 
 // MCPHeaders are the headers of signed-in server name for the agent of
-// execution id: only a server that agent is given now. Owner calls (id "")
-// may ask for any.
-func (b *Bench) MCPHeaders(ctx context.Context, id, name string) (map[string]string, error) {
+// execution id: only a server that agent is given now, and only while the
+// server has the URL the agent started with (fingerprint,
+// mcpservers.URLFingerprint), which an agent must name. Owner calls (id "")
+// may ask for any, and name a fingerprint or not.
+func (b *Bench) MCPHeaders(ctx context.Context, id, name, fingerprint string) (map[string]string, error) {
 	server, err := b.mcpServer(name)
 	if err != nil {
 		return nil, err
@@ -280,6 +284,12 @@ func (b *Bench) MCPHeaders(ctx context.Context, id, name string) (map[string]str
 		if !agent.TypeOf(e.Purpose).Integrations || !server.For(e.Profile.Provider) {
 			return nil, errors.New("this agent is not given that MCP server")
 		}
+		if fingerprint == "" {
+			return nil, errors.New("name the server's URL (--url-sha256) the agent was started with")
+		}
+	}
+	if fingerprint != "" && fingerprint != mcpservers.URLFingerprint(server.URL) {
+		return nil, errors.New(name + " changed since this agent started: restart the agent to use it")
 	}
 	if !server.OAuth || b.MCPSignIns == nil {
 		return nil, errors.New("that MCP server does not sign in through Lazybox")
@@ -294,6 +304,18 @@ func (b *Bench) MCPHeaders(ctx context.Context, id, name string) (map[string]str
 		return nil, errors.New(name + " is not signed in: sign in in Settings → MCP servers")
 	}
 	return headers, nil
+}
+
+// CompleteMCPSignIn finishes the sign-in of server name with the address
+// the person's browser ended on (mcpservers.SignIns.Complete).
+func (b *Bench) CompleteMCPSignIn(name, address string) error {
+	if _, err := b.mcpServer(name); err != nil {
+		return err
+	}
+	if b.MCPSignIns == nil {
+		return errNoMCP
+	}
+	return b.MCPSignIns.Complete(name, address)
 }
 
 func (b *Bench) mcpServer(name string) (mcpservers.Server, error) {

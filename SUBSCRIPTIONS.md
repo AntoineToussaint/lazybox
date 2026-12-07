@@ -461,20 +461,48 @@ subscriptions (`SubscriptionState/shared`, `accounts.Share`):
 | Skills (`skills/*`, not `skills/synced`, the account's own) | linked to the store | linked to the store |
 | User instructions | `CLAUDE.md` linked | `AGENTS.md` linked |
 | Sub-agents, slash commands, output styles | `agents/*`, `commands/*`, `output-styles/*` linked | — |
+| Settings: hooks, permissions, model and other preferences | `settings.json` linked to the person's, without account keys | not shared (`config.toml` mixes providers and credentials) |
 | Auto-memory | the session's `autoMemoryDirectory` is the project's shared memory | — |
 | MCP servers | the Runner's list and the person's own ([MCP.md](MCP.md)) | same |
+
+**The person's own configuration is the first layer** (`accounts.Personal`,
+located as the tools locate it: `CLAUDE_CONFIG_DIR` or `~/.claude`,
+`CODEX_HOME` or `~/.codex`). Its instructions, skills, sub-agents, commands
+and output styles are linked into the store wherever the store has none of
+that name, so a subscription that never had them reads them, and a change
+the person makes reaches every subscription. Its `settings.json` is copied
+to the store at each agent start without the keys that belong to an account
+or carry a credential (`env`, `apiKeyHelper`, `forceLoginMethod`,
+`forceLoginOrgUUID`, `awsAuthRefresh`, `awsCredentialExport`,
+`otelHeadersHelper`, `primaryApiKey`), nor Lazybox's own connectors setting
+or plugins (`enabledPlugins`, `extraKnownMarketplaces`: plugins are not
+shared). A subscription's own `settings.json` is moved to `shared/backups/`
+and replaced by a link to that copy. The person's directory is read, never
+written. Where the store already holds a subscriptions' version of an entry,
+that version stays the shared one and the difference is logged. Lazybox's own
+session settings (permission mode, connectors) still apply on top, and a
+reviewer reads no settings at all.
 
 - **Memory.** Claude Code refuses to read memory through a link, so the
   session is pointed at the store with its `autoMemoryDirectory` setting,
   keyed by the project's repository root (every worktree of a repository
-  shares one memory). Memory a subscription wrote before is merged into the
-  store once: files by name, `MEMORY.md` indexes line by line.
+  shares one memory): the root's path made readable plus 12 hex digits of
+  its SHA-256, so two repositories never share a memory even where Claude
+  Code's own name for them is the same (`/src/foo-bar`, `/src/foo/bar`).
+  Memory a subscription wrote before is merged in: files by name,
+  `MEMORY.md` indexes line by line. It was kept under Claude Code's lossy
+  name, so the first repository to start claims that name
+  (`.claimed-by`), and memory under a name another repository claimed is
+  never merged automatically (the Runner logs it).
 - **Conflicts.** When two subscriptions hold different versions of one
   entry, the newer is kept and the other moved under `shared/backups/`;
   nothing is deleted.
 - **Stays per subscription:** credentials, `.claude.json` and `auth.json`,
-  settings, transcripts, caches and databases, and the account's synced
-  skills. The person's own CLI sign-in keeps its own directory and memory:
+  transcripts, caches and databases, the account's synced skills, and
+  settings when the person has no `settings.json` of their own. A setting a
+  session changes in its subscription's `settings.json` lands in the store's
+  copy, which the person's own replaces at the next agent start: change
+  settings in the person's own configuration. The person's own CLI sign-in keeps its own directory and memory:
   it is theirs, and Lazybox does not move it.
 - claude.ai connectors belong to the account and cannot be shared; Lazybox
   lists them per subscription and warns when a switch loses one

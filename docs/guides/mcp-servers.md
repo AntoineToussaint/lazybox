@@ -63,6 +63,11 @@ agent on every subscription can use it, Claude, Codex and ACP agents alike.
 You sign in once; Lazybox keeps the sign-in and renews it. **Sign out**
 forgets it.
 
+On a phone or another computer, the service sends your browser back to a
+page that does not load (it is on the Runner's computer). Copy that page's
+address, paste it under the server in Settings and choose **Finish
+sign-in**.
+
 GitHub takes a personal access token instead: create one on GitHub, paste it
 and **Add**. A server you add by hand can sign in the same way: tick **Signs
 in through the browser** for a remote server.
@@ -74,9 +79,10 @@ Claude subscription has its own, and Lazybox cannot copy them from one
 account to another. **Claude.ai connectors by subscription** shows which
 subscription has which (**Refresh** asks each one). Where a service is in
 **Services**, add it there instead and it reaches every subscription. When
-connectors are on and a conversation moves to another subscription at a
-limit, Lazybox prefers one with the same connectors, and the conversation
-says if one was lost.
+connectors are on, a conversation switches by itself at a limit only to a
+subscription known to have the same connectors. If none has, it stops and
+tells you what each would lose, so you choose. The switch list shows the same
+thing next to each subscription, e.g. *without Slack*.
 
 ## Choose which agents get a server
 

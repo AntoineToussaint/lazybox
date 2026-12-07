@@ -58,9 +58,13 @@ of your workspace, where you watch it run.
   time. Browser sign-in needs the browser on the same computer as the Runner.
 - **What every subscription shares**: a subscription only decides which
   account pays. Your memory of each project, your skills, sub-agents, slash
-  commands, personal instructions (`CLAUDE.md`, Codex's `AGENTS.md`) and your
-  MCP servers are the same on every named subscription, so a conversation
-  that moves to another one at a limit still knows what you taught it. The
+  commands, personal instructions (`CLAUDE.md`, Codex's `AGENTS.md`), your
+  Claude settings (hooks, permissions, model; never sign-in or key
+  settings) and your MCP servers are the same on every named subscription,
+  starting from your own `~/.claude` and `~/.codex`, so a conversation that
+  moves to another one at a limit still knows what you taught it. Change
+  settings in your own Claude Code; plugins and Codex's `config.toml` are not
+  shared. The
   first time, Lazybox merges what each subscription had learned and keeps any
   older copy under `shared/backups`. Only claude.ai connectors stay with
   their account ([MCP servers](mcp-servers.md#your-claudeai-connectors-per-subscription)).

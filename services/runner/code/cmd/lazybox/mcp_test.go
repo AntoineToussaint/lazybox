@@ -11,10 +11,11 @@ import (
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 )
 
-type fakeMCP struct{ asked []string }
+type fakeMCP struct{ asked, fingerprints []string }
 
 func (f *fakeMCP) GetMcpHeaders(_ context.Context, r *connect.Request[pb.GetMcpHeadersRequest]) (*connect.Response[pb.McpHeaders], error) {
 	f.asked = append(f.asked, r.Msg.Name)
+	f.fingerprints = append(f.fingerprints, r.Msg.UrlSha256)
 	if r.Msg.Name != "notion" {
 		return nil, connect.NewError(connect.CodePermissionDenied, nil)
 	}
@@ -25,8 +26,11 @@ func (f *fakeMCP) GetMcpHeaders(_ context.Context, r *connect.Request[pb.GetMcpH
 func TestMCPHeadersPrintsOneJSONObject(t *testing.T) {
 	f := &fakeMCP{}
 	var out bytes.Buffer
-	if err := mcpCommand(context.Background(), f, []string{"headers", "notion"}, &out); err != nil {
+	if err := mcpCommand(context.Background(), f, []string{"headers", "notion", "--url-sha256", "abc123"}, &out); err != nil {
 		t.Fatal(err)
+	}
+	if f.fingerprints[0] != "abc123" {
+		t.Fatalf("sent fingerprint %q", f.fingerprints[0])
 	}
 	var headers map[string]string
 	if err := json.Unmarshal(out.Bytes(), &headers); err != nil || headers["Authorization"] != "Bearer fresh" || len(headers) != 1 {

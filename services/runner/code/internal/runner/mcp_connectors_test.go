@@ -55,22 +55,26 @@ func TestConnectorsAreListedPerSubscriptionAndCompared(t *testing.T) {
 	if _, ok := byID["codex-default"]; ok {
 		t.Fatal("a Codex subscription is listed")
 	}
-	if got := b.MissingConnectors("claude-work", "claude-home"); got != nil {
-		t.Fatalf("with connectors off, a switch loses %v", got)
+	if got, known := b.MissingConnectors("claude-work", "claude-home"); got != nil || !known {
+		t.Fatalf("with connectors off, a switch loses %v (%v)", got, known)
 	}
 	prefs := b.Preferences.Snapshot()
 	prefs.ClaudeAIConnectors = true
 	if err = b.Preferences.Save(prefs); err != nil {
 		t.Fatal(err)
 	}
-	if got := b.MissingConnectors("claude-work", "claude-home"); !slices.Equal(got, []string{"Slack"}) {
-		t.Fatalf("work → home loses %v", got)
+	if got, known := b.MissingConnectors("claude-work", "claude-home"); !slices.Equal(got, []string{"Slack"}) || !known {
+		t.Fatalf("work → home loses %v (%v)", got, known)
 	}
-	if got := b.MissingConnectors("claude-home", "claude-work"); len(got) != 0 {
-		t.Fatalf("home → work loses %v", got)
+	if got, known := b.MissingConnectors("claude-home", "claude-work"); len(got) != 0 || !known {
+		t.Fatalf("home → work loses %v (%v)", got, known)
 	}
-	if got := b.MissingConnectors("claude-work", "claude-never"); got != nil {
-		t.Fatalf("a subscription never listed is assumed to lose %v", got)
+	// A subscription never listed is unknown, not a match.
+	if got, known := b.MissingConnectors("claude-work", "claude-never"); got != nil || known {
+		t.Fatalf("a subscription never listed: %v, known %v", got, known)
+	}
+	if _, known := b.MissingConnectors("claude-never", "claude-work"); !known {
+		t.Fatal("a conversation on a subscription never listed has nothing known to lose")
 	}
 	// Kept across a restart; a failed listing keeps the last one.
 	fail = true

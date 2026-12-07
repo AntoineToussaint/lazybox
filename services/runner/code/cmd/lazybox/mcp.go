@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 
@@ -25,10 +26,12 @@ type mcpAPI interface {
 }
 
 const mcpUsage = `Usage:
-  lazybox mcp headers NAME
+  lazybox mcp headers NAME [--url-sha256 HEX]
 
 Prints the HTTP headers of the MCP server NAME, which Lazybox signed in to,
-as a JSON object. Claude Code runs it as the server's headersHelper.`
+as a JSON object. Claude Code runs it as the server's headersHelper. HEX
+names the server's URL when the agent started: once the server's URL has
+changed, the Runner refuses (an agent must give it).`
 
 func mcpVerb(ctx context.Context, endpointPath string, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
@@ -44,10 +47,17 @@ func mcpVerb(ctx context.Context, endpointPath string, args []string, stdout, st
 }
 
 func mcpCommand(ctx context.Context, client mcpAPI, args []string, stdout io.Writer) error {
-	if len(args) != 2 || args[0] != "headers" || args[1] == "" {
+	if len(args) < 2 || args[0] != "headers" {
 		return errors.New(mcpUsage)
 	}
-	response, err := client.GetMcpHeaders(ctx, connect.NewRequest(&pb.GetMcpHeadersRequest{Name: args[1]}))
+	flags := flag.NewFlagSet("mcp headers", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	fingerprint := flags.String("url-sha256", "", "the server's URL fingerprint when the agent started")
+	rest, err := parseInterleaved(flags, args[1:])
+	if err != nil || len(rest) != 1 || rest[0] == "" {
+		return errors.New(mcpUsage)
+	}
+	response, err := client.GetMcpHeaders(ctx, connect.NewRequest(&pb.GetMcpHeadersRequest{Name: rest[0], UrlSha256: *fingerprint}))
 	if err != nil {
 		return err
 	}

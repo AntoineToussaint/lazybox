@@ -9,17 +9,22 @@ import (
 // shareSubscription links p's private provider directory to the store every
 // subscription shares (accounts.Share): before an agent starts on p, it sees
 // the memory, skills, sub-agents, commands and instructions any of the
-// person's subscriptions wrote. A failure is logged and the agent starts
+// person's subscriptions wrote, and the person's own configuration
+// (accounts.Personal): their instructions, skills, sub-agents, commands and
+// settings without account keys. A failure is logged and the agent starts
 // anyway: what it misses is shared at its next start.
 func (b *Bench) shareSubscription(p accounts.Profile) {
 	if b.Config.SubscriptionState == "" {
 		return
 	}
-	report, err := accounts.Share(accounts.SharedStore(b.Config.SubscriptionState), p)
+	// The person's own configuration is located the way their tools locate
+	// it (Config.MCPEnvironment); a Runner told no environment, as tests
+	// are, reads none of it.
+	report, err := accounts.Share(accounts.SharedStore(b.Config.SubscriptionState), p, accounts.PersonalDirs(b.Config.MCPEnvironment))
 	if err != nil {
 		log.Printf("subscription %s: sharing memory and skills: %v", p.ID, err)
 	}
-	if report.Adopted+report.Merged+report.BackedUp > 0 {
+	if report.Adopted+report.Merged+report.BackedUp+report.Personal > 0 {
 		log.Printf("subscription %s: %s", p.ID, report)
 	}
 }

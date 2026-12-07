@@ -80,13 +80,26 @@ type SignIns struct {
 	tokens  map[string]Token
 	pending map[string]*pendingSignIn
 	failed  map[string]string
+	// generation counts each server's sign-ins and sign-outs: a refresh
+	// started under one generation never lands in another (Header).
+	generation map[string]uint64
 	// refreshing serializes refreshes of one server: a refresh token may be
 	// good for one use.
 	refreshing map[string]*sync.Mutex
 }
 
+// pendingSignIn is a sign-in waiting for the browser's answer: on the
+// loopback address, or pasted by the person (Complete) when their browser is
+// not on the Runner's computer.
 type pendingSignIn struct {
-	cancel context.CancelFunc
+	cancel                 context.CancelFunc
+	flow                   context.Context
+	server                 Server
+	auth                   authServer
+	state, verifier        string
+	redirect               string
+	clientID, clientSecret string
+	done                   chan error
 }
 
 // OpenSignIns loads the tokens kept at path (absent is none).
@@ -94,7 +107,7 @@ func OpenSignIns(path string) (*SignIns, error) {
 	if !filepath.IsAbs(path) {
 		return nil, errors.New("absolute MCP token path required")
 	}
-	s := &SignIns{path: path, tokens: map[string]Token{}, pending: map[string]*pendingSignIn{}, failed: map[string]string{}, refreshing: map[string]*sync.Mutex{}}
+	s := &SignIns{path: path, tokens: map[string]Token{}, pending: map[string]*pendingSignIn{}, failed: map[string]string{}, refreshing: map[string]*sync.Mutex{}, generation: map[string]uint64{}}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil
@@ -135,6 +148,7 @@ func (s *SignIns) Forget(name string) error {
 		delete(s.pending, name)
 	}
 	delete(s.failed, name)
+	s.generation[name]++
 	if _, ok := s.tokens[name]; !ok {
 		return nil
 	}
@@ -197,16 +211,15 @@ func (s *SignIns) Start(ctx context.Context, server Server) (string, error) {
 	}
 
 	flow, cancel := context.WithTimeout(context.Background(), signInTimeout)
+	mine := &pendingSignIn{cancel: cancel, flow: flow, server: server, auth: auth, state: state, verifier: verifier, redirect: redirect, clientID: clientID, clientSecret: clientSecret, done: make(chan error, 1)}
 	s.mu.Lock()
 	if old := s.pending[server.Name]; old != nil {
 		old.cancel()
 	}
-	mine := &pendingSignIn{cancel: cancel}
 	s.pending[server.Name] = mine
 	delete(s.failed, server.Name)
 	s.mu.Unlock()
 
-	done := make(chan error, 1)
 	httpServer := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/callback" {
 			http.NotFound(w, r)
@@ -217,17 +230,7 @@ func (s *SignIns) Start(ctx context.Context, server Server) (string, error) {
 			http.Error(w, "This sign-in page is out of date. Start the sign-in again in Lazybox.", http.StatusBadRequest)
 			return
 		}
-		var err error
-		if problem := values.Get("error"); problem != "" {
-			err = fmt.Errorf("%s refused the sign-in: %s", hostOf(server.URL), strings.TrimSpace(problem+" "+values.Get("error_description")))
-		} else {
-			var t Token
-			t, err = s.exchange(flow, auth.Token, url.Values{"grant_type": {"authorization_code"}, "code": {values.Get("code")}, "redirect_uri": {redirect}, "code_verifier": {verifier}}, clientID, clientSecret, auth.Resource)
-			if err == nil {
-				t.ClientID, t.ClientSecret, t.TokenURL, t.Resource, t.URL = clientID, clientSecret, auth.Token, auth.Resource, server.URL
-				err = s.keep(server.Name, t)
-			}
-		}
+		err := s.finish(mine, values)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if err != nil {
 			w.WriteHeader(http.StatusBadGateway)
@@ -235,16 +238,12 @@ func (s *SignIns) Start(ctx context.Context, server Server) (string, error) {
 		} else {
 			fmt.Fprintf(w, "<!doctype html><title>Lazybox</title><p>Lazybox is signed in to %s. Every agent can use it now; you can close this page.</p>", html.EscapeString(server.Name))
 		}
-		select {
-		case done <- err:
-		default:
-		}
 	})}
 	go httpServer.Serve(listener)
 	go func() {
 		var err error
 		select {
-		case err = <-done:
+		case err = <-mine.done:
 		case <-flow.Done():
 			if errors.Is(flow.Err(), context.DeadlineExceeded) {
 				err = errors.New("the sign-in was not finished in the browser in time")
@@ -267,6 +266,70 @@ func (s *SignIns) Start(ctx context.Context, server Server) (string, error) {
 	return page, nil
 }
 
+// finish turns the browser's answer into a kept token, and ends the
+// sign-in. The caller checked the answer's state.
+func (s *SignIns) finish(p *pendingSignIn, values url.Values) error {
+	var err error
+	if problem := values.Get("error"); problem != "" {
+		err = fmt.Errorf("%s refused the sign-in: %s", hostOf(p.server.URL), strings.TrimSpace(problem+" "+values.Get("error_description")))
+	} else if values.Get("code") == "" {
+		err = errors.New("the address has no sign-in code")
+	} else {
+		var t Token
+		t, err = s.exchange(p.flow, p.auth.Token, url.Values{"grant_type": {"authorization_code"}, "code": {values.Get("code")}, "redirect_uri": {p.redirect}, "code_verifier": {p.verifier}}, p.clientID, p.clientSecret, p.auth.Resource)
+		if err == nil {
+			t.ClientID, t.ClientSecret, t.TokenURL, t.Resource, t.URL = p.clientID, p.clientSecret, p.auth.Token, p.auth.Resource, p.server.URL
+			err = s.signedIn(p, t)
+		}
+	}
+	select {
+	case p.done <- err:
+	default:
+	}
+	return err
+}
+
+// signedIn keeps the token of sign-in p, unless it was replaced or
+// cancelled meanwhile: a new sign-in generation.
+func (s *SignIns) signedIn(p *pendingSignIn, t Token) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.pending[p.server.Name] != p {
+		return errors.New("this sign-in was replaced or cancelled; start it again")
+	}
+	s.generation[p.server.Name]++
+	s.tokens[p.server.Name] = t
+	delete(s.failed, p.server.Name)
+	return s.writeLocked()
+}
+
+// Complete finishes the sign-in of server name with the address the
+// person's browser ended on, pasted into Lazybox. The browser returns to
+// the Runner's loopback address, which a browser on another computer (a
+// phone, a remote desktop) cannot reach: its address bar still holds the
+// answer.
+func (s *SignIns) Complete(name, address string) error {
+	s.mu.Lock()
+	p := s.pending[name]
+	s.mu.Unlock()
+	if p == nil {
+		return errors.New("no sign-in to " + name + " is waiting: start it again")
+	}
+	address = strings.TrimSpace(address)
+	u, err := url.Parse(address)
+	if err != nil {
+		return errors.New("that is not the address of the sign-in page")
+	}
+	values := u.Query()
+	if len(values) == 0 && !strings.Contains(address, "://") {
+		values, _ = url.ParseQuery(strings.TrimPrefix(address, "?"))
+	}
+	if values.Get("state") != p.state {
+		return errors.New("that address is from another sign-in: copy the address your browser ended on after this sign-in")
+	}
+	return s.finish(p, values)
+}
+
 // Header is the header an agent sends server with: a token valid now,
 // refreshed when it expires soon. Nil when the server is not signed in.
 func (s *SignIns) Header(ctx context.Context, server Server) (map[string]string, error) {
@@ -284,6 +347,7 @@ func (s *SignIns) Header(ctx context.Context, server Server) (map[string]string,
 	defer lock.Unlock()
 	s.mu.Lock()
 	t, ok := s.tokens[server.Name]
+	generation := s.generation[server.Name]
 	s.mu.Unlock()
 	if !ok || !t.usable(server.URL) {
 		return nil, nil
@@ -294,12 +358,16 @@ func (s *SignIns) Header(ctx context.Context, server Server) (map[string]string,
 			var refused *refusal
 			if errors.As(err, &refused) {
 				// The service no longer honours the sign-in: ask for a new one.
+				// Only the sign-in it was asked under: a sign-out or a new
+				// sign-in meanwhile is not undone.
 				s.mu.Lock()
-				delete(s.tokens, server.Name)
-				s.failed[server.Name] = "the sign-in expired; sign in again"
-				_ = s.writeLocked()
+				if s.generation[server.Name] == generation {
+					delete(s.tokens, server.Name)
+					s.failed[server.Name] = "the sign-in expired; sign in again"
+					_ = s.writeLocked()
+				}
 				s.mu.Unlock()
-				return nil, nil
+				return s.current(server), nil
 			}
 			return nil, err
 		}
@@ -307,7 +375,18 @@ func (s *SignIns) Header(ctx context.Context, server Server) (map[string]string,
 			next.RefreshToken = t.RefreshToken
 		}
 		next.ClientID, next.ClientSecret, next.TokenURL, next.Resource, next.URL = t.ClientID, t.ClientSecret, t.TokenURL, t.Resource, t.URL
-		if err = s.keep(server.Name, next); err != nil {
+		s.mu.Lock()
+		if s.generation[server.Name] != generation {
+			// Signed out, or signed in again, while the refresh was asked:
+			// that sign-in stands, and this token is dropped.
+			s.mu.Unlock()
+			return s.current(server), nil
+		}
+		s.tokens[server.Name] = next
+		delete(s.failed, server.Name)
+		err = s.writeLocked()
+		s.mu.Unlock()
+		if err != nil {
 			return nil, err
 		}
 		t = next
@@ -318,12 +397,16 @@ func (s *SignIns) Header(ctx context.Context, server Server) (map[string]string,
 	return map[string]string{"Authorization": "Bearer " + t.AccessToken}, nil
 }
 
-func (s *SignIns) keep(name string, t Token) error {
+// current is the header of the sign-in kept now, without a refresh: nil
+// when there is none or it has expired.
+func (s *SignIns) current(server Server) map[string]string {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.tokens[name] = t
-	delete(s.failed, name)
-	return s.writeLocked()
+	t, ok := s.tokens[server.Name]
+	s.mu.Unlock()
+	if !ok || !t.usable(server.URL) || (!t.Expiry.IsZero() && time.Now().After(t.Expiry)) {
+		return nil
+	}
+	return map[string]string{"Authorization": "Bearer " + t.AccessToken}
 }
 
 func (s *SignIns) writeLocked() error {
@@ -536,6 +619,14 @@ func (s *SignIns) getJSON(ctx context.Context, target string, into any) error {
 		return errors.New(res.Status)
 	}
 	return json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(into)
+}
+
+// URLFingerprint names a server's URL to an agent's headers helper: the
+// first 16 hex digits of its SHA-256. The Runner gives headers only while
+// the server still has the URL the agent started with.
+func URLFingerprint(serverURL string) string {
+	sum := sha256.Sum256([]byte(serverURL))
+	return fmt.Sprintf("%x", sum[:8])
 }
 
 func random(n int) string {

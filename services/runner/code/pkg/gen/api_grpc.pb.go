@@ -45,6 +45,7 @@ const (
 	RunnerService_ImportMcpServer_FullMethodName              = "/lazybox.bench.v1.RunnerService/ImportMcpServer"
 	RunnerService_AddMcpPreset_FullMethodName                 = "/lazybox.bench.v1.RunnerService/AddMcpPreset"
 	RunnerService_StartMcpSignIn_FullMethodName               = "/lazybox.bench.v1.RunnerService/StartMcpSignIn"
+	RunnerService_CompleteMcpSignIn_FullMethodName            = "/lazybox.bench.v1.RunnerService/CompleteMcpSignIn"
 	RunnerService_SignOutMcpServer_FullMethodName             = "/lazybox.bench.v1.RunnerService/SignOutMcpServer"
 	RunnerService_RefreshMcpConnectors_FullMethodName         = "/lazybox.bench.v1.RunnerService/RefreshMcpConnectors"
 	RunnerService_GetMcpHeaders_FullMethodName                = "/lazybox.bench.v1.RunnerService/GetMcpHeaders"
@@ -358,6 +359,10 @@ type RunnerServiceClient interface {
 	// that is given the server, whichever provider and subscription runs it,
 	// uses it. The catalog says when the sign-in finished.
 	StartMcpSignIn(ctx context.Context, in *StartMcpSignInRequest, opts ...grpc.CallOption) (*McpSignIn, error)
+	// Finishes a started sign-in with the address the person's browser ended
+	// on, pasted into Lazybox: the browser returns to the Runner's loopback
+	// address, which a browser on another computer cannot reach.
+	CompleteMcpSignIn(ctx context.Context, in *CompleteMcpSignInRequest, opts ...grpc.CallOption) (*McpCatalog, error)
 	// Forgets a server's sign-in.
 	SignOutMcpServer(ctx context.Context, in *SignOutMcpServerRequest, opts ...grpc.CallOption) (*McpCatalog, error)
 	// Lists again the claude.ai connectors of each Claude subscription
@@ -1189,6 +1194,16 @@ func (c *runnerServiceClient) StartMcpSignIn(ctx context.Context, in *StartMcpSi
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(McpSignIn)
 	err := c.cc.Invoke(ctx, RunnerService_StartMcpSignIn_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) CompleteMcpSignIn(ctx context.Context, in *CompleteMcpSignInRequest, opts ...grpc.CallOption) (*McpCatalog, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(McpCatalog)
+	err := c.cc.Invoke(ctx, RunnerService_CompleteMcpSignIn_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -3711,6 +3726,10 @@ type RunnerServiceServer interface {
 	// that is given the server, whichever provider and subscription runs it,
 	// uses it. The catalog says when the sign-in finished.
 	StartMcpSignIn(context.Context, *StartMcpSignInRequest) (*McpSignIn, error)
+	// Finishes a started sign-in with the address the person's browser ended
+	// on, pasted into Lazybox: the browser returns to the Runner's loopback
+	// address, which a browser on another computer cannot reach.
+	CompleteMcpSignIn(context.Context, *CompleteMcpSignInRequest) (*McpCatalog, error)
 	// Forgets a server's sign-in.
 	SignOutMcpServer(context.Context, *SignOutMcpServerRequest) (*McpCatalog, error)
 	// Lists again the claude.ai connectors of each Claude subscription
@@ -4363,6 +4382,9 @@ func (UnimplementedRunnerServiceServer) AddMcpPreset(context.Context, *AddMcpPre
 }
 func (UnimplementedRunnerServiceServer) StartMcpSignIn(context.Context, *StartMcpSignInRequest) (*McpSignIn, error) {
 	return nil, status.Error(codes.Unimplemented, "method StartMcpSignIn not implemented")
+}
+func (UnimplementedRunnerServiceServer) CompleteMcpSignIn(context.Context, *CompleteMcpSignInRequest) (*McpCatalog, error) {
+	return nil, status.Error(codes.Unimplemented, "method CompleteMcpSignIn not implemented")
 }
 func (UnimplementedRunnerServiceServer) SignOutMcpServer(context.Context, *SignOutMcpServerRequest) (*McpCatalog, error) {
 	return nil, status.Error(codes.Unimplemented, "method SignOutMcpServer not implemented")
@@ -5544,6 +5566,24 @@ func _RunnerService_StartMcpSignIn_Handler(srv interface{}, ctx context.Context,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RunnerServiceServer).StartMcpSignIn(ctx, req.(*StartMcpSignInRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_CompleteMcpSignIn_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CompleteMcpSignInRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).CompleteMcpSignIn(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_CompleteMcpSignIn_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).CompleteMcpSignIn(ctx, req.(*CompleteMcpSignInRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -9935,6 +9975,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "StartMcpSignIn",
 			Handler:    _RunnerService_StartMcpSignIn_Handler,
+		},
+		{
+			MethodName: "CompleteMcpSignIn",
+			Handler:    _RunnerService_CompleteMcpSignIn_Handler,
 		},
 		{
 			MethodName: "SignOutMcpServer",

@@ -281,6 +281,20 @@ try{
  await expect(notion).toContainText('Signing in…');
  fixture.mcp.signInDone('notion','the service refused the client');
  await expect(notion.getByRole('note')).toHaveText('The last sign-in failed: the service refused the client');
+ // From a browser that is not on the Runner's computer the service's answer never reaches the Runner: the person pastes the address it ended on.
+ await notion.getByRole('button',{name:'Sign in to notion'}).click();
+ await expect(notion).toContainText('Signing in…');
+ const pasteBox=notion.getByLabel('Address your browser ended on for notion');
+ await pasteBox.fill('http://127.0.0.1:50123/callback?code=c&state=stale');
+ await notion.getByRole('button',{name:'Finish sign-in'}).click();
+ await expect(section.getByRole('alert')).toContainText('another sign-in');
+ await pasteBox.fill('http://127.0.0.1:50123/callback?code=c&state=current');
+ await notion.getByRole('button',{name:'Finish sign-in'}).click();
+ await expect(section.getByRole('status')).toContainText('Signed in to notion.');
+ assert.deepEqual(last('CompleteMcpSignIn'),{name:'notion',address:'http://127.0.0.1:50123/callback?code=c&state=current'});
+ await expect(notion).toContainText('Signed in');
+ await notion.getByRole('button',{name:'Sign out of notion'}).click();
+ await expect(notion).toContainText('Needs sign-in');
  // A service that takes a token: the token goes in the header the service reads, and is never shown.
  const githubService=services.getByRole('listitem').filter({hasText:'GitHub'});
  await githubService.getByRole('button',{name:'Add GitHub'}).click();

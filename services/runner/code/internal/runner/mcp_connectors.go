@@ -187,19 +187,20 @@ func (b *Bench) connectorsOf(id string) ([]string, bool) {
 
 // MissingConnectors are the claude.ai connectors subscription from has and
 // subscription to lacks, as last listed: what a conversation moved from one
-// to the other loses. Empty when the setting keeps connectors off (no
-// conversation has them), or either was never listed.
-func (b *Bench) MissingConnectors(from, to string) []string {
+// to the other loses; and whether that is known. Nothing is lost while the
+// setting keeps connectors off (no conversation has them), or when from was
+// never listed or has none. It is not known when to was never listed.
+func (b *Bench) MissingConnectors(from, to string) ([]string, bool) {
 	if from == to || b.Preferences == nil || !b.Preferences.Snapshot().ClaudeAIConnectors {
-		return nil
+		return nil, true
 	}
 	have, ok := b.connectorsOf(from)
-	if !ok {
-		return nil
+	if !ok || len(have) == 0 {
+		return nil, true
 	}
 	next, ok := b.connectorsOf(to)
 	if !ok {
-		return nil
+		return nil, false
 	}
 	in := map[string]bool{}
 	for _, n := range next {
@@ -211,5 +212,5 @@ func (b *Bench) MissingConnectors(from, to string) []string {
 			out = append(out, n)
 		}
 	}
-	return out
+	return out, true
 }

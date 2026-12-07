@@ -68,19 +68,19 @@ overgeneralize from.
 | Behavior profile | How the agent acts (initiative, when to check in) | Per conversation |
 | **About you** | Who the person is and how to pitch to them | Every agent on the Runner |
 | Settings → Agents context | Instructions for agents | Every agent, or per provider |
-| Clone Me (extension) | Coding taste, answers to routine questions on the person's behalf, and **learning this profile** from conversations | Opt-in |
+| Know Me (extension) | Coding taste, answers to routine questions on the person's behalf, and **learning this profile** from conversations | Opt-in |
 | AGENTS.md | How to work in one repository | That repository |
 
-## Learned, then confirmed: Clone Me
+## Learned, then confirmed: Know Me
 
 There is one profile and two ways to fill it. Typing it in Settings needs
-nothing. **Learning** it is Clone Me's work, because learning sends excerpts
+nothing. **Learning** it is Know Me's work, because learning sends excerpts
 of conversations to a model, which is what its `answer:preferences` grant
 allows ([docs/reference/extensions.md](docs/reference/extensions.md)).
 
 ```mermaid
 flowchart TD
-  T[Teach Clone Me] -->|Learn from recent conversations| A[read-only assistant on the person's account]
+  T[Know Me page] -->|Learn from my conversations| A[read-only assistant on the person's account]
   A -->|proposals: field, text, level, quote| R{Runner check}
   R -->|quote is in a message the person sent| D[draft shown with its quote]
   R -->|quote missing, invented, or an agent's or tool's words| X[dropped]
@@ -89,10 +89,12 @@ flowchart TD
   P --> B[briefing section about-you]
 ```
 
-- **The interview holds the whole person.** Teach Clone Me shows the profile
-  above its coding preferences (style, verification, decisions to ask
-  about) and saves both. `CloneProfile.about_you` is the same profile
-  `RunnerSettings.about_you` is; an interview that leaves it out keeps it.
+- **One profile, one store.** The Know Me page shows this profile above its
+  coding preferences (style, verification, decisions to ask about), with the
+  same editor as Settings, and saves it the same way (`SaveRunnerSettings`).
+  A proposal an agent makes joins the same profile when added.
+  `CloneProfile.about_you` is that profile too, for an older client; a save
+  that leaves it out keeps it.
 - **Every proposal quotes the person.** The assistant returns up to eight
   entries, each with a verbatim quote. The Runner keeps one only if that
   quote is in a message the person sent, read from the journal's turn starts
@@ -103,7 +105,7 @@ flowchart TD
   only on two supporting messages and never to infer age, gender, health,
   origin, religion or politics. The Runner refuses unknown fields and levels
   and multi-line text, and does not propose what the profile already says.
-- **Nothing is saved by learning.** Proposals are drafts in the dialog. The
+- **Nothing is saved by learning.** Proposals are drafts on the page. The
   person adds the ones they accept and saves; only then are agents told.
 
 ## Agents propose, the person answers
@@ -181,7 +183,7 @@ review.
 
 ## One section of the briefing
 
-The coding preferences the person confirmed in Clone Me's interview (style,
+The coding preferences the person confirmed in Know Me (style,
 verification, decisions to ask about) describe the same person, so a coding
 agent is told them in the `about-you` section, after the profile and under
 the same frame. A conversation that was told them in the former `clone-me`

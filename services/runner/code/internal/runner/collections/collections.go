@@ -1331,3 +1331,33 @@ func (m *Manager) DeleteLocalBranch(ctx context.Context, id, branch string) erro
 	_, err := m.git(ctx, r.Path, "branch", "-d", "--", branch)
 	return err
 }
+
+// BranchFree reports whether a new workspace branch of this name would be a
+// fresh branch of the repository: no local branch has it, and no workspace
+// owns it, not even a deleted one whose branch a new workspace would resume.
+func (m *Manager) BranchFree(ctx context.Context, repositoryID, branch string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, ok := m.repos[repositoryID]
+	if !ok || r.Unavailable != "" {
+		return false, errors.New("repository unavailable")
+	}
+	if branch == "" || strings.HasPrefix(branch, "-") {
+		return false, errors.New("invalid branch name")
+	}
+	if _, err := m.git(ctx, r.Path, "check-ref-format", "refs/heads/"+branch); err != nil {
+		return false, err
+	}
+	for _, workspace := range m.items {
+		for _, member := range workspace.Members {
+			if member.CommonDir == m.common[r.ID] && member.Branch == branch {
+				return false, nil
+			}
+		}
+	}
+	if inUse, err := m.branchInUse(ctx, r, branch); err != nil || inUse {
+		return false, err
+	}
+	exists, err := m.branchExists(ctx, r.Path, branch)
+	return !exists, err
+}

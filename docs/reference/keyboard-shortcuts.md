@@ -62,6 +62,7 @@ Move between conversations and workspaces. Chords with ⌘ (Ctrl) work even whil
 | Go to file | `]] f` or `⌘P` | `]] f` or `Ctrl+P` |
 | Focus the sidebar | `]]` | `]]` |
 | Show PR cost dashboard | — | — |
+| Open Know Me | — | — |
 | Show missions | — | — |
 | Open the missions board | — | — |
 
@@ -80,6 +81,7 @@ Open the parts of the workspace in front.
 | Review changes with Codex | — | — |
 | Review changes with Claude | — | — |
 | Cancel review | — | — |
+| Review for lessons | — | — |
 | Browse files | `]] e` | `]] e` |
 | Open a terminal | — | — |
 | Open in Terminal | — | — |

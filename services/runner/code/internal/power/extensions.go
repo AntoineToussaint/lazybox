@@ -638,6 +638,9 @@ type ExtensionInfo struct {
 	Issues         []Issue           `json:"issues,omitempty"`
 	// Digest changes whenever any of its files changes: open panels reload.
 	Digest string `json:"digest"`
+	// ShippedUpdate is set on a copy of a bundled example the person edited:
+	// the version Lazybox ships now, which it offers and never applies.
+	ShippedUpdate *ShippedUpdate `json:"shippedUpdate,omitempty"`
 }
 
 // Effective are the grants and hosts a running panel holds: what the
@@ -734,6 +737,9 @@ type ExtensionsSnapshot struct {
 	// Retired are the installed extensions Lazybox removed because it no
 	// longer ships them (RetireUnshipped), oldest first.
 	Retired []RetiredExtension
+	// Updated are the installed copies of bundled examples Lazybox replaced
+	// with the version it ships now (RefreshShipped), oldest first.
+	Updated []UpdatedExtension
 }
 
 // Find returns the extension of this id.
@@ -790,12 +796,16 @@ type Extensions struct {
 	mu        sync.Mutex
 	approvals map[string]extensionApproval
 	retired   []RetiredExtension
-	snap      ExtensionsSnapshot
-	stamp     string
-	sessions  map[string]*ExtensionSession // content token → session
-	creds     map[string]*ExtensionSession // credential → session
-	server    *contentServer
-	closed    bool
+	updated   []UpdatedExtension
+	// edited is, by folder, whether it is an edited copy of a bundled example,
+	// for the digest it was read at: files are hashed again only when changed.
+	edited   map[string]editedMark
+	snap     ExtensionsSnapshot
+	stamp    string
+	sessions map[string]*ExtensionSession // content token → session
+	creds    map[string]*ExtensionSession // credential → session
+	server   *contentServer
+	closed   bool
 }
 
 // NewExtensions scans dir (the config folder's extensions/, which need not
@@ -807,6 +817,9 @@ func NewExtensions(dir, approvalsPath string) *Extensions {
 	}
 	if data, err := os.ReadFile(e.retiredPath()); err == nil {
 		_ = json.Unmarshal(data, &e.retired)
+	}
+	if data, err := os.ReadFile(e.updatedPath()); err == nil {
+		_ = json.Unmarshal(data, &e.updated)
 	}
 	e.Reload()
 	return e
@@ -847,7 +860,7 @@ func (e *Extensions) reloadLocked() (ExtensionsSnapshot, bool) {
 		return e.snap, false
 	}
 	e.stamp = stamp
-	e.snap = ExtensionsSnapshot{Dir: e.dir, Extensions: list, Revision: e.snap.Revision + 1, Retired: slices.Clone(e.retired)}
+	e.snap = ExtensionsSnapshot{Dir: e.dir, Extensions: list, Revision: e.snap.Revision + 1, Retired: slices.Clone(e.retired), Updated: slices.Clone(e.updated)}
 	e.revokeStaleLocked()
 	if e.diskScan != nil && !e.snap.diskScanEnabled() {
 		e.diskScan.cancel()
@@ -925,6 +938,9 @@ func (e *Extensions) scan(id string) ExtensionInfo {
 				info.Issues = append(info.Issues, Issue{Path: "panels." + panel.ID + ".entry", Line: 1, Message: fmt.Sprintf("%s is not in the extension's folder", panel.Entry), Severity: "error"})
 			}
 		}
+	}
+	if problem == "" && ExtensionIDPattern.MatchString(id) {
+		info.ShippedUpdate = e.shippedUpdateOf(id, folder, info.Digest, info.Manifest.Author)
 	}
 	info.State = e.stateOf(info)
 	return info

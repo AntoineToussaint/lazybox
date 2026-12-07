@@ -104,6 +104,8 @@ const tail = [
   { id: 'review.claude', title: 'Review changes with Claude', group: 'Workspace', icon: 'review', keys: '', scope: 'global', keywords: 'agent cross review findings second opinion claude' },
   // The review under way stops: its reviewer interrupted and ended, no further round; its findings kept (ReviewCancel.tsx).
   { id: 'review.cancel', title: 'Cancel review', group: 'Workspace', icon: 'stop', keys: '', scope: 'global', keywords: 'stop abort end agent cross review reviewer codex claude loop round' },
+  // Compound Engineering, while it is on: a conversation that reviews the page's conversation, or its workspace, for lessons with the person (LessonReview.tsx).
+  { id: 'lessons.review', title: 'Review for lessons', group: 'Workspace', icon: 'notes', keys: '', scope: 'global', keywords: 'compound engineering lessons learned retrospective agents.md claude.md instructions improve documentation' },
   { id: 'files.explorer', title: 'Browse files', group: 'Workspace', icon: 'folder', keys: '] ] e', scope: 'global', safe: true, keywords: 'explorer tree' },
   { id: 'terminal.open', title: 'Open a terminal', group: 'Workspace', icon: 'terminal', keys: '', scope: 'global', keywords: 'shell console' },
   // The person's own terminal app at the workspace's folder (handoff.tsx); a browser copies the cd.
@@ -181,6 +183,8 @@ const tail = [
   { id: 'chat.stop', title: 'Interrupt the agent', group: 'Conversation', icon: 'stop', keys: '', scope: 'global', keywords: '/stop cancel abort halt' },
   { id: 'chat.rename', title: 'Rename the conversation…', group: 'Conversation', icon: 'pencil', keys: '', scope: 'global', keywords: '/rename title name' },
   { id: 'cost-dashboard.open', title: 'Show PR cost dashboard', group: 'Go to', icon: 'activity', keys: '', scope: 'global', palette: false },
+  // Know Me's page (KnowMePage.tsx), on one entry of its answer log when given its id.
+  { id: 'know-me.open', title: 'Open Know Me', group: 'Go to', icon: 'activity', keys: '', scope: 'global', palette: false },
   { id: 'missions.open', title: 'Show missions', group: 'Go to', icon: 'target', keys: '', scope: 'global', safe: true, palette: false, keywords: '/mission tasks goals orchestrate' },
   { id: 'missions.page', title: 'Open the missions board', group: 'Go to', icon: 'target', keys: '', scope: 'global', safe: true, keywords: 'mission board timeline messages leases orchestrator agents plan' },
   { id: 'pulls.open', title: 'Show pull requests', group: 'Workspace', icon: 'pullRequest', keys: '', scope: 'global', safe: true, keywords: 'pull requests prs checks reviews merge github tracked' },

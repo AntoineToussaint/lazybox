@@ -55,7 +55,7 @@ try {
     let target = sheet;
     if (id === 'compound-engineering') {
       const doc = fixture.artifacts.agentPut({collectionId:'alpha',sessionId:'alpha-session',kind:'report',
-        title:'Compound Engineering · documentation review',
+        title:'Lessons · API handoff',
         content:'## Proposed change to AGENTS.md\nThe API team repeated the same verification step in two conversations.\n\n**Add to api/AGENTS.md**\n\nRun the API contract tests after changing a response field. The procedure is in docs/testing.md.\n\n**Evidence** · API handoff, event 14.'});
       const reader = await browser.newPage({viewport:{width:560,height:450},colorScheme});
       await reader.goto('http://127.0.0.1:'+server.httpServer.address().port+'/?view=artifact&collection=alpha&artifact='+doc.id+'#token='+fixture.token);
@@ -69,9 +69,11 @@ try {
     if (id === 'clone-me') {
       await sheet.getByRole('button',{name:'Allow and turn on'}).click();
       await expect(sheet).toHaveCount(0);
-      await page.getByRole('button',{name:'Teach Clone Me'}).click();
-      target = page.getByRole('dialog',{name:'Teach Clone Me'});
-      await target.getByRole('button',{name:'I prefer explicit errors.'}).click();
+      const knowMe = page.locator('section.know-me');
+      await knowMe.getByRole('button',{name:'Add “I prefer explicit errors.”'}).click();
+      await expect(knowMe.getByRole('list',{name:'Style items'})).toContainText('I prefer explicit errors.');
+      target = knowMe.locator('.settings-group').filter({has:page.getByRole('heading',{name:'How you work',exact:true})});
+      await target.scrollIntoViewIfNeeded();
     } else if (manifest.panels?.length) {
       await sheet.getByRole('button',{name:'Allow and turn on'}).click();
       await page.getByRole('region',{name:manifest.name+' details'}).getByRole('button',{name:'Open '+manifest.panels[0].title,exact:true}).click();
@@ -104,9 +106,6 @@ try {
       const clip = {x:box.x,y:box.y,width:Math.min(box.width,560),height:Math.min(box.height,height)};
       await page.screenshot({path:fileURLToPath(new URL(id+'/preview.jpg',root)),type:'jpeg',quality:35,clip});
     }
-    if (id === 'clone-me') {
-      await target.getByRole('button',{name:'Save preferences'}).click();
-      await expect(target).toHaveCount(0);
-    } else if (!manifest.panels?.length) await sheet.getByRole('button',{name:'Not now'}).click();
+    if (id !== 'clone-me' && !manifest.panels?.length) await sheet.getByRole('button',{name:'Not now'}).click();
   }
 } catch (error) { console.error(error); throw error; } finally { await browser.close(); await server.close(); await fixture.close(); }

@@ -12,7 +12,8 @@ import { copyText, showMenuNotice, type MenuItem } from './ContextMenu';
 import { openPeek } from './Peek';
 import { conversationHandoffItems } from './handoff';
 import { useDeleteConversation } from './useDeleteConversation';
-import { ConfirmDialog } from './ConfirmDialog';
+import { ArchiveConversationDialog } from './CloseDialogs';
+import { REVIEW_FOR_LESSONS, useLessonReviews } from './useLessonReviews';
 import type { ViewTarget } from './workspace-model';
 
 /**
@@ -25,7 +26,8 @@ import type { ViewTarget } from './workspace-model';
  *   Move to new page · Peek
  *   Close other tabs · Close tabs to the right (when its tab has neighbours)
  *   Rename · Pin · Mark as read
- *   Copy ID · Stop · Open in Terminal · Continue in Claude Code…
+ *   Copy ID · Stop · Open in Terminal · Continue in Claude Code… ·
+ *   Review for lessons (while Compound Engineering is on)
  *   Archive… · Delete
  */
 export function useConversationActions({ onOpen, onDeleted }: { onOpen?(target: ViewTarget): void; onDeleted?(session: Session): void } = {}) {
@@ -56,6 +58,12 @@ export function useConversationActions({ onOpen, onDeleted }: { onOpen?(target: 
     catch (error) { showMenuNotice(`Could not stop the agent: ${humanError(error)}`); }
   }, [api, refresh]);
 
+  const lessons = useLessonReviews();
+  const reviewLessons = async (session: Session) => {
+    try { await lessons.start({ collectionId: session.collectionId, sessionId: session.id }); }
+    catch (error) { showMenuNotice(`Could not start the review: ${humanError(error)}`); }
+  };
+
   const items = (session: Session, row: { rename?(): void } = {}): MenuItem[] => {
     const openers = conversationOpeners(), here = target(session), pinned = isPinned(session), archived = archivedAt(session) > 0;
     const state = attention(session);
@@ -83,6 +91,8 @@ export function useConversationActions({ onOpen, onDeleted }: { onOpen?(target: 
       { label: 'Stop', icon: 'stop', disabled: (!session.busy || session.closed) && 'The agent is not working', run: () => void stop(session) },
       // Open in Terminal · Continue in Claude Code / Codex… (handoff.tsx).
       ...conversationHandoffItems(api, session, info),
+      // Compound Engineering, while it is on: a conversation that reviews this one with the person (useLessonReviews.ts).
+      lessons.available && !!session.collectionId && !session.lessonReview && session.agentType?.listed !== false && { label: REVIEW_FOR_LESSONS, icon: 'notes', run: () => void reviewLessons(session) },
       'separator',
       archived
         ? { label: 'Unarchive', icon: 'archive', run: () => void unarchive(session) }
@@ -96,17 +106,6 @@ export function useConversationActions({ onOpen, onDeleted }: { onOpen?(target: 
     {deletion.ownership}
   </>;
   return { items, dialogs, pin, markRead, stop, unread, remove: (session: Session) => deletion.remove(session, () => onDeleted?.(session)), archive: setArchiving };
-}
-
-/** Archiving asks first: it is reversible, but the conversation leaves the lists. */
-function ArchiveConversationDialog({ session, onClose }: { session: Session; onClose(): void }) {
-  const { api, refresh } = useRunner();
-  return <ConfirmDialog title="Archive conversation?" label="Archive conversation" closeLabel="Cancel archiving" subject={conversationName(session)}
-    kept={session.busy && !session.closed ? 'Its agent keeps working on this turn. If it needs you, it comes back to the list.' : undefined}
-    tone="primary" confirm="Archive" working="Archiving…" onClose={onClose}
-    onConfirm={async () => { await api.archiveConversation({ sessionId: session.id, archived: true }); refresh(); showMenuNotice(`Archived “${conversationName(session, 'conversation')}” · it is in History`); onClose(); }}>
-    It leaves Workspaces and Agents. Nothing is deleted: History keeps it, and Unarchive brings it back.
-  </ConfirmDialog>;
 }
 
 /**

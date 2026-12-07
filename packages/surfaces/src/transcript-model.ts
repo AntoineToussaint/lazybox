@@ -372,7 +372,7 @@ export function foldTranscript(state: Transcript, records: readonly JournalEvent
     // A question's answer, an "always allow" or a decline: one quiet line.
     if (event.type === 'operation_accepted' && event.requestId) {
       const response = providerData(event.providerDataJson).response;
-      const answered = response ? answerNote((requests ?? state.requests)[event.requestId], response) : undefined;
+      const answered = response ? answerNote((requests ?? state.requests)[event.requestId], response, event.operationId) : undefined;
       if (answered) add({ id: record.cursor.toString(), type: 'answered', text: '', turnId: event.turnId, answered });
       next.appendToLast = false;
       continue;

@@ -33,7 +33,7 @@ export function ConfirmWarning({ title, children }: { title: ReactNode; children
  * button; it never confirms by itself, and a held Enter does not carry on
  * into the confirm button.
  */
-export function ConfirmDialog({ title, label, subject, subjectMeta, children, kept, details, consents = [], warning, check, status, error, confirm, working, tone = 'danger', cancelLabel = 'Cancel', closeLabel, canConfirm = true, focus, className = '', onClose, onConfirm }: {
+export function ConfirmDialog({ title, label, subject, subjectMeta, children, kept, details, consents = [], warning, check, status, error, confirm, working, tone = 'danger', cancelLabel = 'Cancel', closeLabel, canConfirm = true, focus, className = '', alternative, onClose, onConfirm }: {
   title: string;
   /** The dialog's accessible name, when it is not the title ("Delete conversation"). */
   label?: string;
@@ -73,6 +73,12 @@ export function ConfirmDialog({ title, label, subject, subjectMeta, children, ke
   /** Which button has the focus at first: Cancel for a destructive choice. */
   focus?: 'cancel' | 'confirm';
   className?: string;
+  /**
+   * Another way out than confirming, apart in the footer ("Review this work
+   * for lessons first"): it needs no consent, works like confirming (a
+   * failure is shown in the dialog), and the caller closes the dialog.
+   */
+  alternative?: { label: string; working: string; hint?: ReactNode; run(): Promise<void> | void };
   onClose(): void;
   /** Resolves when done (the caller closes the dialog); a rejection is shown in it. */
   onConfirm(): Promise<void> | void;
@@ -94,13 +100,15 @@ export function ConfirmDialog({ title, label, subject, subjectMeta, children, ke
   const allowedNow = useRef(allowed); allowedNow.current = allowed;
   useEffect(() => { if (handOff) (allowedNow.current ? confirmButton : cancelButton).current?.focus(); }, [handOff]);
   const checkAll = () => { for (const box of consents) if (!box.checked) box.onChange(true); setHandOff(count => count + 1); };
-  const run = async () => {
-    if (pending.current || !allowed) return;
-    pending.current = true; setBusy(true); setFailure('');
-    try { await onConfirm(); }
+  const [choosing, setChoosing] = useState(false);
+  const attempt = async (action: () => Promise<void> | void, alternate = false) => {
+    if (pending.current) return;
+    pending.current = true; setBusy(true); setChoosing(alternate); setFailure('');
+    try { await action(); }
     catch (e) { setFailure(humanError(e)); }
-    finally { pending.current = false; setBusy(false); }
+    finally { pending.current = false; setBusy(false); setChoosing(false); }
   };
+  const run = () => allowed ? attempt(onConfirm) : Promise.resolve();
   const shownError = failure || error;
   return <DraggableDialog ref={dialog} className={`confirm-dialog ${className}`.trim()} aria-label={label || title} aria-describedby={describedBy}
     onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
@@ -115,14 +123,16 @@ export function ConfirmDialog({ title, label, subject, subjectMeta, children, ke
     {(warning || check) && <ConfirmWarning title={warning}>
       {check && <ConfirmCheckbox label={check.label} hint={check.hint} checked={check.checked} disabled={busy} onChange={check.onChange}/>}
     </ConfirmWarning>}
+    {alternative?.hint && <p className="confirm-alternative-hint">{alternative.hint}</p>}
     {shownError && <p className="confirm-error" role="alert">{shownError}</p>}
     <footer>
       {canCheckAll && <button type="button" className="confirm-check-all" disabled={busy} onClick={checkAll}>Check all</button>}
+      {alternative && <button type="button" className="confirm-alternative" disabled={busy} onClick={() => void attempt(alternative.run, true)}>{choosing ? alternative.working : alternative.label}</button>}
       <button type="button" ref={cancelButton} data-autofocus={first === 'cancel' || undefined} disabled={busy} onClick={onClose}>{cancelLabel}</button>
       <button type="button" ref={confirmButton} className={tone} data-autofocus={first === 'confirm' || undefined} disabled={busy || !allowed}
         // Enter activates a button on keydown, so a held Enter repeats: the
         // press that went to Check all, or to anything before, must not confirm.
-        onKeyDown={event => { if (event.key === 'Enter' && event.repeat) event.preventDefault(); }} onClick={() => void run()}>{busy ? working : confirm}</button>
+        onKeyDown={event => { if (event.key === 'Enter' && event.repeat) event.preventDefault(); }} onClick={() => void run()}>{busy && !choosing ? working : confirm}</button>
     </footer>
   </DraggableDialog>;
 }

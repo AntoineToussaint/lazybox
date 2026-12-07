@@ -166,9 +166,9 @@ func (b *Bench) briefingSections(provider, purpose, workspace string, browser bo
 // that is now empty: only the person's own text is ever removed.
 var goneNotes = []struct{ id, note string }{
 	{"workspace-instructions", "The shared workspace instructions are no longer available for this workspace. Disregard the earlier shared instructions."},
-	{"about-you", "The person cleared what they told you about themselves and their coding preferences (Settings → Agents, Clone Me): disregard them."},
+	{"about-you", "The person cleared what they told you about themselves and their coding preferences (Settings → Agents, Know Me): disregard them."},
 	// A conversation from before the coding preferences joined about-you.
-	{"clone-me", "The Clone Me profile was cleared or turned off. Disregard its earlier preferences."},
+	{"clone-me", "The Know Me profile was cleared or turned off. Disregard its earlier preferences."},
 	{"settings", "The person removed their instructions in Settings → Agents: disregard them."},
 	{"provider", "The person removed their provider-specific instructions in Settings → Agents: disregard them."},
 	{"workspace-health", "The workspace's repositories that did not work are working again: you may use them."},

@@ -250,6 +250,12 @@ const (
 	RunnerService_CompleteUiRequest_FullMethodName            = "/lazybox.bench.v1.RunnerService/CompleteUiRequest"
 	RunnerService_GetConfigFiles_FullMethodName               = "/lazybox.bench.v1.RunnerService/GetConfigFiles"
 	RunnerService_UpdateConfigFile_FullMethodName             = "/lazybox.bench.v1.RunnerService/UpdateConfigFile"
+	RunnerService_StartLessonReview_FullMethodName            = "/lazybox.bench.v1.RunnerService/StartLessonReview"
+	RunnerService_ListLessons_FullMethodName                  = "/lazybox.bench.v1.RunnerService/ListLessons"
+	RunnerService_DecideLesson_FullMethodName                 = "/lazybox.bench.v1.RunnerService/DecideLesson"
+	RunnerService_ApplyLessons_FullMethodName                 = "/lazybox.bench.v1.RunnerService/ApplyLessons"
+	RunnerService_AddLessonToKnowMe_FullMethodName            = "/lazybox.bench.v1.RunnerService/AddLessonToKnowMe"
+	RunnerService_DecideRememberChip_FullMethodName           = "/lazybox.bench.v1.RunnerService/DecideRememberChip"
 	RunnerService_GetCloneProfile_FullMethodName              = "/lazybox.bench.v1.RunnerService/GetCloneProfile"
 	RunnerService_SaveCloneProfile_FullMethodName             = "/lazybox.bench.v1.RunnerService/SaveCloneProfile"
 	RunnerService_ProposeAboutYou_FullMethodName              = "/lazybox.bench.v1.RunnerService/ProposeAboutYou"
@@ -260,6 +266,7 @@ const (
 	RunnerService_SetExtensionEnabled_FullMethodName          = "/lazybox.bench.v1.RunnerService/SetExtensionEnabled"
 	RunnerService_RemoveExtension_FullMethodName              = "/lazybox.bench.v1.RunnerService/RemoveExtension"
 	RunnerService_InstallExampleExtension_FullMethodName      = "/lazybox.bench.v1.RunnerService/InstallExampleExtension"
+	RunnerService_DiffShippedExtension_FullMethodName         = "/lazybox.bench.v1.RunnerService/DiffShippedExtension"
 	RunnerService_OpenExtensionPanel_FullMethodName           = "/lazybox.bench.v1.RunnerService/OpenExtensionPanel"
 	RunnerService_ListWorkspaceRepositories_FullMethodName    = "/lazybox.bench.v1.RunnerService/ListWorkspaceRepositories"
 	RunnerService_RequestRepository_FullMethodName            = "/lazybox.bench.v1.RunnerService/RequestRepository"
@@ -817,6 +824,38 @@ type RunnerServiceClient interface {
 	// Owner only. Sandboxed panel extensions (EXTENSIONS.md): the folders in the
 	// config folder's extensions/, each with what its manifest asks for, what
 	// the person approved, and its state. Reloaded every second.
+	// Owner only. Compound Engineering (EXTENSIONS.md): a conversation in the
+	// workspace that reviews a piece of work for lessons with the person: what
+	// happened, and proposed edits to the repository instructions, each with its
+	// evidence, written only once the person approves. Refused while the
+	// extension or its review:archives grant is off. One review per piece of
+	// work: asking again returns the review already started.
+	StartLessonReview(ctx context.Context, in *StartLessonReviewRequest, opts ...grpc.CallOption) (*SessionResponse, error)
+	// Owner only. The Learning inbox (EXTENSIONS.md, "Lessons"): every lesson
+	// the reviews proposed (lessons.v1 reports) across all workspaces, deleted
+	// ones whose artifacts were kept included, with the person's decision on
+	// each, and the reviews that proposed nothing ("Reviewed: no new lessons").
+	// Refused while Lessons or its review:archives grant is off.
+	ListLessons(ctx context.Context, in *ListLessonsRequest, opts ...grpc.CallOption) (*LessonInbox, error)
+	// Owner only. Accept, reject (remembered: the same lesson is not proposed
+	// again) or edit one proposed lesson.
+	DecideLesson(ctx context.Context, in *DecideLessonRequest, opts ...grpc.CallOption) (*LessonProposal, error)
+	// Owner only. Applies repository lessons of one repository as one pull
+	// request: a fresh workspace on a lessons/<date> branch from the default
+	// branch, the edits committed and pushed, the pull request opened and
+	// tracked; the lessons become applied. Refused (failed_precondition)
+	// without a GitHub connection: the person copies the edit instead.
+	ApplyLessons(ctx context.Context, in *ApplyLessonsRequest, opts ...grpc.CallOption) (*LessonApplication, error)
+	// Owner only. Files a personal lesson in the person's profile (the Know Me
+	// seam, runner.AddPersonalLesson) and marks it applied.
+	AddLessonToKnowMe(ctx context.Context, in *AddLessonToKnowMeRequest, opts ...grpc.CallOption) (*LessonProposal, error)
+	// Owner only. The person's choice on a "Remember?" chip under one of their
+	// messages (Session.remember_chips): "repository" proposes the rule as a
+	// lesson for the nearest AGENTS.md, pending in the Learning inbox (Lessons
+	// must be on); "personal" adds it to Know Me (the AddPersonalLesson seam;
+	// Know Me must be on); "dismiss" hides it, and the same rule is not offered
+	// again. A chip is decided once; the same choice again returns it.
+	DecideRememberChip(ctx context.Context, in *DecideRememberChipRequest, opts ...grpc.CallOption) (*RememberChip, error)
 	GetCloneProfile(ctx context.Context, in *GetCloneProfileRequest, opts ...grpc.CallOption) (*CloneProfile, error)
 	SaveCloneProfile(ctx context.Context, in *SaveCloneProfileRequest, opts ...grpc.CallOption) (*CloneProfile, error)
 	// An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
@@ -836,8 +875,13 @@ type RunnerServiceClient interface {
 	SetExtensionEnabled(ctx context.Context, in *SetExtensionEnabledRequest, opts ...grpc.CallOption) (*Extensions, error)
 	// Owner only. Deletes an extension's folder and its approval.
 	RemoveExtension(ctx context.Context, in *RemoveExtensionRequest, opts ...grpc.CallOption) (*Extensions, error)
-	// Owner only. Copies one of the bundled examples into the folder, not yet approved.
+	// Owner only. Copies one of the bundled examples into the folder, not yet
+	// approved; with replace_edited, replaces the installed copy with it.
 	InstallExampleExtension(ctx context.Context, in *InstallExampleExtensionRequest, opts ...grpc.CallOption) (*Extensions, error)
+	// Owner only. How an installed copy of a bundled example differs from the
+	// version Lazybox ships now, file by file (EXTENSIONS.md, "When Lazybox
+	// updates a bundled extension").
+	DiffShippedExtension(ctx context.Context, in *DiffShippedExtensionRequest, opts ...grpc.CallOption) (*ShippedExtensionDiff, error)
 	// Owner only. Opens one panel of a running extension: the address of its
 	// sandboxed page on the extension content origin, and the credential the
 	// app's bridge calls the Runner with for it, which admits its approved
@@ -3257,6 +3301,66 @@ func (c *runnerServiceClient) UpdateConfigFile(ctx context.Context, in *UpdateCo
 	return out, nil
 }
 
+func (c *runnerServiceClient) StartLessonReview(ctx context.Context, in *StartLessonReviewRequest, opts ...grpc.CallOption) (*SessionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SessionResponse)
+	err := c.cc.Invoke(ctx, RunnerService_StartLessonReview_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) ListLessons(ctx context.Context, in *ListLessonsRequest, opts ...grpc.CallOption) (*LessonInbox, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LessonInbox)
+	err := c.cc.Invoke(ctx, RunnerService_ListLessons_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) DecideLesson(ctx context.Context, in *DecideLessonRequest, opts ...grpc.CallOption) (*LessonProposal, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LessonProposal)
+	err := c.cc.Invoke(ctx, RunnerService_DecideLesson_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) ApplyLessons(ctx context.Context, in *ApplyLessonsRequest, opts ...grpc.CallOption) (*LessonApplication, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LessonApplication)
+	err := c.cc.Invoke(ctx, RunnerService_ApplyLessons_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) AddLessonToKnowMe(ctx context.Context, in *AddLessonToKnowMeRequest, opts ...grpc.CallOption) (*LessonProposal, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LessonProposal)
+	err := c.cc.Invoke(ctx, RunnerService_AddLessonToKnowMe_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) DecideRememberChip(ctx context.Context, in *DecideRememberChipRequest, opts ...grpc.CallOption) (*RememberChip, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RememberChip)
+	err := c.cc.Invoke(ctx, RunnerService_DecideRememberChip_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *runnerServiceClient) GetCloneProfile(ctx context.Context, in *GetCloneProfileRequest, opts ...grpc.CallOption) (*CloneProfile, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CloneProfile)
@@ -3351,6 +3455,16 @@ func (c *runnerServiceClient) InstallExampleExtension(ctx context.Context, in *I
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Extensions)
 	err := c.cc.Invoke(ctx, RunnerService_InstallExampleExtension_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) DiffShippedExtension(ctx context.Context, in *DiffShippedExtensionRequest, opts ...grpc.CallOption) (*ShippedExtensionDiff, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ShippedExtensionDiff)
+	err := c.cc.Invoke(ctx, RunnerService_DiffShippedExtension_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -4101,6 +4215,38 @@ type RunnerServiceServer interface {
 	// Owner only. Sandboxed panel extensions (EXTENSIONS.md): the folders in the
 	// config folder's extensions/, each with what its manifest asks for, what
 	// the person approved, and its state. Reloaded every second.
+	// Owner only. Compound Engineering (EXTENSIONS.md): a conversation in the
+	// workspace that reviews a piece of work for lessons with the person: what
+	// happened, and proposed edits to the repository instructions, each with its
+	// evidence, written only once the person approves. Refused while the
+	// extension or its review:archives grant is off. One review per piece of
+	// work: asking again returns the review already started.
+	StartLessonReview(context.Context, *StartLessonReviewRequest) (*SessionResponse, error)
+	// Owner only. The Learning inbox (EXTENSIONS.md, "Lessons"): every lesson
+	// the reviews proposed (lessons.v1 reports) across all workspaces, deleted
+	// ones whose artifacts were kept included, with the person's decision on
+	// each, and the reviews that proposed nothing ("Reviewed: no new lessons").
+	// Refused while Lessons or its review:archives grant is off.
+	ListLessons(context.Context, *ListLessonsRequest) (*LessonInbox, error)
+	// Owner only. Accept, reject (remembered: the same lesson is not proposed
+	// again) or edit one proposed lesson.
+	DecideLesson(context.Context, *DecideLessonRequest) (*LessonProposal, error)
+	// Owner only. Applies repository lessons of one repository as one pull
+	// request: a fresh workspace on a lessons/<date> branch from the default
+	// branch, the edits committed and pushed, the pull request opened and
+	// tracked; the lessons become applied. Refused (failed_precondition)
+	// without a GitHub connection: the person copies the edit instead.
+	ApplyLessons(context.Context, *ApplyLessonsRequest) (*LessonApplication, error)
+	// Owner only. Files a personal lesson in the person's profile (the Know Me
+	// seam, runner.AddPersonalLesson) and marks it applied.
+	AddLessonToKnowMe(context.Context, *AddLessonToKnowMeRequest) (*LessonProposal, error)
+	// Owner only. The person's choice on a "Remember?" chip under one of their
+	// messages (Session.remember_chips): "repository" proposes the rule as a
+	// lesson for the nearest AGENTS.md, pending in the Learning inbox (Lessons
+	// must be on); "personal" adds it to Know Me (the AddPersonalLesson seam;
+	// Know Me must be on); "dismiss" hides it, and the same rule is not offered
+	// again. A chip is decided once; the same choice again returns it.
+	DecideRememberChip(context.Context, *DecideRememberChipRequest) (*RememberChip, error)
 	GetCloneProfile(context.Context, *GetCloneProfileRequest) (*CloneProfile, error)
 	SaveCloneProfile(context.Context, *SaveCloneProfileRequest) (*CloneProfile, error)
 	// An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
@@ -4120,8 +4266,13 @@ type RunnerServiceServer interface {
 	SetExtensionEnabled(context.Context, *SetExtensionEnabledRequest) (*Extensions, error)
 	// Owner only. Deletes an extension's folder and its approval.
 	RemoveExtension(context.Context, *RemoveExtensionRequest) (*Extensions, error)
-	// Owner only. Copies one of the bundled examples into the folder, not yet approved.
+	// Owner only. Copies one of the bundled examples into the folder, not yet
+	// approved; with replace_edited, replaces the installed copy with it.
 	InstallExampleExtension(context.Context, *InstallExampleExtensionRequest) (*Extensions, error)
+	// Owner only. How an installed copy of a bundled example differs from the
+	// version Lazybox ships now, file by file (EXTENSIONS.md, "When Lazybox
+	// updates a bundled extension").
+	DiffShippedExtension(context.Context, *DiffShippedExtensionRequest) (*ShippedExtensionDiff, error)
 	// Owner only. Opens one panel of a running extension: the address of its
 	// sandboxed page on the extension content origin, and the credential the
 	// app's bridge calls the Runner with for it, which admits its approved
@@ -4886,6 +5037,24 @@ func (UnimplementedRunnerServiceServer) GetConfigFiles(context.Context, *GetConf
 func (UnimplementedRunnerServiceServer) UpdateConfigFile(context.Context, *UpdateConfigFileRequest) (*ConfigFiles, error) {
 	return nil, status.Error(codes.Unimplemented, "method UpdateConfigFile not implemented")
 }
+func (UnimplementedRunnerServiceServer) StartLessonReview(context.Context, *StartLessonReviewRequest) (*SessionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method StartLessonReview not implemented")
+}
+func (UnimplementedRunnerServiceServer) ListLessons(context.Context, *ListLessonsRequest) (*LessonInbox, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListLessons not implemented")
+}
+func (UnimplementedRunnerServiceServer) DecideLesson(context.Context, *DecideLessonRequest) (*LessonProposal, error) {
+	return nil, status.Error(codes.Unimplemented, "method DecideLesson not implemented")
+}
+func (UnimplementedRunnerServiceServer) ApplyLessons(context.Context, *ApplyLessonsRequest) (*LessonApplication, error) {
+	return nil, status.Error(codes.Unimplemented, "method ApplyLessons not implemented")
+}
+func (UnimplementedRunnerServiceServer) AddLessonToKnowMe(context.Context, *AddLessonToKnowMeRequest) (*LessonProposal, error) {
+	return nil, status.Error(codes.Unimplemented, "method AddLessonToKnowMe not implemented")
+}
+func (UnimplementedRunnerServiceServer) DecideRememberChip(context.Context, *DecideRememberChipRequest) (*RememberChip, error) {
+	return nil, status.Error(codes.Unimplemented, "method DecideRememberChip not implemented")
+}
 func (UnimplementedRunnerServiceServer) GetCloneProfile(context.Context, *GetCloneProfileRequest) (*CloneProfile, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetCloneProfile not implemented")
 }
@@ -4915,6 +5084,9 @@ func (UnimplementedRunnerServiceServer) RemoveExtension(context.Context, *Remove
 }
 func (UnimplementedRunnerServiceServer) InstallExampleExtension(context.Context, *InstallExampleExtensionRequest) (*Extensions, error) {
 	return nil, status.Error(codes.Unimplemented, "method InstallExampleExtension not implemented")
+}
+func (UnimplementedRunnerServiceServer) DiffShippedExtension(context.Context, *DiffShippedExtensionRequest) (*ShippedExtensionDiff, error) {
+	return nil, status.Error(codes.Unimplemented, "method DiffShippedExtension not implemented")
 }
 func (UnimplementedRunnerServiceServer) OpenExtensionPanel(context.Context, *OpenExtensionPanelRequest) (*ExtensionPanelSession, error) {
 	return nil, status.Error(codes.Unimplemented, "method OpenExtensionPanel not implemented")
@@ -9102,6 +9274,114 @@ func _RunnerService_UpdateConfigFile_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_StartLessonReview_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StartLessonReviewRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).StartLessonReview(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_StartLessonReview_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).StartLessonReview(ctx, req.(*StartLessonReviewRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_ListLessons_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListLessonsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ListLessons(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ListLessons_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ListLessons(ctx, req.(*ListLessonsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_DecideLesson_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DecideLessonRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).DecideLesson(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_DecideLesson_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).DecideLesson(ctx, req.(*DecideLessonRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_ApplyLessons_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ApplyLessonsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ApplyLessons(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ApplyLessons_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ApplyLessons(ctx, req.(*ApplyLessonsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_AddLessonToKnowMe_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AddLessonToKnowMeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).AddLessonToKnowMe(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_AddLessonToKnowMe_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).AddLessonToKnowMe(ctx, req.(*AddLessonToKnowMeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_DecideRememberChip_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DecideRememberChipRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).DecideRememberChip(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_DecideRememberChip_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).DecideRememberChip(ctx, req.(*DecideRememberChipRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RunnerService_GetCloneProfile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetCloneProfileRequest)
 	if err := dec(in); err != nil {
@@ -9278,6 +9558,24 @@ func _RunnerService_InstallExampleExtension_Handler(srv interface{}, ctx context
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RunnerServiceServer).InstallExampleExtension(ctx, req.(*InstallExampleExtensionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_DiffShippedExtension_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DiffShippedExtensionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).DiffShippedExtension(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_DiffShippedExtension_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).DiffShippedExtension(ctx, req.(*DiffShippedExtensionRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -10543,6 +10841,30 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _RunnerService_UpdateConfigFile_Handler,
 		},
 		{
+			MethodName: "StartLessonReview",
+			Handler:    _RunnerService_StartLessonReview_Handler,
+		},
+		{
+			MethodName: "ListLessons",
+			Handler:    _RunnerService_ListLessons_Handler,
+		},
+		{
+			MethodName: "DecideLesson",
+			Handler:    _RunnerService_DecideLesson_Handler,
+		},
+		{
+			MethodName: "ApplyLessons",
+			Handler:    _RunnerService_ApplyLessons_Handler,
+		},
+		{
+			MethodName: "AddLessonToKnowMe",
+			Handler:    _RunnerService_AddLessonToKnowMe_Handler,
+		},
+		{
+			MethodName: "DecideRememberChip",
+			Handler:    _RunnerService_DecideRememberChip_Handler,
+		},
+		{
 			MethodName: "GetCloneProfile",
 			Handler:    _RunnerService_GetCloneProfile_Handler,
 		},
@@ -10581,6 +10903,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "InstallExampleExtension",
 			Handler:    _RunnerService_InstallExampleExtension_Handler,
+		},
+		{
+			MethodName: "DiffShippedExtension",
+			Handler:    _RunnerService_DiffShippedExtension_Handler,
 		},
 		{
 			MethodName: "OpenExtensionPanel",

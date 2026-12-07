@@ -1,9 +1,10 @@
 import { humanError } from './human-error';
-import { ConfirmDialog } from './ConfirmDialog';
+import { ArchiveWorkspaceDialog } from './CloseDialogs';
+import { REVIEW_FOR_LESSONS, useLessonReviews } from './useLessonReviews';
 import { peekProps } from './peek-model';
 import { ActionMenu } from './ActionMenu';
 import { ActionMenuItems } from './ActionMenuItems';
-import { contextMenu } from './ContextMenu';
+import { contextMenu, showMenuNotice } from './ContextMenu';
 import type { MenuItem } from './context-menu-model';
 import { useEffect, useRef, useState } from "react";
 import type { Collection, ItemLink, Session, WorkspaceGitSummary } from "@lazybox/protocol";
@@ -119,6 +120,11 @@ export function WorkspaceRow({
     } catch { /* the dialog says what failed */ }
     setSettling({ then: onNewConversation });
   };
+  const lessons = useLessonReviews();
+  const reviewLessons = async () => {
+    try { await lessons.start({ collectionId: workspace.id }); }
+    catch (error) { showMenuNotice(`Could not start the review: ${humanError(error)}`); }
+  };
   // The ⋯ menu and the row's context menu: one list.
   const items: MenuItem[] = [
     { label: "New conversation", icon: "plus", disabled: workspace.state !== "ready" && "The workspace is not ready", run: newConversation },
@@ -129,6 +135,8 @@ export function WorkspaceRow({
     !!onClone && { label: "Clone workspace…", icon: "plus", disabled: workspace.state !== "ready" && "The workspace is not ready", run: onClone },
     { label: "Rename workspace", icon: "pencil", shortcut: "F2", run: rename },
     workspaceTerminalItem(api, workspace.id),
+    // Compound Engineering, while it is on: a conversation that reviews this workspace's work with the person.
+    lessons.available && workspace.state === "ready" && { label: REVIEW_FOR_LESSONS, icon: "notes", run: () => void reviewLessons() },
     "separator",
     conversation && { label: "Delete conversation", danger: true, run: onDeleteConversation },
     workspace.state === "ready" && { label: "Archive workspace…", icon: "history", run: () => setArchiving(true) },
@@ -282,12 +290,7 @@ export function WorkspaceRow({
           <Icon name="plus" size={15} />
         </button>
       )}
-      {archiving && <ConfirmDialog title="Archive workspace?" subject={workspace.name} confirm="Archive workspace" working="Archiving…" tone="primary"
-        onClose={() => setArchiving(false)} onConfirm={async () => {
-          await api.archiveCollection({collectionId: workspace.id});
-          setArchiving(false);
-          onSaved();
-        }}>Archiving keeps the worktrees and artifacts and closes this workspace to new conversations. Active sessions must finish first.</ConfirmDialog>}
+      {archiving && <ArchiveWorkspaceDialog workspace={workspace} onClose={() => setArchiving(false)} onArchived={onSaved}/>}
       {settling && (
         <OwnershipDialog target={{ collectionId: workspace.id }} title="Settle what a previous Lazybox left here" subject={workspace.name}
           what="New conversations and deleting this workspace wait" onClose={() => setSettling(undefined)}

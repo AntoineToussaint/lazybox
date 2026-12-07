@@ -1,5 +1,4 @@
 import { LearningExtensionPage } from './LearningExtensionPage';
-import { CloneInterview } from './CloneInterview';
 import { SubscriptionPolicySettings } from './SubscriptionPolicySettings';
 import { ExtensionPreview, useExtensionCatalog } from './ExtensionCatalog';
 import { useEffect, useRef, useState } from 'react';
@@ -12,7 +11,8 @@ import { Icon } from './Icons';
 import { SettingsGroup, SettingsHeader } from './settings-parts';
 import { WorkspaceInstructionsSettings } from './WorkspaceInstructionsSettings';
 import { useExtensions } from './useExtensions';
-import { readRetiredSeen, retiredSummary, unseenRetired, writeRetiredSeen } from './retired-extensions';
+import { noticeLabel, readRetiredSeen, retiredSummary, unseenRetired, unseenUpdated, updatedLine, updatedSummary, writeRetiredSeen } from './retired-extensions';
+import { ShippedDiffDialog } from './ShippedDiffDialog';
 import './extensions.css';
 
 export function ExtensionsSettings({ chooseMarkdownFile, collectionId, initialExtension, onBackToCatalog, onOpenPanel, onManageAccounts }: {
@@ -45,15 +45,17 @@ export function ExtensionsSettings({ chooseMarkdownFile, collectionId, initialEx
       focusCatalog.current = false;
     }
   }, [page?.id]);
-  const [interview, setInterview] = useState(false);
   const [reviewing, setReviewing] = useState<Extension>();
   const [removing, setRemoving] = useState<Extension>();
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState('');
   const [copied, setCopied] = useState(false);
   const [seenRetired, setSeenRetired] = useState<bigint>();
-  const retired = value ? unseenRetired(value.retired, seenRetired ?? readRetiredSeen(value.directory)) : [];
-  const dismissRetired = () => { if (!value) return; setSeenRetired(writeRetiredSeen(value.directory, value.retired)); };
+  const [comparing, setComparing] = useState<Extension>();
+  const seen = value ? seenRetired ?? readRetiredSeen(value.directory) : 0n;
+  const retired = value ? unseenRetired(value.retired, seen) : [];
+  const updated = value ? unseenUpdated(value.updated, seen) : [];
+  const dismissRetired = () => { if (!value) return; setSeenRetired(writeRetiredSeen(value.directory, value.retired, undefined, value.updated)); };
   const run = async (id: string, act: Parameters<typeof change>[0]) => {
     setBusy(id); setProblem('');
     const failed = await change(act);
@@ -112,6 +114,10 @@ export function ExtensionsSettings({ chooseMarkdownFile, collectionId, initialEx
           {on && onOpenPanel && <div className="settings-row-control"><button type="button" aria-label={`Open ${panel.title}`} onClick={() => onOpenPanel({ id: selected.id, panel: panel.id })}>Open panel</button></div>}
         </div>)}
       </SettingsGroup>}
+      {selected.shippedUpdate && <section className="extension-update settings-row is-stacked" role="note" aria-label="Update available">
+        <p><strong>Update available: you edited this extension.</strong> Lazybox ships {[selected.shippedUpdate.name, selected.shippedUpdate.version && `version ${selected.shippedUpdate.version}`].filter(Boolean).join(' ')}. Your copy is left as it is until you replace it.</p>
+        <div className="settings-row-control"><button type="button" disabled={!!busy} onClick={() => setComparing(selected)}>Show the difference</button></div>
+      </section>}
       {['clone-me', 'compound-engineering'].includes(selected.id) && <LearningExtensionPage extension={selected} collectionId={collectionId}/>}
       {selected.id === 'workspace-instructions' && extensionHasGrant(selected, 'workspace:instructions') && <WorkspaceInstructionsSettings chooseMarkdownFile={chooseMarkdownFile}/>}
       <SettingsGroup title="Settings">
@@ -125,7 +131,7 @@ export function ExtensionsSettings({ chooseMarkdownFile, collectionId, initialEx
           </button>}
           {selected.state === 'enabled' && <button type="button" onClick={() => setReviewing(selected)}>Review access</button>}
           {selected.id !== 'clone-me' && on && selected.grants.includes('answer:preferences') && selected.approvedGrants.includes('answer:preferences') &&
-            <button type="button" onClick={() => setInterview(true)}>Teach Clone Me</button>}
+            <button type="button" onClick={() => openPage('clone-me', true)}>Open Know Me</button>}
         </div>}
         {on && selected.accountPolicy && switchedProviders(selected).includes('claude') && <p className="extension-caution" role="note"><Icon name="alert" size={13}/> <span>{CLAUDE_SWITCHING_WARNING} <a href={CLAUDE_TERMS_URL} target="_blank" rel="noreferrer">Anthropic’s terms</a></span></p>}
         {selected.state === 'broken' && <ul className="extension-problems settings-row" aria-label={`Problems in ${selected.id}/extension.yaml`}>
@@ -153,9 +159,15 @@ export function ExtensionsSettings({ chooseMarkdownFile, collectionId, initialEx
       </SettingsGroup>
       <ExtensionPreview entry={selected}/>
     </div> : value && <>
-      {retired.length > 0 && <section className="extension-retired settings-row is-stacked" role="status" aria-label="Retired extensions">
-        <p><strong>{retiredSummary(retired)}</strong> They were removed with what you allowed them.</p>
-        <ul>{retired.map(r => <li key={`${r.id}-${r.retiredAtUnixMillis}`}>{r.name || r.id}{r.edited && r.keptAt ? <> · you had changed it, so its folder is kept at <code>{r.keptAt}</code></> : null}</li>)}</ul>
+      {(retired.length > 0 || updated.length > 0) && <section className="extension-retired settings-row is-stacked" role="status" aria-label={noticeLabel(retired.length, updated.length)}>
+        {updated.length > 0 && <>
+          <p><strong>{updatedSummary(updated)}</strong> They keep what you allowed them.</p>
+          <ul aria-label="Updated">{updated.map(u => <li key={`${u.id}-${u.updatedAtUnixMillis}`}>{updatedLine(u)}{u.needsApproval ? ' · needs your approval for what it now asks' : ''}</li>)}</ul>
+        </>}
+        {retired.length > 0 && <>
+          <p><strong>{retiredSummary(retired)}</strong> They were removed with what you allowed them.</p>
+          <ul aria-label="Retired">{retired.map(r => <li key={`${r.id}-${r.retiredAtUnixMillis}`}>{r.name || r.id}{r.edited && r.keptAt ? <> · you had changed it, so its folder is kept at <code>{r.keptAt}</code></> : null}</li>)}</ul>
+        </>}
         <div className="settings-row-control"><button type="button" onClick={dismissRetired}>Dismiss</button></div>
       </section>}
       {controls}
@@ -168,7 +180,7 @@ export function ExtensionsSettings({ chooseMarkdownFile, collectionId, initialEx
         const active = ext.state === 'enabled' || ext.state === 'review';
         return <li key={ext.id} className={`extension-card state-${ext.state}`} aria-label={ext.name || ext.id}>
           <div className="extension-card-body">
-            <div className="extension-card-title">{pageLink(ext.id, ext.name || ext.id)}<span className={`extension-chip state-${ext.state}`}>{extensionStateLabel[ext.state]}</span></div>
+            <div className="extension-card-title">{pageLink(ext.id, ext.name || ext.id)}<span className={`extension-chip state-${ext.state}`}>{extensionStateLabel[ext.state]}</span>{ext.shippedUpdate && <span className="extension-chip state-update">Update available</span>}</div>
             {ext.description && <p>{ext.description}</p>}<ExtensionPreview entry={ext}/>
           </div>
           <div className="extension-card-actions">
@@ -187,8 +199,15 @@ export function ExtensionsSettings({ chooseMarkdownFile, collectionId, initialEx
         </div></div>
       </SettingsGroup>
     </>}
-    {interview && <CloneInterview onClose={() => setInterview(false)}/>}
     {reviewing && <ExtensionApprovalSheet extension={reviewing} onClose={() => setReviewing(undefined)}/>}
+    {comparing && <ShippedDiffDialog extension={comparing} onClose={() => setComparing(undefined)} onReplace={async () => {
+      let replaced: Extension | undefined;
+      const failed = await change(async api => { const list = await api.installExampleExtension({ example: comparing.id, replaceEdited: true }); replaced = list.extensions.find(e => e.id === comparing.id); return list; });
+      if (failed) throw failed;
+      setComparing(undefined);
+      // What the shipped version asks for beyond what was approved is the sheet's, as for any update.
+      if (replaced && replaced.state === 'review') setReviewing(replaced);
+    }}/>}
     {removing && <RemoveExtensionDialog extension={removing} onClose={() => setRemoving(undefined)} onRemove={async () => {
       const failed = await change(api => api.removeExtension({ id: removing.id }));
       if (failed) throw failed;

@@ -1,0 +1,28 @@
+{
+  "schema": "lessons.v1",
+  "outcome": "proposals",
+  "summary": "What happened: the goal, what was done, what went wrong, and the corrections the person made.",
+  "proposals": [
+    {
+      "id": "regenerate-after-proto",
+      "title": "Regenerate code after editing the proto",
+      "scope": "repository",
+      "target": { "path": "api/AGENTS.md" },
+      "edit": { "text": "- After editing `proto/api.proto`, run `make generate`; `make check-generated` fails on drift." },
+      "rationale": "The agent hand-edited generated code twice. Verify: edit the proto and run make check-generated.",
+      "evidence": [
+        { "quote": "Never hand-edit pkg/gen: run make generate.", "conversation": "conversation-id", "turn": 42 }
+      ]
+    },
+    {
+      "id": "table-driven-tests",
+      "title": "Prefers table-driven tests",
+      "scope": "personal",
+      "section": "style",
+      "edit": { "text": "I prefer table-driven tests." },
+      "evidence": [
+        { "quote": "Make these table-driven, as I always do.", "conversation": "conversation-id", "turn": 57 }
+      ]
+    }
+  ]
+}

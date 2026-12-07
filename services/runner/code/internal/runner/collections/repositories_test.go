@@ -244,43 +244,97 @@ func TestMissingRepositoryFoldersAreUnavailableNotFatal(t *testing.T) {
 
 // A source folder missing when the Runner started and restored afterwards
 // (put back, re-cloned) serves its workspaces again without a Runner restart:
-// sessions attach, new workspaces start from it and its workspaces delete.
+// sessions attach, new workspaces start from it, its workspaces delete and its
+// branches can be removed. Another repository put at that path is refused.
 func TestRestoredRepositoryFolderServesItsWorkspacesWithoutRestart(t *testing.T) {
 	ctx := context.Background()
-	repo := repoTest(t)
-	root := t.TempDir()
-	m := newTest(t, root, repo)
-	c, err := m.Create(ctx, "survivor", specTest(repo.ID))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = m.Close(); err != nil {
-		t.Fatal(err)
-	}
-	away := repo.Path + ".away"
-	if err = os.Rename(repo.Path, away); err != nil {
-		t.Fatal(err)
-	}
-	m = newTest(t, root, repo)
-	if r, _ := m.Repository(repo.ID); r.Unavailable == "" {
-		t.Fatal("a missing folder should be unavailable at start")
-	}
 	inactive := func(string) bool { return false }
-	if _, err = m.Acquire(ctx, c.ID, "before", inactive); err == nil {
-		t.Fatal("attached to a workspace whose source is missing")
+	// start leaves a Runner that started while the repository's folder was away.
+	start := func(t *testing.T) (*Manager, Repository, Collection, string) {
+		repo := repoTest(t)
+		root := t.TempDir()
+		m := newTest(t, root, repo)
+		c, err := m.Create(ctx, "survivor", specTest(repo.ID))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = m.Close(); err != nil {
+			t.Fatal(err)
+		}
+		away := repo.Path + ".away"
+		if err = os.Rename(repo.Path, away); err != nil {
+			t.Fatal(err)
+		}
+		m = newTest(t, root, repo)
+		if r, _ := m.Repository(repo.ID); r.Unavailable == "" {
+			t.Fatal("a missing folder should be unavailable at start")
+		}
+		if _, err = m.Acquire(ctx, c.ID, "before", inactive); err == nil {
+			t.Fatal("attached to a workspace whose source is missing")
+		}
+		return m, repo, c, away
 	}
-	if err = os.Rename(away, repo.Path); err != nil {
-		t.Fatal(err)
+	restore := func(t *testing.T, away, path string) {
+		if err := os.Rename(away, path); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if _, err = m.Acquire(ctx, c.ID, "after", inactive); err != nil {
-		t.Fatalf("restored source still refused: %v", err)
-	}
-	if r, _ := m.Repository(repo.ID); r.Unavailable != "" {
-		t.Fatalf("restored source still unavailable: %s", r.Unavailable)
-	}
-	if _, err = m.Create(ctx, "fresh", specTest(repo.ID)); err != nil {
-		t.Fatalf("new workspace from the restored source: %v", err)
-	}
+	t.Run("attach", func(t *testing.T) {
+		m, repo, c, away := start(t)
+		restore(t, away, repo.Path)
+		if _, err := m.Acquire(ctx, c.ID, "after", inactive); err != nil {
+			t.Fatalf("restored source still refused: %v", err)
+		}
+		if r, _ := m.Repository(repo.ID); r.Unavailable != "" {
+			t.Fatalf("restored source still unavailable: %s", r.Unavailable)
+		}
+	})
+	t.Run("create", func(t *testing.T) {
+		m, repo, _, away := start(t)
+		restore(t, away, repo.Path)
+		if _, err := m.Create(ctx, "fresh", specTest(repo.ID)); err != nil {
+			t.Fatalf("new workspace from the restored source: %v", err)
+		}
+	})
+	t.Run("delete", func(t *testing.T) {
+		m, repo, c, away := start(t)
+		restore(t, away, repo.Path)
+		preview, err := m.PreviewDeletion(ctx, c.ID, inactive)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(preview.Dirty) != 0 || len(preview.Repairs) != 0 {
+			t.Fatalf("a clean workspace of a restored source needs nothing: %+v", preview)
+		}
+		if _, err = m.BeginDeletion(ctx, c.ID, c.Name, false, false, false, inactive); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = m.FinishDeletion(ctx, c.ID, false, inactive); err != nil {
+			t.Fatal(err)
+		}
+		if list := gitTest(t, repo.Path, "worktree", "list", "--porcelain"); strings.Contains(list, c.Members[0].Path) {
+			t.Fatalf("the restored source still records the deleted checkout: %s", list)
+		}
+	})
+	t.Run("delete branch", func(t *testing.T) {
+		m, repo, _, away := start(t)
+		restore(t, away, repo.Path)
+		gitTest(t, repo.Path, "branch", "merged")
+		if err := m.DeleteLocalBranch(ctx, repo.ID, "merged"); err != nil {
+			t.Fatalf("branch of the restored source: %v", err)
+		}
+	})
+	t.Run("another repository at the path", func(t *testing.T) {
+		m, repo, c, _ := start(t)
+		other := repoTest(t)
+		if err := os.Rename(other.Path, repo.Path); err != nil {
+			t.Fatal(err)
+		}
+		// Same path, so the same Git directory path: the worktree check refuses it.
+		if _, err := m.Acquire(ctx, c.ID, "after", inactive); err == nil {
+			t.Fatalf("attached a workspace to another repository: %v", err)
+		}
+	})
 }
 
 // A GitHub repository whose folder was moved is unavailable after a restart;

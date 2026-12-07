@@ -1293,6 +1293,7 @@ func (e *BranchConflict) Unwrap() error { return ErrBranchExists }
 func (m *Manager) DeleteLocalBranch(ctx context.Context, id, branch string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.reopenLocked(ctx, id)
 	r, ok := m.repos[id]
 	if !ok || r.Unavailable != "" {
 		return errors.New("repository unavailable")

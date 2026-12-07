@@ -42,6 +42,10 @@ func (m *Manager) planRepair(ctx context.Context, c Collection, member Member) (
 		return repairPlan{}, false
 	}
 	m.mu.Lock()
+	// A registration whose folder came back is a candidate again.
+	for id := range m.repos {
+		m.reopenLocked(ctx, id)
+	}
 	want := m.identity(member.RepositoryID)
 	var current Repository
 	for id, r := range m.repos {

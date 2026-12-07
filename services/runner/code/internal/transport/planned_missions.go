@@ -221,17 +221,11 @@ func (s *Service) AttachMissionPlan(ctx context.Context, r *pb.AttachMissionPlan
 		pin := &missionv2.Pin{Workspace: st.Workspace, Artifact: doc.ID, Version: r.Version, Content: doc.Content, Digest: missionv2.Digest(doc.Content)}
 		e := missionv2.Event{Type: "plan.proposed", Plan: pin}
 		if st.ConsultantProfile != "" {
-			cycle, number := uint32(1), uint32(1)
-			if prev := st.CurrentRound(); prev != nil {
-				if !prev.Closed {
-					return e, errors.New("current review round is still open")
-				}
-				cycle, number = prev.Cycle, prev.Number+1
-				if prev.Phase != "plan" {
-					cycle, number = prev.Cycle+1, 1
-				}
+			if prev := st.CurrentRound(); prev != nil && !prev.Closed {
+				return e, errors.New("current review round is still open")
 			}
-			if number <= 2 {
+			// A head revision continues the plan cycle; only the person opens another.
+			if cycle, number, ok := st.NextRound("plan"); ok {
 				round := st.NewRound("plan", pin.Digest, pin, st.Baseline, cycle, number)
 				e.Round = &round
 			}

@@ -14,13 +14,27 @@ import (
 // bound to this tool. No mission or principal supplied by the model grants access.
 func (s *Service) PlannedReviewTool(ctx context.Context, execution string, raw json.RawMessage) (string, error) {
 	id, role := s.Bench.PlannedPrincipal(execution)
-	if role != "consultant" {
-		return "", errors.New("review assignment ended")
-	}
 	ctx = context.WithValue(ctx, principalKey{}, principal{session: execution})
 	var req struct{ Action, Member, Path, Payload string }
 	if err := json.Unmarshal(raw, &req); err != nil {
 		return "", err
+	}
+	// A submission after the round closed still reaches the Runner, which
+	// records it as late (stored, not counted) instead of losing it.
+	if req.Action == "submit" && (role == "consultant" || role == "revoked" && s.Bench.WasMissionConsultant(id, execution)) {
+		r := new(pb.MissionReviewSubmission)
+		if err := protojson.Unmarshal([]byte(req.Payload), r); err != nil || r.MissionId != id {
+			return "", errors.New("request must name the assigned mission")
+		}
+		receipt, err := s.MissionReviewSubmit(ctx, r)
+		if err != nil {
+			return "", err
+		}
+		body, err := protojson.Marshal(receipt)
+		return string(body), err
+	}
+	if role != "consultant" {
+		return "", errors.New("review assignment ended")
 	}
 	view, err := s.MissionReviewView(ctx, &pb.MissionReviewViewRequest{MissionId: id})
 	if err != nil {

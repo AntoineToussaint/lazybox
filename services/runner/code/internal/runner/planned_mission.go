@@ -314,8 +314,22 @@ func (b *Bench) ClosePlannedRound(ctx context.Context, id string, r missionv2.Ro
 	if err != nil {
 		return err
 	}
-	return b.FinishConsultant(ctx, r)
+	if err = b.FinishConsultant(ctx, r); errors.Is(err, collections.ErrOwnerActive) {
+		return nil // still shutting down: notifyPlannedHead finishes it before notifying
+	}
+	return err
 }
+
+// roundCleanupPending reports a closed round whose snapshot workspace is
+// not archived yet.
+func (b *Bench) roundCleanupPending(r missionv2.Round) bool {
+	if !r.Closed || r.Workspace == "" {
+		return false
+	}
+	c, err := b.Collections.Get(r.Workspace)
+	return err == nil && c.State != "archived" && c.State != "deleting" && c.State != "deleted"
+}
+
 func (b *Bench) FinishConsultant(ctx context.Context, r missionv2.Round) error {
 	if _, err := b.Get(r.Execution); err == nil {
 		if err = b.StopExecution(ctx, r.Execution); err != nil {
@@ -453,6 +467,11 @@ func (b *Bench) SchedulePlanned(id string) {
 						delay = time.Second
 					}
 				}
+				for _, closed := range state.Rounds {
+					if b.roundCleanupPending(closed) && (delay == 0 || delay > 2*time.Second) {
+						delay = 2 * time.Second
+					}
+				}
 				if delay > 0 {
 					timer = time.NewTimer(delay)
 					deadline = timer.C
@@ -505,7 +524,9 @@ func (b *Bench) notifyPlannedHead(ctx context.Context, st missionv2.State, r mis
 	if current.Quiesced || current.Held || current.Status == "accepted" || current.Status == "cancelled" {
 		return nil
 	}
-	if err := b.FinishConsultant(ctx, r); err != nil {
+	if err := b.FinishConsultant(ctx, r); errors.Is(err, collections.ErrOwnerActive) {
+		return nil // the stopped consultant is not inactive yet; retried shortly, not a failure
+	} else if err != nil {
 		return err
 	}
 	e, err := b.Get(st.Head)

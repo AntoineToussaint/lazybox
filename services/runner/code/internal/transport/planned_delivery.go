@@ -137,11 +137,24 @@ func (s *Service) ActOnPlannedMission(ctx context.Context, r *pb.PlannedActionRe
 			return missionv2.Event{Type: "policy.changed", Policy: &pin, Note: r.Note}, nil
 		case "review-cycle":
 			cr := st.CurrentRound()
-			if !owner || st.Held || cr == nil || !cr.Closed || st.Proposed == nil {
+			if !owner || st.Held || cr == nil || !cr.Closed {
 				return e, errors.New("a closed review and owner decision are required")
 			}
-			round := st.NewRound("plan", st.Proposed.Digest, st.Proposed, st.Baseline, cr.Cycle+1, 1)
-			return missionv2.Event{Type: "council.started", Round: &round}, nil
+			if st.ConsultantProfile == "" {
+				return e, errors.New("choose a consultant profile before opening a review")
+			}
+			if st.Proposed != nil {
+				round := st.NewRound("plan", st.Proposed.Digest, st.Proposed, st.Baseline, st.NewCycle("plan"), 1)
+				return missionv2.Event{Type: "council.started", Round: &round}, nil
+			}
+			// After approval the person may review the current candidate again,
+			// for example when the delivery reviewer missed its deadline.
+			if c := st.Candidate; c != nil && c.Status == "ready" && st.DeliveryReview && st.Approved != nil {
+				round := st.NewRound("delivery", c.Digest, st.Approved, c.Members, st.NewCycle("delivery"), 1)
+				round.Reports = slices.Clone(c.Reports)
+				return missionv2.Event{Type: "council.started", Round: &round}, nil
+			}
+			return e, errors.New("nothing to review: no proposed plan or ready candidate")
 		}
 		if st.Held || st.Status != "approved" {
 			return e, errors.New("requires an active approved plan")

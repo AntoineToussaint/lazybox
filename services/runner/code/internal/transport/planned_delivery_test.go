@@ -33,6 +33,12 @@ func TestPlannedFailedCandidateRequiresRepairAndNewEvidence(t *testing.T) {
 	plannedDeliveryScenario(t, "repair")
 }
 func TestPlannedResearchPinsExactReportVersion(t *testing.T) { plannedDeliveryScenario(t, "report") }
+
+// A delivery reviewer that misses its round must not strand the candidate:
+// the person opens another delivery review on the same candidate.
+func TestPlannedMissedDeliveryReviewCanBeReopened(t *testing.T) {
+	plannedDeliveryScenario(t, "delivery-review")
+}
 func TestPlannedVerifierChangeNeedsOwnerAndFreshRun(t *testing.T) {
 	plannedDeliveryScenario(t, "verifier")
 }
@@ -55,6 +61,10 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 	if kind == "report" {
 		req.Deliverable = "report"
 		req.SourceCollectionId = ""
+	}
+	reviewed := kind == "delivery-review"
+	if reviewed {
+		req.DeliveryReview, req.ConsultantProfileId = true, "claude-default"
 	}
 	if publish {
 		req.Deliverable = "pull-requests"
@@ -106,7 +116,25 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err = f.client.DecideMissionPlan(ctx, &pb.DecideMissionPlanRequest{MissionId: m.Id, ExpectedGeneration: m.Generation, OperationId: "approve", Approve: true, Digest: m.ProposedPlan.Digest})
+	var closedWorkspaces []string
+	closeRound := func() {
+		t.Helper()
+		st, err := f.bench.Planned.Get(m.Id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		closedWorkspaces = append(closedWorkspaces, st.CurrentRound().Workspace)
+		if err = f.bench.ClosePlannedRound(ctx, m.Id, *st.CurrentRound(), "missing"); err != nil {
+			t.Fatal(err)
+		}
+		m = get()
+	}
+	var exceptions map[string]string
+	if reviewed {
+		closeRound()
+		exceptions = map[string]string{"missing-review": "The plan is a one-line fixture"}
+	}
+	m, err = f.client.DecideMissionPlan(ctx, &pb.DecideMissionPlanRequest{MissionId: m.Id, ExpectedGeneration: m.Generation, OperationId: "approve", Approve: true, Digest: m.ProposedPlan.Digest, Exceptions: exceptions})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,6 +203,41 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 	}
 	wait(func(m *pb.PlannedMission) bool { return m.Candidate != nil && m.Candidate.Status == "ready" })
 	c := m.Candidate
+	if reviewed {
+		st, err := f.bench.Planned.Get(m.Id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		first := st.CurrentRound()
+		if first == nil || first.Phase != "delivery" || first.Digest != c.ManifestDigest {
+			t.Fatalf("no delivery round on the candidate: %+v", first)
+		}
+		closeRound()
+		if _, err = act("review-cycle", "", ""); err != nil {
+			t.Fatalf("the person could not reopen a missed delivery review: %v", err)
+		}
+		if st, err = f.bench.Planned.Get(m.Id); err != nil {
+			t.Fatal(err)
+		}
+		again := st.CurrentRound()
+		if again.Phase != "delivery" || again.Closed || again.Digest != c.ManifestDigest || again.Cycle != first.Cycle+1 || again.Number != 1 {
+			t.Fatalf("reopened review: %+v", again)
+		}
+		// Each stopped consultant's snapshot is archived once it is inactive.
+		deadline := time.Now().Add(10 * time.Second)
+		for _, id := range closedWorkspaces {
+			for {
+				if ws, err := f.bench.Collections.Get(id); err == nil && ws.State == "archived" {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("a closed round's snapshot workspace %s was never archived", id)
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+		}
+		return
+	}
 	if _, err = act("accept", c.Id, c.ManifestDigest); err == nil {
 		t.Fatal("accepted without a verified check")
 	}
@@ -404,6 +467,18 @@ func TestPlannedConsultantReadsOnlyAssignedSnapshotAndCanSubmit(t *testing.T) {
 	}
 	if _, err = f.client.MissionReviewView(reviewer, &pb.MissionReviewViewRequest{MissionId: m.Id}); err == nil {
 		t.Fatal("retired reviewer retained its credential")
+	}
+	// A submission after the round closed is still recorded, as late.
+	verdict.OperationId, verdict.Verdict, verdict.Findings = "after-close", "approve", nil
+	late, err := protojson.Marshal(verdict)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if args, err = json.Marshal(map[string]string{"action": "submit", "payload": string(late)}); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := fake.Open.Tools(ctx, "lazybox_mission_review", args); err != nil || !strings.Contains(out, "late") {
+		t.Fatalf("a late review was refused instead of recorded: %q %v", out, err)
 	}
 	m, err = f.client.GetPlannedMission(ctx, &pb.GetPlannedMissionRequest{MissionId: m.Id})
 	if err != nil {

@@ -911,6 +911,11 @@ func (m *Manager) Release(id, owner string) error {
 	c.syncOwners()
 	return m.save(c)
 }
+
+// ErrOwnerActive refuses archiving while an owning agent or command still
+// runs; a stopped agent can take a moment to be inactive, so callers retry.
+var ErrOwnerActive = errors.New("cannot archive a collection with an active agent or command")
+
 func (m *Manager) Archive(id string, active func(string) bool) (Collection, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -929,7 +934,7 @@ func (m *Manager) Archive(id string, active func(string) bool) (Collection, erro
 	}
 	for _, owner := range c.OwnerExecutionIDs {
 		if active(owner) {
-			return Collection{}, errors.New("cannot archive a collection with an active agent or command")
+			return Collection{}, ErrOwnerActive
 		}
 	}
 	c.State = "archived"

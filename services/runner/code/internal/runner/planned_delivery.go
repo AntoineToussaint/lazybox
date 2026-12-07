@@ -180,9 +180,12 @@ func (b *Bench) reconcilePlannedDelivery(ctx context.Context, st missionv2.State
 			}
 			e := missionv2.Event{Type: "candidate.ready", Candidate: c}
 			if st.DeliveryReview {
-				r := current.NewRound("delivery", c.Digest, current.Approved, c.Members, 1, 1)
-				r.Reports = slices.Clone(c.Reports)
-				e.Round = &r
+				// At most two automatic delivery rounds per cycle, repairs included.
+				if cycle, number, ok := current.NextRound("delivery"); ok {
+					r := current.NewRound("delivery", c.Digest, current.Approved, c.Members, cycle, number)
+					r.Reports = slices.Clone(c.Reports)
+					e.Round = &r
+				}
 			}
 			return e, nil
 		})

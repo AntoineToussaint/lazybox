@@ -378,7 +378,14 @@ func (st *stream) check(id string, e Event) error {
 			return errors.New("missing paid reservation")
 		}
 	case "council.started":
-		if e.Round == nil || e.Round.Execution == "" || e.Round.Number < 1 || e.Round.Number > 2 || st.state.Proposed == nil || st.state.Proposed.Digest != e.Round.Digest {
+		if e.Round == nil || e.Round.Execution == "" || e.Round.Number < 1 || e.Round.Number > 2 {
+			return ErrConflict
+		}
+		if e.Round.Phase == "delivery" {
+			if c := st.state.Candidate; c == nil || c.Digest != e.Round.Digest {
+				return ErrConflict
+			}
+		} else if st.state.Proposed == nil || st.state.Proposed.Digest != e.Round.Digest {
 			return ErrConflict
 		}
 	case "council.notified", "council.closed", "council.reviewed", "council.responded", "council.concern", "council.late":

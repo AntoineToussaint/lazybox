@@ -375,3 +375,44 @@ func TestStuckAndReleaseOfReservations(t *testing.T) {
 		t.Fatal("with nothing in flight and no room for a turn the mission is stuck")
 	}
 }
+
+// Rounds are numbered within a cycle and capped at two; delivery starts in
+// the approved plan's cycle; an earlier finding stays open when the next
+// round produced no review, and closes when a later review dropped it.
+func TestCouncilRoundsAndOpenFindings(t *testing.T) {
+	blocker := Finding{ID: "f1", Severity: "blocker", Class: "must-fix"}
+	plan := func(n uint32, review *Review, responses map[string]Response) Round {
+		return Round{Phase: "plan", Cycle: 1, Number: n, Closed: true, Digest: "v", Review: review, Responses: responses}
+	}
+	rejected := map[string]Response{"f1": {Decision: "rejected", Note: "disagree"}}
+	s := State{Proposed: &Pin{Digest: "v"}, Rounds: []Round{plan(1, &Review{Verdict: "request-changes", Findings: []Finding{blocker}}, rejected), plan(2, nil, nil)}}
+	if rows := s.ApprovalExceptions(); !slices.Contains(rows, "f1") || !slices.Contains(rows, "missing-review") {
+		t.Fatalf("rejected blocker with a missed second review needs no exception: %v", rows)
+	}
+	s.Rounds[1].Review = &Review{Verdict: "approve"}
+	if rows := s.ApprovalExceptions(); slices.Contains(rows, "f1") {
+		t.Fatalf("a blocker the next review dropped still needs an exception: %v", rows)
+	}
+	s.Rounds[0].Responses = map[string]Response{"f1": {Decision: "accepted", Note: "fixed"}}
+	s.Rounds = s.Rounds[:1]
+	if rows := s.ApprovalExceptions(); slices.Contains(rows, "f1") {
+		t.Fatalf("an accepted blocker needs an exception: %v", rows)
+	}
+	if _, _, ok := (State{Rounds: []Round{plan(1, nil, nil), plan(2, nil, nil)}}).NextRound("plan"); ok {
+		t.Fatal("a third automatic plan round")
+	}
+	cycle, number, ok := (State{Rounds: []Round{plan(1, nil, nil), plan(2, nil, nil)}}).NextRound("delivery")
+	if !ok || cycle != 1 || number != 1 {
+		t.Fatal("first delivery round", cycle, number, ok)
+	}
+	delivered := State{Rounds: []Round{plan(1, nil, nil), {Phase: "delivery", Cycle: 1, Number: 1}, {Phase: "delivery", Cycle: 1, Number: 2}}}
+	if _, _, ok = delivered.NextRound("delivery"); ok {
+		t.Fatal("repairs opened a third automatic delivery round")
+	}
+	if cycle, number, ok = delivered.NextRound("plan"); !ok || cycle != 1 || number != 2 {
+		t.Fatal("a head revision after delivery opened a new plan cycle", cycle, number, ok)
+	}
+	if delivered.NewCycle("delivery") != 2 || delivered.NewCycle("plan") != 2 {
+		t.Fatal("the person's new cycle")
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/power"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -196,12 +197,25 @@ func wireUIRequest(r power.UIRequest) *pb.UiRequest {
 // "Config files"); a new revision means one of them changed.
 func (s *Service) GetConfigFiles(context.Context, *pb.GetConfigFilesRequest) (*pb.ConfigFiles, error) {
 	snap, _ := s.Bench.ConfigFiles().Reload()
+	if doc, ok := s.Bench.WorkspaceInstructionsDoc(); ok {
+		snap.Docs = append(snap.Docs, doc)
+	}
 	return wireConfigFiles(snap)
 }
 
 // UpdateConfigFile changes one config file; a change that would not load is
 // refused with each problem, and nothing is written.
-func (s *Service) UpdateConfigFile(_ context.Context, r *pb.UpdateConfigFileRequest) (*pb.ConfigFiles, error) {
+func (s *Service) UpdateConfigFile(ctx context.Context, r *pb.UpdateConfigFileRequest) (*pb.ConfigFiles, error) {
+	if r.Name == runner.WorkspaceInstructionsConfig {
+		var input runner.WorkspaceInstructions
+		if len(r.Edits) != 0 || r.Remove || json.Unmarshal([]byte(r.Content), &input) != nil {
+			return nil, grpcError(codes.InvalidArgument, errors.New("provide a workspace instruction source"))
+		}
+		if err := s.Bench.SaveWorkspaceInstructions(input); err != nil {
+			return nil, grpcError(codes.FailedPrecondition, err)
+		}
+		return s.GetConfigFiles(ctx, &pb.GetConfigFilesRequest{})
+	}
 	var edits []power.Edit
 	for _, e := range r.Edits {
 		edits = append(edits, power.Edit{Path: e.Path, JSON: e.Json})

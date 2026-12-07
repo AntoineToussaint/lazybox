@@ -52,7 +52,7 @@ async function run(name,engine){
   await pane.getByRole('button',{name:'Show earlier messages'}).evaluate(button=>button.click());
   const expandedRows=await pane.locator('[data-message-id]').count();
   // While detached, incoming turns sit beyond the rendered window. Reaching
-  // its bottom with the wheel should land on the real end and stay there.
+  // its bottom loads them without skipping over them; keep scrolling to follow.
   await pane.evaluate(node=>{node.scrollTop=node.scrollHeight-node.clientHeight-300;node.dispatchEvent(new Event('scroll'));});
   await expect(latest).toBeVisible();
   for(let n=0;n<8;n++){
@@ -63,7 +63,9 @@ async function run(name,engine){
   await pane.hover();
   await page.mouse.wheel(0,20000);
   await expect(pane).toContainText('Answer while reading 7');
-  await expect.poll(gap,{message:'Reaching the bottom of a detached window must settle at the newest turn'}).toBeLessThan(3);
+  await expect(latest).toBeVisible();
+  await page.mouse.wheel(0,20000);
+  await expect.poll(gap,{message:'Scrolling through the newly loaded turns reaches the actual end'}).toBeLessThan(3);
   await expect(latest).toBeHidden();
   assert.ok(await pane.locator('[data-message-id]').count()>=expandedRows,'A wheel gesture should not collapse the expanded scroll range');
 
@@ -96,7 +98,10 @@ async function run(name,engine){
   if(!track.native)await pane.evaluate(node=>{node.scrollTop=node.scrollHeight;});
   await page.mouse.up();
   await expect(pane).toContainText('Reply during thumb drag 7');
-  await expect.poll(gap,{message:'Dragging to the very end follows the actual latest message'}).toBeLessThan(3);
+  await expect(latest,'Releasing at a page boundary keeps the reader in history').toBeVisible();
+  await expect.poll(gap,{message:'Adjacent messages extend the range below the reading position'}).toBeGreaterThan(100);
+  await pane.press('End');
+  await expect.poll(gap,{message:'End explicitly follows the actual latest message'}).toBeLessThan(3);
   await expect(latest).toBeHidden();
 
   // A compositor correction during an upward key scroll is not a new
@@ -279,6 +284,7 @@ async function run(name,engine){
   await expect(pane).toContainText('FINAL_VISIBLE_LINE');
   await expect(latest).toBeHidden();
   await compact.evaluate(node=>node.remove());
+  await expect.poll(gap).toBeLessThan(3);
   await pane.evaluate(node=>{node.scrollTop=node.scrollHeight-node.clientHeight-250;node.dispatchEvent(new Event('scroll'));});
   await expect(latest).toBeVisible();
   channel.push({type:'operation_accepted',text:'Follow a compact window'});

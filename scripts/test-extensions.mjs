@@ -95,7 +95,7 @@ async function scenario(browser, scheme, full) {
     await expect(catalog.getByRole('button', {name:'Install', exact:true})).toHaveCount(0);
     await status.selectOption('available');
     await expect(catalog.getByRole('listitem', { name: 'Mischief' })).toHaveCount(0);
-    await expect(catalog.locator(':scope > li')).toHaveCount(17);
+    await expect(catalog.locator(':scope > li')).toHaveCount(18);
     await status.selectOption('all');
     await search.fill('coding style');
     // However late the next frame is, a panel just opened never takes the focus from someone already using it.
@@ -124,6 +124,32 @@ async function scenario(browser, scheme, full) {
     await expect(previewButton).toBeFocused();
     await expect(catalog.getByRole('listitem', {name:'Clone Me'})).toBeInViewport();
     await shot('home');
+    // Configure the workspace source from the installed extension card.
+    const instructions = catalog.getByRole('listitem', { name: 'Workspace instructions', exact: true });
+    let savedInstructions;
+    const config = state => ({ files: [{ name: 'extensions/workspace-instructions', json: JSON.stringify(state) }] });
+    await page.route('**/GetConfigFiles', route => route.fulfill({ json: config({ mode: '', path: '', text: '', linked: 0, skipped: [], problem: '' }) }));
+    await page.route('**/UpdateConfigFile', route => {
+      const update = route.request().postDataJSON();
+      assert.equal(update.name, 'extensions/workspace-instructions');
+      savedInstructions = JSON.parse(update.content);
+      return route.fulfill({ json: config({ ...savedInstructions, linked: 1, skipped: ['Beta release'], problem: '', workspaces: [{ id: 'alpha', name: 'Alpha feature', status: 'linked' }, { id: 'beta', name: 'Beta release', status: 'skipped', detail: 'Existing AGENTS.md kept' }] }) });
+    });
+    await instructions.getByRole('button', { name: 'Install', exact: true }).click();
+    const instructionsAccess = page.getByRole('dialog', { name: 'Allow Workspace instructions?' });
+    await expect(instructionsAccess.getByText('Link shared workspace instructions', { exact: true })).toBeVisible();
+    await instructionsAccess.getByRole('button', { name: 'Allow and turn on' }).click();
+    await instructions.getByLabel('File path on the Runner').fill('/fixture/shared/AGENTS.md');
+    await instructions.getByRole('button', { name: 'Save and link workspaces' }).click();
+    await expect(instructions.getByRole('status')).toHaveText('1 of 2 workspaces linked');
+    assert.deepEqual(savedInstructions, { mode: 'link', path: '/fixture/shared/AGENTS.md', text: '' });
+    await expect(instructions.getByText('Beta release', { exact: true })).toBeVisible();
+    await expect(instructions.getByText('Existing AGENTS.md kept', { exact: true })).toBeVisible();
+    await instructions.getByRole('combobox', { name: 'Instruction source', exact: true }).selectOption('managed');
+    await instructions.getByLabel('Shared AGENTS.md', { exact: true }).fill('Verify both repositories.');
+    await instructions.getByRole('button', { name: 'Save and link workspaces' }).click();
+    await expect.poll(() => savedInstructions?.mode === 'managed' && savedInstructions.text).toBe('Verify both repositories.');
+
     // A model catalog: the sheet says what it is and shows the whole address being approved.
     await catalog.getByRole('listitem', { name: 'Model catalog' }).getByRole('button', { name: 'Install' }).click();
     const feedSheet = page.getByRole('dialog', { name: 'Allow Model catalog?' });

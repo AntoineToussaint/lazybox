@@ -708,7 +708,12 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   const escapePress = useRef<{ source: string; at: number } | undefined>(undefined);
   const extensions = useExtensions();
   const canEditMessages = extensions.value?.extensions.some(extension => extensionHasGrant(extension, 'edit:messages'));
-  const canBranch = allowStart && !assistant && (session?.provider === 'codex' || session?.provider === 'claude');
+  // Starting in this workspace and forking its conversation are different:
+  // a failed repository attachment still allows a fork into new worktrees.
+  const canBranch = !assistant && (session?.provider === 'codex' || session?.provider === 'claude');
+  const currentWorkspaceError = allowStart ? '' : `Cannot continue in this workspace: ${workspace?.ownershipUncertain
+    ? 'its previous processes have not been reconciled'
+    : workspace?.error || 'the workspace is not ready'}. Choose a new workspace from the saved turn, or resolve the workspace problem first.`;
   const pendingRestartKey = useCallback((id: string, sideQuestion = false) => JSON.stringify(['restart', viewState?.key, sessionID, id, sideQuestion]), [viewState?.key, sessionID]);
   const selectBranch = useCallback((entry: TranscriptMessage, sideQuestion = false) => {
     setRewindSession('');
@@ -720,6 +725,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   }, [sessionID, pendingRestartKey, session?.collectionId, onOpenHandoff]);
   const openBranch = async () => {
     if (!branchMessage || !branchSelection) return;
+    if (!branchFromCheckpoint && currentWorkspaceError) throw new Error(currentWorkspaceError);
     const retry = branchMessage.type === 'operation_accepted';
     const boundary = retry
       ? { case: 'beforePromptCursor' as const, value: BigInt(branchMessage.id) }
@@ -762,6 +768,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   // same conversation from just before the message; the revised text is then
   // sent as that conversation's next message.
   const editMessageNow = async (message: TranscriptMessage, text: string) => {
+    if (currentWorkspaceError) throw new Error(currentWorkspaceError);
     const rewound = await api.rewindSession({ sessionId: sessionID, beforePromptCursor: BigInt(message.id) }, { timeoutMs: 90_000 });
     const next = rewound.session;
     if (!next) throw new Error('Runner did not return the conversation');
@@ -916,9 +923,11 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
           {rewindSession && rewindSession === sessionID && <RewindPicker messages={conversation} loading={!!(transcript.partial || transcript.loading)} onPick={selectBranch} onClose={() => { setRewindSession(''); requestAnimationFrame(() => composer.current?.focus()); }}/>}
           {branchMessage && <ConfirmDialog title={branchSelection?.sideQuestion ? 'Ask a side question' : branchMessage.type === 'operation_accepted' ? 'Edit and restart here' : 'Fork after this turn'}
             confirm={branchSelection?.sideQuestion ? 'Ask in new conversation' : branchMessage.type === 'operation_accepted' ? 'Restart with revised prompt' : 'Fork conversation'} working="Opening conversation…" tone="primary"
-            closeLabel="Close conversation branch" canConfirm={(branchMessage.type !== 'operation_accepted' || (!!preview && !preview.boundaryError && (!branchFromCheckpoint || !preview.fileError))) && ((!branchSelection?.sideQuestion && branchMessage.type !== 'operation_accepted') || !!retryDraft.trim())}
+            closeLabel="Close conversation branch" canConfirm={(branchFromCheckpoint || !currentWorkspaceError) && (branchMessage.type !== 'operation_accepted' || (!!preview && !preview.boundaryError && (!branchFromCheckpoint || !preview.fileError))) && ((!branchSelection?.sideQuestion && branchMessage.type !== 'operation_accepted') || !!retryDraft.trim())}
             onClose={() => setBranchSelection(undefined)} onConfirm={openBranch}
             details={busy => <>
+              {!branchFromCheckpoint && currentWorkspaceError && <p role="alert">{currentWorkspaceError}</p>}
+              {allowStart && workspace?.error && <p role="status">Repository setup incomplete: {workspace.error}. You can fork using the existing repositories.</p>}
               {branchMessage.type === 'operation_accepted' && <p role="status">{!preview ? 'Checking restart point…' : preview.boundaryError || [workspace?.name, preview.members.length ? preview.members.length + (preview.members.length === 1 ? ' repository (' : ' repositories (') + preview.members.join(', ') + ')' : '', preview.fileError].filter(Boolean).join(' · ')}</p>}
               {session?.collectionId && onOpenHandoff && <label>Workspace files<select disabled={busy} value={branchFromCheckpoint ? 'checkpoint' : 'current'} onChange={event => setBranchFromCheckpoint(event.target.value === 'checkpoint')}>
                 <option value="checkpoint">New workspace from this turn</option>

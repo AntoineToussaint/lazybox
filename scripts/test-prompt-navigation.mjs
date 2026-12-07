@@ -56,13 +56,21 @@ try{
  await atTop('Question 3:');
  // The prompt stays within reach while the transcript scrolls under its preview.
  const pinned=page.getByRole('button',{name:/^Jump to prompt: Question 3:/});
- await expect(pinned).toBeVisible();
- const previewTop=(await pinned.boundingBox()).y;
+ await expect(page.getByRole('button',{name:/^Jump to prompt: Question 2:/})).toBeVisible();
+ const previewTop=(await page.locator('.pinned-prompt').boundingBox()).y;
  const prompt=pane.getByRole('article',{name:/^You: Question 3:/});
  await pane.evaluate(node=>{node.scrollTop+=150;});
  await expect.poll(async()=> (await prompt.boundingBox()).y < (await pane.boundingBox()).y).toBe(true);
+ await expect(pinned).toBeVisible();
  assert.equal((await pinned.boundingBox()).y,previewTop);
  await pinned.click();
+ await atTop('Question 3:');
+ await expect(page.getByRole('button',{name:/^Jump to prompt: Question 2:/})).toBeVisible();
+ await page.getByRole('button',{name:/^Jump to prompt: Question 2:/}).click();
+ await atTop('Question 2:');
+ await expect(page.getByRole('button',{name:/^Jump to prompt: Question 1:/})).toBeVisible();
+ await page.screenshot({path:'.cache/prompt-navigation-sticky-previous.png'});
+ await rail.getByRole('button',{name:/^Prompt 4:/}).click();
  await atTop('Question 3:');
  await prompt.getByRole('button',{name:'Copy message',exact:true}).click();
  await expect.poll(()=>page.evaluate(()=>window.copiedPrompt)).toBe('Question 3: please continue with the next step of the refactor and explain it.');

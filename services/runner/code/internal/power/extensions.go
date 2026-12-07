@@ -89,6 +89,9 @@ const (
 	GrantDoPrefix          = "do:"
 )
 
+// GrantWorkspaceInstructions lets the Runner maintain shared workspace instructions.
+const GrantWorkspaceInstructions = "workspace:instructions"
+
 // Account policy grants (EXTENSIONS.md, "Account policy"): switch:<provider>
 // lets the extension's account policy move a conversation of that provider to
 // another of the person's signed-in accounts at a limit. The Runner interprets
@@ -114,7 +117,7 @@ const maxGrant = 300
 var AccountPolicyGrants = []string{SwitchAccountsPrefix + "claude", SwitchAccountsPrefix + "codex"}
 
 // ExtensionGrants are the fixed grants, in the order the sheet lists them.
-var ExtensionGrants = []string{GrantReadWorkspaces, GrantReadSessions, GrantReadAttention, GrantReadCommands, GrantReadMissions, GrantReadUsage, GrantReadRuntime, GrantReadPulls, GrantReadReleases, GrantReadArtifacts, GrantReadMailbox, GrantShowRuntime, GrantShowGitHub, GrantDraftArtifact, GrantShowConversations, GrantDiskScan, GrantReminders, GrantSendMessages, GrantClone, GrantCompound, GrantEditMessages}
+var ExtensionGrants = []string{GrantReadWorkspaces, GrantReadSessions, GrantReadAttention, GrantReadCommands, GrantReadMissions, GrantReadUsage, GrantReadRuntime, GrantReadPulls, GrantReadReleases, GrantReadArtifacts, GrantReadMailbox, GrantShowRuntime, GrantShowGitHub, GrantDraftArtifact, GrantShowConversations, GrantDiskScan, GrantReminders, GrantSendMessages, GrantClone, GrantCompound, GrantEditMessages, GrantWorkspaceInstructions}
 
 // ExtensionIcons are the icons a panel may name (the app's own set).
 var ExtensionIcons = []string{"puzzle", "chart", "columns", "activity", "target", "sliders", "globe", "bell", "inbox", "checklist", "report", "notes", "card", "tag", "sparkle", "shield", "agent", "eye", "history", "file", "folder", "chat", "terminal", "branch", "cloud", "review", "layout"}
@@ -249,7 +252,7 @@ func ParseExtension(data []byte) (ExtensionManifest, []Issue, error) {
 	if out.Name == "" && seen["name"] == nil {
 		p.issues = append(p.issues, Issue{Path: "name", Line: 1, Message: "an extension needs a name, as Settings and its panel show it", Severity: "error"})
 	}
-	if len(out.Panels) == 0 && seen["panels"] == nil && seen["accountPolicy"] == nil && len(modelFeeds(out.Grants)) == 0 && !slices.Contains(out.Grants, GrantClone) && !slices.Contains(out.Grants, GrantCompound) && !slices.Contains(out.Grants, GrantEditMessages) {
+	if len(out.Panels) == 0 && seen["panels"] == nil && seen["accountPolicy"] == nil && len(modelFeeds(out.Grants)) == 0 && !slices.Contains(out.Grants, GrantClone) && !slices.Contains(out.Grants, GrantCompound) && !slices.Contains(out.Grants, GrantEditMessages) && !slices.Contains(out.Grants, GrantWorkspaceInstructions) {
 		p.issues = append(p.issues, Issue{Path: "panels", Line: 1, Message: "an extension needs at least one panel, an account policy or a models: grant", Severity: "error"})
 	}
 	// Approving the grants is approving the policy, so they must agree.

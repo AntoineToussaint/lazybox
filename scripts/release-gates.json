@@ -36,6 +36,7 @@
     { "id": "workspace-actions", "scope": "ui", "script": "test:workspace-actions" },
     { "id": "stabilization", "scope": "ui", "script": "test:stabilization" },
     { "id": "editor-navigation", "scope": "ui", "script": "test:editor-navigation" },
+    { "id": "chat-history-scroll", "scope": "ui", "script": "test:chat-history-scroll" },
     { "id": "chat-scroll", "scope": "ui", "script": "test:chat-scroll" },
     { "id": "sidebar-polish", "scope": "ui", "script": "test:sidebar-polish" },
     { "id": "workspace-hover", "scope": "ui", "script": "test:workspace-hover" },

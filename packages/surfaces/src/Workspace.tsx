@@ -123,7 +123,7 @@ function foreignHost(host: WorkspaceHost): WorkspaceHost {
 }
 /** Another computer's Runner: a folder picked on this computer means nothing there. */
 function remoteHost(host: WorkspaceHost): WorkspaceHost {
-  const { chooseRepositoryFolder: _p, ...rest } = foreignHost(host);
+  const { chooseRepositoryFolder: _p, chooseMarkdownFile: _i, ...rest } = foreignHost(host);
   return rest;
 }
 
@@ -1142,7 +1142,7 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
       void host.arrangeWindows!(choice).catch(error => setError(String(error)));
     } : undefined,
     onReviewLayout: workspaceOpen && !locked && !narrow ? setImporting : undefined,
-    workspaceId: workspaceID, openMission: host?.openMission, chooseRepositoryFolder: host?.chooseRepositoryFolder, collections, error: catalogError, loaded: catalogLoaded, refresh: refreshCatalog,
+    workspaceId: workspaceID, openMission: host?.openMission, chooseMarkdownFile: host?.chooseMarkdownFile, chooseRepositoryFolder: host?.chooseRepositoryFolder, collections, error: catalogError, loaded: catalogLoaded, refresh: refreshCatalog,
     onWorkspaceCreated: (id: string) => beginConversation(id, undefined, true),
     onNewConversation: beginConversation, onShowSession: showSession,
     onOpenHandoff: target => {
@@ -1230,7 +1230,7 @@ function WorkspaceView({ modules, fixedWorkspaceId, viewState, initialTarget = e
           onShowSession={target => { setSettings(false); showSession(target); }}
           onShowPanel={(kind, target) => { setSettings(false); showPanelFor(kind, target); }}/>
       : settings
-      ? <SettingsPage initialAddSubscription={addSubscription} onOpenExtensionPanel={openExtensionPanel} app={host?.app} zoom={host?.zoom} tab={settingsTab} onTab={setSettingsTab} onShowProcesses={() => showModule('processes')} onRunInShell={runInShell} chooseRepositoryFolder={host?.chooseRepositoryFolder} viewState={viewState} openSignIn={host?.openSignIn} copySignInCode={host?.copySignInCode}/>
+      ? <SettingsPage initialAddSubscription={addSubscription} onOpenExtensionPanel={openExtensionPanel} app={host?.app} zoom={host?.zoom} tab={settingsTab} onTab={setSettingsTab} onShowProcesses={() => showModule('processes')} onRunInShell={runInShell} chooseMarkdownFile={host?.chooseMarkdownFile} chooseRepositoryFolder={host?.chooseRepositoryFolder} viewState={viewState} openSignIn={host?.openSignIn} copySignInCode={host?.copySignInCode}/>
       : <>
         {locked && <div className="layout-locked" role="status">
           <Icon name="lock" size={14}/>

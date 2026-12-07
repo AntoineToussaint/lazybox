@@ -4,10 +4,11 @@ import { useState } from 'react';
 import type { Extension } from '@lazybox/protocol';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ExtensionApprovalSheet } from './ExtensionApprovalSheet';
-import { CLAUDE_SWITCHING_WARNING, CLAUDE_TERMS_URL, describeGrant, describeHost, extensionStateLabel, switchedProviders, widening } from './extension-grants';
+import { CLAUDE_SWITCHING_WARNING, CLAUDE_TERMS_URL, describeGrant, describeHost, extensionStateLabel, extensionHasGrant, switchedProviders, widening } from './extension-grants';
 import type { ExtensionPanelChoice } from './PanelRegistry';
 import { Icon } from './Icons';
 import { SettingsGroup, SettingsHeader } from './settings-parts';
+import { WorkspaceInstructionsSettings } from './WorkspaceInstructionsSettings';
 import { useExtensions } from './useExtensions';
 import './extensions.css';
 
@@ -16,7 +17,7 @@ import './extensions.css';
  * do, and the switch, review and removal; the bundled examples; where the
  * folder is and how to make one. Approving always goes through the sheet.
  */
-export function ExtensionsSettings({ onOpenPanel, onManageAccounts, openAfterApproval }: { openAfterApproval?: boolean; onOpenPanel?(choice?: ExtensionPanelChoice): void; onManageAccounts(): void }) {
+export function ExtensionsSettings({ onOpenPanel, onManageAccounts, openAfterApproval, chooseMarkdownFile }: { chooseMarkdownFile?(): Promise<string | null>; openAfterApproval?: boolean; onOpenPanel?(choice?: ExtensionPanelChoice): void; onManageAccounts(): void }) {
   const { value, error, change } = useExtensions();
   const [interview,setInterview] = useState(false);
   const [reviewing, setReviewing] = useState<Extension>();
@@ -71,6 +72,7 @@ export function ExtensionsSettings({ onOpenPanel, onManageAccounts, openAfterApp
                 {ext.hosts.map(h => <li key={h} className={`grant-act${added.hosts.includes(h) ? ' is-new' : ''}`} title={h}><Icon name="globe" size={12}/>{describeHost(h).title}</li>)}
                 {!ext.grants.length && !ext.hosts.length && <li className="grant-read"><Icon name="lock" size={12}/>Nothing of yours; no network</li>}
               </ul><small className="extension-path mono" title={ext.path}>{ext.path}</small></details>}
+              {ext.id === 'workspace-instructions' && extensionHasGrant(ext, 'workspace:instructions') && <WorkspaceInstructionsSettings chooseMarkdownFile={chooseMarkdownFile}/>}
               {on && ext.accountPolicy && switchedProviders(ext).includes('claude') && <p className="extension-caution" role="note"><Icon name="alert" size={13}/> <span>{CLAUDE_SWITCHING_WARNING} <a href={CLAUDE_TERMS_URL} target="_blank" rel="noreferrer">Anthropic’s terms</a></span></p>}
             </div>
             <div className="extension-card-actions">

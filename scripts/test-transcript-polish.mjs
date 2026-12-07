@@ -225,6 +225,17 @@ try{
   await expect(prompt.getByRole('button',{name:'Edit message'})).toHaveCount(0);
   await f.extensions.handle('ApproveExtension',{id:'edit-messages',grants:['edit:messages'],hosts:[]});
   await expect(prompt.getByRole('button',{name:'Edit message'})).toBeVisible();
+  // A failed workspace keeps Edit discoverable, but refuses it before stopping the agent.
+  const editWorkspace=f.collections.find(c=>c.id==='beta');
+  Object.assign(editWorkspace,{state:'failed',error:'worktree registration does not match its path'});
+  await editPage.reload();
+  await prompt.getByRole('button',{name:'Edit message'}).click();
+  await chat.getByRole('textbox',{name:'Edit message'}).fill('Do not stop the agent in a failed workspace.');
+  await chat.locator('.prompt-editor').getByRole('button',{name:'Send',exact:true}).click();
+  await expect(chat.locator('.prompt-editor').getByRole('alert')).toContainText(editWorkspace.error);
+  assert.equal(f.mutations.filter(m=>m.method==='RewindSession'||m.method==='StopSessionResources').length,0);
+  Object.assign(editWorkspace,{state:'ready',error:''});
+  await editPage.reload();
   // Typing with Edit enabled must not re-render the entire transcript for
   // each character. Allow incidental session/fixture updates, but not one
   // render per key (StrictMode doubles that work in this fixture).
@@ -327,11 +338,12 @@ try{
  const branchRequests=[];
  const openedBranches=new Map();
  const branchPage=await browser.newPage({viewport:{width:1440,height:960}});
- let boundaryError=''; let skippedCount=0;
+ let boundaryError=''; let skippedCount=0; let admissionError='';
  await branchPage.route('**/ListTurnCheckpoints', route => route.fulfill({json:{restartBoundaryError:boundaryError,turns:[{operationId:'p2',before:[{member:'api',commit:'abc',skippedCount}]}]}}));
  const branchErrors=[];
  await collectPageErrors(branchPage, branchErrors);
  await branchPage.route('**/OpenSession',async route=>{
+   if(admissionError) return route.fulfill({status:429,json:{code:'resource_exhausted',message:admissionError}});
    const {fork}=route.request().postDataJSON();
    if(openedBranches.has(fork.requestKey)) return route.fulfill({json:{session:openedBranches.get(fork.requestKey)}});
    branchRequests.push(fork);
@@ -344,6 +356,34 @@ try{
  await branchPage.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=alpha-session#token=${f.token}`);
  const branchMessages=branchPage.locator('.embedded-chat:visible').first().locator('.messages:visible');
  const reply=branchMessages.locator('article.message').filter({hasText:'A completed reply for the branching fixture.'});
+ // A repository attachment failure must not hide conversation actions.
+ const branchWorkspace=f.collections.find(c=>c.id==='alpha');
+ Object.assign(branchWorkspace,{state:'failed',error:'worktree registration does not match its path'});
+ await branchPage.reload();
+ await reply.click({button:'right'});
+ await branchPage.getByRole('menuitem',{name:'Fork after this turn…'}).click();
+ await expect(branchPage.getByLabel('Workspace files')).toHaveValue('checkpoint');
+ await expect(branchPage.getByRole('button',{name:'Fork conversation',exact:true})).toBeEnabled();
+ await branchPage.getByLabel('Workspace files').selectOption('current');
+ await expect(branchPage.getByRole('button',{name:'Fork conversation',exact:true})).toBeDisabled();
+ await expect(branchPage.getByRole('dialog').getByRole('alert')).toContainText(branchWorkspace.error);
+ await branchPage.screenshot({path:'.cache/transcript-polish-failed-workspace-error.png'});
+ await branchPage.getByLabel('Workspace files').selectOption('checkpoint');
+ await branchPage.getByRole('button',{name:'Fork conversation',exact:true}).click();
+ assert.equal(branchRequests[0].checkpointFiles,true);
+ assert.equal(branchRequests[0].afterTurnId,'historical-turn');
+ assert.equal(f.mutations.filter(m=>m.method==='StopSessionResources').length,0);
+ await branchPage.getByRole('button',{name:'Open previous conversation'}).click();
+ await expect(reply).toBeVisible();
+ await reply.click({button:'right'});
+ await expect(branchPage.getByRole('menuitem',{name:'Fork after this turn…'})).toBeVisible();
+ await branchPage.screenshot({path:'.cache/transcript-polish-failed-workspace.png'});
+ await branchPage.keyboard.press('Escape');
+ // A failed addition keeps the established workspace ready, with its error visible.
+ Object.assign(branchWorkspace,{state:'ready',error:'extra: worktree registration does not match its path'});
+ branchRequests.length=0;openedBranches.clear();
+ f.sessions.splice(f.sessions.findIndex(s=>s.id==='fork-session-1'),1);
+ await branchPage.reload();
  await reply.click({button:'right'});
  await branchPage.getByRole('menuitem',{name:'Fork after this turn…'}).click();
  await expect(branchPage.getByLabel('Workspace files')).toHaveValue('checkpoint');
@@ -352,10 +392,23 @@ try{
  await reply.click({button:'right'});
  await branchPage.getByRole('menuitem',{name:'Fork after this turn…'}).click();
  await branchPage.getByLabel('Workspace files').selectOption('current');
+ await expect(branchPage.getByRole('dialog').getByRole('status')).toContainText('You can fork using the existing repositories');
+ await expect(branchPage.getByRole('button',{name:'Fork conversation',exact:true})).toBeEnabled();
+ await branchPage.screenshot({path:'.cache/transcript-polish-same-workspace-fork.png'});
+ admissionError='Runner agent capacity reached (32 live, 0 starting; limit 32). Idle conversations also count. End an unused conversation, or increase maxLiveAgents in the Runner configuration and restart the Runner.';
+ await branchPage.getByRole('button',{name:'Fork conversation',exact:true}).click();
+ await expect(branchPage.getByRole('dialog').getByRole('alert')).toHaveText(admissionError);
+ await expect(branchPage.getByRole('button',{name:'Fork conversation',exact:true})).toBeEnabled();
+ assert.equal(branchRequests.length,0);
+ assert.equal(f.sessions[0].busy,true);
+ await branchPage.screenshot({path:'.cache/transcript-polish-fork-capacity.png'});
+ admissionError='';
  await branchPage.getByRole('button',{name:'Fork conversation',exact:true}).click();
  await branchPage.getByRole('button',{name:'Open previous conversation'}).click();
  await expect(reply).toBeVisible();
  assert.equal(branchRequests[0].afterTurnId,'historical-turn');
+ assert.equal(!!branchRequests[0].checkpointFiles,false);
+ assert.equal(f.sessions.find(s=>s.id==='fork-session-1').collectionId,'alpha');
  assert.equal(f.sessions[0].busy,true);
  assert.equal(f.mutations.filter(m=>m.method==='StopSessionResources').length,0);
  await reply.click({button:'right'});

@@ -62,6 +62,7 @@
     "test:workspace-actions": "node scripts/test-workspace-actions.mjs",
     "test:stabilization": "node scripts/test-stabilization.mjs",
     "test:editor-navigation": "node scripts/test-editor-navigation.mjs",
+    "test:chat-history-scroll": "node scripts/test-chat-history-scroll.mjs",
     "test:chat-scroll": "node scripts/test-chat-scroll.mjs",
     "test:sidebar-polish": "node scripts/test-sidebar-polish.mjs",
     "test:workspace-hover": "node scripts/test-workspace-hover.mjs",

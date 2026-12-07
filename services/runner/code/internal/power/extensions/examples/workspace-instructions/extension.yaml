@@ -1,0 +1,9 @@
+lazybox: 1
+name: Workspace instructions
+version: 1.0.0
+author: Lazybox
+category: Agents & conversations
+caption: Share one AGENTS.md across workspaces.
+keywords: [instructions, workspace, agents, symlink]
+description: Link a single AGENTS.md into existing and new workspaces on this Runner. Use a file you already maintain or write it in Lazybox.
+grants: [workspace:instructions]

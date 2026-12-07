@@ -139,6 +139,9 @@ func (b *Bench) briefingSections(provider, purpose, workspace string, browser bo
 	if !agent.IsAssistant(purpose) {
 		dynamic(briefingSection{id: "clone-me", text: b.cloneBriefing()})
 	}
+	if !agent.IsAssistant(purpose) {
+		dynamic(briefingSection{id: "workspace-instructions", text: b.workspaceInstructionsBriefing(workspace)})
+	}
 	dynamic(briefingSection{id: "browser", text: b.browserBriefing(provider, purpose, workspace, browser)})
 	return out
 }
@@ -146,6 +149,7 @@ func (b *Bench) briefingSections(provider, purpose, workspace string, browser bo
 // goneNotes: what an update says of a section the conversation was given
 // that is now empty: only the person's own text is ever removed.
 var goneNotes = []struct{ id, note string }{
+	{"workspace-instructions", "The shared workspace instructions are no longer available for this workspace. Disregard the earlier shared instructions."},
 	{"clone-me", "The Clone Me profile was cleared or turned off. Disregard its earlier preferences."},
 	{"settings", "The person removed their instructions in Settings → Agents: disregard them."},
 	{"provider", "The person removed their provider-specific instructions in Settings → Agents: disregard them."},

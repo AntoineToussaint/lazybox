@@ -51,6 +51,12 @@ type Gateway struct {
 	agent.Gateway
 	Provider string `json:"provider"`
 }
+
+var (
+	ErrAgentCapacity = errors.New("Runner agent capacity reached")
+	ErrRunnerClosed  = errors.New("Runner is shutting down; wait for it to reconnect and try again")
+)
+
 type Config struct {
 	// Zero selects bounded defaults (32 agents, 128 commands), never unlimited.
 	MaxLiveAgents   int `json:"maxLiveAgents,omitempty"`
@@ -712,6 +718,10 @@ func (b *Bench) openWithID(id, profile, cwd, resume string, options accounts.Opt
 		return nil, err
 	}
 	b.mu.Lock()
+	if b.closed {
+		b.mu.Unlock()
+		return nil, ErrRunnerClosed
+	}
 	activeCount := 0
 	for _, item := range b.items {
 		snapshot := item.Engine.Snapshot()
@@ -719,9 +729,10 @@ func (b *Bench) openWithID(id, profile, cwd, resume string, options accounts.Opt
 			activeCount++
 		}
 	}
-	if b.closed || activeCount+b.opening >= b.Config.MaxLiveAgents {
+	if activeCount+b.opening >= b.Config.MaxLiveAgents {
+		err := fmt.Errorf("%w (%d live, %d starting; limit %d). Idle conversations also count. End an unused conversation, or increase maxLiveAgents in the Runner configuration and restart the Runner.", ErrAgentCapacity, activeCount, b.opening, b.Config.MaxLiveAgents)
 		b.mu.Unlock()
-		return nil, errors.New("runner closed or execution capacity exhausted")
+		return nil, err
 	}
 	b.opening++
 	b.pending[id] = true
@@ -1001,7 +1012,7 @@ func (b *Bench) openWithID(id, profile, cwd, resume string, options accounts.Opt
 		record.ForkedFrom = fork[0].source
 		record.ForkCursor = fork[0].cursor
 		record.ForkThread, record.ForkTurn = fork[0].thread, fork[0].turn
-		inherited = fork[0].history
+		inherited = compactForkHistory(fork[0].history)
 	}
 	e.Saved = record
 	if err = b.History.Create(b.ctx, record); err != nil {

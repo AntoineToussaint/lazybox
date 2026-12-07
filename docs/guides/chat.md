@@ -151,6 +151,17 @@ files the restart works on:
 was working, one with attachments, or an older one Lazybox has no identifier
 for cannot be restarted from, and the list says why.
 
+Right-click an agent reply and choose **Fork after this turn…** to continue
+from that turn in a separate conversation. Choose **Use current workspace
+files** to fork in the same workspace, or **New workspace from this turn** to
+restore a saved checkpoint in a separate workspace. A failed repository addition
+does not block a same-workspace fork: the existing repositories remain available,
+and the incomplete addition is reported separately. The Runner still validates
+the established worktrees, process ownership, and selected conversation boundary.
+A stopped or failed turn can also be forked: the new conversation keeps the
+partial reply through that turn. The turn must have ended and have a recorded
+provider boundary.
+
 ## Hand off to another conversation
 
 The workspace sidebar and chat tabs show an agent icon next to each conversation.
@@ -305,7 +316,7 @@ the agent goes on.
 
 ## Follow what it does
 
-Scroll up to read an earlier turn while the agent works. Scroll down to read later turns in order. Drag the scrollbar to the bottom, press End in the transcript, or choose **Jump to latest** to follow the newest reply.
+Even a small scroll up from the bottom pauses following and leaves you where you scrolled. Scroll down to read later turns in order. Crossing a loaded history boundary brings in the adjacent messages and preserves your reading position. Releasing the scrollbar at a page boundary also loads adjacent messages. Press End in the transcript or choose **Jump to latest** to skip to and follow the newest reply.
 
 Long conversations show their latest turns first while earlier history loads in pages.
 If an earlier page fails, you can still read incoming replies. Use **Retry** to rebuild
@@ -503,8 +514,9 @@ Select text in a workspace shell beside your chat and click **Send to agent** to
 - **Recall:** `↑` in an empty message box brings back what you sent, newest
   first — this conversation's, then every other's — like a shell; `↓` walks back.
 - **Jump to a prompt:** the top of the transcript shows a one-line preview of
-  the prompt you’re reading. Click it to jump to your full message. The marker
-  rail and `⌥↑` / `⌥↓` also move between your messages.
+  the prompt above the part you’re reading. Click it to reveal the full message
+  just below the top edge; the preview then shows the previous prompt, so
+  repeated clicks walk backward through your prompts. The marker rail and `⌥↑` / `⌥↓` also move between your messages.
 - **Copy a prompt:** click **Copy message** on any of your sent message bubbles.
 - **Snippets** (`]] s`, or the snippet icon in the message box): a searchable
   picker over Lazybox's snippet catalog with a preview of the exact text.
@@ -597,8 +609,8 @@ pack filename as its origin.
 ### Agent and command permissions
 
 Use the shield beside the model picker to change the conversation’s permissions.
-**Full access** applies to the agent’s own tools and ordinary Lazybox-managed
-commands. Interactive terminal handoffs and changes to Lazybox settings still
+**Full access** applies to the agent’s own tools, its sub-agents’ commands and ordinary Lazybox-managed
+commands. Forks keep the source conversation’s permission setting. Interactive terminal handoffs and changes to Lazybox settings still
 need your review. **CLI settings** inherits the agent’s native settings while
 Lazybox’s command approvals stay in effect. Hover over the shield to see the
 agent’s last report. The existing `/permissions yolo` shortcut selects Full

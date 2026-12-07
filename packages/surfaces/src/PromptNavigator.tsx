@@ -28,13 +28,15 @@ export const PinnedPrompt = memo(function PinnedPrompt({ messages, paneRef, onRe
   let frame = 0;
   const measure = () => {
    frame = 0;
-   const top = (onReveal ? pane.getBoundingClientRect().top : button.current?.getBoundingClientRect().bottom ?? 0) + 16;
+   // Only a prompt that has reached the viewport edge belongs in the sticky
+   // bubble. Revealing one leaves its top visible, so the previous prompt wins.
+   const top = onReveal ? pane.getBoundingClientRect().top : button.current?.getBoundingClientRect().bottom ?? 0;
    let current: string | undefined;
    for (const row of pane.querySelectorAll<HTMLElement>('.message.operation_accepted[data-message-id]')) {
     const index = indices.get(row.dataset.messageId || '');
     if (index === undefined) continue;
     if (row.getBoundingClientRect().top > top) {
-     current ??= prompts[Math.max(0, index - (onReveal ? 1 : 0))].id;
+     current ??= prompts[Math.max(0, index - 1)].id;
      break;
     }
     current = prompts[index].id;

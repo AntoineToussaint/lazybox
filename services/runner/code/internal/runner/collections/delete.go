@@ -74,6 +74,9 @@ func (m *Manager) deletionPreview(ctx context.Context, c Collection, active func
 		return p, err
 	}
 	for _, entry := range entries {
+		if entry.Name() == instructionsFile && hasInstructionsLink(c, m.instructionsLinkTarget()) {
+			continue
+		}
 		if !names[entry.Name()] {
 			p.FilesOutsideRepositories = true
 		}
@@ -303,7 +306,9 @@ func (m *Manager) FinishDeletion(ctx context.Context, id string, discard bool, a
 	if discard {
 		err = os.RemoveAll(c.Root)
 	} else {
-		err = os.Remove(c.Root)
+		if err = removeInstructionsLink(c, m.instructionsLinkTarget()); err == nil {
+			err = os.Remove(c.Root)
+		}
 	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fail(err)

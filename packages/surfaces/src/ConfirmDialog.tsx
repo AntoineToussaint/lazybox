@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { DialogHeader, DraggableDialog } from './DraggableDialog';
+import { humanError } from './human-error';
 import './confirm-dialog.css';
 
 /**
@@ -97,7 +98,7 @@ export function ConfirmDialog({ title, label, subject, subjectMeta, children, ke
     if (pending.current || !allowed) return;
     pending.current = true; setBusy(true); setFailure('');
     try { await onConfirm(); }
-    catch (e) { setFailure(String(e)); }
+    catch (e) { setFailure(humanError(e)); }
     finally { pending.current = false; setBusy(false); }
   };
   const shownError = failure || error;

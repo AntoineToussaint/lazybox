@@ -80,6 +80,9 @@ func (s *Service) ApproveExtension(_ context.Context, r *pb.ApproveExtensionRequ
 	if err != nil {
 		return nil, extensionError(err)
 	}
+	if r.Id == "workspace-instructions" {
+		s.Bench.ReconcileWorkspaceInstructions()
+	}
 	return wireExtensions(snap), nil
 }
 
@@ -88,6 +91,9 @@ func (s *Service) SetExtensionEnabled(_ context.Context, r *pb.SetExtensionEnabl
 	if err != nil {
 		return nil, extensionError(err)
 	}
+	if r.Id == "workspace-instructions" {
+		s.Bench.ReconcileWorkspaceInstructions()
+	}
 	return wireExtensions(snap), nil
 }
 
@@ -95,6 +101,9 @@ func (s *Service) RemoveExtension(_ context.Context, r *pb.RemoveExtensionReques
 	snap, err := s.Bench.Extensions().Remove(r.Id)
 	if err != nil {
 		return nil, extensionError(err)
+	}
+	if r.Id == "workspace-instructions" {
+		s.Bench.ReconcileWorkspaceInstructions()
 	}
 	return wireExtensions(snap), nil
 }

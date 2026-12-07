@@ -94,8 +94,11 @@ func rpcError(err error) error {
 	if errors.Is(err, context.DeadlineExceeded) {
 		code = codes.DeadlineExceeded
 	}
-	if errors.Is(err, journal.ErrFull) || errors.Is(err, runner.ErrRepositoryRequestLimit) || errors.Is(err, runner.ErrConversationStartLimit) {
+	if errors.Is(err, journal.ErrFull) || errors.Is(err, runner.ErrRepositoryRequestLimit) || errors.Is(err, runner.ErrConversationStartLimit) || errors.Is(err, runner.ErrAgentCapacity) {
 		code = codes.ResourceExhausted
+	}
+	if errors.Is(err, runner.ErrRunnerClosed) {
+		code = codes.Unavailable
 	}
 	if errors.Is(err, runner.ErrInvalidRepositoryRequest) || errors.Is(err, runner.ErrInvalidConversationStart) || errors.Is(err, agent.ErrInvalidModel) {
 		code = codes.InvalidArgument

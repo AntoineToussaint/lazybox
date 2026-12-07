@@ -4,6 +4,8 @@ import {EARLIER_MESSAGES,INITIAL_MESSAGES,type ConversationReader} from './trans
 const FOLLOW_THRESHOLD=48;
 // Native scrollbar drags do not always deliver pointer events to the pane.
 const EDGE_SETTLE_MS=150;
+const HISTORY_PAGE=120;
+const HISTORY_WINDOW=360;
 
 /** The reader's own scrolling: which way, until when a scroll is theirs, and
  * whether it aims at the bottom (measured when they asked, as a reply streaming
@@ -46,7 +48,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
  },[endId,messages]);
  const range=useRef({messages,end,visibleMessages});range.current={messages,end,visibleMessages};
  const moreBelow=end<messages.length;
- const limit=EARLIER_MESSAGES*3;
+ const limit=HISTORY_WINDOW;
  const pinAfterTrim=useRef(false);
  const prependHeight=useRef<number|undefined>(undefined);
  const dimensions=useRef({height:0,width:0,content:0});
@@ -131,22 +133,18 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
  const loadEarlier=useCallback((pane:HTMLDivElement|null,scrolling=false)=>{
   if(!hidden.current||prependHeight.current!==undefined)return;
   const {messages,end,visibleMessages}=range.current;
-  let start=Math.max(0,end-(following.current?Math.min(limit,visibleMessages+EARLIER_MESSAGES):visibleMessages+EARLIER_MESSAGES));
+  const count=visibleMessages+HISTORY_PAGE;
+  let start=Math.max(0,end-(visibleMessages<limit?Math.min(limit,count):count));
   let nextEnd=Math.min(end,start+limit);
-  if(scrolling&&pane&&!following.current){
-   // Exchange offscreen rows at both ends so a wheel step through history
-   // does not double the native scrollbar range or evict the visible row.
+  if(scrolling&&pane&&!following.current&&nextEnd<end){
+   // Use the available window before dropping any newer messages. At its
+   // limit, move the window only as far as the visible content allows.
    const bottom=pane.getBoundingClientRect().bottom;
    const rows=Array.from(pane.querySelectorAll<HTMLElement>('[data-message-id]'));
    const last=rows.reverse().find(row=>row.getBoundingClientRect().height>0&&row.getBoundingClientRect().top<bottom);
    const index=last?messages.findIndex(message=>message.id===last.dataset.messageId):-1;
-   if(index>=0){
-    const available=end-visibleMessages-start;
-    const drop=Math.min(available,Math.floor((end-index-1)/2));
-    nextEnd=end-drop;
-    if(drop>0)start=nextEnd-visibleMessages;
-   }
-   start=Math.max(start,nextEnd-limit);
+   nextEnd=Math.min(end,Math.max(nextEnd,index+1));
+   start=nextEnd-limit;
   }
   // An unchanged window has no layout commit to clear the pending height.
   if(nextEnd===end&&nextEnd-start===visibleMessages)return;
@@ -164,24 +162,17 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   const pane=paneRef.current;
   const {messages,end,visibleMessages}=range.current;
   if(!pane||end>=messages.length||prependHeight.current!==undefined)return false;
-  let step=EARLIER_MESSAGES,drop=0;
-  if(scrolling){
-   // Slide a full window forward instead of doubling the scrollbar range
-   // when paging near the bottom. Keep the visible rows and some history
-   // above the viewport so that reversing direction can still scroll.
+  const start=Math.max(0,end-visibleMessages);
+  let nextEnd=Math.min(messages.length,end+HISTORY_PAGE);
+  if(scrolling&&nextEnd-start>limit){
    const paneTop=pane.getBoundingClientRect().top;
-   const first=Array.from(pane.querySelectorAll<HTMLElement>('[data-message-id]')).find(row=>row.getBoundingClientRect().bottom>paneTop);
-   const start=Math.max(0,end-visibleMessages);
-   const above=messages.slice(start,end).findIndex(message=>message.id===first?.dataset.messageId);
-   if(above<2&&visibleMessages>=limit)return false;
-   if(above>1){
-    step=Math.min(step,Math.floor(above/2));
-    drop=Math.min(step,messages.length-end);
-   }
+   const first=Array.from(pane.querySelectorAll<HTMLElement>('[data-message-id]')).find(row=>row.getBoundingClientRect().height>0&&row.getBoundingClientRect().bottom>paneTop);
+   const index=first?messages.findIndex(message=>message.id===first.dataset.messageId):-1;
+   if(index>=start)nextEnd=Math.min(nextEnd,Math.max(end,index+limit));
   }
+  if(nextEnd===end)return false;
   capture(pane);prependHeight.current=pane.scrollHeight;
-  const nextEnd=Math.min(messages.length,end+step);
-  setVisibleMessages(Math.min(limit,Math.min(end,visibleMessages)+nextEnd-end-drop));
+  setVisibleMessages(Math.min(limit,nextEnd-start));
   setEndId(messages[nextEnd-1].id);
   return true;
  },[reader]);
@@ -218,7 +209,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
     if(direction)intent.current=undefined;
     if(pressed.current||following.current)return;
     const gap=pane.scrollHeight-pane.scrollTop-pane.clientHeight;
-    const edge=direction?Math.max(400,pane.clientHeight):1;
+    const edge=direction?Math.max(400,pane.clientHeight*(direction==='down'?2:1)):1;
     if(direction!=='down'&&pane.scrollTop<=edge&&hidden.current)loadEarlier(pane,direction==='up');
     else if(direction!=='up'&&gap<=edge)loadLater(true);
    },EDGE_SETTLE_MS);
@@ -386,7 +377,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   setFollowing(false);reveal.current=id;prependHeight.current=undefined;
   if(index<end-visibleMessages||index>=end){
    const nextEnd=Math.min(messages.length,index+EARLIER_MESSAGES);
-   setEndId(messages[nextEnd-1].id);setVisibleMessages(Math.min(nextEnd,limit));
+   setEndId(messages[nextEnd-1].id);setVisibleMessages(Math.min(nextEnd,EARLIER_MESSAGES*3));
   }else requestAnimationFrame(()=>{revealNow();});
  },[messages,end,visibleMessages,setFollowing]);
  const showEarlier=useCallback(()=>{setFollowing(false);loadEarlier(paneRef.current);},[setFollowing,loadEarlier]);

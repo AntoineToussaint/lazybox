@@ -311,7 +311,7 @@ the agent goes on.
 
 ## Follow what it does
 
-Scroll up to read an earlier turn while the agent works. Scroll down to read later turns in order. Reaching the end of a loaded page reveals more history. The transcript keeps its scroll range during scrollbar drags and wheel gestures, then loads adjacent history near the edge after the gesture settles. Press End in the transcript or choose **Jump to latest** to follow the newest reply.
+Scroll up to read an earlier turn while the agent works. Scroll down to read later turns in order. Reaching the end of a loaded page reveals more history. The transcript keeps its scroll range during scrollbar drags and wheel gestures, then loads adjacent history near the edge after the gesture settles. Older history loads in larger batches and keeps recent messages in the scroll range until the browsing window fills. Press End or click **Jump to latest** to return directly to the newest reply from anywhere.
 
 Long conversations show their latest turns first while earlier history loads in pages.
 If an earlier page fails, you can still read incoming replies. Use **Retry** to rebuild

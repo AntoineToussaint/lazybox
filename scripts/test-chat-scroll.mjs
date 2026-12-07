@@ -259,23 +259,22 @@ async function run(name,engine){
   await follows('Sending a message');
   streaming();await streamDone;streaming=undefined;
   // Quiet activity can leave even a full transcript window shorter than the pane.
-  for(let i=0;i<100;i++){channel.push({type:'operation_accepted',text:'Short prompt '+i});channel.push({type:'message_delta',text:'Short reply '+i});}
+  for(let i=-100;i<100;i++){channel.push({type:'operation_accepted',text:'Short prompt '+i});channel.push({type:'message_delta',text:'Short reply '+i});}
   await expect(pane).toContainText('Short reply 99');
   // A slow downward wheel reaches the prefetch zone before the bottom.
-  // With uniform rows, an additional page should leave the thumb's size
-  // steady and let the reader continue through every intermediate reply.
+  // A single forward page exposes all of the newly arrived replies.
   await pane.evaluate(node=>{node.scrollTop=node.scrollHeight-3*node.clientHeight;node.dispatchEvent(new Event('scroll'));});
   await expect(latest).toBeVisible();
   for(let i=100;i<120;i++){channel.push({type:'operation_accepted',text:'Short prompt '+i});channel.push({type:'message_delta',text:'Short reply '+i});}
   await expect(pane.getByRole('button',{name:'Show later messages'})).toBeVisible();
-  const savedHeight=await pane.evaluate(node=>node.scrollHeight);
   const height=await pane.evaluate(node=>node.clientHeight);
   for(let step=0;step<5 && !(await pane.textContent()).includes('Short reply 100');step++){
    await wheel(Math.round(height/3));
    await pane.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   }
   await expect(pane).toContainText('Short reply 100');
-  assert.ok(Math.abs(await pane.evaluate(node=>node.scrollHeight)-savedHeight)<height/2,'Paging through uniform rows must not double the scroll range');
+  await expect(pane).toContainText('Short reply 119');
+  await expect(pane.getByRole('button',{name:'Show later messages'})).toHaveCount(0);
   await expect(latest).toBeVisible();
   await latest.click();
 
@@ -298,11 +297,13 @@ async function run(name,engine){
   });
   assert.deepEqual(duringWheel.range,beforeUp,'Keep the scroll range fixed during a wheel gesture');
   await expect.poll(()=>pane.locator('[data-message-id]').first().getAttribute('data-message-id')).not.toBe(beforeUp.first);
+  await expect(pane).toContainText('Short reply 119');
+  await expect(pane.getByRole('button',{name:'Show later messages'})).toHaveCount(0);
+  assert.ok(await pane.locator('[data-message-id]').count()>=150,'One older page should bring in about 120 rows alongside the recent tail');
   const wheelOffset=await pane.evaluate((node,id)=>node.querySelector(`[data-message-id="${CSS.escape(id)}"]`).getBoundingClientRect().top-node.getBoundingClientRect().top,duringWheel.anchor.id);
   assert.ok(Math.abs(wheelOffset-duringWheel.anchor.offset)<=2,'Keep the visible message in place when wheel paging commits');
-  assert.ok(Math.abs(await pane.evaluate(node=>node.scrollHeight)-beforeUp.height)<height/2,'Paging upward through uniform rows should preserve the scrollbar range');
   await latest.click();
-  // At the 180-message limit a compact window can show its final row
+  // At the 360-message limit a compact window can show its final row
   // even within the upward prefetch zone. There is nothing safe to drop.
   const earlier=pane.getByRole('button',{name:'Show earlier messages'});
   for(let step=0;step<3;step++)await earlier.evaluate(button=>button.click());
@@ -313,7 +314,7 @@ async function run(name,engine){
    node.scrollTop=20;
    node.dispatchEvent(new Event('scroll'));
    const rows=node.querySelectorAll('[data-message-id]');
-   if(rows.length!==180||rows[179].getBoundingClientRect().top>=node.getBoundingClientRect().bottom||node.scrollTop<2)throw Error('Invalid compact-window fixture: '+[rows.length,node.scrollTop,rows[rows.length-1].getBoundingClientRect().top,node.clientHeight]);
+   if(rows.length!==360||rows[359].getBoundingClientRect().top>=node.getBoundingClientRect().bottom||node.scrollTop<2)throw Error('Invalid compact-window fixture: '+[rows.length,node.scrollTop,rows[rows.length-1].getBoundingClientRect().top,node.clientHeight]);
    node.dispatchEvent(new WheelEvent('wheel',{deltaY:-1,bubbles:true}));
    node.scrollTop-=1;
    node.dispatchEvent(new Event('scroll'));

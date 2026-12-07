@@ -4,7 +4,7 @@ import type { JournalEvent } from '@lazybox/protocol';
 import type { Session } from '@lazybox/protocol';
 import { humanError } from './human-error';
 
-/** Messages mounted when a conversation opens, and added per step toward its start (useChatScroll, the phone's list). */
+/** Initial mounted tail and the context around an explicit jump to a message. */
 export const INITIAL_MESSAGES=40,EARLIER_MESSAGES=60;
 /** Milliseconds between published batches while records stream in, and between progress reports of a replay. */
 const PUBLISH_INTERVAL=32,PROGRESS_INTERVAL=100;

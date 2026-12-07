@@ -2,6 +2,10 @@ import {useCallback,useLayoutEffect,useMemo,useRef,useState,type UIEvent} from '
 import {EARLIER_MESSAGES,INITIAL_MESSAGES,type ConversationReader} from './transcript-cache';
 /** How close to the bottom a reader scrolling down picks up following again. */
 const FOLLOW_THRESHOLD=48;
+// Native scrollbar drags do not always deliver pointer events to the pane.
+const EDGE_SETTLE_MS=150;
+const HISTORY_PAGE=120;
+const HISTORY_WINDOW=360;
 
 /** The reader's own scrolling: which way, until when a scroll is theirs, and
  * whether it aims at the bottom (measured when they asked, as a reply streaming
@@ -44,7 +48,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
  },[endId,messages]);
  const range=useRef({messages,end,visibleMessages});range.current={messages,end,visibleMessages};
  const moreBelow=end<messages.length;
- const limit=EARLIER_MESSAGES*3;
+ const limit=HISTORY_WINDOW;
  const pinAfterTrim=useRef(false);
  const prependHeight=useRef<number|undefined>(undefined);
  const dimensions=useRef({height:0,width:0,content:0});
@@ -56,6 +60,8 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
  const lastTop=useRef(0);
  const place=(pane:HTMLDivElement,top:number)=>{pane.scrollTop=top;lastTop.current=pane.scrollTop;};
  const intent=useRef<Intent|undefined>(undefined),pressed=useRef<'pointer'|'touch'|undefined>(undefined);
+ const queueEdge=useRef<()=>void>(()=>{});
+ const wheelDirection=useRef<'up'|'down'|undefined>(undefined);
  const readerScrolling=()=>!!pressed.current||(!!intent.current&&performance.now()<intent.current.until);
  // Wheel, key and touch gestures can page ahead. A scrollbar drag cannot:
  // the browser maps the thumb to the content height it had at the start.
@@ -127,22 +133,18 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
  const loadEarlier=useCallback((pane:HTMLDivElement|null,scrolling=false)=>{
   if(!hidden.current||prependHeight.current!==undefined)return;
   const {messages,end,visibleMessages}=range.current;
-  let start=Math.max(0,end-(following.current?Math.min(limit,visibleMessages+EARLIER_MESSAGES):visibleMessages+EARLIER_MESSAGES));
+  const count=visibleMessages+HISTORY_PAGE;
+  let start=Math.max(0,end-(visibleMessages<limit?Math.min(limit,count):count));
   let nextEnd=Math.min(end,start+limit);
-  if(scrolling&&pane&&!following.current){
-   // Exchange offscreen rows at both ends so a wheel step through history
-   // does not double the native scrollbar range or evict the visible row.
+  if(scrolling&&pane&&!following.current&&nextEnd<end){
+   // Use the available window before dropping any newer messages. At its
+   // limit, move the window only as far as the visible content allows.
    const bottom=pane.getBoundingClientRect().bottom;
    const rows=Array.from(pane.querySelectorAll<HTMLElement>('[data-message-id]'));
    const last=rows.reverse().find(row=>row.getBoundingClientRect().height>0&&row.getBoundingClientRect().top<bottom);
    const index=last?messages.findIndex(message=>message.id===last.dataset.messageId):-1;
-   if(index>=0){
-    const available=end-visibleMessages-start;
-    const drop=Math.min(available,Math.floor((end-index-1)/2));
-    nextEnd=end-drop;
-    if(drop>0)start=nextEnd-visibleMessages;
-   }
-   start=Math.max(start,nextEnd-limit);
+   nextEnd=Math.min(end,Math.max(nextEnd,index+1));
+   start=nextEnd-limit;
   }
   // An unchanged window has no layout commit to clear the pending height.
   if(nextEnd===end&&nextEnd-start===visibleMessages)return;
@@ -155,29 +157,22 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
  // Within a screen of the top, the next step of history is mounted before the reader reaches it.
  const nearTop=(pane:HTMLDivElement)=>hidden.current>0&&(following.current
   ? pane.scrollHeight<=pane.clientHeight+1&&range.current.visibleMessages<limit
-  : pane.scrollTop<=1||(canPageAhead('up')&&pane.scrollTop<Math.max(400,pane.clientHeight)));
+  : !wheelDirection.current&&canPageAhead('up')&&pane.scrollTop<Math.max(400,pane.clientHeight));
  const loadLater=useCallback((scrolling:boolean)=>{
   const pane=paneRef.current;
   const {messages,end,visibleMessages}=range.current;
   if(!pane||end>=messages.length||prependHeight.current!==undefined)return false;
-  let step=EARLIER_MESSAGES,drop=0;
-  if(scrolling){
-   // Slide a full window forward instead of doubling the scrollbar range
-   // when paging near the bottom. Keep the visible rows and some history
-   // above the viewport so that reversing direction can still scroll.
+  const start=Math.max(0,end-visibleMessages);
+  let nextEnd=Math.min(messages.length,end+HISTORY_PAGE);
+  if(scrolling&&nextEnd-start>limit){
    const paneTop=pane.getBoundingClientRect().top;
-   const first=Array.from(pane.querySelectorAll<HTMLElement>('[data-message-id]')).find(row=>row.getBoundingClientRect().bottom>paneTop);
-   const start=Math.max(0,end-visibleMessages);
-   const above=messages.slice(start,end).findIndex(message=>message.id===first?.dataset.messageId);
-   if(above<2&&visibleMessages>=limit)return false;
-   if(above>1){
-    step=Math.min(step,Math.floor(above/2));
-    drop=Math.min(step,messages.length-end);
-   }
+   const first=Array.from(pane.querySelectorAll<HTMLElement>('[data-message-id]')).find(row=>row.getBoundingClientRect().height>0&&row.getBoundingClientRect().bottom>paneTop);
+   const index=first?messages.findIndex(message=>message.id===first.dataset.messageId):-1;
+   if(index>=start)nextEnd=Math.min(nextEnd,Math.max(end,index+limit));
   }
+  if(nextEnd===end)return false;
   capture(pane);prependHeight.current=pane.scrollHeight;
-  const nextEnd=Math.min(messages.length,end+step);
-  setVisibleMessages(Math.min(limit,Math.min(end,visibleMessages)+nextEnd-end-drop));
+  setVisibleMessages(Math.min(limit,nextEnd-start));
   setEndId(messages[nextEnd-1].id);
   return true;
  },[reader]);
@@ -203,6 +198,22 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
    }
   });
   resize.observe(pane);resize.observe(content);
+  // The scrollbar and the browser's wheel momentum both use the current
+  // scroll range. Wait for the gesture to settle before exchanging rows.
+  let edgeTimer:ReturnType<typeof setTimeout>|undefined;
+  queueEdge.current=()=>{
+   clearTimeout(edgeTimer);
+   edgeTimer=setTimeout(()=>{
+    const direction=wheelDirection.current;
+    wheelDirection.current=undefined;
+    if(direction)intent.current=undefined;
+    if(pressed.current||following.current)return;
+    const gap=pane.scrollHeight-pane.scrollTop-pane.clientHeight;
+    const edge=direction?Math.max(400,pane.clientHeight*(direction==='down'?2:1)):1;
+    if(direction!=='down'&&pane.scrollTop<=edge&&hidden.current)loadEarlier(pane,direction==='up');
+    else if(direction!=='up'&&gap<=edge)loadLater(true);
+   },EDGE_SETTLE_MS);
+  };
   // The reader's intent arrives before the scroll it causes. Stopping on it
   // means a delta rendered in between cannot pin the pane back down.
   const intend=(direction:Intent['direction'],ms:number,distance=0)=>{
@@ -226,8 +237,11 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   };
   const wheel=(event:WheelEvent)=>{
    if(!event.deltaY||event.ctrlKey||innerScroller(event.target,pane,event.deltaY<0))return;
-   if(event.deltaY>0&&resumeAtEdge())return;
-   intend(event.deltaY<0?'up':'down',300,event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?pane.clientHeight:1));
+   const direction=event.deltaY<0?'up':'down';
+   if(direction==='down'&&range.current.end>=range.current.messages.length)resumeAtEdge();
+   intend(direction,300,event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?pane.clientHeight:1));
+   wheelDirection.current=direction;
+   queueEdge.current();
   };
   // On the window, after the app's own handlers: a key one of them used is not a scroll.
   const key=(event:KeyboardEvent)=>{
@@ -240,15 +254,16 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
    const up=UP_KEYS.has(event.key)||(event.key===' '&&event.shiftKey);
    if(!(up||DOWN_KEYS.has(event.key))||innerScroller(event.target,pane,up))return;
    if(event.key===' '&&(event.target as Element)?.closest?.('button, a[href], summary, [role="button"]'))return;
+   wheelDirection.current=undefined;
    if(!up&&resumeAtEdge()){event.preventDefault();return;}
    intend(up?'up':'down',800,event.key==='ArrowDown'?40:pane.clientHeight*.85);
   };
   // A held pointer or finger (the scrollbar, a selection, a swipe) makes every
   // scroll the reader's, and so does the momentum after it. Touch is followed
   // by its own events: the browser cancels the pointer once a finger pans.
-  const press=(event:PointerEvent)=>{if(event.pointerType!=='touch'&&event.button===0){waitingForAnchor.current=false;pressed.current='pointer';intent.current=undefined;}};
-  const touch=()=>{waitingForAnchor.current=false;pressed.current='touch';};
-  const release=(ms:number)=>{if(!pressed.current)return;intent.current={direction:'any',until:performance.now()+ms,touch:pressed.current==='touch'};pressed.current=undefined;};
+  const press=(event:PointerEvent)=>{if(event.pointerType!=='touch'&&event.button===0){waitingForAnchor.current=false;pressed.current='pointer';intent.current=undefined;wheelDirection.current=undefined;}};
+  const touch=()=>{waitingForAnchor.current=false;pressed.current='touch';wheelDirection.current=undefined;};
+  const release=(ms:number)=>{if(!pressed.current)return;intent.current={direction:'any',until:performance.now()+ms,touch:pressed.current==='touch'};pressed.current=undefined;queueEdge.current();};
   const releasePointer=(event:PointerEvent)=>{if(event.pointerType!=='touch')release(150);},releaseTouch=()=>release(1500);
   // A scrollbar drag may end without a pointerup reaching the page.
   const hover=(event:PointerEvent)=>{if(event.pointerType!=='touch'&&!event.buttons)release(150);};
@@ -256,6 +271,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   window.addEventListener('keydown',key);window.addEventListener('pointerup',releasePointer);window.addEventListener('pointercancel',releasePointer);window.addEventListener('pointermove',hover);
   window.addEventListener('touchend',releaseTouch);window.addEventListener('touchcancel',releaseTouch);
   return()=>{
+   clearTimeout(edgeTimer);queueEdge.current=()=>{};wheelDirection.current=undefined;
    resize.disconnect();anchor.current=undefined;
    if(!waitingForAnchor.current)reader.view.scrollTop=lastTop.current;
    reader.view.following=following.current;
@@ -263,7 +279,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
    window.removeEventListener('keydown',key);window.removeEventListener('pointerup',releasePointer);window.removeEventListener('pointercancel',releasePointer);window.removeEventListener('pointermove',hover);
    window.removeEventListener('touchend',releaseTouch);window.removeEventListener('touchcancel',releaseTouch);
   };
- },[reader,setFollowing,loadLater,shown]);
+ },[reader,setFollowing,loadEarlier,loadLater,shown]);
  useLayoutEffect(()=>{
   const pane=paneRef.current;if(!shown||!pane)return;
   if(waitingForAnchor.current){
@@ -300,7 +316,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   lastTop.current=top;
   const gap=pane.scrollHeight-top-pane.clientHeight;
   // The bottom of the mounted page can still be far from the latest turn.
-  if(moreBelow&&moved>0&&(gap<=1||(canPageAhead('down')&&gap<Math.max(400,pane.clientHeight)))&&loadLater(true))return;
+  if(!wheelDirection.current&&moreBelow&&moved>0&&canPageAhead('down')&&gap<Math.max(400,pane.clientHeight)&&loadLater(true))return;
   if(readerScrolling()){
    // Up by any amount stops following, even within the threshold; down to near the bottom resumes it.
    // A pane clamped to its new bottom (content folding below), or moved by its
@@ -318,10 +334,12 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   }else if(!moreBelow&&moved>0&&gap<=1)setFollowing(true);
   measure(pane);reader.view.scrollTop=top;
   if(following.current)anchor.current=undefined;else capture(pane);
-  if(nearTop(pane))loadEarlier(pane,canPageAhead('up'));
+  if(wheelDirection.current){if(moved)queueEdge.current();}
+  else if(nearTop(pane))loadEarlier(pane,canPageAhead('up'));
+  else if(!following.current&&(pane.scrollTop<=1||(moreBelow&&gap<=1)))queueEdge.current();
  };
  const goToTail=(count=INITIAL_MESSAGES)=>{
-  waitingForAnchor.current=false;intent.current=undefined;pressed.current=undefined;anchor.current=undefined;
+  waitingForAnchor.current=false;intent.current=undefined;pressed.current=undefined;anchor.current=undefined;wheelDirection.current=undefined;
   reveal.current=undefined;prependHeight.current=undefined;
   setFollowing(true);
   if(paneRef.current)pin(paneRef.current);
@@ -359,7 +377,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   setFollowing(false);reveal.current=id;prependHeight.current=undefined;
   if(index<end-visibleMessages||index>=end){
    const nextEnd=Math.min(messages.length,index+EARLIER_MESSAGES);
-   setEndId(messages[nextEnd-1].id);setVisibleMessages(Math.min(nextEnd,limit));
+   setEndId(messages[nextEnd-1].id);setVisibleMessages(Math.min(nextEnd,EARLIER_MESSAGES*3));
   }else requestAnimationFrame(()=>{revealNow();});
  },[messages,end,visibleMessages,setFollowing]);
  const showEarlier=useCallback(()=>{setFollowing(false);loadEarlier(paneRef.current);},[setFollowing,loadEarlier]);

@@ -33,6 +33,7 @@ seeked = "seeked"            # DOM media event name (HTMLMediaElement 'seeked')
 ede = "ede"                  # Claude's "[ede_diagnostic]" provider-error marker
 ba = "ba"                    # shell-name pattern: (ba|z)?sh
 caf = "caf"                  # Core Audio Format file extension (.caf)
+canva = "canva"              # Canva, the design service, among the MCP service presets
 # Half-typed words the Vim-editing and file-search tests type and then correct.
 worl = "worl"
 thr = "thr"

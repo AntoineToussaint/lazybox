@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	_ "modernc.org/sqlite"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -16,8 +15,10 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/ownerlock"
+	_ "modernc.org/sqlite"
 )
 
 type SQLite struct {
@@ -25,7 +26,7 @@ type SQLite struct {
 	// reports and views every window polls never queue behind a write.
 	db   *sql.DB
 	read *sql.DB
-	lock *os.File
+	lock *ownerlock.Lock
 	// latest caches LatestModel per execution, read on every session view.
 	// A write for an execution forgets its entry and bumps its generation, so
 	// a lookup that raced with the write is not kept.
@@ -41,18 +42,17 @@ func Open(path string) (*SQLite, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return nil, err
 	}
-	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0600)
+	lock, err := ownerlock.Acquire(path + ".lock")
+	if errors.Is(err, ownerlock.ErrHeld) {
+		return nil, errors.New("telemetry already owned by another Runner")
+	}
 	if err != nil {
 		return nil, err
-	}
-	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		lock.Close()
-		return nil, errors.New("telemetry already owned by another Runner")
 	}
 	owned := false
 	defer func() {
 		if !owned {
-			lock.Close()
+			_ = lock.Release()
 		}
 	}()
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
@@ -501,7 +501,7 @@ func (s *SQLite) Report(ctx context.Context, q Query) (Report, error) {
 }
 func (s *SQLite) Close() error {
 	err := errors.Join(s.read.Close(), s.db.Close())
-	_ = s.lock.Close()
+	_ = s.lock.Release()
 	return err
 }
 

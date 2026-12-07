@@ -10,7 +10,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"syscall"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/ownerlock"
 )
 
 // Relocation is what Relocate changed under one worktree root.
@@ -64,13 +65,12 @@ func Relocate(ctx context.Context, root string, move func(string) string) (Reloc
 	} else if err != nil {
 		return done, err
 	}
-	lock, err := os.OpenFile(filepath.Join(meta, "lock"), os.O_CREATE|os.O_RDWR, 0600)
+	lock, err := ownerlock.Acquire(filepath.Join(meta, "lock"))
+	if errors.Is(err, ownerlock.ErrHeld) {
+		return done, errors.New("worktree root already owned by another Runner")
+	}
 	if err != nil {
 		return done, err
-	}
-	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		lock.Close()
-		return done, errors.New("worktree root already owned by another Runner")
 	}
 	run, cancel := context.WithCancel(ctx)
 	m := &Manager{root: root, lock: lock, repos: map[string]Repository{}, common: map[string]string{}, items: map[string]Collection{}, ctx: run, cancel: cancel}

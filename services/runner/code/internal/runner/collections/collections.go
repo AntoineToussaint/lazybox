@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	petname "github.com/dustinkirkland/golang-petname"
 	"io"
 	"os"
 	"os/exec"
@@ -23,6 +22,9 @@ import (
 	"time"
 	"unicode"
 
+	petname "github.com/dustinkirkland/golang-petname"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/ownerlock"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/commands"
 )
 
@@ -109,7 +111,7 @@ type Manager struct {
 	reviving          sync.Mutex
 	recordsMu         sync.RWMutex
 	root              string
-	lock              *os.File
+	lock              *ownerlock.Lock
 	repos             map[string]Repository
 	common            map[string]string
 	items             map[string]Collection
@@ -152,13 +154,12 @@ func New(root string, repositories []Repository) (*Manager, error) {
 	if err = os.MkdirAll(filepath.Join(meta, "records"), 0700); err != nil {
 		return nil, err
 	}
-	lock, err := os.OpenFile(filepath.Join(meta, "lock"), os.O_CREATE|os.O_RDWR, 0600)
+	lock, err := ownerlock.Acquire(filepath.Join(meta, "lock"))
+	if errors.Is(err, ownerlock.ErrHeld) {
+		return nil, errors.New("worktree root already owned by another Runner")
+	}
 	if err != nil {
 		return nil, err
-	}
-	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		lock.Close()
-		return nil, errors.New("worktree root already owned by another Runner")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	m := &Manager{root: root, lock: lock, repos: map[string]Repository{}, common: map[string]string{}, items: map[string]Collection{}, ctx: ctx, cancel: cancel, configured: map[string]bool{}, health: map[string]healthEntry{}}
@@ -1104,7 +1105,7 @@ func (m *Manager) Close() error {
 	m.closed = true
 	m.mu.Unlock()
 	m.deletionWorkers.Wait()
-	return m.lock.Close()
+	return m.lock.Release()
 }
 
 func (m *Manager) save(c Collection) error {

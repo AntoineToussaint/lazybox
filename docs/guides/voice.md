@@ -205,20 +205,23 @@ to OpenAI through the Runner when reading in that voice. Provider usage is
 billed to the configured API account. Choose an installed voice to use local
 speech again. Wispr input and the workspace reply voice are independent.
 
-## Focus and quick questions
+## Several workspaces
 
-Choose **Focus** in the workspace header to hear one workspace, or choose
-**All workspaces** to hear replies in order. Navigating to another conversation
-keeps your voice focus. Desktop windows share the microphone and speaker.
-When the speaker changes, you hear the workspace name in its chosen voice.
-The header shows who has the floor and how many requests are waiting. To change
-a spoken name, use **Rename workspace** in the workspace row menu. Its voice
-and quick-question settings follow the workspace identity across renames.
+Every workspace can speak; none is muted for another. Two settings in
+Settings → Voice decide what is read:
 
-In an agent’s Talk controls, select **Allow quick questions from this agent**
-to let that conversation ask a short question while another workspace has
-focus. At a sentence break or after you finish talking, Lazybox names the
-workspace and asks “Hear it?” Say **yes** to hear the question, then give
-your answer in a separate turn. Say **later** or stay silent to return to the
-focused workspace. For a choice, say the option label. Approvals, secret
-answers, long questions, and multi-select prompts stay in the inbox.
+- **Agent replies** (Off, First paragraph, Whole reply) reads a reply when a
+  turn ends in a conversation you have open. A reply that ends while you are
+  dictating is not read; use **Read latest reply** to hear it.
+- **Conversations that need you** reads fresh questions, pending approvals and
+  blocking failures. Those that arrive while you dictate wait until you stop.
+  When several are waiting or arrive together, only the newest is read, after
+  a count (“3 items need you.”); the others are not read one by one and stay
+  in the inbox.
+
+Desktop windows share the microphone and speaker, so one thing is read at a
+time: what starts while another window is reading waits its turn. When the
+speaker changes, you hear the workspace name in its chosen voice. To change a
+spoken name, use **Rename workspace** in the workspace row menu. Its voice
+follows the workspace identity across renames. Answer questions and approvals
+in the conversation or the inbox.

@@ -9,10 +9,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sync"
-	"syscall"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/devices"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/diagnostics"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/ownerlock"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/remote"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/restart"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
@@ -90,13 +90,12 @@ func configureRunnerAt(ctx context.Context, config *adapters.Configuration, addr
 	if err = os.MkdirAll(cfg.State, 0700); err != nil {
 		return nil, err
 	}
-	lock, err := os.OpenFile(filepath.Join(cfg.State, "runner.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	lock, err := ownerlock.Acquire(filepath.Join(cfg.State, "runner.lock"))
+	if errors.Is(err, ownerlock.ErrHeld) {
+		return nil, errors.New("test state already owned by another Runner")
+	}
 	if err != nil {
 		return nil, err
-	}
-	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		lock.Close()
-		return nil, errors.New("test state already owned by another Runner")
 	}
 	if worker := os.Getenv("LAZYBOX_V2_WORKER"); worker != "" {
 		cfg.Worker = worker
@@ -145,7 +144,7 @@ func configureRunnerAt(ctx context.Context, config *adapters.Configuration, addr
 		cfg.Address, err = advertised(cfg.Address)
 	}
 	if err != nil {
-		lock.Close()
+		_ = lock.Release()
 		return nil, err
 	}
 	// From before its state is opened, so a slow start can be looked at too:
@@ -153,13 +152,13 @@ func configureRunnerAt(ctx context.Context, config *adapters.Configuration, addr
 	diagnostics.Watch(ctx, filepath.Join(cfg.State, "diagnostics"))
 	bench, err := runner.New(cfg)
 	if err != nil {
-		lock.Close()
+		_ = lock.Release()
 		return nil, err
 	}
 	runnerID, err := bench.History.Identity(ctx)
 	if err != nil {
 		_ = bench.Detach() // A failed start leaves adopted commands running.
-		lock.Close()
+		_ = lock.Release()
 		return nil, err
 	}
 	token := commands.ID() + commands.ID()
@@ -181,7 +180,7 @@ func configureRunnerAt(ctx context.Context, config *adapters.Configuration, addr
 	}
 	if err != nil {
 		_ = bench.Detach() // A failed start leaves adopted commands running.
-		lock.Close()
+		_ = lock.Release()
 		return nil, err
 	}
 	// A persistent environment re-attaches the agents its previous Runner left
@@ -220,14 +219,14 @@ func configureRunnerAt(ctx context.Context, config *adapters.Configuration, addr
 	stopRemote, err := startRemote(ctx, cfg.State, service, config.MaxMessageBytes, remoteConfig.Remote.HTTPSPort)
 	if err != nil {
 		_ = shutdown()
-		lock.Close()
+		_ = lock.Release()
 		return nil, err
 	}
 	fmt.Printf("V2 Runner endpoint file: %s\n", endpoint)
 	// Stop or detach the engines before Codefly drains streams on shutdown. Merely
 	// closing a viewer cancels its subscription and does not reach this service lifetime.
 	go func() { <-ctx.Done(); stopRemote(); _ = shutdown() }()
-	return func() { stopRemote(); _ = shutdown(); _ = lock.Close() }, nil
+	return func() { stopRemote(); _ = shutdown(); _ = lock.Release() }, nil
 }
 
 // startRemote opens the device gateway (REMOTE.md): paired phones' only way

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { startWorkingDesktop, environmentPaths, releasePath, includeSource, validateEnvironmentRoot, shareSubscriptions, sharedSubscriptionState, freezeRunnerReload, workingTauriConfig, pruneFailedCandidate, sweepFailedCandidates } from './environments.mjs';
+import { existsSync, readFileSync, readdirSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { stopRunner, startWorkingDesktop, environmentPaths, releasePath, includeSource, validateEnvironmentRoot, shareSubscriptions, sharedSubscriptionState, freezeRunnerReload, workingTauriConfig, pruneFailedCandidate, sweepFailedCandidates } from './environments.mjs';
 import { startDesktopDevServer, desktopDevConfig, stopProcessGroup, spawnProcessGroup } from './desktop-dev.mjs';
 import { uiWatcher } from './ui-watch.mjs';
 import { spawn } from 'node:child_process';
@@ -624,5 +624,83 @@ test('two launchers that find the same dead environment lock never both take it'
     // The dead lock is not left lying beside the new one.
     assert.deepEqual(await readdir(join(root, 'dev')), ['launch.lock']);
     await winners[0].value();
+  }
+});
+
+// The Dev Runner of 2026-12-07 hung in its shutdown (a window's live stream
+// kept gRPC's GracefulStop waiting), held Dev's launch lock, and latest-to-dev
+// left the app Not connected. The launcher ends a Runner that does not stop in
+// time; a session host, in its own process group, keeps running.
+test('a Runner that ignores its stop is ended in time, and its session host survives', async () => {
+  const hostScript = "setInterval(() => {}, 1000)";
+  const runnerScript = `
+    const { spawn } = require('node:child_process');
+    const host = spawn(process.execPath, ['-e', ${JSON.stringify(hostScript)}], { detached: true, stdio: 'ignore' });
+    host.unref();
+    process.on('SIGINT', () => {});
+    console.log(host.pid);
+    setInterval(() => {}, 1000);`;
+  const runner = spawnProcessGroup(process.execPath, ['-e', runnerScript], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const [line] = await once(runner.stdout, 'data');
+  const host = Number(String(line).trim());
+  const finished = new Promise(resolve => runner.once('exit', (code, signal) => resolve({ code, signal })));
+  const logged = [];
+  try {
+    const started = Date.now();
+    const result = await stopRunner(runner, finished, { limitMs: 300, log: message => logged.push(message) });
+    assert.equal(result.signal, 'SIGKILL');
+    assert(Date.now() - started < 5000, 'ended well within the test');
+    assert.match(logged.join('\n'), /did not stop within/);
+    assert.doesNotThrow(() => process.kill(host, 0), 'the session host keeps running');
+  } finally {
+    try { process.kill(host, 'SIGKILL'); } catch { /* gone */ }
+  }
+});
+
+test('a Runner that stops when asked is not killed', async () => {
+  const runner = spawnProcessGroup(process.execPath, ['-e', "process.on('SIGINT', () => process.exit(0)); setInterval(() => {}, 1000); console.log('up')"], { stdio: ['ignore', 'pipe', 'inherit'] });
+  await once(runner.stdout, 'data');
+  const finished = new Promise(resolve => runner.once('exit', (code, signal) => resolve({ code, signal })));
+  const logged = [];
+  const result = await stopRunner(runner, finished, { limitMs: 5000, log: message => logged.push(message) });
+  assert.deepEqual(result, { code: 0, signal: null });
+  assert.deepEqual(logged, []);
+});
+
+// `make dev` spawns `codefly run`, which starts the Runner in a process group
+// of its own: ending the launcher's child leaves that Runner holding its state
+// lock, and the next Runner could not start. It is found by the lock it holds.
+test('a Runner started in a group of its own (codefly) is ended by the lock it holds; its session host survives', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'runner-lock-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const lockFile = join(dir, 'runner.lock');
+  writeFileSync(lockFile, '');
+  const runnerScript = `
+    const fs = require('node:fs'), { spawn } = require('node:child_process');
+    const lock = fs.openSync(${JSON.stringify(lockFile)}, 'r+');
+    const host = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' });
+    host.unref();
+    process.on('SIGINT', () => {});
+    console.log(process.pid + ' ' + host.pid);
+    setInterval(() => lock, 1000);`;
+  // The stand-in for codefly: it leaves on SIGINT, its Runner does not.
+  const codeflyScript = `
+    const { spawn } = require('node:child_process');
+    const runner = spawn(process.execPath, ['-e', ${JSON.stringify(runnerScript)}], { detached: true, stdio: ['ignore', 'pipe', 'inherit'] });
+    runner.stdout.pipe(process.stdout);
+    process.on('SIGINT', () => process.exit(0));
+    setInterval(() => {}, 1000);`;
+  const codefly = spawnProcessGroup(process.execPath, ['-e', codeflyScript], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const [line] = await once(codefly.stdout, 'data');
+  const [runnerPid, host] = String(line).trim().split(' ').map(Number);
+  const finished = new Promise(resolve => codefly.once('exit', (code, signal) => resolve({ code, signal })));
+  const logged = [];
+  try {
+    await stopRunner(codefly, finished, { limitMs: 500, lockFile, log: message => logged.push(message) });
+    assert.throws(() => process.kill(runnerPid, 0), /ESRCH/, 'the Runner holding the lock is ended');
+    assert.match(logged.join('\n'), new RegExp(`pid ${runnerPid}\\) still holds`));
+    assert.doesNotThrow(() => process.kill(host, 0), 'the session host keeps running');
+  } finally {
+    for (const pid of [runnerPid, host]) { try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } }
   }
 });

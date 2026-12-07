@@ -11,11 +11,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/ownerlock"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/engine"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/titles"
 	_ "modernc.org/sqlite"
@@ -28,7 +28,7 @@ type SQLite struct {
 	// for the writer.
 	db   *sql.DB
 	read *sql.DB
-	lock *os.File
+	lock *ownerlock.Lock
 	// records serves Get and Successor without a query while nothing that
 	// shapes the answer was written (cache.go): every window asks for every
 	// conversation's record each few seconds.
@@ -44,15 +44,14 @@ func OpenSQLite(path string) (*SQLite, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return nil, err
 	}
-	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0600)
+	lock, err := ownerlock.Acquire(path + ".lock")
+	if errors.Is(err, ownerlock.ErrHeld) {
+		return nil, errors.New("session state already owned by another Runner")
+	}
 	if err != nil {
 		return nil, err
 	}
-	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		lock.Close()
-		return nil, errors.New("session state already owned by another Runner")
-	}
-	fail := func(err error) (*SQLite, error) { lock.Close(); return nil, err }
+	fail := func(err error) (*SQLite, error) { _ = lock.Release(); return nil, err }
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return fail(err)
@@ -391,7 +390,7 @@ func (s *SQLite) Query(ctx context.Context, q Query) ([]Record, error) {
 	}
 	return result, rows.Err()
 }
-func (s *SQLite) Close() error { return errors.Join(s.read.Close(), s.db.Close(), s.lock.Close()) }
+func (s *SQLite) Close() error { return errors.Join(s.read.Close(), s.db.Close(), s.lock.Release()) }
 
 // ClaimAction's unique insert fences concurrent calls and survives a Runner restart.
 func (s *SQLite) ClaimAction(ctx context.Context, id string) (bool, []byte, error) {

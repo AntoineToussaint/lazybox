@@ -22,7 +22,8 @@ export function runnerSettings({ paths, source, snippetAdapter, snippetDirectory
   return {
     LAZYBOX_V2_STATE: paths.state,
     LAZYBOX_V2_ENVIRONMENTS: dirname(paths.directory),
-    LAZYBOX_V2_WORKTREE_ROOT: join(paths.directory, 'collections'),
+    // storage.json may keep worktrees apart from the state (storage.mjs).
+    LAZYBOX_V2_WORKTREE_ROOT: paths.worktrees || join(paths.directory, 'collections'),
     LAZYBOX_V2_CONFIG: paths.config,
     LAZYBOX_V2_WORKER: join(source, 'workers/claude-sdk/dist/main.js'),
     // The agent browser service (BROWSER.md); `make build-worker` builds it too.

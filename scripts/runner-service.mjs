@@ -9,6 +9,7 @@ import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runnerArguments } from './runner-command.mjs';
 import { userActionsFile } from './user-config.mjs';
+import { resolveEnvironments } from './storage.mjs';
 import { acquireLock, checkSubscriptionSelection, digestTree, environmentPaths, installWorkingApp, readValidatedRelease, sharedSubscriptionState, validateEnvironmentRoot } from './environments.mjs';
 
 const execute = promisify(execFile);
@@ -140,7 +141,7 @@ async function main() {
   // Current frozen release contains a macOS app. Linux packaging is a separate
   // roadmap gate, despite Codefly itself supporting both native supervisors.
   if (process.platform !== 'darwin') throw new Error('The current Working release packaging supports macOS');
-  const root = resolve(process.env.LAZYBOX_V2_ENVIRONMENTS || join(sourceRoot, '.cache/environments'));
+  const { root } = resolveEnvironments({ checkout: sourceRoot });
   const canonical = await realpath(root);
   validateEnvironmentRoot(sourceRoot, canonical);
   if (command === 'client') return attachClient(canonical);

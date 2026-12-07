@@ -326,7 +326,8 @@ Next:
   2. In a new terminal, check everything: lazybox doctor
   3. What to try first, and how to report a problem: docs/testers.md
   Later: make update (pull, rebuild, reinstall; your data stays), make uninstall.
-  Lazybox ${version}: your data is in ~/Library/Application Support/Lazybox.`);
+  Lazybox ${version}: your data is in ~/Library/Application Support/Lazybox, unless
+  ~/.config/lazybox/storage.json puts it elsewhere (lazybox doctor shows where).`);
 }
 
 async function uninstall({ prefix, purge }) {

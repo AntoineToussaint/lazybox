@@ -18,6 +18,8 @@ async function fixture(t) {
   const calls = [], logs = [];
   const options = {
     checkout, platform: 'linux', log: line => logs.push(line),
+    // storage.json goes to this test's own home, never the person's.
+    env: { HOME: base },
     run: async (...paths) => { calls.push(paths); },
     serviceStatus: async () => ({ installed: false, running: false }),
     register: async () => { throw new Error('no app is registered off macOS'); },
@@ -31,15 +33,39 @@ test('make relocate hands FROM and TO to the relocation and says how to use the 
   await symlink(base, join(base, 'alias'));
   assert.deepEqual(await relocate(join(base, 'alias', 'old'), join(base, 'alias', 'new'), options), { from, to });
   assert.deepEqual(calls, [[from, to]]);
+  // The new root is saved once, for every later command and checkout.
+  const storage = JSON.parse(await readFile(join(base, '.config', 'lazybox', 'storage.json'), 'utf8'));
+  assert.deepEqual(storage, { version: 1, environments: to });
+  assert.match(logs.join('\n'), /storage\.json now names it/);
+  assert.doesNotMatch(logs.join('\n'), /LAZYBOX_V2_ENVIRONMENTS=/);
+});
+
+test('a storage.json that named the old root names the new one, and keeps its other settings', async t => {
+  const { base, from, to, options } = await fixture(t);
+  const file = join(base, '.config', 'lazybox', 'storage.json');
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, JSON.stringify({ version: 1, environments: from, workspaces: '/scratch/workspaces' }));
+  await relocate(from, to, options);
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), { version: 1, environments: to, workspaces: '/scratch/workspaces' });
+});
+
+test('a storage.json about another root is left alone, and the move says how to use the new one', async t => {
+  const { base, from, to, logs, options } = await fixture(t);
+  const file = join(base, '.config', 'lazybox', 'storage.json'), written = JSON.stringify({ version: 1, environments: '/elsewhere' });
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, written);
+  await relocate(from, to, options);
+  assert.equal(await readFile(file, 'utf8'), written);
   assert.match(logs.join('\n'), new RegExp(`LAZYBOX_V2_ENVIRONMENTS=${to} `));
 });
 
 test('the checkout\'s own default root needs no setting afterwards', async t => {
-  const { from, checkout, logs, options } = await fixture(t);
+  const { base, from, checkout, logs, options } = await fixture(t);
   await mkdir(join(checkout, '.cache'));
   await relocate(from, join(checkout, '.cache', 'environments'), options);
   assert.match(logs.join('\n'), /default root/);
   assert.doesNotMatch(logs.join('\n'), /LAZYBOX_V2_ENVIRONMENTS=/);
+  await assert.rejects(readFile(join(base, '.config', 'lazybox', 'storage.json')), { code: 'ENOENT' });
 });
 
 test('relocation is refused, before anything runs, for a root the launcher could not use', async t => {

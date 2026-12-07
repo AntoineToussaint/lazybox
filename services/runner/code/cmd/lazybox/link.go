@@ -300,6 +300,12 @@ type removal struct {
 	Detail string `json:"detail,omitempty"`
 }
 
+// within reports whether path is folder or inside it.
+func within(folder, path string) bool {
+	rel, err := filepath.Rel(folder, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../") && !filepath.IsAbs(rel)
+}
+
 // uninstallPlan lists what `lazybox uninstall` removes, in order. Data (the
 // Runner's state, the app's own storage and the logs) is in it only when asked.
 func uninstallPlan(in installation.Installer, removeData bool) []removal {
@@ -331,12 +337,24 @@ func uninstallPlan(in installation.Installer, removeData bool) []removal {
 	if !removeData {
 		return plan
 	}
+	worktrees := func() string {
+		if entries, err := os.ReadDir(p.Worktrees); err == nil && len(entries) > 0 {
+			return fmt.Sprintf("%d workspace folder(s) with their git worktrees: uncommitted or unpushed work in them is lost", len(entries))
+		}
+		return ""
+	}
+	// storage.json may keep the worktrees outside the data folder: they are
+	// removed on their own, or they would be left behind, said deleted.
+	inside := within(p.Support, p.Worktrees)
 	if exists(p.Support) {
 		detail := "conversations, subscriptions, settings and Runner state"
-		if entries, err := os.ReadDir(p.Worktrees); err == nil && len(entries) > 0 {
-			detail += fmt.Sprintf(", and %d workspace folder(s) with their git worktrees: uncommitted or unpushed work in them is lost", len(entries))
+		if w := worktrees(); inside && w != "" {
+			detail += ", and " + w
 		}
 		plan = append(plan, removal{What: "Lazybox data", Path: p.Support, Data: true, Detail: detail})
+	}
+	if !inside && exists(p.Worktrees) {
+		plan = append(plan, removal{What: "workspaces", Path: p.Worktrees, Data: true, Detail: worktrees()})
 	}
 	if exists(p.Logs) {
 		plan = append(plan, removal{What: "logs", Path: p.Logs, Data: true})

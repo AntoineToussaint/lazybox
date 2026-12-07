@@ -390,7 +390,14 @@ func steps(directory string) []step {
 			return count(n, "source copy records"), nil, err
 		}},
 		{"workspaces", func(ctx context.Context, move func(string) string) (string, []string, error) {
-			moved, err := collections.Relocate(ctx, filepath.Join(directory, "collections"), move)
+			// Where the Runner keeps them: <directory>/collections, or the
+			// folder storage.json chose, which does not move but whose
+			// records and worktrees name the moved state.
+			worktrees, err := runner.WorktreeRootOf(state, filepath.Join(directory, "collections"))
+			if err != nil {
+				return "", nil, err
+			}
+			moved, err := collections.Relocate(ctx, move(worktrees), move)
 			done := fmt.Sprintf("%d workspace records and %d library entries rewritten; %d worktrees repaired and verified", moved.Records, moved.Repositories, moved.Repaired)
 			problems := moved.Problems
 			for _, skipped := range moved.Skipped {
@@ -564,7 +571,11 @@ func claim(root string) (*holds, error) {
 			return fail(err)
 		}
 		// A Runner started with another state folder on these workspaces.
-		workspaces := filepath.Join(directory, "collections", ".lazybox-collections", "lock")
+		worktrees, err := runner.WorktreeRootOf(state, filepath.Join(directory, "collections"))
+		if err != nil {
+			return fail(err)
+		}
+		workspaces := filepath.Join(worktrees, ".lazybox-collections", "lock")
 		if lock, err := os.OpenFile(workspaces, os.O_RDWR, 0); err == nil {
 			if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
 				refused.Reasons = append(refused.Reasons, fmt.Sprintf("  a Runner owns the %s workspaces (it holds %s)", channel, workspaces))

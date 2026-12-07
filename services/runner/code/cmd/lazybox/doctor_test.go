@@ -1,11 +1,15 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/installation"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/version"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 )
@@ -95,5 +99,19 @@ func TestDoctorWorktreeChecks(t *testing.T) {
 	}}})
 	if len(checks) != 1 || checks[0].ID != "worktree-ws-store" || checks[0].Title != "Workspace/store" || checks[0].Status != checkFail || !strings.Contains(checks[0].Detail, "missing") {
 		t.Fatalf("worktree checks = %+v", checks)
+	}
+}
+
+// A storage.json Lazybox cannot use is what doctor names, with the file to
+// fix: not a missing release.
+func TestDoctorNamesAStorageFileItCannotUse(t *testing.T) {
+	path := "/Users/me/.config/lazybox/storage.json"
+	c := &cli{ctx: context.Background(), getenv: func(string) string { return "" }, now: time.Now,
+		install: setup{installer: func() (installation.Installer, error) {
+			return installation.Installer{}, &installation.StorageError{Path: path, Err: errors.New("version must be 1")}
+		}}}
+	checks := c.diagnose(context.Background())
+	if len(checks) != 1 || checks[0].ID != "storage" || checks[0].Status != checkFail || !strings.Contains(checks[0].Detail, "version must be 1") || !strings.Contains(checks[0].Fix, path) {
+		t.Fatalf("checks: %+v", checks)
 	}
 }

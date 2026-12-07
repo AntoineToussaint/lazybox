@@ -14,6 +14,7 @@ import { readFile, readdir, realpath } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateEnvironmentRoot, registerOnlyCurrentApp } from './environments.mjs';
+import { recordEnvironmentsMove, storageFile } from './storage.mjs';
 
 const source = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -59,7 +60,7 @@ async function registerMovedApp(from, to, register) {
   return true;
 }
 
-export async function relocate(fromArgument, toArgument, { run = goRelocate, serviceStatus = managedService, register = lsregister, platform = process.platform, checkout = source, log = console.log } = {}) {
+export async function relocate(fromArgument, toArgument, { run = goRelocate, serviceStatus = managedService, register = lsregister, platform = process.platform, checkout = source, log = console.log, env = process.env, record = recordEnvironmentsMove } = {}) {
   const from = await canonical(fromArgument, 'FROM'), to = await canonical(toArgument, 'TO');
   // This checkout would move while it runs the relocation.
   if (checkout === from || checkout.startsWith(from + sep)) throw new Error(`This checkout (${checkout}) is inside FROM and would move with it. Run make relocate from a checkout outside ${from}.`);
@@ -73,9 +74,12 @@ export async function relocate(fromArgument, toArgument, { run = goRelocate, ser
   if (service.installed) throw new Error(`Working at ${from} is a Codefly-managed service, installed with that path. Nothing was changed. Run make runner-service-uninstall, relocate, then make runner-service-install with LAZYBOX_V2_ENVIRONMENTS=${to}.`);
   await run(from, to);
   if (platform === 'darwin' && await registerMovedApp(from, to, register)) log('macOS now opens Lazybox from the new root.');
-  const selected = to === join(checkout, '.cache', 'environments')
-    ? 'It is this checkout\'s default root: make dev and make working use it as before.'
-    : `Use it from now on: set LAZYBOX_V2_ENVIRONMENTS=${to} for every make command (dev, working, stage, promote).`;
+  const recorded = await record(from, to, { env, checkout });
+  const selected = recorded
+    ? `${storageFile(env)} now names it: every make command and checkout uses it.`
+    : to === join(checkout, '.cache', 'environments')
+      ? 'It is this checkout\'s default root: make dev and make working use it as before.'
+      : `${storageFile(env)} names another root, so it was left alone: set LAZYBOX_V2_ENVIRONMENTS=${to} for every make command (dev, working, stage, promote).`;
   log(`The environments are at ${to}. ${selected}\nThe next launch of each environment records its new Runner endpoint for the lazybox command (lazybox runners).`);
   return { from, to };
 }

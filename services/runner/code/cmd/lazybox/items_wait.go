@@ -74,18 +74,17 @@ func (c *cli) itemsWait(args []string) error {
 		want = positional[0]
 	}
 	target, said := strings.ToLower(*head), ""
-	for {
+	// look reads the pull request once and says whether the wait is over,
+	// with its result. The last look, after the deadline, ends it either way.
+	look := func(ctx context.Context, last bool) (bool, error) {
 		// Focused: open pull requests are read every minute while this waits.
 		links, err := got(cl.ListLinks(ctx, connect.NewRequest(request)))
 		if err != nil {
-			if ctx.Err() != nil {
-				return fail(exitTimeout, "the pull request's checks did not settle within %s", *timeout)
-			}
-			return err
+			return false, err
 		}
 		link, err := pickPullRequest(links.Links, want)
 		if err != nil {
-			return err
+			return true, err
 		}
 		// The pull request is chosen once: "the only open one" stops being
 		// open when it merges, which is the end this wait reports, and
@@ -95,7 +94,7 @@ func (c *cli) itemsWait(args []string) error {
 		pr := item.GetPullRequest()
 		if pr == nil {
 			if links.TrackingError != "" {
-				return fail(exitUnavailable, "%s is not read yet: %s", name, printable(links.TrackingError))
+				return true, fail(exitUnavailable, "%s is not read yet: %s", name, printable(links.TrackingError))
 			}
 		} else if target == "" {
 			target = c.localHead(pr.Head)
@@ -109,13 +108,36 @@ func (c *cli) itemsWait(args []string) error {
 			fmt.Fprintln(c.stderr, "[lazybox] "+line)
 		}
 		if outcome, done := settled(item, target); done {
-			return c.waitResult(outcome)
+			return true, c.waitResult(outcome)
 		}
-		select {
-		case <-ctx.Done():
-			return fail(exitTimeout, "%s", timedOut(name, target, pr, *timeout))
-		case <-time.After(c.poll):
+		if last {
+			return true, fail(exitTimeout, "%s", timedOut(name, target, pr, *timeout))
 		}
+		return false, nil
+	}
+	for {
+		done, err := look(ctx, false)
+		if done || (err != nil && ctx.Err() == nil) {
+			return err
+		}
+		if err == nil {
+			select {
+			case <-time.After(c.poll):
+				continue
+			case <-ctx.Done():
+			}
+		}
+		// The deadline passed, possibly in the middle of a read: one last
+		// read says where things stand (which head GitHub shows, whether
+		// its checks run), rather than a timeout that says nothing.
+		final, cancelFinal := context.WithTimeout(c.ctx, 10*time.Second)
+		_, err = look(final, true)
+		unanswered := final.Err() != nil
+		cancelFinal()
+		if err != nil && unanswered && c.ctx.Err() == nil {
+			return fail(exitTimeout, "the pull request's checks did not settle within %s, and the Runner did not answer after it", *timeout)
+		}
+		return err
 	}
 }
 

@@ -102,8 +102,9 @@ func TestItemsWaitSettlesOnTheNamedCommitOnly(t *testing.T) {
 	if out.code != 0 || !strings.Contains(out.stdout, `"reached": true`) || !strings.Contains(out.stdout, `"checks": "success"`) {
 		t.Fatalf("passed checks: %+v", out)
 	}
-	// A commit GitHub never shows times out (exit 5) and says why.
-	out = r.cli(env, "", "items", "wait", "1121", "--head", "ccccccc", "--timeout", "200ms")
+	// A commit GitHub never shows times out (exit 5) and says why, from a
+	// last read after the deadline: here the deadline passes before any read.
+	out = r.cli(env, "", "items", "wait", "1121", "--head", "ccccccc", "--timeout", "1ns")
 	if out.code != exitTimeout || !strings.Contains(out.err.Error(), "still shows head bbbbbbb, not ccccccc") {
 		t.Fatalf("unpushed commit: %+v", out)
 	}
@@ -168,7 +169,9 @@ func TestItemsWaitDefaultsToTheCheckoutsHead(t *testing.T) {
 
 	t.Chdir(checkout)
 	observe(pullRequestSnapshot(oldHead, "success", workitems.Check{Name: "test", Conclusion: "success"}))
-	out := r.cli(env, "", "items", "wait", "1121", "--timeout", "300ms")
+	// The deadline passes before any read (as on a loaded machine): the last
+	// read after it still says which head GitHub shows.
+	out := r.cli(env, "", "items", "wait", "1121", "--timeout", "1ns")
 	if out.code != exitTimeout || !strings.Contains(out.err.Error(), "not "+head[:7]) {
 		t.Fatalf("settled on the previous push's green checks: %+v", out)
 	}

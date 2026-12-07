@@ -199,7 +199,7 @@ function RenameSubscriptionDialog({ profile, onClose }: { profile: Profile; onCl
   </DraggableDialog>;
 }
 
-export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPanel, app, zoom, viewState, openSignIn, copySignInCode, chooseRepositoryFolder, tab: shownTab, onTab, onShowProcesses, onRunInShell }: { initialAddSubscription?: boolean; /** The desktop app: version and updates (Settings → About & updates). */ app?: AppHost; onOpenExtensionPanel?(choice?: import('./PanelRegistry').ExtensionPanelChoice): void; zoom?: ZoomHost; onShowProcesses?(): void; /** Types a command into a workspace's shell panel and shows it (Install Claude Code). */ onRunInShell?(command: string): Promise<void>; chooseRepositoryFolder?(): Promise<string | null>; viewState?: ViewStateStore; openSignIn?(url: string): Promise<void>; copySignInCode?(code: string): Promise<void>; tab?: SettingsTab; onTab?(tab: SettingsTab): void }) {
+export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPanel, app, zoom, viewState, openSignIn, copySignInCode, chooseRepositoryFolder, chooseMarkdownFile, tab: shownTab, onTab, onShowProcesses, onRunInShell }: { initialAddSubscription?: boolean; /** The desktop app: version and updates (Settings → About & updates). */ app?: AppHost; onOpenExtensionPanel?(choice?: import('./PanelRegistry').ExtensionPanelChoice): void; zoom?: ZoomHost; onShowProcesses?(): void; /** Types a command into a workspace's shell panel and shows it (Install Claude Code). */ onRunInShell?(command: string): Promise<void>; chooseRepositoryFolder?(): Promise<string | null>; chooseMarkdownFile?(): Promise<string | null>; viewState?: ViewStateStore; openSignIn?(url: string): Promise<void>; copySignInCode?(code: string): Promise<void>; tab?: SettingsTab; onTab?(tab: SettingsTab): void }) {
   const subscriptionsPanel = useRef<HTMLElement>(null);
   useCardHeight(subscriptionsPanel);
   const { api, info, refresh } = useRunner();
@@ -541,7 +541,7 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
     {panel('power', <PowerSettings viewState={viewState}/>)}
     {panel('runners', <RunnersSettings/>)}
     {panel('learning', <LearningSettings lessonsOn={lessonsOn} extensions={extensions?.extensions || []} lessons={lessons} onOpenExtension={id => { select('extensions'); setExtensionPage(id); }}/>)}
-    {panel('extensions', <ExtensionsSettings initialExtension={extensionPage} onOpenPanel={onOpenExtensionPanel} onManageAccounts={() => { setStatusFilter('All statuses'); select('subscriptions', true); }}/>)}
+    {panel('extensions', <ExtensionsSettings initialExtension={extensionPage} chooseMarkdownFile={chooseMarkdownFile} onOpenPanel={onOpenExtensionPanel} onManageAccounts={() => { setStatusFilter('All statuses'); select('subscriptions', true); }}/>)}
     {panel('runner', <RunnerSection onShowProcesses={onShowProcesses}/>)}
     {panel('process', <OrchestrationProcessSettings/>)}
     {panel('about', <AboutSettings app={app}/>)}

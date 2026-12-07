@@ -150,6 +150,9 @@ func (b *Bench) briefingSections(provider, purpose, workspace string, browser bo
 	} else {
 		dynamic(briefingSection{id: "document-style", heading: "## How to present workflows and decisions", text: documentStyle})
 	}
+	if !agent.IsAssistant(purpose) {
+		dynamic(briefingSection{id: "workspace-instructions", text: b.workspaceInstructionsBriefing(workspace)})
+	}
 	dynamic(briefingSection{id: "browser", text: b.browserBriefing(provider, purpose, workspace, browser)})
 	if !agent.IsAssistant(purpose) {
 		// Its broken repositories (workspace_health.go): an agent never
@@ -162,6 +165,7 @@ func (b *Bench) briefingSections(provider, purpose, workspace string, browser bo
 // goneNotes: what an update says of a section the conversation was given
 // that is now empty: only the person's own text is ever removed.
 var goneNotes = []struct{ id, note string }{
+	{"workspace-instructions", "The shared workspace instructions are no longer available for this workspace. Disregard the earlier shared instructions."},
 	{"about-you", "The person cleared what they told you about themselves and their coding preferences (Settings → Agents, Know Me): disregard them."},
 	// A conversation from before the coding preferences joined about-you.
 	{"clone-me", "The Know Me profile was cleared or turned off. Disregard its earlier preferences."},

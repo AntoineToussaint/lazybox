@@ -955,6 +955,30 @@
      "preview.jpg": 0
     }
    ]
+  },
+  "workspace-instructions": {
+   "files": {
+    "extension.yaml": [
+     "0a26de5b1282fefc7711cd92717361410c94b51c6213398d5d9300c7be200f44",
+     "4f5c412dd4a8968abd6fc569557f49a2123f9c1e63808f1737d41209fe1fc6e7"
+    ],
+    "preview.jpg": [
+     "4281b254c0680f964c51d661d041bf4584fddd59b99a7c4eb9eaa9a118de10be"
+    ]
+   },
+   "starterShared": [],
+   "versions": [
+    {
+     "extension.yaml": 1
+    },
+    {
+     "extension.yaml": 0
+    },
+    {
+     "extension.yaml": 0,
+     "preview.jpg": 0
+    }
+   ]
   }
  }
 }

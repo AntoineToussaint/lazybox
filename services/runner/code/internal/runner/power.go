@@ -31,6 +31,7 @@ import (
 
 // powerState is the Bench's part of it.
 type powerState struct {
+	instructionsMu sync.Mutex
 	// Actions is the user's actions file, reloaded when it changes.
 	Actions *power.Manager
 	// Hooks runs the file's hooks on events.
@@ -80,6 +81,7 @@ func (b *Bench) openPower() {
 	if _, err := b.power.Extensions.RefreshShipped(time.Now()); err != nil {
 		log.Printf("extensions: updating the ones Lazybox ships: %v", err)
 	}
+	b.ReconcileWorkspaceInstructions()
 	b.watchers.Add(1)
 	go func() {
 		defer b.watchers.Done()
@@ -105,6 +107,7 @@ func (b *Bench) openPower() {
 		defer b.watchers.Done()
 		ticker := time.NewTicker(powerPoll)
 		defer ticker.Stop()
+		extensionsRevision := b.power.Extensions.Snapshot().Revision
 		for {
 			select {
 			case <-b.ctx.Done():
@@ -112,7 +115,10 @@ func (b *Bench) openPower() {
 			case <-ticker.C:
 				b.power.Actions.Reload()
 				b.power.Config.Reload()
-				b.power.Extensions.Reload()
+				if snapshot, _ := b.power.Extensions.Reload(); snapshot.Revision != extensionsRevision {
+					extensionsRevision = snapshot.Revision
+					b.ReconcileWorkspaceInstructions()
+				}
 				b.ObserveHookEvents()
 			}
 		}

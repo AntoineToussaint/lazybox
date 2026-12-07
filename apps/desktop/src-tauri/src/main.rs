@@ -183,6 +183,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             viewer::web_view_reset,
             host::copy_sign_in_code,
             host::choose_repository_folder,
+            host::choose_markdown_file,
             host::save_artifact_export,
             host::open_html_preview_in_browser,
             host::save_surface,

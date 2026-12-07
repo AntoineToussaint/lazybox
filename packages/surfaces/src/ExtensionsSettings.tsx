@@ -5,16 +5,18 @@ import { useEffect, useRef, useState } from 'react';
 import type { Extension } from '@lazybox/protocol';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ExtensionApprovalSheet } from './ExtensionApprovalSheet';
-import { CLAUDE_SWITCHING_WARNING, CLAUDE_TERMS_URL, describeGrant, describeHost, extensionStateLabel, switchedProviders, widening } from './extension-grants';
+import { CLAUDE_SWITCHING_WARNING, CLAUDE_TERMS_URL, describeGrant, describeHost, extensionStateLabel, extensionHasGrant, switchedProviders, widening } from './extension-grants';
 import type { ExtensionPanelChoice } from './PanelRegistry';
 import { Icon } from './Icons';
 import { SettingsGroup, SettingsHeader } from './settings-parts';
+import { WorkspaceInstructionsSettings } from './WorkspaceInstructionsSettings';
 import { useExtensions } from './useExtensions';
 import { noticeLabel, readRetiredSeen, retiredSummary, unseenRetired, unseenUpdated, updatedLine, updatedSummary, writeRetiredSeen } from './retired-extensions';
 import { ShippedDiffDialog } from './ShippedDiffDialog';
 import './extensions.css';
 
-export function ExtensionsSettings({ collectionId, initialExtension, onBackToCatalog, onOpenPanel, onManageAccounts }: {
+export function ExtensionsSettings({ chooseMarkdownFile, collectionId, initialExtension, onBackToCatalog, onOpenPanel, onManageAccounts }: {
+  chooseMarkdownFile?(): Promise<string | null>;
   collectionId?: string;
   initialExtension?: string;
   onBackToCatalog?(): void;
@@ -117,6 +119,7 @@ export function ExtensionsSettings({ collectionId, initialExtension, onBackToCat
         <div className="settings-row-control"><button type="button" disabled={!!busy} onClick={() => setComparing(selected)}>Show the difference</button></div>
       </section>}
       {['clone-me', 'compound-engineering'].includes(selected.id) && <LearningExtensionPage extension={selected} collectionId={collectionId}/>}
+      {selected.id === 'workspace-instructions' && extensionHasGrant(selected, 'workspace:instructions') && <WorkspaceInstructionsSettings chooseMarkdownFile={chooseMarkdownFile}/>}
       <SettingsGroup title="Settings">
         {selected.state !== 'broken' && <div className="settings-row extension-controls">
           {selected.state !== 'broken' && selected.state !== 'new' && <label className="extension-switch">

@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { testViteCache } from './fixtures/vite-cache.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
+import { reviewShot } from './fixtures/review-shot.mjs';
 // Fake credentials for the redaction tests, assembled so no source line looks like a real one (the secret scan in scripts/check-private.mjs).
 const FAKE_GITHUB_TOKEN = ['ghp', '0123456789abcdefghijABCDEFGHIJ012345'].join('_');
 
@@ -53,11 +54,11 @@ try {
       assert.equal(route.request().postDataJSON().collectionId, session.collectionId);
       await route.fulfill({ json: { proposalTitles: ['New snippet · Verify release'] } });
     });
-    await dialog.getByText('Review recent work', { exact: true }).click();
-    await dialog.getByRole('button', { name: 'Run workflow review' }).click();
+    await dialog.getByText('Snippet suggestions', { exact: true }).click();
+    await dialog.getByRole('button', { name: 'Find snippet suggestions' }).click();
     await expect(dialog.getByRole('status')).toContainText('Verify release');
     await expect(preview).not.toContainText('Verify release');
-    await dialog.getByText('Review recent work', { exact: true }).click();
+    await dialog.getByText('Snippet suggestions', { exact: true }).click();
 
     // What is attached by default: a screenshot (taken before the dialog opened) and diagnostics; never the conversation.
     await expect(dialog.getByRole('img', { name: 'The screenshot to attach' })).toBeVisible();
@@ -90,7 +91,7 @@ try {
     await expect(preview).toContainText('## Conversation');
     await expect(preview).toContainText('- Title: Fix the login bug in ~/code/app');
     await expect(preview).toContainText('Its messages are not included.');
-    await page.screenshot({ path: `.cache/feedback-${scheme}.png` });
+    await reviewShot(page, { path: `.cache/feedback-${scheme}.png` });
 
     // Diagnostics off: no OS, no log.
     await dialog.getByRole('checkbox', { name: /Diagnostics/ }).uncheck();
@@ -122,7 +123,7 @@ try {
     // Saving again without a change reuses the same folder.
     await dialog.getByRole('button', { name: 'Save to file' }).click();
     assert.equal(saved.length, 1);
-    if (scheme === 'dark') await page.screenshot({ path: '.cache/feedback-sent-dark.png' });
+    if (scheme === 'dark') await reviewShot(page, { path: '.cache/feedback-sent-dark.png' });
 
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
@@ -132,7 +133,7 @@ try {
       await page.setViewportSize({ width: 720, height: 860 });
       await page.locator('summary[aria-label="Help"]').isVisible() ? await page.locator('summary[aria-label="Help"]').click() : null;
       const help = page.getByRole('button', { name: 'Send feedback…', exact: true });
-      if (await help.isVisible()) { await help.click(); await expect(dialog).toBeVisible(); await page.screenshot({ path: '.cache/feedback-narrow-dark.png' }); await page.keyboard.press('Escape'); }
+      if (await help.isVisible()) { await help.click(); await expect(dialog).toBeVisible(); await reviewShot(page, { path: '.cache/feedback-narrow-dark.png' }); await page.keyboard.press('Escape'); }
     }
     await drainPageErrors(errors);assert.deepEqual(errors, []);
     await context.close();

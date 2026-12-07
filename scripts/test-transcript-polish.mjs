@@ -8,6 +8,7 @@ import {createServer} from './fixtures/vite-cache.mjs';import react from '@vitej
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 import { logFocus } from './fixtures/focus-log.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f=await startRunnerFixture();
 const b64=value=>Buffer.from(JSON.stringify(value)).toString('base64');
 const now=Date.now(),at=offset=>new Date(now+offset).toISOString();
@@ -25,7 +26,7 @@ push(-597000,{type:'turn_ended'});
 // Hot reloads: the Runner restarts thirteen times while the agent works on.
 for(let i=0;i<13;i++)push(-590000+i*1000,{type:'runner_reattached',status:'native_process_adopted'});
 push(-570000,{type:'operation_accepted',text:NOTE,operationId:'repository-note-rr-1',data:origin('repository_added','Added authority to this workspace',{detail:'feature/revenge',copy:PATH})});
-push(-569000,{type:'operation_accepted',text:'Please address these 3 review comments on the workspace’s changes.\n\n### 1. api/handler.go:42\n\n```go\nlog.Println(err)\n```\n\nReturn the error.',operationId:'review-ab12-findings-1',data:origin('review_findings','Codex review · 3 findings sent',{detail:'Round 1 of 3',from:'Codex'})});
+push(-569000,{type:'operation_accepted',text:'Please address these 3 review comments on the workspace’s changes.\n\n### 1. api/handler.go:42\n\n**Minor: Return the error**\n\n```go\nlog.Println(err)\n```\n\nReturn the error.',operationId:'review-ab12-findings-1',data:origin('review_findings','Codex review · 3 findings sent',{detail:'Round 1 of 3',from:'Codex'})});
 push(-568000,{type:'operation_accepted',text:`[Lazybox] Codex (reviewing your work) asks you:\n\n> why does Handle log the error instead of returning it?\n\nReply in your next message: Lazybox passes your reply back to Codex.`,operationId:'review-ask-1',data:origin('agent_ask',ASK,{from:'Codex'})});
 push(-567990,{type:'review_exchange',text:ASK,data:{review:'rv-1',workspace:'alpha'}});
 push(-567000,{type:'turn_started'});
@@ -35,7 +36,7 @@ push(-565000,{type:'turn_ended'});
 push(-560000,{type:'operation_accepted',text:'[Lazybox] Round 2 of 3. Claude changed files in turn 3 after your findings.',operationId:'review-ab12-round-2'});
 push(-559000,{type:'receipt'});
 ch.events.at(-1).receipt={operationId:'p9',delivery:'unknown_after_runner_restart'};
-const manualReview = 'Please address these 4 review comments on the workspace’s changes. Each names the file and lines.\n\n### 1. api/handler.go:42\n\nReturn the original error.';
+const manualReview = 'Please address these 4 review comments on the workspace’s changes. Each names the file and lines.\n\n### 1. api/handler.go:42\n\n**Minor: Return the error**\n\nReturn the original error.';
 push(-558500,{type:'operation_accepted',text:manualReview,operationId:'manual-review'});
 push(-558000,{type:'operation_accepted',text:'Thanks, ship it.',operationId:'p2'});
 
@@ -97,6 +98,12 @@ try{
  await expect(messages.locator('.system-event[data-kind=repository_added] .system-event-text')).toHaveText('Added authority to this workspace');
  await expect(messages.locator('.system-event[data-kind=repository_added] .system-event-detail')).toHaveText('feature/revenge');
  await expect(messages.locator('.system-event[data-kind=review_findings] .system-event-text')).toHaveText('Codex review · 3 findings sent');
+ const findings=messages.locator('.system-event[data-kind=review_findings]');
+ await findings.locator('.system-event-toggle').click();
+ await expect(findings.getByRole('heading',{level:3})).toHaveText('1. api/handler.go:42');
+ await expect(findings.locator('strong')).toHaveText('Minor: Return the error');
+ await expect(findings.locator('pre code')).toHaveText('log.Println(err)');
+ await findings.locator('.system-event-toggle').click();
  await expect(messages.locator('.system-event[data-kind=agent_ask] .system-event-text')).toHaveText(ASK);
  await expect(messages.locator('.review-exchange'),'the question is said once').toHaveCount(0);
  await expect(messages.locator('.system-event[data-kind=review_round] .system-event-text'),'an old journal still reads as an event').toHaveText('Re-review asked');
@@ -110,14 +117,14 @@ try{
  const repo=messages.locator('.system-event[data-kind=repository_added]');
  await expect(repo.locator('.system-event-toggle')).toHaveAttribute('title',new RegExp(PATH.replaceAll('/','\\/').replaceAll('.','\\.')));
  await expect(repo.getByRole('button',{name:'Copy path'})).toHaveAttribute('title',`Copy ${PATH}`);
- await page.screenshot({path:'.cache/transcript-polish-events-dark.png'});
+ await reviewShot(page, {path:'.cache/transcript-polish-events-dark.png'});
  await repo.locator('.system-event-toggle').click();
  await expect(repo.locator('.system-event-toggle')).toHaveAttribute('aria-expanded','true');
  await expect(repo.locator('.system-event-body')).toContainText('What Lazybox told Claude');
  await expect(repo.locator('.system-event-body')).toContainText('You asked to add codefly-dev/authority to this workspace.');
  await expect(repo.locator('.system-event-body')).toContainText(PATH);
  await expect(repo.locator('.system-event-line'),'opened, its line stays on screen').toBeInViewport();
- await page.screenshot({path:'.cache/transcript-polish-event-open-dark.png'});
+ await reviewShot(page, {path:'.cache/transcript-polish-event-open-dark.png'});
  await repo.locator('.system-event-toggle').focus();await page.keyboard.press('Enter');
  await expect(repo.locator('.system-event-body')).toHaveCount(0);
  await expect(repo.locator('.system-event-toggle'),'it opens and closes from the keyboard').toBeFocused();
@@ -157,7 +164,7 @@ try{
  await expect(rows.first().locator('.subagent-tree-command')).toHaveText('k6 run');
  // Titles are whole: what the agent said, never cut mid-phrase.
  await expect(commandsSection.locator('.subagent-tree-name')).not.toContainText(['Generate the','Add postgres']);
- await page.screenshot({path:'.cache/transcript-polish-background-dark.png'});
+ await reviewShot(page, {path:'.cache/transcript-polish-background-dark.png'});
  await commandsSection.getByRole('button',{name:'Show 11 earlier'}).click();
  await expect(rows).toHaveCount(17);
  await expect(rows.nth(5).locator('.subagent-tree-row'),'the keyboard lands on the first of the earlier ones').toBeFocused();
@@ -182,21 +189,21 @@ try{
  await popover.locator('.usage-by-model>summary').click();
  await expect(popover.locator('.usage-by-model .token-cost-group')).toHaveCount(2);
  await popover.locator('.token-cost').evaluate(n=>n.scrollIntoView({block:'start'}));
- await page.screenshot({path:'.cache/transcript-polish-usage-dark.png'});
+ await reviewShot(page, {path:'.cache/transcript-polish-usage-dark.png'});
  await page.keyboard.press('Escape');
 
  // ── Light.
  await page.emulateMedia({colorScheme:'light',reducedMotion:'reduce'});
  await messages.evaluate(n=>{n.scrollTop=n.scrollHeight;});
  await page.waitForTimeout(400);
- await page.screenshot({path:'.cache/transcript-polish-events-light.png'});
+ await reviewShot(page, {path:'.cache/transcript-polish-events-light.png'});
  await workButton.click();await expect(list).toBeVisible();
- await page.screenshot({path:'.cache/transcript-polish-background-light.png'});
+ await reviewShot(page, {path:'.cache/transcript-polish-background-light.png'});
  await page.keyboard.press('Escape');
  await chat.getByRole('button',{name:'Context and token cost'}).click();await expect(popover).toBeVisible();
  if(!(await popover.locator('.token-cost').getAttribute('open')!==null))await popover.locator('.token-cost>summary').click();
  await popover.locator('.token-cost').evaluate(n=>n.scrollIntoView({block:'start'}));
- await page.screenshot({path:'.cache/transcript-polish-usage-light.png'});
+ await reviewShot(page, {path:'.cache/transcript-polish-usage-light.png'});
  await page.keyboard.press('Escape');
 
  // ── The phone sees the same events.
@@ -204,7 +211,7 @@ try{
  await expect(messages.locator('.system-event[data-kind=repository_added] .system-event-text')).toBeVisible();
  await messages.locator('.system-event[data-kind=repository_added]').scrollIntoViewIfNeeded();
  {const width=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(width<=390,`no sideways scroll on a phone (${width}px)`);}
- await page.screenshot({path:'.cache/transcript-polish-events-narrow-light.png'});
+ await reviewShot(page, {path:'.cache/transcript-polish-events-narrow-light.png'});
 
 
  // A message is edited where it stands (its menu or its Edit button; Escape and Cancel leave the conversation alone).
@@ -221,7 +228,7 @@ try{
   const chat=editPage.locator('.embedded-chat:visible').first();
   const prompt=chat.locator('article.message.operation_accepted').filter({hasText:'Now ship it.'});
   await expect(prompt.getByRole('button',{name:'Edit message'})).toHaveCount(0);
-  await f.extensions.handle('InstallExampleExtension',{example:'edit-messages'});
+  await f.extensions.installLegacy('edit-messages');
   await expect(prompt.getByRole('button',{name:'Edit message'})).toHaveCount(0);
   await f.extensions.handle('ApproveExtension',{id:'edit-messages',grants:['edit:messages'],hosts:[]});
   await expect(prompt.getByRole('button',{name:'Edit message'})).toBeVisible();
@@ -257,7 +264,7 @@ try{
   await editor.press('Escape');
   await expect(editor).toHaveCount(0);
   await prompt.getByRole('button',{name:'Edit message'}).click();
-  await editPage.screenshot({path:'.cache/transcript-polish-edit-message.png'});
+  await reviewShot(editPage, {path:'.cache/transcript-polish-edit-message.png'});
   await chat.getByRole('button',{name:'Cancel',exact:true}).click();
   await expect(editor).toHaveCount(0);
   assert.equal(f.mutations.filter(m=>m.method==='RewindSession').length,0);

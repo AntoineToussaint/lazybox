@@ -1,7 +1,5 @@
 import { ConnectError, type RunnerClient } from '@lazybox/client-core';
 
-/** The Runner's own sentence for a failed call, without the transport prefix. */
-export const errorText = (error: unknown) => ConnectError.from(error).rawMessage || String(error);
 
 const CHANGED = 'lazybox-artifacts-changed';
 /** Tell every artifact list of this workspace in this window to reload now (after a write). */

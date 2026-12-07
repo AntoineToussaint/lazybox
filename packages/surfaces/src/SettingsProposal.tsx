@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { useEffect, useState } from 'react';
 import type { RunnerClient } from '@lazybox/client-core';
 import type { RunnerSettings } from '@lazybox/protocol';
@@ -24,7 +25,7 @@ export function SettingsProposal({ input, api }: { input: any; api: RunnerClient
   const [error, setError] = useState('');
   useEffect(() => {
     const control = new AbortController();
-    api.getRunnerSettings({}, { signal: control.signal, timeoutMs: 5000 }).then(setCurrent, e => { if (!control.signal.aborted) setError(String(e)); });
+    api.getRunnerSettings({}, { signal: control.signal, timeoutMs: 5000 }).then(setCurrent, e => { if (!control.signal.aborted) setError(humanError(e)); });
     return () => control.abort();
   }, [api]);
   const changes: Record<string, unknown> = input?.changes && typeof input.changes === 'object' ? input.changes : {};

@@ -8,3 +8,9 @@
 .snippet-draft-summary .text-button{margin-left:auto}
 form.composer textarea[data-folded-snippet]{position:absolute;width:1px;height:1px;min-height:0;padding:0;opacity:0}
 .snippet-draft-summary:has(+textarea:focus-visible){outline:1px solid var(--accent);outline-offset:2px}
+.snippet-token{display:inline-flex;align-items:center}
+.prompt-snippet .attachment-remove{display:inline-flex;align-items:center;justify-content:center;align-self:stretch;min-width:28px;color:var(--text-secondary);background:var(--surface-active);border:1px solid var(--accent-line-subtle);border-radius:5px;cursor:pointer}
+.prompt-snippet .attachment-remove:hover,.prompt-snippet .attachment-remove:focus-visible{color:var(--text-strong);background:var(--surface-selected)}
+.snippet-caret{display:none}
+.snippet-draft-summary:has(+textarea:focus) .snippet-caret{display:inline-block;height:1em;vertical-align:text-bottom;border-left:1px solid currentColor}
+.snippet-token[data-selected] .attachment-box{outline:2px solid var(--focus);outline-offset:-2px}

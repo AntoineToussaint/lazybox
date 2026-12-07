@@ -1,8 +1,9 @@
+import { humanError } from './human-error';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ArtifactHostContext } from './ArtifactPage';
 import { artifactChip, asKind, kindIcon, kindLabel } from './artifact-model';
 import { openArtifact } from './artifact-events';
-import { errorText, restoreArtifacts } from './artifact-client';
+import { restoreArtifacts } from './artifact-client';
 import { Icon } from './Icons';
 import { useRunner } from './RunnerContext';
 import type { PublishedArtifact, RetiredArtifact } from './tool-lines';
@@ -88,7 +89,7 @@ export function RetiredArtifactsCard({ collectionId, retired, text, into }: {
   const undo = async () => {
     setBusy(true); setError('');
     try { await restoreArtifacts(api, collectionId, still.map(a => a.id)); setUndone(stamp); card.current?.focus(); }
-    catch (e) { setError(errorText(e)); }
+    catch (e) { setError(humanError(e)); }
     finally { setBusy(false); }
   };
   const target = into ? { id: into.id, version: into.version } : retired.length === 1 ? { id: retired[0].id } : undefined;

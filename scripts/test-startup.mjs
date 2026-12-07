@@ -31,6 +31,8 @@ try {
     if (method === 'GetProviderAvailability') return route.fulfill({ json: { providers: [] } });
     // Whether an extension adds to the message's actions (editing a sent one): a read too.
     if (method === 'ListExtensions') return route.fulfill({ json: { extensions: [], examples: [] } });
+    // The window's liveness check: it reads nothing and starts nothing.
+    if (method === 'Version') return route.fulfill({ json: {} });
     assert.equal(method, 'OpenSession', `unexpected provider RPC: ${method}`);
     opens.push(route.request().postDataJSON());
     return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ code: 'unavailable', message: 'Fixture stops before provider startup' }) });
@@ -62,7 +64,7 @@ try {
   // Without an account policy nothing switches by itself: no choice to make.
   const rotation = page.getByRole('checkbox', { name: 'Switch subscriptions automatically', exact: true });
   await expect(rotation).toHaveCount(0);
-  // With one for Codex (Subscription rotation allowed), rotation is on by default:
+  // With one for Codex (Subscription Management allowed), rotation is on by default:
   // the Runner picks the pool; the person can keep this one conversation put.
   runnerSettings = { automaticSwitchingProviders: ['codex'] };
   await page.evaluate(() => window.dispatchEvent(new Event('lazybox-settings-saved')));

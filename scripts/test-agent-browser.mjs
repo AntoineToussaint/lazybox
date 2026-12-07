@@ -19,6 +19,7 @@ import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { testViteCache } from './fixtures/vite-cache.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture = await startRunnerFixture();
 const id = 'alpha-session';
 const session = fixture.sessions.find(s => s.id === id);
@@ -115,7 +116,7 @@ try {
   const view = await panel.locator('.browser-view').boundingBox(), mark = await highlight.boundingBox();
   const scale = Math.min(view.width / 1280, view.height / 800), left = view.x + (view.width - 1280 * scale) / 2;
   assert.ok(Math.abs(mark.x - (left + 1090 * scale)) < 6, `highlight x ${mark.x} vs ${left + 1090 * scale}`);
-  await page.screenshot({ path: '.cache/agent-browser-acting.png' });
+  await reviewShot(page, { path: '.cache/agent-browser-acting.png' });
   fake.act(id, { seq: 100, kind: 'click', status: 'done', summary: 'Clicked button “Sign in”', box: { x: 1090, y: 12, width: 110, height: 40 } });
   await expect(step('Clicked button “Sign in”')).toHaveAttribute('data-status', 'done');
   await expect(log.locator('li')).toHaveCount(2);
@@ -160,7 +161,7 @@ try {
   await card.focus();
   await expect(chat.locator('.chat-status [role=status]')).toHaveText('Waiting for you');
   await expect(chip).toHaveText('Waiting for you');
-  await page.screenshot({ path: '.cache/agent-browser-site-card.png' });
+  await reviewShot(page, { path: '.cache/agent-browser-site-card.png' });
   // The Inbox lists it as needing the person.
   await page.locator('.inbox-action').click();
   // The Inbox is the docked Agents panel (audit R1): the row says what is asked.
@@ -204,11 +205,18 @@ try {
   await reason.press('Enter');
   await expect.poll(() => fake.decisions.at(-1)).toEqual({ requestId: 'site-4', decision: 'deny', reason: 'Use the changelog in the repository instead' });
 
+  fake.request(id, { id: 'credential', kind: 'login_fill', origin: 'https://docs.example.com', reason: 'Read the password from 1Password item fixture-item and fill it on this site.' });
+  await expect(card.getByRole('heading')).toHaveText('Allow this 1Password fill on docs.example.com?');
+  await expect(card).toContainText('password from 1Password item fixture-item');
+  await expect(card.locator('.decision-row')).toHaveCount(2);
+  await card.getByRole('button', { name: 'Deny', exact: true }).click();
+  await expect.poll(() => fake.decisions.at(-1)).toEqual({ requestId: 'credential', decision: 'deny', reason: '' });
+
   // ── A download: allow it once.
   fake.request(id, { id: 'download-1', kind: 'download', url: 'https://docs.example.com/files/report.pdf', origin: 'https://docs.example.com', fileName: 'report.pdf' });
   await expect(card.getByRole('heading')).toHaveText('Claude wants to download report.pdf');
   await expect(card.locator('.decision-row')).toHaveText([/Allow this download/, /Deny…/]);
-  await page.screenshot({ path: '.cache/agent-browser-download-card.png' });
+  await reviewShot(page, { path: '.cache/agent-browser-download-card.png' });
   await card.getByRole('button', { name: 'Allow this download' }).click();
   await expect.poll(() => fake.decisions.at(-1)).toEqual({ requestId: 'download-1', decision: 'once', reason: '' });
   await expect(chip).toHaveText('Claude is browsing');
@@ -223,7 +231,7 @@ try {
   await expect(canvas).toBeFocused();
   const address = panel.getByRole('textbox', { name: 'Address' });
   await expect(address).toHaveValue('https://docs.example.com/guide');
-  await page.screenshot({ path: '.cache/agent-browser-take-over.png' });
+  await reviewShot(page, { path: '.cache/agent-browser-take-over.png' });
   const box = await canvas.boundingBox();
   const s2 = Math.min(box.width / 1280, box.height / 800), x0 = box.x + (box.width - 1280 * s2) / 2, y0 = box.y + (box.height - 800 * s2) / 2;
   await page.mouse.click(x0 + 300 * s2, y0 + 200 * s2);
@@ -238,6 +246,19 @@ try {
   await page.keyboard.type('g');
   await expect.poll(() => fake.inputs.at(-1)).toMatchObject({ type: 'key_up', key: 'g' });
   assert.equal(fake.controls.at(-1).action, 'take_over');
+  const login = panel.locator('.browser-login-fill');
+  await expect(login).toHaveCount(0);
+  await fixture.extensions.installLegacy('onepassword');
+  await fixture.extensions.handle('ApproveExtension', { id: 'onepassword', grants: ['fill:login'], hosts: [] });
+  await login.locator('summary').click();
+  const item = 'abcdefghijklmnopqrstuvwxyz';
+  await login.getByLabel('Private link or item ID').fill(`https://start.1password.com/open/i?i=${item}`);
+  await reviewShot(login, { path: '.cache/onepassword-preview.jpg' });
+  await login.getByRole('button', { name: 'Fill field' }).click();
+  await expect.poll(() => fake.inputs.at(-1)?.type).toBe('onepassword');
+  assert.deepEqual(JSON.parse(fake.inputs.at(-1).text), { origin: 'https://docs.example.com', item, field: 'password' });
+  await expect(login.getByRole('status')).toHaveText('Filled password.');
+  await login.locator('summary').click();
   // Your own address bar.
   await address.fill('example.net/pricing');
   await address.press('Enter');
@@ -268,7 +289,7 @@ try {
   await expect(chip).toHaveCount(0);
   const again = panel.getByRole('button', { name: 'Let Claude browse again' });
   await expect(again).toBeVisible();
-  await page.screenshot({ path: '.cache/agent-browser-stopped.png' });
+  await reviewShot(page, { path: '.cache/agent-browser-stopped.png' });
   await again.click();
   await expect.poll(() => fake.controls.at(-1)?.action).toBe('resume');
   await expect(again).toHaveCount(0);
@@ -303,7 +324,7 @@ try {
   // The command's console offers it too.
   await liveBar.getByRole('button', { name: 'Open in console' }).click();
   await expect(page.locator('.console-preview').first()).toHaveText('Preview :5173');
-  await page.screenshot({ path: '.cache/agent-browser-preview.png' });
+  await reviewShot(page, { path: '.cache/agent-browser-preview.png' });
   dev.finish(0);
   await expect(preview).toHaveCount(0);
 
@@ -331,7 +352,7 @@ try {
   await settings.getByLabel('Downloads', { exact: true }).selectOption('block');
   await expect.poll(() => saves().at(-1)?.downloads).toBe('block');
   await expect(settings.getByRole('article', { name: 'Alpha feature' })).toContainText('Browser data · 3.4 MB');
-  await page.screenshot({ path: '.cache/agent-browser-settings.png' });
+  await reviewShot(page, { path: '.cache/agent-browser-settings.png' });
   await settings.getByRole('article', { name: 'Alpha feature' }).getByRole('button', { name: 'Clear browser data…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Clear browser data of Alpha feature' });
   await expect(dialog).toContainText('sign-ins, cookies, site storage and cache');
@@ -356,7 +377,7 @@ try {
   await expect(missing.getByRole('button', { name: 'Installing…' })).toBeDisabled();
   fake.install.write('Downloading Chrome Headless Shell 156.0.8078.4 …\n');
   await expect(settings.getByLabel('Chromium install output').getByTestId('console-output')).toContainText('Downloading Chrome Headless Shell');
-  await page.screenshot({ path: '.cache/agent-browser-install.png' });
+  await reviewShot(page, { path: '.cache/agent-browser-install.png' });
   fake.setChromium(true);
   fake.install.finish(0);
   await expect(missing).toHaveCount(0);
@@ -377,7 +398,7 @@ try {
   await page.waitForTimeout(400);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   assert.ok(overflow <= 0, `the page scrolls sideways by ${overflow}px`);
-  await page.screenshot({ path: '.cache/agent-browser-narrow.png' });
+  await reviewShot(page, { path: '.cache/agent-browser-narrow.png' });
 
   await drainPageErrors(errors);assert.deepEqual(errors, []);
   console.log('agent browser: chip, panel, frames, steps, cards, take over, stop, give the browser, preview and settings (install, off, per workspace) verified');

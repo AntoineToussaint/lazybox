@@ -30,8 +30,17 @@ func (m *Manager) RemoveRepositoryMember(ctx context.Context, id, name string, a
 	if !ok {
 		return Collection{}, os.ErrNotExist
 	}
-	if m.closed || c.State != "ready" || c.OwnershipUncertain {
-		return Collection{}, errors.New("workspace must be ready with confirmed process ownership")
+	if m.closed {
+		return Collection{}, errors.New("collection manager closed")
+	}
+	// A workspace whose setup failed (or was interrupted: provisioning runs
+	// under m.mu) can drop the repository that broke it; that is how it recovers.
+	unfinished := c.State == "failed" || c.State == "creating"
+	if c.State != "ready" && !unfinished {
+		return Collection{}, fmt.Errorf("workspace is %s; repositories cannot be removed from it", c.State)
+	}
+	if c.OwnershipUncertain {
+		return Collection{}, errors.New("confirm which sessions still run in this workspace before removing a repository")
 	}
 	i := slices.IndexFunc(c.Members, func(member Member) bool { return member.Name == name })
 	if i < 0 {
@@ -82,6 +91,11 @@ func (m *Manager) RemoveRepositoryMember(ctx context.Context, id, name string, a
 	c.Members = slices.Delete(c.Members, i, i+1)
 	if err := m.save(c); err != nil {
 		return Collection{}, err
+	}
+	if unfinished {
+		// The removal stands either way. If the rest of the plan still cannot
+		// finish, the record keeps "failed" and the new reason for the person.
+		c, _ = m.provision(ctx, c)
 	}
 	return c, nil
 }

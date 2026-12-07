@@ -97,7 +97,7 @@ export function placeComment(rows: DiffRow[], comment: ReviewComment): number | 
 export const short = (commit: string) => /^[0-9a-f]{12,}$/i.test(commit) ? commit.slice(0, 8) : commit;
 export const lineRange = (start: number, end: number) => start === end ? `${start}` : `${start}–${end}`;
 export const linesLabel = (side: string, start: number, end: number) => `${side === 'old' ? 'Removed line' : 'Line'}${start === end ? '' : 's'} ${lineRange(start, end)}`;
-export const location = (c: Pick<ReviewComment, 'member' | 'path'>) => `${c.member}/${c.path}`;
+export const location = (c: Pick<ReviewComment, 'member' | 'path'> & Partial<Pick<ReviewComment,'artifactRef'>>) => c.artifactRef || `${c.member}/${c.path}`;
 
 /** The diff a comment was read in, in words. */
 export function diffLabel(c: Pick<ReviewComment, 'view' | 'base' | 'head'>): string {

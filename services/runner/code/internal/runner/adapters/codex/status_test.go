@@ -29,7 +29,7 @@ func TestCollabCallCompletedDoesNotMeanChildCompleted(t *testing.T) {
 	}
 }
 
-func TestSpawnNamesTheChildAfterItsBriefAndLinksTheSpawningCall(t *testing.T) {
+func TestSpawnPreservesSeparateChildrenAndTheirBrief(t *testing.T) {
 	long := strings.Repeat("x", 100)
 	events := collaborationEvents(json.RawMessage(`{"item":{"id":"call-1","type":"collabAgentToolCall","tool":"spawnAgent","status":"completed","senderThreadId":"root-thread","prompt":"  Audit the reader `+long+`\nThen report.","agentsStates":{"b":{"status":"running"},"a":{"status":"completed","message":"All good"}}}}`), "root-thread")
 	if len(events) != 2 || events[0].AgentID != "codex:a" || events[1].AgentID != "codex:b" {
@@ -39,7 +39,7 @@ func TestSpawnNamesTheChildAfterItsBriefAndLinksTheSpawningCall(t *testing.T) {
 		t.Fatalf("name %q", events[0].Name)
 	}
 	var data map[string]string
-	if err := json.Unmarshal(events[0].Data, &data); err != nil || data["toolUseId"] != "call-1" || !strings.Contains(data["prompt"], "Then report.") || data["message"] != "All good" {
+	if err := json.Unmarshal(events[0].Data, &data); err != nil || data["toolUseId"] != "" || !strings.Contains(data["prompt"], "Then report.") || data["message"] != "All good" {
 		t.Fatalf("%s %v", events[0].Data, err)
 	}
 	if strings.Contains(string(events[1].Data), "message") {
@@ -71,7 +71,22 @@ func TestUnknownQuotaSentinelDoesNotBecomeZeroUsage(t *testing.T) {
 
 func TestSpawnRecipientsGetBriefBeforeAgentStates(t *testing.T) {
 	events := collaborationEvents(json.RawMessage(`{"item":{"id":"spawn","type":"collabAgentToolCall","tool":"spawnAgent","senderThreadId":"root","prompt":"Audit the transcript","receiverThreadIds":["child"]}}`), "root")
-	if len(events) != 1 || events[0].AgentID != "codex:child" || events[0].Name != "Audit the transcript" || events[0].Status != "starting" {
+	if len(events) != 1 || events[0].AgentID != "codex:child" || events[0].Name != "Audit the transcript" || events[0].Status != "starting" || !strings.Contains(string(events[0].Data), `"toolUseId":"spawn"`) {
 		t.Fatalf("missing child brief or status: %+v", events)
+	}
+}
+
+func TestSpawnedThreadReportsNicknameRoleAndParent(t *testing.T) {
+	raw := json.RawMessage(`{"thread":{"id":"child","agentNickname":"Atlas","agentRole":"reviewer","source":{"subAgent":{"thread_spawn":{"parent_thread_id":"parent","depth":2}}}}}`)
+	ev, ok := spawnedThread(raw, "root")
+	if !ok || ev.AgentID != "codex:child" || ev.ParentAgentID != "codex:parent" || ev.NativeID != "child" || ev.Status != "" {
+		t.Fatalf("unexpected child metadata: %+v", ev)
+	}
+	var data map[string]string
+	if err := json.Unmarshal(ev.Data, &data); err != nil || data["agentName"] != "Atlas" || data["subagentType"] != "reviewer" {
+		t.Fatalf("missing identity: %s (%v)", ev.Data, err)
+	}
+	if _, ok := spawnedThread(json.RawMessage(`{"thread":{"id":"other","source":"cli"}}`), "root"); ok {
+		t.Fatal("unrelated thread was treated as a sub-agent")
 	}
 }

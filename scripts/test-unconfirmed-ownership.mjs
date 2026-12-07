@@ -18,6 +18,7 @@ import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
 const alpha = f.collections.find(c => c.id === 'alpha'), beta = f.collections.find(c => c.id === 'beta');
 // Alpha: an agent that still runs and a command Lazybox cannot check.
@@ -75,7 +76,7 @@ try {
   await expect(remove.getByRole('button', { name: 'Delete workspace' })).toBeDisabled();
   // The way forward has the focus; Escape cancels the whole dialog.
   await expect(stop).toBeFocused();
-  await page.screenshot({ path: '.cache/unconfirmed-ownership.png' });
+  await reviewShot(page, { path: '.cache/unconfirmed-ownership.png' });
   await page.keyboard.press('Escape');
   await expect(remove).not.toBeVisible();
   assert.equal(since('ResolveOwnership').length, 0, 'Cancel settles nothing');

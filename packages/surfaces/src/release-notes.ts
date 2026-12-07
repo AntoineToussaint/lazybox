@@ -20,6 +20,26 @@ export const releaseNotes: readonly Release[] = [
     ],
   },
   {
+    id: '2026-12-05.1',
+    date: '2026-12-05',
+    title: 'Finish a Claude sign-in in a terminal, and a tidier header',
+    items: [
+      { title: 'Finish a Claude sign-in in a terminal', body: 'When Claude\'s email link opens in another browser and the sign-in never completes, choose **Finish in a terminal** in the sign-in dialog, with or without a workspace open. It shows Claude\'s own sign-in, the same attempt: open the link it prints in the browser where you are signed in, copy the code that page shows, and paste it at Claude\'s prompt. The 6-digit number from Claude\'s email goes into the Claude page where you typed your email.' },
+      { title: 'Steer and Stop right after sending', body: 'Steering a queued message, or stopping, just after a message was sent no longer fails with *Could not steer: … has not reported an active turn yet*: it waits for the agent\'s turn and reaches it as soon as it starts, with Claude, Codex and ACP agents alike.' },
+      { title: 'Every page tab, whole', body: 'Work, Missions, Extensions and Settings are never cut off, whatever the window\'s width: the other controls give up room first.' },
+      { title: 'The workspace\'s tools beside its name', body: 'Pull requests, Files, Run, Terminal, New conversation, Panels and Layout moved to the bar under the header, next to the workspace they act on. The header keeps what is the same for every workspace, and names the workspace only once.' },
+    ],
+  },
+  {
+    id: '2026-12-03.1',
+    date: '2026-12-03',
+    title: 'Deliver an issue through a mission',
+    items: [
+      { title: 'Start a mission from an issue', body: 'Run `lazybox mission start --from owner/repo#123` to get a reviewed plan for your approval. Follow the work, checks, and pull request on the mission board, then accept delivery once CI passes on the reviewed head.' },
+      { title: 'See when a review needs you', body: 'Claude can run an isolated review test directly. When a reviewer needs your approval, open the request from the review card in your conversation.' },
+    ],
+  },
+  {
     id: '0.1.0-pre.1',
     date: '2026-11-17',
     title: 'The first prerelease',
@@ -128,6 +148,8 @@ export const releaseNotes: readonly Release[] = [
       { group: 'Home checkouts and your terminal', title: 'Links in the terminal open with a click', body: 'A web address the terminal prints is underlined when you point at it and opens in your browser with a click (⌥-click: the Web panel), even a sign-in link that wraps over several lines; right-click it to open it in Lazybox or copy it. Selecting text across a link never opens it.' },
       { group: 'Home checkouts and your terminal', title: 'Run what the agent hands back', body: 'When an agent finishes with something only you can run, its last message gets a button per command: Run in api home, or Run in your home folder for a login. The ⌄ beside it opens your own terminal app with the command copied, or copies it. When it ends, Tell Claude it\'s done sends how it went.' },
       { group: 'Home checkouts and your terminal', title: 'Agents know where it is', body: 'Agents are told each repository\'s home, that it is yours, to use it rather than a temporary clone, and to hand logins back to you in so many words. lazybox repos and lazybox repo home api print the paths.' },
+      { group: 'Chat and Send now', title: 'Agents stop polling for their test runs', body: 'A test run, a check or a build is no longer taken for a server because it opens a port, so the agent gets its result directly. When a command an agent left in the background ends, Lazybox sends the agent the result (shown in the conversation as *Background command ended*), and `lazybox wait <command>` blocks until it ends. Agents no longer loop on `sleep` to find out.' },
+      { group: 'Chat and Send now', title: 'Tell your agents who you are', body: 'Settings → Agents & workspaces → About you holds your background, your expertise per area (new to it, working knowledge, expert), your strengths, what you are growing in and how you want to be answered. Every agent pitches its explanations to it, and is told it is no reason to agree with you. Clone Me\'s interview can learn entries from your conversations, and agents can propose one on a card in the conversation: each quotes a message you sent, and nothing is saved until you add it. After six months you are asked whether it is still accurate.' },
       { group: 'Chat and Send now', title: 'Responsive character-by-character input', body: 'Desktop draft saves run in the background and combine pending versions during rapid typing. Enabling Edit Messages no longer makes every character re-render the conversation list.' },
       { group: 'Chat and Send now', title: 'Switch models mid-turn', body: 'Let the current reply finish or stop and resend its original prompt and attachments on the newly selected model.' },
       { group: 'Chat and Send now', title: 'Follow the newest reply', body: 'Scrolling to the bottom resumes following when new turns arrived while you were reading earlier messages.' },
@@ -162,6 +184,7 @@ export const releaseNotes: readonly Release[] = [
       { group: 'Chat and Send now', title: 'A steadier conversation', body: 'No false Reconnecting when nothing is happening; text added while a message sends is kept; past 256 sub-agents the oldest finished ones make room; dismissed failures stay dismissed; typing in a long conversation no longer rescans it; what you do right after inserting a snippet (select all, then Delete) is no longer undone.' },
       { group: 'Chat and Send now', title: 'Compactions shown, errors in words', body: 'Codex\'s context compaction is one quiet line, as Claude\'s is, and a failure says what happened instead of raw connection errors.' },
       { group: 'Chat and Send now', title: 'Fewer debug details', body: 'The ⋯ menu names the subscription only when Lazybox knows it and a gateway only when it is not the direct one; New conversation shows Gateway only when the Runner has another; a question card shows the raw request only when Lazybox could not read the question.' },
+      { group: 'Review', title: 'Findings reach the author without you, as intended', body: 'If you saved your agent settings before sending findings automatically became the default, Lazybox kept asking you to send them. They now go to the author on their own, and a notice says so. To send them yourself, choose Ask me under Settings → Agents & workspaces → Between rounds.' },
       { group: 'Review', title: 'Review from the chat', body: 'Review in the conversation\'s header, /review or ⌘K: another agent reviews the workspace\'s changes, read-only, in a tab beside the conversation.' },
       { group: 'Review', title: 'The other agent reviews', body: 'Codex reviews Claude\'s work and Claude reviews Codex\'s, or choose a reviewer in Settings → Agents & workspaces.' },
       { group: 'Review', title: 'Clean means clean', body: 'A review with majors still open says so, and Send findings puts them in the author\'s message box for you to send.' },

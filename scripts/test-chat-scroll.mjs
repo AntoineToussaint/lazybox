@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 // WebKit is the desktop engine; Chromium has a different scroll pipeline
 // (threaded wheel scrolling, native scroll anchoring), so both are covered.
 const engines=process.argv.includes('--webkit')?{webkit}:process.argv.includes('--chromium')?{chromium}:{webkit,chromium};
@@ -52,7 +53,7 @@ async function run(name,engine){
   await pane.getByRole('button',{name:'Show earlier messages'}).evaluate(button=>button.click());
   const expandedRows=await pane.locator('[data-message-id]').count();
   // While detached, incoming turns sit beyond the rendered window. Reaching
-  // its bottom loads them without skipping over them; keep scrolling to follow.
+  // its bottom should reveal the next page and preserve the reading position.
   await pane.evaluate(node=>{node.scrollTop=node.scrollHeight-node.clientHeight-300;node.dispatchEvent(new Event('scroll'));});
   await expect(latest).toBeVisible();
   for(let n=0;n<8;n++){
@@ -127,7 +128,7 @@ async function run(name,engine){
     line++;
     const marker=`Streamed line ${line}.`;
     channel.push({type:'message_delta',text:`${marker} ${'More streamed words. '.repeat(line%5?3:12)}\n\n`});
-    await page.waitForFunction(text=>document.querySelector('.messages-content')?.textContent.includes(text),marker);
+    await page.waitForFunction(text=>document.querySelector('.messages-content')?.textContent.includes(text)||Array.from(document.querySelectorAll('.messages button.show-earlier')).some(button=>button.textContent==='Show later messages'),marker);
     await pause(30);
    }
   };
@@ -172,6 +173,14 @@ async function run(name,engine){
    const held=await settle(how),grown=await pane.evaluate(node=>node.scrollHeight);
    if(!nudge)assert.ok(held<grown-(await pane.evaluate(node=>node.clientHeight))-200,`${how}: the reader is clearly away from the bottom`);
    await expect(latest,`${how}: the Latest pill offers the way back`).toBeVisible();
+   if(await pane.getByRole('button',{name:'Show later messages'}).count()){
+    // Paging can unmount the streaming row. Observe the fixture's progress
+    // while checking that the historical viewport stays in place.
+    const target=line+10;
+    await expect.poll(()=>line).toBeGreaterThan(target);
+    assert.ok(Math.abs(await top()-held)<=4,`${how}: history moved while new deltas arrived`);
+    return;
+   }
    await afterStreamProgress(async()=>{
     const now=await top();
     assert.ok(Math.abs(now-held)<=4,`${name}: ${how} must hold the reading position while the stream continues (${held} → ${now})`);
@@ -276,6 +285,34 @@ async function run(name,engine){
   await expect(latest).toBeVisible();
   await latest.click();
 
+  // Move to just outside the upward prefetch zone, then wheel across it.
+  await pane.evaluate(node=>{node.scrollTop=node.clientHeight+60;node.dispatchEvent(new Event('scroll'));});
+  const beforeUp=await pane.evaluate(node=>({height:node.scrollHeight,first:node.querySelector('[data-message-id]').dataset.messageId}));
+  await wheel(-160);
+  await expect.poll(()=>pane.locator('[data-message-id]').first().getAttribute('data-message-id')).not.toBe(beforeUp.first);
+  assert.ok(Math.abs(await pane.evaluate(node=>node.scrollHeight)-beforeUp.height)<height/2,'Paging upward through uniform rows should preserve the scrollbar range');
+  await latest.click();
+  // At the 180-message limit a compact window can show its final row
+  // even within the upward prefetch zone. There is nothing safe to drop.
+  const earlier=pane.getByRole('button',{name:'Show earlier messages'});
+  for(let step=0;step<3;step++)await earlier.evaluate(button=>button.click());
+  const tiny=await page.addStyleTag({content:'.messages-content{display:block!important;min-height:130%!important}.messages-content [data-message-id]{display:block!important;height:.25px!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;overflow:hidden!important}'});
+  const firstId=()=>pane.locator('[data-message-id]').first().getAttribute('data-message-id');
+  const beforeNoop=await firstId();
+  await pane.evaluate(node=>{
+   node.scrollTop=20;
+   node.dispatchEvent(new Event('scroll'));
+   const rows=node.querySelectorAll('[data-message-id]');
+   if(rows.length!==180||rows[179].getBoundingClientRect().top>=node.getBoundingClientRect().bottom||node.scrollTop<2)throw Error('Invalid compact-window fixture: '+[rows.length,node.scrollTop,rows[rows.length-1].getBoundingClientRect().top,node.clientHeight]);
+   node.dispatchEvent(new WheelEvent('wheel',{deltaY:-1,bubbles:true}));
+   node.scrollTop-=1;
+   node.dispatchEvent(new Event('scroll'));
+  });
+  assert.equal(await firstId(),beforeNoop,'The wheel prefetch must leave the compact window in place');
+  await earlier.evaluate(button=>button.click());
+  await expect.poll(firstId,{message:'A no-op wheel prefetch must leave Show earlier usable'}).not.toBe(beforeNoop);
+  await tiny.evaluate(node=>node.remove());
+  await latest.click();
   const compact=await page.addStyleTag({content:'.messages-content .message:not(:last-of-type){display:none}'});
   channel.push({type:'operation_accepted',text:'Latest prompt after compact activity'});
   channel.push({type:'message_delta',text:'FINAL_VISIBLE_LINE'});
@@ -293,7 +330,9 @@ async function run(name,engine){
   const folded=await page.addStyleTag({content:'.messages-content .message{display:none}'});
   await expect.poll(gap).toBeLessThan(2);
   await pane.focus();await page.keyboard.press('ArrowDown');
-  await expect(latest,'A down key at the end of a compact window must follow even when no scroll event fires').toBeHidden();
+  await expect(pane).toContainText('KEYBOARD_TAIL');
+  await page.keyboard.press('ArrowDown');
+  await expect(latest).toBeHidden();
   await folded.evaluate(node=>node.remove());
   await expect(pane).toContainText('KEYBOARD_TAIL');
   await expect.poll(gap).toBeLessThan(3);
@@ -355,7 +394,7 @@ async function run(name,engine){
     await expect(latest).toBeVisible();
    }finally{release();await page.unroute('**/ReadSessionTail',hold);}
   }
-  await page.screenshot({path:`/tmp/lazybox-chat-scroll-${name}.png`});
+  await reviewShot(page, {path:`/tmp/lazybox-chat-scroll-${name}.png`});
   await drainPageErrors(errors);assert.deepEqual(errors,[]);
   console.log(`PASS ${name}: true bottom after late header, resize and Mermaid; reading held mid-stream against wheel, PageUp, Home, ArrowUp and a scrollbar drag; Latest pill, End, wheel to bottom and send resume following; layout shifts above the viewport keep the reading position.`);
  }finally{streaming?.();await browser?.close();await server.close();await fixture.close();}

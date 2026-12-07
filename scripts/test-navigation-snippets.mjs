@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { startRunnerFixture } from "./fixtures/runner-ui.mjs";
 import { collectPageErrors, drainPageErrors } from "./fixtures/page-errors.mjs";
 import { logFocus } from "./fixtures/focus-log.mjs";
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
 f.openEvents(f.sessions[0].id);
 Object.assign(f.library[0], {
@@ -76,7 +77,7 @@ try {
   let dialog = page.getByRole("dialog", { name: "New workspace", exact: true });
   // Creating starts on the name, its suggestion selected so typing replaces it.
   await expect(dialog.getByLabel("Workspace name", { exact: true })).toBeFocused();
-  await page.screenshot({ path: "/tmp/lazybox-navigation-workspace.png" });
+  await reviewShot(page, { path: "/tmp/lazybox-navigation-workspace.png" });
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   const message = page.getByRole("textbox", { name: "Message", exact: true });
   await message.fill("A");
@@ -113,7 +114,8 @@ try {
   await expect(list.getByRole("option", { selected: true }).locator("strong")).toHaveText("deepclarify");
   assert.equal(await list.evaluate(node => node.scrollTop), 0);
   await search.press("ArrowDown");
-  await expect(dialog.locator(".snippet-preview")).toContainText("Inspect the design and risk.");
+  await dialog.getByText("Preview snippet text", {exact:true}).click();
+  await expect(dialog.locator(".snippet-preview details[open]")).toContainText("Inspect the design and risk.");
   await search.fill("Deep Review");
   await expect(list.getByRole("option", { selected: true }).locator("strong")).toHaveText("deepreview");
   await search.fill("carefully");
@@ -160,13 +162,11 @@ try {
     await route.abort();
   }, {times: 1});
   await dialog.getByRole("button", {name: "Start review", exact: true}).click();
-  await expect(dialog.getByRole("alert")).toContainText(/confirm/i);
-  await dialog.getByRole("button", {name: "Close snippets"}).click();
-  await page.getByRole("button", {name: "Send message", exact: true}).click();
-  await expect(message).toHaveValue("");
-  // The box empties as the review is asked for; the request reaches the Runner after.
+  // The answer was lost after the review started: it is resent with its request key once the
+  // Runner answers, which gives back the same review, with no error and nothing to press again.
   const startReviews = () => f.mutations.filter(m => m.method === "StartReview");
   await expect.poll(() => startReviews().length).toBe(2);
+  await expect(page.getByRole("alert").filter({hasText: /confirm/i})).toHaveCount(0);
   const starts = startReviews();
   assert.equal(starts[0].body.focus, "Review the current change carefully.");
   const reviewCard = page.locator(".review-card:visible").last();
@@ -180,7 +180,9 @@ try {
   await expect(message).toHaveValue("");
   const attempts=[];let reject=true;
   await page.route('**/Apply',async route=>{attempts.push(route.request().postDataJSON());if(reject){reject=false;await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({code:'unavailable',message:'Fixture delivery interruption'})});}else await route.continue();});
-  await page.getByRole('button',{name:'Snippets',exact:true}).click();await dialog.getByRole('searchbox').fill('test');await dialog.getByRole('button',{name:'Send snippet',exact:true}).click();await expect(dialog.getByRole('alert')).toContainText('not confirmed');await dialog.getByRole('button',{name:'Close snippets'}).click();await expect(message).toHaveValue('Run the relevant tests.');await page.getByRole('button',{name:'Send message',exact:true}).click();await expect(message).toHaveValue('');assert.equal(attempts.length,2);assert.equal(attempts[0].operationId,attempts[1].operationId);await page.unroute('**/Apply');
+  await page.getByRole('button',{name:'Snippets',exact:true}).click();await dialog.getByRole('searchbox').fill('test');await dialog.getByRole('button',{name:'Send snippet',exact:true}).click();
+  // Delivery briefly unavailable: the snippet is resent with its operation id once the Runner answers, with no error.
+  await expect.poll(()=>attempts.length).toBe(2);assert.equal(attempts[0].operationId,attempts[1].operationId);await expect(dialog).toHaveCount(0);await expect(page.getByRole('alert').filter({hasText:'not confirmed'})).toHaveCount(0);await page.unroute('**/Apply');
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("tab", { name: "Shortcuts" }).click();
   await page.getByLabel("Preset").selectOption("tmux");
@@ -247,7 +249,7 @@ try {
   await expect(alpha.locator(".workspace-agent-more")).toHaveText("+2");
   await expect(alpha.locator(".workspace-agent-more")).toHaveAttribute("title", "3 conversations");
   await expect(page.locator(".workspace-conversations")).toHaveCount(0);
-  await page.screenshot({ path: "/tmp/lazybox-navigation-multiple.png" });
+  await reviewShot(page, { path: "/tmp/lazybox-navigation-multiple.png" });
   await drainPageErrors(errors);assert.deepEqual(errors, []);
   console.log(
     "PASS unified single conversation, multiple children, icon actions, initial search focus, literal bracket, Vim/tmux navigation, snippet preview/insert/send and saved shortcut settings. Fixture only.",

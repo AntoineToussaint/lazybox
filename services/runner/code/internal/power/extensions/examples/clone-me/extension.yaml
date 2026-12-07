@@ -1,9 +1,9 @@
 lazybox: 1
 name: Clone Me
-version: 1.0.0
-description: Learn your coding preferences from recent conversations and an interview, then answer routine agent questions.
+version: 1.1.0
+description: Teach agents your working preferences in your own words and choose which routine questions they can answer for you.
 author: Lazybox
-category: Agents & conversations
+category: Improve Agent Work
 keywords: [coding style, preferences, answer questions]
 caption: Choose Teach Clone Me after enabling it, review the suggested preferences, then save the ones your agents should use.
 grants: [answer:preferences]

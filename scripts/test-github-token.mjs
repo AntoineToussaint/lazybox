@@ -48,8 +48,8 @@ try {
   const mailbox = page.getByRole('region', { name: 'GitHub Mailbox' });
   await expect(mailbox.getByRole('link', { name: /Review API rollout/ })).toHaveAttribute('href', 'https://github.com/fixture-team/api/pull/5');
   await expect(mailbox.getByRole('button', { name: 'Alpha feature' })).toBeVisible();
-  const release = page.getByRole('region', { name: 'Release Watch' });
-  await expect(release.getByRole('link', { name: /Production.*Deployment needs approval/ })).toHaveAttribute('href', 'https://github.com/fixture-team/api/actions/runs/5');
+  const release = page.getByRole('region', { name: 'Deployments' });
+  await expect(release.getByRole('link', { name: /Review Production.*Deployment needs approval/ })).toHaveAttribute('href', 'https://github.com/fixture-team/api/actions/runs/5');
   await page.reload(); await settings();
   await expect(page.getByText('Connected as fixture-user', { exact: true })).toBeVisible();
   await expect(page.getByRole('button',{name:'Remove fixture-team/api from suggestions',exact:true})).toBeVisible();

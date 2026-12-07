@@ -33,3 +33,6 @@
 .pinned-prompt svg{flex:none;color:var(--text-muted)}
 .pinned-prompt span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pinned-prompt:hover{background:var(--surface-hover);color:var(--text)}
+/* A short window leaves the transcript a few lines: the preview gives them
+   back rather than push the conversation under the composer. */
+@media (max-height:520px){.pinned-prompt{display:none}}

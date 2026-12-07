@@ -63,7 +63,7 @@ func (s *Service) PrepareWorkspace(r *pb.PrepareWorkspaceRequest, stream grpc.Se
 		}
 		return rpcError(err)
 	}
-	return stream.Send(&pb.WorkspacePreparation{Message: "Ready", Collection: wireCollection(workspace)})
+	return stream.Send(&pb.WorkspacePreparation{Message: "Ready", Collection: s.wireCollection(workspace)})
 }
 
 // RefreshRepositoryIdentity replaces Lazybox's copy of a repository whose

@@ -11,19 +11,24 @@ can tell *claimed* from *verified* at a glance, across many agents.
 
 ## Create a mission
 
-1. Choose **Missions** in the main navigation, or find **Open the missions board** in the command palette (`⌘K`). The board belongs to the connected Runner. **Workspaces** returns to the layout you were using.
-2. Create a mission with an outcome and an optional brief. Choose **Add first task** to describe one deliverable. The board appears when you add that task. Later tasks can depend on earlier ones.
+1. Choose **Missions** in the main navigation, or find **Open the missions board** in the command palette (`⌘K`). Choose a mission from the list to see its tasks, discussion and participating workspaces. **Work** returns to your workspace layout. Custom workspace pages keep their names and order. In a conversation, choose **Open discussion** on a newly delivered board message to jump to its post.
+2. Create a mission with an outcome and an optional brief. Choose **Add first task** to describe one deliverable. The board appears when you add that task. Later tasks can depend on earlier ones. Canceling the last task leaves the mission open. Choose **Add task** to continue, or expand **Canceled tasks** to inspect its history.
 3. **Assign** a task: pick a workspace and start a new conversation there (or
    hand it to one you already have), optionally sending the task's brief as the
    first message. If the response is lost, retry the same form. The Runner reuses the assignment and completes any pending brief delivery.
 
 Choose **Detach mission** to keep the selected mission in its own window while you switch workspaces. The detached window stays on that mission across reloads. Opening the same mission again focuses its window. Opening a task conversation from a detached mission brings the main window forward or reopens it.
 
+Open a mission and choose **Delete mission…** to remove it from the mission list.
+Confirming stops mission activity and keeps its workspaces, conversations, and audit history.
+
 The board has four columns — **Ready**, **Working**, **Needs you**, **Done** —
 and each card shows the task's status, its trust, its evidence, the
 conversation working on it and whether that agent is alive.
 
 The board summary includes blocked, failed and canceled tasks. A canceled task stays in the original total. Select the task named below the summary to jump to its card. For approved plans with a pinned spec, expand **Acceptance criteria** under the outcome to review the agreed requirements.
+
+Missions created from an issue workspace retain the issue key, title, URL and closing reference. The board and acceptance inbox show the issue, and the `mission.accepted` hook includes its snapshot in `mission.origin`. When a planner starts, its brief quotes the issue and comments as external content.
 
 ## Evidence is recorded for you
 
@@ -61,10 +66,10 @@ from its card. A reported task waits at its **gate** for you. The inbox lists
 changes** with a note. From a terminal:
 
 ```sh
-lazybox missions                       # missions and their tasks
-lazybox missions show <mission>
-lazybox missions accept <mission> <task>
-lazybox missions reject <mission> <task> --note "the migration is missing"
+lazybox mission ls                    # missions and their tasks
+lazybox mission show <mission>
+lazybox mission accept <mission> <task>
+lazybox mission reject <mission> <task> --note "the migration is missing"
 ```
 
 A [hook](automate.md#hooks-run-something-when-an-agent-needs-you) on
@@ -75,14 +80,13 @@ A [hook](automate.md#hooks-run-something-when-an-agent-needs-you) on
 - **Only an agent an orchestrator started reports its own task**
   (`lazybox agents report`). A conversation you assigned yourself does not:
   you use **Report done…** on its card.
-- **No automatic reviewer**: verdicts and findings from a second agent are
-  designed but not built.
-- **The process file is not applied yet.** Every mission uses the built-in
-  process: one agent per task, and you accept each task (the board says so
-  under the mission's title; its id is `solo-pair`). You can already write and
-  check a
-  [`.lazybox/process.yaml`](../reference/configuration.md#lazyboxprocessyaml-how-missions-run)
-  with `lazybox process validate`.
+- Start a code review from **Changes → Review with…**. The Runner drives subsequent rounds and records the verdict. Starting that review from a mission rule is planned.
+- Mission creation pins the resolved process, including the user's ceiling. Use
+  `lazybox mission new TITLE --workspace ID` to include that workspace's
+  repository settings. If several members have a process, choose one with
+  `--repository MEMBER`. The first use of a repository file version waits in
+  the inbox. Expand its path to inspect the effective process, then allow
+  that version or cancel the mission. Later edits require a new approval.
 - **Assigning from the board does not create a workspace**: you pick one. An
   orchestrator can give an agent a workspace of its own
   (`lazybox agents spawn --workspace new`).
@@ -101,7 +105,7 @@ Dispatch reserves the task’s budget slot, workspace ID and conversation ID in 
 
 ### Reviewing a candidate
 
-For a worker with an approved spec contract, commit the candidate in each changed member and choose **Changes → Review with…**. A changes review captures the diff and records its member revisions and contract digest. Keep the worker’s workspace clean during review. If a member moves, is dirty or becomes unreadable when the review finishes, the outcome is unknown. Repeat the review on the current candidate. A later recorded commit or run on a different revision can also invalidate the earlier verdict. The Mission evidence returned by `lazybox missions show MISSION_ID --json` includes the member-to-commit map and contract digest. The person still accepts the task.
+For a worker with an approved spec contract, commit the candidate in each changed member and choose **Changes → Review with…**. A changes review captures the diff and records its member revisions and contract digest. Keep the worker’s workspace clean during review. If a member moves, is dirty or becomes unreadable when the review finishes, the outcome is unknown. Repeat the review on the current candidate. A later recorded commit or run on a different revision can also invalidate the earlier verdict. The Mission evidence returned by `lazybox mission show MISSION_ID --json` includes the member-to-commit map and contract digest. The person still accepts the task.
 
 A fresh pinned worker starts with its own evidence. The board keeps earlier attempts in the task history and evaluates the current attempt’s checks and reviews. A passing turn review cannot clear blockers from a review of the pinned candidate.
 
@@ -111,7 +115,7 @@ From an owner terminal, report the pinned tasks for acceptance and finish a pass
 
 ```sh
 lazybox mission integrate MISSION_ID --plan PLAN_ID --key reconnect-1 --check 'sh client/tests/reconnect.sh runner'
-lazybox missions show MISSION_ID --json
+lazybox mission show MISSION_ID --json
 lazybox mission promote MISSION_ID --candidate CANDIDATE_ID
 ```
 
@@ -196,3 +200,9 @@ A reviewer of a contract-bound Mission review records its verdict on each criter
 ### Publishing a verdict
 
 `lazybox delivery publish` keeps the outcome as a report artifact (schema `delivery-outcome.v1`); `lazybox delivery publish --id ID` publishes the next version. Each version keeps the verdict it was published with: publish while blocked, repair, publish again, and the first version still reads Blocked. The reader shows a verdict per candidate with each criterion's state and evidence, and says which run outputs were no longer kept when it was published.
+
+## Deliver an issue
+
+Start a mission with `lazybox mission start --from owner/repo#123`, or select **Run as a mission** in the issue sheet. On the Missions board, review the pinned spec, criteria, task graph and critique before approving the contract. The Runner dispatches the work, records verification and independent review, and tracks CI on the published PR head. The delivery card lets you inspect the evidence and accept that head.
+
+Choose **Why?** beside a timeline event, or run `lazybox mission why EVENT`, to see the journal chain and the rule from the pinned process. A mission at its spending cap holds queued paid turns. Use `lazybox mission budget MISSION --cap USD` to set a new cap. Use `lazybox mission cancel MISSION` to stop its agents and retain its workspaces and evidence.

@@ -21,6 +21,7 @@ import {createServer} from './fixtures/vite-cache.mjs';import react from '@vitej
 import {longConversation,deliveredQueuedTurn} from './fixtures/long-conversation.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f=await startRunnerFixture();
 const now=Date.now();
 const claude=f.sessions[0];
@@ -112,7 +113,7 @@ try{
  await expect(chat.getByRole('region',{name:'What the agent is doing'})).toBeVisible();
  await expect(strip).toBeVisible();
  await expect(strip.getByRole('listitem').locator('q')).toHaveText('QUEUED_BEHIND: ok so continue');
- await page.screenshot({path:'.cache/reload-latest-turn.png'});
+ await reviewShot(page, {path:'.cache/reload-latest-turn.png'});
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
  console.log(`PASS reload latest turn: a busy conversation of ${ch.events.length} events follows a Runner restart (its stream ends Unavailable and reconnects from its cursor); a message queued mid-turn is in the strip only until Send now delivers it, then said once at the start of its turn; its turn's activity and the message queued behind it (in the strip, not the conversation) are all shown the same after a reload, at the end of the view, with only the latest messages mounted. Fixture only.`);
 }finally{await browser?.close();await server.close();await f.close();}

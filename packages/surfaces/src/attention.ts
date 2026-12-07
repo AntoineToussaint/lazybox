@@ -3,6 +3,7 @@ import type { AgentEvent, Session } from '@lazybox/protocol';
 import { repositoryRequestSummary } from './repository-request-model';
 import { browserRequestSummary } from './browser-model';
 import { startRequestSummary } from './conversation-request-model';
+import { profileProposalSummary } from './profile-proposal-model';
 import { questionsOf } from './request-model';
 import { providerData } from '@lazybox/client-core';
 import { accountLabel, awaitingFirstMessage, runningChild } from './agent-status';
@@ -94,6 +95,7 @@ export function requestSummary(request: AgentEvent): string {
   if (request.type === 'repository_request') return lastLine(repositoryRequestSummary(request));
   if (request.type === 'browser_request') return lastLine(browserRequestSummary(request));
   if (request.type === 'conversation_request') return lastLine(startRequestSummary(request));
+  if (request.type === 'profile_proposal') return lastLine(profileProposalSummary(request));
   const data = providerData(request.providerDataJson);
   if (request.type === 'question') {
     const questions: any[] = data.questions || data.input?.questions || [];
@@ -137,7 +139,7 @@ export function deriveAttention(session: Session, seenAt = 0): Attention {
   if (!session.closed && (session.pending.length || session.status === 'waiting_input' || session.status === 'waiting_approval')) {
     const first = session.pending[0];
     const question = first ? first.type === 'question' : session.status === 'waiting_input';
-    const kind = first?.type === 'repository_request' ? 'Repository request' : first?.type === 'browser_request' ? 'Browser' : first?.type === 'conversation_request' ? 'New conversation' : question ? 'Question' : 'Approval';
+    const kind = first?.type === 'repository_request' ? 'Repository request' : first?.type === 'browser_request' ? 'Browser' : first?.type === 'conversation_request' ? 'New conversation' : first?.type === 'profile_proposal' ? 'Profile suggestion' : question ? 'Question' : 'Approval';
     return { ...base, state: 'needs-input', unread: true, reason: kind + (session.pending.length > 1 ? ` · ${session.pending.length} waiting` : ''), line: first ? requestSummary(first) : message };
   }
   const fault = session.fault && session.fault !== 'native_exit_unconfirmed';
@@ -211,7 +213,7 @@ export function seenMark(row: Pick<Attention, 'at' | 'turnEndedAt'>): number {
 export type NotificationPreferences = { needsInput: boolean; failed: boolean; review: boolean; reminders: boolean; badge: boolean; soundNeedsYou: boolean; soundDone: boolean };
 export const defaultNotificationPreferences: NotificationPreferences = { needsInput: true, failed: true, review: false, reminders: true, badge: true, soundNeedsYou: true, soundDone: false };
 export type AttentionSpeech = { id: string; text: string; at: number; requestId?: string };
-export type AttentionNotice = { speech?: AttentionSpeech; key: string; kind: 'needs-input' | 'failed' | 'review'; title: string; body: string; collectionId: string; sessionId: string; runner?: string };
+export type AttentionNotice = { speaker?: { id: string; name: string }; speech?: AttentionSpeech; key: string; kind: 'needs-input' | 'failed' | 'review'; title: string; body: string; collectionId: string; sessionId: string; runner?: string };
 
 /**
  * Pure: what deserves a notification between two observations of one

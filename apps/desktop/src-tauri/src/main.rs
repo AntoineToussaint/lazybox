@@ -15,6 +15,7 @@ mod menu_close;
 mod notifications_macos;
 mod placement;
 mod release;
+mod runner_http;
 mod runners;
 mod sounds;
 mod terminal;
@@ -126,7 +127,12 @@ fn validate_endpoint(value: &str) -> Result<String, Box<dyn Error>> {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let context = tauri::generate_context!();
+    let mut context = tauri::generate_context!();
+    if std::env::var("LAZYBOX_DESKTOP_VALIDATION").as_deref() == Ok("1") {
+        // The candidate opens beside the live app, with its own singleton
+        // socket and app data directory.
+        context.config_mut().identifier.push_str(".validation");
+    }
     // Only a release build carries an updater configuration (updates.rs).
     let updater = updates::configured(context.config());
     let mut builder = tauri::Builder::default();
@@ -145,6 +151,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .manage(appearance::ThemeBackground::default())
         .manage(attention::Attention::default())
         .manage(runners::Runners::default())
+        .manage(runner_http::Requests::default())
         .manage(links::Links::default())
         .manage(host::HtmlPreviews::default())
         .manage(viewer::Viewers::default())
@@ -153,6 +160,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             host::runner_bootstrap,
             runners::runner_list,
             runners::runner_add,
+            runner_http::runner_fetch,
+            runner_http::runner_fetch_cancel,
+            runner_http::runner_fetch_read_body,
+            runner_http::runner_fetch_cancel_body,
             runners::runner_forget,
             links::remote_hosts,
             links::remote_add,
@@ -299,7 +310,7 @@ mod tests {
         ),
         (
             "desktop_page_ready",
-            "takes nothing from the page: tells the launcher that started this build that a page rendered",
+            "reports themed page or connected workspace readiness to the launcher",
         ),
         ("notification_permission", "reads what macOS allows"),
         (
@@ -369,6 +380,7 @@ mod tests {
             include_str!("links.rs"),
             include_str!("release.rs"),
             include_str!("runners.rs"),
+            include_str!("runner_http.rs"),
             include_str!("sounds.rs"),
             include_str!("terminal.rs"),
             include_str!("title_bar.rs"),

@@ -8,6 +8,7 @@ import {testViteCache} from './fixtures/vite-cache.mjs';
 import {createServer} from './fixtures/vite-cache.mjs';import react from '@vitejs/plugin-react';import {webkit,chromium,expect} from './fixtures/playwright.mjs';import {fileURLToPath} from 'node:url';import {mkdir} from 'node:fs/promises';import assert from 'node:assert/strict';import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f=await startRunnerFixture();
 const DELTA='[Lazybox] Since this conversation started, Lazybox added or changed the following; everything else you were told still holds.\n- Start another conversation with any agent (Claude, Codex, …) when the person asks: `lazybox conversation new --provider P --title T --brief-artifact ID` (or `--brief "…"`), which the person approves in one click. Your own sub-agent tool only starts copies of yourself, and switching this conversation\'s subscription never changes its provider.';
 Object.assign(f.sessions[0],{title:'Port the parser',provider:'claude',model:'claude-sonnet-4-6',modelReported:true,status:'ready',busy:false,agents:[{id:'root',status:'ready'}],instructionsPending:true,briefingUpdate:DELTA});
@@ -46,7 +47,7 @@ try{
  {const box=await update.locator('.system-event-line').boundingBox();assert.ok(box.height<=30,`the update is one line (${box.height}px)`);}
  const order=await messages.evaluate(root=>[...root.querySelectorAll('.system-event[data-kind=briefing_update], article.message.operation_accepted')].map(n=>n.matches('.system-event')?'update':n.textContent.includes('Continue this with Codex.')?'next':'first'));
  assert.deepEqual(order,['first','update','next'],'the update sits before the message it went with');
- await page.screenshot({path:'.cache/briefing-updates-line-dark.png'});
+ await reviewShot(page, {path:'.cache/briefing-updates-line-dark.png'});
 
  // ── It opens to exactly what the agent received, and closes, by mouse or keyboard.
  const toggle=update.locator('.system-event-toggle');
@@ -56,9 +57,9 @@ try{
  const body=update.locator('.system-event-body');
  await expect(body).toContainText('What Lazybox told Claude');
  await expect(body.locator('.system-event-text-sent')).toHaveText(DELTA);
- await page.screenshot({path:'.cache/briefing-updates-open-dark.png'});
+ await reviewShot(page, {path:'.cache/briefing-updates-open-dark.png'});
  await page.emulateMedia({colorScheme:'light'});
- await page.screenshot({path:'.cache/briefing-updates-open-light.png'});
+ await reviewShot(page, {path:'.cache/briefing-updates-open-light.png'});
  await toggle.focus();await page.keyboard.press('Enter');
  await expect(body).toHaveCount(0);
  await expect(toggle,'it opens and closes from the keyboard').toBeFocused();

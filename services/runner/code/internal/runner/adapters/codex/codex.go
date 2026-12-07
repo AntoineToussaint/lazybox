@@ -197,7 +197,8 @@ func (a Adapter) Open(ctx context.Context, o agent.Open) (agent.Session, error) 
 			ID string `json:"id"`
 		} `json:"activePermissionProfile"`
 		Thread struct {
-			ID string `json:"id"`
+			ID    string                        `json:"id"`
+			Turns []struct{ ID, Status string } `json:"turns"`
 		} `json:"thread"`
 	}
 	if err = json.Unmarshal(result, &response); err != nil || response.Thread.ID == "" {
@@ -213,6 +214,11 @@ func (a Adapter) Open(ctx context.Context, o agent.Open) (agent.Session, error) 
 		}
 	}
 	s := &session{p: p, cwd: o.Cwd, ref: response.Thread.ID, model: response.Model, workflow: o.Workflow, permission: o.Permission, ctx: life, cancel: cancel, requests: map[string]pending{}, events: make(chan agent.Event, 256), ended: make(chan struct{}), tools: o.Tools, purpose: o.Purpose, mcp: mcpNames(o.MCPServers)}
+	if turns := response.Thread.Turns; method == "thread/resume" && len(turns) > 0 {
+		if last := turns[len(turns)-1]; last.Status == "inProgress" {
+			s.turn, s.turnModel = last.ID, s.model
+		}
+	}
 	s.titler = newTitler(binary, o, s.currentModel)
 	settings := map[string]json.RawMessage{}
 	for key, value := range map[string]json.RawMessage{"approvalPolicy": response.Approval, "approvalsReviewer": response.Reviewer, "sandboxPolicy": response.Sandbox} {
@@ -332,6 +338,11 @@ func attach(ctx context.Context, o agent.Open, binary string) (agent.Session, er
 			_ = p.Detach()
 			return nil, err
 		}
+	}
+	// The journal cursor can advance past turn/started before the provider
+	// checkpoint is written. The host will not replay that start again.
+	if state.Turn == "" {
+		state.Turn = o.Host.Attach.ActiveTurnID
 	}
 	s := &session{p: p, cwd: o.Cwd, ref: o.Host.Attach.Reference, turn: state.Turn, turnModel: state.TurnModel, model: state.Model, workflow: o.Workflow, permission: o.Permission, settings: state.Settings, overrides: state.Overrides, ctx: life, cancel: cancel, requests: map[string]pending{}, events: make(chan agent.Event, 256), ended: make(chan struct{}), tools: o.Tools, purpose: o.Purpose, mcp: startedWith(state.MCP, o.MCPServers), responded: o.Host.Attach.Responded}
 	s.titler = newTitler(binary, o, s.currentModel)
@@ -537,6 +548,11 @@ func (s *session) Apply(ctx context.Context, op agent.Operation) (agent.Receipt,
 		}
 		if op.Kind != agent.Interrupt {
 			params["input"] = inputs(op)
+		}
+		if op.Kind != agent.Message && turn == "" {
+			// Its turn/start is in flight, or its turn/completed was just
+			// read: the engine holds the steer or stop for turn/started.
+			return r, fmt.Errorf("Codex has not reported an active turn yet: %w", agent.ErrNoTurn)
 		}
 		if op.Kind == agent.Steer {
 			method = "turn/steer"
@@ -856,6 +872,15 @@ func (s *session) read() {
 				ev.ParentAgentID = "root"
 				ev.NativeID = p.ThreadID
 			}
+			// A resumed thread can begin streaming after its start notification.
+			// New item activity names the turn Codex will accept for steering.
+			if p.ThreadID == root && p.TurnID != "" && (m.Method == "item/started" || m.Method == "item/agentMessage/delta") {
+				s.mu.Lock()
+				if s.turn == "" {
+					s.turn, s.turnModel = p.TurnID, s.model
+				}
+				s.mu.Unlock()
+			}
 			if len(m.ID) > 0 {
 				id := requestID(m.ID)
 				ev.RequestID = id
@@ -980,7 +1005,7 @@ func (s *session) read() {
 						ID string `json:"id"`
 					} `json:"turn"`
 				}
-				if !fields(&turn) {
+				if !fields(&turn) || turn.Turn.ID == "" {
 					return
 				}
 				ev.Type = "turn_started"
@@ -1017,7 +1042,7 @@ func (s *session) read() {
 				}
 				over := map[string]json.RawMessage{}
 				s.mu.Lock()
-				if ev.AgentID == "root" {
+				if ev.AgentID == "root" && s.turn == turn.Turn.ID {
 					s.turn = ""
 				}
 				for id, request := range s.requests {
@@ -1140,6 +1165,9 @@ func (s *session) read() {
 			case "thread/status/changed":
 				ev.Type, ev.Status = "agent_status", threadStatus(m.Params)
 			case "thread/started":
+				if child, ok := spawnedThread(m.Params, root); ok {
+					emit(child)
+				}
 				return
 			case "turn/plan/updated":
 				// The agent's plan, as a tool call of its turn: each update

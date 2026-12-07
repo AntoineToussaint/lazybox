@@ -675,3 +675,30 @@ func TestConversationOrderSurvivesRestart(t *testing.T) {
 		t.Fatalf("loaded order %v, error %v", loaded.ConversationOrder, err)
 	}
 }
+
+func TestAddWithMissingPreviouslyProvisionedSource(t *testing.T) {
+	ctx := context.Background()
+	old, next := repoTest(t), repoTest(t)
+	next.ID = "next"
+	root := t.TempDir()
+	m := newTest(t, root, old, next)
+	c, err := m.Create(ctx, "create", specTest(old.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Close()
+	if err := os.Rename(old.Path, filepath.Join(t.TempDir(), "moved")); err != nil {
+		t.Fatal(err)
+	}
+	m = newTest(t, root, old, next)
+	c, err = m.AddRepositories(ctx, c.ID, "add", []MemberSpec{{Name: "new-service", RepositoryID: next.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Members[1].Ready {
+		t.Fatal("new worktree not provisioned")
+	}
+	if _, err := m.Acquire(ctx, c.ID, "owner", func(string) bool { return false }); err == nil || !strings.Contains(err.Error(), "api") {
+		t.Fatalf("attachment must identify missing member: %v", err)
+	}
+}

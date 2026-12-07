@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { startWorkingDesktop, environmentPaths, releasePath, includeSource, validateEnvironmentRoot, shareSubscriptions, sharedSubscriptionState, freezeRunnerReload, workingTauriConfig, pruneFailedCandidate, sweepFailedCandidates } from './environments.mjs';
+import { existsSync, readFileSync, readdirSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { stopRunner, startWorkingDesktop, environmentPaths, releasePath, includeSource, validateEnvironmentRoot, shareSubscriptions, sharedSubscriptionState, freezeRunnerReload, workingTauriConfig, pruneFailedCandidate, sweepFailedCandidates } from './environments.mjs';
 import { startDesktopDevServer, desktopDevConfig, stopProcessGroup, spawnProcessGroup } from './desktop-dev.mjs';
 import { uiWatcher } from './ui-watch.mjs';
 import { spawn } from 'node:child_process';
@@ -21,6 +21,8 @@ test('a terminal launcher does not pass the parent agent account to the Runner',
     CLAUDE_CODE_OAUTH_TOKEN: 'fixture-token',
   };
   assert.deepEqual(runnerLaunchEnvironment(terminal), terminal);
+  // The Runner is a server: the build's one-thread limit never reaches it.
+  assert.equal(runnerLaunchEnvironment({ ...terminal, GOMAXPROCS: '1' }).GOMAXPROCS, undefined);
   const agent = { ...terminal, LAZYBOX_V2_SESSION_ID: 'fixture-agent' };
   assert.deepEqual(runnerLaunchEnvironment(agent), { PATH: terminal.PATH, LAZYBOX_V2_SESSION_ID: 'fixture-agent' });
   assert.equal(agent.CODEX_HOME, terminal.CODEX_HOME);
@@ -460,6 +462,9 @@ test('managed Dev waits for its own native desktop receipt and detects an exited
   assert.equal(done, false);
   await writeFile(receipt, 'ready');
   await waiting;
+  await assert.rejects(waitForDesktop(receipt, desktop, () => false, 25, 'workspace-ready'), /no readable window/);
+  await writeFile(receipt, 'workspace-ready');
+  await waitForDesktop(receipt, desktop, () => false, 1000, 'workspace-ready');
   await assert.rejects(waitForDesktop(receipt, { ...desktop, exitCode: 1 }, () => false), /did not finish/);
 });
 
@@ -572,6 +577,7 @@ test('Working\'s app runs from one path that an update replaces in place, the on
 test('a launch closes the Dev windows an earlier launch left open, and only those', async () => {
   const root = '/fixture/environments', paths = environmentPaths(root, 'dev'), working = environmentPaths(root, 'working');
   const binary = `${root}/build/dev/debug/lazybox-v2-desktop`;
+  const prepared = `${paths.directory}/builds/build-source-Ab12Cd/source/Lazybox Dev.app/Contents/MacOS/lazybox-v2-desktop`;
   const list = [
     `  101 ${binary} --endpoint ${paths.endpoint}`,
     `  102 ${binary} --endpoint ${working.endpoint}`,
@@ -580,8 +586,10 @@ test('a launch closes the Dev windows an earlier launch left open, and only thos
     `  105 /bin/zsh -c echo ${binary} --endpoint ${paths.endpoint}`,
     `  106 ${binary} --endpoint ${paths.endpoint} --session abc`,
     `107 ${binary} --endpoint ${paths.endpoint}`,
+    `108 ${prepared} --endpoint ${paths.endpoint}`,
+    `109 ${prepared} --endpoint ${working.endpoint}`,
   ].join('\n');
-  assert.deepEqual(leftoverDevDesktops(list, root, paths), [101, 107]);
+  assert.deepEqual(leftoverDevDesktops(list, root, paths), [101, 107, 108]);
   // It is asked to stop and waited for; one that ignores the request is named, not left to break the launch silently.
   const { spawn } = await import('node:child_process');
   const { once } = await import('node:events');
@@ -616,5 +624,83 @@ test('two launchers that find the same dead environment lock never both take it'
     // The dead lock is not left lying beside the new one.
     assert.deepEqual(await readdir(join(root, 'dev')), ['launch.lock']);
     await winners[0].value();
+  }
+});
+
+// The Dev Runner of 2026-12-07 hung in its shutdown (a window's live stream
+// kept gRPC's GracefulStop waiting), held Dev's launch lock, and latest-to-dev
+// left the app Not connected. The launcher ends a Runner that does not stop in
+// time; a session host, in its own process group, keeps running.
+test('a Runner that ignores its stop is ended in time, and its session host survives', async () => {
+  const hostScript = "setInterval(() => {}, 1000)";
+  const runnerScript = `
+    const { spawn } = require('node:child_process');
+    const host = spawn(process.execPath, ['-e', ${JSON.stringify(hostScript)}], { detached: true, stdio: 'ignore' });
+    host.unref();
+    process.on('SIGINT', () => {});
+    console.log(host.pid);
+    setInterval(() => {}, 1000);`;
+  const runner = spawnProcessGroup(process.execPath, ['-e', runnerScript], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const [line] = await once(runner.stdout, 'data');
+  const host = Number(String(line).trim());
+  const finished = new Promise(resolve => runner.once('exit', (code, signal) => resolve({ code, signal })));
+  const logged = [];
+  try {
+    const started = Date.now();
+    const result = await stopRunner(runner, finished, { limitMs: 300, log: message => logged.push(message) });
+    assert.equal(result.signal, 'SIGKILL');
+    assert(Date.now() - started < 5000, 'ended well within the test');
+    assert.match(logged.join('\n'), /did not stop within/);
+    assert.doesNotThrow(() => process.kill(host, 0), 'the session host keeps running');
+  } finally {
+    try { process.kill(host, 'SIGKILL'); } catch { /* gone */ }
+  }
+});
+
+test('a Runner that stops when asked is not killed', async () => {
+  const runner = spawnProcessGroup(process.execPath, ['-e', "process.on('SIGINT', () => process.exit(0)); setInterval(() => {}, 1000); console.log('up')"], { stdio: ['ignore', 'pipe', 'inherit'] });
+  await once(runner.stdout, 'data');
+  const finished = new Promise(resolve => runner.once('exit', (code, signal) => resolve({ code, signal })));
+  const logged = [];
+  const result = await stopRunner(runner, finished, { limitMs: 5000, log: message => logged.push(message) });
+  assert.deepEqual(result, { code: 0, signal: null });
+  assert.deepEqual(logged, []);
+});
+
+// `make dev` spawns `codefly run`, which starts the Runner in a process group
+// of its own: ending the launcher's child leaves that Runner holding its state
+// lock, and the next Runner could not start. It is found by the lock it holds.
+test('a Runner started in a group of its own (codefly) is ended by the lock it holds; its session host survives', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'runner-lock-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const lockFile = join(dir, 'runner.lock');
+  writeFileSync(lockFile, '');
+  const runnerScript = `
+    const fs = require('node:fs'), { spawn } = require('node:child_process');
+    const lock = fs.openSync(${JSON.stringify(lockFile)}, 'r+');
+    const host = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' });
+    host.unref();
+    process.on('SIGINT', () => {});
+    console.log(process.pid + ' ' + host.pid);
+    setInterval(() => lock, 1000);`;
+  // The stand-in for codefly: it leaves on SIGINT, its Runner does not.
+  const codeflyScript = `
+    const { spawn } = require('node:child_process');
+    const runner = spawn(process.execPath, ['-e', ${JSON.stringify(runnerScript)}], { detached: true, stdio: ['ignore', 'pipe', 'inherit'] });
+    runner.stdout.pipe(process.stdout);
+    process.on('SIGINT', () => process.exit(0));
+    setInterval(() => {}, 1000);`;
+  const codefly = spawnProcessGroup(process.execPath, ['-e', codeflyScript], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const [line] = await once(codefly.stdout, 'data');
+  const [runnerPid, host] = String(line).trim().split(' ').map(Number);
+  const finished = new Promise(resolve => codefly.once('exit', (code, signal) => resolve({ code, signal })));
+  const logged = [];
+  try {
+    await stopRunner(codefly, finished, { limitMs: 500, lockFile, log: message => logged.push(message) });
+    assert.throws(() => process.kill(runnerPid, 0), /ESRCH/, 'the Runner holding the lock is ended');
+    assert.match(logged.join('\n'), new RegExp(`pid ${runnerPid}\\) still holds`));
+    assert.doesNotThrow(() => process.kill(host, 0), 'the session host keeps running');
+  } finally {
+    for (const pid of [runnerPid, host]) { try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } }
   }
 });

@@ -112,3 +112,9 @@
 .remote-group .pr-inbox-actions{margin-left:0;padding-right:0}
 .remote-group .pr-inbox-actions button,.remote-group .pr-inbox-actions a{min-height:40px;padding:0 14px;font-size:calc(14px * var(--text-scale))}
 .remote-group .pr-inbox-note{margin-left:0}
+.pr-discussion{grid-column:1/-1;min-width:0;padding:12px;background:var(--surface-raised);border:1px solid var(--line-subtle);border-radius:6px;overflow-wrap:anywhere}
+.pr-discussion nav,.pr-discussion footer{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pr-discussion nav button[aria-pressed=true]{background:var(--surface-active);color:var(--text-strong)}
+.pr-discussion article,.pr-reply{margin:10px 0;padding:10px 0;border-top:1px solid var(--line-subtle)}
+.pr-discussion article header{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;color:var(--text-muted)}
+.pr-reply textarea{display:block;box-sizing:border-box;width:100%;min-height:6em;margin:6px 0}

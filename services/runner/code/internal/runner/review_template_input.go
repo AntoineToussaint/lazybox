@@ -47,7 +47,7 @@ func (b *Bench) captureReviewInput(ctx context.Context, conversation string, wor
 			return out, fmt.Errorf("compare %s for review: %w", repo.Member, err)
 		}
 		out.input = append(out.input, reviews.ReviewInput{Member: repo.Member, Base: base, Head: repo.Head, Commit: repo.Commit, Skipped: repo.SkippedCount})
-		commands = append(commands, fmt.Sprintf("    git -C %s diff %s %s --", shellQuote(repo.Path), base, repo.Commit))
+		commands = append(commands, reviewDiffCall(repo.Member, base, repo.Commit, false))
 		for _, file := range files {
 			out.files = append(out.files, repo.Member+"/"+file)
 		}
@@ -55,6 +55,6 @@ func (b *Bench) captureReviewInput(ctx context.Context, conversation string, wor
 			commands = append(commands, fmt.Sprintf("\n%s: %d paths exceeded snapshot limits. Include that gap in your summary.", repo.Member, repo.SkippedCount))
 		}
 	}
-	out.diff = "Review the captured workspace changes with the following commands. Read file context from the captured commit using git show <captured commit>:<path>. The live workspace can change during this review.\n\n" + strings.Join(commands, "\n")
+	out.diff = "Review the captured workspace changes with the following command-tool arguments. The patch contains captured context. Native file reads show the live workspace, which may have changed.\n\n" + strings.Join(commands, "\n")
 	return out, nil
 }

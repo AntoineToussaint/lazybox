@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { LeaderMenuSettings } from "./LeaderMenuSettings";
 import { useEffect, useRef, useState } from "react";
 import { ConfigFileStatus } from "./ConfigFileStatus";
@@ -60,7 +61,7 @@ export function KeyboardSettings({ store }: { store?: ViewStateStore }) {
             setPresetState(undefined);
             drafts.delete(draftKey(store));
           } catch (error) {
-            setStatus(String(error).replace(/^Error:\s*/, ""));
+            setStatus(humanError(error));
             setTone("error");
           }
         }}
@@ -132,7 +133,7 @@ function VimSettings({ store }: { store?: ViewStateStore }) {
       saveVimPreferences({ ...preferences, [key]: on }, store);
       setStatus(`Vim editing ${on ? "on" : "off"} in the ${label}.`);
     } catch (error) {
-      setStatus(String(error));
+      setStatus(humanError(error));
     }
   };
   const row = (key: keyof VimPreferences, label: string, where: string, detail: string) => (

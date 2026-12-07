@@ -279,6 +279,10 @@ func (b *Bench) recordPullRequest(link workitems.Link, item workitems.Item) erro
 		ev.Outcome, ev.Detail = work.OutcomePass, fmt.Sprintf("%d checks passed", len(pr.CheckRuns))
 	case "failure":
 		ev.Outcome, ev.Detail = work.OutcomeFail, "failed: "+strings.Join(pr.FailingNames(), ", ")
+		for _, check := range pr.Failing() {
+			ev.Detail += "\n" + check.Name + " " + check.URL + " " + truncateRunes(check.Summary, 512)
+		}
+		ev.Detail = truncateRunes(ev.Detail, 2000)
 	case "pending":
 		ev.Outcome, ev.Detail = work.OutcomePending, "checks running"
 	case "incomplete":
@@ -288,11 +292,32 @@ func (b *Bench) recordPullRequest(link workitems.Link, item workitems.Item) erro
 		ev.Outcome, ev.Detail = work.OutcomeUnknown, "no checks"
 	}
 	_, err := b.Work.Record(work.Origin{Workspace: link.Workspace}, work.Actor{Kind: work.ActorCheck}, ev)
+	if err == nil {
+		err = b.Work.ObservePullRequest(link.Workspace, ev)
+	}
 	return err
 }
 
 // RememberSnippets keeps the catalog the person last listed, to record which
 // snippet a message was and the chain it offers next.
+func (b *Bench) SnippetCatalog() snippets.Command {
+	cfg := b.Config
+	return snippets.Command{Binary: cfg.SnippetCommand, Directory: cfg.SnippetDirectory, Packs: cfg.SnippetPacks, SavedPack: filepath.Join(cfg.State, "saved-snippets.yaml")}
+}
+
+func (b *Bench) ruleSnippet(ctx context.Context, key string) (string, error) {
+	entries, err := b.SnippetCatalog().List(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, entry := range entries {
+		if entry.Key == key {
+			return entry.Body, nil
+		}
+	}
+	return "", fmt.Errorf("unknown snippet %q", key)
+}
+
 func (b *Bench) RememberSnippets(entries []snippets.Entry) {
 	copied := append([]snippets.Entry(nil), entries...)
 	b.snippetCatalog.Store(&copied)

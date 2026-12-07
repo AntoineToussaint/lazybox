@@ -18,6 +18,7 @@ import {testViteCache} from './fixtures/vite-cache.mjs';
 import {monacoVimCompat} from './monaco-vim-compat.mjs';
 import { collectContextPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 const AGENT='The parser fails on `api/src/main.go`, see [the routes](api/src/routes.ts).\n\n```ts\nconst answer = 42;\n```\n\nDocs: [example](https://example.com/guide).';
 const alpha=fixture.openEvents('alpha-session');
@@ -71,7 +72,7 @@ try{
  await open(agentMessage.locator('p').first(),{position:{x:4,y:6}});
  assert.deepEqual((await labels()).slice(0,9),['Quote in reply','Send to conversation…','Copy message','Copy as Markdown','Jump to prompt','Show changes in this turn','Review this turn with Codex','Review this turn with Claude','Revert to before this turn…']);
  assert.ok((await labels()).includes('Track as artifact…'),'the artifacts feature contributes to the message menu');
- await page.screenshot({path:'.cache/context-menu-message.png'});
+ await reviewShot(page, {path:'.cache/context-menu-message.png'});
  await item('Copy as Markdown').click();await expect(menu).toHaveCount(0);
  assert.equal(await copied(),AGENT);
  await open(agentMessage.locator('p').first(),{position:{x:4,y:6}});

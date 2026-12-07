@@ -8,6 +8,8 @@ import { SettingsGroup, SettingsHeader, SettingsRow, settingsError } from './set
 import './review-agents.css';
 import { loopModes, reviewerModeOf } from './review-model';
 import { agentTitle, isAcp } from './providers';
+import { AboutYouSettings, aboutKey, emptyAbout } from './AboutYouSettings';
+import './about-you.css';
 
 /** Claude, then Codex, then ACP agents. */
 const rank = (provider: string) => provider === 'claude' ? 0 : provider === 'codex' ? 1 : 2;
@@ -34,7 +36,7 @@ function SettingsLoading({ error, what }: { error: string; what: string }) {
   return error ? <div className="settings-error" role="alert">{error} <button type="button" onClick={announce}>Try again</button></div> : <p className="settings-empty" role="status">Loading {what}…</p>;
 }
 
-const editable = (s: RunnerSettings) => JSON.stringify([s.naming, s.permission, s.context, s.claudeContext, s.codexContext, s.claudeAiConnectors, s.plainTitles, s.review?.reviewerMode || '', s.review?.reviewer || '', s.review?.reviewerModel || '', s.review?.template || '', !!s.review?.autoStart, s.review?.loop || '', s.review?.maxRounds || 0]);
+const editable = (s: RunnerSettings) => JSON.stringify([s.naming, s.permission, s.context, s.claudeContext, s.codexContext, s.claudeAiConnectors, s.plainTitles, s.review?.reviewerMode || '', s.review?.reviewer || '', s.review?.reviewerModel || '', s.review?.template || '', !!s.review?.autoStart, s.review?.loop || '', s.review?.maxRounds || 0, aboutKey(s.aboutYou)]);
 
 export function AgentSettings() {
   const { api, info } = useRunner();
@@ -80,6 +82,12 @@ export function AgentSettings() {
         <span className="settings-switch"><input id="setting-claude-connectors" type="checkbox" role="switch" checked={settings.claudeAiConnectors} onChange={e => change({ claudeAiConnectors: e.target.checked })}/></span>
       </SettingsRow>
     </SettingsGroup>
+    <AboutYouSettings about={settings.aboutYou || emptyAbout()} onChange={aboutYou => change({ aboutYou })} suggestions={settings.aboutSuggestions}
+      onDismiss={async suggestion => {
+        // Dismissing answers the proposal at once and leaves the form's unsaved edits alone.
+        try { const next = await api.dismissAboutSuggestions({ ids: [suggestion.id] }); setSettings(current => current && { ...current, aboutSuggestions: next.aboutSuggestions }); }
+        catch (e) { setError(settingsError(e)); }
+      }}/>
     <SettingsGroup title="Context for agents" description="Added to the provider’s instructions next to the workspace facts. It never grants permissions or replaces a repository’s own instructions.">
       <SettingsRow stacked label="Lazybox context for every new agent" htmlFor="setting-context"><textarea id="setting-context" rows={6} maxLength={32768} value={settings.context} onChange={e => change({ context: e.target.value })}/></SettingsRow>
       <SettingsRow stacked label="Additional Claude context" htmlFor="setting-claude-context"><textarea id="setting-claude-context" rows={3} maxLength={16384} placeholder="Only for Claude agents" value={settings.claudeContext} onChange={e => change({ claudeContext: e.target.value })}/></SettingsRow>
@@ -131,7 +139,6 @@ export function AgentSettings() {
 const priceFields = ['input', 'output', 'cacheRead', 'cacheWrite5m', 'cacheWrite1h'] as const;
 type PriceField = typeof priceFields[number];
 const priceLabels: Record<PriceField, string> = { input: 'Input', output: 'Output', cacheRead: 'Cache read', cacheWrite5m: 'Cache write · 5 minutes', cacheWrite1h: 'Cache write · 1 hour' };
-const providerNames: Record<string, string> = { claude: 'Claude', codex: 'Codex' };
 const vendorNames: Record<string, string> = { anthropic: 'Anthropic', openai: 'OpenAI' };
 /** Rates are kept as thousandths of a dollar per million tokens. */
 const dollars = (value: bigint | number) => Number(value) / 1000;
@@ -166,7 +173,7 @@ export function PricingSettings() {
   const [saved, setSaved] = useState('');
   const groups = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    const rows = (settings?.prices || []).filter(p => !needle || `${p.model} ${providerNames[p.provider] || p.provider} ${priceSource(p).label}`.toLowerCase().includes(needle));
+    const rows = (settings?.prices || []).filter(p => !needle || `${p.model} ${agentTitle(p.provider, [], p.provider)} ${priceSource(p).label}`.toLowerCase().includes(needle));
     const order = (a: ModelPrice, b: ModelPrice) => (sort.key === 'model' ? a.model.localeCompare(b.model, undefined, { numeric: true }) : Number(a[sort.key]) - Number(b[sort.key]) || a.model.localeCompare(b.model)) * (sort.descending ? -1 : 1);
     const providers = [...new Set(['claude', 'codex', ...rows.map(p => p.provider)])];
     return providers.map(provider => ({ provider, rows: rows.filter(p => p.provider === provider).sort(order) })).filter(g => g.rows.length);
@@ -191,9 +198,9 @@ export function PricingSettings() {
     {!total ? <div className="settings-empty"><h3>No model prices</h3><p>Add a price for each exact model ID you want cost estimates for.</p></div>
       : !shown ? <p className="settings-empty">No model matches “{query}”.</p>
       : groups.map(group => <div className="price-group" key={group.provider}>
-        <h3>{providerNames[group.provider] || group.provider}<span>{group.rows.length}</span></h3>
+        <h3>{agentTitle(group.provider, [], group.provider)}<span>{group.rows.length}</span></h3>
         <div className="price-table-frame">
-          <table className="price-table" aria-label={`${providerNames[group.provider] || group.provider} model prices`}>
+          <table className="price-table" aria-label={`${agentTitle(group.provider, [], group.provider)} model prices`}>
             <colgroup><col className="col-model"/><col className="col-num"/><col className="col-num"/><col className="col-num col-cache"/><col className="col-num col-cache"/><col className="col-num col-cache"/><col className="col-source"/><col className="col-edit"/></colgroup>
             <thead><tr>{header('model', 'Model')}{header('input', 'Input', true)}{header('output', 'Output', true)}<th scope="col" className="num col-cache" >Cache read</th><th scope="col" className="num col-cache" title="Cache write, 5-minute lifetime">Write 5m</th><th scope="col" className="num col-cache" title="Cache write, 1-hour lifetime">Write 1h</th><th scope="col" className="col-source">Rate card</th><th scope="col" className="col-edit"><span className="sr-only">Edit</span></th></tr></thead>
             <tbody>{group.rows.map(p => { const source = priceSource(p); return <tr key={p.model} onClick={event => { if (!(event.target as HTMLElement).closest('button')) { setSaved(''); setError(''); setDraft(draftOf(p)); } }}>

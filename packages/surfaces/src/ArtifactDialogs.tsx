@@ -1,7 +1,8 @@
+import { humanError } from './human-error';
 import { doubleClickTo } from './double-click';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Code, ConnectError } from '@lazybox/client-core';
-import { artifactsChanged, errorText } from './artifact-client';
+import { artifactsChanged } from './artifact-client';
 import type { Artifact, ArtifactSource, Collection } from '@lazybox/protocol';
 import { DraggableDialog, DialogHeader } from './DraggableDialog';
 import { RichContent } from './RichContent';
@@ -12,7 +13,6 @@ import { newMilestone, milestoneStatuses, type Milestone, type Roadmap } from '.
 import { extractToc } from './artifact-reader';
 import './artifacts.css';
 
-export { errorText } from './artifact-client';
 type SourceInput = Partial<Pick<ArtifactSource, 'kind' | 'sessionId' | 'conversationId' | 'messageId' | 'turnId' | 'path'>>;
 
 function useModal(onClose: () => void, busy: boolean) {
@@ -65,7 +65,7 @@ export function TrackArtifactDialog({ collectionId, content, source, existing = 
     try {
       const tracked = file ? await api.trackArtifactFile({ collectionId, path: file }, { timeoutMs: 15000 }) : await api.putArtifact({ collectionId, title: title.trim(), kind, content, source }, { timeoutMs: 15000 });
       artifactsChanged(collectionId); onTracked(tracked);
-    } catch (e) { setError(errorText(e)); setBusy(false); }
+    } catch (e) { setError(humanError(e)); setBusy(false); }
   };
   return <DraggableDialog ref={modal.ref} className="artifact-dialog" aria-label="Track as artifact" onCancel={modal.onCancel}>
     <DialogHeader><h2><Icon name="artifact" size={18}/>Track as artifact</h2><button type="button" aria-label="Close" disabled={busy} onClick={onClose}><Icon name="close"/></button></DialogHeader>
@@ -118,7 +118,7 @@ export function RoadmapDialog({ source, version, markdown, existing, reviews, on
         : { creationKey, title: title.trim(), kind: 'plan', format: 'json', links };
       const plan = await api.putArtifact({ ...request, collectionId: source.collectionId, content: JSON.stringify(document, null, 2) });
       artifactsChanged(source.collectionId); onSaved(plan);
-    } catch (e) { setBusy(false); setError(errorText(e)); }
+    } catch (e) { setBusy(false); setError(humanError(e)); }
   };
   const label = existing ? 'Edit roadmap milestones' : 'Create implementation roadmap';
   return <DraggableDialog ref={modal.ref} className="artifact-dialog" aria-label={label} onCancel={modal.onCancel}>
@@ -179,7 +179,7 @@ export function UpdateArtifactDialog({ collectionId, artifactId, content, source
   const { api } = useRunner();
   const [latest, setLatest] = useState<Artifact>(), [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState(''), [view, setView] = useState<'changes' | 'document'>('changes');
   const modal = useModal(onClose, busy);
-  const load = async (signal?: AbortSignal) => { try { setLatest(await api.getArtifact({ collectionId, artifactId }, { signal, timeoutMs: 10000 })); } catch (e) { if (!signal?.aborted) setError(errorText(e)); } };
+  const load = async (signal?: AbortSignal) => { try { setLatest(await api.getArtifact({ collectionId, artifactId }, { signal, timeoutMs: 10000 })); } catch (e) { if (!signal?.aborted) setError(humanError(e)); } };
   useEffect(() => { const control = new AbortController(); void load(control.signal); return () => control.abort(); }, [collectionId, artifactId]);
   const lines = useMemo(() => latest ? lineDiff(latest.content, content) : [], [latest, content]);
   const same = !!latest && latest.content === content;
@@ -189,7 +189,7 @@ export function UpdateArtifactDialog({ collectionId, artifactId, content, source
     try { const saved = await api.putArtifact({ collectionId, artifactId, content, source, expectedVersion: latest.contentVersion }, { timeoutMs: 15000 }); artifactsChanged(collectionId); onSaved(saved); }
     catch (e) {
       if (ConnectError.from(e).code === Code.Aborted) { setNotice(`A newer version was saved while you were reviewing. The changes below are now against it.`); await load(); }
-      else setError(errorText(e));
+      else setError(humanError(e));
       setBusy(false);
     }
   };
@@ -221,7 +221,7 @@ export function DeleteArtifactDialog({ artifact, onClose, onDeleted }: { artifac
     <p className="artifact-dialog-subject">{artifact.title}</p>
     <p className="artifact-dialog-lead">All {artifact.versions.length} version{artifact.versions.length === 1 ? '' : 's'} are removed from Lazybox.{artifact.trackedPath ? ` The file ${artifact.trackedPath} stays in the repository.` : ''} Conversations are not changed.</p>
     {error && <p className="artifact-error" role="alert">{error}</p>}
-    <footer><button type="button" data-autofocus disabled={busy} onClick={onClose}>Cancel</button><button type="button" className="danger" disabled={busy} onClick={async () => { setBusy(true); try { await api.deleteArtifact({ collectionId: artifact.collectionId, artifactId: artifact.id }, { timeoutMs: 10000 }); artifactsChanged(artifact.collectionId); onDeleted(); } catch (e) { setError(errorText(e)); setBusy(false); } }}>{busy ? 'Deleting…' : 'Delete artifact'}</button></footer>
+    <footer><button type="button" data-autofocus disabled={busy} onClick={onClose}>Cancel</button><button type="button" className="danger" disabled={busy} onClick={async () => { setBusy(true); try { await api.deleteArtifact({ collectionId: artifact.collectionId, artifactId: artifact.id }, { timeoutMs: 10000 }); artifactsChanged(artifact.collectionId); onDeleted(); } catch (e) { setError(humanError(e)); setBusy(false); } }}>{busy ? 'Deleting…' : 'Delete artifact'}</button></footer>
   </DraggableDialog>;
 }
 
@@ -250,8 +250,8 @@ export function SaveToRepositoryDialog({ artifact, collection, onClose, onSaved 
       const failure = ConnectError.from(e);
       if (failure.code === Code.AlreadyExists && !expectedFileVersion) {
         try { const file = await api.readWorkspaceFile({ collectionId: artifact.collectionId, path: full }, { timeoutMs: 10000 }); setReplace({ path: file.path || full, version: file.version }); }
-        catch (read) { setError(errorText(read)); }
-      } else setError(failure.code === Code.Aborted ? 'The file changed on disk while you were deciding. Check it, then save again.' : errorText(e));
+        catch (read) { setError(humanError(read)); }
+      } else setError(failure.code === Code.Aborted ? 'The file changed on disk while you were deciding. Check it, then save again.' : humanError(e));
       setReplace(current => failure.code === Code.AlreadyExists ? current : undefined);
       setBusy(false);
     }
@@ -286,7 +286,7 @@ export function CreateIssueDialog({ artifact, collection, onClose, onCreated }: 
       event.preventDefault(); if (busy || !member || !title.trim()) return;
       setBusy(true); setError('');
       try { const created = await api.createArtifactIssue({ collectionId: artifact.collectionId, artifactId: artifact.id, member, title: title.trim() }, { timeoutMs: 30000 }); onCreated(created.url, created.number); }
-      catch (e) { setError(errorText(e)); setBusy(false); }
+      catch (e) { setError(humanError(e)); setBusy(false); }
     }}>
       <label className="artifact-field"><span>Repository</span><select value={member} disabled={busy || !members.length} onChange={event => setMember(event.target.value)}>{members.length ? members.map(name => <option key={name} value={name}>{name}</option>) : <option value="">No repository in this workspace</option>}</select></label>
       <label className="artifact-field"><span>Issue title</span><input data-autofocus value={title} maxLength={256} disabled={busy} onChange={event => setTitle(event.target.value)}/></label>

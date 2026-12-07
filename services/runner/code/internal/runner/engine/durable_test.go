@@ -42,8 +42,10 @@ func (s *store) attach(a Attachment) error {
 // received so far. Readers of the journal see an event as soon as it is
 // written, before the receive loop saves the snapshot under the engine's
 // lock; taking that lock (Snapshot) waits for the save.
+// persisted is the snapshot the store holds once the engine has saved its
+// latest state (it saves it soon after each event, outside its lock).
 func persisted(e *Engine, s *store) Snapshot {
-	e.Snapshot()
+	_ = e.flushCapture()
 	snapshot, _ := s.saved()
 	return snapshot
 }
@@ -108,7 +110,7 @@ func TestDetachedExecutionIsAdoptedWithItsLiveState(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = applied(t, native)
-	native.Events <- agent.Event{Type: "turn_started", SessionID: "native-ref", Cursor: 4}
+	native.Events <- agent.Event{Type: "turn_started", SessionID: "native-ref", TurnID: "root-turn", Cursor: 4}
 	native.Events <- agent.Event{Type: "approval", RequestID: "r1", Cursor: 5}
 	await(t, e, "approval")
 	if commits, _ := native.AwaitCommits(ctx, 2); len(commits) != 2 || commits[1] != 5 {
@@ -132,7 +134,7 @@ func TestDetachedExecutionIsAdoptedWithItsLiveState(t *testing.T) {
 		t.Fatal(err)
 	}
 	attach := a.Session.Open.Host.Attach
-	if attach == nil || attach.Cursor != 5 || attach.Reference != "native-ref" || string(attach.State) != `{"host":"fixture-host"}` {
+	if attach == nil || attach.Cursor != 5 || attach.Reference != "native-ref" || attach.ActiveTurnID != "root-turn" || string(attach.State) != `{"host":"fixture-host"}` {
 		t.Fatalf("adapter not re-attached from the recorded facts: %+v", attach)
 	}
 	snapshot := next.Snapshot()

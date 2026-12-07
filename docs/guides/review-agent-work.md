@@ -67,7 +67,7 @@ work, Claude reviews Codex's. It is a conversation of its own in the
 workspace, briefed with the goal, the plan, the diff and the test runs; you
 can talk to it like any other.
 
-Standard reviews send findings to the author conversation automatically, including minor findings and nits. A review that finishes with no open findings sends the reviewer’s closing summary back to the same conversation. You can choose manual triage in **Settings → Review by another agent → Between rounds**.
+Standard reviews send findings to the author conversation automatically, including minor findings and nits. Expand the review event in that conversation to read the formatted findings and code excerpts. **Copy** copies the original Markdown. A review that finishes with no open findings sends the reviewer’s closing summary back to the same conversation. You can choose manual triage in **Settings → Review by another agent → Between rounds**.
 
 - **From the chat:** the header's **Review** (its tooltip names the reviewer),
   `/review` in the message box, or `] ] ⇧R` (⌘K *Review this workspace's
@@ -125,6 +125,8 @@ agent reviews, and the review's card says so in a quiet line.
 
 Review conversations start in **Read-only**. In the reviewer chat, use the permissions picker or `/permissions` to select **Ask**, **Full access**, or return to **Read-only**. The change applies to this conversation. Codex applies the change live. Claude offers to restart between turns and resumes the same conversation with the selected tools.
 
+Reviewers can inspect the Git patch directly with the managed command tool’s `review_diff` action. The review brief supplies the comparison. The action accepts a workspace member and an optional relative file path for large diffs.
+
 In **Read-only**, the shell is read-only too, so a test run
 there fails as soon as it writes a cache, a build or a temporary file ("read-only
 filesystem"). The brief tells every reviewer, in every template, to run tests,
@@ -135,7 +137,10 @@ lazybox review test --member api -- go test ./...
 lazybox review test --member web --name "ui gates" -- npm run test:gates
 ```
 
-(or the managed-command tool's **test** action, with `member` and `argv`). The
+(or the managed-command tool's **test** action, with `member` and `argv`). Claude
+can run this action directly during a read-only review. If the reviewer needs
+your approval for another action, choose **Open request** on the review card
+in the author's conversation. The
 Runner runs the exact command in a disposable, writable checkout of the
 review's captured candidate, uncommitted changes included, under the same
 isolation as acceptance checks below: a private home and temporary directory,
@@ -298,6 +303,10 @@ repository.
 | The Inbox | A row for each one that needs you, with the next step ready. |
 | The conversation | One quiet line when its pull request changes: checks failed, approved, merged. |
 | Your phone | The same Inbox rows, and a notification under your existing settings (failures, ready for review). |
+
+Open and draft PRs that Lazybox tracks stay in **Pull requests** after you
+delete their workspace. They also appear in the **Inbox**, with their current
+status and a link to GitHub.
 
 **One click to the agent.** Nothing is sent for you; each is your click:
 

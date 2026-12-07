@@ -10,6 +10,7 @@ import {testViteCache} from './fixtures/vite-cache.mjs';
 import {createServer} from './fixtures/vite-cache.mjs';import react from '@vitejs/plugin-react';import {chromium,webkit,expect} from './fixtures/playwright.mjs';import {fileURLToPath} from 'node:url';import assert from 'node:assert/strict';import {mkdir} from 'node:fs/promises';import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const b64=value=>Buffer.from(JSON.stringify(value)).toString('base64');
 const fixture=await startRunnerFixture();const session=fixture.sessions[0];
 Object.assign(session,{title:'Plan the module review',provider:'claude',model:'claude-opus-5-5',busy:true,status:'running',agents:[{id:'root',status:'running'}]});
@@ -42,7 +43,7 @@ try{
  await expect(card.getByRole('button',{name:'Let this conversation start agents (orchestrator grant)…'})).toBeVisible();
  await expect(card).toBeFocused();
  await expect(page.locator('.chat-status [role=status]').first()).toHaveText('Waiting to start a conversation');
- await page.screenshot({path:'.cache/start-conversation-card.png'});
+ await reviewShot(page, {path:'.cache/start-conversation-card.png'});
 
  // ── The Inbox lists it as needing the person.
  const inboxButton=page.locator('.inbox-action');
@@ -61,7 +62,7 @@ try{
  const started=fixture.repositoryRequests.get('start-review');
  assert.equal(started.state,'started');
  await expect(page.getByRole('tab',{name:/Review all modules/})).toBeVisible();
- await page.screenshot({path:'.cache/start-conversation-started.png'});
+ await reviewShot(page, {path:'.cache/start-conversation-started.png'});
 
  // ── Edit… changes the title first (keyboard only: e, type, ⌘↵).
  // The new conversation opened behind: this chat stays in front.
@@ -76,7 +77,7 @@ try{
  await title.fill('Write the module docs');
  await page.keyboard.press('Tab');
  await expect(card.getByRole('textbox',{name:'Brief'})).toBeFocused();
- await page.screenshot({path:'.cache/start-conversation-edit.png'});
+ await reviewShot(page, {path:'.cache/start-conversation-edit.png'});
  await page.keyboard.press('Meta+Enter');
  await expect.poll(()=>mutations('AnswerConversationStart').at(-1)).toEqual({requestId:'start-docs',decision:'start',title:'Write the module docs'});
  await expect(card).toHaveCount(0);
@@ -99,7 +100,7 @@ try{
  assert.equal(fixture.repositoryRequests.get('start-lint').workspace,'new');
  // It opens in its own workspace; back to the asking conversation.
  await expect(page.getByRole('tab',{name:/Fix the lint/})).toBeVisible();
- await page.screenshot({path:'.cache/start-conversation-new-workspace.png'});
+ await reviewShot(page, {path:'.cache/start-conversation-new-workspace.png'});
  await page.locator('.panel-agents').getByText('Plan the module review',{exact:true}).click();
  await expect(page.getByRole('tab',{name:'Plan the module review'})).toHaveAttribute('aria-selected','true');
 
@@ -121,7 +122,7 @@ try{
  await page.setViewportSize({width:420,height:900});
  await expect(card).toBeVisible();
  assert.ok(await card.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'the card does not overflow a narrow window');
- await page.screenshot({path:'.cache/start-conversation-narrow.png'});
+ await reviewShot(page, {path:'.cache/start-conversation-narrow.png'});
  await page.setViewportSize({width:1450,height:1000});
 
  // ── A brief artifact: linked, opened in the Artifacts panel; arrows move between choices.
@@ -150,6 +151,18 @@ try{
  await expect.poll(()=>mutations('AnswerConversationStart').at(-1)).toEqual({requestId:'start-here',decision:'start',workspace:'same'});
  assert.equal(fixture.repositoryRequests.get('start-here').workspace,'same');
 
+ session.pending=[ask('start-recover','Release platform',{workspace:'new'})];
+ await page.route('**/AnswerConversationStart', route => route.fulfill({status:412,contentType:'application/json',body:JSON.stringify({code:'failed_precondition',message:'module-directory has no branch main on origin'})}),{times:1});
+ await card.getByRole('button',{name:'Start in a new workspace',exact:true}).click();
+ await expect(card.getByRole('alert')).toContainText('module-directory');
+ await expect(card.getByRole('textbox',{name:'Title'})).toHaveValue('Release platform');
+ const repo=card.getByLabel('Repository',{exact:true});
+ await expect.poll(()=>repo.locator('option').count()).toBeGreaterThan(1);
+ await repo.selectOption({index:1});
+ const identity=await repo.inputValue();
+ await card.getByRole('textbox',{name:'Start from'}).fill('main');
+ await card.getByRole('button',{name:'Start',exact:true}).click();
+ await expect.poll(()=>mutations('AnswerConversationStart').at(-1)).toEqual({requestId:'start-recover',decision:'start',repository:identity,startFrom:'main'});
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
  console.log('Agent starts a conversation: card, inbox, start opens a tab, edit the title, new workspace, this workspace when asked for a new one, deny with a reason, artifact brief, keyboard only, narrow.');
 }finally{await browser?.close();await server.close();await fixture.close?.();}

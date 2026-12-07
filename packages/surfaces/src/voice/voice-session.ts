@@ -1,3 +1,6 @@
+import { acceptsSpeaker, announceSpeaker, floorLock, focus, microphoneLease, registerFloorRecovery, releaseSpeaker, requestQuietMicrophone, replyLock, subscribe, withFloor, type Speaker } from './voice-floor';
+import type { RunnerClient } from '@lazybox/client-core';
+import { cloudSpeech } from './cloud-speech';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { RecognitionEvent, RecognitionSession, SpeechRecognizerHost, SpeechSynthesizerHost, ViewStateStore, VoiceHost } from '@lazybox/platform';
 import { PREFERENCE_EVENT, readPreference, writePreference } from '../view-state';
@@ -41,7 +44,7 @@ export function useVoicePreferences(store?: ViewStateStore): [VoicePreferences, 
 
 let host: VoiceHost = {};
 /** The desktop gives its native engines; without them the browser's are used. */
-export function configureVoice(next: VoiceHost) { host = next; }
+export function configureVoice(next: VoiceHost) { host = next; registerFloorRecovery(next.synthesizer && (() => next.synthesizer!.stop())); }
 /** Every recognizer this window can use: the system's first. */
 export function recognizers(wispr?: SpeechRecognizerHost): SpeechRecognizerHost[] {
   return [host.recognizer, webRecognizer(), wispr].filter((r): r is SpeechRecognizerHost => !!r);
@@ -65,6 +68,7 @@ export type DictationSink = {
 };
 /** Something that takes dictation: a message box, the command palette. */
 export type DictationTarget = {
+  automaticTurn?: boolean;
   kind: DictationKind;
   element(): HTMLElement | null;
   label?(): string;
@@ -74,6 +78,7 @@ export type DictationTarget = {
   begin(): DictationSink | null;
 };
 export type VoiceState = {
+  automaticTurn: boolean;
   phase: 'idle' | 'starting' | 'listening' | 'stopping' | 'error';
   kind?: DictationKind;
   destination?: string;
@@ -91,7 +96,7 @@ export type VoiceState = {
   /** Reading a reply or a notification aloud. */
   reading: boolean;
 };
-const idle: VoiceState = { phase: 'idle', mode: 'hold', startedAt: 0, hearing: false, text: '', onDevice: false, engine: '', error: '', errorCode: '', reading: false };
+const idle: VoiceState = { automaticTurn: false, phase: 'idle', mode: 'hold', startedAt: 0, hearing: false, text: '', onDevice: false, engine: '', error: '', errorCode: '', reading: false };
 let state: VoiceState = idle;
 const listeners = new Set<() => void>();
 const set = (change: Partial<VoiceState>) => { state = { ...state, ...change }; for (const listener of listeners) listener(); };
@@ -141,6 +146,10 @@ export const hasDictationTarget = (kind?: DictationKind) => !!resolveTarget(kind
 // ---- A dictation -------------------------------------------------------------
 
 type Run = {
+  control: AbortController;
+  releaseMic?: () => void;
+  heard?: boolean;
+  opening?: Promise<RecognitionSession>;
   id: number;
   /** What it types into: its unmounting ends the dictation. */
   target: DictationTarget;
@@ -149,6 +158,7 @@ type Run = {
   stopGraceMs?: number;
   dictation: Dictation;
   options: DictationOptions;
+  turnTimer?: ReturnType<typeof setTimeout>;
   settleTimer?: ReturnType<typeof setTimeout>;
   stopTimer?: ReturnType<typeof setTimeout>;
   over: boolean;
@@ -198,14 +208,17 @@ export async function startDictation({ mode, target, kind, wispr }: { mode: 'hol
     fail('unsupported', p.engine === 'wispr' ? 'Wispr Flow microphone capture is unavailable in this window.' : 'This browser has no speech recognition. Use Chrome, Edge or Safari, or your keyboard’s dictation.', kind || chosen.kind);
     return false;
   }
-  void stopReading();
+  if (!chosen.automaticTurn) void stopReading();
   const sink = chosen.begin();
   if (!sink) return false;
   const id = ++runs;
-  const current: Run = { id, target: chosen, sink, dictation: emptyDictation(), options: optionsFor(p, p.language), stopGraceMs: recognizer.stopGraceMs, over: false };
+  const current: Run = { control: new AbortController(), id, target: chosen, sink, dictation: emptyDictation(), options: optionsFor(p, p.language), stopGraceMs: recognizer.stopGraceMs, over: false };
   run = current;
-  set({ ...idle, phase: 'starting', kind: chosen.kind, destination: chosen.label?.(), mode, startedAt: Date.now(), engine: recognizer.label, reading: false });
+  set({ ...idle, automaticTurn: !!chosen.automaticTurn, phase: 'starting', kind: chosen.kind, destination: chosen.label?.(), mode, startedAt: Date.now(), engine: recognizer.label, reading: false });
   try {
+    const release = await microphoneLease(current.control.signal);
+    if (run !== current) { release(); return false; }
+    current.releaseMic = release;
     let status = await recognizer.status(p.language).catch(() => undefined);
     if (run !== current) return false;
     if (recognizer.id === 'wispr' && !status?.available) {
@@ -223,7 +236,8 @@ export async function startDictation({ mode, target, kind, wispr }: { mode: 'hol
       if (!ready) throw new Error(`${status.microphone !== 'granted' ? 'microphone-permission' : 'speech-permission'}: Lazybox needs the microphone and speech recognition to dictate. Allow them in Settings → Voice.`);
     }
     if (status && !current.options.language && status.language) current.options = optionsFor(p, status.language);
-    const session = await recognizer.start({ language: p.language, punctuation: p.autoPunctuation, allowServer: p.allowServer }, event => receive(current, event));
+    current.opening = recognizer.start({ language: p.language, punctuation: p.autoPunctuation, allowServer: p.allowServer }, event => receive(current, event));
+    const session = await current.opening;
     current.session = session;
     if (run !== current || current.over) { void session.cancel().catch(() => {}); return false; }
     set({ phase: 'listening', onDevice: !!status?.onDevice, startedAt: Date.now() });
@@ -271,6 +285,16 @@ function show(current: Run) {
 
 function receive(current: Run, event: RecognitionEvent) {
   if (run !== current || current.over) return;
+  if (current.target.automaticTurn && state.phase !== 'stopping') {
+    if (event.kind === 'result' && event.text.trim() || event.kind === 'activity' && event.speaking || event.kind === 'level' && event.level > 0.4) current.heard = true;
+    // Wait through a short thinking pause. Wispr supplies activity before it
+    // has a transcript, while browser engines can supply only result updates.
+    if (event.kind === 'activity' && event.speaking) clearTimeout(current.turnTimer);
+    if ((event.kind === 'result' && event.text.trim()) || (event.kind === 'level' && event.level > 0.4 && state.text) || (event.kind === 'activity' && !event.speaking)) {
+      clearTimeout(current.turnTimer);
+      current.turnTimer = setTimeout(() => { if (run === current) void stopDictation(); }, 1500);
+    }
+  }
   switch (event.kind) {
     case 'level': set({ level: Math.max(0, Math.min(1, event.level)) }); return;
     case 'activity': set({ hearing: event.speaking }); return;
@@ -317,10 +341,11 @@ function end(current: Run, reason: EndReason, saidSendWithoutAutoSend = false) {
   if (current.over) return;
   current.over = true;
   if (current.sendWhenDone && reason === 'stop') { reason = 'send'; saidSendWithoutAutoSend = false; }
-  clearTimeout(current.settleTimer); clearTimeout(current.stopTimer);
+  clearTimeout(current.turnTimer); clearTimeout(current.settleTimer); clearTimeout(current.stopTimer);
   const view = dictationView(reason === 'cancel' ? current.dictation : settleAll(current.dictation, current.options).dictation, current.options);
   try { current.sink.end(reason, view); } catch (error) { console.error('Dictation target failed', error); }
-  void current.session?.cancel().catch(() => {});
+  current.control.abort();
+  void Promise.resolve(current.opening).then(session => session?.cancel()).catch(() => {}).finally(current.releaseMic);
   if (run === current) { run = undefined; set({ ...idle, reading: state.reading }); flushAttentionSpeech(); }
   if (saidSendWithoutAutoSend) showToast({ id: 'voice:send-off', tone: 'info', title: 'Press ↵ to send', body: 'Sending by voice is off. Turn on “Send when I say send” in Settings → Voice.' });
 }
@@ -347,6 +372,9 @@ export function finishAndSend(): boolean {
   return true;
 }
 /** Stop listening and put back what was there before. */
+export function yieldQuietTalk() {
+  if (run?.target.automaticTurn && !run.heard && (state.phase === 'listening' || state.phase === 'starting')) end(run, 'stop');
+}
 export function cancelDictation() { if (run) end(run, 'cancel'); }
 /** The person typed or sent while dictating: their text stands, the microphone closes. */
 export function takeOverDictation() { if (run) end(run, 'takeover'); }
@@ -358,24 +386,59 @@ export function toggleDictation(options: { target?: DictationTarget; kind?: Dict
 
 // ---- Read aloud ----------------------------------------------------------------
 
-let reading = 0;
-/** Reads text aloud with the person's voice and pace; never while dictating. */
-export async function readAloud(text: string): Promise<boolean> {
-  const synth = synthesizer();
-  if (!synth || !text.trim() || dictating()) return false;
-  const token = ++reading;
-  set({ reading: true });
-  try { await synth.speak(text, { voice: preferences.voice, rate: preferences.rate }); }
-  catch (error) { showToast({ id: 'voice:read', tone: 'info', title: 'Could not read aloud', body: error instanceof Error ? error.message : String(error) }); }
-  finally { if (token === reading) set({ reading: false }); }
-  return true;
+export function workspaceVoice(store: ViewStateStore | undefined, workspace: string): string {
+  return workspace ? readPreference(store, `workspace-voice:${workspace}`) || '' : '';
 }
-export async function stopReading(): Promise<void> {
-  if (!state.reading) return;
-  reading++;
-  set({ reading: false });
-  await synthesizer()?.stop().catch(() => {});
+
+export function saveWorkspaceVoice(store: ViewStateStore | undefined, workspace: string, voice: string) {
+  if (workspace) writePreference(store, `workspace-voice:${workspace}`, voice);
 }
+
+/** Reads text aloud with the workspace or default voice and the configured pace. */
+export async function readAloud(text: string, voice?: string, api?: RunnerClient, speaker?: Speaker, signal?: AbortSignal, key?: string): Promise<boolean> {
+  const selected = voice || preferences.voice;
+  const synth = selected.startsWith('openai:') ? api && cloudSpeech(api) : synthesizer();
+  if (!synth || !text.trim() || (dictating() && !state.automaticTurn) || !acceptsSpeaker(speaker)) return false;
+  const control = new AbortController();
+  const initialFocus = focus();
+  const changed = subscribe(() => { if (focus() !== initialFocus) control.abort(); });
+  const aborted = () => control.abort();
+  signal?.addEventListener('abort', aborted);
+  let stopping: Promise<void> | undefined;
+  const stop = () => { if (cancelPlayback === aborted) stopping = synth.stop().catch(() => {}); };
+  control.signal.addEventListener('abort', stop);
+  try {
+    if (signal?.aborted) return false;
+    return await withFloor(replyLock, control.signal, async () => {
+      if (control.signal.aborted || focus() !== initialFocus || (key && !claimReading(key))) return false;
+      // Keep ordinary replies FIFO. A quick question can take the audio lock
+      // between sentences while the original reply retains its queue position.
+      const parts = speaker && initialFocus ? Array.from(new Intl.Segmenter(undefined, { granularity: 'sentence' }).segment(text), item => item.segment) : [text];
+      for (const part of parts) {
+        const sentence = withFloor(floorLock, control.signal, async () => {
+          if (control.signal.aborted || focus() !== initialFocus) return;
+          cancelPlayback = aborted;
+          set({ reading: true });
+          const intro = announceSpeaker(speaker);
+          try { await synth.speak(part.startsWith(intro) ? part : intro + part, { voice: selected, rate: preferences.rate }); }
+          finally {
+            await stopping;
+            cancelPlayback = undefined;
+            releaseSpeaker(); set({ reading: false });
+          }
+        });
+        requestQuietMicrophone();
+        await sentence;
+      }
+      return !control.signal.aborted;
+    });
+  } catch (error) {
+    if (!control.signal.aborted) showToast({ id: 'voice:read', tone: 'info', title: 'Could not read aloud', body: error instanceof Error ? error.message : String(error) });
+    return false;
+  } finally { changed(); signal?.removeEventListener('abort', aborted); control.signal.removeEventListener('abort', stop); }
+}
+let cancelPlayback: (() => void) | undefined;
+export async function stopReading(): Promise<void> { cancelPlayback?.(); }
 
 /**
  * Once per thing said across windows: two windows showing the same
@@ -392,24 +455,27 @@ export function claimReading(key: string): boolean {
 }
 
 /** A finished agent reply, read as the person asked (whole, or its first paragraph). */
-export function readReply(key: string, markdown: string): boolean {
-  if (preferences.readReplies === 'off' || dictating()) return false;
+export function readReply(key: string, markdown: string, voice?: string, api?: RunnerClient, speaker?: Speaker): boolean {
+  if (preferences.readReplies === 'off' || (dictating() && !state.automaticTurn)) return false;
   const text = speakableText(markdown, preferences.readReplies);
-  if (!text || !claimReading(key)) return false;
-  void readAloud(text);
+  if (!text) return false;
+  void readAloud(text, voice, api, speaker, undefined, key);
   return true;
 }
-type Announcement = { id: string; text: string; pending(): boolean; open(): void };
+export function pendingSpeechKey(speaker: Speaker | undefined, session: string, request?: string) {
+  return request ? JSON.stringify(['voice-request', speaker?.id, session, request]) : undefined;
+}
+type Announcement = { requestKey?: string; speaker?: Speaker; api?: RunnerClient; voice?: string; id: string; text: string; pending(): boolean; open(): void };
 let queued: Announcement[] = [];
 let lastAnnouncement: Announcement | undefined;
 
 /** Queue decisions and blockers. The source checks whether each still needs action. */
-export function announceAttention(notices: readonly AttentionNotice[], pending: (notice: AttentionNotice) => boolean, open: (notice: AttentionNotice) => void) {
+export function announceAttention(notices: readonly AttentionNotice[], pending: (notice: AttentionNotice) => boolean, open: (notice: AttentionNotice) => void, store?: ViewStateStore, api?: RunnerClient) {
   if (!preferences.readNeedsYou) return;
   queued = queued.filter(item => item.pending());
   for (const notice of notices) {
     if (!notice.speech || queued.some(item => item.id === notice.speech?.id)) continue;
-    queued.push({ id: notice.speech.id, text: notice.speech.text, pending: () => pending(notice), open: () => open(notice) });
+    queued.push({ requestKey: pendingSpeechKey(notice.speaker, notice.sessionId, notice.speech.requestId), speaker: notice.speaker, api, voice: notice.runner ? undefined : workspaceVoice(store, notice.collectionId), id: notice.speech.id, text: notice.speech.text, pending: () => pending(notice), open: () => open(notice) });
   }
   flushAttentionSpeech();
 }
@@ -419,16 +485,16 @@ function flushAttentionSpeech() {
   const batch = queued;
   queued = [];
   if (!preferences.readNeedsYou || !synthesizer()) return;
-  const fresh = batch.filter(item => item.pending() && claimReading(item.id));
+  const fresh = batch.filter(item => acceptsSpeaker(item.speaker) && item.pending() && claimReading(item.id));
   const first = fresh.at(-1);
   if (!first) return;
   const line = speakableText(first.text, 'full');
   const text = line.length > 300 ? line.slice(0, 300).replace(/\s+\S*$/, '') + '…' : line;
   lastAnnouncement = { ...first, text: fresh.length > 1 ? `${fresh.length} items need you. ${text}` : text };
-  void readAloud(lastAnnouncement.text);
+  void readAloud(lastAnnouncement.text, lastAnnouncement.voice, lastAnnouncement.api, lastAnnouncement.speaker, undefined, lastAnnouncement.requestKey);
 }
 
 export function canRepeatAnnouncement() { return !!lastAnnouncement && !dictating(); }
-export function repeatAnnouncement() { if (lastAnnouncement) void readAloud(lastAnnouncement.text); }
+export function repeatAnnouncement() { if (lastAnnouncement) void readAloud(lastAnnouncement.text, lastAnnouncement.voice, lastAnnouncement.api, lastAnnouncement.speaker); }
 export function canOpenAnnouncement() { return !!lastAnnouncement?.pending(); }
 export function openAnnouncement() { if (canOpenAnnouncement()) lastAnnouncement?.open(); }

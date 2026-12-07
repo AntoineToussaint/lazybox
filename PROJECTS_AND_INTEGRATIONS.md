@@ -316,7 +316,7 @@ Guards keep them from looping:
 
 **Where it shows.**
 
-- **Workspace header:** PR pills, more than one if needed, each with its checks
+- **Workspace bar:** PR pills, more than one if needed, each with its checks
   dot.
 - **Sidebar row:** the most urgent state as one badge (✕ checks, ◐ review, ✓ ready).
 - **A new *Pull requests* panel and palette view** shows every tracked PR across

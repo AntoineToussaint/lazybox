@@ -125,7 +125,7 @@ export async function startRunnerFixture() {
     { id: '101', name: 'api', fullName: 'fixture-team/api', private: true, defaultBranch: 'main', htmlUrl: 'https://github.com/fixture-team/api' },
     { id: '102', name: 'web', fullName: 'fixture-team/web', private: false, defaultBranch: 'main', htmlUrl: 'https://github.com/fixture-team/web' },
   ];
-  let catalogRemote=[], catalogUpdated='0';const unusedBranches=new Map();const preparationFailures=new Set();const prepared=[];
+  let catalogRemote=[], catalogUpdated='0';const preparationFailures=new Set();const prepared=[];
   // "Start from": origin's branches for every repository (main the default; the
   // newest commit first), the branch each repository last started from, and
   // how often origin was asked (the picker asks only when it opens).
@@ -181,7 +181,7 @@ export async function startRunnerFixture() {
   // prompt, the terminal echoes what is typed (tty echo), and the prompt
   // shows it again, as zsh's line editor does with typeahead.
   // A line starting `watch ` keeps running until Ctrl+C.
-  const terminals=new Map();let terminalCount=0,terminalStartDelayMs=0,refuseRun='',refuseStop='',loseRunReply=false;
+  const terminals=new Map();let terminalCount=0,terminalStartDelayMs=0,refuseRun='',refuseStop='',loseRunReply=false,loseWriteReplies=0;
   const terminalStatus=t=>({id:t.id,keyboardControl:t.keyboardControl,collectionId:t.collectionId,directory:t.directory,title:t.title,shell:'/bin/fixture-sh',cols:t.cols,rows:t.rows,offset:String(t.output.length),retained:String(t.output.length),done:t.done,...(t.signal?{signal:t.signal}:t.done?{exitCode:t.exitCode||0}:{}),createdAtUnixMillis:String(t.createdAt),...(t.place?{place:t.place,repositoryId:t.repositoryId||'',cwd:t.cwd}:{}),...(t.run?{run:t.run}:{}),...shellMarks(t)});
   // As the Runner does: the shell's command-end marks (OSC 133;D;<status>) counted, with the latest status; prompts ready (133;B); idle at the last one.
   const shellMarks=t=>{const text=t.output.toString();const ends=[...text.matchAll(/\x1b\]133;D;(\d+)\x07/g)];const marks=[...text.matchAll(/\x1b\]133;([BCD])/g)];const ready=marks.filter(m=>m[1]==='B').length;
@@ -319,11 +319,11 @@ export async function startRunnerFixture() {
 
   // Per-turn code checkpoints by session: what each turn changed, what a revert
   // would change, and the reverts made. Explicitly fake: no Git behind them.
-  // setCheckpoints(sessionId, {turns:[{turn,operationId,prompt,files:[{member,path,status,additions,deletions}]}]}).
+  // setCheckpoints(sessionId, {turns:[{turn,operationId,prompt,files:[{member,path,status,additions,deletions}],errors:{member:gitError}}]}).
   const checkpoints=new Map();
   const checkpointState=sessionId=>{if(!checkpoints.has(sessionId))checkpoints.set(sessionId,{turns:[],reverts:[],notePending:false});return checkpoints.get(sessionId);};
   const setCheckpoints=(sessionId,{turns})=>{const state=checkpointState(sessionId);state.turns=turns.map((t,i)=>({ended:true,...t,turn:t.turn||i+1}));return state;};
-  const wireTurn=t=>{const members=[...new Set(t.files.map(f=>f.member).concat(t.members||['api']))];return {turn:t.turn,operationId:t.operationId,prompt:t.prompt||'',startedAtUnixMillis:String(Date.now()-60000),endedAtUnixMillis:t.ended?String(Date.now()-30000):'0',files:t.files.length,additions:t.files.reduce((n,f)=>n+(f.additions||0),0),deletions:t.files.reduce((n,f)=>n+(f.deletions||0),0),before:members.map(member=>({member,commit:'c'.repeat(40),branch:'lazybox/'+member,skipped:[],skippedCount:t.skipped?.[member]||0,error:''}))};};
+  const wireTurn=t=>{const members=[...new Set(t.files.map(f=>f.member).concat(t.members||['api']))];return {turn:t.turn,operationId:t.operationId,prompt:t.prompt||'',startedAtUnixMillis:String(Date.now()-60000),endedAtUnixMillis:t.ended?String(Date.now()-30000):'0',files:t.files.length,additions:t.files.reduce((n,f)=>n+(f.additions||0),0),deletions:t.files.reduce((n,f)=>n+(f.deletions||0),0),before:members.map(member=>({member,commit:'c'.repeat(40),branch:'lazybox/'+member,skipped:[],skippedCount:t.skipped?.[member]||0,error:t.errors?.[member]||''}))};};
   const turnRepositories=files=>{const byMember=new Map();for(const f of files){if(!byMember.has(f.member))byMember.set(f.member,[]);byMember.get(f.member).push({path:f.path,originalPath:f.originalPath||'',status:f.status,additions:f.additions||0,deletions:f.deletions||0,binary:!!f.binary});}return [...byMember].map(([member,files])=>({member,files}));};
   const flip={A:'D',D:'A',M:'M',R:'R'};
   // The user's themes folder as ListThemes reports it. Explicitly fake: no
@@ -358,6 +358,8 @@ export async function startRunnerFixture() {
   const processInventory = () => ({
     processes: [...processes, ...backgroundRuns(), ...[...terminals.values()].filter(t => !t.done).map(t => ({ id: 'host-' + t.id, kind: 'terminal', backend: 'sessionhost', state: 'running', attached: true, hostPid: 4400, programPid: 4401, uptimeSeconds: '30', label: t.title, workspaceId: t.collectionId, workspaceName: collections.find(c => c.id === t.collectionId)?.name || '', terminalId: t.id, usage: usage(0.1, 8, 2) }))],
     hosting: { selected: runnerSettings.processBackend || processHosting.configured, ...processHosting },
+    // The machine's load, only once a suite says what it is.
+    ...(processHosting.machine ? { machine: processHosting.machine } : {}),
   });
 
   // The workspace runtime (WORKSPACE_RUNTIME.md), explicitly fake: no script
@@ -659,6 +661,17 @@ actions:
         if (request) receipts.set(request, receipt);
         return json(receipt);
       }
+      // The person's no to profile entries agents proposed; the settings revision is not theirs to change.
+      // The person's yes from the conversation's card: the entry joins the profile, and no longer waits.
+      case 'AcceptAboutSuggestions': {
+        mutations.push({method,body});const ids=body.ids||[],about={background:'',expertise:[],strengths:'',growing:'',communication:'',...runnerSettings.aboutYou};
+        for(const s of sessions)for(const p of (s.pending||[]).filter(p=>p.type==='profile_proposal'&&ids.includes(p.requestId))){const d=JSON.parse(Buffer.from(p.providerDataJson,'base64').toString());
+          if(d.field==='expertise')about.expertise=[...about.expertise.filter(e=>e.area.toLowerCase()!==d.text.toLowerCase()),{area:d.text,level:d.level}];else about[d.field]=[about[d.field],d.text].filter(Boolean).join('\n');}
+        for(const s of sessions)s.pending=(s.pending||[]).filter(p=>!ids.includes(p.requestId));
+        runnerSettings={...runnerSettings,aboutYou:about,aboutSuggestions:(runnerSettings.aboutSuggestions||[]).filter(s=>!ids.includes(s.id)),revision:String(Number(runnerSettings.revision)+1)};
+        return json({...runnerSettings,automaticSwitchingProviders:await extensions.switching()});
+      }
+      case 'DismissAboutSuggestions': mutations.push({method,body});for(const s of sessions)s.pending=(s.pending||[]).filter(p=>!(body.ids||[]).includes(p.requestId));runnerSettings.aboutSuggestions=(runnerSettings.aboutSuggestions||[]).filter(s=>!(body.ids||[]).includes(s.id));return json({...runnerSettings,automaticSwitchingProviders:await extensions.switching()});
       case 'SaveRunnerSettings': {
         if(body.revision!==runnerSettings.revision)return error('aborted','Settings changed');
         mutations.push({method,body});const {defaultTemplate:_,...review}=body.review||runnerSettings.review||{};
@@ -666,7 +679,12 @@ actions:
         // value (an empty list, false, ''), which is saved as that zero value, never the previous one kept.
         const zero={naming:'',permission:'',context:'',claudeContext:'',codexContext:'',processBackend:'',rotationExcludedProfileIds:[],claudeAiConnectors:false,plainTitles:false,claudeSubscriptionSignIn:false,notices:[]};
         // A save never adds a notice; it dismisses the ones it leaves out. The switching providers are the Runner's own.
-        const {automaticSwitchingProviders:__,...saved}=body;const notices=(runnerSettings.notices||[]).filter(n=>(saved.notices||[]).includes(n));
+        // Read-only on the wire: the proposals waiting are the Runner's, and one the saved profile now says is answered, like a confirmed review.
+        const {automaticSwitchingProviders:__,aboutSuggestions:___,...saved}=body;
+        if(saved.aboutYou){const has=s=>s.field==='expertise'?(saved.aboutYou.expertise||[]).some(e=>e.area.toLowerCase()===s.text.toLowerCase()&&e.level===s.level):(saved.aboutYou[s.field]||'').toLowerCase().includes(s.text.toLowerCase());
+          runnerSettings.aboutSuggestions=(runnerSettings.aboutSuggestions||[]).filter(s=>!has(s));
+          if(saved.aboutYou.confirm){const {confirm:____,...kept}=saved.aboutYou;saved.aboutYou={...kept,stale:false,reviewedAt:String(Math.floor(Date.now()/1000))};}}
+        const notices=(runnerSettings.notices||[]).filter(n=>(saved.notices||[]).includes(n));
         // Carried over by the migration only while it stays on, as the Runner keeps it.
         const claudeSignInCarriedOver=!!runnerSettings.claudeSignInCarriedOver&&!!saved.claudeSubscriptionSignIn;
         runnerSettings={...runnerSettings,...zero,...saved,notices,claudeSignInCarriedOver,review,revision:String(Number(runnerSettings.revision)+1)};return json({...runnerSettings,automaticSwitchingProviders:await extensions.switching()});
@@ -731,6 +749,8 @@ actions:
       }
       case 'Info': return json({ runnerId, restartAvailable: runner.restartAvailable, instanceId: runner.instanceId, profiles, pendingEnrollments: [...enrollments.values()].filter(flow => flow.state === 'awaiting_login').map(({ id, state, provider, label, profileId }) => ({ id, state, provider, label, profileId })), sessions: visibleSessions(), attachmentLimits: { maxFiles: 4, maxFileBytes: '20971520', maxMessageBytes: '20971520' } });
       case 'AddSubscription': {
+        // As the Runner (subscription_terminal.go): Claude's sign-in runs in a terminal of the Runner, no workspace's, from its start.
+        const signInTerminal = label => { const t={id:'terminal-'+(++terminalCount),requestKey:'',collectionId:'lazybox-runner',place:'subscription-sign-in',cwd:'/fixture/accounts/claude',directory:'',title:'Sign in · '+label,cols:80,rows:16,createdAt:Date.now(),output:Buffer.alloc(0),line:'',typeahead:'',ready:true,running:true,input:[],resizes:[],done:false,clients:new Set()}; terminals.set(t.id,t); terminalOutput(t,"If the browser didn't open, visit:\r\nhttps://claude.ai/oauth/authorize?state=fixture\r\nPaste code here if prompted > "); return t.id; };
         mutations.push({ method, body });
         const id = `enrollment-${body.requestKey}`;
         // Signing in again (profileId): only a saved subscription whose sign-in is gone, under its own ID and name.
@@ -739,7 +759,7 @@ actions:
         if (saved && !enrollments.has(id) && saved.availability?.state !== 'auth_required') return error('failed_precondition', 'this subscription is still signed in, as far as Lazybox knows; refresh it to check');
         if (saved) Object.assign(body, { provider: saved.provider, label: saved.label });
         // Codex signs in with the browser unless a device code is asked for (signInMethod "device").
-        if (!enrollments.has(id)) { const device = body.provider === 'codex' && body.signInMethod === 'device'; enrollments.set(id, { id, state: 'awaiting_login', profileId: saved?.id || `saved-${enrollments.size}`, signInAgain: !!saved, provider: body.provider, label: body.label, signInMethod: device ? 'device' : 'browser', signInUrl: body.provider === 'claude' ? 'https://claude.com/cai/oauth/authorize?state=fixture' : device ? 'https://auth.openai.com/codex/device' : 'https://auth.openai.com/oauth/authorize?state=fixture', userCode: device ? 'AUTH-FIXTURE-CODE' : '' }); }
+        if (!enrollments.has(id)) { const device = body.provider === 'codex' && body.signInMethod === 'device'; enrollments.set(id, { id, state: 'awaiting_login', profileId: saved?.id || `saved-${enrollments.size}`, signInAgain: !!saved, provider: body.provider, label: body.label, signInMethod: device ? 'device' : 'browser', signInUrl: body.provider === 'claude' ? 'https://claude.com/cai/oauth/authorize?state=fixture' : device ? 'https://auth.openai.com/codex/device' : 'https://auth.openai.com/oauth/authorize?state=fixture', userCode: device ? 'AUTH-FIXTURE-CODE' : '', terminalId: body.provider === 'claude' ? signInTerminal(body.label) : '' }); }
         return json(enrollments.get(id));
       }
       case 'GetSubscriptionEnrollment': { const id=body.enrollmentId || `enrollment-${body.requestKey}`; return enrollments.has(id) ? json(enrollments.get(id)) : json({id, state:'expired',error:'The sign-in took too long and was stopped. Try again when you’re ready.'}); }
@@ -790,11 +810,6 @@ actions:
        const known=body.remote?originBranches:originBranches.filter(b=>b.name==='main'||start.recent.includes(b.name));
        return json({repositoryIdentity:body.repositoryIdentity,defaultBranch:'main',startFrom:start.branch,recent:start.recent,branches:[...known].sort((a,b)=>Number(b.committedAtUnixMillis)-Number(a.committedAtUnixMillis)),remote:!!body.remote});
       }
-      case 'DeleteLocalBranch': {
-       const deleted=unusedBranches.get(body.repositoryId)?.delete(body.branch);
-       if(!deleted)return error('failed_precondition','Branch is checked out in a worktree');
-       mutations.push({method,body});return json({});
-      }
       case 'PrepareWorkspace': {
        mutations.push({method,body});const values=[];const members=[];
        for(const [identity,branch] of Object.entries(body.startFrom||{}))if(branch&&!originBranches.some(b=>b.name===branch))return error('failed_precondition',`${identity.replace(/^github:/,'')} has no branch ${branch} on origin: choose another to start from`);
@@ -803,7 +818,7 @@ actions:
         const changed=replacedRepositories.get(identity);if(changed){res.writeHead(200,{'Content-Type':'application/connect+json'});res.end(Buffer.concat([...values.map(v=>frame(v)),frame({identity,replaced:{identity,name:choice.name,hasCopy:!!changed.hasCopy}}),frame({error:{code:'failed_precondition',message:`could not prepare ${choice.name}: ${changed.hasCopy?"the repository's history changed on GitHub since Lazybox copied it; replace Lazybox's copy to continue":'on GitHub this name now belongs to another repository than the one Lazybox listed; use the repository GitHub has now to continue'}`}},2)]));return;}
         let repo=library.find(r=>r.id===choice.repositoryId);if(!repo){if(preparationFailures.delete(identity)){res.writeHead(200,{'Content-Type':'application/connect+json'});res.end(Buffer.concat([...values.map(v=>frame(v)),frame({error:{code:'failed_precondition',message:'Fixture preparation failure'}},2)]));return;}const remote=githubRepositories.find(r=>'github:'+r.fullName.toLowerCase()===identity);repo={id:remote?'github-'+remote.id:'local-'+(library.length+1),name:choice.name.split('/').at(-1),path:choice.path||'/fixture/repos/'+remote.id,gitIdentity:identity};library.push(repo);prepared.push(identity);}values.push({identity,message:'Preparing '+choice.name});members.push({repositoryId:repo.id,name:repo.name||repo.id,...(body.branch&&!body.collectionId?{branch:body.branch}:{})});}
        let collection=requests.get(body.requestKey);
-       const conflicting=members.find(spec=>unusedBranches.get(spec.repositoryId)?.has(body.branch)||collections.some(c=>c.members.some(m=>m.spec.repositoryId===spec.repositoryId&&m.spec.branch===body.branch)));
+       const conflicting=members.find(spec=>collections.some(c=>c.state!=='deleted'&&c.members.some(m=>m.spec.repositoryId===spec.repositoryId&&m.spec.branch===body.branch)));
        if(!collection&&!body.collectionId&&body.branch&&conflicting){
         res.writeHead(200,{'Content-Type':'application/connect+json'});res.end(Buffer.concat([frame({conflictingRepositoryId:conflicting.repositoryId,conflictingRepositoryName:conflicting.name}),frame({error:{code:'already_exists',message:'branch already exists; choose a new collection branch'}},2)]));return;
        }
@@ -913,7 +928,9 @@ actions:
       case 'GetSession': { const session = sessions.find(value => value.id === body.sessionId); if (session && frozenSessions.has(session.id)) return json({ session: frozenSessions.get(session.id) }); return session ? json({ session }) : error('not_found', 'Fixture session not found'); }
       case 'ListCommands': { const workspace = sessions.find(value => value.id === body.sessionId)?.collectionId; return json({ commands: commands.filter(value => value.sessionId === body.sessionId || (!value.sessionId && value.collectionId && value.collectionId === workspace)).map(listedCommand) }); }
       case 'ClaimCommandShare': { const command = commands.find(value => value.id === body.commandId); if (!command) return error('not_found', 'Command missing'); const claimed = !!command.shareWith && command.done && !claimedShares.has(command.id); if (claimed) claimedShares.add(command.id); return json({ claimed, status: wireCommand(command) }); }
-      case 'PreviewWorkspaceDeletion': if(collections.find(c=>c.id===body.collectionId)?.ownershipUncertain)return json({activeSessionIds:[],dirtyRepositories:[],filesOutsideRepositories:false,blocked:'Previous process ownership is unconfirmed; reconcile the workspace before deleting it.'});return json({supportsKeepArtifacts:true,activeSessionIds:sessions.filter(s=>s.collectionId===body.collectionId&&!s.closed).map(s=>s.id),dirtyRepositories:['api'],filesOutsideRepositories:false});
+      case 'RepairWorkspaceMember': {const collection=collections.find(c=>c.id===body.collectionId);const broken=collection?.health?.find(h=>h.member===body.repository&&h.repairable);if(!broken)return error('failed_precondition',`${body.repository} cannot be repaired`);mutations.push({method,body});collection.health=collection.health.filter(h=>h!==broken);return json({collection});}
+      // A collection's `health` lists its broken repositories (collections/health.go); a repairable one is offered in the preview.
+      case 'PreviewWorkspaceDeletion': if(collections.find(c=>c.id===body.collectionId)?.ownershipUncertain)return json({activeSessionIds:[],dirtyRepositories:[],filesOutsideRepositories:false,blocked:'Previous process ownership is unconfirmed; reconcile the workspace before deleting it.'});return json({supportsKeepArtifacts:true,activeSessionIds:sessions.filter(s=>s.collectionId===body.collectionId&&!s.closed).map(s=>s.id),dirtyRepositories:['api'],filesOutsideRepositories:false,repairs:(collections.find(c=>c.id===body.collectionId)?.health||[]).filter(h=>h.repairable).map(h=>({repository:h.member,source:h.member,fromBase:false,reason:`${h.member}: ${h.detail}`}))});
       // Unconfirmed ownership (RESOURCE_OWNERSHIP.md): what a test recorded with
       // `ownership.set(id, {processes, provable})`, checked and settled as the Runner does.
       case 'GetOwnership': case 'ResolveOwnership': {
@@ -1024,7 +1041,14 @@ actions:
       }
       case 'WriteTerminal': {
         const t=terminals.get(body.terminalId);if(!t||t.done)return error(t?'failed_precondition':'not_found','Terminal unavailable');
-        const text=Buffer.from(body.data||'','base64').toString();t.input.push(text);terminalKeys(t,text);
+        // As the Runner (terminals.WriteOnce): a writer's chunk sent again is typed once.
+        const sequence=BigInt(body.sequence||0);t.written??=new Map();
+        if(!(body.writer&&t.written.has(body.writer)&&sequence<=t.written.get(body.writer))){
+          const text=Buffer.from(body.data||'','base64').toString();t.input.push(text);terminalKeys(t,text);
+          if(body.writer)t.written.set(body.writer,sequence);
+        }
+        // A reply lost on its way back (the Runner went away after typing it).
+        if(loseWriteReplies>0){loseWriteReplies--;return error('unavailable','Fixture Runner is restarting');}
         return json(terminalStatus(t));
       }
       case 'ResizeTerminal': {const t=terminals.get(body.terminalId);if(!t)return error('not_found','Terminal missing');if(t.done)return error('failed_precondition','terminal has exited');Object.assign(t,{cols:body.cols,rows:body.rows});t.resizes.push([body.cols,body.rows]);return json(terminalStatus(t));}
@@ -1141,6 +1165,12 @@ actions:
         s.upstream='origin/'+s.branch;s.ahead=0;if(s.pr&&s.pr.state==='open')s.pr.headSha=s.head;return json({branch:s.branch,upstream:s.upstream,head:s.head,githubRepository:s.githubRepository});
       }
       case 'GetPullRequest': return json(pullRequest(shipState(body.collectionId,body.member)));
+      case 'SetPullRequestPilot': {
+        mutations.push({method,body});
+        const s=shipState(body.collectionId,body.member);
+        s.pr.pilot={active:!body.pause,status:body.pause?'Paused':'Watching',remaining:5};
+        return json(s.pr.pilot);
+      }
       case 'CreatePullRequest': {
         mutations.push({method,body});const s=shipState(body.collectionId,body.member);
         if(!s.upstream)return error('failed_precondition','push the branch before opening a pull request');
@@ -1304,6 +1334,13 @@ actions:
         // Like the Runner: at a subscription limit a message is accepted and
         // waits in the queue (journaled once), delivered after the switch.
         const session=sessions.find(s=>s.id===body.sessionId);
+        if(session && body.steer) {
+          if(!session.busy || !session.capabilities?.steer) return error('failed_precondition','no steerable turn');
+          const ch = eventStreams.get(session.id);
+          ch?.push({type:'operation_accepted', operationId:body.operationId, text:body.steer.text});
+          ch?.push({type:'receipt',status:'steered',receipt:{operationId:body.operationId,delivery:'acknowledged'}});
+          return json({operationId:body.operationId,delivery:'acknowledged'});
+        }
         if(session && body.sendNow) {
           const op = {operationId:body.operationId,text:body.sendNow.text};
           const ch = eventStreams.get(session.id);
@@ -1534,7 +1571,7 @@ actions:
   const endpoint = join(directory, 'endpoint.json');
   const publish = () => writeFile(endpoint, JSON.stringify({ url, token, runnerId: 'fixturerunneridentity' }), { mode: 0o600 });
   await publish();
-  return { unlisted, set refuseRun(message) { refuseRun = message; }, set refuseStop(message) { refuseStop = message; }, set loseRunReply(lose) { loseRunReply = lose; }, claudeAuth, arrangement, get runnerSettings() { return runnerSettings; }, freezeSession: id => frozenSessions.set(id, structuredClone(sessions.find(value => value.id === id))), thawSession: id => frozenSessions.delete(id), items, versionInfo, reviewBriefs, fileFinding, finishReview, authorFixed, resolveFinding, reopenFinding, exchange, power, config, extensions, browser, artifacts: artifactStore, themeFolder, remote, checkpoints, setCheckpoints, attachments, set telemetry(fn) { telemetry = fn; }, set attachmentReadDelayMs(value) { attachmentReadDelayMs = value; }, set terminalStartDelayMs(value) { terminalStartDelayMs = value; }, terminalOutput, set tailReadDelayMs(value) { tailReadDelayMs = value; }, runner, missions, processes, processHosting, terminals, commands, runtimeCommands, runtimes, runtimeFor, finishSetup, runtimeTiming, previewPort, startRun, startTerminalRun, streamCommand, claimedShares, githubRepositories, unusedBranches, preparationFailures, prepared, startFrom, branchListings, ownership, replacedRepositories, refreshedRepositories, repositoryRequests, workspaceFiles, openEvents, reviews, reviewOf, diffs, workingFiles,
+  return { unlisted, set refuseRun(message) { refuseRun = message; }, set refuseStop(message) { refuseStop = message; }, set loseRunReply(lose) { loseRunReply = lose; }, set loseWriteReplies(count) { loseWriteReplies = count; }, claudeAuth, arrangement, get runnerSettings() { return runnerSettings; }, freezeSession: id => frozenSessions.set(id, structuredClone(sessions.find(value => value.id === id))), thawSession: id => frozenSessions.delete(id), items, versionInfo, reviewBriefs, fileFinding, finishReview, authorFixed, resolveFinding, reopenFinding, exchange, power, config, extensions, browser, artifacts: artifactStore, themeFolder, remote, checkpoints, setCheckpoints, attachments, set telemetry(fn) { telemetry = fn; }, set attachmentReadDelayMs(value) { attachmentReadDelayMs = value; }, set terminalStartDelayMs(value) { terminalStartDelayMs = value; }, terminalOutput, set tailReadDelayMs(value) { tailReadDelayMs = value; }, runner, missions, processes, processHosting, terminals, commands, runtimeCommands, runtimes, runtimeFor, finishSetup, runtimeTiming, previewPort, startRun, startTerminalRun, streamCommand, claimedShares, githubRepositories, preparationFailures, prepared, startFrom, branchListings, ownership, replacedRepositories, refreshedRepositories, repositoryRequests, workspaceFiles, openEvents, reviews, reviewOf, diffs, workingFiles,
     availability, acp, mcp, tracked,
     /** A conversation's open journal, without replacing it (openEvents starts a new one). */
     eventsOf: id => eventStreams.get(id),

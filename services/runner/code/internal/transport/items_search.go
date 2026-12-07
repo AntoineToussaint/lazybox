@@ -88,7 +88,7 @@ func (s *Service) FindItemWorkspaces(_ context.Context, r *pb.ItemRequest) (*pb.
 	}
 	out := &pb.ItemWorkspaces{}
 	for _, c := range m.StartedFrom(provider, r.Ref.Key) {
-		out.Workspaces = append(out.Workspaces, wireCollection(c))
+		out.Workspaces = append(out.Workspaces, s.wireCollection(c))
 	}
 	return out, nil
 }

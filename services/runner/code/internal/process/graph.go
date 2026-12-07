@@ -100,8 +100,28 @@ func (a Action) role() string {
 	return ""
 }
 
+// UnsupportedVerb names a rule action outside the mission driver's catalog.
+func (a Action) UnsupportedVerb() string {
+	switch {
+	case a.Publish == "pull_request", a.Start != "", a.RequestGate != "", a.Send != "", a.EnterNextPhase, a.EnterPhase != "", a.CreateTask == "fix", a.Stop != "", a.Escalate != "", len(a.Notify) > 0:
+		return ""
+	case a.Wake != "":
+		return "wake"
+	case a.CreateTask != "":
+		return "create_task"
+	case a.Exec != "":
+		return "exec"
+	case a.IntegrationQueue != "":
+		return "integration.queue"
+	default:
+		return "unknown"
+	}
+}
+
 func describeAction(a Action) string {
 	switch {
+	case a.Publish != "":
+		return "publish " + a.Publish
 	case a.Start != "":
 		return "start " + a.Start
 	case a.Wake != "":

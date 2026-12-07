@@ -50,6 +50,29 @@ func await(t *testing.T, e *Engine, kind string) {
 		cursor = r.Sequence
 	}
 }
+
+// turnStarted is the provider reporting the main agent's turn, as every
+// provider does once a delivered message's turn begins: only then can a stop
+// or a steer reach it (held.go). It returns once the engine has read it.
+func turnStarted(t *testing.T, e *Engine, s *agenttest.Session) {
+	t.Helper()
+	e.mu.Lock()
+	before := e.stop.turns
+	e.mu.Unlock()
+	s.Events <- agent.Event{Type: "turn_started"}
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		e.mu.Lock()
+		live := e.stop.live() && e.stop.turns > before
+		e.mu.Unlock()
+		if live {
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatal("the engine never read the turn's start")
+		}
+	}
+}
+
 func applied(t *testing.T, s *agenttest.Session) agent.Operation {
 	t.Helper()
 	select {
@@ -73,6 +96,7 @@ func TestSharedConformanceQueueIdentityAndInterruption(t *testing.T) {
 			if applied(t, s).ID != "first" {
 				t.Fatal("wrong first operation")
 			}
+			turnStarted(t, e, s)
 			if _, err := e.Apply(ctx, first); err != nil {
 				t.Fatal(err)
 			}
@@ -95,6 +119,7 @@ func TestSharedConformanceQueueIdentityAndInterruption(t *testing.T) {
 			if applied(t, s).ID != "second" {
 				t.Fatal("queued turn not delivered")
 			}
+			turnStarted(t, e, s)
 			_, err := e.Apply(ctx, agent.Operation{ID: "steer", Kind: agent.Steer, Text: "change"})
 			if (err == nil) != steer {
 				t.Fatalf("steer capability mismatch: %v", err)
@@ -102,6 +127,9 @@ func TestSharedConformanceQueueIdentityAndInterruption(t *testing.T) {
 			if steer {
 				if applied(t, s).Kind != agent.Steer {
 					t.Fatal("not steer")
+				}
+				if got := awaitReceipt(t, e, "steer").Status; got != "steered" {
+					t.Fatalf("steer receipt status = %q", got)
 				}
 			}
 		})
@@ -250,5 +278,34 @@ func TestStopAgentStopsOneRunningSubAgentByItsNativeID(t *testing.T) {
 	case again := <-s.Applied:
 		t.Fatalf("stop delivered twice: %+v", again)
 	case <-time.After(20 * time.Millisecond):
+	}
+}
+
+func TestBudgetHoldRetainsQueuedMessage(t *testing.T) {
+	e, s := bench(t, false)
+	checked := make(chan struct{}, 1)
+	e.SetTurnHooks(TurnHooks{CanStart: func() bool {
+		select {
+		case checked <- struct{}{}:
+		default:
+		}
+		return false
+	}})
+	_, err := e.Apply(contextFor(t), agent.Operation{ID: "paid", Kind: agent.Message, Text: "Continue"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-checked:
+	case <-contextFor(t).Done():
+		t.Fatal("guard was bypassed")
+	}
+	if e.Snapshot().Queued != 1 {
+		t.Fatal("held message removed")
+	}
+	e.SetTurnHooks(TurnHooks{CanStart: func() bool { return true }})
+	e.ResumeDispatch()
+	if op := applied(t, s); op.ID != "paid" {
+		t.Fatal(op)
 	}
 }

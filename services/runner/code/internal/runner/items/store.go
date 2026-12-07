@@ -43,12 +43,14 @@ const (
 
 // state is the file's content.
 type state struct {
-	Version  int                 `json:"version"`
-	Links    []Link              `json:"links"`
-	Items    map[string]Item     `json:"items"`
-	Tracking map[string]Tracking `json:"tracking,omitempty"`
-	Branches []Branch            `json:"branches,omitempty"`
-	Events   []Event             `json:"events,omitempty"`
+	CommentReads map[string]string   `json:"commentReads,omitempty"`
+	Pilots       map[string]Pilot    `json:"pilots,omitempty"`
+	Version      int                 `json:"version"`
+	Links        []Link              `json:"links"`
+	Items        map[string]Item     `json:"items"`
+	Tracking     map[string]Tracking `json:"tracking,omitempty"`
+	Branches     []Branch            `json:"branches,omitempty"`
+	Events       []Event             `json:"events,omitempty"`
 	// Backfilled is, per conversation attempt, the journal sequence read up
 	// to for pull requests opened while no detector ran (Runner start).
 	Backfilled map[string]uint64 `json:"backfilled,omitempty"`
@@ -146,6 +148,8 @@ func write(path string, st state) error {
 // copy and kept only once it is on disk.
 func (st state) clone() state {
 	c := st
+	c.CommentReads = maps.Clone(st.CommentReads)
+	c.Pilots = maps.Clone(st.Pilots)
 	c.Links = slices.Clone(st.Links)
 	c.Items = maps.Clone(st.Items)
 	c.Tracking = maps.Clone(st.Tracking)

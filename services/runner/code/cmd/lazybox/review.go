@@ -20,7 +20,7 @@ import (
 // review does.
 
 const reviewUsage = `Usage:
-  lazybox review add --file <repository>/<path> --line N[-M] --severity blocker|major|minor|nit --title "one line" [--body "details" | --body -] [--key KEY]
+  lazybox review add (--file <repository>/<path> --line N[-M] | --anchor criterion:<id>|task:<key>) --severity blocker|major|minor|nit --title "one line" [--body "details" | --body -] [--key KEY]
   lazybox review test --member REPOSITORY [--name NAME] [--expected TEXT] -- COMMAND [ARGS...]
   lazybox review verify --name NAME --member REPOSITORY --expected TEXT [--regression TEXT] -- COMMAND [ARGS...]
   lazybox review list
@@ -84,6 +84,7 @@ func (c *cli) reviewerSession() (string, error) {
 func (c *cli) reviewAdd(args []string) error {
 	f := c.flags("review")
 	file := f.String("file", "", "the file, as <repository>/<path> from the workspace root")
+	anchor := f.String("anchor", "", "artifact criterion:<id> or task:<key>")
 	line := f.String("line", "", "the line, or a range such as 12-18, as the file is now")
 	severity := f.String("severity", "", "blocker, major, minor or nit")
 	title := f.String("title", "", "the finding in one line")
@@ -96,13 +97,16 @@ func (c *cli) reviewAdd(args []string) error {
 	if len(positional) > 0 {
 		return fail(exitUsage, "unexpected %q; quote the --title and --body text", strings.Join(positional, " "))
 	}
-	if *file == "" || *line == "" || *severity == "" || strings.TrimSpace(*title) == "" {
+	if (*anchor == "" && (*file == "" || *line == "")) || (*anchor != "" && (*file != "" || *line != "")) || *severity == "" || strings.TrimSpace(*title) == "" {
 		fmt.Fprintln(c.stderr, reviewUsage)
 		return fail(exitUsage, "--file, --line, --severity and --title are required")
 	}
-	start, end, err := parseLines(*line)
-	if err != nil {
-		return err
+	var start, end uint32
+	if *anchor == "" {
+		start, end, err = parseLines(*line)
+		if err != nil {
+			return err
+		}
 	}
 	text := *body
 	if text == "-" {
@@ -120,7 +124,7 @@ func (c *cli) reviewAdd(args []string) error {
 	if err != nil {
 		return err
 	}
-	r, err := got(cl.AddReviewFinding(c.ctx, connect.NewRequest(&pb.AddReviewFindingRequest{SessionId: session, File: *file, StartLine: start, EndLine: end, Severity: *severity, Title: *title, Body: text, Key: *key})))
+	r, err := got(cl.AddReviewFinding(c.ctx, connect.NewRequest(&pb.AddReviewFindingRequest{ArtifactAnchor: *anchor, SessionId: session, File: *file, StartLine: start, EndLine: end, Severity: *severity, Title: *title, Body: text, Key: *key})))
 	if err != nil {
 		return err
 	}

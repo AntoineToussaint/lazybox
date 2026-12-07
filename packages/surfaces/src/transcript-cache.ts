@@ -67,7 +67,7 @@ export class ConversationReader {
   void follow((after,signal)=>this.api.watchEvents({sessionId:this.id,after,includePrevious:true,heartbeats:true},{signal}),controller.signal,
    event=>{if(!controller.signal.aborted)this.receive(event);},
    status=>{if(!controller.signal.aborted)this.status(status);},
-   error=>{if(!controller.signal.aborted){this.flush();this.publish({error:humanError(error),loading:false});}},this.snapshot.cursor);
+   error=>{if(!controller.signal.aborted){this.flush();this.publish({error:humanError(error),loading:false});}},this.snapshot.cursor,{heartbeats:true});
  }
  // Rebuild the exact projection in cursor order. Live events are already in
  // the Runner journal, so the preview does not need a second copy of them.
@@ -89,7 +89,7 @@ export class ConversationReader {
    return;
   }
   // The tail is the whole conversation: it is the conversation.
-  if(tail?.events.length)this.publish({...foldTranscript(this.snapshot,tail.events),loading:false});
+  if(tail)this.publish({...foldTranscript(this.snapshot,tail.events),loading:false});
   this.follow(controller);
  }
  /** Read the history before the tail, then show the whole conversation. */

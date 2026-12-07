@@ -1,3 +1,4 @@
+import { ItemOriginChip } from "./WorkItems";
 import { peekProps } from './peek-model';
 import { SubscriptionOptions } from './SubscriptionGroups';
 import { useDismiss } from './dismiss';
@@ -8,8 +9,6 @@ import type { ViewStateStore } from '@lazybox/platform';
 import { useRunner } from './RunnerContext';
 import { DraggableDialog, DialogHeader } from './DraggableDialog';
 import { Icon } from './Icons';
-import { ActionMenu } from './ActionMenu';
-import { ActionMenuItems } from './ActionMenuItems';
 import { conversationName } from './conversation-model';
 import { readPreference, writePreference } from './view-state';
 import type { ModuleProps } from './PanelRegistry';
@@ -20,15 +19,16 @@ import { agentTitle } from './providers';
 import { useMissionSelection } from './navigate-requests';
 import { GrantDialog } from './OrchestratorBadge';
 import { useOpenConversation } from './AgentMessages';
-import { budgetLine, overlapsOfTask, permissionLabel, reviewHeld, usd } from './orchestration-model';
+import { budgetLine, overlapsOfTask, pendingPlans, permissionLabel, reviewHeld, usd } from './orchestration-model';
 import { MissionLeases, MissionMessages, MissionTabs, MissionTimeline, type MissionTab } from './MissionViews';
+import { MissionGateCard } from './MissionGateCard';
 import { ReviewPlanButton } from './PlanSheet';
 import { DeliveryVerdict } from './DeliveryVerdict';
 import { useDeliveryOutcome } from './useDeliveryOutcome';
 import './missions.css';
 
 const message = (error: unknown) => ConnectError.from(error).rawMessage || String(error);
-const selectedKey = 'missions:selected', profileKey = 'missions:assign-profile', tabKey = 'missions:tab';
+const profileKey = 'missions:assign-profile', tabKey = 'missions:tab';
 
 /**
  * The Missions panel: a mission's tasks on a board whose every status the
@@ -38,32 +38,29 @@ const selectedKey = 'missions:selected', profileKey = 'missions:assign-profile',
  */
 export function MissionsPanel({ collections, viewState, onShowSession, onShowPanel, onReturn, openMission, pinned }: Pick<ModuleProps, 'collections' | 'viewState' | 'onShowSession' | 'onShowPanel' | 'openMission'> & { pinned?: string; onReturn?(): void }) {
   const missions = useMissions();
-  const [selected, setSelected] = useState(() => readPreference(viewState, selectedKey) || '');
+  const [selected, setSelected] = useState('');
   const [creating, setCreating] = useState(false);
-  const choose = (id: string) => { setSelected(id); try { writePreference(viewState, selectedKey, id); } catch { /* a convenience */ } };
+  const [postTarget, setPostTarget] = useState('');
+  const [deleting, setDeleting] = useState<Mission>();
+  const choose = (id: string, post = '') => { setSelected(id); setPostTarget(post); };
   // A mission chosen in the command palette.
-  useMissionSelection(id => { setCreating(false); choose(id); });
+  useMissionSelection((id, post) => { setCreating(false); choose(id, post); });
   const [detachError, setDetachError] = useState('');
-  const current = pinned !== undefined ? missions.missions.find(m => m.id === pinned) : missions.missions.find(m => m.id === selected) || missions.missions.find(m => !m.canceled) || missions.missions[0];
+  const current = pinned !== undefined ? missions.missions.find(m => m.id === pinned) : missions.missions.find(m => m.id === selected);
   useEffect(() => { if (pinned && current) document.title = current.title + ' · Missions'; }, [pinned, current?.title]);
   const open = missions.missions.filter(m => !m.canceled), closed = missions.missions.filter(m => m.canceled);
   return <section className="missions-panel" aria-label="Missions and tasks">
     <header className="missions-header">
-      {pinned !== undefined && <strong className="missions-heading">{current?.title || "Mission"}</strong>}
-      {pinned === undefined && missions.missions.length > 0 && !creating && current && <ActionMenu className="mission-picker" align="start" label={`Mission: ${current.title}`} title="Choose the mission"
-        summary={<><span className="mission-picker-title">{current.title}</span><small>{current.canceled ? 'Canceled' : missionSummary(current)}</small><Icon name="chevron" size={11}/></>}>
-        <ActionMenuItems items={[
-          ...open.map(m => ({ label: m.title, note: missionSummary(m), checked: m.id === current.id, run: () => choose(m.id) })),
-          closed.length > 0 && { label: 'Canceled', submenu: closed.map(m => ({ label: m.title, checked: m.id === current.id, run: () => choose(m.id) })) },
-        ]}/>
-      </ActionMenu>}
+      {pinned === undefined && current && !creating && <button type="button" className="quiet" onClick={() => choose('')}>All missions</button>}
+      {!current && !creating && pinned === undefined && <strong className="missions-heading">Missions</strong>}
       {creating && <strong className="missions-heading">New mission</strong>}
       <div className="missions-tools">
-        {pinned === undefined && !creating && missions.missions.length > 0 && <button type="button" className="mission-new" onClick={() => setCreating(true)}><Icon name="plus" size={13}/> New mission</button>}
+        {pinned === undefined && !creating && !current && missions.missions.length > 0 && <button type="button" className="mission-new" onClick={() => setCreating(true)}><Icon name="plus" size={13}/> New mission</button>}
         {openMission && current && !creating && <button type="button" className="quiet" onClick={() => {
           setDetachError('');
           void openMission(current.id).then(() => onReturn?.()).catch(error => setDetachError(message(error)));
         }}>Detach mission</button>}
+        {current && !creating && !current.error && <button type="button" className="danger" onClick={() => setDeleting(current)}>Delete mission…</button>}
         <button type="button" className="icon-button" aria-label="Refresh missions" title="Refresh" onClick={() => void missions.refresh()}><Icon name="refresh" size={14}/></button>
       </div>
     </header>
@@ -79,9 +76,36 @@ export function MissionsPanel({ collections, viewState, onShowSession, onShowPan
         <p>Describe the outcome. You can assign tasks to conversations in different workspaces on this Runner.</p>
         <NewMission onCreate={async (title, brief) => { const m = await missions.create(title, brief); choose(m.id); }}/>
       </div>}
-      {!creating && current && <MissionBoard key={current.id} missionId={current.id} collections={collections} viewState={viewState} onShowSession={onShowSession} onShowPanel={onShowPanel}/>}
+      {pinned === undefined && !creating && !current && missions.missions.length > 0 && <div className="mission-directory">
+        {open.map(m => <MissionRow key={m.id} mission={m} collections={collections} choose={choose}/>)}
+        {closed.length > 0 && <details><summary>Canceled missions ({closed.length})</summary>{closed.map(m => <MissionRow key={m.id} mission={m} collections={collections} choose={choose}/>)}</details>}
+      </div>}
+      {!creating && current && <MissionBoard key={current.id} missionId={current.id} postTarget={postTarget} collections={collections} viewState={viewState} onShowSession={onShowSession} onShowPanel={onShowPanel}/>}
+      {deleting && <NoteDialog title={`Delete “${deleting.title}”?`} confirm="Delete mission" danger
+        body="This stops mission activity and removes the mission from the list. Its workspaces, conversations, and audit history are kept."
+        onClose={() => setDeleting(undefined)} onConfirm={async () => {
+          await missions.update(deleting.id, { case: 'delete', value: true });
+          setDeleting(undefined);
+          choose('');
+        }}/>}
     </div>
   </section>;
+}
+
+function workspaceNames(mission: Mission, collections: Collection[]) {
+  const ids = new Set([mission.collectionId, ...mission.tasks.map(task => task.attempt?.collectionId)]);
+  return collections.filter(c => ids.has(c.id)).map(c => c.name).join(' · ');
+}
+
+function MissionRow({ mission, collections, choose }: { mission: Mission; collections: Collection[]; choose(id: string): void }) {
+  const attention = mission.tasks.find(task => task.gate || task.status === 'needs_you');
+  const decision = mission.pendingProcessDigest ? 'Approve process'
+    : pendingPlans([mission]).length ? 'Review plan'
+    : mission.missionGate || attention?.title;
+  return <button type="button" className="mission-directory-row" onClick={() => choose(mission.id)}>
+    <strong>{mission.title}</strong><span>{workspaceNames(mission, collections)}</span>
+    <small>{decision && !mission.canceled ? `Needs you · ${decision}` : missionSummary(mission)}</small>
+  </button>;
 }
 
 function NewMission({ onCreate, onCancel }: { onCreate(title: string, brief: string): Promise<void>; onCancel?(): void }) {
@@ -100,15 +124,16 @@ function NewMission({ onCreate, onCancel }: { onCreate(title: string, brief: str
   </form>;
 }
 
-type BoardProps = { missionId: string; collections: Collection[]; viewState?: ViewStateStore; onShowSession?(target: ViewTarget): void; onShowPanel?(kind: string, target?: ViewTarget): void };
+type BoardProps = { missionId: string; postTarget: string; collections: Collection[]; viewState?: ViewStateStore; onShowSession?(target: ViewTarget): void; onShowPanel?(kind: string, target?: ViewTarget): void };
 
-function MissionBoard({ missionId, collections, viewState, onShowSession, onShowPanel }: BoardProps) {
+function MissionBoard({ missionId, postTarget, collections, viewState, onShowSession, onShowPanel }: BoardProps) {
   const missions = useMissions();
   const mission = useMissionDetail(missionId, missions.put);
   const boardRef = useRef<HTMLDivElement>(null);
   const [adding, setAdding] = useState(false);
-  const [tab, setTab] = useState<MissionTab>(() => (readPreference(viewState, tabKey) as MissionTab) || 'board');
-  const chooseTab = (next: MissionTab) => { setTab(next); try { writePreference(viewState, tabKey, next); } catch { /* a convenience */ } };
+  const [tab, setTab] = useState<MissionTab>(() => (readPreference(viewState, tabKey + ':' + missionId) as MissionTab) || 'board');
+  const chooseTab = (next: MissionTab) => { setTab(next); try { writePreference(viewState, tabKey + ':' + missionId, next); } catch { /* a convenience */ } };
+  useEffect(() => { if (postTarget) setTab('messages'); }, [postTarget]);
   const [notice, setNotice] = useState<ReactNode>('');
   const [error, setError] = useState('');
   const [dialog, setDialog] = useState<{ kind: 'assign' | 'report' | 'reject' | 'cancel'; task: MissionTask }>();
@@ -121,6 +146,8 @@ function MissionBoard({ missionId, collections, viewState, onShowSession, onShow
     catch (e) { setError(message(e)); throw e; }
   };
   const firstTask = !mission.tasks.length && !mission.error && !mission.canceled;
+  const allCanceled = mission.tasks.length > 0 && mission.tasks.every(task => task.status === 'canceled');
+  const TaskList = allCanceled ? 'details' : 'div';
   const addTask = async (title: string, brief: string, blockedBy: string[]) => {
     await change({ case: 'addTask', value: { title, brief, blockedBy, goalId: '' } });
   };
@@ -138,11 +165,15 @@ function MissionBoard({ missionId, collections, viewState, onShowSession, onShow
   const goals = new Map(mission.goals.map(g => [g.id, g.title]));
   // A delivery verdict exists only under an approved plan that pins a spec.
   const contracted = mission.plans.some(p => p.state === 'approved' && !!p.contract);
+  const workspaces = workspaceNames(mission, collections);
   return <div ref={boardRef} className="mission-board" data-mission={mission.id}>
     <div className="mission-head">
-      <div className="mission-title"><h3>{mission.title}</h3>
-        <span className="mission-process" title={`Process ${mission.process}, pinned when the mission started (${mission.processDigest}). A report asks you to accept the task; only you can.`}>{mission.process === 'solo-pair' ? 'One agent per task' : mission.process} · you accept each task</span>
+      {mission.phases.length>0 && <ol aria-label="Mission phases" className="mission-phases">{mission.phases.map(p => <li key={p} aria-current={p===mission.phase?'step':undefined}>{p}</li>)}</ol>}
+      <div className="mission-title"><h3>{mission.title}</h3><ItemOriginChip snapshot={mission.origin}/>
+        {mission.process !== 'solo-pair' && <span className="mission-process" title={`Process ${mission.process}, pinned when the mission started (${mission.processDigest}). A report asks you to accept the task; only you can.`}>{mission.process}{mission.process === 'issue-to-pr' ? ' · owner approval at contract and delivery' : ' · you accept each task'}</span>}
       </div>
+      {workspaces && <p className="mission-workspaces">{workspaces}</p>}
+      <MissionTabs mission={mission} tab={tab} onTab={chooseTab}/>
       {!firstTask && <p className="mission-summary" role="status">{missionSummary(mission)}</p>}
       {tab === 'board' && attention && !mission.canceled && !mission.error && <div className="mission-next-decision">
         <button type="button" className="link-button" onClick={() => boardRef.current?.querySelector<HTMLElement>(`[data-task="${CSS.escape(attention.id)}"]`)?.focus()}>
@@ -157,24 +188,27 @@ function MissionBoard({ missionId, collections, viewState, onShowSession, onShow
       {mission.brief && <details className="mission-brief"><summary>Brief</summary><p>{mission.brief}</p></details>}
       {mission.error && <p className="missions-notice tone-warn">{mission.error}</p>}
     </div>
-    {firstTask && <section className="mission-first-task">
+    {tab === 'board' && <MissionGateCard mission={mission}
+      accept={task => void change({case:'accept',value:{taskId:task.id,note:''}}, 'Delivery accepted.').catch(() => {})}
+      reject={task => setDialog({kind:'reject',task})}/>}
+    {tab === 'board' && firstTask && <section className="mission-first-task">
       <h4>Start with one task</h4>
       <p>Choose a piece of this outcome that one conversation can deliver. You can pick its workspace when you assign it.</p>
       {!adding && <button type="button" className="primary" onClick={() => { chooseTab('board'); setAdding(true); }}>Add first task</button>}
       {adding && <AddTask mission={mission} onClose={() => setAdding(false)} onAdd={addTask}/>}
     </section>}
-    <OrchestratorStrip collections={collections} mission={mission} onNotice={setNotice} onError={setError} change={change}/>
     {notice && <p className="missions-notice" role="status">{notice}<button type="button" className="link-button" onClick={() => setNotice('')}>Dismiss</button></p>}
     {error && <p className="missions-error" role="alert">{error}<button type="button" className="link-button" onClick={() => setError('')}>Dismiss</button></p>}
-    <MissionTabs mission={mission} tab={tab} onTab={chooseTab}/>
     {tab === 'timeline' && <div role="tabpanel" id="mission-view-timeline" aria-labelledby="mission-tab-timeline"><MissionTimeline mission={mission} now={now}/></div>}
-    {tab === 'messages' && <div role="tabpanel" id="mission-view-messages" aria-labelledby="mission-tab-messages"><MissionMessages mission={mission} now={now}/></div>}
+    {tab === 'messages' && <div role="tabpanel" id="mission-view-messages" aria-labelledby="mission-tab-messages"><MissionMessages mission={mission} now={now} postTarget={postTarget} post={(text, taskIds, replyTo) => change({ case: "postMessage", value: { text, taskIds, replyTo } })}/></div>}
     {tab === 'leases' && <div role="tabpanel" id="mission-view-leases" aria-labelledby="mission-tab-leases"><MissionLeases mission={mission}/></div>}
     {tab === 'board' && <div role="tabpanel" id="mission-view-board" aria-labelledby="mission-tab-board">
     {!firstTask && !mission.canceled && !mission.error && (adding
       ? <AddTask mission={mission} onClose={() => setAdding(false)} onAdd={addTask}/>
       : <button type="button" className="mission-add-task" onClick={() => setAdding(true)}><Icon name="plus" size={13}/> Add task</button>)}
-    {mission.tasks.length > 0 && <div className="mission-columns">
+    {mission.tasks.length > 0 && <TaskList>
+      {allCanceled && <summary>Canceled tasks ({mission.tasks.length})</summary>}
+      <div className="mission-columns">
       {columns.map(column => <section key={column.key} className={`mission-column column-${column.key}`} aria-labelledby={`column-${mission.id}-${column.key}`}>
         <h4 id={`column-${mission.id}-${column.key}`}>{column.title}<span>{board[column.key].length}</span></h4>
         {!board[column.key].length && <p className="mission-column-empty">{column.empty}</p>}
@@ -186,7 +220,9 @@ function MissionBoard({ missionId, collections, viewState, onShowSession, onShow
           onReject={() => setDialog({ kind: 'reject', task })} onCancel={() => setDialog({ kind: 'cancel', task })}
           onNotice={setNotice} onError={setError}/>)}</ul>
       </section>)}
-    </div>}
+      </div>
+    </TaskList>}
+    <OrchestratorStrip collections={collections} mission={mission} onNotice={setNotice} onError={setError} change={change}/>
     <MissionHistory mission={mission} now={now}/>
     </div>}
     {dialog?.kind === 'assign' && <AssignDialog task={dialog.task} mission={mission} collections={collections} viewState={viewState} onClose={() => setDialog(undefined)}
@@ -204,7 +240,7 @@ function MissionBoard({ missionId, collections, viewState, onShowSession, onShow
       onClose={() => setDialog(undefined)} onConfirm={async note => { await change({ case: 'reject', value: { taskId: dialog.task.id, note } }, `Asked for changes on “${dialog.task.title}”.`); setDialog(undefined); }}/>}
     {dialog?.kind === 'cancel' && <NoteDialog title={`Cancel “${dialog.task.title}”?`} label="Why" placeholder="Optional" confirm="Cancel task" danger
       body="A canceled task takes no more reports or evidence. Its conversation keeps running until you stop it."
-      onClose={() => setDialog(undefined)} onConfirm={async note => { await change({ case: 'cancelTask', value: { taskId: dialog.task.id, reason: note } }, `Canceled “${dialog.task.title}”.`); setDialog(undefined); }}/>}
+      onClose={() => setDialog(undefined)} onConfirm={async note => { await change({ case: 'cancelTask', value: { taskId: dialog.task.id, reason: note } }, `Task canceled: ${dialog.task.title}`); setDialog(undefined); }}/>}
   </div>;
 }
 
@@ -296,7 +332,8 @@ function OrchestratorStrip({ collections, mission, onNotice, onError, change }: 
     {live.map(g => <div key={g.id} className="mission-orchestrator">
       <div className="mission-orchestrator-heading">
         <Icon name="subagent" size={13}/>
-        <button type="button" className="link-button" title="Open the orchestrator's conversation" onClick={() => open(g.conversationId, g.sessionId)}>{g.title || 'Orchestrator'}</button>
+        {g.conversationId === `mission:${mission.id}` ? <span>{g.title}</span> :
+          <button type="button" className="link-button" title="Open the orchestrator's conversation" onClick={() => open(g.conversationId, g.sessionId)}>{g.title || 'Orchestrator'}</button>}
         <span className="mission-orchestrator-count">{g.liveChildren}/{g.ceiling?.maxChildren} agents</span>
       </div>
       {g.ceiling && <span className="mission-orchestrator-ceiling">{[
@@ -317,7 +354,7 @@ function OrchestratorStrip({ collections, mission, onNotice, onError, change }: 
       {g.budgetState === 'exhausted' && <BudgetStop mission={mission} grantId={g.id} cap={g.ceiling?.budgetUsd || 0} spent={g.spentUsd} reserved={g.reservedUsd} change={change}/>}
     </div>)}
     {(() => { const held = reviewHeld(mission); return held && live.length > 0 && <p className="missions-notice tone-warn mission-review-held" role="status"><Icon name="pending" size={13}/> {held.waiting === 1 ? '1 task waits' : `${held.waiting} tasks wait`} for your review; new agents are held until you accept or send back work.</p>; })()}
-    {!live.length && <button type="button" className="mission-orchestrate" disabled={!candidates.length} title={candidates.length ? 'Let one of your conversations start and drive agents for this mission' : 'Open a conversation first'} onClick={() => setGranting(true)}><Icon name="subagent" size={13}/> Let a conversation run agents…</button>}
+    {!live.length && <button type="button" className="mission-orchestrate" disabled={!candidates.length} title={candidates.length ? 'Let one of your conversations start and drive agents for this mission' : 'Open a conversation first'} onClick={() => setGranting(true)}><Icon name="subagent" size={13}/> Choose an orchestrator</button>}
     {granting && <GrantDialog collections={collections} missionId={mission.id} candidates={candidates} onClose={() => setGranting(false)}/>}
   </div>;
 }
@@ -442,7 +479,7 @@ function latestConversations(sessions: readonly Session[]): Session[] {
   return [...rows.values()].filter(s => !s.successorExecutionId).sort((a, b) => Number(b.createdAtUnixMillis - a.createdAtUnixMillis));
 }
 
-function NoteDialog({ title, label, placeholder, confirm, body, required, danger, onClose, onConfirm }: { title: string; label: string; placeholder: string; confirm: string; body?: string; required?: boolean; danger?: boolean; onClose(): void; onConfirm(note: string): Promise<void> }) {
+function NoteDialog({ title, label, placeholder, confirm, body, required, danger, onClose, onConfirm }: { title: string; label?: string; placeholder?: string; confirm: string; body?: string; required?: boolean; danger?: boolean; onClose(): void; onConfirm(note: string): Promise<void> }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { dialog.current?.showModal(); }, []);
   const [note, setNote] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
@@ -455,7 +492,7 @@ function NoteDialog({ title, label, placeholder, confirm, body, required, danger
     <DialogHeader><h2>{title}</h2><button type="button" aria-label="Close" disabled={busy} onClick={onClose}>×</button></DialogHeader>
     <form onSubmit={submit}>
       {body && <p className="mission-muted">{body}</p>}
-      <label>{label}<textarea autoFocus rows={3} value={note} maxLength={2048} placeholder={placeholder} onChange={e => setNote(e.target.value)} onKeyDown={event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) event.currentTarget.form?.requestSubmit(); }}/></label>
+      {label && <label>{label}<textarea autoFocus rows={3} value={note} maxLength={2048} placeholder={placeholder} onChange={e => setNote(e.target.value)} onKeyDown={event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) event.currentTarget.form?.requestSubmit(); }}/></label>}
       {error && <p className="missions-error" role="alert">{error}</p>}
       <footer><button type="button" disabled={busy} onClick={onClose}>Back</button><button className={danger ? 'danger' : 'primary'} disabled={busy || (required && !note.trim())}>{busy ? 'Saving…' : confirm}</button></footer>
     </form>

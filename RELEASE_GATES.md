@@ -113,18 +113,21 @@ and choose the branch and **full**. Manual runs default to full.
 | Catalog, spelling, export, private-file checks | Yes | Yes |
 | TypeScript, client and worker tests | Yes | Yes |
 | Codefly and Buf regeneration, wire compatibility | Yes | Yes |
-| Linux Go | Format, vet and the tests (`make test`) | Format, vet, the tests and restart race checks |
-| macOS Go and launcher | — | Full tests, restart race checks and launcher tests |
-| macOS Tauri | — | Build, format, tests and clippy |
+| Linux Go | Format, vet and the tests (`make test`); restart race checks when the change touches the restart packages | Format, vet, the tests and restart race checks |
+| macOS Go and launcher | When the change touches the launcher scripts | Full tests, restart race checks and launcher tests |
+| macOS Tauri | When the change touches the Tauri crate or the snippet helper | Build, format, tests and clippy |
 | Playwright | Every UI gate, across ten shards | Every UI gate, across ten shards |
 
 Both profiles publish the `ci` result. Fast CI runs the Go, client and worker
 unit suites and every UI gate before merge. When it ran only a few UI gates,
 changes that broke the others merged, and later failures went unseen while
-`main` was red (2026-11-25 to 2026-11-30). It does not run the launcher
-suite (`make test-environments`) or the Tauri crate's tests, which need macOS:
-a change to the launcher or the desktop host is qualified by a manual full run
-or by the push to `main`. What a packaged desktop build does to the pages it
+`main` was red (2026-11-25 to 2026-11-30). The launcher suite
+(`make test-environments`), the Tauri crate's tests and the restart race checks
+run on a pull request only when it changes what they check
+(`scripts/ci-changes.mjs`, from the files the pull request changes; a change to
+`ci.yml` or the `Makefile` runs them all). Before that rule, a pull request that
+added Tauri commands merged its tests unrun, and only a hand-run
+`make check-desktop` caught that three of them checked no caller. What a packaged desktop build does to the pages it
 serves is checked on every pull request by the `packaged-pages` gate
 (`scripts/test-packaged-pages.mjs`): it builds the desktop UI, serves it under
 the app's Content-Security-Policy as Tauri rewrites it, and fails when the
@@ -251,6 +254,21 @@ it tested mixes modules served before the edit with modules compiled after.
 relative to a short calibration conversation opened alongside it. The
 absolute budgets apply only with `PERF_STRICT=1`, on a quiet machine.
 
+### Review screenshots are not checks
+
+A suite's `.cache/*.png` screenshots are for people reviewing a run, uploaded
+when a shard fails; nothing reads them back. Capturing one needs the page's
+renderer to produce a frame, which a loaded runner can delay past a step's
+timeout after every assertion of the step has passed (new-task in CI run
+47587477199: "fonts loaded", then the screenshot's timeout). Take them with
+`reviewShot` (`scripts/fixtures/review-shot.mjs`): within the step's own
+timeout, a frame not produced in time is skipped and logged, and any other
+failure still fails the gate. It never waits longer or retries
+(`scripts/review-shot.test.ts` reproduces the stall). Every suite's review
+screenshots go through it, pages and elements alike. A screenshot whose image
+is used (a fake page serving it as content) stays a plain call, and so do the
+few that already end in `.catch(() => {})`, which can never fail a gate.
+
 ### Flaky in CI
 
 GitHub's runners are slower than a development machine (a few cores, a
@@ -274,6 +292,33 @@ moved the focus, where typed text landed, and where each press and release went.
 use it because each has rarely lost text it typed, in WebKit. `chat-polish` and
 `terminal` use it because a click has rarely done nothing. Neither cause has been
 found yet. It retries nothing.
+
+### When a UI gate fails: its evidence
+
+A UI gate that fails leaves what explains it, so a flake that does not reproduce
+here still explains itself on its next occurrence. `fixtures/playwright.mjs`
+records it for every browser the suite launches, with no change to the suite:
+
+- a Playwright trace of each browser context: every action with its timing and
+  wait log, console messages, network and page errors. On a `--retry-flaky`
+  rerun, which runs only after a failure, the trace also keeps the DOM at every
+  action (`LAZYBOX_UI_TRACE=full`). A first attempt stays lean, because that DOM
+  cost passing suites a fifth to a quarter of their time;
+- each open page's final screenshot (`page-<n>.png`), DOM (`page-<n>.html`) and
+  accessibility tree (`page-<n>.aria.yml`), taken as the context closes.
+
+It is written privately as each context closes and kept only when the suite
+exits non-zero; a passing run deletes it. The gate runner gives each gate and
+attempt its own folder, `.cache/ui-failures/<gate>/attempt-<n>/` (cleared at a
+gate's first attempt), so a retry that passes keeps the failing attempt's
+evidence. A suite run directly keeps it in `.cache/ui-failures/<suite>/`. CI
+uploads the folder as the shard's `ui-failures-<shard>` artifact whenever it
+has any, and the job summary names it. Open a trace with
+`npx playwright show-trace <folder>/context-1/trace.zip`.
+
+Capturing never fails a gate: every step is bounded, and a step that cannot be
+taken (a renderer too busy to draw a screenshot, as with review screenshots
+above) is skipped and noted on stderr.
 
 Staging and `make check-release` never retry: `--retry-flaky` is refused for
 any profile but `ui`, a receipt from a retrying run is marked `retryFlaky`, and

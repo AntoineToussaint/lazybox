@@ -5,6 +5,7 @@ import { PREVIEW_CHARS, languageLabel } from './attachment-boxes';
 import { Icon } from './Icons';
 import { useBackdropDismiss } from './dismiss';
 import './attachments.css';
+import { HighlightedCode } from './HighlightedCode';
 
 /** How long a pointer rests on a box before its preview opens; passing over one does not flash it. */
 export const HOVER_DELAY_MS = 160;
@@ -74,18 +75,28 @@ export function BoxPreview({ id, anchor, size, interactive, onKeep, onLeave, onC
   const [placement, setPlacement] = useState<PreviewPlacement | null>(null);
   const card = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const place = () => setPlacement(placePreview(anchor.getBoundingClientRect(), size, { width: window.innerWidth, height: window.innerHeight }, { share: 0.6, chrome: { width: 0, height: 0 }, minCardWidth: 0 }));
+    const place = () => setPlacement(placePreview(anchor.getBoundingClientRect(), size, { width: window.innerWidth, height: window.innerHeight }, { share: 0.6, chrome: { width: 0, height: 0 }, minCardWidth: 0, gap: interactive ? 0 : 10 }));
     place();
     window.addEventListener('resize', place);
     return () => window.removeEventListener('resize', place);
-  }, [anchor, size.width, size.height]);
+  }, [anchor, size.width, size.height, interactive]);
   useEffect(() => {
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+    };
+    document.addEventListener('keydown', escape, true);
     const scrolled = (event: Event) => { if (event.target instanceof Node && event.target.contains(anchor) && !card.current?.contains(event.target)) onClose(); };
     window.addEventListener('scroll', scrolled, true);
-    return () => window.removeEventListener('scroll', scrolled, true);
+    return () => {
+      document.removeEventListener('keydown', escape, true);
+      window.removeEventListener('scroll', scrolled, true);
+    };
   }, [anchor, onClose]);
   return createPortal(<div id={id} ref={card} className={`attachment-preview attachment-card-preview ${className}`} role="tooltip" data-interactive={interactive || undefined} data-placed={placement ? placement.side : undefined}
-    style={placement ? { left: placement.left, top: placement.top, width: placement.width, maxHeight: placement.height } : undefined}
+    style={placement ? { left: placement.left, top: placement.top, width: placement.width, height: interactive ? placement.height : undefined, maxHeight: placement.height } : undefined}
     onPointerEnter={interactive ? onKeep : undefined} onPointerLeave={interactive ? onLeave : undefined}>
     {children}
   </div>, document.body);
@@ -98,7 +109,7 @@ const caption = (language: string, details: string) => [language && !details.inc
 export function TextPreview({ name, text, language, details }: { name: string; text: string; language: string; details: string }) {
   const shown = text.length > PREVIEW_CHARS ? text.slice(0, PREVIEW_CHARS) : text;
   return <>
-    <pre className="attachment-text-preview" data-language={language || undefined} tabIndex={-1}>{shown}{shown.length < text.length && <span className="attachment-text-more">{'\n'}… {Math.ceil((text.length - shown.length) / 1024)} KiB more</span>}</pre>
+    <pre className="attachment-text-preview" data-language={language || undefined} tabIndex={-1}><HighlightedCode text={shown} language={language}/>{shown.length < text.length && <span className="attachment-text-more">{'\n'}… {Math.ceil((text.length - shown.length) / 1024)} KiB more</span>}</pre>
     <div className="attachment-preview-caption"><span>{name}</span><small>{caption(language, details)}</small></div>
   </>;
 }
@@ -114,15 +125,17 @@ export function DetailsPreview({ name, lines }: { name: string; lines: string[] 
  * "PDF · 12 pages · 1.2 MiB"). The same size in the composer and in a sent
  * message; a remove button and a ⋯ menu in the composer.
  */
-export function CardBox({ icon, thumb, title, subtitle, label, variant, state, preview, previewSize, interactive, onOpen, onRemove, onMove, menu, removeLabel, disabled, note }: {
+export function CardBox({ icon, thumb, title, subtitle, label, variant, state, preview, previewSize, interactive, clickPreviewOnly, onOpen, onRemove, onMove, menu, removeLabel, disabled, note }: {
   icon: string; /** A picture shown in the icon's place (a PDF's first page). */ thumb?: string; title: string; subtitle: string; label: string; variant: 'composer' | 'sent'; state?: 'loading' | 'ready';
-  preview?: ReactNode; previewSize?: { width: number; height: number }; interactive?: boolean;
+  preview?: ReactNode; previewSize?: { width: number; height: number }; interactive?: boolean; clickPreviewOnly?: boolean;
   onOpen?(): void; onRemove?(): void; onMove?(by: -1 | 1): void; menu?: ReactNode; removeLabel?: string; disabled?: boolean; note?: string;
 }) {
   const button = useRef<HTMLButtonElement>(null);
   const hover = useBoxPreview();
   const previewId = useId();
   const [pinned, setPinned] = useState(false);
+  const { hide } = hover;
+  const closePreview = useCallback(() => { hide(); setPinned(false); }, [hide]);
   // A box with nothing to open shows its details on a click or a tap: the preview, held open.
   const open = onOpen ?? (() => setPinned(value => !value));
   useEffect(() => { if (!pinned) return; const close = (event: PointerEvent) => { if (!button.current?.contains(event.target as Node) && !document.getElementById(previewId)?.contains(event.target as Node)) setPinned(false); }; document.addEventListener('pointerdown', close, true); return () => document.removeEventListener('pointerdown', close, true); }, [pinned, previewId]);
@@ -130,15 +143,15 @@ export function CardBox({ icon, thumb, title, subtitle, label, variant, state, p
   return <>
     <button ref={button} type="button" className={`attachment-box ${variant === 'composer' ? 'draft-box' : 'sent-box'}`} data-state={state} aria-label={label} title={note}
       aria-describedby={showing ? previewId : undefined} aria-haspopup={onOpen ? 'dialog' : undefined} aria-expanded={onOpen ? undefined : pinned}
-      {...hover.anchorProps(interactive)}
-      onKeyDown={boxKeys({ onRemove: disabled ? undefined : onRemove, onMove: disabled ? undefined : onMove, preview: hover.preview || pinned, hide: () => { hover.hide(); setPinned(false); } })}
+      {...(clickPreviewOnly ? {} : hover.anchorProps(interactive))}
+      onKeyDown={boxKeys({ onRemove: disabled ? undefined : onRemove, onMove: disabled ? undefined : onMove, preview: hover.preview || pinned, hide: closePreview })}
       onClick={event => { if (onOpen) event.currentTarget.focus({ preventScroll: true }); hover.hide(); open(); }}>
       {thumb ? <img className="attachment-box-page" src={thumb} alt="" decoding="async" draggable={false}/> : <span className="attachment-box-icon" aria-hidden="true"><Icon name={icon} size={20}/></span>}
       <span className="attachment-box-text"><span className="attachment-box-title">{title}</span><small>{subtitle}</small></span>
     </button>
     {menu}
     {onRemove && <button type="button" className="attachment-remove" aria-label={removeLabel} title="Remove" disabled={disabled} onClick={onRemove}><Icon name="close" size={12}/></button>}
-    {showing && <BoxPreview id={previewId} anchor={button.current!} size={previewSize ?? { width: 320, height: 140 }} interactive={interactive} onKeep={hover.keep} onLeave={hover.linger} onClose={() => { hover.hide(); setPinned(false); }}>{preview}</BoxPreview>}
+    {showing && <BoxPreview id={previewId} anchor={button.current!} size={previewSize ?? { width: 320, height: 140 }} interactive={interactive} onKeep={hover.keep} onLeave={hover.linger} onClose={closePreview}>{preview}</BoxPreview>}
   </>;
 }
 
@@ -173,7 +186,7 @@ export function TextViewer({ name, text, language, details, editable, onSave, on
       <button type="button" className="icon-button" aria-label="Close" onClick={onClose}><Icon name="close"/></button></header>
     {editable
       ? <textarea ref={field} className="text-viewer-body" aria-label={`Text of ${name}`} spellCheck={false} value={draft} onChange={event => setDraft(event.target.value)} data-language={language || undefined}/>
-      : <pre className="text-viewer-body" tabIndex={0} aria-label={`Text of ${name}`} data-language={language || undefined}>{text}</pre>}
+      : <pre className="text-viewer-body" tabIndex={0} aria-label={`Text of ${name}`} data-language={language || undefined}><HighlightedCode text={text} language={language}/></pre>}
     <footer>
       <button type="button" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button>
       {onInline && <button type="button" onClick={() => onInline(draft)} title="Put this text in the message instead of attaching it">Insert inline</button>}

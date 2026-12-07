@@ -97,9 +97,9 @@ func TestBriefSendsTestsThroughTheIsolatedCheckout(t *testing.T) {
 				t.Errorf("%s brief still sends tests to the read-only shell (%q):\n%s", name, stale, brief)
 			}
 		}
-		// What is left to `lazybox run` is said to write nothing.
-		if run := strings.Index(brief, "Use `lazybox run -- <command>`"); run < 0 || !strings.Contains(brief[run:], "only for commands that write nothing") {
-			t.Errorf("%s brief leaves `lazybox run` without its limit:\n%s", name, brief)
+		// Git comparisons also have an explicit read-only entry point.
+		if !strings.Contains(brief, "command tool’s review_diff action") {
+			t.Errorf("%s brief omits the read-only Git comparison tool", name)
 		}
 	}
 }

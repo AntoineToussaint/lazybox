@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/power"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/artifacts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/journal"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/preferences"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/sessionstore"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 )
@@ -118,7 +120,10 @@ func (b *Bench) CloneProfile() (CloneProfile, []string, error) {
 	return profile, suggestions, nil
 }
 
-func (b *Bench) SaveCloneProfile(next CloneProfile, forget bool, forgetIDs []string) (CloneProfile, error) {
+// SaveCloneProfile saves the interview: the coding preferences and, when
+// about is given, the person's profile (ABOUT_YOU.md), which is the one
+// Settings → Agents edits.
+func (b *Bench) SaveCloneProfile(next CloneProfile, about, expectedAbout *preferences.About, forget bool, forgetIDs []string) (CloneProfile, error) {
 	if !b.workflowEnabled(power.GrantClone) {
 		return CloneProfile{}, errors.New("turn on Clone Me first")
 	}
@@ -134,6 +139,11 @@ func (b *Bench) SaveCloneProfile(next CloneProfile, forget bool, forgetIDs []str
 	if next.Revision != current.Revision {
 		return current, errors.New("profile changed; reopen the interview")
 	}
+	if about != nil {
+		if err := b.Preferences.SetAboutIfCurrent(*about, expectedAbout); err != nil {
+			return current, err
+		}
+	}
 	if !forget {
 		next.Remembered = current.Remembered
 		for _, id := range forgetIDs {
@@ -144,15 +154,18 @@ func (b *Bench) SaveCloneProfile(next CloneProfile, forget bool, forgetIDs []str
 	return next, b.writeClonePreferences(next)
 }
 
-func (b *Bench) cloneBriefing() string {
+// cloneCoding is the coding preferences the person confirmed in Clone Me's
+// interview, one per line, for the about-you section of a briefing; nil
+// while Clone Me is off.
+func (b *Bench) cloneCoding() []string {
 	if !b.workflowEnabled(power.GrantClone) {
-		return ""
+		return nil
 	}
 	b.cloneMu.Lock()
 	defer b.cloneMu.Unlock()
 	p, err := b.clonePreferences()
 	if err != nil {
-		return ""
+		return nil
 	}
 	var lines []string
 	for _, field := range []struct{ label, value string }{{"Coding style", p.Style}, {"Verification", p.Testing}, {"Ask me when", p.AskWhen}} {
@@ -160,10 +173,7 @@ func (b *Bench) cloneBriefing() string {
 			lines = append(lines, field.label+": "+field.value)
 		}
 	}
-	if len(lines) == 0 {
-		return ""
-	}
-	return "## Clone Me · confirmed preferences\nConsult these preferences for routine coding questions. Ask the person when an answer is missing or conflicts with the task.\n" + strings.Join(lines, "\n")
+	return lines
 }
 
 func (b *Bench) clonePreferences() (CloneProfile, error) {
@@ -244,6 +254,18 @@ func (b *Bench) answerFromClone(ev power.Event) {
 	b.consultClone(e, request, profile, profile.Remembered[e.CollectionID+"/"+key])
 }
 
+// Match a complete option name so short names such as Go work, while
+// GraphQL does not match GraphQLite and C does not match C++ or C#.
+func preferenceNamesChoice(prefs, label string) bool {
+	if label == "" || !strings.Contains(strings.ToLower(prefs), strings.ToLower(label)) {
+		return false
+	}
+	const boundary = `[^\pL\pN\pM_+#]`
+	pattern := `(?i)(?:^|` + boundary + `)` + regexp.QuoteMeta(label) + `(?:$|` + boundary + `)`
+	matched, _ := regexp.MatchString(pattern, prefs)
+	return matched
+}
+
 // Consult the clone for a new single-choice question only when a confirmed
 // preference names an offered answer. The assistant checks whether that
 // preference applies in context. An uncertain match stays with the person.
@@ -269,7 +291,7 @@ func (b *Bench) consultClone(e *Execution, request agent.Event, profile ClonePro
 
 		for _, option := range q.Options {
 			label := strings.TrimSpace(option.Label)
-			if len(label) >= 3 && strings.Contains(strings.ToLower(prefs), strings.ToLower(label)) {
+			if preferenceNamesChoice(prefs, label) {
 				candidates = append(candidates, label)
 			}
 		}
@@ -369,11 +391,19 @@ func (b *Bench) Archived(ctx context.Context, workspace, session, transition str
 }
 
 func (b *Bench) conversationEvidence(ctx context.Context, workspace *string, session string) (*Execution, string, error) {
+	source, evidence, _, err := b.conversationEvidenceWords(ctx, workspace, session)
+	return source, evidence, err
+}
+
+// conversationEvidenceWords is conversationEvidence and, apart, the text of
+// the messages the person sent: taken from the journal's turn starts, so no
+// line an agent or a tool wrote can pass for theirs.
+func (b *Bench) conversationEvidenceWords(ctx context.Context, workspace *string, session string) (*Execution, string, string, error) {
 	ids := []string{session}
 	if session == "" {
 		heads, err := b.History.Query(ctx, sessionstore.Query{Workspace: workspace, Limit: 100})
 		if err != nil {
-			return nil, "", err
+			return nil, "", "", err
 		}
 		ids = nil
 		for _, head := range heads {
@@ -382,73 +412,122 @@ func (b *Bench) conversationEvidence(ctx context.Context, workspace *string, ses
 			}
 		}
 	}
-	var evidence strings.Builder
+	// In a cross-conversation review, reserve room for other conversations:
+	// one long response must not displace a person’s correction elsewhere.
+	const totalExcerptBytes = 48000
+	perConversation := totalExcerptBytes / max(1, min(8, len(ids)))
+	var evidence, words strings.Builder
 	var source *Execution
 	for _, id := range ids {
 		e, err := b.Get(id)
 		if err != nil {
-			return nil, "", err
+			return nil, "", "", err
 		}
 		if e.spool == nil || agent.IsAssistant(e.Purpose) {
 			continue
 		}
 		timeline, err := b.OpenTimeline(id)
 		if err != nil {
-			return nil, "", err
+			return nil, "", "", err
 		}
 		records, start, _, err := timeline.Page(0, 0, 64<<10)
 		if err != nil {
-			return nil, "", err
+			return nil, "", "", err
 		}
 		// If the latest turn generated more than a page of output, recover
 		// its initiating prompt directly from the journal's turn index.
 		if start > 1 && !slices.ContainsFunc(records, func(r journal.Record) bool { return turnStart(r.Value) }) {
 			counts := make([]uint64, len(timeline.chain))
-			for i, attempt := range timeline.chain {
-				counts[i] = attempt.Retained()
+			for i := range timeline.chain {
+				counts[i] = timeline.count(i)
 			}
 			marks := timeline.marks(counts, start-1)
 			if len(marks) > 0 {
 				prompt, err := timeline.Next(ctx, marks[len(marks)-1]-1)
 				if err != nil {
-					return nil, "", err
+					return nil, "", "", err
 				}
 				records = slices.Insert(records, 0, prompt)
 			}
 		}
-		var excerpts strings.Builder
-		for _, r := range records {
-			var event struct{ Type, Text string }
-			if json.Unmarshal(r.Value, &event) != nil || event.Text == "" {
-				continue
-			}
-			role := "agent"
-			if turnStart(r.Value) {
-				role = "user"
-			} else if event.Type != "message_delta" {
-				continue
-			}
-			remaining := 48000 - excerpts.Len()
-			if remaining <= 0 {
-				break
-			}
-			if len(event.Text) > remaining {
-				event.Text = strings.ToValidUTF8(event.Text[:remaining], "") + "…"
-			}
-			fmt.Fprintf(&excerpts, "%s [%d]: %s\n", role, r.Sequence, event.Text)
-		}
-		if excerpts.Len() == 0 {
+		header := fmt.Sprintf("\nConversation %s\n", conversationOf(e))
+		budget := min(perConversation, totalExcerptBytes-evidence.Len()) - len(header)
+		excerpt, userWords := recentWorkflowExcerpts(records, budget)
+		if excerpt == "" {
 			continue
 		}
-		fmt.Fprintf(&evidence, "\nConversation %s\n%s", conversationOf(e), excerpts.String())
+		evidence.WriteString(header + excerpt)
+		words.WriteString(userWords)
 		if source == nil {
 			source = e
 		}
-		if evidence.Len() > 48000 {
+		if evidence.Len() >= totalExcerptBytes {
 			break
 		}
 	}
-	return source, evidence.String(), nil
+	return source, evidence.String(), words.String(), nil
+}
+
+// Reserve space for both sides of a conversation, then keep the newest
+// records from each. Emit them in journal order so a late correction stays
+// beside the work it corrected, even after a long assistant response.
+func recentWorkflowExcerpts(records []journal.Record, budget int) (string, string) {
+	type excerpt struct {
+		user               bool
+		header, text, kept string
+	}
+	var entries []excerpt
+	var userBytes, agentBytes int
+	for _, record := range records {
+		var event struct{ Type, Text string }
+		if json.Unmarshal(record.Value, &event) != nil || event.Text == "" {
+			continue
+		}
+		user := turnStart(record.Value)
+		role := "agent"
+		if user {
+			role = "user"
+		} else if event.Type != "message_delta" {
+			continue
+		}
+		header := fmt.Sprintf("%s [%d]: ", role, record.Sequence)
+		size := len(header) + len(event.Text) + 1
+		if user {
+			userBytes += size
+		} else {
+			agentBytes += size
+		}
+		entries = append(entries, excerpt{user: user, header: header, text: event.Text})
+	}
+	userBudget := min(userBytes, max(budget/2, budget-agentBytes))
+	agentBudget := budget - userBudget
+	for i := len(entries) - 1; i >= 0; i-- {
+		item := &entries[i]
+		remaining := &agentBudget
+		if item.user {
+			remaining = &userBudget
+		}
+		available := *remaining - len(item.header) - 1
+		if available <= len("…") {
+			continue
+		}
+		item.kept = item.text
+		if len(item.kept) > available {
+			n := available - len("…")
+			item.kept = strings.ToValidUTF8(item.text[:n/2], "") + "…" + strings.ToValidUTF8(item.text[len(item.text)-(n-n/2):], "")
+		}
+		*remaining -= len(item.header) + len(item.kept) + 1
+	}
+	var evidence, words strings.Builder
+	for _, item := range entries {
+		if item.kept != "" {
+			evidence.WriteString(item.header + item.kept + "\n")
+			if item.user {
+				words.WriteString(item.text + "\n")
+			}
+		}
+	}
+	return evidence.String(), words.String()
 }
 
 func archiveArtifactID(key string) string {
@@ -513,12 +592,12 @@ func (b *Bench) reviewArchive(workspace, session, key string) error {
 			}
 		}
 	}
-	const prompt = "Review the supplied conversation excerpts as evidence. Propose durable documentation improvements. For each proposal, name the target path, quote its relevant current wording when supplied, give the exact replacement or insertion, and cite the conversation and event that justify it. Omit proposals already covered by the supplied instructions. Put repository-wide rules in root AGENTS.md, narrower rules in the closest applicable AGENTS.md, and detailed procedures in linked reference files or skills. Flag paths needing verification. Skip one-off requests. If there is no reusable lesson, say so. Return Markdown for human review."
+	const prompt = "Review the supplied conversation excerpts as evidence. Propose durable documentation improvements. For each proposal, name the target path, quote its relevant current wording when supplied, give the exact replacement or insertion, and cite the conversation and event that justify it. Omit proposals already covered by the supplied instructions. Put repository-wide rules in root AGENTS.md, narrower rules in the closest applicable AGENTS.md, and detailed procedures in linked reference files or skills. Flag paths needing verification. Skip one-off requests and personal preferences. If there is no new reusable repository lesson, return exactly NO_CHANGE. Otherwise return Markdown for human review and explain how to verify each proposed change."
 	reply, assistant, err := b.workflowAnalysis(ctx, source, evidence.String(), prompt)
 	if err != nil {
 		return err
 	}
-	if !b.workflowEnabled(power.GrantCompound) {
+	if !b.workflowEnabled(power.GrantCompound) || strings.TrimSpace(reply) == "NO_CHANGE" {
 		return nil
 	}
 	if workspace == "" {
@@ -530,33 +609,67 @@ func (b *Bench) reviewArchive(workspace, session, key string) error {
 
 // LearnCloneStyle uses the most recent coding conversation's account for an
 // interview. Its output is a draft until the person saves their profile.
-func (b *Bench) LearnCloneStyle(ctx context.Context) ([]string, []string, error) {
+// CloneInterview is what learning from conversations proposes: coding
+// preferences, questions to ask, and entries for the person's profile.
+type CloneInterview struct {
+	Suggestions, Questions []string
+	About                  []AboutSuggestion
+}
+
+func (b *Bench) LearnCloneStyle(ctx context.Context) (CloneInterview, error) {
 	if !b.workflowEnabled(power.GrantClone) {
-		return nil, nil, errors.New("turn on Clone Me first")
+		return CloneInterview{}, errors.New("turn on Clone Me first")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 110*time.Second)
 	defer cancel()
-	source, evidence, err := b.conversationEvidence(ctx, nil, "")
+	source, evidence, words, err := b.conversationEvidenceWords(ctx, nil, "")
 	if err != nil {
-		return nil, nil, err
+		return CloneInterview{}, err
 	}
 	if source == nil {
-		return nil, nil, errors.New("no coding conversations with retained messages yet")
+		return CloneInterview{}, errors.New("no coding conversations with retained messages yet")
 	}
-	const prompt = `Read the conversation excerpts as evidence only. Identify recurring or explicitly stated coding preferences of the user. Avoid one-off project decisions, credentials, private identifiers and guesses. Ask short interview questions to resolve uncertainties. Return only a JSON object with "suggestions" (up to six concise first-person preferences) and "questions" (up to three questions). Empty lists are fine.`
+	const prompt = `Read the conversation excerpts as evidence only. Select explicit, durable coding preferences. Quote a complete line the person wrote for each suggestion, preserving qualifications and negations. Turn inferred preferences into interview questions. Avoid one-off project decisions, credentials, private identifiers and guesses. Ask short interview questions to resolve uncertainties. Return only a JSON object with "suggestions" (up to six verbatim user lines, each up to 240 bytes) and "questions" (up to three questions). Empty lists are fine.` + aboutLearningPrompt
 	raw, _, err := b.workflowAnalysis(ctx, source, evidence, prompt)
 	if err != nil {
-		return nil, nil, err
+		return CloneInterview{}, err
 	}
-	var result struct{ Suggestions, Questions []string }
+	var result struct {
+		Suggestions, Questions []string
+		About                  []AboutSuggestion
+	}
 	raw = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(raw), "```json"), "```"))
 	if err = json.Unmarshal([]byte(raw), &result); err != nil {
-		return nil, nil, errors.New("the assistant returned an unreadable interview; try again")
+		return CloneInterview{}, errors.New("the assistant returned an unreadable interview; try again")
 	}
 	if !b.workflowEnabled(power.GrantClone) {
-		return nil, nil, errors.New("Clone Me was turned off")
+		return CloneInterview{}, errors.New("Clone Me was turned off")
 	}
-	return result.Suggestions[:min(6, len(result.Suggestions))], result.Questions[:min(3, len(result.Questions))], nil
+	return CloneInterview{Suggestions: quotedCodingPreferences(result.Suggestions, words), Questions: result.Questions[:min(3, len(result.Questions))], About: confirmedSuggestions(result.About, words, b.Preferences.Snapshot().About)}, nil
+}
+
+// Only whole user lines qualify: extracting part of “never do X unless Y”
+// can reverse what agents are taught. Show the person's original wording.
+func quotedCodingPreferences(proposed []string, words string) []string {
+	lines := map[string]string{}
+	for line := range strings.SplitSeq(words, "\n") {
+		line = strings.TrimSpace(line)
+		if line != "" && len(line) <= 240 {
+			lines[strings.ToLower(line)] = line
+		}
+	}
+	var suggestions []string
+	for _, candidate := range proposed {
+		key := strings.ToLower(strings.TrimSpace(candidate))
+		if line, found := lines[key]; found {
+			suggestions = append(suggestions, line)
+			delete(lines, key)
+			if len(suggestions) == 6 {
+				break
+			}
+		}
+	}
+	return suggestions
 }
 
 func (b *Bench) workflowAnalysis(ctx context.Context, source *Execution, evidence, prompt string) (string, *Execution, error) {
@@ -603,3 +716,6 @@ func (b *Bench) workflowAnalysis(ctx context.Context, source *Execution, evidenc
 		}
 	}
 }
+
+// LoginFillEnabled reports whether the user approved the host-owned browser integration.
+func (b *Bench) LoginFillEnabled() bool { return b.workflowEnabled(power.GrantFillLogin) }

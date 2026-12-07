@@ -1,4 +1,4 @@
-import { sameModel } from './slash-commands';
+import { sameModel } from './conversation-model';
 import { useProviderAvailability } from './useProviderAvailability';
 
 export function ReasoningEffort({ provider, model, value, disabled, onChange }: {

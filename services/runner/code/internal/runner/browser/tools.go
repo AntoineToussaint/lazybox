@@ -459,6 +459,10 @@ func (m *Manager) Control(ctx context.Context, c Caller, action, raw string) (St
 			m.logLocked(b, Action{Kind: "take_over", Actor: "person", Summary: "You took over; " + agentName + " waits", Status: "done", URL: b.page.URL})
 		}
 	case "give_back":
+		if b.fillingLogin {
+			m.mu.Unlock()
+			return State{}, errors.New("wait for the login fill to finish")
+		}
 		if b.controller == "person" {
 			b.controller = "agent"
 			signalLocked(b)

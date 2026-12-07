@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { fetch as nativeFetch } from '@tauri-apps/plugin-http';
+import { runnerFetch } from './runner-fetch';
 import { getAppearance, subscribeAppearance, MissionWindow, AgentWindow, ArtifactExportContext, ArtifactWindow, OpenHtmlInBrowserContext, PREFERENCE_EVENT, WebWindow, WindowControls, WindowErrorBoundary, Workspace, configureContextMenus, configureExternalTerminal, configureSystemSounds, configureTitleBar, configureVoice, installLinkRouting, openInViewer, runMenuAction, useActionRevision, useNativeActionMenu, useRunnerLocator, type NativeMenuItem } from '@lazybox/surfaces';
 import type { AddComputerStep, RunnerDirectoryHost, RunnerListing, SshHost } from '@lazybox/platform';
 import type { AppHost, AppInfo, ChatReturn, AttentionDestination, AttentionHost, NotificationPermission, AvailableUpdate, FeedbackDiagnostics, NativeWebViews, RecognitionEvent, RecognizerLanguage, RecognizerStatus, SpeechVoice, SurfaceHost, SurfaceTarget, TitleBarInset, ViewStateStore, UpdateError, UpdateErrorKind, UpdateProgress, VoiceHost, WebViewEvent, WorkspaceHost, ZoomHost } from '@lazybox/platform';
@@ -22,7 +22,8 @@ void syncWindowBackground();
 const openHtmlInBrowser = (html: string) => invoke<void>('open_html_preview_in_browser', { html });
 const saveArtifactExport = (filename: string, content: string) => invoke<boolean>('save_artifact_export', { filename, content });
 const publishMenu = (items: NativeMenuItem[], reserved: string[]) => invoke<void>('set_action_menu', { items, reserved });
-const fetchRunner: typeof globalThis.fetch = (input, init) => nativeFetch(input, { ...init, maxRedirections: 0 });
+// Every request to a Runner goes through the host's one shared client (runner-fetch.ts).
+const fetchRunner: typeof globalThis.fetch = runnerFetch;
 
 /**
  * Notifications are shown by the native host: the webview holds no
@@ -298,6 +299,7 @@ function DesktopWindow({ bootstrap, followRestart, renew }: { bootstrap: Bootstr
     {bootstrap.kind !== 'workspace' && <WindowControls applicationName={bootstrap.applicationName} viewState={viewState} onPutBack={bootstrap.kind === 'chat' ? () => void action(host.putBack!) : undefined} onWorkspace={() => void action(host.reopenAgent)} onReopenClosed={() => void action(host.reopenClosed)} onReconnect={() => void action(host.reconnect)}/>}
     {error && <div className="error" role="alert">{error}<button onClick={() => setError('')}>Dismiss</button></div>}
     {bootstrap.kind === 'mission' ? <MissionWindow connection={{ baseUrl: bootstrap.url, token: bootstrap.token, fetch: fetchRunner, renew }} missionId={bootstrap.target.missionId || ''} viewState={viewState} onFocusMain={focusMain}/> : bootstrap.kind === 'artifact' ? <ArtifactWindow connection={{ baseUrl: bootstrap.url, token: bootstrap.token, fetch: fetchRunner, renew }} collectionId={bootstrap.target.collectionId || ''} artifactId={bootstrap.target.artifactId || ''} viewState={viewState}/> : bootstrap.kind === 'workspace' ? <Workspace
+      readyContent={<ReportReady report={reportWorkspaceReady}/>}
       fixedWorkspaceId={bootstrap.fixedWorkspaceId || undefined}
       connection={{ baseUrl: bootstrap.url, token: bootstrap.token, fetch: fetchRunner, renew }}
       viewState={viewState} host={workspaceHost} onTargetChange={saveSelection} onOpenViewer={openViewer}
@@ -327,7 +329,7 @@ function DesktopApp() {
   const { value: bootstrap, error, renew, follow } = useRunnerLocator(readBootstrap);
   const [reconnectError, setReconnectError] = useState('');
   const shown = reconnectError || error;
-  if (bootstrap) return <>{shown && <div className="error" role="alert">{shown}<button onClick={()=>void invoke('reconnect_view').then(()=>setReconnectError(''),e=>setReconnectError(String(e)))}>Reconnect this window</button></div>}<DesktopWindow bootstrap={bootstrap} followRestart={follow} renew={renew}/></>;
+  if (bootstrap) return <>{shown && <div className="error" role="alert">{shown}<button onClick={()=>void invoke('reconnect_view').then(()=>setReconnectError(''),e=>setReconnectError(e instanceof Error ? e.message : String(e)))}>Reconnect this window</button></div>}<DesktopWindow bootstrap={bootstrap} followRestart={follow} renew={renew}/></>;
   return <p role={error ? 'alert' : 'status'}>{error ? `Unable to restore this window: ${error}` : 'Restoring your windows…'}</p>;
 }
 // Web links open in the person's browser (or, with ⌥ or the Settings choice,
@@ -382,5 +384,6 @@ async function configureWindowTitleBar() {
     doubleClick: popout => invoke<void>('title_bar_double_click', { popout }),
     ...(firstRun ? {} : { zoom: { get: async () => zoom, subscribe: listener => listenHere('ui-zoom', listener) } }) });
 }
+const reportWorkspaceReady = () => invoke<void>('desktop_page_ready', { workspace: true });
 const reportReady = () => invoke<void>('desktop_page_ready');
 void configureWindowTitleBar().finally(() => createRoot(document.getElementById('root')!).render(<React.StrictMode><ReportReady report={reportReady}/><WindowErrorBoundary development={import.meta.env.DEV}>{firstRun ? <FirstRun/> : <DesktopApp/>}</WindowErrorBoundary></React.StrictMode>));

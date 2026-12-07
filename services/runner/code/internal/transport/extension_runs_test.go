@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/extensiontest"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 )
 
@@ -32,9 +33,8 @@ func TestExtensionRunsAreFixedGrantedAndOneAtATime(t *testing.T) {
 	if _, err := open("disk-cleanup/go"); err == nil || !strings.Contains(err.Error(), "scan:disk") {
 		t.Fatalf("a command ran without its grant: %v", err)
 	}
-	if _, err := s.InstallExampleExtension(ctx, &pb.InstallExampleExtensionRequest{Example: "disk-cleanup"}); err != nil {
-		t.Fatal(err)
-	}
+	extensiontest.Install(t, s.Bench.Extensions().Dir(), "disk-cleanup")
+	s.Bench.Extensions().Reload()
 	if _, err := s.ApproveExtension(ctx, &pb.ApproveExtensionRequest{Id: "disk-cleanup", Grants: []string{"scan:disk"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -120,9 +120,8 @@ func TestAnExtensionRunSaysItsProgramIsMissing(t *testing.T) {
 	s, _ := collectionService(t)
 	collection := createTestCollection(t, s)
 	ctx := context.Background()
-	if _, err := s.InstallExampleExtension(ctx, &pb.InstallExampleExtensionRequest{Example: "disk-cleanup"}); err != nil {
-		t.Fatal(err)
-	}
+	extensiontest.Install(t, s.Bench.Extensions().Dir(), "disk-cleanup")
+	s.Bench.Extensions().Reload()
 	if _, err := s.ApproveExtension(ctx, &pb.ApproveExtensionRequest{Id: "disk-cleanup", Grants: []string{"scan:disk"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -154,9 +153,8 @@ func startedRun(t *testing.T, script string) (*Service, *pb.Collection, *pb.Term
 	s, _ := collectionService(t)
 	collection := createTestCollection(t, s)
 	ctx := context.Background()
-	if _, err := s.InstallExampleExtension(ctx, &pb.InstallExampleExtensionRequest{Example: "disk-cleanup"}); err != nil {
-		t.Fatal(err)
-	}
+	extensiontest.Install(t, s.Bench.Extensions().Dir(), "disk-cleanup")
+	s.Bench.Extensions().Reload()
 	if _, err := s.ApproveExtension(ctx, &pb.ApproveExtensionRequest{Id: "disk-cleanup", Grants: []string{"scan:disk"}}); err != nil {
 		t.Fatal(err)
 	}

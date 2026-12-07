@@ -6,18 +6,19 @@ import { humanError, isCancellation, isTransient, refreshFailure, REFRESH_FAILUR
 import assert from 'node:assert/strict';
 import { elapsedLabel, liveStatus, phaseFromEvents } from '../packages/surfaces/src/live-status.ts';
 import { awaitingFirstMessage, sessionStatus } from '../packages/surfaces/src/agent-status.ts';
+import { waitingCall } from '../packages/surfaces/src/live-step.ts';
 import { deriveAttention } from '../packages/surfaces/src/attention.ts';
 import { caretOnFirstLine, caretOnLastLine, parsePromptHistory, recallOrder, recordPrompt } from '../packages/surfaces/src/prompt-history.ts';
 import { parseSnippetUsage, recordSnippetUse, searchSnippets, sortSnippets } from '../packages/surfaces/src/snippet-usage.ts';
 import { branchForName, generatedName, repositoryGroups, suggestWorkspaceName } from '../packages/surfaces/src/repository-model.ts';
 import { branchSummary, conversationDetails, conversationTitle, titleFromMessage } from '../packages/surfaces/src/conversation-model.ts';
 
-type Agent = { id?: string; kind?: string; status?: string; phase?: string; tool?: string; since?: number; started?: number; ended?: number; lastTurnStatus?: string };
+type Agent = { id?: string; kind?: string; name?: string; status?: string; phase?: string; tool?: string; since?: number; started?: number; ended?: number; lastTurnStatus?: string };
 const session = (init: Omit<Partial<Session>, 'agents'> & { agents?: Agent[] } = {}): Session => {
   const { agents = [], ...rest } = init;
-  return create(SessionSchema, { id: 's', status: 'ready', ...rest, agents: agents.map(a => ({ id: a.id ?? 'root', kind: a.kind ?? '', status: a.status ?? 'running', phase: a.phase ?? '', tool: a.tool ?? '', phaseSinceUnixMillis: BigInt(a.since ?? 0), turnStartedAtUnixMillis: BigInt(a.started ?? 0), turnEndedAtUnixMillis: BigInt(a.ended ?? 0), lastTurnStatus: a.lastTurnStatus ?? '' })) });
+  return create(SessionSchema, { id: 's', status: 'ready', ...rest, agents: agents.map(a => ({ id: a.id ?? 'root', kind: a.kind ?? '', name: a.name ?? '', status: a.status ?? 'running', phase: a.phase ?? '', tool: a.tool ?? '', phaseSinceUnixMillis: BigInt(a.since ?? 0), turnStartedAtUnixMillis: BigInt(a.started ?? 0), turnEndedAtUnixMillis: BigInt(a.ended ?? 0), lastTurnStatus: a.lastTurnStatus ?? '' })) });
 };
-const event = (type: string, at: number, extra: Record<string, string> = {}): JournalEvent => create(JournalEventSchema, { capturedAt: new Date(at).toISOString(), event: { type, ...extra } });
+const event = (type: string, at: number, extra: Record<string, string | Uint8Array> = {}): JournalEvent => create(JournalEventSchema, { capturedAt: new Date(at).toISOString(), event: { type, ...extra } });
 
 test('elapsed time reads short at every scale', () => {
   assert.equal(elapsedLabel(12_400), '12s');
@@ -52,16 +53,12 @@ test('waiting, failed, saved and sub-agent states are distinct and still', () =>
   assert.equal(liveStatus(session({ fault: 'provider_failure', status: 'failed' }), 0).tone, 'failed');
   assert.equal(liveStatus(session({ closed: true }), 0).text, 'Saved');
   const children = session({ status: 'running', agents: [{ status: 'done', lastTurnStatus: 'completed' }, { id: 'child', status: 'running' }] });
-  assert.equal(liveStatus(children, 0).text, 'Running · 1 sub-agent');
+  assert.deepEqual(liveStatus(children, 0), { tone: 'busy', label: '1 sub-agent working', text: '1 sub-agent working' });
   const background = session({ status: 'running', agents: [{ status: 'done', lastTurnStatus: 'completed' }, { id: 'claude-tool:a', status: 'running' }, { id: 'claude-tool:b', status: 'running', kind: 'local_bash' }, { id: 'claude-tool:c', status: 'running', kind: 'local_bash' }] });
-  assert.equal(liveStatus(background, 0).text, 'Running · 1 sub-agent · 2 background commands', 'a background command is not a sub-agent');
+  assert.equal(liveStatus(background, 0).text, '1 sub-agent working · 2 background commands running', 'a background command is not a sub-agent');
   // The Agents list nests the sub-agents under the row: its line does not count them again.
   assert.equal(liveStatus(children, 0, undefined, { subagentsShown: true }).text, 'Running');
-  assert.equal(liveStatus(background, 0, undefined, { subagentsShown: true }).text, 'Running · 2 background commands');
-  // The turn ended and only a background command remains: the agent is not working, and nothing animates.
-  const waiting = session({ status: 'running', agents: [{ status: 'done', lastTurnStatus: 'completed' }, { id: 'claude-tool:b', status: 'running', kind: 'local_bash' }] });
-  assert.deepEqual(liveStatus(waiting, 0), { tone: 'idle', label: 'Idle · 1 background command still running', text: 'Idle · 1 background command still running' });
-  assert.equal(liveStatus({ ...waiting, agents: [...waiting.agents, { ...waiting.agents[1], id: 'claude-tool:c' }] }, 0).text, 'Idle · 2 background commands still running');
+  assert.equal(liveStatus(background, 0, undefined, { subagentsShown: true }).text, '2 background commands running');
 });
 
 test('an opened session that never ran a turn is Ready, not stuck Starting', () => {
@@ -175,11 +172,71 @@ test('snippet search ranks names above metadata, and only searches bodies on req
   assert.deepEqual(find('body: deepclarify'), ['clarify']);
 });
 
+test('a turn that ended with only background commands waits on them: nothing turns, and the line says on what', () => {
+  const done = { status: 'done', lastTurnStatus: 'completed' };
+  const command = (id: string, name = '') => ({ id, status: 'running', kind: 'local_bash', name });
+  // A build or a test run in the background: the agent does nothing until it ends.
+  const build = session({ status: 'running', agents: [done, command('claude-tool:b', 'Run the Go suite')] });
+  assert.deepEqual(liveStatus(build, 0), { tone: 'external', label: '1 background command running', text: '1 background command running' });
+  assert.equal(liveStatus({ ...build, agents: [...build.agents, command('claude-tool:c')] }, 0).text, '2 background commands running');
+  // A command that only waits is named by what it waits on, from what the agent said it does.
+  const ci = session({ status: 'ready', agents: [done, command('claude-tool:w', 'Wait for CI on the ops-namespace PR')] });
+  assert.deepEqual(liveStatus(ci, 0), { tone: 'external', label: 'Waiting on CI', text: 'Waiting on CI' });
+  assert.equal(sessionStatus(ci), 'Waiting on CI', 'the header says the same, never "Running in the background"');
+  assert.equal(liveStatus(session({ status: 'ready', agents: [done, command('w', 'Wait for the rollout to finish')] }), 0).text, 'Waiting on a deploy');
+  assert.equal(liveStatus(session({ status: 'ready', agents: [done, command('w', 'Poll until the port answers')] }), 0).text, 'Waiting on a command');
+  assert.equal(liveStatus(session({ status: 'ready', agents: [done, command('w1', 'Wait for CI'), command('w2', 'Watch the deploy')] }), 0).text, 'Waiting on 2 commands');
+  // Beside real work, the wait is counted apart.
+  const mixed = session({ status: 'ready', agents: [done, command('b', 'Build the image'), command('w', 'Wait for CI')] });
+  assert.equal(liveStatus(mixed, 0).text, '1 background command running · waiting on 1 more');
+  assert.equal(liveStatus(mixed, 0).tone, 'external');
+  // A sub-agent is work: the ring turns, whatever else waits.
+  const withChild = session({ status: 'ready', agents: [done, { id: 'child', status: 'running' }, command('w', 'Wait for CI')] });
+  assert.deepEqual([liveStatus(withChild, 0).tone, liveStatus(withChild, 0).text], ['busy', '1 sub-agent working · waiting on 1 more']);
+});
+
+test('a tool call that only waits is not the agent working: it says what it waits on', () => {
+  const call = (at: number, name: string, input: unknown, id = 'call-1') => event('tool_activity', at, { providerDataJson: new TextEncoder().encode(JSON.stringify({ type: 'tool_call', id, name, status: 'running', input })) });
+  const s = session({ busy: true, status: 'running', agents: [{ phase: 'tool', tool: 'Bash', since: 2_000 }] });
+  const turn = [event('turn_started', 1_000), event('activity', 2_000, { status: 'tool', name: 'Bash' })];
+  // As the chat reads it: the call from the journal, then the status.
+  const status = (of: Session, now: number, events: JournalEvent[]) => liveStatus(of, now, events, { wait: waitingCall(events) });
+  const watching = status(s, 62_000, [...turn, call(2_000, 'Bash', { command: 'gh pr checks 256 --watch' })]);
+  assert.deepEqual([watching.tone, watching.label, watching.text], ['external', 'Waiting on CI', 'Waiting on CI · 1m 00s']);
+  // What the agent said the command does decides, as for a background command.
+  assert.equal(status(s, 5_000, [...turn, call(2_000, 'Bash', { command: 'until curl -sf localhost:8080; do sleep 5; done', description: 'Wait for the server to answer' })]).label, 'Waiting on a command');
+  assert.equal(status(s, 5_000, [...turn, call(2_000, 'Bash', { command: 'for i in 1 2 3; do make flaky && break; sleep 1; done', description: 'Rebuild until the flaky step passes' })]).tone, 'busy', 'work that loops is still work');
+  assert.equal(status(s, 5_000, [...turn, call(2_000, 'Bash', { command: 'make test' })]).label, 'Running a command');
+  assert.equal(waitingCall([...turn, call(2_000, 'Bash', { command: 'gh run watch 1', run_in_background: true })]), undefined, 'a call sent to the background is not a step the agent waits in');
+  assert.equal(waitingCall([...turn, call(2_000, 'Bash', { command: 'gh run watch 1' }), event('turn_ended', 3_000)]), undefined, 'an ended turn waits in no call');
+  // A wait on a Lazybox-managed command, and a blocking read of a background task.
+  const managed = session({ busy: true, status: 'running', agents: [{ phase: 'tool', tool: 'mcp__lazybox__command', since: 2_000 }] });
+  const managedTurn = [event('turn_started', 1_000), event('activity', 2_000, { status: 'tool', name: 'mcp__lazybox__command' })];
+  assert.equal(status(managed, 5_000, [...managedTurn, call(2_000, 'mcp__lazybox__command', { action: 'wait', id: 'X' })]).label, 'Waiting on a command');
+  assert.equal(status(managed, 5_000, [...managedTurn, call(2_000, 'mcp__lazybox__command', { action: 'start', argv: ['make', 'test'] })]).tone, 'busy');
+  assert.deepEqual(waitingCall([call(2_000, 'TaskOutput', { task_id: 't' })]), { on: 'background work', startedAt: 2_000 });
+  // Without the journal (a sidebar row) the tool is all that is known.
+  assert.equal(liveStatus(s, 5_000).label, 'Running a command');
+});
+
+test('a turn that reports nothing for two minutes outside a tool call says so', () => {
+  const s = session({ busy: true, status: 'running', agents: [{ phase: 'requesting', since: 1_000 }] });
+  const events = [event('turn_started', 1_000), event('activity', 2_000, { status: 'requesting' })];
+  assert.equal(liveStatus(s, 60_000, events).text, 'Waiting for the model · 58s');
+  const silent = liveStatus(s, 192_000, events);
+  assert.equal(silent.text, 'Waiting for the model · 3m 10s · nothing new for 3m 10s');
+  assert.equal(silent.label, 'Waiting for the model', 'the announced label does not tick');
+  assert.equal(silent.quietFor, 190_000);
+  // A long command is not silence: its own output and clock say how it goes.
+  const tool = [event('turn_started', 1_000), event('activity', 2_000, { status: 'tool', name: 'Bash' })];
+  assert.equal(liveStatus(session({ busy: true, status: 'running', agents: [{ phase: 'tool', tool: 'Bash' }] }), 600_000, tool).text, 'Running a command · 9m 58s');
+});
+
 test('a Claude child keeps the conversation spinner after the root turn ends', () => {
   const root = { id: 'root', status: 'done', ended: 3000 };
   const child = { id: 'reviewer', status: 'running' };
   const active = session({ provider: 'claude', status: 'ready', agents: [root, child] });
-  assert.equal(sessionStatus(active), 'Running in the background');
+  assert.equal(sessionStatus(active), '1 sub-agent working');
   assert.equal(deriveAttention(active).state, 'working', 'an unread review dot would replace the spinner');
   assert.equal(liveStatus(active, 4000).tone, 'busy');
   assert.equal(liveStatus(session({ provider: 'claude', agents: [child] }), 4000).tone, 'busy');

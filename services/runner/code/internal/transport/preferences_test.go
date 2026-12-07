@@ -64,3 +64,33 @@ func TestRunnerSettingsRPCUsesRevisionsAndExactPriceOverrides(t *testing.T) {
 		t.Fatal("missing rate accepted")
 	}
 }
+
+// The Settings page shows the review loop's default and saves what it
+// shows. The default is stored as none, so it is never mistaken for a choice
+// and a later default still reaches the person; "ask" and "off" are choices.
+func TestTheReviewLoopsDefaultIsNeverSavedAsAChoice(t *testing.T) {
+	b, err := runner.New(runner.Config{State: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	s := Service{Bench: b}
+	ctx := context.Background()
+	settings, err := s.GetRunnerSettings(ctx, &pb.InfoRequest{})
+	if err != nil || settings.Review.Loop != "auto" {
+		t.Fatal(settings.GetReview(), err)
+	}
+	// Saved as shown, untouched.
+	if settings, err = s.SaveRunnerSettings(ctx, settings); err != nil || settings.Review.Loop != "auto" {
+		t.Fatal(settings.GetReview(), err)
+	}
+	if stored := b.Preferences.Snapshot().Review.Loop; stored != "" {
+		t.Fatalf("the default was saved as the choice %q", stored)
+	}
+	for _, choice := range []string{"ask", "off"} {
+		settings.Review.Loop = choice
+		if settings, err = s.SaveRunnerSettings(ctx, settings); err != nil || settings.Review.Loop != choice || b.Preferences.Snapshot().Review.Loop != choice {
+			t.Fatalf("%s is a choice and is kept: %v, %v", choice, settings.GetReview(), err)
+		}
+	}
+}

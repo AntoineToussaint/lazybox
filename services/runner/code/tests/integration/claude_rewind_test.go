@@ -1,6 +1,8 @@
 package integration
 
 import (
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/extensiontest"
+
 	"context"
 	"encoding/json"
 	"os"
@@ -29,9 +31,8 @@ func TestRealClaudeEditedMessageKeepsOnlyEarlierTurns(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = b.Close() })
-	if _, err := b.Extensions().InstallExample("edit-messages"); err != nil {
-		t.Fatal(err)
-	}
+	extensiontest.Install(t, b.Extensions().Dir(), "edit-messages")
+	b.Extensions().Reload()
 	if _, err := b.Extensions().Approve("edit-messages", []string{"edit:messages"}, nil); err != nil {
 		t.Fatal(err)
 	}

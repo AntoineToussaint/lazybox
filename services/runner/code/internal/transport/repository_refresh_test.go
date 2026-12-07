@@ -327,30 +327,51 @@ func TestRequestedEmptyRepositoryCanBeRetriedAfterFirstPush(t *testing.T) {
 	}
 }
 
-func TestDeleteConflictingBranchAndRetryWorkspace(t *testing.T) {
+func TestPrepareWorkspaceResumesDeletedBranchAndListsItsChanges(t *testing.T) {
 	s, _ := replacingService(t)
 	ctx := context.Background()
 	ids := []string{"github:team/api"}
-	first, err := s.Bench.PrepareWorkspace(ctx, "first", "", "First", "", ids, noProgress)
-	if err != nil {
+	const branch = "feature/reuse"
+	prepare := func(key, name, branch string) (*preparationStream, error) {
+		stream := &preparationStream{ctx: ctx}
+		err := s.PrepareWorkspace(&pb.PrepareWorkspaceRequest{RequestKey: key, Name: name, RepositoryIdentities: ids, Branch: branch}, stream)
+		return stream, err
+	}
+	stream, err := prepare("first", "First", branch)
+	if err != nil || len(stream.sent) == 0 || stream.sent[len(stream.sent)-1].Collection == nil {
+		t.Fatalf("first workspace was not created: %v", err)
+	}
+	first := stream.sent[len(stream.sent)-1].Collection
+	path := first.Members[0].Path
+	git(t, path, "commit", "--allow-empty", "-m", "workspace history")
+	tip := git(t, path, "rev-parse", "HEAD")
+	git(t, path, "branch", "feature/manual")
+	if _, err := s.DeleteWorkspace(ctx, &pb.DeleteWorkspaceRequest{CollectionId: first.Id, ConfirmName: first.Name}); err != nil {
 		t.Fatal(err)
 	}
-	const branch = "feature/conflict"
-	member := first.Members[0]
-	git(t, member.Path, "branch", branch)
-	request := &pb.PrepareWorkspaceRequest{RequestKey: "retry", Name: "Second", RepositoryIdentities: ids, Branch: branch}
-	stream := &preparationStream{ctx: ctx}
-	if err := s.PrepareWorkspace(request, stream); err == nil || len(stream.sent) == 0 {
+
+	if _, err := prepare("manual", "Manual", "feature/manual"); status.Code(err) != codes.AlreadyExists {
+		t.Fatalf("an unrelated local branch should conflict: %v", err)
+	}
+	stream, err = prepare("reuse", "Second", branch)
+	if err != nil || len(stream.sent) == 0 || stream.sent[len(stream.sent)-1].Collection == nil {
+		t.Fatalf("deleted workspace branch was not resumed: %v", err)
+	}
+	resumed := stream.sent[len(stream.sent)-1].Collection
+	changes, err := s.ListWorkspaceChanges(ctx, &pb.WorkspaceChangesRequest{CollectionId: resumed.Id})
+	if err != nil || len(changes.GetRepositories()) != 1 {
+		t.Fatalf("could not list resumed changes: %v, %v", changes, err)
+	}
+	row := changes.Repositories[0]
+	if row.Head != tip || len(row.Commits) != 1 || row.Commits[0].Id != tip {
+		t.Fatalf("resumed branch's commit missing from Changes: %v", row)
+	}
+
+	stream, err = prepare("occupied", "Third", branch)
+	if status.Code(err) != codes.AlreadyExists || len(stream.sent) == 0 {
 		t.Fatalf("missing branch conflict: %v", err)
 	}
-	conflict := stream.sent[len(stream.sent)-1]
-	if conflict.ConflictingRepositoryId != member.RepositoryID {
+	if conflict := stream.sent[len(stream.sent)-1]; conflict.ConflictingRepositoryId != first.Members[0].Spec.RepositoryId {
 		t.Fatalf("unexpected conflicting repository: %v", conflict)
-	}
-	if _, err := s.DeleteLocalBranch(ctx, &pb.DeleteLocalBranchRequest{RepositoryId: conflict.ConflictingRepositoryId, Branch: branch}); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.PrepareWorkspace(request, stream); err != nil || stream.sent[len(stream.sent)-1].Collection == nil {
-		t.Fatalf("retry did not create workspace: %v", err)
 	}
 }

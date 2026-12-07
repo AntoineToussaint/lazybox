@@ -1,0 +1,9 @@
+lazybox: 1
+name: 1Password
+version: 1.0.0
+author: Lazybox
+category: Workspace tools
+caption: Fill a saved login during browser takeover.
+keywords: [browser, login, password, autofill]
+description: Select a Login item in 1Password and fill its username or password on a matching HTTPS page. Requires 1Password CLI with desktop app integration on the Runner.
+grants: [fill:login]

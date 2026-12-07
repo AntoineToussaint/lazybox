@@ -5,7 +5,11 @@
 // session (setsid), so neither a Runner exit, a Runner crash, a launchd job
 // restart nor a terminal hangup reaches it. It owns exactly one agent: the
 // agent's stdin/stdout pipes, its process group (through processguard, so the
-// agent's descendants still die with the host) and a sequenced buffer of every
+// agent's descendants in that group die with the host; an agent's shell
+// commands run detached, in groups or sessions of their own, and are
+// contained by internal/toolshell instead: Claude Code's per command through
+// its shell prefix, any agent's through the host's ledger of the groups its
+// descendants run in) and a sequenced buffer of every
 // line the agent wrote. A Runner is only a client: it attaches over an
 // authenticated loopback connection, acknowledges what it has durably
 // recorded, and re-attaches after a restart from that cursor.

@@ -1,3 +1,4 @@
+import { fillLoginField } from './login-fill.js';
 import { mkdir } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import { chromium, type BrowserContext, type Page, type Request, type Route } from 'playwright-core';
@@ -53,6 +54,7 @@ export class BrowserService {
     switch (method) {
       case 'open': return this.open(params);
       case 'act': return this.act(params);
+      case 'fill_login': return fillLoginField(this.browser(params.browser).page, params).then(() => ({}));
       case 'input': return this.input(params);
       case 'screencast': return this.screencast(params);
       case 'close': return this.close(params);

@@ -11,7 +11,7 @@ core ([CLAUDE_COMPLIANCE.md](CLAUDE_COMPLIANCE.md)): the core keeps several
 accounts per provider, chosen explicitly per conversation, and switching by
 itself at a limit is an extension's **account policy**
 ([EXTENSIONS.md](EXTENSIONS.md#account-policy)), off until the person adds and
-allows one (Lazybox bundles *Subscription rotation*, not installed). Without a
+allows one (Lazybox bundles *Subscription Management*, not installed). Without a
 policy (fresh state) a conversation's pool is empty, and a pool saved with a
 conversation switches nothing: the rotation supervisor asks at every limit whether a policy
 covers the provider. With one, a new conversation's pool is the policy's
@@ -178,12 +178,37 @@ Settings reloads the registry live; no Runner restart is required. Existing
 profiles are never overwritten. Credentials stay out of profile metadata,
 journals, RPC responses and checkpoints.
 
+### Finishing a Claude sign-in in a terminal
+
+Claude may email a sign-in link. Opened in another browser than the one the
+sign-in started in (a mail app's default browser, a private window), Claude's
+page says *Use verification code to continue* and shows a code for "where you
+first tried to sign in": Claude's local callback never comes, and the sign-in
+waits until it times out.
+
+So the Runner runs Claude's `auth login`, unmodified, in a terminal of its own
+from the start (place `subscription-sign-in`, owner `lazybox-runner`: no
+workspace lists, closes or credentials it, and none is needed to add a
+subscription). Lazybox's `BROWSER` hook still hands the sign-in page to the
+browser as before. The enrollment names the terminal (`terminal_id`), so any
+window finds it by its id. **Finish in a terminal** shows it in the dialog: it
+is the same sign-in attempt, so the link Claude prints there opens that
+attempt's page in any browser, and the code it shows (**Copy code**), pasted at
+Claude's prompt, completes it. The 6-digit number from Claude's email is not
+that code: it goes into the Claude page where the email was typed. When Claude
+exits signed in, the enrollment confirms the account exactly as after the
+browser (`auth status`, the expected folder, and for **Sign in again** the
+expected address). The terminal goes with the sign-in: cancelled, failed or
+done, it is hung up. Each sign-in starts its own terminal, with no request key
+a client could reuse. Lazybox never reads the code
+([CLAUDE_COMPLIANCE.md](CLAUDE_COMPLIANCE.md#what-changed)).
+
 ### Signing in again
 
 A card whose sign-in is gone (**Sign-in required**) has **Sign in again**, which
 starts the provider's sign-in for that subscription and names the address to
 use. The page opens only when asked (**Open sign-in page**, or **Copy link** for
-a private window): a browser already signed in to another account uses that
+another browser profile): a browser already signed in to another account uses that
 account, and the address Lazybox passes is only a hint
 (`AddSubscriptionRequest.profile_id`; the enrollment says `sign_in_again`). The
 provider signs in inside the subscription's own private folder, so its ID,

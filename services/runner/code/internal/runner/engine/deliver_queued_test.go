@@ -22,6 +22,7 @@ func TestQueuedMessagesAreListedAndDeliveredNowOrSteered(t *testing.T) {
 				t.Fatal(err)
 			}
 			applied(t, s)
+			turnStarted(t, e, s)
 			for _, id := range []string{"later", "urgent"} {
 				if _, err := e.Apply(ctx, agent.Operation{ID: id, Kind: agent.Message, Text: id + " message"}); err != nil {
 					t.Fatal(err)
@@ -196,6 +197,7 @@ func TestDeliverNowRetrySendsAnotherInterrupt(t *testing.T) {
 		t.Fatal(err)
 	}
 	applied(t, session)
+	turnStarted(t, e, session)
 	if _, err := e.Apply(ctx, agent.Operation{ID: "queued", Kind: agent.Message, Text: "next"}); err != nil {
 		t.Fatal(err)
 	}
@@ -257,6 +259,7 @@ func TestDelegateQueuedRequestsChildWithoutInterrupt(t *testing.T) {
 		}
 		if id == "running" {
 			applied(t, s)
+			turnStarted(t, e, s)
 		}
 	}
 	e.mu.Lock()

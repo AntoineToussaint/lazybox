@@ -157,6 +157,34 @@ test('Codex sub-threads get a card from their status and keep their own messages
   assert.equal(t.subagents.byId[thread].status, 'done');
 });
 
+test('Codex identity arriving after the brief preserves the goal and running state', () => {
+  const agentId = 'attempt-1:codex:thread-a';
+  const t = fold(emptyTranscript(),
+    record(10, { type: 'agent_status', agentId, name: 'Review keyboard shortcuts', status: 'running', data: { toolUseId: 'spawn-1', prompt: 'Review keyboard shortcuts. Check focus and accessibility.' } }),
+    record(20, { type: 'agent_status', agentId, data: { agentName: 'Atlas', subagentType: 'reviewer' } }),
+    record(25, { type: 'tool_activity', data: call('spawn-1', 'spawnAgent', 'completed') }),
+    record(30, { type: 'activity', agentId, status: 'tool', name: 'command' }),
+  );
+  const agent = t.subagents.byId[agentId];
+  assert.equal(agent.identity, 'Atlas');
+  assert.equal(agent.status, 'running');
+  assert.deepEqual(subagentLabel(agent, 'command'), { kind: 'reviewer', title: 'Review keyboard shortcuts' });
+  assert.equal(subagentLabel({ ...agent, name: '', identity: '', type: '' }, 'command').title, agent.prompt);
+});
+
+test('Claude keeps the named agent distinct from its assignment across provider events', () => {
+  const agentId = 'attempt-1:claude-tool:review';
+  const t = fold(emptyTranscript(),
+    record(10, { type: 'tool_activity', data: call('review', 'Agent', 'running', { input: { name: 'Scout', description: 'Review the worker', prompt: 'Check attribution of nested events.' } }) }),
+    record(20, { type: 'agent_status', agentId, name: 'Review the worker', status: 'running', data: { toolUseId: 'review' } }),
+    record(30, { type: 'agent_status', agentId, name: 'command', status: 'running' }),
+  );
+  const agent = t.subagents.byId['claude-tool:review'];
+  assert.equal(agent.identity, 'Scout');
+  assert.equal(subagentLabel(agent).title, 'Review the worker');
+  assert.equal(agent.prompt, 'Check attribution of nested events.');
+});
+
 test('a fold only replaces the sub-agents it touched', () => {
   let { t, child } = claudeRun();
   t = fold(t, record(100, { type: 'agent_status', agentId: 'claude-tool:other', status: 'running', name: 'Other' }));
@@ -190,7 +218,9 @@ test('actions read as a person says them', () => {
   assert.equal(actionLabel('Edit', { file_path: 'a/very/long/path/that/goes/on/and/on/into/the/repository/tree/file.ts' }), 'Editing …/goes/on/and/on/into/the/repository/tree/file.ts');
   assert.equal(actionLabel('WebSearch', { query: 'claude agent sdk' }), 'Searching the web for “claude agent sdk”');
   assert.equal(actionLabel('Task', { description: 'Check CI' }), 'Delegating · Check CI');
-  assert.equal(actionLabel('mcp__lazybox__command', { action: 'start', argv: ['make', 'test'] }), 'Running make test');
+  for (const action of ['start', 'test', 'verify']) {
+    assert.equal(actionLabel('mcp__lazybox__command', { action, argv: ['make', 'test'] }), 'Running make test');
+  }
   assert.equal(actionLabel('mcp__github__get_issue', {}), 'Using github · get issue');
   assert.equal(tokenLabel(48_200), '48k tokens');
   assert.equal(tokenLabel(1_500), '1.5k tokens');

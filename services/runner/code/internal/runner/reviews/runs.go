@@ -48,6 +48,13 @@ type ReviewInput struct {
 
 // Run is one agent review.
 type Run struct {
+	ArtifactID              string `json:"artifactId,omitempty"`
+	ArtifactVersion         uint32 `json:"artifactVersion,omitempty"`
+	PreviousArtifactVersion uint32 `json:"previousArtifactVersion,omitempty"`
+
+	RequestKey      string              `json:"requestKey,omitempty"`
+	MissionPlan     string              `json:"missionPlan,omitempty"`
+	MissionIntent   string              `json:"missionIntent,omitempty"`
 	Verification    []VerificationCheck `json:"verification,omitempty"`
 	ContractDigest  string              `json:"contractDigest,omitempty"`
 	ReviewAttempt   string              `json:"reviewAttempt,omitempty"`
@@ -422,7 +429,7 @@ func (s *Store) AddFinding(workspace string, c Comment) (out Comment, updated bo
 		c.Body = c.Title
 	}
 	if c.Key == "" {
-		c.Key = FindingKey(c.Path, c.StartLine, c.Title)
+		c.Key = FindingKey(firstNonEmpty(c.ArtifactAnchor, c.Path), c.StartLine, c.Title)
 	}
 	if len(c.Key) > keyLimit || strings.ContainsAny(c.Key, " \t\r\n\x00") {
 		return Comment{}, false, fmt.Errorf("a finding key is one word of at most %d bytes", keyLimit)
@@ -437,7 +444,15 @@ func (s *Store) AddFinding(workspace string, c Comment) (out Comment, updated bo
 	if err != nil {
 		return Comment{}, false, err
 	}
-	if err = checkAnchor(draft); err != nil {
+	if c.ArtifactRef == "" {
+		err = checkAnchor(draft)
+	} else {
+		kind, id, ok := strings.Cut(c.ArtifactAnchor, ":")
+		if !ok || (kind != "criterion" && kind != "task") || id == "" || len(id) > 128 || strings.ContainsAny(id, " \t\r\n") {
+			err = errors.New("artifact anchor must be criterion:<id> or task:<key>")
+		}
+	}
+	if err != nil {
 		return Comment{}, false, err
 	}
 	now := s.Now().Unix()
@@ -449,12 +464,23 @@ func (s *Store) AddFinding(workspace string, c Comment) (out Comment, updated bo
 		if run.TemplateID != "" && run.State != RunRunning {
 			return errors.New("the template review has already ended")
 		}
+		if run.ArtifactID != "" {
+			if c.ArtifactRef != fmt.Sprintf("artifact:%s@%d", run.ArtifactID, run.ArtifactVersion) || !run.Active() || run.Phase != PhaseReviewing {
+				return errors.New("this artifact review version is no longer active")
+			}
+		} else if c.ArtifactRef != "" {
+			return errors.New("unexpected artifact finding")
+		}
 		round := max(run.Round, 1)
 		for i := range r.Comments {
 			old := &r.Comments[i]
 			if old.ReviewID == c.ReviewID && old.Key == c.Key {
 				old.Body, old.Severity, old.Title, old.UpdatedAt = body, c.Severity, c.Title, now
+				old.ArtifactRef, old.ArtifactAnchor = c.ArtifactRef, c.ArtifactAnchor
 				old.Path, old.Member, old.Side, old.StartLine, old.EndLine = c.Path, c.Member, SideNew, c.StartLine, c.StartLine+len(c.Snippet)-1
+				if old.ArtifactRef != "" {
+					old.EndLine = 0
+				}
 				old.Snippet, old.Hash, old.FileHash, old.Head = slices.Clone(c.Snippet), Hash(c.Snippet), c.FileHash, c.Head
 				out, updated = *old, true
 				return nil
@@ -467,12 +493,15 @@ func (s *Store) AddFinding(workspace string, c Comment) (out Comment, updated bo
 		if disposition == "" {
 			disposition = Proposed
 		}
-		out = Comment{ID: newID(), Member: c.Member, Path: c.Path, Side: SideNew, StartLine: c.StartLine, EndLine: c.StartLine + len(c.Snippet) - 1,
+		out = Comment{ID: newID(), ArtifactRef: c.ArtifactRef, ArtifactAnchor: c.ArtifactAnchor, Member: c.Member, Path: c.Path, Side: SideNew, StartLine: c.StartLine, EndLine: c.StartLine + len(c.Snippet) - 1,
 			Snippet: slices.Clone(c.Snippet), Hash: Hash(c.Snippet), FileHash: c.FileHash, Body: body, Head: c.Head, View: draft.View, Base: c.Base,
 			CreatedAt: now, UpdatedAt: now, Disposition: disposition,
 			Author: AuthorAgent, AuthorLabel: c.AuthorLabel, AuthorSession: c.AuthorSession, Severity: c.Severity, Title: c.Title, ReviewID: c.ReviewID, Key: c.Key, Round: round}
+		if out.ArtifactRef != "" {
+			out.EndLine = 0
+		}
 		r.Comments = append(r.Comments, out)
-		run.note(now, "filed", run.ReviewerLabel, fmt.Sprintf("%s: %s (%s/%s:%d)", severityWord(out.Severity), out.Title, out.Member, out.Path, out.StartLine), out.ID)
+		run.note(now, "filed", run.ReviewerLabel, fmt.Sprintf("%s: %s (%s)", severityWord(out.Severity), out.Title, where(Anchored{Comment: out})), out.ID)
 		return nil
 	})
 	if err != nil {

@@ -8,6 +8,7 @@ import {mkdir} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 fixture.sessions.push({...fixture.sessions[0],id:'alpha-history',workId:'alpha-history',title:'Earlier investigation',closed:true,status:'stopped'});
 fixture.sessions[0].title='Investigate API contract';fixture.sessions[1].title='Release web';
@@ -37,7 +38,7 @@ try{
  await compare.selectOption({label:'Workspace start'});
 await changes.getByRole('button',{name:'MM contract.ts'}).click();await expect(changes.getByLabel('File diff')).toContainText('+working change');await changes.getByRole('checkbox',{name:'Staged',exact:true}).check();await expect(changes.getByLabel('File diff')).toContainText('+saved change');assert.equal(reads.at(-1).collectionId,'alpha');assert.equal(reads.at(-1).member,'api');assert.equal(reads.at(-1).staged,true);
  await changes.getByRole('button',{name:'?? new-view.tsx'}).click();await expect(changes.getByRole('checkbox',{name:'Staged',exact:true})).not.toBeChecked();await expect(changes.getByLabel('File diff')).toContainText('+working change');
- await mkdir('.cache',{recursive:true});await page.screenshot({path:'.cache/dogfood-changes.png'});
+ await mkdir('.cache',{recursive:true});await reviewShot(page, {path:'.cache/dogfood-changes.png'});
  await page.getByRole('button',{name:'Work',exact:true}).click();await expect(message).toHaveValue('Keep this draft through review');
  await page.reload();await expect(page.locator('[data-panel-id="alpha-work-chat"]').getByRole('textbox',{name:'Message',exact:true})).toHaveValue('Keep this draft through review');await expect(page.locator('.conversation-title')).toContainText('Ship API contract');
  await drainPageErrors(errors);assert.deepEqual(errors,[]);assert.deepEqual(fixture.mutations.map(m=>m.method),['RenameConversation']);console.log('PASS: conversation rename/search, multi-repository review, staged diff selection, persisted draft/page, no execution or Git mutation.');

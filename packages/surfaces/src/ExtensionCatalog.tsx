@@ -7,15 +7,16 @@ const categoryOf = (entry: Entry) => entry.listing?.category || 'Other';
 
 export function useExtensionCatalog(installed: Extension[], examples: ExtensionExample[]) {
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState('');
+  const [selectedCategory, setCategory] = useState('');
   const [status, setStatus] = useState('all');
   const normalized = query.trim().toLowerCase();
   const terms = normalized.split(/\s+/).filter(Boolean);
-  const categories = [...new Set([...installed, ...examples].map(categoryOf))].sort();
   const entries: Entry[] = [...installed, ...examples.filter(entry => !entry.installed)];
-  const filtered = entries.filter(entry => {
-    if (status === 'installed' && !('state' in entry)) return false;
-    if (status === 'available' && 'state' in entry) return false;
+  const matchingStatus = entries.filter(entry => status === 'all' ||
+    (status === 'installed' ? 'state' in entry : !('state' in entry)));
+  const categories = [...new Set(matchingStatus.map(categoryOf))].sort();
+  const category = categories.includes(selectedCategory) ? selectedCategory : '';
+  const filtered = matchingStatus.filter(entry => {
     if (category && categoryOf(entry) !== category) return false;
     const text = [entry.name, entry.id, entry.description, entry.listing?.caption, categoryOf(entry), ...(entry.listing?.keywords || [])].join(' ').toLowerCase();
     return terms.every(term => text.includes(term));

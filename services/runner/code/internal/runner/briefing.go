@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
@@ -62,6 +63,8 @@ var builtinBriefings = []builtinBriefing{
 		{version: 9, since: "ask once using a blocking question tool", note: "When progress requires the person's decision, ask once using a blocking question tool if available, then wait for their answer. If a goal hook continues the turn while the same decision is pending, leave the action pending and work only on independent steps. Silence is not authorization."},
 		{version: 10, since: "with agentInput enabled", note: "Use interactive with agentInput enabled for ordinary prompts. After approval, use interactive_read to see the prompt and interactive_write to answer. Keep sign-in handoffs private."},
 		{version: 11, since: "In Full Access the command starts immediately", note: "Interactive commands start immediately in Full Access. Keep sign-in handoffs private so the person enters credentials in the terminal."},
+		{version: 12, since: "lazybox profile propose", note: "When the person tells you something lasting about themselves, you may propose it for their profile: `lazybox profile propose --field background|expertise|strengths|growing|communication --text \"…\" [--level new|working|expert] --quote \"their own words\"`. They add or dismiss it on a card in this conversation; you never write it."},
+		{version: 13, since: "lazybox pr-evidence", note: "When writing a PR, explain impact, decisions, verification and reusable lessons. Include the work record from lazybox pr-evidence. During authorized updates refresh its block with lazybox pr-evidence --update-body and preserve human prose."},
 	}},
 	{id: "run", text: runBriefing, changes: []briefingChange{
 		{version: 1, since: "## Running commands in Lazybox", note: "Run tests, builds and other noisy commands as `lazybox run -- <command>`: the person sees the full output; you get a compact view that keeps the failures."},
@@ -72,6 +75,8 @@ var builtinBriefings = []builtinBriefing{
 		{version: 6, since: "lazybox delivery status", note: "Before you report work done, `lazybox delivery status` shows the delivery verdict and which criteria are still open."},
 		{version: 7, since: "lazybox review test --member", note: "When reviewing in read-only mode, your shell is read-only: run tests, builds and gates with `lazybox review test --member <repository> -- <command>`. The Runner runs it in a disposable, writable checkout of the reviewed files and records the result in the review."},
 		{version: 8, since: "When reviewing in read-only mode", note: "Reviews start read-only. The person can change permissions in this conversation. Follow their selected mode when running commands or editing files."},
+		{version: 9, since: "lazybox wait ID", note: "A test run, a check or a build is waited for even when it opens a port. For a command that was moved to the background, never poll with a sleep loop: `lazybox wait ID` blocks until it ends, prints its result and exits with its status; if you do not wait, Lazybox sends you its result when it ends."},
+		{version: 10, since: "Start long PR and CI watches", note: "Start long PR watches with `lazybox run --background -- gh pr checks NUMBER --watch`. Let the Runner deliver completion so the conversation stays available."},
 	}},
 	{id: "documents", text: documentsBriefing, changes: []briefingChange{
 		{version: 1, since: "lazybox artifact put", note: "Publish plans, specs and reports you write for the person as Lazybox artifacts: `lazybox artifact put <file|-> --title \"…\" --kind plan|spec|report|notes|other`, and each revision as a new version with `--id ID`."},
@@ -86,6 +91,7 @@ var builtinBriefings = []builtinBriefing{
 	{id: "conversations", text: conversationBriefing, changes: []briefingChange{
 		{version: 1, since: "lazybox conversation new", note: "To start another conversation when the person asks, run `lazybox conversation new --title \"…\" --brief \"…\"` (or `--brief-artifact ID`): the person approves it in one click."},
 		{version: 2, since: "Your own sub-agent tool only starts copies of yourself", restates: true, note: "Start another conversation with any agent (Claude, Codex, …) when the person asks: `lazybox conversation new --provider P --title T --brief-artifact ID` (or `--brief \"…\"`), which the person approves in one click. Your own sub-agent tool only starts copies of yourself, and switching this conversation's subscription never changes its provider."},
+		{version: 3, since: "pass --repo OWNER/NAME", note: "When starting a conversation in a specific repository, pass --workspace new --repo OWNER/NAME. Without --repo the new workspace inherits the current repositories."},
 	}},
 }
 
@@ -129,6 +135,14 @@ func (b *Bench) briefingSections(provider, purpose, workspace string, browser bo
 		own = ""
 	}
 	dynamic(briefingSection{id: "provider", text: own, heading: "## Your instructions for " + name + " (Settings → Agents), as they now read"})
+	// The person: their profile and, for a coding agent, the coding
+	// preferences they confirmed. The section carries its own heading, so an
+	// update restates it as is.
+	var coding []string
+	if !agent.IsAssistant(purpose) {
+		coding = b.cloneCoding()
+	}
+	dynamic(briefingSection{id: "about-you", text: aboutBriefing(prefs.About, coding, time.Now())})
 	if b.Config.CLIDir != "" && !agent.IsAssistant(purpose) {
 		for _, s := range builtinBriefings {
 			out = append(out, briefingSection{id: s.id, text: b.cliText(s.text), version: strconv.Itoa(s.version()), changes: s.changes})
@@ -137,12 +151,14 @@ func (b *Bench) briefingSections(provider, purpose, workspace string, browser bo
 		dynamic(briefingSection{id: "document-style", heading: "## How to present workflows and decisions", text: documentStyle})
 	}
 	if !agent.IsAssistant(purpose) {
-		dynamic(briefingSection{id: "clone-me", text: b.cloneBriefing()})
-	}
-	if !agent.IsAssistant(purpose) {
 		dynamic(briefingSection{id: "workspace-instructions", text: b.workspaceInstructionsBriefing(workspace)})
 	}
 	dynamic(briefingSection{id: "browser", text: b.browserBriefing(provider, purpose, workspace, browser)})
+	if !agent.IsAssistant(purpose) {
+		// Its broken repositories (workspace_health.go): an agent never
+		// works blind in a checkout Git cannot open.
+		dynamic(briefingSection{id: "workspace-health", text: b.workspaceHealthBriefing(workspace)})
+	}
 	return out
 }
 
@@ -150,9 +166,12 @@ func (b *Bench) briefingSections(provider, purpose, workspace string, browser bo
 // that is now empty: only the person's own text is ever removed.
 var goneNotes = []struct{ id, note string }{
 	{"workspace-instructions", "The shared workspace instructions are no longer available for this workspace. Disregard the earlier shared instructions."},
+	{"about-you", "The person cleared what they told you about themselves and their coding preferences (Settings → Agents, Clone Me): disregard them."},
+	// A conversation from before the coding preferences joined about-you.
 	{"clone-me", "The Clone Me profile was cleared or turned off. Disregard its earlier preferences."},
 	{"settings", "The person removed their instructions in Settings → Agents: disregard them."},
 	{"provider", "The person removed their provider-specific instructions in Settings → Agents: disregard them."},
+	{"workspace-health", "The workspace's repositories that did not work are working again: you may use them."},
 }
 
 // sectionText is the text of section id, "" when the briefing has none.
@@ -254,6 +273,10 @@ func (b *Bench) BriefingUpdate(e *Execution) BriefingUpdate {
 		}
 	}
 	for _, gone := range goneNotes {
+		// Its coding preferences are restated in about-you, not withdrawn.
+		if gone.id == "clone-me" && u.Versions["about-you"] != "" {
+			continue
+		}
 		if _, now := u.Versions[gone.id]; !now && saved.Briefing[gone.id] != "" {
 			u.Sections = append(u.Sections, gone.id)
 			notes = append(notes, "- "+gone.note)

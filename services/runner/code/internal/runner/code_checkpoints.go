@@ -69,12 +69,14 @@ func (b *Bench) watchTurns(e *Execution) {
 	code := !agent.IsAssistant(e.Purpose) && (b.Checkpoints != nil || b.Reviews != nil)
 	conversation := conversationOf(e)
 	hooks := engine.TurnHooks{
+		CanStart: func() bool { return b.missionTurnAllowed(conversation) },
 		After: func(operation string, ended time.Time) {
+			allowed := b.missionTurnAllowed(conversation)
 			// Beside the checkpoint, never ahead of it: naming waits on the provider.
 			go b.nameConversation(e)
 			// A turn its dead subscription stopped may continue in another
 			// agent, when an account policy asks (continuation.go).
-			if !agent.IsAssistant(e.Purpose) {
+			if allowed && !agent.IsAssistant(e.Purpose) {
 				go b.continueAfterLimit(e)
 			}
 			if !code {
@@ -106,7 +108,10 @@ func (b *Bench) watchTurns(e *Execution) {
 				if len(repos) == 0 {
 					return nil
 				}
-				_, err := b.Checkpoints.BeginTurn(ctx, conversation, repos, op.ID, op.Text)
+				turn, err := b.Checkpoints.BeginTurn(ctx, conversation, repos, op.ID, op.Text)
+				if err == nil {
+					b.checkpointMissed(e.CollectionID, turn.Before)
+				}
 				return err
 			})
 		}

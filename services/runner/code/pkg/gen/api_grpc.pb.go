@@ -67,6 +67,8 @@ const (
 	RunnerService_ListGitHubItems_FullMethodName              = "/lazybox.bench.v1.RunnerService/ListGitHubItems"
 	RunnerService_ListMailbox_FullMethodName                  = "/lazybox.bench.v1.RunnerService/ListMailbox"
 	RunnerService_ListReleaseWatch_FullMethodName             = "/lazybox.bench.v1.RunnerService/ListReleaseWatch"
+	RunnerService_OpenWisprStream_FullMethodName              = "/lazybox.bench.v1.RunnerService/OpenWisprStream"
+	RunnerService_SynthesizeReply_FullMethodName              = "/lazybox.bench.v1.RunnerService/SynthesizeReply"
 	RunnerService_WisprStatus_FullMethodName                  = "/lazybox.bench.v1.RunnerService/WisprStatus"
 	RunnerService_TranscribeWispr_FullMethodName              = "/lazybox.bench.v1.RunnerService/TranscribeWispr"
 	RunnerService_SearchItems_FullMethodName                  = "/lazybox.bench.v1.RunnerService/SearchItems"
@@ -122,6 +124,8 @@ const (
 	RunnerService_UndoDeletion_FullMethodName                 = "/lazybox.bench.v1.RunnerService/UndoDeletion"
 	RunnerService_PreviewWorkspaceDeletion_FullMethodName     = "/lazybox.bench.v1.RunnerService/PreviewWorkspaceDeletion"
 	RunnerService_DeleteWorkspace_FullMethodName              = "/lazybox.bench.v1.RunnerService/DeleteWorkspace"
+	RunnerService_RepairWorkspaceMember_FullMethodName        = "/lazybox.bench.v1.RunnerService/RepairWorkspaceMember"
+	RunnerService_ReviveWorkspaceRepository_FullMethodName    = "/lazybox.bench.v1.RunnerService/ReviveWorkspaceRepository"
 	RunnerService_ContinueSession_FullMethodName              = "/lazybox.bench.v1.RunnerService/ContinueSession"
 	RunnerService_ContinueElsewhere_FullMethodName            = "/lazybox.bench.v1.RunnerService/ContinueElsewhere"
 	RunnerService_WatchEvents_FullMethodName                  = "/lazybox.bench.v1.RunnerService/WatchEvents"
@@ -153,6 +157,10 @@ const (
 	RunnerService_CommitWorkspaceChanges_FullMethodName       = "/lazybox.bench.v1.RunnerService/CommitWorkspaceChanges"
 	RunnerService_PushWorkspaceBranch_FullMethodName          = "/lazybox.bench.v1.RunnerService/PushWorkspaceBranch"
 	RunnerService_CreatePullRequest_FullMethodName            = "/lazybox.bench.v1.RunnerService/CreatePullRequest"
+	RunnerService_ReadPullDiscussion_FullMethodName           = "/lazybox.bench.v1.RunnerService/ReadPullDiscussion"
+	RunnerService_MarkPullComment_FullMethodName              = "/lazybox.bench.v1.RunnerService/MarkPullComment"
+	RunnerService_ReplyToPull_FullMethodName                  = "/lazybox.bench.v1.RunnerService/ReplyToPull"
+	RunnerService_SetPullRequestPilot_FullMethodName          = "/lazybox.bench.v1.RunnerService/SetPullRequestPilot"
 	RunnerService_GetPullRequest_FullMethodName               = "/lazybox.bench.v1.RunnerService/GetPullRequest"
 	RunnerService_MergePullRequest_FullMethodName             = "/lazybox.bench.v1.RunnerService/MergePullRequest"
 	RunnerService_UpdatePullRequestBranch_FullMethodName      = "/lazybox.bench.v1.RunnerService/UpdatePullRequestBranch"
@@ -213,6 +221,7 @@ const (
 	RunnerService_ReviewWorkflow_FullMethodName               = "/lazybox.bench.v1.RunnerService/ReviewWorkflow"
 	RunnerService_ListPromptHistory_FullMethodName            = "/lazybox.bench.v1.RunnerService/ListPromptHistory"
 	RunnerService_SpawnAgent_FullMethodName                   = "/lazybox.bench.v1.RunnerService/SpawnAgent"
+	RunnerService_AgentMissionBoard_FullMethodName            = "/lazybox.bench.v1.RunnerService/AgentMissionBoard"
 	RunnerService_ListAgentLineage_FullMethodName             = "/lazybox.bench.v1.RunnerService/ListAgentLineage"
 	RunnerService_SendAgentMessage_FullMethodName             = "/lazybox.bench.v1.RunnerService/SendAgentMessage"
 	RunnerService_WaitAgents_FullMethodName                   = "/lazybox.bench.v1.RunnerService/WaitAgents"
@@ -243,6 +252,9 @@ const (
 	RunnerService_UpdateConfigFile_FullMethodName             = "/lazybox.bench.v1.RunnerService/UpdateConfigFile"
 	RunnerService_GetCloneProfile_FullMethodName              = "/lazybox.bench.v1.RunnerService/GetCloneProfile"
 	RunnerService_SaveCloneProfile_FullMethodName             = "/lazybox.bench.v1.RunnerService/SaveCloneProfile"
+	RunnerService_ProposeAboutYou_FullMethodName              = "/lazybox.bench.v1.RunnerService/ProposeAboutYou"
+	RunnerService_DismissAboutSuggestions_FullMethodName      = "/lazybox.bench.v1.RunnerService/DismissAboutSuggestions"
+	RunnerService_AcceptAboutSuggestions_FullMethodName       = "/lazybox.bench.v1.RunnerService/AcceptAboutSuggestions"
 	RunnerService_ListExtensions_FullMethodName               = "/lazybox.bench.v1.RunnerService/ListExtensions"
 	RunnerService_ApproveExtension_FullMethodName             = "/lazybox.bench.v1.RunnerService/ApproveExtension"
 	RunnerService_SetExtensionEnabled_FullMethodName          = "/lazybox.bench.v1.RunnerService/SetExtensionEnabled"
@@ -267,6 +279,7 @@ const (
 	RunnerService_DeleteTheme_FullMethodName                  = "/lazybox.bench.v1.RunnerService/DeleteTheme"
 	RunnerService_DecideTerminalHandoff_FullMethodName        = "/lazybox.bench.v1.RunnerService/DecideTerminalHandoff"
 	RunnerService_SaveSnippet_FullMethodName                  = "/lazybox.bench.v1.RunnerService/SaveSnippet"
+	RunnerService_GetPullRequestEvidence_FullMethodName       = "/lazybox.bench.v1.RunnerService/GetPullRequestEvidence"
 )
 
 // RunnerServiceClient is the client API for RunnerService service.
@@ -361,6 +374,8 @@ type RunnerServiceClient interface {
 	ListGitHubItems(ctx context.Context, in *ListGitHubItemsRequest, opts ...grpc.CallOption) (*ListGitHubItemsResponse, error)
 	ListMailbox(ctx context.Context, in *ListMailboxRequest, opts ...grpc.CallOption) (*ListMailboxResponse, error)
 	ListReleaseWatch(ctx context.Context, in *ListReleaseWatchRequest, opts ...grpc.CallOption) (*ListReleaseWatchResponse, error)
+	OpenWisprStream(ctx context.Context, in *OpenWisprStreamRequest, opts ...grpc.CallOption) (*OpenWisprStreamResponse, error)
+	SynthesizeReply(ctx context.Context, in *SynthesizeReplyRequest, opts ...grpc.CallOption) (*SynthesizeReplyResponse, error)
 	WisprStatus(ctx context.Context, in *WisprStatusRequest, opts ...grpc.CallOption) (*WisprStatusResponse, error)
 	TranscribeWispr(ctx context.Context, in *TranscribeWisprRequest, opts ...grpc.CallOption) (*TranscribeWisprResponse, error)
 	// Work items (PROJECTS_AND_INTEGRATIONS.md): search a provider for the
@@ -477,6 +492,16 @@ type RunnerServiceClient interface {
 	UndoDeletion(ctx context.Context, in *UndoDeletionRequest, opts ...grpc.CallOption) (*ListPendingDeletionsResponse, error)
 	PreviewWorkspaceDeletion(ctx context.Context, in *CollectionRequest, opts ...grpc.CallOption) (*WorkspaceDeletionPreview, error)
 	DeleteWorkspace(ctx context.Context, in *DeleteWorkspaceRequest, opts ...grpc.CallOption) (*CollectionResponse, error)
+	// Owner only. Makes a repository whose source copy is gone a worktree of
+	// its repository's current registration again, keeping its branch and every
+	// file (WorkspaceDeletionPreview.repairs offers it).
+	RepairWorkspaceMember(ctx context.Context, in *RepairWorkspaceMemberRequest, opts ...grpc.CallOption) (*CollectionResponse, error)
+	// Owner only. Clones a repository whose registered copy was deleted again
+	// from its source URL, to its recorded path, with the account's token, and
+	// makes every ready workspace's checkout of it a worktree again
+	// (WorkspaceMemberRepair.reclone offers it). Files are never written; a
+	// folder at the recorded path that is not that repository is refused.
+	ReviveWorkspaceRepository(ctx context.Context, in *RepairWorkspaceMemberRequest, opts ...grpc.CallOption) (*RepositoryRevival, error)
 	ContinueSession(ctx context.Context, in *ContinueSessionRequest, opts ...grpc.CallOption) (*SessionResponse, error)
 	// Opens a new conversation that continues another, in the same workspace,
 	// on any subscription of any agent, and sends it a brief of the source.
@@ -544,6 +569,10 @@ type RunnerServiceClient interface {
 	CommitWorkspaceChanges(ctx context.Context, in *CommitWorkspaceChangesRequest, opts ...grpc.CallOption) (*CommitWorkspaceChangesResponse, error)
 	PushWorkspaceBranch(ctx context.Context, in *PushWorkspaceBranchRequest, opts ...grpc.CallOption) (*PushWorkspaceBranchResponse, error)
 	CreatePullRequest(ctx context.Context, in *CreatePullRequestRequest, opts ...grpc.CallOption) (*PullRequestStatus, error)
+	ReadPullDiscussion(ctx context.Context, in *PullDiscussionRequest, opts ...grpc.CallOption) (*PullDiscussionPage, error)
+	MarkPullComment(ctx context.Context, in *MarkPullCommentRequest, opts ...grpc.CallOption) (*PullCommentMark, error)
+	ReplyToPull(ctx context.Context, in *ReplyToPullRequest, opts ...grpc.CallOption) (*PullReply, error)
+	SetPullRequestPilot(ctx context.Context, in *SetPullRequestPilotRequest, opts ...grpc.CallOption) (*PullRequestPilot, error)
 	GetPullRequest(ctx context.Context, in *GetPullRequestRequest, opts ...grpc.CallOption) (*PullRequestStatus, error)
 	MergePullRequest(ctx context.Context, in *MergePullRequestRequest, opts ...grpc.CallOption) (*PullRequestStatus, error)
 	// Brings a tracked pull request up to date with its base, when its
@@ -703,6 +732,7 @@ type RunnerServiceClient interface {
 	// lineage: the children it started, or its parent. None approves, answers,
 	// passes a gate or accepts a task.
 	SpawnAgent(ctx context.Context, in *SpawnAgentRequest, opts ...grpc.CallOption) (*AgentLineage, error)
+	AgentMissionBoard(ctx context.Context, in *AgentMissionBoardRequest, opts ...grpc.CallOption) (*AgentMissionBoardResponse, error)
 	ListAgentLineage(ctx context.Context, in *AgentLineageRequest, opts ...grpc.CallOption) (*AgentLineage, error)
 	SendAgentMessage(ctx context.Context, in *SendAgentMessageRequest, opts ...grpc.CallOption) (*AgentMessageReceipt, error)
 	// Waits, at most timeout_seconds (bounded), until the targets reach a state
@@ -789,6 +819,13 @@ type RunnerServiceClient interface {
 	// the person approved, and its state. Reloaded every second.
 	GetCloneProfile(ctx context.Context, in *GetCloneProfileRequest, opts ...grpc.CallOption) (*CloneProfile, error)
 	SaveCloneProfile(ctx context.Context, in *SaveCloneProfileRequest, opts ...grpc.CallOption) (*CloneProfile, error)
+	// An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
+	// agent credential reaches it for its own execution only.
+	ProposeAboutYou(ctx context.Context, in *ProposeAboutYouRequest, opts ...grpc.CallOption) (*AboutSuggestion, error)
+	// Owner only. The person's no to proposed entries.
+	DismissAboutSuggestions(ctx context.Context, in *DismissAboutSuggestionsRequest, opts ...grpc.CallOption) (*RunnerSettings, error)
+	// Owner only. The person's yes: the proposed entries join their profile.
+	AcceptAboutSuggestions(ctx context.Context, in *AcceptAboutSuggestionsRequest, opts ...grpc.CallOption) (*RunnerSettings, error)
 	ListExtensions(ctx context.Context, in *ListExtensionsRequest, opts ...grpc.CallOption) (*Extensions, error)
 	// Owner only. Approves exactly the grants and hosts the person was shown and
 	// turns the extension on; refused when its manifest asks for anything else
@@ -863,6 +900,8 @@ type RunnerServiceClient interface {
 	DeleteTheme(ctx context.Context, in *DeleteThemeRequest, opts ...grpc.CallOption) (*ThemeFolder, error)
 	DecideTerminalHandoff(ctx context.Context, in *DecideTerminalHandoffRequest, opts ...grpc.CallOption) (*TerminalStatus, error)
 	SaveSnippet(ctx context.Context, in *SaveSnippetRequest, opts ...grpc.CallOption) (*Snippet, error)
+	// Repository-shareable aggregates for a PR prepared from one conversation.
+	GetPullRequestEvidence(ctx context.Context, in *SessionRequest, opts ...grpc.CallOption) (*PullRequestEvidence, error)
 }
 
 type runnerServiceClient struct {
@@ -1346,6 +1385,26 @@ func (c *runnerServiceClient) ListReleaseWatch(ctx context.Context, in *ListRele
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListReleaseWatchResponse)
 	err := c.cc.Invoke(ctx, RunnerService_ListReleaseWatch_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) OpenWisprStream(ctx context.Context, in *OpenWisprStreamRequest, opts ...grpc.CallOption) (*OpenWisprStreamResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OpenWisprStreamResponse)
+	err := c.cc.Invoke(ctx, RunnerService_OpenWisprStream_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) SynthesizeReply(ctx context.Context, in *SynthesizeReplyRequest, opts ...grpc.CallOption) (*SynthesizeReplyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SynthesizeReplyResponse)
+	err := c.cc.Invoke(ctx, RunnerService_SynthesizeReply_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1902,6 +1961,26 @@ func (c *runnerServiceClient) DeleteWorkspace(ctx context.Context, in *DeleteWor
 	return out, nil
 }
 
+func (c *runnerServiceClient) RepairWorkspaceMember(ctx context.Context, in *RepairWorkspaceMemberRequest, opts ...grpc.CallOption) (*CollectionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CollectionResponse)
+	err := c.cc.Invoke(ctx, RunnerService_RepairWorkspaceMember_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) ReviveWorkspaceRepository(ctx context.Context, in *RepairWorkspaceMemberRequest, opts ...grpc.CallOption) (*RepositoryRevival, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RepositoryRevival)
+	err := c.cc.Invoke(ctx, RunnerService_ReviveWorkspaceRepository_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *runnerServiceClient) ContinueSession(ctx context.Context, in *ContinueSessionRequest, opts ...grpc.CallOption) (*SessionResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(SessionResponse)
@@ -2233,6 +2312,46 @@ func (c *runnerServiceClient) CreatePullRequest(ctx context.Context, in *CreateP
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(PullRequestStatus)
 	err := c.cc.Invoke(ctx, RunnerService_CreatePullRequest_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) ReadPullDiscussion(ctx context.Context, in *PullDiscussionRequest, opts ...grpc.CallOption) (*PullDiscussionPage, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PullDiscussionPage)
+	err := c.cc.Invoke(ctx, RunnerService_ReadPullDiscussion_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) MarkPullComment(ctx context.Context, in *MarkPullCommentRequest, opts ...grpc.CallOption) (*PullCommentMark, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PullCommentMark)
+	err := c.cc.Invoke(ctx, RunnerService_MarkPullComment_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) ReplyToPull(ctx context.Context, in *ReplyToPullRequest, opts ...grpc.CallOption) (*PullReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PullReply)
+	err := c.cc.Invoke(ctx, RunnerService_ReplyToPull_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) SetPullRequestPilot(ctx context.Context, in *SetPullRequestPilotRequest, opts ...grpc.CallOption) (*PullRequestPilot, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PullRequestPilot)
+	err := c.cc.Invoke(ctx, RunnerService_SetPullRequestPilot_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2839,6 +2958,16 @@ func (c *runnerServiceClient) SpawnAgent(ctx context.Context, in *SpawnAgentRequ
 	return out, nil
 }
 
+func (c *runnerServiceClient) AgentMissionBoard(ctx context.Context, in *AgentMissionBoardRequest, opts ...grpc.CallOption) (*AgentMissionBoardResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AgentMissionBoardResponse)
+	err := c.cc.Invoke(ctx, RunnerService_AgentMissionBoard_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *runnerServiceClient) ListAgentLineage(ctx context.Context, in *AgentLineageRequest, opts ...grpc.CallOption) (*AgentLineage, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AgentLineage)
@@ -3148,6 +3277,36 @@ func (c *runnerServiceClient) SaveCloneProfile(ctx context.Context, in *SaveClon
 	return out, nil
 }
 
+func (c *runnerServiceClient) ProposeAboutYou(ctx context.Context, in *ProposeAboutYouRequest, opts ...grpc.CallOption) (*AboutSuggestion, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AboutSuggestion)
+	err := c.cc.Invoke(ctx, RunnerService_ProposeAboutYou_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) DismissAboutSuggestions(ctx context.Context, in *DismissAboutSuggestionsRequest, opts ...grpc.CallOption) (*RunnerSettings, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RunnerSettings)
+	err := c.cc.Invoke(ctx, RunnerService_DismissAboutSuggestions_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) AcceptAboutSuggestions(ctx context.Context, in *AcceptAboutSuggestionsRequest, opts ...grpc.CallOption) (*RunnerSettings, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RunnerSettings)
+	err := c.cc.Invoke(ctx, RunnerService_AcceptAboutSuggestions_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *runnerServiceClient) ListExtensions(ctx context.Context, in *ListExtensionsRequest, opts ...grpc.CallOption) (*Extensions, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Extensions)
@@ -3397,6 +3556,16 @@ func (c *runnerServiceClient) SaveSnippet(ctx context.Context, in *SaveSnippetRe
 	return out, nil
 }
 
+func (c *runnerServiceClient) GetPullRequestEvidence(ctx context.Context, in *SessionRequest, opts ...grpc.CallOption) (*PullRequestEvidence, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PullRequestEvidence)
+	err := c.cc.Invoke(ctx, RunnerService_GetPullRequestEvidence_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RunnerServiceServer is the server API for RunnerService service.
 // All implementations must embed UnimplementedRunnerServiceServer
 // for forward compatibility.
@@ -3489,6 +3658,8 @@ type RunnerServiceServer interface {
 	ListGitHubItems(context.Context, *ListGitHubItemsRequest) (*ListGitHubItemsResponse, error)
 	ListMailbox(context.Context, *ListMailboxRequest) (*ListMailboxResponse, error)
 	ListReleaseWatch(context.Context, *ListReleaseWatchRequest) (*ListReleaseWatchResponse, error)
+	OpenWisprStream(context.Context, *OpenWisprStreamRequest) (*OpenWisprStreamResponse, error)
+	SynthesizeReply(context.Context, *SynthesizeReplyRequest) (*SynthesizeReplyResponse, error)
 	WisprStatus(context.Context, *WisprStatusRequest) (*WisprStatusResponse, error)
 	TranscribeWispr(context.Context, *TranscribeWisprRequest) (*TranscribeWisprResponse, error)
 	// Work items (PROJECTS_AND_INTEGRATIONS.md): search a provider for the
@@ -3605,6 +3776,16 @@ type RunnerServiceServer interface {
 	UndoDeletion(context.Context, *UndoDeletionRequest) (*ListPendingDeletionsResponse, error)
 	PreviewWorkspaceDeletion(context.Context, *CollectionRequest) (*WorkspaceDeletionPreview, error)
 	DeleteWorkspace(context.Context, *DeleteWorkspaceRequest) (*CollectionResponse, error)
+	// Owner only. Makes a repository whose source copy is gone a worktree of
+	// its repository's current registration again, keeping its branch and every
+	// file (WorkspaceDeletionPreview.repairs offers it).
+	RepairWorkspaceMember(context.Context, *RepairWorkspaceMemberRequest) (*CollectionResponse, error)
+	// Owner only. Clones a repository whose registered copy was deleted again
+	// from its source URL, to its recorded path, with the account's token, and
+	// makes every ready workspace's checkout of it a worktree again
+	// (WorkspaceMemberRepair.reclone offers it). Files are never written; a
+	// folder at the recorded path that is not that repository is refused.
+	ReviveWorkspaceRepository(context.Context, *RepairWorkspaceMemberRequest) (*RepositoryRevival, error)
 	ContinueSession(context.Context, *ContinueSessionRequest) (*SessionResponse, error)
 	// Opens a new conversation that continues another, in the same workspace,
 	// on any subscription of any agent, and sends it a brief of the source.
@@ -3672,6 +3853,10 @@ type RunnerServiceServer interface {
 	CommitWorkspaceChanges(context.Context, *CommitWorkspaceChangesRequest) (*CommitWorkspaceChangesResponse, error)
 	PushWorkspaceBranch(context.Context, *PushWorkspaceBranchRequest) (*PushWorkspaceBranchResponse, error)
 	CreatePullRequest(context.Context, *CreatePullRequestRequest) (*PullRequestStatus, error)
+	ReadPullDiscussion(context.Context, *PullDiscussionRequest) (*PullDiscussionPage, error)
+	MarkPullComment(context.Context, *MarkPullCommentRequest) (*PullCommentMark, error)
+	ReplyToPull(context.Context, *ReplyToPullRequest) (*PullReply, error)
+	SetPullRequestPilot(context.Context, *SetPullRequestPilotRequest) (*PullRequestPilot, error)
 	GetPullRequest(context.Context, *GetPullRequestRequest) (*PullRequestStatus, error)
 	MergePullRequest(context.Context, *MergePullRequestRequest) (*PullRequestStatus, error)
 	// Brings a tracked pull request up to date with its base, when its
@@ -3831,6 +4016,7 @@ type RunnerServiceServer interface {
 	// lineage: the children it started, or its parent. None approves, answers,
 	// passes a gate or accepts a task.
 	SpawnAgent(context.Context, *SpawnAgentRequest) (*AgentLineage, error)
+	AgentMissionBoard(context.Context, *AgentMissionBoardRequest) (*AgentMissionBoardResponse, error)
 	ListAgentLineage(context.Context, *AgentLineageRequest) (*AgentLineage, error)
 	SendAgentMessage(context.Context, *SendAgentMessageRequest) (*AgentMessageReceipt, error)
 	// Waits, at most timeout_seconds (bounded), until the targets reach a state
@@ -3917,6 +4103,13 @@ type RunnerServiceServer interface {
 	// the person approved, and its state. Reloaded every second.
 	GetCloneProfile(context.Context, *GetCloneProfileRequest) (*CloneProfile, error)
 	SaveCloneProfile(context.Context, *SaveCloneProfileRequest) (*CloneProfile, error)
+	// An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
+	// agent credential reaches it for its own execution only.
+	ProposeAboutYou(context.Context, *ProposeAboutYouRequest) (*AboutSuggestion, error)
+	// Owner only. The person's no to proposed entries.
+	DismissAboutSuggestions(context.Context, *DismissAboutSuggestionsRequest) (*RunnerSettings, error)
+	// Owner only. The person's yes: the proposed entries join their profile.
+	AcceptAboutSuggestions(context.Context, *AcceptAboutSuggestionsRequest) (*RunnerSettings, error)
 	ListExtensions(context.Context, *ListExtensionsRequest) (*Extensions, error)
 	// Owner only. Approves exactly the grants and hosts the person was shown and
 	// turns the extension on; refused when its manifest asks for anything else
@@ -3991,6 +4184,8 @@ type RunnerServiceServer interface {
 	DeleteTheme(context.Context, *DeleteThemeRequest) (*ThemeFolder, error)
 	DecideTerminalHandoff(context.Context, *DecideTerminalHandoffRequest) (*TerminalStatus, error)
 	SaveSnippet(context.Context, *SaveSnippetRequest) (*Snippet, error)
+	// Repository-shareable aggregates for a PR prepared from one conversation.
+	GetPullRequestEvidence(context.Context, *SessionRequest) (*PullRequestEvidence, error)
 	mustEmbedUnimplementedRunnerServiceServer()
 }
 
@@ -4141,6 +4336,12 @@ func (UnimplementedRunnerServiceServer) ListMailbox(context.Context, *ListMailbo
 }
 func (UnimplementedRunnerServiceServer) ListReleaseWatch(context.Context, *ListReleaseWatchRequest) (*ListReleaseWatchResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListReleaseWatch not implemented")
+}
+func (UnimplementedRunnerServiceServer) OpenWisprStream(context.Context, *OpenWisprStreamRequest) (*OpenWisprStreamResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method OpenWisprStream not implemented")
+}
+func (UnimplementedRunnerServiceServer) SynthesizeReply(context.Context, *SynthesizeReplyRequest) (*SynthesizeReplyResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SynthesizeReply not implemented")
 }
 func (UnimplementedRunnerServiceServer) WisprStatus(context.Context, *WisprStatusRequest) (*WisprStatusResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method WisprStatus not implemented")
@@ -4307,6 +4508,12 @@ func (UnimplementedRunnerServiceServer) PreviewWorkspaceDeletion(context.Context
 func (UnimplementedRunnerServiceServer) DeleteWorkspace(context.Context, *DeleteWorkspaceRequest) (*CollectionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteWorkspace not implemented")
 }
+func (UnimplementedRunnerServiceServer) RepairWorkspaceMember(context.Context, *RepairWorkspaceMemberRequest) (*CollectionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RepairWorkspaceMember not implemented")
+}
+func (UnimplementedRunnerServiceServer) ReviveWorkspaceRepository(context.Context, *RepairWorkspaceMemberRequest) (*RepositoryRevival, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReviveWorkspaceRepository not implemented")
+}
 func (UnimplementedRunnerServiceServer) ContinueSession(context.Context, *ContinueSessionRequest) (*SessionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ContinueSession not implemented")
 }
@@ -4399,6 +4606,18 @@ func (UnimplementedRunnerServiceServer) PushWorkspaceBranch(context.Context, *Pu
 }
 func (UnimplementedRunnerServiceServer) CreatePullRequest(context.Context, *CreatePullRequestRequest) (*PullRequestStatus, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreatePullRequest not implemented")
+}
+func (UnimplementedRunnerServiceServer) ReadPullDiscussion(context.Context, *PullDiscussionRequest) (*PullDiscussionPage, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReadPullDiscussion not implemented")
+}
+func (UnimplementedRunnerServiceServer) MarkPullComment(context.Context, *MarkPullCommentRequest) (*PullCommentMark, error) {
+	return nil, status.Error(codes.Unimplemented, "method MarkPullComment not implemented")
+}
+func (UnimplementedRunnerServiceServer) ReplyToPull(context.Context, *ReplyToPullRequest) (*PullReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReplyToPull not implemented")
+}
+func (UnimplementedRunnerServiceServer) SetPullRequestPilot(context.Context, *SetPullRequestPilotRequest) (*PullRequestPilot, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetPullRequestPilot not implemented")
 }
 func (UnimplementedRunnerServiceServer) GetPullRequest(context.Context, *GetPullRequestRequest) (*PullRequestStatus, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetPullRequest not implemented")
@@ -4580,6 +4799,9 @@ func (UnimplementedRunnerServiceServer) ListPromptHistory(context.Context, *List
 func (UnimplementedRunnerServiceServer) SpawnAgent(context.Context, *SpawnAgentRequest) (*AgentLineage, error) {
 	return nil, status.Error(codes.Unimplemented, "method SpawnAgent not implemented")
 }
+func (UnimplementedRunnerServiceServer) AgentMissionBoard(context.Context, *AgentMissionBoardRequest) (*AgentMissionBoardResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method AgentMissionBoard not implemented")
+}
 func (UnimplementedRunnerServiceServer) ListAgentLineage(context.Context, *AgentLineageRequest) (*AgentLineage, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListAgentLineage not implemented")
 }
@@ -4670,6 +4892,15 @@ func (UnimplementedRunnerServiceServer) GetCloneProfile(context.Context, *GetClo
 func (UnimplementedRunnerServiceServer) SaveCloneProfile(context.Context, *SaveCloneProfileRequest) (*CloneProfile, error) {
 	return nil, status.Error(codes.Unimplemented, "method SaveCloneProfile not implemented")
 }
+func (UnimplementedRunnerServiceServer) ProposeAboutYou(context.Context, *ProposeAboutYouRequest) (*AboutSuggestion, error) {
+	return nil, status.Error(codes.Unimplemented, "method ProposeAboutYou not implemented")
+}
+func (UnimplementedRunnerServiceServer) DismissAboutSuggestions(context.Context, *DismissAboutSuggestionsRequest) (*RunnerSettings, error) {
+	return nil, status.Error(codes.Unimplemented, "method DismissAboutSuggestions not implemented")
+}
+func (UnimplementedRunnerServiceServer) AcceptAboutSuggestions(context.Context, *AcceptAboutSuggestionsRequest) (*RunnerSettings, error) {
+	return nil, status.Error(codes.Unimplemented, "method AcceptAboutSuggestions not implemented")
+}
 func (UnimplementedRunnerServiceServer) ListExtensions(context.Context, *ListExtensionsRequest) (*Extensions, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListExtensions not implemented")
 }
@@ -4741,6 +4972,9 @@ func (UnimplementedRunnerServiceServer) DecideTerminalHandoff(context.Context, *
 }
 func (UnimplementedRunnerServiceServer) SaveSnippet(context.Context, *SaveSnippetRequest) (*Snippet, error) {
 	return nil, status.Error(codes.Unimplemented, "method SaveSnippet not implemented")
+}
+func (UnimplementedRunnerServiceServer) GetPullRequestEvidence(context.Context, *SessionRequest) (*PullRequestEvidence, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPullRequestEvidence not implemented")
 }
 func (UnimplementedRunnerServiceServer) mustEmbedUnimplementedRunnerServiceServer() {}
 func (UnimplementedRunnerServiceServer) testEmbeddedByValue()                       {}
@@ -5598,6 +5832,42 @@ func _RunnerService_ListReleaseWatch_Handler(srv interface{}, ctx context.Contex
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RunnerServiceServer).ListReleaseWatch(ctx, req.(*ListReleaseWatchRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_OpenWisprStream_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(OpenWisprStreamRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).OpenWisprStream(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_OpenWisprStream_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).OpenWisprStream(ctx, req.(*OpenWisprStreamRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_SynthesizeReply_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SynthesizeReplyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).SynthesizeReply(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_SynthesizeReply_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).SynthesizeReply(ctx, req.(*SynthesizeReplyRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -6592,6 +6862,42 @@ func _RunnerService_DeleteWorkspace_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_RepairWorkspaceMember_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RepairWorkspaceMemberRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).RepairWorkspaceMember(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_RepairWorkspaceMember_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).RepairWorkspaceMember(ctx, req.(*RepairWorkspaceMemberRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_ReviveWorkspaceRepository_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RepairWorkspaceMemberRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ReviveWorkspaceRepository(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ReviveWorkspaceRepository_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ReviveWorkspaceRepository(ctx, req.(*RepairWorkspaceMemberRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RunnerService_ContinueSession_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ContinueSessionRequest)
 	if err := dec(in); err != nil {
@@ -7125,6 +7431,78 @@ func _RunnerService_CreatePullRequest_Handler(srv interface{}, ctx context.Conte
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RunnerServiceServer).CreatePullRequest(ctx, req.(*CreatePullRequestRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_ReadPullDiscussion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PullDiscussionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ReadPullDiscussion(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ReadPullDiscussion_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ReadPullDiscussion(ctx, req.(*PullDiscussionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_MarkPullComment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MarkPullCommentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).MarkPullComment(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_MarkPullComment_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).MarkPullComment(ctx, req.(*MarkPullCommentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_ReplyToPull_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReplyToPullRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ReplyToPull(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ReplyToPull_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ReplyToPull(ctx, req.(*ReplyToPullRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_SetPullRequestPilot_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetPullRequestPilotRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).SetPullRequestPilot(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_SetPullRequestPilot_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).SetPullRequestPilot(ctx, req.(*SetPullRequestPilotRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -8209,6 +8587,24 @@ func _RunnerService_SpawnAgent_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_AgentMissionBoard_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AgentMissionBoardRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).AgentMissionBoard(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_AgentMissionBoard_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).AgentMissionBoard(ctx, req.(*AgentMissionBoardRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RunnerService_ListAgentLineage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(AgentLineageRequest)
 	if err := dec(in); err != nil {
@@ -8742,6 +9138,60 @@ func _RunnerService_SaveCloneProfile_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_ProposeAboutYou_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ProposeAboutYouRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ProposeAboutYou(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ProposeAboutYou_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ProposeAboutYou(ctx, req.(*ProposeAboutYouRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_DismissAboutSuggestions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DismissAboutSuggestionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).DismissAboutSuggestions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_DismissAboutSuggestions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).DismissAboutSuggestions(ctx, req.(*DismissAboutSuggestionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_AcceptAboutSuggestions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AcceptAboutSuggestionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).AcceptAboutSuggestions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_AcceptAboutSuggestions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).AcceptAboutSuggestions(ctx, req.(*AcceptAboutSuggestionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RunnerService_ListExtensions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListExtensionsRequest)
 	if err := dec(in); err != nil {
@@ -9167,6 +9617,24 @@ func _RunnerService_SaveSnippet_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_GetPullRequestEvidence_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SessionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).GetPullRequestEvidence(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_GetPullRequestEvidence_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).GetPullRequestEvidence(ctx, req.(*SessionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // RunnerService_ServiceDesc is the grpc.ServiceDesc for RunnerService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -9357,6 +9825,14 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListReleaseWatch",
 			Handler:    _RunnerService_ListReleaseWatch_Handler,
+		},
+		{
+			MethodName: "OpenWisprStream",
+			Handler:    _RunnerService_OpenWisprStream_Handler,
+		},
+		{
+			MethodName: "SynthesizeReply",
+			Handler:    _RunnerService_SynthesizeReply_Handler,
 		},
 		{
 			MethodName: "WisprStatus",
@@ -9579,6 +10055,14 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _RunnerService_DeleteWorkspace_Handler,
 		},
 		{
+			MethodName: "RepairWorkspaceMember",
+			Handler:    _RunnerService_RepairWorkspaceMember_Handler,
+		},
+		{
+			MethodName: "ReviveWorkspaceRepository",
+			Handler:    _RunnerService_ReviveWorkspaceRepository_Handler,
+		},
+		{
 			MethodName: "ContinueSession",
 			Handler:    _RunnerService_ContinueSession_Handler,
 		},
@@ -9689,6 +10173,22 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CreatePullRequest",
 			Handler:    _RunnerService_CreatePullRequest_Handler,
+		},
+		{
+			MethodName: "ReadPullDiscussion",
+			Handler:    _RunnerService_ReadPullDiscussion_Handler,
+		},
+		{
+			MethodName: "MarkPullComment",
+			Handler:    _RunnerService_MarkPullComment_Handler,
+		},
+		{
+			MethodName: "ReplyToPull",
+			Handler:    _RunnerService_ReplyToPull_Handler,
+		},
+		{
+			MethodName: "SetPullRequestPilot",
+			Handler:    _RunnerService_SetPullRequestPilot_Handler,
 		},
 		{
 			MethodName: "GetPullRequest",
@@ -9931,6 +10431,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _RunnerService_SpawnAgent_Handler,
 		},
 		{
+			MethodName: "AgentMissionBoard",
+			Handler:    _RunnerService_AgentMissionBoard_Handler,
+		},
+		{
 			MethodName: "ListAgentLineage",
 			Handler:    _RunnerService_ListAgentLineage_Handler,
 		},
@@ -10047,6 +10551,18 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _RunnerService_SaveCloneProfile_Handler,
 		},
 		{
+			MethodName: "ProposeAboutYou",
+			Handler:    _RunnerService_ProposeAboutYou_Handler,
+		},
+		{
+			MethodName: "DismissAboutSuggestions",
+			Handler:    _RunnerService_DismissAboutSuggestions_Handler,
+		},
+		{
+			MethodName: "AcceptAboutSuggestions",
+			Handler:    _RunnerService_AcceptAboutSuggestions_Handler,
+		},
+		{
 			MethodName: "ListExtensions",
 			Handler:    _RunnerService_ListExtensions_Handler,
 		},
@@ -10137,6 +10653,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SaveSnippet",
 			Handler:    _RunnerService_SaveSnippet_Handler,
+		},
+		{
+			MethodName: "GetPullRequestEvidence",
+			Handler:    _RunnerService_GetPullRequestEvidence_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

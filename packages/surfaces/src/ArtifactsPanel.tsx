@@ -1,3 +1,4 @@
+import { humanError, panelError } from './human-error';
 import { peekProps } from './peek-model';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { Artifact, Collection } from '@lazybox/protocol';
@@ -9,7 +10,7 @@ import { DeleteArtifactDialog } from './ArtifactDialogs';
 import { ago, asKind, authorShort, fromConversation, groupByWorkspace, kindIcon, kindLabel, updatedLine, updatedSinceSeen, type ConversationRef } from './artifact-model';
 import { useArtifactSelection, type OpenArtifactRequest } from './artifact-events';
 import { useArtifacts, useArtifactsOf } from './useArtifacts';
-import { errorText, restoreArtifacts, retireArtifact } from './artifact-client';
+import { restoreArtifacts, retireArtifact } from './artifact-client';
 import { useRunner } from './RunnerContext';
 import { useWorkConversation } from './PullRequestFlow';
 import { Icon } from './Icons';
@@ -78,7 +79,7 @@ export function ArtifactsPanel({ workspaceId, collections, viewState, target, on
       try {
         const result = await api.listCollections({ includeRetainedArtifactWorkspaces: true }, { signal: control.signal, timeoutMs: 10000 });
         if (!control.signal.aborted) setRetained(result.collections.filter(c => c.state === 'deleted'));
-      } catch (error) { if (!control.signal.aborted) setActionError(errorText(error)); }
+      } catch (error) { const shown = panelError(error); if (!control.signal.aborted && shown) setActionError(shown); }
     };
     setRetained([]);
     void read();
@@ -141,7 +142,7 @@ export function ArtifactsPanel({ workspaceId, collections, viewState, target, on
   // Retire and Restore are reversible and keep every version, so neither asks first.
   const setRetired = (artifact: Artifact, retire: boolean) => {
     setActionError('');
-    void (retire ? retireArtifact(api, artifact.collectionId, artifact.id) : restoreArtifacts(api, artifact.collectionId, [artifact.id])).catch(e => setActionError(errorText(e)));
+    void (retire ? retireArtifact(api, artifact.collectionId, artifact.id) : restoreArtifacts(api, artifact.collectionId, [artifact.id])).catch(e => setActionError(humanError(e)));
   };
   const rowMenu = (artifact: Artifact, point: { x: number; y: number }, returnFocus: HTMLElement | null) => setMenu({ ...point, label: `${artifact.title} actions`, returnFocus, items: [
     { label: 'Open', icon: 'artifact', run: () => choose(artifact.collectionId, artifact.id) },

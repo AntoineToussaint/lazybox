@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { browserRequestHeading, browserRequestOf, decisionRows, pageOrigin, type DecisionRow } from './browser-model';
 import { Icon } from './Icons';
@@ -5,7 +6,7 @@ import { CardHead, editable, focusDecision, Kbd, useChatKeys, useInitialFocus } 
 import type { RequestCardProps } from './RequestCards';
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-const EYEBROW = { site: 'New site', download: 'Download', sign_in: 'Sign-in' } as const;
+const EYEBROW = { site: 'New site', download: 'Download', sign_in: 'Sign-in', login_fill: '1Password' } as const;
 
 /**
  * The agent's browsing waits for the person (BROWSER.md): a first visit to a
@@ -27,14 +28,14 @@ export function BrowserRequestCard({ request, api, onError, position, agentName 
     busy.current = true; setMode('sending');
     try {
       await api.decideBrowserRequest({ requestId: view.id, decision: row.decision, reason: why });
-      setDone(row.decision === 'browse_freely' ? 'Full browser access enabled for this conversation' : row.decision === 'deny' ? `Denied · ${agent} is told` : row.decision === 'workspace_previews' ? 'Allowed registered localhost previews in this workspace' : row.decision === 'workspace' ? `Allowed in this workspace · ${view.host}` : row.decision === 'conversation' ? `Allowed for this conversation · ${view.host}` : 'Allowed once');
+      setDone(row.decision === 'browse_freely' ? 'Full browser access enabled for this conversation' : row.decision === 'deny' ? (view.kind === 'login_fill' ? 'Fill denied' : `Denied · ${agent} is told`) : row.decision === 'workspace_previews' ? 'Allowed registered localhost previews in this workspace' : row.decision === 'workspace' ? `Allowed in this workspace · ${view.host}` : row.decision === 'conversation' ? `Allowed for this conversation · ${view.host}` : 'Allowed once');
       setMode('done');
-    } catch (e) { onError(String(e)); setMode(row.decision === 'deny' ? 'denying' : 'ask'); }
+    } catch (e) { onError(humanError(e)); setMode(row.decision === 'deny' ? 'denying' : 'ask'); }
     finally { busy.current = false; }
   };
   const activate = (row: DecisionRow) => {
     if (mode !== 'ask') return;
-    if (row.decision === 'deny') { setMode('denying'); requestAnimationFrame(() => card.current?.querySelector<HTMLTextAreaElement>('.deny-reason textarea')?.focus()); return; }
+    if (row.decision === 'deny' && view.kind !== 'login_fill') { setMode('denying'); requestAnimationFrame(() => card.current?.querySelector<HTMLTextAreaElement>('.deny-reason textarea')?.focus()); return; }
     void decide(row);
   };
   const deny = () => void decide(rows.find(r => r.decision === 'deny')!, reason.trim());

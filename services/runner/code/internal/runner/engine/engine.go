@@ -89,12 +89,24 @@ type Engine struct {
 	ops           map[string]accepted
 	// opOrder is ops' identities, oldest first: ops keeps a bounded window
 	// of them (rememberLocked).
-	opOrder   []string
-	done      chan struct{}
-	closeOnce sync.Once
-	startOnce sync.Once
-	closeErr  error
-	capture   func(Snapshot, json.RawMessage) error
+	trimmedOperations bool
+	opOrder           []string
+	done              chan struct{}
+	closeOnce         sync.Once
+	startOnce         sync.Once
+	closeErr          error
+	capture           func(Snapshot, json.RawMessage) error
+	// The snapshot capture saves is derived from the journal, and saving it
+	// (a database write synced to disk) is slow: an event marks it due and
+	// capture.go writes the latest one outside e.mu, so reading the state
+	// (Snapshot, Info) never waits on a disk flush. snapshotVersion counts
+	// the snapshots taken (under e.mu); captureMu orders the writes, and
+	// savedVersion (under captureMu) is the newest written, so an older
+	// snapshot never overwrites a newer one.
+	snapshotVersion uint64
+	captureMu       sync.Mutex
+	savedVersion    uint64
+	captureWake     chan struct{}
 	// durable records what a later Runner needs to re-attach; nil disables it.
 	durable     func(Attachment) error
 	lastDurable []byte
@@ -137,6 +149,8 @@ type Engine struct {
 
 // TurnHooks observe the main agent's turns, for code checkpoints.
 type TurnHooks struct {
+	// CanStart checks the paid-turn budget before removing a queued message.
+	CanStart func() bool
 	// Before runs before a message is delivered, once its turn is marked
 	// busy. The delivery waits for it, so it must be bounded.
 	Before func(op agent.Operation)
@@ -350,9 +364,35 @@ func validate(op agent.Operation, c agent.Capabilities) error {
 	return nil
 }
 
+// OperationReceipt returns the most recent known delivery outcome without resubmitting.
+func (e *Engine) OperationReceipt(ctx context.Context, id string) (agent.Receipt, bool, error) {
+	e.mu.Lock()
+	op, ok := e.ops[id]
+	trimmed := e.trimmedOperations
+	e.mu.Unlock()
+	if ok || !trimmed {
+		return op.receipt, ok, nil
+	}
+	// A board intent can outlive the in-memory idempotency window.
+	scan, err := scanJournal(ctx, e.journal)
+	if err != nil {
+		return agent.Receipt{}, false, err
+	}
+	if receipt, ok := scan.receipts[id]; ok {
+		return receipt, true, nil
+	}
+	if scan.kinds[id] == agent.Message {
+		return agent.Receipt{ID: id, Delivery: "unknown_after_runner_restart"}, true, nil
+	}
+	return agent.Receipt{}, false, nil
+}
+
 // Apply accepts once under an operation identity. Message queueing is generic;
 // delivery uses the engine lifetime rather than the caller's RPC lifetime.
 func (e *Engine) Apply(ctx context.Context, op agent.Operation) (agent.Receipt, error) {
+	if op.Kind == agent.Steer {
+		return e.steer(ctx, op)
+	}
 	return e.apply(ctx, op, true)
 }
 
@@ -548,8 +588,30 @@ func (e *Engine) applyLocked(ctx context.Context, op agent.Operation, fingerprin
 			}
 		}
 	}
+	// Asked before the provider reported the turn, a stop has nothing to
+	// reach yet: it is held, and stops that turn as soon as it starts
+	// (held.go). A turn that ends first has nothing left to stop.
+	held := op.Kind == agent.Interrupt && !e.stop.live()
+	if held {
+		e.stop.hold(op)
+	}
 	e.mu.Unlock()
-	r, err := e.control(op)
+	var err error
+	if !held {
+		r, err = e.control(op)
+	}
+	if op.Kind == agent.Interrupt && errors.Is(err, agent.ErrNoTurn) {
+		// The provider's own word for the same: held all the same.
+		r, err, held = agent.Receipt{}, nil, true
+		e.mu.Lock()
+		if e.stop.stopping() {
+			e.stop.hold(op)
+		}
+		e.mu.Unlock()
+	}
+	if held {
+		r.Delivery = "accepted"
+	}
 	rootStopFailed := err != nil || r.Delivery == "failed" || r.Error != ""
 	for _, child := range children {
 		var childErr error
@@ -718,13 +780,21 @@ func (e *Engine) DeliverQueued(ctx context.Context, id, how string) (agent.Recei
 			e.mu.Unlock()
 			return agent.Receipt{}, errors.New("the current turn is stopping; the message is still queued")
 		}
+		if !e.stop.live() {
+			// The provider has not reported the turn yet (or just its end):
+			// held, it goes into the turn as soon as it starts (held.go).
+			e.queue[at].HeldSteer = how
+			e.persistDurableLocked()
+			e.mu.Unlock()
+			return agent.Receipt{ID: op.ID, Delivery: "accepted"}, nil
+		}
 		e.queue = append(e.queue[:at:at], e.queue[at+1:]...)
 		queuedAt := e.queuedAt[op.ID]
 		delete(e.queuedAt, op.ID)
 		e.persistDurableLocked()
 		e.mu.Unlock()
 		steer := op
-		steer.Kind = agent.Steer
+		steer.Kind, steer.HeldSteer = agent.Steer, ""
 		if how == DelegateQueued {
 			steer.Text = "Please spawn a sub-agent for the following queued message and continue your current task. If delegation is unavailable, tell me.\n\n" + op.Text
 		}
@@ -733,6 +803,12 @@ func (e *Engine) DeliverQueued(ctx context.Context, id, how string) (agent.Recei
 		e.mu.Lock()
 		if err == nil && (r.Delivery == "failed" || r.Error != "") {
 			err = errors.New("provider refused queued message: " + r.Error)
+		}
+		held := errors.Is(err, agent.ErrNoTurn)
+		// Held, it goes at turn_started; refused, it stays a queued message.
+		op.HeldSteer = ""
+		if held {
+			op.HeldSteer = how
 		}
 		if err != nil {
 			// Preserve earlier priority requests even if another window promoted
@@ -752,6 +828,11 @@ func (e *Engine) DeliverQueued(ctx context.Context, id, how string) (agent.Recei
 			e.persistDurableLocked()
 			e.mu.Unlock()
 			go e.dispatch()
+			if held {
+				// Not an error: the person asked for it to go into this turn,
+				// and it will, once the provider reports it.
+				return agent.Receipt{ID: op.ID, Delivery: "accepted"}, nil
+			}
 			return agent.Receipt{}, err
 		}
 		if r.Delivery == "" {
@@ -930,6 +1011,7 @@ func (e *Engine) rememberLocked(id string, a accepted) {
 	order := make([]string, 0, opWindow+len(keep))
 	for _, old := range e.opOrder {
 		if excess > 0 && !keep[old] {
+			e.trimmedOperations = true
 			delete(e.ops, old)
 			excess--
 			continue
@@ -962,6 +1044,9 @@ func (e *Engine) stillQueued(id string) bool {
 	return false
 }
 
+// ResumeDispatch retries a queued message after its budget changes.
+func (e *Engine) ResumeDispatch() { go e.dispatch() }
+
 func (e *Engine) dispatch() {
 	e.opMu.Lock()
 	defer e.opMu.Unlock()
@@ -969,6 +1054,18 @@ func (e *Engine) dispatch() {
 	if e.state.Busy || e.state.Closed || len(e.queue) == 0 || e.queue[0].QueueEditID != "" {
 		e.mu.Unlock()
 		return
+	}
+	if guard := e.hooks.CanStart; guard != nil && e.queue[0].Kind == agent.Message {
+		id := e.queue[0].ID
+		e.mu.Unlock()
+		if !guard() {
+			return
+		}
+		e.mu.Lock()
+		if e.state.Busy || e.state.Closed || len(e.queue) == 0 || e.queue[0].ID != id || e.queue[0].QueueEditID != "" {
+			e.mu.Unlock()
+			return
+		}
 	}
 	// A provider error ended the last turn: a queued message continues the
 	// conversation and clears it, as a message sent now would (Apply). A
@@ -988,6 +1085,8 @@ func (e *Engine) dispatch() {
 		return
 	}
 	op := e.queue[0]
+	// A steer held for a turn that ended first: it is the next message.
+	op.HeldSteer = ""
 	e.queue = e.queue[1:]
 	queuedAt := e.queuedAt[op.ID]
 	delete(e.queuedAt, op.ID)
@@ -1110,14 +1209,19 @@ func (e *Engine) recordLocked(value any) (ok, retry bool) {
 		e.state.Fault = fmt.Sprintf("event capture failed: %v", err)
 		return false, false
 	}
-	// The journal holds the event; the snapshot is derived from it and is
-	// saved again with the next event, or by the retry.
-	if err := e.persistLocked(); err != nil {
+	// The journal holds the event. What a later Runner re-attaches with is
+	// saved now; the snapshot, derived from the journal, is saved soon after
+	// outside the lock (capture.go), again with the next event, or by the retry.
+	if err := e.persistDurableLocked(); err != nil {
 		e.storageFailedLocked(err, false)
 		e.retryPersistLocked()
-	} else {
-		e.storageSavedLocked()
+		return true, false
 	}
+	if e.capture == nil {
+		e.storageSavedLocked()
+		return true, false
+	}
+	e.captureSoonLocked()
 	return true, false
 }
 
@@ -1190,6 +1294,9 @@ func (e *Engine) receive() {
 			if rootEvent {
 				e.state.Busy = true
 				e.stop.started()
+				if e.holdingLocked() {
+					go e.deliverHeld()
+				}
 			}
 		case "turn_ended":
 			if !rootEvent {
@@ -1257,7 +1364,7 @@ func (e *Engine) receive() {
 			if !rootEvent {
 				break
 			}
-			if e.stop.stopping() && stopReport(ev) {
+			if e.stop.issued() && stopReport(ev) {
 				// The provider's report of the stop Lazybox asked for (Claude:
 				// "[ede_diagnostic] … stop_reason=tool_use"): the turn was
 				// interrupted, nothing failed. It is not recorded, faults
@@ -1389,6 +1496,10 @@ func (e *Engine) Close() error {
 			}
 		}
 		e.mu.Unlock()
+		// The ended conversation's snapshot is written before Close returns.
+		if err := e.flushCapture(); err != nil {
+			log.Printf("conversation %s: ended, but its state could not be saved: %v", e.state.ID, err)
+		}
 		_ = e.journal.Close()
 	})
 	return e.closeErr
@@ -1403,7 +1514,7 @@ func (e *Engine) Settings() json.RawMessage {
 }
 func (e *Engine) persistLocked() error {
 	if e.capture != nil {
-		if err := e.capture(e.snapshotLocked(), e.Settings()); err != nil {
+		if err := e.saveSnapshot(e.takeSnapshotLocked()); err != nil {
 			return err
 		}
 	}

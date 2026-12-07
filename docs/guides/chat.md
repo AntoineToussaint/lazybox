@@ -24,7 +24,11 @@ it did.
   next in one click (its tooltip names the step it stops), and, for
   Claude and Codex, **Steer**, which hands it to the running turn without
   stopping it: the agent reads it after the step it is on, as when you type
-  into its own terminal mid-turn. **Request delegation** asks the running agent to
+  into its own terminal mid-turn. After the Runner reconnects, Steer uses the
+  active turn recorded in the conversation journal. Steer or Stop right after a
+  message is sent, before the agent has started its turn, waits for that turn
+  and reaches it as soon as it starts; if the turn ends first, a steered message
+  is sent as the next one. **Request delegation** asks the running agent to
   delegate that queued message and continue its current task. It appears for
   your messages when the agent supports both steering and sub-agents. An agent that cannot take a message
   mid-turn (an ACP agent, or a Claude agent an older Lazybox started) has no
@@ -44,14 +48,8 @@ it did.
   waits, then in the conversation where the agent got it, starting its own
   turn after the one it waited for (and after *Stopped to send your
   message*), or, steered, inside the running turn, marked *You · steered*.
-- **Send now from the keyboard:** `⌘↵` (`Ctrl+Enter` on Windows and Linux).
-  While the agent works, `↵` queues your message and `⌘↵` sends it now,
-  stopping the current step. Pressed `↵` and saw it queued? `⌘↵` with an
-  empty box sends the oldest queued message now. Pressing it again while that stop is pending leaves the queue in order. While the next message is being delivered, the row keeps showing delivery progress. A different turn starting makes a still-queued message available to prioritize again. The shortcut is ready as soon as the queue shows **Send now**.
-  With an empty box and an empty queue, the shortcut does nothing. While the agent is idle,
-  `⌘↵` is an ordinary send (also while you dictate). It always stops and
-  sends, also for an agent that steers: Steer stays a button. Change the key in Settings →
-  Shortcuts.
+- **Background command results** can wait in the Runner queue while the agent is busy. The composer hides these automatic notices and excludes them from its queue count.
+- **Steer from the keyboard:** `⌘↵` (`Ctrl+Enter` on Windows and Linux) adds your draft to the running turn when the agent supports steering. With an empty composer it steers the oldest queued message. For agents without steering, the shortcut uses **Send now**. You can explicitly interrupt a capable agent using the queued message’s **Send now** button. While idle, the shortcut sends the draft.
 - **Dictate** instead of typing: hold `Right ⌥` (or `⌥Space`) and speak, or click the
   microphone in the message box — see [Voice](voice.md).
 - **Attach** files with the paperclip, by dropping them on the chat, or by
@@ -69,7 +67,10 @@ it did.
 - **Paste a big chunk of text** — more than 800 characters, or more than 12
   lines — and it becomes a box instead of filling the message: *Pasted text ·
   142 lines*, its first line as the title (*Pasted Python* when it is clearly
-  code). Hover it to scroll through it; click it to read or edit it. ⌘Z right
+  code). Hover it to scroll through a syntax-highlighted preview. Supported
+  shell heredocs also highlight the interpreter code inside them, such as
+  Python. Move the pointer into the preview to scroll through long code, or
+  press Esc to dismiss it. Click the box to read or edit it. ⌘Z right
   after the paste, or the box's ⋯ → **Insert inline**, puts the text in the
   message instead. A pasted box counts as one of the four files, and it is
   kept with your draft if the window reloads. Large pasted boxes use the local
@@ -118,9 +119,15 @@ it did.
 - **End session** stops the agent but keeps the conversation; sending a new
   message resumes it. **Delete conversation…** removes it.
 
+Recognized GPT model IDs use the same hyphenated name in conversation lists,
+the header, the composer, and the model picker. The header and composer show
+the configured reasoning effort when it is known. During a pending switch, the header shows the
+running model and the composer shows the selection for the next turn.
 The composer shows the model picker before the first message and shows the
 context percentage when the provider reports it. **Dictate** sits beside
-**Send**. Double-click a tool row or live command output to expand or collapse it.
+**Send**. Double-click a tool row or live command output to expand or collapse it. A tool call
+with no result when its turn ends shows that its result was never reported.
+A result that arrives later updates the same row.
 
 Agent replies show a timestamp on hover or keyboard focus. On touch, tap the
 timestamp to see the exact date and time. Date dividers stay visible, and
@@ -233,9 +240,8 @@ the menu highlights the one you use most. For example, typing `/rev` can select
   message box has the keyboard back. If the provider rejects the model but
   the agent is still running, choose another model before retrying your message.
   Lazybox resolves known model names such as `Fable 5.2` to their provider IDs.
-  For a model outside the list, use the full ID from your provider. The
-  **Model catalog** extension (Settings → Extensions) keeps the list and prices
-  up to date between Lazybox releases.
+  For a model outside the list, use the full ID from your provider. Runners with
+  an approved model-catalog feed also receive names and prices between releases.
 - **The agent's own** commands — Claude's built-ins and your project's or your
   own `.claude/commands` — with their descriptions and argument hints. Choosing
   one completes `/name ` for its arguments; `Enter` sends it as the prompt and
@@ -349,7 +355,7 @@ reload its history to restore the message you were reading.
   started with `lazybox run` in the foreground (it listens on a port, looks
   like a server, or has been quiet for 20 seconds) offers **Move to
   background**: the agent's turn goes on and the command keeps running, in
-  Command output and Processes. Agents' `lazybox run` does this by itself after
+  Command output and Processes. Once offered, the action stays available for that foreground command as output resumes. Agents' `lazybox run` does this by itself after
   20 seconds by default. A bare `--wait` keeps the command in the foreground until it exits.
   The live bar shows the inner command and keeps the full
   invocation in its tooltip. It suggests `lazybox run` for recognizable foreground
@@ -439,8 +445,10 @@ first.
 
 ![Sub-agent cards with their task, live step, time and tokens](../images/subagents.webp)
 
-A sub-agent is a card where its parent started it: its task, live state, the
-step it is on (*Reading platform/bin/devbox*), elapsed time, tool count and
+A sub-agent’s card appears where its parent started it. It shows the assigned task
+and, when available, the agent’s name and role. The collapsed card previews the
+assignment, and **Instructions** in the expanded card shows the full brief. The
+card also shows the live state, the step it is on (*Reading platform/bin/devbox*), elapsed time, tool count and
 tokens; once it ends, its outcome and the result it handed back. Open a card to
 follow its own messages and tool calls in a panel docked beside the chat, or
 floating. **■ Stop** on a running sub-agent's card, its chip or its row in
@@ -516,10 +524,13 @@ Select text in a workspace shell beside your chat and click **Send to agent** to
 - **Jump to a prompt:** the top of the transcript shows a one-line preview of
   the prompt above the part you’re reading. Click it to reveal the full message
   just below the top edge; the preview then shows the previous prompt, so
-  repeated clicks walk backward through your prompts. The marker rail and `⌥↑` / `⌥↓` also move between your messages.
+  repeated clicks walk backward through your prompts. A very short window hides the preview to keep its lines for the transcript. The marker rail and `⌥↑` / `⌥↓` also move between your messages.
 - **Copy a prompt:** click **Copy message** on any of your sent message bubbles.
 - **Snippets** (`]] s`, or the snippet icon in the message box): a searchable
-  picker over Lazybox's snippet catalog with a preview of the exact text.
+  picker over Lazybox's snippet catalog. Choose **Preview snippet text** to read
+  the body. In the composer, click × to remove one snippet, press Backspace just
+  after it, or Delete just before it. Arrow keys move past a chip. Click its name
+  to preview it or choose **Edit prompt** to edit its text.
   `Enter` sends it, `Shift+Enter` inserts it into your draft. Recent and
   favourite snippets come first. Sending the **review** or **deepreview** snippet on
   its own starts a structured code review with its instructions. Open **Review**
@@ -571,14 +582,28 @@ supported harnesses. The session menu shows the selected profile.
   harness presents it. If the conversation is still read-only afterward,
   change permissions from the session menu.
 
+A behavior profile sets how an agent acts. **About you** (Settings → Agents &
+workspaces) tells every agent who it works with: your background, your
+expertise **per area** (new to it, working knowledge, expert), your strengths,
+what you are growing in, and how you want it to talk to you. Agents explain
+more where you are new and get to the point where you are expert. They are
+told it is no reason to agree with you: it never lowers the standard of their
+work or grants a permission. Running conversations hear a change with their
+next message. The Clone Me extension can propose entries from your
+conversations, and an agent can propose one while you work: a
+card in the conversation, also listed in Settings under **Suggested by your
+agents**. Each shows the message of yours it quotes;
+none is saved until you add it. After six months without a change, Settings
+asks whether the profile is still accurate. [ABOUT_YOU.md](../../ABOUT_YOU.md) has the design.
+
 Runner administrators can set `defaults.behaviorProfile` to `balanced-v2`,
 `hands-on-v2`, or `check-in-first-v1`. Existing conversations keep the
 guidance they started with. Profiles guide the model's judgment and tool
 permissions enforce the read-only start.
 
-### Review recent work
+### Snippet suggestions
 
-Open **Send feedback → Review recent work** from a workspace conversation. The
+Open **Send feedback → Snippet suggestions** from a workspace conversation. The
 Runner examines retained human prompts across that workspace's conversations.
 Repeated requests become editable proposals in Artifacts. Repeated repository
 conventions suggest AGENTS.md additions. Repeated corrections immediately after
@@ -586,7 +611,7 @@ a snippet can suggest a revision. Use **Give feedback on this snippet** in the p
 after a single use. Retire a proposal to dismiss it. Edit a proposal in Artifacts, then use **Send to agent** to apply the reviewed
 change to its destination. A revision identifies the snippet version it used.
 
-To run the same review hourly with the clients closed, enable **Review this workspace hourly**
+To run the same review hourly with the clients closed, enable **Find suggestions hourly**
 in the same dialog. The review runs
 locally on startup and hourly, uses the retained prompt log, and recognizes
 repeated wording across two or more conversations.

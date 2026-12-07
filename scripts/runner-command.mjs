@@ -3,8 +3,13 @@ import { dirname, join } from 'node:path';
 // A Runner launched from an agent shell owns its own account selection.
 // Keep the person's normal terminal overrides, but drop the parent agent's.
 export function runnerLaunchEnvironment(inherited) {
-  if (!inherited.LAZYBOX_V2_SESSION_ID) return inherited;
   const env = { ...inherited };
+  // The Runner serves every window, agent and command at once: it gets every
+  // core. GOMAXPROCS=1 keeps builds polite on a shared machine (Makefile);
+  // on the server it put every request, the database and the garbage
+  // collector on one thread, which a loaded machine starved.
+  delete env.GOMAXPROCS;
+  if (!inherited.LAZYBOX_V2_SESSION_ID) return env;
   for (const name of ['CODEX_HOME', 'OPENAI_API_KEY', 'CODEX_API_KEY', 'CLAUDE_CONFIG_DIR', 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN']) {
     delete env[name];
   }
@@ -13,9 +18,8 @@ export function runnerLaunchEnvironment(inherited) {
 
 // Both terminal and native-service launch paths use the same Codefly contract.
 // Values are resolved filesystem locators, never credentials or allocated ports.
-export function runnerArguments({ paths, source, snippetAdapter, snippetDirectory, subscriptionState, cliDir, restartRequest, actionsFile }) {
-  const args = ['run', 'service', 'runner', '--runtime-context', 'native', '--temporary-ports', '--headless'];
-  const settings = {
+export function runnerSettings({ paths, source, snippetAdapter, snippetDirectory, subscriptionState, cliDir, restartRequest, actionsFile }) {
+  return {
     LAZYBOX_V2_STATE: paths.state,
     LAZYBOX_V2_ENVIRONMENTS: dirname(paths.directory),
     LAZYBOX_V2_WORKTREE_ROOT: join(paths.directory, 'collections'),
@@ -39,6 +43,11 @@ export function runnerArguments({ paths, source, snippetAdapter, snippetDirector
     // The person's actions and hooks file (POWER.md), shared by Dev and Working.
     ...(actionsFile ? { LAZYBOX_V2_ACTIONS_FILE: actionsFile } : {}),
   };
+}
+
+export function runnerArguments(options) {
+  const args = ['run', 'service', 'runner', '--runtime-context', 'native', '--temporary-ports', '--headless'];
+  const settings = runnerSettings(options);
   for (const [key, value] of Object.entries(settings)) args.push('--set', `runner:${key}=${value}`);
   return args;
 }

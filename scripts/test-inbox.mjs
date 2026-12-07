@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
 const now = Date.now(), ms = value => String(value);
 const data = value => Buffer.from(JSON.stringify(value)).toString('base64');
@@ -59,7 +60,7 @@ try {
   const reviewRow = page.locator('.page-layout .conversation-row').filter({hasText: 'Refactor the parser'});
   const reviewer = { id: 'claude-reviewer', parentId: 'root', kind: 'local_agent', status: 'running' };
   session('review-session').agents.push(reviewer);
-  await expect(reviewRow).toContainText('Running in the background');
+  await expect(reviewRow).toContainText('1 sub-agent working');
   await expect(reviewRow.locator('.session-mark .live-indicator[data-tone="busy"]')).toBeVisible();
   reviewer.status = 'done';
   Object.assign(session('failing-session'), {status: 'failed', busy: false, fault: 'provider delivery failed; reconcile before continuing', agents: root('failed', Date.now())});
@@ -95,13 +96,13 @@ try {
   assert.deepEqual(await inbox.locator('.group-needs-input .inbox-title').allInnerTexts(), ['Bump dependencies', 'Ship release notes'], 'newest first');
   const review = inbox.locator('.inbox-item').filter({hasText: 'Refactor the parser'});
   await expect(review).toContainText('Alpha feature');
-  await expect(review).toContainText('Claude · claude-fable-5');
+  await expect(review).toContainText('Claude · Fable 5');
   await expect(review.locator('.inbox-line')).toHaveText('Turn ended · All 42 tests pass.');
   await expect(review.locator('.inbox-age')).toHaveText('now');
   await expect(inbox.locator('.inbox-item').filter({hasText: 'Ship release notes'}).locator('.inbox-line')).toHaveText('Question · Which version should the notes cover?');
   await expect(inbox.locator('.inbox-item').filter({hasText: 'Bump dependencies'}).locator('.inbox-line')).toHaveText('Approval · Run npm update');
   await expect(inbox).not.toContainText('Ask Lazybox');
-  await page.screenshot({path: '/tmp/lazybox-inbox.png'});
+  await reviewShot(page, {path: '/tmp/lazybox-inbox.png'});
 
   // Keyboard: j/k move between rows, m marks the focused row seen.
   await expect(inbox.locator('.inbox-row').first()).toBeFocused();
@@ -169,7 +170,7 @@ try {
   await expect(page.getByRole('alert').filter({hasText: 'The last notification was not shown'})).toContainText('Notifications are not allowed for this application');
   await page.getByRole('button', {name: 'Send a test notification'}).click();
   await expect(page.getByRole('alert').filter({hasText: 'The last notification was not shown'})).toHaveCount(0);
-  await page.screenshot({path: '/tmp/lazybox-notification-settings.png'});
+  await reviewShot(page, {path: '/tmp/lazybox-notification-settings.png'});
   await page.reload();
   await page.getByRole('button', {name: 'Settings', exact: true}).click();
   await page.getByRole('tab', {name: 'Notifications', exact: true}).click();
@@ -202,7 +203,7 @@ try {
   const box = await inbox.boundingBox();
   assert.ok(box.width >= 389 && box.height >= 840, 'phone inbox is full screen');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
-  await page.screenshot({path: '/tmp/lazybox-inbox-phone.png'});
+  await reviewShot(page, {path: '/tmp/lazybox-inbox-phone.png'});
   await inbox.locator('.inbox-row').filter({hasText: 'Index the API'}).click();
   await expect(inbox).toHaveCount(0);
 

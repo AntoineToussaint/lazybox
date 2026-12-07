@@ -26,7 +26,7 @@ func (b *Bench) integrationInputs(ctx context.Context, s *work.State, plan strin
 	refs := map[string]string{}
 	var workers []reviewedWorker
 	for _, entry := range p.Tasks {
-		task := s.Task(p.Created[entry.Key])
+		task := s.LatestRepair(p.Created[entry.Key])
 		if entry.Workspace != "pinned" || task == nil || task.Canceled || task.Current() == nil || task.Current().Grant != p.Grant {
 			return nil, nil, nil, fmt.Errorf("%w: task %s must have a pinned worker", work.ErrRefused, entry.Key)
 		}
@@ -51,6 +51,9 @@ func (b *Bench) integrationInputs(ctx context.Context, s *work.State, plan strin
 }
 
 func (b *Bench) PrepareCandidate(ctx context.Context, mission, key, plan string, argv []string) (*work.State, string, error) {
+	return b.prepareCandidate(ctx, mission, key, plan, argv, work.Human, "")
+}
+func (b *Bench) prepareCandidate(ctx context.Context, mission, key, plan string, argv []string, actor work.Actor, cause string) (*work.State, string, error) {
 	if key == "" || len(argv) == 0 || argv[0] == "" {
 		return nil, "", fmt.Errorf("%w: supply an operation key and combined check", work.ErrRefused)
 	}
@@ -59,6 +62,10 @@ func (b *Bench) PrepareCandidate(ctx context.Context, mission, key, plan string,
 	s, err := b.Work.Mission(mission)
 	if err != nil {
 		return nil, "", err
+	}
+	checkCtx := b.ctx
+	if actor.Kind == work.ActorRule {
+		checkCtx = ctx
 	}
 	if e, ok := s.Event(key); ok {
 		c := s.Candidate(e.Subject)
@@ -77,7 +84,7 @@ func (b *Bench) PrepareCandidate(ctx context.Context, mission, key, plan string,
 					if err != nil {
 						return nil, "", err
 					}
-					cause = b.observeCandidate(b.ctx, &recovered, cmd)
+					cause = b.observeCandidate(checkCtx, &recovered, cmd)
 					break
 				}
 			}
@@ -102,7 +109,7 @@ func (b *Bench) PrepareCandidate(ctx context.Context, mission, key, plan string,
 		base = prev.Members
 	}
 	c := work.Candidate{ID: commands.ID(), Plan: plan, Generation: s.Generation, State: "preparing", Reviews: refs, Check: argv}
-	_, reserved, err := b.Work.Append(mission, work.Draft{Type: work.CandidateReserved, Subject: c.ID, Idempotency: key, Actor: work.Human, Payload: c})
+	_, reserved, err := b.Work.Append(mission, work.Draft{Type: work.CandidateReserved, Subject: c.ID, Idempotency: key, Actor: actor, CausedBy: cause, Payload: c})
 	if err != nil {
 		return nil, "", err
 	}
@@ -110,7 +117,7 @@ func (b *Bench) PrepareCandidate(ctx context.Context, mission, key, plan string,
 		return nil, "", fmt.Errorf("%w: reservation key already used", work.ErrRefused)
 	}
 	// A dropped client cannot interrupt the command between recording its inputs and its result.
-	err = b.checkCandidate(b.ctx, mission, &c, base, p, workers)
+	err = b.checkCandidate(checkCtx, mission, &c, base, p, workers)
 	return b.finishCandidate(mission, c, err)
 }
 
@@ -180,6 +187,9 @@ func (b *Bench) observeCandidate(ctx context.Context, c *work.Candidate, cmd *co
 	return nil
 }
 func (b *Bench) PromoteCandidate(ctx context.Context, mission, id string) (*work.State, error) {
+	return b.promoteCandidate(ctx, mission, id, work.Human, "")
+}
+func (b *Bench) promoteCandidate(ctx context.Context, mission, id string, actor work.Actor, cause string) (*work.State, error) {
 	unlock := b.orch().lock("integration/" + mission)
 	defer unlock()
 	s, err := b.Work.Mission(mission)
@@ -217,6 +227,6 @@ func (b *Bench) PromoteCandidate(ctx context.Context, mission, id string) (*work
 	if err = b.Collections.RetainCandidate(ctx, id, heads); err != nil {
 		return nil, err
 	}
-	s, _, err = b.Work.Append(mission, work.Draft{Type: work.CandidateAccepted, Subject: id, Actor: work.Human, Payload: work.Candidate{ID: id}})
+	s, _, err = b.Work.Append(mission, work.Draft{Type: work.CandidateAccepted, Subject: id, Actor: actor, CausedBy: cause, Payload: work.Candidate{ID: id}})
 	return s, err
 }

@@ -39,7 +39,7 @@ func enableAccountPolicy(t *testing.T, b *runner.Bench) {
 	}
 	info, ok := snap.Find("subscription-rotation")
 	if !ok {
-		t.Fatal("the bundled Subscription rotation extension is missing")
+		t.Fatal("the bundled Subscription Management extension is missing")
 	}
 	if _, err = b.Extensions().Approve(info.ID, info.Manifest.Grants, info.Manifest.Hosts); err != nil {
 		t.Fatal(err)
@@ -348,12 +348,12 @@ func TestMigrationFreshStateKeepsCompliantDefaults(t *testing.T) {
 		t.Fatalf("fresh state: %v", settings)
 	}
 	if _, ok := service.Bench.Extensions().Snapshot().Find(runner.RotationExtension); ok {
-		t.Fatal("Subscription rotation installed on a fresh Runner")
+		t.Fatal("Subscription Management installed on a fresh Runner")
 	}
 }
 
 // Where automatic switching was on, it stays on, now through the bundled
-// Subscription rotation extension, installed and allowed, with the same
+// Subscription Management extension, installed and allowed, with the same
 // settings (an account left out stays out), for Codex as before.
 func TestMigrationKeepsAutomaticSwitchingThroughTheExtension(t *testing.T) {
 	state := t.TempDir()
@@ -373,7 +373,7 @@ func TestMigrationKeepsAutomaticSwitchingThroughTheExtension(t *testing.T) {
 	ctx := context.Background()
 	info, ok := b.Extensions().Snapshot().Find(runner.RotationExtension)
 	if !ok || info.State != power.ExtensionEnabled {
-		t.Fatalf("Subscription rotation not installed and on: %+v", info)
+		t.Fatalf("Subscription Management not installed and on: %+v", info)
 	}
 	settings, _ := service.GetRunnerSettings(ctx, &pb.InfoRequest{})
 	if !slices.Equal(settings.AutomaticSwitchingProviders, []string{"claude", "codex"}) || !slices.Contains(settings.Notices, runner.NoticeSwitchingMoved) || strings.Join(settings.RotationExcludedProfileIds, ",") != "spare" || settings.ClaudeSubscriptionSignIn {

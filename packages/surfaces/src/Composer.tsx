@@ -24,7 +24,8 @@ import type { FileReference } from './view-state';
  * (with Vim editing and prompt recall), and the send, attach, snippet and
  * interrupt controls. The draft itself is owned by the chat.
  */
-export function Composer({ workingTurn, textarea, fileInput, agentName, embedded, session, sessionID, viewState, keymap, limited, message, files, attachments, missingFiles, uncertainSend, handedOver, sending, canCompose, canAttach, canSend, permissionPrompt, onSubmit, onChange, onDictate, onRecallKey, onOpenPromptHistory, onRemoveMissingFile, onDropMissingFiles, onDismissHandover, onOpenSnippets, onSelectFiles, onInterrupt, interruptInBar = false, onError, slash, info }: {
+export function Composer({ workingTurn, textarea, fileInput, agentName, embedded, session, sessionID, viewState, keymap, limited, message, files, attachments, missingFiles, uncertainSend, handedOver, sending, canCompose, canAttach, canSend, permissionPrompt, onSubmit, onChange, onDictate, onRecallKey, onOpenPromptHistory, onRemoveMissingFile, onDropMissingFiles, onDismissHandover, onOpenSnippets, onSelectFiles, onInterrupt, interruptInBar = false, onError, slash, info, talkButton }: {
+  talkButton?: ReactNode;
   workingTurn: boolean;
   textarea: RefObject<HTMLTextAreaElement | null>;
   fileInput: RefObject<HTMLInputElement | null>;
@@ -89,13 +90,101 @@ export function Composer({ workingTurn, textarea, fileInput, agentName, embedded
   const vim = useComposerVim({ textarea, enabled: vimEditing, value: message, resetKey: sessionID, reserved: reservedKeys, onSend: () => { if (canSend || missingFiles.length > 0 || !!message.trim()) textarea.current?.form?.requestSubmit(); } });
   const dictation = useComposerDictation({ textarea, store: viewState, destination: conversationName(session), value: message, enabled: canCompose && !sending, onPreview: text => (onDictate || onChange)(text), onCommit: onChange,
     onSend: () => textarea.current?.form?.requestSubmit() });
-  const snippetParts = useSnippetParts(message);
+  const snippetParts = useSnippetParts(message, sessionID);
   const [editingSnippet, setEditingSnippet] = useState(false);
   useEffect(() => { if (!snippetParts) setEditingSnippet(false); }, [snippetParts]);
   const folded = !!snippetParts && !editingSnippet && !dictation.active;
+  const spans = useMemo(() => {
+    let offset = 0;
+    return (snippetParts ?? []).map(part => {
+      const start = offset;
+      offset += typeof part === 'string' ? part.length : part.body.length;
+      return { part, start, end: offset };
+    });
+  }, [snippetParts]);
+  const removedChip = useRef<{ session: string; before: string; after: string; start: number; end: number; undone: boolean } | undefined>(undefined);
+  useEffect(() => {
+    const edit = removedChip.current;
+    if (edit && (edit.session !== sessionID || (edit.undone ? edit.before : edit.after) !== message)) removedChip.current = undefined;
+  }, [message, sessionID]);
+  const removeRange = (start: number, end: number) => {
+    const box = textarea.current;
+    if (!box || !canCompose) return;
+    removedChip.current = { session: sessionID, before: box.value, after: box.value.slice(0,start)+box.value.slice(end), start, end, undone: false };
+    box.focus({ preventScroll: true });
+    box.setSelectionRange(start, end);
+    // Native deletion also records the whole chip as one undo step.
+    if (!document.execCommand('delete')) {
+      box.setRangeText('', start, end, 'start');
+      onChange(box.value);
+    }
+  };
+  // Mobile keyboards can send beforeinput without a keydown. Extend their
+  // deletion range to whole chips before the native edit is applied.
+  const selectChipsForDeletion = (box: HTMLTextAreaElement, backward: boolean) => {
+    const from = box.selectionStart, to = box.selectionEnd;
+    const hits = spans.filter(({ part, start, end }) => typeof part !== 'string' &&
+      (from === to ? (backward ? start < from && from <= end : start <= from && from < end) : start < to && from < end));
+    if (!hits.length) return false;
+    box.setSelectionRange(Math.min(from, hits[0].start), Math.max(to, hits[hits.length - 1].end));
+    return true;
+  };
+  useEffect(() => {
+    const box = textarea.current;
+    if (!folded || !box) return;
+    const prepare = (event: InputEvent) => {
+      if (event.inputType.startsWith('delete') && !event.isComposing) selectChipsForDeletion(box, event.inputType.endsWith('Backward'));
+    };
+    box.addEventListener('beforeinput', prepare);
+    return () => box.removeEventListener('beforeinput', prepare);
+  }, [folded, spans, textarea]);
+  const [selection, setSelection] = useState({ start: 0, end: 0 });
+  const caret = selection.end;
+  const syncSelection = (box: HTMLTextAreaElement) => {
+    let start = box.selectionStart, end = box.selectionEnd;
+    if (folded && (!vim.mode || vim.mode === 'insert')) {
+      for (const span of spans) {
+        if (typeof span.part === 'string') continue;
+        if (start === end && span.start < start && start < span.end) {
+          start = end = start < selection.start ? span.start : span.end;
+        } else {
+          if (span.start < start && start < span.end) start = span.start;
+          if (span.start < end && end < span.end) end = span.end;
+        }
+      }
+      if (start !== box.selectionStart || end !== box.selectionEnd) box.setSelectionRange(start,end,box.selectionDirection);
+    }
+    setSelection({start,end});
+  };
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (folded && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) setEditingSnippet(true);
+    const box = event.currentTarget;
+    if (folded && !event.nativeEvent.isComposing && (!vim.mode || vim.mode === 'insert')) {
+      if ((event.key === 'Backspace' || event.key === 'Delete') && selectChipsForDeletion(box, event.key === 'Backspace')) {
+        event.preventDefault();
+        removeRange(box.selectionStart,box.selectionEnd);
+        return;
+      }
+      if (!event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && box.selectionStart === box.selectionEnd && ['ArrowLeft','ArrowRight'].includes(event.key)) {
+        const left = event.key === 'ArrowLeft', pos = box.selectionStart;
+        const hit = spans.find(({part,start,end}) => typeof part !== 'string' && (left ? start < pos && pos <= end : start <= pos && pos < end));
+        if (hit) { event.preventDefault(); const edge = left ? hit.start : hit.end; box.setSelectionRange(edge, edge); return; }
+      }
+    }
     const mod = event.metaKey || event.ctrlKey;
+    const removed = removedChip.current;
+    if (removed && removed.session === sessionID && mod && !event.altKey && event.key.toLowerCase() === 'z' &&
+        removed.undone === event.shiftKey && box.value === (removed.undone ? removed.before : removed.after)) {
+      // WebKit can coalesce native undo across drafts. Keep this chip edit
+      // together for both undo and redo, including the insertion point.
+      event.preventDefault();
+      removed.undone = !removed.undone;
+      const restored = removed.undone ? removed.before : removed.after;
+      const pos = removed.undone ? removed.end : removed.start;
+      box.value = restored;
+      box.setSelectionRange(pos, pos);
+      onChange(restored);
+      return;
+    }
     // ⌘Z right after a paste became a box puts the text back where it was pasted.
     if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'z' && attachments.undoPaste()) { event.preventDefault(); return; }
     if (slash?.onKeyDown(event, vim.mode)) return; if (onRecallKey(event, vim.mode)) return; vim.textareaProps.onKeyDown?.(event);
@@ -144,9 +233,12 @@ export function Composer({ workingTurn, textarea, fileInput, agentName, embedded
   const sendKey = sendKeys[0] || 'Enter';
   const newlineHint = sendKeys.includes('Shift+Enter') || bindings(keymap['chat.send-now']).includes('Shift+Enter')
     ? '' : ' · Shift+Enter for a new line';
-  // While the agent works, a message queues behind its turn; Send now's key (⌘↵) stops the turn for it.
-  const sendNowKey = bindings(keymap['chat.send-now'])[0];
-  const busyHint = workingTurn && sendNowKey ? `${displayBinding(sendKey).join(' ')} queues for later · Send now (${displayBinding(sendNowKey).join(' ')}) prioritizes in send order` : '';
+  const immediateKey = bindings(keymap['chat.send-now'])[0];
+  const immediateLabel = immediateKey && displayBinding(immediateKey).join(' ');
+  const immediateHint = session?.capabilities?.steer
+    ? `Steer (${immediateLabel}) adds to this turn`
+    : `Send now (${immediateLabel}) prioritizes in send order`;
+  const busyHint = workingTurn && immediateKey ? `${displayBinding(sendKey).join(' ')} queues for later · ${immediateHint}` : '';
   const dictateKey = bindings(keymap['voice.dictate'])[0];
   const dictateHint = dictateKey ? `Dictate · hold ${displayBinding(dictateKey).join(' ')} to talk, tap it ${isLoneModifier(dictateKey) ? 'twice ' : ''}to keep listening` : 'Dictate';
   // Sending while listening (↵, ⌘↵, Send) waits for the last words, then sends through this same form.
@@ -180,17 +272,32 @@ export function Composer({ workingTurn, textarea, fileInput, agentName, embedded
     {uncertainSend && !sending && <small className="composer-hint">The previous send was not confirmed. Retrying the unchanged message checks the same operation.</small>}
     {handedOver && <p className="composer-handover" role="status">{handedOver}<button type="button" aria-label="Dismiss" onClick={onDismissHandover}>×</button></p>}
     {slash?.above}
-    {folded && <div className="snippet-draft-summary">{snippetParts.map((part, i) => typeof part === 'string'
-      ? <span key={i}>{part}</span> : <SnippetChip key={i} snippet={part} draft/>)}
+    {folded && <div className="snippet-draft-summary">{spans.map(({part,start,end}, i) => typeof part === 'string'
+      ? <span key={i} onClick={event => {
+        const sel = window.getSelection();
+        let offset = end;
+        if (sel?.focusNode && event.currentTarget.contains(sel.focusNode)) {
+          const range = document.createRange();
+          range.selectNodeContents(event.currentTarget);
+          range.setEnd(sel.focusNode, sel.focusOffset);
+          offset = start + range.toString().length;
+        }
+        textarea.current?.focus(); textarea.current?.setSelectionRange(offset,offset);
+      }}>{caret >= start && caret <= end
+        ? <>{part.slice(0, caret-start)}<i className="snippet-caret"/>{part.slice(caret-start)}</> : part}</span>
+      : <span key={i} className="snippet-token" data-selected={selection.start < end && selection.end > start || undefined}>{caret === start && (i === 0 || typeof spans[i-1].part !== 'string') && <i className="snippet-caret"/>}
+        <SnippetChip snippet={part} draft disabled={!canCompose} onRemove={() => removeRange(start,end)}/>
+        {caret === end && i === spans.length-1 && <i className="snippet-caret"/>}</span>)}
       <button type="button" className="text-button" onClick={() => { setEditingSnippet(true); textarea.current?.focus(); }}>Edit prompt</button>
     </div>}
     <textarea ref={textarea} data-agent-composer data-folded-snippet={folded || undefined} aria-label="Message" placeholder={dictation.active ? 'Listening… speak now' : limited ? `Message ${agentName}… (sent when the conversation continues)` : `Message ${agentName}… (/ for commands)`}
       className={dictation.active ? 'is-dictating' : undefined}
       aria-busy={dictation.active || undefined}
-      onChange={e => { if (folded) setEditingSnippet(true); const text = e.currentTarget.value; lastInput.current = text; dictation.takeOver(); onChange(text); }}
+      onChange={e => { const text = e.currentTarget.value; lastInput.current = text; dictation.takeOver(); onChange(text); }}
       disabled={!canCompose}
       {...vim.textareaProps}
       {...slash?.textareaProps}
+      onSelect={event => { vim.textareaProps.onSelect?.(); syncSelection(event.currentTarget); }}
       onKeyDown={keyDown}
       onPaste={paste}/>
     {editingSnippet && snippetParts && <button type="button" className="text-button" onClick={() => { setEditingSnippet(false); textarea.current?.focus(); }}>Collapse snippet text</button>}
@@ -210,6 +317,7 @@ export function Composer({ workingTurn, textarea, fileInput, agentName, embedded
       <small className="composer-hint keyboard-hint">{vim.mode === 'insert' ? `${busyHint || `${sendKey} to send`} · Esc for normal mode` : vim.mode ? vim.hint : busyHint || `${sendKey} to send${newlineHint}`}</small>
       {!interruptInBar && (!embedded || session?.busy) && <button type="button" onClick={onInterrupt} disabled={!session?.busy || session.closed}>Interrupt</button>}
       <div className="composer-send-actions">
+        {talkButton}
         {dictation.supported && <button type="button" className={'icon-button composer-mic' + (dictation.active ? ' is-active' : '')} aria-label={dictation.active ? 'Stop dictation' : 'Dictate'} title={dictation.active ? 'Stop and keep the draft' : dictateHint} disabled={!canCompose || sending} onClick={dictation.active ? dictation.stop : dictation.start}><Icon name={dictation.active ? 'stop' : 'mic'}/></button>}
         <button className="primary send-button" aria-label={sendLabel} disabled={!canSend}>{embedded ? <Icon name="send" size={18}/> : sendLabel}</button>
       </div>

@@ -91,7 +91,7 @@ sidebar reads *Waiting for reset 6:00 PM*.
 - **Wait for reset** — it resumes by itself at the reset while the window is open.
 
 Lazybox switches only when you ask. To switch by itself at a limit, add the
-**Subscription rotation** extension (Settings → Extensions); the card then
+**Subscription Management** extension (Settings → Extensions); the card then
 also offers **Always switch automatically**.
 
 Messages you send meanwhile are kept and delivered once it continues. No other
@@ -138,17 +138,23 @@ the notice offers **Attach again…** or **Send without it**.
 
 ## The window says Reconnecting
 
-The Runner restarted or the window lost it. Your agents are not affected — they
-keep running and the Runner re-attaches to them. The window follows a
-restarted Runner by itself and keeps your drafts. If it stays disconnected,
-run `lazybox service status`, then `lazybox service start` if the Runner is
-not running; `lazybox doctor` names anything else.
+The Runner restarted, or did not answer (a busy machine), and the window
+confirmed it with a quick check before saying so. Your agents are not affected —
+they keep running and the Runner re-attaches to them. Only the header says it:
+panels keep showing what they had, nothing you typed in a terminal is lost (it
+is typed once the Runner answers), and a message, a read or a resize that did
+not get through is sent again by itself. The window follows a restarted Runner
+by itself and keeps your drafts. After two minutes without an answer the window
+says the Runner is not answering. If it stays that way, run
+`lazybox service status`, then `lazybox service start` if the Runner is not
+running; `lazybox doctor` names anything else, and `uptime` shows whether the
+machine itself is overloaded.
 
 ## An agent seems stuck
 
 1. `lazybox debug <conversation>` — is it waiting for you (a question or an
    approval), queued, or silent while a turn runs?
-2. Open **Processes** (the **Panels** menu in the header) to see its CPU, memory and
+2. Open **Processes** (the **Panels** menu in the workspace bar) to see its CPU, memory and
    uptime.
 3. **Interrupt** the turn from the live bar (or `lazybox stop <conversation>`).
    A sub-agent can be stopped alone from its card.

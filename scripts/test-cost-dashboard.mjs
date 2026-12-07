@@ -1,6 +1,6 @@
-// Fixture only: the Cost dashboard example extension (EXTENSIONS.md) with six
+// Fixture only: a previously installed Cost dashboard extension with six
 // weeks of usage across two workspaces, six conversations and five models.
-// From an empty Extensions panel the person adds it and allows what its sheet
+// From the composer the person opens it and allows what its sheet
 // says; it renders the total against the period before, the token and cache
 // tiles, spend per day stacked by model with a tooltip, and the ranked lists;
 // switching the period (by click and by keyboard) changes the numbers to what
@@ -23,6 +23,7 @@ import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
 import { DAY, today, series, conversations, report } from './fixtures/cost-dashboard.mjs';
+import { reviewShot } from './fixtures/review-shot.mjs';
 const dollars = v => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
 const spent = (from, to = Infinity, keep = () => true) => series.filter(b => b.at >= from && b.at < to && keep(b)).reduce((n, b) => n + (b.usd || 0), 0);
 
@@ -59,7 +60,8 @@ async function scenario(browser, scheme, full) {
   let shooting = false;
   await collectPageErrors(page, errors);
   page.on('console', m => { if (m.type() === 'error' && m.location().url.includes('/x/') && !shooting) errors.push(`console: ${m.text()} @ ${m.location().url}`); });
-  const shot = async (locator, name) => { shooting = true; await locator.screenshot({ path: `.cache/cost-dashboard-${name}-${scheme}.png` }); await page.waitForTimeout(150); shooting = false; };
+  const shot = async (locator, name) => { shooting = true; await reviewShot(locator, { path: `.cache/cost-dashboard-${name}-${scheme}.png` }); await page.waitForTimeout(150); shooting = false; };
+  if (full) await f.extensions.installLegacy('cost-dashboard');
   await page.goto(url);
   await expect(page.locator('.page-layout .panel-chat').getByRole('textbox', { name: 'Message', exact: true })).toBeEnabled();
 
@@ -68,7 +70,7 @@ async function scenario(browser, scheme, full) {
   await composer.press('Enter');
   const panel = page.locator('.extension-home, .extension-panel').first();
   if (full) {
-    await panel.locator('li', { hasText: 'Cost dashboard' }).getByRole('button', { name: 'Install' }).click();
+    await panel.getByRole('button', {name:'Enable…'}).click();
     const sheet = page.getByRole('dialog', { name: 'Allow Cost dashboard?' });
     const can = sheet.getByRole('list', { name: 'What it can do' });
     await expect(can.locator('li')).toHaveCount(4);

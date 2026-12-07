@@ -35,6 +35,17 @@ const InteractiveCommandPlace = "interactive-command"
 // ExtensionRunPlace is the Place of a terminal running an extension's command.
 const ExtensionRunPlace = "extension-run"
 
+// SubscriptionSignInPlace is the Place of a terminal running a provider's own
+// sign-in for a subscription, in its private folder
+// (runner/subscription_terminal.go). It is the Runner's, not a workspace's:
+// its CollectionID is RunnerOwner.
+const SubscriptionSignInPlace = "subscription-sign-in"
+
+// RunnerOwner is the CollectionID of a terminal that belongs to the Runner
+// rather than to a workspace (a subscription sign-in): no workspace lists,
+// closes or credentials it.
+const RunnerOwner = "lazybox-runner"
+
 // Spec is what a terminal runs and where. Env and Args are never persisted.
 type Spec struct {
 	CollectionID string `json:"collectionId"`
@@ -69,7 +80,7 @@ type Spec struct {
 // HasCredential reports whether the terminal gets a Runner credential: a
 // person's shell does, one command in place of a shell does not.
 func (s Spec) HasCredential() bool {
-	return s.Place != InteractiveCommandPlace && s.Place != ExtensionRunPlace
+	return s.Place != InteractiveCommandPlace && s.Place != ExtensionRunPlace && s.Place != SubscriptionSignInPlace
 }
 
 // Status is a terminal's state. Output [Offset-Retained, Offset) is readable.
@@ -164,6 +175,10 @@ type keyedStart struct {
 
 type Terminal struct {
 	inputMu sync.Mutex // Order keyboard transfers with writes to the PTY.
+	// written is the last chunk typed from each writer (WriteOnce), writers
+	// the order they first typed in; both under inputMu.
+	written map[string]uint64
+	writers []string
 	m       *Manager
 	// key is the request key that started it, if any.
 	key string
@@ -772,9 +787,46 @@ func (t *Terminal) Write(data []byte) error {
 
 func (t *Terminal) WriteAgent(data []byte) error { return t.writeInput(data, true) }
 
+// writersKept bounds the writers a terminal remembers the last chunk of: a
+// window's views come and go; the oldest is forgotten first.
+const writersKept = 32
+
+// WriteOnce types a person's chunk `sequence` from `writer` at most once: a
+// chunk sent again after its answer was lost is acknowledged without typing
+// it a second time. An empty writer types every chunk (Write).
+func (t *Terminal) WriteOnce(writer string, sequence uint64, data []byte) error {
+	if writer == "" {
+		return t.Write(data)
+	}
+	t.inputMu.Lock()
+	defer t.inputMu.Unlock()
+	if last, ok := t.written[writer]; ok && sequence <= last {
+		return nil
+	}
+	if err := t.writeInputLocked(data, false); err != nil {
+		return err
+	}
+	if t.written == nil {
+		t.written = map[string]uint64{}
+	}
+	if _, ok := t.written[writer]; !ok {
+		t.writers = append(t.writers, writer)
+		if len(t.writers) > writersKept {
+			delete(t.written, t.writers[0])
+			t.writers = t.writers[1:]
+		}
+	}
+	t.written[writer] = sequence
+	return nil
+}
+
 func (t *Terminal) writeInput(data []byte, agent bool) error {
 	t.inputMu.Lock()
 	defer t.inputMu.Unlock()
+	return t.writeInputLocked(data, agent)
+}
+
+func (t *Terminal) writeInputLocked(data []byte, agent bool) error {
 	control := t.Status().Spec.KeyboardControl()
 	if agent && control != "agent" {
 		return errors.New("the person controls this terminal; wait for them to return control")

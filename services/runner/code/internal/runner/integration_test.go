@@ -175,4 +175,13 @@ func TestCombinedReconnectAndPromotion(t *testing.T) {
 			t.Fatal("base worktree moved")
 		}
 	}
+	// A command is already running while its candidate still has no command ID.
+	active, err := b.Commands.Start(commands.Spec{CollectionID: accepted.ID, Kind: "integration", Title: "Combined check", Argv: []string{"sleep", "20"}, Cwd: resumedWS.Root})
+	must(err)
+	_, err = b.CancelMission(ctx, m.ID, "cancel-integration", "Stop delivery")
+	must(err)
+	if !active.Status().Done {
+		t.Fatal("candidate command survived mission cancellation")
+	}
+
 }

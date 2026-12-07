@@ -5,12 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/extensions/diskcleanup"
 	"html/template"
 	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"sort"
+
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -18,19 +18,8 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/atomicfile"
 )
 
-type diskCandidate struct {
-	Label, Path, Frees string
-	Bytes              *int64
-}
-type diskScan struct {
-	Pressure string `json:"disk_pressure"`
-	DryRun   bool   `json:"dry_run"`
-	Disk     struct {
-		Free  int64 `json:"free_bytes"`
-		Total int64 `json:"total_bytes"`
-	}
-	Targets []diskCandidate
-}
+type diskCandidate = diskcleanup.Candidate
+type diskScan = diskcleanup.Scan
 
 func diskSize(bytes int64) string {
 	if bytes < 1024 {
@@ -67,34 +56,7 @@ type diskResult struct {
 	Error string
 }
 
-func runDiskScan(ctx context.Context) diskResult {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return diskResult{Error: "Could not resolve the Runner home directory."}
-	}
-	cmd := exec.CommandContext(ctx, "dev-cleaner", "--dry-run", "--sizes", "--json")
-	cmd.Dir = home
-	cmd.WaitDelay = 5 * time.Second
-	data, err := cmd.Output()
-	if err != nil {
-		return diskResult{Error: "Scan failed. Check that dev-cleaner is installed and runs on the Runner PATH."}
-	}
-	var s diskScan
-	if json.Unmarshal(data, &s) != nil || !s.DryRun || s.Disk.Total <= 0 {
-		return diskResult{Error: "The cleaner returned an invalid disk report."}
-	}
-	rows := s.Targets[:0]
-	for _, r := range s.Targets {
-		if r.Frees == "disk" {
-			rows = append(rows, r)
-		}
-	}
-	s.Targets = rows
-	sort.SliceStable(rows, func(i, j int) bool {
-		return rows[i].Bytes != nil && (rows[j].Bytes == nil || *rows[i].Bytes > *rows[j].Bytes)
-	})
-	return diskResult{Scan: s, At: time.Now().UTC()}
-}
+func runDiskScan(ctx context.Context) diskResult { return diskResult(diskcleanup.RunScan(ctx)) }
 
 // availableHomeSpace samples the same home volume that dev-cleaner reports.
 func availableHomeSpace() *int64 {

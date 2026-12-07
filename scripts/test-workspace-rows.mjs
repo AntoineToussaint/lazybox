@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 const [alphaSession]=fixture.sessions;
 alphaSession.title='Harden the request handler against slow clients';alphaSession.model='claude-opus-5-5';alphaSession.provider='claude';
@@ -56,7 +57,7 @@ try{
  // The agent line is the conversation's task and live status; provider and model are the tooltip.
  const agent=alpha.locator('.workspace-agent');
  await expect(agent.locator('.workspace-agent-label')).toHaveText('Harden the request handler against slow clients');
- await expect(agent).toHaveAttribute('title',/Claude · claude-opus-5-5/);
+ await expect(agent).toHaveAttribute('title',/Claude · Opus 5\.5/);
  await expect(agent).not.toContainText('Claude ·');
  await expect(agent.getByRole('img',{name:'Claude',exact:true})).toBeVisible();
  await expect(agent.locator('.workspace-agent-words')).toBeVisible();
@@ -109,12 +110,12 @@ try{
   const drawn=await selection(row);
   assert.ok(!drawn.overflowing,`nothing of the selected ${name} row is drawn outside it`);
   assert.match(drawn.shadow,/inset/,'the accent is inside the row');
-  if(name==='Comments')await nav.screenshot({path:'.cache/workspace-rows-empty-selected.png'});
+  if(name==='Comments')await reviewShot(nav, {path:'.cache/workspace-rows-empty-selected.png'});
  }
  // An even rhythm: the same gap between every pair of rows.
  const gaps=await nav.locator('.workspace-row').evaluateAll(rows=>rows.slice(1).map((row,i)=>Math.round(row.getBoundingClientRect().top-rows[i].getBoundingClientRect().bottom)));
  assert.equal(new Set(gaps).size,1,`rows are evenly spaced: ${gaps}`);
- await nav.screenshot({path:'.cache/workspace-rows.png'});
+ await reviewShot(nav, {path:'.cache/workspace-rows.png'});
 
  // State moves: the agent pushed and CI passed. The window refreshes the rows
  // when it comes back into focus (and every 20 seconds while visible).
@@ -159,10 +160,10 @@ try{
  if(await handle.count()){const b=await handle.boundingBox();await page.mouse.move(b.x+b.width/2,b.y+40);await page.mouse.down();await page.mouse.move(b.x-400,b.y+40,{steps:5});await page.mouse.up();}
  measured=await heights();
  assert.equal(new Set(measured).size,1,`narrow sidebar rows have one height: ${measured}`);
-await nav.screenshot({path:'.cache/workspace-rows-narrow.png'});
+await reviewShot(nav, {path:'.cache/workspace-rows-narrow.png'});
  const narrow=await git.locator('.workspace-git-badges').evaluate(n=>n.getBoundingClientRect().right<=n.closest('.workspace-link').getBoundingClientRect().right+0.5);
  assert.ok(narrow,'badges stay inside a narrow row'); for(const row of [alpha,beta,comments]){const line=await oneLine(row);assert.ok(!line.elapsedCut&&line.inside&&line.label,`narrow: the agent line is whole: ${JSON.stringify(line)}`);}
- await nav.screenshot({path:'.cache/workspace-rows-narrow.png'});
+ await reviewShot(nav, {path:'.cache/workspace-rows-narrow.png'});
 
  // F2 renames in place; leaving the form (Esc, Cancel, or saving) puts focus back on the row, not on the page.
  const betaLink=beta.locator('.workspace-link'),field=nav.getByRole('textbox',{name:'Workspace name'});

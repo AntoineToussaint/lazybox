@@ -92,6 +92,8 @@ service RunnerService {
   rpc ListGitHubItems(ListGitHubItemsRequest) returns (ListGitHubItemsResponse);
   rpc ListMailbox(ListMailboxRequest) returns (ListMailboxResponse);
   rpc ListReleaseWatch(ListReleaseWatchRequest) returns (ListReleaseWatchResponse);
+  rpc OpenWisprStream(OpenWisprStreamRequest) returns (OpenWisprStreamResponse);
+  rpc SynthesizeReply(SynthesizeReplyRequest) returns (SynthesizeReplyResponse);
   rpc WisprStatus(WisprStatusRequest) returns (WisprStatusResponse);
   rpc TranscribeWispr(TranscribeWisprRequest) returns (TranscribeWisprResponse);
   // Work items (PROJECTS_AND_INTEGRATIONS.md): search a provider for the
@@ -208,6 +210,16 @@ service RunnerService {
   rpc UndoDeletion(UndoDeletionRequest) returns (ListPendingDeletionsResponse);
   rpc PreviewWorkspaceDeletion(CollectionRequest) returns (WorkspaceDeletionPreview);
   rpc DeleteWorkspace(DeleteWorkspaceRequest) returns (CollectionResponse);
+  // Owner only. Makes a repository whose source copy is gone a worktree of
+  // its repository's current registration again, keeping its branch and every
+  // file (WorkspaceDeletionPreview.repairs offers it).
+  rpc RepairWorkspaceMember(RepairWorkspaceMemberRequest) returns (CollectionResponse);
+  // Owner only. Clones a repository whose registered copy was deleted again
+  // from its source URL, to its recorded path, with the account's token, and
+  // makes every ready workspace's checkout of it a worktree again
+  // (WorkspaceMemberRepair.reclone offers it). Files are never written; a
+  // folder at the recorded path that is not that repository is refused.
+  rpc ReviveWorkspaceRepository(RepairWorkspaceMemberRequest) returns (RepositoryRevival);
   rpc ContinueSession(ContinueSessionRequest) returns (SessionResponse);
   // Opens a new conversation that continues another, in the same workspace,
   // on any subscription of any agent, and sends it a brief of the source.
@@ -275,6 +287,10 @@ service RunnerService {
   rpc CommitWorkspaceChanges(CommitWorkspaceChangesRequest) returns (CommitWorkspaceChangesResponse);
   rpc PushWorkspaceBranch(PushWorkspaceBranchRequest) returns (PushWorkspaceBranchResponse);
   rpc CreatePullRequest(CreatePullRequestRequest) returns (PullRequestStatus);
+  rpc ReadPullDiscussion(PullDiscussionRequest) returns (PullDiscussionPage);
+  rpc MarkPullComment(MarkPullCommentRequest) returns (PullCommentMark);
+  rpc ReplyToPull(ReplyToPullRequest) returns (PullReply);
+  rpc SetPullRequestPilot(SetPullRequestPilotRequest) returns (PullRequestPilot);
   rpc GetPullRequest(GetPullRequestRequest) returns (PullRequestStatus);
   rpc MergePullRequest(MergePullRequestRequest) returns (PullRequestStatus);
   // Brings a tracked pull request up to date with its base, when its
@@ -434,6 +450,7 @@ service RunnerService {
   // lineage: the children it started, or its parent. None approves, answers,
   // passes a gate or accepts a task.
   rpc SpawnAgent(SpawnAgentRequest) returns (AgentLineage);
+  rpc AgentMissionBoard(AgentMissionBoardRequest) returns (AgentMissionBoardResponse);
   rpc ListAgentLineage(AgentLineageRequest) returns (AgentLineage);
   rpc SendAgentMessage(SendAgentMessageRequest) returns (AgentMessageReceipt);
   // Waits, at most timeout_seconds (bounded), until the targets reach a state
@@ -520,6 +537,13 @@ service RunnerService {
   // the person approved, and its state. Reloaded every second.
   rpc GetCloneProfile(GetCloneProfileRequest) returns (CloneProfile);
   rpc SaveCloneProfile(SaveCloneProfileRequest) returns (CloneProfile);
+  // An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
+  // agent credential reaches it for its own execution only.
+  rpc ProposeAboutYou(ProposeAboutYouRequest) returns (AboutSuggestion);
+  // Owner only. The person's no to proposed entries.
+  rpc DismissAboutSuggestions(DismissAboutSuggestionsRequest) returns (RunnerSettings);
+  // Owner only. The person's yes: the proposed entries join their profile.
+  rpc AcceptAboutSuggestions(AcceptAboutSuggestionsRequest) returns (RunnerSettings);
   rpc ListExtensions(ListExtensionsRequest) returns (Extensions);
   // Owner only. Approves exactly the grants and hosts the person was shown and
   // turns the extension on; refused when its manifest asks for anything else
@@ -595,6 +619,8 @@ service RunnerService {
 
   rpc DecideTerminalHandoff(DecideTerminalHandoffRequest) returns (TerminalStatus);
   rpc SaveSnippet(SaveSnippetRequest) returns (Snippet);
+  // Repository-shareable aggregates for a PR prepared from one conversation.
+  rpc GetPullRequestEvidence(SessionRequest) returns (PullRequestEvidence);
 }
 
 message InfoRequest {}
@@ -633,6 +659,43 @@ message RunnerSettings { uint64 revision = 1; string naming = 2; string permissi
   // Read only: claude_subscription_sign_in was turned on by the migration,
   // because this Runner already had Claude subscriptions saved in Lazybox.
   bool claude_sign_in_carried_over = 17;
+  // The person agents work for (ABOUT_YOU.md). A save without it keeps the
+  // saved profile, so an older client never clears it.
+  AboutYou about_you = 18;
+  // Read only: profile entries agents proposed that the person has not
+  // answered. Adding one to about_you and saving, or DismissAboutSuggestions,
+  // answers it.
+  repeated AboutSuggestion about_suggestions = 19;
+}
+// AboutYou describes the person, not the agent: every new coding agent is
+// told it, and running ones hear a change with their next message.
+message AboutYou {
+  // Role, experience, the kind of work they do.
+  string background = 1;
+  repeated Expertise expertise = 2;
+  // Where agents can lean on them.
+  string strengths = 3;
+  // What they are learning: agents explain their reasoning there.
+  string growing = 4;
+  // How they want agents to talk to them: length, tone, language.
+  string communication = 5;
+  // Read only: when the person last changed or confirmed the profile, in
+  // Unix seconds; 0 for an empty one.
+  int64 reviewed_at = 6;
+  // Read only: not changed or confirmed for six months; agents are told so.
+  bool stale = 7;
+  // In a save: the person confirms the profile still holds.
+  bool confirm = 8;
+  // Read only: each line of the free text, with when the person wrote it.
+  repeated AboutLine lines = 9;
+}
+// Expertise is how well the person knows one area.
+message Expertise {
+  string area = 1;
+  // "new", "working" or "expert".
+  string level = 2;
+  // Read only: when the person gave the area this level, in Unix seconds.
+  int64 since = 3;
 }
 message ClaudeAuth {
   // An Anthropic API key is saved; the claude-default account's agents use it.
@@ -801,6 +864,11 @@ message SubscriptionEnrollment {
   // This signs in again to the saved subscription profile_id
   // (AddSubscriptionRequest.profile_id).
   bool sign_in_again = 11;
+  // The Runner's terminal the provider's own sign-in runs in while it waits
+  // (Claude): the same attempt as sign_in_url. When the sign-in ends in
+  // another browser, its page shows a code to paste at the provider's prompt
+  // there (WatchTerminal, WriteTerminal). Empty otherwise.
+  string terminal_id = 12;
 }
 message UsageWindow {
   string name = 1;
@@ -1192,7 +1260,7 @@ message PullRequestStatus {
   // success, failure, pending, none when the head has no checks, or incomplete
   // when it has more than the Runner reads at once and none of those read fails.
   string checks_state = 17;
-  string merge_commit = 18; string author = 19;
+  string merge_commit = 18; string author = 19; PullRequestPilot pilot = 20;
 }
 message WorkspaceGitSummariesRequest {
   // Empty is every workspace.
@@ -1238,6 +1306,7 @@ message ItemPullRequest {
   int64 closed_at_unix_millis = 11;
   // Opaque identity of the displayed head and review or failing jobs.
   string observation_id = 12;
+  repeated string change_impacts = 13;
 }
 message Item {
   ItemRef ref = 1;
@@ -1675,7 +1744,8 @@ message MessageOrigin {
   // repository_added, repository_declined, review_brief, review_findings,
   // review_round, agent_ask, agent_answer, mission_brief, continuation, or
   // between an orchestrator and an agent it started: agent_brief, agent_note
-  // or agent_report.
+  // or agent_report; command_finished when a command the agent left in the
+  // background ended.
   string kind = 1;
   // The event in one line: "Added authority to this workspace".
   string summary = 2;
@@ -1689,6 +1759,8 @@ message MessageOrigin {
   // tree (an orchestrator and the agents it started): clients open it.
   string conversation = 6;
   string session = 7;
+  string mission_id = 8;
+  string board_post_id = 9;
 }
 
 message Repository {
@@ -1800,6 +1872,20 @@ message Collection {
   int64 created_at_unix_millis = 12;
   bool hourly_workflow_review = 13;
   repeated string conversation_order = 14;
+  // Its repositories' last health check (Runner start, an agent opening it,
+  // a turn that could not checkpoint one, a repair): only those that do not
+  // work are listed. Empty when every one works, or before the first check.
+  repeated CollectionMemberHealth health = 15;
+}
+// Why a workspace repository does not work, in plain words.
+message CollectionMemberHealth {
+  string member = 1;
+  // source_missing (the clone it belongs to is gone), foreign_worktree,
+  // separate_clone, link_missing, folder_missing or broken.
+  string state = 2;
+  string detail = 3;
+  // Repair can bring it back (RepairWorkspaceMember).
+  bool repairable = 4;
 }
 message CreateCollectionRequest {
   string request_key = 1;
@@ -2478,6 +2564,12 @@ message TerminalEvent {
 message WriteTerminalRequest {
   string terminal_id = 1;
   bytes data = 2;
+  // Who is typing (one id per terminal view) and the number of this chunk
+  // among theirs, from 1. A chunk sent again after a lost answer (the Runner
+  // briefly out of reach) carries the same pair, and the Runner types it once.
+  // Empty writer: every request is typed, as before.
+  string writer = 3;
+  uint64 sequence = 4;
 }
 message ResizeTerminalRequest {
   string terminal_id = 1;
@@ -2557,6 +2649,49 @@ message WorkspaceDeletionPreview {
   bool supports_keep_artifacts = 5;
   // Human-readable reasons for each repository requiring discard consent.
   repeated string discard_reasons = 6;
+  // Repositories whose source copy is gone but which can be repaired instead
+  // of deleted (RepairWorkspaceMember).
+  repeated WorkspaceMemberRepair repairs = 7;
+}
+message WorkspaceMemberRepair {
+  // The workspace's repository (member) name.
+  string repository = 1;
+  // The registration that takes it: the current copy of the same repository.
+  string source = 2;
+  // Its branch was never pushed: the repair starts it again at the
+  // workspace's base, keeping the files as changes (needs from_base).
+  bool from_base = 3;
+  string reason = 4;
+  // No copy of the repository is left: ReviveWorkspaceRepository clones it
+  // again and re-attaches every workspace that uses it.
+  bool reclone = 5;
+}
+message RepositoryRevival {
+  string repository = 1;
+  string path = 2;
+  // False when the copy was already back (an earlier revival).
+  bool cloned = 3;
+  repeated RevivedMember members = 4;
+  // Where it was cloned from (the repository's recorded source URL).
+  string source = 5;
+}
+message RevivedMember {
+  string collection_id = 1;
+  string workspace = 2;
+  string repository = 3;
+  string branch = 4;
+  // The branch was never pushed and starts again at the workspace's base;
+  // changes counts the files that differ from it.
+  bool from_base = 5;
+  int32 changes = 6;
+  // Why it was left as it was (consent to start at the base, or a failure).
+  string skipped = 7;
+}
+message RepairWorkspaceMemberRequest {
+  string collection_id = 1;
+  string repository = 2;
+  // Consent to start the branch again at the workspace's base.
+  bool from_base = 3;
 }
 message DeleteWorkspaceRequest {
   string collection_id = 1;
@@ -2701,7 +2836,7 @@ message ProcessUsage {
 message HostedProcess {
   // The session host's id.
   string id = 1;
-  // "agent", "command" or "terminal".
+  // "agent", "command", "terminal", or "escaped" (cpu_time_seconds).
   string kind = 2;
   // "sessionhost" or "tmux": what started this process's host; "run" for a
   // `lazybox run` that went on in the background, which has no session host
@@ -2729,6 +2864,19 @@ message HostedProcess {
   ProcessUsage usage = 18;
   // TCP ports a command's processes listen on.
   repeated uint32 ports = 19;
+  // Kind "escaped": a process group an agent or a command of this Runner
+  // started that left every session host (re-parented, or detached on
+  // purpose) and runs with no owner; id is "escaped:<pgid>", StopProcess
+  // stops it. This is the CPU it has used since it started.
+  int64 cpu_time_seconds = 20;
+}
+// The whole machine's load, so starvation shows even when no process here
+// is the cause.
+message MachineLoad {
+  double load1 = 1;
+  double load5 = 2;
+  double load15 = 3;
+  uint32 cores = 4;
 }
 message ProcessHosting {
   // The backend new processes use, and the Runner configuration's default.
@@ -2745,6 +2893,8 @@ message ProcessInventory {
   ProcessHosting hosting = 2;
   // Hosts that could not be listed, for example an unreadable directory.
   string problem = 3;
+  // Absent when the system does not say.
+  MachineLoad machine = 4;
 }
 message CleanUpOrphanProcessesResponse {
   uint32 stopped = 1;
@@ -2908,6 +3058,8 @@ message ReviewComment {
   // still open (two for a blocker stops the loop: it is stuck).
   uint32 round = 33;
   uint32 still_open_rounds = 34;
+  string artifact_ref = 35;
+  string artifact_anchor = 36;
 }
 // One round of a review loop: the reviewer's pass, from the brief or a
 // re-review, and what it found.
@@ -3062,8 +3214,9 @@ message AddReviewFindingRequest {
   string title = 6;
   // Markdown: what is wrong and what to do about it.
   string body = 7;
-  // A stable key; empty derives one from the file, line and title.
+  // A stable key; empty derives one from the anchor and title.
   string key = 8;
+  string artifact_anchor = 9; // criterion:<id> or task:<key> on the reviewed artifact
 }
 message ReviewFinding {
   ReviewComment finding = 1;
@@ -3609,8 +3762,25 @@ message GetMissionRequest {
   // Also refresh the pull requests of live attempts (at most once a minute per
   // repository); the result arrives as evidence on a later read.
   bool refresh_evidence = 2;
+  // Return the event and its complete chain of causes, newest first.
+  string event_id = 3;
 }
-message CreateMissionRequest { string request_key = 1; string title = 2; string brief = 3; }
+message CreateMissionRequest {
+  string request_key = 1;
+  string title = 2;
+  string brief = 3;
+  // Inherit the issue snapshot from this workspace when present.
+  string collection_id = 4;
+  Item origin = 5;
+  // Member whose process applies when several have one.
+  string process_repository = 6;
+  // Start the pinned process from this tracker reference, preparing a workspace if collection_id is empty.
+  string start_from = 7;
+  string preset = 8;
+  uint32 requested_autonomy = 9;
+  map<string,string> role_bindings = 10; // role -> provider[:model]
+
+}
 message UpdateMissionRequest {
   string mission_id = 1;
   // Idempotency: a retried change with the same id is not applied twice.
@@ -3638,7 +3808,24 @@ message UpdateMissionRequest {
     BudgetRaise raise_budget = 17;
     IntegrationPrepare prepare_candidate = 18;
     IntegrationPromote promote_candidate = 19;
+    string allow_process_digest = 20;
+    string dismiss_notice = 21;
+    BoardPost post_message = 22;
+    bool delete = 23;
   }
+}
+message BoardPost { string text = 1; repeated string task_ids = 2; string reply_to = 3; }
+message AgentMissionBoardRequest {
+  string session_id = 1;
+  string mission_id = 2;
+  BoardPost post = 3;
+  string operation_id = 4;
+  uint64 after_seq = 5;
+}
+message AgentMissionBoardResponse {
+  string mission_id = 1;
+  repeated MissionMessage messages = 2;
+  bool has_more = 3;
 }
 message IntegrationPrepare {
   string plan_id = 1;
@@ -3702,6 +3889,7 @@ message MissionPlan {
   string proposed_by = 13;
   repeated PlanBaselineMember baseline = 14;
   PlanContract contract = 15;
+  repeated string integration_check = 16;
 }
 message ClaimLeaseRequest {
   string session_id = 1;
@@ -3742,6 +3930,7 @@ message ProposePlanRequest {
   string summary = 3;
   repeated PlanTask tasks = 4;
   PlanContract contract = 5;
+  repeated string integration_check = 6;
 }
 message OrchestratorGrantChange {
   // Any session of the conversation that is to orchestrate.
@@ -3803,7 +3992,10 @@ message MissionMessage {
   // note or report.
   string kind = 8;
   string text = 9;
+  repeated BoardRecipient recipients = 10;
+  string reply_to = 11;
 }
+message BoardRecipient { string task_id = 1; string status = 2; string conversation_id = 3; string label = 4; }
 message MissionEdit { string title = 1; string brief = 2; }
 message MissionCancel { string reason = 1; }
 message GoalCreate { string title = 1; }
@@ -3851,6 +4043,25 @@ message Mission {
   repeated IntegrationCandidate candidates = 24;
   uint64 accepted_generation = 25;
   string accepted_candidate_id = 26;
+  Item origin = 27;
+  string collection_id = 28;
+  // Present while this pinned repository process needs the owner's approval.
+  string pending_process_digest = 29;
+  string process_source = 30;
+  string pending_process_yaml = 31;
+  string phase = 32;
+  repeated string phases = 33;
+  string mission_gate = 34;
+  repeated MissionNotice notices = 35;
+  // The currently published PR and CI observed on its exact head.
+  MissionEvidence publication = 36;
+  bool accepted = 37;
+  bool deleted = 38;
+}
+message MissionNotice {
+  string event_id = 1;
+  string text = 2;
+  repeated string destinations = 3;
 }
 message MissionGoal { string id = 1; string title = 2; }
 message MissionTask {
@@ -3881,6 +4092,10 @@ message MissionTask {
   double cost_usd = 22;
   double estimate_usd = 23;
   string plan_id = 24;
+  string review_role = 25;
+  string review_verdict = 26;
+  string review_reference = 27;
+  uint32 review_round = 28;
 }
 message MissionAttempt {
   string id = 1; string conversation_id = 2;
@@ -3932,6 +4147,8 @@ message MissionEvent {
   // The event's id and the event it reacts to: the timeline's arrows.
   string id = 13;
   string caused_by = 14;
+  string rule_path = 15;
+  string rule_text = 16;
 }
 message SetWorkflowReviewScheduleRequest {
   string collection_id = 1;
@@ -4445,6 +4662,7 @@ message RequestConversationStartRequest {
   // With workspace new: the branch of origin every repository starts from,
   // fetched first, instead of this workspace's branches.
   string start_from = 10;
+  string repository = 11;
 }
 message ConversationStartRequest {
   string id = 1;
@@ -4487,6 +4705,9 @@ message ConversationStartRequest {
   // workspace new: the branch of origin it starts from; empty for the asking
   // workspace's branches.
   string start_from = 29;
+  string repository = 30;
+  // Current parent members shown on an inherited workspace approval.
+  repeated string inherited_repositories = 31;
 }
 message WaitConversationStartRequest {
   string request_id = 1;
@@ -4506,6 +4727,8 @@ message AnswerConversationStartRequest {
   string workspace = 6;
   string profile_id = 7;
   string model = 8;
+  optional string repository = 9;
+  optional string start_from = 10;
 }
 
 // One conversation's agent browser (BROWSER.md).
@@ -4683,11 +4906,59 @@ message CloneProfile {
   uint64 revision = 5;
   repeated string questions = 6;
   repeated RememberedCloneAnswer remembered_answers = 7;
+  // The person's profile (ABOUT_YOU.md), the same one Settings → Agents
+  // edits. A save without it keeps the saved profile.
+  AboutYou about_you = 8;
+  // Read only: profile entries learned from the person's conversations.
+  // Drafts: none reaches a briefing until the person accepts it and saves.
+  repeated AboutSuggestion about_suggestions = 9;
+}
+// AboutSuggestion is one profile entry an interview proposes, with the
+// person's own words it rests on.
+message AboutSuggestion {
+  // "background", "expertise", "strengths", "growing" or "communication".
+  string field = 1;
+  // The entry; for expertise, the area.
+  string text = 2;
+  // For expertise: "new", "working" or "expert".
+  string level = 3;
+  // A quote from a message the person wrote. The Runner drops a suggestion
+  // whose quote is not in one.
+  string evidence = 4;
+  // Set for an entry an agent proposed (ProposeAboutYou): its ID, the
+  // conversation it came from, and the agent's reason.
+  string id = 5;
+  string source = 6;
+  string reason = 7;
+}
+// An agent proposes an entry for the person's profile; it never writes one.
+// The Runner refuses a proposal whose evidence is not in a message the person
+// sent in that conversation.
+message ProposeAboutYouRequest {
+  string session_id = 1;
+  string field = 2;
+  string text = 3;
+  string level = 4;
+  string evidence = 5;
+  string reason = 6;
+}
+message DismissAboutSuggestionsRequest { repeated string ids = 1; }
+message AcceptAboutSuggestionsRequest { repeated string ids = 1; }
+// AboutLine is one line of the profile's free text and when the person wrote it.
+message AboutLine {
+  // "background", "strengths", "growing" or "communication".
+  string field = 1;
+  string text = 2;
+  // Unix seconds.
+  int64 since = 3;
 }
 message SaveCloneProfileRequest {
   CloneProfile profile = 1;
   bool forget_answers = 2;
   repeated string forget_answer_ids = 3;
+  // The About you values shown when the interview opened. If supplied on an
+  // About edit, the Runner saves only while the current values still match.
+  AboutYou expected_about_you = 4;
 }
 message ListExtensionsRequest { string known_catalog = 1; }
 message Extensions {
@@ -4700,6 +4971,17 @@ message Extensions {
   uint64 revision = 4;
   // The extension protocol this Runner serves.
   uint32 protocol = 5;
+  // Installed extensions Lazybox removed because it no longer ships them
+  // (EXTENSIONS.md, When Lazybox stops shipping an extension), oldest first.
+  repeated RetiredExtension retired = 7;
+}
+message RetiredExtension {
+  string id = 1;
+  string name = 2;
+  // The person had changed its files: its folder was kept at kept_at.
+  bool edited = 3;
+  string kept_at = 4;
+  int64 retired_at_unix_millis = 5;
 }
 message Extension {
   // Its folder's name.
@@ -4814,6 +5096,14 @@ message ListMailboxResponse {
   bool truncated = 2;
 }
 
+message OpenWisprStreamRequest {}
+message OpenWisprStreamResponse { string token = 1; }
+message SynthesizeReplyRequest {
+  string text = 1;
+  string voice = 2;
+  double rate = 3;
+}
+message SynthesizeReplyResponse { bytes mp3 = 1; }
 message WisprStatusRequest {}
 message WisprStatusResponse { bool configured = 1; }
 message TranscribeWisprRequest {
@@ -4929,3 +5219,23 @@ message SetTerminalControlRequest {
   string terminal_id = 1;
   bool person_controls = 2;
 }
+
+message PullRequestEvidence { string markdown = 1; }
+
+// The owner grants bounded follow-up turns for one workspace pull request.
+message SetPullRequestPilotRequest {
+  string collection_id = 1; string member = 2; string repository = 3; int64 number = 4;
+  string session_id = 5; bool ci = 6; bool comments = 7; repeated string reviewers = 8; bool pause = 9;
+}
+message PullRequestPilot { string status = 1; bool active = 2; uint32 remaining = 3; }
+
+message PullDiscussionRequest { string collection_id = 1; ItemRef ref = 2; string section = 3; int32 page = 4; }
+message PullDiscussionEntry {
+  string key = 1; string version = 2; string author = 3; string body = 4; string url = 5;
+  string path = 6; int64 root = 7; string state = 8; string timestamp = 9; bool read = 10;
+}
+message PullDiscussionPage { repeated PullDiscussionEntry entries = 1; int32 next_page = 2; repeated string labels = 3; string description = 4; }
+message MarkPullCommentRequest { string collection_id = 1; ItemRef ref = 2; string key = 3; string version = 4; bool read = 5; }
+message PullCommentMark { bool read = 1; }
+message ReplyToPullRequest { string collection_id = 1; ItemRef ref = 2; int64 root = 3; string body = 4; string operation_id = 5; }
+message PullReply { string url = 1; }

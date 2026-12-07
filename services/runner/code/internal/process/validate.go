@@ -49,6 +49,11 @@ func validate(p *Process, ceiling Ceiling, opts Options) Issues {
 		}
 		v.condition(at.Key("if"), r.If, events)
 		v.action(at.Key("do"), r.Do)
+		if r.Do.EnterPhase != "" && r.If == "" {
+			if gate := p.SkippedHumanExit(0, r.Do.EnterPhase); gate != "" {
+				v.errorf(at.Key("do").Key("enter_phase"), "unguarded jump to %s could skip human gate %s; guard the source phase or use enter_next_phase", r.Do.EnterPhase, gate)
+			}
+		}
 	}
 	if p.Integration != nil && p.Integration.AfterEachMerge != nil {
 		v.action(Path{"integration", "after_each_merge"}, *p.Integration.AfterEachMerge)
@@ -132,6 +137,19 @@ func (v *validator) budgetWithin(at Path, b, max *Budget, what string) {
 	check("wall", float64(b.Wall), float64(max.Wall), duration)
 	check("turns", float64(b.Turns), float64(max.Turns), number)
 	check("retries", float64(b.Retries), float64(max.Retries), number)
+}
+
+// SkippedHumanExit returns the first human exit strictly between the current
+// phase and a forward destination. The current exit is checked separately.
+func (p *Process) SkippedHumanExit(from int, target string) string {
+	to := slices.IndexFunc(p.Phases, func(ph Phase) bool { return ph.ID == target })
+	for i := from + 1; i < to; i++ {
+		exit := p.Phases[i].Exit
+		if gate, ok := p.Gates.Get(exit); ok && gate.Kind == "human" {
+			return exit
+		}
+	}
+	return ""
 }
 
 func (v *validator) phases() {
@@ -394,7 +412,7 @@ func (v *validator) role(at Path, name string) {
 func (v *validator) action(at Path, a Action) {
 	p := v.p
 	verbs := 0
-	for _, set := range []bool{a.Start != "", a.Wake != "", a.Send != "", a.RequestGate != "", a.EnterPhase != "", a.EnterNextPhase, a.CreateTask != "", len(a.Notify) > 0, a.Escalate != "", a.Stop != "", a.Exec != "", a.IntegrationQueue != ""} {
+	for _, set := range []bool{a.Publish != "", a.Start != "", a.Wake != "", a.Send != "", a.RequestGate != "", a.EnterPhase != "", a.EnterNextPhase, a.CreateTask != "", len(a.Notify) > 0, a.Escalate != "", a.Stop != "", a.Exec != "", a.IntegrationQueue != ""} {
 		if set {
 			verbs++
 		}
@@ -477,7 +495,7 @@ func (v *validator) instructions(at Path, in Instructions) {
 			return
 		}
 		if v.opts.Files != nil {
-			if _, err := fs.Stat(v.opts.Files, path.Clean(in.File)); err != nil {
+			if _, err := fs.Stat(v.opts.Files, path.Clean(in.File)); err != nil && (v.p.Extends != IssueToPR || BuiltinInstructions(in.File) == "") {
 				v.warnf(at.Key("file"), "%s does not exist in this repository; the role starts without these instructions", in.File)
 			}
 		}

@@ -40,10 +40,10 @@ import './new-task.css';
  */
 
 /** The work item a task starts from (an issue), and whether its comments go to the agent. */
-type ItemChoice = { provider: string; key: string };
-type Draft = { prompt: string; identities: string[]; empty: boolean; name?: string; branch?: string; /** The branch each repository starts from, chosen in this sheet. */ starts?: Record<string, string>; provider: string; profile: string; model?: string; effort?: string; gateway?: string; mode: TaskMode; behaviorProfile?: string; item?: ItemChoice; withoutComments?: boolean };
+type ItemChoice = { provider: string; key: string; kind?: string };
+type Draft = {mission?: boolean; prompt: string; identities: string[]; empty: boolean; name?: string; branch?: string; /** The branch each repository starts from, chosen in this sheet. */ starts?: Record<string, string>; provider: string; profile: string; model?: string; effort?: string; gateway?: string; mode: TaskMode; behaviorProfile?: string; item?: ItemChoice; withoutComments?: boolean };
 /** `message` is what is sent: the prompt, then the item's quoted context when there is one. */
-type Plan = { prompt: string; message: string; name: string; branch: string; identities: string[]; starts: Record<string, string>; empty: boolean; provider: string; profileId: string; model: string; effort: string; gateway: string; mode: TaskMode; behaviorProfile: string; agent: string; item?: ItemChoice };
+type Plan = { mission?: boolean; prompt: string; message: string; name: string; branch: string; identities: string[]; starts: Record<string, string>; empty: boolean; provider: string; profileId: string; model: string; effort: string; gateway: string; mode: TaskMode; behaviorProfile: string; agent: string; item?: ItemChoice };
 type Progress = (message: string) => void;
 /** Where a start got to, so trying again picks up there instead of making a second workspace. */
 type Attempt = { spec: string; requestKey: string; operationId: string; collectionId?: string; sessionId?: string; sent?: boolean; message?: string;
@@ -69,6 +69,11 @@ async function startTask(api: RunnerClient, plan: Plan, attempt: Attempt, progre
     attempt.collectionId = collection.id;
     // The Runner now remembers each choice (and may have just cloned a repository): the next sheet asks it again.
     forgetStarts(api, plan.identities);
+  }
+  if (plan.mission && plan.item) {
+    progress('Starting the mission…');
+    const mission = await api.createMission({requestKey:attempt.operationId,collectionId:attempt.collectionId,startFrom:plan.item.key,title:plan.name,brief:plan.prompt,preset:'issue-to-pr',roleBindings:{worker:plan.provider+(plan.model ? ':'+plan.model : '')}});
+    return {collectionId:mission.collectionId,sessionId:''};
   }
   if (!attempt.sessionId) {
     progress(`Starting ${plan.agent}…`);
@@ -246,7 +251,7 @@ function NewTaskSheet({ ref, viewState, failure, pickIssue = 0, onClose, onStart
   const itemRef = draft.item;
   const itemState = useItemDetail(api, itemRef);
   const startedFrom = useStartedFrom(api, itemRef);
-  const item: ItemLike | undefined = itemState.detail?.item || (itemRef ? { ref: itemRef, kind: '', title: '' } : undefined);
+  const item: ItemLike | undefined = itemState.detail?.item || (itemRef ? { ref: itemRef, kind: draft.item?.kind || '', title: '' } : undefined);
   const itemRepositoryIdentity = itemState.detail?.item?.repository || '';
   const repositoryMissing = !!itemRepositoryIdentity && !!catalog && !entries.some(entry => entry.identity === itemRepositoryIdentity);
   // A new item picks its own repository, once, when the catalog lists it.
@@ -269,6 +274,7 @@ function NewTaskSheet({ ref, viewState, failure, pickIssue = 0, onClose, onStart
   // Item text is untrusted: the Runner default never gives it full access.
   const runnerPermission = settings?.permission || info?.defaultPermission || '';
   const safe = item ? itemSafeMode(draft.mode, runnerPermission) : { mode: draft.mode, guarded: false };
+  const readOnly = behaviorProfile === CHECK_IN_FIRST || (item?.kind === 'pull_request' && !draft.prompt.trim() && !draft.mission);
   const context = itemState.detail ? (draft.withoutComments ? itemState.detail.contextWithoutComments : itemState.detail.context) : '';
   const message = item ? itemMessage(draft.prompt, item, context) : draft.prompt;
 
@@ -281,7 +287,7 @@ function NewTaskSheet({ ref, viewState, failure, pickIssue = 0, onClose, onStart
     event.preventDefault();
     const field = event.currentTarget;
     const at = { text: field.value, start: field.selectionStart ?? field.value.length, end: field.selectionEnd ?? field.value.length };
-    void api.resolveItemUrl({ url: text.trim() }, { timeoutMs: 10_000 }).then(ref => attach({ provider: ref.provider, key: ref.key }), () => {
+    void api.resolveItemUrl({ url: text.trim() }, { timeoutMs: 10_000 }).then(ref => attach({ provider: ref.provider, key: ref.key, kind: /\/pull\//i.test(text) ? 'pull_request' : undefined }), () => {
       // Not an item after all (the Runner decides): the text goes in as typed,
       // into the draft as it is now; what was typed meanwhile stays.
       const now = prompt.current, caret = now && document.activeElement === now ? now.selectionEnd ?? undefined : undefined;
@@ -297,7 +303,7 @@ function NewTaskSheet({ ref, viewState, failure, pickIssue = 0, onClose, onStart
       if (found.field === 'name' || found.field === 'branch') setEditingName(true);
       return undefined;
     }
-    return { prompt: draft.prompt, message, name, branch, identities: draft.empty ? [] : draft.identities, starts: draft.empty ? {} : startsFor(draft.identities, draft.starts || {}), empty: draft.empty, provider: draft.provider, profileId, model: draft.model || '', effort: draft.effort || '', gateway: draft.gateway || '', mode: behaviorProfile === CHECK_IN_FIRST ? 'read-only' : safe.mode as TaskMode, behaviorProfile, agent, item: itemRef ? { provider: itemRef.provider, key: itemRef.key } : undefined };
+    return {mission:!!itemRef && draft.mission, prompt: draft.prompt, message, name, branch, identities: draft.empty ? [] : draft.identities, starts: draft.empty ? {} : startsFor(draft.identities, draft.starts || {}), empty: draft.empty, provider: draft.provider, profileId, model: draft.model || '', effort: draft.effort || '', gateway: draft.gateway || '', mode: readOnly ? 'read-only' : safe.mode as TaskMode, behaviorProfile, agent, item: itemRef ? { provider: itemRef.provider, key: itemRef.key } : undefined };
   };
 
   const start = async (inBackground: boolean) => {
@@ -404,6 +410,7 @@ function NewTaskSheet({ ref, viewState, failure, pickIssue = 0, onClose, onStart
           </p>}
         {pickerOpen && !itemRef && <ItemPicker onPick={picked => picked.ref && attach({ provider: picked.ref.provider, key: picked.ref.key })} onClose={() => { setPickerOpen(false); prompt.current?.focus(); }}/>}
       </div>
+      {itemRef && <label className="new-task-label"><input type="checkbox" disabled={busy} checked={!!draft.mission} onChange={e=>change({mission:e.target.checked})}/>Run as a mission</label>}
       {itemRef && !another && <StartedNotice refValue={itemRef} workspaces={startedFrom}
         onOpen={workspace => { if (unsent) unsent = { ...unsent, item: undefined, withoutComments: false }; onClose(); onStarted({ collectionId: workspace.id, sessionId: '', commandId: '' }); }}
         onAnother={() => { setAnother(true); prompt.current?.focus(); }}/>}
@@ -476,11 +483,11 @@ function NewTaskSheet({ ref, viewState, failure, pickIssue = 0, onClose, onStart
       <div className="new-task-field">
         <label className="new-task-label" htmlFor={`${id}-mode`}><Icon name="shield" size={13}/>Mode</label>
         <div className="new-task-controls">
-          <select id={`${id}-mode`} aria-label="Mode" value={behaviorProfile === CHECK_IN_FIRST ? 'read-only' : draft.mode} disabled={busy || behaviorProfile === CHECK_IN_FIRST} onChange={event => change({ mode: event.target.value as TaskMode })}>
+          <select id={`${id}-mode`} aria-label="Mode" value={readOnly ? 'read-only' : draft.mode} disabled={busy || readOnly} onChange={event => change({ mode: event.target.value as TaskMode })}>
             {TASK_MODES.map(mode => <option key={mode.id} value={mode.id}>{mode.id === 'default' ? defaultModeLabel(info, settings?.permission) : mode.label}</option>)}
           </select>
         </div>
-        {safe.guarded && behaviorProfile !== CHECK_IN_FIRST && <p className="new-task-hint" data-testid="new-task-item-mode">Tasks from an issue start with approvals. Choose Full access to change that.</p>}
+        {safe.guarded && !readOnly && <p className="new-task-hint" data-testid="new-task-item-mode">Tasks from an issue start with approvals. Choose Full access to change that.</p>}
       </div>
 
       {replaced && !problem && !busy

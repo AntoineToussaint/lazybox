@@ -141,6 +141,9 @@ func configureRunnerAt(ctx context.Context, config *adapters.Configuration, addr
 	// The owner's endpoint file. Agents get their own (runner.Bench.AgentEndpoint).
 	endpoint := filepath.Join(cfg.State, "endpoint.json")
 	cfg.Address, err = address()
+	if err == nil {
+		cfg.Address, err = advertised(cfg.Address)
+	}
 	if err != nil {
 		lock.Close()
 		return nil, err
@@ -197,6 +200,7 @@ func configureRunnerAt(ctx context.Context, config *adapters.Configuration, addr
 	if err = bench.SettleProvenOwnership(ctx); err != nil {
 		fmt.Fprintf(os.Stderr, "V2 Runner: could not check every process a previous Runner recorded: %v\n", err)
 	}
+	bench.StartMissionDriver()
 	shutdown := bench.Close
 	if keepAgents {
 		shutdown = bench.Detach

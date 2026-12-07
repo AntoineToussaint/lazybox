@@ -30,7 +30,7 @@ turn, pending questions, queued messages and output intact.
   Runner, where **Restart Runner** restarts it without stopping any agent.
 - Settings → Agents & workspaces holds the defaults every new agent gets: its
   permission, workspace naming, and the shared context every agent is given.
-- **Processes** (the **Panels** menu in the header → Processes) lists everything it
+- **Processes** (the **Panels** menu in the workspace bar → Processes) lists everything it
   hosts — agents, commands, terminals — with CPU, memory, uptime, and Stop.
 
 ![Processes: every agent, command and terminal the Runner hosts](images/processes.webp)
@@ -113,7 +113,7 @@ Settings → Subscriptions (each signed in once, kept isolated). Lazybox shows
 each account's usage windows and reset times. When a conversation hits an
 account's limit you can **switch it to another subscription** of the same
 provider and carry on in the same conversation; switching by itself is the
-*Subscription rotation* extension's. See [Subscriptions and limits](guides/subscriptions.md).
+*Subscription Management* extension's. See [Subscriptions and limits](guides/subscriptions.md).
 
 ## Commands and the console
 

@@ -22,6 +22,7 @@ import {createServer} from './fixtures/vite-cache.mjs';import react from '@vitej
 import {longConversation} from './fixtures/long-conversation.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const turns=Number(process.env.LOAD_TURNS||135),budget=Number(process.env.LOAD_BUDGET_MS||1500);
 const f=await startRunnerFixture();
 const [alpha,beta]=f.sessions;
@@ -161,7 +162,7 @@ try{
  await expect(restart.getByRole('button',{name:/Show earlier messages/})).toBeVisible({timeout:30000});
  assert.equal((await view.innerText()).split('LIVE_AFTER_RESTART').length-1,1,'the live record once');
  await checkEveryTurn(view);
- await restart.screenshot({path:'.cache/conversation-load.png'});
+ await reviewShot(restart, {path:'.cache/conversation-load.png'});
  await drainPageErrors(restartErrors);assert.deepEqual(restartErrors,[]);
  console.log(`PASS conversation load: the last turn of a ${fast.events.length}-record conversation shows ${tailMs} ms after the window first reads it (the full replay: ${replayMs} ms; budget ${budget} ms; tail cursors and independent history loading asserted); scrolling up brings every earlier turn in order, once; switching back to it reads nothing it holds (${back} ms); a Runner restart while its earlier history loads loses and repeats nothing. Fixture only.`);
 }finally{await browser?.close();await server.close();await f.close();}

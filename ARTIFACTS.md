@@ -126,7 +126,9 @@ as opening it does (a choice when several files match), a non-Markdown file
 shows the item disabled, and a file outside the workspace gets the Runner's
 refusal. On a file link, the message's own item reads **Track this message as
 artifact…**. The Runner
-then checks the file every 2 seconds. A change becomes a new version (author
+then checks the file every 2 seconds: it looks at its size, modification time
+and identity, through the workspace's confinement, and reads it only when one
+changed (and reads every tracked file once a minute whatever they say). A change becomes a new version (author
 `file`) once the same content has been on disk for 2 seconds, so an agent
 writing in several steps produces one version. The page shows "Synced with
 `api/docs/PLAN.md`" and "v3 · file changed on disk · 2 min ago". The Runner
@@ -240,7 +242,7 @@ What it does not cover:
 
 ## The Artifacts panel and page
 
-**The panel.** **Panels → Artifacts** (workspace header), `] ] a`, ⌘K
+**The panel.** **Panels → Artifacts** (workspace bar), `] ] a`, ⌘K
 *Show artifacts*, or the chat header's "N artifacts" opens it (see
 [Finding an artifact](#finding-an-artifact)). The workspace commands open the full workspace list. The chat header opens
 a list filtered to that conversation. Tracking something also opens the panel.

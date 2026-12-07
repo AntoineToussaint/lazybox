@@ -16,6 +16,7 @@ func TestReactionsAreInFiringOrder(t *testing.T) {
 		{"verdict.recorded", []string{
 			"rules[2]: create a fix task for worker",
 			"rules[3]: start reviewer",
+			"rules[4]: request gate accepted",
 			"roles.coordinator.triggers[1]: wake coordinator",
 		}},
 		{"task.reported", []string{

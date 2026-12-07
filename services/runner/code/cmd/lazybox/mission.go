@@ -13,9 +13,15 @@ import (
 
 // `lazybox mission plan` is how an orchestrator proposes its split of a
 // mission into agents (sota-agents.md §6.12); `approve`, `reject` and
-// `budget` are the person's decisions, owner verbs like `missions accept`.
+// `budget` are the person's decisions, owner verbs like `mission accept`.
 
 const missionUsage = `Usage:
+  lazybox mission start --from OWNER/REPO#ISSUE
+  lazybox mission board [--mission ID] [--after SEQ] [--tasks ID,ID] [--reply POST_ID] [--key KEY] [post MESSAGE]
+  lazybox mission why EVENT
+  lazybox mission cancel MISSION [--reason TEXT]
+  lazybox mission [ls] | show ID | new TITLE [--brief TEXT]
+  lazybox mission accept|reject MISSION TASK [--note TEXT]
   lazybox mission plan <file|->            (as an orchestrator: propose; YAML or JSON)
   lazybox mission approve <mission> [--plan ID] [--cap 20] [--wip 3] [--note …]
   lazybox mission reject <mission> [--plan ID] --note "why"
@@ -41,7 +47,8 @@ A plan:
 
 // planFile is a plan as an agent writes it.
 type planFile struct {
-	Contract *struct {
+	IntegrationCheck []string `yaml:"integration_check" json:"integration_check"`
+	Contract         *struct {
 		Artifact string `yaml:"artifact" json:"artifact"`
 		Version  uint32 `yaml:"version" json:"version"`
 	} `yaml:"contract" json:"contract"`
@@ -62,10 +69,65 @@ type planFile struct {
 }
 
 func (c *cli) mission(args []string) error {
+	if len(args) == 0 {
+		return c.missionTasks(args)
+	}
 	if c.subcommandHelp(args, missionUsage) {
 		return nil
 	}
 	switch args[0] {
+	case "board":
+		return c.missionBoard(args[1:])
+	case "why":
+		if len(args) != 2 {
+			return fail(exitUsage, "give the event ID")
+		}
+		cl, err := c.dial()
+		if err != nil {
+			return err
+		}
+		result, err := got(cl.GetMission(c.ctx, connect.NewRequest(&pb.GetMissionRequest{EventId: args[1]})))
+		if err != nil {
+			return err
+		}
+		if c.json {
+			return c.printProtoJSON(result)
+		}
+		c.out("%s · %s (%s)\n", result.Title, result.Process, result.ProcessDigest)
+		for _, e := range result.Events {
+			c.out("#%d %s  %s  %s\n", e.Seq, e.Id, e.Type, e.Summary)
+			if e.RulePath != "" {
+				c.out("%s\n%s\n", e.RulePath, e.RuleText)
+			}
+		}
+		return nil
+	case "cancel":
+		f := c.flags("mission cancel")
+		reason := f.String("reason", "", "why the mission is ending")
+		pos, err := c.parse(f, args[1:])
+		if err != nil {
+			return err
+		}
+		if len(pos) != 1 {
+			return fail(exitUsage, "give the mission ID to cancel")
+		}
+		cl, err := c.dial()
+		if err != nil {
+			return err
+		}
+		result, err := got(cl.UpdateMission(c.ctx, connect.NewRequest(&pb.UpdateMissionRequest{MissionId: pos[0], Change: &pb.UpdateMissionRequest_Cancel{Cancel: &pb.MissionCancel{Reason: *reason}}})))
+		if err != nil {
+			return err
+		}
+		if c.json {
+			return c.printProtoJSON(result)
+		}
+		c.out("Canceled %s. Its workspaces and evidence are available.\n", result.Title)
+		return nil
+	case "start":
+		return c.missionStart(args[1:])
+	case "ls", "show", "new", "accept":
+		return c.missionTasks(args)
 	case "integrate", "promote":
 		return c.missionIntegration(args[0], args[1:])
 	case "plan":
@@ -74,6 +136,9 @@ func (c *cli) mission(args []string) error {
 		return c.missionDecide(args[0] == "approve", args[1:])
 	case "budget":
 		return c.missionBudget(args[1:])
+	}
+	if strings.HasPrefix(args[0], "-") {
+		return c.missionTasks(args)
 	}
 	fmt.Fprintln(c.stderr, missionUsage)
 	return fail(exitUsage, "unknown mission command %q", args[0])
@@ -92,6 +157,9 @@ func (c *cli) missionPlan(args []string) error {
 		return err
 	}
 	if len(positional) != 1 {
+		if strings.HasPrefix(args[0], "-") {
+			return c.missionTasks(args)
+		}
 		fmt.Fprintln(c.stderr, missionUsage)
 		return fail(exitUsage, "give the plan's file, or - to read it from stdin")
 	}
@@ -112,7 +180,7 @@ func (c *cli) missionPlan(args []string) error {
 	if len(plan.Tasks) == 0 {
 		return fail(exitUsage, "the plan has no tasks")
 	}
-	req := &pb.ProposePlanRequest{SessionId: me, OperationId: *key, Summary: plan.Summary}
+	req := &pb.ProposePlanRequest{SessionId: me, OperationId: *key, Summary: plan.Summary, IntegrationCheck: plan.IntegrationCheck}
 	if plan.Contract != nil {
 		if plan.Contract.Artifact == "" || plan.Contract.Version == 0 {
 			return fail(exitUsage, "contract requires an artifact ID and positive version")
@@ -169,6 +237,16 @@ func (c *cli) missionDecide(approve bool, args []string) error {
 	positional, err := c.parse(f, args)
 	if err != nil {
 		return err
+	}
+	if !approve && len(positional) == 2 {
+		if *planID != "" || *capUSD != 0 || *wip != 0 {
+			return fail(exitUsage, "reject a task with MISSION TASK [--note TEXT]")
+		}
+		cl, err := c.dial()
+		if err != nil {
+			return err
+		}
+		return c.taskDecision(cl, positional[0], positional[1], "reject", *note)
 	}
 	if len(positional) != 1 {
 		return fail(exitUsage, "usage: lazybox mission %s <mission> [--plan ID]", map[bool]string{true: "approve", false: "reject"}[approve])
@@ -294,4 +372,69 @@ func (c *cli) missionIntegration(verb string, args []string) error {
 		}
 	}
 	return fmt.Errorf("Runner returned no integration candidate %s", id)
+}
+
+func (c *cli) missionBoard(args []string) error {
+	f := c.flags("mission board")
+	mission := f.String("mission", "", "mission to read or post to")
+	session := f.String("session", "", "the participating session")
+	tasks := f.String("tasks", "", "comma-separated recipient task IDs")
+	reply := f.String("reply", "", "post to reply to")
+	after := f.Uint64("after", 0, "read posts after this sequence")
+	key := f.String("key", "", "idempotency key for a retried post")
+	positional, err := c.parse(f, args)
+	if err != nil {
+		return err
+	}
+	me, err := c.agentsCaller(*session)
+	if err != nil {
+		return err
+	}
+	req := &pb.AgentMissionBoardRequest{SessionId: me, MissionId: *mission, AfterSeq: *after}
+	if len(positional) > 0 {
+		if positional[0] != "post" {
+			return fail(exitUsage, "use board or board post MESSAGE")
+		}
+		text, err := c.text(positional[1:])
+		if err != nil {
+			return err
+		}
+		req.Post = &pb.BoardPost{Text: text, ReplyTo: *reply}
+		if *tasks != "" {
+			for _, id := range strings.Split(*tasks, ",") {
+				req.Post.TaskIds = append(req.Post.TaskIds, strings.TrimSpace(id))
+			}
+		}
+		req.OperationId = *key
+		if req.OperationId == "" {
+			req.OperationId = fmt.Sprintf("post-%d", c.now().UnixNano())
+		}
+	}
+	cl, err := c.dial()
+	if err != nil {
+		return err
+	}
+	out, err := got(cl.AgentMissionBoard(c.ctx, connect.NewRequest(req)))
+	if err != nil {
+		return err
+	}
+	if c.json {
+		return c.printProtoJSON(out)
+	}
+	c.out("Mission %s\n", out.MissionId)
+	for _, m := range out.Messages {
+		author := m.FromLabel
+		if m.FromConversationId == "" {
+			author = "Owner"
+		}
+		parent := ""
+		if m.ReplyTo != "" {
+			parent = " (reply to " + m.ReplyTo + ")"
+		}
+		c.out("#%d %s · %s%s\n%s\n", m.Seq, m.Id, author, parent, m.Text)
+	}
+	if out.HasMore {
+		c.out("More posts: lazybox mission board --mission %s --after %d\n", out.MissionId, out.Messages[len(out.Messages)-1].Seq)
+	}
+	return nil
 }

@@ -31,6 +31,10 @@ type Adapter struct {
 	// Gate, when set, holds every Open until it is closed: a provider that
 	// takes its time to start.
 	Gate chan struct{}
+	// ReportsTurns: a delivered message reports its turn_started at once, as
+	// every real provider does once the turn begins. Without it the test
+	// says when (or whether) the turn starts.
+	ReportsTurns bool
 }
 
 func (a *Adapter) Open(ctx context.Context, o agent.Open) (agent.Session, error) {
@@ -45,7 +49,7 @@ func (a *Adapter) Open(ctx context.Context, o agent.Open) (agent.Session, error)
 		a.Refused = o
 		return nil, a.Fail
 	}
-	a.Session = &Session{Events: make(chan agent.Event, 128), Applied: make(chan agent.Operation, 128), Ref: o.Resume, Open: o, Steer: a.Steer, LivePermission: a.LivePermission, StopAgent: a.StopAgent, LiveModel: a.LiveModel, Titles: a.Titles, detached: make(chan struct{})}
+	a.Session = &Session{Events: make(chan agent.Event, 128), Applied: make(chan agent.Operation, 128), Ref: o.Resume, Open: o, Steer: a.Steer, LivePermission: a.LivePermission, StopAgent: a.StopAgent, LiveModel: a.LiveModel, Titles: a.Titles, reportsTurns: a.ReportsTurns, detached: make(chan struct{})}
 	if a.Durable != nil {
 		a.Session.State = a.Durable
 	}
@@ -78,6 +82,7 @@ type Session struct {
 	// returns fails that Detach (a host that cannot be told).
 	BeforeDetach func() error
 	Committed    []uint64
+	reportsTurns bool
 	detached     chan struct{}
 	// committed is closed and replaced on every commit (see AwaitCommits).
 	committed chan struct{}
@@ -197,6 +202,10 @@ func (s *Session) Apply(ctx context.Context, o agent.Operation) (agent.Receipt, 
 		}
 	}
 	s.Applied <- o
+	if o.Kind == agent.Message && s.reportsTurns {
+		// As every provider: the message's turn begins, and says so.
+		s.Events <- agent.Event{Type: "turn_started", TurnID: "native-turn"}
+	}
 	return agent.Receipt{ID: o.ID, Delivery: "acknowledged", ProviderID: "native-turn"}, nil
 }
 

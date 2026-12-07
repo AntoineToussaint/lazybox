@@ -123,7 +123,7 @@ func TestContinueElsewhereOpensALinkedConversationWithABrief(t *testing.T) {
 	}
 }
 
-// policyContinuesIn installs the bundled Subscription rotation extension
+// policyContinuesIn installs the bundled Subscription Management extension
 // with continueIn set to agents and a continue:<agent> grant for each, and
 // approves it.
 func policyContinuesIn(t *testing.T, b *runner.Bench, agents ...string) {
@@ -137,7 +137,7 @@ func policyContinuesIn(t *testing.T, b *runner.Bench, agents ...string) {
 	for _, agent := range agents {
 		grants += "  - continue:" + agent + "\n"
 	}
-	manifest := "lazybox: 1\nname: Subscription rotation\ngrants:\n" + grants + "accountPolicy:\n  switchOnLimit: true\n  continueIn: [" + strings.Join(agents, ", ") + "]\n"
+	manifest := "lazybox: 1\nname: Subscription Management\ngrants:\n" + grants + "accountPolicy:\n  switchOnLimit: true\n  continueIn: [" + strings.Join(agents, ", ") + "]\n"
 	if err = os.WriteFile(filepath.Join(b.Extensions().Dir(), info.ID, "extension.yaml"), []byte(manifest), 0o600); err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,8 @@
 package transport
 
 import (
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/extensiontest"
+
 	"context"
 	"io"
 	"testing"
@@ -20,9 +22,8 @@ import (
 // cursor that is no message).
 func TestEditingAMessageIsTheOwnersAlone(t *testing.T) {
 	f := newAuthorityFixture(t)
-	if _, err := f.bench.Extensions().InstallExample("edit-messages"); err != nil {
-		t.Fatal(err)
-	}
+	extensiontest.Install(t, f.bench.Extensions().Dir(), "edit-messages")
+	f.bench.Extensions().Reload()
 	if _, err := f.bench.Extensions().Approve("edit-messages", []string{"edit:messages"}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -61,9 +62,8 @@ func TestDeviceCannotEditAMessage(t *testing.T) {
 // reading it says to come back.
 func TestAnAttemptThatIsStillStartingIsNotReadAsFinished(t *testing.T) {
 	f := newAuthorityFixture(t)
-	if _, err := f.bench.Extensions().InstallExample("edit-messages"); err != nil {
-		t.Fatal(err)
-	}
+	extensiontest.Install(t, f.bench.Extensions().Dir(), "edit-messages")
+	f.bench.Extensions().Reload()
 	if _, err := f.bench.Extensions().Approve("edit-messages", []string{"edit:messages"}, nil); err != nil {
 		t.Fatal(err)
 	}

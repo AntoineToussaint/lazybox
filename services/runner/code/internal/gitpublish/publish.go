@@ -348,6 +348,18 @@ func friendly(err error) error {
 // travels only in the child's environment as an HTTP header; empty uses the
 // person's own Git setup (SSH keys, local remotes).
 func (g Git) Push(ctx context.Context, root, token string) (Pushed, error) {
+	return g.push(ctx, root, token, "", "", "")
+}
+
+// PushReviewed sends the reviewed object to its assigned feature branch.
+func (g Git) PushReviewed(ctx context.Context, root, token, branch, head, destination string) (Pushed, error) {
+	if branch == "" || head == "" {
+		return Pushed{}, errors.New("reviewed branch and head are required")
+	}
+	return g.push(ctx, root, token, branch, head, destination)
+}
+
+func (g Git) push(ctx context.Context, root, token, expectedBranch, expectedHead, destination string) (Pushed, error) {
 	defer lock(root)()
 	branch, err := g.Branch(ctx, root)
 	if err != nil {
@@ -361,7 +373,17 @@ func (g Git) Push(ctx context.Context, root, token string) (Pushed, error) {
 	if err != nil {
 		return Pushed{}, err
 	}
-	in := invocation{root: root, timeout: 5 * time.Minute, args: []string{"push", "--porcelain", "--set-upstream", "origin", "HEAD:refs/heads/" + branch}}
+	ref := "HEAD"
+	if expectedHead != "" {
+		if branch != expectedBranch || head != expectedHead {
+			return Pushed{}, errors.New("reviewed branch or head changed")
+		}
+		ref = head
+	}
+	if destination == "" {
+		destination = branch
+	}
+	in := invocation{root: root, timeout: 5 * time.Minute, args: []string{"push", "--porcelain", "--set-upstream", "origin", ref + ":refs/heads/" + destination}}
 	if origin.HTTPS {
 		if token == "" {
 			return Pushed{}, errors.New("connect GitHub in Settings → Repositories to push to " + origin.GitHub)
@@ -386,8 +408,8 @@ func (g Git) Push(ctx context.Context, root, token string) (Pushed, error) {
 	// Git records the remote-tracking ref only when origin's fetch refspec
 	// covers the branch; record it whatever the refspec, so the push state
 	// survives without a fetch.
-	if _, err = run(ctx, invocation{root: root, args: []string{"update-ref", "-m", "lazybox: push", "refs/remotes/origin/" + branch, head}}); err != nil {
+	if _, err = run(ctx, invocation{root: root, args: []string{"update-ref", "-m", "lazybox: push", "refs/remotes/origin/" + destination, head}}); err != nil {
 		return Pushed{}, err
 	}
-	return Pushed{Branch: branch, Upstream: "origin/" + branch, Head: head}, nil
+	return Pushed{Branch: destination, Upstream: "origin/" + destination, Head: head}, nil
 }

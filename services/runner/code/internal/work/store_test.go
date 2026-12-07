@@ -268,8 +268,10 @@ func TestRestartResumesTheLog(t *testing.T) {
 	if _, err := reopened.Decide(m.ID, task, Human, "", true, ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := mustOK[*State](t)(reopened.Mission(m.ID)); got.Seq != before.Seq+1 || got.Events[len(got.Events)-1].Seq != before.Seq+1 {
-		t.Fatal("the sequence did not continue")
+	got := mustOK[*State](t)(reopened.Mission(m.ID))
+	added := got.Events[len(before.Events):]
+	if len(added) != 2 || added[0].Type != GatePassed || added[0].Seq != before.Seq+1 || added[1].Type != RuleIntent || added[1].CausedBy != added[0].ID || added[1].Seq != before.Seq+2 || got.Seq != added[1].Seq {
+		t.Fatal("gate and driver sequences after restart", added)
 	}
 }
 
@@ -373,12 +375,12 @@ func TestPolicyComesFromTheProcessAndIsPinned(t *testing.T) {
 	if err != nil || p.Preset() != "solo-pair" || p.ReportGate() != "reviewed" || p.DoneGate() != "reviewed" || p.Autonomy() != 3 || !strings.HasPrefix(p.Digest(), "sha256:") {
 		t.Fatalf("solo pair: %+v %v", p, err)
 	}
-	if _, err := PolicyFor("reviewed-team"); !errors.Is(err, ErrRefused) {
-		t.Fatal("a preset whose reports go to a verifier was accepted", err)
+	if _, err := PolicyFor("reviewed-team"); err != nil {
+		t.Fatal("reviewed team should be runnable", err)
 	}
 	s := newStore(t, t.TempDir())
 	m := mustOK[*State](t)(s.Create(Human, "", "Pinned", ""))
-	if m.Process.ReportGate != "reviewed" || m.Process.DoneGate != "reviewed" || m.Process.Digest != p.Digest() {
+	if m.Process.Snapshot == nil || m.Process.ReportGate != "reviewed" || m.Process.DoneGate != "reviewed" || m.Process.Digest != p.Digest() {
 		t.Fatalf("pinned: %+v", m.Process)
 	}
 	// A pinned payload is read as pinned, even for a preset this Runner no longer has.
@@ -461,5 +463,12 @@ func TestRefreshAfterLinkingLegacyPullRequest(t *testing.T) {
 	record(Origin{Workspace: "ws"}, pr)
 	if trust, flags, reason := judge(mustOK[*State](t)(s.Mission(m.ID)).Task(task)); trust != TrustVerified || len(flags) != 0 {
 		t.Fatalf("%s %v: %s", trust, flags, reason)
+	}
+}
+
+func TestMissionCreatedBeforeIssueOrigins(t *testing.T) {
+	s, err := Fold([]Event{{ID: "first", Mission: "m-old", Seq: 1, Type: MissionCreated, V: 1, Subject: MissionSubject, Actor: Human, Payload: []byte(`{"title":"Before origins"}`)}})
+	if err != nil || s.Origin != nil || s.Title != "Before origins" {
+		t.Fatalf("legacy mission: %+v %v", s, err)
 	}
 }

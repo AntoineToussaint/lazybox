@@ -159,13 +159,13 @@ export function GitHubInboxSections({ collections, onOpen }: {
   const mailbox = useMailbox();
   const releases = useReleaseWatch();
   return <>
+    {releases.enabled && <GitHubInboxSection title="Deployments" icon="bell" source={releases} collections={collections} onOpen={onOpen}
+      emptyMessage="No failed deployments or approvals waiting for you."
+      itemTitle={item => `${item.reason === 'deployment_approval' ? 'Review' : 'Investigate'} ${item.environment || 'deployment'}`}
+      itemDetail={item => item.reason === 'deployment_approval' ? 'Deployment needs approval' : 'Deployment failed'}/>}
     {mailbox.enabled && <GitHubInboxSection title="GitHub Mailbox" icon="inbox" source={mailbox} collections={collections} onOpen={onOpen}
       emptyMessage="No unread GitHub notifications."
       itemTitle={item => item.title} itemDetail={item => reasons[item.reason] || 'GitHub activity'}/>}
-    {releases.enabled && <GitHubInboxSection title="Release Watch" icon="bell" source={releases} collections={collections} onOpen={onOpen}
-      emptyMessage="No failed deployments or approvals waiting for you."
-      itemTitle={item => item.environment || 'Deployment'}
-      itemDetail={item => item.reason === 'deployment_approval' ? 'Deployment needs approval' : 'Deployment failed'}/>}
   </>;
 }
 

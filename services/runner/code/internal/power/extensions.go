@@ -74,6 +74,7 @@ const (
 	GrantReadReleases      = "read:releases"
 	GrantReadArtifacts     = "read:artifacts"
 	GrantReminders         = "manage:reminders"
+	GrantFillLogin         = "fill:login"
 	GrantEditMessages      = "edit:messages"
 	GrantClone             = "answer:preferences"
 	GrantCompound          = "review:archives"
@@ -117,7 +118,7 @@ const maxGrant = 300
 var AccountPolicyGrants = []string{SwitchAccountsPrefix + "claude", SwitchAccountsPrefix + "codex"}
 
 // ExtensionGrants are the fixed grants, in the order the sheet lists them.
-var ExtensionGrants = []string{GrantReadWorkspaces, GrantReadSessions, GrantReadAttention, GrantReadCommands, GrantReadMissions, GrantReadUsage, GrantReadRuntime, GrantReadPulls, GrantReadReleases, GrantReadArtifacts, GrantReadMailbox, GrantShowRuntime, GrantShowGitHub, GrantDraftArtifact, GrantShowConversations, GrantDiskScan, GrantReminders, GrantSendMessages, GrantClone, GrantCompound, GrantEditMessages, GrantWorkspaceInstructions}
+var ExtensionGrants = []string{GrantReadWorkspaces, GrantReadSessions, GrantReadAttention, GrantReadCommands, GrantReadMissions, GrantReadUsage, GrantReadRuntime, GrantReadPulls, GrantReadReleases, GrantReadArtifacts, GrantReadMailbox, GrantShowRuntime, GrantShowGitHub, GrantDraftArtifact, GrantShowConversations, GrantDiskScan, GrantReminders, GrantSendMessages, GrantClone, GrantCompound, GrantEditMessages, GrantFillLogin, GrantWorkspaceInstructions}
 
 // ExtensionIcons are the icons a panel may name (the app's own set).
 var ExtensionIcons = []string{"puzzle", "chart", "columns", "activity", "target", "sliders", "globe", "bell", "inbox", "checklist", "report", "notes", "card", "tag", "sparkle", "shield", "agent", "eye", "history", "file", "folder", "chat", "terminal", "branch", "cloud", "review", "layout"}
@@ -177,7 +178,7 @@ type ExtensionManifest struct {
 	AccountPolicy *ExtensionAccountPolicy `json:"accountPolicy,omitempty"`
 }
 
-var listingCategories = []string{"Agents & conversations", "Code & documentation", "Workspace tools", "Monitoring & costs", "Notifications", "Other"}
+var listingCategories = []string{"Mission & Orchestration", "Improve Agent Work", "Subscription Management", "Agents & conversations", "Code & documentation", "Workspace tools", "Monitoring & costs", "Notifications", "Other"}
 
 var versionPattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$`)
 var hostPattern = regexp.MustCompile(`^(?:\*\.)?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$`)
@@ -252,7 +253,7 @@ func ParseExtension(data []byte) (ExtensionManifest, []Issue, error) {
 	if out.Name == "" && seen["name"] == nil {
 		p.issues = append(p.issues, Issue{Path: "name", Line: 1, Message: "an extension needs a name, as Settings and its panel show it", Severity: "error"})
 	}
-	if len(out.Panels) == 0 && seen["panels"] == nil && seen["accountPolicy"] == nil && len(modelFeeds(out.Grants)) == 0 && !slices.Contains(out.Grants, GrantClone) && !slices.Contains(out.Grants, GrantCompound) && !slices.Contains(out.Grants, GrantEditMessages) && !slices.Contains(out.Grants, GrantWorkspaceInstructions) {
+	if len(out.Panels) == 0 && seen["panels"] == nil && seen["accountPolicy"] == nil && len(modelFeeds(out.Grants)) == 0 && !slices.Contains(out.Grants, GrantClone) && !slices.Contains(out.Grants, GrantCompound) && !slices.Contains(out.Grants, GrantEditMessages) && !slices.Contains(out.Grants, GrantFillLogin) && !slices.Contains(out.Grants, GrantWorkspaceInstructions) {
 		p.issues = append(p.issues, Issue{Path: "panels", Line: 1, Message: "an extension needs at least one panel, an account policy or a models: grant", Severity: "error"})
 	}
 	// Approving the grants is approving the policy, so they must agree.
@@ -730,6 +731,9 @@ type ExtensionsSnapshot struct {
 	Dir        string
 	Extensions []ExtensionInfo
 	Revision   uint64
+	// Retired are the installed extensions Lazybox removed because it no
+	// longer ships them (RetireUnshipped), oldest first.
+	Retired []RetiredExtension
 }
 
 // Find returns the extension of this id.
@@ -785,6 +789,7 @@ type Extensions struct {
 
 	mu        sync.Mutex
 	approvals map[string]extensionApproval
+	retired   []RetiredExtension
 	snap      ExtensionsSnapshot
 	stamp     string
 	sessions  map[string]*ExtensionSession // content token → session
@@ -799,6 +804,9 @@ func NewExtensions(dir, approvalsPath string) *Extensions {
 	e := &Extensions{dir: dir, approvalsPath: approvalsPath, approvals: map[string]extensionApproval{}, sessions: map[string]*ExtensionSession{}, creds: map[string]*ExtensionSession{}}
 	if data, err := os.ReadFile(approvalsPath); err == nil {
 		_ = json.Unmarshal(data, &e.approvals)
+	}
+	if data, err := os.ReadFile(e.retiredPath()); err == nil {
+		_ = json.Unmarshal(data, &e.retired)
 	}
 	e.Reload()
 	return e
@@ -839,7 +847,7 @@ func (e *Extensions) reloadLocked() (ExtensionsSnapshot, bool) {
 		return e.snap, false
 	}
 	e.stamp = stamp
-	e.snap = ExtensionsSnapshot{Dir: e.dir, Extensions: list, Revision: e.snap.Revision + 1}
+	e.snap = ExtensionsSnapshot{Dir: e.dir, Extensions: list, Revision: e.snap.Revision + 1, Retired: slices.Clone(e.retired)}
 	e.revokeStaleLocked()
 	if e.diskScan != nil && !e.snap.diskScanEnabled() {
 		e.diskScan.cancel()
@@ -889,6 +897,14 @@ func (e *Extensions) scan(id string) ExtensionInfo {
 		info.Err = problem
 	default:
 		manifest, issues, parseErr := ParseExtension(data)
+		// Keep the display name current for previously installed policies.
+		if id == "subscription-rotation" && manifest.Name == "Subscription rotation" {
+			manifest.Name = "Subscription Management"
+			if manifest.Category == "Monitoring & costs" {
+				manifest.Category = "Subscription Management"
+			}
+			manifest.Caption = strings.Replace(manifest.Caption, "Manage rotation accounts", "Manage subscriptions", 1)
+		}
 		info.Manifest, info.Issues = manifest, issues
 		if stat, err := os.Lstat(filepath.Join(folder, "preview.jpg")); err == nil && stat.Mode().IsRegular() {
 			info.previewFile = stat
@@ -1069,6 +1085,14 @@ func (e *Extensions) SetEnabled(id string, enabled bool) (ExtensionsSnapshot, er
 func (e *Extensions) Remove(id string) (ExtensionsSnapshot, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	return e.removeLocked(id, "")
+}
+
+// removeLocked uninstalls an extension: its folder goes (moved to keepAt
+// when that is set, so the person's edits are kept), and so does its
+// approval; the reload revokes its open panels' sessions, and the Runner
+// stops the commands its grants ran (StopRevokedRuns).
+func (e *Extensions) removeLocked(id, keepAt string) (ExtensionsSnapshot, error) {
 	if !ExtensionIDPattern.MatchString(id) {
 		return e.snap, ErrNoExtension
 	}
@@ -1076,7 +1100,14 @@ func (e *Extensions) Remove(id string) (ExtensionsSnapshot, error) {
 	if _, err := os.Lstat(folder); err != nil {
 		return e.snap, ErrNoExtension
 	}
-	if err := os.RemoveAll(folder); err != nil {
+	if keepAt != "" {
+		if err := os.MkdirAll(filepath.Dir(keepAt), 0o700); err != nil {
+			return e.snap, err
+		}
+		if err := os.Rename(folder, keepAt); err != nil {
+			return e.snap, err
+		}
+	} else if err := os.RemoveAll(folder); err != nil {
 		return e.snap, err
 	}
 	delete(e.approvals, id)

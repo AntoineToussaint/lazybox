@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 const server=await createServer({...testViteCache(import.meta.url),configFile:false,root:fileURLToPath(new URL('../apps/web',import.meta.url)),plugins:[react()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:fixture.url}}}});
 let browser;
@@ -34,7 +35,7 @@ try{
  await expect(panel).toContainText('80K');await expect(panel).toContainText('1M');
  await expect(panel.locator('.context-deferred')).toContainText('Outside context');await expect(panel.getByRole('meter')).toHaveAttribute('aria-valuenow','80000');
  await expect(panel.locator('.context-meter>span').first()).toHaveAttribute('style',/width: 2.45%;/);
- await page.screenshot({path:'.cache/telemetry-context.png'});
+ await reviewShot(page, {path:'.cache/telemetry-context.png'});
  await panel.locator('.token-cost>summary').click();
  await expect(panel).toContainText('API-equivalent');
  // What has no price says which model and why, never "+ unpriced".
@@ -45,8 +46,9 @@ try{
  // At phone width the header folds the meter into its ⋯ details (chat-header R11/R12): open that first.
  // Wait for the header to fold (it re-lays out after the resize), then open its details.
  const more=page.getByRole('button',{name:/^More details/});await expect(more).toBeVisible();await more.click();
- await trigger.click();await expect(panel).toBeVisible();const bounds=await panel.boundingBox();assert.ok(bounds.x>=0&&bounds.x+bounds.width<=420);await page.screenshot({path:'.cache/telemetry-context-narrow.png'});await page.keyboard.press('Escape');await page.setViewportSize({width:1500,height:1100});
- await page.route('**/Info',route=>route.fulfill({status:503,json:{code:'unavailable',message:'Fixture Runner restarting'}}));
+ await trigger.click();await expect(panel).toBeVisible();const bounds=await panel.boundingBox();assert.ok(bounds.x>=0&&bounds.x+bounds.width<=420);await reviewShot(page, {path:'.cache/telemetry-context-narrow.png'});await page.keyboard.press('Escape');await page.setViewportSize({width:1500,height:1100});
+ // Every request, not only Info: the window counts any answer as a Runner that is there.
+ await page.route('**/lazybox.bench.v1.RunnerService/**',route=>route.fulfill({status:503,json:{code:'unavailable',message:'Fixture Runner restarting'}}));
  // A Runner that does not answer is not an alarm: the header says Reconnecting…, quietly, and nothing turns red.
  const status=page.locator('.workspace-header .runner-indicator');
  await expect(page.getByRole('button',{name:/^Runner status: Reconnecting…/})).toBeVisible({timeout:10000});
@@ -62,28 +64,30 @@ try{
  assert.ok((await strip.boundingBox()).height<=36,`a one-line banner (${(await strip.boundingBox()).height}px)`);
  await expect(strip).not.toContainText('Fixture Runner restarting');
  await strip.getByRole('button',{name:'Details',exact:true}).click();
- await expect(strip.locator('.connection-error-detail')).toContainText('Fixture Runner restarting');
+ // Details explain in Lazybox's words, never the transport's.
+ await expect(strip.locator('.connection-error-detail')).toContainText('has not answered');
+ await expect(strip.locator('.connection-error-detail')).not.toContainText('Fixture Runner restarting');
  await expect(strip.getByRole('button',{name:'Hide details',exact:true})).toHaveAttribute('aria-expanded','true');
  // Narrow, the message gives way: Details, Retry now and × stay whole on the line.
  await page.setViewportSize({width:420,height:850});
  for(const name of ['Hide details','Retry now','Dismiss']){const box=await strip.getByRole('button',{name,exact:true}).boundingBox();assert.ok(box&&box.width>0&&box.x+box.width<=420,`${name} is on screen at 420 px`);}
  await page.setViewportSize({width:1500,height:1100});
  // Left open, the details do not come back open with the next outage (checked below, after the reconnect).
- await page.screenshot({path:'.cache/connection-banner.png',clip:{x:0,y:0,width:1500,height:120}});
+ await reviewShot(page, {path:'.cache/connection-banner.png',clip:{x:0,y:0,width:1500,height:120}});
  // × hides the banner for this outage only: the header keeps saying how the Runner is, and the next outage shows it again.
  const unavailable=route=>route.fulfill({status:503,json:{code:'unavailable',message:'Fixture Runner restarting'}});
  const banner=page.getByText('Runner unreachable.',{exact:true});
  await page.evaluate(()=>{window.__sameWindow=true;});
  await page.locator('.connection-error').getByRole('button',{name:'Dismiss',exact:true}).click();await expect(banner).toHaveCount(0);
  await expect(page.getByRole('button',{name:/^Runner status: Disconnected/})).toBeVisible();
- await page.unroute('**/Info');await expect(page.getByRole('button',{name:/^Runner status: Connected/})).toBeVisible({timeout:10000});
- await page.route('**/Info',unavailable);await expect(page.getByRole('button',{name:/^Runner status: Reconnecting…/})).toBeVisible({timeout:10000});
+ await page.unroute('**/lazybox.bench.v1.RunnerService/**');await expect(page.getByRole('button',{name:/^Runner status: Connected/})).toBeVisible({timeout:10000});
+ await page.route('**/lazybox.bench.v1.RunnerService/**',unavailable);await expect(page.getByRole('button',{name:/^Runner status: Reconnecting…/})).toBeVisible({timeout:10000});
  await expect(banner).toHaveCount(0);
  await page.clock.fastForward('02:05');await expect(banner).toBeVisible();
  await expect(strip.getByRole('button',{name:'Details',exact:true})).toHaveAttribute('aria-expanded','false');
  assert.ok((await strip.boundingBox()).height<=36,'the next outage starts as one line');
  // Retry now asks the Runner again at once, in the same window: nothing reloads.
- await page.unroute('**/Info');await page.getByRole('button',{name:'Retry now',exact:true}).click();await expect(banner).toHaveCount(0);
+ await page.unroute('**/lazybox.bench.v1.RunnerService/**');await page.getByRole('button',{name:'Retry now',exact:true}).click();await expect(banner).toHaveCount(0);
  assert.equal(await page.evaluate(()=>window.__sameWindow),true,'Retry now keeps the window');
  // Codex has token types for its latest request instead of semantic categories.
  const channel=fixture.openEvents('alpha-session');

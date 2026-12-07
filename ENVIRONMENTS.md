@@ -491,11 +491,11 @@ reinstalling dependencies underneath a running development environment.
 In the Lazybox workspace Actions panel, run **latest-to-dev**
 (`lazybox/latest-to-dev`) to build and launch Dev from the latest main, or
 **latest-to-working** (`lazybox/latest-to-working`) to build and open Working
-from it. Each action pulls first: it fetches `origin/main` and fast-forwards
-the configured repository home's clean `main`, so nobody pulls by hand, and
-uses its existing environment root. A home that is not a clean checkout of
-`main`, or that has local commits, is refused with the reason. Run one action at a time so both can safely update
-the same checkout.
+from it. Both actions fetch `origin/main` and build its archived revision using
+the existing environment root. If the only local change is an unstaged Runner
+manifest that already matches the fetched revision, the update proceeds and
+leaves the home checkout and edit in place. Other local changes and local
+commits block the update.
 
 Dev's worker watcher (`tsc --watch` on `workers/claude-sdk`) is told to leave
 every other directory of the checkout alone (`workerWatchExclusions`): left to
@@ -504,22 +504,48 @@ build, a test's `.cache` or an agent's worktree under `.claude/worktrees` being
 deleted. Spotlight needs no exclusion: it does not index `.cache` or `.claude`,
 which are hidden directories.
 
-Dev reports readiness when its Runner answers and the rebuilt desktop opens.
+Latest to Dev builds a snapshot of the fetched revision, then starts its
+packaged desktop and standalone Runner with temporary state. If either
+fails to become ready, the current launcher and home checkout stay in place.
+When replacing a running Dev, the candidate first opens a temporary desktop on
+the current Dev endpoint. Its themed workspace must load Runner info and the
+workspace catalog. If it cannot do so in ten seconds, the updater opens the
+current desktop against its matching Runner and waits for its themed page.
+If neither window is ready, Dev stays up. Once the updater requests shutdown it
+waits for the old launcher to release its lock or exit. The temporary window
+stays open through the Runner restart and replacement desktop startup. Runner
+requests can briefly be unavailable while ownership of the existing state changes.
+After validation, the action launches the same compiled artifacts with
+Dev's persistent state. If that launch fails, the action attempts to restart
+the previous Dev from its original source. It fast-forwards a clean home checkout
+only after the live Runner answers and its desktop renders. A home sync error is reported alongside the running status.
+
+Managed Dev runs the prepared snapshot. Use `make dev` from a checkout for
+source watching and hot reload. The managed build reuses its Cargo targets
+and a lockfile-keyed npm download cache. After a successful swap it prunes old snapshots under
+`dev/builds`, retaining the live build and builds still named in process command lines.
+
+Source-watching Dev uses the Codefly executable on PATH or the absolute
+executable selected by `LAZYBOX_V2_CODEFLY`. The Runner service pins
+go-grpc 0.1.78 for Codefly agent protocol 1.
+
 If a launcher predates the managed shutdown receipt, close it yourself before
-the first managed rebuild. latest-to-working builds from a Git archive of the selected commit while the old
-Working app runs. It fetches origin's main and leaves the home checkout's files
-where they are: Dev runs from that checkout, and moving it restarted Dev's
-Runner and reloaded its page. Only latest-to-dev brings the checkout to main. After the build succeeds, the action promotes the candidate,
-restarts the Working Runner and opens its desktop. It reports the running
-candidate ID and revision after Runner and desktop readiness. A Codefly-managed
-Runner is updated through its service installation. The candidate's Runner is
-compiled before anything is stopped: however long that takes on a busy machine,
-the current Working keeps serving, and a candidate that does not compile leaves
-it untouched. The launcher compiles the Runner the same way before it starts
-it, so the three minutes a Runner has to answer are spent starting, never
-compiling. A failed activation attempts
-to restore the previous pin and running installation. The command-line
-`make stage` still builds a candidate for explicit promotion.
+the first managed rebuild.
+
+Latest to Working builds from a Git archive of origin's main while the
+current installation serves. The home checkout stays in place so Dev's
+watchers keep using the same files. The action compiles the candidate's
+Runner and starts the Runner and desktop with temporary state. When Working
+uses a Codefly-managed service, validation uses a separate service
+installation. A failed validation leaves the live instance and release pin
+in place.
+
+After validation, the action stops the current installation, promotes the
+candidate and opens Working against its persistent state. It reports the
+candidate ID and revision after the live Runner answers and the desktop
+renders. A failed activation attempts to restore the previous pin and running
+installation. The command-line `make stage` builds a candidate for explicit
+promotion.
 
 An interrupted action can leave `managed-build.lock` in the environment root.
 The next managed build sets it aside by itself (as

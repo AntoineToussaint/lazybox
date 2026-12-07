@@ -4,6 +4,7 @@ import {testViteCache} from './fixtures/vite-cache.mjs';
 import {createServer} from './fixtures/vite-cache.mjs';import react from '@vitejs/plugin-react';import {webkit,expect} from './fixtures/playwright.mjs';import {fileURLToPath} from 'node:url';import {mkdir} from 'node:fs/promises';import assert from 'node:assert/strict';import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 import { logFocus } from './fixtures/focus-log.mjs';
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f=await startRunnerFixture();
 const repos=['authority','cli','core','module-datasource','web-console'];
 for(const [i,name] of repos.entries())f.library.push({id:'r'+i,name,path:'/fixture/'+name,gitIdentity:'github:codefly-dev/'+name});
@@ -64,7 +65,7 @@ try{
  const rowStatus=alphaRow.locator('.workspace-agent-status');
  await expect(rowStatus).toHaveText(/^Running a command · \d+s$/);
  const first=await rowStatus.textContent();await expect.poll(()=>rowStatus.textContent(),{timeout:4000}).not.toBe(first);
- await page.screenshot({path:'.cache/chat-polish-header.png'});
+ await reviewShot(page, {path:'.cache/chat-polish-header.png'});
  await page.emulateMedia({reducedMotion:'reduce'});
  assert.equal(await header.locator('.chat-status .live-indicator').evaluate(n=>getComputedStyle(n).animationName),'none','reduced motion stops the indicator');
  await page.emulateMedia({reducedMotion:'no-preference'});
@@ -174,7 +175,7 @@ try{
  const heights=await Promise.all([gammaRow,soloRow,alphaRow].map(row=>row.evaluate(n=>n.getBoundingClientRect().height)));
  assert.ok(heights.every(h=>Math.abs(h-heights[0])<0.5),`cards differ in height: ${heights}`);
  assert.ok(heights[0]<100,'cards stay compact: four one-line rows (name, repositories, git, agent)');
- await page.screenshot({path:'.cache/chat-polish-sidebar.png'});
+ await reviewShot(page, {path:'.cache/chat-polish-sidebar.png'});
 
  // A generated name gets a one-click "Name it", never a prompt.
  await soloRow.hover();await soloRow.getByRole('button',{name:'Name gentle-copper-otter'}).click();
@@ -187,7 +188,7 @@ try{
  const home=page.locator('.workspace-home');await expect(home).toBeVisible();
  await expect(home.getByRole('list',{name:'Repositories'}).getByRole('listitem')).toHaveCount(5);
  await expect(home).toContainText('feature/authority');
- await page.screenshot({path:'.cache/chat-polish-workspace-home.png'});
+ await reviewShot(page, {path:'.cache/chat-polish-workspace-home.png'});
  await home.getByRole('button',{name:'Start a conversation'}).click();
  const dialog=page.getByRole('dialog',{name:'New conversation',exact:true});await expect(dialog).toBeVisible();
  await dialog.getByRole('button',{name:'Close new conversation'}).click();
@@ -202,7 +203,7 @@ try{
  await expect(betaHeader).not.toContainText('Model not reported');
  await expect(betaChat.locator('.runner-divider, .runner-mark')).toHaveCount(0);
  await expect(betaChat.getByRole('textbox',{name:'Message',exact:true})).toBeFocused();
- await page.screenshot({path:'.cache/chat-polish-ready.png'});
+ await reviewShot(page, {path:'.cache/chat-polish-ready.png'});
  // Its stream drops and comes back: nothing arrives on an idle conversation's stream, but the Runner's
  // heartbeat does, and it reads live again instead of "reconnecting" for good.
  const reconnecting=betaChat.getByText('Connection interrupted · reconnecting…');
@@ -221,26 +222,17 @@ try{
  const branchField=create.getByRole('textbox',{name:'Branch',exact:true});
  await expect(branchField).toBeFocused();
  await expect(branchField).toHaveAttribute('aria-invalid','true');
- await expect(create.getByRole('alert')).toHaveText('This branch already exists. Enter a different branch name.');
+ await expect(create.getByRole('alert')).toHaveText('This branch name is unavailable. Enter a different branch name.');
  await expect(create.getByRole('button',{name:'Create workspace',exact:true})).toBeDisabled();
- await create.getByRole('button',{name:'Delete local branch…'}).click();
- await expect(create.getByRole('button',{name:'Confirm deletion'})).toBeVisible();
- await create.getByRole('button',{name:'Keep branch'}).click();
  await branchField.fill('fix/login');
  await expect(create.getByRole('alert')).toHaveCount(0);
  await branchField.press('Escape');
  await expect(branchField).toBeFocused();
  await field.fill('Login fix');
  await branchField.press('Enter');await expect(create.getByTestId('branch-preview')).toHaveText('feature/login-fix');
- await page.screenshot({path:'.cache/chat-polish-new-workspace.png'});
+ await reviewShot(page, {path:'.cache/chat-polish-new-workspace.png'});
  await create.getByRole('button',{name:'Edit branch'}).click();await create.getByRole('textbox',{name:'Branch'}).fill('fix/login');await create.getByRole('textbox',{name:'Branch'}).press('Enter');
  await expect(create.getByTestId('branch-preview')).toHaveText('fix/login');
- f.unusedBranches.set('r0',new Set(['fix/login']));
- await create.getByRole('button',{name:'Create workspace',exact:true}).click();
- await create.getByRole('button',{name:'Delete local branch…'}).click();
- await create.getByRole('button',{name:'Confirm deletion'}).click();
- await expect(create.getByRole('button',{name:'Create workspace',exact:true})).toBeEnabled();
- assert.deepEqual(f.mutations.findLast(m=>m.method==='DeleteLocalBranch')?.body,{repositoryId:'r0',branch:'fix/login'});
  await create.getByRole('button',{name:'Create workspace',exact:true}).click();
  await expect(create).toHaveCount(0);
  await expect.poll(()=>f.mutations.findLast(m=>m.method==='PrepareWorkspace')?.body.branch).toBe('fix/login');

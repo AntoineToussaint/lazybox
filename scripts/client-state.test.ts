@@ -49,7 +49,9 @@ test('a dropped stream resumes after its own last cursor without duplicate outpu
   }, control.signal, event => received.push(event.cursor), status => statuses.push(status));
   assert.deepEqual(opened, [0n, 2n]);
   assert.deepEqual(received, [1n, 2n, 3n]);
-  assert(statuses.some(status => status.startsWith('Disconnected:')));
+  // Disconnected, never with the transport's own words after it.
+  assert(statuses.includes('Disconnected'));
+  assert(!statuses.some(status => status.includes('partition')));
   assert.equal(statuses.at(-1), 'Complete');
 });
 
@@ -68,6 +70,94 @@ test('a heartbeat on an idle stream says Live, after a first connection and afte
   assert.deepEqual(statuses.filter(status => !status.startsWith('Disconnected')), ['Connecting', 'Live', 'Reconnecting', 'Live']);
 });
 
+// The stuck conversation of 2026-12-05: the window's stream stopped
+// delivering, without an error, at a record 72 h old. Its bar said "Writing ·
+// nothing new for 72h" and offered an Interrupt the Runner (idle) refused.
+test('a stream that heartbeats and then goes silent, never settling its read, is reopened from its cursor', async () => {
+  const opened: bigint[] = [], received: bigint[] = [], statuses: string[] = [];
+  const control = new AbortController();
+  let calls = 0;
+  await follow(async function* (after) {
+    opened.push(after);
+    if (++calls === 1) {
+      yield { cursor: 1n }; yield { cursor: 1n, heartbeat: true };
+      // A read that never settles and ignores its signal: a webview that stopped reading the body.
+      await new Promise(() => {});
+    }
+    yield { cursor: 2n };
+    queueMicrotask(() => control.abort());
+  }, control.signal, event => received.push(event.cursor), status => statuses.push(status), undefined, 0n, { delay: () => 0, quietLimit: 60 });
+  assert.deepEqual(opened, [0n, 1n]);
+  assert.deepEqual(received, [1n, 2n]);
+  // It says it reconnects, never why in a transport's or watchdog's words.
+  assert(statuses.includes('Disconnected') && statuses.includes('Reconnecting'), statuses.join(' | '));
+});
+
+test('a stream that asked for heartbeats is watched from the start: a stall after a record, before the first heartbeat, is reopened', async () => {
+  const opened: bigint[] = [], received: bigint[] = [];
+  const control = new AbortController();
+  let calls = 0;
+  await follow(async function* (after) {
+    opened.push(after);
+    if (++calls === 1) { yield { cursor: 1n }; await new Promise(() => {}); }
+    yield { cursor: after, heartbeat: true }; yield { cursor: 2n };
+    queueMicrotask(() => control.abort());
+  }, control.signal, event => received.push(event.cursor), () => {}, undefined, 0n, { delay: () => 0, quietLimit: 60, heartbeats: true });
+  assert.deepEqual(opened, [0n, 1n]);
+  assert.deepEqual(received, [1n, 2n]);
+});
+
+test('a stream that asked for heartbeats and never says anything, not even at connection, is reopened', async () => {
+  const control = new AbortController();
+  let calls = 0;
+  await follow(async function* (after) {
+    if (++calls === 1) await new Promise(() => {});
+    yield { cursor: after, heartbeat: true };
+    queueMicrotask(() => control.abort());
+  }, control.signal, () => {}, () => {}, undefined, 0n, { delay: () => 0, quietLimit: 60, heartbeats: true });
+  assert.equal(calls, 2);
+});
+
+test('a Runner that sends no heartbeats costs two quiet reconnects, then its idle stream is left open', async () => {
+  const control = new AbortController();
+  const quietLimit = 30;
+  let calls = 0;
+  await follow(async function* (after, signal) {
+    calls++;
+    if (after === 0n) yield { cursor: 1n };
+    // The third subscription is not cut: abort the reader well after it would have been.
+    if (calls === 3) setTimeout(() => control.abort(), quietLimit * 6);
+    await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+    throw new ConnectError('aborted', Code.Canceled);
+  }, control.signal, () => {}, () => {}, undefined, 0n, { delay: () => 0, quietLimit, heartbeats: true });
+  assert.equal(calls, 3);
+});
+
+test('a long-lived stream holds nothing per record it delivered', async () => {
+  let live = 0, peak = 0;
+  await follow(async function* (_after, signal) {
+    // Count the abort listeners left on the stream's signal while it delivers.
+    const add = signal.addEventListener.bind(signal), remove = signal.removeEventListener.bind(signal);
+    signal.addEventListener = ((type: string, listener: any, options?: any) => { if (type === 'abort') peak = Math.max(peak, ++live); add(type, listener, options); }) as typeof signal.addEventListener;
+    signal.removeEventListener = ((type: string, listener: any, options?: any) => { if (type === 'abort') live--; remove(type, listener, options); }) as typeof signal.removeEventListener;
+    for (let cursor = 1n; cursor <= 1000n; cursor++) yield { cursor };
+  }, new AbortController().signal, () => {}, () => {}, undefined, 0n, { delay: () => 0, quietLimit: 60_000 });
+  assert(peak <= 2, `abort listeners peaked at ${peak} over 1000 records`);
+});
+
+test('a stream that never sent a heartbeat is not cut for being quiet', async () => {
+  const control = new AbortController();
+  let calls = 0;
+  const quietLimit = 30;
+  setTimeout(() => control.abort(), quietLimit * 5);
+  await follow(async function* (_after, signal) {
+    calls++;
+    yield { cursor: 1n };
+    await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+  }, control.signal, () => {}, () => {}, undefined, 0n, { delay: () => 0, quietLimit });
+  assert.equal(calls, 1, 'an older Runner (no heartbeats) or an output stream keeps its one subscription');
+});
+
 test('gaps and stale execution identities are explicit terminal outcomes', async () => {
   const received: bigint[] = [], statuses: string[] = [];
   await follow(async function* () { yield { cursor: 2n }; }, new AbortController().signal, event => received.push(event.cursor), status => statuses.push(status));
@@ -82,7 +172,7 @@ test('gaps and stale execution identities are explicit terminal outcomes', async
 test('canceling a reader ends retry wait without reopening a subscription', async () => {
   const control = new AbortController(); let attempts = 0;
   await follow(async function* () { attempts++; throw new ConnectError('offline', Code.Unavailable); }, control.signal, () => {}, status => {
-    if (status.startsWith('Disconnected:')) queueMicrotask(() => control.abort());
+    if (status === 'Disconnected') queueMicrotask(() => control.abort());
   });
   assert.equal(attempts, 1);
 });

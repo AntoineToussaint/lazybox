@@ -1,6 +1,8 @@
 package runner
 
 import (
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/extensiontest"
+
 	"context"
 	"encoding/json"
 	"errors"
@@ -30,9 +32,8 @@ func editingRewindsInPlace(t *testing.T, provider string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { b.Close() })
-	if _, err := b.Extensions().InstallExample("edit-messages"); err != nil {
-		t.Fatal(err)
-	}
+	extensiontest.Install(t, b.Extensions().Dir(), "edit-messages")
+	b.Extensions().Reload()
 	if _, err := b.Extensions().Approve("edit-messages", []string{"edit:messages"}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -202,9 +203,8 @@ func rewindBench(t *testing.T) (b *Bench, fake *agenttest.Adapter, first *Execut
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { b.Close() })
-	if _, err := b.Extensions().InstallExample("edit-messages"); err != nil {
-		t.Fatal(err)
-	}
+	extensiontest.Install(t, b.Extensions().Dir(), "edit-messages")
+	b.Extensions().Reload()
 	if _, err := b.Extensions().Approve("edit-messages", []string{"edit:messages"}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -365,7 +365,7 @@ func TestEditingRequiresAnApprovedEnabledExtension(t *testing.T) {
 	before := say(first, "replace", "second-turn")
 	refuse := func() {
 		t.Helper()
-		if _, err := b.RewindConversation(context.Background(), first.ID, before); err == nil || !strings.Contains(err.Error(), "Edit messages extension") {
+		if _, err := b.RewindConversation(context.Background(), first.ID, before); err == nil || !strings.Contains(err.Error(), "edit:messages") {
 			t.Fatalf("edit without approval: %v", err)
 		}
 		if first.Engine.Snapshot().Closed {
@@ -383,9 +383,8 @@ func TestEditingRequiresAnApprovedEnabledExtension(t *testing.T) {
 		t.Fatal(err)
 	}
 	refuse()
-	if _, err := b.Extensions().InstallExample("edit-messages"); err != nil {
-		t.Fatal(err)
-	}
+	extensiontest.Install(t, b.Extensions().Dir(), "edit-messages")
+	b.Extensions().Reload()
 	refuse()
 	if _, err := b.Extensions().Approve("edit-messages", []string{"edit:messages"}, nil); err != nil {
 		t.Fatal(err)

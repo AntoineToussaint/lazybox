@@ -3,6 +3,7 @@ package transport
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
 
@@ -19,7 +20,56 @@ func (s *Service) PreviewWorkspaceDeletion(ctx context.Context, r *pb.Collection
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	return &pb.WorkspaceDeletionPreview{ActiveSessionIds: p.Active, DirtyRepositories: p.Dirty, DiscardReasons: p.DiscardReasons, FilesOutsideRepositories: p.FilesOutsideRepositories, Blocked: p.Blocked, SupportsKeepArtifacts: true}, nil
+	w := &pb.WorkspaceDeletionPreview{ActiveSessionIds: p.Active, DirtyRepositories: p.Dirty, DiscardReasons: p.DiscardReasons, FilesOutsideRepositories: p.FilesOutsideRepositories, Blocked: p.Blocked, SupportsKeepArtifacts: true}
+	for _, repair := range p.Repairs {
+		w.Repairs = append(w.Repairs, &pb.WorkspaceMemberRepair{Repository: repair.Member, Source: repair.Repository, FromBase: repair.FromBase, Reason: repair.Reason, Reclone: repair.Reclone})
+	}
+	return w, nil
+}
+
+// RepairWorkspaceMember makes a repository whose source copy is gone usable
+// again, instead of deleting the workspace.
+func (s *Service) RepairWorkspaceMember(ctx context.Context, r *pb.RepairWorkspaceMemberRequest) (*pb.CollectionResponse, error) {
+	m, err := s.collectionStore()
+	if err != nil {
+		return nil, err
+	}
+	c, err := m.RepairMember(ctx, r.CollectionId, r.Repository, r.FromBase)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	// Repaired: checked again before answering, so the warning the person
+	// acted on, and what the workspace's agents are told, go at once.
+	_, _ = m.CheckHealth(ctx, r.CollectionId)
+	return &pb.CollectionResponse{Collection: s.wireCollection(c)}, nil
+}
+
+// ReviveWorkspaceRepository clones a repository whose copy was deleted again,
+// through the importer and with the account's token, and re-attaches every
+// workspace that uses it.
+func (s *Service) ReviveWorkspaceRepository(ctx context.Context, r *pb.RepairWorkspaceMemberRequest) (*pb.RepositoryRevival, error) {
+	m, err := s.collectionStore()
+	if err != nil {
+		return nil, err
+	}
+	if s.Bench.RepositoryImporter == nil {
+		return nil, rpcError(errors.New("cloning a repository again requires a configured Runner worktree root"))
+	}
+	var withCredential func(context.Context, func(string) error) error
+	if s.Bench.GitHub != nil {
+		withCredential = s.Bench.GitHub.WithCredential
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+	got, err := m.ReviveRepository(ctx, r.CollectionId, r.Repository, s.Bench.RepositoryImporter.Reviver(withCredential), r.FromBase)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	out := &pb.RepositoryRevival{Repository: got.Repository, Path: got.Path, Source: got.Source, Cloned: got.Cloned}
+	for _, member := range got.Members {
+		out.Members = append(out.Members, &pb.RevivedMember{CollectionId: member.CollectionID, Workspace: member.Workspace, Repository: member.Member, Branch: member.Branch, FromBase: member.FromBase, Changes: int32(member.Changes), Skipped: member.Skipped})
+	}
+	return out, nil
 }
 func (s *Service) DeleteWorkspace(ctx context.Context, r *pb.DeleteWorkspaceRequest) (*pb.CollectionResponse, error) {
 	c, err := s.Bench.DeleteWorkspace(ctx, r.CollectionId, r.ConfirmName, r.DiscardChanges, r.StopSessions, r.KeepArtifacts)
@@ -30,7 +80,7 @@ func (s *Service) DeleteWorkspace(ctx context.Context, r *pb.DeleteWorkspaceRequ
 	if s.Bench.Reviews != nil {
 		_ = s.Bench.Reviews.Forget(r.CollectionId)
 	}
-	return &pb.CollectionResponse{Collection: wireCollection(c)}, nil
+	return &pb.CollectionResponse{Collection: s.wireCollection(c)}, nil
 }
 func (s *Service) StopSessionResources(ctx context.Context, r *pb.SessionRequest) (*pb.SessionResponse, error) {
 	if err := s.Bench.StopExecution(ctx, r.SessionId); err != nil {

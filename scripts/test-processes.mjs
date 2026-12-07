@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture = await startRunnerFixture();
 const server = await createServer({...testViteCache(import.meta.url), configFile: false, root: fileURLToPath(new URL('../apps/web', import.meta.url)), plugins: [react()], server: { host: '127.0.0.1', port: 0, proxy: { '/lazybox.bench.v1.RunnerService/': { target: fixture.url } } } });
 const mutations = method => fixture.mutations.filter(m => m.method === method);
@@ -59,7 +60,7 @@ try {
   await expect(orphans).toContainText('No Runner supervises these');
   // Only a tmux-hosted process offers an attach command.
   await expect(agent.getByRole('button', { name: /Copy the tmux attach command/ })).toHaveCount(0);
-  await page.screenshot({ path: '.cache/processes-panel.png' });
+  await reviewShot(page, { path: '.cache/processes-panel.png' });
 
   // Copy attach puts the exact command on the clipboard and says how to use it.
   await command.getByRole('button', { name: 'Copy the tmux attach command for go test ./...', exact: true }).click();
@@ -83,7 +84,7 @@ try {
   let dialog = page.getByRole('dialog', { name: 'Stop “Fix the parser”?' });
   await expect(dialog).toContainText('The conversation stays in your history');
   await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
-  await page.screenshot({ path: '.cache/processes-stop-confirm.png' });
+  await reviewShot(page, { path: '.cache/processes-stop-confirm.png' });
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   assert.equal(mutations('StopProcess').length, 0, 'cancelling stopped a process');
@@ -104,12 +105,35 @@ try {
   assert.equal(mutations('CleanUpOrphanProcesses').length, 1);
   await expect(command).toBeVisible();
 
+  // What an agent's command left running with no owner (escaped.go) leads the panel: what it costs, which
+  // conversation started it, and Stop. The header shows the machine's load, warning when it exceeds the cores.
+  fixture.processHosting.machine = { load1: 31, load5: 28.4, load15: 24.1, cores: 15 };
+  fixture.processes.push({ id: 'escaped:5120', kind: 'escaped', backend: '', state: 'running', attached: false, hostPid: 0, programPid: 5125, uptimeSeconds: '284400', label: 'zsh -c source …/shell-snapshots/snapshot-zsh.sh && eval while :; do :; done', workspaceId: 'alpha', workspaceName: 'Alpha feature', sessionId: 'alpha-session', conversationTitle: 'Load test', usage: { cpuPercent: 655.8, memoryBytes: String(22 * 1048576), processCount: 30 }, cpuTimeSeconds: '7200' });
+  const escaped = panel.getByRole('region', { name: /Left running with no owner/ });
+  const loop = escaped.getByRole('listitem', { name: /shell-snapshots.*, No owner$/ });
+  await expect(loop).toContainText('started in “Load test”', { timeout: 8000 });
+  await expect(loop).toContainText('655.8% CPU');
+  await expect(loop).toContainText('30 processes');
+  await expect(loop).toContainText('2h 0m of CPU used');
+  await expect(loop).toContainText('outside every host');
+  const load = panel.locator('.processes-load');
+  await expect(load).toHaveText('Load 31.0 on 15 cores');
+  await expect(load).toHaveClass(/tone-warn/);
+  await expect(orphans).toHaveCount(0);
+  await reviewShot(page, { path: '.cache/processes-escaped.png' });
+  await loop.getByRole('button', { name: /^Stop zsh -c/ }).click();
+  dialog = page.getByRole('dialog', { name: /^Stop “zsh -c/ });
+  await expect(dialog).toContainText('left them running when it ended');
+  await dialog.getByRole('button', { name: 'Stop process', exact: true }).click();
+  await expect(escaped).toHaveCount(0);
+  assert.equal(mutations('StopProcess').at(-1).body.id, 'escaped:5120');
+
   // A `lazybox run` that went on in the background (a dev server) is a command too: where it listens, what hosts it, and Stop.
   fixture.commands.push({ id: 'bg-dev', sessionId: 'alpha-session', title: 'npm run dev', argv: ['npm', 'run', 'dev'], mode: 'pipe', done: false, background: true, ports: [5173], pid: 7001, offset: '0', output: '' });
   const devServer = panel.getByRole('region', { name: /Commands/ }).getByRole('listitem', { name: 'npm run dev, Running' });
   await expect(devServer).toContainText('listening on :5173 · PID 7001 · up 42s', { timeout: 8000 });
   await expect(devServer).toContainText('lazybox run');
-  await page.screenshot({ path: '.cache/processes-background-run.png' });
+  await reviewShot(page, { path: '.cache/processes-background-run.png' });
   await devServer.getByRole('button', { name: 'Stop npm run dev…', exact: true }).click();
   dialog = page.getByRole('dialog', { name: 'Stop “npm run dev”?' });
   await expect(dialog).toContainText('The command gets SIGTERM, then SIGKILL after 5 seconds');
@@ -126,7 +150,7 @@ try {
   await hosting.getByRole('radio', { name: /tmux/ }).check();
   await expect(hosting.getByRole('status')).toContainText('New processes will run in tmux. Running processes keep their hosts.');
   assert.equal(mutations('SaveRunnerSettings').at(-1).body.processBackend, 'tmux');
-  await page.screenshot({ path: '.cache/processes-settings.png' });
+  await reviewShot(page, { path: '.cache/processes-settings.png' });
 
   // Show processes goes straight back to the panel, which now says tmux.
   await hosting.getByRole('button', { name: 'Show processes', exact: true }).click();
@@ -149,7 +173,7 @@ try {
   await page.getByRole('navigation', { name: 'Workspace panels' }).getByRole('button', { name: 'Processes', exact: true }).click();
   await expect(panel.getByRole('listitem', { name: 'go test ./..., Running' })).toBeVisible();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'no horizontal overflow on a phone');
-  await page.screenshot({ path: '.cache/processes-phone.png' });
+  await reviewShot(page, { path: '.cache/processes-phone.png' });
 
   await drainPageErrors(errors);assert.deepEqual(errors, []);
   console.log('Processes panel: listed, opened, copied, stopped, cleaned up; a background lazybox run listed with its port and stopped; hosting chosen and its fallback explained.');

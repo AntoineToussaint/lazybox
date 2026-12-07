@@ -243,8 +243,10 @@ func findRepository(entries []*pb.RepositoryCatalogEntry, ref string) (*pb.Repos
 	return nil, fail(exitUsage, "%q names several repositories: %s", ref, strings.Join(names, ", "))
 }
 
-func (c *cli) missions(args []string) error {
-	f := c.flags("missions")
+func (c *cli) missionTasks(args []string) error {
+	f := c.flags("mission")
+	workspace := f.String("workspace", c.getenv("LAZYBOX_V2_COLLECTION_ID"), "new: workspace whose issue and process the mission inherits")
+	repository := f.String("repository", "", "new: workspace member whose process file applies")
 	brief := f.String("brief", "", "new: what the mission is about")
 	note := f.String("note", "", "accept/reject: a note recorded with the decision")
 	positional, err := c.parse(f, args)
@@ -269,7 +271,7 @@ func (c *cli) missions(args []string) error {
 			return c.printProtoJSON(r)
 		}
 		if len(r.Missions) == 0 {
-			c.out("No missions yet. lazybox missions new TITLE --brief …\n")
+			c.out("No missions yet. lazybox mission new TITLE --brief …\n")
 			return nil
 		}
 		for _, m := range r.Missions {
@@ -297,7 +299,7 @@ func (c *cli) missions(args []string) error {
 		return nil
 	case "show":
 		if len(positional) != 1 {
-			return fail(exitUsage, "usage: lazybox missions show ID")
+			return fail(exitUsage, "usage: lazybox mission show ID")
 		}
 		m, err := got(cl.GetMission(c.ctx, connect.NewRequest(&pb.GetMissionRequest{MissionId: positional[0]})))
 		if err != nil {
@@ -313,7 +315,7 @@ func (c *cli) missions(args []string) error {
 		for _, t := range m.Tasks {
 			line := fmt.Sprintf("  %-10s %s  %s", t.Status, t.Title, c.paint(dim, t.Id))
 			if t.Gate != "" {
-				line += c.paint(yellow, "  awaiting "+t.Gate+": lazybox missions accept "+m.Id+" "+t.Id)
+				line += c.paint(yellow, "  awaiting "+t.Gate+": lazybox mission accept "+m.Id+" "+t.Id)
 			}
 			c.out("%s\n", line)
 			if t.Reason != "" {
@@ -323,9 +325,9 @@ func (c *cli) missions(args []string) error {
 		return nil
 	case "new":
 		if len(positional) == 0 {
-			return fail(exitUsage, "usage: lazybox missions new TITLE --brief …")
+			return fail(exitUsage, "usage: lazybox mission new TITLE --brief …")
 		}
-		m, err := got(cl.CreateMission(c.ctx, connect.NewRequest(&pb.CreateMissionRequest{RequestKey: commands.ID(), Title: strings.Join(positional, " "), Brief: *brief})))
+		m, err := got(cl.CreateMission(c.ctx, connect.NewRequest(&pb.CreateMissionRequest{RequestKey: commands.ID(), CollectionId: *workspace, ProcessRepository: *repository, Title: strings.Join(positional, " "), Brief: *brief})))
 		if err != nil {
 			return err
 		}
@@ -336,26 +338,30 @@ func (c *cli) missions(args []string) error {
 		return nil
 	case "accept", "reject":
 		if len(positional) != 2 {
-			return fail(exitUsage, "usage: lazybox missions %s MISSION TASK [--note …]", sub)
+			return fail(exitUsage, "usage: lazybox mission %s MISSION TASK [--note …]", sub)
 		}
-		r := &pb.UpdateMissionRequest{MissionId: positional[0], OperationId: commands.ID()}
-		decision := &pb.GateDecision{TaskId: positional[1], Note: *note}
-		if sub == "accept" {
-			r.Change = &pb.UpdateMissionRequest_Accept{Accept: decision}
-		} else {
-			r.Change = &pb.UpdateMissionRequest_Reject{Reject: decision}
-		}
-		m, err := got(cl.UpdateMission(c.ctx, connect.NewRequest(r)))
-		if err != nil {
-			return err
-		}
-		if c.json {
-			return c.printProtoJSON(m)
-		}
-		c.out("%s task %s of “%s”.\n", map[string]string{"accept": "Accepted", "reject": "Rejected"}[sub], positional[1], m.Title)
-		return nil
+		return c.taskDecision(cl, positional[0], positional[1], sub, *note)
 	}
-	return fail(exitUsage, "usage: lazybox missions [ls|show ID|new TITLE|accept ID TASK|reject ID TASK]")
+	return fail(exitUsage, "usage: lazybox mission [ls|show ID|new TITLE|accept ID TASK|reject ID TASK]")
+}
+
+func (c *cli) taskDecision(cl *client, mission, task, sub, note string) error {
+	r := &pb.UpdateMissionRequest{MissionId: mission, OperationId: commands.ID()}
+	decision := &pb.GateDecision{TaskId: task, Note: note}
+	if sub == "accept" {
+		r.Change = &pb.UpdateMissionRequest_Accept{Accept: decision}
+	} else {
+		r.Change = &pb.UpdateMissionRequest_Reject{Reject: decision}
+	}
+	m, err := got(cl.UpdateMission(c.ctx, connect.NewRequest(r)))
+	if err != nil {
+		return err
+	}
+	if c.json {
+		return c.printProtoJSON(m)
+	}
+	c.out("%s task %s of “%s”.\n", map[string]string{"accept": "Accepted", "reject": "Rejected"}[sub], task, m.Title)
+	return nil
 }
 
 func sortedKeys(m map[string]int) []string {

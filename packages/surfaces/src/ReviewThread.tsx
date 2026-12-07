@@ -1,7 +1,8 @@
+import { humanError } from './human-error';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { ReviewComment } from '@lazybox/protocol';
 import { RichContent } from './RichContent';
-import { errorText } from './PullRequestFlow';
+
 import { authorLabel, diffLabel, dispositionLabel, freshnessLabel, isFinding, isPending, isProposed, linesLabel, severityLabel, short } from './review-model';
 import { askReviewer, FindingActions } from './ReviewTray';
 import type { WorkspaceReviewState } from './useWorkspaceReview';
@@ -17,7 +18,7 @@ export function ReviewComposer({ label, initial = '', submitLabel, onSubmit, onC
   const submit = async () => {
     if (!text.trim() || busy) return;
     setBusy(true); setError('');
-    try { await onSubmit(text); } catch (e) { setError(errorText(e)); setBusy(false); }
+    try { await onSubmit(text); } catch (e) { setError(humanError(e)); setBusy(false); }
   };
   const keys = (event: KeyboardEvent) => {
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void submit(); }
@@ -42,7 +43,7 @@ export function ReviewThread({ workspaceId = '', comment, review, quote = false,
   const [editing, setEditing] = useState(false), [confirmDelete, setConfirmDelete] = useState(false), [error, setError] = useState('');
   const ref = useRef<HTMLElement>(null);
   useEffect(() => { if (focused) ref.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, [focused, focusNonce]);
-  const act = (run: () => Promise<unknown>) => { setError(''); void run().catch(e => setError(errorText(e))); };
+  const act = (run: () => Promise<unknown>) => { setError(''); void run().catch(e => setError(humanError(e))); };
   const fresh = freshnessLabel(comment), finding = isFinding(comment);
   const label = finding ? `${severityLabel(comment.severity)} finding on ${linesLabel(comment.side, comment.startLine, comment.endLine).toLowerCase()}` : `Comment on ${linesLabel(comment.side, comment.startLine, comment.endLine).toLowerCase()}`;
   return <article ref={ref} id={`review-thread-${comment.id}`} className={`review-thread is-${comment.disposition || 'open'} fresh-${comment.freshness || 'unknown'}${focused ? ' is-focused' : ''}${finding ? ` is-finding sev-${comment.severity}` : ''}`} aria-label={label}>

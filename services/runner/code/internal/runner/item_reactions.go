@@ -21,8 +21,7 @@ import (
 )
 
 // One-click reactions to a tracked pull request (GITHUB.md "Tracked pull
-// requests"). Each is a person's choice, never automatic: automatic
-// reactions are off and not offered yet. What Lazybox sends goes to the
+// requests"). These reactions are requested by the person. What Lazybox sends goes to the
 // conversation that delivered the pull request, as a message Lazybox wrote
 // (its origin shows as a chip), queued behind a turn in progress.
 
@@ -126,7 +125,7 @@ func (b *Bench) refreshNow(ctx context.Context, ref workitems.Ref) workitems.Ite
 			etags[ref.ID()] = t.Tracking.ETag
 		}
 	}
-	if err := b.refreshItems(ctx, b.itemProvider(), []workitems.Item{withRef(item, ref)}, etags); err != nil {
+	if _, err := b.refreshItems(ctx, b.itemProvider(), []workitems.Item{withRef(item, ref)}, etags); err != nil {
 		b.pauseOn(err)
 	}
 	fresh, _ := store.Item(ref)

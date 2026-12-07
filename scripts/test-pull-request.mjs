@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 fixture.sessions[0].title='Ship API contract';
 const channel=fixture.openEvents('alpha-session');
@@ -19,7 +20,7 @@ const api=fixture.shipState('alpha','api');
 Object.assign(api,{githubRepository:'fixture-team/api',files:[{path:'contract.ts',indexStatus:'M',worktreeStatus:'M'},{path:'new-view.tsx',indexStatus:'?',worktreeStatus:'?'}]});
 fixture.shipState('alpha','web'); // not on GitHub, nothing to ship: stays quiet
 const server=await createServer({...testViteCache(import.meta.url),configFile:false,root:fileURLToPath(new URL('../apps/web',import.meta.url)),plugins:[react()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:fixture.url}}}});
-const writes=()=>fixture.mutations.filter(m=>['CommitWorkspaceChanges','PushWorkspaceBranch','CreatePullRequest','MergePullRequest','Apply'].includes(m.method));
+const writes=()=>fixture.mutations.filter(m=>['CommitWorkspaceChanges','PushWorkspaceBranch','CreatePullRequest','MergePullRequest','SetPullRequestPilot','Apply'].includes(m.method));
 let browser;
 try{
  await server.listen();browser=await chromium.launch({headless:true});
@@ -42,7 +43,7 @@ try{
  channel.push({type:'operation_accepted',text:request.message.text});
  channel.push({type:'message_delta',text:'Here it is:\n```lazybox-commit\nAdd the API contract\n\nKeeps the web client and the API in step.\n```'});
  await expect(message).toHaveValue('Add the API contract\n\nKeeps the web client and the API in step.');await expect(dialog).toContainText('Written by the agent');
- await dialog.getByRole('checkbox',{name:/new-view\.tsx/}).uncheck();await expect(dialog).toContainText('1 of 2 changed files');await mkdir('.cache',{recursive:true});await page.screenshot({path:'.cache/pull-request-commit.png'});
+ await dialog.getByRole('checkbox',{name:/new-view\.tsx/}).uncheck();await expect(dialog).toContainText('1 of 2 changed files');await mkdir('.cache',{recursive:true});await reviewShot(page, {path:'.cache/pull-request-commit.png'});
  await message.press('Meta+Enter');await expect(dialog).toHaveCount(0);
  const committed=fixture.mutations.find(m=>m.method==='CommitWorkspaceChanges').body;assert.deepEqual(committed.paths,['contract.ts']);assert.match(committed.message,/^Add the API contract/);
  await expect(changes.getByRole('status').filter({hasText:'Committed 1 file'})).toBeVisible();
@@ -64,13 +65,43 @@ try{
  assert.equal(fixture.mutations.filter(m=>m.method==='CommitWorkspaceChanges')[1].body.paths?.length??0,0,'all remaining files commit without a path list');
 
  // 3. Open the pull request: title and body come from the branch's commits.
+ const record='<!-- lazybox-evidence:start -->\n### Lazybox work record\n\nSource conversation: codex\n<!-- lazybox-evidence:end -->';
+ await page.route('**/GetPullRequestEvidence',route=>route.fulfill({json:{markdown:record}}));
  const create=bar.getByRole('button',{name:'Create PR…'});await expect(create).toHaveClass(/primary/);await create.click();
  dialog=page.getByRole('dialog',{name:'Create pull request for api'});
  await expect(dialog.getByRole('textbox',{name:'Title'})).toHaveValue('Ship API contract');
  await expect(dialog.getByRole('textbox',{name:'Description'})).toHaveValue('## Changes\n\n- Add the API contract\n- Add the new view\n');
- await expect(dialog.getByRole('combobox',{name:'Base branch'})).toHaveValue('main');await expect(dialog).toContainText('fixture-team/api');await page.screenshot({path:'.cache/pull-request-create.png'});
+ await expect(dialog.getByRole('combobox',{name:'Base branch'})).toHaveValue('main');await expect(dialog).toContainText('fixture-team/api');await reviewShot(page, {path:'.cache/pull-request-create.png'});
+ await dialog.getByText('Preview work record').click();await expect(dialog.locator('pre')).toHaveText(record);
+ await dialog.getByRole('checkbox',{name:'Auto Pilot'}).check();
+ const reviewers = dialog.getByRole('textbox',{name:'Request reviewers'});
+ await reviewers.fill('bad_name');
+ await expect(dialog.getByRole('button',{name:'Create pull request'})).toBeDisabled();
+ await reviewers.fill('org/team_x');
+ // A failed create must never enqueue follow-up work. On retry simulate
+ // the Runner saving the grant but its response being lost on the way back.
+ const beforeCreate = writes().length;
+ await page.route('**/CreatePullRequest', route => route.fulfill({status:503,json:{code:'unavailable',message:'GitHub is unavailable'}}));
+ await dialog.getByRole('button',{name:'Create pull request'}).click();
+ await expect(dialog.getByRole('alert')).toContainText('GitHub is unavailable');
+ assert.equal(writes().length,beforeCreate);
+ await page.unroute('**/CreatePullRequest');
+ await page.route('**/SetPullRequestPilot', async route => {
+   await route.fetch();
+   await route.fulfill({status:503,json:{code:'unavailable',message:'response lost'}});
+ });
  await dialog.getByRole('button',{name:'Create pull request'}).click();await expect(dialog).toHaveCount(0);
- const created=fixture.mutations.find(m=>m.method==='CreatePullRequest').body;assert.equal(created.title,'Ship API contract');assert.equal(created.base??'','');assert.equal(created.draft??false,false);
+ await expect(changes.getByRole('status').filter({hasText:'Auto Pilot activation unconfirmed'})).toBeVisible();
+ await page.unroute('**/SetPullRequestPilot');
+ const created=fixture.mutations.find(m=>m.method==='CreatePullRequest').body;assert.ok(created.body.endsWith(record));assert.ok(created.body.includes('Add the API contract'));assert.equal(created.title,'Ship API contract');assert.equal(created.base??'','');assert.equal(created.draft??false,false);
+
+ const grant = writes().at(-1);
+ assert.equal(writes().at(-2).method,'CreatePullRequest');
+ assert.equal(grant.method,'SetPullRequestPilot');
+ assert.equal(grant.body.sessionId,'alpha-session');
+ assert.deepEqual(grant.body.reviewers,['org/team_x']);
+ await changes.getByRole('button',{name:'Pause Auto Pilot'}).click();
+ await expect(changes.getByRole('status').filter({hasText:'Auto Pilot · Paused'})).toBeVisible();
 
  // 4. The card leads with the failing check and its log link; merge waits.
  const card=changes.getByRole('region',{name:'Pull request #7'});
@@ -78,7 +109,7 @@ try{
  await expect(card).toContainText('Checks · 1 failing · 1 running · 1 passed');
  await expect(card.getByRole('link',{name:'Open test on GitHub'})).toHaveAttribute('href','https://github.com/fixture-team/api/actions/runs/41/job/1');
  await expect(card.getByRole('button',{name:'Merge',exact:true})).toBeDisabled();await expect(card).toContainText('Checks are failing');
- await mkdir('.cache',{recursive:true});await page.screenshot({path:'.cache/pull-request-checks.png'});
+ await mkdir('.cache',{recursive:true});await reviewShot(page, {path:'.cache/pull-request-checks.png'});
 
  // 5. Failing checks go to the conversation's message box beside the changes; nothing is sent.
  const applies=fixture.mutations.filter(m=>m.method==='Apply').length;
@@ -101,7 +132,7 @@ try{
  api.mergeRefusal='';await confirm.getByRole('button',{name:'Confirm merge'}).click();
  await expect(card).toContainText('Merged');await expect(changes.getByRole('status').filter({hasText:'Merged #7 into main'})).toBeVisible();
  const merged=fixture.mutations.filter(m=>m.method==='MergePullRequest').at(-1).body;assert.equal(merged.method,'rebase');assert.equal(merged.expectedHead,api.head);assert.equal(String(merged.number),'7');
- await page.screenshot({path:'.cache/pull-request-merged.png'});
+ await reviewShot(page, {path:'.cache/pull-request-merged.png'});
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
  console.log('PASS: commit with an agent-drafted message, commit & push, PR from commits, checks with log links, failing checks to the composer unsent, protected merge explained, merge.');
 }finally{await browser?.close();await server.close();await fixture.close();}

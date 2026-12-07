@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { readFile, mkdir, writeFile, rename, appendFile } from 'node:fs/promises';
+import { readFile, mkdir, writeFile, rename, appendFile, rm } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -104,9 +104,14 @@ export function gateTimings(reports, previous = {}) {
   return Object.fromEntries(Object.entries(timings).sort(([a], [b]) => a < b ? -1 : 1));
 }
 
+/** Where a UI gate's attempt leaves its failure evidence (RELEASE_GATES.md). */
+export function evidencePath(root, gate, attempt = 1) {
+  return join(root, '.cache', 'ui-failures', gate.id, `attempt-${attempt}`);
+}
+
 // Each gate owns one child process group, including browser/tool descendants.
 // The existing launcher cleanup handles termination; no second supervisor here.
-export async function executeGate(gate, { root, signal, env = process.env }) {
+export async function executeGate(gate, { root, signal, env = process.env, attempt = 1 }) {
   if (signal?.aborted) return { status: 'cancelled', exitCode: null };
   // Loaded here, not at module scope: reading the catalog (`list`, `shards`)
   // must not need installed dependencies, so CI can plan before `npm ci`.
@@ -114,6 +119,15 @@ export async function executeGate(gate, { root, signal, env = process.env }) {
   // Deterministic qualification never inherits a live Runner/provider opt-in,
   // another source tree, a regression toggle, or a different watcher backend.
   const gateEnv = Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith('LAZYBOX_V2_') && !key.startsWith('CHOKIDAR_') && !['TEST_SOURCE', 'TEST_WEBKIT', 'REPRO_OLD_BLUR'].includes(key)));
+  // A failing UI gate leaves its evidence here, one folder per attempt, so a
+  // --retry-flaky rerun keeps the failing attempt's (fixtures/playwright.mjs).
+  if (gate.scope === 'ui') {
+    // A gate's first attempt starts clean: evidence is this run's, never an earlier one's.
+    if (attempt === 1) await rm(dirname(evidencePath(root, gate)), { recursive: true, force: true });
+    gateEnv.LAZYBOX_UI_EVIDENCE = evidencePath(root, gate, attempt);
+    // A retry runs only after a failure: its trace keeps the DOM at every action too.
+    if (attempt > 1) gateEnv.LAZYBOX_UI_TRACE = 'full';
+  }
   const child = spawnProcessGroup(gate.command, gate.args, {
     cwd: root, stdio: 'inherit', env: { ...gateEnv, CARGO_BUILD_JOBS: env.CARGO_BUILD_JOBS || '1', GOMAXPROCS: env.GOMAXPROCS || '1', GOFLAGS: `${env.GOFLAGS || '-p=1'} -trimpath` },
   });
@@ -151,10 +165,10 @@ export async function runGateCatalog(root, profile, { snapshot, execute = execut
   const catalog = await loadGateCatalog(root), gates = selectGates(catalog, profile, only);
   const sourceDigest = await snapshot();
   const report = { version: 1, profile, ...(only ? { only } : {}), ...(retryFlaky ? { retryFlaky: true } : {}), catalogDigest: catalog.digest, sourceDigest, startedAt: new Date().toISOString(), platform: process.platform, architecture: process.arch, status: 'running', results: [] };
-  const attempt = async gate => {
+  const attempt = async (gate, number = 1) => {
     const started = performance.now();
     let result;
-    try { result = signal?.aborted ? { status: 'not-run', exitCode: null } : await execute(gate, { root, signal }); }
+    try { result = signal?.aborted ? { status: 'not-run', exitCode: null } : await execute(gate, { root, signal, attempt: number }); }
     catch (error) { result = { status: 'failed', exitCode: null, error: error.message }; }
     return { ...result, durationMs: Math.round(performance.now() - started) };
   };
@@ -171,7 +185,7 @@ export async function runGateCatalog(root, profile, { snapshot, execute = execut
     // Only a plain failure is retried: a deadline or a cancellation is not a flake.
     if (retryFlaky && gate.scope === 'ui' && result.status === 'failed' && !signal?.aborted) {
       onProgress({ gate, phase: 'retry', result });
-      const first = result, second = await attempt(gate);
+      const first = result, second = await attempt(gate, 2);
       const passed = second.status === 'passed' && second.exitCode === 0;
       result = { ...(passed ? { status: 'flaky', exitCode: 0 } : second), durationMs: first.durationMs + second.durationMs, attempts: [first, second] };
     }
@@ -203,6 +217,8 @@ export function summarizeGateReport(report) {
   }
   if (report.sourceChanged) lines.push('', `The source changed during the run, so it failed whatever its gates did. A gate must not write the source tree (use \`.cache\` or a temporary directory): ${report.sourceChanged.slice(0, 20).map(path => `\`${path}\``).join(', ')}${report.sourceChanged.length > 20 ? ` and ${report.sourceChanged.length - 20} more` : ''}.`);
   if (flaky.length) lines.push('', 'A flaky gate failed once and passed when run again. It is a race until its cause is found: reproduce it with `make stress-ui` (RELEASE_GATES.md, "Flake detection").');
+  const ui = [...failed, ...flaky].filter(item => report.profile === 'ui' || item.scope === 'ui');
+  if (ui.length) lines.push('', `Each failed attempt left its evidence (a Playwright trace, final screenshots, DOM and accessibility tree) in \`.cache/ui-failures/<gate>/attempt-<n>/\`, uploaded as this job's \`ui-failures-*\` artifact: open a trace with \`npx playwright show-trace trace.zip\` (RELEASE_GATES.md, "When a UI gate fails: its evidence").`);
   return lines.join('\n') + '\n';
 }
 

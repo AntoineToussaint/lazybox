@@ -34,7 +34,7 @@ Each one takes a few minutes. Tick what worked; tell us about what did not.
    reason, and see the agent change course. Answer a question card with
    `1`–`9`. [Work in the chat →](guides/chat.md#answer-questions-and-approvals)
 3. **Send now.** While the agent works, type a correction: **Enter** queues
-   it for after the current step, `⌘↵` sends it now and stops the step.
+   it for after the current turn. Check that `⌘↵` steers a capable agent while its step continues.
    [Send, steer and stop →](guides/chat.md#send-steer-and-stop)
 4. **Close the window mid-task.** Quit Lazybox (`⌘Q`) while the agent works,
    wait a minute, open it again. *Expected:* the agent kept working, and the

@@ -58,10 +58,11 @@ test('the panel groups needs you, waiting on others and merged this week; mentio
     link({ key: 'acme/api#6', state: 'closed' }),
     link({ key: 'acme/api#7', role: 'mentions' }),
     link({ key: 'acme/api#8', checks: 'failure', failing: ['x'], deleted: true }),
+    link({ key: 'acme/api#9', state: 'started', draft: true, deleted: true }),
   ];
   const groups = groupPulls(links, now);
-  assert.deepEqual(groups.needsYou.map(p => p.number), [3, 2], 'failing first, then ready; a deleted workspace\'s are history');
-  assert.deepEqual(groups.waiting.map(p => p.number), [1]);
+  assert.deepEqual(groups.needsYou.map(p => p.number), [3, 8, 2]);
+  assert.deepEqual(groups.waiting.map(p => p.number), [1, 9]);
   assert.deepEqual(groups.merged.map(p => p.number), [4], 'merged within the week');
   assert.deepEqual(groups.mentioned.map(l => l.item?.ref?.key), ['acme/api#7']);
 });
@@ -121,6 +122,24 @@ test('inbox rows: what needs the person, with the reaction prepared; a dismissal
   assert.deepEqual(pullInboxRows([pushed], dismissed).map(r => r.number), [3]);
   assert.deepEqual(parseDismissed('["a",3,"b"]'), ['a', 'b']);
   assert.deepEqual(parseDismissed('{'), []);
+});
+
+test('the Inbox follows unresolved PRs after their workspace is deleted', () => {
+  const links = [
+    link({ key: 'acme/api#1', deleted: true, review: 'review_required', checks: 'success' }),
+    link({ key: 'acme/api#2', deleted: true, state: 'started', draft: true }),
+    link({ key: 'acme/api#3', deleted: true, state: 'merged' }),
+    link({ key: 'acme/api#4', deleted: true, checks: 'failure' }),
+  ];
+  const rows = pullInboxRows(links, new Set());
+  assert.deepEqual(rows.map(row => [row.number, row.status, row.action]), [
+    [4, 'checks-failed', 'open'], [1, 'waiting', 'open'], [2, 'draft', 'open'],
+  ]);
+  assert.match(rows[1].line, /Review required · checks passed/);
+  const dismissed = new Set([rows[1].dismissKey]);
+  assert.deepEqual(pullInboxRows(links, dismissed).map(row => row.number), [4, 2]);
+  const approved = link({ key: 'acme/api#1', deleted: true, review: 'approved', checks: 'success', mergeable: true });
+  assert.equal(pullInboxRows([approved], dismissed)[0].status, 'ready');
 });
 
 test('an approved, green pull request behind its required base offers Update branch, not Merge', () => {

@@ -37,8 +37,8 @@ func TestWorkspaceGitSummariesFollowTheBranch(t *testing.T) {
 	}
 	worktree := w.Members[0].Path
 	// A new workspace knows when it was made, and says so on the wire.
-	if age := time.Since(time.UnixMilli(wireCollection(w).CreatedAtUnixMillis)); age < 0 || age > time.Minute {
-		t.Fatalf("created at: %d", wireCollection(w).CreatedAtUnixMillis)
+	if age := time.Since(time.UnixMilli(wireRecord(w).CreatedAtUnixMillis)); age < 0 || age > time.Minute {
+		t.Fatalf("created at: %d", wireRecord(w).CreatedAtUnixMillis)
 	}
 	summary := func() *pb.RepositoryGitSummary {
 		t.Helper()

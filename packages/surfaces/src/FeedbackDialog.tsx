@@ -5,7 +5,7 @@ import { Icon } from './Icons';
 import { useRunner } from './RunnerContext';
 import { conversationName } from './conversation-model';
 import { feedbackReport, issueUrl, LOG_LINES, type FeedbackConversation } from './feedback-model';
-import { WorkflowReview } from './WorkflowReview';
+import { SnippetSuggestions } from './SnippetSuggestions';
 import './feedback.css';
 
 /** What the window looked like when the person chose Send feedback: taken before the dialog opens. */
@@ -102,7 +102,7 @@ export function FeedbackDialog({ host, shot, sessionId, workspaceId, onClose }: 
       <button className="onboarding-close" aria-label="Close" title="Close (Esc)" onClick={onClose}><Icon name="close" size={16}/></button>
     </DialogHeader>
     <p className="feedback-lede">Tell us what happened. Lazybox sends nothing by itself: you get a file, the clipboard, or a GitHub issue you read before posting.</p>
-    {reviewWorkspace && <WorkflowReview key={reviewWorkspace} workspace={reviewWorkspace}/>}
+    {reviewWorkspace && <SnippetSuggestions key={reviewWorkspace} workspace={reviewWorkspace}/>}
     <div className="feedback-layout">
       <div className="feedback-form">
         <label className="feedback-what">

@@ -381,3 +381,9 @@ watches and a slow watcher gets the latest frame, never a backlog.
   (or `LAZYBOX_V2_BROWSER_WORKER`) names a built service; Dev and Working run
   it from the checkout.
 - Computer control: [COMPUTER_CONTROL.md](COMPUTER_CONTROL.md).
+
+### Fill a login with 1Password
+
+With a login-fill extension installed, approve **Fill a login during browser takeover**. Install 1Password CLI on the Runner and enable desktop app integration in 1Password settings. During **Take over**, focus a username or masked password field on an HTTPS page. Expand **Fill with 1Password**, paste the Login item’s private link or enter its ID, choose the field and click **Fill field**. Approve the item, field, and destination in the Lazybox request card before the Runner reads the item. Each fill needs a fresh approval, including repeat uses of the same item. Approve the CLI request in 1Password if prompted. Submit the form yourself. Each field requires an explicit fill.
+
+The Runner checks the Login’s saved website against the exact HTTPS origin, including the port. The browser checks the destination again before filling. Cross-origin frames require their own top-level login page. The extension enables an owner control and receives no vault data.

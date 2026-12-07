@@ -47,6 +47,9 @@ func completionVerbs() [][2]string {
 // flagNames and flagValues split "--until=idle|needs-input".
 func flagName(spec string) string { name, _, _ := strings.Cut(spec, "="); return name }
 func flagValues(spec string) []string {
+	if spec == "--example" {
+		return exampleIDs()
+	}
 	if _, values, ok := strings.Cut(spec, "="); ok {
 		return strings.Split(values, "|")
 	}

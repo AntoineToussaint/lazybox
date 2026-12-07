@@ -11,6 +11,7 @@ import { pdfAssets } from './pdf-assets.mjs';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectContextPageErrors, collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 // The desktop's policy for what drawing a PDF uses (Vite's dev page needs its own scripts).
 const desktop = JSON.parse(await readFile(new URL('../apps/desktop/src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
 const policy = desktop.app.security.csp.split(';').map(value => value.trim()).filter(value => /^(img|font|worker)-src /.test(value)).join('; ');
@@ -112,7 +113,7 @@ try {
   const card = await preview.boundingBox();
   assert.ok(card.x >= 0 && card.y >= 0 && card.x + card.width <= 1280 && card.y + card.height <= 800, `the preview fits: ${JSON.stringify(card)}`);
   await page.waitForTimeout(200); // The card's scale-in, for the screenshot.
-  await page.screenshot({ path: '.cache/pdf-preview-composer.png' });
+  await reviewShot(page, { path: '.cache/pdf-preview-composer.png' });
   await page.mouse.move(5, 5);
   await expect(preview).toHaveCount(0);
 
@@ -128,7 +129,7 @@ try {
   await expect(preview.getByRole('img', { name: 'First page' })).toBeVisible();
   await expect(preview).toContainText('report.pdf');
   await page.waitForTimeout(200);
-  await page.screenshot({ path: '.cache/pdf-preview-sent.png' });
+  await reviewShot(page, { path: '.cache/pdf-preview-sent.png' });
   await page.context().close();
 
   // A scanned page is its pictures: both are drawn, not a blank sheet.

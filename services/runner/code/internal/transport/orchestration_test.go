@@ -133,7 +133,7 @@ func TestExplainOrchestrationProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Reactions) != 2 || got.Reactions[0].Summary != "start verifier" || got.Reactions[0].Role != "verifier" || !strings.HasPrefix(got.Text, "On task.reported, in order:") || !got.Valid {
+	if len(got.Reactions) != 2 || got.Reactions[0].Summary != "start verifier" || got.Reactions[0].Role != "verifier" || !strings.HasPrefix(got.Text, "On task.reported, in order:") || !got.Valid || strings.Contains(got.Text, "this Runner does not run yet") {
 		t.Fatalf("explanation: %+v", got)
 	}
 	if _, err = s.ExplainOrchestrationProcess(ctx, &pb.ExplainOrchestrationProcessRequest{EventType: "task.exploded"}); status.Code(err) != codes.InvalidArgument {
@@ -158,5 +158,56 @@ func TestOrchestrationProcessRPCsAreTheOwnersAlone(t *testing.T) {
 		if _, err := f.client.ExplainOrchestrationProcess(scoped, &pb.ExplainOrchestrationProcessRequest{EventType: "task.reported"}); status.Code(err) != codes.PermissionDenied {
 			t.Errorf("%s credential explained the process: %v", name, err)
 		}
+	}
+}
+
+func TestMissionPinsLayersAndRequiresRepositoryApproval(t *testing.T) {
+	s, _ := collectionService(t)
+	ctx := context.Background()
+	c := createTestCollection(t, s)
+	if err := os.WriteFile(s.Bench.Config.ProcessFile, []byte("version: 1\nbudgets: {mission: {usd: 10}}\nceiling: {autonomy: 3}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	create := func(key string) (*pb.Mission, error) {
+		return s.CreateMission(ctx, &pb.CreateMissionRequest{RequestKey: key, Title: "Check", CollectionId: c.Id})
+	}
+	writeProcessFile(t, c.Members[0].Path, "version: 1\nextends: reviewed-team\n")
+	if _, err := create("bad"); err == nil || !strings.Contains(err.Error(), "above your ceiling") {
+		t.Fatalf("ceiling: %v", err)
+	}
+	writeProcessFile(t, c.Members[0].Path, "version: 1\nname: repo-check\n")
+	m, err := create("first")
+	if err != nil || m.PendingProcessDigest == "" || !strings.Contains(m.PendingProcessYaml, "repo-check") {
+		t.Fatalf("approval: %+v %v", m, err)
+	}
+	state, err := s.Bench.Work.Mission(m.Id)
+	if err != nil || state.Process.Snapshot.Budgets.Mission.USD != 10 || len(state.Process.Layers) != 3 {
+		t.Fatalf("layers: %+v %v", state, err)
+	}
+	allow := func(digest string) error {
+		_, err := s.UpdateMission(ctx, &pb.UpdateMissionRequest{MissionId: m.Id, Change: &pb.UpdateMissionRequest_AllowProcessDigest{AllowProcessDigest: digest}})
+		return err
+	}
+	if err = allow("wrong"); err == nil {
+		t.Fatal("approved different bytes")
+	}
+	if _, err = s.UpdateMission(ctx, &pb.UpdateMissionRequest{MissionId: m.Id, Change: &pb.UpdateMissionRequest_AddGoal{AddGoal: &pb.GoalCreate{Title: "early"}}}); err == nil {
+		t.Fatal("started before consent")
+	}
+	if err = allow(m.PendingProcessDigest); err != nil {
+		t.Fatal(err)
+	}
+	same, err := create("second")
+	if err != nil || same.PendingProcessDigest != "" {
+		t.Fatalf("repeat: %+v %v", same, err)
+	}
+	writeProcessFile(t, c.Members[0].Path, "version: 1\nname: changed\n")
+	retry, err := create("first")
+	if err != nil || retry.Id != m.Id || retry.ProcessDigest != m.ProcessDigest {
+		t.Fatalf("retry lost pin: %+v %v", retry, err)
+	}
+	changed, err := create("third")
+	if err != nil || changed.PendingProcessDigest == "" || changed.ProcessDigest == m.ProcessDigest || state.Process.Snapshot.Name != "repo-check" {
+		t.Fatalf("changed: %+v %v", changed, err)
 	}
 }

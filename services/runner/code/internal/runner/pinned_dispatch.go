@@ -16,32 +16,54 @@ import (
 // capacity and both resource IDs before either resource exists. AttemptStarted
 // acknowledges delivery; the engine deduplicates delivery by operation ID.
 func (b *Bench) finishPinnedDispatch(ctx context.Context, parent *Execution, state *work.State, task *work.Task, at *work.Attempt) error {
-	parent, err := b.latest(parent)
-	if err != nil {
-		return err
+	var err error
+	if parent != nil {
+		parent, err = b.latest(parent)
+		if err != nil {
+			return err
+		}
 	}
 	grant := state.Grant(at.Grant)
 	if task.Canceled || state.Canceled || state.Done(task) || at.Ended || grant == nil || !state.Live(grant) {
 		return fmt.Errorf("%w: assignment is no longer active", work.ErrRefused)
 	}
-	_, plan := state.ApprovedTaskPlan(at.Grant, task.ID)
-	if plan == nil || len(plan.Baseline) == 0 || b.Collections == nil {
-		return fmt.Errorf("%w: reserved workspace baseline unavailable", work.ErrRefused)
-	}
 	d := at.Dispatch
-	spec := collections.Spec{Name: truncateRunes(d.Title, 120)}
-	for _, m := range plan.Baseline {
-		spec.Members = append(spec.Members, collections.MemberSpec{Name: m.Name, RepositoryID: m.Repository, BaseRef: m.Commit})
+	baseline := d.Baseline
+	if parent != nil {
+		_, plan := state.ApprovedTaskPlan(at.Grant, task.ID)
+		if plan == nil || len(plan.Baseline) == 0 {
+			return fmt.Errorf("%w: reserved workspace baseline unavailable", work.ErrRefused)
+		}
+		baseline = plan.Baseline
 	}
-	ws, err := b.Collections.CreateReserved(ctx, at.Workspace, spec)
-	if err != nil {
-		return fmt.Errorf("prepare reserved workspace: %w", err)
-	}
-	if ws.ID != at.Workspace {
-		return errors.New("workspace reservation identity mismatch")
-	}
-	if err = b.WorkspaceCreated(ctx, ws.ID, nil, nil); err != nil {
-		return err
+	if len(baseline) > 0 {
+		spec := collections.Spec{Name: truncateRunes(d.Title, 120)}
+		for _, m := range baseline {
+			spec.Members = append(spec.Members, collections.MemberSpec{Name: m.Name, RepositoryID: m.Repository, BaseRef: m.Commit})
+		}
+		ws, err := b.Collections.CreateReserved(ctx, at.Workspace, spec)
+		if err != nil {
+			return fmt.Errorf("prepare reserved workspace: %w", err)
+		}
+		if ws.ID != at.Workspace {
+			return errors.New("workspace reservation identity mismatch")
+		}
+		if parent == nil {
+			for _, before := range task.BlockedBy {
+				review := state.IntegrationReview(state.LatestRepair(before))
+				if review == nil {
+					return errors.New("dependency review is no longer current")
+				}
+				for i, m := range ws.Members {
+					if err = b.Collections.MergeReviewed(ctx, m, baseline[i].Commit, review.Revisions[m.Name]); err != nil {
+						return err
+					}
+				}
+			}
+		}
+		if err = b.WorkspaceCreated(ctx, ws.ID, nil, nil); err != nil {
+			return err
+		}
 	}
 	child, err := b.Get(at.Execution)
 	if errors.Is(err, os.ErrNotExist) {
@@ -52,8 +74,14 @@ func (b *Bench) finishPinnedDispatch(ctx context.Context, parent *Execution, sta
 		if len(deleted) > 0 {
 			return errors.New("reserved conversation was deleted")
 		}
-		opts := accounts.Options{Model: d.Model, Permission: work.NarrowerPermission(parent.Options.Permission, work.NarrowerPermission(grant.Ceiling.Permission, at.Permission)), NoRotation: true, Instructions: fmt.Sprintf(childBriefing, b.agentTitle(ctx, parent), state.Title, at.Role)}
-		child, err = b.openWithID(at.Execution, at.Profile, "", "", opts, parent.Saved.GatewayID, "", "", ws.ID, agent.Coding, "", false)
+		opts := accounts.Options{Model: d.Model, Effort: d.Effort, Permission: work.NarrowerPermission(grant.Ceiling.Permission, at.Permission), NoRotation: true, Instructions: d.Instructions}
+		gateway := ""
+		if parent != nil {
+			opts.Permission = work.NarrowerPermission(parent.Options.Permission, opts.Permission)
+			opts.Instructions = fmt.Sprintf(childBriefing, b.agentTitle(ctx, parent), state.Title, at.Role)
+			gateway = parent.Saved.GatewayID
+		}
+		child, err = b.openWithID(at.Execution, at.Profile, "", "", opts, gateway, "", "", at.Workspace, agent.Coding, "", false)
 	}
 	if err != nil {
 		return fmt.Errorf("open reserved conversation: %w", err)
@@ -77,7 +105,7 @@ func (b *Bench) finishPinnedDispatch(ctx context.Context, parent *Execution, sta
 			return fmt.Errorf("deliver reserved task brief: %w", err)
 		}
 	}
-	_, _, err = b.Work.Append(state.ID, work.Draft{Subject: work.TaskSubject(task.ID), Type: work.AttemptStarted, Actor: work.Actor{Kind: work.ActorLazybox, Conversation: at.Conversation, Execution: at.Execution}, Payload: work.AttemptPayload{Task: task.ID, Attempt: at.ID, Execution: at.Execution}})
+	_, _, err = b.Work.Append(state.ID, work.Draft{Subject: work.TaskSubject(task.ID), Type: work.AttemptStarted, CausedBy: d.Cause, Actor: work.Actor{Kind: work.ActorLazybox, Conversation: at.Conversation, Execution: at.Execution}, Payload: work.AttemptPayload{Task: task.ID, Attempt: at.ID, Execution: at.Execution}})
 	if err == nil {
 		b.recordLineageEvent(parent, "agent_spawned", "Started “"+d.Title+"” in a pinned workspace", map[string]any{"task": task.ID, "mission": state.ID, "conversation": at.Conversation, "session": at.Execution})
 		b.orch().broadcast()
@@ -89,7 +117,7 @@ func (b *Bench) finishPinnedDispatch(ctx context.Context, parent *Execution, sta
 // An explicit retry with the same key can recover a transient startup error.
 func (b *Bench) resumePinnedDispatches() {
 	for _, at := range b.Work.Attempts() {
-		if at.Attempt.Dispatch == nil || !at.Attempt.Started.IsZero() {
+		if at.Attempt.Parent == work.MissionHolder(at.Mission) || at.Attempt.Dispatch == nil || !at.Attempt.Started.IsZero() {
 			continue
 		}
 		b.watchers.Add(1)

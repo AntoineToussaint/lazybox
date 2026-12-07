@@ -56,6 +56,7 @@ computers](../guides/remote-computers.md)):
 | `lazybox approve <request\|conversation>` / `deny …` | Answer a pending approval, by request id, or by conversation when it has exactly one. Questions are answered in the app. |
 | `lazybox stop <conversation\|command> [--agent ID] [--end]` | Interrupt the running turn; `--agent` stops one sub-agent; `--end` ends the conversation (resumable). A command id cancels that command. |
 | `lazybox wait <conversation> --until idle\|needs-input [--timeout 30m]` | Block until reached (exit 0); exit 5 on timeout; exit 1 if the turn failed. |
+| `lazybox wait <command> [--timeout 30m]` | Block until a command ends (one `lazybox run` moved to the background, say): prints its result and exits with its status; exit 5 if it still runs. An agent waits for its own commands only. |
 | `lazybox watch <conversation\|workspace> [--since 10m] [--tail N]` | Follow events live as a timeline. `--json` prints one JSON record per line. A workspace follows every live conversation. |
 | `lazybox debug <conversation> [--events N]` | A diagnosis in plain words: busy, queued, faults, pending requests, sub-agents, the last lifecycle events, and findings such as "the last turn ended by an interrupt you sent". |
 
@@ -70,11 +71,13 @@ workspace. An ambiguous name lists the candidates and exits 2.
 | `lazybox open <workspace\|conversation\|file[:line]> [--panel KIND]` | Show it in the Lazybox window in front. A file opens in its workspace (`--workspace W` when there are several). |
 | `lazybox shot [window\|PANEL] [--out FILE]` | A PNG of the window or one panel, taken by the desktop app itself (no screen-recording permission). A browser tab cannot. |
 | `lazybox new <name> --repo R [--repo R…] [--branch B] [--start-from B]` | Create a workspace from repositories Lazybox knows (`owner/name`, a name or a path). Each repository starts from its default branch; `--start-from B` explicitly starts every one from origin's `B` (fetched first) ([Start from another branch](../getting-started.md#start-from-another-branch)). Also with `--from`. |
+| `lazybox pr-evidence [--session ID] [--update-body]` | Print the Runner’s PR work record for the source session (defaults to the current agent). With `--update-body`, read Markdown from stdin and print it with the record refreshed. |
 | `lazybox new --from <url\|owner/name#N> [MESSAGE]` | [Start from an issue](../guides/start-from-an-issue.md): the workspace in the issue's repository on a branch named after it (`812-fix-refund-rounding`), and the agent with your message and the issue quoted after it. The agent starts in Ask; `--permission ask\|read-only\|yolo` chooses. `--name`, `--branch`, `--repo` (instead of the issue's repository) and `--profile` override; `--no-comments` leaves the comments out. An issue that already has a workspace says which and exits 1; `--another` starts one more. Prints the workspace's id (`--json`: with its branch and conversation). |
 | `lazybox do <action> [argument] [--workspace W] [--conversation C]` | Run any action of the app in the window, as its key or ⌘K would: `lazybox do layout.maximize`, `lazybox do settings.open keyboard`. Your own actions' ids work too. |
 | `lazybox do --list [WORDS…]` | Every action of the app by group, with its default keys, its argument, and **safe** when a hook may run it. |
 
 | `lazybox workspace rename NAME` · `repos` · `request-repo <name\|owner/repo\|path> --reason WHY` | Rename the workspace you are in, list its repositories, or (an agent) ask you to add one; `--no-wait` does not wait for your answer. |
+| `lazybox profile propose --field F --text T [--level L] --quote Q [--reason WHY]` | (An agent) proposes an entry for your profile, quoting a message you sent in that conversation. You add or dismiss it on a card in that conversation, or in Settings → Agents & workspaces → About you; it never writes your profile. |
 | `lazybox repos` | Your repositories and the [home checkout](../guides/home-checkouts.md) of each. |
 | `lazybox repo home <name\|owner/repo> [--create [--path P] \| --adopt PATH \| --forget \| --update]` | Print a repository's home checkout; create one, use a folder you already have, forget it, or update it to the latest default branch. |
 
@@ -86,7 +89,7 @@ Panels for `--panel` and `shot`: `chat`, `console`, `terminal`, `assistant`,
 
 | Command | What it does |
 | --- | --- |
-| `lazybox missions [ls\|show ID\|new TITLE --brief B\|accept ID TASK\|reject ID TASK --note N]` | [Missions](../guides/missions.md) and their tasks; accept or send back work. |
+| `lazybox mission [ls\|show ID\|new TITLE --brief B\|accept ID TASK\|reject ID TASK --note N]` | [Missions](../guides/missions.md) and their tasks; accept or send back work. |
 | `lazybox artifact put FILE\|- --title T --kind plan` · `get ID [--version N]` · `list` | Publish and read a workspace's [artifacts](../guides/artifacts.md). Used by agents, from inside their workspace. |
 | `lazybox actions [ls\|validate [FILE]\|schema\|path\|init\|run ID]` | Your [actions file](configuration.md#actionsyaml-your-actions-and-hooks): list what loaded and its problems, check a file, print the schema, create it, or have the window run an action. |
 | `lazybox hooks [ls\|runs\|test ID\|log RUN]` | Your hooks, their recent runs, a test run, a run's output. |

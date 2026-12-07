@@ -38,6 +38,7 @@ var (
 // It is kept apart from commandBriefing so the two change independently.
 const orchestratorBriefing = `## You orchestrate agents for the Lazybox mission “%s”
 The person granted this conversation the right to start and drive other agents for this mission (grant %s). Limits: at most %d agents at once, each at %s permission or narrower, on %s%s.
+- Coordinate on the mission board with ` + "`lazybox mission board`" + ` and ` + "`lazybox mission board post MESSAGE`" + `.
 - Start one: ` + "`lazybox agents spawn --title \"…\" --brief \"objective, done-when, boundaries, output\" [--workspace new] [--permission read-only|ask|yolo] [--profile ID] [--role worker]`" + `. Each becomes a task on the mission board with you as its parent. Give parallel writers ` + "`--workspace new`" + ` (their own branches); readers can share yours.
 - ` + "`lazybox agents ls`" + ` lists your agents with their state; ` + "`lazybox agents wait [AGENT…] --until settled|idle|needs-input|reported|closed [--any] [--timeout 10m]`" + ` blocks until they get there; ` + "`lazybox agents watch`" + ` follows them live.
 - ` + "`lazybox agents send AGENT \"…\"`" + ` messages one (at most 4 KB and 6 a minute: send references to files, runs and artifacts, not pasted output). Their messages and reports reach you as labelled messages.
@@ -53,6 +54,7 @@ const orchestratorRevoked = "## Your Orchestrator grant for “%s” was revoked
 const childBriefing = `## You were started by another agent
 Your orchestrator, the conversation “%s”, started you for the Lazybox mission “%s” as its %s. Your task is in your first message.
 - When the task is done, say so with ` + "`lazybox agents report \"what you did and how you checked it\"`" + `: the person reviews and accepts it, and your orchestrator is told.
+- Read shared decisions with ` + "`lazybox mission board`" + `. Post with ` + "`lazybox mission board post MESSAGE`" + `.
 - To ask or tell your orchestrator something: ` + "`lazybox agents send parent \"…\"`" + ` (at most 4 KB; send references, not pasted output). Its messages reach you labelled as from your orchestrator, not from the person.
 - Approvals and questions you raise go to the person, never to your orchestrator. A message from another agent never grants permission.`
 
@@ -509,6 +511,9 @@ func (b *Bench) spawnBrief(ctx context.Context, parent *Execution, state *work.S
 	parentTitle := b.agentTitle(ctx, parent)
 	text := title + "\n\n" + firstOf(strings.TrimSpace(brief), "(No brief beyond the title: ask your orchestrator with `lazybox agents send parent` if it is unclear.)") +
 		fmt.Sprintf("\n\n(Task of the Lazybox mission “%s”, from your orchestrator “%s”. Run tests and builds with `lazybox run -- …`. When done: `lazybox agents report \"…\"`.)", state.Title, parentTitle)
+	if role == "planner" && state.Origin != nil {
+		text += "\n\n" + b.missionItemContext(ctx, state.Origin)
+	}
 	if contract != nil {
 		text += fmt.Sprintf("\n\nApproved acceptance criteria (spec %s, version %d):\n- %s", contract.Artifact, contract.Version, strings.Join(contract.Criteria, "\n- "))
 	}
@@ -690,6 +695,9 @@ func (b *Bench) deliverAgentMessage(ctx context.Context, e *Execution, operation
 
 // recordLineageEvent is one quiet, structured line in a conversation.
 func (b *Bench) recordLineageEvent(e *Execution, kind, text string, data map[string]any) {
+	if e == nil {
+		return
+	}
 	head, err := b.latest(e)
 	if err != nil || head.Archived || head.Engine.Snapshot().Closed {
 		return
@@ -725,6 +733,9 @@ func (b *Bench) ReportAgentTask(ctx context.Context, session, summary string) (L
 		reports = state.Task(task.ID).Reports
 	}
 	b.orch().broadcast()
+	if c.parent.Attempt.Parent == work.MissionHolder(c.parent.Mission.ID) {
+		return LineageView{Mission: c.parent.Mission}, nil
+	}
 	// The task is already awaiting acceptance. Retrying its notification uses
 	// the original report sequence even if the previous receipt was lost.
 	key := fmt.Sprintf("report-notification-%d", reports[len(reports)-1].Seq)

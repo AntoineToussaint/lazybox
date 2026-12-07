@@ -16,6 +16,7 @@ import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { testViteCache } from './fixtures/vite-cache.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture = await startRunnerFixture();
 const site = `http://127.0.0.1:${fixture.previewPort}`;
 // The chat links to the fixture's little site: one link in a sentence.
@@ -65,7 +66,7 @@ try {
   const tabTitle = webTab(0).locator('.dock-tab-title');
   await expect(tabTitle).toHaveText(`127.0.0.1:${fixture.previewPort}`);
   await expect(viewer.getByRole('button', { name: 'Back', exact: true })).toBeDisabled();
-  await page.screenshot({ path: '.cache/web-viewer-panel.png' });
+  await reviewShot(page, { path: '.cache/web-viewer-panel.png' });
 
   // The address bar: an address without its scheme, then history back and forward.
   await address.fill(`127.0.0.1:${fixture.previewPort}/`);
@@ -107,7 +108,7 @@ try {
   const settings = page.getByRole('tabpanel', { name: 'Web & links' });
   await expect(settings.getByRole('radio', { name: /Your browser/ })).toBeChecked();
   await settings.getByLabel('Search with').selectOption('duckduckgo');
-  await page.screenshot({ path: '.cache/web-viewer-settings.png' });
+  await reviewShot(page, { path: '.cache/web-viewer-settings.png' });
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Work' }).click();
   // The panel came back with its page.
   await expect(address).toHaveValue(`${site}/`);
@@ -119,7 +120,7 @@ try {
   // A page from the web may refuse to be framed, which a browser does not tell the page: the panel says what a blank page means.
   const hint = viewer.getByText('Blank page? Some sites refuse to be shown inside other apps.');
   await expect(hint).toBeVisible();
-  await page.screenshot({ path: '.cache/web-viewer-search.png' });
+  await reviewShot(page, { path: '.cache/web-viewer-search.png' });
   await viewer.locator('.web-framing-hint').getByRole('button', { name: 'Dismiss' }).click();
   await expect(hint).toHaveCount(0);
 
@@ -137,7 +138,7 @@ try {
   await expect(refused).toContainText('Some sites refuse to be shown inside other apps');
   await expect(loadedPanel.frameLocator('iframe').getByRole('heading', { name: 'Fixture app home' })).toBeVisible();
   await expect(loadedPanel.getByText('This page isn’t loading here')).toHaveCount(0);
-  await page.screenshot({ path: '.cache/web-viewer-stalled.png' });
+  await reviewShot(page, { path: '.cache/web-viewer-stalled.png' });
   // A browser tab on a page that never answers never reports a page: watch window.open instead.
   await page.evaluate(() => { window.openedUrls = []; window.realOpen = window.open; window.open = url => { window.openedUrls.push(String(url)); return null; }; });
   await refused.getByRole('button', { name: 'Open in browser' }).click();
@@ -152,7 +153,7 @@ try {
   const menu = page.getByRole('menu', { name: `Link to 127.0.0.1:${fixture.previewPort}` });
   await expect(menu.getByRole('menuitem', { name: /Open in Lazybox/ })).toBeVisible();
   await expect(menu.getByRole('menuitem', { name: /Open in your browser/ })).toBeVisible();
-  await page.screenshot({ path: '.cache/web-viewer-link-menu.png' });
+  await reviewShot(page, { path: '.cache/web-viewer-link-menu.png' });
   await menu.getByRole('menuitem', { name: 'Open in a new Lazybox panel' }).click();
   await expect(page.getByRole('region', { name: 'Web page' })).toHaveCount(2);
   const second = page.locator('.panel-web').nth(1);
@@ -171,7 +172,7 @@ try {
   await expect(fresh.getByRole('heading', { name: 'Open a web page' })).toBeVisible();
   await expect(fresh.getByRole('textbox', { name: 'Address' })).toBeFocused();
   await expect(fresh.getByText('Running in this workspace:')).toBeVisible();
-  await page.screenshot({ path: '.cache/web-viewer-start.png' });
+  await reviewShot(page, { path: '.cache/web-viewer-start.png' });
   await fresh.getByRole('button', { name: /dev/ }).click();
   await expect(fresh.frameLocator('iframe').getByRole('heading', { name: 'Fixture app home' })).toBeVisible();
   await webTab(1).locator('.dock-tab-close').click();
@@ -214,7 +215,7 @@ try {
   await windowed.getByRole('textbox', { name: 'Address', exact: true }).fill(`${site}/about`);
   await windowed.getByRole('textbox', { name: 'Address', exact: true }).press('Enter');
   await expect(windowed.frameLocator('iframe').getByRole('heading', { name: 'About the fixture app' })).toBeVisible();
-  await windowed.screenshot({ path: '.cache/web-viewer-window.png' });
+  await reviewShot(windowed, { path: '.cache/web-viewer-window.png' });
   await windowed.getByLabel('Web page actions', { exact: true }).click();
   await Promise.all([windowed.waitForEvent('close'), windowed.getByRole('group', { name: 'Web page actions menu' }).getByRole('button', { name: 'Move back to the workspace' }).click()]);
   await expect(page.getByRole('region', { name: 'Web page' }).getByRole('textbox', { name: 'Address', exact: true })).toHaveValue(`${site}/about`);
@@ -224,7 +225,7 @@ try {
   await page.getByRole('navigation', { name: 'Workspace panels' }).getByRole('button', { name: 'Web', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Web page' }).getByRole('textbox', { name: 'Address', exact: true })).toBeVisible();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'no horizontal overflow on a phone');
-  await page.screenshot({ path: '.cache/web-viewer-phone.png' });
+  await reviewShot(page, { path: '.cache/web-viewer-phone.png' });
 
   // At a remembered left edge, Web can be folded into the same group as
   // Artifacts on the right. Opening it and restoring the saved page must
@@ -336,7 +337,7 @@ try {
   await expect.poll(hidden).toBe(true);
   await host.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Work' }).click();
   await expect.poll(placed).toBe('placed');
-  await host.screenshot({ path: '.cache/web-viewer-native.png' });
+  await reviewShot(host, { path: '.cache/web-viewer-native.png' });
 
   // Open in new window: the page moves into the panel's window, measured there, the same page (never
   // created again). Resized, it follows. Put back, it comes home before that window closes, and shows here.
@@ -354,7 +355,7 @@ try {
   assert.deepEqual(await pagesOpened(), openedBefore, 'the page moved, it was not opened again');
   await popped.setViewportSize({ width: 900, height: 700 });
   await expect.poll(inWindow).toBe('placed');
-  await popped.screenshot({ path: '.cache/web-viewer-popout.png' });
+  await reviewShot(popped, { path: '.cache/web-viewer-popout.png' });
   await popped.getByRole('button', { name: 'Put back in main window' }).click();
   await expect.poll(() => host.evaluate(t => window.reclaimedPopouts.includes(t), windowToken)).toBe(true);
   await expect.poll(placed).toBe('placed');

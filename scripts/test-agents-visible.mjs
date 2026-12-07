@@ -19,6 +19,7 @@ import assert from 'node:assert/strict';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectContextPageErrors, collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
 const now = Date.now(), ms = value => String(value);
 const data = value => Buffer.from(JSON.stringify(value)).toString('base64');
@@ -39,7 +40,7 @@ f.remote.tailscale = {...f.remote.tailscale, enabled: true, state: 'serving'};
 
 const proxy = {'/lazybox.bench.v1.RunnerService/': {target: f.url}, '/remote/v1/': {target: f.url}};
 const server = await createServer({...testViteCache(import.meta.url), configFile: false, root: fileURLToPath(new URL('../apps/web', import.meta.url)), logLevel: 'warn', plugins: [react()], server: {host: '127.0.0.1', port: 0, proxy}});
-const shot = async (page, name) => { await mkdir('.cache', {recursive: true}); await page.screenshot({path: `.cache/agents-visible-${name}.png`}); };
+const shot = async (page, name) => { await mkdir('.cache', {recursive: true}); await reviewShot(page, {path: `.cache/agents-visible-${name}.png`}); };
 let browser;
 try {
   await server.listen();
@@ -120,7 +121,7 @@ try {
     await expect(line.locator('.conversation-agent')).toHaveCount(0);
     const box = await line.boundingBox(); assert.ok(box.height <= 30, `one line per conversation (${box.height}px)`);
   }
-  await expect(lines.filter({hasText: 'Index the API'}).locator('.conversation-link')).toHaveAttribute('title', /Claude · claude-fable-5/);
+  await expect(lines.filter({hasText: 'Index the API'}).locator('.conversation-link')).toHaveAttribute('title', /Claude · Fable 5/);
   const fold = alpha.getByRole('button', {name: /^Fold the 3 conversations of Alpha feature/});
   await fold.click();
   await expect(lines).toHaveCount(0);
@@ -311,7 +312,7 @@ try {
   await phone.getByRole('dialog', {name: 'Actions'}).getByRole('button', {name: 'Pin', exact: true}).click();
   await expect(phone.locator('.group-pinned .remote-row')).toContainText('Deploy preview');
   await expect(agents.locator('[data-group="pinned"] .agent-row')).toHaveText([/Ship release notes/, /Deploy preview/], {timeout: 10_000});
-  await phone.screenshot({path: '.cache/agents-visible-phone-pinned.png'});
+  await reviewShot(phone, {path: '.cache/agents-visible-phone-pinned.png'});
   // Pins this phone kept on itself before the Runner kept them move to the Runner, once.
   const deviceId = [...f.remote.devices.keys()][0];
   await phone.evaluate(id => localStorage.setItem(`remote:${id}:pins:v1`, JSON.stringify(['review-session'])), deviceId);

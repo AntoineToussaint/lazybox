@@ -135,19 +135,59 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   }
   following.current=value;reader.view.following=value;setFollowingLatest(value);
  },[reader]);
- const loadEarlier=useCallback((pane:HTMLDivElement|null)=>{
+ const loadEarlier=useCallback((pane:HTMLDivElement|null,scrolling=false)=>{
   if(!hidden.current||prependHeight.current!==undefined)return;
   const {messages,end,visibleMessages}=range.current;
-  const start=Math.max(0,end-(following.current?Math.min(limit,visibleMessages+EARLIER_MESSAGES):visibleMessages+EARLIER_MESSAGES));
+  let start=Math.max(0,end-(following.current?Math.min(limit,visibleMessages+EARLIER_MESSAGES):visibleMessages+EARLIER_MESSAGES));
+  let nextEnd=Math.min(end,start+limit);
+  const bounds=pane?visibleBounds(pane,messages):undefined;
+  if(scrolling&&pane&&!following.current){
+   // Exchange offscreen rows at both ends so a wheel step through history
+   // does not double the native scrollbar range or evict the visible row.
+   const index=(bounds?.end??0)-1;
+   if(index>=0){
+    const available=end-visibleMessages-start;
+    const drop=Math.min(available,Math.floor((end-index-1)/2));
+    nextEnd=end-drop;
+    if(drop>0)start=nextEnd-visibleMessages;
+   }
+  }
+  // The mount budget never removes a visible row, including folded pages.
+  if(bounds)nextEnd=Math.max(nextEnd,bounds.end);
+  // An unchanged window has no layout commit to clear the pending height.
+  if(nextEnd===end&&nextEnd-start===visibleMessages)return;
   prependHeight.current=pane?.scrollHeight;
   if(pane)capture(pane);
-  // A folded page can put its last logical row at the top of the viewport.
-  // The mount budget may trim offscreen rows, never the text being read.
-  const nextEnd=Math.min(end,Math.max(start+limit,pane?visibleBounds(pane,messages).end:0));
   // A short tail may auto-fill the viewport while still following live output.
   if(nextEnd<messages.length)setFollowing(false);
   setEndId(following.current?'':messages[nextEnd-1]?.id||'');setVisibleMessages(nextEnd-start);
  },[reader,setFollowing]);
+ const loadLater=useCallback((scrolling:boolean)=>{
+  const pane=paneRef.current;
+  const {messages,end,visibleMessages}=range.current;
+  if(!pane||end>=messages.length||prependHeight.current!==undefined)return false;
+  let step=EARLIER_MESSAGES,drop=0;
+  const bounds=visibleBounds(pane,messages);
+  const start=Math.max(0,end-visibleMessages);
+  if(scrolling){
+   // Slide a full window forward instead of doubling the scrollbar range
+   // when paging near the bottom. Keep the visible rows and some history
+   // above the viewport so that reversing direction can still scroll.
+   const above=bounds.start<0?-1:bounds.start-start;
+   if(above>1){
+    step=Math.min(step,Math.floor(above/2));
+    drop=Math.min(step,messages.length-end);
+   }
+  }
+  capture(pane);prependHeight.current=pane.scrollHeight;
+  const nextEnd=Math.min(messages.length,end+step);
+  const desiredStart=Math.max(start+drop,nextEnd-limit);
+  const nextStart=bounds.start<0?desiredStart:Math.min(desiredStart,bounds.start);
+  setVisibleMessages(nextEnd-nextStart);
+  setEndId(messages[nextEnd-1].id);
+  return true;
+ },[reader]);
+ const loadLaterRef=useRef(loadLater);loadLaterRef.current=loadLater;
  // Within a screen of the top, the next step of history is mounted before the reader reaches it.
  const nearTop=(pane:HTMLDivElement)=>hidden.current>0&&(following.current
   ? pane.scrollHeight<=pane.clientHeight+1&&range.current.visibleMessages<limit
@@ -197,7 +237,11 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   // A compact history window can end without any room left to scroll.
   // In that case the user's input is the only signal: no scroll event fires.
   const resumeAtEdge=()=>{
-   if(range.current.end>=range.current.messages.length||pane.scrollHeight-pane.clientHeight-pane.scrollTop>1)return false;
+   if(pane.scrollHeight-pane.clientHeight-pane.scrollTop>1)return false;
+   if(range.current.end>=range.current.messages.length){
+    if(!following.current)setFollowing(true);
+    return false;
+   }
    return loadLaterRef.current(true);
   };
   const wheel=(event:WheelEvent)=>{
@@ -240,7 +284,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
    window.removeEventListener('keydown',key);window.removeEventListener('pointerup',releasePointer);window.removeEventListener('pointercancel',releasePointer);window.removeEventListener('pointermove',hover);
    window.removeEventListener('touchend',releaseTouch);window.removeEventListener('touchcancel',releaseTouch);
   };
- },[reader,setFollowing,shown]);
+ },[reader,setFollowing,loadLater,shown]);
  useLayoutEffect(()=>{
   const pane=paneRef.current;if(!shown||!pane)return;
   if(waitingForAnchor.current){
@@ -267,36 +311,10 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   if(nearTop(pane)){
    // Many hidden rows can leave successive pages shorter than the viewport.
    // Let layout and input settle between pages.
-   const frame=requestAnimationFrame(()=>{if(nearTop(pane))loadEarlier(pane);});
+   const frame=requestAnimationFrame(()=>{if(nearTop(pane))loadEarlier(pane,canPageAhead('up'));});
    return()=>cancelAnimationFrame(frame);
   }
  },[reader,messages,visibleMessages,endId,pendingCount,loadEarlier,shown]);
- const loadLater=useCallback((scrolling:boolean)=>{
-  const pane=paneRef.current;
-  const {messages,end,visibleMessages}=range.current;
-  if(!pane||end>=messages.length||prependHeight.current!==undefined)return false;
-  let step=EARLIER_MESSAGES,drop=0;
-  const bounds=visibleBounds(pane,messages);
-  const start=Math.max(0,end-visibleMessages);
-  if(scrolling){
-   // Slide a full window forward instead of doubling the scrollbar range
-   // when paging near the bottom. Keep the visible rows and some history
-   // above the viewport so that reversing direction can still scroll.
-   const above=bounds.start<0?-1:bounds.start-start;
-   if(above>1){
-    step=Math.min(step,Math.floor(above/2));
-    drop=Math.min(step,messages.length-end);
-   }
-  }
-  capture(pane);prependHeight.current=pane.scrollHeight;
-  const nextEnd=Math.min(messages.length,end+step);
-  const desiredStart=Math.max(start+drop,nextEnd-limit);
-  const nextStart=bounds.start<0?desiredStart:Math.min(desiredStart,bounds.start);
-  setVisibleMessages(nextEnd-nextStart);
-  setEndId(messages[nextEnd-1].id);
-  return true;
- },[reader]);
- const loadLaterRef=useRef(loadLater);loadLaterRef.current=loadLater;
  const showLater=()=>loadLater(false);
  const onScroll=(event:UIEvent<HTMLDivElement>)=>{
   if(!shown)return;
@@ -335,7 +353,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   }else if(!moreBelow&&moved>0&&gap<=1)setFollowing(true);
   measure(pane);reader.view.scrollTop=top;
   if(following.current)anchor.current=undefined;else capture(pane);
-  if(nearTop(pane))loadEarlier(pane);
+  if(nearTop(pane))loadEarlier(pane,canPageAhead('up'));
   else if(!following.current&&(pane.scrollTop<=1||gap<=1))settleEdge.current();
  };
  const goToTail=(count=INITIAL_MESSAGES)=>{

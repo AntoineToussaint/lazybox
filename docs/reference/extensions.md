@@ -51,7 +51,7 @@ second (twenty at once).
 | `lazybox.reminders.remove(id)` | `manage:reminders` | Cancels or dismisses the extension’s reminder. |
 | `lazybox.attention.list({offset?})` | `read:attention` | `{items: [{sessionId, conversationId, title, workspaceId, workspaceName, state, reason, line, at, unread}], counts, hasMore}` — `state` is `needs-input`, `failed`, `review`, `working` or `idle`. When `hasMore` is true, advance the offset by 100 to read the next history page. |
 | `lazybox.commands.list(sessionId)` | `read:commands` | `{commands: [{id, title, state, exitCode?, startedAt}]}` — `running`, `succeeded`, `failed`, `stopped` |
-| `lazybox.missions.list()` | `read:missions` | `{missions: [{id, title, canceled, awaitingReview, tasks: [{id, title, status, reason}]}]}` |
+| `lazybox.missions.list()` | `read:missions` | `{missions: [{id, title, canceled, accepted, unreadable, awaitingReview, tasks: [{id, title, status, reason, blockedBy, owner?}]}]}`. Current clients list prerequisite IDs and include the owner’s conversation title, session ID, role, whether the attempt ended, and whether its conversation can be opened (`owner.canOpen`). Deleted conversations and reserved workers have an empty session ID. On older clients without `canOpen`, offer Open only for an active owner with a session ID. Older clients omit `accepted`, `unreadable`, `blockedBy` and `owner`. Treat ownership as unknown when `blockedBy` is absent. |
 | `lazybox.usage.read({workspaceId?, series?})` | `read:usage` | `{totalUsd, unpriced, groups: [{workspaceId, workspaceName, conversationId, model, provider, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, usd, records}], series?}` — `inputTokens` is uncached input, the cache's reads and writes apart; `usd` is `null` when unpriced. With `series: true`, also `series: [{at, …the same fields, unpriced}]`: usage hour by hour (`at`, the hour's start in UTC), oldest first, counted as the groups are, so a period's spend is the sum of its hours. |
 | `lazybox.conversations.show(sessionId)` | `show:conversations` | `{shown: true}` once the window shows it |
 | `lazybox.messages.send(sessionId, text)` | `send:messages` | `{sent: true}` (text up to 32 000 characters) |
@@ -89,16 +89,16 @@ safe (show, focus or arrange): `inbox.open`, `attention.next`,
 
 | Command | What it does |
 | --- | --- |
-| `lazybox extension new <id> [--name N] [--example agent-board\|cost-dashboard]` | A starting extension (or a copy of an example) in the extensions folder; never replaces one. |
+| `lazybox extension new <id> [--name N] [--example ID]` | A starting extension (or a copy of an example) in the extensions folder; never replaces one. |
 | `lazybox extension validate [<id>\|PATH…]` | Each extension as the Runner reads it: problems as `file:line`, exit 2 when one does not load. |
 | `lazybox extension list` | Each extension and whether it is on, needs approval, asks for more or does not load. |
 | `lazybox extension path` | The extensions folder. |
 
-Approving happens in the app (Settings → Extensions, or the Extensions panel).
+Each installed extension has a **Details** page in Settings → Extensions and in the Extensions panel. The page shows its description, panels, access and available settings. Review and approve access in the app.
 
 ## Catalog listings and background workflows
 
-Choose `category` from Agents & conversations, Code & documentation, Workspace tools, Monitoring & costs, Notifications or Other for the main function, up to twelve `keywords` for search, and
+The bundled catalog uses Mission & Orchestration, Improve Agent Work, and Subscription Management. Choose the matching `category` for a new extension, up to twelve `keywords` for search, and
 `caption` for the preview description. Include a JPEG named `preview.jpg` in
 the extension folder, at most 32 KiB and 1280 pixels on either axis. Settings
 and the Extensions panel show it before approval. Older manifests are listed
@@ -107,10 +107,10 @@ with `node scripts/capture-extension-previews.mjs`.
 
 Archive reviews and coding-style interviews read bounded excerpts. When recent tool output fills the journal excerpt, the Runner retrieves the initiating user message from its turn index so the review still has the request and its citation.
 
-Clone Me uses the Runner-managed `answer:preferences` grant. Open **Teach Clone Me** in Settings → Extensions to describe coding style, testing expectations and decisions you want to make. The interview suggests explicit preferences found in retained messages. **Learn from recent conversations** asks a read-only assistant on your most recent coding account to infer preferences and tailor follow-up questions from bounded conversation excerpts. Saving shares the confirmed profile with coding agents. The interview lists saved answers by workspace and lets you forget individual answers. An owner can mark a non-secret answer for reuse in the same workspace. Before reusing it, the assistant checks the question, the saved answer and your current “ask me when” preferences. Authorization, disclosure, deployment, spending and destructive decisions stay with you. Older answers saved without a workspace are ignored. For new single-choice questions, the assistant considers choices named in your confirmed profile. Needs-input hooks fire immediately, including while the assistant is checking. A successful Clone Me answer resolves the pending question in the conversation.
+Clone Me uses the Runner-managed `answer:preferences` grant. Open **Teach Clone Me** on the Clone Me details page in Settings → Extensions to describe coding style, testing expectations and decisions you want to make. The interview suggests explicit preferences found in retained messages. **Learn from recent conversations** asks a read-only assistant on your most recent coding account to find explicit preferences and tailor follow-up questions from bounded conversation excerpts. Each suggested coding preference quotes a complete line you wrote, including its conditions. Inferred preferences can be explored in the interview. The same review proposes entries for **About you** (your background, your expertise per area, your strengths, what you are growing in, how to talk to you), each with the quote from your own messages it rests on; a proposal whose quote is not in a message you sent is dropped. Choose **Add** on the ones you accept. Saving shares the confirmed profile with coding agents. Saving only coding preferences keeps any About you edits made in Settings while the interview was open. If both editors change About you, the Runner asks you to reopen a stale interview before saving its changes. About you is the profile in Settings → Agents & workspaces ([ABOUT_YOU.md](../../ABOUT_YOU.md)). The interview lists saved answers by workspace and lets you forget individual answers. An owner can mark a non-secret answer for reuse in the same workspace. Before reusing it, the assistant checks the question, the saved answer and your current “ask me when” preferences. Authorization, disclosure, deployment, spending and destructive decisions stay with you. Older answers saved without a workspace are ignored. For new single-choice questions, the assistant considers choices named in your confirmed profile. Needs-input hooks fire immediately, including while the assistant is checking. A successful Clone Me answer resolves the pending question in the conversation.
 
 Compound Engineering uses `review:archives`. Archiving a workspace or
 conversation starts a read-only summary assistant with recent conversation
-excerpts and the source account. Its proposal appears in workspace Artifacts.
+excerpts and the source account. Workspace reviews reserve evidence space across recent conversations and preserve the latest user corrections alongside agent responses. New reusable lessons appear in workspace Artifacts with proposed edits and verification steps. A review that finds no new lesson finishes without publishing a proposal.
 For a standalone conversation, the proposal stays in History as **Compound Engineering · documentation review**. Closing a tab leaves the conversation running. Programs in actions.yaml can
 also subscribe to `workspace.archived` and `conversation.archived`.

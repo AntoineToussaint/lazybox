@@ -66,6 +66,9 @@ func (s *Service) ExplainOrchestrationProcess(_ context.Context, r *pb.ExplainOr
 		return nil, grpcError(codes.InvalidArgument, err)
 	}
 	out := &pb.OrchestrationProcessExplanation{EventType: r.EventType, Text: process.FormatReactions(r.EventType, reactions), Digest: e.Digest, Valid: e.Valid(), Issues: wireIssues(e.Issues)}
+	for _, issue := range e.Issues.Errors() {
+		out.Text += issue.String() + "\n"
+	}
 	for _, x := range reactions {
 		out.Reactions = append(out.Reactions, &pb.OrchestrationReaction{Kind: x.Kind, Path: x.Path, Condition: x.Condition, Role: x.Role, Permission: x.Permission, Scopes: x.Scopes, Manual: x.Manual, Limit: uint32(x.Limit), To: x.To, Emits: x.Emits, Summary: x.Summary})
 	}

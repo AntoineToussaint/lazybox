@@ -1,6 +1,7 @@
 package power
 
 import (
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources"
 	"path"
 	"slices"
 	"strconv"
@@ -85,11 +86,12 @@ type PullRequest struct {
 }
 
 type Mission struct {
-	ID        string `json:"id"`
-	Title     string `json:"title,omitempty"`
-	Task      string `json:"task,omitempty"`
-	TaskTitle string `json:"taskTitle,omitempty"`
-	Note      string `json:"note,omitempty"`
+	Origin    *sources.Origin `json:"origin,omitempty"`
+	ID        string          `json:"id"`
+	Title     string          `json:"title,omitempty"`
+	Task      string          `json:"task,omitempty"`
+	TaskTitle string          `json:"taskTitle,omitempty"`
+	Note      string          `json:"note,omitempty"`
 }
 
 // Summary is one line about the event, for Settings and the run's title.

@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { useEffect, useRef, useState } from 'react';
 import type { ViewStateStore } from '@lazybox/platform';
 import { readDraft, writeDraft, type ReviewDraft, type FileReference } from './view-state';
@@ -49,7 +50,7 @@ export function useComposerDraft(viewState: ViewStateStore | undefined, sessionI
     try {
       const pending = readDraft(viewState, sessionID);
       writeDraft(viewState, sessionID, { ...pending, followUp: text });
-    } catch (error) { onError(`Could not save the next draft: ${String(error)}`); }
+    } catch (error) { onError(`Could not save the next draft: ${humanError(error)}`); }
   };
 
   const snippet = useRef<{key:string; text:string} | undefined>(undefined);
@@ -88,7 +89,7 @@ export function useComposerDraft(viewState: ViewStateStore | undefined, sessionI
       if (!active) return;
       setMessage(''); setFiles([]); setMissingFiles([]); setUncertainSend('');
       sendAttempt.current = null;
-      setRestoring(false); onError(String(error));
+      setRestoring(false); onError(humanError(error));
     });
     return () => { active = false; };
   }, [viewState, sessionID]);
@@ -110,7 +111,7 @@ export function useComposerDraft(viewState: ViewStateStore | undefined, sessionI
         saved.current = undefined;
         if (binary.length) onError('Attachment available in this window only. Local draft storage is unavailable.');
       });
-    } catch (e) { onError(`Could not save this window's draft: ${String(e)}`); }
+    } catch (e) { onError(`Could not save this window's draft: ${humanError(e)}`); }
   };
 
   return { followUp, followUpText, setFollowUp, editFollowUp, snippet, reviewDrafts, restoring, message, setMessage, files, setFiles, missingFiles, setMissingFiles, uncertainSend, setUncertainSend, sendAttempt, persistDraft };

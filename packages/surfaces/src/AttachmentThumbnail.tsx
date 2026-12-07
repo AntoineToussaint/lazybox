@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes } from 'react';
 import { createPortal } from 'react-dom';
 import { ImageCache, PREVIEWABLE, formatBytes, loadImage, placePreview, releaseImage, type LoadedImage, type PreviewPlacement } from './attachment-images';
-import { SENT_TEXT_PREVIEW_BYTES, boxIcon, boxKind, boxSubtitle, deliveryNote, isPastedName, languageOfName, pastedTextOf, pdfPageCount, replaceText, textSummary } from './attachment-boxes';
+import { SENT_TEXT_PREVIEW_BYTES, attachmentLanguage, boxIcon, boxKind, boxSubtitle, deliveryNote, isPastedName, pastedTextOf, pdfPageCount, replaceText, textSummary } from './attachment-boxes';
 import { ActionMenu } from './ActionMenu';
 import { CardBox, DetailsPreview, HOVER_DELAY_MS, TextPreview, TextViewer, boxKeys } from './AttachmentBox';
 import { ImageLightbox } from './ImageLightbox';
@@ -127,14 +127,14 @@ function useFileText(file: File): string | undefined {
 }
 
 /** The size of a text preview card: wide enough for code, as tall as its lines up to a bound that sits above the composer. */
-const textPreviewSize = (lines = 0) => ({ width: 560, height: Math.min(340, 54 + Math.max(1, lines) * 17) });
+const textPreviewSize = (lines = 0) => ({ width: 800, height: Math.min(480, 54 + Math.max(1, lines) * 20) });
 
 function ComposerText({ file, item, disabled, onRemove, onMove, onReplace, onInline }: { file: File } & ComposerBoxActions) {
   const text = useFileText(file);
   const [viewing, setViewing] = useState(false);
-  const pasted = isPastedName(file.name), language = languageOfName(file.name);
+  const pasted = isPastedName(file.name), language = attachmentLanguage(file.name, text);
   const summary = text !== undefined ? textSummary(text) : undefined;
-  const subtitle = boxSubtitle({ name: file.name, size: file.size, kind: 'text', lines: summary?.lines });
+  const subtitle = boxSubtitle({ name: file.name, size: file.size, kind: 'text', lines: summary?.lines, language });
   const title = pasted ? summary?.title || 'Pasted text' : file.name;
   const inline = onInline && text !== undefined ? () => onInline(text) : undefined;
   const menu = <ActionMenu className="attachment-menu" label={`More for ${pasted ? 'the pasted text' : file.name}`}>
@@ -277,9 +277,9 @@ function SentText({ file }: { file: SentFile & { path: string } }) {
       .then(value => { if (alive) setText(value); }, error => { if (alive) setFailed(error instanceof Error ? error.message : String(error)); });
     return () => { alive = false; };
   }, [visible, file.path, api]);
-  const pasted = isPastedName(file.name), language = languageOfName(file.name), note = deliveryNote(file.delivery);
+  const pasted = isPastedName(file.name), language = attachmentLanguage(file.name, text), note = deliveryNote(file.delivery);
   const summary = text !== undefined ? textSummary(text) : undefined;
-  const subtitle = boxSubtitle({ name: file.name, size: file.size, kind: 'text', lines: summary?.lines });
+  const subtitle = boxSubtitle({ name: file.name, size: file.size, kind: 'text', lines: summary?.lines, language });
   return <li ref={holder} className="attachment-chip box" data-kind="text" title={failed ? `Preview unavailable: ${failed}` : undefined}>
     <CardBox icon={boxIcon('text', file.name)} title={pasted ? summary?.title || 'Pasted text' : file.name} subtitle={subtitle} label={`Open ${pasted ? subtitle : `${file.name}, ${subtitle}`}`} variant="sent" note={note}
       state={text === undefined && !failed ? 'loading' : 'ready'}

@@ -541,7 +541,7 @@ func (b *Bench) settleOwner(ctx context.Context, id, resolution string) error {
 			errs = append(errs, b.endInterrupted(ctx, record, attachment, ownershipNotice(resolution)))
 		}
 		b.mu.Lock()
-		delete(b.archives, id)
+		b.forgetArchiveLocked(id)
 		b.mu.Unlock()
 	}
 	if b.Collections != nil {

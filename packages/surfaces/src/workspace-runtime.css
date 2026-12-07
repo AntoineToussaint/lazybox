@@ -29,7 +29,7 @@
 @keyframes run-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.run-dot,.run-state-dot.is-live,.run-spinner,.preview-progress{animation:none!important}}
 .run-control .run-menu{display:flex}
-.workspace-header-actions .run-control .run-menu>summary{display:flex;align-items:center;justify-content:center;width:26px;height:100%;padding:0;border-radius:0 var(--control-radius,6px) var(--control-radius,6px) 0;opacity:1}
+.workspace-context-tools .run-control .run-menu>summary{display:flex;align-items:center;justify-content:center;width:26px;height:100%;padding:0;border-radius:0 var(--control-radius,6px) var(--control-radius,6px) 0;opacity:1}
 .run-control .run-menu>.action-popover{width:300px}
 .run-menu-row{display:flex;align-items:center;gap:2px}
 .workspace-shell .run-menu-row>button{border:0;background:transparent;border-radius:4px;font-size:calc(12px * var(--text-scale));padding:7px 8px;margin:0}

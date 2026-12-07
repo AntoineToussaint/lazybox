@@ -13,6 +13,7 @@ import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { testViteCache } from './fixtures/vite-cache.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture = await startRunnerFixture();
 const server = await createServer({ ...testViteCache(import.meta.url), configFile: false, root: fileURLToPath(new URL('../apps/web', import.meta.url)), plugins: [react()], server: { host: '127.0.0.1', port: 0, proxy: { '/lazybox.bench.v1.RunnerService/': { target: fixture.url } } } });
 const mutations = method => fixture.mutations.filter(m => m.method === method);
@@ -31,6 +32,7 @@ try {
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Missions', exact: true }).click();
   const panel = page.getByRole('region', { name: 'Missions and tasks', exact: true });
   await expect(panel).toBeVisible();
+  await expect(page.getByRole('navigation', {name:'Pages'}).getByRole('button').first()).toHaveText('Work');
   await expect(page.locator('.workspace-tools')).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('button', {name: 'Missions', exact: true})).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('tab',{name:'Missions',exact:true})).toHaveCount(0);
@@ -61,17 +63,17 @@ try {
     if (createKeys.length === 1) await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({code:'unavailable',message:'Retry creation'}) });
     else await route.continue();
   });
-  await panel.getByRole('button', { name: 'Create mission' }).click();
-  await expect(panel.getByRole('alert')).toContainText('Retry creation');
+  // A Runner briefly unavailable: the creation is resent with its request key once it answers, with no error.
   await panel.getByRole('button', { name: 'Create mission' }).click();
   await expect.poll(() => createKeys.length).toBe(2);
+  await expect(panel.getByRole('alert')).toHaveCount(0);
   assert.equal(createKeys[0],createKeys[1]);
   await page.unroute('**/CreateMission');
   await expect(panel.getByRole('heading', { name: 'Ship the parser split' })).toBeVisible();
   releaseList.resolve();
   await listFinished.promise;
   await page.unroute('**/ListMissions');
-  await expect(panel.locator('.mission-process')).toHaveText('One agent per task · you accept each task');
+  await expect(panel.getByText('Ship the parser split', {exact:true})).toHaveCount(1);
   await expect(panel.getByRole('heading', { name: 'Start with one task' })).toBeVisible();
   await expect(panel.locator('.mission-column')).toHaveCount(0);
 
@@ -96,10 +98,10 @@ try {
     await route.fetch();
     await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({code:'unavailable', message:'Task response lost'}) });
   });
-  await panel.getByRole('button', { name: 'Add task', exact: true }).click();
-  await expect(panel.getByRole('alert').first()).toContainText('Task response lost');
+  // The lost answer is resent with the same operation id once the Runner answers: one task, no error.
   await panel.getByRole('button', { name: 'Add task', exact: true }).click();
   await expect.poll(() => taskKeys.length).toBe(2);
+  await expect(panel.getByRole('alert')).toHaveCount(0);
   assert.equal(taskKeys[0], taskKeys[1]);
   await page.unroute('**/UpdateMission');
   await panel.getByRole('button', { name: 'Done', exact: true }).click();
@@ -112,7 +114,7 @@ try {
   await expect(card('Document the parser').locator('.mission-status')).toHaveText('Blocked');
   await expect(card('Document the parser').locator('.mission-reason')).toHaveText('Waiting for “Split the parser”');
   await expect(card('Split the parser').locator('.trust-badge')).toHaveCount(0);
-  await page.screenshot({ path: '/tmp/lazybox-missions-ready.png' });
+  await reviewShot(page, { path: '/tmp/lazybox-missions-ready.png' });
 
   // Assign to a new conversation in this workspace, with the brief sent.
   await card('Split the parser').getByRole('button', { name: 'Assign…' }).click();
@@ -123,7 +125,7 @@ try {
   await expect(assign.getByRole('button', { name: 'Start conversation' })).toBeDisabled();
   await assign.getByLabel('Workspace').selectOption('alpha');
   await expect(assign.getByLabel('Brief to send')).toContainText('Done when: go test passes');
-  await page.screenshot({ path: '/tmp/lazybox-missions-assign.png' });
+  await reviewShot(page, { path: '/tmp/lazybox-missions-assign.png' });
   await assign.getByRole('button', { name: 'Start conversation' }).click();
   await expect(assign).toHaveCount(0);
   const sent = updates().find(u => u.assign);
@@ -154,6 +156,8 @@ try {
   const mission = fixture.missions.missions[0], task = mission.tasks[0];
   mission.plans.push({ id: 'plan-delivery', grantId: '', state: 'approved', summary: 'Catalog', tasks: [], created: {}, contract: { artifactId: 'spec-catalog', version: 3, digest: 'sha256:spec', acceptanceCriteria: ['[storage, required] Duplicate inserts keep one item', '[generate, required] The catalog service is generated', '[api, required] An authorized client reads the item'] } });
   const run = (id, reference, fields) => ({ id, source: 'command', reference, commandId: reference.split('/')[1], output: 'available', ...fields });
+  mission.origin = { ref: { provider: 'github', key: 'fixture-team/api#812' }, title: 'Split the parser', url: 'https://github.com/fixture-team/api/issues/812', kind: 'issue' };
+  await expect(panel.getByRole('link', { name: /Started from fixture-team\/api#812/ })).toBeVisible({timeout: 15000});
   const outcome = { contract: { artifactId: 'spec-catalog', version: 3, digest: 'sha256:spec', schema: 'spec.v2', criteria: [] }, attempt: 'attempt-1', conversationId: taskSession, missionId: mission.id, taskId: task.id, current: 'candidate:2', decision: '',
     candidates: [{ candidate: 'candidate:2', current: true, verdict: 'blocked', criteria: [
       { id: 'storage', expected: 'Duplicate inserts keep one item', required: true, state: 'passed', evidence: [run('run:s/1', `run:${taskSession}/storage-run`, { exitCode: 0, assertion: 'passed', state: 'passed' })] },
@@ -174,7 +178,7 @@ try {
   await expect(split.locator('.trust-badge')).toHaveText('Claimed');
   await expect(split.locator('.trust-badge')).toHaveAttribute('title', /nothing the Runner saw backs it/);
   await expect(split.getByRole('button', { name: 'Accept' })).toBeVisible();
-  await page.screenshot({ path: '/tmp/lazybox-missions-claimed.png' });
+  await reviewShot(page, { path: '/tmp/lazybox-missions-claimed.png' });
 
   // The inbox counts it and offers the decision, with what backs the report:
   // the Inbox is the Agents panel under Workspaces, the decision on top, focused.
@@ -190,9 +194,18 @@ try {
   await expect(awaiting.locator('.trust-badge')).toHaveText('Claimed');
   await expect(awaiting.locator('.delivery-verdict')).toHaveText(/Blocked · generate blocked, api not run/, { timeout: 15_000 });
   await expect(inbox.locator('.agents-summary')).toHaveText('1 waiting for you');
+  const pending = fixture.missions.create('Use repository process');
+  Object.assign(pending, { pendingProcessDigest: 'sha256:fixture', processSource: 'api/.lazybox/process.yaml', pendingProcessYaml: 'name: fixture' });
+  const processes = inbox.getByRole('region', { name: 'Repository processes' });
+  await processes.getByText(pending.processSource).click();
+  await expect(processes).toContainText('name: fixture');
+  await processes.getByRole('button', { name: 'Allow this process version' }).click();
+  await expect(processes).toHaveCount(0);
+  assert.equal(pending.pendingProcessDigest, '');
 
   const reopenBoard = async () => {
     await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Missions', exact: true }).click();
+  await page.locator('.mission-directory-row').filter({hasText:'Ship the parser split'}).first().click();
   };
   await reopenBoard();
   // A passing run makes it observed; checks passing on the PR verify it.
@@ -210,9 +223,10 @@ try {
   await split.locator('.mission-evidence .evidence-chip').filter({ hasText: 'exit 1' }).click();
   await expect(page.locator('.panel-console')).toContainText('exit 1');
   await expect(page.getByRole('combobox', { name: 'Session', exact: true })).toHaveValue(taskSession);
-  await page.screenshot({ path: '/tmp/lazybox-missions-verified.png' });
+  await reviewShot(page, { path: '/tmp/lazybox-missions-verified.png' });
   // The expanded card lists every criterion; a delivery evidence chip opens that run.
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Missions', exact: true }).click();
+  await page.locator('.mission-directory-row').filter({hasText:'Ship the parser split'}).first().click();
   const verdict = split.locator('details.delivery-verdict');
   if (!(await verdict.isVisible())) await split.getByRole('button', { name: 'Split the parser', exact: true }).click();
   await expect(verdict).toContainText('Open: generate (blocked), api (not run)');
@@ -220,13 +234,15 @@ try {
   await expect(verdict).toContainText('Earlier files: Failing');
   await verdict.locator('.evidence-chip').filter({ hasText: 'blocked · prerequisite · exit 1' }).click();
   await expect(page.locator('.panel-console')).toContainText('exit 1');
-  await page.screenshot({ path: '/tmp/lazybox-missions-delivery.png' });
+  await reviewShot(page, { path: '/tmp/lazybox-missions-delivery.png' });
 
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Missions', exact: true }).click();
+  await page.locator('.mission-directory-row').filter({hasText:'Ship the parser split'}).first().click();
   // Accepted from the inbox: done, accepted; the dependent task is ready.
   await inboxButton.click();
+  await expect(awaiting.getByRole('link', {name: /Started from fixture-team\/api#812/})).toBeVisible();
   await expect(awaiting.locator('.trust-badge')).toHaveText('Verified');
-  await page.screenshot({ path: '/tmp/lazybox-missions-inbox.png' });
+  await reviewShot(page, { path: '/tmp/lazybox-missions-inbox.png' });
   await awaiting.getByRole('button', { name: 'Accept' }).click();
   await expect(awaiting).toHaveCount(0);
   await expect(inboxButton).not.toHaveAccessibleName(/awaits acceptance/);
@@ -289,25 +305,37 @@ try {
   await expect(docs.locator('.mission-status')).toHaveText('Needs you');
 
   // A second mission; the choice is kept across a reload.
+  await panel.getByRole('button', { name: 'All missions' }).click();
   await panel.getByRole('button', { name: 'New mission' }).click();
   await panel.getByLabel('Outcome').fill('Speed up startup');
   await panel.getByRole('button', { name: 'Create mission' }).click();
   await expect(panel.getByRole('heading', { name: 'Speed up startup' })).toBeVisible();
-  // The mission picker is the app's menu, each mission with its summary.
-  await panel.getByLabel('Mission: Speed up startup', { exact: true }).click();
-  await page.getByRole('group', { name: 'Mission: Speed up startup menu' }).getByRole('button', { name: /^Ship the parser split\s*1 needs you · 1 of 2 done$/ }).click();
-  await expect(panel.getByLabel('Mission: Ship the parser split', { exact: true })).toBeVisible();
+  await panel.getByRole('button', {name: 'Add first task'}).click();
+  await panel.getByLabel('Task', {exact: true}).fill('Profile startup');
+  await panel.getByRole('button', {name: 'Add task', exact: true}).click();
+  await panel.getByRole('button', {name: 'More actions for Profile startup'}).click();
+  await panel.getByRole('menuitem', {name: 'Cancel task…'}).click();
+  await page.getByRole('dialog').getByRole('button', {name: 'Cancel task', exact:true}).click();
+  await expect(panel.locator('.mission-summary')).toHaveText('All tasks canceled');
+  await expect(panel.locator('.mission-columns')).toBeHidden();
+  await expect(panel.getByRole('button', {name: 'Add task', exact:true})).toBeVisible();
+  await panel.getByText('Canceled tasks (1)', {exact:true}).click();
+  await expect(panel.locator('.mission-card')).toContainText('Profile startup');
+  await panel.getByRole('button', { name: 'All missions' }).click();
+  await panel.locator('.mission-directory-row').filter({hasText:'Ship the parser split'}).click();
+  await expect(panel.getByRole('heading', {name:'Ship the parser split'})).toBeVisible();
   await drainPageErrors(errors);assert.deepEqual(errors, []);
   await page.reload();
+  await page.locator('.mission-directory-row').filter({hasText:'Ship the parser split'}).click();
   await expect(page.getByRole('region', { name: 'Missions and tasks', exact: true }).getByRole('heading', { name: 'Ship the parser split' })).toBeVisible();
 
   // Docked narrow, columns stack and nothing scrolls sideways; on a phone too.
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole('navigation', {name: 'Pages'}).getByRole('button', {name: 'Workspaces', exact: true})).toBeVisible();
+  await expect(page.getByRole('navigation', {name: 'Pages'}).getByRole('button', {name: 'Work', exact: true})).toBeVisible();
   const body = page.locator('.missions-body');
   await expect(body).toBeVisible();
   assert.ok(await body.evaluate(node => node.scrollWidth <= node.clientWidth + 1), 'no sideways scroll on a phone');
-  await page.screenshot({ path: '/tmp/lazybox-missions-phone.png', fullPage: false });
+  await reviewShot(page, { path: '/tmp/lazybox-missions-phone.png', fullPage: false });
   await drainPageErrors(errors);assert.deepEqual(errors, []);
   const popup = page.waitForEvent('popup');
   await panel.getByRole('button', {name: 'Detach mission'}).click();
@@ -334,8 +362,19 @@ try {
   await expect(conversationVerdict.locator('.delivery-criteria')).toBeHidden();
   await conversationVerdict.locator('summary').click();
   await expect(conversationVerdict.locator('.delivery-criteria li')).toHaveCount(3);
-  await workspace.screenshot({ path: '/tmp/lazybox-missions-conversation-verdict.png' });
-  console.log('missions: create, assign, evidence, report, accept and changes requested pass');
+  await reviewShot(workspace, { path: '/tmp/lazybox-missions-conversation-verdict.png' });
+  await detached.getByRole('button', { name: 'Delete mission…' }).click();
+  const deletion = detached.getByRole('dialog', { name: /Delete .*Ship the parser split/ });
+  await expect(deletion).toBeVisible();
+  await deletion.getByRole('button', { name: 'Back' }).click();
+  await expect(missionHeading).toBeVisible();
+  await detached.getByRole('button', { name: 'Delete mission…' }).click();
+  await deletion.getByRole('button', { name: 'Delete mission', exact: true }).click();
+  await expect(missionHeading).toHaveCount(0);
+  assert.ok(updates().some(update => update.delete === true));
+  await detached.reload();
+  await expect(detached.getByRole('status').filter({ hasText: 'This Mission is unavailable' })).toBeVisible();
+  console.log('missions: create, assign, evidence, report, accept, changes requested and delete pass');
 } finally {
   await browser?.close();
   await server.close();

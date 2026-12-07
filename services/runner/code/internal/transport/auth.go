@@ -100,6 +100,11 @@ var agentRPCs = map[string]func(agents AgentCredentials, who principal, req any)
 		r, ok := req.(*pb.CommandRequest)
 		return ok && ownsCommand(agents, who.session, r.CommandId)
 	},
+	// `lazybox wait ID` blocks until one of the execution's own commands ends.
+	pb.RunnerService_WaitCommand_FullMethodName: func(agents AgentCredentials, who principal, req any) bool {
+		r, ok := req.(*pb.CommandRequest)
+		return ok && ownsCommand(agents, who.session, r.CommandId)
+	},
 	pb.RunnerService_ListCommands_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
 		r, ok := req.(*pb.ListCommandsRequest)
 		return ok && r.SessionId != "" && r.SessionId == who.session
@@ -135,6 +140,10 @@ var agentRPCs = map[string]func(agents AgentCredentials, who principal, req any)
 	},
 	// The request is recorded on the asking execution's own conversation and
 	// workspace, which the Runner derives from the execution, never the request.
+	pb.RunnerService_GetPullRequestEvidence_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
+		r, ok := req.(*pb.SessionRequest)
+		return ok && r.SessionId != "" && r.SessionId == who.session
+	},
 	pb.RunnerService_RequestRepository_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
 		r, ok := req.(*pb.RequestRepositoryRequest)
 		return ok && r.SessionId != "" && r.SessionId == who.session
@@ -180,6 +189,12 @@ var agentRPCs = map[string]func(agents AgentCredentials, who principal, req any)
 		asker, err := agents.AskSession(r.AskId)
 		return err == nil && asker == who.session
 	},
+	// An agent proposes an entry for the person's profile for its own
+	// execution; adding or dismissing one is the owner's.
+	pb.RunnerService_ProposeAboutYou_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
+		r, ok := req.(*pb.ProposeAboutYouRequest)
+		return ok && r.SessionId != "" && r.SessionId == who.session
+	},
 	pb.RunnerService_WaitRepositoryRequest_FullMethodName: func(agents AgentCredentials, who principal, req any) bool {
 		r, ok := req.(*pb.WaitRepositoryRequestRequest)
 		if !ok || r.RequestId == "" {
@@ -212,6 +227,10 @@ var agentRPCs = map[string]func(agents AgentCredentials, who principal, req any)
 		r, ok := req.(*pb.SpawnAgentRequest)
 		o, can := orchestration(agents)
 		return ok && can && r.SessionId != "" && r.SessionId == who.session && o.OrchestratorGrant(who.session)
+	},
+	pb.RunnerService_AgentMissionBoard_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
+		r, ok := req.(*pb.AgentMissionBoardRequest)
+		return ok && r.SessionId != "" && r.SessionId == who.session
 	},
 	pb.RunnerService_ListAgentLineage_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
 		r, ok := req.(*pb.AgentLineageRequest)
@@ -262,8 +281,14 @@ var agentRPCs = map[string]func(agents AgentCredentials, who principal, req any)
 	// the person decides it (UpdateMission, owner only).
 	pb.RunnerService_ProposePlan_FullMethodName: func(agents AgentCredentials, who principal, req any) bool {
 		r, ok := req.(*pb.ProposePlanRequest)
+		if !ok || r.SessionId == "" || r.SessionId != who.session {
+			return false
+		}
+		if b, ok := agents.(interface{ CanProposePlan(string) bool }); ok {
+			return b.CanProposePlan(who.session)
+		}
 		o, can := orchestration(agents)
-		return ok && can && r.SessionId != "" && r.SessionId == who.session && o.OrchestratorGrant(who.session)
+		return can && o.OrchestratorGrant(who.session)
 	},
 }
 
@@ -429,7 +454,7 @@ func agentDenial(method string) string {
 	name := method[strings.LastIndex(method, "/")+1:]
 	switch method {
 	case pb.RunnerService_ProposePlan_FullMethodName:
-		return "proposing a plan requires an active Orchestrator grant for your own conversation"
+		return "proposing a plan requires an active Orchestrator grant or the mission planner assignment for your own conversation"
 	case pb.RunnerService_SendAgentMessage_FullMethodName, pb.RunnerService_WaitAgents_FullMethodName, pb.RunnerService_StopChildAgent_FullMethodName:
 		return "refused: you reach only the agents you started, and your own parent: `lazybox agents ls` lists them"
 	}
@@ -444,13 +469,15 @@ func agentDenial(method string) string {
 // owner is the bearer in the owner's endpoint file; agents verifies scoped
 // execution and terminal credentials, and nil accepts the owner alone.
 func LocalAuthority(owner string, agents AgentCredentials) []grpc.ServerOption {
+	// Authorized calls only take a slot: a refused one costs nothing more.
+	admission := NewAdmission(admissionSlots, admissionWait)
 	return []grpc.ServerOption{
 		grpc.ChainUnaryInterceptor(func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 			who, err := authorize(ctx, owner, agents, info.FullMethod, req)
 			if err != nil {
 				return nil, err
 			}
-			return handler(context.WithValue(ctx, principalKey{}, who), req)
+			return admission.Unary(context.WithValue(ctx, principalKey{}, who), req, info, handler)
 		}),
 		grpc.ChainStreamInterceptor(func(srv any, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
 			who, err := authorize(stream.Context(), owner, agents, info.FullMethod, nil)

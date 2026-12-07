@@ -27,13 +27,14 @@ type Check struct {
 // PullRequestStatus is everything the PR loop shows about a branch's pull
 // request. Found is false when the branch has none; DefaultBranch is still set.
 type PullRequestStatus struct {
-	DefaultBranch string
-	Found         bool
-	Number        int64
-	Title, URL    string
-	State         string // open, closed or merged
-	Draft         bool
-	Base, HeadSHA string
+	Labels, ChangeImpacts []string
+	DefaultBranch         string
+	Found                 bool
+	Number                int64
+	Title, URL            string
+	State                 string // open, closed or merged
+	Draft                 bool
+	Base, HeadSHA         string
 	// Head is the pull request's head branch.
 	Head           string
 	MergeableState string

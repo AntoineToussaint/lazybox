@@ -35,6 +35,15 @@ GitHub API connection supplies repository discovery/import and issue/PR lists.
    Ignored generated directories (`node_modules/`, `build/`, `dist/`, `target/`,
    `coverage/`, `.next/`, and `.cache/`) are removed with the checkout at any depth.
    Tracked edits inside them still block removal. Conversations and existing worktrees remain in place.
+6. **A workspace whose setup did not finish recovers.** Adding repositories only provisions unfinished worktrees. A missing source for an already provisioned member does not block another addition. A repository request stays pending until Git verifies the requested worktree. If recovery finishes an earlier addition, its setup runs and its waiting request receives the existing checkout. Starting a session still verifies all members. If creating it or an
+   earlier addition failed (or a Runner stopped mid-setup), the next addition
+   first finishes that pinned plan, validating the worktrees already made and
+   never recreating one. If the cause is gone, the addition proceeds. If not,
+   it is refused with the reason ("this workspace's setup did not finish and
+   retrying it failed: …") and plans nothing new. Removing the repository that
+   reason names is allowed in that state and returns the workspace to ready.
+   A workspace holds at most 64 repositories and takes at most 128 additions;
+   either limit is named when it refuses.
 
 **Connections & folders** expands inside the picker: connect GitHub or choose a
 folder to discover existing checkouts. There is no registration/import step and
@@ -75,6 +84,16 @@ remain reusable after a later failure; retrying the same request does not clone
 again or create another workspace. An empty Git repository needs an initial
 commit before Lazybox can create its worktree. Create the commit, push it if
 the repository has a remote, then retry the same request.
+
+A request using the default starting point can resume a free local branch
+previously owned by a deleted workspace. The worktree opens at the existing
+branch tip. Changes compares it with the common ancestor of that tip and the
+repository's default branch. An unrelated local branch, a branch reserved by a
+current workspace or checked out in another Git worktree, or a request with an
+explicit starting point and an existing branch name requires a different name.
+Workspace deletion retains local branches so their commits remain available.
+Automatic branch deletion is outside this workflow. The existing
+`DeleteLocalBranch` RPC is retained for client compatibility.
 
 ### Start from another branch
 
@@ -124,7 +143,10 @@ origin instead (`internal/runner/start_from.go`):
   B` (with `--from` for an issue too) applies B to every repository.
   `lazybox conversation new --workspace new --start-from B` starts the new
   workspace's repositories from origin's B, fetched first, instead of the
-  asking workspace's branches; the person sees it on the request.
+  asking workspace's branches. Add `--repo OWNER/NAME` or a catalog identity
+  to start with only that repository. The approval shows the source. Edit can
+  change the repository and branch, including after a branch lookup fails.
+  Explicit repository requests require approval even with an orchestrator grant.
 
 ## When an agent needs another repository
 
@@ -157,6 +179,7 @@ in the Inbox. The card offers:
   request's id), with its progress in the card. A retried click is the same
   addition. A folder outside the catalog is registered first, as **Choose
   folder…** does.
+- **Refresh repositories** (`r`) refreshes discovery when the request has no match. An exact GitHub owner/repository match enables **Add** on the card. Otherwise the picker opens with the request search.
 - **Choose another…** (`c`): the **Add repositories** picker, searching for
   the likely repositories with the match preselected.
 - **Decline…** (`n`): with an optional reason the agent is told.
@@ -177,6 +200,42 @@ workspace; `WaitRepositoryRequest` reaches only the execution's own requests;
 `ListWorkspaceRepositories` only its workspace). Adding and declining stay the
 owner's; a workspace terminal can do none of it. A conversation may have three
 requests waiting at once and make ten an hour.
+
+## Where workspace sources live
+
+A workspace's checkouts are Git worktrees. Their history, their branches and
+each checkout's own Git state (its index, its HEAD) live in the **source
+copy** they were made from, not in the workspace's folder. Delete the source
+copy and every workspace made from it breaks at once, though its files are
+still on disk.
+
+So the source copies workspaces depend on are Lazybox's own, inside the
+Runner's state at `<state>/repositories/<id>/source.git`:
+
+- **Imported from GitHub**: cloned there directly.
+- **A bare copy registered outside the state** (made by an older Lazybox, or
+  by hand, of a GitHub repository): **adopted**. Lazybox clones it into the
+  state (`git clone --bare --local`, then every ref, so commits nobody pushed
+  come too), moves each workspace checkout made from it over (its worktree
+  entry is recreated in the new copy with its branch, index and HEAD; its
+  files are not touched), then points the registration and the workspaces at
+  the new copy. New workspaces use it. The outside folder is never changed or
+  deleted: once adopted, deleting it breaks nothing.
+- **The person's own checkout registered by folder**: left where it is. It is
+  their [home checkout](#home-checkouts): their branches, logins and dev
+  servers live there, and Lazybox never changes it. Workspaces made from it
+  depend on it; deleting it is the person's call.
+
+Adoption runs when the Runner starts, for every registration, and when a bare
+copy is registered. It is one migration per repository under the workspaces'
+lock, all or nothing, and may run again. It refuses, changing nothing and
+logging why (`repositories: … kept its source copy at …`), when Git is busy in
+a checkout (an `index.lock`), when a checkout is not a worktree of that copy,
+when the copy would lack any ref, or when the destination holds something
+Lazybox did not make; the next start tries again. A registration the Runner's
+configuration names, or one that is not a GitHub repository (its identity
+depends on where its copy is), is never adopted. The code is
+`services/runner/code/internal/runner/collections/adopt.go`.
 
 ## Home checkouts
 
@@ -365,7 +424,10 @@ an entry of its own: the removed entry stays, hidden, because the workspaces
 made from it name its Git directory and need it to be deleted. The library persists across Runner restarts. A registered
 repository whose folder is missing at startup (moved, deleted, unmounted) is
 marked unavailable instead of stopping the Runner: every workspace still
-loads, and creating a workspace from it says why it cannot. Adding the
+loads, and creating a workspace from it says why it cannot. A folder that
+comes back at the same path (put back, re-cloned, remounted) is opened again
+the next time anything needs it: its workspaces attach sessions, start and
+delete again without a Runner restart. Adding the
 repository again fixes it: from the same path it is the same entry again; from
 a new path (the folder was moved) the working clone gets an entry of its own
 and the unavailable one is hidden, kept for the workspaces made from it. A checkout needs an
@@ -520,14 +582,14 @@ extension seam, not a downloadable plugin sandbox or an orchestration scheduler.
 Future orchestration modules must call Runner-owned execution APIs; window
 lifecycle and layout must never own agent lifecycle.
 
-**Run** in the header starts the workspace's default action (a dev server, say)
+**Run** in the workspace bar starts the workspace's default action (a dev server, say)
 from its repositories' committed `.lazybox/workspace.yaml`; **Actions** and
 **Preview** panels list, control and show them. Each workspace gets its own
 block of ports, setup runs after its worktrees are created and an archive
 script before it is deleted, all once you approved the scripts. See
 [WORKSPACE_RUNTIME.md](WORKSPACE_RUNTIME.md).
 
-**Terminal** in the header opens your login shell in the workspace, on the
+**Terminal** in the workspace bar opens your login shell in the workspace, on the
 Runner, in a Terminal panel docked beside the work; the panel can also open one
 in a repository. The shell keeps running when the window closes or the Runner
 restarts. See [TERMINALS.md](TERMINALS.md).
@@ -769,7 +831,7 @@ any workspace page; chat has a compact context/usage disclosure. Select
 **Metered · track workspace cost** in a new session's gateway options. Direct
 sessions retain provider-reported observations where supported.
 
-The **Processes** panel (also from **Panels** in the workspace header) lists
+The **Processes** panel (also from **Panels** in the workspace bar) lists
 every agent, managed command and terminal the Runner hosts, across workspaces,
 with PID, uptime, CPU and memory: open, attach to (tmux) or stop any of them, and
 clean up processes no Runner supervises. See
@@ -1007,7 +1069,7 @@ Codex requires bounded thread forks. Claude uses the saved native assistant mess
 boundaries of another provider or account and retry prompts with attachments
 are currently unavailable.
 
-After installing and approving **Edit messages** in Extensions, **Edit** on one of your messages (or **Edit message** in its menu) changes it
+With an enabled extension approved to edit delivered messages, **Edit** on one of your messages (or **Edit message** in its menu) changes it
 in the same conversation instead of starting another one: the message becomes
 a text box where it stands, Enter sends and Escape gives up. Sending stops the
 agent and cancels the commands it was running, removes what came after the
@@ -1168,6 +1230,33 @@ breathes; nothing moves under reduced motion. Rows use the Runner's
 `AgentActivity.phase`, `tool` and `phase_since_unix_millis`; the open chat
 refines them from its journal.
 
+The mark answers one question at a glance: is anything being done, and by whom.
+
+| Mark | Meaning | Examples |
+| --- | --- | --- |
+| Turning ring | The agent itself works, or a sub-agent does | `Thinking · 4s`, `Running a command · 12s`, `2 sub-agents working` |
+| Still, dashed ring | Nobody works here. The conversation waits on something that ends without you, and carries on by itself then | `Waiting on CI · 4m 10s`, `Waiting on a deploy`, `1 background command running` |
+| Breathing dot | The agent waits for you | `Waiting for approval`, `Waiting for your answer` |
+| Still dot | Nothing happens until you write | `Turn done`, `Ready` |
+
+A step that only waits never shows the turning ring, however long it lasts.
+That is the agent's own call that watches or sleeps (`gh pr checks --watch`, an
+`until … sleep` loop), a wait on a Lazybox-managed command, a blocking read of
+a background task, and a background command left after the turn ended. What
+the agent said the command does decides ("Wait for CI on #256"), then its
+script; the subject is named when it can be told (CI, a deploy, a pull
+request), else "a command" (`waits.ts`). A background command that does work
+(a build, a test run) reads `1 background command running`: the agent is told
+when it ends, and does nothing until then. The header pill says the same
+words, never a bare "Running in the background". A sidebar row has no journal,
+so inside a turn it knows only the tool (`Running a command`); the open chat
+knows the call and says what it waits on.
+
+Outside a tool call the agent reports as it goes. When a turn has reported
+nothing for two minutes there, the line adds it: `Waiting for the model ·
+3m 10s · nothing new for 3m 10s`. A long command is not silence: its own
+output and clock say how it goes.
+
 Activity appears beside the composer while a turn runs: Thinking, Running a tool,
 Writing, Waiting for the model, or Compacting context when the provider reports
 that phase. Unknown
@@ -1191,8 +1280,56 @@ permanently deletes the item. For a workspace, this removes the entire folder,
 including all worktrees and any approved ignored or outside-repository files.
 If an expected worktree is still registered at its verified path and its
 `.git` link is missing, deletion requires discard consent. The Runner asks Git
-to restore the link before validating and removing the worktree. Discarding
-removes read-only trees too (Go makes its module cache read-only): the Runner
+to restore the link before validating and removing the worktree. A repository
+whose checkout now belongs to another repository (its source was re-cloned or
+replaced, and the checkout re-added from the new clone) never blocks deletion:
+the dialog names that repository and asks for discard consent; deletion
+removes the checkout's files and prunes that repository's record of it, which
+keeps its commits and branches. A separate clone in a member's place (an
+agent cloned the repository there, say to cut a release) is discard-with-consent
+too: the dialog names its remote and what exists only in it (commits on no
+remote, changes, stashes), or says everything in it is on its remote. A bare
+Git repository in a member's place is still refused.
+
+A repository whose **source copy is gone** (an old clone location Lazybox no
+longer uses, a deleted folder) can be **repaired** instead of deleted when the
+same repository is registered again (the same GitHub repository): the delete
+dialog offers **Repair** beside the discard warning (`RepairWorkspaceMember`).
+The checkout becomes a worktree of the current copy in place: Git's record is
+made beside it and moved in, so no file in it is written; its branch comes
+from the current copy (locally or `origin/<branch>`), and what differs from it
+stays as changes. A branch that was never pushed lived only in the vanished
+copy: **Repair from the base** starts it again at the workspace's base,
+keeping every file as changes, and says that commits made on it there cannot
+come back.
+
+When **no copy is left** (the repository's own clone was deleted and nothing
+else registers it), the dialog offers **Clone again**
+(`ReviveWorkspaceRepository`): the Runner clones the repository again from its
+recorded source URL to its recorded path, through the importer and with the
+account's token, then makes every ready workspace's checkout of it a worktree
+again, as Repair does. One clone serves every workspace that uses it, and
+asking again uses the copy already back. It reports each workspace: its branch
+restored from GitHub, or (never pushed) waiting for consent to start again at
+the base, then recreated there with its files as uncommitted changes. A folder
+at the recorded path that is not that repository is refused, never replaced.
+
+A broken repository does not wait for the delete dialog to be noticed. The
+Runner's **health check** (`collections/health.go`) tells apart a source clone
+that is gone, a checkout that now belongs to another repository, a separate
+clone in its place, a missing Git link and a missing folder, with read-only
+`git rev-parse` calls and no network. It runs when the Runner starts, when an
+agent opens the workspace, when a turn could not checkpoint one of its
+repositories, and after a repair; requests only read its last result. The
+workspace list carries it (`Collection.health`, broken repositories only):
+the workspace's row shows a warning mark, the open workspace a banner under
+its bar naming each repository and the cause in plain words, with **Repair**
+where it applies, **Delete workspace…** and **Details**; a turn's "not
+checkpointed" warning names the same cause instead of Git's text. Agents in
+the workspace are told, in their briefing, which repositories not to work in,
+and told again once they work.
+
+Discarding removes read-only trees too (Go makes its module cache read-only): the Runner
 makes their folders writable first, never following links. If cleanup
 fails, the workspace stays out of the live list: Recently deleted shows the
 failure until you dismiss it, which gives the workspace back. Each Runner that
@@ -1440,7 +1577,7 @@ still fails, existing entries remain visible and **Retry history refresh**
 appears below **History**. History polling pauses while the Runner is slow
 or disconnected and resumes automatically when it responds again.
 
-Deletion treats a member folder with a missing Git link as potentially dirty, even after Git prunes its worktree registration. Explicitly discarding it removes the remaining workspace files and preserves the source repository and branch.
+Deletion treats a member folder with a missing Git link as potentially dirty, even after Git prunes its worktree registration. Explicitly discarding it removes the remaining workspace files and preserves the source repository and branch. If the recorded source directory is missing and the checkout’s Git link is missing or points into that directory, the preview also requires explicit consent to discard the remaining workspace files. After deletion, run `git worktree prune` in a moved or remounted source clone to release the branch from its stale worktree registration.
 
 ### Arranging detached windows on desktop
 
@@ -1449,3 +1586,9 @@ Open a second workspace or detach a conversation, then place both windows on the
 Use **Move Focused Window to Next Display** to send a detached conversation or workspace to another monitor. Use **Save Current Window Positions** before rearranging a laptop and external displays. **Restore Saved Window Positions** reapplies that snapshot to matching open windows for this Runner. Windows whose display is missing fit onto the primary display. Restoring positions keeps each workspace, conversation and draft open. Normal app restart continues to restore the last live arrangement automatically.
 
 The Back button in the workspace header returns to the previous workspace, conversation, page, or Settings tab in this window. Press Alt+Left or Command+[; Shift+Command+[ and Shift+Command+] change the conversation. While the file editor has the focus, Command+[ and Command+] indent. In Documentation the same shortcuts return through the pages you read, then close the viewer.
+
+When a recorded worktree has become a standalone Git checkout, preserve it with
+`lazybox workspace recover-copy CHECKOUT NEW_DIRECTORY`. This offline command
+copies the full directory, including ignored files and Git history, checks HEAD
+and runs Git's integrity check in the new copy. Use an unused destination outside
+the checkout. The workspace registration is separate from the recovery copy.

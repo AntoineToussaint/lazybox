@@ -8,7 +8,7 @@ import { resolve, dirname, join, relative, isAbsolute } from 'node:path';
 import { devNull } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { randomUUID, createHash } from 'node:crypto';
-import { runnerArguments, runnerLaunchEnvironment } from './runner-command.mjs';
+import { runnerArguments, runnerLaunchEnvironment, runnerSettings } from './runner-command.mjs';
 import { setAsideStaleLock } from './directory-lock.mjs';
 import { registerRunner, userActionsFile } from './user-config.mjs';
 import { loadGateCatalog, validateReleaseReceipt } from './release-gates.mjs';
@@ -94,7 +94,7 @@ const goBuildCLI = (source, output) => run('go', ['build', '-o', output, './cmd/
 // only the link is repeated: a slow compile (a loaded machine, a cold cache)
 // is then not charged to the Runner's start limit, and a compile failure is
 // reported as one while the previous Runner still serves.
-const goBuildRunner = source => run('go', ['build', '-o', devNull, '.'], join(source, 'services/runner/code'));
+const goBuildRunner = (source, output = devNull) => run('go', ['build', '-o', output, '.'], join(source, 'services/runner/code'));
 export async function prebuildRunner(source, build = goBuildRunner) {
   try { await build(source); }
   catch (error) { throw new Error(`Runner build failed: ${error.message}`, { cause: error }); }
@@ -370,6 +370,11 @@ export async function readValidatedRelease(environmentRoot, id) {
 // promote, a managed update and its rollback) or launches Working calls this.
 const LSREGISTER = '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister';
 const lsregister = args => new Promise((done, fail) => execFile(LSREGISTER, args, error => error ? fail(error) : done()));
+export async function unregisterWorkingApp(paths) {
+  // LaunchServices can discover the temporary app when it opens. Forget
+  // only that copy, before removing it from disk.
+  await lsregister(['-u', workingAppPath(paths)]).catch(() => {});
+}
 export async function registerOnlyCurrentApp(environmentRoot, id, register = lsregister) {
   try { await registerApps(environmentRoot, id, register); }
   catch (error) { console.error(`Could not update the Lazybox app registered with macOS: ${error.message}`); }
@@ -461,10 +466,10 @@ export const DESKTOP_WINDOW_LIMIT_MS = 5 * 60_000, DESKTOP_BUILD_LIMIT_MS = 30 *
 // The receipt is written when a page of the app has rendered with its theme
 // (apps/desktop/src/ready.tsx), not when the process starts: an app that opens
 // a blank or unstyled window never reports, and the launch fails at the limit.
-export async function waitForDesktop(receipt, desktop, stopping, limitMs = DESKTOP_BUILD_LIMIT_MS) {
+export async function waitForDesktop(receipt, desktop, stopping, limitMs = DESKTOP_BUILD_LIMIT_MS, expected = 'ready') {
   const deadline = Date.now() + limitMs;
   while (!stopping() && desktop.pid && desktop.exitCode === null && !desktop.signalCode && Date.now() < deadline) {
-    try { if (await readFile(receipt, 'utf8') === 'ready') return; }
+    try { if (await readFile(receipt, 'utf8') === expected) return; }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
     await new Promise(resolve => setTimeout(resolve, 250));
   }
@@ -512,12 +517,74 @@ export async function installWorkingApp(paths, releaseApp, appDigest) {
 // nothing else.
 export function leftoverDevDesktops(processList, environmentRoot, paths) {
   const command = `${join(environmentRoot, 'build', 'dev', 'debug', 'lazybox-v2-desktop')} --endpoint ${paths.endpoint}`;
+  const preparedPrefix = join(paths.directory, 'builds') + '/';
+  const preparedSuffix = `/source/${paths.productName}.app/Contents/MacOS/lazybox-v2-desktop --endpoint ${paths.endpoint}`;
   const pids = [];
   for (const line of processList.split('\n')) {
     const match = /^\s*(\d+)\s+(.+)$/.exec(line);
-    if (match && match[2].trim() === command) pids.push(Number(match[1]));
+    if (!match) continue;
+    const launched = match[2].trim();
+    const prepared = launched.startsWith(preparedPrefix) && launched.endsWith(preparedSuffix)
+      && /^build-source-[A-Za-z0-9]+$/.test(launched.slice(preparedPrefix.length, -preparedSuffix.length));
+    if (launched === command || prepared) pids.push(Number(match[1]));
   }
   return pids;
+}
+/** How long a Runner asked to stop may take before it is ended. */
+export const RUNNER_STOP_LIMIT_MS = 20_000;
+/** The processes holding `file` open (the Runner's state lock is held by the Runner alone). */
+export async function lockHolders(file) {
+  return new Promise(resolve => execFile('lsof', ['-t', '--', file], (error, stdout) => {
+    // lsof exits 1 when nobody holds the file.
+    resolve(String(stdout || '').split('\n').map(Number).filter(pid => Number.isSafeInteger(pid) && pid > 0 && pid !== process.pid));
+  }));
+}
+/**
+ * Asks the Runner to stop (SIGINT) and waits for it, at most `limitMs`; past
+ * that it is ended, so a Runner stuck in its shutdown never keeps the launch
+ * lock (and an update) waiting. `runner` is what the launcher spawned: the
+ * Runner itself, or `codefly run`, which starts the Runner in a process group
+ * of its own. So the Runner is also found by what it holds, its state lock
+ * (`lockFile`, state/runner.lock), and ended if it outlives the launcher's
+ * child. Agents, their commands and terminals live in session hosts, each in
+ * a session of its own and never holding that lock: they keep running.
+ */
+export async function stopRunner(runner, finished, { limitMs = RUNNER_STOP_LIMIT_MS, lockFile, holders = lockHolders, log = message => console.error(message) } = {}) {
+  if (!runner?.pid || !finished) return finished;
+  const deadline = Date.now() + limitMs;
+  if (runner.exitCode === null && !runner.signalCode) {
+    try { runner.kill('SIGINT'); } catch { /* already gone */ }
+  }
+  let timer;
+  const late = new Promise(resolve => { timer = setTimeout(() => resolve(true), limitMs); });
+  const stuck = await Promise.race([finished.then(() => false), late]);
+  clearTimeout(timer);
+  if (stuck) {
+    log(`The Runner (pid ${runner.pid}) did not stop within ${Math.round(limitMs / 1000)} s; ending it. Agents, commands and terminals keep running in their session hosts.`);
+    try { process.kill(-runner.pid, 'SIGKILL'); }
+    catch (error) { if (error.code !== 'ESRCH') throw error; }
+  }
+  const result = await finished;
+  if (!lockFile) return result;
+  // The launcher's child is gone; a Runner it started elsewhere may not be.
+  let left = await holders(lockFile);
+  while (left.length && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+    left = await holders(lockFile);
+  }
+  if (left.length) {
+    log(`A Runner (pid ${left.join(', ')}) still holds ${lockFile} after stopping; ending it. Agents, commands and terminals keep running in their session hosts.`);
+    for (const pid of left) {
+      try { process.kill(pid, 'SIGKILL'); }
+      catch (error) { if (error.code !== 'ESRCH') throw error; }
+    }
+    for (const end = Date.now() + 5000; left.length && Date.now() < end;) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      left = await holders(lockFile);
+    }
+    if (left.length) throw new Error(`A Runner (pid ${left.join(', ')}) still holds ${lockFile}`);
+  }
+  return result;
 }
 /** Asks each process to stop and waits until all are gone; throws naming those still running after `limitMs`. */
 export async function stopProcesses(pids, limitMs = 10_000) {
@@ -537,7 +604,7 @@ export async function stopProcesses(pids, limitMs = 10_000) {
 }
 async function closeLeftoverDevDesktops(environmentRoot, paths) {
   const stdout = await new Promise((done, fail) => execFile('ps', ['-Aww', '-o', 'pid=', '-o', 'command='], { maxBuffer: 16 * 1024 * 1024 }, (error, out) => error ? fail(error) : done(out)));
-  const pids = leftoverDevDesktops(stdout, environmentRoot, paths);
+  const pids = leftoverDevDesktops(stdout, environmentRoot, paths).filter(pid => pid !== Number(process.env.LAZYBOX_HANDOFF_DESKTOP_PID));
   if (pids.length) console.log(`Closing ${pids.length === 1 ? 'a Dev window' : `${pids.length} Dev windows`} left open by an earlier launch.`);
   await stopProcesses(pids);
 }
@@ -547,11 +614,30 @@ export function startWorkingDesktop(app, endpoint, env, readyFile) {
   });
 }
 
-async function launch(environmentRoot, channel) {
+async function prepareDev(environmentRoot) {
+  const paths = environmentPaths(environmentRoot, 'dev');
+  const cache = join(environmentRoot, 'build', 'dev-validation');
+  const bin = join(root, 'resources', 'bin');
+  await buildCLI(root, bin);
+  await goBuildRunner(root, join(bin, 'lazybox-runner'));
+  const snippet = await buildSnippetAdapter(root, join(cache, 'snippet-adapter'));
+  await cp(snippet, join(root, 'resources', 'lazybox-snippets'));
+  const lock = createHash('sha256').update(await readFile(join(root, 'package-lock.json'))).digest('hex');
+  await run('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund', '--prefer-offline', '--cache', join(cache, 'npm', lock)], root);
+  await run('make', ['build-worker', 'build-web'], root);
+  const app = await buildDesktop(root, paths, join(cache, 'desktop'));
+  await cp(app, join(root, paths.productName + '.app'), { recursive: true, errorOnExist: true, force: false });
+}
+
+async function launch(environmentRoot, channel, { validate = false, prepared = false } = {}) {
   const paths = environmentPaths(environmentRoot, channel);
+  const isolated = validate || channel === 'working' && process.env.LAZYBOX_DESKTOP_VALIDATION === '1';
   const unlock = await acquireLock(paths.lock);
   let control, runner, desktop, worker, ui, cliWatch, finished, stopping = false;
+  let validated = false;
+  let failure;
   const stop = () => { if (stopping) return; stopping = true; runner?.kill('SIGINT'); };
+  process.on('SIGINT', stop); process.on('SIGTERM', stop);
   try {
     const subscriptionState = await sharedSubscriptionState(environmentRoot);
     if (subscriptionState) await checkSubscriptionSelection(environmentRoot, subscriptionState);
@@ -564,9 +650,13 @@ async function launch(environmentRoot, channel) {
       let releaseApp, metadata;
       ({ source, app: releaseApp, metadata } = await readValidatedRelease(environmentRoot, id));
       app = await installWorkingApp(paths, releaseApp, metadata.appDigest);
-      await registerOnlyCurrentApp(environmentRoot, id);
+      if (!isolated) await registerOnlyCurrentApp(environmentRoot, id);
       snippetAdapter=join(source,'resources','lazybox-snippets');
       cliDir=join(source,'resources','bin');
+    } else if (prepared) {
+      app = join(source, paths.productName + '.app');
+      snippetAdapter = join(source, 'resources', 'lazybox-snippets');
+      cliDir = join(source, 'resources', 'bin');
     } else {
       snippetAdapter=await buildSnippetAdapter(source);
       const cliSource = await runnerSourceFingerprint(source);
@@ -582,14 +672,19 @@ async function launch(environmentRoot, channel) {
     // Both roots are resolved from the selected environment. Codefly allocates
     // independent ports; neither channel borrows another channel's endpoint.
     const restartRequest = restartRequestPath(paths);
-    const args = runnerArguments({ paths, source, snippetAdapter, snippetDirectory: source, subscriptionState, cliDir, restartRequest, actionsFile: userActionsFile() });
-    const runnerEnv = runnerLaunchEnvironment(buildEnv);
-    await prebuildRunner(source);
-    process.on('SIGINT', stop); process.on('SIGTERM', stop);
+    const options = { paths, source, snippetAdapter, snippetDirectory: source, subscriptionState, cliDir, restartRequest, actionsFile: validate ? join(paths.directory, 'actions.yaml') : userActionsFile() };
+    const runnerEnv = runnerLaunchEnvironment({ ...buildEnv });
+    const command = prepared ? join(cliDir, 'lazybox-runner') : await (await import('./runner-service.mjs')).findCodefly(runnerEnv);
+    const args = prepared ? ['serve', '--supervised', '--restart-request', restartRequest] : runnerArguments(options);
+    if (prepared) {
+      delete runnerEnv.LAZYBOX_V2_SUBSCRIPTION_STATE;
+      Object.assign(runnerEnv, runnerSettings(options));
+    } else await prebuildRunner(source);
+    if (stopping) throw new Error('Environment launch interrupted');
     // One Runner process: spawn it and wait until its new endpoint answers Info.
     const start = async () => {
       let previousToken = ''; try { previousToken = JSON.parse(await readFile(paths.endpoint, 'utf8')).token; } catch { /* first launch */ }
-      runner = spawnProcessGroup('codefly', args, { cwd: source, env: runnerEnv, stdio: 'inherit' });
+      runner = spawnProcessGroup(command, args, { cwd: source, env: runnerEnv, stdio: 'inherit' });
       let exited = false, failure;
       finished = new Promise(resolve => {
         runner.once('exit', (code, signal) => { exited = true; resolve({ code, signal, failure }); });
@@ -614,43 +709,64 @@ async function launch(environmentRoot, channel) {
         await new Promise(resolve => setTimeout(resolve, 300));
       }
       if (stopping) return undefined;
-      if (!ready) throw failure || new Error('Runner did not become ready; inspect its startup output');
+      if (!ready) {
+        const result = exited && await finished;
+        throw failure || new Error(result ? `Runner exited before readiness (${result.signal || result.code})` : 'Runner did not become ready; inspect its startup output');
+      }
       return { finished };
     };
     // The desktop and watchers start once and outlive any requested restart.
     const onReady = async () => {
       // `lazybox` in any terminal finds this Runner (lazybox runners / --runner).
-      registerRunner(channel, paths).catch(error => console.error(`The lazybox CLI will not find this Runner by name: ${error.message}`));
-      const desktopReceipt = channel === 'dev' && process.env.LAZYBOX_BUILD_REQUEST
+      if (!isolated) registerRunner(channel, paths).catch(error => console.error(`The lazybox CLI will not find this Runner by name: ${error.message}`));
+      const desktopReceipt = channel === 'dev' && (prepared || process.env.LAZYBOX_BUILD_REQUEST)
         ? join(paths.lock, 'desktop-' + randomUUID()) : undefined;
-      if (channel === 'dev') await closeLeftoverDevDesktops(environmentRoot, paths);
-      desktop = channel === 'dev'
+      if (channel === 'dev' && !validate) await closeLeftoverDevDesktops(environmentRoot, paths);
+      desktop = channel === 'dev' && !prepared
         ? spawn(join(source, 'node_modules/.bin/tauri'), ['dev', '--config', JSON.stringify(desktopDevConfig(paths, ui.url, ui.nonce)), '--', '--', '--endpoint', paths.endpoint], { cwd: join(source, 'apps/desktop'), env: { ...buildEnv, ...(desktopReceipt && { LAZYBOX_DEV_DESKTOP_READY: desktopReceipt }), CARGO_TARGET_DIR: join(environmentRoot, 'build', 'dev') }, stdio: 'inherit', detached: true })
-        : startWorkingDesktop(app, paths.endpoint, buildEnv, process.env.LAZYBOX_WORKING_DESKTOP_READY);
+        : startWorkingDesktop(app, paths.endpoint, { ...buildEnv, ...(validate && { LAZYBOX_DESKTOP_VALIDATION: '1' }), ...(prepared && { LAZYBOX_REQUIRE_WORKSPACE_READY: '1' }) }, desktopReceipt || process.env.LAZYBOX_WORKING_DESKTOP_READY);
       // Once the Working app exits there is no client left to close. Avoid
       // retaining a PID that could be reused before the launcher stops.
       if (channel === 'working') desktop.once('exit', () => { desktop = undefined; });
       desktop.on('error', error => console.error(`Desktop launch failed: ${error.message}`));
       const readyFile = desktopReceipt || (channel === 'working' && process.env.LAZYBOX_WORKING_DESKTOP_READY);
-      if (readyFile) await waitForDesktop(readyFile, desktop, () => stopping, channel === 'working' ? DESKTOP_WINDOW_LIMIT_MS : DESKTOP_BUILD_LIMIT_MS);
+      if (readyFile) await waitForDesktop(readyFile, desktop, () => stopping || runner.exitCode !== null || runner.signalCode, prepared || channel === 'working' ? DESKTOP_WINDOW_LIMIT_MS : DESKTOP_BUILD_LIMIT_MS, prepared ? 'workspace-ready' : 'ready');
+      if (validate) {
+        validated = true;
+        stop();
+        return;
+      }
       if (channel === 'dev') {
         control = await listenForDevStop(paths.lock, {
           request: process.env.LAZYBOX_BUILD_REQUEST,
           revision: process.env.LAZYBOX_BUILD_REVISION,
+          source,
+          prepared,
         }, stop);
       }
       console.log(`${paths.productName} is running. State: ${paths.state}\nClosing the desktop leaves this Runner alive. Ctrl+C here stops this environment's Runner; Restart Runner in the app starts it again here.`);
       if (ui) console.log(`Auto reload: Vite refreshes the UI (${ui.watchBackend} watcher), Tauri rebuilds Rust, Codefly rebuilds/restarts Go, and the lazybox CLI agents run is rebuilt with it. A Runner restart does not stop Dev agents or their managed commands: the restarted Runner re-attaches to their session hosts.`);
     };
     await superviseRunner({ start, restartRequest, stopping: () => stopping, onReady });
+    if (validate && !validated) throw new Error('Dev validation interrupted before desktop readiness');
+  } catch (error) {
+    failure = error;
   } finally {
     control?.close();
-    await Promise.all([stopProcessGroup(desktop), stopProcessGroup(worker), cliWatch?.close()]);
-    await ui?.server.close();
-    runner?.kill('SIGINT');
-    if (finished) await finished;
-    process.removeListener('SIGINT', stop); process.removeListener('SIGTERM', stop); await unlock();
+    const settled = await Promise.allSettled([
+      stopRunner(runner, finished, { lockFile: join(paths.state, 'runner.lock') }), stopProcessGroup(desktop), stopProcessGroup(worker), cliWatch?.close(), ui?.server.close(),
+    ]);
+    process.removeListener('SIGINT', stop); process.removeListener('SIGTERM', stop);
+    try { await unlock(); }
+    catch (error) { settled.push({ status: 'rejected', reason: error }); }
+    const errors = settled.filter(result => result.status === 'rejected').map(result => result.reason);
+    if (errors.length) {
+      const message = `Launcher cleanup failed: ${errors.map(error => error.message).join('. ')}`;
+      throw new AggregateError(errors, failure ? `${failure.message}. ${message}` : message, { cause: failure });
+    }
   }
+  if (failure) throw failure;
+  if (validate) console.log('Dev validation passed: the isolated Runner answered and the desktop rendered.');
 }
 async function main() {
   if (process.platform !== 'darwin') throw new Error('The channel launcher currently supports macOS');
@@ -667,10 +783,13 @@ async function main() {
   }
   if (command === 'promote') { await promote(canonical, process.argv[3] || ''); return registerOnlyCurrentApp(canonical, process.argv[3]); }
   if (command === 'share-subscriptions') return shareSubscriptions(canonical, process.argv[3] || '');
+  if (command === 'prepare-dev') return prepareDev(canonical);
+  if (command === 'validate-prepared-dev') return launch(canonical, 'dev', { validate: true, prepared: true });
+  if (command === 'prepared-dev') return launch(canonical, 'dev', { prepared: true });
   if (['dev', 'working'].includes(command)) return launch(canonical, command);
   if (command === 'status') {
     for (const channel of ['working', 'dev']) { const paths = environmentPaths(canonical, channel); let release = channel === 'dev' ? 'current source' : 'not pinned'; if (channel === 'working') { try { release = JSON.parse(await readFile(join(paths.directory, 'current.json'), 'utf8')).id; } catch {} } console.log(`${channel}: ${release}\n  state: ${paths.state}\n  app: ${paths.identifier}`); } return;
   }
-  throw new Error('Use environments.mjs dev|working|stage|promote <release>|share-subscriptions <state>|status');
+  throw new Error('Use environments.mjs dev|prepare-dev|validate-prepared-dev|prepared-dev|working|stage|promote <release>|share-subscriptions <state>|status');
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch(error => { console.error(error.message); process.exitCode = 1; });

@@ -17,6 +17,7 @@ import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
 Object.assign(f.sessions[0], { title: 'fix the tests', status: 'done', agents: [{ id: 'root', status: 'done' }] });
 Object.assign(f.sessions[1], { title: 'release notes' });
@@ -55,7 +56,7 @@ try {
   await expect(menu).toContainText('Nudge the agent');
   await expect(menu).toContainText('Run an action…');
   await expect(menu.locator('li', { hasText: 'Clashing key' })).toHaveCount(0);
-  await page.screenshot({ path: '.cache/power-leader-menu.png' });
+  await reviewShot(page, { path: '.cache/power-leader-menu.png' });
   await page.keyboard.press('g');
   await expect.poll(() => applied('Continue please.')).toBe(true);
   await expect(toasts.getByRole('status', { name: 'Action Nudge the agent' })).toContainText('Done');
@@ -66,7 +67,7 @@ try {
   const run = toasts.getByLabel('Action Test then fix');
   await expect(run).toContainText('Step 1 of 3 · Run api/test');
   await expect(run.getByRole('button', { name: 'Cancel' })).toBeVisible();
-  await page.screenshot({ path: '.cache/power-toast-running.png' });
+  await reviewShot(page, { path: '.cache/power-toast-running.png' });
   await expect.poll(() => f.mutations.some(m => m.method === 'StartWorkspaceAction' && m.body.action === 'api/test')).toBe(true);
   const command = f.runtimeCommands.findLast(c => c.origin === 'action' && c.collectionId === 'alpha');
   Object.assign(command, { done: true, exitCode: 1 });
@@ -78,7 +79,7 @@ try {
   const refused = toasts.getByRole('alert', { name: 'Action Storybook' });
   await expect(refused).toContainText('Failed at step 1');
   await expect(refused).toContainText('Approve web’s scripts first');
-  await page.screenshot({ path: '.cache/power-toast-failed.png' });
+  await reviewShot(page, { path: '.cache/power-toast-failed.png' });
   await refused.getByRole('button', { name: 'Close Storybook' }).click();
   await expect(refused).toHaveCount(0);
 
@@ -94,7 +95,7 @@ try {
   assert.deepEqual(await picker.boundingBox(), actionBounds);
   await actionSearch.fill('unatt');
   await expect(picker.getByRole('option')).toHaveCount(1);
-  await page.screenshot({ path: '.cache/power-picker.png' });
+  await reviewShot(page, { path: '.cache/power-picker.png' });
   await page.keyboard.press('Enter');
   const confirm = page.getByRole('dialog', { name: 'Run “Run unattended”?' });
   await expect(confirm).toContainText('No approvals until you change it back.');
@@ -116,7 +117,7 @@ try {
   await page.locator('.panel-chat .chat-heading .agent-avatar').first().click({ button: 'right' });
   items = await yours();
   await expect(items.getByRole('menuitem', { name: /Nudge the agent/ })).toBeVisible();
-  await page.screenshot({ path: '.cache/power-context-menu.png' });
+  await reviewShot(page, { path: '.cache/power-context-menu.png' });
   await closeMenus();
   await expect(contextMenu).toHaveCount(0);
   // The command palette lists the actions offered there, with their ]] key.
@@ -161,7 +162,7 @@ try {
   const runs = panel.getByRole('list', { name: 'Recent hook runs' });
   await expect(runs).toContainText('notify');
   await expect(runs.getByLabel('Output of notify')).toContainText('fixture hook notify ran for agent.needs-input');
-  await page.screenshot({ path: '.cache/power-settings.png', fullPage: true });
+  await reviewShot(page, { path: '.cache/power-settings.png', fullPage: true });
   // Run from Settings.
   await panel.getByRole('button', { name: 'Run Nudge the agent' }).click();
   await expect(toasts.getByLabel('Action Nudge the agent')).toContainText('Done');
@@ -177,7 +178,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(panel).toBeVisible();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'no horizontal page scroll');
-  await page.screenshot({ path: '.cache/power-settings-phone.png' });
+  await reviewShot(page, { path: '.cache/power-settings-phone.png' });
   await drainPageErrors(errors);assert.deepEqual(errors, []);
   console.log('PASS power actions: ]] keys and taken keys, send/run/failed branch, refusal toast, picker with confirm, workspace and conversation menus, hot reload, CLI open/action/shot answered, Settings problems by line, hook test and output, stale file, create file, phone width. Fixture only.');
 } finally { await browser?.close(); await server.close(); await f.close(); }

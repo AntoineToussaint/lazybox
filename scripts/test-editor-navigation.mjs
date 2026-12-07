@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import {monacoVimCompat} from './monaco-vim-compat.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();fixture.sessions[0].model='model-fixture';fixture.sessions[0].modelReported=true;fixture.sessions[0].provider='claude';fixture.sessions[0].profileId='claude-work';fixture.profiles.push({id:'claude-work',provider:'claude',label:'Work account',isolation:'environment'});
 const channel=fixture.openEvents('alpha-session');channel.push({type:'message_delta',text:'Open [README](api/README.md).'});
 const server=await createServer({...testViteCache(import.meta.url),configFile:false,root:fileURLToPath(new URL('../apps/web',import.meta.url)),plugins:[react(),monacoVimCompat()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:fixture.url}}}});
@@ -16,7 +17,7 @@ try{
  const errors=[];await collectPageErrors(page, errors);
  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=alpha-session#token=${fixture.token}`);
  // The row names the task; provider, model and account are its tooltip.
- await expect(page.locator('.workspace-agent-label').first()).not.toHaveText(/^Claude/);await expect(page.locator('.workspace-agent').first()).toHaveAttribute('title',/Claude · model-fixture · Work account/);await expect(page.locator('.workspace-agent-status').first()).toHaveText(/^Running/);
+ await expect(page.locator('.workspace-agent-label').first()).not.toHaveText(/^Claude/);await expect(page.locator('.workspace-agent').first()).toHaveAttribute('title',/Claude · model-fixture · Work account/);await expect(page.locator('.workspace-agent-status').first()).toHaveText(/^1 sub-agent working/);
  const message=page.getByRole('textbox',{name:'Message',exact:true});await message.fill('Retain this draft');
  const watches=fixture.calls.filter(call=>call.method==='WatchEvents'&&call.body.sessionId==='alpha-session').length;
  await page.getByLabel('Actions for Alpha feature',{exact:true}).click();await page.getByRole('button',{name:'Rename workspace',exact:true}).click();await page.getByLabel('Workspace name',{exact:true}).fill('Renamed');
@@ -25,7 +26,7 @@ try{
  await page.locator('.workspace-row').filter({hasText:'Beta release'}).locator('button').first().click();await page.locator('.workspace-row').filter({hasText:'Renamed'}).locator('button').first().click();
  await expect(page.locator('.messages:visible')).toContainText('Open');await expect(message).toHaveValue('Retain this draft');
  await expect.poll(()=>fixture.calls.filter(call=>call.method==='WatchEvents'&&call.body.sessionId==='alpha-session').at(-1)?.body.after).toBe('1');
- await page.screenshot({path:'/tmp/lazybox-navigation-verified.png'});await page.getByRole('button',{name:'README',exact:true}).click({modifiers:['Alt']});const dialog=page.getByRole('dialog',{name:'File preview',exact:true});
+ await reviewShot(page, {path:'/tmp/lazybox-navigation-verified.png'});await page.getByRole('button',{name:'README',exact:true}).click({modifiers:['Alt']});const dialog=page.getByRole('dialog',{name:'File preview',exact:true});
  await expect(dialog).toContainText('A retained file.');assert.ok((await dialog.boundingBox()).height>700);
  await dialog.getByRole('button',{name:'Edit file',exact:true}).click();const editor=dialog.getByRole('textbox',{name:'File source editor',exact:true});await expect(editor).toBeVisible();await editor.focus();await page.keyboard.press('Meta+a');await page.keyboard.insertText('edited from Monaco\n');
  await dialog.getByRole('button',{name:'Save',exact:true}).click();await expect(dialog).toContainText('Saved');assert.equal(fixture.workspaceFiles.get('alpha/api/README.md').text,'edited from Monaco\n');
@@ -33,7 +34,7 @@ try{
  await dialog.getByRole('button',{name:'Save',exact:true}).click();await expect(dialog.getByRole('alert')).toContainText('File changed');await expect(dialog.locator('.view-lines')).toContainText('unsaved draft');
  await page.keyboard.press('Escape');await expect(dialog).toBeVisible();await expect(dialog.getByText('Discard your unsaved changes?')).toBeVisible();await dialog.getByRole('button',{name:'Keep editing'}).click();
  await dialog.getByRole('button',{name:'Maximize file window'}).click();assert.ok((await dialog.boundingBox()).width>1400);
- await page.screenshot({path:'/tmp/lazybox-editor-verified.png'});
+ await reviewShot(page, {path:'/tmp/lazybox-editor-verified.png'});
  await dialog.getByRole('button',{name:'Close file preview'}).click();await dialog.getByRole('button',{name:'Discard changes',exact:true}).click();await expect(dialog).toHaveCount(0);
  await page.getByLabel('Actions for Renamed',{exact:true}).click();await page.getByRole('button',{name:'Manage repositories…',exact:true}).click();await expect(page.getByRole('dialog',{name:'Repositories in Renamed'})).toBeVisible();await expect(page.getByRole('button',{name:'Add repositories to Renamed',exact:true})).toBeVisible();await page.keyboard.press('Escape');
  await page.getByLabel('Actions for Renamed',{exact:true}).click();await page.getByRole('button',{name:'Delete conversation',exact:true}).first().click();

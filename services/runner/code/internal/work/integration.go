@@ -32,7 +32,7 @@ func (s *State) IntegrationReview(t *Task) *Recorded {
 	if t == nil || t.Canceled || t.Current() == nil {
 		return nil
 	}
-	if _, open := t.OpenGate(); !open && !s.Done(t) {
+	if _, open := t.OpenGate(); !open && !s.Done(t) && !(s.Process.Preset == "issue-to-pr" && t.Verdict.Role == "reviewer" && t.Verdict.Verdict == OutcomePass && t.Verdict.Attempt == t.Current().ID) {
 		return nil
 	}
 	for i := len(t.Evidence) - 1; i >= 0; i-- {
@@ -84,7 +84,17 @@ func (s *State) foldCandidate(e Event) error {
 		c.RepairTask = p.RepairTask
 		c.State, c.Detail, c.Command, c.Members = p.State, p.Detail, p.Command, p.Members
 	case CandidateAccepted:
-		if e.Actor.Kind != ActorHuman || c == nil || c.State != "passed" || c.Generation != s.Generation {
+		allowed := e.Actor.Kind == ActorHuman
+		if e.Actor.Kind == ActorRule && e.CausedBy != "" {
+			for _, intent := range s.PendingActions {
+				if intent.ID == e.CausedBy {
+					a, _ := decode[Action](intent)
+					allowed = a.Do.Publish == "pull_request"
+					break
+				}
+			}
+		}
+		if !allowed || c == nil || c.State != "passed" || c.Generation != s.Generation {
 			return refuse("candidate must pass on the current generation")
 		}
 		for task, ref := range c.Reviews {

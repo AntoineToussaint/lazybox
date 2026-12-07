@@ -71,7 +71,11 @@ opens the owner's New conversation dialog.
 
 With `--workspace new`, the new workspace's branches start from this one's;
 `--start-from B` starts them from origin's branch `B` instead, fetched first
-(the request says so).
+(the request lists the inherited repositories). To hand work to a specific repository,
+use `--workspace new --repo OWNER/NAME`. That repository starts from its default
+branch unless you also pass `--start-from B`. The person approves the repository
+selection. If a branch lookup fails, change the repository or branch in the
+request editor and retry with the original brief.
 
 `--brief -` reads the brief from stdin (at most 8 KB). For a longer brief,
 publish it as an artifact (`lazybox artifact put … --kind spec`) and pass
@@ -95,8 +99,8 @@ Use `lazybox agents ls` to inspect the grant and its managed children.
 ## Give a conversation the right
 
 In the conversation, type `/orchestrate` (or ⌘K → **Let this conversation run
-agents…**). From the Missions board, **Let a conversation run agents…** does
-opens the sheet for that mission. Choose a conversation explicitly. Each option shows the workspace it runs in. Opening the sheet from a conversation instead fixes the conversation and asks you to choose or create its mission.
+agents…**). From the Missions board, **Choose an orchestrator** does
+opens the sheet for that mission. Choose a conversation explicitly. Each option shows the workspace it runs in. Opening the sheet from a conversation instead fixes the conversation and defaults to a new mission titled from that conversation. You can edit the title or select an existing mission.
 
 The sheet asks:
 
@@ -107,7 +111,7 @@ The sheet asks:
 | **Subscriptions** | The accounts its agents may run on. By default, the conversation's own. |
 | **At once** | How many of its agents may run at the same time (default 3). An agent counts until you accept its task or it is stopped. |
 | **Budget** | What the whole tree may spend, or no cap. |
-| **Approve its plan first** | On by default: it starts no agent until you approve its plan (below). |
+| **Approve its plan first** | When selected, agents start after you approve the plan. Selected by default when granting from the mission board. |
 
 **Let it run agents** gives the right. The conversation's header shows an
 **Orchestrator 0/3** badge, and the conversation hears what it may do with
@@ -152,19 +156,30 @@ the cap, only new ones.
 
 ## The missions board
 
-⌘K → **Open the missions board** opens the board for the connected Runner. Use **Back to workspace** to return. Under the mission, four tabs (←/→
+⌘K → **Open the missions board** opens the mission list for the connected Runner. Choose a mission by outcome and workspace. Select **Work** to return. Under the mission, four tabs (←/→
 moves between them):
 
-- **Board**: the columns, the orchestrator with its agents, budget and
+- **Tasks**: the columns, the orchestrator with its agents, budget and
   plan, and each task's cost and who started it.
 - **Timeline**: everything that happened, oldest first, one lane per actor
   (you, the orchestrator, each agent, Lazybox). Narrow windows and timelines with more than eight participants show the actor’s name above each event. Select a conversation name to open it. When its session is unavailable, the timeline keeps the actor’s name as plain text. *after #12* on an event jumps
   to the one it reacts to.
-- **Messages**: what the orchestrator and each agent said to each other,
-  one thread per pair.
+- **Discussion**: what the orchestrator and each agent said to each other,
+  one thread per pair. The shared board also lets you, active task workers and live orchestrators post and reply in the same discussion. All active participants can read shared posts. Choose tasks to notify their workers. The Runner also notifies each live conversation holding an orchestration grant, excluding the author. A reply with no explicit task selection follows the parent post’s open tasks and the original author’s current assignment. Each post has a mission sequence number and shows delivery for each task. A queued message waits for a turn boundary. An unavailable conversation or receipt lookup failure ends delivery for that attempt and shows the reason. A submission error gets one retry. Other recipients and mission rules can continue. Replacement workers receive the task’s board posts in order. Use the usual gate actions to approve or accept work.
 - **Leases**: the paths agents leased, and where their changes met.
 
 ![The missions board's Timeline: one lane per actor (you, the orchestrator, each agent, Lazybox), every event of the mission oldest first, and *after #15* on the gate it reacts to](../images/missions-timeline.webp)
+
+### Read or reply from an agent conversation
+
+```sh
+lazybox mission board
+lazybox mission board post "The server still accepts v1."
+lazybox mission board --reply POST_ID post "The client migration is ready."
+lazybox mission board --tasks TASK_ID,OTHER_TASK_ID --key interface-v2 post "Use contract v2."
+```
+
+The read command returns up to 100 shared posts in sequence order, with IDs for replies. Continue with `--after SEQ`. Use `--mission ID` when a conversation participates in several missions. Reuse `--key` when retrying the same post. The Runner identifies the author from the authenticated session. Grant, approval and acceptance actions still use their dedicated controls.
 
 ## Overlaps and leases
 

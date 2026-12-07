@@ -1,7 +1,8 @@
+import { humanError } from './human-error';
 import { useState, type RefObject } from 'react';
 import { Code, ConnectError, type RunnerClient } from '@lazybox/client-core';
 import { useContextMenuContribution, type MenuItem } from './ContextMenu';
-import { artifactsChanged, errorText } from './artifact-client';
+import { artifactsChanged } from './artifact-client';
 import { openArtifact } from './artifact-events';
 import { trackableFile } from './artifact-model';
 import type { FileLink } from './file-reference';
@@ -24,7 +25,7 @@ export async function trackFileOutcome(api: RunnerClient, collectionId: string, 
     const artifact = await api.trackArtifactFile({ collectionId, path }, { timeoutMs: 15000 });
     artifactsChanged(collectionId);
     return { text: openArtifact({ collectionId, artifactId: artifact.id }) ? '' : `Tracking “${artifact.title}”. Open it from the Artifacts panel.`, failed: false };
-  } catch (error) { return { text: `Could not track ${path}: ${errorText(error)}`, failed: true }; }
+  } catch (error) { return { text: `Could not track ${path}: ${humanError(error)}`, failed: true }; }
 }
 export const trackFile = async (api: RunnerClient, collectionId: string, path: string) => (await trackFileOutcome(api, collectionId, path)).text;
 
@@ -79,7 +80,7 @@ export function useFileLinkTracking(collectionId: string | undefined, container:
       const { paths, truncated } = await linkedWorkspaceFiles(api, collectionId!, link.path);
       if (paths.length > 1) setChoice({ reference: link, matches: paths.map(path => ({ path, directory: false })), truncated, how: {} });
       else await track(paths[0] || link.path);
-    } catch (error) { setNotice({ text: `Could not track ${link.path}: ${errorText(error)}`, failed: true }); }
+    } catch (error) { setNotice({ text: `Could not track ${link.path}: ${humanError(error)}`, failed: true }); }
   };
   useContextMenuContribution<FileLink>('file-link', ({ element, detail }) => {
     if (!collectionId || !container.current?.contains(element)) return [];

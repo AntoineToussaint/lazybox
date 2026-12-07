@@ -160,6 +160,9 @@ type Store struct {
 	now   func() time.Time
 	// pending is the watcher's last sighting of changed file content, per artifact.
 	pending map[string]sighting
+	// stamps is each tracked file's stamp when the watcher last read it
+	// (workspace/id NUL path), so an unchanged file is not read again.
+	stamps map[string]string
 }
 
 type sighting struct {

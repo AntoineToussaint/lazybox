@@ -114,13 +114,13 @@ export const mouseButton = (button: number): 'left' | 'middle' | 'right' => butt
 
 // ───────────── Requests ─────────────
 
-export type BrowserRequestKind = 'site' | 'download' | 'sign_in';
+export type BrowserRequestKind = 'site' | 'download' | 'sign_in' | 'login_fill';
 export type BrowserRequestView = { workspace: string; id: string; kind: BrowserRequestKind; url: string; origin: string; host: string; reason: string; fileName: string; permission: string; agentName: string };
 const text = (value: unknown) => typeof value === 'string' ? value : '';
 /** A pending "browser_request" entry, its provider data read. */
 export function browserRequestOf(request: AgentEvent): BrowserRequestView {
   const data = providerData(request.providerDataJson);
-  const kind = (['site', 'download', 'sign_in'] as const).find(k => k === data.kind) || 'site';
+  const kind = (['site', 'download', 'sign_in', 'login_fill'] as const).find(k => k === data.kind) || 'site';
   const url = text(data.url), origin = text(data.origin);
   const host = pageOrigin(origin || url)?.host || origin || url;
   return { workspace: text(data.collectionId), id: text(data.id) || request.requestId, kind, url, origin, host, reason: text(data.reason), fileName: text(data.fileName), permission: text(data.permission), agentName: text(data.agentName) };
@@ -129,12 +129,14 @@ export function browserRequestOf(request: AgentEvent): BrowserRequestView {
 export function browserRequestSummary(request: AgentEvent): string {
   const view = browserRequestOf(request);
   if (view.kind === 'download') return `Download ${view.fileName || 'a file'}${view.host ? ` from ${view.host}` : ''}`;
+  if (view.kind === 'login_fill') return `Fill with 1Password on ${view.host}`;
   if (view.kind === 'sign_in') return `Sign in on ${view.host || 'a site'}`;
   return `Open ${view.host || 'a site'}`;
 }
 /** The card's heading. */
 export function browserRequestHeading(view: BrowserRequestView, agent: string): string {
   if (view.kind === 'download') return `${agent} wants to download ${view.fileName || 'a file'}`;
+  if (view.kind === 'login_fill') return `Allow this 1Password fill on ${view.host}?`;
   if (view.kind === 'sign_in') return `${agent} wants to sign in on ${view.host || 'this site'}`;
   return `${agent} wants to open ${view.host || 'a site'}`;
 }
@@ -144,6 +146,10 @@ export type DecisionRow = { decision: BrowserDecision; label: string; detail: st
 export function decisionRows(view: BrowserRequestView, agent: string): DecisionRow[] {
   const deny: DecisionRow = { decision: 'deny', label: 'Deny…', detail: `Tell ${agent} why`, key: 'n', tone: 'deny' };
   if (view.kind === 'download') return [{ decision: 'once', label: 'Allow this download', detail: 'Saved where the agent can read it', key: 'y', tone: 'allow' }, deny];
+  if (view.kind === 'login_fill') return [
+    { decision: 'once', label: 'Allow this fill once', detail: 'Only the requested item, field and site', key: 'y', tone: 'allow' },
+    { decision: 'deny', label: 'Deny', detail: 'Keep the item closed', key: 'n', tone: 'deny' },
+  ];
   if (view.kind === 'sign_in') return [{ decision: 'once', label: 'Allow this sign-in', detail: 'Submits the form once; the password stays in the page', key: 'y', tone: 'allow' }, deny];
   const host = view.host || 'this site';
   return [

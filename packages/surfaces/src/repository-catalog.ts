@@ -27,7 +27,11 @@ class CatalogReader {
     this.listeners.forEach((listener) => listener());
   }
   load = (refresh = false): Promise<void> => {
-    if (this.pending) return this.pending;
+    if (this.pending) {
+      // A cached read in flight cannot satisfy an explicit discovery refresh.
+      if (refresh && !this.value.refreshing) return this.pending.then(() => this.load(true));
+      return this.pending;
+    }
     this.publish({
       loading: !this.value.catalog,
       refreshing: refresh,

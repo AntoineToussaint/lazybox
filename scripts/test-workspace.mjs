@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectContextPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture = await startRunnerFixture();
 const internalRepoID='github-'+'9'.repeat(64);
 Object.assign(fixture.library[0],{id:internalRepoID,name:'api',gitIdentity:'github:fixture-team/api'});
@@ -34,13 +35,13 @@ try {
   await expect(chat).toContainText('Retained conversation for alpha-session');
   await expect(page.locator('.workspace-row').filter({hasText:'Alpha feature'})).toContainText('fixture-team/api');
   await expect(page.locator('.workspace-row').filter({hasText:'Alpha feature'})).not.toContainText(internalRepoID);
-  await expect(chat.locator('.chat-status')).toContainText('Running');
+  await expect(chat.locator('.chat-status')).toContainText('1 sub-agent working');
   // A sub-agent is a card of its own, named as the Runner names it; its prose stays inside it.
   await expect(chat.locator('.subagent-card[data-agent-id="child-review"] .subagent-name')).toHaveText('Review');
   await expect(chat.locator('.messages:visible .message').filter({ hasText: 'CHILD_PRIVATE_TRANSCRIPT' })).toHaveCount(0);
   const initialBounds = await chat.boundingBox();
   assert.ok(initialBounds.height > 800, 'Collapsed output must give the remaining workspace height to chat');
-  await mkdir('.cache', { recursive: true }); await page.screenshot({ path: '.cache/workspace-refined-default.png', fullPage: true });
+  await mkdir('.cache', { recursive: true }); await reviewShot(page, { path: '.cache/workspace-refined-default.png', fullPage: true });
   await page.getByRole('tab', { name: 'Command output', exact: true }).click();
   await expect(page.getByTestId('console-output')).toContainText('fixture retained output');
   await page.getByRole('button',{name:'2 repositories',exact:true}).click();
@@ -125,14 +126,14 @@ try {
   await page.getByRole('textbox', { name: 'Search output', exact: true }).fill('fixture');
   // Scrolling up stops following the output; a button brings you back to the latest.
   await page.locator('[data-testid=console-output]').first().evaluate(node => { node.scrollTop = 0; node.dispatchEvent(new Event('scroll')); });
-  await mkdir('.cache', { recursive: true }); await page.screenshot({ path: '.cache/workspace-work.png', fullPage: true });
+  await mkdir('.cache', { recursive: true }); await reviewShot(page, { path: '.cache/workspace-work.png', fullPage: true });
   await expect(page.getByRole('button',{name:'Monitor',exact:true})).toHaveCount(0);
   await collection.selectOption('beta'); await session.selectOption('beta-session');
   await page.getByRole('tab', { name: 'Command output', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Search output', exact: true })).toHaveValue('');
   await expect(page.getByRole('button', { name: '↓ Latest output', exact: true })).toHaveCount(0);
   await expect(page.locator('.collection-panel')).not.toContainText('No standalone conversations yet.');
-  await page.screenshot({ path: '.cache/workspace-secondary.png', fullPage: true });
+  await reviewShot(page, { path: '.cache/workspace-secondary.png', fullPage: true });
   await page.reload();
   await expect(collection).toHaveValue('beta'); await expect(session).toHaveValue('beta-session');
   await expect(page.getByRole('button', { name: 'Cross repo', exact: true })).toHaveCount(0);

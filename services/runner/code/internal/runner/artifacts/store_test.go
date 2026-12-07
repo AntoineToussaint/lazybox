@@ -255,7 +255,7 @@ func TestWatchStopsWithContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
-		s.Watch(ctx, func(context.Context, string, string) (string, string, error) { return "", "", nil }, time.Millisecond, time.Millisecond)
+		s.Watch(ctx, func(context.Context, string, string) (string, string, error) { return "", "", nil }, nil, time.Millisecond, time.Millisecond)
 		close(done)
 	}()
 	cancel()

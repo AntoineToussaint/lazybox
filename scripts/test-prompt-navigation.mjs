@@ -63,6 +63,11 @@ try{
  await expect.poll(async()=> (await prompt.boundingBox()).y < (await pane.boundingBox()).y).toBe(true);
  await expect(pinned).toBeVisible();
  assert.equal((await pinned.boundingBox()).y,previewTop);
+ // A short window keeps its few lines for the transcript: the preview hides, and comes back.
+ await page.setViewportSize({width:1300,height:440});
+ await expect(pinned).toBeHidden();
+ await page.setViewportSize({width:1300,height:850});
+ await expect(pinned).toBeVisible();
  await pinned.click();
  await atTop('Question 3:');
  await expect(page.getByRole('button',{name:/^Jump to prompt: Question 2:/})).toBeVisible();

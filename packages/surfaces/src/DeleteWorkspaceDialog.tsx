@@ -1,10 +1,19 @@
 import { ConnectError } from '@lazybox/client-core';
 import { useEffect, useState } from 'react';
-import type { Collection, WorkspaceDeletionPreview } from '@lazybox/protocol';
+import type { Collection, RepositoryRevival, RevivedMember, WorkspaceDeletionPreview, WorkspaceMemberRepair } from '@lazybox/protocol';
 import { ConfirmCheckbox, ConfirmDialog, ConfirmWarning } from './ConfirmDialog';
 import { OwnershipPanel } from './OwnershipPanel';
 import { announceDeletion } from './PendingDeletions';
 import { useRunner } from './RunnerContext';
+
+/** What one workspace got back when its repository was cloned again. */
+export function revivedText(member: RevivedMember, source: string): string {
+  const changes = `${member.changes} uncommitted ${member.changes === 1 ? 'change' : 'changes'}`;
+  if (member.skipped) return `${member.workspace}: not re-attached. ${member.skipped}`;
+  if (member.fromBase) return `${member.workspace}: ${member.branch} was never pushed; recreated at the workspace's base with ${changes}.`;
+  const from = /github\.com/.test(source) ? 'GitHub' : source;
+  return `${member.workspace}: ${member.branch} restored from ${from}, ${changes} kept.`;
+}
 
 export function DeleteWorkspaceDialog({ workspace, onClose, onDeleted }: {
   workspace: Collection; onClose(): void; onDeleted(): void;
@@ -18,13 +27,34 @@ export function DeleteWorkspaceDialog({ workspace, onClose, onDeleted }: {
   // Checked again once what a previous Lazybox left here is settled; the panel
   // is not shown a second time (a block that remains is then an error).
   const [settled, setSettled] = useState(false);
+  // A repository whose source copy is gone can often be repaired instead of deleted.
+  const [repaired, setRepaired] = useState(0);
+  const [repairing, setRepairing] = useState('');
+  const [repairError, setRepairError] = useState('');
+  // A repository with no copy left is cloned again; what each workspace using
+  // it got back is reported (revival), and unpushed branches wait for consent.
+  const [revival, setRevival] = useState<{ repository: string; result: RepositoryRevival }>();
+  const repair = async (item: Pick<WorkspaceMemberRepair, 'repository' | 'fromBase' | 'reclone'>, fromBase = item.fromBase) => {
+    setRepairing(item.repository); setRepairError('');
+    try {
+      if (item.reclone) {
+        const result = await api.reviveWorkspaceRepository({ collectionId: workspace.id, repository: item.repository, fromBase }, { timeoutMs: 600000 });
+        setRevival({ repository: item.repository, result });
+      } else {
+        await api.repairWorkspaceMember({ collectionId: workspace.id, repository: item.repository, fromBase: item.fromBase }, { timeoutMs: 60000 });
+      }
+      setRepaired(count => count + 1); refresh();
+    } catch (failure) { setRepairError(`${item.repository}: ${ConnectError.from(failure).rawMessage}`); }
+    finally { setRepairing(''); }
+  };
+  const waiting = revival?.result.members.filter(member => member.skipped && member.fromBase) || [];
   useEffect(() => {
     const control = new AbortController();
     setPreview(undefined); setError('');
     void api.previewWorkspaceDeletion({ collectionId: workspace.id }, { signal: control.signal })
       .then(setPreview, error => { if (!control.signal.aborted) setError(ConnectError.from(error).rawMessage); });
     return () => control.abort();
-  }, [api, workspace.id, settled]);
+  }, [api, workspace.id, settled, repaired]);
   const active = preview?.activeSessionIds.length || 0;
   const dirty = !!preview && (preview.dirtyRepositories.length > 0 || preview.filesOutsideRepositories);
   // The one thing that blocks deletion outright: processes a previous Lazybox
@@ -49,6 +79,23 @@ export function DeleteWorkspaceDialog({ workspace, onClose, onDeleted }: {
       {!!active && <ConfirmWarning title={`${active} running ${active === 1 ? 'session' : 'sessions'}`}>
         <p>When the five minutes end, deletion will stop {active === 1 ? 'this session' : 'these sessions'} and their owned commands.</p>
         <ConfirmCheckbox label={`Stop ${active} active ${active === 1 ? 'session' : 'sessions'} and their owned commands`} checked={stop} disabled={busy} onChange={setStop}/>
+      </ConfirmWarning>}
+      {!unconfirmed && !!preview?.repairs.length && <ConfirmWarning title="Repair instead of deleting">
+        <ul className="workspace-repairs">{preview.repairs.map(item => <li key={item.repository}>
+          <span>{item.reason}</span>
+          <button type="button" disabled={busy || !!repairing} onClick={() => void repair(item)}>
+            {repairing === item.repository ? (item.reclone ? 'Cloning…' : 'Repairing…') : item.reclone ? `Clone ${item.repository} again` : item.fromBase ? `Repair ${item.repository} from the base` : `Repair ${item.repository}`}
+          </button>
+        </li>)}</ul>
+        {repairError && <p role="alert">{repairError}</p>}
+      </ConfirmWarning>}
+      {revival && <ConfirmWarning title={revival.result.cloned ? `${revival.result.repository} cloned again` : `${revival.result.repository} is back`}>
+        <ul className="workspace-revival">{revival.result.members.map(member => <li key={`${member.collectionId}/${member.repository}`}>
+          {revivedText(member, revival.result.source)}
+        </li>)}</ul>
+        {waiting.length > 0 && <button type="button" disabled={!!repairing} onClick={() => void repair({ repository: revival.repository, fromBase: true, reclone: true })}>
+          {repairing ? 'Re-attaching…' : `Start ${waiting.length === 1 ? 'the unpushed branch' : `the ${waiting.length} unpushed branches`} again at the base`}
+        </button>}
       </ConfirmWarning>}
       {!unconfirmed && dirty && <ConfirmWarning title="Workspace contents will be discarded">
         {preview!.discardReasons.length > 0

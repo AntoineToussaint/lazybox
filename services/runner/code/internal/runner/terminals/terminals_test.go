@@ -400,3 +400,32 @@ func TestInteractiveKeyboardSurvivesAdoption(t *testing.T) {
 	}
 	until(t, adopted, 0, "adopted-4")
 }
+
+// A chunk a window sends again because its answer was lost (the Runner
+// briefly out of reach) is typed once; the writer's next chunk is typed.
+func TestAChunkSentAgainIsTypedOnce(t *testing.T) {
+	dir := private(t)
+	m := manager(t, dir)
+	defer m.Close()
+	term, err := m.Start(shellSpec(t, dir), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, chunk := range []struct {
+		sequence uint64
+		text     string
+	}{{1, "n=$((${n:-0}+1)); "}, {1, "n=$((${n:-0}+1)); "}, {2, "echo count-$n\n"}, {2, "echo count-$n\n"}} {
+		if err = term.WriteOnce("view-1", chunk.sequence, []byte(chunk.text)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, _ := until(t, term, 0, "count-1")
+	if strings.Count(out, "count-1") < 1 || strings.Contains(out, "count-2") {
+		t.Fatalf("a chunk sent again was typed twice: %q", out)
+	}
+	// Another view's numbering is its own.
+	if err = term.WriteOnce("view-2", 1, []byte("echo other-$n\n")); err != nil {
+		t.Fatal(err)
+	}
+	until(t, term, 0, "other-1")
+}

@@ -145,6 +145,16 @@ or **Merge** is next. Nothing happens without an explicit click.
   conversation's title) and a description listing the commits, with the
   repository's default branch as base and a draft option. It pushes unpushed
   commits first, and says so; uncommitted files are named as not included.
+  When a source conversation is selected, **Preview work record** shows what
+  will be appended on GitHub. The Runner reads provider, reported model,
+  configured effort, linked review rounds, verification and estimated usage.
+  Turns and overlapping time windows are counted across the listed conversations.
+  These figures can include other work in those conversations. The author owns
+  the impact, decisions, risk, compound-engineering lessons and test interpretation.
+  Uncheck **Include conversation work record** to publish only the authored text.
+  Agents can print the same snapshot with `lazybox pr-evidence`. On a subsequent
+  authorized update, pass the existing Markdown through `lazybox pr-evidence
+  --update-body`; only the marked block is replaced.
 - The **card** shows state, review decision and every check run and commit
   status of the head, failing first, each with a **Logs** link. Every pull
   request the loop reads or creates is also [tracked](#tracked-pull-requests). It refreshes
@@ -221,6 +231,23 @@ scoped credential is denied, like every RPC off its allowlist).
 A repository whose origin is not on GitHub can commit and push; its card says
 pull requests need GitHub. Without a GitHub connection, a GitHub origin says to
 connect one.
+
+### PR Auto Pilot
+
+**Auto Pilot** in **Create PR** grants the Runner up to five follow-up turns in
+the selected conversation. Choose CI repair, review feedback, and/or GitHub
+reviewers. A failing head, fresh feedback on an unresolved review thread from
+a repository owner, member or collaborator, or a PR becoming ready for its
+selected reviewers can trigger a turn. The Runner waits for the conversation
+to be available and groups pending work into one turn. It keeps watching when
+the PR card is closed. The grant, handled events and remaining budget survive
+Runner restarts.
+
+The PR card shows dispatch status and remaining turns. **Pause Auto Pilot**
+stops future dispatch. An already accepted turn can finish. Auto Pilot stops
+at its budget, on PR closure, or if the same check still fails on a later head
+after a repair request. If delivery cannot be confirmed, it stops and directs
+you to the source conversation. Merging remains a separate action.
 
 ## Tracked pull requests
 
@@ -305,6 +332,12 @@ private repository answers 404 to a connection that cannot see it), for the
 workspace it concerns, until a read answers. The Pull requests panel shows it
 as one quiet line; `lazybox items` prints it on stderr. Only linked, delivered
 items are polled.
+
+### Mission delivery
+
+An issue-to-pr mission publishes the reviewed commit on its task branch and opens a pull request with the issue’s closing reference. For a plan with several workers, the planner supplies `integration_check` as an argument array. The Runner combines the reviewed revisions, runs that command in the candidate workspace and publishes the passing candidate.
+
+The tracked item belongs to the workspace even with the mission board closed. CI results qualify the exact published head. A failed check creates a repair task on the original worker branch, carries the check details and consumes a retry. The repaired result goes through verification and review before publication to the same PR. The owner accepts the result and controls merge.
 
 ### Events
 
@@ -610,6 +643,12 @@ structured channels only, and you see every step.
    - **Send findings automatically** (the default): Lazybox sends open findings of every severity, including rounds with only minors or nits (accepting
      proposed ones) and marks them sent.
    - **One pass**: no re-review.
+
+   The default is stored as none, never as a choice, so a later default
+   reaches settings that follow it. "Ask me" was the default once and the
+   Settings page saved it as shown: a saved "ask" from then is moved to the
+   default once, on start, with a notice that says so
+   (`runner/review_migration.go`). An "ask" chosen afterwards is kept.
 3. **The fix.** When the author's turn that began after the findings were sent
    ends *with changes* (its checkpoints), the next round starts. A turn without
    changes, or one that began earlier, does not count.
@@ -771,8 +810,8 @@ conditional tracking, events, one-click reactions) and starting a workspace
 from an issue, tested against the fake GitHub API in `sources/github/githubtest`,
 not yet against github.com.
 
-Not yet implemented: automatic reactions, replying to review comments on
-GitHub, tracking issues over time, background inbox synchronization,
+Auto Pilot delegates review replies to the source conversation. Remaining work
+includes tracking issues over time, background inbox synchronization,
 incremental fetching of imported source copies, publishing review comments to
 GitHub, auto-merge, or remote Hub coordination. Re-importing an existing repository is idempotent; it
 does not fetch a newer base. Live App identity and repository listing have been verified. Live personal-token
@@ -825,3 +864,29 @@ not an acceptance check: it never makes a verification review clean.
 
 See [Review agent work](docs/guides/review-agent-work.md) for command recipes,
 regression tests, loop controls, execution limits and checkout isolation.
+
+### PR details and discussion
+
+Open **PR details** on a tracked PR in the Pull requests panel or in workspace
+Changes. The overview shows the GitHub description (including any published
+Lazybox work record), repository labels and failing checks with log links.
+**Conversation** shows PR-wide comments, **Reviews** shows submitted review
+summaries and decisions, and **Code comments** shows file and line feedback.
+Each section is paginated. Use **Refresh** to fetch current GitHub data.
+
+**Mark read** and **Mark unread** persist on this Runner across windows. An
+edited comment becomes unread again. A read mark never resolves a GitHub thread.
+Inline replies go to the original thread. Replies to general comments and review
+summaries go to the PR conversation and link back to their source.
+
+Write a reply yourself, use **Draft with agent** to edit a suggestion, or choose
+**Post agent reply** to authorize generation and publication in one step. Both
+human and agent replies use the connected GitHub account. Direct agent replies
+include a Lazybox attribution. Posting requires GitHub write access.
+
+The creation dialog offers **Change impact** tags for new interfaces, behavior
+changes, breaking changes, migrations and internal changes. Selected tags travel
+with the Markdown description. Conventional Commit subjects group the default
+PR draft by change type. The inbox tag filter includes repository labels,
+declared impact, and the type and scope of conventional PR titles. **Commits**
+shows the type, scope and breaking-change markers for individual commits.

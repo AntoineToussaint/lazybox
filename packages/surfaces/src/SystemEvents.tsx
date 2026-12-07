@@ -6,6 +6,7 @@
  * is only a small mark, its count and time on hover.
  */
 import { useEffect, useId, useRef, useState, type MouseEvent } from 'react';
+import { RichContent } from './RichContent';
 import { Icon } from './Icons';
 import { SentAttachments } from './AttachmentThumbnail';
 import { copyText } from './ContextMenu';
@@ -14,6 +15,8 @@ import type { OpenModifiers } from './file-links';
 import type { TranscriptMessage } from './transcript-model';
 import { connectionLine, NOTICE_ICONS, restartTitle, systemEventView, type RunnerNotice } from './system-events';
 import { OpenSender } from './AgentMessages';
+import { actionEnabled, runAction } from './actions';
+import { selectMission } from './navigate-requests';
 import './system-events.css';
 
 type Menu = ((event: MouseEvent<HTMLElement>) => void) | undefined;
@@ -41,13 +44,18 @@ export function SystemEvent({ message: m, agentName, onOpenFile, onContextMenu }
         {view.detail && <span className="system-event-detail">{view.detail}</span>}
         <span className="system-event-chevron" aria-hidden="true"><Icon name="chevronRight" size={11}/></span>
       </button>
+      {m.origin?.missionId && m.origin.boardPostId && actionEnabled('missions.page') && <button type="button" className="link-button" onClick={() => {
+        selectMission(m.origin!.missionId!, m.origin!.boardPostId);
+        runAction('missions.page');
+      }}>Open discussion</button>}
       {m.origin!.conversation && <OpenSender origin={m.origin!}/>}
       {view.copy && <button type="button" className="icon-button system-event-copy" aria-label={`Copy ${copyWhat}`} title={`Copy ${view.copy}`} onClick={() => copyText(view.copy, `Copied ${copyWhat}`)}><Icon name="copy" size={11}/></button>}
     </div>
     {open && <div id={body} ref={opened} className="system-event-body">
       <p className="system-event-caption"><span>{view.sentBy}</span><button type="button" className="system-event-copy-text" onClick={() => copyText(m.text, 'Copied message')}><Icon name="copy" size={11}/>Copy</button></p>
-      {/* Exactly the text the agent received, as written: not re-rendered. */}
-      <pre className="system-event-text-sent">{m.text}</pre>
+      {m.origin!.kind === 'review_findings'
+        ? <RichContent text={m.text} onOpenFile={onOpenFile}/>
+        : <pre className="system-event-text-sent">{m.text}</pre>}
       {m.files?.length ? <SentAttachments files={m.files}/> : null}
     </div>}
   </div>;

@@ -18,10 +18,11 @@ import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import {monacoVimCompat} from './monaco-vim-compat.mjs';
 import { collectContextPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 const server=await createServer({...testViteCache(import.meta.url),configFile:false,root:fileURLToPath(new URL('../apps/web',import.meta.url)),logLevel:'warn',plugins:[react(),monacoVimCompat()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:fixture.url}}}});
 await server.listen();
-const shot=async(page,name)=>{await mkdir('.cache',{recursive:true});await page.screenshot({path:`.cache/layout-${name}.png`});};
+const shot=async(page,name)=>{await mkdir('.cache',{recursive:true});await reviewShot(page, {path:`.cache/layout-${name}.png`});};
 let browser;
 try{
  browser=await webkit.launch({headless:true});
@@ -188,7 +189,7 @@ try{
  await expect(popup.locator('section.workspace-panel.panel-editor .view-lines')).toContainText('unsaved through a window');
  assert.equal(await popup.locator('section.workspace-panel.panel-editor').getAttribute('data-identity'),'editor','the editor moved into the window; it was not remounted');
  await expect(page.locator('section.workspace-panel.panel-editor')).toHaveCount(0);
- await popup.screenshot({path:'.cache/layout-popout-editor.png'});
+ await reviewShot(popup, {path:'.cache/layout-popout-editor.png'});
  // Opening another file from Files goes to the editor in its window.
  await tree.locator('[data-path="api/package.json"]').dblclick();
  await expect(popup.locator('section.workspace-panel.panel-editor').getByRole('tab')).toHaveCount(2);
@@ -280,8 +281,8 @@ try{
  await expect(chat).toBeHidden();
  await page.getByRole('navigation',{name:'Workspace panels'}).getByRole('button',{name:'Agent chat'}).click();
  await kept('phone switch');
- // The phone's header keeps the essentials; Files, Terminal and Help are in ⋯.
- for(const tool of await page.locator('.workspace-header-actions > .phone-overflow, .workspace-header-actions > .help-menu').all())await expect(tool).toBeHidden();
+ // The phone keeps the essentials; Files, Terminal and Help are in ⋯.
+ for(const tool of await page.locator('.workspace-context-tools .phone-overflow, .workspace-header-actions > .help-menu').all())await expect(tool).toBeHidden();
  await page.getByLabel('Page actions',{exact:true}).click();
  for(const name of ['Browse files','Open terminal',"What's new"])await expect(page.getByRole('group',{name:'Page actions menu'}).getByRole('button',{name,exact:true})).toBeVisible();
  await page.keyboard.press('Escape');

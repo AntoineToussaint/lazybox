@@ -8,18 +8,8 @@ import { Children, isValidElement, memo, useContext, useMemo, useState, type Rea
 import { MermaidDiagram } from './MermaidDiagram';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import hljs from 'highlight.js/lib/core';
-import json from 'highlight.js/lib/languages/json';
-import bash from 'highlight.js/lib/languages/bash';
-import typescript from 'highlight.js/lib/languages/typescript';
-import python from 'highlight.js/lib/languages/python';
-import go from 'highlight.js/lib/languages/go';
-import rust from 'highlight.js/lib/languages/rust';
-import yaml from 'highlight.js/lib/languages/yaml';
-import diff from 'highlight.js/lib/languages/diff';
-import xml from 'highlight.js/lib/languages/xml';
-import markdown from 'highlight.js/lib/languages/markdown';
 import './rich-content.css';
+import { HighlightedCode } from './HighlightedCode';
 import { contextMenu } from './ContextMenu';
 import { codeBlockItems, fileLinkItems } from './chat-context-menu';
 import type { OpenModifiers } from './file-links';
@@ -27,8 +17,7 @@ import { inlineRunItems, useRunnableBlock, useRunScope } from './code-runs';
 import { inlineCommand, pathProgramsIn, programAt } from './code-run';
 import { ConversationSourceContext, conversationSourceFromLink } from './conversation-source';
 import { headingSlug } from './docs-model';
-for (const [name, language] of Object.entries({json,bash,typescript,python,go,rust,yaml,diff,xml,markdown})) hljs.registerLanguage(name,language);
-hljs.registerAliases(['js','javascript','tsx','jsx','ts'],{languageName:'typescript'});
+
 
 function Copy({text}:{text:string}) {
  const [state,setState]=useState('Copy');
@@ -40,13 +29,12 @@ export const CodeBlock=memo(function CodeBlock({text,language='',label,runnable=
  if (canSaveSnippet && (language === 'lazybox-snippet' || (language === 'yaml' && /^\s*-\s+key:/u.test(text)))) action = <SaveHelpSnippet key={text} yaml={text}/>;
  const reviewLayout = useContext(ReviewLayoutProposal);
  if (language === 'lazybox-layout' && reviewLayout) action = <button type="button" onClick={() => reviewLayout(text)}>Review layout</button>;
- const highlighted=useMemo(()=>text.length<=100000&&hljs.getLanguage(language)?hljs.highlight(text,{language,ignoreIllegals:true}).value:undefined,[text,language]);
  const run=useRunnableBlock(text,language,runnable,offset);
  const name=label||language||'Text';
  return <div className={'code-block'+(run?' is-runnable':'')} tabIndex={run?0:undefined} role={run?'group':undefined} aria-label={run?`${name} commands`:undefined} aria-keyshortcuts={run?'Enter Alt+Enter':undefined} onKeyDown={run?.onKeyDown}
   onContextMenu={contextMenu('code-block',()=>run?[...run.menu(),'separator',...codeBlockItems(text,language)]:codeBlockItems(text,language),{text,language})}>
   <header><span>{name}</span>{run||action?<span className="code-block-actions">{run?.header}{action}<Copy text={text}/></span>:<Copy text={text}/>}</header>
-  <pre aria-label={label||`${language||'Plain text'} code`}><code>{highlighted===undefined?text:<span dangerouslySetInnerHTML={{__html:highlighted}}/>}</code></pre>
+  <pre aria-label={label||`${language||'Plain text'} code`}><HighlightedCode text={text} language={language}/></pre>
   {run?.footer}</div>;
 });
 const mermaidSource=(text:string)=><CodeBlock text={text} language="mermaid"/>;

@@ -173,6 +173,12 @@ const (
 	// RunnerServiceListReleaseWatchProcedure is the fully-qualified name of the RunnerService's
 	// ListReleaseWatch RPC.
 	RunnerServiceListReleaseWatchProcedure = "/lazybox.bench.v1.RunnerService/ListReleaseWatch"
+	// RunnerServiceOpenWisprStreamProcedure is the fully-qualified name of the RunnerService's
+	// OpenWisprStream RPC.
+	RunnerServiceOpenWisprStreamProcedure = "/lazybox.bench.v1.RunnerService/OpenWisprStream"
+	// RunnerServiceSynthesizeReplyProcedure is the fully-qualified name of the RunnerService's
+	// SynthesizeReply RPC.
+	RunnerServiceSynthesizeReplyProcedure = "/lazybox.bench.v1.RunnerService/SynthesizeReply"
 	// RunnerServiceWisprStatusProcedure is the fully-qualified name of the RunnerService's WisprStatus
 	// RPC.
 	RunnerServiceWisprStatusProcedure = "/lazybox.bench.v1.RunnerService/WisprStatus"
@@ -336,6 +342,12 @@ const (
 	// RunnerServiceDeleteWorkspaceProcedure is the fully-qualified name of the RunnerService's
 	// DeleteWorkspace RPC.
 	RunnerServiceDeleteWorkspaceProcedure = "/lazybox.bench.v1.RunnerService/DeleteWorkspace"
+	// RunnerServiceRepairWorkspaceMemberProcedure is the fully-qualified name of the RunnerService's
+	// RepairWorkspaceMember RPC.
+	RunnerServiceRepairWorkspaceMemberProcedure = "/lazybox.bench.v1.RunnerService/RepairWorkspaceMember"
+	// RunnerServiceReviveWorkspaceRepositoryProcedure is the fully-qualified name of the
+	// RunnerService's ReviveWorkspaceRepository RPC.
+	RunnerServiceReviveWorkspaceRepositoryProcedure = "/lazybox.bench.v1.RunnerService/ReviveWorkspaceRepository"
 	// RunnerServiceContinueSessionProcedure is the fully-qualified name of the RunnerService's
 	// ContinueSession RPC.
 	RunnerServiceContinueSessionProcedure = "/lazybox.bench.v1.RunnerService/ContinueSession"
@@ -428,6 +440,18 @@ const (
 	// RunnerServiceCreatePullRequestProcedure is the fully-qualified name of the RunnerService's
 	// CreatePullRequest RPC.
 	RunnerServiceCreatePullRequestProcedure = "/lazybox.bench.v1.RunnerService/CreatePullRequest"
+	// RunnerServiceReadPullDiscussionProcedure is the fully-qualified name of the RunnerService's
+	// ReadPullDiscussion RPC.
+	RunnerServiceReadPullDiscussionProcedure = "/lazybox.bench.v1.RunnerService/ReadPullDiscussion"
+	// RunnerServiceMarkPullCommentProcedure is the fully-qualified name of the RunnerService's
+	// MarkPullComment RPC.
+	RunnerServiceMarkPullCommentProcedure = "/lazybox.bench.v1.RunnerService/MarkPullComment"
+	// RunnerServiceReplyToPullProcedure is the fully-qualified name of the RunnerService's ReplyToPull
+	// RPC.
+	RunnerServiceReplyToPullProcedure = "/lazybox.bench.v1.RunnerService/ReplyToPull"
+	// RunnerServiceSetPullRequestPilotProcedure is the fully-qualified name of the RunnerService's
+	// SetPullRequestPilot RPC.
+	RunnerServiceSetPullRequestPilotProcedure = "/lazybox.bench.v1.RunnerService/SetPullRequestPilot"
 	// RunnerServiceGetPullRequestProcedure is the fully-qualified name of the RunnerService's
 	// GetPullRequest RPC.
 	RunnerServiceGetPullRequestProcedure = "/lazybox.bench.v1.RunnerService/GetPullRequest"
@@ -605,6 +629,9 @@ const (
 	// RunnerServiceSpawnAgentProcedure is the fully-qualified name of the RunnerService's SpawnAgent
 	// RPC.
 	RunnerServiceSpawnAgentProcedure = "/lazybox.bench.v1.RunnerService/SpawnAgent"
+	// RunnerServiceAgentMissionBoardProcedure is the fully-qualified name of the RunnerService's
+	// AgentMissionBoard RPC.
+	RunnerServiceAgentMissionBoardProcedure = "/lazybox.bench.v1.RunnerService/AgentMissionBoard"
 	// RunnerServiceListAgentLineageProcedure is the fully-qualified name of the RunnerService's
 	// ListAgentLineage RPC.
 	RunnerServiceListAgentLineageProcedure = "/lazybox.bench.v1.RunnerService/ListAgentLineage"
@@ -694,6 +721,15 @@ const (
 	// RunnerServiceSaveCloneProfileProcedure is the fully-qualified name of the RunnerService's
 	// SaveCloneProfile RPC.
 	RunnerServiceSaveCloneProfileProcedure = "/lazybox.bench.v1.RunnerService/SaveCloneProfile"
+	// RunnerServiceProposeAboutYouProcedure is the fully-qualified name of the RunnerService's
+	// ProposeAboutYou RPC.
+	RunnerServiceProposeAboutYouProcedure = "/lazybox.bench.v1.RunnerService/ProposeAboutYou"
+	// RunnerServiceDismissAboutSuggestionsProcedure is the fully-qualified name of the RunnerService's
+	// DismissAboutSuggestions RPC.
+	RunnerServiceDismissAboutSuggestionsProcedure = "/lazybox.bench.v1.RunnerService/DismissAboutSuggestions"
+	// RunnerServiceAcceptAboutSuggestionsProcedure is the fully-qualified name of the RunnerService's
+	// AcceptAboutSuggestions RPC.
+	RunnerServiceAcceptAboutSuggestionsProcedure = "/lazybox.bench.v1.RunnerService/AcceptAboutSuggestions"
 	// RunnerServiceListExtensionsProcedure is the fully-qualified name of the RunnerService's
 	// ListExtensions RPC.
 	RunnerServiceListExtensionsProcedure = "/lazybox.bench.v1.RunnerService/ListExtensions"
@@ -766,6 +802,9 @@ const (
 	// RunnerServiceSaveSnippetProcedure is the fully-qualified name of the RunnerService's SaveSnippet
 	// RPC.
 	RunnerServiceSaveSnippetProcedure = "/lazybox.bench.v1.RunnerService/SaveSnippet"
+	// RunnerServiceGetPullRequestEvidenceProcedure is the fully-qualified name of the RunnerService's
+	// GetPullRequestEvidence RPC.
+	RunnerServiceGetPullRequestEvidenceProcedure = "/lazybox.bench.v1.RunnerService/GetPullRequestEvidence"
 )
 
 // RunnerServiceClient is a client for the lazybox.bench.v1.RunnerService service.
@@ -858,6 +897,8 @@ type RunnerServiceClient interface {
 	ListGitHubItems(context.Context, *connect.Request[gen.ListGitHubItemsRequest]) (*connect.Response[gen.ListGitHubItemsResponse], error)
 	ListMailbox(context.Context, *connect.Request[gen.ListMailboxRequest]) (*connect.Response[gen.ListMailboxResponse], error)
 	ListReleaseWatch(context.Context, *connect.Request[gen.ListReleaseWatchRequest]) (*connect.Response[gen.ListReleaseWatchResponse], error)
+	OpenWisprStream(context.Context, *connect.Request[gen.OpenWisprStreamRequest]) (*connect.Response[gen.OpenWisprStreamResponse], error)
+	SynthesizeReply(context.Context, *connect.Request[gen.SynthesizeReplyRequest]) (*connect.Response[gen.SynthesizeReplyResponse], error)
 	WisprStatus(context.Context, *connect.Request[gen.WisprStatusRequest]) (*connect.Response[gen.WisprStatusResponse], error)
 	TranscribeWispr(context.Context, *connect.Request[gen.TranscribeWisprRequest]) (*connect.Response[gen.TranscribeWisprResponse], error)
 	// Work items (PROJECTS_AND_INTEGRATIONS.md): search a provider for the
@@ -974,6 +1015,16 @@ type RunnerServiceClient interface {
 	UndoDeletion(context.Context, *connect.Request[gen.UndoDeletionRequest]) (*connect.Response[gen.ListPendingDeletionsResponse], error)
 	PreviewWorkspaceDeletion(context.Context, *connect.Request[gen.CollectionRequest]) (*connect.Response[gen.WorkspaceDeletionPreview], error)
 	DeleteWorkspace(context.Context, *connect.Request[gen.DeleteWorkspaceRequest]) (*connect.Response[gen.CollectionResponse], error)
+	// Owner only. Makes a repository whose source copy is gone a worktree of
+	// its repository's current registration again, keeping its branch and every
+	// file (WorkspaceDeletionPreview.repairs offers it).
+	RepairWorkspaceMember(context.Context, *connect.Request[gen.RepairWorkspaceMemberRequest]) (*connect.Response[gen.CollectionResponse], error)
+	// Owner only. Clones a repository whose registered copy was deleted again
+	// from its source URL, to its recorded path, with the account's token, and
+	// makes every ready workspace's checkout of it a worktree again
+	// (WorkspaceMemberRepair.reclone offers it). Files are never written; a
+	// folder at the recorded path that is not that repository is refused.
+	ReviveWorkspaceRepository(context.Context, *connect.Request[gen.RepairWorkspaceMemberRequest]) (*connect.Response[gen.RepositoryRevival], error)
 	ContinueSession(context.Context, *connect.Request[gen.ContinueSessionRequest]) (*connect.Response[gen.SessionResponse], error)
 	// Opens a new conversation that continues another, in the same workspace,
 	// on any subscription of any agent, and sends it a brief of the source.
@@ -1041,6 +1092,10 @@ type RunnerServiceClient interface {
 	CommitWorkspaceChanges(context.Context, *connect.Request[gen.CommitWorkspaceChangesRequest]) (*connect.Response[gen.CommitWorkspaceChangesResponse], error)
 	PushWorkspaceBranch(context.Context, *connect.Request[gen.PushWorkspaceBranchRequest]) (*connect.Response[gen.PushWorkspaceBranchResponse], error)
 	CreatePullRequest(context.Context, *connect.Request[gen.CreatePullRequestRequest]) (*connect.Response[gen.PullRequestStatus], error)
+	ReadPullDiscussion(context.Context, *connect.Request[gen.PullDiscussionRequest]) (*connect.Response[gen.PullDiscussionPage], error)
+	MarkPullComment(context.Context, *connect.Request[gen.MarkPullCommentRequest]) (*connect.Response[gen.PullCommentMark], error)
+	ReplyToPull(context.Context, *connect.Request[gen.ReplyToPullRequest]) (*connect.Response[gen.PullReply], error)
+	SetPullRequestPilot(context.Context, *connect.Request[gen.SetPullRequestPilotRequest]) (*connect.Response[gen.PullRequestPilot], error)
 	GetPullRequest(context.Context, *connect.Request[gen.GetPullRequestRequest]) (*connect.Response[gen.PullRequestStatus], error)
 	MergePullRequest(context.Context, *connect.Request[gen.MergePullRequestRequest]) (*connect.Response[gen.PullRequestStatus], error)
 	// Brings a tracked pull request up to date with its base, when its
@@ -1200,6 +1255,7 @@ type RunnerServiceClient interface {
 	// lineage: the children it started, or its parent. None approves, answers,
 	// passes a gate or accepts a task.
 	SpawnAgent(context.Context, *connect.Request[gen.SpawnAgentRequest]) (*connect.Response[gen.AgentLineage], error)
+	AgentMissionBoard(context.Context, *connect.Request[gen.AgentMissionBoardRequest]) (*connect.Response[gen.AgentMissionBoardResponse], error)
 	ListAgentLineage(context.Context, *connect.Request[gen.AgentLineageRequest]) (*connect.Response[gen.AgentLineage], error)
 	SendAgentMessage(context.Context, *connect.Request[gen.SendAgentMessageRequest]) (*connect.Response[gen.AgentMessageReceipt], error)
 	// Waits, at most timeout_seconds (bounded), until the targets reach a state
@@ -1286,6 +1342,13 @@ type RunnerServiceClient interface {
 	// the person approved, and its state. Reloaded every second.
 	GetCloneProfile(context.Context, *connect.Request[gen.GetCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error)
 	SaveCloneProfile(context.Context, *connect.Request[gen.SaveCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error)
+	// An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
+	// agent credential reaches it for its own execution only.
+	ProposeAboutYou(context.Context, *connect.Request[gen.ProposeAboutYouRequest]) (*connect.Response[gen.AboutSuggestion], error)
+	// Owner only. The person's no to proposed entries.
+	DismissAboutSuggestions(context.Context, *connect.Request[gen.DismissAboutSuggestionsRequest]) (*connect.Response[gen.RunnerSettings], error)
+	// Owner only. The person's yes: the proposed entries join their profile.
+	AcceptAboutSuggestions(context.Context, *connect.Request[gen.AcceptAboutSuggestionsRequest]) (*connect.Response[gen.RunnerSettings], error)
 	ListExtensions(context.Context, *connect.Request[gen.ListExtensionsRequest]) (*connect.Response[gen.Extensions], error)
 	// Owner only. Approves exactly the grants and hosts the person was shown and
 	// turns the extension on; refused when its manifest asks for anything else
@@ -1360,6 +1423,8 @@ type RunnerServiceClient interface {
 	DeleteTheme(context.Context, *connect.Request[gen.DeleteThemeRequest]) (*connect.Response[gen.ThemeFolder], error)
 	DecideTerminalHandoff(context.Context, *connect.Request[gen.DecideTerminalHandoffRequest]) (*connect.Response[gen.TerminalStatus], error)
 	SaveSnippet(context.Context, *connect.Request[gen.SaveSnippetRequest]) (*connect.Response[gen.Snippet], error)
+	// Repository-shareable aggregates for a PR prepared from one conversation.
+	GetPullRequestEvidence(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.PullRequestEvidence], error)
 }
 
 // NewRunnerServiceClient constructs a client for the lazybox.bench.v1.RunnerService service. By
@@ -1653,6 +1718,18 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+RunnerServiceListReleaseWatchProcedure,
 			connect.WithSchema(runnerServiceMethods.ByName("ListReleaseWatch")),
+			connect.WithClientOptions(opts...),
+		),
+		openWisprStream: connect.NewClient[gen.OpenWisprStreamRequest, gen.OpenWisprStreamResponse](
+			httpClient,
+			baseURL+RunnerServiceOpenWisprStreamProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("OpenWisprStream")),
+			connect.WithClientOptions(opts...),
+		),
+		synthesizeReply: connect.NewClient[gen.SynthesizeReplyRequest, gen.SynthesizeReplyResponse](
+			httpClient,
+			baseURL+RunnerServiceSynthesizeReplyProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("SynthesizeReply")),
 			connect.WithClientOptions(opts...),
 		),
 		wisprStatus: connect.NewClient[gen.WisprStatusRequest, gen.WisprStatusResponse](
@@ -1985,6 +2062,18 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("DeleteWorkspace")),
 			connect.WithClientOptions(opts...),
 		),
+		repairWorkspaceMember: connect.NewClient[gen.RepairWorkspaceMemberRequest, gen.CollectionResponse](
+			httpClient,
+			baseURL+RunnerServiceRepairWorkspaceMemberProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("RepairWorkspaceMember")),
+			connect.WithClientOptions(opts...),
+		),
+		reviveWorkspaceRepository: connect.NewClient[gen.RepairWorkspaceMemberRequest, gen.RepositoryRevival](
+			httpClient,
+			baseURL+RunnerServiceReviveWorkspaceRepositoryProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ReviveWorkspaceRepository")),
+			connect.WithClientOptions(opts...),
+		),
 		continueSession: connect.NewClient[gen.ContinueSessionRequest, gen.SessionResponse](
 			httpClient,
 			baseURL+RunnerServiceContinueSessionProcedure,
@@ -2169,6 +2258,30 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+RunnerServiceCreatePullRequestProcedure,
 			connect.WithSchema(runnerServiceMethods.ByName("CreatePullRequest")),
+			connect.WithClientOptions(opts...),
+		),
+		readPullDiscussion: connect.NewClient[gen.PullDiscussionRequest, gen.PullDiscussionPage](
+			httpClient,
+			baseURL+RunnerServiceReadPullDiscussionProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ReadPullDiscussion")),
+			connect.WithClientOptions(opts...),
+		),
+		markPullComment: connect.NewClient[gen.MarkPullCommentRequest, gen.PullCommentMark](
+			httpClient,
+			baseURL+RunnerServiceMarkPullCommentProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("MarkPullComment")),
+			connect.WithClientOptions(opts...),
+		),
+		replyToPull: connect.NewClient[gen.ReplyToPullRequest, gen.PullReply](
+			httpClient,
+			baseURL+RunnerServiceReplyToPullProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ReplyToPull")),
+			connect.WithClientOptions(opts...),
+		),
+		setPullRequestPilot: connect.NewClient[gen.SetPullRequestPilotRequest, gen.PullRequestPilot](
+			httpClient,
+			baseURL+RunnerServiceSetPullRequestPilotProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("SetPullRequestPilot")),
 			connect.WithClientOptions(opts...),
 		),
 		getPullRequest: connect.NewClient[gen.GetPullRequestRequest, gen.PullRequestStatus](
@@ -2531,6 +2644,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("SpawnAgent")),
 			connect.WithClientOptions(opts...),
 		),
+		agentMissionBoard: connect.NewClient[gen.AgentMissionBoardRequest, gen.AgentMissionBoardResponse](
+			httpClient,
+			baseURL+RunnerServiceAgentMissionBoardProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("AgentMissionBoard")),
+			connect.WithClientOptions(opts...),
+		),
 		listAgentLineage: connect.NewClient[gen.AgentLineageRequest, gen.AgentLineage](
 			httpClient,
 			baseURL+RunnerServiceListAgentLineageProcedure,
@@ -2711,6 +2830,24 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("SaveCloneProfile")),
 			connect.WithClientOptions(opts...),
 		),
+		proposeAboutYou: connect.NewClient[gen.ProposeAboutYouRequest, gen.AboutSuggestion](
+			httpClient,
+			baseURL+RunnerServiceProposeAboutYouProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ProposeAboutYou")),
+			connect.WithClientOptions(opts...),
+		),
+		dismissAboutSuggestions: connect.NewClient[gen.DismissAboutSuggestionsRequest, gen.RunnerSettings](
+			httpClient,
+			baseURL+RunnerServiceDismissAboutSuggestionsProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("DismissAboutSuggestions")),
+			connect.WithClientOptions(opts...),
+		),
+		acceptAboutSuggestions: connect.NewClient[gen.AcceptAboutSuggestionsRequest, gen.RunnerSettings](
+			httpClient,
+			baseURL+RunnerServiceAcceptAboutSuggestionsProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("AcceptAboutSuggestions")),
+			connect.WithClientOptions(opts...),
+		),
 		listExtensions: connect.NewClient[gen.ListExtensionsRequest, gen.Extensions](
 			httpClient,
 			baseURL+RunnerServiceListExtensionsProcedure,
@@ -2855,6 +2992,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("SaveSnippet")),
 			connect.WithClientOptions(opts...),
 		),
+		getPullRequestEvidence: connect.NewClient[gen.SessionRequest, gen.PullRequestEvidence](
+			httpClient,
+			baseURL+RunnerServiceGetPullRequestEvidenceProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("GetPullRequestEvidence")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -2907,6 +3050,8 @@ type runnerServiceClient struct {
 	listGitHubItems              *connect.Client[gen.ListGitHubItemsRequest, gen.ListGitHubItemsResponse]
 	listMailbox                  *connect.Client[gen.ListMailboxRequest, gen.ListMailboxResponse]
 	listReleaseWatch             *connect.Client[gen.ListReleaseWatchRequest, gen.ListReleaseWatchResponse]
+	openWisprStream              *connect.Client[gen.OpenWisprStreamRequest, gen.OpenWisprStreamResponse]
+	synthesizeReply              *connect.Client[gen.SynthesizeReplyRequest, gen.SynthesizeReplyResponse]
 	wisprStatus                  *connect.Client[gen.WisprStatusRequest, gen.WisprStatusResponse]
 	transcribeWispr              *connect.Client[gen.TranscribeWisprRequest, gen.TranscribeWisprResponse]
 	searchItems                  *connect.Client[gen.SearchItemsRequest, gen.ItemPage]
@@ -2962,6 +3107,8 @@ type runnerServiceClient struct {
 	undoDeletion                 *connect.Client[gen.UndoDeletionRequest, gen.ListPendingDeletionsResponse]
 	previewWorkspaceDeletion     *connect.Client[gen.CollectionRequest, gen.WorkspaceDeletionPreview]
 	deleteWorkspace              *connect.Client[gen.DeleteWorkspaceRequest, gen.CollectionResponse]
+	repairWorkspaceMember        *connect.Client[gen.RepairWorkspaceMemberRequest, gen.CollectionResponse]
+	reviveWorkspaceRepository    *connect.Client[gen.RepairWorkspaceMemberRequest, gen.RepositoryRevival]
 	continueSession              *connect.Client[gen.ContinueSessionRequest, gen.SessionResponse]
 	continueElsewhere            *connect.Client[gen.ContinueElsewhereRequest, gen.SessionResponse]
 	watchEvents                  *connect.Client[gen.WatchEventsRequest, gen.JournalEvent]
@@ -2993,6 +3140,10 @@ type runnerServiceClient struct {
 	commitWorkspaceChanges       *connect.Client[gen.CommitWorkspaceChangesRequest, gen.CommitWorkspaceChangesResponse]
 	pushWorkspaceBranch          *connect.Client[gen.PushWorkspaceBranchRequest, gen.PushWorkspaceBranchResponse]
 	createPullRequest            *connect.Client[gen.CreatePullRequestRequest, gen.PullRequestStatus]
+	readPullDiscussion           *connect.Client[gen.PullDiscussionRequest, gen.PullDiscussionPage]
+	markPullComment              *connect.Client[gen.MarkPullCommentRequest, gen.PullCommentMark]
+	replyToPull                  *connect.Client[gen.ReplyToPullRequest, gen.PullReply]
+	setPullRequestPilot          *connect.Client[gen.SetPullRequestPilotRequest, gen.PullRequestPilot]
 	getPullRequest               *connect.Client[gen.GetPullRequestRequest, gen.PullRequestStatus]
 	mergePullRequest             *connect.Client[gen.MergePullRequestRequest, gen.PullRequestStatus]
 	updatePullRequestBranch      *connect.Client[gen.UpdatePullRequestBranchRequest, gen.PullRequestStatus]
@@ -3053,6 +3204,7 @@ type runnerServiceClient struct {
 	reviewWorkflow               *connect.Client[gen.ReviewWorkflowRequest, gen.ReviewWorkflowResult]
 	listPromptHistory            *connect.Client[gen.ListPromptHistoryRequest, gen.PromptHistory]
 	spawnAgent                   *connect.Client[gen.SpawnAgentRequest, gen.AgentLineage]
+	agentMissionBoard            *connect.Client[gen.AgentMissionBoardRequest, gen.AgentMissionBoardResponse]
 	listAgentLineage             *connect.Client[gen.AgentLineageRequest, gen.AgentLineage]
 	sendAgentMessage             *connect.Client[gen.SendAgentMessageRequest, gen.AgentMessageReceipt]
 	waitAgents                   *connect.Client[gen.WaitAgentsRequest, gen.AgentLineage]
@@ -3083,6 +3235,9 @@ type runnerServiceClient struct {
 	updateConfigFile             *connect.Client[gen.UpdateConfigFileRequest, gen.ConfigFiles]
 	getCloneProfile              *connect.Client[gen.GetCloneProfileRequest, gen.CloneProfile]
 	saveCloneProfile             *connect.Client[gen.SaveCloneProfileRequest, gen.CloneProfile]
+	proposeAboutYou              *connect.Client[gen.ProposeAboutYouRequest, gen.AboutSuggestion]
+	dismissAboutSuggestions      *connect.Client[gen.DismissAboutSuggestionsRequest, gen.RunnerSettings]
+	acceptAboutSuggestions       *connect.Client[gen.AcceptAboutSuggestionsRequest, gen.RunnerSettings]
 	listExtensions               *connect.Client[gen.ListExtensionsRequest, gen.Extensions]
 	approveExtension             *connect.Client[gen.ApproveExtensionRequest, gen.Extensions]
 	setExtensionEnabled          *connect.Client[gen.SetExtensionEnabledRequest, gen.Extensions]
@@ -3107,6 +3262,7 @@ type runnerServiceClient struct {
 	deleteTheme                  *connect.Client[gen.DeleteThemeRequest, gen.ThemeFolder]
 	decideTerminalHandoff        *connect.Client[gen.DecideTerminalHandoffRequest, gen.TerminalStatus]
 	saveSnippet                  *connect.Client[gen.SaveSnippetRequest, gen.Snippet]
+	getPullRequestEvidence       *connect.Client[gen.SessionRequest, gen.PullRequestEvidence]
 }
 
 // ListSnippets calls lazybox.bench.v1.RunnerService.ListSnippets.
@@ -3342,6 +3498,16 @@ func (c *runnerServiceClient) ListMailbox(ctx context.Context, req *connect.Requ
 // ListReleaseWatch calls lazybox.bench.v1.RunnerService.ListReleaseWatch.
 func (c *runnerServiceClient) ListReleaseWatch(ctx context.Context, req *connect.Request[gen.ListReleaseWatchRequest]) (*connect.Response[gen.ListReleaseWatchResponse], error) {
 	return c.listReleaseWatch.CallUnary(ctx, req)
+}
+
+// OpenWisprStream calls lazybox.bench.v1.RunnerService.OpenWisprStream.
+func (c *runnerServiceClient) OpenWisprStream(ctx context.Context, req *connect.Request[gen.OpenWisprStreamRequest]) (*connect.Response[gen.OpenWisprStreamResponse], error) {
+	return c.openWisprStream.CallUnary(ctx, req)
+}
+
+// SynthesizeReply calls lazybox.bench.v1.RunnerService.SynthesizeReply.
+func (c *runnerServiceClient) SynthesizeReply(ctx context.Context, req *connect.Request[gen.SynthesizeReplyRequest]) (*connect.Response[gen.SynthesizeReplyResponse], error) {
+	return c.synthesizeReply.CallUnary(ctx, req)
 }
 
 // WisprStatus calls lazybox.bench.v1.RunnerService.WisprStatus.
@@ -3619,6 +3785,16 @@ func (c *runnerServiceClient) DeleteWorkspace(ctx context.Context, req *connect.
 	return c.deleteWorkspace.CallUnary(ctx, req)
 }
 
+// RepairWorkspaceMember calls lazybox.bench.v1.RunnerService.RepairWorkspaceMember.
+func (c *runnerServiceClient) RepairWorkspaceMember(ctx context.Context, req *connect.Request[gen.RepairWorkspaceMemberRequest]) (*connect.Response[gen.CollectionResponse], error) {
+	return c.repairWorkspaceMember.CallUnary(ctx, req)
+}
+
+// ReviveWorkspaceRepository calls lazybox.bench.v1.RunnerService.ReviveWorkspaceRepository.
+func (c *runnerServiceClient) ReviveWorkspaceRepository(ctx context.Context, req *connect.Request[gen.RepairWorkspaceMemberRequest]) (*connect.Response[gen.RepositoryRevival], error) {
+	return c.reviveWorkspaceRepository.CallUnary(ctx, req)
+}
+
 // ContinueSession calls lazybox.bench.v1.RunnerService.ContinueSession.
 func (c *runnerServiceClient) ContinueSession(ctx context.Context, req *connect.Request[gen.ContinueSessionRequest]) (*connect.Response[gen.SessionResponse], error) {
 	return c.continueSession.CallUnary(ctx, req)
@@ -3772,6 +3948,26 @@ func (c *runnerServiceClient) PushWorkspaceBranch(ctx context.Context, req *conn
 // CreatePullRequest calls lazybox.bench.v1.RunnerService.CreatePullRequest.
 func (c *runnerServiceClient) CreatePullRequest(ctx context.Context, req *connect.Request[gen.CreatePullRequestRequest]) (*connect.Response[gen.PullRequestStatus], error) {
 	return c.createPullRequest.CallUnary(ctx, req)
+}
+
+// ReadPullDiscussion calls lazybox.bench.v1.RunnerService.ReadPullDiscussion.
+func (c *runnerServiceClient) ReadPullDiscussion(ctx context.Context, req *connect.Request[gen.PullDiscussionRequest]) (*connect.Response[gen.PullDiscussionPage], error) {
+	return c.readPullDiscussion.CallUnary(ctx, req)
+}
+
+// MarkPullComment calls lazybox.bench.v1.RunnerService.MarkPullComment.
+func (c *runnerServiceClient) MarkPullComment(ctx context.Context, req *connect.Request[gen.MarkPullCommentRequest]) (*connect.Response[gen.PullCommentMark], error) {
+	return c.markPullComment.CallUnary(ctx, req)
+}
+
+// ReplyToPull calls lazybox.bench.v1.RunnerService.ReplyToPull.
+func (c *runnerServiceClient) ReplyToPull(ctx context.Context, req *connect.Request[gen.ReplyToPullRequest]) (*connect.Response[gen.PullReply], error) {
+	return c.replyToPull.CallUnary(ctx, req)
+}
+
+// SetPullRequestPilot calls lazybox.bench.v1.RunnerService.SetPullRequestPilot.
+func (c *runnerServiceClient) SetPullRequestPilot(ctx context.Context, req *connect.Request[gen.SetPullRequestPilotRequest]) (*connect.Response[gen.PullRequestPilot], error) {
+	return c.setPullRequestPilot.CallUnary(ctx, req)
 }
 
 // GetPullRequest calls lazybox.bench.v1.RunnerService.GetPullRequest.
@@ -4074,6 +4270,11 @@ func (c *runnerServiceClient) SpawnAgent(ctx context.Context, req *connect.Reque
 	return c.spawnAgent.CallUnary(ctx, req)
 }
 
+// AgentMissionBoard calls lazybox.bench.v1.RunnerService.AgentMissionBoard.
+func (c *runnerServiceClient) AgentMissionBoard(ctx context.Context, req *connect.Request[gen.AgentMissionBoardRequest]) (*connect.Response[gen.AgentMissionBoardResponse], error) {
+	return c.agentMissionBoard.CallUnary(ctx, req)
+}
+
 // ListAgentLineage calls lazybox.bench.v1.RunnerService.ListAgentLineage.
 func (c *runnerServiceClient) ListAgentLineage(ctx context.Context, req *connect.Request[gen.AgentLineageRequest]) (*connect.Response[gen.AgentLineage], error) {
 	return c.listAgentLineage.CallUnary(ctx, req)
@@ -4224,6 +4425,21 @@ func (c *runnerServiceClient) SaveCloneProfile(ctx context.Context, req *connect
 	return c.saveCloneProfile.CallUnary(ctx, req)
 }
 
+// ProposeAboutYou calls lazybox.bench.v1.RunnerService.ProposeAboutYou.
+func (c *runnerServiceClient) ProposeAboutYou(ctx context.Context, req *connect.Request[gen.ProposeAboutYouRequest]) (*connect.Response[gen.AboutSuggestion], error) {
+	return c.proposeAboutYou.CallUnary(ctx, req)
+}
+
+// DismissAboutSuggestions calls lazybox.bench.v1.RunnerService.DismissAboutSuggestions.
+func (c *runnerServiceClient) DismissAboutSuggestions(ctx context.Context, req *connect.Request[gen.DismissAboutSuggestionsRequest]) (*connect.Response[gen.RunnerSettings], error) {
+	return c.dismissAboutSuggestions.CallUnary(ctx, req)
+}
+
+// AcceptAboutSuggestions calls lazybox.bench.v1.RunnerService.AcceptAboutSuggestions.
+func (c *runnerServiceClient) AcceptAboutSuggestions(ctx context.Context, req *connect.Request[gen.AcceptAboutSuggestionsRequest]) (*connect.Response[gen.RunnerSettings], error) {
+	return c.acceptAboutSuggestions.CallUnary(ctx, req)
+}
+
 // ListExtensions calls lazybox.bench.v1.RunnerService.ListExtensions.
 func (c *runnerServiceClient) ListExtensions(ctx context.Context, req *connect.Request[gen.ListExtensionsRequest]) (*connect.Response[gen.Extensions], error) {
 	return c.listExtensions.CallUnary(ctx, req)
@@ -4344,6 +4560,11 @@ func (c *runnerServiceClient) SaveSnippet(ctx context.Context, req *connect.Requ
 	return c.saveSnippet.CallUnary(ctx, req)
 }
 
+// GetPullRequestEvidence calls lazybox.bench.v1.RunnerService.GetPullRequestEvidence.
+func (c *runnerServiceClient) GetPullRequestEvidence(ctx context.Context, req *connect.Request[gen.SessionRequest]) (*connect.Response[gen.PullRequestEvidence], error) {
+	return c.getPullRequestEvidence.CallUnary(ctx, req)
+}
+
 // RunnerServiceHandler is an implementation of the lazybox.bench.v1.RunnerService service.
 type RunnerServiceHandler interface {
 	ListSnippets(context.Context, *connect.Request[gen.InfoRequest]) (*connect.Response[gen.SnippetCatalog], error)
@@ -4434,6 +4655,8 @@ type RunnerServiceHandler interface {
 	ListGitHubItems(context.Context, *connect.Request[gen.ListGitHubItemsRequest]) (*connect.Response[gen.ListGitHubItemsResponse], error)
 	ListMailbox(context.Context, *connect.Request[gen.ListMailboxRequest]) (*connect.Response[gen.ListMailboxResponse], error)
 	ListReleaseWatch(context.Context, *connect.Request[gen.ListReleaseWatchRequest]) (*connect.Response[gen.ListReleaseWatchResponse], error)
+	OpenWisprStream(context.Context, *connect.Request[gen.OpenWisprStreamRequest]) (*connect.Response[gen.OpenWisprStreamResponse], error)
+	SynthesizeReply(context.Context, *connect.Request[gen.SynthesizeReplyRequest]) (*connect.Response[gen.SynthesizeReplyResponse], error)
 	WisprStatus(context.Context, *connect.Request[gen.WisprStatusRequest]) (*connect.Response[gen.WisprStatusResponse], error)
 	TranscribeWispr(context.Context, *connect.Request[gen.TranscribeWisprRequest]) (*connect.Response[gen.TranscribeWisprResponse], error)
 	// Work items (PROJECTS_AND_INTEGRATIONS.md): search a provider for the
@@ -4550,6 +4773,16 @@ type RunnerServiceHandler interface {
 	UndoDeletion(context.Context, *connect.Request[gen.UndoDeletionRequest]) (*connect.Response[gen.ListPendingDeletionsResponse], error)
 	PreviewWorkspaceDeletion(context.Context, *connect.Request[gen.CollectionRequest]) (*connect.Response[gen.WorkspaceDeletionPreview], error)
 	DeleteWorkspace(context.Context, *connect.Request[gen.DeleteWorkspaceRequest]) (*connect.Response[gen.CollectionResponse], error)
+	// Owner only. Makes a repository whose source copy is gone a worktree of
+	// its repository's current registration again, keeping its branch and every
+	// file (WorkspaceDeletionPreview.repairs offers it).
+	RepairWorkspaceMember(context.Context, *connect.Request[gen.RepairWorkspaceMemberRequest]) (*connect.Response[gen.CollectionResponse], error)
+	// Owner only. Clones a repository whose registered copy was deleted again
+	// from its source URL, to its recorded path, with the account's token, and
+	// makes every ready workspace's checkout of it a worktree again
+	// (WorkspaceMemberRepair.reclone offers it). Files are never written; a
+	// folder at the recorded path that is not that repository is refused.
+	ReviveWorkspaceRepository(context.Context, *connect.Request[gen.RepairWorkspaceMemberRequest]) (*connect.Response[gen.RepositoryRevival], error)
 	ContinueSession(context.Context, *connect.Request[gen.ContinueSessionRequest]) (*connect.Response[gen.SessionResponse], error)
 	// Opens a new conversation that continues another, in the same workspace,
 	// on any subscription of any agent, and sends it a brief of the source.
@@ -4617,6 +4850,10 @@ type RunnerServiceHandler interface {
 	CommitWorkspaceChanges(context.Context, *connect.Request[gen.CommitWorkspaceChangesRequest]) (*connect.Response[gen.CommitWorkspaceChangesResponse], error)
 	PushWorkspaceBranch(context.Context, *connect.Request[gen.PushWorkspaceBranchRequest]) (*connect.Response[gen.PushWorkspaceBranchResponse], error)
 	CreatePullRequest(context.Context, *connect.Request[gen.CreatePullRequestRequest]) (*connect.Response[gen.PullRequestStatus], error)
+	ReadPullDiscussion(context.Context, *connect.Request[gen.PullDiscussionRequest]) (*connect.Response[gen.PullDiscussionPage], error)
+	MarkPullComment(context.Context, *connect.Request[gen.MarkPullCommentRequest]) (*connect.Response[gen.PullCommentMark], error)
+	ReplyToPull(context.Context, *connect.Request[gen.ReplyToPullRequest]) (*connect.Response[gen.PullReply], error)
+	SetPullRequestPilot(context.Context, *connect.Request[gen.SetPullRequestPilotRequest]) (*connect.Response[gen.PullRequestPilot], error)
 	GetPullRequest(context.Context, *connect.Request[gen.GetPullRequestRequest]) (*connect.Response[gen.PullRequestStatus], error)
 	MergePullRequest(context.Context, *connect.Request[gen.MergePullRequestRequest]) (*connect.Response[gen.PullRequestStatus], error)
 	// Brings a tracked pull request up to date with its base, when its
@@ -4776,6 +5013,7 @@ type RunnerServiceHandler interface {
 	// lineage: the children it started, or its parent. None approves, answers,
 	// passes a gate or accepts a task.
 	SpawnAgent(context.Context, *connect.Request[gen.SpawnAgentRequest]) (*connect.Response[gen.AgentLineage], error)
+	AgentMissionBoard(context.Context, *connect.Request[gen.AgentMissionBoardRequest]) (*connect.Response[gen.AgentMissionBoardResponse], error)
 	ListAgentLineage(context.Context, *connect.Request[gen.AgentLineageRequest]) (*connect.Response[gen.AgentLineage], error)
 	SendAgentMessage(context.Context, *connect.Request[gen.SendAgentMessageRequest]) (*connect.Response[gen.AgentMessageReceipt], error)
 	// Waits, at most timeout_seconds (bounded), until the targets reach a state
@@ -4862,6 +5100,13 @@ type RunnerServiceHandler interface {
 	// the person approved, and its state. Reloaded every second.
 	GetCloneProfile(context.Context, *connect.Request[gen.GetCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error)
 	SaveCloneProfile(context.Context, *connect.Request[gen.SaveCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error)
+	// An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
+	// agent credential reaches it for its own execution only.
+	ProposeAboutYou(context.Context, *connect.Request[gen.ProposeAboutYouRequest]) (*connect.Response[gen.AboutSuggestion], error)
+	// Owner only. The person's no to proposed entries.
+	DismissAboutSuggestions(context.Context, *connect.Request[gen.DismissAboutSuggestionsRequest]) (*connect.Response[gen.RunnerSettings], error)
+	// Owner only. The person's yes: the proposed entries join their profile.
+	AcceptAboutSuggestions(context.Context, *connect.Request[gen.AcceptAboutSuggestionsRequest]) (*connect.Response[gen.RunnerSettings], error)
 	ListExtensions(context.Context, *connect.Request[gen.ListExtensionsRequest]) (*connect.Response[gen.Extensions], error)
 	// Owner only. Approves exactly the grants and hosts the person was shown and
 	// turns the extension on; refused when its manifest asks for anything else
@@ -4936,6 +5181,8 @@ type RunnerServiceHandler interface {
 	DeleteTheme(context.Context, *connect.Request[gen.DeleteThemeRequest]) (*connect.Response[gen.ThemeFolder], error)
 	DecideTerminalHandoff(context.Context, *connect.Request[gen.DecideTerminalHandoffRequest]) (*connect.Response[gen.TerminalStatus], error)
 	SaveSnippet(context.Context, *connect.Request[gen.SaveSnippetRequest]) (*connect.Response[gen.Snippet], error)
+	// Repository-shareable aggregates for a PR prepared from one conversation.
+	GetPullRequestEvidence(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.PullRequestEvidence], error)
 }
 
 // NewRunnerServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -5225,6 +5472,18 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		RunnerServiceListReleaseWatchProcedure,
 		svc.ListReleaseWatch,
 		connect.WithSchema(runnerServiceMethods.ByName("ListReleaseWatch")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceOpenWisprStreamHandler := connect.NewUnaryHandler(
+		RunnerServiceOpenWisprStreamProcedure,
+		svc.OpenWisprStream,
+		connect.WithSchema(runnerServiceMethods.ByName("OpenWisprStream")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceSynthesizeReplyHandler := connect.NewUnaryHandler(
+		RunnerServiceSynthesizeReplyProcedure,
+		svc.SynthesizeReply,
+		connect.WithSchema(runnerServiceMethods.ByName("SynthesizeReply")),
 		connect.WithHandlerOptions(opts...),
 	)
 	runnerServiceWisprStatusHandler := connect.NewUnaryHandler(
@@ -5557,6 +5816,18 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("DeleteWorkspace")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceRepairWorkspaceMemberHandler := connect.NewUnaryHandler(
+		RunnerServiceRepairWorkspaceMemberProcedure,
+		svc.RepairWorkspaceMember,
+		connect.WithSchema(runnerServiceMethods.ByName("RepairWorkspaceMember")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceReviveWorkspaceRepositoryHandler := connect.NewUnaryHandler(
+		RunnerServiceReviveWorkspaceRepositoryProcedure,
+		svc.ReviveWorkspaceRepository,
+		connect.WithSchema(runnerServiceMethods.ByName("ReviveWorkspaceRepository")),
+		connect.WithHandlerOptions(opts...),
+	)
 	runnerServiceContinueSessionHandler := connect.NewUnaryHandler(
 		RunnerServiceContinueSessionProcedure,
 		svc.ContinueSession,
@@ -5741,6 +6012,30 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		RunnerServiceCreatePullRequestProcedure,
 		svc.CreatePullRequest,
 		connect.WithSchema(runnerServiceMethods.ByName("CreatePullRequest")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceReadPullDiscussionHandler := connect.NewUnaryHandler(
+		RunnerServiceReadPullDiscussionProcedure,
+		svc.ReadPullDiscussion,
+		connect.WithSchema(runnerServiceMethods.ByName("ReadPullDiscussion")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceMarkPullCommentHandler := connect.NewUnaryHandler(
+		RunnerServiceMarkPullCommentProcedure,
+		svc.MarkPullComment,
+		connect.WithSchema(runnerServiceMethods.ByName("MarkPullComment")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceReplyToPullHandler := connect.NewUnaryHandler(
+		RunnerServiceReplyToPullProcedure,
+		svc.ReplyToPull,
+		connect.WithSchema(runnerServiceMethods.ByName("ReplyToPull")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceSetPullRequestPilotHandler := connect.NewUnaryHandler(
+		RunnerServiceSetPullRequestPilotProcedure,
+		svc.SetPullRequestPilot,
+		connect.WithSchema(runnerServiceMethods.ByName("SetPullRequestPilot")),
 		connect.WithHandlerOptions(opts...),
 	)
 	runnerServiceGetPullRequestHandler := connect.NewUnaryHandler(
@@ -6103,6 +6398,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("SpawnAgent")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceAgentMissionBoardHandler := connect.NewUnaryHandler(
+		RunnerServiceAgentMissionBoardProcedure,
+		svc.AgentMissionBoard,
+		connect.WithSchema(runnerServiceMethods.ByName("AgentMissionBoard")),
+		connect.WithHandlerOptions(opts...),
+	)
 	runnerServiceListAgentLineageHandler := connect.NewUnaryHandler(
 		RunnerServiceListAgentLineageProcedure,
 		svc.ListAgentLineage,
@@ -6283,6 +6584,24 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("SaveCloneProfile")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceProposeAboutYouHandler := connect.NewUnaryHandler(
+		RunnerServiceProposeAboutYouProcedure,
+		svc.ProposeAboutYou,
+		connect.WithSchema(runnerServiceMethods.ByName("ProposeAboutYou")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceDismissAboutSuggestionsHandler := connect.NewUnaryHandler(
+		RunnerServiceDismissAboutSuggestionsProcedure,
+		svc.DismissAboutSuggestions,
+		connect.WithSchema(runnerServiceMethods.ByName("DismissAboutSuggestions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceAcceptAboutSuggestionsHandler := connect.NewUnaryHandler(
+		RunnerServiceAcceptAboutSuggestionsProcedure,
+		svc.AcceptAboutSuggestions,
+		connect.WithSchema(runnerServiceMethods.ByName("AcceptAboutSuggestions")),
+		connect.WithHandlerOptions(opts...),
+	)
 	runnerServiceListExtensionsHandler := connect.NewUnaryHandler(
 		RunnerServiceListExtensionsProcedure,
 		svc.ListExtensions,
@@ -6427,6 +6746,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("SaveSnippet")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceGetPullRequestEvidenceHandler := connect.NewUnaryHandler(
+		RunnerServiceGetPullRequestEvidenceProcedure,
+		svc.GetPullRequestEvidence,
+		connect.WithSchema(runnerServiceMethods.ByName("GetPullRequestEvidence")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/lazybox.bench.v1.RunnerService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case RunnerServiceListSnippetsProcedure:
@@ -6523,6 +6848,10 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceListMailboxHandler.ServeHTTP(w, r)
 		case RunnerServiceListReleaseWatchProcedure:
 			runnerServiceListReleaseWatchHandler.ServeHTTP(w, r)
+		case RunnerServiceOpenWisprStreamProcedure:
+			runnerServiceOpenWisprStreamHandler.ServeHTTP(w, r)
+		case RunnerServiceSynthesizeReplyProcedure:
+			runnerServiceSynthesizeReplyHandler.ServeHTTP(w, r)
 		case RunnerServiceWisprStatusProcedure:
 			runnerServiceWisprStatusHandler.ServeHTTP(w, r)
 		case RunnerServiceTranscribeWisprProcedure:
@@ -6633,6 +6962,10 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServicePreviewWorkspaceDeletionHandler.ServeHTTP(w, r)
 		case RunnerServiceDeleteWorkspaceProcedure:
 			runnerServiceDeleteWorkspaceHandler.ServeHTTP(w, r)
+		case RunnerServiceRepairWorkspaceMemberProcedure:
+			runnerServiceRepairWorkspaceMemberHandler.ServeHTTP(w, r)
+		case RunnerServiceReviveWorkspaceRepositoryProcedure:
+			runnerServiceReviveWorkspaceRepositoryHandler.ServeHTTP(w, r)
 		case RunnerServiceContinueSessionProcedure:
 			runnerServiceContinueSessionHandler.ServeHTTP(w, r)
 		case RunnerServiceContinueElsewhereProcedure:
@@ -6695,6 +7028,14 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServicePushWorkspaceBranchHandler.ServeHTTP(w, r)
 		case RunnerServiceCreatePullRequestProcedure:
 			runnerServiceCreatePullRequestHandler.ServeHTTP(w, r)
+		case RunnerServiceReadPullDiscussionProcedure:
+			runnerServiceReadPullDiscussionHandler.ServeHTTP(w, r)
+		case RunnerServiceMarkPullCommentProcedure:
+			runnerServiceMarkPullCommentHandler.ServeHTTP(w, r)
+		case RunnerServiceReplyToPullProcedure:
+			runnerServiceReplyToPullHandler.ServeHTTP(w, r)
+		case RunnerServiceSetPullRequestPilotProcedure:
+			runnerServiceSetPullRequestPilotHandler.ServeHTTP(w, r)
 		case RunnerServiceGetPullRequestProcedure:
 			runnerServiceGetPullRequestHandler.ServeHTTP(w, r)
 		case RunnerServiceMergePullRequestProcedure:
@@ -6815,6 +7156,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceListPromptHistoryHandler.ServeHTTP(w, r)
 		case RunnerServiceSpawnAgentProcedure:
 			runnerServiceSpawnAgentHandler.ServeHTTP(w, r)
+		case RunnerServiceAgentMissionBoardProcedure:
+			runnerServiceAgentMissionBoardHandler.ServeHTTP(w, r)
 		case RunnerServiceListAgentLineageProcedure:
 			runnerServiceListAgentLineageHandler.ServeHTTP(w, r)
 		case RunnerServiceSendAgentMessageProcedure:
@@ -6875,6 +7218,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceGetCloneProfileHandler.ServeHTTP(w, r)
 		case RunnerServiceSaveCloneProfileProcedure:
 			runnerServiceSaveCloneProfileHandler.ServeHTTP(w, r)
+		case RunnerServiceProposeAboutYouProcedure:
+			runnerServiceProposeAboutYouHandler.ServeHTTP(w, r)
+		case RunnerServiceDismissAboutSuggestionsProcedure:
+			runnerServiceDismissAboutSuggestionsHandler.ServeHTTP(w, r)
+		case RunnerServiceAcceptAboutSuggestionsProcedure:
+			runnerServiceAcceptAboutSuggestionsHandler.ServeHTTP(w, r)
 		case RunnerServiceListExtensionsProcedure:
 			runnerServiceListExtensionsHandler.ServeHTTP(w, r)
 		case RunnerServiceApproveExtensionProcedure:
@@ -6923,6 +7272,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceDecideTerminalHandoffHandler.ServeHTTP(w, r)
 		case RunnerServiceSaveSnippetProcedure:
 			runnerServiceSaveSnippetHandler.ServeHTTP(w, r)
+		case RunnerServiceGetPullRequestEvidenceProcedure:
+			runnerServiceGetPullRequestEvidenceHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -7118,6 +7469,14 @@ func (UnimplementedRunnerServiceHandler) ListMailbox(context.Context, *connect.R
 
 func (UnimplementedRunnerServiceHandler) ListReleaseWatch(context.Context, *connect.Request[gen.ListReleaseWatchRequest]) (*connect.Response[gen.ListReleaseWatchResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ListReleaseWatch is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) OpenWisprStream(context.Context, *connect.Request[gen.OpenWisprStreamRequest]) (*connect.Response[gen.OpenWisprStreamResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.OpenWisprStream is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) SynthesizeReply(context.Context, *connect.Request[gen.SynthesizeReplyRequest]) (*connect.Response[gen.SynthesizeReplyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.SynthesizeReply is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) WisprStatus(context.Context, *connect.Request[gen.WisprStatusRequest]) (*connect.Response[gen.WisprStatusResponse], error) {
@@ -7340,6 +7699,14 @@ func (UnimplementedRunnerServiceHandler) DeleteWorkspace(context.Context, *conne
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.DeleteWorkspace is not implemented"))
 }
 
+func (UnimplementedRunnerServiceHandler) RepairWorkspaceMember(context.Context, *connect.Request[gen.RepairWorkspaceMemberRequest]) (*connect.Response[gen.CollectionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.RepairWorkspaceMember is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ReviveWorkspaceRepository(context.Context, *connect.Request[gen.RepairWorkspaceMemberRequest]) (*connect.Response[gen.RepositoryRevival], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ReviveWorkspaceRepository is not implemented"))
+}
+
 func (UnimplementedRunnerServiceHandler) ContinueSession(context.Context, *connect.Request[gen.ContinueSessionRequest]) (*connect.Response[gen.SessionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ContinueSession is not implemented"))
 }
@@ -7462,6 +7829,22 @@ func (UnimplementedRunnerServiceHandler) PushWorkspaceBranch(context.Context, *c
 
 func (UnimplementedRunnerServiceHandler) CreatePullRequest(context.Context, *connect.Request[gen.CreatePullRequestRequest]) (*connect.Response[gen.PullRequestStatus], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.CreatePullRequest is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ReadPullDiscussion(context.Context, *connect.Request[gen.PullDiscussionRequest]) (*connect.Response[gen.PullDiscussionPage], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ReadPullDiscussion is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) MarkPullComment(context.Context, *connect.Request[gen.MarkPullCommentRequest]) (*connect.Response[gen.PullCommentMark], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.MarkPullComment is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ReplyToPull(context.Context, *connect.Request[gen.ReplyToPullRequest]) (*connect.Response[gen.PullReply], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ReplyToPull is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) SetPullRequestPilot(context.Context, *connect.Request[gen.SetPullRequestPilotRequest]) (*connect.Response[gen.PullRequestPilot], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.SetPullRequestPilot is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) GetPullRequest(context.Context, *connect.Request[gen.GetPullRequestRequest]) (*connect.Response[gen.PullRequestStatus], error) {
@@ -7704,6 +8087,10 @@ func (UnimplementedRunnerServiceHandler) SpawnAgent(context.Context, *connect.Re
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.SpawnAgent is not implemented"))
 }
 
+func (UnimplementedRunnerServiceHandler) AgentMissionBoard(context.Context, *connect.Request[gen.AgentMissionBoardRequest]) (*connect.Response[gen.AgentMissionBoardResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.AgentMissionBoard is not implemented"))
+}
+
 func (UnimplementedRunnerServiceHandler) ListAgentLineage(context.Context, *connect.Request[gen.AgentLineageRequest]) (*connect.Response[gen.AgentLineage], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ListAgentLineage is not implemented"))
 }
@@ -7824,6 +8211,18 @@ func (UnimplementedRunnerServiceHandler) SaveCloneProfile(context.Context, *conn
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.SaveCloneProfile is not implemented"))
 }
 
+func (UnimplementedRunnerServiceHandler) ProposeAboutYou(context.Context, *connect.Request[gen.ProposeAboutYouRequest]) (*connect.Response[gen.AboutSuggestion], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ProposeAboutYou is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) DismissAboutSuggestions(context.Context, *connect.Request[gen.DismissAboutSuggestionsRequest]) (*connect.Response[gen.RunnerSettings], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.DismissAboutSuggestions is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) AcceptAboutSuggestions(context.Context, *connect.Request[gen.AcceptAboutSuggestionsRequest]) (*connect.Response[gen.RunnerSettings], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.AcceptAboutSuggestions is not implemented"))
+}
+
 func (UnimplementedRunnerServiceHandler) ListExtensions(context.Context, *connect.Request[gen.ListExtensionsRequest]) (*connect.Response[gen.Extensions], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ListExtensions is not implemented"))
 }
@@ -7918,4 +8317,8 @@ func (UnimplementedRunnerServiceHandler) DecideTerminalHandoff(context.Context, 
 
 func (UnimplementedRunnerServiceHandler) SaveSnippet(context.Context, *connect.Request[gen.SaveSnippetRequest]) (*connect.Response[gen.Snippet], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.SaveSnippet is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) GetPullRequestEvidence(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.PullRequestEvidence], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.GetPullRequestEvidence is not implemented"))
 }

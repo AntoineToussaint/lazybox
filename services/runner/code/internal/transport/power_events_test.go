@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -16,7 +17,8 @@ func TestHooksFollowChecksAndMissionAcceptance(t *testing.T) {
 	t.Setenv("HOOK_OUT", out)
 	f := newTerminalFixture(t)
 	b := f.bench
-	actions := "hooks:\n  - id: record\n    on: [pr.checks-failed, mission.accepted]\n    shell: 'printf \"%s|%s|%s\\n\" \"$LAZYBOX_EVENT\" \"$LAZYBOX_EVENT_WORKSPACE_NAME\" \"$LAZYBOX_EVENT_REASON\" >> \"$HOOK_OUT\"'\n"
+	t.Setenv("HOOK_EVENT", out+".json")
+	actions := "hooks:\n  - id: record\n    on: [pr.checks-failed, mission.accepted]\n    shell: 'printf \"%s|%s|%s\\n\" \"$LAZYBOX_EVENT\" \"$LAZYBOX_EVENT_WORKSPACE_NAME\" \"$LAZYBOX_EVENT_REASON\" >> \"$HOOK_OUT\"; cat \"$LAZYBOX_EVENT_FILE\" > \"$HOOK_EVENT\"'\n"
 	if err := os.WriteFile(b.Actions().Path(), []byte(actions), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -47,6 +49,11 @@ func TestHooksFollowChecksAndMissionAcceptance(t *testing.T) {
 		if r.State != power.RunSucceeded || r.CollectionId != f.mine.Id {
 			t.Fatalf("run: %+v", r)
 		}
+	}
+	data, err := os.ReadFile(out + ".json")
+	var e power.Event
+	if err != nil || json.Unmarshal(data, &e) != nil || e.Mission == nil || !e.Mission.Origin.Same("github", "team/api#812") {
+		t.Fatalf("acceptance hook: %s %v", data, err)
 	}
 	log, _ := os.ReadFile(out)
 	if want := "pr.checks-failed|Parser|checks failed: lint (1 of 1)\nmission.accepted|Parser|accepted\n"; string(log) != want {

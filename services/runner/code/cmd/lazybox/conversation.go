@@ -19,7 +19,7 @@ import (
 
 const conversationUsage = `Usage:
   lazybox conversation new --title "…" (--brief "…" | --brief - | --brief-artifact ID)
-                           [--workspace same|new [--start-from BRANCH]] [--provider claude|codex|…]
+                           [--workspace same|new [--repo OWNER/NAME] [--start-from BRANCH]] [--provider claude|codex|…]
                            [--profile ID] [--model M] [--reason "why"] [--timeout 90s] [--no-wait]
 
 Asks the person to start a conversation with this brief; they start it in one
@@ -51,6 +51,7 @@ func (c *cli) conversationNew(args []string) error {
 	brief := f.String("brief", "", "its first message: what to do, done when, boundaries (- reads stdin; at most 8 KB)")
 	artifact := f.String("brief-artifact", "", "an artifact of this workspace that holds the brief (lazybox artifact put … prints its id)")
 	workspace := f.String("workspace", "same", "same: this workspace's files; new: a workspace of its own, on new branches from this one's")
+	repository := f.String("repo", "", "with --workspace new: select only this catalog identity or GitHub owner/name")
 	startFrom := f.String("start-from", "", "with --workspace new: the branch of origin its repositories start from (fetched first), instead of this workspace's branches")
 	provider := f.String("provider", "", "the agent: claude, codex or an ACP agent (default: yours)")
 	profile := f.String("profile", "", "the subscription it runs on (default: yours, or the provider's first)")
@@ -86,7 +87,7 @@ func (c *cli) conversationNew(args []string) error {
 	if err != nil {
 		return err
 	}
-	return c.askToStart(cl, &pb.RequestConversationStartRequest{SessionId: me, Title: *title, Brief: *brief, BriefArtifactId: *artifact, Workspace: *workspace, StartFrom: *startFrom, Provider: *provider, ProfileId: *profile, Model: *model, Reason: *reason}, *wait, *noWait)
+	return c.askToStart(cl, &pb.RequestConversationStartRequest{SessionId: me, Title: *title, Brief: *brief, BriefArtifactId: *artifact, Workspace: *workspace, Repository: *repository, StartFrom: *startFrom, Provider: *provider, ProfileId: *profile, Model: *model, Reason: *reason}, *wait, *noWait)
 }
 
 // askToStart asks the person to start a conversation and waits, at most

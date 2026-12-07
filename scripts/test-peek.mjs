@@ -14,6 +14,7 @@ import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import {monacoVimCompat} from './monaco-vim-compat.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 const [alphaSession,betaSession]=fixture.sessions;
 alphaSession.title='Harden the request handler';betaSession.title='Ship the release';
@@ -53,7 +54,7 @@ try{
  // A live update arrives while peeking.
  alphaEvents.push({type:'turn_completed'});alphaEvents.push({type:'operation_accepted',text:'Run the suite.'});alphaEvents.push({type:'message_delta',text:'The full suite passes.'});
  await expect(peek).toContainText('The full suite passes.');
- await page.screenshot({path:'.cache/peek-conversation.png'});
+ await reviewShot(page, {path:'.cache/peek-conversation.png'});
 
  // 3. Answer from the peek: Enter sends to that conversation, never elsewhere.
  const field=peek.getByRole('textbox',{name:'Message'});
@@ -115,7 +116,7 @@ try{
  await peek.getByRole('button',{name:'Stop',exact:true}).click();
  await expect(peek).toContainText('This process is no longer running.');
  assert.ok(fixture.mutations.some(m=>m.method==='StopProcess'&&m.body.id==='host-command-beta'),'Stop stopped that process');
- await page.screenshot({path:'.cache/peek-process.png'});
+ await reviewShot(page, {path:'.cache/peek-process.png'});
  await page.keyboard.press('Escape');
  await expect(command).toBeFocused();
 
@@ -134,6 +135,7 @@ try{
  // conversation (in Alpha), not the Missions page; what the peek learned on mount is kept.
  await expect(betaLink).toHaveAttribute('aria-current','page');
  await page.getByRole('navigation',{name:'Pages'}).getByRole('button',{name:'Missions',exact:true}).click();
+  await page.locator('.mission-directory-row').filter({hasText:'Ship the parser split'}).first().click();
  const taskCard=page.locator(`.mission-card[data-task="${task.id}"]`);
  await taskCard.focus();await page.keyboard.press('Space');
  await expect(page.getByRole('dialog',{name:'Peek: Split the lexer'})).toBeVisible();

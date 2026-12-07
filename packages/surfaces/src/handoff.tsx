@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { useEffect, useState } from 'react';
 import type { InfoResponse, Session } from '@lazybox/protocol';
 import type { RunnerClient } from '@lazybox/client-core';
@@ -111,7 +112,7 @@ export function continueItem(session: Session | undefined, info?: InfoResponse):
   };
 }
 
-const openFolder = (folder: Promise<string>) => void folder.then(openInTerminal, error => showMenuNotice(`The folder is unknown: ${String(error)}`));
+const openFolder = (folder: Promise<string>) => void folder.then(openInTerminal, error => showMenuNotice(`The folder is unknown: ${humanError(error)}`));
 function terminalItem(folder: () => Promise<string>, disabled: string | false = false): MenuItem {
   return { label: terminalHost ? 'Open in Terminal' : 'Open in Terminal…', icon: 'terminal', disabled, run: () => openFolder(folder()) };
 }

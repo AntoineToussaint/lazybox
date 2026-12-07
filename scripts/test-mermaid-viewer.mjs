@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();const session=fixture.sessions[0];
 Object.assign(session,{busy:false,status:'done',agents:[{id:'root',status:'done'}]});
 const channel=fixture.openEvents(session.id);
@@ -65,7 +66,7 @@ try{
  assert.ok(Math.abs(fitted.width-fitted.viewport)<2||fitted.height>=fitted.viewportHeight-2,'fit uses the available width or height');
  const fit=await zoom();assert.ok(fit<100,'a wide diagram starts below actual size');
  await expect(figure.getByRole('button',{name:'Fit diagram'})).toHaveAttribute('aria-pressed','true');
- await page.screenshot({path:'.cache/mermaid-viewer-fit.png'});
+ await reviewShot(page, {path:'.cache/mermaid-viewer-fit.png'});
 
  // Buttons zoom in steps and centre on the viewport; actual size is 100%.
  await figure.getByRole('button',{name:'Zoom in'}).click();
@@ -129,7 +130,7 @@ try{
  const fullBox=await fullViewer.boundingBox();assert.ok(fullBox.width>=1270&&fullBox.height>700,'full screen uses the window');
  const fullZoom=async()=>Number((await full.locator('output[aria-label="Zoom level"]').textContent()).replace('%',''));
  const opened=await fullZoom();await page.keyboard.press('+');await expect.poll(async()=>Math.abs(await fullZoom()-opened*1.25)<=1).toBe(true);
- await page.screenshot({path:'.cache/mermaid-viewer-fullscreen.png'});
+ await reviewShot(page, {path:'.cache/mermaid-viewer-fullscreen.png'});
  // In full screen the plain wheel pans, since there is no page behind it to scroll.
  const fx=await fullImage.evaluate(img=>img.getBoundingClientRect().left);
  await page.mouse.move(fullBox.x+fullBox.width/2,fullBox.y+fullBox.height/2);await page.mouse.wheel(120,0);
@@ -166,7 +167,7 @@ try{
  // Narrow window: the toolbar wraps instead of overflowing.
  await page.setViewportSize({width:700,height:800});await pane.evaluate(node=>{node.scrollTop=node.scrollHeight;});
  const overflow=await figure.evaluate(node=>node.scrollWidth-node.clientWidth);assert.ok(overflow<=1,`diagram block fits a narrow window (overflow ${overflow}px)`);
- await mkdir('.cache',{recursive:true});await page.screenshot({path:'.cache/mermaid-viewer-narrow.png'});
+ await mkdir('.cache',{recursive:true});await reviewShot(page, {path:'.cache/mermaid-viewer-narrow.png'});
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
  console.log('PASS: Mermaid diagrams fit, zoom (buttons, keys, Ctrl+wheel, double-click), pan (drag, arrows, clamped), copy source/SVG, toggle source, open full screen (wheel pans, Esc returns focus) and render only near the viewport. Fixture only.');
 }finally{await browser?.close();await server.close();await fixture.close();}

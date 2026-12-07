@@ -145,9 +145,10 @@ export function lanesOf(mission: Mission, events: readonly MissionEvent[]): Lane
     seen.add(conversation);
     lanes.push({ key: conversation, short: initials(title), title, tone, conversation, match: e => e.conversationId === conversation && e.actorKind === 'agent' });
   };
-  for (const g of mission.grants) add(g.conversationId, g.title || 'Orchestrator', 'orchestrator');
+  for (const g of mission.grants) if (g.conversationId !== `mission:${mission.id}`) add(g.conversationId, g.title || 'Orchestrator', 'orchestrator');
   for (const t of mission.tasks) for (const a of t.attempts) if (a.parentConversationId) add(a.conversationId, a.title || t.title, 'agent');
   for (const e of events) if (e.actorKind === 'agent') add(e.conversationId, 'Agent', 'agent');
+  if (events.some(e => e.actorKind === 'rule')) lanes.push({ key: 'driver', short: 'Driver', title: 'Mission driver', tone: 'system', match: e => e.actorKind === 'rule' });
   lanes.push({ key: 'lazybox', short: 'LB', title: 'Lazybox: rules, checks and what it observed', tone: 'system', match: () => true });
   return lanes;
 }

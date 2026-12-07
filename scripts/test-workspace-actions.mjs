@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
+import { reviewShot } from './fixtures/review-shot.mjs';
 const fixture=await startRunnerFixture();
 const regression=process.env.REPRO_OLD_BLUR?{name:'reproduce-old-blur',enforce:'pre',transform(code,id){if(id.endsWith('/CollectionPanel.tsx'))return code.replace('<details className="workspace-actions"','<details className="workspace-actions" onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node))event.currentTarget.open=false;}}');}}:null;
 const server=await createServer({...testViteCache(import.meta.url),configFile:false,root:fileURLToPath(new URL('../apps/web',import.meta.url)),plugins:[regression,react()].filter(Boolean),server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:fixture.url}}}});
@@ -23,9 +24,37 @@ try{
  const deleteAction=page.getByRole('button',{name:'Delete workspace…',exact:true});
  await expect(deleteAction).toBeVisible();
  await expect.poll(()=>deleteAction.evaluate(node=>{const r=node.getBoundingClientRect();return node.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),{timeout:2000}).toBe(true);
+ // A repository whose source copy is gone is offered a repair, next to deleting.
+ let repairable=true,reclonable=false;const repairs=[];
+ const previewRepairs=async route=>{const response=await route.fetch();const json=await response.json();if(repairable)json.repairs=[{repository:'api',source:'api',fromBase:false,reason:'api: its source copy is gone; api has its branch beta. Repairing makes the checkout a worktree of it again and keeps every file in it.'}];else if(reclonable)json.repairs=[{repository:'api',source:'api',reclone:true,reason:'api: no copy of api is left (its folder is gone). Repairing clones it again from https://github.com/acme/api and re-attaches every workspace that uses it, keeping every file in their checkouts.'}];await route.fulfill({response,json});};
+ await page.route('**/PreviewWorkspaceDeletion',previewRepairs);
+ await page.route('**/RepairWorkspaceMember',route=>{repairs.push(route.request().postDataJSON());repairable=false;return route.fulfill({json:{collection:{}}});});
  await page.getByRole('button',{name:'Delete workspace…',exact:true}).click();
- const dialog=page.getByRole('dialog',{name:'Delete workspace',exact:true});await expect(dialog).toBeVisible();await expect(dialog).toContainText('Beta release');await expect(dialog.getByRole('heading')).toHaveText('Delete workspace?');await expect(dialog.getByRole('button',{name:'Cancel',exact:true})).toBeFocused();await page.screenshot({path:'/tmp/lazybox-workspace-delete-dirty.png'});await page.getByRole('button',{name:'Cancel workspace deletion'}).click();await expect(dialog).toHaveCount(0);assert.equal(fixture.mutations.length,0);
+ const dialog=page.getByRole('dialog',{name:'Delete workspace',exact:true});await expect(dialog).toBeVisible();await expect(dialog).toContainText('Beta release');await expect(dialog.getByRole('heading')).toHaveText('Delete workspace?');await expect(dialog.getByRole('button',{name:'Cancel',exact:true})).toBeFocused();await reviewShot(page, {path:'/tmp/lazybox-workspace-delete-dirty.png'});await page.getByRole('button',{name:'Cancel workspace deletion'}).click();await expect(dialog).toHaveCount(0);assert.equal(fixture.mutations.length,0);
  await actions.click();await page.getByRole('button',{name:'Delete workspace…',exact:true}).click();await expect(dialog).toBeVisible();await expect(dialog.getByRole('button',{name:'Delete workspace',exact:true})).toBeDisabled();
+ await expect(dialog.getByText('Repair instead of deleting',{exact:true})).toBeVisible();
+ await dialog.getByRole('button',{name:'Repair api',exact:true}).click();
+ await expect.poll(()=>repairs.length).toBe(1);assert.equal(repairs[0].repository,'api');assert.equal(!!repairs[0].fromBase,false);
+ // Checked again once repaired: nothing is left to repair.
+ await expect(dialog.getByText('Repair instead of deleting',{exact:true})).toHaveCount(0);
+ // previewRepairs stays: with nothing left to repair it passes the Runner's preview through.
+ await page.unroute('**/RepairWorkspaceMember');
+ // Repair re-clones: no copy of the repository is left, so it is cloned again and every workspace using it re-attached; an unpushed branch waits for consent to start again at the base.
+ reclonable=true;const revivals=[];
+ await page.route('**/ReviveWorkspaceRepository',route=>{const body=route.request().postDataJSON();revivals.push(body);if(body.fromBase)reclonable=false;return route.fulfill({json:{repository:'api',path:'/repos/api/source.git',source:'https://github.com/acme/api',cloned:!body.fromBase,members:[{collectionId:'alpha',workspace:'Alpha feature',repository:'api',branch:'alpha',changes:2},{collectionId:'beta',workspace:'Beta release',repository:'api',branch:'beta',fromBase:true,changes:3,...(body.fromBase?{}:{skipped:'api: its branch beta was never pushed.'})}]}});});
+ await page.getByRole('button',{name:'Cancel workspace deletion'}).click();await expect(dialog).toHaveCount(0);
+ await actions.click();await page.getByRole('button',{name:'Delete workspace…',exact:true}).click();await expect(dialog).toBeVisible();
+ await dialog.getByRole('button',{name:'Clone api again',exact:true}).click();
+ await expect.poll(()=>revivals.length).toBe(1);assert.equal(revivals[0].repository,'api');assert.equal(!!revivals[0].fromBase,false);
+ await expect(dialog).toContainText('Alpha feature: alpha restored from GitHub, 2 uncommitted changes kept.');
+ await expect(dialog).toContainText('Beta release: not re-attached. api: its branch beta was never pushed.');
+ await dialog.getByRole('button',{name:'Start the unpushed branch again at the base',exact:true}).click();
+ await expect.poll(()=>revivals.length).toBe(2);assert.equal(revivals[1].fromBase,true);
+ await expect(dialog).toContainText("Beta release: beta was never pushed; recreated at the workspace's base with 3 uncommitted changes.");
+ await expect(dialog.getByRole('button',{name:'Clone api again',exact:true})).toHaveCount(0);
+ await page.unroute('**/ReviveWorkspaceRepository');
+ await page.getByRole('button',{name:'Cancel workspace deletion'}).click();await expect(dialog).toHaveCount(0);
+ await actions.click();await page.getByRole('button',{name:'Delete workspace…',exact:true}).click();await expect(dialog).toBeVisible();
  const removeArtifacts=dialog.getByRole('checkbox',{name:'Permanently delete workspace artifacts and all their versions'});
  await expect(removeArtifacts).not.toBeChecked();
  await removeArtifacts.check();
@@ -104,7 +133,7 @@ try{
  await page.keyboard.press('Enter');await expect(dialog).toHaveCount(0);
  // A clean, idle workspace needs only the confirmation button, with no typing.
  await page.route('**/PreviewWorkspaceDeletion',route=>route.fulfill({json:{activeSessionIds:[],dirtyRepositories:[],filesOutsideRepositories:false,blocked:''}}));
- await page.getByLabel('Actions for Alpha feature',{exact:true}).click();await page.getByRole('button',{name:'Delete workspace…',exact:true}).click();await expect(dialog).toBeVisible();await expect(dialog.getByRole('textbox')).toHaveCount(0);await expect(dialog.getByRole('button',{name:'Delete workspace',exact:true})).toBeEnabled();await page.screenshot({path:'/tmp/lazybox-workspace-delete-clean.png'});await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await expect(dialog).toHaveCount(0);assert.equal(fixture.mutations.filter(m=>m.method==='ScheduleDeletion').length,1);
+ await page.getByLabel('Actions for Alpha feature',{exact:true}).click();await page.getByRole('button',{name:'Delete workspace…',exact:true}).click();await expect(dialog).toBeVisible();await expect(dialog.getByRole('textbox')).toHaveCount(0);await expect(dialog.getByRole('button',{name:'Delete workspace',exact:true})).toBeEnabled();await reviewShot(page, {path:'/tmp/lazybox-workspace-delete-clean.png'});await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await expect(dialog).toHaveCount(0);assert.equal(fixture.mutations.filter(m=>m.method==='ScheduleDeletion').length,1);
 // Right-click, keyboard dismissal, outside click, and narrow viewport placement.
 const alpha=rows.first();
 // A right-click opens the row's actions (the ⋯ menu's list) at the pointer, as a Lazybox menu.
@@ -126,7 +155,7 @@ for(const viewport of [{width:900,height:420},{width:390,height:640}]){
   const a=contextRects[i],b=contextRects[j];if(!a.width||!a.height||!b.width||!b.height)continue;
   assert.ok(a.right<=b.x||b.right<=a.x||a.bottom<=b.y||b.bottom<=a.y,'workspace toolbar items do not overlap');
  }
- await page.screenshot({path:`/tmp/lazybox-workspace-menu-${viewport.width}.png`});
+ await reviewShot(page, {path:`/tmp/lazybox-workspace-menu-${viewport.width}.png`});
  await page.keyboard.press('Escape');if(viewport.width<761)await page.getByRole('button',{name:'Close workspace navigator'}).click();
 }
  await page.setViewportSize({width:1250,height:900});

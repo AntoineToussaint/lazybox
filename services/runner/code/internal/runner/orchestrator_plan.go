@@ -30,17 +30,51 @@ func planBriefing(required bool) string {
 	return how + " Agents you start without a plan carry no estimate."
 }
 
+// CanProposePlan checks the session-specific authority of the plan RPC.
+func (b *Bench) CanProposePlan(session string) bool {
+	c, err := b.orchestrationCaller(session)
+	return err == nil && (c.holds || c.planner())
+}
+
+func (c orchestrationCaller) planner() bool {
+	return c.isChild && c.parent.Mission.CanPropose(c.conversation, c.parent.Attempt.Grant)
+}
+
 // ProposePlan records the calling orchestrator's plan for the person.
-func (b *Bench) ProposePlan(ctx context.Context, session, operation, summary string, tasks []work.PlanTask, artifactID string, version uint32) (*work.State, *work.Plan, error) {
+func (b *Bench) ProposePlan(ctx context.Context, session, operation, summary string, tasks []work.PlanTask, artifactID string, version uint32, combined ...string) (*work.State, *work.Plan, error) {
 	c, err := b.orchestrationCaller(session)
 	if err != nil {
 		return nil, nil, err
+	}
+	if !c.holds && c.planner() {
+		c.held = work.Held{Mission: c.parent.Mission, Grant: c.parent.Mission.Grant(c.parent.Attempt.Grant)}
+		c.holds = true
+		if artifactID == "" || version == 0 {
+			return nil, nil, fmt.Errorf("%w: the planner must pin a versioned spec", work.ErrRefused)
+		}
 	}
 	if !c.holds {
 		return nil, nil, ErrNoGrant
 	}
 	actor := work.Actor{Kind: work.ActorAgent, Role: "orchestrator", Conversation: c.conversation, Execution: c.e.ID}
-	payload := work.PlanPayload{Grant: c.held.Grant.Grant, Summary: summary, Tasks: tasks}
+	if c.planner() {
+		for i := range tasks {
+			if tasks[i].Workspace == "" || tasks[i].Workspace == "new" {
+				tasks[i].Workspace = "pinned"
+			}
+		}
+		if len(tasks) > 1 {
+			if len(combined) == 0 && (c.held.Mission.Process.Snapshot.Integration == nil || len(c.held.Mission.Process.Snapshot.Integration.Check) == 0) {
+				return nil, nil, fmt.Errorf("%w: multi-task plan needs integration_check argv from the combined workspace root", work.ErrRefused)
+			}
+			for _, t := range tasks {
+				if t.Workspace != "pinned" {
+					return nil, nil, fmt.Errorf("%w: multi-task workers must use the pinned base", work.ErrRefused)
+				}
+			}
+		}
+	}
+	payload := work.PlanPayload{IntegrationCheck: combined, Grant: c.held.Grant.Grant, Summary: summary, Tasks: tasks}
 	if event, ok := c.held.Mission.Event(operation); operation != "" && ok && event.Type == work.PlanProposed {
 		if plan := c.held.Mission.PlanOf(strings.TrimPrefix(event.Subject, "plan:")); plan != nil && plan.Grant == payload.Grant {
 			return c.held.Mission, plan, nil
@@ -126,8 +160,78 @@ func (b *Bench) RaiseBudget(ctx context.Context, mission, grant, operation strin
 			b.recordLineageEvent(e, "budget_raised", "You set the tree's budget to "+capLabel(capUSD)+"; new agents may start again.", map[string]any{"mission": state.ID, "grant": grant})
 		}
 	}
+	for _, e := range b.List() {
+		if live, ok := e.Engine.(interface{ ResumeDispatch() }); ok {
+			live.ResumeDispatch()
+		}
+	}
 	b.orch().broadcast()
 	return state, nil
+}
+
+// missionTurnAllowed meters both assigned agents and independent review
+// sessions. A cap reached within a turn holds its next message in the queue.
+func (b *Bench) missionTurnAllowed(conversation string) bool {
+	if b.Work == nil {
+		return true
+	}
+	line, ok := b.Work.ParentOf(conversation)
+	if !ok && b.Reviews != nil {
+		for _, m := range b.Reviews.RunsOf(conversation) {
+			if m.Role != "reviewer" || m.Run.Mission == "" {
+				continue
+			}
+			state, err := b.Work.Mission(m.Run.Mission)
+			if err != nil {
+				return false
+			}
+			t := state.Task(m.Run.Task)
+			if t == nil {
+				continue
+			}
+			for _, at := range t.Attempts {
+				if at.ID == m.Run.ReviewAttempt {
+					line = work.Lineage{Mission: state, Task: t, Attempt: at}
+					ok = true
+					break
+				}
+			}
+			if ok {
+				break
+			}
+		}
+	}
+	var s *work.State
+	var g *work.Grant
+	if ok {
+		s = line.Mission
+		g = s.Grant(line.Attempt.Grant)
+	} else if held, found := b.Work.HeldBy(conversation); found {
+		s, g = held.Mission, held.Grant
+	}
+	if s == nil {
+		return true
+	}
+	if s.Canceled {
+		return false
+	}
+	if g == nil || (g.Ceiling.BudgetUSD <= 0 && warningThreshold(s, g) <= 0) {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(b.ctx, 5*time.Second)
+	defer cancel()
+	tree, err := b.treeBudget(ctx, s, g, true)
+	if err != nil {
+		return false
+	}
+	if g.Ceiling.BudgetUSD <= 0 || tree.Spent < g.Ceiling.BudgetUSD {
+		if s.BudgetResponse(g) != "" && s.BudgetState(g.Grant) == "exhausted" {
+			return false
+		}
+		return b.recordBudgetWarning(s, g, tree, tree.Spent) == nil
+	}
+	_, _ = b.recordBudgetExhaustion(s.ID, g.Grant, work.BudgetPayload{CapUSD: g.Ceiling.BudgetUSD, SpentUSD: round2(tree.Spent), ReservedUSD: round2(tree.Reserved)})
+	return false
 }
 
 // TreeBudget is what a grant's tree spent (the orchestrator and every agent
@@ -151,12 +255,14 @@ func (b *Bench) treeBudget(ctx context.Context, state *work.State, g *work.Grant
 	for ancestor := g; ancestor != nil; ancestor = state.Grant(ancestor.Parent) {
 		end = earliestBound(end, ancestor.RevokedAt)
 	}
-	var err error
-	out.Spent, err = b.conversationCost(ctx, g.Holder, g.Issued, end, fresh)
-	if err != nil {
-		return out, err
+	if g.Holder != work.MissionHolder(state.ID) {
+		var err error
+		out.Spent, err = b.conversationCost(ctx, g.Holder, g.Issued, end, fresh)
+		if err != nil {
+			return out, err
+		}
+		out.Costs[g.Holder] = out.Spent
 	}
-	out.Costs[g.Holder] = out.Spent
 	for _, t := range state.Tasks {
 		for _, a := range t.Attempts {
 			if a.Grant != g.Grant {
@@ -165,6 +271,24 @@ func (b *Bench) treeBudget(ctx context.Context, state *work.State, g *work.Grant
 			cost, err := b.conversationCost(ctx, a.Conversation, a.Assigned, earliestBound(end, t.ClosedAt, a.EndedAt), fresh)
 			if err != nil {
 				return out, err
+			}
+			if b.Reviews != nil {
+				for _, m := range b.Reviews.RunsOf(a.Conversation, a.Execution) {
+					r := m.Run
+					id := firstOf(r.ReviewerConversation, r.ReviewerSession)
+					if r.Mission != state.ID || r.ReviewAttempt != a.ID || id == "" {
+						continue
+					}
+					if _, counted := out.Costs[id]; counted {
+						continue
+					}
+					reviewCost, err := b.conversationCost(ctx, id, time.Unix(r.CreatedAt, 0), end, fresh)
+					if err != nil {
+						return out, err
+					}
+					out.Costs[id] = reviewCost
+					out.Spent += reviewCost
+				}
 			}
 			out.Costs[a.Conversation] += cost
 			out.Spent += cost
@@ -237,7 +361,7 @@ func (b *Bench) conversationCost(ctx context.Context, conversation string, since
 // warning at 80%.
 func (b *Bench) checkBudget(ctx context.Context, state *work.State, g *work.Grant, estimate float64, orchestrator *Execution) error {
 	limit := g.Ceiling.BudgetUSD
-	if limit <= 0 {
+	if limit <= 0 && warningThreshold(state, g) <= 0 {
 		return nil
 	}
 	// A paid spawn must use current, readable telemetry even if the board just polled.
@@ -247,16 +371,51 @@ func (b *Bench) checkBudget(ctx context.Context, state *work.State, g *work.Gran
 	}
 	committed := tree.Spent + tree.Reserved + estimate
 	payload := work.BudgetPayload{CapUSD: limit, SpentUSD: round2(tree.Spent), ReservedUSD: round2(tree.Reserved)}
-	if committed > limit {
-		if _, wrote, _ := b.Work.RecordBudget(state.ID, g.Grant, work.BudgetExhausted, payload); wrote {
+	if limit > 0 && (committed > limit || tree.Spent >= limit) {
+		wrote, err := b.recordBudgetExhaustion(state.ID, g.Grant, payload)
+		if err != nil {
+			return err
+		}
+		if wrote {
 			b.recordLineageEvent(orchestrator, "budget_exhausted", fmt.Sprintf("New agents paused: %s spent and %s reserved of the %s budget. The person can raise it on the mission board.", dollars(tree.Spent), dollars(tree.Reserved), dollars(limit)), map[string]any{"mission": state.ID, "grant": g.Grant})
 		}
 		return fmt.Errorf("%w: the tree's budget is %s, and %s is spent, %s reserved by running agents, and this one is estimated at %s. New agents are paused until the person raises the budget; finish with the agents you have, or tell the person", work.ErrRefused, dollars(limit), dollars(tree.Spent), dollars(tree.Reserved), dollars(estimate))
 	}
-	if committed > 0.8*limit {
-		_, _, _ = b.Work.RecordBudget(state.ID, g.Grant, work.BudgetWarning, payload)
+	return b.recordBudgetWarning(state, g, tree, committed)
+}
+
+// A stop policy journals cancellation in the exhaustion transaction. Interrupt
+// active effects only after that commit, just as for an owner cancellation.
+func (b *Bench) recordBudgetExhaustion(id, grant string, usage work.BudgetPayload) (bool, error) {
+	current, wrote, err := b.Work.RecordBudget(id, grant, work.BudgetExhausted, usage)
+	if err == nil && wrote && current.Canceled {
+		b.interruptMission(id)
 	}
-	return nil
+	return wrote, err
+}
+
+// warningThreshold is the advisory mission amount. An explicit grant cap is
+// always enforced, including one the owner chooses at contract approval.
+func warningThreshold(s *work.State, g *work.Grant) float64 {
+	if s.BudgetResponse(g) == "warn" && s.Process.Snapshot.Budgets.Mission != nil {
+		return s.Process.Snapshot.Budgets.Mission.USD
+	}
+	return 0
+}
+
+func (b *Bench) recordBudgetWarning(s *work.State, g *work.Grant, tree TreeBudget, committed float64) error {
+	threshold := warningThreshold(s, g)
+	if threshold > 0 {
+		if committed < threshold {
+			return nil
+		}
+	} else if g.Ceiling.BudgetUSD <= 0 || committed <= 0.8*g.Ceiling.BudgetUSD {
+		return nil
+	}
+	_, _, err := b.Work.RecordBudget(s.ID, g.Grant, work.BudgetWarning, work.BudgetPayload{
+		CapUSD: g.Ceiling.BudgetUSD, WarningUSD: threshold, SpentUSD: round2(tree.Spent), ReservedUSD: round2(tree.Reserved),
+	})
+	return err
 }
 
 // planned is what an approved plan says about a task the orchestrator starts.

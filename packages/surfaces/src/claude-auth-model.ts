@@ -37,8 +37,13 @@ export const accountNotices: Record<string, { title: string; body: string; actio
   'disk-pressure-critical': { title: 'Disk space is critically low on this Runner', body: 'Review the latest scan in Disk Cleanup.', action: 'Open Disk Cleanup', target: 'disk-cleanup' },
   'automatic-switching-moved': {
     title: 'Automatic switching is now an extension',
-    body: 'Your conversations still switch subscription at a limit, as before: Lazybox turned on the Subscription rotation extension for you, with your settings. Review or turn it off in Settings → Extensions.',
+    body: 'Your conversations still switch subscription at a limit, as before: Lazybox turned on the Subscription Management extension for you, with your settings. Review or turn it off in Settings → Extensions.',
     action: 'Open Extensions', target: 'extensions',
+  },
+  'review-loop-automatic': {
+    title: 'Review findings now go to the author automatically',
+    body: 'After a review, Lazybox sends the findings to the agent that wrote the code and re-reviews its fix, until no blocker is open. Your setting said to ask you first, which was the old default. To send them yourself again, choose “Ask me” under Settings → Agents & workspaces → Between rounds.',
+    action: 'Open review settings', target: 'agents',
   },
   'claude-sign-in-kept': {
     title: 'Lazybox now follows Anthropic’s terms for Claude sign-in',

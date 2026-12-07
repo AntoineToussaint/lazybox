@@ -1,12 +1,15 @@
 package claude
 
 import (
+	"bytes"
 	"context"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -157,5 +160,145 @@ func TestNativeManagedSubscriptionUsage(t *testing.T) {
 	}
 	if count == 0 {
 		t.Fatal("no managed Claude accounts")
+	}
+}
+
+// typedProcess is a sign-in command in a terminal the test reads and types
+// in: its output, and a pipe for what the person types.
+type typedProcess struct {
+	cmd    *exec.Cmd
+	typed  io.WriteCloser
+	output *bytes.Buffer
+	mu     *sync.Mutex
+	done   chan struct{}
+}
+
+func (p typedProcess) Wait(ctx context.Context) (int, error) {
+	select {
+	case <-p.done:
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	}
+	return p.cmd.ProcessState.ExitCode(), nil
+}
+func (p typedProcess) Stop() error      { return p.cmd.Process.Kill() }
+func (p typedProcess) Terminal() string { return "sign-in-terminal" }
+func (p typedProcess) read() string     { p.mu.Lock(); defer p.mu.Unlock(); return p.output.String() }
+
+type lockedWriter struct {
+	mu *sync.Mutex
+	b  *bytes.Buffer
+}
+
+func (w lockedWriter) Write(data []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.b.Write(data)
+}
+
+// Claude's sign-in runs in the terminal it is launched in, from its start:
+// the code its page shows for that attempt, typed at its prompt there,
+// completes it. A code from another attempt does not.
+func TestSignInRunsInItsTerminalAndTakesThatAttemptsCode(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("Python native CLI fixture unavailable")
+	}
+	for _, mode := range []string{"this attempt's code", "another attempt's code", "cancelled"} {
+		t.Run(mode, func(t *testing.T) {
+			home := filepath.Join(t.TempDir(), "private account")
+			if err := os.Mkdir(home, 0700); err != nil {
+				t.Fatal(err)
+			}
+			binary := filepath.Join(t.TempDir(), "claude-fixture")
+			// Each attempt has its own state; only the code for it signs in.
+			source := `#!/usr/bin/env python3
+import os,sys,json,subprocess,secrets
+home=os.environ['CLAUDE_CONFIG_DIR']
+assert os.path.realpath(os.getcwd())==os.path.realpath(home)
+if sys.argv[1:]==['auth','login','--claudeai','--email=work@example.invalid']:
+ state=secrets.token_hex(8)
+ subprocess.run([os.environ['BROWSER'],'https://claude.com/cai/oauth/authorize?state='+state+'&redirect_uri=http%3A%2F%2Flocalhost%3A54321%2Fcallback'],check=True)
+ print("If the browser didn't open, visit:\nhttps://claude.ai/oauth/authorize?state="+state,flush=True)
+ code=input('Paste code here if prompted > ').strip()
+ if code!='code-for-'+state:
+  print("That code wasn't accepted.");sys.exit(1)
+ open(home+'/fixture-auth','w').write('fixture-private-login')
+elif sys.argv[1:]==['auth','status']:
+ if not os.path.isfile(home+'/fixture-auth'):
+  print(json.dumps({'loggedIn':False}));sys.exit(1)
+ print(json.dumps({'loggedIn':True,'authMethod':'claude.ai','configDirectory':home,'email':'work@example.invalid'}))
+else:raise Exception('unexpected CLI command')
+`
+			if err := os.WriteFile(binary, []byte(source), 0700); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			client, err := OpenAccount(ctx, binary, []string{"PATH=" + os.Getenv("PATH"), "CLAUDE_CONFIG_DIR=" + home}, home)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer client.Close()
+			client.SuggestEmail("work@example.invalid")
+			var terminal typedProcess
+			var ran accounts.LoginCommand
+			client.RunInTerminal(func(command accounts.LoginCommand) (accounts.LoginProcess, error) {
+				ran = command
+				cmd := exec.Command(command.Program, command.Args...)
+				cmd.Env, cmd.Dir = command.Env, command.Dir
+				mu, output := &sync.Mutex{}, &bytes.Buffer{}
+				cmd.Stdout = lockedWriter{mu, output}
+				typed, err := cmd.StdinPipe()
+				if err != nil {
+					return nil, err
+				}
+				if err = cmd.Start(); err != nil {
+					return nil, err
+				}
+				terminal = typedProcess{cmd: cmd, typed: typed, output: output, mu: mu, done: make(chan struct{})}
+				go func() { _ = cmd.Wait(); close(terminal.done) }()
+				return terminal, nil
+			})
+			login, err := client.Login(ctx, accounts.BrowserSignIn)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if login.Terminal != "sign-in-terminal" || !strings.HasPrefix(login.URL, "https://claude.com/") {
+				t.Fatalf("the sign-in does not say where it runs: %+v", login)
+			}
+			if !filepath.IsAbs(ran.Program) || ran.Dir != home {
+				t.Fatalf("sign-in command not in the private folder: %+v", ran)
+			}
+			if mode == "cancelled" {
+				if err = client.CancelLogin(ctx, login.ID); err != nil {
+					t.Fatal(err)
+				}
+				if terminal.cmd.ProcessState == nil {
+					t.Fatal("cancelling left Claude's sign-in running")
+				}
+				return
+			}
+			// What the person reads on the page this attempt's link opens.
+			var state string
+			for end := time.Now().Add(5 * time.Second); state == ""; time.Sleep(10 * time.Millisecond) {
+				if _, after, ok := strings.Cut(terminal.read(), "authorize?state="); ok {
+					state, _, _ = strings.Cut(after, "\n")
+				}
+				if time.Now().After(end) {
+					t.Fatal("the terminal never showed the attempt's link")
+				}
+			}
+			code := "code-for-" + state
+			if mode == "another attempt's code" {
+				code = "code-for-an-earlier-attempt"
+			}
+			if _, err = io.WriteString(terminal.typed, code+"\n"); err != nil {
+				t.Fatal(err)
+			}
+			err = client.WaitLogin(ctx, login.ID)
+			if (mode == "this attempt's code") != (err == nil) {
+				t.Fatalf("unexpected completion: %v", err)
+			}
+		})
 	}
 }

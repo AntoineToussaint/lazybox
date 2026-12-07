@@ -1,6 +1,6 @@
 # Lazybox V2 source structure
 
-V2 is a Codefly workspace. The first implemented service is the **Runner**, created with `codefly.dev/go-grpc:0.1.69` and rendered with `0.1.70` since 2026-11-16. Its Go module lives under the generated service layout. The npm workspace is at the repository root.
+V2 is a Codefly workspace. The **Runner** service uses the go-grpc agent pinned in [its service manifest](services/runner/service.codefly.yaml). Its Go module lives under the generated service layout. The npm workspace is at the repository root.
 
 ```text
 ./

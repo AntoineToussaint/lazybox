@@ -2,6 +2,7 @@ package collections
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -60,6 +61,47 @@ func TestDeleteWorktreesFencesStartsAndPreservesSourcesBranchesAndRetryIdentity(
 		t.Fatal("restart restored deleted workspace")
 	}
 }
+func TestDeletedWorkspaceBranchCanBeReusedWithItsCommits(t *testing.T) {
+	ctx := context.Background()
+	repo := repoTest(t)
+	m := newTest(t, t.TempDir(), repo)
+	spec := specTest(repo.ID)
+	spec.Members[0].Branch = "feature/reusable"
+	first, err := m.Create(ctx, "first", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := first.Members[0].Path
+	gitTest(t, path, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-m", "workspace history")
+	tip := gitTest(t, path, "rev-parse", "HEAD")
+	inactive := func(string) bool { return false }
+	if _, err := m.BeginDeletion(ctx, first.ID, first.Name, false, false, false, inactive); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.FinishDeletion(ctx, first.ID, false, inactive); err != nil {
+		t.Fatal(err)
+	}
+	// An explicit starting point must never be replaced with the old tip.
+	explicit := specTest(repo.ID)
+	explicit.Members[0].Branch = spec.Members[0].Branch
+	explicit.Members[0].BaseRef = "refs/heads/main"
+	if _, err := m.Create(ctx, "explicit", explicit); !errors.Is(err, ErrBranchExists) {
+		t.Fatalf("explicit base should conflict with the existing branch: %v", err)
+	}
+	gitTest(t, repo.Path, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-m", "default branch advances")
+	second, err := m.Create(ctx, "second", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	member := second.Members[0]
+	if member.Branch != spec.Members[0].Branch || gitTest(t, member.Path, "rev-parse", "HEAD") != tip {
+		t.Fatal("workspace did not resume the original branch tip")
+	}
+	if member.BaseRef != "refs/heads/main" || member.BaseCommit != first.Members[0].BaseCommit {
+		t.Fatalf("comparison base should be the common commit with main: %+v", member)
+	}
+}
+
 func TestDeletionWithIgnoredGeneratedDirectories(t *testing.T) {
 	ctx := context.Background()
 	repo := repoTest(t)
@@ -478,6 +520,138 @@ func TestDeleteMemberWhoseGitFileNamesARemovedGitdir(t *testing.T) {
 	}
 }
 
+func TestDeleteMemberAfterSourceDisappears(t *testing.T) {
+	for _, tc := range []struct {
+		name                              string
+		deleteSource, removeLink, restart bool
+	}{
+		{name: "moved"},
+		{name: "moved after restart", restart: true},
+		{name: "deleted without git link", deleteSource: true, removeLink: true},
+		{name: "deleted without git link after restart", deleteSource: true, removeLink: true, restart: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			repo := repoTest(t)
+			root := t.TempDir()
+			m := newTest(t, root, repo)
+			c, err := m.Create(ctx, "source-moved", specTest(repo.ID))
+			if err != nil {
+				t.Fatal(err)
+			}
+			member := c.Members[0]
+			if tc.removeLink {
+				if err := os.Remove(filepath.Join(member.Path, ".git")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.deleteSource {
+				if err := os.RemoveAll(repo.Path); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.Rename(repo.Path, repo.Path+".moved"); err != nil {
+				t.Fatal(err)
+			}
+			if tc.restart {
+				if err := m.Close(); err != nil {
+					t.Fatal(err)
+				}
+				m = newTest(t, root, repo)
+				if m.repos[repo.ID].Unavailable == "" {
+					t.Fatal("reopened source should be unavailable")
+				}
+			}
+			inactive := func(string) bool { return false }
+			preview, err := m.PreviewDeletion(ctx, c.ID, inactive)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(preview.Dirty) != 1 || preview.Dirty[0] != member.Name || len(preview.DiscardReasons) != 1 || !strings.Contains(preview.DiscardReasons[0], "git worktree prune") {
+				t.Fatalf("unexpected discard preview: %+v", preview)
+			}
+			if _, err := m.BeginDeletion(ctx, c.ID, c.Name, false, false, false, inactive); err == nil {
+				t.Fatal("accepted without discard consent")
+			}
+			if _, err := m.BeginDeletion(ctx, c.ID, c.Name, true, false, false, inactive); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := m.FinishDeletion(ctx, c.ID, true, inactive); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Lstat(c.Root); !os.IsNotExist(err) {
+				t.Fatalf("workspace remains: %v", err)
+			}
+			if !tc.deleteSource {
+				moved := repo.Path + ".moved"
+				list := gitTest(t, moved, "worktree", "list", "--porcelain")
+				if !strings.Contains(list, "worktree "+member.Path+"\n") || !strings.Contains(list, "prunable ") {
+					t.Fatalf("expected stale registration: %s", list)
+				}
+				gitTest(t, moved, "worktree", "prune")
+				if list := gitTest(t, moved, "worktree", "list", "--porcelain"); strings.Contains(list, "worktree "+member.Path+"\n") {
+					t.Fatalf("registration survived prune: %s", list)
+				}
+				gitTest(t, repo.Path+".moved", "rev-parse", "refs/heads/"+member.Branch)
+			}
+		})
+	}
+}
+
+func TestFinishDeletionAfterSourceAndMemberDisappear(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		restart, crash bool
+	}{
+		{name: "missing member"}, {name: "missing member after restart", restart: true},
+		{name: "restart after root removal", restart: true, crash: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			inactive := func(string) bool { return false }
+			repo := repoTest(t)
+			root := t.TempDir()
+			m := newTest(t, root, repo)
+			c, err := m.Create(ctx, "missing-member", specTest(repo.ID))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.crash {
+				if _, err := m.BeginDeletion(ctx, c.ID, c.Name, true, false, false, inactive); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.RemoveAll(repo.Path); err != nil {
+				t.Fatal(err)
+			}
+			path := c.Members[0].Path
+			if tc.crash {
+				path = c.Root
+			}
+			if err := os.RemoveAll(path); err != nil {
+				t.Fatal(err)
+			}
+			if tc.restart {
+				if err := m.Close(); err != nil {
+					t.Fatal(err)
+				}
+				m = newTest(t, root, repo)
+			}
+			if !tc.crash {
+				if _, err := m.BeginDeletion(ctx, c.ID, c.Name, false, false, false, inactive); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err := m.FinishDeletion(ctx, c.ID, tc.crash, inactive)
+			if err != nil || got.State != "deleted" {
+				t.Fatalf("finish: state %q, error %v", got.State, err)
+			}
+			if _, err := os.Lstat(c.Root); !os.IsNotExist(err) {
+				t.Fatalf("workspace remains: %v", err)
+			}
+		})
+	}
+}
+
 func TestDeleteRefusesGitLinkPointingElsewhere(t *testing.T) {
 	cases := map[string]func(t *testing.T, link string){
 		"file outside the repository": func(t *testing.T, link string) {
@@ -718,5 +892,70 @@ func TestDeletionRemovesReadOnlyTrees(t *testing.T) {
 	}
 	if info, err := os.Stat(outside); err != nil || info.Mode().Perm() != 0555 {
 		t.Fatalf("the link's target changed: %v %v", info.Mode(), err)
+	}
+}
+
+// A member whose checkout now belongs to another repository (its source was
+// re-cloned or replaced, and the checkout re-added from the new clone) never
+// blocks deleting the workspace with "worktree belongs to a different
+// repository": it is reported damaged, deleted only with discard consent,
+// and the other repository keeps its commits while its stale record of the
+// checkout is pruned. Neither repository loses a branch.
+func TestDeleteMemberThatBelongsToAnotherRepository(t *testing.T) {
+	repo := repoTest(t)
+	m := newTest(t, t.TempDir(), repo)
+	c, err := m.Create(context.Background(), "moved-source", specTest(repo.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	member := c.Members[0]
+	other := repoTest(t)
+	gitTest(t, repo.Path, "worktree", "remove", member.Path)
+	gitTest(t, other.Path, "worktree", "add", "-b", "other-work", member.Path)
+	if err := m.validate(context.Background(), member); err == nil || !strings.Contains(err.Error(), "different repository") {
+		t.Fatalf("fixture is not the reported damage: %v", err)
+	}
+	preview, err := m.PreviewDeletion(context.Background(), c.ID, func(string) bool { return false })
+	if err != nil || len(preview.DiscardReasons) != 1 || !strings.Contains(preview.DiscardReasons[0], other.Path) {
+		t.Fatalf("the preview does not say whose checkout it is: %+v, %v", preview, err)
+	}
+	assertDiscardDeletes(t, m, repo, c)
+	if listed := gitTest(t, other.Path, "worktree", "list", "--porcelain"); strings.Contains(listed, member.Path) {
+		t.Fatalf("the other repository still records the deleted checkout:\n%s", listed)
+	}
+	if gitTest(t, other.Path, "rev-parse", "--verify", "refs/heads/other-work") == "" {
+		t.Fatal("the other repository lost its branch")
+	}
+}
+
+// A member replaced by a separate clone of its repository (an agent cloned
+// it into the workspace to cut a release) never blocks deleting the
+// workspace: the dialog says it is a separate clone and whether anything in
+// it exists nowhere else, and discarding deletes it. A bare repository in a
+// member's place is still refused (TestOrphanDeletionPreservesReplacementBareRepository).
+func TestDeleteMemberReplacedByASeparateClone(t *testing.T) {
+	for _, unpushed := range []bool{false, true} {
+		t.Run(map[bool]string{false: "everything pushed", true: "a commit only it has"}[unpushed], func(t *testing.T) {
+			repo := repoTest(t)
+			m := newTest(t, t.TempDir(), repo)
+			c, err := m.Create(context.Background(), "replaced-by-clone", specTest(repo.ID))
+			if err != nil {
+				t.Fatal(err)
+			}
+			member := c.Members[0]
+			gitTest(t, repo.Path, "worktree", "remove", member.Path)
+			gitTest(t, repo.Path, "clone", "--quiet", repo.Path, member.Path)
+			if unpushed {
+				gitTest(t, member.Path, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "--allow-empty", "-m", "release")
+			}
+			preview, err := m.PreviewDeletion(context.Background(), c.ID, func(string) bool { return false })
+			if err != nil || len(preview.DiscardReasons) != 1 || !strings.Contains(preview.DiscardReasons[0], "separate clone") {
+				t.Fatalf("the preview does not say it is a separate clone: %+v, %v", preview, err)
+			}
+			if said := preview.DiscardReasons[0]; unpushed != strings.Contains(said, "1 commit") {
+				t.Fatalf("the preview misreports what exists only in the clone: %s", said)
+			}
+			assertDiscardDeletes(t, m, repo, c)
+		})
 	}
 }

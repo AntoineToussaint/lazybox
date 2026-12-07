@@ -3,13 +3,13 @@
 // (lazybox.js), its types (lazybox.d.ts), the Runner's grants and icons and
 // the content policies in step with it.
 import { create } from '@bufbuild/protobuf';
-import { CollectionSchema, SessionSchema, TelemetryReportSchema, type Session } from '@lazybox/protocol';
+import { CollectionSchema, MissionSchema, SessionSchema, TelemetryReportSchema, type Session } from '@lazybox/protocol';
 import { ConnectError, Code } from '@connectrpc/connect';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BRIDGE_PROTOCOL, BridgeRefusal, bridgeMethods, createBridgeHost, grantFor, parseBridgeRequest, rateLimiter, type BridgeHandlers } from '../packages/surfaces/src/extension-bridge.ts';
-import { projectAttention, projectConversations, projectUsage } from '../packages/surfaces/src/extension-data.ts';
+import { projectAttention, projectConversations, projectMissions, projectUsage } from '../packages/surfaces/src/extension-data.ts';
 import { describeGrant, widening, extensionHasGrant } from '../packages/surfaces/src/extension-grants.ts';
 
 const runtime = (name: string) => readFileSync(new URL(`../services/runner/code/internal/power/extensions/runtime/${name}`, import.meta.url), 'utf8');
@@ -83,6 +83,28 @@ test('conversations go out with titles and status, never messages, paths or acco
   assert.doesNotMatch(JSON.stringify(conversations), /secret|\/home/);
 });
 
+test('missions project dependency IDs and distinguish active and previous owners', () => {
+  const mission = create(MissionSchema, { title: 'Upgrade', brief: 'private brief', error: 'private error path', tasks: [
+    { id: 'a', title: 'Migrate', attempt: { title: 'Engineer', role: 'worker', sessionId: 'current', profileId: 'private profile' } },
+    { id: 'b', title: 'Verify', blockedBy: ['a'], attempt: { title: 'Verifier', sessionId: 'old', endedAtUnixMillis: 42n } },
+    { id: 'c', title: 'Publish', blockedBy: ['b'] },
+    { id: 'closed', attempt: { sessionId: 'history', live: 'closed' } },
+    { id: 'reserved', attempt: { sessionId: 'planned', live: 'reserved' } },
+    { id: 'deleted', attempt: { sessionId: 'gone', live: 'closed', outcome: 'deleted', endedAtUnixMillis: 24n } },
+    { id: 'missing', attempt: { sessionId: 'lost', live: 'missing' } },
+  ] });
+  const view = projectMissions([mission]).missions[0];
+  assert.equal(view.unreadable, true);
+  assert.deepEqual(view.tasks[0].owner, { title: 'Engineer', role: 'worker', sessionId: 'current', ended: false, canOpen: true });
+  assert.equal(view.tasks[1].owner?.ended, true);
+  assert.deepEqual(view.tasks[1].blockedBy, ['a']);
+  assert.equal(view.tasks[2].owner, undefined);
+  assert.deepEqual(view.tasks.slice(3).map(t => [t.id, t.owner?.ended, t.owner?.canOpen]), [
+    ['closed', false, true], ['reserved', false, false], ['deleted', true, false], ['missing', false, false],
+  ]);
+  assert.doesNotMatch(JSON.stringify(view), /private/);
+});
+
 test('attention goes out as the Inbox shows it', () => {
   const { items, counts } = projectAttention([session('w', { status: 'waiting_input' })], alpha, { since: 0, marks: {} });
   assert.equal(items[0].state, 'needs-input');
@@ -124,7 +146,7 @@ test('the bridge client, its types and the Runner agree on every method and gran
   const bridgeGrants = [...new Set(Object.values(bridgeMethods).filter(g => g && g !== 'do:'))];
   // The Runner itself acts on these, not a panel: it schedules scan:disk and serves its report
   // on the content origin, answers routine questions (Clone Me) and reviews archives (Compound Engineering).
-  const runnerGrants = ['scan:disk', 'answer:preferences', 'review:archives', 'edit:messages'];
+  const runnerGrants = ['scan:disk', 'answer:preferences', 'review:archives', 'edit:messages', 'fill:login'];
   assert.deepEqual(goGrants.sort(), [...bridgeGrants, ...runnerGrants].sort(), 'each fixed grant has a bridge method or a Runner workflow');
   for (const grant of [...bridgeGrants, 'do:']) assert.ok(types.includes(grant), `lazybox.d.ts documents ${grant}`);
   for (const grant of goGrants) assert.notEqual(describeGrant(grant).icon, 'alert', `the sheet describes ${grant}`);

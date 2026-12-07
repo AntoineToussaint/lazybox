@@ -8,6 +8,7 @@ import {testViteCache} from './fixtures/vite-cache.mjs';
 import {createServer} from './fixtures/vite-cache.mjs';import react from '@vitejs/plugin-react';import {chromium,webkit,expect} from './fixtures/playwright.mjs';import {fileURLToPath} from 'node:url';import assert from 'node:assert/strict';import {mkdir} from 'node:fs/promises';import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const b64=value=>Buffer.from(JSON.stringify(value)).toString('base64');
 const fixture=await startRunnerFixture();const session=fixture.sessions[0];session.busy=true;session.agents=[{id:'root',status:'running'}];
 const root=session.workingDirectory;
@@ -65,7 +66,7 @@ try{
  await card.locator('[data-question="What should the table be called?"]').getByRole('radio',{name:/Other/}).click();
  await card.getByRole('textbox',{name:'Your own answer to: What should the table be called?'}).fill('query_cache');
  await expect(card.getByRole('button',{name:'Send answer'})).toBeEnabled();
- await page.screenshot({path:'.cache/chat-decisions-question.png'});
+ await reviewShot(page, {path:'.cache/chat-decisions-question.png'});
  await page.keyboard.press('Meta+Enter');
  await expect.poll(()=>applied('answer')).toEqual([{requestId:'question-1',answers:{
   'Which database should the cache use?':{values:['SQLite']},'Which checks should run before merge?':{values:['Unit tests','E2E']},'What should the table be called?':{values:['query_cache']}}}]);
@@ -91,7 +92,7 @@ try{
  assert.equal(applied('approval').length,0,'Space or Enter on an approval card that just appeared approves nothing');
  // Keys answer the first request only; the second shows none.
  await expect(page.locator('.request.approval-card').nth(1).locator('.request-key')).toHaveCount(0);
- await page.screenshot({path:'.cache/chat-decisions-approval.png'});
+ await reviewShot(page, {path:'.cache/chat-decisions-approval.png'});
  // n: Deny, with a reason the agent is told.
  await page.keyboard.press('n');
  const reason=first.getByRole('textbox',{name:/Why not\?/});await expect(reason).toBeFocused();
@@ -199,7 +200,7 @@ try{
  await expect(lines.locator('[data-tool-id=edit-1]').getByLabel('Changed lines')).toHaveText('-const ttl = 60;\n+const ttl = 300;\n+const max = 1000;');
  await lines.getByRole('button',{name:/Edited api\/src\/cache\.ts/}).click();
  await expect(lines.locator('[data-tool-id=edit-1] .code-block')).toContainText('+const max = 1000;');
- await page.screenshot({path:'.cache/chat-decisions-tools.png'});
+ await reviewShot(page, {path:'.cache/chat-decisions-tools.png'});
  const plan=(id,todos)=>tool(id,{name:'TodoWrite',status:'completed',input:{todos},output:'ok'});
  channel.push({type:'message_delta',text:'Planning the cache.'});
  channel.push({type:'activity',status:'thinking'});
@@ -212,7 +213,7 @@ try{
  plan('plan-2',[{content:'Add the cache',status:'completed'},{content:'Test it',status:'in_progress'}]);
  await expect(page.getByRole('list',{name:'Plan'})).toHaveCount(1);
  await expect(page.getByRole('list',{name:'Plan'}).getByRole('listitem')).toHaveText(['✓Add the cache','◐Test it']);
- await expect(page.locator('[data-tool-id=plan-1] .tool-line-row')).toContainText('Updated the plan0/2 done');await page.screenshot({path:'.cache/chat-decisions-plan.png'});
+ await expect(page.locator('[data-tool-id=plan-1] .tool-line-row')).toContainText('Updated the plan0/2 done');await reviewShot(page, {path:'.cache/chat-decisions-plan.png'});
  // The Activity dialog is kept for depth, opened on the call.
  await lines.locator('[data-tool-id=check]').getByRole('button',{name:'Open full details'}).click();
  const dialog=page.getByRole('dialog',{name:'Tools and activity'});await expect(dialog).toBeVisible();
@@ -227,7 +228,7 @@ try{
  const allowed=page.getByRole('group',{name:'Always allowed'});
  await expect(allowed.getByRole('listitem')).toHaveText(['commands starting with npm run','git status']);
  await expect(allowed.locator('code')).toHaveText(['npm run','git status']);
- await page.screenshot({path:'.cache/chat-decisions-always-allowed.png'});
+ await reviewShot(page, {path:'.cache/chat-decisions-always-allowed.png'});
  await allowed.getByRole('button',{name:'Remove always allow: git status'}).click();
  await expect.poll(()=>applied('revokeGrant')).toEqual([{grantId:'grant-git'}]);
  await expect(page.locator('.context-menu-notice')).toHaveText('Removed: the agent asks again for git status');
@@ -247,7 +248,7 @@ try{
  await expect(yolo).toHaveAttribute('title','Full access is unavailable in plan mode');
  const pressedLook=await ask.evaluate(node=>getComputedStyle(node).borderStyle),blockedLook=await yolo.evaluate(node=>getComputedStyle(node).borderStyle);
  assert.notEqual(pressedLook,blockedLook,'a blocked mode does not look like the current one');
- await page.screenshot({path:'.cache/chat-decisions-permissions.png'});
+ await reviewShot(page, {path:'.cache/chat-decisions-permissions.png'});
  const permissionApplies=applied('permission').length;
  await yolo.click({force:true}); // aria-disabled: Playwright waits for it to be enabled; a person can still click it
  await expect(page.locator('.context-menu-notice')).toHaveText('Full access is unavailable in plan mode');

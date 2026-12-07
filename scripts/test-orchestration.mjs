@@ -18,6 +18,7 @@ import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { testViteCache } from './fixtures/vite-cache.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const shots = fileURLToPath(new URL('../.cache/', import.meta.url));
 mkdirSync(shots, { recursive: true });
 let browser, server, fixture;
@@ -61,25 +62,24 @@ async function run(scheme) {
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole('radio', { name: 'Ask' })).toBeChecked();
   await expect(sheet.getByRole('radio', { name: 'Full access' })).toBeDisabled();
-  await expect(sheet.getByRole('button', { name: 'Let it run agents' })).toBeDisabled();
-  await expect(sheet.locator('.grant-problem')).toContainText('Name the mission');
+  await expect(sheet.locator('.grant-new input[type=radio]')).toBeChecked();
+  await expect(sheet.getByRole('textbox', { name: 'New mission' })).toHaveValue(fixture.sessions.find(s => s.id === 'alpha-session').title || 'Untitled conversation');
+  await expect(sheet.getByRole('button', { name: 'Let it run agents' })).toBeEnabled();
   // Subscriptions are grouped by agent, each with how it stands now.
   await expect(sheet.locator('.grant-subscription-list .grant-subscription-detail').first()).not.toBeEmpty();
-  await sheet.getByLabel('New mission').fill('Ship search');
+  await sheet.getByRole('textbox', { name: 'New mission' }).fill('Ship search');
   await sheet.getByLabel('Agents at once').fill('3');
   await sheet.getByLabel('Budget in dollars').fill('20');
   await expect(sheet.locator('.grant-budget-note')).toHaveText('$20 for the whole tree');
-  // Approving a plan first is the default; this run starts agents right away.
-  await expect(sheet.getByLabel(/Approve its plan first/)).toBeChecked();
-  await sheet.getByLabel(/Approve its plan first/).uncheck();
+  // A conversation-scoped grant can start agents immediately.
+  await expect(sheet.getByLabel(/Approve its plan first/)).not.toBeChecked();
   await expect(sheet.locator('.grant-rules')).toContainText('Never approves, answers for you, passes a gate or accepts a task');
-  await page.screenshot({ path: `${shots}orchestration-grant-${scheme}.png` });
+  await reviewShot(page, { path: `${shots}orchestration-grant-${scheme}.png` });
   await page.route('**/UpdateMission', route => route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({code:'unavailable',message:'Grant unavailable'})}), { times: 1 });
+  // Briefly unavailable: the grant is resent once the Runner answers, with no error and nothing to press again.
   await sheet.getByRole('button', { name: 'Let it run agents' }).click();
-  await expect(sheet.getByRole('alert')).toContainText('Grant unavailable');
-  await sheet.getByRole('button', { name: 'Let it run agents' }).click();
-  assert.equal(fixture.missions.missions.length,1,'retry grants the mission that was already created');
   await expect(sheet).toHaveCount(0);
+  assert.equal(fixture.missions.missions.length,1,'the resent grant is for the mission that was already created');
   const granted = updates().find(u => u.grant);
   assert.equal(granted.grant.sessionId, 'alpha-session');
   assert.equal(granted.grant.ceiling.permission, 'ask');
@@ -118,7 +118,7 @@ async function run(scheme) {
   // Too long for the row, it ends in "…" rather than being cut mid-letter (text-overflow needs a block, not a flex row).
   const lineageBox = await asking.locator('.agent-lineage').evaluate(node => { const style = getComputedStyle(node); return { display: style.display, overflow: style.textOverflow }; });
   assert.deepEqual(lineageBox, { display: 'block', overflow: 'ellipsis' });
-  await page.screenshot({ path: `${shots}orchestration-agents-${scheme}.png` });
+  await reviewShot(page, { path: `${shots}orchestration-agents-${scheme}.png` });
   index.pending = []; index.status = 'running'; index.busy = true;
 
   // A child's message is an event of the conversation, from the child, never "You".
@@ -141,7 +141,7 @@ async function run(scheme) {
   await expect(card.locator('.orchestrator-children li').first()).toContainText('Index the corpus');
   await expect(card.locator('.orchestrator-children li').first()).toContainText('Working');
   await expect(card.locator('.orchestrator-never')).toContainText('never approves');
-  await page.screenshot({ path: `${shots}orchestration-badge-${scheme}.png` });
+  await reviewShot(page, { path: `${shots}orchestration-badge-${scheme}.png` });
   await page.keyboard.press('Escape');
   await expect(card).toHaveCount(0);
 
@@ -157,20 +157,21 @@ async function run(scheme) {
   await expect(brief.locator('.system-event-detail')).toHaveText('worker');
   await brief.locator('.system-event-toggle').click();
   await expect(brief.locator('.system-event-text-sent')).toContainText('Done when: go test ./search passes');
-  await page.screenshot({ path: `${shots}orchestration-child-${scheme}.png` });
+  await reviewShot(page, { path: `${shots}orchestration-child-${scheme}.png` });
   await chat.locator('.lineage-crumb').click();
   await expect(chat.locator('.orchestrator-chip')).toBeVisible({ timeout: 10_000 });
 
   // The board: the orchestrator on top, who started each card.
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Missions', exact: true }).click();
+  await page.locator('.mission-directory-row').filter({hasText:'Ship search'}).first().click();
   const panel = page.getByRole('region', { name: 'Missions and tasks', exact: true });
   await expect(panel.locator('.mission-orchestrator')).toContainText('Search lead');
   await expect(panel.locator('.mission-orchestrator-count')).toHaveText('2/3 agents');
   await expect(panel.locator('.mission-card .mission-lineage')).toHaveCount(2);
   await expect(panel.locator('.mission-card').filter({ hasText: 'Rank results' }).locator('.mission-lineage')).toContainText('researcher');
-  await page.screenshot({ path: `${shots}orchestration-board-${scheme}.png` });
+  await reviewShot(page, { path: `${shots}orchestration-board-${scheme}.png` });
 
-  await page.getByRole('navigation', {name: 'Pages'}).getByRole('button', {name: 'Workspaces', exact: true}).click();
+  await page.getByRole('navigation', {name: 'Pages'}).getByRole('button', {name: 'Work', exact: true}).click();
   // Revoke from the badge: confirmed, then gone; its agents keep running.
   await chip.click();
   await card.getByRole('button', { name: 'Revoke grant…' }).click();
@@ -180,9 +181,10 @@ async function run(scheme) {
   assert.ok(updates().some(u => u.revokeGrant?.grantId === granted.grant && true || u.revokeGrant), 'revoked through the Runner');
   await expect(chat.locator('.lineage-line.kind-orchestration_revoked')).toBeVisible();
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Missions', exact: true }).click();
+  await page.locator('.mission-directory-row').filter({hasText:'Ship search'}).first().click();
   await expect(panel.locator('.mission-orchestrator')).toHaveCount(0, { timeout: 10_000 });
-  await expect(panel.getByRole('button', { name: 'Let a conversation run agents…' })).toBeVisible();
-  await panel.getByRole('button', { name: 'Let a conversation run agents…' }).click();
+  await expect(panel.getByRole('button', { name: 'Choose an orchestrator' })).toBeVisible();
+  await panel.getByRole('button', { name: 'Choose an orchestrator' }).click();
   const picker = sheet.getByLabel('Conversation', {exact:true});
   await expect(picker).toHaveValue('');
   await expect(sheet.getByRole('button', { name: 'Let it run agents' })).toBeDisabled();
@@ -191,11 +193,12 @@ async function run(scheme) {
   await expect(sheet.getByRole('button', { name: 'Let it run agents' })).toBeEnabled();
   await sheet.getByRole('button', {name:'Cancel'}).click();
   assert.equal(updates().filter(u => u.grant).length, 1, 'choosing then canceling grants nothing');
-  await page.getByRole('navigation', {name: 'Pages'}).getByRole('button', {name: 'Workspaces', exact: true}).click();
+  await page.getByRole('navigation', {name: 'Pages'}).getByRole('button', {name: 'Work', exact: true}).click();
   await composer.fill('/orchestrate');
   await composer.press('Enter');
   await expect(sheet.getByRole('radio', {name: /Ship search/})).not.toBeChecked();
-  await expect(sheet.getByRole('button', {name: 'Let it run agents'})).toBeDisabled();
+  await expect(sheet.locator('.grant-new input[type=radio]')).toBeChecked();
+  await expect(sheet.getByRole('button', {name: 'Let it run agents'})).toBeEnabled();
   await sheet.getByRole('radio', {name: /Ship search/}).check();
   await expect(sheet.getByRole('button', {name: 'Let it run agents'})).toBeEnabled();
   await sheet.getByRole('button', {name:'Cancel'}).click();

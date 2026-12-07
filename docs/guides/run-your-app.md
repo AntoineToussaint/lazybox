@@ -50,7 +50,7 @@ exact version; any change asks again. Agents cannot approve scripts.
 
 ![The Run menu and the Actions panel with a running dev server](../images/workspace-runtime.webp)
 
-- **Run** in the workspace header starts the default action. Its menu (▾) lists
+- **Run** in the workspace bar starts the default action. Its menu (▾) lists
   every action with its state and port; a running one shows a live dot, how long
   it has run, and **Stop**. While setup runs, the button says so — click it for
   the log.

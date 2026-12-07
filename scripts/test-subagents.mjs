@@ -6,6 +6,7 @@ import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 // one, and the failed one in the parent's status line.
 import {createServer,testViteCache} from './fixtures/vite-cache.mjs';import react from '@vitejs/plugin-react';import {webkit,expect} from './fixtures/playwright.mjs';import {fileURLToPath} from 'node:url';import {mkdir} from 'node:fs/promises';import assert from 'node:assert/strict';import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f=await startRunnerFixture();
 const b64=value=>Buffer.from(JSON.stringify(value)).toString('base64');
 const now=Date.now(),at=offset=>new Date(now+offset).toISOString();
@@ -40,7 +41,7 @@ push(-200000,{type:'tool_activity',data:{type:'tool_call',id:'toolu_long',status
 push(-199990,{type:'agent_status',agentId:E,status:'done',data:{toolUseId:'toolu_long',summary:'Surveyed 4 adapters',usage:{totalTokens:182000,toolUses:160,durationMs:90000}}});
 // Two in parallel, now.
 spawn(-95000,A,'toolu_explore','Map the transcript pipeline','Explore','Trace how journal events become transcript messages.\nReport where sub-agent events are dropped.');
-spawn(-60000,B,'toolu_audit','Audit worker events','general-purpose','Audit the Claude worker for dropped sub-agent events.');
+spawn(-60000,B,'toolu_audit','Audit worker events','general-purpose','Audit the Claude worker for dropped sub-agent events.','root',{name:'Scout'});
 push(-90000,{type:'tool_activity',agentId:A,data:call('a1','Grep','running',{input:{pattern:'agentId',path:'packages/surfaces/src'}})});
 push(-89000,{type:'tool_activity',agentId:A,data:call('a1',undefined,'completed',{output:'transcript-model.ts:52: if (!event || (event.agentId && event.agentId !== \'root\')) continue;'})});
 push(-88000,{type:'message_delta',agentId:A,parentAgentId:'root',text:'The transcript fold skips every event whose agentId is not root.'});
@@ -97,6 +98,8 @@ try{
  await expect(card(A).locator('.subagent-who')).toHaveText('Explore · Map the transcript pipeline');
  await expect(card(A).locator('.subagent-type')).toHaveText('Explore');
  await expect(card(A).locator('.subagent-name')).toHaveText('Map the transcript pipeline');
+ await expect(card(B).locator('.subagent-who')).toHaveText('Scout · Audit worker events');
+ await expect(card(B).locator('.subagent-goal')).toHaveText('Audit the Claude worker for dropped sub-agent events.');
  await expect(card(E).locator('.subagent-who')).toHaveText('Survey every adapter');
  await expect(card(E).locator('.subagent-type'),'general-purpose says nothing: no badge').toHaveCount(0);
  await expect(messages.locator('.subagent-card .subagent-who').filter({hasText:/^Sub-agent$/})).toHaveCount(0);
@@ -124,7 +127,7 @@ try{
  await expect(card(E).locator('.subagent-result')).not.toContainText('agentId: a1b2');
  await expect(card(D)).toHaveAttribute('data-status','failed');
  await expect(card(D).locator('.subagent-outcome')).toContainText('The test binary timed out after 10m.');
- await page.screenshot({path:'.cache/subagents-polish-cards.png'});
+ await reviewShot(page, {path:'.cache/subagents-polish-cards.png'});
 
  // Live: the current action moves with the sub-agent.
  push(0,{type:'tool_activity',agentId:A,data:call('a2',undefined,'completed',{output:'export function foldTranscript…'})});
@@ -153,7 +156,7 @@ try{
  await expect(body.locator('.tool-details')).toHaveCount(0);
  await rows.first().click();
  await expect(body.locator('.tool-details').first()).toContainText('transcript-model.ts:52');
- await page.screenshot({path:'.cache/subagents-polish-expanded.png'});
+ await reviewShot(page, {path:'.cache/subagents-polish-expanded.png'});
  // (WebKit does not focus a clicked button; a keyboard reader is on the line.)
  await rows.first().focus();
  await page.keyboard.press('Escape');
@@ -174,7 +177,7 @@ try{
  {const bg=await lines.nth(2).locator(':scope > .tool-line-row').evaluate(n=>getComputedStyle(n).backgroundColor);assert.notEqual(bg,'rgba(0, 0, 0, 0)','a failed step is tinted');}
  // Facts sit at the right edge of the line.
  {const row=await lines.nth(2).locator(':scope > .tool-line-row').boundingBox(),meta=await lines.nth(2).locator('.tool-meta').boundingBox();assert.ok(row.x+row.width-(meta.x+meta.width)<12,'facts are right-aligned');}
- await card(D).screenshot({path:'.cache/subagents-polish-failed.png'});
+ await reviewShot(card(D), {path:'.cache/subagents-polish-failed.png'});
  await lines.nth(1).locator(':scope > .tool-line-row').click();
  await expect(lines.nth(1).locator('.tool-group-calls .tool-line-row')).toHaveText([/^Read \/tmp\/rev\.diff\s*1 line$/,/^Read \/tmp\/rev\.diff\s*1 line$/]);
  await card(D).locator(':scope > .subagent-head > .subagent-toggle').click();
@@ -187,7 +190,7 @@ try{
  const showAll=card(E).getByRole('button',{name:/^Show all \d+ steps$/});
  {const steps=Number((await showAll.textContent()).match(/\d+/)[0]);assert.ok(steps>40&&steps<168,`reads are grouped, so fewer steps than calls (${steps})`);}
  {const box=await card(E).boundingBox();assert.ok(box.height<420,`an open card stays compact (${box.height}px)`);}
- await page.screenshot({path:'.cache/subagents-polish-long.png'});
+ await reviewShot(page, {path:'.cache/subagents-polish-long.png'});
  await showAll.click();
  await expect(card(E).locator('.subagent-step')).toHaveCount(40);
  await expect(card(E).getByRole('button',{name:/Show earlier steps/})).toBeVisible();
@@ -213,7 +216,7 @@ try{
  await expect(chat.locator('.live-bar .subagent-tray')).toHaveCount(1);
  const chips=await tray.locator('.subagent-chip').evaluateAll(n=>n.map(e=>e.getBoundingClientRect()));
  assert.ok(Math.abs(chips[0].top-chips[1].top)<1&&chips[1].left>chips[0].right,'parallel chips sit side by side');
- await page.screenshot({path:'.cache/subagents-tray.png'});
+ await reviewShot(page, {path:'.cache/subagents-tray.png'});
  // A chip takes you to its card and opens it.
  await messages.evaluate(n=>{n.scrollTop=0;});
  await tray.locator('.subagent-chip').nth(1).click();
@@ -231,7 +234,7 @@ try{
  await expect(tree.getByRole('region',{name:'Background commands'}).locator('li')).toHaveText(/pytest tests\/test_mcp\.py/);
  await expect(tree.locator(`li[data-depth="1"]`)).toContainText('Read the CI logs');
  await expect(tree.locator('.subagent-tree-row').first()).toBeFocused();
- await page.screenshot({path:'.cache/subagents-tree.png'});
+ await reviewShot(page, {path:'.cache/subagents-tree.png'});
  await page.keyboard.press('Escape');await expect(tree).toHaveCount(0);
  await expect(tray.locator('.subagent-tray-all')).toBeFocused();
  // A command's chip opens its script and the output the agent read.
@@ -239,7 +242,7 @@ try{
  const bgPanel=chat.getByRole('complementary',{name:'Background command: pytest tests/test_mcp.py'});
  await expect(bgPanel.locator('.background-command')).toContainText('source .venv/bin/activate');
  await expect(bgPanel.locator('.background-command')).toContainText('BG_OUTPUT_SEEN');
- await page.screenshot({path:'.cache/subagents-background-command.png'});
+ await reviewShot(page, {path:'.cache/subagents-background-command.png'});
  await bgPanel.getByRole('button',{name:'Close background command panel'}).click();
  // The header keeps the way to all background work.
  // Its numbers say what they count: in words, and in full in the tooltip.
@@ -252,7 +255,7 @@ try{
   const colours=await activity.evaluate(node=>({count:getComputedStyle(node.querySelector('.tool-activity-count')).color,failed:getComputedStyle(node.querySelector('.tool-activity-failed')).color,context:getComputedStyle(node.closest('.chat-heading').querySelector('.context-trigger')).color}));
   assert.notEqual(colours.count,colours.failed,'the count is not drawn in the failure colour');}
  await expect(tray.locator('.subagent-tray-all')).toHaveText('All · 3 sub-agents · 1 command');
- await page.screenshot({path:'.cache/subagents-polish-header.png',clip:{x:280,y:88,width:1160,height:80}});
+ await reviewShot(page, {path:'.cache/subagents-polish-header.png',clip:{x:280,y:88,width:1160,height:80}});
 
  // A panel of its own, docked, following live.
  await card(A).getByRole('button',{name:'Open Map the transcript pipeline in a panel'}).click();
@@ -272,14 +275,14 @@ try{
  push(20,{type:'message_delta',agentId:A,parentAgentId:'root',text:'PANEL_FOLLOWS_LIVE'});
  await expect(panel.locator('.subagent-panel-body')).toContainText('PANEL_FOLLOWS_LIVE');
  assert.ok(await panel.locator('.subagent-panel-body').evaluate(n=>n.scrollHeight-n.scrollTop-n.clientHeight<40),'the panel follows the latest step');
- await page.screenshot({path:'.cache/subagents-polish-panel.png'});
+ await reviewShot(page, {path:'.cache/subagents-polish-panel.png'});
  // Resize from its edge with the keyboard.
  {const handle=panel.getByRole('separator',{name:'Resize sub-agent panel'});const before=Number(await handle.getAttribute('aria-valuenow'));await handle.focus();await page.keyboard.press('ArrowLeft');await expect(handle).toHaveAttribute('aria-valuenow',String(before+24));}
  // Float it and move it by its header.
  await panel.getByRole('button',{name:'Float the panel'}).click();
  await expect(panel).toHaveAttribute('data-mode','float');
  {const head=panel.locator('.subagent-panel-head'),start=await panel.boundingBox();await head.focus();await page.keyboard.press('ArrowLeft');await page.keyboard.press('ArrowDown');const moved=await panel.boundingBox();assert.ok(moved.x<start.x&&moved.y>start.y,'arrow keys move a floating panel');}
- await page.screenshot({path:'.cache/subagents-panel-float.png'});
+ await reviewShot(page, {path:'.cache/subagents-panel-float.png'});
  await page.keyboard.press('Escape');
  await expect(panel).toHaveCount(0);
 
@@ -358,7 +361,7 @@ try{
  await expect(card(G).locator('.subagent-outcome')).toContainText('no longer running when you asked to stop it');
  await expect(card(G).locator('.subagent-mark')).toHaveAttribute('data-status','unreported');
  await expect(page.getByText(/ConnectError|failed_precondition|Could not stop/)).toHaveCount(0);
- await page.screenshot({path:'.cache/subagents-stop.png'});
+ await reviewShot(page, {path:'.cache/subagents-stop.png'});
 
  // The failed one is in the parent's status line until it is looked at.
  const attention=chat.locator('.chat-heading .subagent-attention');
@@ -412,7 +415,7 @@ try{
  // A background command outlives the turn: still live, its clock still running.
  await expect(bgChip).toBeVisible();
  {const first=await bgChip.locator('time').textContent();await expect.poll(()=>bgChip.locator('time').textContent(),{timeout:4000}).not.toBe(first);}
- await page.screenshot({path:'.cache/subagents-stale.png'});
+ await reviewShot(page, {path:'.cache/subagents-stale.png'});
 
  push(230,{type:'agent_status',agentId:'claude-tool:finished-command',parentAgentId:'root',status:'done',name:'pwd',agentKind:'local_bash',data:{toolUseId:'finished-command',taskType:'local_bash'}});
  // Clear finished: the list leaves out what ended, counts follow, Undo brings it back; running work stays.
@@ -449,13 +452,13 @@ try{
  for(const id of [B,D]){const box=await card(id).boundingBox(),head=card(id).locator(':scope > .subagent-head');
   for(const b of await head.locator('button,.subagent-stats').evaluateAll(n=>n.map(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right};})))
    assert.ok(b.left>=box.x-0.5&&b.right<=box.x+box.width+0.5,`header controls stay inside the card at phone width (${JSON.stringify(b)} in ${box.x}..${box.x+box.width})`);}
- await card(B).screenshot({path:'.cache/subagents-polish-narrow.png'});
+ await reviewShot(card(B), {path:'.cache/subagents-polish-narrow.png'});
  await card(B).getByRole('button',{name:'Open Audit worker events in a panel'}).click();
  const sheet=chat.getByRole('complementary',{name:'Sub-agent: Audit worker events'});
  await expect(sheet).toHaveAttribute('data-mode','sheet');
  // It and the sub-agent it started both ended unreported: said once, by it, not again by the nested card.
  await expect(sheet.locator('.subagent-outcome').filter({hasText:'Ended without a report'})).toHaveCount(1);
- await page.screenshot({path:'.cache/subagents-phone.png'});
+ await reviewShot(page, {path:'.cache/subagents-phone.png'});
  await sheet.getByRole('button',{name:'Close sub-agent panel'}).click();
  await expect(sheet).toHaveCount(0);
  // Opening a conversation that spawned 80 sub-agents (~10k events) stays fast; only the tail is mounted.

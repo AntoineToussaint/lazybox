@@ -82,7 +82,7 @@ func (b *Bench) deleteLocked(ctx context.Context, head *Execution, stop bool) er
 	b.mu.Lock()
 	for _, id := range ids {
 		delete(b.items, id)
-		delete(b.archives, id)
+		b.forgetArchiveLocked(id)
 	}
 	b.mu.Unlock()
 	// Readers have reached EOF after Close; dispose the journal descriptors too.

@@ -264,7 +264,7 @@ export function LogList({ rows, layout, actions, openLists, scroller, follow, li
  * The last lines of a command's output, read the same way as the console:
  * the live bar's tail. `count` lines at most; no windowing, no filters.
  */
-export function LogTail({ text, count, actions }: { text: string; count: number; actions: LogActions }) {
+export const LogTail = memo(function LogTail({ text, count, actions }: { text: string; count: number; actions: LogActions }) {
   const { rows, layout } = useMemo(() => {
     const colours = new SourceColours();
     let previous: LogLine | undefined;
@@ -273,8 +273,15 @@ export function LogTail({ text, count, actions }: { text: string; count: number;
     const layout: LogLayout = { hasTime: lines.some(line => line.time), sourceWidth: Math.max(0, ...lines.map(line => line.source ? Math.min(line.source.name.length, 20) : 0)), colour: name => colours.get(name), search: '' };
     return { rows: lines.map(line => ({ line, count: 1, first: line })), layout };
   }, [text, count]);
-  return <div className="log-list log-tail" style={layoutStyle(layout)}>{rows.map((row, i) => <LogRowView key={i} row={row} layout={layout} actions={actions} first={i === 0}/>)}</div>;
-}
+  // Keep established columns when the widest source scrolls out of the tail.
+  // LiveBar keys this component by command, so a new run starts with a fresh layout.
+  const [columns, setColumns] = useState({ hasTime: false, sourceWidth: 0 });
+  const hasTime = columns.hasTime || layout.hasTime;
+  const sourceWidth = Math.max(columns.sourceWidth, layout.sourceWidth);
+  if (hasTime !== columns.hasTime || sourceWidth !== columns.sourceWidth) setColumns({ hasTime, sourceWidth });
+  const heldLayout = { ...layout, hasTime, sourceWidth };
+  return <div className="log-list log-tail" style={layoutStyle(heldLayout)}>{rows.map((row, i) => <LogRowView key={i} row={row} layout={heldLayout} actions={actions} first={i === 0}/>)}</div>;
+});
 
 /**
  * One chip per source, to show or hide its lines: a click toggles it, the

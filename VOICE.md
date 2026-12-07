@@ -15,6 +15,15 @@ Runner and the recording is discarded after processing. Cancel aborts capture
 or transcription. The transcript follows the same draft insertion path as the
 built-in engines.
 
+Desktop Talk uses a separate streaming path. The Runner exchanges its Wispr key
+for a short-lived client token. The desktop sends equal-length 16 kHz PCM packets
+to Wispr over WebSocket and submits the final result after commit. Ordinary
+composer dictation uses the recording path above.
+
+Workspace reply voices can use installed speech or optional OpenAI synthesis.
+Only the Runner holds the OpenAI key. The client requests bounded MP3 segments
+as it plays the reply and aborts outstanding work when playback stops.
+
 ## Shape
 
 ```
@@ -71,8 +80,7 @@ built-in engines.
   input. Previews are not saved; the draft is saved when the dictation ends.
   A dictation that ends having shown no words leaves the caret alone (putting
   it back later would undo the key that ended it, such as ⌥→ in a slow ⌥ chord).
-  Typing takes over; sending (`↵`, `⌘↵` — Send now, a plain send while the
-  agent is idle — or the Send button) while listening stops, lets the
+  Typing takes over; sending (Enter, the immediate-send shortcut, or the Send button) while listening stops, lets the
   recognizer settle, then submits the same form.
 - **`CommandPalette.tsx`** — a spoken query ranks by words (`spokenScore`), not
   letters in order. `spokenDecision` runs a clear winner (≥ 70 and 12 ahead of
@@ -249,7 +257,7 @@ from a terminal is attributed to the terminal by TCC):
    nothing. With the ChatGPT app's launcher on `⌥Space`, start from the mic:
    the pill says another app may use the key.
 4d. **⌘↵.** While listening, say "ship it" and press `⌘↵`: "Ship it" is sent
-   once, with its last word (while the agent works, sent now: ⌘↵ is Send now).
+   once with its last word. A capable agent receives the words inside its current turn.
 5. **Send.** Turn on *Send when I say "send"*; dictate "ship it send": the
    message "Ship it" is sent once. Turn it off; "send" only stops, with the
    *Press ↵ to send* note.
@@ -272,3 +280,14 @@ from a terminal is attributed to the terminal by TCC):
     dot in the menu bar) on without the pill's red light, and vice versa.
 12. **Web panel.** Open a site that asks for the microphone in a Web panel: it
     is refused, and no prompt appears.
+
+## Shared desktop audio
+
+All same-origin Lazybox windows use the Web Locks API for exclusive audio
+ownership. A reply retains its queue position across sentences. In Focus mode,
+it releases the audio lock at each sentence boundary so a waiting question can
+take the floor, speak, and collect an answer. Microphone capture takes the same
+lock. Focus and the current speaker are shared across windows; workspace and
+conversation identities, rather than display names, scope voice preferences
+and quick-question permissions. Answers carry the originating Runner, session,
+request and question identifiers.

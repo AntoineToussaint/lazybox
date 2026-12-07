@@ -36,39 +36,43 @@ func (m *Manager) ReadFile(ctx context.Context, id, reference string) (FilePrevi
 	return m.readFileLocked(ctx, id, reference)
 }
 
-func (m *Manager) readFileLocked(ctx context.Context, id, reference string) (FilePreview, error) {
+// insideLocked resolves reference inside workspace id under its confinement
+// rules (os.Root, no escape, the workspace's own name and single-repository
+// shortcuts) and gives each candidate path, in order, to step with the root,
+// until one exists. It returns the workspace-relative path step accepted.
+func (m *Manager) insideLocked(ctx context.Context, id, reference string, step func(*os.Root, string) error) (string, error) {
 	if err := ctx.Err(); err != nil {
-		return FilePreview{}, err
+		return "", err
 	}
 	c, ok := m.items[id]
 	if !ok || m.closed || c.State == "deleted" || c.State == "deleting" {
-		return FilePreview{}, errors.New("workspace files are unavailable")
+		return "", errors.New("workspace files are unavailable")
 	}
 	if !validRoot(m.root, c) {
-		return FilePreview{}, errors.New("workspace root is invalid")
+		return "", errors.New("workspace root is invalid")
 	}
 	resolved, err := filepath.EvalSymlinks(c.Root)
 	if err != nil || resolved != c.Root {
-		return FilePreview{}, errors.New("workspace root moved or was replaced")
+		return "", errors.New("workspace root moved or was replaced")
 	}
 	path := strings.TrimSpace(reference)
 	if path == "" || len(path) > 4096 || strings.ContainsRune(path, 0) {
-		return FilePreview{}, errors.New("valid file reference required")
+		return "", errors.New("valid file reference required")
 	}
 	absolute := filepath.IsAbs(path)
 	if absolute {
 		path, err = filepath.Rel(c.Root, path)
 		if err != nil {
-			return FilePreview{}, err
+			return "", err
 		}
 	}
 	path = filepath.Clean(path)
 	if !filepath.IsLocal(path) {
-		return FilePreview{}, errors.New("file is outside this workspace")
+		return "", errors.New("file is outside this workspace")
 	}
 	root, err := os.OpenRoot(c.Root)
 	if err != nil {
-		return FilePreview{}, err
+		return "", err
 	}
 	defer root.Close()
 	// A repository-relative link is unambiguous only with one repository.
@@ -82,19 +86,56 @@ func (m *Manager) readFileLocked(ctx context.Context, id, reference string) (Fil
 	if !absolute && len(c.Members) == 1 && !strings.HasPrefix(path, c.Members[0].Name+string(filepath.Separator)) {
 		candidates = append(candidates, filepath.Join(c.Members[0].Name, path))
 	}
-	var file *os.File
 	for _, candidate := range candidates {
-		file, err = root.OpenFile(candidate, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+		err = step(root, candidate)
 		if err == nil {
-			path = candidate
-			break
+			return candidate, nil
 		}
 		if !errors.Is(err, os.ErrNotExist) {
-			return FilePreview{}, errors.New("file cannot be opened inside this workspace")
+			return "", errors.New("file cannot be opened inside this workspace")
 		}
 	}
+	return "", fmt.Errorf("%s: %w in this workspace", filepath.ToSlash(path), os.ErrNotExist)
+}
+
+// FileStamp is what changes when a file's content may have changed: its
+// size, its modification time and its identity (a file replaced by another).
+type FileStamp struct {
+	Size      int64
+	Modified  int64
+	Device    uint64
+	Inode     uint64
+	Directory bool
+}
+
+// StatFile stamps reference inside workspace id, under the same confinement
+// as ReadFile, without opening it: it needs no permission to read the file.
+func (m *Manager) StatFile(ctx context.Context, id, reference string) (FileStamp, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var stat os.FileInfo
+	_, err := m.insideLocked(ctx, id, reference, func(root *os.Root, candidate string) (err error) {
+		stat, err = root.Stat(candidate)
+		return err
+	})
 	if err != nil {
-		return FilePreview{}, fmt.Errorf("%s: %w in this workspace", filepath.ToSlash(path), os.ErrNotExist)
+		return FileStamp{}, err
+	}
+	stamp := FileStamp{Size: stat.Size(), Modified: stat.ModTime().UnixNano(), Directory: stat.IsDir()}
+	if sys, ok := stat.Sys().(*syscall.Stat_t); ok {
+		stamp.Device, stamp.Inode = uint64(sys.Dev), uint64(sys.Ino)
+	}
+	return stamp, nil
+}
+
+func (m *Manager) readFileLocked(ctx context.Context, id, reference string) (FilePreview, error) {
+	var file *os.File
+	path, err := m.insideLocked(ctx, id, reference, func(root *os.Root, candidate string) (err error) {
+		file, err = root.OpenFile(candidate, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+		return err
+	})
+	if err != nil {
+		return FilePreview{}, err
 	}
 	defer file.Close()
 	stat, err := file.Stat()

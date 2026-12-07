@@ -14,6 +14,7 @@ import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { testViteCache } from './fixtures/vite-cache.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
 const proxy = { '/lazybox.bench.v1.RunnerService/': { target: f.url }, '/remote/v1/': { target: f.url } };
 const server = await createServer({ ...testViteCache(import.meta.url), configFile: false, root: fileURLToPath(new URL('../apps/web', import.meta.url)), plugins: [react()], server: { host: '127.0.0.1', port: 0, proxy } });
@@ -42,7 +43,7 @@ try {
   await expect(route).toContainText(`On over Tailscale at ${origin}`);
   assert.deepEqual(f.mutations.filter(m => m.method === 'SetRemoteAccess').map(m => m.body), [{ tailscale: true }]);
   await expect(pairButton).toBeEnabled();
-  await desktop.screenshot({ path: '/tmp/lazybox-devices-settings.png' });
+  await reviewShot(desktop, { path: '/tmp/lazybox-devices-settings.png' });
 
   // The code appears at once, with the usual grants, and works once for five minutes.
   await pairButton.click();
@@ -70,7 +71,7 @@ try {
   assert.match(await qr.getAttribute('data-value'), /grants=read$/);
   await dialog.getByRole('checkbox', { name: /Reply, answer and approve/ }).check();
   await expect.poll(async () => await qr.getAttribute('data-value')).toMatch(/grants=read%2Crespond$/);
-  await desktop.screenshot({ path: '/tmp/lazybox-pair-dialog.png' });
+  await reviewShot(desktop, { path: '/tmp/lazybox-pair-dialog.png' });
   const link = await qr.getAttribute('data-value');
 
   // The phone opens the code's link.
@@ -86,7 +87,7 @@ try {
   await expect(phone.getByLabel('This phone will be able to')).toHaveText(/See conversations.*Reply, answer and approve/);
   await expect(phone.getByRole('textbox', { name: 'Name this phone' })).toHaveValue('iPhone');
   assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
-  await phone.screenshot({ path: '/tmp/lazybox-phone-pair.png' });
+  await reviewShot(phone, { path: '/tmp/lazybox-phone-pair.png' });
   await phone.getByRole('textbox', { name: 'Name this phone' }).fill('Antoine’s iPhone');
   await phone.getByRole('button', { name: 'Pair this phone' }).click();
   await expect(phone.getByRole('heading', { name: 'Paired' })).toBeVisible();
@@ -99,7 +100,7 @@ try {
   const fingerprint = (await paired.locator('.mono').innerText()).trim();
   assert.match(fingerprint, /^[0-9A-F]{4} [0-9A-F]{4} [0-9A-F]{4} [0-9A-F]{4}$/);
   await expect(phone.locator('.remote-center .mono')).toHaveText(fingerprint);
-  await desktop.screenshot({ path: '/tmp/lazybox-pair-done.png' });
+  await reviewShot(desktop, { path: '/tmp/lazybox-pair-done.png' });
   await phone.getByRole('button', { name: 'Open inbox' }).click();
   await expect(phone.getByRole('heading', { name: 'Inbox' })).toBeVisible();
 
@@ -141,7 +142,7 @@ try {
   await row.getByRole('group', { name: 'Revoke Antoine’s iPhone?' }).getByRole('button', { name: 'Revoke' }).click();
   await expect(panel.locator('.devices-empty')).toBeVisible();
   await expect(phone.getByRole('heading', { name: 'This phone was signed out' })).toBeVisible({ timeout: 10_000 });
-  await phone.screenshot({ path: '/tmp/lazybox-phone-revoked.png' });
+  await reviewShot(phone, { path: '/tmp/lazybox-phone-revoked.png' });
   // Reopening the app does not bring the pairing back.
   await phone.goto(`${origin}/?view=remote`);
   await expect(phone.getByRole('heading', { name: 'Pair this phone with Lazybox' })).toBeVisible();

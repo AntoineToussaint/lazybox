@@ -100,26 +100,28 @@ function ExtensionPanel({ chooseMarkdownFile, viewState, collections, workspaceI
     void refresh().then(refresh).finally(() => { if (checks.current === check) setChecking(false); });
   }, [extensionRequest]);
   const extension = choice ? value?.extensions.find(e => e.id === choice.id) : undefined;
+  const example = choice ? value?.examples.find(e => e.id === choice.id) : undefined;
+  const page = extension || example;
   useEffect(() => {
-    // Keep the install sheet mounted until the person approves a bundled example.
-    if (!checking && choice && !extension && value?.examples.some(example => example.id === choice.id && !example.installed)) setChoice(undefined);
-  }, [checking, choice, extension, value]);
-  const panel = extension?.panels.find(p => p.id === choice?.panel) || extension?.panels[0];
+    if (!checking && choice?.panel && !extension && example && !example.installed) setChoice({ id: choice.id, panel: '' });
+  }, [checking, choice, extension, example]);
+  const panel = choice?.panel ? extension?.panels.find(p => p.id === choice.panel) || extension?.panels[0] : undefined;
+  const name = page?.name || page?.id;
   useEffect(() => {
-    onPanelTitle?.(extension && panel ? { text: panel.title, tooltip: `${panel.title} · ${extension.name || extension.id} (extension)` } : undefined);
+    onPanelTitle?.(name ? { text: panel?.title || name, tooltip: panel ? `${panel.title} · ${name} (extension)` : `${name} (extension)` } : undefined);
     return () => onPanelTitle?.(undefined);
-  }, [extension?.id, panel?.id, panel?.title]);
+  }, [name, panel?.title]);
   if (!value) return <div className="extension-state" role="status">{error ? <><Icon name="alert" size={18}/><p>Extensions are not available: {error}</p></> : <p>Loading extensions…</p>}</div>;
   if (checking && choice && !extension) return <div className="extension-state" role="status"><p>Loading extensions…</p></div>;
   if (!choice || !extension || !panel) return <div className="extension-home">
-    {choice && !extension && <p role="status">The extension this panel showed ({choice.id}) is no longer in your extensions folder.</p>}
-    <ExtensionsSettings chooseMarkdownFile={chooseMarkdownFile} onOpenPanel={setChoice} openAfterApproval onManageAccounts={() => runAction('settings.open', 'subscriptions')}/>
+    {choice && !page && <p role="status">The extension this panel showed ({choice.id}) is no longer in your extensions folder.</p>}
+    <ExtensionsSettings chooseMarkdownFile={chooseMarkdownFile} collectionId={workspaceId} initialExtension={page?.id} onBackToCatalog={() => setChoice(undefined)} onOpenPanel={setChoice} onManageAccounts={() => runAction('settings.open', 'subscriptions')}/>
   </div>;
-  return <RunningExtension key={`${extension.id}/${panel.id}`} extension={extension} panelId={panel.id} collections={collections} workspaceId={workspaceId} onShowPanel={onShowPanel} onClose={() => setChoice(undefined)} onSwitch={setChoice}/>;
+  return <RunningExtension key={`${extension.id}/${panel.id}`} extension={extension} panelId={panel.id} collections={collections} workspaceId={workspaceId} onShowPanel={onShowPanel} onClose={() => setChoice(undefined)} onManage={() => setChoice({ id: extension.id, panel: '' })} onSwitch={setChoice}/>;
 }
 
 /** One running panel: its session, its frame and its bridge. */
-function RunningExtension({ extension, panelId, collections, workspaceId, onShowPanel, onClose, onSwitch }: { extension: Extension; panelId: string; collections: Collection[]; workspaceId: string; onShowPanel?: ModuleProps['onShowPanel']; onClose(): void; onSwitch(choice: Choice): void }) {
+function RunningExtension({ extension, panelId, collections, workspaceId, onShowPanel, onClose, onManage, onSwitch }: { extension: Extension; panelId: string; collections: Collection[]; workspaceId: string; onShowPanel?: ModuleProps['onShowPanel']; onClose(): void; onManage(): void; onSwitch(choice: Choice): void }) {
   const { api, connection } = useRunner();
   const runner = useRunnerIdentity();
   const { value } = useExtensions();
@@ -353,6 +355,7 @@ function RunningExtension({ extension, panelId, collections, workspaceId, onShow
       </select>
       {extension.state === 'review' && <button type="button" className="extension-chip tone-warn" onClick={() => setReviewing(true)}>Asks for more · Review</button>}
       <span className="extension-spacer"/>
+      <button type="button" className="quiet" aria-label={`Manage ${extension.name || extension.id}`} title="Extension details" onClick={onManage}><Icon name="sliders" size={13}/></button>
       <button type="button" className="quiet" aria-label={`What ${extension.name || extension.id} may do`} title="What it may read and do" onClick={() => setReviewing(true)}><Icon name="shield" size={13}/></button>
       <button type="button" className="quiet" aria-label="Reload the extension" title="Reload" disabled={!session} onClick={reload}><Icon name="refresh" size={13}/></button>
     </div>

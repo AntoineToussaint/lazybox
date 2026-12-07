@@ -6,6 +6,7 @@
 import {testViteCache} from './fixtures/vite-cache.mjs';import {createServer} from './fixtures/vite-cache.mjs';import react from '@vitejs/plugin-react';import {webkit,expect} from './fixtures/playwright.mjs';import {fileURLToPath} from 'node:url';import {mkdir} from 'node:fs/promises';import assert from 'node:assert/strict';import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f=await startRunnerFixture();
 const b64=value=>Buffer.from(JSON.stringify(value)).toString('base64');
 const now=Date.now(),at=offset=>new Date(now+offset).toISOString();
@@ -13,6 +14,7 @@ const session=f.sessions[0];
 Object.assign(session,{title:'Ship the front door',provider:'claude',busy:true,status:'running',agents:[{id:'root',status:'running',phase:'tool',tool:'Bash',phaseSinceUnixMillis:String(now-321000),turnStartedAtUnixMillis:String(now-400000)},{id:'claude-tool:toolu_sa',parentId:'root',status:'running',name:'Review the API',kind:'local_agent'}]});
 const output=Array.from({length:12},(_,i)=>`\x1b[32m✓\x1b[0m check step ${i+1}`).join('\n')+'\nCHECK_TAIL_LINE\n';
 const checkCommand = f.streamCommand(session.id, 'pnpm run check', ['pnpm', 'run', 'check']);
+checkCommand.canBackground = true;
 const ch=f.openEvents(session.id);
 const push=(offset,event)=>ch.push(event.data===undefined?event:{...Object.fromEntries(Object.entries(event).filter(([k])=>k!=='data')),providerDataJson:b64(event.data)},at(offset));
 // What the agent does during the test happens when the test says it: timed from then, not from the fixture
@@ -30,14 +32,14 @@ const server=await createServer({...testViteCache(import.meta.url),configFile:fa
 try{
  await server.listen();await mkdir('.cache',{recursive:true});browser=await webkit.launch();const page=await browser.newPage({viewport:{width:1440,height:900}});page.setDefaultTimeout(15000);
  const errors=[];await collectPageErrors(page, errors);
+ // Keep network, rendering and polling active without aging the command during setup.
+ await page.clock.install({time: now});
+ await page.clock.setFixedTime(now);
  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=${session.id}#token=${f.token}`);
  const chat=page.locator('.embedded-chat:visible').first(),bar=chat.getByRole('region',{name:'What the agent is doing'});
 
  // The step, with the actual command, where it runs, and for how long.
- await expect(bar.locator('.live-activity')).toHaveText(/^Running a command · \d+m \d+s$/);
- // Its clock counts from the step's start, 321 s before the fixture was made: however long the page took to load.
- {const [,m,sec]=(await bar.locator('.live-activity').textContent()).match(/(\d+)m (\d+)s/),shown=Number(m)*60+Number(sec),since=(Date.now()-now)/1000;
-  assert.ok(shown>=320&&shown<=322+since,`elapsed ${shown}s, ${Math.round(since)}s after the fixture`);}
+ await expect(bar.locator('.live-activity')).toHaveText('Running a command · 5m 21s');
  await expect(bar.locator('.live-bar-code')).toHaveText('pnpm run check');
  await expect(bar.locator('.live-bar-code')).toHaveAttribute('title', "/bin/zsh -lc 'cd services/front-door && lazybox run --wait -- pnpm run check'");
  await expect(bar.locator('.live-bar-where')).toHaveText('in services/front-door');
@@ -52,8 +54,23 @@ try{
  assert.ok(expandedHeight > compactHeight);
  await commandRow.dblclick();
  await expect(out).not.toHaveAttribute('data-expanded','true');
+ // A quiet command offers a new action. Once visible, fresh output must not
+ // take it away or move the row, transcript, or composer underneath the pointer.
+ const backgroundAction = bar.getByRole('button', {name:'Move to background'});
+ const geometry = () => chat.evaluate(node => ['.live-bar', '.live-bar-code', '.live-bar-actions', '.messages', '.composer'].map(selector => {
+   const { x, y, width, height } = node.querySelector(selector).getBoundingClientRect();
+   return [x,y,width,height];
+ }));
+ const quietLayout = await geometry();
+ await expect(backgroundAction).toBeHidden();
+ await page.clock.setSystemTime(now);
+ await page.clock.fastForward(20_000);
+ await expect(backgroundAction).toBeVisible();
+ assert.deepEqual(await geometry(), quietLayout, 'offering the action preserves the layout');
  checkCommand.write(output);
  await expect(out).toContainText('CHECK_TAIL_LINE');
+ await expect(backgroundAction).toBeVisible();
+ assert.deepEqual(await geometry(), quietLayout, 'output preserves command actions and chat geometry');
  await expect(out).not.toContainText('[32m');
  assert.equal(await out.evaluate(node => node.getBoundingClientRect().height), compactHeight, 'compact output does not grow as lines arrive');
  assert.equal((await out.textContent()).split('\n').length,3,'three lines until more is asked for');
@@ -75,10 +92,12 @@ try{
  await expect(out).toHaveCount(0);
  await expect(bar.getByRole('button',{name:'More output'})).toHaveCount(0);
  await expect(bar.getByRole('button',{name:'Stop command'})).toBeVisible();
+ // Subsequent journal events are stamped by the fixture on the host clock.
+ await page.clock.setSystemTime(new Date());
  await page.reload();
  await expect(bar.locator('.live-bar-code')).toHaveText('pnpm run check');
  await expect(out).toHaveCount(0);
- await page.screenshot({path:'.cache/subagents-live-bar-hidden.png'});
+ await reviewShot(page, {path:'.cache/subagents-live-bar-hidden.png'});
  // And brought back, from the bar.
  await bar.getByRole('button',{name:'Show output'}).click();
  await expect(out).toContainText('CHECK_TAIL_LINE');
@@ -88,14 +107,14 @@ try{
  await expect(bar.locator('.subagent-chip')).toContainText('Review the API');
  await expect(chat.locator('.live-bar')).toHaveCount(1);
  await expect(chat.locator('.agent-activity')).toHaveCount(0);
- await page.screenshot({path:'.cache/subagents-live-bar.png'});
+ await reviewShot(page, {path:'.cache/subagents-live-bar.png'});
 
  // Open in console: the workspace's command output shows it.
  await bar.getByRole('button',{name:/View command output:/}).click();
  await expect(page.locator('.command-panel')).toContainText('CHECK_TAIL_LINE');
  // The console says the command is running and can stop it itself.
  await expect(page.locator('.command-panel .console-state [role=status]')).toHaveText('Running');
- await expect(page.locator('.command-panel').getByRole('button',{name:'Stop',exact:true})).toBeVisible();await page.screenshot({path:'.cache/subagents-live-bar-console.png'});
+ await expect(page.locator('.command-panel').getByRole('button',{name:'Stop',exact:true})).toBeVisible();await reviewShot(page, {path:'.cache/subagents-live-bar-console.png'});
  // The console has the whole output: the bar stops repeating it, so the shorter chat keeps its messages.
  await expect(bar.locator('.live-bar-output')).toHaveCount(0);
  await expect(bar.getByRole('button',{name:'Show output'})).toBeVisible();
@@ -146,7 +165,7 @@ try{
  await expect(move).toBeVisible({timeout:5000});
  await expect(bar.getByRole('button',{name:'Less output'})).toHaveAttribute('aria-expanded','true');
  await expect(bar.getByRole('button',{name:'Stop command'})).toBeVisible();
- await page.screenshot({path:'.cache/live-bar-move.png'});
+ await reviewShot(page, {path:'.cache/live-bar-move.png'});
  await move.click();
  await expect.poll(()=>f.mutations.findLast(m=>m.method==='BackgroundCommand')?.body.commandId).toBe('cmd-dev');
  await expect(bar.getByRole('status').filter({hasText:'Moved to the background'})).toHaveText('Moved to the background · port 5173. Claude continues; stop it from the console or Processes.');
@@ -154,7 +173,7 @@ try{
  await expect(bar.locator('.live-bar-output')).toHaveCount(0,{timeout:5000});
  await expect(bar.getByRole('button',{name:'Interrupt'})).toBeVisible();
  await expect(move).toHaveCount(0);
- await page.screenshot({path:'.cache/live-bar-moved.png'});
+ await reviewShot(page, {path:'.cache/live-bar-moved.png'});
  // A shell step that is not a lazybox run and looks like a server may never end: the bar says how to get out.
  live({type:'tool_activity',data:{type:'tool_call',id:'toolu_dev',status:'completed',output:'[lazybox] npm run dev → running in the background as command cmd-dev'}});
  push(-120000,{type:'tool_activity',data:{type:'tool_call',id:'toolu_test',name:'Bash',status:'running',input:{command:'node --test suite.js'}}});
@@ -172,6 +191,13 @@ try{
 
  await expect(bar.getByRole('button',{name:'Interrupt'})).toBeVisible();
 
+ live({type:'tool_activity',data:{type:'tool_call',id:'pr-watch',name:'Bash',status:'running',input:{command:'gh pr checks 286 --watch && gh pr merge 286 --squash'}}});
+ await expect(bar.getByRole('note')).toContainText('Waiting for CI');
+ await page.locator('.composer textarea').fill('Can we close this?');
+ await bar.getByRole('button',{name:'Interrupt wait and send message'}).click();
+ await expect.poll(()=>f.mutations.findLast(m=>m.method==='Apply' && m.body.sendNow)?.body.sendNow.text).toBe('Can we close this?');
+ live({type:'tool_activity',data:{type:'tool_call',id:'pr-watch',status:'completed'}});
+
  // Reduced motion stills the indicator; a phone keeps the bar on screen without sideways scroll.
  await page.emulateMedia({reducedMotion:'reduce'});
  assert.equal(await bar.locator('.live-indicator').first().evaluate(n=>getComputedStyle(n).animationName),'none');
@@ -181,7 +207,7 @@ try{
  {const chatTab=page.locator('.mobile-panel-switcher').getByRole('button',{name:/Agent chat/});await chatTab.click();await expect(chatTab).toHaveAttribute('aria-pressed','true');}
  await expect(bar.getByRole('button',{name:'Interrupt'})).toBeVisible();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'no horizontal page scroll');
- await page.screenshot({path:'.cache/subagents-live-bar-phone.png'});
+ await reviewShot(page, {path:'.cache/subagents-live-bar-phone.png'});
 
  // The turn ends: the bar leaves; only background work would keep it.
  Object.assign(session,{busy:false,status:'ready',agents:[{id:'root',status:'done'}]});live({type:'agent_status',agentId:'claude-tool:toolu_sa',status:'done',data:{toolUseId:'toolu_sa'}});live({type:'turn_ended',status:'completed'});

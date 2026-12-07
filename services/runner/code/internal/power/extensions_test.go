@@ -1,6 +1,8 @@
 package power
 
 import (
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/extensiontest"
+
 	"encoding/json"
 	"errors"
 	"os"
@@ -137,11 +139,19 @@ func TestCheckExtensionHost(t *testing.T) {
 
 func TestBundledExtensionsLoadCleanly(t *testing.T) {
 	examples := ExtensionExamples()
-	if len(examples) != 17 {
+	categories := map[string]string{
+		"agent-board": "Mission & Orchestration", "mission-planning": "Mission & Orchestration",
+		"clone-me": "Improve Agent Work", "compound-engineering": "Improve Agent Work",
+		"subscription-rotation": "Subscription Management",
+	}
+	if len(examples) != len(categories) {
 		t.Fatalf("examples: %+v", examples)
 	}
 	dir := t.TempDir()
 	for _, x := range examples {
+		if want := categories[x.ID]; want == "" || x.Category != want {
+			t.Fatalf("unexpected catalog entry %s with category %q", x.ID, x.Category)
+		}
 		if x.Category == "" || len(x.Keywords) == 0 || len(x.PreviewJPEG) == 0 {
 			t.Errorf("missing catalog metadata for %s", x.ID)
 		}
@@ -240,7 +250,7 @@ func TestAccountPolicyIsWhatThePersonApproved(t *testing.T) {
 		t.Fatal(err)
 	}
 	snap, _ = e.Reload()
-	if info, _ = snap.Find("subscription-rotation"); !info.SwitchesFor("codex") || info.SwitchesFor("claude") {
+	if info, _ = snap.Find("subscription-rotation"); info.Manifest.Name != "Subscription Management" || !info.SwitchesFor("codex") || info.SwitchesFor("claude") {
 		t.Fatal("narrowing to Codex must stop Claude switching")
 	}
 }
@@ -491,9 +501,7 @@ func TestModelCatalogGrantIsTheExactAddress(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	if _, err := WriteExtension(dir, "model-catalog", "", "model-catalog"); err != nil {
-		t.Fatal(err)
-	}
+	extensiontest.Install(t, dir, "model-catalog")
 	e := NewExtensions(dir, filepath.Join(t.TempDir(), "extensions.json"))
 	t.Cleanup(e.Close)
 	info, _ := e.Snapshot().Find("model-catalog")

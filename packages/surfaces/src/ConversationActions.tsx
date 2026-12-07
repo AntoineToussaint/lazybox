@@ -1,3 +1,4 @@
+import { humanError } from './human-error';
 import { useCallback, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { Session } from '@lazybox/protocol';
 import { useRunner } from './RunnerContext';
@@ -41,18 +42,18 @@ export function useConversationActions({ onOpen, onDeleted }: { onOpen?(target: 
 
   const pin = useCallback(async (session: Session, pinned = !isPinned(session)) => {
     try { await api.pinConversation({ sessionId: session.id, pinned }); refresh(); showMenuNotice(pinned ? `Pinned “${name(session)}”` : `Unpinned “${name(session)}”`); }
-    catch (error) { showMenuNotice(`Could not ${pinned ? 'pin' : 'unpin'}: ${String(error)}`); }
+    catch (error) { showMenuNotice(`Could not ${pinned ? 'pin' : 'unpin'}: ${humanError(error)}`); }
   }, [api, refresh]);
   const unarchive = useCallback(async (session: Session) => {
     try { await api.archiveConversation({ sessionId: session.id, archived: false }); refresh(); showMenuNotice(`“${name(session)}” is back in your lists`); }
-    catch (error) { showMenuNotice(`Could not unarchive: ${String(error)}`); }
+    catch (error) { showMenuNotice(`Could not unarchive: ${humanError(error)}`); }
   }, [api, refresh]);
   const attention = (session: Session) => deriveAttention(session, seenAt(seen, conversationKey(session)));
   const unread = (session: Session) => { const row = attention(session); return row.unread && row.state !== 'needs-input'; };
   const markRead = useCallback((session: Session) => { const row = deriveAttention(session, seenAt(seen, conversationKey(session))); mark([{ key: row.key, at: seenMark(row) }]); }, [seen, mark]);
   const stop = useCallback(async (session: Session) => {
     try { await api.apply({ sessionId: session.id, operationId: crypto.randomUUID(), operation: { case: 'interrupt', value: {} } }); refresh(); showMenuNotice(`Stopping “${name(session)}”`); }
-    catch (error) { showMenuNotice(`Could not stop the agent: ${String(error)}`); }
+    catch (error) { showMenuNotice(`Could not stop the agent: ${humanError(error)}`); }
   }, [api, refresh]);
 
   const items = (session: Session, row: { rename?(): void } = {}): MenuItem[] => {
@@ -127,7 +128,7 @@ export function InlineConversationRename({ session, onDone }: { session: Session
     if (!title || title === conversationTitle(session)) { onDone(); return; }
     setBusy(true);
     try { await api.renameConversation({ sessionId: session.id, title }); refresh(); onDone(); }
-    catch (error) { showMenuNotice(`Could not rename: ${String(error)}`); done.current = false; setBusy(false); }
+    catch (error) { showMenuNotice(`Could not rename: ${humanError(error)}`); done.current = false; setBusy(false); }
   };
   const key = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     event.stopPropagation();

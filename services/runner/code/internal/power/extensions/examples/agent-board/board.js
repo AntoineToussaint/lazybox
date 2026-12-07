@@ -1,116 +1,152 @@
-// Agent board: an example Lazybox extension. It reads what needs you
-// (read:attention) every few seconds and shows it as a board; a card shows
-// its conversation (show:conversations); the buttons run two actions that
-// only move focus (do:attention.next, do:inbox.open).
-const columns = [
-  { state: 'needs-input', title: 'Needs you' },
-  { state: 'failed', title: 'Failed' },
-  { state: 'review', title: 'Ready for review' },
-  { state: 'working', title: 'Working' },
-  { state: 'idle', title: 'Done' },
-];
+const picker = document.getElementById('mission');
 const board = document.getElementById('board');
 const summary = document.getElementById('summary');
 const notice = document.getElementById('notice');
+const refresh = document.getElementById('refresh');
+let missions = [];
+let snapshot;
+let loading = false;
 
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
+function node(tag, text, className) {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  if (className) element.className = className;
+  return element;
 }
 
-function age(at) {
-  if (!at || at < 1.5e12) return '';
-  const seconds = Math.max(0, Math.round((Date.now() - at) / 1000));
-  if (seconds < 60) return 'now';
-  if (seconds < 3600) return Math.round(seconds / 60) + ' min';
-  if (seconds < 86400) return Math.round(seconds / 3600) + ' h';
-  return Math.round(seconds / 86400) + ' d';
-}
+const taskColumns = new Map([
+  ['ready', 'Ready'],
+  ['working', 'In progress'],
+  ['needs_you', 'Needs you'],
+  ['verifying', 'In review'],
+  ['changes_requested', 'Changes requested'],
+  ['failed', 'Failed'],
+  ['blocked', 'Waiting on tasks'],
+  ['claimed_done', 'Reported done'],
+  ['done', 'Finished'],
+  ['canceled', 'Finished'],
+]);
+const columns = [...new Set([...taskColumns.values(), 'Other'])];
+const group = task => taskColumns.get(task.status) ?? 'Other';
 
-function say(text) {
+function showNotice(text) {
   notice.hidden = !text;
-  notice.textContent = text || '';
+  notice.textContent = text;
 }
 
-function card(item) {
-  const button = el('button', 'card');
-  button.type = 'button';
-  button.dataset.session = item.sessionId;
-  const title = el('span', 'title');
-  if (item.unread) title.append(el('i', 'unread'));
-  title.append(el('span', '', item.title || 'Conversation'));
-  const meta = el('span', 'meta');
-  meta.append(el('span', '', item.workspaceName || 'No workspace'), el('span', '', '·'), el('span', '', item.reason), el('span', 'age', age(item.at)));
-  button.append(title, meta);
-  if (item.line) button.append(el('span', 'line', item.line));
-  button.title = 'Show ' + (item.title || 'this conversation');
-  button.addEventListener('click', () => lazybox.conversations.show(item.sessionId).catch(error => say(error.message)));
-  return button;
-}
-
-const search = document.getElementById('search');
-const unread = document.getElementById('unread');
-const attention = document.getElementById('attention');
-const empty = document.getElementById('no-matches');
-let latest;
-
-function render(result) {
-  latest = result;
-  const query = search.value.trim().toLowerCase();
-  const matching = result.items.filter(item => (!unread.checked || item.unread) && (!attention.checked || ['needs-input', 'failed', 'review'].includes(item.state))
-    && [item.title, item.workspaceName, item.reason, item.line].some(value => (value || '').toLowerCase().includes(query)));
-  empty.hidden = matching.length > 0;
-  empty.textContent = query ? 'No conversations match your search.' : unread.checked ? 'No matching unread conversations on this page.' : attention.checked ? 'No conversations need attention.' : 'No conversations on this Runner.';
-
-  const focused = document.activeElement && document.activeElement.closest('.card') ? document.activeElement.dataset.session : '';
-  board.replaceChildren(...columns.filter(column => matching.some(item => item.state === column.state)).map(column => {
-    const items = matching.filter(item => item.state === column.state);
-    const section = el('section', 'column ' + column.state);
-    section.setAttribute('aria-label', column.title);
-    const heading = el('h2');
-    heading.append(el('i', 'dot'), el('span', '', column.title), el('span', 'count', String(items.length)));
-    const list = el('ul', 'cards');
-    for (const item of items) { const li = el('li'); li.append(card(item)); list.append(li); }
-    section.append(heading, list);
-    return section;
-  }));
-  if (focused) [...board.querySelectorAll('.card')].find(node => node.dataset.session === focused)?.focus();
-  const counts = result.counts;
-  const parts = [];
-  if (counts['needs-input']) parts.push(counts['needs-input'] + (counts['needs-input'] === 1 ? ' needs you' : ' need you'));
-  if (counts.failed) parts.push(counts.failed + ' failed');
-  if (counts.review) parts.push(counts.review + ' ready for review');
-  if (counts.working) parts.push(counts.working + ' working');
-  summary.textContent = parts.join(' · ') || 'Nothing needs you';
-  summary.title = summary.textContent;
-}
-
-search.addEventListener('input', () => { if (latest) render(latest); });
-unread.addEventListener('change', () => { if (latest) render(latest); });
-attention.addEventListener('change', () => { if (latest) render(latest); });
-
-// Arrow keys move between cards: up and down in a column, left and right across.
-board.addEventListener('keydown', event => {
-  const current = event.target.closest('.card');
-  if (!current) return;
-  const cols = [...board.querySelectorAll('.column')].map(c => [...c.querySelectorAll('.card')]);
-  const col = cols.findIndex(c => c.includes(current)), row = cols[col].indexOf(current);
-  let target;
-  if (event.key === 'ArrowDown') target = cols[col][row + 1];
-  if (event.key === 'ArrowUp') target = cols[col][row - 1];
-  if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-    const step = event.key === 'ArrowRight' ? 1 : -1;
-    for (let c = col + step; c >= 0 && c < cols.length && !target; c += step) target = cols[c][Math.min(row, cols[c].length - 1)];
+function taskCard(task, tasks, downstream) {
+  const row = document.createElement('li');
+  row.append(node('strong', task.title));
+  row.dataset.status = task.status;
+  const hasAssignments = Array.isArray(task.blockedBy);
+  const pending = group(task) === 'Finished' ? [] : (task.blockedBy || []).filter(id => tasks.get(id)?.status !== 'done');
+  if (task.reason && (task.status !== 'blocked' || !pending.length)) row.append(node('span', task.reason, 'reason'));
+  if (pending.length) {
+    const names = pending.map(id => {
+      const dependency = tasks.get(id);
+      return dependency?.status === 'canceled' ? dependency.title + ' (canceled)' : dependency?.title || id;
+    });
+    row.append(node('span', 'Depends on: ' + names.join(', ')));
   }
-  if (target) { event.preventDefault(); target.focus(); }
-});
+  if (downstream.length) row.append(node('span', 'Unblocks: ' + downstream.map(t => t.title).join(', ')));
+  if (!task.owner && hasAssignments) row.append(node('small', 'Unassigned'));
+  if (task.owner) {
+    const owner = task.owner;
+    const title = [owner.title || 'Conversation', owner.role].filter(Boolean).join(' · ');
+    const canOpen = owner.canOpen ?? (!owner.ended && !!owner.sessionId);
+    if (!canOpen) row.append(node('small', (owner.ended ? 'Last owner: ' : 'Owner: ') + title));
+    else {
+      const open = node('button', (owner.ended ? 'Open last owner: ' : 'Open ') + title);
+      open.type = 'button';
+      open.dataset.task = task.id;
+      const errorMessage = node('small', '', 'open-error');
+      errorMessage.setAttribute('role', 'alert');
+      errorMessage.hidden = true;
+      open.onclick = async () => {
+        open.disabled = true;
+        errorMessage.hidden = true;
+        try {
+          await lazybox.conversations.show(owner.sessionId);
+        } catch (error) {
+          errorMessage.textContent = error.message;
+          errorMessage.hidden = false;
+        } finally {
+          open.disabled = false;
+        }
+      };
+      row.append(open, errorMessage);
+    }
+  }
+  return row;
+}
 
-document.getElementById('next').addEventListener('click', () => lazybox.run('attention.next').catch(error => say(error.message)));
-document.getElementById('inbox').addEventListener('click', () => lazybox.run('inbox.open').catch(error => say(error.message)));
+function render() {
+  const mission = missions.find(item => item.id === picker.value);
+  const focusedTask = document.activeElement?.dataset.task;
+  board.replaceChildren();
+  if (!mission || mission.unreadable || !mission.tasks.length) {
+    if (!mission) summary.textContent = 'Create a mission to see its tasks and owners here.';
+    else summary.textContent = mission.unreadable ? 'The Runner could not read this mission.' : 'This mission has no tasks yet.';
+    return;
+  }
+  const tasks = new Map(mission.tasks.map(t => [t.id, t]));
+  const downstream = new Map(mission.tasks.map(t => [t.id, []]));
+  for (const task of mission.tasks) {
+    if (group(task) === 'Finished') continue;
+    for (const id of task.blockedBy || []) {
+      if (tasks.get(id)?.status !== 'done') downstream.get(id)?.push(task);
+    }
+  }
+  const completed = mission.tasks.filter(task => task.status === 'done').length;
+  summary.textContent = [mission.canceled ? 'Canceled' : mission.accepted ? 'Accepted' : '', `${completed} of ${tasks.size} tasks complete`].filter(Boolean).join(' · ');
+  if (mission.tasks.some(task => !Array.isArray(task.blockedBy))) {
+    summary.textContent += ' · Update your Lazybox client to see owners and dependencies.';
+  }
+  for (const name of columns) {
+    const members = mission.tasks.filter(task => group(task) === name);
+    if (!members.length) continue;
+    members.sort((a, b) => downstream.get(b.id).length - downstream.get(a.id).length);
+    const section = document.createElement('section');
+    section.className = 'column';
+    section.setAttribute('aria-label', name);
+    const heading = node('h2', name);
+    heading.append(node('span', String(members.length)));
+    const cards = document.createElement('ul');
+    cards.className = 'cards';
+    cards.append(...members.map(task => taskCard(task, tasks, downstream.get(task.id))));
+    section.append(heading, cards);
+    board.append(section);
+  }
+  if (focusedTask) Array.from(board.querySelectorAll('button')).find(button => button.dataset.task === focusedTask)?.focus();
+}
 
-const refresh = attentionPages(result => { render(result); say(''); }, error => {
-  say(error.code === 'not-granted' ? 'This board may not read what needs you; allow it in Settings → Extensions.' : error.message);
-});
-lazybox.every(3000, refresh);
+async function load() {
+  if (loading) return;
+  loading = true;
+  refresh.setAttribute('aria-busy', 'true');
+  try {
+    const result = await lazybox.missions.list();
+    showNotice('');
+    const next = JSON.stringify(result.missions);
+    if (snapshot === next) return;
+    snapshot = next;
+    const selected = picker.value;
+    missions = result.missions;
+    picker.replaceChildren(...missions.map(m => new Option(m.title, m.id)));
+    picker.disabled = !missions.length;
+    const active = missions.filter(m => !m.canceled && !m.accepted && !m.unreadable);
+    const preferred = missions.find(m => m.id === selected) ||
+      active.find(m => m.tasks.some(task => group(task) !== 'Finished')) || active[0] || missions[0];
+    picker.value = preferred?.id || '';
+    render();
+  } catch (error) {
+    if (!snapshot) summary.textContent = '';
+    showNotice([error.message, snapshot ? 'Showing the last loaded board.' : 'Use Refresh to try again.'].join(' '));
+  } finally {
+    loading = false;
+    refresh.removeAttribute('aria-busy');
+  }
+}
+picker.onchange = render;
+refresh.onclick = load;
+lazybox.every(10000, load);

@@ -66,14 +66,18 @@ export function awaitingRows(missions: readonly Mission[]): AwaitingRow[] {
 export function missionSummary(mission: Mission): string {
   if (mission.error) return 'Unreadable: ' + mission.error;
   if (mission.canceled) return 'Canceled';
+  if (mission.accepted) return 'Delivery accepted';
+  if (mission.missionGate === 'contract') return 'Waiting for contract approval';
   const tasks = mission.tasks;
+  if (tasks.some(t => t.gate === 'accepted')) return 'Waiting for delivery acceptance';
   if (!tasks.length) return 'No tasks yet';
   const count = (status: string) => tasks.filter(t => t.status === status).length;
   const needs = count('needs_you') + count('claimed_done');
   const working = tasks.filter(t => columnOf(t.status) === 'working').length;
   const failed = count('failed'), blocked = count('blocked'), canceled = count('canceled');
+  if (canceled === tasks.length) return 'All tasks canceled';
   return [failed && `${failed} failed`, blocked && `${blocked} blocked`, needs && `${needs} need${needs === 1 ? 's' : ''} you`,
-    working && `${working} working`, canceled && `${canceled} canceled`, `${count('done')} of ${tasks.length} done`].filter(Boolean).join(' · ');
+    working && `${working} working`, canceled && `${canceled} canceled`, `${count('done')} of ${tasks.length - canceled} done`].filter(Boolean).join(' · ');
 }
 
 const short = (sha: string) => sha.slice(0, 7);

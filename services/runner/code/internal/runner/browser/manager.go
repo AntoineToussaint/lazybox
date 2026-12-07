@@ -117,6 +117,7 @@ type conv struct {
 	frames  uint64
 	// heldByPerson: the person took the browser since the agent's last call.
 	heldByPerson bool
+	fillingLogin bool
 	// notes are things that happened since the agent's last call, told with its next result.
 	notes    []string
 	watchers map[*Watcher]struct{}

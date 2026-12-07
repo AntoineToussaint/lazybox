@@ -8,6 +8,7 @@ import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { monacoVimCompat } from './monaco-vim-compat.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 // Opt-in Vim editing in the message box and the Monaco file editor, against
 // the fake Runner fixture. WebKit is the desktop shell's engine; Chromium
 // covers the browser client.
@@ -40,7 +41,7 @@ try {
     await expect(page.getByRole('status').filter({ hasText: 'Vim editing on in the message box.' })).toBeVisible();
     await page.getByRole('switch', { name: 'Vim editing in the file editor' }).check();
     await expect(page.getByRole('switch', { name: 'Vim editing in the message box' })).toBeChecked();
-    await page.screenshot({ path: `/tmp/lazybox-vim-settings-${engine.name()}.png` });
+    await reviewShot(page, { path: `/tmp/lazybox-vim-settings-${engine.name()}.png` });
     await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Work', exact: true }).click();
 
     // An empty message box starts in insert mode; Esc switches to normal.
@@ -52,7 +53,7 @@ try {
     await expect(chip).toHaveText('NORMAL');
     await expect(message).toHaveAttribute('data-vim-mode', 'normal');
     await expect(page.locator('.keyboard-hint')).toHaveText('Enter to send · i to type');
-    await page.locator('.composer').screenshot({ path: `/tmp/lazybox-vim-normal-${engine.name()}.png` });
+    await reviewShot(page.locator('.composer'), { path: `/tmp/lazybox-vim-normal-${engine.name()}.png` });
     await page.keyboard.type('zq');
     await expect(message).toHaveValue('hello world', { message: 'normal mode takes no typing' });
     await page.keyboard.type('0wi');
@@ -142,7 +143,22 @@ try {
     await page.keyboard.press('Enter');
     await expect(message).toHaveValue('');
     await expect.poll(() => fixture.mutations.filter(call => call.method === 'Apply').length).toBe(sent + 2);
-    await page.screenshot({ path: `/tmp/lazybox-vim-composer-${engine.name()}.png` });
+    // Enter while the message before is still being confirmed sends this one right after it: the box
+    // already holds it, and it is never dropped. (Under load the first send was still settling when
+    // the next Enter came, and that Enter did nothing: a flaky failure, and a lost message for people.)
+    let releaseApply; const held = new Promise(resolve => { releaseApply = resolve; });
+    await page.route('**/Apply', async route => { await held; await route.continue(); }, { times: 1 });
+    await page.keyboard.type('first');
+    await page.keyboard.press('Enter');
+    await expect(message).toHaveValue('');
+    await page.keyboard.type('second');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('status').filter({ hasText: 'Your next message will send when this delivery is confirmed.' })).toBeVisible();
+    releaseApply();
+    await expect.poll(() => fixture.mutations.filter(call => call.method === 'Apply').length).toBe(sent + 4);
+    assert.deepEqual(fixture.mutations.filter(call => call.method === 'Apply').slice(-2).map(call => call.body.message?.text), ['first', 'second']);
+    await expect(message).toHaveValue('');
+    await reviewShot(page, { path: `/tmp/lazybox-vim-composer-${engine.name()}.png` });
 
     // Monaco: Vim keys, a status line, :w saves, :q goes through the unsaved-changes guard.
     await page.getByRole('button', { name: 'README', exact: true }).click({ modifiers: ['Alt'] });
@@ -172,7 +188,7 @@ try {
     await page.keyboard.press('Enter');
     await expect(dialog.getByText('Discard your unsaved changes?')).toBeVisible();
     await dialog.getByRole('button', { name: 'Keep editing' }).click();
-    await page.screenshot({ path: `/tmp/lazybox-vim-editor-${engine.name()}.png` });
+    await reviewShot(page, { path: `/tmp/lazybox-vim-editor-${engine.name()}.png` });
     await dialog.locator('.view-lines').click();
     await page.keyboard.type(':q!');
     await page.keyboard.press('Enter');

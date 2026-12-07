@@ -156,7 +156,7 @@ func wireSession(e *runner.Execution) *pb.Session {
 	for _, q := range s.QueuedMessages {
 		m := &pb.QueuedMessage{Priority: q.Priority, Editing: q.Editing, OperationId: q.OperationID, Text: q.Text}
 		if o := q.Origin; o != nil {
-			m.Origin = &pb.MessageOrigin{Kind: o.Kind, Summary: o.Summary, Detail: o.Detail, Copy: o.Copy, From: o.From}
+			m.Origin = &pb.MessageOrigin{Kind: o.Kind, Summary: o.Summary, Detail: o.Detail, Copy: o.Copy, From: o.From, Conversation: o.Conversation, Session: o.Session, MissionId: o.MissionID, BoardPostId: o.BoardPostID}
 		}
 		if !q.QueuedAt.IsZero() {
 			m.QueuedAtUnixMillis = q.QueuedAt.UnixMilli()
@@ -226,7 +226,7 @@ func listedStatus(s commands.Status) *pb.CommandStatus {
 }
 
 func (s *Service) Info(ctx context.Context, r *pb.InfoRequest) (*pb.InfoResponse, error) {
-	if err := s.Bench.ReloadProfiles(); err != nil {
+	if err := s.Bench.RefreshProfiles(); err != nil {
 		return nil, rpcError(err)
 	}
 	w := &pb.InfoResponse{InstanceId: instance, RestartAvailable: s.Restart != nil, SharedSubscriptions: s.Bench.Config.SubscriptionState != s.Bench.Config.State, DefaultModel: s.Bench.Config.Defaults.Model, DefaultPermission: s.Bench.Config.Defaults.Permission, AttachmentLimits: &pb.AttachmentLimits{MaxFiles: attachments.MaxFiles, MaxFileBytes: attachments.MaxFileBytes, MaxMessageBytes: attachments.MaxMessageBytes}}
@@ -1051,7 +1051,7 @@ func (s *Service) WaitCommand(ctx context.Context, r *pb.CommandRequest) (*pb.Co
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	status, err := c.Wait(ctx)
+	status, err := s.Bench.WaitCommand(ctx, c)
 	if err != nil {
 		return nil, rpcError(err)
 	}
@@ -1288,6 +1288,10 @@ func (s *Service) sessionView(ctx context.Context, e *runner.Execution) (*pb.Ses
 		}
 		for _, r := range s.Bench.PendingRepositoryRequests(e) {
 			view.Pending = append(view.Pending, repositoryRequestEvent(r))
+		}
+		// So does an entry it proposed for the person's profile.
+		for _, p := range s.Bench.PendingAboutProposals(e) {
+			view.Pending = append(view.Pending, aboutProposalEvent(p))
 		}
 		// So does its request to start another conversation.
 		for _, r := range s.Bench.PendingConversationStarts(e) {

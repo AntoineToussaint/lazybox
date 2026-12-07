@@ -3,7 +3,7 @@ import { SessionSchema } from '@lazybox/protocol';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fitHeader, HEADER_GAP, HEADER_ORDER, HEADER_PRIORITY, MORE_WIDTH, reserve, STAT_WIDTH, type HeaderItem } from '../packages/surfaces/src/header-layout.ts';
-import { agentModelText, conversationName, conversationOption, currentSession, cutAtWord, modelName, titleFromMessage } from '../packages/surfaces/src/conversation-model.ts';
+import { modelPresentation, conversationDetails, conversationModels, conversationName, conversationOption, currentSession, cutAtWord, modelName, titleFromMessage } from '../packages/surfaces/src/conversation-model.ts';
 import { contextLevel, percentLabel, reportFor, usageSubject } from '../packages/surfaces/src/usage-model.ts';
 
 // The header from the report: every item present, with realistic widths.
@@ -103,7 +103,7 @@ test('the model chip says the model as people do', () => {
   assert.equal(modelName('claude-fable-5-1 (requested)'), 'Fable 5.1');
   assert.equal(modelName('claude-opus-4-7[1m]'), 'Opus 4.7 (1M)');
   assert.equal(modelName('claude-haiku-5'), 'Haiku 5');
-  assert.equal(modelName('gpt-5.1-codex-max'), 'GPT-5.1 Codex Max');
+  assert.equal(modelName('gpt-5.1-codex-max'), 'GPT-5.1-Codex-Max');
   assert.equal(modelName('claude-reported-model'), 'claude-reported-model', 'an id it does not know stays as it is');
   assert.equal(modelName('fable'), 'Fable', 'a family alias is a name, not an id');
   assert.equal(modelName('opusplan'), 'opusplan');
@@ -128,10 +128,23 @@ test('the artifacts chip is one of the numbers: it folds whole, after the usage 
 });
 
 test('the header and the message box say the agent and model the same way', () => {
-  assert.equal(agentModelText('Claude', 'claude-opus-5-5'), 'Claude · Opus 5.5');
-  assert.equal(agentModelText('Claude', 'claude-opus-5-5 (requested)'), 'Claude · Opus 5.5');
-  assert.equal(agentModelText('Codex', 'gpt-5'), 'Codex · GPT-5');
-  assert.equal(agentModelText('Codex', ''), 'Codex', 'the agent alone before a model is known');
+  assert.equal(modelPresentation('Claude', 'claude-opus-5-5').text, 'Claude · Opus 5.5');
+  assert.equal(modelPresentation('Claude', 'claude-opus-5-5', { requested: true }).text, 'Claude · Opus 5.5');
+  assert.equal(modelPresentation('Codex', 'gpt-5').text, 'Codex · GPT-5');
+  assert.equal(modelPresentation('Codex', '').text, 'Codex', 'the agent alone before a model is known');
+});
+
+test('Codex names agree in the chat header and conversation details', () => {
+  const model = 'gpt-6.1-sol';
+  const session = create(SessionSchema, { provider: 'codex', model, modelReported: true });
+  const details = conversationDetails(session, [], false);
+  assert.equal(details, 'Codex · GPT-6.1-Sol');
+  for (const displayName of ['GPT-6.1-Sol', 'GPT-6.1 Sol']) {
+    const catalog = [{ value: model, displayName, description: '' }];
+    const { active, next } = conversationModels('Codex', catalog, { model, observed: model });
+    assert.equal(active.text, details);
+    assert.equal(next.text, details);
+  }
 });
 
 test('a context meter warns from 60% and is danger from 85%', () => {

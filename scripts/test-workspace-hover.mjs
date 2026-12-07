@@ -17,6 +17,7 @@ import assert from 'node:assert/strict';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
 const now = Date.now(), ms = value => String(value);
 // Alpha: started from an issue two days ago, two repositories, two pull requests.
@@ -81,7 +82,7 @@ try {
   await page.clock.resume();
   await expect(card.getByRole('region', {name: 'Repositories'}).locator('.workspace-hover-skeleton')).toHaveCount(2);
   await expect(card).toContainText('feature/uploads-retry');
-  await card.screenshot({path: '.cache/workspace-hover-card-reading.png'});
+  await reviewShot(card, {path: '.cache/workspace-hover-card-reading.png'});
   release();
   // No tooltip over the row while its card says it all.
   await page.waitForTimeout(500);
@@ -115,7 +116,7 @@ try {
   await expect(agents.locator('.live-indicator').first()).toHaveAttribute('data-tone', 'waiting');
   await expect(agents.locator('.live-indicator').nth(1)).toHaveAttribute('data-tone', 'busy');
   await expect(agents.locator('li').first()).toContainText('Claude');
-  await expect(agents.locator('li').nth(1)).toContainText('gpt-5.4');
+  await expect(agents.locator('li').nth(1)).toContainText('Codex · GPT-5.4');
   const running = card.getByRole('region', {name: 'Running'});
   await expect(running.locator('li')).toHaveCount(2);
   await expect(running.locator('li').first()).toHaveText(new RegExp(`^web:${alphaRuntime.actions[0].port}$`));
@@ -130,8 +131,8 @@ try {
   const rowBox = await row.boundingBox(), cardBox = await card.boundingBox();
   assert.ok(cardBox.x >= rowBox.x + rowBox.width, `the card is right of the row (${cardBox.x} vs ${rowBox.x + rowBox.width})`);
   assert.ok(cardBox.y >= 0 && cardBox.y + cardBox.height <= 900, 'the card is inside the window');
-  await page.screenshot({path: '.cache/workspace-hover-dark.png'});
-  await card.screenshot({path: '.cache/workspace-hover-card-dark.png'});
+  await reviewShot(page, {path: '.cache/workspace-hover-dark.png'});
+  await reviewShot(card, {path: '.cache/workspace-hover-card-dark.png'});
 
   // 4. The pointer crosses into the card: it stays; it leaves: the card goes.
   await page.mouse.move(cardBox.x + 30, cardBox.y + 20, {steps: 4});
@@ -217,8 +218,8 @@ try {
   await expect(card).toBeVisible();
   await expect(card.locator('.workspace-hover-changes').first()).toHaveText('+120 −30 · 6 files');
   await page.waitForTimeout(200);
-  await page.screenshot({path: '.cache/workspace-hover-light.png'});
-  await card.screenshot({path: '.cache/workspace-hover-card-light.png'});
+  await reviewShot(page, {path: '.cache/workspace-hover-light.png'});
+  await reviewShot(card, {path: '.cache/workspace-hover-card-light.png'});
   await page.mouse.move(1300, 850);
   await expect(card).toHaveCount(0);
 
@@ -234,7 +235,7 @@ try {
   assert.ok(narrowRow.width < 260, `the sidebar is narrow (${narrowRow.width})`);
   assert.ok(narrowCard.x >= narrowRow.x + narrowRow.width, 'beside the narrow row');
   assert.ok(narrowCard.x + narrowCard.width <= 1400 && narrowCard.y + narrowCard.height <= 900, 'whole inside the window');
-  await page.screenshot({path: '.cache/workspace-hover-narrow-sidebar.png'});
+  await reviewShot(page, {path: '.cache/workspace-hover-narrow-sidebar.png'});
   await page.mouse.move(1300, 850);
   await expect(card).toHaveCount(0);
 
@@ -254,7 +255,7 @@ try {
   // Over the navigator (a modal), the card is not inert: its buttons answer.
   await page.mouse.move(smallCard.x + 40, smallCard.y + 30, {steps: 3});
   await expect(card.getByRole('button', {name: 'Copy path'})).toBeEnabled();
-  await page.screenshot({path: '.cache/workspace-hover-narrow-window.png'});
+  await reviewShot(page, {path: '.cache/workspace-hover-narrow-window.png'});
   await page.keyboard.press('Escape');
   await expect(card).toHaveCount(0);
   await expect(navigator).toBeVisible();

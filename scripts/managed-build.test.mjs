@@ -89,6 +89,29 @@ test('local changes, divergent history and a concurrent request prevent channel 
   await assert.rejects(rebuild(request), /already holds/);
   assert.equal(starts, 0);
 });
+test('a matching unstaged Runner pin permits the update and preserves home', async t => {
+  const f = await fixture(t), path = 'services/runner/service.codefly.yaml';
+  await mkdir(join(f.remote, 'services/runner'), { recursive: true });
+  await writeFile(join(f.remote, path), 'old');
+  f.git(f.remote, 'add', path);
+  f.git(f.remote, 'commit', '-m', 'old pin');
+  f.git(f.home, 'pull', '--ff-only');
+  const before = f.git(f.home, 'rev-parse', 'HEAD');
+  await writeFile(join(f.remote, path), 'new');
+  f.git(f.remote, 'commit', '-am', 'new pin');
+  const request = { ...f, channels: { Dev: async ({ revision }) => {
+    assert.equal(revision, f.git(f.remote, 'rev-parse', 'HEAD'));
+    return 'running';
+  } } };
+  await writeFile(join(f.home, path), 'different');
+  await assert.rejects(rebuild(request), /clean checkout/);
+  await writeFile(join(f.home, path), 'new');
+  await rebuild(request);
+  assert.equal(f.git(f.home, 'rev-parse', 'HEAD'), before);
+  assert.equal(await readFile(join(f.home, path), 'utf8'), 'new');
+  f.git(f.home, 'add', path);
+  await assert.rejects(rebuild(request), /clean checkout/);
+});
 test('running Dev must acknowledge its launcher-specific request and release its lock', async t => {
   const f = await fixture(t), lock = join(f.root, 'launch.lock');
   await mkdir(lock);
@@ -114,29 +137,83 @@ test('running Dev must acknowledge its launcher-specific request and release its
   }
 });
 
+test('a committed Dev shutdown waits past the old 30-second polling limit', async t => {
+  const f = await fixture(t), lock = join(f.root, 'launch.lock');
+  await mkdir(lock);
+  const control = { nonce: randomUUID(), source: f.home };
+  await writeFile(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid }));
+  await writeFile(join(lock, 'control.json'), JSON.stringify(control));
+  let elapsed = 0;
+  const said = [];
+  assert.deepEqual(await stopDev(lock, undefined, async ms => {
+    elapsed += ms;
+    if (elapsed > 30_000) {
+      await fs.promises.access(join(lock, 'stop-' + control.nonce));
+      await rm(lock, { recursive: true });
+    }
+  }, message => said.push(message)), control);
+  assert.ok(elapsed > 30_000);
+  // Never a silent wait: it names what it waits for, and says so again.
+  assert.match(said[0], new RegExp(`Stopping the running Dev \\(launcher pid ${process.pid}\\)`));
+  assert.ok(said.filter(message => /Still waiting/.test(message)).length >= 3, said.join('\n'));
+});
+
+test('a launcher replaced while the handoff window loads receives no stop request', async t => {
+  const f = await fixture(t), lock = join(f.root, 'launch.lock');
+  await mkdir(lock);
+  await writeFile(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid }));
+  const control = join(lock, 'control.json');
+  await writeFile(control, JSON.stringify({ nonce: randomUUID(), source: f.home }));
+  await assert.rejects(stopDev(lock, () => writeFile(control, JSON.stringify({ nonce: randomUUID() }))),
+    /launcher changed during desktop handoff/);
+  assert.deepEqual((await fs.promises.readdir(lock)).sort(), ['control.json', 'owner.json']);
+});
+
 test('standalone Dev restarts and Working activates the staged revision without touching Dev', async t => {
   const f = await fixture(t);
   await mkdir(join(f.remote, 'scripts'));
   await writeFile(join(f.remote, 'scripts/managed-build.mjs'), '// supported');
+  const desktopDir = join(f.remote, 'Lazybox Dev.app/Contents/MacOS');
+  await mkdir(desktopDir, { recursive: true });
+  await writeFile(join(desktopDir, 'lazybox-v2-desktop'), `#!/usr/bin/env node
+const fs = require('node:fs');
+const env = process.env;
+if (!fs.existsSync(env.LAZYBOX_V2_ENVIRONMENTS + '/dev/launch.lock/control.json')) process.exit(8);
+if (fs.existsSync(env.LAZYBOX_V2_ENVIRONMENTS + '/cancel-handoff')) process.kill(process.ppid, 'SIGTERM');
+if (fs.existsSync(env.LAZYBOX_V2_ENVIRONMENTS + '/fail-handoff')) process.exit(7);
+if (env.LAZYBOX_REQUIRE_WORKSPACE_READY && fs.existsSync(env.LAZYBOX_V2_ENVIRONMENTS + '/incompatible-client')) process.exit(9);
+fs.writeFileSync(env.LAZYBOX_DEV_DESKTOP_READY, env.LAZYBOX_REQUIRE_WORKSPACE_READY ? 'workspace-ready' : 'ready');
+setInterval(() => {}, 1000);
+`, { mode: 0o755 });
   await writeFile(join(f.remote, '.gitignore'), 'ignored-input\n');
   await writeFile(join(f.remote, 'Makefile'), 'deps:\n\t@true\n');
   await writeFile(join(f.remote, 'scripts/environments.mjs'), `
-    import { mkdir, writeFile, rm, access } from 'node:fs/promises';
-    import { watch } from 'node:fs';
+    import { mkdir, writeFile, readFile, rm, access } from 'node:fs/promises';
+    import { existsSync } from 'node:fs';
     import { join } from 'node:path';
     const root = process.env.LAZYBOX_V2_ENVIRONMENTS;
     const revision = process.env.LAZYBOX_BUILD_REVISION;
-    if (process.argv[2] === 'dev') {
+    if (process.argv[2] === 'prepare-dev') {
+      await writeFile('prepared-artifact', process.cwd());
+    } else if (process.argv[2] === 'validate-prepared-dev') {
+      if (!root.includes('build-source-')) throw new Error('validation was not isolated');
+      await access('prepared-artifact');
+      await writeFile('validated-artifact', process.cwd(), { flag: 'wx' });
+    } else if (process.argv[2] === 'prepared-dev') {
+      if (await readFile('validated-artifact', 'utf8') !== process.cwd()) throw new Error('launch did not reuse the validated build');
+      if (process.env.LAZYBOX_HANDOFF_DESKTOP_PID) process.kill(Number(process.env.LAZYBOX_HANDOFF_DESKTOP_PID), 0);
+      if (existsSync('fail-live-launch')) process.exit(9);
       const lock = join(root, 'dev/launch.lock');
       await mkdir(lock);
       await writeFile(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid }));
       const nonce = process.env.LAZYBOX_BUILD_REQUEST;
-      const watcher = watch(lock, async (_event, name) => {
-        if (name !== 'stop-' + nonce) return;
-        watcher.close();
+      if (existsSync(join(root, 'edit-during-launch'))) await writeFile(join(root, 'home/local-edit'), 'keep');
+      const watcher = setInterval(async () => {
+        if (!existsSync(join(lock, 'stop-' + nonce))) return;
+        clearInterval(watcher);
         await rm(lock, { recursive: true });
-      });
-      await writeFile(join(lock, 'control.json'), JSON.stringify({ nonce, request: nonce, revision }));
+      }, 25);
+      await writeFile(join(lock, 'control.json'), JSON.stringify({ nonce, request: nonce, revision, source: process.cwd(), prepared: true }));
     } else {
       try { await access('ignored-input'); throw new Error('untracked file staged'); }
       catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -159,12 +236,27 @@ test('standalone Dev restarts and Working activates the staged revision without 
   try {
     await rebuild({ ...request, channel: 'dev' });
     const first = JSON.parse(await readFile(join(lock, 'control.json')));
+    await writeFile(join(f.root, 'cancel-handoff'), '');
+    await assert.rejects(rebuild({ ...request, channel: 'dev' }), /channels failed/);
+    assert.deepEqual(JSON.parse(await readFile(join(lock, 'control.json'))), first);
+    await rm(join(f.root, 'cancel-handoff'));
+    await writeFile(join(f.root, 'fail-handoff'), '');
+    await assert.rejects(rebuild({ ...request, channel: 'dev' }), /channels failed/);
+    assert.deepEqual(JSON.parse(await readFile(join(lock, 'control.json'))), first);
+    await rm(join(f.root, 'fail-handoff'));
+    await writeFile(join(f.root, 'incompatible-client'), '');
+    await writeFile(join(f.root, 'edit-during-launch'), '');
     await writeFile(join(f.home, 'ignored-input'), 'local only');
     await rebuild({ ...request, channel: 'dev' });
     const second = JSON.parse(await readFile(join(lock, 'control.json')));
     assert.notEqual(first.request, second.request);
     assert.equal(second.revision, revision);
-    assert.equal(lines.filter(line => line === '[Dev] running ' + revision).length, 2);
+    assert.ok(lines.some(line => line.includes('[Dev] running (home not synced:')));
+    assert.equal(await readFile(join(f.home, 'local-edit'), 'utf8'), 'keep');
+    assert.deepEqual(await fs.promises.readdir(join(f.root, 'dev/builds')), [second.source.split('/').at(-2)]);
+    await rm(join(f.home, 'local-edit'));
+    await rm(join(f.root, 'edit-during-launch'));
+    await rm(join(f.root, 'incompatible-client'));
     assert.ok(!lines.some(line => line.startsWith('[Working]')));
     lines.length = 0;
     await rebuild({ ...request, channel: 'working' });
@@ -172,6 +264,33 @@ test('standalone Dev restarts and Working activates the staged revision without 
     assert.ok(!lines.some(line => line.startsWith('[Dev]')));
     assert.deepEqual(JSON.parse(await readFile(join(lock, 'control.json'))), second);
     assert.equal(await readFile(pin, 'utf8'), 'fixture-candidate');
+
+    const script = join(f.remote, 'scripts/environments.mjs');
+    const validScript = await readFile(script, 'utf8');
+    await writeFile(script, validScript.replace(
+      "if (!root.includes('build-source-'))",
+      'if (true)',
+    ));
+    f.git(f.remote, 'add', 'scripts');
+    f.git(f.remote, 'commit', '-m', 'broken candidate');
+    lines.length = 0;
+    await assert.rejects(rebuild({ ...request, channel: 'dev' }), /channels failed/);
+    assert.match(lines.join('\n'), /exited with 1/);
+    assert.equal(f.git(f.home, 'rev-parse', 'HEAD'), revision);
+    assert.deepEqual(JSON.parse(await readFile(join(lock, 'control.json'))), second);
+
+    await writeFile(script, validScript);
+    await writeFile(join(f.remote, 'fail-live-launch'), '');
+    f.git(f.remote, 'add', '.');
+    f.git(f.remote, 'commit', '-m', 'passes validation but fails live');
+    lines.length = 0;
+    await assert.rejects(rebuild({ ...request, channel: 'dev' }), /channels failed/);
+    assert.match(lines.join('\n'), /Dev launcher exited.*Previous Dev restarted/);
+    const restored = JSON.parse(await readFile(join(lock, 'control.json')));
+    assert.notEqual(restored.request, second.request);
+    assert.equal(restored.source, second.source);
+    assert.equal(restored.revision, revision);
+    assert.equal(f.git(f.home, 'rev-parse', 'HEAD'), revision);
   } finally { await stopDev(lock); }
 });
 
@@ -281,7 +400,7 @@ test('Working activation replaces a running launcher, waits for its desktop and 
     try { process.kill(JSON.parse(await readFile(join(lock, 'owner.json'))).pid, 'SIGINT'); } catch (error) { if (error.code !== 'ENOENT' && error.code !== 'ESRCH') throw error; }
     await rm(root, { recursive: true, force: true });
   });
-  for (const id of ['first', 'second', 'broken', 'blank']) {
+  for (const id of ['first', 'second', 'broken', 'blank', 'live-broken']) {
     const dir = join(root, 'releases', id), source = join(dir, 'source'), app = join(dir, 'Lazybox.app');
     const worker = join(source, 'workers/claude-sdk/dist');
     await mkdir(join(source, 'scripts'), { recursive: true });
@@ -292,7 +411,7 @@ test('Working activation replaces a running launcher, waits for its desktop and 
       import { join } from 'node:path';
       const dir = join(process.env.LAZYBOX_V2_ENVIRONMENTS, 'working');
       const pin = JSON.parse(readFileSync(join(dir, 'current.json')));
-      if (pin.id === 'broken') process.exit(1);
+      if (pin.id === 'broken' || pin.id === 'live-broken' && !process.env.LAZYBOX_DESKTOP_VALIDATION) process.exit(1);
       const lock = join(dir, 'launch.lock');
       mkdirSync(lock);
       writeFileSync(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid }));
@@ -311,7 +430,7 @@ test('Working activation replaces a running launcher, waits for its desktop and 
   await activateWorking(root, 'first', quiet);
   const first = await owner();
   // No release's own app stays registered with macOS: Working runs from one path (environments.test.mjs).
-  const forgotten = ['blank', 'broken', 'first', 'second'].map(id => '-u ' + join(root, 'releases', id, 'Lazybox.app'));
+  const forgotten = ['blank', 'broken', 'first', 'live-broken', 'second'].map(id => '-u ' + join(root, 'releases', id, 'Lazybox.app'));
   assert.deepEqual(registered, forgotten);
   // The next release's Runner is compiled while the current one still serves,
   // however long that takes; one that does not compile stops nothing.
@@ -332,23 +451,24 @@ test('Working activation replaces a running launcher, waits for its desktop and 
   assert.notEqual(await owner(), first);
   assert.deepEqual(registered, forgotten, 'nothing opens an older release\'s copy');
   assert.equal(JSON.parse(await readFile(join(working, 'current.json'))).id, 'second');
-  await assert.rejects(activateWorking(root, 'broken', quiet), /activation failed/);
-  assert.equal(JSON.parse(await readFile(join(working, 'current.json'))).id, 'second');
-  assert.deepEqual(registered, [...forgotten, ...forgotten, ...forgotten], 'the update and its rollback each settle what macOS has registered');
-  for (let i = 0; i < 100 && !fs.existsSync(join(lock, 'owner.json')); i++) await new Promise(resolve => setTimeout(resolve, 20));
-  assert.ok(await owner());
-  // A build whose window never shows a page is a failed launch too: the previous release comes back.
   const before = await owner();
-  await assert.rejects(activateWorking(root, 'blank', { ...quiet, windowLimitMs: 1500 }), error => { assert.match(error.message, /activation failed: Desktop opened no readable window/); assert.doesNotMatch(error.message, /Recovery failed/, error.message); return true; });
+  await assert.rejects(activateWorking(root, 'broken', quiet), /validation failed/);
   assert.equal(JSON.parse(await readFile(join(working, 'current.json'))).id, 'second');
-  // The previous release runs again: a new launcher, alive, holding the lock.
+  assert.deepEqual(registered, forgotten);
+  assert.equal(await owner(), before);
+  // A candidate whose window never renders must leave the running launcher in place.
+  await assert.rejects(activateWorking(root, 'blank', { ...quiet, windowLimitMs: 1500 }), /validation failed: Desktop opened no readable window/);
+  assert.equal(await owner(), before);
+  assert.equal(JSON.parse(await readFile(join(working, 'current.json'))).id, 'second');
+  await assert.rejects(activateWorking(root, 'live-broken', quiet), /activation failed/);
+  assert.deepEqual(registered, [...forgotten, ...forgotten, ...forgotten], 'the update and its rollback each settle what macOS has registered');
   let restored;
   for (let i = 0; i < 200; i++) {
     try { restored = await owner(); if (restored !== before) { process.kill(restored, 0); break; } } catch { /* not there yet */ }
     restored = undefined;
     await new Promise(resolve => setTimeout(resolve, 25));
   }
-  assert.ok(restored && restored !== before, 'the previous release was started again after the blank one was stopped');
+  assert.ok(restored && restored !== before, 'the previous release was started again after failed activation');
 
   // A launcher can stop and release its lock just after ps finds it, before
   // its receipt is checked. This ps makes it do so then, every time.
@@ -357,6 +477,8 @@ test('Working activation replaces a running launcher, waits for its desktop and 
   await writeFile(ps, `#!/bin/sh
 [ "$1" = -ww ] || exec /bin/ps "$@"
 line=$(/bin/ps "$@")
+live=$(node -p 'JSON.parse(require("fs").readFileSync("${lock}/owner.json")).pid')
+[ "$3" = "$live" ] || { echo "$line"; exit; }
 kill -TERM "$3"
 while [ -e '${lock}' ]; do sleep 0.05; done
 echo "$line"
@@ -369,7 +491,7 @@ echo "$line"
     const replaced = await owner();
     assert.notEqual(replaced, restored);
     // The same when the new release then fails: Working was open, so it opens again.
-    await assert.rejects(activateWorking(root, 'broken', quiet), error => { assert.match(error.message, /activation failed/); assert.doesNotMatch(error.message, /Recovery failed/, error.message); return true; });
+    await assert.rejects(activateWorking(root, 'live-broken', quiet), error => { assert.match(error.message, /activation failed/); assert.doesNotMatch(error.message, /Recovery failed/, error.message); return true; });
     assert.equal(JSON.parse(await readFile(join(working, 'current.json'))).id, 'first');
     let reopened;
     for (let i = 0; i < 200 && !reopened; i++) {
@@ -378,4 +500,21 @@ echo "$line"
     }
     assert.ok(reopened && reopened !== replaced, 'Working was started again');
   } finally { process.env.PATH = priorPath; }
+});
+
+test('a refused Dev shutdown leaves the watched checkout on its previous revision', async t => {
+  const f = await fixture(t);
+  await mkdir(join(f.remote, 'scripts'));
+  await writeFile(join(f.remote, 'scripts/managed-build.mjs'), '');
+  await writeFile(join(f.remote, 'scripts/environments.mjs'), '');
+  f.git(f.remote, 'add', 'scripts');
+  f.git(f.remote, 'commit', '-m', 'valid candidate');
+  const before = f.git(f.home, 'rev-parse', 'HEAD');
+  const lock = join(f.root, 'dev', 'launch.lock');
+  await mkdir(lock, {recursive:true});
+  await writeFile(join(lock, 'owner.json'), JSON.stringify({pid:process.pid}));
+  const lines = [];
+  await assert.rejects(rebuild({...f, channel:'dev', report:line=>lines.push(line)}), /channels failed/);
+  assert.match(lines.join('\n'), /no ready control receipt/);
+  assert.equal(f.git(f.home, 'rev-parse', 'HEAD'), before);
 });

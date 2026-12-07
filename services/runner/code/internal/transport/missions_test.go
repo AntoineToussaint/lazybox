@@ -30,7 +30,7 @@ func taskOf(t *testing.T, m *pb.Mission, id string) *pb.MissionTask {
 // missionWithTask creates a mission with one task, as the owner.
 func missionWithTask(t *testing.T, f *terminalFixture, owner context.Context) (string, string) {
 	t.Helper()
-	m, err := f.client.CreateMission(owner, &pb.CreateMissionRequest{RequestKey: "m1", Title: "Fix the parser", Brief: "Split parser.go"})
+	m, err := f.client.CreateMission(owner, &pb.CreateMissionRequest{RequestKey: "m1", Title: "Fix the parser", Brief: "Split parser.go", Origin: &pb.Item{Ref: &pb.ItemRef{Provider: "github", Key: "team/api#812"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,6 +48,38 @@ func getMission(t *testing.T, f *terminalFixture, owner context.Context, id stri
 		t.Fatal(err)
 	}
 	return m
+}
+
+func TestDeleteMissionStopsAndRemovesItFromDirectory(t *testing.T) {
+	f := newTerminalFixture(t)
+	ctx := timeout(t)
+	owner := bearer(ctx, ownerToken)
+	id, task := missionWithTask(t, f, owner)
+	if _, err := f.client.UpdateMission(owner, &pb.UpdateMissionRequest{MissionId: id, Change: &pb.UpdateMissionRequest_Assign{Assign: &pb.TaskAssign{TaskId: task, SessionId: f.conversation.ID}}}); err != nil {
+		t.Fatal(err)
+	}
+	request := &pb.UpdateMissionRequest{MissionId: id, OperationId: "delete", Change: &pb.UpdateMissionRequest_Delete{Delete: true}}
+	if _, err := f.client.UpdateMission(bearer(ctx, f.agentToken), request); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("agent delete: %v", err)
+	}
+	for range 2 {
+		mission, err := f.client.UpdateMission(owner, request)
+		if err != nil || !mission.GetDeleted() || !mission.GetCanceled() {
+			t.Fatalf("delete: %v, %v", mission, err)
+		}
+	}
+	list, err := f.client.ListMissions(owner, &pb.ListMissionsRequest{})
+	if err != nil || len(list.GetMissions()) != 0 {
+		t.Fatalf("list after deletion: %v, %v", list, err)
+	}
+	state, err := f.bench.Work.Mission(id)
+	if err != nil || !state.Stopped || !state.Deleted {
+		t.Fatalf("stored deletion: %v, %v", state, err)
+	}
+	if f.bench.Active(f.conversation.ID) || !f.bench.Active(f.elsewhere.ID) {
+		t.Fatal("deletion should stop the assigned execution and leave unrelated executions running")
+	}
+	taskOf(t, getMission(t, f, owner, id), task)
 }
 
 // Solo pair end to end through the authenticated Runner: the person assigns
@@ -173,8 +205,8 @@ func TestMissionEvidenceAttachesAutomatically(t *testing.T) {
 	if task = taskOf(t, m, taskID); task.Status != work.StatusDone || task.Trust != work.TrustAccepted || task.EvidenceTrust != work.TrustVerified || task.DecisionNote != "Ship it" {
 		t.Fatalf("accepted: %+v", task)
 	}
-	if len(m.Events) == 0 || m.Events[0].Type != work.GatePassed || m.Events[0].ActorKind != work.ActorHuman || !strings.Contains(m.Events[0].Summary, "You accepted") {
-		t.Fatalf("history: %+v", m.Events[0])
+	if len(m.Events) < 2 || m.Events[0].Type != work.RuleIntent || m.Events[0].CausedBy != m.Events[1].Id || m.Events[1].Type != work.GatePassed || m.Events[1].ActorKind != work.ActorHuman || !strings.Contains(m.Events[1].Summary, "You accepted") {
+		t.Fatalf("acceptance and resulting rule: %+v", m.Events)
 	}
 	// A late run from the agent no longer changes a done task.
 	finish(agentCtx, &pb.RegisterPipeRequest{SessionId: f.conversation.ID, Title: "go test ./..."}, &pb.CommandReport{ExitCode: 2})
@@ -305,7 +337,7 @@ func TestAssigningToANewConversationAndDeletingIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	task := taskOf(t, getMission(t, f, owner, missionID), taskID)
-	if task.Status != work.StatusFailed || task.Attempt.Outcome != "deleted" {
+	if task.Status != work.StatusFailed || task.Attempt.Outcome != "deleted" || task.Attempt.Live != work.LiveMissing {
 		t.Fatalf("a deleted attempt without a report fails the task: %+v", task)
 	}
 	if prompts, _ := f.client.ListPromptHistory(owner, &pb.ListPromptHistoryRequest{CollectionId: f.theirs.Id}); len(prompts.Prompts) != 0 {

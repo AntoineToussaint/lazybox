@@ -238,7 +238,7 @@ Anthropic.
    stay, chosen explicitly per conversation; the limit card offers *Switch to
    <other account>* as a manual action. Switching by itself at a limit is now an
    **account policy** of an extension ([EXTENSIONS.md](EXTENSIONS.md#account-policy)),
-   and Lazybox's own *Subscription rotation* extension is bundled but neither
+   and Lazybox's own *Subscription Management* extension is bundled but neither
    installed nor approved for new state. Approving it for Claude shows a plain
    warning with a link to the terms.
 6. **Releases can leave the program out** (R4). `make release
@@ -247,6 +247,17 @@ Anthropic.
    on its PATH, and the app offers **Install Claude Code**, which runs
    Anthropic's installer (`curl -fsSL https://claude.ai/install.sh | bash`) in
    the shell panel, where the person sees and runs it.
+7. **A Claude sign-in can finish in a terminal** (R2, R3). Claude may email a
+   sign-in link; opened in another browser than the one the sign-in started
+   in, its page shows a code for "where you first tried to sign in" and
+   Claude's local callback never comes. The person's own `claude auth login`,
+   unmodified, runs in a terminal of the Runner from the start; **Finish in a
+   terminal** shows it. It is the same sign-in attempt: the person opens the
+   link Claude prints there, and pastes the code that page shows at Claude's
+   own prompt. Lazybox carries terminal input as any terminal does: it never
+   reads, parses, stores or sends the code, and Claude alone exchanges it and
+   saves the login. No paste box in Settings, which would have Lazybox handle
+   the code (R2).
 
 ### Existing setups keep working
 
@@ -262,7 +273,7 @@ once per state):
   → Claude*, with a link to the terms. Only new token imports are refused.
 - **Automatic switching that was on** (a signed-in account not excluded,
   beside another account of its provider, or a configured pool): the bundled
-  *Subscription rotation* extension is installed and approved for that state,
+  *Subscription Management* extension is installed and approved for that state,
   with the same settings (exclusions and configured pools stay), for Codex and
   Claude as before, and one notice says so. It is not silently turned off.
 - **Fresh state** gets the compliant defaults: sign-in off, no extension.
@@ -287,7 +298,7 @@ off in Settings; the migration never turns them back on.
 - **`DISABLE_LOGIN_COMMAND` in saved-subscription agents.** Kept as it is on
   the gated path; removing it would let one account's agent sign another out.
 - **How long carried-over state stays on.** Existing setups keep Claude
-  sign-in in Lazybox and Subscription rotation on until the person turns them
+  sign-in in Lazybox and Subscription Management on until the person turns them
   off; a later release could ask again once Anthropic answers.
 
 ## Questions to ask Anthropic
@@ -317,6 +328,6 @@ off in Settings; the migration never turns them back on.
 | `internal/runner/claude_auth.go` | Which Claude credential an agent gets; the sign-in gate |
 | `internal/runner/account_policy.go` | Account policies from extensions; the one-time notices |
 | `internal/power/extensions.go` | `accountPolicy:` in a manifest, the `switch:accounts` grant |
-| `internal/power/extensions/examples/subscription-rotation/` | The first-party *Subscription rotation* extension |
+| `internal/power/extensions/examples/subscription-rotation/` | The first-party *Subscription Management* extension |
 | `scripts/release/build.mjs` | `--without-claude-code` |
 | `packages/surfaces/src/ClaudeAuthSettings.tsx` | Settings → Agents → Claude |

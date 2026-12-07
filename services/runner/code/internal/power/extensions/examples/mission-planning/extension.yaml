@@ -1,11 +1,11 @@
 lazybox: 1
 name: Mission Planning
-version: 1.0.0
+version: 1.1.0
 author: Lazybox
-category: Code & documentation
-description: Define acceptance criteria, investigate change scope and estimate work before proposing a Mission plan.
-caption: Define acceptance criteria, investigate change scope and estimate work before proposing a Mission plan.
-keywords: [planning, architecture, acceptance]
+category: Mission & Orchestration
+description: Prepare a Mission for approval with acceptance checks, task dependencies and estimates.
+caption: Choose a workspace planning conversation to review the scope and propose tasks.
+keywords: [planning, mission, orchestration, architecture, acceptance, dependencies]
 panels:
   - id: main
     title: Mission Planning

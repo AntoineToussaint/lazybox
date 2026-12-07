@@ -18,6 +18,7 @@ import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { testViteCache } from './fixtures/vite-cache.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const shots = fileURLToPath(new URL('../.cache/', import.meta.url));
 mkdirSync(shots, { recursive: true });
 let browser, server, fixture;
@@ -40,7 +41,7 @@ try {
 
 async function run(scheme) {
   fixture.sessions.find(s => s.id === 'alpha-session').title = 'Search lead';
-  fixture.openEvents('alpha-session');
+  const journal = fixture.openEvents('alpha-session');
   const m = fixture.missions.create('Ship search');
   const granted = fixture.missions.handle('UpdateMission', { missionId: m.id, grant: { sessionId: 'alpha-session', ceiling: { maxChildren: 3, reviewLimit: 1 } } });
   assert.ok(!granted.error, JSON.stringify(granted.error));
@@ -74,33 +75,35 @@ async function run(scheme) {
   await expect(panel).toBeVisible();
   const width = await panel.evaluate(node => node.getBoundingClientRect().width);
   assert.ok(width > 1000, `the board has the main area (${width}px)`);
-  await panel.locator('.mission-picker > summary').click();
-  await page.getByRole('group', { name: /^Mission: .* menu$/ }).getByRole('button').first().click();
+  await panel.locator('.mission-directory-row').filter({hasText:'Ship search'}).click();
   const columns = await panel.locator('.mission-column').evaluateAll(nodes => new Set(nodes.map(n => Math.round(n.getBoundingClientRect().top))).size);
   assert.equal(columns, 1, 'the four columns stand side by side');
   // A card flags its overlap; review full holds new agents.
   await expect(panel.locator(`.mission-card[data-task="${rankTask.id}"] .flag-overlap`)).toContainText('Overlaps “Index the corpus”');
   await expect(panel.locator('.mission-review-held')).toContainText('1 task waits for your review; new agents are held');
-  await page.screenshot({ path: `${shots}orchestration-page-${scheme}.png` });
+  await reviewShot(page, { path: `${shots}orchestration-page-${scheme}.png` });
 
   // Tabs: ←/→ move, the choice stays.
   const tabs = panel.getByRole('tablist', { name: 'Mission views' });
-  await tabs.getByRole('tab', { name: 'Board' }).focus();
+  await tabs.getByRole('tab', { name: 'Tasks' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(tabs.getByRole('tab', {name:/Discussion/})).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(tabs.getByRole('tab', { name: /Timeline/ })).toHaveAttribute('aria-selected', 'true');
   await expect(tabs.getByRole('tab', { name: /Timeline/ })).toBeFocused();
 
   // Timeline: a lane per actor, every event in order, causes one click away.
   const timeline = panel.getByRole('table', { name: 'Mission timeline' });
-  await expect(timeline.locator('.timeline-lane-head')).toHaveCount(5);
+  await expect(timeline.locator('.timeline-lane-head')).toHaveCount(6);
+  await expect(timeline.getByRole('columnheader', {name:'Driver', exact:true})).toBeVisible();
   await expect(timeline.locator('.timeline-lane-head').first()).toContainText('You');
   await expect(timeline.locator('.timeline-lane-head.tone-orchestrator')).toHaveAttribute('title', 'Search lead');
   const gate = timeline.locator('.timeline-row').filter({ hasText: 'Waiting for you to accept “Index the corpus”' });
-  await expect(gate.locator('.timeline-cause')).toBeVisible();
-  await gate.locator('.timeline-cause').click();
+  await expect(gate.getByRole('button', {name:/after #/})).toBeVisible();
+  await gate.getByRole('button', {name:/after #/}).click();
   await expect(timeline.locator('.timeline-row.lit')).toContainText('reported done');
   await expect(timeline.locator('.timeline-row').filter({ hasText: 'Overlap:' })).toBeVisible();
-  await page.screenshot({ path: `${shots}orchestration-timeline-${scheme}.png` });
+  await reviewShot(page, { path: `${shots}orchestration-timeline-${scheme}.png` });
 
   await page.setViewportSize({ width: 640, height: 900 });
   await expect(timeline.locator('.timeline-lane-head').first()).toBeHidden();
@@ -112,7 +115,7 @@ async function run(scheme) {
   await page.setViewportSize({ width: 1440, height: 900 });
 
   // Messages: one thread per pair, who said what.
-  await tabs.getByRole('tab', { name: /Messages/ }).click();
+  await tabs.getByRole('tab', { name: /Discussion/ }).click();
   const threads = panel.locator('.message-thread');
   await expect(threads).toHaveCount(2);
   // ListMissions omits history and messages. A list refresh keeps the open thread.
@@ -121,7 +124,19 @@ async function run(scheme) {
   await listRead;
   await expect(threads.first()).toContainText('Index the corpus');
   await expect(panel.locator('.thread-message.kind-report')).toContainText('Indexed 1,204 files');
-  await page.screenshot({ path: `${shots}orchestration-messages-${scheme}.png` });
+  await reviewShot(page, { path: `${shots}orchestration-messages-${scheme}.png` });
+
+  await panel.getByRole('checkbox', { name: 'Rank results' }).check();
+  await panel.getByLabel('Mission message', {exact:true}).fill('Use contract v2');
+  await panel.getByRole('button', {name:'Post message'}).click();
+  const post = panel.getByRole('article').filter({hasText:'Use contract v2'});
+  await expect(post).toContainText('Rank results · Queued');
+  await expect(post).not.toContainText('Index the corpus');
+
+  await post.getByRole('button', {name:'Reply'}).click();
+  await panel.getByLabel('Mission message', {exact:true}).fill('Keep the v1 reader.');
+  await panel.getByRole('button', {name:'Post reply'}).click();
+  await expect(panel.getByRole('region', {name:'Board discussion'}).filter({hasText:'Use contract v2'})).toContainText('Keep the v1 reader.');
 
   // Leases and overlaps.
   await tabs.getByRole('tab', { name: /Leases/ }).click();
@@ -129,14 +144,19 @@ async function run(scheme) {
   await expect(panel.locator('.mission-leases tbody tr')).toContainText('search/lex/');
   await expect(panel.locator('.lease-mode')).toHaveText('exclusive');
   await expect(panel.locator('.overlap-list li')).toContainText('Index the corpus and Rank results both changed search/rank.go');
-  await page.screenshot({ path: `${shots}orchestration-leases-${scheme}.png` });
-  await tabs.getByRole('tab', { name: 'Board' }).click();
+  await reviewShot(page, { path: `${shots}orchestration-leases-${scheme}.png` });
+  await tabs.getByRole('tab', { name: 'Tasks' }).click();
   await expect(panel.locator('.mission-columns')).toBeVisible();
   await tabs.getByRole('tab', { name: /Timeline/ }).click();
   await page.setViewportSize({ width: 640, height: 900 });
   await timeline.locator('.timeline-actor').getByRole('button', { name: 'Search lead', exact: true }).first().click();
   await expect(panel).toBeHidden();
   await expect(page.locator('.panel-chat').getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
+  const delivered = fixture.missions.missions.find(item => item.id === m.id).messages.find(item => item.text === 'Use contract v2');
+  journal.push({ type: 'operation_accepted', operationId: 'deliver-board-post', text: delivered.text,
+    providerDataJson: Buffer.from(JSON.stringify({origin: {kind: 'mission_post', summary: 'Mission board post', missionId: m.id, boardPostId: delivered.id}})).toString('base64') });
+  await page.getByRole('button', {name: 'Open discussion'}).click();
+  await expect(post).toBeFocused();
   await drainPageErrors(errors);assert.deepEqual(errors, []);
   await context.close();
 }

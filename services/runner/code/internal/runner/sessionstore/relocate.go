@@ -16,6 +16,7 @@ import (
 // and must not reorder the person's conversations. It answers how many
 // attempts it rewrote, in one transaction, and may be run again.
 func (s *SQLite) Relocate(ctx context.Context, move func(string) string) (int, error) {
+	defer s.records.changedAll()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err

@@ -1,3 +1,5 @@
+import { listSessionCommands } from './command-list';
+import { panelError, humanError } from './human-error';
 import { ActivityTime, exactTime, relativeTime, useActivityClock, validActivityTime } from './ActivityTime';
 import { useEffect, useRef, useState } from 'react';
 import type { CommandStatus } from '@lazybox/protocol';
@@ -22,8 +24,8 @@ export function CommandPanel({ target, onTarget, viewState, onOpenViewer }: { ta
     const control = new AbortController(); let updating = false;
     const update = async () => {
       if (updating) return; updating = true;
-      try { const result = await api.listCommands({ sessionId: target.sessionId }, { signal: control.signal }); if (!control.signal.aborted) { setCommands(result.commands); setError(''); } }
-      catch (error) { if (!control.signal.aborted) setError(String(error)); }
+      try { const result = await listSessionCommands(api, target.sessionId, control.signal); if (!control.signal.aborted) { setCommands(result.commands); setError(''); } }
+      catch (error) { const shown = panelError(error); if (!control.signal.aborted && shown) setError(shown); }
       finally { updating = false; }
     };
     refresh.current = update;
@@ -44,7 +46,7 @@ export function CommandPanel({ target, onTarget, viewState, onOpenViewer }: { ta
   const choose = (commandId: string) => { noteConsoleUse(target.sessionId); onTarget({ ...target, commandId }); };
   // "Follow new runs": on, a new run takes the console over when nobody is reading it; off, it is only offered.
   const [follow, setFollowState] = useState(() => readFollowRuns(viewState));
-  const setFollow = (on: boolean) => { setFollowState(on); try { writeFollowRuns(viewState, on); } catch (error) { setError(`Could not save “Follow new runs”: ${String(error)}`); } };
+  const setFollow = (on: boolean) => { setFollowState(on); try { writeFollowRuns(viewState, on); } catch (error) { setError(`Could not save “Follow new runs”: ${humanError(error)}`); } };
   const followItem = <button type="button" className="console-follow" aria-pressed={follow} title={follow ? 'A new run replaces the output you see only when it finished and you have not used it for a while. Click to never switch by itself.' : 'The output never switches by itself; newer runs are offered above it. Click to follow new runs.'} onClick={() => setFollow(!follow)}><span className="console-follow-mark" aria-hidden="true">{follow && <Icon name="check"/>}</span><span>Follow new runs</span></button>;
   const mark = (command: CommandStatus) => command.done ? (command.exitCode === 0 || (command.exitCode === undefined && command.report?.exitCode === 0) ? '✓ ' : command.signal ? '■ ' : '✗ ') : '● ';
   // The run to read: the newest first, as people look for what just happened.
@@ -68,7 +70,7 @@ export function CommandPanel({ target, onTarget, viewState, onOpenViewer }: { ta
   const toolbar = <>{picker}{validActivityTime(selectedAt) && <ActivityTime key={selected} at={selectedAt} className="command-history-time"/>}{offer}</>;
   return <section className="command-panel">{error && <div className="error" role="alert">{error}</div>}{fileLinks.element}
     {!target.sessionId ? <p className="module-empty">Open a conversation to see the output of the commands it runs.</p> : <>
-      {selected && commands.some(command => command.id === selected) ? <Console key={selected} api={api} command={selected} viewState={viewState} onError={setError} toolbar={toolbar} menu={followItem} onUse={() => noteConsoleUse(target.sessionId)} onOpenFile={target.collectionId ? (link, how) => void fileLinks.open(link, how) : undefined} onSendToAgent={text => offerToComposer(target.sessionId, text) ? '' : 'Show this conversation’s chat on the page to add the output to your message.'} onOpenViewer={onOpenViewer ? async () => { try { await onOpenViewer(target.sessionId, selected); } catch (error) { setError(String(error)); } } : undefined}/> : <>{commands.length > 0 && <div className="console-tools">{toolbar}</div>}<p className="module-empty">{selected ? 'That command’s output is no longer kept. Pick another one above.' : 'No command has run in this conversation yet. Output appears here when the agent, an action or `lazybox run` starts one.'}</p></>}
+      {selected && commands.some(command => command.id === selected) ? <Console key={selected} api={api} command={selected} viewState={viewState} onError={setError} toolbar={toolbar} menu={followItem} onUse={() => noteConsoleUse(target.sessionId)} onOpenFile={target.collectionId ? (link, how) => void fileLinks.open(link, how) : undefined} onSendToAgent={text => offerToComposer(target.sessionId, text) ? '' : 'Show this conversation’s chat on the page to add the output to your message.'} onOpenViewer={onOpenViewer ? async () => { try { await onOpenViewer(target.sessionId, selected); } catch (error) { setError(humanError(error)); } } : undefined}/> : <>{commands.length > 0 && <div className="console-tools">{toolbar}</div>}<p className="module-empty">{selected ? 'That command’s output is no longer kept. Pick another one above.' : 'No command has run in this conversation yet. Output appears here when the agent, an action or `lazybox run` starts one.'}</p></>}
     </>}
   </section>;
 }

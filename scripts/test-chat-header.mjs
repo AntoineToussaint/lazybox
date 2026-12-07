@@ -17,6 +17,7 @@ import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 // The prompt from the report, which the header showed cut mid-sentence.
 const PROMPT = 'I want to start a plan, we want to look at SOTA but the goal is to write down a design for how Lazybox names conversations and lays out the chat header, then build it with tests.';
 // What the Runner shows before a title is generated (titles.Fallback), and the generated one.
@@ -111,8 +112,8 @@ try {
     session.title = GENERATED;
     await expect(title).toHaveText(GENERATED, { timeout: 15000 });
     await page.mouse.move(0, 0);
-    await header.screenshot({ path: `.cache/chat-header-wide-${scheme}.png` });
-    await page.screenshot({ path: `.cache/chat-header-page-wide-${scheme}.png` });
+    await reviewShot(header, { path: `.cache/chat-header-wide-${scheme}.png` });
+    await reviewShot(page, { path: `.cache/chat-header-page-wide-${scheme}.png` });
 
     // A click shows the first message, whole; Escape closes it.
     await title.click();
@@ -123,7 +124,7 @@ try {
       const box = await first.boundingBox(), anchor = await title.boundingBox();
       assert.ok(box.y >= anchor.y + anchor.height - 1 && box.y < anchor.y + anchor.height + 20, 'the first message opens under the title');
     }
-    if (scheme === 'dark') await page.screenshot({ path: '.cache/chat-header-first-message.png' });
+    if (scheme === 'dark') await reviewShot(page, { path: '.cache/chat-header-first-message.png' });
     await page.keyboard.press('Escape');
     await expect(first).toBeHidden();
 
@@ -145,8 +146,8 @@ try {
     await expect(more, 'what does not fit folds into ⋯').toBeVisible();
     await expect(header.locator('.chat-status')).toBeVisible();
     await page.mouse.move(0, 0);
-    await header.screenshot({ path: `.cache/chat-header-narrow-${scheme}.png` });
-    await page.screenshot({ path: `.cache/chat-header-page-narrow-${scheme}.png` });
+    await reviewShot(header, { path: `.cache/chat-header-narrow-${scheme}.png` });
+    await reviewShot(page, { path: `.cache/chat-header-page-narrow-${scheme}.png` });
     await nothingCut(header, `narrow ${scheme}`);
     // ⋯ holds the rest, with their words, and they still work.
     await more.click();
@@ -156,7 +157,7 @@ try {
     assert.ok(folded.length > 0, 'the details list what folded');
     if (folded.includes('Tool calls')) await expect(details.getByRole('button', { name: 'View tools and activity' })).toContainText('276 tool calls');
     if (folded.includes('Prompts')) await expect(details.getByRole('button', { name: 'Your prompts' })).toContainText('26 prompts');
-    if (scheme === 'dark') await page.screenshot({ path: '.cache/chat-header-details.png' });
+    if (scheme === 'dark') await reviewShot(page, { path: '.cache/chat-header-details.png' });
     if (folded.includes('Prompts')) {
       await details.getByRole('button', { name: 'Your prompts' }).click();
       await expect(page.getByRole('dialog', { name: 'Jump to a prompt' })).toBeVisible();
@@ -190,7 +191,7 @@ try {
       await page.getByRole('tab', { name: 'Agents & workspaces', exact: true }).click();
       const generated = page.getByRole('switch', { name: 'Name conversations after their first turn' });
       await expect(generated).toBeChecked();
-      await page.locator('.settings-row').filter({ has: generated }).screenshot({ path: '.cache/chat-header-setting.png' });
+      await reviewShot(page.locator('.settings-row').filter({ has: generated }), { path: '.cache/chat-header-setting.png' });
       await generated.uncheck();
       await page.getByRole('button', { name: 'Save agent settings' }).click();
       await expect(page.getByRole('status').filter({ hasText: 'Agent settings saved.' })).toBeVisible();

@@ -63,6 +63,7 @@ type Member struct {
 	BaseCommit string `json:"baseCommit"`
 	CommonDir  string `json:"commonDir"`
 	Ready      bool   `json:"ready"`
+	ReuseTip   string `json:"reuseTip,omitempty"`
 }
 
 // ErrBranchExists indicates a branch is already present in a selected repository.
@@ -112,7 +113,9 @@ type Manager struct {
 	// mu serializes mutations, including Git work. recordsMu protects items
 	// and order for readers that do not need to wait for those operations.
 	// Writers hold mu and take recordsMu only to publish in-memory changes.
-	mu                sync.Mutex
+	mu sync.Mutex
+	// reviving lets one repository revival (revive.go) run at a time.
+	reviving          sync.Mutex
 	recordsMu         sync.RWMutex
 	root              string
 	lock              *os.File
@@ -132,7 +135,15 @@ type Manager struct {
 	// order is the person's order of their workspaces (arrangement.go).
 	order []string
 	// starts is the branch each repository starts from, by identity (start_from.go).
-	starts              map[string]Start
+	starts map[string]Start
+	// sourcesRoot is the Runner's own folder for source copies; configured
+	// names the repositories the Runner's configuration lists (adopt.go).
+	sourcesRoot string
+	configured  map[string]bool
+	// health is each workspace's last member check (health.go), behind its
+	// own lock: reading it never waits for Git work under mu.
+	healthMu            sync.Mutex
+	health              map[string]healthEntry
 	instructionsLink    string
 	instructionsEnabled bool
 }
@@ -161,7 +172,10 @@ func New(root string, repositories []Repository) (*Manager, error) {
 		return nil, errors.New("worktree root already owned by another Runner")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	m := &Manager{root: root, lock: lock, repos: map[string]Repository{}, common: map[string]string{}, items: map[string]Collection{}, ctx: ctx, cancel: cancel}
+	m := &Manager{root: root, lock: lock, repos: map[string]Repository{}, common: map[string]string{}, items: map[string]Collection{}, ctx: ctx, cancel: cancel, configured: map[string]bool{}, health: map[string]healthEntry{}}
+	for _, r := range repositories {
+		m.configured[r.ID] = true
+	}
 	fail := func(err error) (*Manager, error) { m.Close(); return nil, err }
 	libraryData, loadErr := os.ReadFile(filepath.Join(meta, "repositories.json"))
 	if loadErr != nil && !errors.Is(loadErr, os.ErrNotExist) {
@@ -303,6 +317,25 @@ func (m *Manager) openRepository(ctx context.Context, r *Repository) (string, er
 	return filepath.EvalSymlinks(common)
 }
 
+// reopenLocked opens again a repository whose folder could not be opened when
+// the Runner started. A source folder that comes back (restored, re-cloned,
+// remounted) serves its workspaces at once, without a Runner restart. The
+// caller holds m.mu.
+func (m *Manager) reopenLocked(ctx context.Context, id string) {
+	r, ok := m.repos[id]
+	if !ok || (r.Unavailable == "" && m.common[id] != "") {
+		return
+	}
+	common, err := m.openRepository(ctx, &r)
+	if err != nil {
+		r.Unavailable = err.Error()
+		m.repos[id] = r
+		return
+	}
+	r.Unavailable = ""
+	m.repos[id], m.common[id] = m.resolveRepositorySource(ctx, r), common
+}
+
 func (m *Manager) Repositories() []Repository {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -437,7 +470,7 @@ func (m *Manager) create(ctx context.Context, key string, spec Spec, id string) 
 			spec.Members[i].BaseRef = "HEAD"
 		}
 	}
-	if err := spec.Origin.validate(); err != nil {
+	if err := spec.Origin.Validate(); err != nil {
 		return Collection{}, err
 	}
 	// A retry is the same request when it names the same item; the snapshot
@@ -528,6 +561,16 @@ func (m *Manager) create(ctx context.Context, key string, spec Spec, id string) 
 // AddRepositories extends the existing root; retries resume the same pinned plan.
 // Existing worktrees and sessions are never recreated or moved.
 func (m *Manager) AddRepositories(ctx context.Context, id, key string, specs []MemberSpec) (Collection, error) {
+	return m.addRepositories(ctx, id, key, specs, false)
+}
+
+// EnsureRepositories satisfies an owner's repository request. An older
+// unfinished addition may provision the selected repository during recovery.
+func (m *Manager) EnsureRepositories(ctx context.Context, id, key string, specs []MemberSpec) (Collection, error) {
+	return m.addRepositories(ctx, id, key, specs, true)
+}
+
+func (m *Manager) addRepositories(ctx context.Context, id, key string, specs []MemberSpec, ensure bool) (Collection, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	c, ok := m.items[id]
@@ -558,8 +601,38 @@ func (m *Manager) AddRepositories(ctx context.Context, id, key string, specs []M
 		}
 		return m.provision(ctx, c)
 	}
-	if c.State != "ready" || len(c.Members)+len(specs) > 64 || len(c.AddRequests) >= 128 {
-		return Collection{}, errors.New("workspace must be ready and within repository capacity")
+	if c.State != "ready" {
+		resumed, err := m.resumeSetup(ctx, c)
+		if err != nil {
+			return resumed, err
+		}
+		c = resumed
+	}
+	if ensure {
+		remaining := make([]MemberSpec, 0, len(specs))
+		for _, spec := range specs {
+			found := false
+			for _, member := range c.Members {
+				if member.RepositoryID != spec.RepositoryID {
+					continue
+				}
+				if err := m.validate(ctx, member); err != nil {
+					return Collection{}, fmt.Errorf("repository %q is registered but its checkout is unavailable: %w", member.Name, err)
+				}
+				found = true
+				break
+			}
+			if !found {
+				remaining = append(remaining, spec)
+			}
+		}
+		specs = remaining
+	}
+	if len(c.Members)+len(specs) > maxMembers {
+		return Collection{}, fmt.Errorf("a workspace holds at most %d repositories; this one has %d, so %d more do not fit", maxMembers, len(c.Members), len(specs))
+	}
+	if len(c.AddRequests) >= maxAddRequests {
+		return Collection{}, fmt.Errorf("this workspace reached its limit of %d repository additions; start a new workspace for more", maxAddRequests)
 	}
 	var err error
 	c, err = m.planMembers(ctx, c, specs)
@@ -572,6 +645,39 @@ func (m *Manager) AddRepositories(ctx context.Context, id, key string, specs []M
 		return Collection{}, err
 	}
 	return m.provision(ctx, c)
+}
+
+const (
+	maxMembers     = 64
+	maxAddRequests = 128
+)
+
+// SetupUnfinished reports a workspace whose own setup (creation or an earlier
+// repository addition) failed or was interrupted, and still cannot finish.
+type SetupUnfinished struct {
+	Cause error
+}
+
+func (e *SetupUnfinished) Error() string {
+	return fmt.Sprintf("this workspace's setup did not finish and retrying it failed: %v. Remove the repository it names from the workspace, then try again", e.Cause)
+}
+
+func (e *SetupUnfinished) Unwrap() error { return e.Cause }
+
+// resumeSetup finishes the pinned plan of a workspace left "failed" or
+// "creating" before anything new is planned into it. The caller holds m.mu,
+// and every provisioning runs under it, so "creating" here means a Runner
+// stopped mid-setup, never a setup still running. Worktrees already made are
+// validated, never recreated (provision).
+func (m *Manager) resumeSetup(ctx context.Context, c Collection) (Collection, error) {
+	if c.State != "failed" && c.State != "creating" {
+		return Collection{}, fmt.Errorf("workspace is %s and cannot take repositories", c.State)
+	}
+	resumed, err := m.provision(ctx, c)
+	if err != nil {
+		return resumed, &SetupUnfinished{Cause: err}
+	}
+	return resumed, nil
 }
 
 func (m *Manager) planMembers(ctx context.Context, c Collection, specs []MemberSpec) (Collection, error) {
@@ -587,6 +693,7 @@ func (m *Manager) planMembers(ctx context.Context, c Collection, specs []MemberS
 		if len(s.BaseRef) > 1024 || len(s.Branch) > 256 {
 			return Collection{}, errors.New("base ref or branch exceeds collection limits")
 		}
+		m.reopenLocked(ctx, s.RepositoryID)
 		r, ok := m.repos[s.RepositoryID]
 		if !ok {
 			return Collection{}, fmt.Errorf("unknown repository %q", s.RepositoryID)
@@ -624,28 +731,33 @@ func (m *Manager) planMembers(ctx context.Context, c Collection, specs []MemberS
 		if branches[branchKey] {
 			return Collection{}, errors.New("two worktrees cannot own the same branch")
 		}
-		// Explicit branches are new branches too. Existing branches are never
-		// taken over; that requires a separate, deliberate adoption operation.
-		exists, err := m.branchExists(ctx, r.Path, s.Branch)
-		if err != nil {
-			return Collection{}, err
-		}
-		if exists && implicitBranch && c.State == "ready" {
-			// A previously removed checkout can leave its branch behind.
-			// Re-adding creates a new branch and leaves that history intact.
-			base := s.Branch
-			for suffix := 2; exists; suffix++ {
-				s.Branch = fmt.Sprintf("%s-%d", base, suffix)
-				branchKey = m.common[r.ID] + "\x00" + s.Branch
-				exists, err = m.branchExists(ctx, r.Path, s.Branch)
-				if err != nil {
-					return Collection{}, err
-				}
-				exists = exists || branches[branchKey]
+		var reuseTip string
+		for suffix, base := 2, s.Branch; ; suffix++ {
+			inUse, err := m.branchInUse(ctx, r, s.Branch)
+			if err != nil {
+				return Collection{}, err
 			}
-		}
-		if exists {
-			return Collection{}, &BranchConflict{RepositoryID: r.ID, RepositoryName: r.Name}
+			exists, err := m.branchExists(ctx, r.Path, s.Branch)
+			if err != nil {
+				return Collection{}, err
+			}
+			if !branches[branchKey] && !inUse {
+				if !exists {
+					break
+				}
+				if s.BaseRef == "HEAD" && m.deletedWorkspaceOwnedBranch(r, s.Branch) {
+					reuseTip, err = m.git(ctx, r.Path, "rev-parse", "--verify", "refs/heads/"+s.Branch)
+					if err != nil {
+						return Collection{}, err
+					}
+					break
+				}
+			}
+			if !implicitBranch || c.State != "ready" {
+				return Collection{}, &BranchConflict{RepositoryID: r.ID, RepositoryName: r.Name}
+			}
+			s.Branch = fmt.Sprintf("%s-%d", base, suffix)
+			branchKey = m.common[r.ID] + "\x00" + s.Branch
 		}
 		branches[branchKey] = true
 		// No explicit base: origin's default branch as last fetched (base.go),
@@ -657,13 +769,20 @@ func (m *Manager) planMembers(ctx context.Context, c Collection, specs []MemberS
 				return Collection{}, fmt.Errorf("%s: %w", s.Name, err)
 			}
 			s.BaseRef, commit = base.Ref, base.Commit
+			if reuseTip != "" {
+				commit, err = m.git(ctx, r.Path, "merge-base", reuseTip, base.Commit)
+				if err != nil {
+					return Collection{}, fmt.Errorf("comparison base for resumed branch %s: %w", s.Branch, err)
+				}
+			}
 		} else {
+			var err error
 			commit, err = m.git(ctx, r.Path, "rev-parse", "--verify", "--end-of-options", s.BaseRef+"^{commit}")
 			if err != nil {
 				return Collection{}, fmt.Errorf("base ref for %s: %w", s.Name, err)
 			}
 		}
-		c.Members = append(c.Members, Member{MemberSpec: s, Path: filepath.Join(c.Root, s.Name), BaseCommit: commit, CommonDir: m.common[r.ID]})
+		c.Members = append(c.Members, Member{MemberSpec: s, Path: filepath.Join(c.Root, s.Name), BaseCommit: commit, CommonDir: m.common[r.ID], ReuseTip: reuseTip})
 	}
 	return c, nil
 }
@@ -685,16 +804,34 @@ func (m *Manager) provision(ctx context.Context, c Collection) (Collection, erro
 	}
 	for i := range c.Members {
 		member := &c.Members[i]
+		// Additions and their retries only provision pending work. Acquire
+		// independently verifies every member before a session can attach.
+		if member.Ready && len(c.AddRequests) != 0 {
+			continue
+		}
+		m.reopenLocked(ctx, member.RepositoryID)
 		r, ok := m.repos[member.RepositoryID]
 		if !ok || m.common[r.ID] != member.CommonDir {
-			return fail(errors.New("collection source repository unavailable or changed"))
+			return fail(fmt.Errorf("repository %q: expected Git source %q is unavailable or changed", member.Name, member.CommonDir))
+		}
+		checkoutTip := member.BaseCommit
+		if member.ReuseTip != "" {
+			checkoutTip = member.ReuseTip
 		}
 		_, err := os.Lstat(member.Path)
 		if errors.Is(err, os.ErrNotExist) {
 			if member.Ready {
 				return fail(errors.New("previously provisioned worktree is missing; refusing to recreate it"))
 			}
-			_, err = m.git(ctx, r.Path, "worktree", "add", "-b", member.Branch, "--", member.Path, member.BaseCommit)
+			if member.ReuseTip != "" {
+				tip, tipErr := m.git(ctx, r.Path, "rev-parse", "--verify", "refs/heads/"+member.Branch)
+				if tipErr != nil || tip != checkoutTip {
+					return fail(errors.New("local branch changed during workspace preparation"))
+				}
+				_, err = m.git(ctx, r.Path, "worktree", "add", "--", member.Path, member.Branch)
+			} else {
+				_, err = m.git(ctx, r.Path, "worktree", "add", "-b", member.Branch, "--", member.Path, member.BaseCommit)
+			}
 		}
 		if err != nil {
 			return fail(err)
@@ -704,8 +841,8 @@ func (m *Manager) provision(ctx context.Context, c Collection) (Collection, erro
 		}
 		if !member.Ready {
 			head, err := m.git(ctx, member.Path, "rev-parse", "HEAD")
-			if err != nil || head != member.BaseCommit {
-				return fail(errors.New("unfinished worktree no longer matches its pinned base; preserve it for inspection"))
+			if err != nil || head != checkoutTip {
+				return fail(errors.New("unfinished worktree no longer matches its pinned checkout; preserve it for inspection"))
 			}
 			branch, err := m.git(ctx, member.Path, "symbolic-ref", "--short", "HEAD")
 			if err != nil || branch != member.Branch {
@@ -806,11 +943,12 @@ func (m *Manager) Acquire(ctx context.Context, id, owner string, active func(str
 			}
 			continue
 		}
+		m.reopenLocked(ctx, member.RepositoryID)
 		if m.common[member.RepositoryID] != member.CommonDir {
-			return Collection{}, errors.New("collection source repository unavailable or changed")
+			return Collection{}, fmt.Errorf("repository %q: expected Git source %q is unavailable or changed", member.Name, member.CommonDir)
 		}
 		if err := m.validate(ctx, member); err != nil {
-			return Collection{}, err
+			return Collection{}, fmt.Errorf("repository %q: %w", member.Name, err)
 		}
 	}
 	c.OwnerExecutionIDs = owners
@@ -1088,6 +1226,40 @@ func (m *Manager) gitOutput(ctx context.Context, path string, stdout io.Writer, 
 	}
 	return nil
 }
+
+// branchInUse covers workspaces whose Git checkout is missing or pending,
+// as well as branches checked out outside Lazybox.
+func (m *Manager) branchInUse(ctx context.Context, repo Repository, branch string) (bool, error) {
+	for _, workspace := range m.items {
+		if workspace.State == "deleted" {
+			continue
+		}
+		for _, member := range workspace.Members {
+			if member.CommonDir == m.common[repo.ID] && member.Branch == branch {
+				return true, nil
+			}
+		}
+	}
+	field := worktreeField{want: "branch refs/heads/" + branch}
+	err := m.gitOutput(ctx, repo.Path, &field, "worktree", "list", "--porcelain", "-z")
+	return field.found, err
+}
+
+// Only a previously provisioned member authorizes resuming a local branch.
+func (m *Manager) deletedWorkspaceOwnedBranch(repo Repository, branch string) bool {
+	for _, workspace := range m.items {
+		if workspace.State != "deleted" {
+			continue
+		}
+		for _, member := range workspace.Members {
+			if member.Ready && member.CommonDir == m.common[repo.ID] && member.Branch == branch {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (m *Manager) branchExists(ctx context.Context, repo, branch string) (bool, error) {
 	// for-each-ref exits successfully for an absent ref, so genuine Git errors
 	// cannot be mistaken for permission to create a branch.
@@ -1170,6 +1342,7 @@ func (e *BranchConflict) Unwrap() error { return ErrBranchExists }
 func (m *Manager) DeleteLocalBranch(ctx context.Context, id, branch string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.reopenLocked(ctx, id)
 	r, ok := m.repos[id]
 	if !ok || r.Unavailable != "" {
 		return errors.New("repository unavailable")

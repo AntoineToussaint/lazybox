@@ -15,12 +15,14 @@ import assert from 'node:assert/strict';
 import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
+import { reviewShot } from './fixtures/review-shot.mjs';
 const f = await startRunnerFixture();
 const session = f.sessions[0];
 Object.assign(session, { title: 'Composer info', provider: 'claude', model: 'claude-opus-5-5', modelReported: true, status: 'done', busy: false,
   agents: [{ id: 'root', status: 'done', turnStartedAtUnixMillis: String(Date.now() - 90_000), turnEndedAtUnixMillis: String(Date.now() - 30_000), lastTurnStatus: 'completed' }] });
 // The Codex conversation waits for its first message and has no usage sample.
-Object.assign(f.sessions[1], { provider: 'codex', profileId: 'codex-default', model: 'gpt-5.4', modelReported: true, status: 'ready', busy: false, agents: [] });
+Object.assign(f.sessions[1], { provider: 'codex', profileId: 'codex-default', model: 'gpt-6.2-astra', modelReported: true, effort: 'high', status: 'ready', busy: false, agents: [] });
+f.availability.models.codex.push({ value: 'gpt-6.2-astra', displayName: 'GPT-6.2 Astra', description: 'For demanding reasoning and coding', effortLevels: ['high'] });
 {
   const channel = f.openEvents(session.id);
   let at = Date.now() - 120_000;
@@ -82,7 +84,7 @@ try {
     reads = 0; await page.waitForTimeout(3500);
     assert.ok(reads <= 2, `one usage poll every 3 s, not two (${reads} reads in 3.5 s)`);
     await page.mouse.move(0, 0);
-    await composer.screenshot({ path: `.cache/composer-info-wide-${scheme}.png` });
+    await reviewShot(composer, { path: `.cache/composer-info-wide-${scheme}.png` });
 
     // 60% warns, 85% is danger: here and in the header, in the theme's colours.
     const normal = await contextButton.locator('.composer-info-percent').evaluate(node => getComputedStyle(node).color);
@@ -100,7 +102,7 @@ try {
     assert.equal(danger, await token(page, 'danger'));
     assert.notEqual(normal, danger, 'the colour changes with the level');
     await page.mouse.move(0, 0);
-    await composer.screenshot({ path: `.cache/composer-info-danger-${scheme}.png` });
+    await reviewShot(composer, { path: `.cache/composer-info-danger-${scheme}.png` });
 
     // Codex can report a used count before it reports the capacity.
     capacity = undefined;
@@ -120,7 +122,7 @@ try {
       assert.ok(p.y + p.height <= c.y + 1, 'the popover opens above the meter');
       assert.ok(Math.abs(p.x - c.x) < 2 || p.x >= 11, 'aligned with the meter');
     }
-    if (scheme === 'dark') await page.screenshot({ path: '.cache/composer-info-popover.png' });
+    if (scheme === 'dark') await reviewShot(page, { path: '.cache/composer-info-popover.png' });
     await contextButton.click();
     await expect(popover).toHaveCount(0);
     // Keyboard: the same, from Tab and Enter.
@@ -141,11 +143,11 @@ try {
     assert.deepEqual(await shown(info), { agent: true, 'model-name': true, meter: true, percent: true });
     await narrow(composer, 430);
     await expect.poll(() => shown(info)).toEqual({ agent: true, 'model-name': true, meter: false, percent: true });
-    await composer.screenshot({ path: `.cache/composer-info-narrow-${scheme}.png` });
+    await reviewShot(composer, { path: `.cache/composer-info-narrow-${scheme}.png` });
     await narrow(composer, 360);
     await expect(modelButton).toBeVisible();
     await expect(contextButton).toContainText('91.2%');
-    await composer.screenshot({ path: `.cache/composer-info-slim-${scheme}.png` });
+    await reviewShot(composer, { path: `.cache/composer-info-slim-${scheme}.png` });
     {
       const r = await row.boundingBox(), send = await composer.locator('.send-button').boundingBox();
       assert.ok(send.y + send.height <= r.y + r.height + 1 && send.x + send.width <= r.x + r.width + 1, 'Send stays in the row');
@@ -157,7 +159,7 @@ try {
     await expect(contextButton).toHaveText('91.2%');
     await expect(modelButton).toBeVisible();
     await expect(contextButton.locator('.composer-info-meter')).toBeHidden();
-    await composer.screenshot({ path: `.cache/composer-info-phone-${scheme}.png` });
+    await reviewShot(composer, { path: `.cache/composer-info-phone-${scheme}.png` });
     {
       // One row on a phone, even with a notice chip: the percentage takes Attach's word, never Send's place.
       const i = await info.boundingBox(), send = await composer.locator('.send-button').boundingBox();
@@ -170,7 +172,11 @@ try {
     usageAvailable = false;
     await page.goto(url('beta-session'));
     await expect(page.locator('.panel-chat form.composer')).toBeVisible();
-    await expect(page.locator('.panel-chat').getByRole('button', {name: /Codex.*change model/})).toBeVisible();
+    await expect(page.locator('.panel-chat .chat-model')).toHaveText('Codex · GPT-6.2-Astra · high');
+    await expect(page.locator('.panel-chat .composer-info-model')).toHaveText('Codex · GPT-6.2-Astra · high');
+    await page.locator('.panel-chat .composer-info-model').click();
+    await expect(page.getByRole('listbox', { name: '/model choices' }).getByRole('option').filter({ hasText: 'Current' })).toContainText('GPT-6.2-Astra');
+    await page.keyboard.press('Escape');
     await expect(page.locator('.panel-chat .composer-info').getByTitle('Waiting for the provider to report context usage')).toHaveText('Context —');
     await drainPageErrors(errors);assert.deepEqual(errors, []);
     // A busy Runner answers a long conversation's usage late. Late is still an answer: the

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -68,6 +69,11 @@ func (b *Bench) openPower() {
 	b.power.Actions = power.NewManager(path)
 	b.power.Config = power.NewConfig(filepath.Dir(path))
 	b.power.Extensions = power.NewExtensions(filepath.Join(filepath.Dir(path), "extensions"), filepath.Join(b.Config.State, "extensions.json"))
+	// An installed copy of an example Lazybox stopped shipping goes before
+	// anything opens it: deleted, or kept aside when the person edited it.
+	if _, err := b.power.Extensions.RetireUnshipped(time.Now()); err != nil {
+		log.Printf("extensions: retiring the ones Lazybox no longer ships: %v", err)
+	}
 	b.ReconcileWorkspaceInstructions()
 	b.watchers.Add(1)
 	go func() {
@@ -265,7 +271,7 @@ func (b *Bench) missionEvents(o *hookObserver, baseline bool) []power.Event {
 			}
 			var gate work.GatePayload
 			_ = json.Unmarshal(ev.Payload, &gate)
-			m := &power.Mission{ID: id, Title: state.Title, Task: gate.Task, Note: gate.Note}
+			m := &power.Mission{Origin: state.Origin, ID: id, Title: state.Title, Task: gate.Task, Note: gate.Note}
 			event := power.Event{Name: power.EventMissionAccepted, At: ev.At, Mission: m, Reason: "accepted", Key: ev.ID}
 			if t := state.Task(gate.Task); t != nil {
 				m.TaskTitle = t.Title

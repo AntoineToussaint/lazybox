@@ -78,3 +78,18 @@ test('agent drafts are read back from their fenced block only', () => {
   assert.deepEqual(splitPullRequestDraft('# Add the handler\n\nBody\nmore'), { title: 'Add the handler', body: 'Body\nmore' });
   assert.deepEqual(commitPaths([{ path: 'b', originalPath: 'a' }, { path: 'c', originalPath: '' }]), ['b', 'a', 'c']);
 });
+
+test('PR draft groups conventional subjects and keeps ordinary commits', () => {
+  const draft = defaultPullRequest({branch:'feature/profile',commits:['stuff','fix(ui): keep focus','feat(api)!: require token'].map(subject=>create(CommitSchema,{subject}))});
+  assert.match(draft.body,/## Breaking changes\n\n- feat\(api\)!/);
+  assert.match(draft.body,/## Bug fixes\n\n- fix\(ui\)/);
+  assert.match(draft.body,/## Other changes\n\n- stuff/);
+});
+
+test('public reply drafts match the request before posting', () => {
+  const text = ['```lazybox-pr-reply-first', 'First thread', '```', '```lazybox-pr-reply-second', 'Second thread', '```'].join('\n');
+  assert.match(draftRequest('reply', 'repo#9', [], 'first'), /tagged lazybox-pr-reply-first/);
+  assert.equal(extractDraft(text, 'reply', 'first'), 'First thread');
+  assert.equal(extractDraft(text, 'reply', 'second'), 'Second thread');
+  assert.equal(extractDraft(text, 'reply', 'missing'), undefined);
+});

@@ -23,7 +23,6 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/power"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/commands"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 )
 
 // Power-user extensibility (POWER.md): the actions and hooks file, the hooks
@@ -228,7 +227,6 @@ func (b *Bench) ObserveHookEvents() {
 			delete(o.faults, id)
 		}
 	}
-	events = append(events, b.missionEvents(o, baseline)...)
 	if b.Planned != nil && o.plannedVersion != b.Planned.Version() {
 		o.plannedVersion = b.Planned.Version()
 		for _, s := range b.Planned.List() {
@@ -249,56 +247,6 @@ func (b *Bench) ObserveHookEvents() {
 		b.power.Hooks.Dispatch(ev)
 		b.answerFromClone(ev)
 	}
-}
-
-// missionEvents: a person passed a task's gate (accepted its work).
-func (b *Bench) missionEvents(o *hookObserver, baseline bool) []power.Event {
-	if b.Work == nil || b.Work.Version() == o.version {
-		return nil
-	}
-	o.version = b.Work.Version()
-	var out []power.Event
-	for _, snap := range b.Work.Missions() {
-		if snap.State == nil {
-			continue
-		}
-		id := snap.State.ID
-		if snap.State.Seq == o.missions[id] {
-			continue
-		}
-		state, err := b.Work.Mission(id)
-		if err != nil {
-			continue
-		}
-		after := o.missions[id]
-		o.missions[id] = state.Seq
-		if baseline {
-			continue
-		}
-		for _, ev := range state.Events {
-			if ev.Seq <= after || ev.Type != work.GatePassed || ev.Actor.Kind != work.ActorHuman {
-				continue
-			}
-			var gate work.GatePayload
-			_ = json.Unmarshal(ev.Payload, &gate)
-			m := &power.Mission{Origin: state.Origin, ID: id, Title: state.Title, Task: gate.Task, Note: gate.Note}
-			event := power.Event{Name: power.EventMissionAccepted, At: ev.At, Mission: m, Reason: "accepted", Key: ev.ID}
-			if t := state.Task(gate.Task); t != nil {
-				m.TaskTitle = t.Title
-				for i := len(t.Attempts) - 1; i >= 0; i-- {
-					if a := t.Attempts[i]; a.Workspace != "" {
-						event.Workspace = b.workspaceRef(a.Workspace)
-						if a.Conversation != "" {
-							event.Conversation = &power.Conversation{ID: a.Conversation, Session: a.Execution}
-						}
-						break
-					}
-				}
-			}
-			out = append(out, event)
-		}
-	}
-	return out
 }
 
 func (b *Bench) workspaceRef(id string) *power.Ref {

@@ -5,10 +5,11 @@ import (
 
 	"errors"
 	"fmt"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources"
 	"os"
 	"slices"
 	"strings"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/missionv2"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"

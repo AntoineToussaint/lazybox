@@ -1,12 +1,13 @@
 package transport
 
 import (
-	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 	"os"
 	"path/filepath"
 	"testing"
+
+	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 func TestOwnerSavesHelpSnippetsToRunnerCatalog(t *testing.T) {

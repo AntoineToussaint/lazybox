@@ -13,7 +13,6 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent/agenttest"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/reviews"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -271,55 +270,6 @@ func TestStartReviewBriefsAReadOnlyReviewerWhoseFindingsLandInTheTray(t *testing
 	}
 	if _, err = f.client.StartReview(f.owner, &pb.StartReviewRequest{CollectionId: f.mine.Id, SourceSessionId: f.conversation.ID, Scope: "turn", Turn: 7}); err == nil || !strings.Contains(err.Error(), "no turn 7") {
 		t.Fatalf("a missing turn: %v", err)
-	}
-}
-
-// A review of a conversation that is an attempt on a mission task is
-// evidence on that task: pending while it runs, failing while blockers are
-// open, and the task is not verified because of it.
-func TestAReviewIsMissionEvidence(t *testing.T) {
-	f := newReviewFixture(t)
-	missionID, taskID := missionWithTask(t, f.terminalFixture, f.owner)
-	if _, err := f.client.UpdateMission(f.owner, &pb.UpdateMissionRequest{MissionId: missionID, OperationId: "assign", Change: &pb.UpdateMissionRequest_Assign{Assign: &pb.TaskAssign{TaskId: taskID, SessionId: f.conversation.ID}}}); err != nil {
-		t.Fatal(err)
-	}
-	started, err := f.client.StartReview(f.owner, &pb.StartReviewRequest{CollectionId: f.mine.Id, SourceSessionId: f.conversation.ID, Provider: "codex"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if started.Run.MissionId != missionID || started.Run.TaskId != taskID || started.Run.ScopeLabel != "Changes" {
-		t.Fatalf("run: %+v", started.Run)
-	}
-	<-f.codex.Session.Applied
-	evidence := func() *pb.MissionEvidence {
-		for _, e := range taskOf(t, getMission(t, f.terminalFixture, f.owner, missionID), taskID).Evidence {
-			if e.Kind == work.EvidenceReview {
-				return e
-			}
-		}
-		return nil
-	}
-	if current := taskOf(t, getMission(t, f.terminalFixture, f.owner, missionID), taskID); current.Status != work.StatusVerifying {
-		t.Fatalf("pending live reviewer: %s", current.Status)
-	}
-	if e := evidence(); e == nil || e.Outcome != work.OutcomePending || e.Ref != "review:"+started.Run.Id {
-		t.Fatalf("pending review evidence: %+v", e)
-	}
-	reviewer := bearer(timeout(t), agentToken(t, f.codex.Session.Open.Env))
-	if _, err = f.client.AddReviewFinding(reviewer, &pb.AddReviewFindingRequest{SessionId: started.Session.Id, File: "api/handler.go", StartLine: 4, Severity: "blocker", Title: "Logged, not returned"}); err != nil {
-		t.Fatal(err)
-	}
-	f.codex.Session.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
-	deadline := time.Now().Add(5 * time.Second)
-	for e := evidence(); e == nil || e.Outcome != work.OutcomeFail; e = evidence() {
-		if time.Now().After(deadline) {
-			t.Fatalf("review evidence never failed: %+v", e)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	task := taskOf(t, getMission(t, f.terminalFixture, f.owner, missionID), taskID)
-	if !contains(task.Flags, work.FlagBlockers) || task.EvidenceTrust == work.TrustVerified {
-		t.Fatalf("task with open blockers: %+v", task)
 	}
 }
 

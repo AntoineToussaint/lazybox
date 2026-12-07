@@ -128,8 +128,6 @@ button.danger:hover{background:var(--danger-line)}
 .start-brief-full pre{margin:6px 0 0;max-height:min(260px,36dvh);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-family:inherit;font-size:calc(12px * var(--text-scale));line-height:1.5;color:var(--text-secondary)}
 .start-facts [data-shared] strong::after{content:' · shared';font-weight:500;color:var(--text-muted)}
 .start-open-artifact{font-size:inherit}
-.start-grant{display:inline-flex;align-items:center;gap:6px;margin-top:10px;text-decoration:none;color:var(--text-muted)}
-.start-grant:hover,.start-grant:focus-visible{color:var(--text);text-decoration:underline}
 .start-edit{display:flex;flex-direction:column;gap:10px;margin-top:14px}
 .start-edit label{display:flex;flex-direction:column;gap:4px;font-size:calc(12px * var(--text-scale));color:var(--text-soft)}
 .start-edit textarea{resize:vertical;min-height:84px;font-size:calc(12.5px * var(--text-scale))}

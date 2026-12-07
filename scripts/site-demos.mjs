@@ -19,7 +19,6 @@ export const demos = [
   { name: 'multi-repo-workspace', poster: 0.3 },
   { name: 'agent-review', poster: 0.5 },
   { name: 'inbox-on-phone', poster: 0.3, width: 780 },
-  { name: 'orchestrator-plan', poster: 0.45 },
   { name: 'pr-checks-loop', poster: 0.5 },
   { name: 'start-from-issue', poster: 0.3 },
   { name: 'track-artifact', poster: 0.6 },

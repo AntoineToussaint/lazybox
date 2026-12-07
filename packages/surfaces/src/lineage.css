@@ -1,0 +1,8 @@
+/* Lineage: the quiet lines a conversation's agent tree records (an agent started a
+   conversation, continued elsewhere), and Open on another agent's message. */
+/* "Open" on a message from another agent of this tree (system-events). */
+.system-event-line .system-event-sender{flex:none;margin-left:0}
+/* One quiet line about the tree. */
+.lineage-line{display:flex;align-items:center;gap:7px;margin:4px 0 8px;padding:3px 10px;border-left:2px solid var(--accent-line);color:var(--text-tertiary);font-size:calc(12px * var(--text-scale));line-height:1.5}
+.lineage-line>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lineage-line.kind-orchestration_revoked,.lineage-line.kind-agent_stopped{border-left-color:var(--line-strong)}

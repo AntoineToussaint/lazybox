@@ -418,7 +418,7 @@ func (s *Service) apply(ctx context.Context, r *pb.ApplyRequest, origin *agent.O
 		return nil
 	}
 	var briefing runner.BriefingUpdate
-	reverted, orchestration := "", ""
+	reverted := ""
 	// A message or steer the agent accepts goes in the prompt log.
 	var prompt *pb.Message
 	captureForeground := func(stop bool) []*commands.Command {
@@ -449,8 +449,7 @@ func (s *Service) apply(ctx context.Context, r *pb.ApplyRequest, origin *agent.O
 		// since the last one.
 		briefing = s.Bench.BriefingForMessage(e)
 		reverted = s.Bench.CodeRevertNote(e)
-		orchestration = s.Bench.OrchestrationNote(e)
-		op.Context = strings.TrimSpace(briefing.Text + "\n\n" + reverted + "\n\n" + orchestration)
+		op.Context = strings.TrimSpace(briefing.Text + "\n\n" + reverted)
 	case *pb.ApplyRequest_Permission:
 		receipt, err := s.Bench.SetPermission(ctx, e, p.OperationId, o.Permission.GetMode(), o.Permission.GetExitPlanRequestId())
 		if err != nil {
@@ -608,9 +607,6 @@ func (s *Service) apply(ctx context.Context, r *pb.ApplyRequest, origin *agent.O
 	}
 	if reverted != "" {
 		_ = s.Bench.CodeRevertNoteDelivered(e, reverted)
-	}
-	if orchestration != "" {
-		s.Bench.OrchestrationNoteDelivered(e, orchestration)
 	}
 	return &pb.Receipt{OperationId: receipt.ID, Delivery: receipt.Delivery, ProviderId: receipt.ProviderID, Error: receipt.Error}, nil
 }

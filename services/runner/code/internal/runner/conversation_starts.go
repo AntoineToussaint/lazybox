@@ -32,9 +32,7 @@ import (
 // notifications); the person starts it in one click (as asked, or edited) or
 // declines. The conversation it starts is a peer in the same workspace (or a
 // new one), not a supervised child: it shows in the Agents list and as a tab,
-// and its first message is the brief with who asked for it. A conversation
-// that holds an Orchestrator grant in force is not asked about: its request
-// starts an agent under the grant, exactly as `lazybox agents spawn` does.
+// and its first message is the brief with who asked for it.
 // Nothing an agent sends ever answers a request; there is no auto-approval.
 
 // conversationBriefing is every coding agent's section on starting another
@@ -130,9 +128,6 @@ type ConversationStart struct {
 	StartedConversation string `json:"startedConversation,omitempty"`
 	StartedWorkspace    string `json:"startedWorkspace,omitempty"`
 	StartedTitle        string `json:"startedTitle,omitempty"`
-	// Child: started under the asker's Orchestrator grant (never stored).
-	Child        bool   `json:"-"`
-	MissionTitle string `json:"-"`
 	// SharedWith is how many conversations are live in Workspace (computed per view).
 	InheritedRepositories []string  `json:"-"`
 	SharedWith            int       `json:"-"`
@@ -354,9 +349,8 @@ func (b *Bench) GetConversationStart(id string) (ConversationStart, error) {
 }
 
 // RequestConversationStart records an agent's request that the person start
-// a conversation, on the asking conversation. It starts nothing, unless the
-// conversation holds an Orchestrator grant in force: then the agent starts at
-// once under it. A request with the same title that still waits is returned
+// a conversation, on the asking conversation. It starts nothing until the
+// person answers. A request with the same title that still waits is returned
 // rather than repeated.
 func (b *Bench) RequestConversationStart(ctx context.Context, ask ConversationStartAsk) (ConversationStart, error) {
 	e, err := b.Get(ask.Session)
@@ -428,12 +422,6 @@ func (b *Bench) RequestConversationStart(ctx context.Context, ask ConversationSt
 	if r.Brief == "" && r.Artifact == "" {
 		return ConversationStart{}, fmt.Errorf("%w: give a --brief (what to do, done when, boundaries) or a --brief-artifact", ErrInvalidConversationStart)
 	}
-	// The grant covers spawning from the parent workspace. Selecting from the
-	// full repository catalog can bring additional files into the child.
-	if c, err := b.orchestrationCaller(e.ID); err == nil && c.holds && r.Repository == "" {
-		return b.startUnderGrant(ctx, e, r, ask)
-	}
-
 	shared := b.liveConversations(r.Workspace)
 	s := b.conversationStarts
 	now := s.now()
@@ -474,35 +462,6 @@ func (b *Bench) RequestConversationStart(ctx context.Context, ask ConversationSt
 	out := r
 	out.SharedWith = shared
 	return out, nil
-}
-
-// startUnderGrant starts the agent under the asking conversation's
-// Orchestrator grant, as `lazybox agents spawn` does: a child on its mission.
-func (b *Bench) startUnderGrant(ctx context.Context, e *Execution, r ConversationStart, ask ConversationStartAsk) (ConversationStart, error) {
-	brief := r.Brief
-	if r.Artifact != "" {
-		ref, err := b.artifactBrief(r, r.Mode == "new")
-		if err != nil {
-			return ConversationStart{}, err
-		}
-		brief = strings.TrimSpace(brief + "\n\n" + ref)
-	}
-	spawn := SpawnRequest{Session: e.ID, Title: r.Title, Brief: brief, Model: r.Model, Workspace: r.Mode, StartFrom: r.StartFrom}
-	if ask.Profile != "" || ask.Provider != "" {
-		spawn.Profile = r.Profile
-	}
-	view, err := b.Spawn(ctx, spawn)
-	if err != nil {
-		return ConversationStart{}, err
-	}
-	r.State, r.Child, r.ResolvedAt, r.Told = StartStarted, true, time.Now(), true
-	if view.Mission != nil {
-		r.MissionTitle = view.Mission.Title
-	}
-	if s := view.Spawned; s != nil {
-		r.StartedSession, r.StartedConversation, r.StartedWorkspace, r.StartedTitle = s.Session, s.Conversation, s.Workspace, s.Title
-	}
-	return r, nil
 }
 
 // artifactBrief is the line that hands the new conversation its brief

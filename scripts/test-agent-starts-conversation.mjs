@@ -4,8 +4,7 @@
 // this one; Edit… changes the title (and brief, agent, workspace) first; Deny
 // sends the person's reason; all of it from the keyboard alone. The card says
 // when the new conversation would share this workspace's files, offers a new
-// workspace in one click, links the brief artifact, and leads to the
-// Orchestrator grant. Fake Runner only.
+// workspace in one click, and links the brief artifact. Fake Runner only.
 import {testViteCache} from './fixtures/vite-cache.mjs';
 import {createServer} from './fixtures/vite-cache.mjs';import react from '@vitejs/plugin-react';import {chromium,webkit,expect} from './fixtures/playwright.mjs';import {fileURLToPath} from 'node:url';import assert from 'node:assert/strict';import {mkdir} from 'node:fs/promises';import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
@@ -40,7 +39,7 @@ try{
  await expect(card.locator('[data-fact=workspace]')).toContainText('Shared with 2 running conversations');
  await expect(card.locator('[data-fact=agent]')).toContainText('Claude · Opus 5.5');
  await expect(card.locator('.decision-row')).toHaveText([/^1Start in this workspace/,/^2Start in a new workspace/,/Edit…/,/Deny…/]);
- await expect(card.getByRole('button',{name:'Let this conversation start agents (orchestrator grant)…'})).toBeVisible();
+ await expect(card.getByText('orchestrator grant')).toHaveCount(0);
  await expect(card).toBeFocused();
  await expect(page.locator('.chat-status [role=status]').first()).toHaveText('Waiting to start a conversation');
  await reviewShot(page, {path:'.cache/start-conversation-card.png'});

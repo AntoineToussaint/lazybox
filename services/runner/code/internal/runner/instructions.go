@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"errors"
+
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"

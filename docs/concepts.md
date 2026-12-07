@@ -12,7 +12,7 @@ Seven ideas explain all of Lazybox. Each section ends with where to go next.
   your repos)      ├─ Conversation ── agent
                    ├─ Artifacts (plans, reports)
                    └─ Commands, actions, terminals
- Missions: goals split into tasks, each worked in a conversation, with evidence
+ Missions: a goal, a plan you approve, tasks run by agents, checked delivery
 ```
 
 ## Runner
@@ -83,19 +83,16 @@ rest. Chips beside the message box show what runs right now.
 
 ## Missions
 
-A **mission** is a goal bigger than one conversation, split into **tasks**.
-Each task is assigned to a conversation, and Lazybox records what actually
-happened — commands that ran with their exit status, commits, pull requests and
-their checks — as **evidence**. A task's *trust* is derived from that evidence
-(claimed → observed → verified → accepted), never from the agent's say-so; you
-accept or send back work at its gate. **Preview** — see
-[Missions and evidence](guides/missions.md).
+A **mission** is a goal bigger than one conversation. A coordinator agent
+writes a **plan** of tasks with stable IDs, dependencies and acceptance
+criteria; you approve it. Each task runs as an attempt in its own
+conversation, starting from pinned commits. The Runner assembles a
+**candidate** from the accepted outputs and runs the approved checks against
+it, and only you accept the delivery. **Preview**: see
+[Missions](guides/missions.md).
 
-You can let one conversation be a mission's **orchestrator**: it starts agents
-for the mission's tasks, messages and waits on them, within limits you set
-(how many at once, their permission, their subscriptions, a budget). It never
-approves, answers for you or accepts work; its agents ask you. See
-[Let an agent run agents](guides/orchestrator.md).
+An agent can also ask you to start another conversation, as a peer: see
+[Ask an agent to start another conversation](guides/orchestrator.md).
 
 ## Artifacts
 

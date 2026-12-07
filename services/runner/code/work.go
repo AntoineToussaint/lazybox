@@ -210,7 +210,6 @@ func configureRunnerAt(ctx context.Context, config *adapters.Configuration, addr
 	for _, st := range bench.Planned.List() {
 		bench.SchedulePlanned(st.ID)
 	}
-	bench.StartMissionDriver()
 	shutdown := bench.Close
 	if keepAgents {
 		shutdown = bench.Detach

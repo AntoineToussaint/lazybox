@@ -5,12 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/delivery"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/gitpublish"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/assistant"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/availability"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/docstool"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/toolshell"
 	"log"
 	"os"
 	"path/filepath"
@@ -20,6 +14,14 @@ import (
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/delivery"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/gitpublish"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/legacymissions"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/assistant"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/availability"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/docstool"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/toolshell"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
@@ -312,8 +314,8 @@ type Bench struct {
 	// runtime is the workspace runtime: approvals, port blocks, runs
 	// (workspace_runtime.go).
 	runtime *workspaceRuntime
-	// Work holds every mission's event log; Prompts the prompt log (work.go).
-	Work    *work.Store
+	// Legacy reads the retired legacy missions; Prompts is the prompt log (work.go).
+	Legacy  *legacymissions.Store
 	Prompts *work.Prompts
 	// Delivery is the delivery journal: conversation bindings and check observations (delivery.go).
 	Delivery *delivery.Store
@@ -339,8 +341,8 @@ type Bench struct {
 	agentCLI agentCLIState
 	// titling is the conversation naming in progress (titles.go).
 	titling titling
-	// orchestrator serializes spawns and wakes waiting orchestrators (orchestrator.go).
-	orchestrator *orchestratorState
+	// plannedLocks serializes the reconciliation of each planned mission.
+	plannedLocks sync.Map
 	// workItems are the tracked pull requests and their links (items.go).
 	workItems itemsState
 	// homeMu serializes creating and changing home checkouts (homes.go).
@@ -1260,9 +1262,6 @@ func (b *Bench) RegisterPipe(e *Execution, title string, createsPullRequest bool
 		return nil, errors.New("execution closed")
 	}
 	spec := commands.Spec{SessionID: e.ID, Title: title, Cwd: e.Cwd, CreatesPullRequest: createsPullRequest}
-	if createsPullRequest {
-		spec.DeliveryAttempt = b.deliveryAttempt(conversationOf(e))
-	}
 	if check != nil {
 		resolved, err := b.resolveCheck(e, check.Criterion, check.Prerequisite)
 		if err != nil {

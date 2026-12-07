@@ -495,8 +495,7 @@ comments in the Editor (it has no diff view), and replies within a thread.
 
 Another agent reviews a conversation's work in one click, read-only, and its
 findings land in the same Review tray as your comments. It is the first,
-person-triggered step of the reviewer loop ([ORCHESTRATION.md](ORCHESTRATION.md),
-slice 2).
+person-triggered step of the reviewer loop.
 
 Review conversations are read-only. Use **Open author conversation** on
 the review banner to ask for implementation or merging. Reviewers file

@@ -36,8 +36,8 @@ Task by task:
 | Run my app per workspace and look at it beside the chat | [Run your app](guides/run-your-app.md) |
 | Keep my own clone of a repo for logins, dev servers and trying things by hand | [Home checkouts](guides/home-checkouts.md) |
 | Let an agent use a browser while I watch, and take it over | [Agent browser](guides/agent-browser.md) |
-| Track a goal across several conversations, with evidence | [Missions and evidence](guides/missions.md) |
-| Let one agent start and drive others for a mission, under limits I set | [Let an agent run agents](guides/orchestrator.md) |
+| Deliver a goal across several agents, with a plan I approve and checks I trust | [Missions](guides/missions.md) |
+| Let an agent ask me to start another conversation | [Ask an agent to start another conversation](guides/orchestrator.md) |
 | Keep plans and reports as versioned pages | [Artifacts](guides/artifacts.md) |
 | Use several Claude or Codex accounts, and survive limits | [Subscriptions and limits](guides/subscriptions.md) |
 | Run Gemini CLI, Goose, OpenCode or any other ACP agent | [Gemini CLI, Goose and other agents](guides/other-agents.md) |
@@ -60,7 +60,7 @@ Task by task:
 - [Extensions](reference/extensions.md) — `extension.yaml`, every bridge call
   and the grant it needs, what an extension's page may load.
 - [Configuration files](reference/configuration.md) — `.lazybox/workspace.yaml`,
-  `.lazybox/process.yaml`, `~/.config/lazybox/actions.yaml`, with examples and
+  `~/.config/lazybox/actions.yaml`, with examples and
   their JSON Schemas.
 
 ## When something is wrong

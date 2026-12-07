@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
@@ -164,8 +165,9 @@ func (b *Bench) PreparePlanned(ctx context.Context, id string) error {
 	return b.preparePlanned(ctx, id)
 }
 func (b *Bench) preparePlanned(ctx context.Context, id string) error {
-	unlock := b.orch().lock("planned/" + id)
-	defer unlock()
+	lock, _ := b.plannedLocks.LoadOrStore(id, new(sync.Mutex))
+	lock.(*sync.Mutex).Lock()
+	defer lock.(*sync.Mutex).Unlock()
 	st, err := b.Planned.Get(id)
 	if err != nil {
 		return err
@@ -368,7 +370,7 @@ func (b *Bench) PlannedPrincipal(session string) (mission, role string) {
 func (b *Bench) admitPlannedTurn(e *Execution, op agent.Operation) (func(), bool) {
 	id, role := b.PlannedPrincipal(e.ID)
 	if id == "" {
-		return nil, b.missionTurnAllowed(conversationOf(e))
+		return nil, true // not a planned mission actor: no mission spend applies
 	}
 	if role == "revoked" || e.RecoveryRequired {
 		return nil, false

@@ -142,12 +142,7 @@ changes with any edit. The client validates them against its token catalogue
 and polls while a user theme is in use, so edits reload live. `CreateTheme`
 never replaces a file. Both are owner-only. See [Appearance](APPEARANCE.md).
 
-Missions live under `<Runner state>/work`: one append-only, fsynced JSONL event
-log per mission (`missions/<id>.jsonl`; a torn last line is dropped on open, a
-damaged log is listed with its error and never written) and the prompt log
-(`prompts.jsonl`, bounded and compacted to its newest half). Boards are derived
-from the logs on every read; nothing else is stored. See
-[orchestration](ORCHESTRATION.md#slice-1-as-built).
+Planned missions keep their journals under `<Runner state>/missions-v2` ([Missions](MISSIONS.md#storage-compatibility-and-rollout)). Retired legacy missions stay under `<Runner state>/work` (`missions/<id>.jsonl`), read-only: `ListMissions` and `GetMission` fold them on read and every legacy write is refused ([legacy missions](MISSIONS.md#legacy-missions-retired)). The prompt log (`prompts.jsonl`, bounded and compacted to its newest half) lives there too.
 
 The Agents & workspaces tab configures workspace display-name suggestions,
 default permissions, common Lazybox context, additional Claude/Codex context,

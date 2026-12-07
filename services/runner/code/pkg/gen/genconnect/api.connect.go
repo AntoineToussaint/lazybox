@@ -1219,12 +1219,20 @@ type RunnerServiceClient interface {
 	StopProcess(context.Context, *connect.Request[gen.StopProcessRequest]) (*connect.Response[gen.ProcessInventory], error)
 	// Owner only. The safe sweep: stops every host this Runner does not hold.
 	CleanUpOrphanProcesses(context.Context, *connect.Request[gen.CleanUpOrphanProcessesRequest]) (*connect.Response[gen.CleanUpOrphanProcessesResponse], error)
-	// Owner only. The orchestration process (ORCHESTRATION.md §4) a mission
+	// Owner only. The orchestration process (the retired legacy missions design (MISSIONS.md)) a mission
 	// in a workspace would run: a built-in preset, the user's process file and
 	// the repository's committed .lazybox/process.yaml, resolved under the
 	// user's ceiling and validated. Read-only; nothing runs it yet.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	GetOrchestrationProcess(context.Context, *connect.Request[gen.OrchestrationProcessRequest]) (*connect.Response[gen.OrchestrationProcess], error)
 	// Owner only. What that process does on one event type, in firing order.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ExplainOrchestrationProcess(context.Context, *connect.Request[gen.ExplainOrchestrationProcessRequest]) (*connect.Response[gen.OrchestrationProcessExplanation], error)
 	// Owner only. Per-turn code checkpoints: the workspace's files saved to a
 	// private ref before each agent turn and after it, uncommitted and untracked
@@ -1273,7 +1281,7 @@ type RunnerServiceClient interface {
 	GetPushSettings(context.Context, *connect.Request[gen.GetPushSettingsRequest]) (*connect.Response[gen.PushSettings], error)
 	SetPushSettings(context.Context, *connect.Request[gen.SetPushSettingsRequest]) (*connect.Response[gen.PushSettings], error)
 	SendTestPush(context.Context, *connect.Request[gen.SendTestPushRequest]) (*connect.Response[gen.SendTestPushResponse], error)
-	// Missions (ORCHESTRATION.md slice 1), owner only. A mission's board is
+	// Missions (the retired legacy missions design (MISSIONS.md)), owner only. A mission's board is
 	// derived from its event log and live observations; nothing else is stored.
 	// Owner-controlled Missions pilot. Legacy mission records have their own reader.
 	MissionMaintenance(context.Context, *connect.Request[gen.MissionMaintenanceRequest]) (*connect.Response[gen.MissionMaintenanceStatus], error)
@@ -1289,11 +1297,27 @@ type RunnerServiceClient interface {
 	RespondMissionFinding(context.Context, *connect.Request[gen.MissionFindingResponse]) (*connect.Response[gen.PlannedMission], error)
 	MissionBoardRead(context.Context, *connect.Request[gen.MissionBoardReadRequest]) (*connect.Response[gen.MissionBoardEntries], error)
 	MissionBoardPost(context.Context, *connect.Request[gen.MissionBoardPostRequest]) (*connect.Response[gen.MissionBoardEntries], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ListMissions(context.Context, *connect.Request[gen.ListMissionsRequest]) (*connect.Response[gen.ListMissionsResponse], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	GetMission(context.Context, *connect.Request[gen.GetMissionRequest]) (*connect.Response[gen.Mission], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	CreateMission(context.Context, *connect.Request[gen.CreateMissionRequest]) (*connect.Response[gen.Mission], error)
 	// One typed change: a goal, a task, an assignment, a report, a decision at
 	// a gate, a cancellation. Refused changes say why and write nothing.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	UpdateMission(context.Context, *connect.Request[gen.UpdateMissionRequest]) (*connect.Response[gen.Mission], error)
 	// Owner only. Sent prompts, newest first, from the Runner's prompt log, with
 	// the snippet chain a conversation offers next.
@@ -1307,26 +1331,70 @@ type RunnerServiceClient interface {
 	// (UpdateMission grant); every other verb reaches only the caller's own
 	// lineage: the children it started, or its parent. None approves, answers,
 	// passes a gate or accepts a task.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	SpawnAgent(context.Context, *connect.Request[gen.SpawnAgentRequest]) (*connect.Response[gen.AgentLineage], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	AgentMissionBoard(context.Context, *connect.Request[gen.AgentMissionBoardRequest]) (*connect.Response[gen.AgentMissionBoardResponse], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ListAgentLineage(context.Context, *connect.Request[gen.AgentLineageRequest]) (*connect.Response[gen.AgentLineage], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	SendAgentMessage(context.Context, *connect.Request[gen.SendAgentMessageRequest]) (*connect.Response[gen.AgentMessageReceipt], error)
 	// Waits, at most timeout_seconds (bounded), until the targets reach a state
 	// or (until "event") anything happens in the lineage after after_seq.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	WaitAgents(context.Context, *connect.Request[gen.WaitAgentsRequest]) (*connect.Response[gen.AgentLineage], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	StopChildAgent(context.Context, *connect.Request[gen.StopChildAgentRequest]) (*connect.Response[gen.AgentLineage], error)
 	// A child reports its own task done to the person (and its parent).
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ReportAgentTask(context.Context, *connect.Request[gen.ReportAgentTaskRequest]) (*connect.Response[gen.AgentLineage], error)
 	// An orchestrator proposes how it would split the mission into agents,
 	// with an estimate (`lazybox mission plan`). It waits for the person's
 	// approval (UpdateMission approve_plan, owner only) before any of them
 	// starts when the grant requires a plan.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ProposePlan(context.Context, *connect.Request[gen.ProposePlanRequest]) (*connect.Response[gen.MissionPlan], error)
 	// Advisory path leases (`lazybox lease`): an agent leases paths for its own
 	// task (an orchestrator, for its agents' tasks). Nothing is blocked; an
 	// edit inside another task's exclusive lease is recorded as an overlap.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ClaimLease(context.Context, *connect.Request[gen.ClaimLeaseRequest]) (*connect.Response[gen.MissionLeases], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ReleaseLease(context.Context, *connect.Request[gen.ReleaseLeaseRequest]) (*connect.Response[gen.MissionLeases], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ListLeases(context.Context, *connect.Request[gen.LeasesRequest]) (*connect.Response[gen.MissionLeases], error)
 	// Artifacts: versioned documents (plans, reports, specs, notes) of one
 	// workspace, kept by the Runner (ARTIFACTS.md). An agent credential may list,
@@ -4250,11 +4318,15 @@ func (c *runnerServiceClient) CleanUpOrphanProcesses(ctx context.Context, req *c
 }
 
 // GetOrchestrationProcess calls lazybox.bench.v1.RunnerService.GetOrchestrationProcess.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) GetOrchestrationProcess(ctx context.Context, req *connect.Request[gen.OrchestrationProcessRequest]) (*connect.Response[gen.OrchestrationProcess], error) {
 	return c.getOrchestrationProcess.CallUnary(ctx, req)
 }
 
 // ExplainOrchestrationProcess calls lazybox.bench.v1.RunnerService.ExplainOrchestrationProcess.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) ExplainOrchestrationProcess(ctx context.Context, req *connect.Request[gen.ExplainOrchestrationProcessRequest]) (*connect.Response[gen.OrchestrationProcessExplanation], error) {
 	return c.explainOrchestrationProcess.CallUnary(ctx, req)
 }
@@ -4440,21 +4512,29 @@ func (c *runnerServiceClient) MissionBoardPost(ctx context.Context, req *connect
 }
 
 // ListMissions calls lazybox.bench.v1.RunnerService.ListMissions.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) ListMissions(ctx context.Context, req *connect.Request[gen.ListMissionsRequest]) (*connect.Response[gen.ListMissionsResponse], error) {
 	return c.listMissions.CallUnary(ctx, req)
 }
 
 // GetMission calls lazybox.bench.v1.RunnerService.GetMission.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) GetMission(ctx context.Context, req *connect.Request[gen.GetMissionRequest]) (*connect.Response[gen.Mission], error) {
 	return c.getMission.CallUnary(ctx, req)
 }
 
 // CreateMission calls lazybox.bench.v1.RunnerService.CreateMission.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) CreateMission(ctx context.Context, req *connect.Request[gen.CreateMissionRequest]) (*connect.Response[gen.Mission], error) {
 	return c.createMission.CallUnary(ctx, req)
 }
 
 // UpdateMission calls lazybox.bench.v1.RunnerService.UpdateMission.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) UpdateMission(ctx context.Context, req *connect.Request[gen.UpdateMissionRequest]) (*connect.Response[gen.Mission], error) {
 	return c.updateMission.CallUnary(ctx, req)
 }
@@ -4475,56 +4555,78 @@ func (c *runnerServiceClient) ListPromptHistory(ctx context.Context, req *connec
 }
 
 // SpawnAgent calls lazybox.bench.v1.RunnerService.SpawnAgent.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) SpawnAgent(ctx context.Context, req *connect.Request[gen.SpawnAgentRequest]) (*connect.Response[gen.AgentLineage], error) {
 	return c.spawnAgent.CallUnary(ctx, req)
 }
 
 // AgentMissionBoard calls lazybox.bench.v1.RunnerService.AgentMissionBoard.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) AgentMissionBoard(ctx context.Context, req *connect.Request[gen.AgentMissionBoardRequest]) (*connect.Response[gen.AgentMissionBoardResponse], error) {
 	return c.agentMissionBoard.CallUnary(ctx, req)
 }
 
 // ListAgentLineage calls lazybox.bench.v1.RunnerService.ListAgentLineage.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) ListAgentLineage(ctx context.Context, req *connect.Request[gen.AgentLineageRequest]) (*connect.Response[gen.AgentLineage], error) {
 	return c.listAgentLineage.CallUnary(ctx, req)
 }
 
 // SendAgentMessage calls lazybox.bench.v1.RunnerService.SendAgentMessage.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) SendAgentMessage(ctx context.Context, req *connect.Request[gen.SendAgentMessageRequest]) (*connect.Response[gen.AgentMessageReceipt], error) {
 	return c.sendAgentMessage.CallUnary(ctx, req)
 }
 
 // WaitAgents calls lazybox.bench.v1.RunnerService.WaitAgents.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) WaitAgents(ctx context.Context, req *connect.Request[gen.WaitAgentsRequest]) (*connect.Response[gen.AgentLineage], error) {
 	return c.waitAgents.CallUnary(ctx, req)
 }
 
 // StopChildAgent calls lazybox.bench.v1.RunnerService.StopChildAgent.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) StopChildAgent(ctx context.Context, req *connect.Request[gen.StopChildAgentRequest]) (*connect.Response[gen.AgentLineage], error) {
 	return c.stopChildAgent.CallUnary(ctx, req)
 }
 
 // ReportAgentTask calls lazybox.bench.v1.RunnerService.ReportAgentTask.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) ReportAgentTask(ctx context.Context, req *connect.Request[gen.ReportAgentTaskRequest]) (*connect.Response[gen.AgentLineage], error) {
 	return c.reportAgentTask.CallUnary(ctx, req)
 }
 
 // ProposePlan calls lazybox.bench.v1.RunnerService.ProposePlan.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) ProposePlan(ctx context.Context, req *connect.Request[gen.ProposePlanRequest]) (*connect.Response[gen.MissionPlan], error) {
 	return c.proposePlan.CallUnary(ctx, req)
 }
 
 // ClaimLease calls lazybox.bench.v1.RunnerService.ClaimLease.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) ClaimLease(ctx context.Context, req *connect.Request[gen.ClaimLeaseRequest]) (*connect.Response[gen.MissionLeases], error) {
 	return c.claimLease.CallUnary(ctx, req)
 }
 
 // ReleaseLease calls lazybox.bench.v1.RunnerService.ReleaseLease.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) ReleaseLease(ctx context.Context, req *connect.Request[gen.ReleaseLeaseRequest]) (*connect.Response[gen.MissionLeases], error) {
 	return c.releaseLease.CallUnary(ctx, req)
 }
 
 // ListLeases calls lazybox.bench.v1.RunnerService.ListLeases.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) ListLeases(ctx context.Context, req *connect.Request[gen.LeasesRequest]) (*connect.Response[gen.MissionLeases], error) {
 	return c.listLeases.CallUnary(ctx, req)
 }
@@ -5147,12 +5249,20 @@ type RunnerServiceHandler interface {
 	StopProcess(context.Context, *connect.Request[gen.StopProcessRequest]) (*connect.Response[gen.ProcessInventory], error)
 	// Owner only. The safe sweep: stops every host this Runner does not hold.
 	CleanUpOrphanProcesses(context.Context, *connect.Request[gen.CleanUpOrphanProcessesRequest]) (*connect.Response[gen.CleanUpOrphanProcessesResponse], error)
-	// Owner only. The orchestration process (ORCHESTRATION.md §4) a mission
+	// Owner only. The orchestration process (the retired legacy missions design (MISSIONS.md)) a mission
 	// in a workspace would run: a built-in preset, the user's process file and
 	// the repository's committed .lazybox/process.yaml, resolved under the
 	// user's ceiling and validated. Read-only; nothing runs it yet.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	GetOrchestrationProcess(context.Context, *connect.Request[gen.OrchestrationProcessRequest]) (*connect.Response[gen.OrchestrationProcess], error)
 	// Owner only. What that process does on one event type, in firing order.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ExplainOrchestrationProcess(context.Context, *connect.Request[gen.ExplainOrchestrationProcessRequest]) (*connect.Response[gen.OrchestrationProcessExplanation], error)
 	// Owner only. Per-turn code checkpoints: the workspace's files saved to a
 	// private ref before each agent turn and after it, uncommitted and untracked
@@ -5201,7 +5311,7 @@ type RunnerServiceHandler interface {
 	GetPushSettings(context.Context, *connect.Request[gen.GetPushSettingsRequest]) (*connect.Response[gen.PushSettings], error)
 	SetPushSettings(context.Context, *connect.Request[gen.SetPushSettingsRequest]) (*connect.Response[gen.PushSettings], error)
 	SendTestPush(context.Context, *connect.Request[gen.SendTestPushRequest]) (*connect.Response[gen.SendTestPushResponse], error)
-	// Missions (ORCHESTRATION.md slice 1), owner only. A mission's board is
+	// Missions (the retired legacy missions design (MISSIONS.md)), owner only. A mission's board is
 	// derived from its event log and live observations; nothing else is stored.
 	// Owner-controlled Missions pilot. Legacy mission records have their own reader.
 	MissionMaintenance(context.Context, *connect.Request[gen.MissionMaintenanceRequest]) (*connect.Response[gen.MissionMaintenanceStatus], error)
@@ -5217,11 +5327,27 @@ type RunnerServiceHandler interface {
 	RespondMissionFinding(context.Context, *connect.Request[gen.MissionFindingResponse]) (*connect.Response[gen.PlannedMission], error)
 	MissionBoardRead(context.Context, *connect.Request[gen.MissionBoardReadRequest]) (*connect.Response[gen.MissionBoardEntries], error)
 	MissionBoardPost(context.Context, *connect.Request[gen.MissionBoardPostRequest]) (*connect.Response[gen.MissionBoardEntries], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ListMissions(context.Context, *connect.Request[gen.ListMissionsRequest]) (*connect.Response[gen.ListMissionsResponse], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	GetMission(context.Context, *connect.Request[gen.GetMissionRequest]) (*connect.Response[gen.Mission], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	CreateMission(context.Context, *connect.Request[gen.CreateMissionRequest]) (*connect.Response[gen.Mission], error)
 	// One typed change: a goal, a task, an assignment, a report, a decision at
 	// a gate, a cancellation. Refused changes say why and write nothing.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	UpdateMission(context.Context, *connect.Request[gen.UpdateMissionRequest]) (*connect.Response[gen.Mission], error)
 	// Owner only. Sent prompts, newest first, from the Runner's prompt log, with
 	// the snippet chain a conversation offers next.
@@ -5235,26 +5361,70 @@ type RunnerServiceHandler interface {
 	// (UpdateMission grant); every other verb reaches only the caller's own
 	// lineage: the children it started, or its parent. None approves, answers,
 	// passes a gate or accepts a task.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	SpawnAgent(context.Context, *connect.Request[gen.SpawnAgentRequest]) (*connect.Response[gen.AgentLineage], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	AgentMissionBoard(context.Context, *connect.Request[gen.AgentMissionBoardRequest]) (*connect.Response[gen.AgentMissionBoardResponse], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ListAgentLineage(context.Context, *connect.Request[gen.AgentLineageRequest]) (*connect.Response[gen.AgentLineage], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	SendAgentMessage(context.Context, *connect.Request[gen.SendAgentMessageRequest]) (*connect.Response[gen.AgentMessageReceipt], error)
 	// Waits, at most timeout_seconds (bounded), until the targets reach a state
 	// or (until "event") anything happens in the lineage after after_seq.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	WaitAgents(context.Context, *connect.Request[gen.WaitAgentsRequest]) (*connect.Response[gen.AgentLineage], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	StopChildAgent(context.Context, *connect.Request[gen.StopChildAgentRequest]) (*connect.Response[gen.AgentLineage], error)
 	// A child reports its own task done to the person (and its parent).
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ReportAgentTask(context.Context, *connect.Request[gen.ReportAgentTaskRequest]) (*connect.Response[gen.AgentLineage], error)
 	// An orchestrator proposes how it would split the mission into agents,
 	// with an estimate (`lazybox mission plan`). It waits for the person's
 	// approval (UpdateMission approve_plan, owner only) before any of them
 	// starts when the grant requires a plan.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ProposePlan(context.Context, *connect.Request[gen.ProposePlanRequest]) (*connect.Response[gen.MissionPlan], error)
 	// Advisory path leases (`lazybox lease`): an agent leases paths for its own
 	// task (an orchestrator, for its agents' tasks). Nothing is blocked; an
 	// edit inside another task's exclusive lease is recorded as an overlap.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ClaimLease(context.Context, *connect.Request[gen.ClaimLeaseRequest]) (*connect.Response[gen.MissionLeases], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ReleaseLease(context.Context, *connect.Request[gen.ReleaseLeaseRequest]) (*connect.Response[gen.MissionLeases], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ListLeases(context.Context, *connect.Request[gen.LeasesRequest]) (*connect.Response[gen.MissionLeases], error)
 	// Artifacts: versioned documents (plans, reports, specs, notes) of one
 	// workspace, kept by the Runner (ARTIFACTS.md). An agent credential may list,

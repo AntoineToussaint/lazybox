@@ -217,7 +217,7 @@ export function extensionAllows(grants, method, body) {
     case 'ListArtifacts': return has('read:artifacts') && !!body.collectionId && !body.includeRetired;
     case 'ListReleaseWatch': return has('read:releases');
     case 'ListMailbox': return has('read:mailbox');
-    case 'ListMissions': return has('read:missions');
+    case 'ListPlannedMissions': return has('read:missions');
     case 'GetTelemetry': return has('read:usage');
     case 'Apply': return has('send:messages') && !!body.message && Object.keys(body).every(k => ['sessionId', 'operationId', 'message'].includes(k));
     case 'PostUiRequest':

@@ -74,18 +74,12 @@ Put `--` before text or an ID that may begin with `-`.
 | `new <name> --repo R [--repo R…] [--branch B]` | Create a workspace from catalog repositories (`owner/name`, catalog name, identity or path). Progress on stderr, the new id on stdout. |
 | `approve\|deny <request\|conversation>` | Answer a pending approval, by request id (or its suffix after `:`), or by conversation when it has exactly one. Questions are answered in the app. |
 | `stop <conversation\|command> [--agent ID] [--end]` | Interrupt the running turn; `--agent` stops one sub-agent; `--end` ends the conversation (resumable). A command id cancels that command (SIGTERM to its group, SIGKILL after 5s), a `lazybox run` in the background included. Inside an agent: only its own commands. |
-| `conversation new --title T (--brief B\|-\|--brief-artifact ID) [--workspace same\|new [--repo OWNER/NAME] [--start-from B]] [--provider P] [--profile ID] [--model M] [--reason WHY] [--timeout 90s] [--no-wait]` | For agents: ask the person to start a conversation, when they ask you to ([guide](../../../../../docs/guides/orchestrator.md#ask-an-agent-to-start-another-conversation)). The request waits in this conversation, the Inbox and on a paired phone: **Start**, **Edit…** or **Deny**. The new conversation is a peer, in this workspace or (`--workspace new`) one with new branches from it; its first message is the brief (an artifact's, with `--brief-artifact`) and who asked for it. Waits for the answer: started, with its conversation id (exit 0), declined with the reason (exit 4), no answer yet (exit 5, the answer comes later as a message). At most 3 wait at once per conversation. With an Orchestrator grant in force it starts at once as an agent of the mission unless an explicit repository needs approval. |
-| `agents spawn --title T [--brief B\|-] [--workspace same\|new] [--permission P] [--profile ID] [--role R]` · `agents ls` · `agents send <agent\|parent> "…"` · `agents wait [agent…] --until settled\|idle\|needs-input\|reported\|closed [--any] [--timeout 10m]` · `agents watch` · `agents stop <agent> [--end]` · `agents report "…"` | For an agent the person made an Orchestrator ([guide](../../../../../docs/guides/orchestrator.md)): start agents for its mission within the grant's ceiling, and drive only those; for an agent it started: talk to its parent and report its task. Without a grant, `spawn` returns `grant_required` (exit 4) and creates nothing; past the caller's lineage, refused (exit 4); above the ceiling or over the limits (exit 1, saying why: 4 KB, six messages a minute to one agent). `wait` exits 5 on timeout; the agents keep running. Never approves, answers or accepts. |
-| `mission why EVENT` | Follow the event to its causes and inspect the matching rules in the pinned process. |
-| `mission cancel MISSION [--reason TEXT]` | Stop its agents and pending actions. Workspaces and evidence stay available. |
-| `mission start --from owner/repo#N [--workspace new\|same] [--autonomy 3\|4] [--process PRESET] [--role ROLE=provider[:model]]` | Start an issue-backed mission and print its ID. The default issue-to-pr process starts its planner and waits for a critiqued contract before dispatching workers. Repeat with the same `--key` to recover the original mission. |
-| `mission plan <file\|->` · `mission approve <mission> [--plan ID] [--cap $] [--wip N] [--note …]` · `mission reject <mission> --note …` · `mission budget <mission> --cap $` | An orchestrator proposes its plan (YAML or JSON: summary; tasks with key, title, brief, role, permission, workspace, paths, estimate_usd, after); the person approves it with a cap and a fan-out, rejects it, or raises the tree's budget. An agent's `approve`/`reject`/`budget` is refused (exit 4). |
-| `lease claim <path> [--exclusive] [--ttl 2h] [--task ID] [--reason …]` · `lease release <id\|path>` · `lease ls` | An agent's advisory lease on the paths its task changes (an orchestrator's, also for its agents' tasks). A claim meeting another task's exclusive lease is refused, naming it; an edit inside one anyway is recorded as an overlap after the turn. Nothing is locked. |
+| `conversation new --title T (--brief B\|-\|--brief-artifact ID) [--workspace same\|new [--repo OWNER/NAME] [--start-from B]] [--provider P] [--profile ID] [--model M] [--reason WHY] [--timeout 90s] [--no-wait]` | For agents: ask the person to start a conversation, when they ask you to ([guide](../../../../../docs/guides/orchestrator.md#ask-an-agent-to-start-another-conversation)). The request waits in this conversation, the Inbox and on a paired phone: **Start**, **Edit…** or **Deny**. The new conversation is a peer, in this workspace or (`--workspace new`) one with new branches from it; its first message is the brief (an artifact's, with `--brief-artifact`) and who asked for it. Waits for the answer: started, with its conversation id (exit 0), declined with the reason (exit 4), no answer yet (exit 5, the answer comes later as a message). At most 3 wait at once per conversation. |
 | `wait <conversation> --until idle\|needs-input [--timeout 30m]` | Block until reached (exit 0); exit 5 on timeout; exit 1 if the turn failed, or ended without asking when waiting for input. |
 | `wait <command> [--timeout 30m]` | Block until a command ends: prints the result its `lazybox run` would have printed and exits with the command's status; exit 5 if it still runs after the timeout. Inside an agent, its own commands only. |
 | `watch <conversation\|workspace> [--since CURSOR\|DURATION] [--tail N]` | Follow events live as a timeline: time, agent or sub-agent, event, short text; streamed message deltas are folded into one line. Shows the last `--tail` (20) events first; `--since 0`/`--since 10m` replays from a cursor or a time. A workspace follows every live conversation and picks up new ones. `--json` prints NDJSON, one record per journal record (deltas included, `replay: true` for history). Colour only on a terminal, never with `NO_COLOR`. |
 | `debug <conversation> [--events N]` | Diagnosis from the journal and the Runner's state: busy/queued/fault/status, pending requests, sub-agents, the last N lifecycle events (turns, accepted operations, receipts, failures, re-attachments, agent status) and findings in plain words — "the last turn ended by an interrupt you sent at 16:59", "fault X blocks messages", "a message has been queued behind the running turn for 5m", "no event for 12m while a turn runs". |
-| `mission [ls\|show ID\|new TITLE --brief B\|accept ID TASK\|reject ID TASK --note N]` | Missions and their tasks; accept or reject work at a task's gate. |
+| `mission pilot\|review …` · `mission ls\|show ID` | Planned missions ([MISSIONS.md](../../../../../MISSIONS.md)): `lazybox mission pilot help` lists the verbs. `ls` and `show` read retired legacy missions. |
 | `shot [window\|PANEL] [--out FILE]` | PNG of the window or one panel, taken by the desktop app (a browser tab cannot). Default `./lazybox-shot-<time>.png`; `--out -` writes to stdout. |
 | `actions [ls\|validate [FILE]\|schema\|path\|init\|run ID [--conversation C]]` | Your actions and hooks file (`POWER.md`): list what loaded and its problems by line, check a file locally (exit 2 on errors), print the JSON Schema, create the file, or have the window run an action. |
 | `hooks [ls\|runs\|test ID\|log RUN]` | Your hooks, their recent runs, a test run with its output, a run's output. |
@@ -151,10 +145,10 @@ On the host, run by `ssh` as your own login:
 | `link owners [ls\|add\|revoke KEY-ID]` | The client keys with owner access (`<state>/owners.json`); a revoke ends that key's links within a second |
 | `link up [--service auto\|none]` | Make sure the Runner runs: the registered one, else the release's launchd service, else started detached for this login |
 
-`lazybox schema [actions|process|workspace|keys|settings|layout|theme] [--write DIR]` prints (or
+`lazybox schema [actions|workspace|keys|settings|layout|theme] [--write DIR]` prints (or
 writes, for an editor) the JSON Schemas of the files a person writes. They
 ship with the CLI and are identified by `urn:lazybox:schema:…` ids, never a
-web address; a process file names `process.schema.json` beside it.
+web address.
 
 `LAZYBOX_SERVICE_LABEL` selects another launchd label, with state, logs and a
 locator of its own: the release smoke test installs a test service that way.
@@ -227,10 +221,9 @@ ID` from your own terminal); `lazybox delivery publish [--id ID]` keeps it as
 a versioned report artifact; `lazybox delivery review <criterion>
 passed|failed` records a contract-bound reviewer's verdict.
 
-`lazybox process validate|show|explain EVENT|events|schema` checks the
-orchestration process file (`.lazybox/process.yaml`, see
-`ORCHESTRATION.md` §4) from files alone; with `--workspace` it asks the
-Runner. It is implemented in `internal/process`.
+`lazybox mission ls|show ID` reads retired legacy missions; every other legacy
+mission verb, `lazybox agents`, `lazybox lease` and `lazybox process` are
+retired ([MISSIONS.md](../../../../../MISSIONS.md#legacy-missions-retired)).
 
 `lazybox review verify --name NAME --member REPOSITORY --expected TEXT [--regression TEXT] -- COMMAND [ARGS...]` registers a frozen acceptance check in the caller’s active Behavior verification review. It returns the base and candidate managed-command IDs as JSON. `lazybox review list --json` includes recorded checks and current results.
 

@@ -41,9 +41,9 @@ import './new-task.css';
 
 /** The work item a task starts from (an issue), and whether its comments go to the agent. */
 type ItemChoice = { provider: string; key: string; kind?: string };
-type Draft = {mission?: boolean; planned?: boolean; cap?: string; prompt: string; identities: string[]; empty: boolean; name?: string; branch?: string; /** The branch each repository starts from, chosen in this sheet. */ starts?: Record<string, string>; provider: string; profile: string; model?: string; effort?: string; gateway?: string; mode: TaskMode; behaviorProfile?: string; item?: ItemChoice; withoutComments?: boolean };
+type Draft = {planned?: boolean; cap?: string; prompt: string; identities: string[]; empty: boolean; name?: string; branch?: string; /** The branch each repository starts from, chosen in this sheet. */ starts?: Record<string, string>; provider: string; profile: string; model?: string; effort?: string; gateway?: string; mode: TaskMode; behaviorProfile?: string; item?: ItemChoice; withoutComments?: boolean };
 /** `message` is what is sent: the prompt, then the item's quoted context when there is one. */
-type Plan = { mission?: boolean; planned?: boolean; cap?: string; prompt: string; message: string; name: string; branch: string; identities: string[]; starts: Record<string, string>; empty: boolean; provider: string; profileId: string; model: string; effort: string; gateway: string; mode: TaskMode; behaviorProfile: string; agent: string; item?: ItemChoice };
+type Plan = { planned?: boolean; cap?: string; prompt: string; message: string; name: string; branch: string; identities: string[]; starts: Record<string, string>; empty: boolean; provider: string; profileId: string; model: string; effort: string; gateway: string; mode: TaskMode; behaviorProfile: string; agent: string; item?: ItemChoice };
 type Progress = (message: string) => void;
 /** Where a start got to, so trying again picks up there instead of making a second workspace. */
 type Attempt = { spec: string; requestKey: string; operationId: string; collectionId?: string; sessionId?: string; sent?: boolean; message?: string;
@@ -79,11 +79,6 @@ async function startTask(api: RunnerClient, plan: Plan, attempt: Attempt, progre
       spendCapMicrousd:BigInt(Math.round(Number(plan.cap)*1_000_000)),
     });
     return {collectionId:mission.coordinatorWorkspace, sessionId:mission.coordinatorSession};
-  }
-  if (plan.mission && plan.item) {
-    progress('Starting the mission…');
-    const mission = await api.createMission({requestKey:attempt.operationId,collectionId:attempt.collectionId,startFrom:plan.item.key,title:plan.name,brief:plan.prompt,preset:'issue-to-pr',roleBindings:{worker:plan.provider+(plan.model ? ':'+plan.model : '')}});
-    return {collectionId:mission.collectionId,sessionId:''};
   }
   if (!attempt.sessionId) {
     progress(`Starting ${plan.agent}…`);
@@ -284,7 +279,7 @@ function NewTaskSheet({ ref, viewState, failure, pickIssue = 0, onClose, onStart
   // Item text is untrusted: the Runner default never gives it full access.
   const runnerPermission = settings?.permission || info?.defaultPermission || '';
   const safe = item ? itemSafeMode(draft.mode, runnerPermission) : { mode: draft.mode, guarded: false };
-  const readOnly = behaviorProfile === CHECK_IN_FIRST || (item?.kind === 'pull_request' && !draft.prompt.trim() && !draft.mission);
+  const readOnly = behaviorProfile === CHECK_IN_FIRST || (item?.kind === 'pull_request' && !draft.prompt.trim());
   const context = itemState.detail ? (draft.withoutComments ? itemState.detail.contextWithoutComments : itemState.detail.context) : '';
   const message = item ? itemMessage(draft.prompt, item, context) : draft.prompt;
 
@@ -316,7 +311,7 @@ function NewTaskSheet({ ref, viewState, failure, pickIssue = 0, onClose, onStart
     if (draft.planned && (!Number.isSafeInteger(Math.round(Number(draft.cap)*1_000_000)) || Number(draft.cap)<0.000001 || draft.empty)) {
       setError('Choose a repository and a positive mission spend cap.'); return undefined;
     }
-    return {planned:!!itemRef && draft.planned, cap:draft.cap, mission:!!itemRef && draft.mission, prompt: draft.prompt, message, name, branch, identities: draft.empty ? [] : draft.identities, starts: draft.empty ? {} : startsFor(draft.identities, draft.starts || {}), empty: draft.empty, provider: draft.provider, profileId, model: draft.model || '', effort: draft.effort || '', gateway: draft.gateway || '', mode: readOnly ? 'read-only' : safe.mode as TaskMode, behaviorProfile, agent, item: itemRef ? { provider: itemRef.provider, key: itemRef.key } : undefined };
+    return {planned:!!itemRef && draft.planned, cap:draft.cap, prompt: draft.prompt, message, name, branch, identities: draft.empty ? [] : draft.identities, starts: draft.empty ? {} : startsFor(draft.identities, draft.starts || {}), empty: draft.empty, provider: draft.provider, profileId, model: draft.model || '', effort: draft.effort || '', gateway: draft.gateway || '', mode: readOnly ? 'read-only' : safe.mode as TaskMode, behaviorProfile, agent, item: itemRef ? { provider: itemRef.provider, key: itemRef.key } : undefined };
   };
 
   const start = async (inBackground: boolean) => {
@@ -423,8 +418,7 @@ function NewTaskSheet({ ref, viewState, failure, pickIssue = 0, onClose, onStart
           </p>}
         {pickerOpen && !itemRef && <ItemPicker onPick={picked => picked.ref && attach({ provider: picked.ref.provider, key: picked.ref.key })} onClose={() => { setPickerOpen(false); prompt.current?.focus(); }}/>}
       </div>
-      {itemRef && <label className="new-task-label"><input type="checkbox" disabled={busy} checked={!!draft.mission} onChange={e=>change({mission:e.target.checked, planned:false})}/>Run as a mission</label>}
-      {itemRef && <label className="new-task-label"><input type="checkbox" disabled={busy} checked={!!draft.planned} onChange={e=>change({planned:e.target.checked, mission:false, cap:draft.cap || '5'})}/>Run as a planned mission</label>}
+      {itemRef && <label className="new-task-label"><input type="checkbox" disabled={busy} checked={!!draft.planned} onChange={e=>change({planned:e.target.checked, cap:draft.cap || '5'})}/>Run as a planned mission</label>}
       {itemRef && draft.planned && <label className="new-task-label">Mission spend cap (USD)<input type="number" min="0.000001" step="any" required value={draft.cap || ''} onChange={e=>change({cap:e.target.value})}/></label>}
       {itemRef && !another && <StartedNotice refValue={itemRef} workspaces={startedFrom}
         onOpen={workspace => { if (unsent) unsent = { ...unsent, item: undefined, withoutComments: false }; onClose(); onStarted({ collectionId: workspace.id, sessionId: '', commandId: '' }); }}

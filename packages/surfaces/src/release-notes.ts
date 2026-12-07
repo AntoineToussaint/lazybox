@@ -9,6 +9,17 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-07.2',
+    date: '2026-12-07',
+    title: 'Learning: Know Me and Lessons',
+    items: [
+      { title: 'Clone Me is now Know Me', body: 'One page replaces the old dialog: who you are (the same About you as Settings), your style, verification and what to ask you about as short items that show where each came from, with Edit and Delete. *Answer routine questions for me* is a switch, and a log shows each question it answered for you, why, and those it left to you.' },
+      { title: 'Compound Engineering is now Lessons', body: 'Settings → Learning gathers every proposed lesson from every workspace in one inbox, with its evidence. Accept turns repository lessons into a pull request editing AGENTS.md, from a fresh workspace, never your checkout; Reject is remembered; a review that finds nothing says so.' },
+      { title: 'Review work for lessons when you close it', body: 'Archiving or deleting a workspace, or archiving a conversation, asks whether to review it first. Yes opens a conversation that summarizes the work and proposes instruction edits for you to approve; *Review for lessons* in the menus starts one any time.' },
+      { title: 'Remember a rule when you say it', body: 'When you state a lasting rule in a conversation, a chip under your message offers to remember it for this repository (a lesson to approve) or just for you (Know Me).' },
+    ],
+  },
+  {
     id: '2026-12-07.1',
     date: '2026-12-07',
     title: 'Bundled extensions stay current',
@@ -147,7 +158,7 @@ export const releaseNotes: readonly Release[] = [
       { group: 'Home checkouts and your terminal', title: 'Run what the agent hands back', body: 'When an agent finishes with something only you can run, its last message gets a button per command: Run in api home, or Run in your home folder for a login. The ⌄ beside it opens your own terminal app with the command copied, or copies it. When it ends, Tell Claude it\'s done sends how it went.' },
       { group: 'Home checkouts and your terminal', title: 'Agents know where it is', body: 'Agents are told each repository\'s home, that it is yours, to use it rather than a temporary clone, and to hand logins back to you in so many words. lazybox repos and lazybox repo home api print the paths.' },
       { group: 'Chat and Send now', title: 'Agents stop polling for their test runs', body: 'A test run, a check or a build is no longer taken for a server because it opens a port, so the agent gets its result directly. When a command an agent left in the background ends, Lazybox sends the agent the result (shown in the conversation as *Background command ended*), and `lazybox wait <command>` blocks until it ends. Agents no longer loop on `sleep` to find out.' },
-      { group: 'Chat and Send now', title: 'Tell your agents who you are', body: 'Settings → Agents & workspaces → About you holds your background, your expertise per area (new to it, working knowledge, expert), your strengths, what you are growing in and how you want to be answered. Every agent pitches its explanations to it, and is told it is no reason to agree with you. Know Me\'s interview can learn entries from your conversations, and agents can propose one on a card in the conversation: each quotes a message you sent, and nothing is saved until you add it. After six months you are asked whether it is still accurate.' },
+      { group: 'Chat and Send now', title: 'Tell your agents who you are', body: 'Settings → Agents & workspaces → About you holds your background, your expertise per area (new to it, working knowledge, expert), your strengths, what you are growing in and how you want to be answered. Every agent pitches its explanations to it, and is told it is no reason to agree with you. Clone Me\'s interview can learn entries from your conversations, and agents can propose one on a card in the conversation: each quotes a message you sent, and nothing is saved until you add it. After six months you are asked whether it is still accurate.' },
       { group: 'Chat and Send now', title: 'Responsive character-by-character input', body: 'Desktop draft saves run in the background and combine pending versions during rapid typing. Enabling Edit Messages no longer makes every character re-render the conversation list.' },
       { group: 'Chat and Send now', title: 'Switch models mid-turn', body: 'Let the current reply finish or stop and resend its original prompt and attachments on the newly selected model.' },
       { group: 'Chat and Send now', title: 'Follow the newest reply', body: 'Scrolling to the bottom resumes following when new turns arrived while you were reading earlier messages.' },
@@ -228,7 +239,7 @@ export const releaseNotes: readonly Release[] = [
       { group: 'Extensions', title: 'Extensions stay beside your work', body: 'Opening an extension no longer hides your other panels. Commands you start from one run in its own panel with their progress and result, never take over your terminal, and keep running if you close the panel.' },
       { group: 'Extensions', title: 'Safer Go cache cleanup', body: 'Disk Cleanup asks in a dialog that warns about running builds and tests. Opening it from the low-disk alert hides the alert.' },
       { group: 'Extensions', title: 'Clean selected disk items', body: 'Disk Cleanup can open a fresh interactive scan on the Runner. Select the items to remove, confirm, and see what the cleaner actually removed.' },
-      { group: 'Extensions', title: 'Keep workflow evidence and sources visible', body: 'Archive reviews and Know Me can recover the initiating prompt after large tool output. Handoff Brief identifies unavailable or incomplete sources, and Workspace Bootstrap lists stopped setup scripts under Needs attention.' },
+      { group: 'Extensions', title: 'Keep workflow evidence and sources visible', body: 'Archive reviews and Clone Me can recover the initiating prompt after large tool output. Handoff Brief identifies unavailable or incomplete sources, and Workspace Bootstrap lists stopped setup scripts under Needs attention.' },
       { group: 'Extensions', title: 'Browse every extension in one catalog', body: 'Open Extensions to see installed and available plugins, preview their interfaces, review access, and open an enabled panel.' },
       { group: 'Extensions', title: 'Panels you add', body: 'An extension is a panel you write in HTML, JavaScript and CSS. It runs in a sandbox and does only what you allow, which Lazybox shows you in words first; the Agent board and the Cost dashboard are examples.' },
       { group: 'Extensions', title: 'Hooks for pull requests', body: 'pr.opened, pr.checks-passed, pr.approved and pr.merged join the events your hooks can react to.' },

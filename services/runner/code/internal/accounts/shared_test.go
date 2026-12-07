@@ -2,6 +2,8 @@ package accounts
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -371,5 +373,52 @@ func TestACleanSubscriptionInheritsThePersonsConfiguration(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(store, "claude", "agents", "critic.md")); err == nil {
 		t.Fatal("a removed personal entry is still shared")
+	}
+}
+
+// The person removes their settings after subscriptions were linked to
+// them: each subscription gets its own settings back at its next start
+// (before any agent), and one that had none is left with none, never with
+// a dangling link.
+func TestRemovingThePersonsSettingsRestoresEachSubscriptions(t *testing.T) {
+	root := t.TempDir()
+	store := SharedStore(root)
+	own := filepath.Join(root, "home", ".claude")
+	put(t, filepath.Join(own, "settings.json"), `{"model":"opus"}`, time.Now())
+	had := profile(root, "claude-had", "claude")
+	put(t, filepath.Join(had.Home, "settings.json"), `{"hooks":{"Stop":[]}}`, time.Now().Add(-time.Hour))
+	none := profile(root, "claude-none", "claude")
+	if err := os.MkdirAll(none.Home, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []Profile{had, none} {
+		if _, err := Share(store, p, Personal{Claude: own}); err != nil {
+			t.Fatal(err)
+		}
+		linkedTo(t, filepath.Join(p.Home, "settings.json"), filepath.Join(store, "claude", "settings.json"))
+	}
+	if err := os.Remove(filepath.Join(own, "settings.json")); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []Profile{had, none} {
+		if _, err := Share(store, p, Personal{Claude: own}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	info, err := os.Lstat(filepath.Join(had.Home, "settings.json"))
+	if err != nil || !info.Mode().IsRegular() || read(t, filepath.Join(had.Home, "settings.json")) != `{"hooks":{"Stop":[]}}` {
+		t.Fatalf("the subscription's own settings were not restored: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(none.Home, "settings.json")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("a subscription without settings of its own keeps %v", err)
+	}
+	// The person's settings come back: shared again, the subscription's kept aside again.
+	put(t, filepath.Join(own, "settings.json"), `{"model":"opus"}`, time.Now())
+	if _, err := Share(store, had, Personal{Claude: own}); err != nil {
+		t.Fatal(err)
+	}
+	linkedTo(t, filepath.Join(had.Home, "settings.json"), filepath.Join(store, "claude", "settings.json"))
+	if saved, _ := filepath.Glob(filepath.Join(store, "backups", "claude-had", "settings.json.*")); len(saved) != 1 {
+		t.Fatalf("backups %v", saved)
 	}
 }

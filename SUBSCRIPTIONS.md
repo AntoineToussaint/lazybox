@@ -477,7 +477,10 @@ or carry a credential (`env`, `apiKeyHelper`, `forceLoginMethod`,
 `otelHeadersHelper`, `primaryApiKey`), nor Lazybox's own connectors setting
 or plugins (`enabledPlugins`, `extraKnownMarketplaces`: plugins are not
 shared). A subscription's own `settings.json` is moved to `shared/backups/`
-and replaced by a link to that copy. The person's directory is read, never
+and replaced by a link to that copy. If the person removes their
+`settings.json`, the store's copy goes too, and each subscription gets its
+own back (the newest kept aside) at its next agent start, before the agent
+runs; one that had none is left with none, never a dangling link. The person's directory is read, never
 written. Where the store already holds a subscriptions' version of an entry,
 that version stays the shared one and the difference is logged. Lazybox's own
 session settings (permission mode, connectors) still apply on top, and a

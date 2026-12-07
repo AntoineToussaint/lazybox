@@ -62,12 +62,12 @@ type sharedEntry struct {
 
 // SharedReport is what one Share did, for the Runner's log.
 type SharedReport struct {
-	Linked, Adopted, Merged, BackedUp, Personal int
-	Skipped                                     []string
+	Linked, Adopted, Merged, BackedUp, Personal, Restored int
+	Skipped                                               []string
 }
 
 func (r SharedReport) String() string {
-	return fmt.Sprintf("%d linked, %d moved to the shared store, %d merged, %d backed up, %d from the person's own configuration", r.Linked, r.Adopted, r.Merged, r.BackedUp, r.Personal)
+	return fmt.Sprintf("%d linked, %d moved to the shared store, %d merged, %d backed up, %d from the person's own configuration, %d restored", r.Linked, r.Adopted, r.Merged, r.BackedUp, r.Personal, r.Restored)
 }
 
 // Personal locates the person's own provider configuration: Claude Code's
@@ -225,6 +225,28 @@ func (s sharer) personalLayer(own string, p Profile) error {
 	return errors.Join(errs...)
 }
 
+// withdrawDerived reconciles a subscription's link to a derived file: once
+// the store no longer has it (the person removed their settings), the link
+// is removed and the subscription's own version, kept aside when the link
+// was made, comes back. Without one, the subscription has none, as before.
+func (s sharer) withdrawDerived(home, store, rel string) error {
+	if _, err := os.Stat(store); err == nil || !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err := os.Remove(home); err != nil {
+		return err
+	}
+	saved, _ := filepath.Glob(filepath.Join(s.backup, rel+".*"))
+	sort.Strings(saved) // stamped: the last is the newest
+	for i := len(saved) - 1; i >= 0; i-- {
+		if info, err := os.Lstat(saved[i]); err == nil && info.Mode().IsRegular() {
+			s.report.Restored++
+			return moveEntry(saved[i], home)
+		}
+	}
+	return nil
+}
+
 // seed links the store's entry to the person's own where the store has
 // none: the person's later changes reach every subscription.
 func (s sharer) seed(own, store string) error {
@@ -356,6 +378,9 @@ func (s sharer) share(e sharedEntry) error {
 	case err == nil && info.Mode()&fs.ModeSymlink != 0:
 		target, err := os.Readlink(home)
 		if err == nil && filepath.Clean(target) == store {
+			if e.Kind == sharedDerived {
+				return s.withdrawDerived(home, store, e.Home)
+			}
 			return nil
 		}
 		// The person's own link: theirs to keep.

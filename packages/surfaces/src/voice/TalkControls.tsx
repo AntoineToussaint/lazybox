@@ -1,6 +1,6 @@
 import type { AgentEvent } from '@lazybox/protocol';
 import { requestSummary } from '../attention';
-import { acceptsSpeaker, focus, onQuietMicrophoneRequest, quickEnabled, quickKey, useFloorValue, write, type Speaker } from './voice-floor';
+import { onQuietMicrophoneRequest, type Speaker } from './voice-floor';
 import { cloudVoices } from './cloud-speech';
 import { useEffect, useRef, useState } from 'react';
 import type { SpeechVoice, ViewStateStore } from '@lazybox/platform';
@@ -9,14 +9,11 @@ import { speakableText } from './voice-model';
 import { cancelDictation, readAloud, startDictation, pendingSpeechKey, synthesizer, yieldQuietTalk, workspaceVoice, saveWorkspaceVoice, useVoicePreferences, useVoiceState } from './voice-session';
 import { wisprRecognizer } from './wispr-recognizer';
 
-export function TalkControls({ pending, speaker, conversation, sessionID, workspace, store, busy, send, exit, expanded, expand, reply, ended }: {
-  pending?: AgentEvent; speaker: Speaker; conversation: string; sessionID: string; workspace: string; store?: ViewStateStore; busy: boolean; send(text: string): Promise<boolean>; exit(): void;
+export function TalkControls({ pending, speaker, sessionID, workspace, store, busy, send, exit, expanded, expand, reply, ended }: {
+  pending?: AgentEvent; speaker: Speaker; sessionID: string; workspace: string; store?: ViewStateStore; busy: boolean; send(text: string): Promise<boolean>; exit(): void;
   expanded: boolean; expand(): void; reply: string; ended: bigint;
 }) {
   useEffect(() => onQuietMicrophoneRequest(yieldQuietTalk), []);
-  const selectedFocus = useFloorValue(focus);
-  const allowKey = quickKey(speaker, conversation);
-  const permitted = useFloorValue(() => String(quickEnabled(allowKey))) === 'true';
   const playback = useRef<AbortController | undefined>(undefined);
   const { api } = useRunner();
   const [preferences, savePreferences] = useVoicePreferences(store);
@@ -65,7 +62,7 @@ export function TalkControls({ pending, speaker, conversation, sessionID, worksp
     void readAloud(speakableText(reply, preferences.readReplies === 'summary' ? 'summary' : 'full'), selectedVoice, api, speaker, control.signal, sessionID + ':' + ended).finally(() => { if (mounted.current) setSpeaking(false); });
   }, [ended, reply, talkBack, selectedVoice]);
   useEffect(() => {
-    if (requestNotice || waiting || busy || speaking || !acceptsSpeaker(speaker)) return;
+    if (requestNotice || waiting || busy || speaking) return;
     let live = true, ownsCapture = false;
     const current = latest.current;
     void startDictation({ mode: 'toggle', target: {
@@ -88,9 +85,9 @@ export function TalkControls({ pending, speaker, conversation, sessionID, worksp
       },
     } }).then(started => { if (!started && live && !ownsCapture) latest.current.exit(); });
     return () => { live = false; if (ownsCapture) cancelDictation(); };
-  }, [api, waiting, busy, speaking, round, ended, selectedFocus, requestNotice]);
+  }, [api, waiting, busy, speaking, round, ended, requestNotice]);
   return <div ref={panel} className="talk-panel">
-    <div role="status">{requestNotice || (!acceptsSpeaker(speaker) ? 'Outside voice focus' : speaking ? (voice.reading ? 'Speaking' : 'Waiting to speak') : waiting || busy ? 'Working' : voice.phase === 'stopping' ? 'Transcribing' : voice.phase === 'listening' ? 'Listening' : 'Starting microphone…')}</div>
+    <div role="status">{requestNotice || (speaking ? (voice.reading ? 'Speaking' : 'Waiting to speak') : waiting || busy ? 'Working' : voice.phase === 'stopping' ? 'Transcribing' : voice.phase === 'listening' ? 'Listening' : 'Starting microphone…')}</div>
     {!expanded && !talkBack && reply && <p className="talk-reply">{reply}</p>}
     <div className="talk-actions">
       <label><input type="checkbox" checked={talkBack} onChange={event => {
@@ -104,7 +101,6 @@ export function TalkControls({ pending, speaker, conversation, sessionID, worksp
           {cloudVoices.map(name => <option key={name} value={'openai:' + name}>{name}</option>)}
         </optgroup>
       </select></label>}
-      <label><input type="checkbox" checked={permitted} onChange={event => write(allowKey, event.target.checked ? '1' : '')}/> Allow quick questions from this agent</label>
       <button type="button" onClick={expand}>{expanded ? 'Hide history' : 'Show history'}</button>
       <button type="button" onClick={exit}>End Talk</button>
     </div>

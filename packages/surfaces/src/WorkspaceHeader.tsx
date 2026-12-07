@@ -1,4 +1,3 @@
-import { VoiceFocus } from './voice/VoiceFocus';
 import { HelpItems, HelpMenu } from './HelpMenu';
 import type { Collection, InfoResponse } from '@lazybox/protocol';
 import type { AppHost, ViewStateStore } from '@lazybox/platform';
@@ -72,7 +71,6 @@ export function WorkspaceHeader({ onBack, app, pages, selectedPage, missions, on
   // A phone's header has room for the essentials: Files, Terminal and Help go into ⋯
   // (hidden by CSS at once as the window narrows, listed in ⋯ here).
   const phone = useMediaQuery(PHONE);
-  const compactFocus = useMediaQuery('(max-width: 1400px)');
   // New task where this window can start one (a workspace's own window cannot: it has no sheet).
   const keymap = useKeymap(viewState);
   useActionRevision();
@@ -80,7 +78,6 @@ export function WorkspaceHeader({ onBack, app, pages, selectedPage, missions, on
   const taskKeys = fixedWorkspace ? undefined : keysOf('task.new');
   const channel = useWindowChannel(app);
   const workspaceName = workspaceID ? collections.find(workspace => workspace.id === workspaceID)?.name || "Current workspace" : "No workspace selected";
-  const voiceFocus = <VoiceFocus collections={collections} runner={info?.runnerId}/>;
   // The window's title bar in the desktop app (title-bar.ts): its empty parts move the window.
   return <header className="workspace-header" data-window-drag-region="deep">
     {!missions && <button className="mobile-navigation-button icon-button" aria-label="Open workspace navigator" aria-expanded={navigatorOpen} onClick={onOpenNavigator}><Icon name="sidebar"/></button>}
@@ -96,7 +93,6 @@ export function WorkspaceHeader({ onBack, app, pages, selectedPage, missions, on
       {!fixedWorkspace && <button className={settings && !extensionsOpen ? 'selected' : ''} aria-current={settings && !extensionsOpen ? 'page' : undefined} onClick={onOpenSettings}>Settings</button>}
     </nav>
     <div className="workspace-header-actions">
-      {!compactFocus && voiceFocus}
       <AttentionCenter collections={collections} selection={selection} viewState={viewState} onOpen={onOpenAttention}/>
       {!missions && (taskKeys !== undefined || !workspaceID) && <span className="new-work-split" role="group" aria-label="Start work">
         {taskKeys !== undefined && <button className="toolbar-action new-task-action" disabled={!actionEnabled('task.new')} aria-label="New task" title={`New task: repositories, an agent and what to do${taskKeys ? ` (${taskKeys})` : ''}`} onClick={() => runAction('task.new')}><Icon name="plus"/><span>New task</span>{taskKeys && <kbd>{taskKeys}</kbd>}</button>}
@@ -112,7 +108,6 @@ export function WorkspaceHeader({ onBack, app, pages, selectedPage, missions, on
         <button disabled={settings} onClick={onToggleConfiguring}>Layout configuration</button>
         {!settings && workspaceID && !phone && <button onClick={onShowChanges}>Review changes</button>}
         {!settings && workspaceID && <button className="workspace-pulls-overflow" onClick={() => onShowModule('pulls')}>Pull requests in {workspaceName}</button>}
-        {compactFocus && voiceFocus}
         {phone && <>
           <small className="action-menu-heading">{workspaceName}</small>
           <button disabled={settings || !workspaceID} onClick={onShowChanges}>Review changes</button>

@@ -61,19 +61,14 @@ func (b *Bench) MaintainMissions(ctx context.Context, action string) (MissionMai
 		if busy {
 			return status, errors.New("waiting for the last legacy driver operation")
 		}
-		for _, a := range b.Work.Attempts() {
-			if a.Attempt.Execution != "" && b.Active(a.Attempt.Execution) {
-				return status, errors.New("a legacy attempt is still running")
-			}
-		}
 		if err := statecompat.RequireCurrent(b.Config.State); err != nil {
 			return status, err
 		}
-		if err := b.Work.Retire(); err != nil {
+		if err := b.Legacy.Retire(); err != nil {
 			return status, err
 		}
 	case "quiesce":
-		if b.Work.Frozen() {
+		if b.Legacy.Retired() {
 			return status, errors.New("legacy history has been retired; downgrade to a legacy writer is closed")
 		}
 		for _, st := range b.Planned.List() {
@@ -133,10 +128,10 @@ func (b *Bench) MaintainMissions(ctx context.Context, action string) (MissionMai
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return status, err
 	}
-	for _, m := range b.Work.Missions() {
-		if m.Err != nil || m.State == nil {
+	for _, m := range b.Legacy.Missions() {
+		if m.Err != nil {
 			status.UnreadableLegacy++
-		} else if !m.State.Deleted && !m.State.Stopped && !m.State.Accepted {
+		} else if m.Active() {
 			status.ActiveLegacy++
 		}
 	}
@@ -146,7 +141,7 @@ func (b *Bench) MaintainMissions(ctx context.Context, action string) (MissionMai
 			status.ActivePlanned++
 		}
 	}
-	if action == "preflight" && !b.Work.Frozen() {
+	if action == "preflight" && !b.Legacy.Retired() {
 		all := b.Planned.List()
 		status.Quiesced = len(all) > 0
 		for _, m := range all {
@@ -163,7 +158,7 @@ func (b *Bench) MaintainMissions(ctx context.Context, action string) (MissionMai
 			status.Quiesced = lowered
 		}
 	}
-	status.LegacyRetired = b.Work.Frozen()
+	status.LegacyRetired = b.Legacy.Retired()
 	return status, nil
 }
 func (b *Bench) quiescePlannedActor(ctx context.Context, id string) error {

@@ -68,11 +68,6 @@ func (b *Bench) continuable(e *Execution) error {
 	if e.Purpose != "" && e.Purpose != agent.Coding {
 		return fmt.Errorf("%w: only a coding conversation is continued elsewhere", ErrContinuation)
 	}
-	if b.Work != nil {
-		if _, child := b.Work.ParentOf(conversationOf(e)); child {
-			return fmt.Errorf("%w: an agent its orchestrator started is not continued elsewhere", ErrContinuation)
-		}
-	}
 	return nil
 }
 

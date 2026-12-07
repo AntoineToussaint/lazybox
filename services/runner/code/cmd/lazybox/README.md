@@ -145,10 +145,10 @@ On the host, run by `ssh` as your own login:
 | `link owners [ls\|add\|revoke KEY-ID]` | The client keys with owner access (`<state>/owners.json`); a revoke ends that key's links within a second |
 | `link up [--service auto\|none]` | Make sure the Runner runs: the registered one, else the release's launchd service, else started detached for this login |
 
-`lazybox schema [actions|process|workspace|keys|settings|layout|theme] [--write DIR]` prints (or
+`lazybox schema [actions|workspace|keys|settings|layout|theme] [--write DIR]` prints (or
 writes, for an editor) the JSON Schemas of the files a person writes. They
 ship with the CLI and are identified by `urn:lazybox:schema:…` ids, never a
-web address; a process file names `process.schema.json` beside it.
+web address.
 
 `LAZYBOX_SERVICE_LABEL` selects another launchd label, with state, logs and a
 locator of its own: the release smoke test installs a test service that way.

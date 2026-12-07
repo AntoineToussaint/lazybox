@@ -684,51 +684,8 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 	if req.TemplateID != "" && (req.Scope != reviews.ScopeChanges || b.Checkpoints == nil) {
 		return nil, reviews.Run{}, errors.New("review templates need workspace changes and code checkpoints")
 	}
-	var required []work.BaselineMember
-	var missionID, taskID, attemptID string
-	var contract *work.PlanContract
-	if b.Work != nil {
-		for _, at := range b.Work.Attempts() {
-			if at.Attempt.Conversation != conversationOf(source) || (req.MissionID != "" && (req.MissionID != at.Mission || req.TaskID != at.Task || req.AttemptID != at.Attempt.ID)) {
-				continue
-			}
-			missionID, taskID, attemptID = at.Mission, at.Task, at.Attempt.ID
-			state, err := b.Work.Mission(at.Mission)
-			if err != nil {
-				return nil, reviews.Run{}, err
-			}
-			if entry, plan := state.ApprovedTaskPlan(at.Attempt.Grant, at.Task); plan != nil {
-				contract = plan.Contract
-				if entry.Workspace == "pinned" {
-					required = plan.Baseline
-				}
-			}
-			break
-		}
-	}
-	if req.MissionID != "" && attemptID == "" {
-		return nil, reviews.Run{}, errors.New("mission review assignment has changed")
-	}
-	bound := contract != nil && req.Scope == reviews.ScopeChanges
-	var heads map[string]string
-	if bound {
-		members, err := b.planBaseline(ctx, workspace.ID)
-		if err != nil {
-			return nil, reviews.Run{}, fmt.Errorf("commit the candidate before requesting a Mission changes review: %w", err)
-		}
-		repos := map[string]string{}
-		for _, m := range members {
-			repos[m.Name] = m.Repository
-		}
-		for _, m := range required {
-			if repos[m.Name] != m.Repository {
-				return nil, reviews.Run{}, fmt.Errorf("required Mission member %q is missing or changed", m.Name)
-			}
-		}
-		heads = map[string]string{}
-		for _, m := range members {
-			heads[m.Name] = m.Commit
-		}
+	if req.MissionID != "" {
+		return nil, reviews.Run{}, errors.New("legacy mission reviews are retired; planned missions review through their council (MISSIONS.md)")
 	}
 	var scope reviewScope
 	if artifactScope {
@@ -738,7 +695,7 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 		}
 		scope.label = "Artifact " + doc.Title
 		scope.diff = quotedArtifact(doc)
-	} else if req.TemplateID == "" && !bound {
+	} else if req.TemplateID == "" {
 		scope, err = b.scopeOf(ctx, source, workspace, req)
 		if err != nil {
 			return nil, reviews.Run{}, err
@@ -749,17 +706,11 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 	if err != nil {
 		return nil, reviews.Run{}, err
 	}
-	if req.TemplateID != "" || bound {
-		scope, err = b.captureReviewInput(ctx, conversationOf(e), workspace, req.Compare, heads)
+	if req.TemplateID != "" {
+		scope, err = b.captureReviewInput(ctx, conversationOf(e), workspace, req.Compare, nil)
 		if err != nil {
 			_ = e.Engine.Close()
 			return nil, reviews.Run{}, err
-		}
-	}
-	if bound {
-		if len(scope.input) != len(heads) {
-			_ = e.Engine.Close()
-			return nil, reviews.Run{}, errors.New("workspace membership changed during review capture")
 		}
 	}
 	label, authorLabel := agentLabel(profile), agentLabel(source.Profile)
@@ -785,16 +736,8 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 	run.Fallback, run.Focus = fallback, focus
 	run.RequestKey = req.RequestKey
 	run.MissionPlan = req.MissionPlan
-	run.Mission, run.Task, run.ReviewAttempt, run.MissionIntent = missionID, taskID, attemptID, req.MissionIntent
-	if bound {
-		run.ContractDigest = contract.Digest
-		run.MemberHeads = heads
-		run.ReviewWorkspace = workspace.ID
-	}
-	workspacePlan := ""
-	if contract == nil {
-		workspacePlan = b.reviewPlan(workspace.ID)
-	}
+	run.MissionIntent = req.MissionIntent
+	workspacePlan := b.reviewPlan(workspace.ID)
 	brief := reviews.Brief(reviews.BriefInput{Reviewer: label, Author: authorLabel, Conversation: sourceTitle, Goal: b.reviewGoal(source), Plan: workspacePlan,
 		Scope: scope.label, Diff: scope.diff, Files: scope.files, Evidence: b.reviewEvidence(source), Template: template, Focus: focus, Guidance: preset.Guidance + reviewCompletionInstructions(req.TemplateID)})
 	if artifactScope {
@@ -802,17 +745,6 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 		brief += req.PlanContext
 		if req.Focus != "" {
 			brief += "\n\n" + req.Focus
-		}
-		if missionID != "" {
-			if s, err := b.Work.Mission(missionID); err == nil && s.Origin != nil {
-				brief += "\n\n" + b.missionItemContext(ctx, s.Origin)
-			}
-		}
-	}
-	if contract != nil {
-		brief += fmt.Sprintf("\n\n## Approved Mission contract\n\nSpec %s, version %d, digest %s. Record what you verified for each criterion and any gaps, and your verdict on each one with `lazybox delivery review <criterion> passed|failed`.\n", contract.Artifact, contract.Version, contract.Digest)
-		for _, criterion := range contract.Criteria {
-			brief += "\n> " + strings.ReplaceAll(criterion, "\n", "\n> ") + "\n"
 		}
 	}
 	run.BriefOperation = "review-brief-" + strings.TrimPrefix(e.ID, "e_")

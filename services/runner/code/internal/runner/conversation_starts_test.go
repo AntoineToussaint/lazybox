@@ -116,10 +116,8 @@ func TestAnAgentAsksThePersonToStartAConversation(t *testing.T) {
 		t.Fatalf("peer: workspace %s permission %q model %q", e.CollectionID, e.Options.Permission, e.Options.Model)
 	}
 	// A peer, not a child: no lineage.
-	if f.b.Work != nil {
-		if _, child := f.b.Work.ParentOf(conversationOf(e)); child {
-			t.Fatal("a peer conversation has a parent")
-		}
+	if _, child := f.b.LineageOf(ctx, e); child {
+		t.Fatal("a peer conversation has a parent")
 	}
 	got := <-waited
 	if got.State != StartStarted || !got.Told {

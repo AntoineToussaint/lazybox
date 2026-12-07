@@ -1,1 +1,0 @@
-Compare the proposed spec and task graph with the issue. Check the criteria are observable, the tasks cover them and their dependencies are feasible. File material gaps as anchored findings against a criterion or task. In subsequent rounds check the repair and resolve each addressed finding.

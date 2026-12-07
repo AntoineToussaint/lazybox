@@ -81,7 +81,7 @@ func init() {
 		{Name: "items", Args: "[--workspace W | --all]", Summary: "the pull requests a workspace delivers, their checks and reviews, and what it mentions", Flags: []string{"--json", "--workspace", "--all"}, run: (*cli).items},
 		{Name: "uninstall", Args: "[--dry-run] [--remove-data [--yes]]", Summary: "remove the service, links and completions (and, if asked, your data)", Flags: []string{"--json", "--dry-run", "--remove-data", "--yes"}, run: (*cli).uninstall},
 		{Name: "version", Summary: "this lazybox's version (also --version)", Flags: []string{"--json"}, run: (*cli).version},
-		{Name: "schema", Args: "[actions|process|workspace|keys|settings|layout|theme] [--write DIR]", Summary: "the JSON Schemas of the files you write, for your editor (no web address)", Subs: []string{"actions", "process", "workspace", "keys", "settings", "layout", "theme"}, Flags: []string{"--json", "--write"}, run: (*cli).schema},
+		{Name: "schema", Args: "[actions|workspace|keys|settings|layout|theme] [--write DIR]", Summary: "the JSON Schemas of the files you write, for your editor (no web address)", Subs: []string{"actions", "workspace", "keys", "settings", "layout", "theme"}, Flags: []string{"--json", "--write"}, run: (*cli).schema},
 		{Name: "__complete", Summary: "", run: (*cli).complete},
 	}
 }

@@ -578,7 +578,7 @@ what you are growing in, and how you want it to talk to you. Agents explain
 more where you are new and get to the point where you are expert. They are
 told it is no reason to agree with you: it never lowers the standard of their
 work or grants a permission. Running conversations hear a change with their
-next message. The Clone Me extension can propose entries from your
+next message. The Know Me extension shows the same profile and can propose entries from your
 conversations, and an agent can propose one while you work: a
 card in the conversation, also listed in Settings under **Suggested by your
 agents**. Each shows the message of yours it quotes;

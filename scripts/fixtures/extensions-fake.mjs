@@ -47,7 +47,21 @@ export async function createExtensionsFake({ mutations }) {
   let diskReport = 'Waiting for the first scan.';
   const dir = await mkdtemp(join(tmpdir(), 'lazybox-extensions-'));
   const approvals = new Map(), sessions = new Map(), creds = new Map();
-  let profile = {rememberedAnswers:[{id:'w/naming',workspace:'Workspace A',question:'Naming convention?',answer:'camelCase'}],style:'',testing:'',askWhen:'',revision:'0',suggestions:['I prefer explicit errors.']};
+  // Know Me (the clone-me extension), as the Runner keeps it (know_me.go): items with where each came from,
+  // proposals, remembered answers, the switch and the answer log. Tests seed `knowMe` directly.
+  const knowMe = {
+    profile: {rememberedAnswers:[{id:'w/naming',workspace:'Workspace A',question:'Naming convention?',answer:'camelCase'}],preferences:[],autoAnswer:true,revision:'0',activity:[]},
+    // What the person wrote lately that reads like a preference, and what learning proposes.
+    proposals: [{text:'I prefer explicit errors.',section:'style',collectionId:'alpha',sessionId:'alpha-session',conversationId:'alpha-session',conversationTitle:'Fix the parser'}],
+    learned: {proposals:[{text:'I prefer explicit errors.',section:'style',collectionId:'alpha',sessionId:'alpha-session',conversationId:'alpha-session',conversationTitle:'Fix the parser'},{text:'Never push without asking me.',section:'ask_when',collectionId:'alpha',sessionId:'alpha-session',conversationId:'alpha-session',conversationTitle:'Fix the parser'}],
+      interview:[{question:'How should agents test error paths?',section:'testing'}],
+      aboutSuggestions:[{field:'expertise',text:'Go',level:'expert',evidence:'I have shipped Go services for ten years'},{field:'communication',text:'Short answers.',evidence:'keep it short'}]},
+    dismissed: [],
+  };
+  let nextItem = 1;
+  const lines = (items, section) => items.filter(i => i.section === section).map(i => i.text).join('\n');
+  const fresh = list => list.filter(p => !knowMe.dismissed.includes(p.text.toLowerCase()) && !knowMe.profile.preferences.some(i => i.text.toLowerCase() === p.text.toLowerCase()));
+  const view = () => { const p = knowMe.profile; return {...p, style:lines(p.preferences,'style'), testing:lines(p.preferences,'testing'), askWhen:lines(p.preferences,'ask_when'), proposals:fresh(knowMe.proposals), suggestions:fresh(knowMe.proposals).map(s => s.text)}; };
   let revision = 1, origin = '';
   const examples = [];
   for (const id of await readdir(examplesDir)) { const m = parseManifest(await readFile(join(examplesDir, id, 'extension.yaml'), 'utf8')); examples.push({ id, listing: await listing(join(examplesDir,id),m), name: m.name, description: m.description || '' }); }
@@ -112,7 +126,7 @@ export async function createExtensionsFake({ mutations }) {
   origin = `http://127.0.0.1:${server.address().port}`;
 
   const fake = {
-    dir, origin, approvals, sessions, creds,
+    dir, origin, approvals, sessions, creds, knowMe,
     /** Installed extensions the Runner retired at start (no longer shipped). */
     retired: [],
     async showSampleDiskReport() { diskReport = await readFile(join(power, '../testdata/disk-report.html'), 'utf8'); },
@@ -135,12 +149,25 @@ export async function createExtensionsFake({ mutations }) {
     },
     async handle(method, body) {
       switch (method) {
-        case 'GetCloneProfile': return {value:body.learnFromHistory ? {...profile,questions:['How should agents test error paths?'],aboutSuggestions:[{field:'expertise',text:'Go',level:'expert',evidence:'I have shipped Go services for ten years'},{field:'communication',text:'Short answers.',evidence:'keep it short'}]} : profile};
-        case 'SaveCloneProfile':
-          if (body.expectedAboutYou && JSON.stringify(body.expectedAboutYou) !== JSON.stringify(profile.aboutYou ?? {}) && JSON.stringify(body.profile.aboutYou) !== JSON.stringify(profile.aboutYou ?? {})) {
-            return {error:{code:'aborted', message:'About you changed while this interview was open. Reopen Teach Clone Me to review the current profile.'}};
-          }
-          mutations.push({method,body}); profile={...body.profile,aboutYou:body.profile.aboutYou ?? profile.aboutYou,rememberedAnswers:profile.rememberedAnswers.filter(item=>!body.forgetAnswerIds?.includes(item.id)),revision:String(Number(profile.revision)+1)}; return {value:profile};
+        case 'GetCloneProfile': {
+          if (!body.learnFromHistory) return {value:view()};
+          const l = knowMe.learned;
+          return {value:{...view(), proposals:fresh(l.proposals), suggestions:fresh(l.proposals).map(s => s.text), interview:l.interview, questions:l.interview.map(q => q.question), aboutSuggestions:l.aboutSuggestions}};
+        }
+        case 'SaveCloneProfile': {
+          const p = knowMe.profile, sent = body.profile || {};
+          if (String(sent.revision || '0') !== String(p.revision)) return {error:{code:'failed_precondition', message:'profile changed; reopen Know Me'}};
+          mutations.push({method,body});
+          // The whole list (a Know Me page), or an older client's text, a line per item.
+          const items = body.items ? (sent.preferences || []) : ['style','testing','ask_when'].flatMap(section => String(sent[section === 'ask_when' ? 'askWhen' : section] || '').split('\n').filter(t => t.trim()).map(text => p.preferences.find(i => i.section === section && i.text === text) || {section,text,source:'written'}));
+          p.preferences = items.map(i => ({...i, id:i.id || `p-${nextItem++}`, source:i.source || 'written', addedAtUnixMillis:p.preferences.find(x => x.id === i.id)?.addedAtUnixMillis || String(Date.now())}));
+          if (sent.autoAnswer !== undefined) p.autoAnswer = sent.autoAnswer;
+          for (const text of body.dismissSuggestions || []) knowMe.dismissed.push(text.toLowerCase());
+          p.rememberedAnswers = p.rememberedAnswers.filter(item => !body.forgetAnswerIds?.includes(item.id));
+          if (sent.aboutYou) p.aboutYou = sent.aboutYou;
+          p.revision = String(Number(p.revision) + 1);
+          return {value:view()};
+        }
         case 'ListExtensions': return { value: await list() };
         case 'InstallExampleExtension': {
           mutations.push({ method, body });

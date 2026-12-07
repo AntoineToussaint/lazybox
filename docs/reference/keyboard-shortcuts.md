@@ -62,6 +62,7 @@ Move between conversations and workspaces. Chords with ⌘ (Ctrl) work even whil
 | Go to file | `]] f` or `⌘P` | `]] f` or `Ctrl+P` |
 | Focus the sidebar | `]]` | `]]` |
 | Show PR cost dashboard | — | — |
+| Open Know Me | — | — |
 | Show missions | — | — |
 | Open the missions board | — | — |
 

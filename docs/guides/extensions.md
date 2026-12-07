@@ -8,13 +8,20 @@ what you allow** it, which Lazybox shows you in words before it runs. It cannot
 read your files, terminals or messages, run commands, change a setting, see a
 credential, or reach any site you did not allow.
 
-Clone Me and Lessons (Compound Engineering) are background workflows run by the Runner; **Settings → Learning** groups them.
-Open **Extensions** in the main navigation to browse installed and available extensions together. Select an extension’s name to open its page, even before installation. The Extensions tab restores the open page when you reload. Use **Back to extensions** to return to the catalog. Search by name or purpose, filter by category or installation status, and select a thumbnail to enlarge its preview. After approval, choose
-**Teach Clone Me** to assign interview answers to code style, verification, or decisions that need your input. Lessons checks applicable repository instructions and proposes lessons, each with its exact edit and a quote from the conversation it rests on. Use **Archive workspace…** in the workspace menu, **Archive conversation**, or **Review for lessons** to start a review; decide on its proposals in **Settings → Learning**.
+Know Me and Lessons (Compound Engineering) are background workflows run by the Runner; **Settings → Learning** groups them.
+Open **Extensions** in the main navigation to browse installed and available extensions together. Select an extension’s name to open its page, even before installation. The Extensions tab restores the open page when you reload. Use **Back to extensions** to return to the catalog. Search by name or purpose, filter by category or installation status, and select a thumbnail to enlarge its preview. After approval, open the **Know Me** page to say how you work. Lessons checks applicable repository instructions and proposes lessons, each with its exact edit and a quote from the conversation it rests on. Use **Archive workspace…** in the workspace menu, **Archive conversation**, or **Review for lessons** to start a review; decide on its proposals in **Settings → Learning**.
 
-The **Clone Me** page shows your confirmed preferences and remembered answers. **Settings → Learning** lists every pending lesson across your workspaces: **Accept** opens a pull request for a repository lesson, **Add to Know Me** files a lesson about you in your profile, **Edit** changes the exact edit first, and **Reject** is remembered so the lesson is not proposed again. On the **Lessons** page, choose a workspace to read each of its reviews.
+The **Know Me** page holds, in one place:
 
-Saving coding preferences in **Teach Clone Me** preserves edits made in Settings → Agents & workspaces → About you. If both windows edit the shared profile, the Runner compares the current profile with the one the interview opened. A conflict keeps the newer profile and asks you to reopen the interview.
+- **About you**, the same profile as Settings → Agents & workspaces → About you, saved with the settings.
+- **Style**, **Verification** and **Ask me about**: lists of short items, each saying where it came from (*You wrote this*, or *Learned from* the conversation, which opens). Each has **Edit** and **Delete**; add your own under each list.
+- **Learn from my conversations**: proposals, each a line you wrote, filed under the section the model chose. Change the section if you like, then **Add** or **Dismiss** (a dismissed one is not proposed again). Questions it asks become an item when you answer them.
+- **Remembered answers**, each with **Forget**. Tick *Let Know Me reuse this answer* on a question to add one.
+- **Answer routine questions for me**: on once Know Me is approved. Off, every question waits for you.
+- **Answer activity**: every question Know Me answered (when, where, the answer, and the preference or remembered answer it rested on) and every one it left to you, with its reason. An answer reaches the agent at once, so it cannot be taken back: **Don’t answer this kind of question again** deletes what it rested on instead. A conversation shows *Answered by Know Me* on such an answer; **Why?** opens its entry.
+
+**Settings → Learning** lists every pending lesson across your workspaces: **Accept** opens a pull request for a repository lesson, **Add to Know Me** files a lesson about you as an item of your Know Me profile, **Edit** changes the exact edit first, and **Reject** is remembered so the lesson is not proposed again. On the **Lessons** page, choose a workspace to read each of its reviews.
+
 
 ## Try one
 
@@ -29,7 +36,7 @@ Open **Inbox** to answer a blocked conversation, investigate failed pull request
 | --- | --- | --- |
 | Mission & Orchestration | Mission Planning | Define an outcome, acceptance checks and dependencies before submitting a plan for approval. |
 | Mission & Orchestration | Agent board | Inspect task ownership and dependencies while a mission runs. |
-| Improve Agent Work | Clone Me | Teach agents your preferences and review suggested profile changes. |
+| Improve Agent Work | Know Me | Tell agents who you are and how you work, and see every routine question it answered for you. |
 | Improve Agent Work | Lessons (Compound Engineering) | Accept, edit or reject lessons from closed work, and apply them as pull requests. |
 | Subscription Management | Subscription Management | Manage the accounts that can take over when a provider reaches a subscription limit. |
 

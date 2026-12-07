@@ -1,5 +1,4 @@
 import { LearningExtensionPage } from './LearningExtensionPage';
-import { CloneInterview } from './CloneInterview';
 import { SubscriptionPolicySettings } from './SubscriptionPolicySettings';
 import { ExtensionPreview, useExtensionCatalog } from './ExtensionCatalog';
 import { useEffect, useRef, useState } from 'react';
@@ -43,7 +42,6 @@ export function ExtensionsSettings({ collectionId, initialExtension, onBackToCat
       focusCatalog.current = false;
     }
   }, [page?.id]);
-  const [interview, setInterview] = useState(false);
   const [reviewing, setReviewing] = useState<Extension>();
   const [removing, setRemoving] = useState<Extension>();
   const [problem, setProblem] = useState('');
@@ -122,7 +120,7 @@ export function ExtensionsSettings({ collectionId, initialExtension, onBackToCat
           </button>}
           {selected.state === 'enabled' && <button type="button" onClick={() => setReviewing(selected)}>Review access</button>}
           {selected.id !== 'clone-me' && on && selected.grants.includes('answer:preferences') && selected.approvedGrants.includes('answer:preferences') &&
-            <button type="button" onClick={() => setInterview(true)}>Teach Clone Me</button>}
+            <button type="button" onClick={() => openPage('clone-me', true)}>Open Know Me</button>}
         </div>}
         {on && selected.accountPolicy && switchedProviders(selected).includes('claude') && <p className="extension-caution" role="note"><Icon name="alert" size={13}/> <span>{CLAUDE_SWITCHING_WARNING} <a href={CLAUDE_TERMS_URL} target="_blank" rel="noreferrer">Anthropic’s terms</a></span></p>}
         {selected.state === 'broken' && <ul className="extension-problems settings-row" aria-label={`Problems in ${selected.id}/extension.yaml`}>
@@ -184,7 +182,6 @@ export function ExtensionsSettings({ collectionId, initialExtension, onBackToCat
         </div></div>
       </SettingsGroup>
     </>}
-    {interview && <CloneInterview onClose={() => setInterview(false)}/>}
     {reviewing && <ExtensionApprovalSheet extension={reviewing} onClose={() => setReviewing(undefined)}/>}
     {removing && <RemoveExtensionDialog extension={removing} onClose={() => setRemoving(undefined)} onRemove={async () => {
       const failed = await change(api => api.removeExtension({ id: removing.id }));

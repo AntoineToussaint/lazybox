@@ -733,6 +733,31 @@ actions:
         if (!workspace) return error('not_found','workspace missing');
         workspace.state='archived'; mutations.push({method,body}); return json({collection:workspace});
       }
+      // Compound Engineering's review of work for lessons (runner/lesson_reviews.go): refused while the
+      // extension's grant is off; one review per piece of work, a conversation of its workspace with a report.
+      case 'StartLessonReview': {
+        mutations.push({ method, body });
+        const on = (await extensions.handle('ListExtensions', {})).value.extensions.some(e => (e.state === 'enabled' || e.state === 'review') && e.grants.includes('review:archives') && e.approvedGrants.includes('review:archives'));
+        if (!on) return error('failed_precondition', 'turn on Compound Engineering first: Settings → Extensions');
+        const workspace = collections.find(c => c.id === body.collectionId);
+        if (!workspace) return error('not_found', 'workspace missing');
+        if (workspace.state !== 'ready') return error('invalid_argument', `invalid lesson review: the workspace is ${workspace.state}; a review runs in a ready workspace`);
+        const reviewed = body.sessionId ? sessions.find(value => value.id === body.sessionId) : undefined;
+        if (body.sessionId && !reviewed) return error('not_found', 'conversation missing');
+        const conversationId = reviewed ? reviewed.conversationId || reviewed.id : '';
+        const existing = sessions.find(value => value.lessonReview?.collectionId === workspace.id && value.lessonReview.conversationId === conversationId);
+        if (existing) { if (body.close) existing.lessonReview.close = body.close; return json({ session: existing }); }
+        const subject = reviewed ? reviewed.title || `Conversation ${reviewed.id}` : workspace.name;
+        const artifactId = 'archive-' + createHash('sha256').update(`lesson-review/${workspace.id}/${conversationId}`).digest('hex');
+        const session = { id: `lessons-${sessions.length}`, collectionId: workspace.id, workId: workspace.id, profileId: reviewed?.profileId || 'claude-default', workingDirectory: workspace.root, title: `Lessons from ${subject}`, permission: 'ask', status: 'running', busy: true, capabilities: { files: true }, pending: [],
+          lessonReview: { collectionId: workspace.id, conversationId, sessionId: reviewed?.id || '', subject, close: body.close || '', artifactId } };
+        sessions.push(session);
+        const report = artifactStore.agentPut({ collectionId: workspace.id, sessionId: session.id, conversationId: session.id, kind: 'report', title: session.title, content: `A lesson review of ${subject} is under way.` });
+        const entry = artifactStore.artifacts.get(report.id);
+        artifactStore.artifacts.delete(report.id); entry.meta.id = artifactId; entry.versions[0].header.source = { ...entry.versions[0].header.source, turnId: 'started' }; artifactStore.artifacts.set(artifactId, entry);
+        if (runner.journalMessages) openEvents(session.id);
+        return json({ session });
+      }
       case 'RenameCollection': { const workspace=collections.find(c=>c.id===body.collectionId);if(!workspace)return error('not_found','workspace missing');workspace.name=body.name;mutations.push({method,body});return json({collection:workspace}); }
       case 'RestartRunner': {
         mutations.push({ method, body });

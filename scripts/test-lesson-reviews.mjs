@@ -1,0 +1,152 @@
+// Compound Engineering asks on close (EXTENSIONS.md, "Compound Engineering"),
+// against the fake Runner, in WebKit (TEST_CHROMIUM=1 for Chromium): while the
+// extension is off, the Archive workspace, Delete workspace and Archive
+// conversation dialogs and the menus are as before; once it is on, each
+// dialog offers "Review this work for lessons first", which opens the review
+// conversation and leaves the work as it is; the review's bar reopens the
+// close's dialog, without offering the review again; "Review for lessons" in
+// the workspace and conversation menus starts a review at any time; and a
+// review's report stays listed once its workspace is deleted.
+import {createServer, testViteCache} from './fixtures/vite-cache.mjs';
+import react from '@vitejs/plugin-react';
+import {webkit, chromium, expect} from './fixtures/playwright.mjs';
+import {fileURLToPath} from 'node:url';
+import assert from 'node:assert/strict';
+import {startRunnerFixture} from './fixtures/runner-ui.mjs';
+import {collectPageErrors, drainPageErrors} from './fixtures/page-errors.mjs';
+import {reviewShot} from './fixtures/review-shot.mjs';
+import {mkdir} from 'node:fs/promises';
+
+const f = await startRunnerFixture();
+const now = Date.now();
+f.sessions.push({id: 'parser-session', collectionId: 'alpha', workId: 'alpha', profileId: 'claude-default', workingDirectory: '/fixture/collections/alpha', title: 'Refactor the parser', status: 'done', capabilities: {files: true}, pending: [], permission: 'ask', createdAtUnixMillis: String(now - 3_600_000)});
+const started = () => f.mutations.filter(m => m.method === 'StartLessonReview').map(({body}) => ({collectionId: body.collectionId, sessionId: body.sessionId || '', close: body.close || ''}));
+const server = await createServer({...testViteCache(import.meta.url), configFile: false, logLevel: 'error', root: fileURLToPath(new URL('../apps/web', import.meta.url)), plugins: [react()], server: {host: '127.0.0.1', port: 0, proxy: {'/lazybox.bench.v1.RunnerService/': {target: f.url}}}});
+let browser;
+try {
+  await server.listen();
+  browser = await (process.env.TEST_CHROMIUM ? chromium : webkit).launch({headless: true});
+  const page = await browser.newPage({viewport: {width: 1400, height: 900}});
+  const errors = await collectPageErrors(page);
+  page.setDefaultTimeout(15000);
+  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=alpha-session#token=${f.token}`);
+  const workspaces = page.locator('.panel-collections');
+  const menu = page.locator('.context-menu[data-depth="0"]');
+  const offer = dialog => dialog.getByRole('button', {name: 'Review this work for lessons first', exact: true});
+  const archiveWorkspace = page.getByRole('dialog', {name: 'Archive workspace?', exact: true});
+  const deleteWorkspace = page.getByRole('dialog', {name: 'Delete workspace', exact: true});
+  const archiveConversation = page.getByRole('dialog', {name: 'Archive conversation', exact: true});
+  const workspaceAction = async (name, action) => { await page.getByLabel(`Actions for ${name}`, {exact: true}).click(); await page.getByRole('button', {name: action, exact: true}).click(); };
+  const parser = workspaces.locator('.workspace-conversations .conversation-row').filter({hasText: 'Refactor the parser'});
+  const parserMenu = async () => { await parser.locator('.conversation-link').click({button: 'right'}); await expect(menu).toBeVisible(); };
+  await expect(parser).toBeVisible();
+
+  // ---- Off: every close is as before, and no menu offers a review.
+  await workspaceAction('Beta release', 'Archive workspace…');
+  await expect(archiveWorkspace).toBeVisible();
+  await expect(offer(archiveWorkspace)).toHaveCount(0);
+  await archiveWorkspace.locator('footer').getByRole('button', {name: 'Cancel', exact: true}).click();
+  await workspaceAction('Beta release', 'Delete workspace…');
+  await expect(deleteWorkspace).toContainText('running session');
+  await expect(offer(deleteWorkspace)).toHaveCount(0);
+  await deleteWorkspace.locator('footer').getByRole('button', {name: 'Cancel', exact: true}).click();
+  await parserMenu();
+  await expect(menu.getByRole('menuitem', {name: 'Review for lessons'})).toHaveCount(0);
+  await menu.getByRole('menuitem', {name: /^Archive…/}).click();
+  await expect(archiveConversation).toBeVisible();
+  await expect(offer(archiveConversation)).toHaveCount(0);
+  await archiveConversation.locator('footer').getByRole('button', {name: 'Cancel', exact: true}).click();
+  await workspaces.locator('.workspace-row', {hasText: 'Alpha feature'}).click({button: 'right'});
+  await expect(menu.getByRole('menuitem', {name: 'Review for lessons'})).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(started(), [], 'nothing asked for a review while Compound Engineering is off');
+
+  // ---- On: Delete workspace offers the review; choosing it opens the review and deletes nothing.
+  await f.extensions.handle('InstallExampleExtension', {example: 'compound-engineering'});
+  await f.extensions.handle('ApproveExtension', {id: 'compound-engineering', grants: ['review:archives']});
+  // The window learns the extension is on (its next extensions poll): the workspace menu offers the review.
+  await expect.poll(async () => { await workspaces.locator('.workspace-row', {hasText: 'Alpha feature'}).click({button: 'right'}); const found = await menu.getByRole('menuitem', {name: 'Review for lessons'}).count(); await page.keyboard.press('Escape'); await expect(menu).toHaveCount(0); return found; }).toBe(1);
+  // ⌘K reviews the page's conversation.
+  const palette = page.getByRole('dialog', {name: 'Command palette'});
+  await page.keyboard.press('Meta+k');
+  await palette.getByRole('combobox', {name: 'Search commands'}).fill('>Review for lessons');
+  await palette.getByRole('option', {name: /Review for lessons/}).click();
+  await expect.poll(() => started().at(-1)).toEqual({collectionId: 'alpha', sessionId: 'alpha-session', close: ''});
+  await expect(page.locator('.panel-chat').filter({visible: true, hasText: 'Lessons from'}).first()).toBeVisible();
+  await workspaceAction('Beta release', 'Delete workspace…');
+  await expect(offer(deleteWorkspace)).toBeVisible();
+  await expect(deleteWorkspace).toContainText('Nothing is deleted until you finish');
+  await mkdir('.cache', {recursive: true});
+  await reviewShot(page, {path: '.cache/lesson-review-offer.png'});
+  await offer(deleteWorkspace).click();
+  await expect(deleteWorkspace).toHaveCount(0);
+  assert.deepEqual(started().at(-1), {collectionId: 'beta', sessionId: '', close: 'delete_workspace'});
+  const bar = page.getByRole('region', {name: 'Finish closing the reviewed work'}).filter({visible: true});
+  await expect(bar).toContainText('Finish closing “Beta release”');
+  await reviewShot(page, {path: '.cache/lesson-review-bar.png'});
+  await expect(page.locator('.panel-chat').filter({visible: true, hasText: 'Lessons from Beta release'}).first()).toBeVisible();
+  await expect(workspaces.locator('.workspace-row', {hasText: 'Beta release'})).toBeVisible();
+  assert.equal(f.mutations.some(m => m.method === 'ScheduleDeletion'), false, 'the workspace waits for the review');
+  // The bar finishes the close: the same dialog, without offering the review again.
+  await bar.getByRole('button', {name: 'Delete workspace…', exact: true}).click();
+  await expect(deleteWorkspace).toContainText('Beta release');
+  await expect(offer(deleteWorkspace)).toHaveCount(0);
+  await deleteWorkspace.locator('footer').getByRole('button', {name: 'Cancel', exact: true}).click();
+
+  // ---- Archive conversation: the review of that conversation, and its bar archives it.
+  await parserMenu();
+  await menu.getByRole('menuitem', {name: /^Archive…/}).click();
+  await offer(archiveConversation).click();
+  await expect(archiveConversation).toHaveCount(0);
+  assert.deepEqual(started().at(-1), {collectionId: 'alpha', sessionId: 'parser-session', close: 'archive_conversation'});
+  assert.equal(f.pins.some(p => p.method === 'ArchiveConversation'), false, 'the conversation waits for the review');
+  await expect(bar).toContainText('Finish closing “Refactor the parser”');
+  await bar.getByRole('button', {name: 'Archive conversation…', exact: true}).click();
+  await expect(archiveConversation).toContainText('Refactor the parser');
+  await expect(offer(archiveConversation)).toHaveCount(0);
+  await archiveConversation.getByRole('button', {name: 'Archive', exact: true}).click();
+  await expect(archiveConversation).toHaveCount(0);
+  assert.deepEqual(f.pins.filter(p => p.method === 'ArchiveConversation').map(p => p.body), [{sessionId: 'parser-session', archived: true}]);
+
+  // ---- Archive workspace offers it too; its bar reopens the archive, which ends the review first.
+  await workspaceAction('Alpha feature', 'Archive workspace…');
+  await offer(archiveWorkspace).click();
+  await expect(archiveWorkspace).toHaveCount(0);
+  assert.deepEqual(started().at(-1), {collectionId: 'alpha', sessionId: '', close: 'archive_workspace'});
+  assert.equal(f.collections.find(c => c.id === 'alpha').state, 'ready', 'the workspace waits for the review');
+  await bar.getByRole('button', {name: 'Archive workspace…', exact: true}).click();
+  await expect(archiveWorkspace).toContainText('This review conversation ends first');
+  await expect(offer(archiveWorkspace)).toHaveCount(0);
+  await archiveWorkspace.locator('footer').getByRole('button', {name: 'Cancel', exact: true}).click();
+
+  // ---- The menus start a review at any time, without a close to finish: the workspace's, and a conversation's.
+  await workspaces.locator('.workspace-row', {hasText: 'Beta release'}).click({button: 'right'});
+  await expect(menu.getByRole('menuitem', {name: 'Review for lessons'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  f.sessions.push({id: 'docs-session', collectionId: 'beta', workId: 'beta', profileId: 'claude-default', workingDirectory: '/fixture/collections/beta', title: 'Write the docs', status: 'done', capabilities: {files: true}, pending: [], permission: 'ask', createdAtUnixMillis: String(now - 1_800_000)});
+  const docs = workspaces.locator('.workspace-conversations .conversation-row').filter({hasText: 'Write the docs'});
+  await expect(docs).toBeVisible();
+  await docs.locator('.conversation-link').click({button: 'right'});
+  await menu.getByRole('menuitem', {name: 'Review for lessons'}).click();
+  await expect.poll(() => started().at(-1)).toEqual({collectionId: 'beta', sessionId: 'docs-session', close: ''});
+  await expect(page.locator('.panel-chat').filter({visible: true, hasText: 'Lessons from Write the docs'}).first()).toBeVisible();
+  await expect(bar).toHaveCount(0);
+
+  // ---- The report of a review stays listed once its workspace is deleted (its artifacts kept).
+  Object.assign(f.collections.find(c => c.id === 'beta'), {state: 'deleted', keepArtifacts: true});
+  await page.keyboard.press('Meta+,');
+  await page.getByRole('tab', {name: 'Extensions'}).click();
+  await page.getByRole('button', {name: 'Open Compound Engineering page', exact: true}).click();
+  const reviews = page.getByRole('region', {name: 'Compound Engineering reviews'});
+  await reviews.getByLabel('Workspace').selectOption('beta');
+  await expect(reviews.getByRole('button', {name: 'Lessons from Beta release', exact: true})).toBeVisible();
+  await expect(reviews).toContainText('Review in progress');
+
+  assert.deepEqual(await drainPageErrors(errors), []);
+  console.log('lesson reviews: asked on close, opened, finished from the bar, started from the menus, kept after deletion');
+} finally {
+  await browser?.close();
+  await server.close();
+  await f.close();
+}

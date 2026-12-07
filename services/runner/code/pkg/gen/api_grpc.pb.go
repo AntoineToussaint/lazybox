@@ -250,6 +250,7 @@ const (
 	RunnerService_CompleteUiRequest_FullMethodName            = "/lazybox.bench.v1.RunnerService/CompleteUiRequest"
 	RunnerService_GetConfigFiles_FullMethodName               = "/lazybox.bench.v1.RunnerService/GetConfigFiles"
 	RunnerService_UpdateConfigFile_FullMethodName             = "/lazybox.bench.v1.RunnerService/UpdateConfigFile"
+	RunnerService_StartLessonReview_FullMethodName            = "/lazybox.bench.v1.RunnerService/StartLessonReview"
 	RunnerService_GetCloneProfile_FullMethodName              = "/lazybox.bench.v1.RunnerService/GetCloneProfile"
 	RunnerService_SaveCloneProfile_FullMethodName             = "/lazybox.bench.v1.RunnerService/SaveCloneProfile"
 	RunnerService_ProposeAboutYou_FullMethodName              = "/lazybox.bench.v1.RunnerService/ProposeAboutYou"
@@ -817,6 +818,13 @@ type RunnerServiceClient interface {
 	// Owner only. Sandboxed panel extensions (EXTENSIONS.md): the folders in the
 	// config folder's extensions/, each with what its manifest asks for, what
 	// the person approved, and its state. Reloaded every second.
+	// Owner only. Compound Engineering (EXTENSIONS.md): a conversation in the
+	// workspace that reviews a piece of work for lessons with the person: what
+	// happened, and proposed edits to the repository instructions, each with its
+	// evidence, written only once the person approves. Refused while the
+	// extension or its review:archives grant is off. One review per piece of
+	// work: asking again returns the review already started.
+	StartLessonReview(ctx context.Context, in *StartLessonReviewRequest, opts ...grpc.CallOption) (*SessionResponse, error)
 	GetCloneProfile(ctx context.Context, in *GetCloneProfileRequest, opts ...grpc.CallOption) (*CloneProfile, error)
 	SaveCloneProfile(ctx context.Context, in *SaveCloneProfileRequest, opts ...grpc.CallOption) (*CloneProfile, error)
 	// An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
@@ -3257,6 +3265,16 @@ func (c *runnerServiceClient) UpdateConfigFile(ctx context.Context, in *UpdateCo
 	return out, nil
 }
 
+func (c *runnerServiceClient) StartLessonReview(ctx context.Context, in *StartLessonReviewRequest, opts ...grpc.CallOption) (*SessionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SessionResponse)
+	err := c.cc.Invoke(ctx, RunnerService_StartLessonReview_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *runnerServiceClient) GetCloneProfile(ctx context.Context, in *GetCloneProfileRequest, opts ...grpc.CallOption) (*CloneProfile, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CloneProfile)
@@ -4101,6 +4119,13 @@ type RunnerServiceServer interface {
 	// Owner only. Sandboxed panel extensions (EXTENSIONS.md): the folders in the
 	// config folder's extensions/, each with what its manifest asks for, what
 	// the person approved, and its state. Reloaded every second.
+	// Owner only. Compound Engineering (EXTENSIONS.md): a conversation in the
+	// workspace that reviews a piece of work for lessons with the person: what
+	// happened, and proposed edits to the repository instructions, each with its
+	// evidence, written only once the person approves. Refused while the
+	// extension or its review:archives grant is off. One review per piece of
+	// work: asking again returns the review already started.
+	StartLessonReview(context.Context, *StartLessonReviewRequest) (*SessionResponse, error)
 	GetCloneProfile(context.Context, *GetCloneProfileRequest) (*CloneProfile, error)
 	SaveCloneProfile(context.Context, *SaveCloneProfileRequest) (*CloneProfile, error)
 	// An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
@@ -4885,6 +4910,9 @@ func (UnimplementedRunnerServiceServer) GetConfigFiles(context.Context, *GetConf
 }
 func (UnimplementedRunnerServiceServer) UpdateConfigFile(context.Context, *UpdateConfigFileRequest) (*ConfigFiles, error) {
 	return nil, status.Error(codes.Unimplemented, "method UpdateConfigFile not implemented")
+}
+func (UnimplementedRunnerServiceServer) StartLessonReview(context.Context, *StartLessonReviewRequest) (*SessionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method StartLessonReview not implemented")
 }
 func (UnimplementedRunnerServiceServer) GetCloneProfile(context.Context, *GetCloneProfileRequest) (*CloneProfile, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetCloneProfile not implemented")
@@ -9102,6 +9130,24 @@ func _RunnerService_UpdateConfigFile_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_StartLessonReview_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StartLessonReviewRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).StartLessonReview(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_StartLessonReview_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).StartLessonReview(ctx, req.(*StartLessonReviewRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RunnerService_GetCloneProfile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetCloneProfileRequest)
 	if err := dec(in); err != nil {
@@ -10541,6 +10587,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UpdateConfigFile",
 			Handler:    _RunnerService_UpdateConfigFile_Handler,
+		},
+		{
+			MethodName: "StartLessonReview",
+			Handler:    _RunnerService_StartLessonReview_Handler,
 		},
 		{
 			MethodName: "GetCloneProfile",

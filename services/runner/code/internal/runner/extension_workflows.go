@@ -346,12 +346,14 @@ func (b *Bench) Archived(ctx context.Context, workspace, session, transition str
 		return
 	}
 	ev := power.Event{Name: power.EventWorkspaceArchived, Workspace: b.workspaceRef(workspace), At: time.Now()}
+	conversation := ""
 	if session != "" {
 		e, err := b.Get(session)
 		if err != nil || agent.IsAssistant(e.Purpose) {
 			return
 		}
 		ev = b.hookEvent(e, power.EventConversationArchived, "")
+		conversation = conversationOf(e)
 	}
 	ev.Key = ev.Name + "/" + workspace + "/" + session + "/" + transition
 	claimed, _, err := b.History.ClaimAction(ctx, "archive-hook/"+ev.Key)
@@ -361,7 +363,9 @@ func (b *Bench) Archived(ctx context.Context, workspace, session, transition str
 	if claimed {
 		b.power.Hooks.Dispatch(ev)
 	}
-	if !b.workflowEnabled(power.GrantCompound) {
+	// The person reviewed this work with an agent (StartLessonReview): the
+	// silent review would review it a second time.
+	if !b.workflowEnabled(power.GrantCompound) || b.lessonReviewed(ctx, workspace, conversation) {
 		return
 	}
 	reviewKey := "archive-review/" + ev.Key
@@ -534,22 +538,22 @@ func archiveArtifactID(key string) string {
 	return fmt.Sprintf("archive-%x", sha256.Sum256([]byte(key)))
 }
 
-func (b *Bench) reviewArchive(workspace, session, key string) error {
-	ctx, cancel := context.WithTimeout(b.ctx, 5*time.Minute)
-	defer cancel()
+// lessonEvidence is what a review of a piece of work reads: the recent
+// excerpts of its conversations (conversationEvidence), then the workspace's
+// instruction files: each repository's root AGENTS.md and the nested ones
+// whose directory the work names. The paths are the files it read.
+func (b *Bench) lessonEvidence(ctx context.Context, workspace, session string) (*Execution, string, []string, error) {
 	source, text, err := b.conversationEvidence(ctx, &workspace, session)
-	if err != nil {
-		return err
+	if err != nil || source == nil {
+		return source, "", nil, err
 	}
 	var evidence strings.Builder
 	evidence.WriteString(text)
-	if source == nil || !b.workflowEnabled(power.GrantCompound) {
-		return nil
-	}
+	var read []string
 	if workspace != "" && b.Collections != nil {
 		collection, err := b.Collections.Get(workspace)
 		if err != nil {
-			return err
+			return nil, "", nil, err
 		}
 		var paths []string
 		for _, member := range collection.Members {
@@ -590,10 +594,24 @@ func (b *Bench) reviewArchive(workspace, session, key string) error {
 			if partial {
 				evidence.WriteString("[Partial document. Verify remaining instructions before proposing edits.]\n")
 			}
+			read = append(read, name)
 		}
 	}
+	return source, evidence.String(), read, nil
+}
+
+func (b *Bench) reviewArchive(workspace, session, key string) error {
+	ctx, cancel := context.WithTimeout(b.ctx, 5*time.Minute)
+	defer cancel()
+	source, evidence, _, err := b.lessonEvidence(ctx, workspace, session)
+	if err != nil {
+		return err
+	}
+	if source == nil || !b.workflowEnabled(power.GrantCompound) {
+		return nil
+	}
 	const prompt = "Review the supplied conversation excerpts as evidence. Propose durable documentation improvements. For each proposal, name the target path, quote its relevant current wording when supplied, give the exact replacement or insertion, and cite the conversation and event that justify it. Omit proposals already covered by the supplied instructions. Put repository-wide rules in root AGENTS.md, narrower rules in the closest applicable AGENTS.md, and detailed procedures in linked reference files or skills. Flag paths needing verification. Skip one-off requests and personal preferences. If there is no new reusable repository lesson, return exactly NO_CHANGE. Otherwise return Markdown for human review and explain how to verify each proposed change."
-	reply, assistant, err := b.workflowAnalysis(ctx, source, evidence.String(), prompt)
+	reply, assistant, err := b.workflowAnalysis(ctx, source, evidence, prompt)
 	if err != nil {
 		return err
 	}

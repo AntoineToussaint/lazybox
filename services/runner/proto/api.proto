@@ -535,6 +535,13 @@ service RunnerService {
   // Owner only. Sandboxed panel extensions (EXTENSIONS.md): the folders in the
   // config folder's extensions/, each with what its manifest asks for, what
   // the person approved, and its state. Reloaded every second.
+  // Owner only. Compound Engineering (EXTENSIONS.md): a conversation in the
+  // workspace that reviews a piece of work for lessons with the person: what
+  // happened, and proposed edits to the repository instructions, each with its
+  // evidence, written only once the person approves. Refused while the
+  // extension or its review:archives grant is off. One review per piece of
+  // work: asking again returns the review already started.
+  rpc StartLessonReview(StartLessonReviewRequest) returns (SessionResponse);
   rpc GetCloneProfile(GetCloneProfileRequest) returns (CloneProfile);
   rpc SaveCloneProfile(SaveCloneProfileRequest) returns (CloneProfile);
   // An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
@@ -1674,6 +1681,8 @@ message Session {
   // attempts before it. The timeline of this attempt is shorter than its
   // predecessor's from there, so a reader must not keep what it read past it.
   uint64 cut_cursor = 51;
+  // Set on a conversation that reviews a piece of work for lessons.
+  LessonReview lesson_review = 52;
 }
 // AgentType is one kind of agent: a coding agent, a reviewer, an artifact
 // companion, an Ask Lazybox assistant. Clients read these instead of
@@ -4890,6 +4899,30 @@ message BrowserSettings {
 }
 message ClearBrowserDataRequest {
   string collection_id = 1;
+}
+message StartLessonReviewRequest {
+  string collection_id = 1;
+  // The conversation reviewed (any attempt of it); empty reviews every
+  // conversation of the workspace.
+  string session_id = 2;
+  // The close the person started and is finishing after the review:
+  // archive_workspace, delete_workspace or archive_conversation; empty when
+  // the review was asked for at another time.
+  string close = 3;
+}
+// A conversation that reviews a piece of work for lessons (StartLessonReview).
+message LessonReview {
+  // The work reviewed: a workspace, and one of its conversations or none.
+  string collection_id = 1;
+  string conversation_id = 2;
+  // The reviewed conversation's latest attempt when the review started.
+  string session_id = 3;
+  // The workspace's or conversation's name when the review started.
+  string subject = 4;
+  // The close the person started (StartLessonReviewRequest.close).
+  string close = 5;
+  // The report the approved proposal is published to (an archive-… report).
+  string artifact_id = 6;
 }
 message GetCloneProfileRequest { bool learn_from_history = 1; }
 message RememberedCloneAnswer {

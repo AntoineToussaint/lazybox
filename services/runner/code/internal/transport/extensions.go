@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/preferences"
+	"log"
 	"maps"
 	"slices"
 	"strings"
@@ -32,6 +33,20 @@ func (s *Service) ListExtensions(_ context.Context, r *pb.ListExtensionsRequest)
 		return &pb.Extensions{CatalogToken: token}, nil
 	}
 	return wireExtensions(snap), nil
+}
+
+// StartLessonReview starts, or returns, the conversation that reviews a
+// piece of work for lessons (runner/lesson_reviews.go).
+func (s *Service) StartLessonReview(ctx context.Context, r *pb.StartLessonReviewRequest) (*pb.SessionResponse, error) {
+	e, err := s.Bench.StartLessonReview(ctx, r.CollectionId, r.SessionId, r.Close)
+	if e == nil {
+		return nil, rpcError(err)
+	}
+	if err != nil {
+		// The review stands without its brief: the person sees it and why.
+		log.Printf("lesson review %s: %v", e.ID, err)
+	}
+	return s.sessionResponse(ctx, e)
 }
 
 func (s *Service) GetCloneProfile(ctx context.Context, r *pb.GetCloneProfileRequest) (*pb.CloneProfile, error) {

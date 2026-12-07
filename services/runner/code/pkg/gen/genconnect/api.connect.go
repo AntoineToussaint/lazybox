@@ -715,6 +715,9 @@ const (
 	// RunnerServiceUpdateConfigFileProcedure is the fully-qualified name of the RunnerService's
 	// UpdateConfigFile RPC.
 	RunnerServiceUpdateConfigFileProcedure = "/lazybox.bench.v1.RunnerService/UpdateConfigFile"
+	// RunnerServiceStartLessonReviewProcedure is the fully-qualified name of the RunnerService's
+	// StartLessonReview RPC.
+	RunnerServiceStartLessonReviewProcedure = "/lazybox.bench.v1.RunnerService/StartLessonReview"
 	// RunnerServiceGetCloneProfileProcedure is the fully-qualified name of the RunnerService's
 	// GetCloneProfile RPC.
 	RunnerServiceGetCloneProfileProcedure = "/lazybox.bench.v1.RunnerService/GetCloneProfile"
@@ -1340,6 +1343,13 @@ type RunnerServiceClient interface {
 	// Owner only. Sandboxed panel extensions (EXTENSIONS.md): the folders in the
 	// config folder's extensions/, each with what its manifest asks for, what
 	// the person approved, and its state. Reloaded every second.
+	// Owner only. Compound Engineering (EXTENSIONS.md): a conversation in the
+	// workspace that reviews a piece of work for lessons with the person: what
+	// happened, and proposed edits to the repository instructions, each with its
+	// evidence, written only once the person approves. Refused while the
+	// extension or its review:archives grant is off. One review per piece of
+	// work: asking again returns the review already started.
+	StartLessonReview(context.Context, *connect.Request[gen.StartLessonReviewRequest]) (*connect.Response[gen.SessionResponse], error)
 	GetCloneProfile(context.Context, *connect.Request[gen.GetCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error)
 	SaveCloneProfile(context.Context, *connect.Request[gen.SaveCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error)
 	// An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
@@ -2818,6 +2828,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("UpdateConfigFile")),
 			connect.WithClientOptions(opts...),
 		),
+		startLessonReview: connect.NewClient[gen.StartLessonReviewRequest, gen.SessionResponse](
+			httpClient,
+			baseURL+RunnerServiceStartLessonReviewProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("StartLessonReview")),
+			connect.WithClientOptions(opts...),
+		),
 		getCloneProfile: connect.NewClient[gen.GetCloneProfileRequest, gen.CloneProfile](
 			httpClient,
 			baseURL+RunnerServiceGetCloneProfileProcedure,
@@ -3233,6 +3249,7 @@ type runnerServiceClient struct {
 	completeUiRequest            *connect.Client[gen.CompleteUiRequestRequest, gen.UiRequest]
 	getConfigFiles               *connect.Client[gen.GetConfigFilesRequest, gen.ConfigFiles]
 	updateConfigFile             *connect.Client[gen.UpdateConfigFileRequest, gen.ConfigFiles]
+	startLessonReview            *connect.Client[gen.StartLessonReviewRequest, gen.SessionResponse]
 	getCloneProfile              *connect.Client[gen.GetCloneProfileRequest, gen.CloneProfile]
 	saveCloneProfile             *connect.Client[gen.SaveCloneProfileRequest, gen.CloneProfile]
 	proposeAboutYou              *connect.Client[gen.ProposeAboutYouRequest, gen.AboutSuggestion]
@@ -4415,6 +4432,11 @@ func (c *runnerServiceClient) UpdateConfigFile(ctx context.Context, req *connect
 	return c.updateConfigFile.CallUnary(ctx, req)
 }
 
+// StartLessonReview calls lazybox.bench.v1.RunnerService.StartLessonReview.
+func (c *runnerServiceClient) StartLessonReview(ctx context.Context, req *connect.Request[gen.StartLessonReviewRequest]) (*connect.Response[gen.SessionResponse], error) {
+	return c.startLessonReview.CallUnary(ctx, req)
+}
+
 // GetCloneProfile calls lazybox.bench.v1.RunnerService.GetCloneProfile.
 func (c *runnerServiceClient) GetCloneProfile(ctx context.Context, req *connect.Request[gen.GetCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error) {
 	return c.getCloneProfile.CallUnary(ctx, req)
@@ -5098,6 +5120,13 @@ type RunnerServiceHandler interface {
 	// Owner only. Sandboxed panel extensions (EXTENSIONS.md): the folders in the
 	// config folder's extensions/, each with what its manifest asks for, what
 	// the person approved, and its state. Reloaded every second.
+	// Owner only. Compound Engineering (EXTENSIONS.md): a conversation in the
+	// workspace that reviews a piece of work for lessons with the person: what
+	// happened, and proposed edits to the repository instructions, each with its
+	// evidence, written only once the person approves. Refused while the
+	// extension or its review:archives grant is off. One review per piece of
+	// work: asking again returns the review already started.
+	StartLessonReview(context.Context, *connect.Request[gen.StartLessonReviewRequest]) (*connect.Response[gen.SessionResponse], error)
 	GetCloneProfile(context.Context, *connect.Request[gen.GetCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error)
 	SaveCloneProfile(context.Context, *connect.Request[gen.SaveCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error)
 	// An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
@@ -6572,6 +6601,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("UpdateConfigFile")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceStartLessonReviewHandler := connect.NewUnaryHandler(
+		RunnerServiceStartLessonReviewProcedure,
+		svc.StartLessonReview,
+		connect.WithSchema(runnerServiceMethods.ByName("StartLessonReview")),
+		connect.WithHandlerOptions(opts...),
+	)
 	runnerServiceGetCloneProfileHandler := connect.NewUnaryHandler(
 		RunnerServiceGetCloneProfileProcedure,
 		svc.GetCloneProfile,
@@ -7214,6 +7249,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceGetConfigFilesHandler.ServeHTTP(w, r)
 		case RunnerServiceUpdateConfigFileProcedure:
 			runnerServiceUpdateConfigFileHandler.ServeHTTP(w, r)
+		case RunnerServiceStartLessonReviewProcedure:
+			runnerServiceStartLessonReviewHandler.ServeHTTP(w, r)
 		case RunnerServiceGetCloneProfileProcedure:
 			runnerServiceGetCloneProfileHandler.ServeHTTP(w, r)
 		case RunnerServiceSaveCloneProfileProcedure:
@@ -8201,6 +8238,10 @@ func (UnimplementedRunnerServiceHandler) GetConfigFiles(context.Context, *connec
 
 func (UnimplementedRunnerServiceHandler) UpdateConfigFile(context.Context, *connect.Request[gen.UpdateConfigFileRequest]) (*connect.Response[gen.ConfigFiles], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.UpdateConfigFile is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) StartLessonReview(context.Context, *connect.Request[gen.StartLessonReviewRequest]) (*connect.Response[gen.SessionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.StartLessonReview is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) GetCloneProfile(context.Context, *connect.Request[gen.GetCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error) {

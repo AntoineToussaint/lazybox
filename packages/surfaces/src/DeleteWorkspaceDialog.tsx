@@ -5,6 +5,7 @@ import { ConfirmCheckbox, ConfirmDialog, ConfirmWarning } from './ConfirmDialog'
 import { OwnershipPanel } from './OwnershipPanel';
 import { announceDeletion } from './PendingDeletions';
 import { useRunner } from './RunnerContext';
+import { useLessonOffer } from './useLessonReviews';
 
 /** What one workspace got back when its repository was cloned again. */
 export function revivedText(member: RevivedMember, source: string): string {
@@ -15,10 +16,14 @@ export function revivedText(member: RevivedMember, source: string): string {
   return `${member.workspace}: ${member.branch} restored from ${from}, ${changes} kept.`;
 }
 
-export function DeleteWorkspaceDialog({ workspace, onClose, onDeleted }: {
-  workspace: Collection; onClose(): void; onDeleted(): void;
+export function DeleteWorkspaceDialog({ workspace, offerReview = true, onClose, onDeleted }: {
+  workspace: Collection;
+  /** Offer Compound Engineering's review first, while it is on; not where deleting is that review's finish. */
+  offerReview?: boolean;
+  onClose(): void; onDeleted(): void;
 }) {
   const { api, refresh } = useRunner();
+  const alternative = useLessonOffer({ collectionId: workspace.id }, 'delete_workspace', onClose, offerReview && workspace.state === 'ready');
   const [preview, setPreview] = useState<WorkspaceDeletionPreview>();
   const [error, setError] = useState('');
   const [discard, setDiscard] = useState(false);
@@ -105,7 +110,7 @@ export function DeleteWorkspaceDialog({ workspace, onClose, onDeleted }: {
         <ConfirmCheckbox label="Discard these workspace files permanently" checked={discard} disabled={busy} onChange={setDiscard}/>
       </ConfirmWarning>}
     </>}
-    consents={consents} canConfirm={canDelete} confirm="Delete workspace" working="Deleting…" onClose={onClose}
+    consents={consents} canConfirm={canDelete} confirm="Delete workspace" working="Deleting…" onClose={onClose} alternative={alternative}
     onConfirm={async () => {
       const entry = await api.scheduleDeletion({ target: { case: 'workspace', value: {
         collectionId: workspace.id, confirmName: workspace.name, discardChanges: discard, stopSessions: stop, keepArtifacts: !!preview?.supportsKeepArtifacts && !deleteArtifacts,

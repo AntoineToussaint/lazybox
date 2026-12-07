@@ -60,6 +60,7 @@
     "test:activity-review": "node --import tsx scripts/test-activity-review.mjs",
     "test:rich-activity": "node scripts/test-rich-activity.mjs",
     "test:workspace-actions": "node scripts/test-workspace-actions.mjs",
+    "test:lesson-reviews": "node scripts/test-lesson-reviews.mjs",
     "test:workspace-health": "node scripts/test-workspace-health.mjs",
     "test:stabilization": "node scripts/test-stabilization.mjs",
     "test:editor-navigation": "node scripts/test-editor-navigation.mjs",

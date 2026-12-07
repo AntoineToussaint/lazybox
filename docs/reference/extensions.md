@@ -109,8 +109,39 @@ Archive reviews and coding-style interviews read bounded excerpts. When recent t
 
 Clone Me uses the Runner-managed `answer:preferences` grant. Open **Teach Clone Me** on the Clone Me details page in Settings → Extensions to describe coding style, testing expectations and decisions you want to make. The interview suggests explicit preferences found in retained messages. **Learn from recent conversations** asks a read-only assistant on your most recent coding account to find explicit preferences and tailor follow-up questions from bounded conversation excerpts. Each suggested coding preference quotes a complete line you wrote, including its conditions. Inferred preferences can be explored in the interview. The same review proposes entries for **About you** (your background, your expertise per area, your strengths, what you are growing in, how to talk to you), each with the quote from your own messages it rests on; a proposal whose quote is not in a message you sent is dropped. Choose **Add** on the ones you accept. Saving shares the confirmed profile with coding agents. Saving only coding preferences keeps any About you edits made in Settings while the interview was open. If both editors change About you, the Runner asks you to reopen a stale interview before saving its changes. About you is the profile in Settings → Agents & workspaces ([ABOUT_YOU.md](../../ABOUT_YOU.md)). The interview lists saved answers by workspace and lets you forget individual answers. An owner can mark a non-secret answer for reuse in the same workspace. Before reusing it, the assistant checks the question, the saved answer and your current “ask me when” preferences. Authorization, disclosure, deployment, spending and destructive decisions stay with you. Older answers saved without a workspace are ignored. For new single-choice questions, the assistant considers choices named in your confirmed profile. Needs-input hooks fire immediately, including while the assistant is checking. A successful Clone Me answer resolves the pending question in the conversation.
 
-Compound Engineering uses `review:archives`. Archiving a workspace or
-conversation starts a read-only summary assistant with recent conversation
-excerpts and the source account. Workspace reviews reserve evidence space across recent conversations and preserve the latest user corrections alongside agent responses. New reusable lessons appear in workspace Artifacts with proposed edits and verification steps. A review that finds no new lesson finishes without publishing a proposal.
+Compound Engineering uses `review:archives`. It reviews work for lessons in
+two ways, and never reviews the same work twice.
+
+**With the person, when closing work.** While it is on, the **Archive
+workspace**, **Delete workspace** and **Archive conversation** dialogs offer
+**Review this work for lessons first**. Choosing it archives and deletes
+nothing: it opens a review conversation, **Lessons from <workspace or
+conversation>**, and the work stays as it is. The review is a normal agent
+conversation in the same workspace, so it can read the repositories. It runs on
+the reviewed work's subscription, model and gateway, with permission **Ask**.
+Its first message, from Lazybox, carries the evidence the silent review reads:
+recent conversation excerpts, and each repository's `AGENTS.md` and the nested
+ones the work names. It asks the agent to summarise what happened, propose
+concrete instruction edits each with its evidence, and wait for the person's
+approval before writing anything. A file is edited only when the person asks.
+The approved proposal is published with `lazybox artifact put FILE --id
+archive-…` to the review's report, which exists from the start (**Review in
+progress** on the extension's page) and is listed with the archive reviews. A
+bar above the review conversation, **Review done? Finish closing …**, opens
+the close's own dialog (**Archive workspace…**, **Delete workspace…** or
+**Archive conversation…**), without offering the review again. Archiving the
+workspace from it ends the review conversation first, as archiving waits for
+the workspace's agents. **Review for lessons**, in a workspace's and a
+conversation's menus and in the command palette, starts the same review at
+any time. Asking again for the same work opens the review already started.
+The Runner refuses `StartLessonReview` while the extension or its grant is
+off. A deleted workspace whose artifacts are kept keeps the review's report:
+choose it, marked *(deleted workspace)*, on the extension's page.
+
+**Silently, when work is archived.** Declining the review archives as before,
+and the archive still starts the silent review: a read-only summary assistant
+with recent conversation excerpts and the source account. It is skipped when
+the person started a review of that work with them (the two share one claim per
+workspace or conversation). Deleting never starts it. Workspace reviews reserve evidence space across recent conversations and preserve the latest user corrections alongside agent responses. New reusable lessons appear in workspace Artifacts with proposed edits and verification steps. A review that finds no new lesson finishes without publishing a proposal.
 For a standalone conversation, the proposal stays in History as **Compound Engineering · documentation review**. Closing a tab leaves the conversation running. Programs in actions.yaml can
 also subscribe to `workspace.archived` and `conversation.archived`.

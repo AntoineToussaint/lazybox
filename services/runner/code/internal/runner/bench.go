@@ -203,6 +203,10 @@ type Bench struct {
 	PushReviewedBranch func(context.Context, string, string, string, string, string) (gitpublish.Pushed, error)
 	extensionRunMu     sync.Mutex
 	cloneMu            sync.Mutex
+	// lessonMu guards the lesson reviews (read once, by review conversation)
+	// and their claims (lesson_reviews.go).
+	lessonMu      sync.Mutex
+	lessonReviews map[string]LessonReview
 	// aboutMu guards the profile entries agents proposed (about_proposals.go).
 	aboutMu            sync.Mutex
 	missionDrains      sync.Map // mission ID to the cancel function for its active effects

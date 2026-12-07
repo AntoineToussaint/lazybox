@@ -80,6 +80,7 @@ Open the parts of the workspace in front.
 | Review changes with Codex | — | — |
 | Review changes with Claude | — | — |
 | Cancel review | — | — |
+| Review for lessons | — | — |
 | Browse files | `]] e` | `]] e` |
 | Open a terminal | — | — |
 | Open in Terminal | — | — |

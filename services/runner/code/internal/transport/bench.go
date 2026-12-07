@@ -97,7 +97,7 @@ func rpcError(err error) error {
 	if errors.Is(err, journal.ErrFull) || errors.Is(err, runner.ErrRepositoryRequestLimit) || errors.Is(err, runner.ErrConversationStartLimit) {
 		code = codes.ResourceExhausted
 	}
-	if errors.Is(err, runner.ErrInvalidRepositoryRequest) || errors.Is(err, runner.ErrInvalidConversationStart) || errors.Is(err, agent.ErrInvalidModel) {
+	if errors.Is(err, runner.ErrInvalidRepositoryRequest) || errors.Is(err, runner.ErrInvalidConversationStart) || errors.Is(err, runner.ErrInvalidLessonReview) || errors.Is(err, agent.ErrInvalidModel) {
 		code = codes.InvalidArgument
 	}
 	return grpcError(code, err)
@@ -1269,6 +1269,9 @@ func (s *Service) sessionView(ctx context.Context, e *runner.Execution) (*pb.Ses
 	}
 	view.PinnedAtUnixMillis = record.PinnedAt
 	view.ArchivedAtUnixMillis = record.ArchivedAt
+	if r, ok := s.Bench.LessonReviewOf(e); ok {
+		view.LessonReview = &pb.LessonReview{CollectionId: r.Workspace, ConversationId: r.Conversation, SessionId: r.Session, Subject: r.Subject, Close: r.Close, ArtifactId: r.Artifact}
+	}
 	// Creation order belongs to the conversation, not its latest continuation.
 	if record.ConversationID != record.ID {
 		root, err := s.Bench.History.Get(ctx, record.ConversationID)

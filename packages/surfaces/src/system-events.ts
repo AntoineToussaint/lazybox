@@ -81,6 +81,8 @@ const KINDS: Record<string, Kind> = {
   conversation_brief: { icon: 'chat', tone: 'ask', kind: 'Brief from another conversation', fallback: 'Started at your request from another conversation' },
   conversation_started: { icon: 'chat', tone: 'ok', kind: 'Conversation started', fallback: 'The person started the conversation it asked for' },
   conversation_declined: { icon: 'chat', tone: 'muted', kind: 'Conversation declined', fallback: 'The person declined starting a conversation' },
+  // Compound Engineering's brief to a conversation that reviews work for lessons with the person (runner/lesson_reviews.go).
+  lesson_review_brief: { icon: 'notes', tone: 'review', kind: 'Lesson review brief', fallback: 'Compound Engineering asked for a review of the work for lessons' },
   // A tracked pull request's reactions (runner/item_reactions.go): the person chose to send them.
   pr_checks: { icon: 'pullRequest', tone: 'warn', kind: 'PR checks', fallback: 'The pull request’s failing checks' },
   pr_review: { icon: 'review', tone: 'review', kind: 'PR review', fallback: 'The pull request’s review on GitHub' },

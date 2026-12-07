@@ -29,6 +29,8 @@ type Props = {
   chooseRepositoryFolder?(): Promise<string | null>;
   /** The search it opens with. */
   initialQuery?: string;
+  /** Focus the search when shown (default). */
+  autoFocus?: boolean;
 };
 /** Shared identity browser: selecting is presentation state, never a clone/import. */
 export function RepositoryBrowser({
@@ -41,6 +43,7 @@ export function RepositoryBrowser({
   disabled = false,
   chooseRepositoryFolder,
   initialQuery = "",
+  autoFocus = true,
 }: Props) {
   const { api } = useRunner(),
     host = useContext(RepositoryHostContext);
@@ -238,7 +241,7 @@ export function RepositoryBrowser({
       )}
       <div className="repository-browser-toolbar">
         <input
-          autoFocus
+          autoFocus={autoFocus}
           ref={search}
           data-autofocus
           type="search"

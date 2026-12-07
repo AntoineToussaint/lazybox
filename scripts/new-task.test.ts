@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { insertPasted, modeOf, nameFromPrompt, NO_CHOICES, parseTaskChoices, rankRepositories, rememberTask, TASK_MODES, taskBranch, taskName, taskProblem } from '../packages/surfaces/src/new-task-model.ts';
-import { isDefaultStart, rankBranches, startLabel, startsFor, validBranchName } from '../packages/surfaces/src/start-from-model.ts';
+import { isDefaultStart, plannedStarts, rankBranches, startLabel, startsFor, validBranchName } from '../packages/surfaces/src/start-from-model.ts';
 
 test('a held paste that is plain text after all goes in without losing what was typed meanwhile', () => {
   const at = { text: 'Fix ', start: 4, end: 4 };
@@ -136,4 +136,16 @@ test('start from: the default first, then recent, the most active, then all by n
   // Not on the Runner yet: nothing listed, a typed name is still offered.
   assert.deepEqual(rankBranches({ defaultBranch: '', startFrom: '', recent: [], branches: [], unregistered: true }, 'feat/x').map(row => row.section), ['typed']);
   assert.ok(validBranchName('feat/v2-command-output') && !validBranchName('-x') && !validBranchName('a..b') && !validBranchName('x.lock') && !validBranchName('HEAD'));
+});
+
+test('a planned mission\'s members come from the workspace chooser: by identity, named after the repository, with the branch chosen', () => {
+  const names = { 'github:acme/api': 'acme/api', 'github:other/api': 'other/api', 'local:/src/my tool': 'my tool', 'github:acme/.dotfiles': 'acme/.dotfiles' };
+  assert.deepEqual(plannedStarts(['github:acme/api', 'github:other/api', 'local:/src/my tool', 'github:acme/.dotfiles'], names, { 'github:other/api': ' release/2.0 ' }), [
+    { key: 'api', repositoryId: '', identity: 'github:acme/api', branch: '' },
+    { key: 'api-2', repositoryId: '', identity: 'github:other/api', branch: 'release/2.0' },
+    { key: 'my-tool', repositoryId: '', identity: 'local:/src/my tool', branch: '' },
+    { key: 'dotfiles', repositoryId: '', identity: 'github:acme/.dotfiles', branch: '' },
+  ]);
+  // A repository the catalog does not name yet is named from its identity.
+  assert.deepEqual(plannedStarts(['github:acme/web'], {}, {}).map(m => m.key), ['web']);
 });

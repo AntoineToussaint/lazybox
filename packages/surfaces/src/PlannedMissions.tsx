@@ -5,7 +5,11 @@ import type { Collection, MissionBoardEntry, PlannedMission, PlannedActionReques
 import { useRunner } from './RunnerContext';
 import { ChatPanel } from './AgentWindow';
 import { ItemPicker } from './WorkItems';
-import type { Item, Repository } from '@lazybox/protocol';
+import type { Item } from '@lazybox/protocol';
+import { forgetStarts, useRepositoryStarts } from './StartFrom';
+import { RepositoryStartChooser, startFromKey } from './RepositoryStartChooser';
+import { useRepositoryCatalog } from './repository-catalog';
+import { plannedStarts } from './start-from-model';
 import type { MissionPlanDocument } from './mission-plan';
 
 type Draft = {
@@ -21,7 +25,9 @@ type Draft = {
   deliverable: string;
   model: string;
   consultantModel: string;
-  members: { key: string; repositoryId: string; branch: string }[];
+  /** Repositories chosen as New workspace chooses them (catalog identities), and the branch each starts from. */
+  repositories: string[];
+  starts: Record<string, string>;
   origin?: Pick<Item, 'ref' | 'title' | 'kind' | 'url' | 'closingReference'>;
 };
 const emptyDraft: Draft = {
@@ -33,11 +39,12 @@ const emptyDraft: Draft = {
   deliveryReview: false,
   cap: '5',
   permission: 'ask',
-  supervised: false,
+  supervised: true,
   deliverable: 'local',
   model: '',
   consultantModel: '',
-  members: [],
+  repositories: [],
+  starts: {},
 };
 type Action = Partial<
   Pick<
@@ -105,18 +112,11 @@ export function PlannedMissions({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState(emptyDraft);
-  const [repos, setRepos] = useState<Repository[]>([]);
   const [pickIssue, setPickIssue] = useState(false);
-  useEffect(() => {
-    const ctrl = new AbortController();
-    void api
-      .listRepositories({}, { signal: ctrl.signal })
-      .then((r) => setRepos(r.repositories))
-      .catch((e) => {
-        if (!ctrl.signal.aborted) setError(ConnectError.from(e).rawMessage);
-      });
-    return () => ctrl.abort();
-  }, [api]);
+  // The repositories and where each starts: New workspace's chooser.
+  const { catalog: repositoryCatalog } = useRepositoryCatalog(api);
+  const [startInfo, setStartInfo] = useRepositoryStarts(api, draft.repositories);
+  const [startPicker, setStartPicker] = useState<string>();
   const storage = 'planned-mission-create/' + runner;
   useEffect(() => {
     if (!runner) return;
@@ -146,11 +146,16 @@ export function PlannedMissions({
       const saved = JSON.parse(sessionStorage.getItem(storage) || 'null') as { draft: Draft; key: string } | null;
       const key = saved && JSON.stringify(saved.draft) === JSON.stringify(draft) ? saved.key : crypto.randomUUID();
       sessionStorage.setItem(storage, JSON.stringify({ key, draft }));
+      const { repositories, starts, ...fields } = draft;
+      const names = Object.fromEntries((repositoryCatalog?.entries || []).map((e) => [e.identity, e.name]));
       const m = await api.createPlannedMission({
-        ...draft,
+        ...fields,
+        members: plannedStarts(repositories, names, starts),
         requestKey: key,
         spendCapMicrousd: BigInt(Math.round(Number(draft.cap) * 1000000)),
       });
+      // The Runner may have just added or cloned a repository: ask it again next time.
+      forgetStarts(api, repositories);
       sessionStorage.removeItem(storage);
       setDraft(emptyDraft);
       setSelected(m.id);
@@ -205,7 +210,7 @@ export function PlannedMissions({
                   onChange={(e) =>
                     update({
                       deliverable: e.target.value,
-                      ...(e.target.value === 'report' ? { members: [], sourceCollectionId: '' } : {}),
+                      ...(e.target.value === 'report' ? { repositories: [], starts: {}, sourceCollectionId: '' } : {}),
                     })
                   }
                 >
@@ -247,9 +252,9 @@ export function PlannedMissions({
                 <label>
                   Baseline workspace
                   <select
-                    required={!draft.members.length}
+                    required={!draft.repositories.length}
                     value={draft.sourceCollectionId}
-                    onChange={(e) => update({ sourceCollectionId: e.target.value, members: [] })}
+                    onChange={(e) => update({ sourceCollectionId: e.target.value, repositories: [], starts: {} })}
                   >
                     <option value="">Choose workspace</option>
                     {collections
@@ -263,64 +268,36 @@ export function PlannedMissions({
                 </label>
               )}
               {draft.deliverable !== 'report' && !draft.sourceCollectionId && (
-                <fieldset>
+                <fieldset
+                  className="mission-repositories"
+                  onKeyDownCapture={(e) => {
+                    // ⌥B: where the focused (else the first) repository starts, as in New workspace.
+                    startFromKey(e, draft.repositories, setStartPicker);
+                  }}
+                  onKeyDown={(e) => {
+                    // Enter in the repository search filters; it does not create the mission.
+                    if (e.key === 'Enter' && (e.target as HTMLElement).matches('input[type="search"]')) e.preventDefault();
+                  }}
+                >
                   <legend>Start from repositories</legend>
-                  {draft.members.map((m, i) => (
-                    <div key={i}>
-                      <label>
-                        Member name
-                        <input
-                          required
-                          value={m.key}
-                          onChange={(e) =>
-                            update({
-                              members: draft.members.map((v, n) => (n === i ? { ...v, key: e.target.value } : v)),
-                            })
-                          }
-                        />
-                      </label>
-                      <label>
-                        Starting branch
-                        <input
-                          placeholder="Default branch"
-                          value={m.branch}
-                          onChange={(e) =>
-                            update({
-                              members: draft.members.map((v, n) =>
-                                n === i ? { ...v, branch: e.target.value } : v,
-                              ),
-                            })
-                          }
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => update({ members: draft.members.filter((_, n) => n !== i) })}
-                      >
-                        Remove member
-                      </button>
-                    </div>
-                  ))}
-                  <label>
-                    Add repository
-                    <select
-                      value=""
-                      onChange={(e) => {
-                        const repo = repos.find((r) => r.id === e.target.value);
-                        if (repo)
-                          update({
-                            members: [...draft.members, { repositoryId: repo.id, key: repo.name, branch: '' }],
-                          });
-                      }}
-                    >
-                      <option value="">Choose repository</option>
-                      {repos.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <RepositoryStartChooser
+                    autoFocus={false}
+                    disabled={busy}
+                    selected={new Set(draft.repositories)}
+                    onSelected={(value) => {
+                      const repositories = [...value];
+                      update({
+                        repositories,
+                        starts: Object.fromEntries(Object.entries(draft.starts).filter(([id]) => value.has(id))),
+                      });
+                    }}
+                    starts={draft.starts}
+                    onStart={(identity, branch) => update({ starts: { ...draft.starts, [identity]: branch } })}
+                    startInfo={startInfo}
+                    onStartInfo={setStartInfo}
+                    startPicker={startPicker}
+                    onStartPicker={setStartPicker}
+                  />
                 </fieldset>
               )}
               <label>

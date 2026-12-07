@@ -44014,17 +44014,20 @@ type CreatePlannedMissionRequest struct {
 	Model              string                 `protobuf:"bytes,6,opt,name=model,proto3" json:"model,omitempty"`
 	Permission         string                 `protobuf:"bytes,7,opt,name=permission,proto3" json:"permission,omitempty"`
 	// Integer microdollars avoid rounding a reservation down at the cap.
-	SpendCapMicrousd    uint64          `protobuf:"varint,8,opt,name=spend_cap_microusd,json=spendCapMicrousd,proto3" json:"spend_cap_microusd,omitempty"`
-	DeliveryReview      bool            `protobuf:"varint,9,opt,name=delivery_review,json=deliveryReview,proto3" json:"delivery_review,omitempty"`
-	ConsultantProfileId string          `protobuf:"bytes,10,opt,name=consultant_profile_id,json=consultantProfileId,proto3" json:"consultant_profile_id,omitempty"`
-	ConsultantModel     string          `protobuf:"bytes,11,opt,name=consultant_model,json=consultantModel,proto3" json:"consultant_model,omitempty"`
-	Supervised          bool            `protobuf:"varint,12,opt,name=supervised,proto3" json:"supervised,omitempty"`
-	MaxRunningTasks     uint32          `protobuf:"varint,13,opt,name=max_running_tasks,json=maxRunningTasks,proto3" json:"max_running_tasks,omitempty"`
-	Deliverable         string          `protobuf:"bytes,14,opt,name=deliverable,proto3" json:"deliverable,omitempty"`
-	Members             []*PlannedStart `protobuf:"bytes,15,rep,name=members,proto3" json:"members,omitempty"`
-	Origin              *Item           `protobuf:"bytes,16,opt,name=origin,proto3" json:"origin,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	SpendCapMicrousd    uint64 `protobuf:"varint,8,opt,name=spend_cap_microusd,json=spendCapMicrousd,proto3" json:"spend_cap_microusd,omitempty"`
+	DeliveryReview      bool   `protobuf:"varint,9,opt,name=delivery_review,json=deliveryReview,proto3" json:"delivery_review,omitempty"`
+	ConsultantProfileId string `protobuf:"bytes,10,opt,name=consultant_profile_id,json=consultantProfileId,proto3" json:"consultant_profile_id,omitempty"`
+	ConsultantModel     string `protobuf:"bytes,11,opt,name=consultant_model,json=consultantModel,proto3" json:"consultant_model,omitempty"`
+	// The per-minute supervisor: when the coordinator is idle and the mission
+	// is not done, the Runner asks it to continue, and two workers may run on
+	// disjoint member chains. Omitted means supervised; false is a manual pilot.
+	Supervised      *bool           `protobuf:"varint,12,opt,name=supervised,proto3,oneof" json:"supervised,omitempty"`
+	MaxRunningTasks uint32          `protobuf:"varint,13,opt,name=max_running_tasks,json=maxRunningTasks,proto3" json:"max_running_tasks,omitempty"`
+	Deliverable     string          `protobuf:"bytes,14,opt,name=deliverable,proto3" json:"deliverable,omitempty"`
+	Members         []*PlannedStart `protobuf:"bytes,15,rep,name=members,proto3" json:"members,omitempty"`
+	Origin          *Item           `protobuf:"bytes,16,opt,name=origin,proto3" json:"origin,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *CreatePlannedMissionRequest) Reset() {
@@ -44135,8 +44138,8 @@ func (x *CreatePlannedMissionRequest) GetConsultantModel() string {
 }
 
 func (x *CreatePlannedMissionRequest) GetSupervised() bool {
-	if x != nil {
-		return x.Supervised
+	if x != nil && x.Supervised != nil {
+		return *x.Supervised
 	}
 	return false
 }
@@ -44169,11 +44172,15 @@ func (x *CreatePlannedMissionRequest) GetOrigin() *Item {
 	return nil
 }
 
+// A mission member's start. The repository is a Runner repository ID or,
+// when that is empty, a repository catalog identity (as PrepareWorkspace
+// takes): the Runner adds or clones it first. An empty branch is origin's default.
 type PlannedStart struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Key           string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
 	RepositoryId  string                 `protobuf:"bytes,2,opt,name=repository_id,json=repositoryId,proto3" json:"repository_id,omitempty"`
 	Branch        string                 `protobuf:"bytes,3,opt,name=branch,proto3" json:"branch,omitempty"`
+	Identity      string                 `protobuf:"bytes,4,opt,name=identity,proto3" json:"identity,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -44225,6 +44232,13 @@ func (x *PlannedStart) GetRepositoryId() string {
 func (x *PlannedStart) GetBranch() string {
 	if x != nil {
 		return x.Branch
+	}
+	return ""
+}
+
+func (x *PlannedStart) GetIdentity() string {
+	if x != nil {
+		return x.Identity
 	}
 	return ""
 }
@@ -50819,7 +50833,7 @@ const file_api_proto_rawDesc = "" +
 	"\x04body\x18\x04 \x01(\tR\x04body\x12!\n" +
 	"\foperation_id\x18\x05 \x01(\tR\voperationId\"\x1d\n" +
 	"\tPullReply\x12\x10\n" +
-	"\x03url\x18\x01 \x01(\tR\x03url\"\xfd\x04\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\"\x91\x05\n" +
 	"\x1bCreatePlannedMissionRequest\x12\x1f\n" +
 	"\vrequest_key\x18\x01 \x01(\tR\n" +
 	"requestKey\x12\x14\n" +
@@ -50836,18 +50850,20 @@ const file_api_proto_rawDesc = "" +
 	"\x0fdelivery_review\x18\t \x01(\bR\x0edeliveryReview\x122\n" +
 	"\x15consultant_profile_id\x18\n" +
 	" \x01(\tR\x13consultantProfileId\x12)\n" +
-	"\x10consultant_model\x18\v \x01(\tR\x0fconsultantModel\x12\x1e\n" +
+	"\x10consultant_model\x18\v \x01(\tR\x0fconsultantModel\x12#\n" +
 	"\n" +
-	"supervised\x18\f \x01(\bR\n" +
-	"supervised\x12*\n" +
+	"supervised\x18\f \x01(\bH\x00R\n" +
+	"supervised\x88\x01\x01\x12*\n" +
 	"\x11max_running_tasks\x18\r \x01(\rR\x0fmaxRunningTasks\x12 \n" +
 	"\vdeliverable\x18\x0e \x01(\tR\vdeliverable\x128\n" +
 	"\amembers\x18\x0f \x03(\v2\x1e.lazybox.bench.v1.PlannedStartR\amembers\x12.\n" +
-	"\x06origin\x18\x10 \x01(\v2\x16.lazybox.bench.v1.ItemR\x06origin\"]\n" +
+	"\x06origin\x18\x10 \x01(\v2\x16.lazybox.bench.v1.ItemR\x06originB\r\n" +
+	"\v_supervised\"y\n" +
 	"\fPlannedStart\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12#\n" +
 	"\rrepository_id\x18\x02 \x01(\tR\frepositoryId\x12\x16\n" +
-	"\x06branch\x18\x03 \x01(\tR\x06branch\"\xb3\x01\n" +
+	"\x06branch\x18\x03 \x01(\tR\x06branch\x12\x1a\n" +
+	"\bidentity\x18\x04 \x01(\tR\bidentity\"\xb3\x01\n" +
 	"\vPlannedPull\x12\x16\n" +
 	"\x06member\x18\x01 \x01(\tR\x06member\x12\x12\n" +
 	"\x04head\x18\x02 \x01(\tR\x04head\x12\x1e\n" +
@@ -53032,6 +53048,7 @@ func file_api_proto_init() {
 		(*ScheduleDeletionRequest_Conversation)(nil),
 	}
 	file_api_proto_msgTypes[545].OneofWrappers = []any{}
+	file_api_proto_msgTypes[562].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

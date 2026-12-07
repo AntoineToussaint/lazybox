@@ -184,6 +184,10 @@
   max-height: 20dvh;
   overflow: auto;
 }
+/* The shared chooser (RepositoryStartChooser) adds no box of its own. */
+.repository-start-chooser {
+  display: contents;
+}
 .workspace-picker-body {
   min-height: 0;
   overflow: auto;

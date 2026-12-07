@@ -5304,13 +5304,19 @@ message CreatePlannedMissionRequest {
   bool delivery_review = 9;
   string consultant_profile_id = 10;
   string consultant_model = 11;
-  bool supervised = 12;
+  // The per-minute supervisor: when the coordinator is idle and the mission
+  // is not done, the Runner asks it to continue, and two workers may run on
+  // disjoint member chains. Omitted means supervised; false is a manual pilot.
+  optional bool supervised = 12;
   uint32 max_running_tasks = 13;
   string deliverable = 14;
   repeated PlannedStart members = 15;
   Item origin = 16;
 }
-message PlannedStart { string key = 1; string repository_id = 2; string branch = 3; }
+// A mission member's start. The repository is a Runner repository ID or,
+// when that is empty, a repository catalog identity (as PrepareWorkspace
+// takes): the Runner adds or clones it first. An empty branch is origin's default.
+message PlannedStart { string key = 1; string repository_id = 2; string branch = 3; string identity = 4; }
 message PlannedPull {string member = 1; string head = 2; string repository = 3; string url = 4; string branch = 5; int64 number = 6; string checks = 7;}
 message GetPlannedMissionRequest { string mission_id = 1; }
 message ListPlannedMissionsRequest {}

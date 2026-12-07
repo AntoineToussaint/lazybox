@@ -20,10 +20,11 @@ decisions: the plan, each task's output and the delivery.
    | **Outcome** | What should be true when the mission is done. |
    | **Goal** | The brief the coordinator works from. |
    | **Delivery** | **Local manifest** (accepted commits on this machine), **Pull request per changed member**, or **Attested report** for research. |
-   | **Baseline workspace** or **Start from repositories** | The repositories and commits every task starts from. The mission pins each member's commit when it is created. |
+   | **Baseline workspace** or **Start from repositories** | The repositories and commits every task starts from. **Start from repositories** is New workspace's chooser: search the repositories (a GitHub one not yet on this computer is cloned when the mission is created), then **from main ▾** (or ⌥B) on a chosen one picks the branch of origin it starts from. Each member is named after its repository. The mission pins each member's commit when it is created. |
    | **Coordinator** and **Coordinator model** | The agent that writes the plan and runs the tasks. |
    | **Consultant** | Optional: a second agent that reviews the plan read-only before you approve it. |
    | **Permission ceiling** | The most any agent of the mission may get: **Read only**, **Ask before changes** or **Full access**. |
+   | **Supervise idle work and allow two disjoint workers** | On by default. Every minute, if the coordinator is idle and the mission is not done, Lazybox asks it to continue; two workers may run on members that do not overlap. Untick it for a manual mission: one worker, and turns start only when you or a mission event start them. |
    | **Spend cap (USD)** | The most the mission may admit in new paid turns. |
 
    **From an issue…** quotes an issue into the goal. From the issue sheet in

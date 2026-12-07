@@ -57,7 +57,7 @@ async function exists(path) {
 async function controlFile(lock) {
   return JSON.parse(await readFile(join(lock, 'control.json'), 'utf8'));
 }
-export async function stopDev(lock, beforeStop, wait = delay) {
+export async function stopDev(lock, beforeStop, wait = delay, log = message => console.log(message)) {
   if (!await exists(lock)) return;
   const { pid } = JSON.parse(await readFile(join(lock, 'owner.json'), 'utf8'));
   if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error('Invalid Dev launcher owner');
@@ -87,13 +87,17 @@ export async function stopDev(lock, beforeStop, wait = delay) {
   catch (error) { if (error.code !== 'EEXIST') throw error; }
   // Once requested, shutdown cannot be withdrawn. A dead owner may leave
   // its directory behind; acquireLock in the next launcher reclaims it.
-  while (await exists(lock)) {
+  // It is never silent: the launcher ends a Runner that does not stop
+  // (environments.mjs stopRunner), and this says what it is waiting for.
+  log(`[Dev] Stopping the running Dev (launcher pid ${pid}).`);
+  for (let waited = 0; await exists(lock); waited += 100) {
     try { process.kill(pid, 0); }
     catch (error) { if (error.code === 'ESRCH') break; throw error; }
     const owner = await readFile(join(lock, 'owner.json'), 'utf8').catch(error => {
       if (error.code !== 'ENOENT') throw error;
     });
     if (owner && JSON.parse(owner).pid !== pid) throw new Error('Another Dev launcher acquired the lock during shutdown');
+    if (waited && waited % 10_000 === 0) log(`[Dev] Still waiting for the running Dev to stop (launcher pid ${pid}, ${waited / 1000} s). Its Runner is ended after 20 s; agents keep running.`);
     await wait(100);
   }
   return control;

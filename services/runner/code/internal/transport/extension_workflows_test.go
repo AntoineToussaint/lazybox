@@ -102,7 +102,7 @@ func TestCloneMeRemembersOnlyConfirmedPreferences(t *testing.T) {
 	}
 	select {
 	case op := <-a.Session.Applied:
-		if op.Kind != agent.Answer || op.RequestID != "again" || op.Origin == nil || op.Origin.From != "Clone Me" || op.Answers["style"][0] != "camelCase" {
+		if op.Kind != agent.Answer || op.RequestID != "again" || op.Origin == nil || op.Origin.From != "Know Me" || op.Answers["style"][0] != "camelCase" {
 			t.Fatalf("wrong response %+v", op)
 		}
 	case <-time.After(time.Second):
@@ -354,7 +354,7 @@ func TestCloneMeInterviewAndNewQuestionConsultation(t *testing.T) {
 	finish("snake_case")
 	select {
 	case op := <-source.Applied:
-		if op.Kind != agent.Answer || op.Answers["style"][0] != "snake_case" || op.Origin.From != "Clone Me" {
+		if op.Kind != agent.Answer || op.Answers["style"][0] != "snake_case" || op.Origin.From != "Know Me" {
 			t.Fatalf("unexpected response %+v", op)
 		}
 	case <-ctx.Done():

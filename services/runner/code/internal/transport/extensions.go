@@ -54,7 +54,7 @@ func (s *Service) GetCloneProfile(ctx context.Context, r *pb.GetCloneProfileRequ
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	var questions []string
+	var questions []runner.CloneQuestion
 	var about []runner.AboutSuggestion
 	if r.LearnFromHistory {
 		learned, err := s.Bench.LearnCloneStyle(ctx)
@@ -64,7 +64,15 @@ func (s *Service) GetCloneProfile(ctx context.Context, r *pb.GetCloneProfileRequ
 		suggestions, questions, about = learned.Suggestions, learned.Questions, learned.About
 	}
 	profile := s.wireCloneProfile(p)
-	profile.Suggestions, profile.Questions = suggestions, questions
+	for _, suggestion := range suggestions {
+		// An older client reads the text; a Know Me page, where it came from.
+		profile.Suggestions = append(profile.Suggestions, suggestion.Text)
+		profile.Proposals = append(profile.Proposals, &pb.CloneSuggestion{Text: suggestion.Text, Section: suggestion.Section, CollectionId: suggestion.Workspace, SessionId: suggestion.Session, ConversationId: suggestion.Conversation, ConversationTitle: suggestion.Title})
+	}
+	for _, q := range questions {
+		profile.Questions = append(profile.Questions, q.Question)
+		profile.Interview = append(profile.Interview, &pb.CloneQuestion{Question: q.Question, Section: q.Section})
+	}
 	for _, a := range about {
 		profile.AboutSuggestions = append(profile.AboutSuggestions, &pb.AboutSuggestion{Field: a.Field, Text: a.Text, Level: a.Level, Evidence: a.Evidence})
 	}
@@ -72,7 +80,8 @@ func (s *Service) GetCloneProfile(ctx context.Context, r *pb.GetCloneProfileRequ
 }
 
 func (s *Service) wireCloneProfile(p runner.CloneProfile) *pb.CloneProfile {
-	out := &pb.CloneProfile{Style: p.Style, Testing: p.Testing, AskWhen: p.AskWhen, Revision: p.Revision, AboutYou: wireAbout(s.Bench.Preferences.Snapshot().About)}
+	on := !p.AutoAnswerOff
+	out := &pb.CloneProfile{Style: p.Style, Testing: p.Testing, AskWhen: p.AskWhen, Revision: p.Revision, AboutYou: wireAbout(s.Bench.Preferences.Snapshot().About), AutoAnswer: &on}
 	for _, id := range slices.Sorted(maps.Keys(p.Remembered)) {
 		saved := p.Remembered[id]
 		var values []string
@@ -80,6 +89,14 @@ func (s *Service) wireCloneProfile(p runner.CloneProfile) *pb.CloneProfile {
 			values = append(values, saved.Answers[key]...)
 		}
 		out.RememberedAnswers = append(out.RememberedAnswers, &pb.RememberedCloneAnswer{Id: id, Workspace: saved.Workspace, Question: saved.Question, Answer: strings.Join(values, ", ")})
+	}
+	for _, item := range p.Items {
+		out.Preferences = append(out.Preferences, &pb.ClonePreference{Id: item.ID, Section: item.Section, Text: item.Text, Source: item.Source, CollectionId: item.Workspace, SessionId: item.Session, ConversationId: item.Conversation, ConversationTitle: item.Title, AddedAtUnixMillis: item.AddedAt})
+	}
+	activity, _ := s.Bench.CloneActivity()
+	for _, a := range activity {
+		out.Activity = append(out.Activity, &pb.CloneAnswerActivity{Id: a.ID, AtUnixMillis: a.At, CollectionId: a.Workspace, Workspace: a.WorkspaceName, SessionId: a.Session, ConversationId: a.Conversation, ConversationTitle: a.Title,
+			Question: a.Question, Answer: a.Answer, Declined: a.Declined, Reason: a.Reason, PreferenceId: a.PreferenceID, RememberedId: a.RememberedID})
 	}
 	return out
 }
@@ -89,19 +106,25 @@ func (s *Service) SaveCloneProfile(_ context.Context, r *pb.SaveCloneProfileRequ
 	if p == nil {
 		return nil, grpcError(codes.InvalidArgument, errors.New("profile required"))
 	}
-	// An interview that does not know the profile keeps it.
-	var about, expected *preferences.About
-	if p.AboutYou != nil {
-		a := aboutOf(p.AboutYou)
-		about = &a
-		if r.ExpectedAboutYou != nil {
-			old := aboutOf(r.ExpectedAboutYou)
-			expected = &old
+	save := runner.CloneSave{Profile: runner.CloneProfile{Style: p.Style, Testing: p.Testing, AskWhen: p.AskWhen, Revision: p.Revision}, Forget: r.ForgetAnswers, ForgetIDs: r.ForgetAnswerIds, AutoAnswer: p.AutoAnswer, Dismiss: r.DismissSuggestions}
+	if r.Items {
+		save.Profile.Items = []runner.ClonePreference{}
+		for _, item := range p.Preferences {
+			save.Profile.Items = append(save.Profile.Items, runner.ClonePreference{ID: item.Id, Section: item.Section, Text: item.Text, Source: item.Source, Workspace: item.CollectionId, Session: item.SessionId, Conversation: item.ConversationId, Title: item.ConversationTitle})
 		}
 	}
-	saved, err := s.Bench.SaveCloneProfile(runner.CloneProfile{Style: p.Style, Testing: p.Testing, AskWhen: p.AskWhen, Revision: p.Revision}, about, expected, r.ForgetAnswers, r.ForgetAnswerIds)
+	// A save that does not know the profile keeps it.
+	if p.AboutYou != nil {
+		a := aboutOf(p.AboutYou)
+		save.About = &a
+		if r.ExpectedAboutYou != nil {
+			old := aboutOf(r.ExpectedAboutYou)
+			save.ExpectedAbout = &old
+		}
+	}
+	saved, err := s.Bench.SaveCloneProfile(save)
 	if errors.Is(err, preferences.ErrConflict) {
-		return nil, grpcError(codes.Aborted, errors.New("About you changed while this interview was open. Reopen Teach Clone Me to review the current profile."))
+		return nil, grpcError(codes.Aborted, errors.New("About you changed while Know Me was open. Reopen Know Me to review the current profile."))
 	}
 	if err != nil {
 		return nil, rpcError(err)

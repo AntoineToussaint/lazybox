@@ -2,15 +2,16 @@ package transport
 
 import (
 	"context"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent/agenttest"
-	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent/agenttest"
+	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 )
 
 type rotatingFixture struct {

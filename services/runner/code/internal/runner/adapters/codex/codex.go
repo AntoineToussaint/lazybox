@@ -138,7 +138,7 @@ func (a Adapter) Open(ctx context.Context, o agent.Open) (agent.Session, error) 
 		return fail(err)
 	}
 	params := threadParams(o)
-	if agent.IsAssistant(o.Purpose) {
+	if agent.IsAssistant(o.Purpose) || o.Purpose == agent.Consultant {
 		result, err := p.Call(setup, "config/read", map[string]any{"cwd": o.Cwd, "includeLayers": false})
 		if err != nil {
 			return fail(err)
@@ -777,7 +777,7 @@ func requestID(raw json.RawMessage) string {
 func (s *session) readOnlyReview() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.purpose == agent.Reviewer && s.permission != "ask" && s.permission != "yolo"
+	return (s.purpose == agent.Reviewer || s.purpose == agent.Consultant) && s.permission != "ask" && s.permission != "yolo"
 }
 
 // fullAccess is the person's current choice, including a change made mid-turn.

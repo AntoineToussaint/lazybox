@@ -23,19 +23,17 @@ import { useArtifactsOf } from './useArtifacts';
 import { artifactPaletteEntries } from './artifact-model';
 import { RunnerBadge, useMergedInbox, useRunnerDirectory } from './RunnerDirectory';
 import { healthLabel, rowTarget } from './runner-directory';
-import { useMissions } from './useMissions';
 import { useTrackedItems } from './useTrackedPulls';
 import { groupPulls, needsYou as pullNeedsYou } from './pull-requests-model';
 import { PullStatusIcon } from './PullRequestsPanel';
-import { selectMission } from './navigate-requests';
 import { readPreference, writePreference } from './view-state';
 import { modKey, useWorkbenchState, type Workbench } from './workbench';
 import type { CommandNavigator } from './CommandCenter';
 import type { ViewTarget } from './workspace-model';
 import './command-center.css';
 
-type Kind = 'action' | 'conversation' | 'workspace' | 'file' | 'setting' | 'panel' | 'artifact' | 'mission' | 'pull';
-const kindLabel: Record<Kind, string> = { action: 'Action', conversation: 'Conversation', workspace: 'Workspace', file: 'File', setting: 'Settings', panel: 'Panel', artifact: 'Artifact', mission: 'Mission', pull: 'Pull request' };
+type Kind = 'action' | 'conversation' | 'workspace' | 'file' | 'setting' | 'panel' | 'artifact' | 'pull';
+const kindLabel: Record<Kind, string> = { action: 'Action', conversation: 'Conversation', workspace: 'Workspace', file: 'File', setting: 'Settings', panel: 'Panel', artifact: 'Artifact', pull: 'Pull request' };
 /** `runner`: the item is on that Runner of the window (a badge says which). */
 type Item = { key: string; kind: Kind; title: string; detail?: string; extra?: string; icon: ReactNode; keys?: string[]; current?: boolean; runner?: string; run(how: { side: boolean }): void };
 type Shown = Item & { positions: number[]; score: number };
@@ -72,7 +70,7 @@ type VoiceNote = { tone: 'info' | 'confirm'; text: string; item?: Item };
 /**
  * The command palette: every action of the registry plus "go to" anything —
  * conversations in every workspace, workspaces, files, settings sections,
- * panels, artifacts of every workspace and missions — in one fuzzy list.
+ * panels and artifacts of every workspace — in one fuzzy list.
  * Keyboard only: type, ↑/↓, Enter. A prefix narrows it: `>` actions,
  * `@` conversations, `#` workspaces, `/` files, `*` artifacts.
  */
@@ -109,7 +107,6 @@ export function CommandPalette({ keymap, navigator, viewState, initialQuery = ''
   const workspaceId = navigator.current.collectionId;
   // Artifacts of every workspace: one chosen elsewhere switches to its workspace and opens there.
   const { items: found } = useArtifactsOf(navigator.showPanel && (!scope || scope.kind === 'artifact') ? navigator.collections : []);
-  const missions = useMissions();
   const tracked = useTrackedItems();
   const files = useFileResults(navigator.workbench, scope?.kind === 'file' || (!scope && term.length >= 2) ? term : null);
 
@@ -178,10 +175,6 @@ export function CommandPalette({ keymap, navigator, viewState, initialQuery = ''
         navigator.goTo({ collectionId: entry.collectionId, sessionId: '', commandId: '' });
       },
     })) : [];
-    const missionItems: Item[] = navigator.showPanel && actionEnabled('missions.page') ? missions.missions.filter(mission => !mission.canceled).map(mission => ({
-      key: `mission:${mission.id}`, kind: 'mission', title: mission.title || 'Untitled mission', detail: `Mission · ${mission.tasks.length} ${mission.tasks.length === 1 ? 'task' : 'tasks'}`, extra: mission.brief.slice(0, 200), icon: <Icon name="target" size={15}/>,
-      run: () => { navigator.showPanel!('missions'); selectMission(mission.id); },
-    })) : [];
     // The tracked pull requests (pull-requests-model.ts): Enter opens the
     // workspace at the conversation that delivered it.
     const pulls = groupPulls(tracked.links, Date.now());
@@ -193,8 +186,8 @@ export function CommandPalette({ keymap, navigator, viewState, initialQuery = ''
     }));
     // The person's own actions (POWER.md), after the built-in ones.
     actions.push(...userPaletteItems().map(item => ({ ...item, icon: <Icon name={item.icon || 'play'} size={15}/> })));
-    return { actions, conversations, workspaces, settings, panels: [...windowItems, ...panels], artifactItems, missionItems, pullItems, pullsNeedingYou: pulls.needsYou.map(pull => `pull:${pull.key}`) };
-  }, [keymap, navigator, inbox.rows, inbox.multi, inbox.here, directory, found, missions.missions, workspaceId, userActions, tracked.links]);
+    return { actions, conversations, workspaces, settings, panels: [...windowItems, ...panels], artifactItems, pullItems, pullsNeedingYou: pulls.needsYou.map(pull => `pull:${pull.key}`) };
+  }, [keymap, navigator, inbox.rows, inbox.multi, inbox.here, directory, found, workspaceId, userActions, tracked.links]);
 
   const fileItem = (path: string): Item => {
     const slash = path.lastIndexOf('/');
@@ -203,7 +196,7 @@ export function CommandPalette({ keymap, navigator, viewState, initialQuery = ''
   const fileItems: Item[] = useMemo(() => (files.paths || []).map(fileItem), [files.paths, navigator.workbench, workspaceId]);
 
   const sections: Section[] = useMemo(() => {
-    const all: Item[] = [...items.actions, ...items.conversations, ...items.workspaces, ...items.settings, ...items.panels, ...items.artifactItems, ...items.missionItems, ...items.pullItems];
+    const all: Item[] = [...items.actions, ...items.conversations, ...items.workspaces, ...items.settings, ...items.panels, ...items.artifactItems, ...items.pullItems];
     const plain = (rows: Item[]): Shown[] => rows.map(row => ({ ...row, positions: [], score: 0 }));
     if (!term) {
       if (scope?.kind === 'action') return [{ title: 'Actions', items: plain(items.actions) }];

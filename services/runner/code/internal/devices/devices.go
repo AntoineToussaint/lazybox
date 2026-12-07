@@ -50,13 +50,14 @@ const (
 	GrantRespond = "respond"
 	// GrantStart starts a conversation in an existing workspace and continues
 	// an ended one: both start an agent process on this machine.
-	GrantStart = "start"
+	GrantStart            = "start"
+	GrantMissionDecisions = "mission-decisions"
 )
 
 // DefaultGrants is what a pairing grants unless the owner chooses otherwise.
 var DefaultGrants = []string{GrantRead, GrantRespond}
 
-var knownGrants = map[string]int{GrantRead: 0, GrantRespond: 1, GrantStart: 2}
+var knownGrants = map[string]int{GrantRead: 0, GrantRespond: 1, GrantStart: 2, GrantMissionDecisions: 3}
 
 // Offer and session lifetimes. An offer is shown as a QR code on the owner's
 // screen; a challenge is answered by the device at once; an access credential

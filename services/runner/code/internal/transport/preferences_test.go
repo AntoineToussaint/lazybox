@@ -2,11 +2,12 @@ package transport
 
 import (
 	"context"
+	"testing"
+
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"testing"
 )
 
 func TestRunnerSettingsRPCUsesRevisionsAndExactPriceOverrides(t *testing.T) {

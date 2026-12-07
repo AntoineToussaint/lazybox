@@ -52,7 +52,6 @@ func (s *Service) CommitWorkspaceChanges(ctx context.Context, r *pb.CommitWorksp
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	s.Bench.RecordCommit(r.CollectionId, r.Member, result.Commit, result.Subject)
 	return &pb.CommitWorkspaceChangesResponse{Commit: result.Commit, Subject: result.Subject, Files: uint32(result.Files), Branch: result.Branch}, nil
 }
 

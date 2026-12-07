@@ -1,5 +1,5 @@
 import { test } from 'node:test';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
@@ -224,6 +224,13 @@ test('the shards command selects only the named UI gates', () => {
   const selected = shards('--only', 'workspace,voice');
   assert.equal(selected.status, 0, selected.stderr);
   assert.deepEqual(JSON.parse(selected.stdout).include.map(shard => shard.gates).sort(), ['voice', 'workspace']);
+  // A gate that needs the verification sandbox leaves the container shards for
+  // the host job, and the two together still run every UI gate exactly once.
+  const parse = result => { assert.equal(result.status, 0, result.stderr); return JSON.parse(result.stdout).include.flatMap(shard => shard.gates.split(',')); };
+  const container = parse(shards()), host = parse(shards('--needs', 'isolation'));
+  assert.ok(host.includes('planned-mission-flow') && !container.includes('planned-mission-flow'));
+  assert.deepEqual([...container, ...host].sort(), execFileSync(process.execPath, [script, 'list', 'ui'], { encoding: 'utf8' }).trim().split('\n').map(line => line.split(':')[0]).sort());
+  assert.equal(shards('--needs', 'gpu').status, 1);
   const invalid = shards('--only', 'workspace,missing');
   assert.equal(invalid.status, 1);
   assert.match(invalid.stderr, /outside the ui profile.*missing/);

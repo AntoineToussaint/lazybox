@@ -1,8 +1,9 @@
 package runner
 
 import (
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/githubconnection"
 	"testing"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/githubconnection"
 )
 
 func TestGitHubAppIsRunnerConfigurationAndSurvivesRestart(t *testing.T) {

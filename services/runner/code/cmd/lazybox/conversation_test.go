@@ -110,32 +110,6 @@ func TestAnAgentStartsAConversationThePersonApproves(t *testing.T) {
 	}
 }
 
-// With an Orchestrator grant in force, nothing is asked: the agent starts at
-// once under the grant, as `lazybox agents spawn` does.
-func TestConversationNewUnderAGrantStartsAnAgentOfTheMission(t *testing.T) {
-	r := newTestRunner(t)
-	ctx := context.Background()
-	orch, native := r.open("Orchestrator")
-	env := agentEnv(t, native, orch.Id)
-	mission, err := r.service.CreateMission(ctx, &pb.CreateMissionRequest{Title: "Ship search"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = r.service.UpdateMission(ctx, &pb.UpdateMissionRequest{MissionId: mission.Id, Change: &pb.UpdateMissionRequest_Grant{Grant: &pb.OrchestratorGrantChange{SessionId: orch.Id, Ceiling: &pb.OrchestratorCeiling{MaxChildren: 2}}}}); err != nil {
-		t.Fatal(err)
-	}
-	out := r.cli(env, "", "conversation", "new", "--title", "Index the corpus", "--brief", "An index.")
-	if out.code != 0 || !strings.Contains(out.stdout, "Started Index the corpus (conversation ") || !strings.Contains(out.stdout, "as an agent of your mission “Ship search”") {
-		t.Fatalf("under a grant: %+v", out)
-	}
-	if r.pendingStart(orch.Id) != nil {
-		t.Fatal("asked the person although the grant allows it")
-	}
-	if _, brief := r.nextBrief(t); !strings.Contains(brief, "An index.") || !strings.Contains(brief, "from your orchestrator") {
-		t.Fatalf("child brief: %s", brief)
-	}
-}
-
 func TestConversationStartOnRunnerWithoutRequestEndpoint(t *testing.T) {
 	server := httptest.NewServer(http.NotFoundHandler())
 	defer server.Close()

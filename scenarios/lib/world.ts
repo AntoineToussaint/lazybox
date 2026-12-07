@@ -1,5 +1,5 @@
 // The mocked world a scenario plays in: workspaces, repositories,
-// conversations and their history, issues, pull requests, files, missions.
+// conversations and their history, issues, pull requests, files.
 // Builders write the fake Runner's state (scripts/fixtures/runner-ui.mjs)
 // before the app opens; handles (a conversation, a pull request) then make
 // the steps that change it while the video runs, as a Runner would: journal
@@ -66,7 +66,6 @@ export interface PullRequestSpec {
   checks?: number;
 }
 
-export interface TaskSpec { key: string; title: string; brief?: string; role?: string; permission?: string; workspace?: string; paths?: string[]; estimateUsd?: number; after?: string[] }
 
 // ---- History ----------------------------------------------------------------
 
@@ -374,8 +373,6 @@ export class ConversationHandle {
         await ctx.pause(seconds);
         live.toolEnd(id, exit ? [{ type: 'text', text: `Exit code ${exit}\n${output}` }] : output || 'ok', exit ? 'failed' : 'completed');
       }
-      // A mission's agent: the run is evidence on its task, as the Runner records it.
-      if (live.session.lineage?.taskId) ctx.fixture.missions.recordRun(live.session.id, { title: command, exitCode: exit });
       await ctx.pause(0.3);
     });
   }
@@ -516,58 +513,6 @@ export class ConversationHandle {
       const put = ctx.fixture.artifacts.agentPut({ collectionId: live.session.collectionId, sessionId: live.session.id, conversationId: live.session.conversationId || live.session.id, title: artifact.title, kind: artifact.kind || 'plan', content: artifact.content });
       live.toolEnd(id, [{ type: 'text', text: `Published “${artifact.title}” as artifact ${put.id}, version 1 (${artifact.kind || 'plan'}). The user sees it in Lazybox → Artifacts. Publish a new version with --id ${put.id}.\n` }]);
       await ctx.pause(0.3);
-    });
-  }
-
-  // ---- Orchestration (ORCHESTRATION.md) ----------------------------------
-
-  /** The person lets this conversation run agents for a mission (a grant). */
-  granted(mission: { title: string; brief?: string }, ceiling: { maxChildren?: number; planRequired?: boolean; budgetUsd?: number } = {}) {
-    const world = this.world, id = this.ref.id;
-    if (!world || !id) throw new Error('granted() is for a conversation made with workspace.conversation()');
-    const m = world.fixture.missions.create(mission.title, mission.brief || '');
-    const answer = world.fixture.missions.handle('UpdateMission', { missionId: m.id, grant: { sessionId: id, ceiling: { maxChildren: 3, ...ceiling } } });
-    if (answer?.error) throw new Error(answer.error.message);
-    return this;
-  }
-  /** An orchestrator proposes how to split the work; the person approves it. */
-  proposesPlan(plan: { summary?: string; tasks: TaskSpec[] }): Step {
-    return step('agent', `agent proposes a plan of ${plan.tasks.length} tasks`, async ctx => {
-      const live = ctx.world.live(ctx, this);
-      live.ensureTurn(); live.phase('tool', 'Bash');
-      const id = live.toolStart('Bash', { command: 'lazybox mission plan plan.json', description: 'Propose the plan' });
-      await ctx.pause(0.6);
-      ctx.fixture.missions.proposePlan(live.session.id, plan);
-      live.toolEnd(id, 'Plan proposed; waiting for the person to approve it.\n');
-      live.waiting('waiting_input');
-      await ctx.nudge();
-      await ctx.pause(0.4);
-    });
-  }
-  /** An orchestrator starts an agent for a task (its own conversation, brief as first message). */
-  spawns(task: { title: string; brief?: string; role?: string; permission?: string }): Step {
-    return step('agent', `agent starts “${task.title}”`, async ctx => {
-      const live = ctx.world.live(ctx, this);
-      live.ensureTurn(); live.phase('tool', 'Bash');
-      const id = live.toolStart('Bash', { command: `lazybox agents start --title "${task.title}" --role ${task.role || 'worker'}`, description: `Start “${task.title}”` });
-      await ctx.pause(0.5);
-      // The plan's task of that title, if the person approved one: the child takes it.
-      const planned = ctx.fixture.missions.missions.flatMap((m: any) => m.tasks).find((t: any) => t.title === task.title && t.planId && !t.attempts.length);
-      const child = ctx.fixture.missions.spawnChild(live.session.id, { ...task, ...(planned ? { taskId: planned.id } : {}) });
-      Object.assign(child, { provider: 'claude', model: 'claude-sonnet-5', modelReported: true, agents: [{ id: 'root', name: 'Main agent', status: 'running', phase: 'thinking', phaseSinceUnixMillis: ctx.clock.ms(), updatedAtUnixMillis: ctx.clock.ms() }] });
-      live.toolEnd(id, `Started “${task.title}” (${child.id}).\n`);
-      await ctx.nudge();
-      await ctx.pause(0.4);
-    });
-  }
-  /** A task's agent reports it done (the person reviews and accepts it). */
-  reports(summary: string): Step {
-    return step('agent', `agent reports “${summary.slice(0, 40)}”`, async ctx => {
-      const live = ctx.world.live(ctx, this);
-      live.endTurn();
-      ctx.fixture.missions.reportChild(live.session.id, summary);
-      await ctx.nudge();
-      await ctx.pause(0.4);
     });
   }
 }

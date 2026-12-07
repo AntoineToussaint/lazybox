@@ -91,6 +91,16 @@ func (b *Bench) sessionOpen(e *Execution, contextText, resume string) agent.Open
 // provider puts to the user before the Runner applies it. Other assistants get
 // no tools at all.
 func (b *Bench) executionTools(e *Execution, env []string) func(context.Context, string, json.RawMessage) (string, error) {
+	if _, role := b.PlannedPrincipal(e.ID); role == "consultant" {
+		return func(ctx context.Context, name string, args json.RawMessage) (string, error) {
+			if name != agent.MissionReviewTool || b.ConsultantTool == nil {
+				return "", agent.ErrUnsupported
+			}
+			return b.ConsultantTool(ctx, e.ID, args)
+		}
+	} else if e.Purpose == agent.Consultant || role == "revoked" {
+		return nil
+	}
 	switch {
 	case e.Purpose == "help":
 		return func(ctx context.Context, name string, args json.RawMessage) (string, error) {
@@ -231,9 +241,6 @@ func (b *Bench) Adopt(ctx context.Context) error {
 				log.Printf("restart: conversation %s needs manual resume: %v", id, err)
 			}
 		}
-	}
-	if errors.Join(errs...) == nil {
-		b.resumePinnedDispatches()
 	}
 	return errors.Join(errs...)
 }

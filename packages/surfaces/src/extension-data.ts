@@ -1,4 +1,4 @@
-import type { Collection, CommandStatus, Mission, MissionAttempt, Session, TelemetryReport } from '@lazybox/protocol';
+import type { Collection, CommandStatus, PlannedAttempt, PlannedMission, Session, TelemetryReport } from '@lazybox/protocol';
 import { buildInbox, activityAt, type Seen, type AttentionState } from './attention';
 import { conversationName } from './conversation-model';
 
@@ -56,24 +56,69 @@ export function projectCommands(commands: readonly CommandStatus[]) {
   };
 }
 
-function missionOwner(attempt: MissionAttempt) {
-  const canOpen = !!attempt.sessionId && attempt.live !== 'reserved' && attempt.live !== 'missing' && attempt.outcome !== 'deleted';
-  return {
-    title: attempt.title, role: attempt.role, ended: attempt.endedAtUnixMillis > 0n,
-    // Older panels use the presence of a session ID to decide whether they can open it.
-    sessionId: canOpen ? attempt.sessionId : '', canOpen,
-  };
+// An attempt still holds its task while it starts, runs or waits for acceptance.
+const liveAttempt = new Set(['preparing', 'starting', 'running', 'reported']);
+
+type PlanTask = { id: string; title: string; dependsOn: string[] };
+
+/** The tasks of the plan the mission runs (approved) or waits on (proposed); undefined when unreadable. */
+function planTasks(mission: PlannedMission): PlanTask[] | undefined {
+  const pin = mission.approvedPlan || mission.proposedPlan;
+  if (!pin) return [];
+  try {
+    const plan = JSON.parse(pin.content) as { tasks?: unknown };
+    if (!Array.isArray(plan.tasks)) return undefined;
+    return plan.tasks.filter((t): t is { id: string; title?: unknown; dependsOn?: unknown } => typeof t?.id === 'string')
+      .map(t => ({ id: t.id, title: String(t.title || t.id), dependsOn: Array.isArray(t.dependsOn) ? t.dependsOn.map(String) : [] }));
+  } catch { return undefined; }
 }
 
-export function projectMissions(missions: readonly Mission[]) {
-  return { missions: missions.map(m => ({
-    id: m.id, title: m.title, canceled: m.canceled, accepted: m.accepted,
-    unreadable: Boolean(m.error), awaitingReview: m.awaitingReview,
-    tasks: m.tasks.map(t => ({
-      id: t.id, title: t.title, status: t.status, reason: t.reason, blockedBy: t.blockedBy,
-      ...(t.attempt ? { owner: missionOwner(t.attempt) } : {}),
-    })),
-  })) };
+/**
+ * A planned task's state in the words extensions read (the board columns of
+ * the legacy missions): an attempt that reported waits for the person
+ * (needs_you), a stale or stopped one failed, and a task without one is ready
+ * or blocked on the tasks it depends on.
+ */
+function taskStatus(mission: PlannedMission, attempt: PlannedAttempt | undefined, blocked: boolean) {
+  const status = attempt?.status || '';
+  if (status === 'done' || status === 'accepted') return 'done';
+  if (mission.status === 'cancelled') return 'canceled';
+  if (status === 'reported') return 'needs_you';
+  if (liveAttempt.has(status)) return 'working';
+  if (status === 'stale' || status === 'stopped' || status === 'failed') return 'failed';
+  if (status) return status;
+  return blocked ? 'blocked' : 'ready';
+}
+
+/**
+ * `lazybox.missions.list()` (grant read:missions): the planned missions, in
+ * the shape extensions read before legacy missions were retired (MISSIONS.md).
+ * Repairs are tasks; a task's owner is its latest attempt's conversation.
+ */
+export function projectPlannedMissions(missions: readonly PlannedMission[], conversationTitle: (sessionId: string) => string = () => '') {
+  return { missions: missions.map(m => {
+    const plan = planTasks(m);
+    const tasks: PlanTask[] = [...(plan || []), ...m.repairs.map(r => ({ id: r.id, title: 'Repair ' + r.criterion, dependsOn: r.dependsOn }))];
+    const latest = new Map(tasks.map(t => [t.id, m.attempts.filter(a => a.taskId === t.id).at(-1)]));
+    const status = new Map<string, string>();
+    const statusOf = (t: PlanTask): string => {
+      if (!status.has(t.id)) {
+        status.set(t.id, 'blocked'); // a cycle reads as blocked
+        status.set(t.id, taskStatus(m, latest.get(t.id), t.dependsOn.some(id => { const d = tasks.find(v => v.id === id); return !d || statusOf(d) !== 'done'; })));
+      }
+      return status.get(t.id)!;
+    };
+    return {
+      id: m.id, title: m.title, canceled: m.status === 'cancelled', accepted: m.status === 'accepted',
+      unreadable: plan === undefined,
+      awaitingReview: tasks.filter(t => latest.get(t.id)?.status === 'reported').length,
+      tasks: tasks.map(t => {
+        const attempt = latest.get(t.id);
+        return { id: t.id, title: t.title, status: statusOf(t), reason: '', blockedBy: t.dependsOn,
+          ...(attempt ? { owner: { title: attempt.sessionId ? conversationTitle(attempt.sessionId) : '', role: '', ended: !liveAttempt.has(attempt.status), sessionId: attempt.sessionId, canOpen: !!attempt.sessionId } } : {}) };
+      }),
+    };
+  }) };
 }
 
 const tokenCounts = (t: TelemetryReport['groups'][number]['tokens']) => ({

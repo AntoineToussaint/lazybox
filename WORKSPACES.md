@@ -146,7 +146,7 @@ origin instead (`internal/runner/start_from.go`):
   asking workspace's branches. Add `--repo OWNER/NAME` or a catalog identity
   to start with only that repository. The approval shows the source. Edit can
   change the repository and branch, including after a branch lookup fails.
-  Explicit repository requests require approval even with an orchestrator grant.
+  Explicit repository requests always require approval.
 
 ## When an agent needs another repository
 

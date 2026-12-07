@@ -19,7 +19,6 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/commands"
 	workitems "github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/items"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources/github"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 )
 
 // Tracked pull requests (GITHUB.md "Tracked pull requests",
@@ -392,18 +391,7 @@ func (b *Bench) observeItems(reads []workitems.Observation) ([]workitems.Event, 
 	t := &b.workItems
 	t.observations.Lock()
 	defer t.observations.Unlock()
-	events, accepted, err := t.store.ObserveAll(reads)
-	if err != nil || b.Work == nil || len(accepted) == 0 {
-		return events, err
-	}
-	links := t.store.Links(workitems.Filter{Live: true, Roles: []string{workitems.RoleDelivers, workitems.RoleOrigin}})
-	for _, item := range accepted {
-		for _, link := range links {
-			if link.Ref == item.Ref {
-				err = errors.Join(err, b.recordPullRequest(link.Link, item))
-			}
-		}
-	}
+	events, _, err := t.store.ObserveAll(reads)
 	return events, err
 }
 
@@ -580,25 +568,6 @@ func (b *Bench) linkItem(l workitems.Link) (bool, error) {
 	return b.storeItemLink(l, "")
 }
 
-// deliveryAttempt snapshots the unique live assignment at the source of a
-// delivery. A delayed result must never discover a replacement assignment.
-func (b *Bench) deliveryAttempt(conversation string) string {
-	if conversation == "" || b.Work == nil {
-		return ""
-	}
-	var attempt string
-	for _, at := range b.Work.Attempts() {
-		if at.Attempt.Conversation != conversation {
-			continue
-		}
-		if attempt != "" {
-			return ""
-		}
-		attempt = at.Attempt.ID
-	}
-	return attempt
-}
-
 func (b *Bench) storeItemLink(l workitems.Link, attempt string) (bool, error) {
 	store := b.workItems.store
 	if store == nil {
@@ -625,13 +594,6 @@ func (b *Bench) storeItemLink(l workitems.Link, attempt string) (bool, error) {
 		l.Role = workitems.RoleMentions
 	}
 	added, err := store.Link(l)
-	if err == nil && attempt != "" && l.Conversation != "" && l.Role == workitems.RoleDelivers && b.Work != nil {
-		repository, number, ok := workitems.ParseGitHubKey(l.Ref.Key)
-		if l.Ref.Provider == "github" && ok {
-			evidence := work.Evidence{Kind: work.EvidencePR, Ref: work.PullRequestLinkRef(repository, number), Outcome: work.OutcomeUnknown, Title: fmt.Sprintf("%s#%d", repository, number), Repository: repository, Number: number, Workspace: l.Workspace, Member: l.Member, Execution: l.Session, URL: fmt.Sprintf("https://github.com/%s/pull/%d", repository, number)}
-			_, err = b.Work.Record(work.Origin{Attempt: attempt, Conversation: l.Conversation}, work.Actor{Kind: work.ActorLazybox, Conversation: l.Conversation, Execution: l.Session}, evidence)
-		}
-	}
 	if err == nil && added && l.Role != workitems.RoleMentions {
 		b.wakeItems()
 	}
@@ -662,7 +624,6 @@ func (b *Bench) LinkItemURL(session, workspace, url, role, source string) (worki
 			return resolved, errors.New("this conversation is not in a workspace")
 		}
 		workspace, conversation = e.CollectionID, conversationOf(e)
-		attempt = b.deliveryAttempt(conversation)
 	}
 	if workspace == "" {
 		return resolved, errors.New("workspace required")
@@ -768,9 +729,6 @@ func (b *Bench) itemToolEvent(e *Execution, ev agent.Event) {
 	t := &b.workItems
 	creates := call.creates()
 	attempt := ""
-	if creates {
-		attempt = b.deliveryAttempt(conversationOf(e))
-	}
 	key := ev.AgentID + "\x00" + call.ID
 	t.mu.Lock()
 	calls := t.tools[e.ID]

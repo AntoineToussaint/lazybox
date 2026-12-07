@@ -2,15 +2,16 @@ package runner
 
 import (
 	"context"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent/agenttest"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/processguard"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/collections"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/commands"
-	"os"
-	"strings"
-	"testing"
-	"time"
 )
 
 func TestWorkspaceDeletionStopsAgentAndOwnedCommandsBeforeRemovingFiles(t *testing.T) {

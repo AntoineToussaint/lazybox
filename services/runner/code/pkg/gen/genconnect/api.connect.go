@@ -605,6 +605,45 @@ const (
 	// RunnerServiceSendTestPushProcedure is the fully-qualified name of the RunnerService's
 	// SendTestPush RPC.
 	RunnerServiceSendTestPushProcedure = "/lazybox.bench.v1.RunnerService/SendTestPush"
+	// RunnerServiceMissionMaintenanceProcedure is the fully-qualified name of the RunnerService's
+	// MissionMaintenance RPC.
+	RunnerServiceMissionMaintenanceProcedure = "/lazybox.bench.v1.RunnerService/MissionMaintenance"
+	// RunnerServiceActOnPlannedMissionProcedure is the fully-qualified name of the RunnerService's
+	// ActOnPlannedMission RPC.
+	RunnerServiceActOnPlannedMissionProcedure = "/lazybox.bench.v1.RunnerService/ActOnPlannedMission"
+	// RunnerServiceMissionCheckProcedure is the fully-qualified name of the RunnerService's
+	// MissionCheck RPC.
+	RunnerServiceMissionCheckProcedure = "/lazybox.bench.v1.RunnerService/MissionCheck"
+	// RunnerServiceCreatePlannedMissionProcedure is the fully-qualified name of the RunnerService's
+	// CreatePlannedMission RPC.
+	RunnerServiceCreatePlannedMissionProcedure = "/lazybox.bench.v1.RunnerService/CreatePlannedMission"
+	// RunnerServiceGetPlannedMissionProcedure is the fully-qualified name of the RunnerService's
+	// GetPlannedMission RPC.
+	RunnerServiceGetPlannedMissionProcedure = "/lazybox.bench.v1.RunnerService/GetPlannedMission"
+	// RunnerServiceListPlannedMissionsProcedure is the fully-qualified name of the RunnerService's
+	// ListPlannedMissions RPC.
+	RunnerServiceListPlannedMissionsProcedure = "/lazybox.bench.v1.RunnerService/ListPlannedMissions"
+	// RunnerServiceAttachMissionPlanProcedure is the fully-qualified name of the RunnerService's
+	// AttachMissionPlan RPC.
+	RunnerServiceAttachMissionPlanProcedure = "/lazybox.bench.v1.RunnerService/AttachMissionPlan"
+	// RunnerServiceDecideMissionPlanProcedure is the fully-qualified name of the RunnerService's
+	// DecideMissionPlan RPC.
+	RunnerServiceDecideMissionPlanProcedure = "/lazybox.bench.v1.RunnerService/DecideMissionPlan"
+	// RunnerServiceMissionReviewViewProcedure is the fully-qualified name of the RunnerService's
+	// MissionReviewView RPC.
+	RunnerServiceMissionReviewViewProcedure = "/lazybox.bench.v1.RunnerService/MissionReviewView"
+	// RunnerServiceMissionReviewSubmitProcedure is the fully-qualified name of the RunnerService's
+	// MissionReviewSubmit RPC.
+	RunnerServiceMissionReviewSubmitProcedure = "/lazybox.bench.v1.RunnerService/MissionReviewSubmit"
+	// RunnerServiceRespondMissionFindingProcedure is the fully-qualified name of the RunnerService's
+	// RespondMissionFinding RPC.
+	RunnerServiceRespondMissionFindingProcedure = "/lazybox.bench.v1.RunnerService/RespondMissionFinding"
+	// RunnerServiceMissionBoardReadProcedure is the fully-qualified name of the RunnerService's
+	// MissionBoardRead RPC.
+	RunnerServiceMissionBoardReadProcedure = "/lazybox.bench.v1.RunnerService/MissionBoardRead"
+	// RunnerServiceMissionBoardPostProcedure is the fully-qualified name of the RunnerService's
+	// MissionBoardPost RPC.
+	RunnerServiceMissionBoardPostProcedure = "/lazybox.bench.v1.RunnerService/MissionBoardPost"
 	// RunnerServiceListMissionsProcedure is the fully-qualified name of the RunnerService's
 	// ListMissions RPC.
 	RunnerServiceListMissionsProcedure = "/lazybox.bench.v1.RunnerService/ListMissions"
@@ -1201,12 +1240,20 @@ type RunnerServiceClient interface {
 	StopProcess(context.Context, *connect.Request[gen.StopProcessRequest]) (*connect.Response[gen.ProcessInventory], error)
 	// Owner only. The safe sweep: stops every host this Runner does not hold.
 	CleanUpOrphanProcesses(context.Context, *connect.Request[gen.CleanUpOrphanProcessesRequest]) (*connect.Response[gen.CleanUpOrphanProcessesResponse], error)
-	// Owner only. The orchestration process (ORCHESTRATION.md §4) a mission
+	// Owner only. The orchestration process (the retired legacy missions design (MISSIONS.md)) a mission
 	// in a workspace would run: a built-in preset, the user's process file and
 	// the repository's committed .lazybox/process.yaml, resolved under the
 	// user's ceiling and validated. Read-only; nothing runs it yet.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	GetOrchestrationProcess(context.Context, *connect.Request[gen.OrchestrationProcessRequest]) (*connect.Response[gen.OrchestrationProcess], error)
 	// Owner only. What that process does on one event type, in firing order.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ExplainOrchestrationProcess(context.Context, *connect.Request[gen.ExplainOrchestrationProcessRequest]) (*connect.Response[gen.OrchestrationProcessExplanation], error)
 	// Owner only. Per-turn code checkpoints: the workspace's files saved to a
 	// private ref before each agent turn and after it, uncommitted and untracked
@@ -1255,13 +1302,43 @@ type RunnerServiceClient interface {
 	GetPushSettings(context.Context, *connect.Request[gen.GetPushSettingsRequest]) (*connect.Response[gen.PushSettings], error)
 	SetPushSettings(context.Context, *connect.Request[gen.SetPushSettingsRequest]) (*connect.Response[gen.PushSettings], error)
 	SendTestPush(context.Context, *connect.Request[gen.SendTestPushRequest]) (*connect.Response[gen.SendTestPushResponse], error)
-	// Missions (ORCHESTRATION.md slice 1), owner only. A mission's board is
+	// Missions (the retired legacy missions design (MISSIONS.md)), owner only. A mission's board is
 	// derived from its event log and live observations; nothing else is stored.
+	// Owner-controlled Missions pilot. Legacy mission records have their own reader.
+	MissionMaintenance(context.Context, *connect.Request[gen.MissionMaintenanceRequest]) (*connect.Response[gen.MissionMaintenanceStatus], error)
+	ActOnPlannedMission(context.Context, *connect.Request[gen.PlannedActionRequest]) (*connect.Response[gen.PlannedMission], error)
+	MissionCheck(context.Context, *connect.Request[gen.MissionCheckRequest]) (*connect.Response[gen.PlannedCheckRun], error)
+	CreatePlannedMission(context.Context, *connect.Request[gen.CreatePlannedMissionRequest]) (*connect.Response[gen.PlannedMission], error)
+	GetPlannedMission(context.Context, *connect.Request[gen.GetPlannedMissionRequest]) (*connect.Response[gen.PlannedMission], error)
+	ListPlannedMissions(context.Context, *connect.Request[gen.ListPlannedMissionsRequest]) (*connect.Response[gen.ListPlannedMissionsResponse], error)
+	AttachMissionPlan(context.Context, *connect.Request[gen.AttachMissionPlanRequest]) (*connect.Response[gen.PlannedMission], error)
+	DecideMissionPlan(context.Context, *connect.Request[gen.DecideMissionPlanRequest]) (*connect.Response[gen.PlannedMission], error)
+	MissionReviewView(context.Context, *connect.Request[gen.MissionReviewViewRequest]) (*connect.Response[gen.MissionReviewSubject], error)
+	MissionReviewSubmit(context.Context, *connect.Request[gen.MissionReviewSubmission]) (*connect.Response[gen.MissionReviewReceipt], error)
+	RespondMissionFinding(context.Context, *connect.Request[gen.MissionFindingResponse]) (*connect.Response[gen.PlannedMission], error)
+	MissionBoardRead(context.Context, *connect.Request[gen.MissionBoardReadRequest]) (*connect.Response[gen.MissionBoardEntries], error)
+	MissionBoardPost(context.Context, *connect.Request[gen.MissionBoardPostRequest]) (*connect.Response[gen.MissionBoardEntries], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ListMissions(context.Context, *connect.Request[gen.ListMissionsRequest]) (*connect.Response[gen.ListMissionsResponse], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	GetMission(context.Context, *connect.Request[gen.GetMissionRequest]) (*connect.Response[gen.Mission], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	CreateMission(context.Context, *connect.Request[gen.CreateMissionRequest]) (*connect.Response[gen.Mission], error)
 	// One typed change: a goal, a task, an assignment, a report, a decision at
 	// a gate, a cancellation. Refused changes say why and write nothing.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	UpdateMission(context.Context, *connect.Request[gen.UpdateMissionRequest]) (*connect.Response[gen.Mission], error)
 	// Owner only. Sent prompts, newest first, from the Runner's prompt log, with
 	// the snippet chain a conversation offers next.
@@ -1275,26 +1352,70 @@ type RunnerServiceClient interface {
 	// (UpdateMission grant); every other verb reaches only the caller's own
 	// lineage: the children it started, or its parent. None approves, answers,
 	// passes a gate or accepts a task.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	SpawnAgent(context.Context, *connect.Request[gen.SpawnAgentRequest]) (*connect.Response[gen.AgentLineage], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	AgentMissionBoard(context.Context, *connect.Request[gen.AgentMissionBoardRequest]) (*connect.Response[gen.AgentMissionBoardResponse], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ListAgentLineage(context.Context, *connect.Request[gen.AgentLineageRequest]) (*connect.Response[gen.AgentLineage], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	SendAgentMessage(context.Context, *connect.Request[gen.SendAgentMessageRequest]) (*connect.Response[gen.AgentMessageReceipt], error)
 	// Waits, at most timeout_seconds (bounded), until the targets reach a state
 	// or (until "event") anything happens in the lineage after after_seq.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	WaitAgents(context.Context, *connect.Request[gen.WaitAgentsRequest]) (*connect.Response[gen.AgentLineage], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	StopChildAgent(context.Context, *connect.Request[gen.StopChildAgentRequest]) (*connect.Response[gen.AgentLineage], error)
 	// A child reports its own task done to the person (and its parent).
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ReportAgentTask(context.Context, *connect.Request[gen.ReportAgentTaskRequest]) (*connect.Response[gen.AgentLineage], error)
 	// An orchestrator proposes how it would split the mission into agents,
 	// with an estimate (`lazybox mission plan`). It waits for the person's
 	// approval (UpdateMission approve_plan, owner only) before any of them
 	// starts when the grant requires a plan.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ProposePlan(context.Context, *connect.Request[gen.ProposePlanRequest]) (*connect.Response[gen.MissionPlan], error)
 	// Advisory path leases (`lazybox lease`): an agent leases paths for its own
 	// task (an orchestrator, for its agents' tasks). Nothing is blocked; an
 	// edit inside another task's exclusive lease is recorded as an overlap.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ClaimLease(context.Context, *connect.Request[gen.ClaimLeaseRequest]) (*connect.Response[gen.MissionLeases], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ReleaseLease(context.Context, *connect.Request[gen.ReleaseLeaseRequest]) (*connect.Response[gen.MissionLeases], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ListLeases(context.Context, *connect.Request[gen.LeasesRequest]) (*connect.Response[gen.MissionLeases], error)
 	// Artifacts: versioned documents (plans, reports, specs, notes) of one
 	// workspace, kept by the Runner (ARTIFACTS.md). An agent credential may list,
@@ -2654,6 +2775,84 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("SendTestPush")),
 			connect.WithClientOptions(opts...),
 		),
+		missionMaintenance: connect.NewClient[gen.MissionMaintenanceRequest, gen.MissionMaintenanceStatus](
+			httpClient,
+			baseURL+RunnerServiceMissionMaintenanceProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("MissionMaintenance")),
+			connect.WithClientOptions(opts...),
+		),
+		actOnPlannedMission: connect.NewClient[gen.PlannedActionRequest, gen.PlannedMission](
+			httpClient,
+			baseURL+RunnerServiceActOnPlannedMissionProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ActOnPlannedMission")),
+			connect.WithClientOptions(opts...),
+		),
+		missionCheck: connect.NewClient[gen.MissionCheckRequest, gen.PlannedCheckRun](
+			httpClient,
+			baseURL+RunnerServiceMissionCheckProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("MissionCheck")),
+			connect.WithClientOptions(opts...),
+		),
+		createPlannedMission: connect.NewClient[gen.CreatePlannedMissionRequest, gen.PlannedMission](
+			httpClient,
+			baseURL+RunnerServiceCreatePlannedMissionProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("CreatePlannedMission")),
+			connect.WithClientOptions(opts...),
+		),
+		getPlannedMission: connect.NewClient[gen.GetPlannedMissionRequest, gen.PlannedMission](
+			httpClient,
+			baseURL+RunnerServiceGetPlannedMissionProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("GetPlannedMission")),
+			connect.WithClientOptions(opts...),
+		),
+		listPlannedMissions: connect.NewClient[gen.ListPlannedMissionsRequest, gen.ListPlannedMissionsResponse](
+			httpClient,
+			baseURL+RunnerServiceListPlannedMissionsProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ListPlannedMissions")),
+			connect.WithClientOptions(opts...),
+		),
+		attachMissionPlan: connect.NewClient[gen.AttachMissionPlanRequest, gen.PlannedMission](
+			httpClient,
+			baseURL+RunnerServiceAttachMissionPlanProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("AttachMissionPlan")),
+			connect.WithClientOptions(opts...),
+		),
+		decideMissionPlan: connect.NewClient[gen.DecideMissionPlanRequest, gen.PlannedMission](
+			httpClient,
+			baseURL+RunnerServiceDecideMissionPlanProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("DecideMissionPlan")),
+			connect.WithClientOptions(opts...),
+		),
+		missionReviewView: connect.NewClient[gen.MissionReviewViewRequest, gen.MissionReviewSubject](
+			httpClient,
+			baseURL+RunnerServiceMissionReviewViewProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("MissionReviewView")),
+			connect.WithClientOptions(opts...),
+		),
+		missionReviewSubmit: connect.NewClient[gen.MissionReviewSubmission, gen.MissionReviewReceipt](
+			httpClient,
+			baseURL+RunnerServiceMissionReviewSubmitProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("MissionReviewSubmit")),
+			connect.WithClientOptions(opts...),
+		),
+		respondMissionFinding: connect.NewClient[gen.MissionFindingResponse, gen.PlannedMission](
+			httpClient,
+			baseURL+RunnerServiceRespondMissionFindingProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("RespondMissionFinding")),
+			connect.WithClientOptions(opts...),
+		),
+		missionBoardRead: connect.NewClient[gen.MissionBoardReadRequest, gen.MissionBoardEntries](
+			httpClient,
+			baseURL+RunnerServiceMissionBoardReadProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("MissionBoardRead")),
+			connect.WithClientOptions(opts...),
+		),
+		missionBoardPost: connect.NewClient[gen.MissionBoardPostRequest, gen.MissionBoardEntries](
+			httpClient,
+			baseURL+RunnerServiceMissionBoardPostProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("MissionBoardPost")),
+			connect.WithClientOptions(opts...),
+		),
 		listMissions: connect.NewClient[gen.ListMissionsRequest, gen.ListMissionsResponse](
 			httpClient,
 			baseURL+RunnerServiceListMissionsProcedure,
@@ -3296,6 +3495,19 @@ type runnerServiceClient struct {
 	getPushSettings              *connect.Client[gen.GetPushSettingsRequest, gen.PushSettings]
 	setPushSettings              *connect.Client[gen.SetPushSettingsRequest, gen.PushSettings]
 	sendTestPush                 *connect.Client[gen.SendTestPushRequest, gen.SendTestPushResponse]
+	missionMaintenance           *connect.Client[gen.MissionMaintenanceRequest, gen.MissionMaintenanceStatus]
+	actOnPlannedMission          *connect.Client[gen.PlannedActionRequest, gen.PlannedMission]
+	missionCheck                 *connect.Client[gen.MissionCheckRequest, gen.PlannedCheckRun]
+	createPlannedMission         *connect.Client[gen.CreatePlannedMissionRequest, gen.PlannedMission]
+	getPlannedMission            *connect.Client[gen.GetPlannedMissionRequest, gen.PlannedMission]
+	listPlannedMissions          *connect.Client[gen.ListPlannedMissionsRequest, gen.ListPlannedMissionsResponse]
+	attachMissionPlan            *connect.Client[gen.AttachMissionPlanRequest, gen.PlannedMission]
+	decideMissionPlan            *connect.Client[gen.DecideMissionPlanRequest, gen.PlannedMission]
+	missionReviewView            *connect.Client[gen.MissionReviewViewRequest, gen.MissionReviewSubject]
+	missionReviewSubmit          *connect.Client[gen.MissionReviewSubmission, gen.MissionReviewReceipt]
+	respondMissionFinding        *connect.Client[gen.MissionFindingResponse, gen.PlannedMission]
+	missionBoardRead             *connect.Client[gen.MissionBoardReadRequest, gen.MissionBoardEntries]
+	missionBoardPost             *connect.Client[gen.MissionBoardPostRequest, gen.MissionBoardEntries]
 	listMissions                 *connect.Client[gen.ListMissionsRequest, gen.ListMissionsResponse]
 	getMission                   *connect.Client[gen.GetMissionRequest, gen.Mission]
 	createMission                *connect.Client[gen.CreateMissionRequest, gen.Mission]
@@ -4213,11 +4425,15 @@ func (c *runnerServiceClient) CleanUpOrphanProcesses(ctx context.Context, req *c
 }
 
 // GetOrchestrationProcess calls lazybox.bench.v1.RunnerService.GetOrchestrationProcess.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) GetOrchestrationProcess(ctx context.Context, req *connect.Request[gen.OrchestrationProcessRequest]) (*connect.Response[gen.OrchestrationProcess], error) {
 	return c.getOrchestrationProcess.CallUnary(ctx, req)
 }
 
 // ExplainOrchestrationProcess calls lazybox.bench.v1.RunnerService.ExplainOrchestrationProcess.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) ExplainOrchestrationProcess(ctx context.Context, req *connect.Request[gen.ExplainOrchestrationProcessRequest]) (*connect.Response[gen.OrchestrationProcessExplanation], error) {
 	return c.explainOrchestrationProcess.CallUnary(ctx, req)
 }
@@ -4337,22 +4553,95 @@ func (c *runnerServiceClient) SendTestPush(ctx context.Context, req *connect.Req
 	return c.sendTestPush.CallUnary(ctx, req)
 }
 
+// MissionMaintenance calls lazybox.bench.v1.RunnerService.MissionMaintenance.
+func (c *runnerServiceClient) MissionMaintenance(ctx context.Context, req *connect.Request[gen.MissionMaintenanceRequest]) (*connect.Response[gen.MissionMaintenanceStatus], error) {
+	return c.missionMaintenance.CallUnary(ctx, req)
+}
+
+// ActOnPlannedMission calls lazybox.bench.v1.RunnerService.ActOnPlannedMission.
+func (c *runnerServiceClient) ActOnPlannedMission(ctx context.Context, req *connect.Request[gen.PlannedActionRequest]) (*connect.Response[gen.PlannedMission], error) {
+	return c.actOnPlannedMission.CallUnary(ctx, req)
+}
+
+// MissionCheck calls lazybox.bench.v1.RunnerService.MissionCheck.
+func (c *runnerServiceClient) MissionCheck(ctx context.Context, req *connect.Request[gen.MissionCheckRequest]) (*connect.Response[gen.PlannedCheckRun], error) {
+	return c.missionCheck.CallUnary(ctx, req)
+}
+
+// CreatePlannedMission calls lazybox.bench.v1.RunnerService.CreatePlannedMission.
+func (c *runnerServiceClient) CreatePlannedMission(ctx context.Context, req *connect.Request[gen.CreatePlannedMissionRequest]) (*connect.Response[gen.PlannedMission], error) {
+	return c.createPlannedMission.CallUnary(ctx, req)
+}
+
+// GetPlannedMission calls lazybox.bench.v1.RunnerService.GetPlannedMission.
+func (c *runnerServiceClient) GetPlannedMission(ctx context.Context, req *connect.Request[gen.GetPlannedMissionRequest]) (*connect.Response[gen.PlannedMission], error) {
+	return c.getPlannedMission.CallUnary(ctx, req)
+}
+
+// ListPlannedMissions calls lazybox.bench.v1.RunnerService.ListPlannedMissions.
+func (c *runnerServiceClient) ListPlannedMissions(ctx context.Context, req *connect.Request[gen.ListPlannedMissionsRequest]) (*connect.Response[gen.ListPlannedMissionsResponse], error) {
+	return c.listPlannedMissions.CallUnary(ctx, req)
+}
+
+// AttachMissionPlan calls lazybox.bench.v1.RunnerService.AttachMissionPlan.
+func (c *runnerServiceClient) AttachMissionPlan(ctx context.Context, req *connect.Request[gen.AttachMissionPlanRequest]) (*connect.Response[gen.PlannedMission], error) {
+	return c.attachMissionPlan.CallUnary(ctx, req)
+}
+
+// DecideMissionPlan calls lazybox.bench.v1.RunnerService.DecideMissionPlan.
+func (c *runnerServiceClient) DecideMissionPlan(ctx context.Context, req *connect.Request[gen.DecideMissionPlanRequest]) (*connect.Response[gen.PlannedMission], error) {
+	return c.decideMissionPlan.CallUnary(ctx, req)
+}
+
+// MissionReviewView calls lazybox.bench.v1.RunnerService.MissionReviewView.
+func (c *runnerServiceClient) MissionReviewView(ctx context.Context, req *connect.Request[gen.MissionReviewViewRequest]) (*connect.Response[gen.MissionReviewSubject], error) {
+	return c.missionReviewView.CallUnary(ctx, req)
+}
+
+// MissionReviewSubmit calls lazybox.bench.v1.RunnerService.MissionReviewSubmit.
+func (c *runnerServiceClient) MissionReviewSubmit(ctx context.Context, req *connect.Request[gen.MissionReviewSubmission]) (*connect.Response[gen.MissionReviewReceipt], error) {
+	return c.missionReviewSubmit.CallUnary(ctx, req)
+}
+
+// RespondMissionFinding calls lazybox.bench.v1.RunnerService.RespondMissionFinding.
+func (c *runnerServiceClient) RespondMissionFinding(ctx context.Context, req *connect.Request[gen.MissionFindingResponse]) (*connect.Response[gen.PlannedMission], error) {
+	return c.respondMissionFinding.CallUnary(ctx, req)
+}
+
+// MissionBoardRead calls lazybox.bench.v1.RunnerService.MissionBoardRead.
+func (c *runnerServiceClient) MissionBoardRead(ctx context.Context, req *connect.Request[gen.MissionBoardReadRequest]) (*connect.Response[gen.MissionBoardEntries], error) {
+	return c.missionBoardRead.CallUnary(ctx, req)
+}
+
+// MissionBoardPost calls lazybox.bench.v1.RunnerService.MissionBoardPost.
+func (c *runnerServiceClient) MissionBoardPost(ctx context.Context, req *connect.Request[gen.MissionBoardPostRequest]) (*connect.Response[gen.MissionBoardEntries], error) {
+	return c.missionBoardPost.CallUnary(ctx, req)
+}
+
 // ListMissions calls lazybox.bench.v1.RunnerService.ListMissions.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) ListMissions(ctx context.Context, req *connect.Request[gen.ListMissionsRequest]) (*connect.Response[gen.ListMissionsResponse], error) {
 	return c.listMissions.CallUnary(ctx, req)
 }
 
 // GetMission calls lazybox.bench.v1.RunnerService.GetMission.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) GetMission(ctx context.Context, req *connect.Request[gen.GetMissionRequest]) (*connect.Response[gen.Mission], error) {
 	return c.getMission.CallUnary(ctx, req)
 }
 
 // CreateMission calls lazybox.bench.v1.RunnerService.CreateMission.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) CreateMission(ctx context.Context, req *connect.Request[gen.CreateMissionRequest]) (*connect.Response[gen.Mission], error) {
 	return c.createMission.CallUnary(ctx, req)
 }
 
 // UpdateMission calls lazybox.bench.v1.RunnerService.UpdateMission.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) UpdateMission(ctx context.Context, req *connect.Request[gen.UpdateMissionRequest]) (*connect.Response[gen.Mission], error) {
 	return c.updateMission.CallUnary(ctx, req)
 }
@@ -4373,56 +4662,78 @@ func (c *runnerServiceClient) ListPromptHistory(ctx context.Context, req *connec
 }
 
 // SpawnAgent calls lazybox.bench.v1.RunnerService.SpawnAgent.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) SpawnAgent(ctx context.Context, req *connect.Request[gen.SpawnAgentRequest]) (*connect.Response[gen.AgentLineage], error) {
 	return c.spawnAgent.CallUnary(ctx, req)
 }
 
 // AgentMissionBoard calls lazybox.bench.v1.RunnerService.AgentMissionBoard.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) AgentMissionBoard(ctx context.Context, req *connect.Request[gen.AgentMissionBoardRequest]) (*connect.Response[gen.AgentMissionBoardResponse], error) {
 	return c.agentMissionBoard.CallUnary(ctx, req)
 }
 
 // ListAgentLineage calls lazybox.bench.v1.RunnerService.ListAgentLineage.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) ListAgentLineage(ctx context.Context, req *connect.Request[gen.AgentLineageRequest]) (*connect.Response[gen.AgentLineage], error) {
 	return c.listAgentLineage.CallUnary(ctx, req)
 }
 
 // SendAgentMessage calls lazybox.bench.v1.RunnerService.SendAgentMessage.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) SendAgentMessage(ctx context.Context, req *connect.Request[gen.SendAgentMessageRequest]) (*connect.Response[gen.AgentMessageReceipt], error) {
 	return c.sendAgentMessage.CallUnary(ctx, req)
 }
 
 // WaitAgents calls lazybox.bench.v1.RunnerService.WaitAgents.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) WaitAgents(ctx context.Context, req *connect.Request[gen.WaitAgentsRequest]) (*connect.Response[gen.AgentLineage], error) {
 	return c.waitAgents.CallUnary(ctx, req)
 }
 
 // StopChildAgent calls lazybox.bench.v1.RunnerService.StopChildAgent.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) StopChildAgent(ctx context.Context, req *connect.Request[gen.StopChildAgentRequest]) (*connect.Response[gen.AgentLineage], error) {
 	return c.stopChildAgent.CallUnary(ctx, req)
 }
 
 // ReportAgentTask calls lazybox.bench.v1.RunnerService.ReportAgentTask.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) ReportAgentTask(ctx context.Context, req *connect.Request[gen.ReportAgentTaskRequest]) (*connect.Response[gen.AgentLineage], error) {
 	return c.reportAgentTask.CallUnary(ctx, req)
 }
 
 // ProposePlan calls lazybox.bench.v1.RunnerService.ProposePlan.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) ProposePlan(ctx context.Context, req *connect.Request[gen.ProposePlanRequest]) (*connect.Response[gen.MissionPlan], error) {
 	return c.proposePlan.CallUnary(ctx, req)
 }
 
 // ClaimLease calls lazybox.bench.v1.RunnerService.ClaimLease.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) ClaimLease(ctx context.Context, req *connect.Request[gen.ClaimLeaseRequest]) (*connect.Response[gen.MissionLeases], error) {
 	return c.claimLease.CallUnary(ctx, req)
 }
 
 // ReleaseLease calls lazybox.bench.v1.RunnerService.ReleaseLease.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) ReleaseLease(ctx context.Context, req *connect.Request[gen.ReleaseLeaseRequest]) (*connect.Response[gen.MissionLeases], error) {
 	return c.releaseLease.CallUnary(ctx, req)
 }
 
 // ListLeases calls lazybox.bench.v1.RunnerService.ListLeases.
+//
+// Deprecated: do not use.
 func (c *runnerServiceClient) ListLeases(ctx context.Context, req *connect.Request[gen.LeasesRequest]) (*connect.Response[gen.MissionLeases], error) {
 	return c.listLeases.CallUnary(ctx, req)
 }
@@ -5080,12 +5391,20 @@ type RunnerServiceHandler interface {
 	StopProcess(context.Context, *connect.Request[gen.StopProcessRequest]) (*connect.Response[gen.ProcessInventory], error)
 	// Owner only. The safe sweep: stops every host this Runner does not hold.
 	CleanUpOrphanProcesses(context.Context, *connect.Request[gen.CleanUpOrphanProcessesRequest]) (*connect.Response[gen.CleanUpOrphanProcessesResponse], error)
-	// Owner only. The orchestration process (ORCHESTRATION.md §4) a mission
+	// Owner only. The orchestration process (the retired legacy missions design (MISSIONS.md)) a mission
 	// in a workspace would run: a built-in preset, the user's process file and
 	// the repository's committed .lazybox/process.yaml, resolved under the
 	// user's ceiling and validated. Read-only; nothing runs it yet.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	GetOrchestrationProcess(context.Context, *connect.Request[gen.OrchestrationProcessRequest]) (*connect.Response[gen.OrchestrationProcess], error)
 	// Owner only. What that process does on one event type, in firing order.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ExplainOrchestrationProcess(context.Context, *connect.Request[gen.ExplainOrchestrationProcessRequest]) (*connect.Response[gen.OrchestrationProcessExplanation], error)
 	// Owner only. Per-turn code checkpoints: the workspace's files saved to a
 	// private ref before each agent turn and after it, uncommitted and untracked
@@ -5134,13 +5453,43 @@ type RunnerServiceHandler interface {
 	GetPushSettings(context.Context, *connect.Request[gen.GetPushSettingsRequest]) (*connect.Response[gen.PushSettings], error)
 	SetPushSettings(context.Context, *connect.Request[gen.SetPushSettingsRequest]) (*connect.Response[gen.PushSettings], error)
 	SendTestPush(context.Context, *connect.Request[gen.SendTestPushRequest]) (*connect.Response[gen.SendTestPushResponse], error)
-	// Missions (ORCHESTRATION.md slice 1), owner only. A mission's board is
+	// Missions (the retired legacy missions design (MISSIONS.md)), owner only. A mission's board is
 	// derived from its event log and live observations; nothing else is stored.
+	// Owner-controlled Missions pilot. Legacy mission records have their own reader.
+	MissionMaintenance(context.Context, *connect.Request[gen.MissionMaintenanceRequest]) (*connect.Response[gen.MissionMaintenanceStatus], error)
+	ActOnPlannedMission(context.Context, *connect.Request[gen.PlannedActionRequest]) (*connect.Response[gen.PlannedMission], error)
+	MissionCheck(context.Context, *connect.Request[gen.MissionCheckRequest]) (*connect.Response[gen.PlannedCheckRun], error)
+	CreatePlannedMission(context.Context, *connect.Request[gen.CreatePlannedMissionRequest]) (*connect.Response[gen.PlannedMission], error)
+	GetPlannedMission(context.Context, *connect.Request[gen.GetPlannedMissionRequest]) (*connect.Response[gen.PlannedMission], error)
+	ListPlannedMissions(context.Context, *connect.Request[gen.ListPlannedMissionsRequest]) (*connect.Response[gen.ListPlannedMissionsResponse], error)
+	AttachMissionPlan(context.Context, *connect.Request[gen.AttachMissionPlanRequest]) (*connect.Response[gen.PlannedMission], error)
+	DecideMissionPlan(context.Context, *connect.Request[gen.DecideMissionPlanRequest]) (*connect.Response[gen.PlannedMission], error)
+	MissionReviewView(context.Context, *connect.Request[gen.MissionReviewViewRequest]) (*connect.Response[gen.MissionReviewSubject], error)
+	MissionReviewSubmit(context.Context, *connect.Request[gen.MissionReviewSubmission]) (*connect.Response[gen.MissionReviewReceipt], error)
+	RespondMissionFinding(context.Context, *connect.Request[gen.MissionFindingResponse]) (*connect.Response[gen.PlannedMission], error)
+	MissionBoardRead(context.Context, *connect.Request[gen.MissionBoardReadRequest]) (*connect.Response[gen.MissionBoardEntries], error)
+	MissionBoardPost(context.Context, *connect.Request[gen.MissionBoardPostRequest]) (*connect.Response[gen.MissionBoardEntries], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ListMissions(context.Context, *connect.Request[gen.ListMissionsRequest]) (*connect.Response[gen.ListMissionsResponse], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	GetMission(context.Context, *connect.Request[gen.GetMissionRequest]) (*connect.Response[gen.Mission], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	CreateMission(context.Context, *connect.Request[gen.CreateMissionRequest]) (*connect.Response[gen.Mission], error)
 	// One typed change: a goal, a task, an assignment, a report, a decision at
 	// a gate, a cancellation. Refused changes say why and write nothing.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	UpdateMission(context.Context, *connect.Request[gen.UpdateMissionRequest]) (*connect.Response[gen.Mission], error)
 	// Owner only. Sent prompts, newest first, from the Runner's prompt log, with
 	// the snippet chain a conversation offers next.
@@ -5154,26 +5503,70 @@ type RunnerServiceHandler interface {
 	// (UpdateMission grant); every other verb reaches only the caller's own
 	// lineage: the children it started, or its parent. None approves, answers,
 	// passes a gate or accepts a task.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	SpawnAgent(context.Context, *connect.Request[gen.SpawnAgentRequest]) (*connect.Response[gen.AgentLineage], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	AgentMissionBoard(context.Context, *connect.Request[gen.AgentMissionBoardRequest]) (*connect.Response[gen.AgentMissionBoardResponse], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ListAgentLineage(context.Context, *connect.Request[gen.AgentLineageRequest]) (*connect.Response[gen.AgentLineage], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	SendAgentMessage(context.Context, *connect.Request[gen.SendAgentMessageRequest]) (*connect.Response[gen.AgentMessageReceipt], error)
 	// Waits, at most timeout_seconds (bounded), until the targets reach a state
 	// or (until "event") anything happens in the lineage after after_seq.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	WaitAgents(context.Context, *connect.Request[gen.WaitAgentsRequest]) (*connect.Response[gen.AgentLineage], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	StopChildAgent(context.Context, *connect.Request[gen.StopChildAgentRequest]) (*connect.Response[gen.AgentLineage], error)
 	// A child reports its own task done to the person (and its parent).
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ReportAgentTask(context.Context, *connect.Request[gen.ReportAgentTaskRequest]) (*connect.Response[gen.AgentLineage], error)
 	// An orchestrator proposes how it would split the mission into agents,
 	// with an estimate (`lazybox mission plan`). It waits for the person's
 	// approval (UpdateMission approve_plan, owner only) before any of them
 	// starts when the grant requires a plan.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ProposePlan(context.Context, *connect.Request[gen.ProposePlanRequest]) (*connect.Response[gen.MissionPlan], error)
 	// Advisory path leases (`lazybox lease`): an agent leases paths for its own
 	// task (an orchestrator, for its agents' tasks). Nothing is blocked; an
 	// edit inside another task's exclusive lease is recorded as an overlap.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ClaimLease(context.Context, *connect.Request[gen.ClaimLeaseRequest]) (*connect.Response[gen.MissionLeases], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ReleaseLease(context.Context, *connect.Request[gen.ReleaseLeaseRequest]) (*connect.Response[gen.MissionLeases], error)
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
+	//
+	// Deprecated: do not use.
 	ListLeases(context.Context, *connect.Request[gen.LeasesRequest]) (*connect.Response[gen.MissionLeases], error)
 	// Artifacts: versioned documents (plans, reports, specs, notes) of one
 	// workspace, kept by the Runner (ARTIFACTS.md). An agent credential may list,
@@ -6529,6 +6922,84 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("SendTestPush")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceMissionMaintenanceHandler := connect.NewUnaryHandler(
+		RunnerServiceMissionMaintenanceProcedure,
+		svc.MissionMaintenance,
+		connect.WithSchema(runnerServiceMethods.ByName("MissionMaintenance")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceActOnPlannedMissionHandler := connect.NewUnaryHandler(
+		RunnerServiceActOnPlannedMissionProcedure,
+		svc.ActOnPlannedMission,
+		connect.WithSchema(runnerServiceMethods.ByName("ActOnPlannedMission")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceMissionCheckHandler := connect.NewUnaryHandler(
+		RunnerServiceMissionCheckProcedure,
+		svc.MissionCheck,
+		connect.WithSchema(runnerServiceMethods.ByName("MissionCheck")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceCreatePlannedMissionHandler := connect.NewUnaryHandler(
+		RunnerServiceCreatePlannedMissionProcedure,
+		svc.CreatePlannedMission,
+		connect.WithSchema(runnerServiceMethods.ByName("CreatePlannedMission")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceGetPlannedMissionHandler := connect.NewUnaryHandler(
+		RunnerServiceGetPlannedMissionProcedure,
+		svc.GetPlannedMission,
+		connect.WithSchema(runnerServiceMethods.ByName("GetPlannedMission")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceListPlannedMissionsHandler := connect.NewUnaryHandler(
+		RunnerServiceListPlannedMissionsProcedure,
+		svc.ListPlannedMissions,
+		connect.WithSchema(runnerServiceMethods.ByName("ListPlannedMissions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceAttachMissionPlanHandler := connect.NewUnaryHandler(
+		RunnerServiceAttachMissionPlanProcedure,
+		svc.AttachMissionPlan,
+		connect.WithSchema(runnerServiceMethods.ByName("AttachMissionPlan")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceDecideMissionPlanHandler := connect.NewUnaryHandler(
+		RunnerServiceDecideMissionPlanProcedure,
+		svc.DecideMissionPlan,
+		connect.WithSchema(runnerServiceMethods.ByName("DecideMissionPlan")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceMissionReviewViewHandler := connect.NewUnaryHandler(
+		RunnerServiceMissionReviewViewProcedure,
+		svc.MissionReviewView,
+		connect.WithSchema(runnerServiceMethods.ByName("MissionReviewView")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceMissionReviewSubmitHandler := connect.NewUnaryHandler(
+		RunnerServiceMissionReviewSubmitProcedure,
+		svc.MissionReviewSubmit,
+		connect.WithSchema(runnerServiceMethods.ByName("MissionReviewSubmit")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceRespondMissionFindingHandler := connect.NewUnaryHandler(
+		RunnerServiceRespondMissionFindingProcedure,
+		svc.RespondMissionFinding,
+		connect.WithSchema(runnerServiceMethods.ByName("RespondMissionFinding")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceMissionBoardReadHandler := connect.NewUnaryHandler(
+		RunnerServiceMissionBoardReadProcedure,
+		svc.MissionBoardRead,
+		connect.WithSchema(runnerServiceMethods.ByName("MissionBoardRead")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceMissionBoardPostHandler := connect.NewUnaryHandler(
+		RunnerServiceMissionBoardPostProcedure,
+		svc.MissionBoardPost,
+		connect.WithSchema(runnerServiceMethods.ByName("MissionBoardPost")),
+		connect.WithHandlerOptions(opts...),
+	)
 	runnerServiceListMissionsHandler := connect.NewUnaryHandler(
 		RunnerServiceListMissionsProcedure,
 		svc.ListMissions,
@@ -7361,6 +7832,32 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceSetPushSettingsHandler.ServeHTTP(w, r)
 		case RunnerServiceSendTestPushProcedure:
 			runnerServiceSendTestPushHandler.ServeHTTP(w, r)
+		case RunnerServiceMissionMaintenanceProcedure:
+			runnerServiceMissionMaintenanceHandler.ServeHTTP(w, r)
+		case RunnerServiceActOnPlannedMissionProcedure:
+			runnerServiceActOnPlannedMissionHandler.ServeHTTP(w, r)
+		case RunnerServiceMissionCheckProcedure:
+			runnerServiceMissionCheckHandler.ServeHTTP(w, r)
+		case RunnerServiceCreatePlannedMissionProcedure:
+			runnerServiceCreatePlannedMissionHandler.ServeHTTP(w, r)
+		case RunnerServiceGetPlannedMissionProcedure:
+			runnerServiceGetPlannedMissionHandler.ServeHTTP(w, r)
+		case RunnerServiceListPlannedMissionsProcedure:
+			runnerServiceListPlannedMissionsHandler.ServeHTTP(w, r)
+		case RunnerServiceAttachMissionPlanProcedure:
+			runnerServiceAttachMissionPlanHandler.ServeHTTP(w, r)
+		case RunnerServiceDecideMissionPlanProcedure:
+			runnerServiceDecideMissionPlanHandler.ServeHTTP(w, r)
+		case RunnerServiceMissionReviewViewProcedure:
+			runnerServiceMissionReviewViewHandler.ServeHTTP(w, r)
+		case RunnerServiceMissionReviewSubmitProcedure:
+			runnerServiceMissionReviewSubmitHandler.ServeHTTP(w, r)
+		case RunnerServiceRespondMissionFindingProcedure:
+			runnerServiceRespondMissionFindingHandler.ServeHTTP(w, r)
+		case RunnerServiceMissionBoardReadProcedure:
+			runnerServiceMissionBoardReadHandler.ServeHTTP(w, r)
+		case RunnerServiceMissionBoardPostProcedure:
+			runnerServiceMissionBoardPostHandler.ServeHTTP(w, r)
 		case RunnerServiceListMissionsProcedure:
 			runnerServiceListMissionsHandler.ServeHTTP(w, r)
 		case RunnerServiceGetMissionProcedure:
@@ -8288,6 +8785,58 @@ func (UnimplementedRunnerServiceHandler) SetPushSettings(context.Context, *conne
 
 func (UnimplementedRunnerServiceHandler) SendTestPush(context.Context, *connect.Request[gen.SendTestPushRequest]) (*connect.Response[gen.SendTestPushResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.SendTestPush is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) MissionMaintenance(context.Context, *connect.Request[gen.MissionMaintenanceRequest]) (*connect.Response[gen.MissionMaintenanceStatus], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.MissionMaintenance is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ActOnPlannedMission(context.Context, *connect.Request[gen.PlannedActionRequest]) (*connect.Response[gen.PlannedMission], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ActOnPlannedMission is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) MissionCheck(context.Context, *connect.Request[gen.MissionCheckRequest]) (*connect.Response[gen.PlannedCheckRun], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.MissionCheck is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) CreatePlannedMission(context.Context, *connect.Request[gen.CreatePlannedMissionRequest]) (*connect.Response[gen.PlannedMission], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.CreatePlannedMission is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) GetPlannedMission(context.Context, *connect.Request[gen.GetPlannedMissionRequest]) (*connect.Response[gen.PlannedMission], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.GetPlannedMission is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ListPlannedMissions(context.Context, *connect.Request[gen.ListPlannedMissionsRequest]) (*connect.Response[gen.ListPlannedMissionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ListPlannedMissions is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) AttachMissionPlan(context.Context, *connect.Request[gen.AttachMissionPlanRequest]) (*connect.Response[gen.PlannedMission], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.AttachMissionPlan is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) DecideMissionPlan(context.Context, *connect.Request[gen.DecideMissionPlanRequest]) (*connect.Response[gen.PlannedMission], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.DecideMissionPlan is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) MissionReviewView(context.Context, *connect.Request[gen.MissionReviewViewRequest]) (*connect.Response[gen.MissionReviewSubject], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.MissionReviewView is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) MissionReviewSubmit(context.Context, *connect.Request[gen.MissionReviewSubmission]) (*connect.Response[gen.MissionReviewReceipt], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.MissionReviewSubmit is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) RespondMissionFinding(context.Context, *connect.Request[gen.MissionFindingResponse]) (*connect.Response[gen.PlannedMission], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.RespondMissionFinding is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) MissionBoardRead(context.Context, *connect.Request[gen.MissionBoardReadRequest]) (*connect.Response[gen.MissionBoardEntries], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.MissionBoardRead is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) MissionBoardPost(context.Context, *connect.Request[gen.MissionBoardPostRequest]) (*connect.Response[gen.MissionBoardEntries], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.MissionBoardPost is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) ListMissions(context.Context, *connect.Request[gen.ListMissionsRequest]) (*connect.Response[gen.ListMissionsResponse], error) {

@@ -437,11 +437,61 @@ func authorize(ctx context.Context, owner string, agents AgentCredentials, metho
 		}
 		return principal{}, status.Error(codes.PermissionDenied, "a terminal credential may only publish command output to its own workspace and stop the runs it started")
 	}
+	// A consultant's credential is evaluated before the ordinary agent allowlist.
+	// Even after its assignment ends it must never fall through to artifact or board access.
+	if roles, ok := agents.(interface{ PlannedPrincipal(string) (string, string) }); ok {
+		if mission, role := roles.PlannedPrincipal(who.session); mission != "" {
+			switch role {
+			case "consultant":
+				switch r := req.(type) {
+				case *pb.MissionCheckRequest:
+					if method == pb.RunnerService_MissionCheck_FullMethodName && r.MissionId == mission {
+						return who, nil
+					}
+				case *pb.MissionReviewViewRequest:
+					if method == pb.RunnerService_MissionReviewView_FullMethodName && r.MissionId == mission {
+						return who, nil
+					}
+				case *pb.MissionReviewSubmission:
+					if method == pb.RunnerService_MissionReviewSubmit_FullMethodName && r.MissionId == mission {
+						return who, nil
+					}
+				}
+				return principal{}, status.Error(codes.PermissionDenied, "consultant credentials are limited to the assigned review")
+			case "revoked":
+				if r, ok := req.(*pb.MissionReviewSubmission); ok && r.MissionId == mission && method == pb.RunnerService_MissionReviewSubmit_FullMethodName {
+					if history, ok := agents.(interface{ WasMissionConsultant(string, string) bool }); ok && history.WasMissionConsultant(mission, who.session) {
+						return who, nil
+					}
+				}
+				return principal{}, status.Error(codes.PermissionDenied, "mission assignment ended")
+			case "head", "worker":
+				target, ok := req.(interface{ GetMissionId() string })
+				if ok && target.GetMissionId() == mission {
+					switch method {
+					case pb.RunnerService_MissionCheck_FullMethodName, pb.RunnerService_ActOnPlannedMission_FullMethodName, pb.RunnerService_GetPlannedMission_FullMethodName, pb.RunnerService_MissionBoardRead_FullMethodName, pb.RunnerService_MissionBoardPost_FullMethodName:
+						return who, nil
+					case pb.RunnerService_AttachMissionPlan_FullMethodName, pb.RunnerService_RespondMissionFinding_FullMethodName:
+						if role == "head" {
+							return who, nil
+						}
+					}
+				}
+				switch method {
+				case pb.RunnerService_RegisterPipe_FullMethodName, pb.RunnerService_Publish_FullMethodName, pb.RunnerService_FinishPipe_FullMethodName, pb.RunnerService_FollowPipe_FullMethodName, pb.RunnerService_CancelCommand_FullMethodName, pb.RunnerService_WaitCommand_FullMethodName, pb.RunnerService_ListCommands_FullMethodName, pb.RunnerService_PutArtifact_FullMethodName, pb.RunnerService_ListWorkspaceRepositories_FullMethodName:
+					// The ordinary per-execution or workspace check below also applies.
+				case pb.RunnerService_GetArtifact_FullMethodName, pb.RunnerService_ListArtifacts_FullMethodName:
+					if r, ok := req.(interface{ GetCollectionId() string }); !ok || !inOwnWorkspace(agents, who.session, r.GetCollectionId()) {
+						return principal{}, status.Error(codes.PermissionDenied, "artifact outside mission assignment")
+					}
+				default:
+					return principal{}, status.Error(codes.PermissionDenied, "operation outside mission assignment")
+				}
+			}
+		}
+	}
 	if allowed := agentRPCs[method]; req != nil && allowed != nil && allowed(agents, who, req) {
 		return who, nil
-	}
-	if spawn, ok := req.(*pb.SpawnAgentRequest); ok && method == pb.RunnerService_SpawnAgent_FullMethodName && spawn.SessionId == who.session {
-		return principal{}, status.Error(codes.PermissionDenied, runner.ErrNoGrant.Error())
 	}
 	return principal{}, status.Error(codes.PermissionDenied, agentDenial(method))
 }
@@ -452,12 +502,6 @@ func authorize(ctx context.Context, owner string, agents AgentCredentials, metho
 // not a paragraph in every refusal.
 func agentDenial(method string) string {
 	name := method[strings.LastIndex(method, "/")+1:]
-	switch method {
-	case pb.RunnerService_ProposePlan_FullMethodName:
-		return "proposing a plan requires an active Orchestrator grant or the mission planner assignment for your own conversation"
-	case pb.RunnerService_SendAgentMessage_FullMethodName, pb.RunnerService_WaitAgents_FullMethodName, pb.RunnerService_StopChildAgent_FullMethodName:
-		return "refused: you reach only the agents you started, and your own parent: `lazybox agents ls` lists them"
-	}
 	if agentRPCs[method] != nil {
 		return "refused: an agent's " + name + " reaches only its own conversation, commands and workspace"
 	}

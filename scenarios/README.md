@@ -89,7 +89,7 @@ shows at a glance whether each chapter looks right.
 - Agent steps journal events the way the Runner journals a real agent's, so
   the app shows what it really shows. `agent` is the conversation on screen.
   A handle from `workspace.conversation()`, or `conversation('Title')` for one
-  started later (an orchestrator's child, say), works the same way for any
+  started later (one an agent asked to start, say), works the same way for any
   conversation.
 - Time is the scenario's own. It starts on 17 November 2026 at 15:42 UTC and
   moves only with `wait`, `thinks` and the other agent steps. The page and the
@@ -116,7 +116,6 @@ shows at a glance whether each chapter looks right.
 | `w.workspace(name, { repos, branch? })` | a workspace on a branch → handle |
 | `ws.conversation(title, { agent?, model?, queue?, sentNowReply?, permission?, createdMinutesAgo? })` | an idle conversation → handle |
 | `conv.history(h => h.prompt().read().bash().edit().plan().reply().end(), { endedMinutesAgo })` | its past (or `conv.history(longConversation())`, raw Runner events) |
-| `conv.granted({ title, brief }, { maxChildren, planRequired, budgetUsd })` | may run agents for a mission |
 | `ws.file(path, text)` | a file in the workspace |
 | `ws.pullRequest({ number, title, conversation, repo?, checks? })` | a pull request, opened later by `agent.opensPR(pr)` |
 | `w.issue({ repo, number, title, body, labels, comments })` | a GitHub issue; returns its URL |
@@ -148,7 +147,6 @@ shows at a glance whether each chapter looks right.
 | `receives('message' \| 'answer' \| 'approval', matching?)` | waits until what the person did reached the Runner, and checks it |
 | `done()` | the turn ends |
 | `opensPR(pr)`, `pushes(pr?)`, `publishes({ title, kind, content })` | |
-| `proposesPlan({ summary, tasks })`, `spawns({ title, brief, role })`, `reports(summary)` | orchestration |
 | `set(fields)` | any session field |
 
 **The world, changing**: `pr.checksRunning()`, `pr.checksFail(['lint'])`,

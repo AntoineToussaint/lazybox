@@ -43,9 +43,10 @@ try {
   await first.evaluate(async el => { el.muted = true; await el.play(); });
   await page.waitForFunction(el => el.currentTime > 0 && el.videoWidth > 0, await first.elementHandle());
   // The demos share one player: a tab changes what it plays.
-  await page.getByRole('tab', { name: 'Failing checks to merged' }).click();
   assert.match(await page.locator('#demo-video').getAttribute('src'), /pr-checks-loop\.mp4$/);
-  assert.equal(await page.locator('#demo-caption').innerText(), 'From failing checks to a merged pull request');
+  await page.getByRole('tab', { name: 'Start from an issue' }).click();
+  assert.match(await page.locator('#demo-video').getAttribute('src'), /start-from-issue\.mp4$/);
+  assert.equal(await page.locator('#demo-caption').innerText(), 'Start a task from a GitHub issue');
   await page.waitForFunction(() => document.getElementById('demo-video').currentTime > 0);
   for (const tab of await page.getByRole('tab').all()) assert.equal((await page.request.get(new URL('product/demos/' + await tab.getAttribute('data-demo') + '.mp4', url).href)).status(), 200);
   for (const img of await page.locator('main img').all()) { await img.scrollIntoViewIfNeeded(); await page.waitForFunction(el => el.complete && el.naturalWidth > 0, await img.elementHandle()); }

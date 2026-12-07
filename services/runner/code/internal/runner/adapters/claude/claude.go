@@ -136,7 +136,7 @@ func (a Adapter) Open(ctx context.Context, o agent.Open) (agent.Session, error) 
 		p.Close()
 		return nil, errors.New("Claude worker did not create a separate conversation")
 	}
-	return &session{p: p, ref: response.Reference, ctx: ctx, tools: o.Tools, reviewer: o.Purpose == agent.Reviewer, features: response.Features}, nil
+	return &session{p: p, ref: response.Reference, ctx: ctx, tools: o.Tools, reviewer: o.Purpose == agent.Reviewer || o.Purpose == agent.Consultant, features: response.Features}, nil
 }
 func attach(ctx context.Context, o agent.Open) (agent.Session, error) {
 	var state durable
@@ -153,7 +153,7 @@ func attach(ctx context.Context, o agent.Open) (agent.Session, error) {
 			return nil, err
 		}
 	}
-	return &session{p: p, ref: o.Host.Attach.Reference, ctx: ctx, tools: o.Tools, reviewer: o.Purpose == agent.Reviewer, features: state.Features}, nil
+	return &session{p: p, ref: o.Host.Attach.Reference, ctx: ctx, tools: o.Tools, reviewer: o.Purpose == agent.Reviewer || o.Purpose == agent.Consultant, features: state.Features}, nil
 }
 
 func (s *session) DurableState() json.RawMessage {

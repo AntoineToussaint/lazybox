@@ -126,8 +126,8 @@ declare namespace Lazybox {
     attention: { list(options?: { offset?: number }): Promise<{ items: AttentionItem[]; counts: Record<AttentionState, number>; hasMore: boolean }> };
     /** read:commands — a conversation's command runs, never their output. */
     commands: { list(sessionId: string): Promise<{ commands: Command[] }> };
-    /** read:missions */
-    missions: { list(): Promise<{ missions: Mission[] }> };
+    /** read:missions: the planned missions (MISSIONS.md); a task's status is ready, blocked, working, needs_you, failed or done, and its owner is its latest attempt's conversation (role is empty). */
+    missions: { list(): Promise<{ missions: Mission[] }>; /** read:mission-board */ board(missionId: string, afterSequence?: string): Promise<{ entries: {sequence: string; replyTo: string; actor: string; recipient: string; text: string}[] }> };
     /** read:usage — tokens and cost by workspace, conversation and model; with series, hour by hour too. */
     usage: { read(options?: { workspaceId?: string; series?: boolean }): Promise<Usage> };
     /** show:conversations — shows a conversation in the window. */

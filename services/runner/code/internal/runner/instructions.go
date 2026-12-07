@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
+
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/availability"
@@ -57,6 +59,23 @@ func (b *Bench) PlanApproved(ctx context.Context, e *Execution, request agent.Ev
 }
 
 func (b *Bench) permissionAllowed(e *Execution, mode string, exitPlan bool) error {
+	if id, role := b.PlannedPrincipal(e.ID); id != "" {
+		st, err := b.Planned.Get(id)
+		if err != nil {
+			return err
+		}
+		runtime := b.Preferences.Snapshot().Permission
+		if runtime == "" {
+			runtime = b.Config.Defaults.Permission
+		}
+		ceiling := work.NarrowerPermission(st.Permission, runtime)
+		if role == "consultant" {
+			ceiling = "read-only"
+		}
+		if role == "revoked" || work.NarrowerPermission(ceiling, mode) != mode {
+			return errors.New("permission exceeds mission assignment")
+		}
+	}
 	if !agent.PermissionModes[mode] {
 		return errors.New("permission must be ask, read-only or yolo")
 	}
@@ -90,6 +109,9 @@ func (b *Bench) remember(ctx context.Context, e *Execution, mode string, exitPla
 // live permission changes: the agent is ended between turns and the same
 // provider conversation resumes in a new agent started in that mode.
 func (b *Bench) RestartWithPermission(ctx context.Context, e *Execution, mode string) (*Execution, error) {
+	if id, _ := b.PlannedPrincipal(e.ID); id != "" {
+		return nil, errors.New("restart requires a new mission assignment")
+	}
 	if err := b.permissionAllowed(e, mode, false); err != nil {
 		return nil, err
 	}
@@ -138,6 +160,9 @@ func (b *Bench) restart(ctx context.Context, e *Execution) (*Execution, error) {
 // Asked for during a turn, the change waits for that turn to end (the
 // adapters apply it to the next one), and the conversation says so.
 func (b *Bench) SetModelAndEffort(ctx context.Context, e *Execution, operationID, model, effort string) (agent.Receipt, error) {
+	if id, _ := b.PlannedPrincipal(e.ID); id != "" {
+		return agent.Receipt{}, errors.New("model is pinned by the mission assignment")
+	}
 	e.modelChange.Lock()
 	defer e.modelChange.Unlock()
 	if err := agent.ValidEffort(e.Profile.Provider, effort); err != nil {

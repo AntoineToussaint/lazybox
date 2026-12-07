@@ -2,9 +2,10 @@ package transport
 
 import (
 	"context"
-	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 	"path/filepath"
 	"testing"
+
+	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 )
 
 func TestRepositoryDiscoveryRPCPersistsWithoutRegistering(t *testing.T) {

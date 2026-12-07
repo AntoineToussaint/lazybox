@@ -96,10 +96,6 @@ func TestWorkspaceFromAnItemRecordsItsOriginAndBriefsTheAgent(t *testing.T) {
 	if w.Origin == nil || w.Origin.Key != "team/api#812" || w.Origin.Kind != "issue" || w.Origin.ClosingReference != "Fixes #812" || w.Origin.URL != "https://github.com/team/api/issues/812" {
 		t.Fatalf("origin %+v", w.Origin)
 	}
-	mission, err := s.CreateMission(ctx, &pb.CreateMissionRequest{Title: "Refund rounding", CollectionId: w.ID})
-	if err != nil || mission.GetOrigin().GetRef().GetKey() != ref.Key || mission.GetOrigin().GetClosingReference() != "Fixes #812" || mission.GetCollectionId() != w.ID {
-		t.Fatalf("mission origin: %+v %v", mission, err)
-	}
 	// A retry with the same key is the same workspace (its branch is not "taken").
 	if again, err := s.Bench.PrepareWorkspaceFromItem(ctx, "from-issue", "", "", nil, nil, ref, progress); err != nil || again.ID != w.ID {
 		t.Fatal("retry made another workspace", err)
@@ -154,26 +150,5 @@ func TestWorkspaceFromAnItemGoesOnWhenTheProviderCannotBeRead(t *testing.T) {
 	}
 	if w.Origin == nil || w.Origin.Key != "team/api#812" || w.Origin.Title != "" || w.Members[0].Branch != "812" || !strings.Contains(strings.Join(messages, "\n"), "Could not read team/api#812 from GitHub") {
 		t.Fatalf("%+v %v", w, messages)
-	}
-}
-
-func TestDefaultIssueMissionCreatesWorkspaceOnce(t *testing.T) {
-	s, _, _ := itemService(t)
-	ctx := context.Background()
-	req := &pb.CreateMissionRequest{StartFrom: "team/api#812", RequestKey: "standard-cli-start"}
-	first, err := s.CreateMission(ctx, req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ws, err := s.Bench.Collections.Get(first.CollectionId)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(ws.Members) != 1 || ws.Origin == nil || ws.Origin.Key != "team/api#812" || ws.Members[0].Branch != "812-fix-refund-rounding" || first.Phase != "understand" || first.Process != "issue-to-pr" || first.Autonomy != 4 || len(first.Grants) != 1 {
-		t.Fatal(first, ws)
-	}
-	retry, err := s.CreateMission(ctx, req)
-	if err != nil || retry.Id != first.Id || retry.CollectionId != ws.ID {
-		t.Fatal(retry, err)
 	}
 }

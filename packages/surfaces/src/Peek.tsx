@@ -13,8 +13,6 @@ import { RichContent, CodeBlock } from './RichContent';
 import { LiveStatusLabel } from './LiveIndicator';
 import { Console } from './session-parts';
 import { conversationDetails, conversationName, conversationTitle } from './conversation-model';
-import { useMissions } from './useMissions';
-import { liveLabel, statusLabel as missionStatus } from './missions-model';
 import { backendLabel, formatMemory, formatUptime, processState, stopConsequence } from './processes-model';
 import { onArtifactsChanged } from './artifact-client';
 import { languageOf } from './review-model';
@@ -29,8 +27,8 @@ export { peekProps, type PeekItem } from './peek-model';
 
 /**
  * Peek: the live item over the current page, without leaving it. Alt-click a
- * peekable row (a conversation, a process, a command, an artifact, a mission
- * task, a changed file), press Space on it like Quick Look, or choose "Peek"
+ * peekable row (a conversation, a process, a command, an artifact, a changed
+ * file), press Space on it like Quick Look, or choose "Peek"
  * in its menu. In the overlay ← and → step through the rows around it, ⌘↵
  * opens it here for real, Space or Esc closes it and focus returns to the row
  * last shown. The item stays live (a conversation streams, a command's output
@@ -161,10 +159,6 @@ function openHere(item: PeekItem, resolved: Resolved, nav: PeekNavigation) {
       else nav.showModule('processes');
       return;
     case 'artifact': nav.openArtifact?.(item.workspaceId, item.artifactId); return;
-    case 'mission-task':
-      if (resolved.sessionId) nav.showSession({ collectionId: workspaceId, sessionId: resolved.sessionId, commandId: '' });
-      else nav.showModule('missions');
-      return;
     case 'file': if (!nav.openFile?.(item.workspaceId, item.path, item.line)) nav.showModule('files'); return;
   }
 }
@@ -257,7 +251,6 @@ function PeekContent({ item, ...props }: { item: PeekItem } & ContentProps) {
     case 'command': return <CommandPeek commandId={item.commandId} {...props}/>;
     case 'process': return <ProcessPeek processId={item.processId} {...props}/>;
     case 'artifact': return <ArtifactPeek workspaceId={item.workspaceId} artifactId={item.artifactId} {...props}/>;
-    case 'mission-task': return <TaskPeek taskId={item.taskId} {...props}/>;
     case 'file': return <FilePeek workspaceId={item.workspaceId} path={item.path} {...props}/>;
     default: return null;
   }
@@ -417,23 +410,6 @@ function ArtifactPeek({ workspaceId, artifactId, onResolved, onTitle }: { worksp
   return <div className="peek-artifact">
     <div className="peek-meta"><span className="peek-chip">{artifact.kind || 'notes'}</span><span>Version {artifact.contentVersion} of {artifact.versions.length || 1}</span>{artifact.trackedPath && <span title="The workspace file it follows">{artifact.trackedPath}</span>}</div>
     <article className="peek-document"><RichContent text={artifact.content}/></article>
-  </div>;
-}
-
-/** A mission task: its status and why, its brief, its report, and its conversation. */
-function TaskPeek({ taskId, onResolved, onTitle, onPeek }: { taskId: string } & ContentProps) {
-  const missions = useMissions();
-  const mission = missions.missions.find(m => m.tasks.some(t => t.id === taskId));
-  const task = mission?.tasks.find(t => t.id === taskId);
-  const attempt = task?.attempt;
-  useEffect(() => { if (task) { onResolved({ sessionId: attempt?.sessionId, workspaceId: attempt?.collectionId }); onTitle(task.title); } }, [task?.title, attempt?.sessionId]);
-  if (!task) return missions.loaded ? <p className="peek-empty">This task is no longer in any mission.</p> : <Loading what="the task"/>;
-  return <div className="peek-task">
-    <div className="peek-meta"><span className={`peek-chip status-${task.status}`}>{missionStatus[task.status] || task.status}</span>{mission && <span>{mission.title}</span>}{attempt && <span>{attempt.endedAtUnixMillis ? `ended (${attempt.outcome || 'stopped'})` : liveLabel(attempt.live, attempt.liveDetail)}</span>}</div>
-    {task.reason && <p className="peek-reason">{task.reason}</p>}
-    {task.brief && <section><h3>Brief</h3><RichContent text={task.brief}/></section>}
-    {task.report && <section><h3>Report</h3><RichContent text={task.report}/></section>}
-    {attempt?.sessionId && attempt.live !== 'missing' && <div className="peek-actions"><button type="button" onClick={() => onPeek({ kind: 'conversation', sessionId: attempt.sessionId, workspaceId: attempt.collectionId, title: attempt.title })}><Icon name="chat" size={13}/>Peek its conversation</button></div>}
   </div>;
 }
 

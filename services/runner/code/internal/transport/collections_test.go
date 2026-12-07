@@ -1,8 +1,6 @@
 package transport
 
 import (
-	"connectrpc.com/connect"
-	"connectrpc.com/vanguard/vanguardgrpc"
 	"context"
 	"net"
 	"net/http/httptest"
@@ -13,6 +11,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"connectrpc.com/connect"
+	"connectrpc.com/vanguard/vanguardgrpc"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"

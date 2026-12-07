@@ -118,8 +118,8 @@ configuration are resolved explicitly and stay isolated during development.
 | [Workspace runtime](../../WORKSPACE_RUNTIME.md) | `.lazybox/workspace.yaml`: setup, actions and archive scripts, approval, port blocks, Run and Preview. |
 | [GitHub](../../GITHUB.md) | The optional GitHub connection, the PR loop, review comments. |
 | [Subscriptions](../../SUBSCRIPTIONS.md) | Account profiles, isolated credentials, rotation, native resume and checkpoint handoff. |
-| [Orchestration](../../ORCHESTRATION.md) | Missions, events and the configurable process (`.lazybox/process.yaml`). |
 | [Artifacts](../../ARTIFACTS.md) | Plans and reports as versioned pages. |
+| [Missions](../../MISSIONS.md) | Planned missions: plan approval, tasks, candidates, checks and delivery; the retired legacy missions, readable only. |
 | [Command output](../../COMMAND_OUTPUT.md) | The full console for people and the compact view for agents. |
 | [Terminals](../../TERMINALS.md) | The workspace shell on the Runner, `lazybox log` / `lazybox run`. |
 | [Remote control](../../REMOTE.md) | Pairing a phone by QR code over Tailscale, device grants, threat model. |

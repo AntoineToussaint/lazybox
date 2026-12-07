@@ -1,11 +1,12 @@
 package transport
 
 import (
+	"strings"
+	"testing"
+
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/artifacts"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
-	"strings"
-	"testing"
 )
 
 func TestCritiqueRepairsArtifactVersion(t *testing.T) {

@@ -108,3 +108,11 @@ test('restarting a reviewer in the selected mode restores its native tools', () 
     assert.equal(options.tools, undefined);
   }
 });
+
+test('a mission consultant starts without native tools, inherited settings or browser access', () => {
+  const configured = nativeOptions({ cwd:'/fixture', purpose:'mission-consultant', permission:'read-only', browser:true },{});
+  assert.equal(configured.strictMcpConfig,true);
+  assert.deepEqual(configured.tools,[]);
+  assert.deepEqual(configured.settingSources,[]);
+  assert.equal(configured.permissionMode,'default');
+});

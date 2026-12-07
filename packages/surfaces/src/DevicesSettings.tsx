@@ -9,16 +9,17 @@ import { ageLabel } from './attention';
 import './devices.css';
 
 /** What each grant lets a phone do, in the words the person decides with. */
-export const grantLabels: Record<string, string> = { read: 'See conversations', respond: 'Reply, answer and approve', start: 'Start conversations' };
+export const grantLabels: Record<string, string> = { read: 'See conversations', respond: 'Reply, answer and approve', 'mission-decisions':'Approve plans and accept mission deliveries', start: 'Start conversations' };
 const grantHints: Record<string, string> = {
   read: 'What needs you, every conversation and its output, workspace changes.',
   respond: 'Send messages, answer questions, approve or decline requests, interrupt.',
+  'mission-decisions':'Read the pinned plan and delivery evidence, then approve or reject a plan or accept a checked candidate.',
   start: 'Start or continue a conversation in an existing workspace. This runs an agent on this computer.',
 };
 const never = 'Never: settings, subscriptions, GitHub, terminals, deleting anything.';
 /** The grants a new pairing offers. `start` is not offered until the phone has a screen to start a
  * conversation from; a phone already granted it keeps it, and its label above. */
-const offered = ['read', 'respond'];
+const offered = ['read', 'respond','mission-decisions'];
 const message = (error: unknown) => ConnectError.from(error).rawMessage || String(error);
 
 /**

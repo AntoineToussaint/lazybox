@@ -77,7 +77,7 @@ func (s *Service) CreateCollection(ctx context.Context, r *pb.CreateCollectionRe
 	}
 	// The worktrees exist: the workspace runtime copies files and starts setup.
 	_ = s.Bench.WorkspaceCreated(ctx, c.ID, nil, nil)
-	return &pb.CollectionResponse{Collection: s.wireCollection(c)}, nil
+	return &pb.CollectionResponse{Collection: s.projectCollection(c)}, nil
 }
 func (s *Service) GetCollection(ctx context.Context, r *pb.CollectionRequest) (*pb.CollectionResponse, error) {
 	m, err := s.collectionStore()
@@ -88,7 +88,7 @@ func (s *Service) GetCollection(ctx context.Context, r *pb.CollectionRequest) (*
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	return &pb.CollectionResponse{Collection: s.wireCollection(c)}, nil
+	return &pb.CollectionResponse{Collection: s.projectCollection(c)}, nil
 }
 func (s *Service) ListCollections(ctx context.Context, r *pb.ListCollectionsRequest) (*pb.ListCollectionsResponse, error) {
 	m, err := s.collectionStore()
@@ -105,7 +105,7 @@ func (s *Service) ListCollections(ctx context.Context, r *pb.ListCollectionsRequ
 		if hidden[c.ID] || (c.State == "deleted" && (s.Bench.Artifacts == nil || !s.Bench.Artifacts.HasWorkspace(c.ID))) {
 			continue
 		}
-		w.Collections = append(w.Collections, s.wireCollection(c))
+		w.Collections = append(w.Collections, s.projectCollection(c))
 	}
 	return w, nil
 }
@@ -122,7 +122,7 @@ func (s *Service) ArrangeConversations(ctx context.Context, r *pb.ArrangeConvers
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	return &pb.CollectionResponse{Collection: s.wireCollection(c)}, nil
+	return &pb.CollectionResponse{Collection: s.projectCollection(c)}, nil
 }
 
 // ArrangeWorkspaces keeps the person's order of their workspaces: the one
@@ -145,7 +145,7 @@ func (s *Service) ArrangeWorkspaces(ctx context.Context, r *pb.ArrangeWorkspaces
 		if hidden[c.ID] {
 			continue
 		}
-		w.Collections = append(w.Collections, s.wireCollection(c))
+		w.Collections = append(w.Collections, s.projectCollection(c))
 	}
 	return w, nil
 }
@@ -159,7 +159,7 @@ func (s *Service) ArchiveCollection(ctx context.Context, r *pb.CollectionRequest
 		return nil, rpcError(err)
 	}
 	s.Bench.Archived(ctx, c.ID, "", "")
-	return &pb.CollectionResponse{Collection: s.wireCollection(c)}, nil
+	return &pb.CollectionResponse{Collection: s.projectCollection(c)}, nil
 }
 
 func (s *Service) ReconcileCollection(ctx context.Context, r *pb.ReconcileCollectionRequest) (*pb.CollectionResponse, error) {
@@ -171,7 +171,7 @@ func (s *Service) ReconcileCollection(ctx context.Context, r *pb.ReconcileCollec
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	return &pb.CollectionResponse{Collection: s.wireCollection(c)}, nil
+	return &pb.CollectionResponse{Collection: s.projectCollection(c)}, nil
 }
 
 func wireRepository(repo collections.Repository, identity string) *pb.Repository {
@@ -222,7 +222,7 @@ func (s *Service) AddCollectionRepositories(ctx context.Context, r *pb.AddCollec
 	if len(added) > 0 {
 		_ = s.Bench.WorkspaceCreated(ctx, c.ID, added, nil)
 	}
-	return &pb.CollectionResponse{Collection: s.wireCollection(c)}, nil
+	return &pb.CollectionResponse{Collection: s.projectCollection(c)}, nil
 }
 
 func (s *Service) RemoveCollectionRepository(ctx context.Context, r *pb.RemoveCollectionRepositoryRequest) (*pb.CollectionResponse, error) {
@@ -230,5 +230,13 @@ func (s *Service) RemoveCollectionRepository(ctx context.Context, r *pb.RemoveCo
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	return &pb.CollectionResponse{Collection: s.wireCollection(c)}, nil
+	return &pb.CollectionResponse{Collection: s.projectCollection(c)}, nil
+}
+
+func (s *Service) projectCollection(c collections.Collection) *pb.Collection {
+	out := s.wireCollection(c)
+	if s.Bench.Planned != nil {
+		out.MissionId, out.MissionRole, out.MissionTask = s.Bench.Planned.Workspace(c.ID)
+	}
+	return out
 }

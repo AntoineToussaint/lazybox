@@ -38,13 +38,7 @@ func (m *Manager) VerificationCheckout(ctx context.Context, conversation, source
 			_ = os.RemoveAll(dir)
 		}
 	}()
-	if _, err = git(ctx, dir, "init", "--quiet"); err != nil {
-		return "", err
-	}
-	if _, err = git(ctx, dir, "fetch", "--no-tags", "--", source, commit); err != nil {
-		return "", err
-	}
-	if _, err = git(ctx, dir, "checkout", "--detach", commit); err != nil {
+	if err = checkoutCommit(ctx, dir, source, commit); err != nil {
 		return "", err
 	}
 	complete = true
@@ -81,4 +75,75 @@ func verificationCheckout(root, dir string) (string, bool) {
 		return "", false
 	}
 	return rel, true
+}
+
+func checkoutCommit(ctx context.Context, dir, source, commit string) error {
+	if _, err := git(ctx, dir, "init", "--quiet"); err != nil {
+		return err
+	}
+	if _, err := git(ctx, dir, "fetch", "--no-tags", "--", source, commit); err != nil {
+		return err
+	}
+	_, err := git(ctx, dir, "checkout", "--detach", commit)
+	return err
+}
+
+type VerificationMember struct{ Key, Source, Commit string }
+
+// VerificationManifest creates all members beneath one private root. A partial
+// materialization never reaches the command manager.
+func (m *Manager) VerificationManifest(ctx context.Context, mission string, members []VerificationMember) (string, error) {
+	return m.verificationSubject(ctx, mission, members, nil)
+}
+
+// VerificationReports exports immutable document bytes into a fresh command checkout.
+func (m *Manager) VerificationReports(ctx context.Context, mission string, reports map[string]string) (string, error) {
+	return m.verificationSubject(ctx, mission, nil, reports)
+}
+func (m *Manager) verificationSubject(ctx context.Context, mission string, members []VerificationMember, reports map[string]string) (string, error) {
+	if !validID.MatchString(mission) || len(members)+len(reports) == 0 {
+		return "", errors.New("missing verification owner or members")
+	}
+	root := filepath.Join(m.root, "verification", mission)
+	if err := os.MkdirAll(root, 0700); err != nil {
+		return "", err
+	}
+	dir, err := os.MkdirTemp(root, "check-")
+	if err != nil {
+		return "", err
+	}
+	complete := false
+	defer func() {
+		if !complete {
+			_ = os.RemoveAll(dir)
+		}
+	}()
+	if len(reports) > 0 {
+		target := filepath.Join(dir, "reports")
+		if err = os.Mkdir(target, 0700); err != nil {
+			return "", err
+		}
+		for name, content := range reports {
+			if name == "." || !filepath.IsLocal(name) || filepath.Base(name) != name {
+				return "", errors.New("invalid report name")
+			}
+			if err = os.WriteFile(filepath.Join(target, name), []byte(content), 0600); err != nil {
+				return "", err
+			}
+		}
+	}
+	for _, member := range members {
+		if !filepath.IsLocal(member.Key) || filepath.Base(member.Key) != member.Key || member.Key == "." {
+			return "", errors.New("invalid verification member")
+		}
+		target := filepath.Join(dir, member.Key)
+		if err = os.Mkdir(target, 0700); err != nil {
+			return "", err
+		}
+		if err = checkoutCommit(ctx, target, member.Source, member.Commit); err != nil {
+			return "", err
+		}
+	}
+	complete = true
+	return dir, nil
 }

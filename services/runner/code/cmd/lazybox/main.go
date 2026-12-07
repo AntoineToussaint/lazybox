@@ -134,15 +134,7 @@ func run() error {
 		return runVerb(ctx, *endpointPath, args[1:], os.Stdout, os.Stderr)
 	}
 	if args[0] == "process" {
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-		defer stop()
-		return processVerb(ctx, args[1:], os.Stdout, os.Stderr, func() (genconnect.RunnerServiceClient, error) {
-			address, err := readEndpoint(*endpointPath)
-			if err != nil {
-				return nil, err
-			}
-			return genconnect.NewRunnerServiceClient(newHTTPClient(address.Token), address.URL), nil
-		})
+		return errors.New("lazybox process is retired with legacy missions; planned missions pin their policy (MISSIONS.md)")
 	}
 	if args[0] == "delivery" {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

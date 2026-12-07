@@ -169,6 +169,10 @@ grants: [read:workspaces, read:sessions, read:commands, read:missions, read:usag
 	if _, err := f.client.ListMissions(ext, &pb.ListMissionsRequest{}); err != nil {
 		t.Fatal(err)
 	}
+	// missions.list reads planned missions under the same grant.
+	if _, err := f.client.ListPlannedMissions(ext, &pb.ListPlannedMissionsRequest{}); err != nil {
+		t.Fatal("read:missions cannot list planned missions:", err)
+	}
 	if _, err := f.client.GetTelemetry(ext, &pb.TelemetryRequest{Workspace: f.workspace.Id}); err != nil {
 		t.Fatal(err)
 	}

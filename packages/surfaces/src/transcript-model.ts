@@ -7,7 +7,7 @@ import { noteStops, stoppedEntry, type TurnStops } from './tool-stops';
 import { answerNote, requestNote, type AnswerNote, type RequestNote } from './request-model';
 import { commandLine, emptyCatalog, mergeCatalog, parseSlash, COMMAND_NAME, type CommandCatalog } from './slash-commands';
 import { legacyOrigin, messageOrigin, type MessageOrigin, type RunnerNotice } from './system-events';
-import { LINEAGE_EVENTS } from './orchestration-model';
+import { LINEAGE_EVENTS } from './agents-model';
 import { MCP_CARD_OPERATION, parseMcpStatusList, type McpStatusList } from './mcp-model';
 
 /**

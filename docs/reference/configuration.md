@@ -1,12 +1,11 @@
 # Configuration files
 
-Lazybox reads YAML files and your theme files. Two are committed to your
+Lazybox reads YAML files and your theme files. One is committed to your
 repositories and reviewed like code; the rest are yours.
 
 | File | Lives in | Who edits it | What it does |
 | --- | --- | --- | --- |
 | [`.lazybox/workspace.yaml`](#lazyboxworkspaceyaml-setup-and-actions) | each repository | the team, by PR | setup, dev servers and archive scripts for every new workspace |
-| [`.lazybox/process.yaml`](#lazyboxprocessyaml-how-missions-run) | each repository | the team, by PR | how missions run: roles, gates, budgets (**Preview**) |
 | [`actions.yaml`](#actionsyaml-your-actions-and-hooks) | `~/.config/lazybox/` | you | your own actions and hooks |
 | [`keys.yaml`](#keysyaml-your-shortcuts) | `~/.config/lazybox/` | you, or Settings → Shortcuts | your keyboard shortcuts, `]]` menu and Vim editing |
 | [`settings.yaml`](#settingsyaml-settings-you-may-keep-in-a-file) | `~/.config/lazybox/` | you, or Settings → Notifications, Appearance and Chat | notifications and sounds; appearance (theme, accent, fonts, chat text, density, motion, zoom) |
@@ -81,44 +80,6 @@ several repositories, each reads its own file and actions are named
 **Just for you:** Settings → Workspaces takes the same YAML per repository
 (no approval needed — you wrote it), plus the port range, the default action and
 *skip setup*.
-
-## `.lazybox/process.yaml`: how missions run
-
-> **Preview.** You can write and check this file today, but missions do not read
-> it yet: every mission runs the built-in *solo pair* process. See
-> [Missions](../guides/missions.md).
-
-Schema: [`process.v1.json`](../../services/runner/code/internal/process/schema/process.v1.json)
-(also printed by `lazybox process schema`). Built-in presets:
-[`solo-pair`](../../services/runner/code/internal/process/presets/solo-pair.yaml),
-[`reviewed-team`](../../services/runner/code/internal/process/presets/reviewed-team.yaml),
-[`factory`](../../services/runner/code/internal/process/presets/factory.yaml).
-
-A repository's file starts from a preset and changes only what it sets:
-
-```yaml
-version: 1
-extends: solo-pair
-budgets:
-  task: {usd: 5, retries: 2}
-roles:
-  worker:
-    provider: codex
-```
-
-Check it from the repository, no Runner needed:
-
-```sh
-lazybox process validate              # schema and semantic checks, with line numbers
-lazybox process show                  # the effective process, presets and your file combined
-lazybox process explain task.reported # what fires on an event, in order
-lazybox process events                # the events a process may name
-```
-
-A repository file can never raise autonomy, budgets, permissions or providers
-above your own ceiling (set in Settings → Process). The full model — phases,
-gates, roles, rules, conditions in CEL — is in the
-[orchestration design](../../ORCHESTRATION.md#4-the-process-file).
 
 ## `actions.yaml`: your actions and hooks
 

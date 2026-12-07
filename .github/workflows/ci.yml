@@ -51,6 +51,7 @@ jobs:
     outputs:
       profile: ${{ steps.shards.outputs.profile }}
       ui: ${{ steps.shards.outputs.ui }}
+      ui-host: ${{ steps.shards.outputs.ui-host }}
       playwright-image: ${{ steps.shards.outputs.playwright-image }}
       # What a pull request changes that only the full profile checks
       # (scripts/ci-changes.mjs): those checks run for it too.
@@ -74,6 +75,8 @@ jobs:
           node scripts/release-gates.mjs list release
           matrix="$(node scripts/release-gates.mjs shards ui "$UI_SHARDS")"
           echo "ui=$matrix" >> "$GITHUB_OUTPUT"
+          # UI gates that need the verification sandbox: the ui-host job.
+          echo "ui-host=$(node scripts/release-gates.mjs shards ui 1 --needs isolation)" >> "$GITHUB_OUTPUT"
           version="$(node -p 'require("./package-lock.json").packages["node_modules/@playwright/test"].version')"
           echo "playwright-image=mcr.microsoft.com/playwright:v${version}-noble" >> "$GITHUB_OUTPUT"
       - name: Checks the change needs beyond the fast profile
@@ -121,6 +124,8 @@ jobs:
       # box; a runner is ours alone, so builds use every core.
       - name: Use every core for builds
         run: echo "GO_BUILD_JOBS=$(sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
+      - name: Verify planned mission rollback with the fence-release Runner
+        run: npm run test:mission-compat
       - name: Vet
         run: make check-go GOMAXPROCS="$GO_BUILD_JOBS"
       - name: Test (GOMAXPROCS = cores)
@@ -394,6 +399,66 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  # UI gates that need verification isolation (release-gates.json `needs`).
+  # A Runner check never runs without its sandbox, and bubblewrap cannot make
+  # namespaces in the unprivileged Playwright container, so these run on the
+  # host, with bubblewrap set up as in go-linux.
+  ui-host:
+    name: ui host ${{ matrix.shard }}
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.ui-host) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: services/runner/code/go.mod
+          cache-dependency-path: services/runner/code/go.sum
+      - name: Install verification isolation
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap apparmor-profiles
+          sudo install -m 0644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/bwrap-userns-restrict
+          sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+          bwrap --unshare-all --ro-bind / / --proc /proc --dev /dev -- true
+      - name: Install the browser the gates drive
+        run: npx playwright install --with-deps webkit
+      - name: Warm the mission browser fixture build cache
+        working-directory: services/runner/code
+        run: node ../../../scripts/go-test-guard.mjs -trimpath -run '^$' ./internal/transport
+      - name: Run ${{ matrix.gates }}
+        env:
+          GATES: ${{ matrix.gates }}
+          SHARD: host-${{ matrix.shard }}
+        run: node scripts/release-gates.mjs run ui --only "$GATES" --report ".cache/gates-ui-$SHARD.json" --retry-flaky
+      - name: Upload UI failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-failures-host-${{ matrix.shard }}
+          path: .cache/ui-failures/
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload the gate report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gates-ui-host-${{ matrix.shard }}
+          path: .cache/gates-ui-host-*.json
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
+
   typos:
     name: typos
     runs-on: ubuntu-24.04
@@ -408,7 +473,7 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [plan, go, go-linux, generated, typescript, desktop, ui, typos]
+    needs: [plan, go, go-linux, generated, typescript, desktop, ui, ui-host, typos]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:

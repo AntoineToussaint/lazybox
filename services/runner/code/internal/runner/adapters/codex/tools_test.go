@@ -2,6 +2,7 @@ package codex
 
 import (
 	"encoding/json"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"strings"
 	"testing"
 )
@@ -76,5 +77,12 @@ func TestManagedCommandApprovalDependsOnAction(t *testing.T) {
 	}
 	if toolApproval("lazybox_command", json.RawMessage(`{`)) == "" {
 		t.Fatal("malformed arguments bypass approval")
+	}
+}
+
+func TestConsultantToolsExposeOnlyItsAssignedReview(t *testing.T) {
+	tools := dynamicTools(agent.Consultant, true)
+	if len(tools) != 1 || tools[0]["name"] != agent.MissionReviewTool {
+		t.Fatal(tools)
 	}
 }

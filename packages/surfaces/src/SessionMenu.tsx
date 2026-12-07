@@ -9,7 +9,6 @@ import { ACTIVITY_DETAILS } from './tool-lines';
 import { PERMISSION_LABELS, permissionBlocked, shownModelChoices, type SlashChoice } from './slash-commands';
 import { showMenuNotice } from './ContextMenu';
 import { requestRename } from './ConversationTitle';
-import { requestOrchestrate } from './OrchestratorBadge';
 import { conversationHandoffItems, useHandoffMenus } from './handoff';
 import { useRunner } from './RunnerContext';
 import { streamLabel } from './human-error';
@@ -80,8 +79,6 @@ export function sessionMenuItems({ session, allowStart, onChangePermission, onRe
     // Also for an ended conversation: a dead subscription often ends it.
     session && onContinueElsewhere && { label: 'Continue in another agent…', icon: 'agent', run: onContinueElsewhere },
     session && !session.closed && onGiveBrowser && session.browserAccess === 'can_give' && { label: `Give ${agentTitle(session.provider, [], 'the agent')} the browser`, icon: 'globe', run: onGiveBrowser },
-    // Only a coding conversation may run agents (the Runner refuses the others), as for /orchestrate.
-    session && !session.closed && (!session.purpose || session.purpose === 'coding') && session.collectionId && sessionID && !session.lineage?.grantId && { label: 'Let it run agents…', icon: 'subagent', run: () => requestOrchestrate(sessionID) },
     session?.closed ? allowStart && { label: 'New session', run: onNewSession } : { label: 'End session', disabled: !session, run: onClose },
     'separator',
     session && sessionID && { label: 'Rename…', icon: 'pencil', run: () => { if (!requestRename(sessionID)) showMenuNotice('Open the conversation to rename it'); } },

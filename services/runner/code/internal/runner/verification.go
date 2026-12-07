@@ -402,7 +402,11 @@ func (b *Bench) removeFinishedVerificationCheckouts() {
 	}
 	for _, status := range b.Commands.List("") {
 		if status.Spec.Kind == "verification" && status.Done {
-			_ = b.Checkpoints.RemoveVerificationCheckout(status.Spec.Cwd)
+			if status.Spec.VerificationRoot != "" {
+				_ = b.Checkpoints.RemoveVerificationCheckout(status.Spec.VerificationRoot)
+			} else {
+				_ = b.Checkpoints.RemoveVerificationCheckout(status.Spec.Cwd)
+			}
 		}
 	}
 }
@@ -484,9 +488,6 @@ func (b *Bench) watchReviewWorkflows() {
 // available, while its latest version and mission evidence retract false passes.
 func (b *Bench) reconcileVerificationEvidence(workspace string, run reviews.Run, comments []reviews.Comment) {
 	b.refreshVerification(&run)
-	if b.Work != nil && (run.StopReason != reviews.StopClean || !reviews.VerificationComplete(run)) {
-		_ = b.Work.InvalidateReview("review:"+run.ID, "Acceptance verification is incomplete; previous passing evidence was invalidated.")
-	}
 
 	if run.StopReason == reviews.StopClean && !reviews.VerificationComplete(run) {
 		_, err := b.Reviews.UpdateRun(workspace, run.ID, func(saved *reviews.Run) error {

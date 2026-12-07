@@ -2,9 +2,10 @@ package runner
 
 import (
 	"context"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources"
 	"strings"
 	"testing"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources"
 )
 
 func TestMissionPlannerQuotesOfflineOrigin(t *testing.T) {

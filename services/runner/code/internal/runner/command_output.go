@@ -125,7 +125,6 @@ func (b *Bench) FinishPipe(c *commands.Command, cause error, signal string, repo
 		return nil
 	}
 	state := c.Status()
-	b.recordRun(state, report)
 	// A run that went on in the background ended: its agent, which was told
 	// only "running in the background", hears the result, unless it is
 	// waiting for it or the end was asked for.

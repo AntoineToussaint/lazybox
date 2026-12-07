@@ -18,6 +18,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/commands"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/items"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/statecompat"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/transport"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/webpush"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/pkg/adapters"
@@ -95,6 +96,10 @@ func configureRunnerAt(ctx context.Context, config *adapters.Configuration, addr
 		return nil, errors.New("test state already owned by another Runner")
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err := statecompat.Check(cfg.State); err != nil {
+		_ = lock.Release()
 		return nil, err
 	}
 	if worker := os.Getenv("LAZYBOX_V2_WORKER"); worker != "" {
@@ -186,6 +191,8 @@ func configureRunnerAt(ctx context.Context, config *adapters.Configuration, addr
 	// A persistent environment re-attaches the agents its previous Runner left
 	// running and leaves them running when this one stops. Ephemeral test
 	// state keeps the old contract: agents stop with their Runner.
+	service := &transport.Service{Bench: bench}
+	bench.ConsultantTool = service.PlannedReviewTool
 	keepAgents := os.Getenv("LAZYBOX_V2_KEEP_AGENTS") == "1"
 	if keepAgents {
 		if err = bench.Adopt(ctx); err != nil {
@@ -199,12 +206,13 @@ func configureRunnerAt(ctx context.Context, config *adapters.Configuration, addr
 	if err = bench.SettleProvenOwnership(ctx); err != nil {
 		fmt.Fprintf(os.Stderr, "V2 Runner: could not check every process a previous Runner recorded: %v\n", err)
 	}
-	bench.StartMissionDriver()
+	for _, st := range bench.Planned.List() {
+		bench.SchedulePlanned(st.ID)
+	}
 	shutdown := bench.Close
 	if keepAgents {
 		shutdown = bench.Detach
 	}
-	service := &transport.Service{Bench: bench}
 	// A launcher that will start this Runner again names where it reads the
 	// request; RestartRunner then stops through the shutdown above.
 	supervisor, err := restart.FromEnvironment(keepAgents)

@@ -22,6 +22,10 @@ import (
 )
 
 type Spec struct {
+	// ReservedID is assigned by the durable mission intent before command registration.
+	ReservedID string `json:"-"`
+	// VerificationRoot holds the full disposable manifest for a multi-member check.
+	VerificationRoot string `json:"verificationRoot,omitempty"`
 	// The CLI classified the actual command arguments when registering this pipe.
 	CreatesPullRequest bool `json:"createsPullRequest,omitempty"`
 	// The unique active task attempt at registration, if any.
@@ -494,7 +498,12 @@ func (m *Manager) register(spec Spec, host *sessionhost.Client, queued string) (
 	if err := m.admitPipeLocked(spec); err != nil {
 		return nil, err
 	}
-	id := ID()
+	id := spec.ReservedID
+	if id == "" {
+		id = ID()
+	} else if spec.Kind != "verification" || filepath.Base(id) != id || strings.ContainsAny(id, "./\\") || m.items[id] != nil {
+		return nil, errors.New("invalid or already registered verification command ID")
+	}
 	status := Status{ID: id, Spec: spec, Mode: "pipe", StartedAt: time.Now().UnixMilli(), Queued: queued}
 	if len(spec.Argv) > 0 {
 		status.Mode = "managed"

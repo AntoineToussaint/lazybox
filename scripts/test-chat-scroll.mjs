@@ -282,8 +282,24 @@ async function run(name,engine){
   // Move to just outside the upward prefetch zone, then wheel across it.
   await pane.evaluate(node=>{node.scrollTop=node.clientHeight+60;node.dispatchEvent(new Event('scroll'));});
   const beforeUp=await pane.evaluate(node=>({height:node.scrollHeight,first:node.querySelector('[data-message-id]').dataset.messageId}));
-  await wheel(-160);
+  // Momentum delivers more deltas before the gesture settles. Paging must
+  // keep the range and mounted rows stable through those frames.
+  const duringWheel=await pane.evaluate(async node=>{
+   for(let tick=0;tick<8;tick++){
+    node.dispatchEvent(new WheelEvent('wheel',{deltaY:-20,bubbles:true}));
+    node.scrollTop-=20;
+    node.dispatchEvent(new Event('scroll'));
+    await new Promise(requestAnimationFrame);
+   }
+   const top=node.getBoundingClientRect().top;
+   const row=[...node.querySelectorAll('[data-message-id]')].find(row=>row.getBoundingClientRect().bottom>top);
+   return {range:{height:node.scrollHeight,first:node.querySelector('[data-message-id]').dataset.messageId},
+    anchor:{id:row.dataset.messageId,offset:row.getBoundingClientRect().top-top}};
+  });
+  assert.deepEqual(duringWheel.range,beforeUp,'Keep the scroll range fixed during a wheel gesture');
   await expect.poll(()=>pane.locator('[data-message-id]').first().getAttribute('data-message-id')).not.toBe(beforeUp.first);
+  const wheelOffset=await pane.evaluate((node,id)=>node.querySelector(`[data-message-id="${CSS.escape(id)}"]`).getBoundingClientRect().top-node.getBoundingClientRect().top,duringWheel.anchor.id);
+  assert.ok(Math.abs(wheelOffset-duringWheel.anchor.offset)<=2,'Keep the visible message in place when wheel paging commits');
   assert.ok(Math.abs(await pane.evaluate(node=>node.scrollHeight)-beforeUp.height)<height/2,'Paging upward through uniform rows should preserve the scrollbar range');
   await latest.click();
   // At the 180-message limit a compact window can show its final row

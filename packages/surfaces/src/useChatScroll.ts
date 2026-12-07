@@ -59,6 +59,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
  const place=(pane:HTMLDivElement,top:number)=>{pane.scrollTop=top;lastTop.current=pane.scrollTop;};
  const intent=useRef<Intent|undefined>(undefined),pressed=useRef<'pointer'|'touch'|undefined>(undefined);
  const queueEdge=useRef<()=>void>(()=>{});
+ const wheelDirection=useRef<'up'|'down'|undefined>(undefined);
  const readerScrolling=()=>!!pressed.current||(!!intent.current&&performance.now()<intent.current.until);
  // Wheel, key and touch gestures can page ahead. A scrollbar drag cannot:
  // the browser maps the thumb to the content height it had at the start.
@@ -158,7 +159,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
  // Within a screen of the top, the next step of history is mounted before the reader reaches it.
  const nearTop=(pane:HTMLDivElement)=>hidden.current>0&&(following.current
   ? pane.scrollHeight<=pane.clientHeight+1&&range.current.visibleMessages<limit
-  : canPageAhead('up')&&pane.scrollTop<Math.max(400,pane.clientHeight));
+  : !wheelDirection.current&&canPageAhead('up')&&pane.scrollTop<Math.max(400,pane.clientHeight));
  const loadLater=useCallback((scrolling:boolean)=>{
   const pane=paneRef.current;
   const {messages,end,visibleMessages}=range.current;
@@ -206,16 +207,20 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
    }
   });
   resize.observe(pane);resize.observe(content);
-  // The native thumb maps its pointer position to the current scroll range.
-  // Keep that range fixed until an edge gesture ends, then use the ordinary
-  // anchored paging path to mount the adjacent messages.
+  // The scrollbar and the browser's wheel momentum both use the current
+  // scroll range. Wait for the gesture to settle before exchanging rows.
   let edgeTimer:ReturnType<typeof setTimeout>|undefined;
   queueEdge.current=()=>{
    clearTimeout(edgeTimer);
    edgeTimer=setTimeout(()=>{
+    const direction=wheelDirection.current;
+    wheelDirection.current=undefined;
+    if(direction)intent.current=undefined;
     if(pressed.current||following.current)return;
-    if(pane.scrollTop<=1&&hidden.current)loadEarlier(pane);
-    else if(pane.scrollHeight-pane.scrollTop-pane.clientHeight<=1)loadLater(true);
+    const gap=pane.scrollHeight-pane.scrollTop-pane.clientHeight;
+    const edge=direction?Math.max(400,pane.clientHeight):1;
+    if(direction!=='down'&&pane.scrollTop<=edge&&hidden.current)loadEarlier(pane,direction==='up');
+    else if(direction!=='up'&&gap<=edge)loadLater(true);
    },EDGE_SETTLE_MS);
   };
   // The reader's intent arrives before the scroll it causes. Stopping on it
@@ -241,8 +246,11 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   };
   const wheel=(event:WheelEvent)=>{
    if(!event.deltaY||event.ctrlKey||innerScroller(event.target,pane,event.deltaY<0))return;
-   if(event.deltaY>0&&resumeAtEdge())return;
-   intend(event.deltaY<0?'up':'down',300,event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?pane.clientHeight:1));
+   const direction=event.deltaY<0?'up':'down';
+   if(direction==='down'&&range.current.end>=range.current.messages.length)resumeAtEdge();
+   intend(direction,300,event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?pane.clientHeight:1));
+   wheelDirection.current=direction;
+   queueEdge.current();
   };
   // On the window, after the app's own handlers: a key one of them used is not a scroll.
   const key=(event:KeyboardEvent)=>{
@@ -255,14 +263,15 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
    const up=UP_KEYS.has(event.key)||(event.key===' '&&event.shiftKey);
    if(!(up||DOWN_KEYS.has(event.key))||innerScroller(event.target,pane,up))return;
    if(event.key===' '&&(event.target as Element)?.closest?.('button, a[href], summary, [role="button"]'))return;
+   wheelDirection.current=undefined;
    if(!up&&resumeAtEdge()){event.preventDefault();return;}
    intend(up?'up':'down',800,event.key==='ArrowDown'?40:pane.clientHeight*.85);
   };
   // A held pointer or finger (the scrollbar, a selection, a swipe) makes every
   // scroll the reader's, and so does the momentum after it. Touch is followed
   // by its own events: the browser cancels the pointer once a finger pans.
-  const press=(event:PointerEvent)=>{if(event.pointerType!=='touch'&&event.button===0){waitingForAnchor.current=false;pressed.current='pointer';intent.current=undefined;}};
-  const touch=()=>{waitingForAnchor.current=false;pressed.current='touch';};
+  const press=(event:PointerEvent)=>{if(event.pointerType!=='touch'&&event.button===0){waitingForAnchor.current=false;pressed.current='pointer';intent.current=undefined;wheelDirection.current=undefined;}};
+  const touch=()=>{waitingForAnchor.current=false;pressed.current='touch';wheelDirection.current=undefined;};
   const release=(ms:number)=>{if(!pressed.current)return;intent.current={direction:'any',until:performance.now()+ms,touch:pressed.current==='touch'};pressed.current=undefined;queueEdge.current();};
   const releasePointer=(event:PointerEvent)=>{if(event.pointerType!=='touch')release(150);},releaseTouch=()=>release(1500);
   // A scrollbar drag may end without a pointerup reaching the page.
@@ -271,7 +280,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   window.addEventListener('keydown',key);window.addEventListener('pointerup',releasePointer);window.addEventListener('pointercancel',releasePointer);window.addEventListener('pointermove',hover);
   window.addEventListener('touchend',releaseTouch);window.addEventListener('touchcancel',releaseTouch);
   return()=>{
-   clearTimeout(edgeTimer);queueEdge.current=()=>{};
+   clearTimeout(edgeTimer);queueEdge.current=()=>{};wheelDirection.current=undefined;
    resize.disconnect();anchor.current=undefined;
    if(!waitingForAnchor.current)reader.view.scrollTop=lastTop.current;
    reader.view.following=following.current;
@@ -316,7 +325,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   lastTop.current=top;
   const gap=pane.scrollHeight-top-pane.clientHeight;
   // The bottom of the mounted page can still be far from the latest turn.
-  if(moreBelow&&moved>0&&canPageAhead('down')&&gap<Math.max(400,pane.clientHeight)&&loadLater(true))return;
+  if(!wheelDirection.current&&moreBelow&&moved>0&&canPageAhead('down')&&gap<Math.max(400,pane.clientHeight)&&loadLater(true))return;
   if(readerScrolling()){
    // Up by any amount stops following, even within the threshold; down to near the bottom resumes it.
    // A pane clamped to its new bottom (content folding below), or moved by its
@@ -334,11 +343,12 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   }else if(!moreBelow&&moved>0&&gap<=1)setFollowing(true);
   measure(pane);reader.view.scrollTop=top;
   if(following.current)anchor.current=undefined;else capture(pane);
-  if(nearTop(pane))loadEarlier(pane,canPageAhead('up'));
+  if(wheelDirection.current){if(moved)queueEdge.current();}
+  else if(nearTop(pane))loadEarlier(pane,canPageAhead('up'));
   else if(!following.current&&(pane.scrollTop<=1||(moreBelow&&gap<=1)))queueEdge.current();
  };
  const goToTail=(count=INITIAL_MESSAGES)=>{
-  waitingForAnchor.current=false;intent.current=undefined;pressed.current=undefined;anchor.current=undefined;
+  waitingForAnchor.current=false;intent.current=undefined;pressed.current=undefined;anchor.current=undefined;wheelDirection.current=undefined;
   reveal.current=undefined;prependHeight.current=undefined;
   setFollowing(true);
   if(paneRef.current)pin(paneRef.current);

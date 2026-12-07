@@ -713,10 +713,16 @@ func (s *Store) Get(id string) (State, error) {
 }
 
 func (s *Store) List() []State {
+	// Snapshot the streams first: waiting on one mission's lock while holding
+	// the store's would stall every other mission behind a queued writer.
 	s.mu.RLock()
-	defer s.mu.RUnlock()
-	var all []State
+	streams := make([]*stream, 0, len(s.streams))
 	for _, st := range s.streams {
+		streams = append(streams, st)
+	}
+	s.mu.RUnlock()
+	var all []State
+	for _, st := range streams {
 		st.mu.Lock()
 		if st.state.ID != "" {
 			all = append(all, clone(st.state))

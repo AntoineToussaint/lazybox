@@ -3,8 +3,10 @@ package transport
 import (
 	"bufio"
 	"connectrpc.com/vanguard/vanguardgrpc"
+	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/gitpublish"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/artifacts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources/github/githubtest"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
@@ -38,6 +40,12 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 	publish := kind == "pull-requests"
 	f := newServedRunner(t)
 	ctx := bearer(timeout(t), ownerToken)
+	if publish {
+		// Publication also holds the mission while a push hangs, then resumes it.
+		long, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+		t.Cleanup(cancel)
+		ctx = bearer(long, ownerToken)
+	}
 	var fake *githubtest.Server
 	if publish {
 		fake, _ = missionGitHubFixture(t, f)
@@ -261,7 +269,39 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 		if _, err = act("accept", c.Id, c.ManifestDigest); err == nil {
 			t.Fatal("accepted unpublished PR")
 		}
+		// A hung push must not hold the mission lock: the owner can still hold
+		// the mission while GitHub is unreachable.
+		entered, release := make(chan struct{}), make(chan struct{})
+		push := f.bench.PushReviewedBranch
+		f.bench.PushReviewedBranch = func(ctx context.Context, path, token, branch, head, remote string) (gitpublish.Pushed, error) {
+			select {
+			case entered <- struct{}{}:
+			default:
+			}
+			<-release
+			return push(ctx, path, token, branch, head, remote)
+		}
 		if _, err = act("publish", c.Id, c.ManifestDigest); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-entered:
+		case <-time.After(15 * time.Second):
+			t.Fatal("publication never pushed")
+		}
+		held := make(chan error, 1)
+		go func() { _, err := act("hold", "", ""); held <- err }()
+		select {
+		case err = <-held:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(5 * time.Second):
+			close(release)
+			t.Fatal("holding the mission waited for a hung push")
+		}
+		close(release)
+		if _, err = act("resume", "", ""); err != nil {
 			t.Fatal(err)
 		}
 		wait(func(m *pb.PlannedMission) bool { return len(m.Pulls) == 1 && m.Pulls[0].Number > 0 })

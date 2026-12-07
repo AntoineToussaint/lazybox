@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -283,5 +284,94 @@ func TestDecisionStaysCurrentAcrossBookkeeping(t *testing.T) {
 	}
 	if !resumed.Current(resumed.Generation) || resumed.Current(resumed.Generation+1) {
 		t.Fatal("only views up to the latest generation are current")
+	}
+}
+
+// A damaged log is set aside: the Runner still opens, the other missions
+// still load, and the damaged mission's executions stay mission actors.
+func TestUnreadableMissionIsSetAsideNotFatal(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseline := func() ([]Member, error) { return []Member{{"api", "repo", "base"}}, nil }
+	good, err := s.Create("good", Creation{Title: "Good", SpendCap: 500000}, baseline, func() error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad, err := s.Create("bad", Creation{Title: "Bad", SpendCap: 500000}, baseline, func() error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	log, err := os.OpenFile(filepath.Join(dir, "missions-v2", bad.ID+".jsonl"), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = log.WriteString(`{"sequence":2,"type":"from.a.newer.runner","key":"k","actor":"kernel","requestDigest":"d"}` + "\n"); err != nil {
+		t.Fatal(err)
+	}
+	_ = log.Close()
+	s, err = Open(dir)
+	if err != nil {
+		t.Fatalf("one damaged mission stopped the store: %v", err)
+	}
+	defer s.Close()
+	if all := s.List(); len(all) != 1 || all[0].ID != good.ID {
+		t.Fatalf("the readable mission did not load alone: %v", all)
+	}
+	u, ok := s.Unreadable()[bad.ID]
+	if !ok || !strings.Contains(u.Err, "from.a.newer.runner") || !slices.Contains(u.Actors, bad.Head) {
+		t.Fatalf("damaged mission not reported with its actors: %+v", s.Unreadable())
+	}
+	if s.ActorMission(bad.Head) != bad.ID {
+		t.Fatal("the damaged mission's head would be admitted as an ordinary conversation")
+	}
+	if _, err = s.Get(bad.ID); err == nil {
+		t.Fatal("a damaged mission can still be driven")
+	}
+}
+
+// A refusal is only "stuck" when nothing in flight can free the cap; a
+// released reservation charges nothing.
+func TestStuckAndReleaseOfReservations(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseline := func() ([]Member, error) { return []Member{{"api", "repo", "base"}}, nil }
+	m, err := s.Create("create", Creation{Title: "One", SpendCap: 600000}, baseline, func() error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Stuck(0) {
+		t.Fatal("a fresh mission is stuck")
+	}
+	if !m.Stuck(600000) {
+		t.Fatal("spend at the cap is not stuck")
+	}
+	st, err := s.Reserve(m.ID, m.Head, "a", "a", 400000)
+	if err == nil {
+		t.Fatalf("reserved beyond the cap: %+v", st.Reservations)
+	}
+	st, err = s.Reserve(m.ID, m.Head, "b", "b", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Stuck(400000) {
+		t.Fatal("a turn in flight can still settle, so the mission is not stuck")
+	}
+	if err = s.Release(m.ID, m.Head, "b"); err != nil {
+		t.Fatal(err)
+	}
+	st, err = s.Get(m.ID)
+	if err != nil || len(st.Reservations) != 0 || st.Charged != 0 || st.UnpricedCharged != 0 {
+		t.Fatalf("release charged or kept the reservation: %+v %v", st, err)
+	}
+	if !st.Stuck(400000) {
+		t.Fatal("with nothing in flight and no room for a turn the mission is stuck")
 	}
 }

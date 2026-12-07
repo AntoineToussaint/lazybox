@@ -41,6 +41,31 @@ func (s State) Available(spent uint64) uint64 {
 	return s.SpendCap - used
 }
 
+// Stuck reports that no paid work can be admitted until the owner raises the
+// cap: the spend observed reaches it, or nothing is reserved and the next turn
+// no longer fits. A refusal while another turn holds a reservation is not
+// stuck: that turn settles and admission is tried again.
+func (s State) Stuck(spent uint64) bool {
+	used := max(spent, s.Charged)
+	if used >= s.SpendCap {
+		return true
+	}
+	return len(s.Reservations) == 0 && s.SpendCap-used < min(uint64(250_000), s.SpendCap)
+}
+
+// Release returns a reservation whose turn never ran: cancelled before
+// delivery, or its actor's assignment ended first. Nothing is charged.
+func (s *Store) Release(id, execution, op string) error {
+	_, err := s.Change(id, "kernel", "release/"+execution+"/"+op, op, func(st State) (Event, error) {
+		r, ok := st.Reservations[execution+"/"+op]
+		if !ok {
+			return Event{}, ErrConflict
+		}
+		return Event{Type: "spend.settled", Reservation: &r, Observed: st.Measured[execution]}, nil
+	})
+	return err
+}
+
 // Reserve stores the immutable turn before provisioning or dispatch. The paid
 // unit is a provider turn. An in-flight provider turn may exceed its estimate.
 func (s *Store) Reserve(id, execution, op, text string, spent uint64) (State, error) {

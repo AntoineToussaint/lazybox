@@ -46478,15 +46478,16 @@ func (x *MissionMaintenanceRequest) GetAction() string {
 }
 
 type MissionMaintenanceStatus struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	ActiveLegacy     uint32                 `protobuf:"varint,1,opt,name=active_legacy,json=activeLegacy,proto3" json:"active_legacy,omitempty"`
-	UnreadableLegacy uint32                 `protobuf:"varint,2,opt,name=unreadable_legacy,json=unreadableLegacy,proto3" json:"unreadable_legacy,omitempty"`
-	ActivePlanned    uint32                 `protobuf:"varint,3,opt,name=active_planned,json=activePlanned,proto3" json:"active_planned,omitempty"`
-	LegacyDrain      bool                   `protobuf:"varint,4,opt,name=legacy_drain,json=legacyDrain,proto3" json:"legacy_drain,omitempty"`
-	Quiesced         bool                   `protobuf:"varint,5,opt,name=quiesced,proto3" json:"quiesced,omitempty"`
-	LegacyRetired    bool                   `protobuf:"varint,6,opt,name=legacy_retired,json=legacyRetired,proto3" json:"legacy_retired,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	ActiveLegacy      uint32                 `protobuf:"varint,1,opt,name=active_legacy,json=activeLegacy,proto3" json:"active_legacy,omitempty"`
+	UnreadableLegacy  uint32                 `protobuf:"varint,2,opt,name=unreadable_legacy,json=unreadableLegacy,proto3" json:"unreadable_legacy,omitempty"`
+	ActivePlanned     uint32                 `protobuf:"varint,3,opt,name=active_planned,json=activePlanned,proto3" json:"active_planned,omitempty"`
+	LegacyDrain       bool                   `protobuf:"varint,4,opt,name=legacy_drain,json=legacyDrain,proto3" json:"legacy_drain,omitempty"`
+	Quiesced          bool                   `protobuf:"varint,5,opt,name=quiesced,proto3" json:"quiesced,omitempty"`
+	LegacyRetired     bool                   `protobuf:"varint,6,opt,name=legacy_retired,json=legacyRetired,proto3" json:"legacy_retired,omitempty"`
+	UnreadablePlanned uint32                 `protobuf:"varint,7,opt,name=unreadable_planned,json=unreadablePlanned,proto3" json:"unreadable_planned,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *MissionMaintenanceStatus) Reset() {
@@ -46559,6 +46560,13 @@ func (x *MissionMaintenanceStatus) GetLegacyRetired() bool {
 		return x.LegacyRetired
 	}
 	return false
+}
+
+func (x *MissionMaintenanceStatus) GetUnreadablePlanned() uint32 {
+	if x != nil {
+		return x.UnreadablePlanned
+	}
+	return 0
 }
 
 var File_api_proto protoreflect.FileDescriptor
@@ -50732,14 +50740,15 @@ const file_api_proto_rawDesc = "" +
 	"idleMillis\x12#\n" +
 	"\rslots_elapsed\x18\a \x01(\x04R\fslotsElapsed\"3\n" +
 	"\x19MissionMaintenanceRequest\x12\x16\n" +
-	"\x06action\x18\x01 \x01(\tR\x06action\"\xf9\x01\n" +
+	"\x06action\x18\x01 \x01(\tR\x06action\"\xa8\x02\n" +
 	"\x18MissionMaintenanceStatus\x12#\n" +
 	"\ractive_legacy\x18\x01 \x01(\rR\factiveLegacy\x12+\n" +
 	"\x11unreadable_legacy\x18\x02 \x01(\rR\x10unreadableLegacy\x12%\n" +
 	"\x0eactive_planned\x18\x03 \x01(\rR\ractivePlanned\x12!\n" +
 	"\flegacy_drain\x18\x04 \x01(\bR\vlegacyDrain\x12\x1a\n" +
 	"\bquiesced\x18\x05 \x01(\bR\bquiesced\x12%\n" +
-	"\x0elegacy_retired\x18\x06 \x01(\bR\rlegacyRetired*d\n" +
+	"\x0elegacy_retired\x18\x06 \x01(\bR\rlegacyRetired\x12-\n" +
+	"\x12unreadable_planned\x18\a \x01(\rR\x11unreadablePlanned*d\n" +
 	"\bDecision\x12\x18\n" +
 	"\x14DECISION_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fDECISION_ACCEPT\x10\x01\x12\x14\n" +

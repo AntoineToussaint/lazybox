@@ -5432,4 +5432,4 @@ message PlannedCheckRun {
 message PlannedTick {string action=1;string outcome=2;int64 slot=3;uint64 board_through=4;string detail=5; int64 idle_millis=6; uint64 slots_elapsed=7;}
 
 message MissionMaintenanceRequest { string action=1; }
-message MissionMaintenanceStatus { uint32 active_legacy=1; uint32 unreadable_legacy=2; uint32 active_planned=3; bool legacy_drain=4; bool quiesced=5; bool legacy_retired=6; }
+message MissionMaintenanceStatus { uint32 active_legacy=1; uint32 unreadable_legacy=2; uint32 active_planned=3; bool legacy_drain=4; bool quiesced=5; bool legacy_retired=6; uint32 unreadable_planned=7; }

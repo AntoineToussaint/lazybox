@@ -17,8 +17,8 @@ import (
 )
 
 type MissionMaintenance struct {
-	ActiveLegacy, UnreadableLegacy, ActivePlanned uint32
-	LegacyRetired, LegacyDrain, Quiesced          bool
+	ActiveLegacy, UnreadableLegacy, ActivePlanned, UnreadablePlanned uint32
+	LegacyRetired, LegacyDrain, Quiesced                             bool
 }
 
 func (b *Bench) legacyDrainPath() string {
@@ -100,7 +100,23 @@ func (b *Bench) MaintainMissions(ctx context.Context, action string) (MissionMai
 				return status, err
 			}
 			for _, r := range st.Reservations {
-				if err := b.Planned.SettleMeasured(st.ID, r.Execution, r.Operation, st.Measured[r.Execution], false); err != nil {
+				// A turn that never ran is released; one that ran without a
+				// measured price consumes its reservation.
+				var err error
+				if b.neverRan(ctx, st, r) {
+					err = b.Planned.Release(st.ID, r.Execution, r.Operation)
+				} else {
+					err = b.Planned.SettleMeasured(st.ID, r.Execution, r.Operation, st.Measured[r.Execution], false)
+				}
+				if err != nil {
+					return status, err
+				}
+			}
+		}
+		// A log set aside at startup is not driven, but its hosts may still run.
+		for _, u := range b.Planned.Unreadable() {
+			for _, id := range u.Actors {
+				if err := b.quiescePlannedActor(ctx, id); err != nil {
 					return status, err
 				}
 			}
@@ -124,6 +140,7 @@ func (b *Bench) MaintainMissions(ctx context.Context, action string) (MissionMai
 			status.ActiveLegacy++
 		}
 	}
+	status.UnreadablePlanned = uint32(len(b.Planned.Unreadable()))
 	for _, m := range b.Planned.List() {
 		if !m.Quiesced && m.Status != "accepted" && m.Status != "cancelled" {
 			status.ActivePlanned++

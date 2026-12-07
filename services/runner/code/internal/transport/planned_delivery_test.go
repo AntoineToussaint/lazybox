@@ -511,8 +511,24 @@ func TestPlannedQuiesceFencesAndDrainsOnlyMissionResources(t *testing.T) {
 			t.Fatalf("generation-zero Runner preflight: %v %s", err, raw)
 		}
 	}
+	// A reservation whose turn never reached the engine is released at zero,
+	// not charged as unpriced spend when the mission quiesces.
+	before, err := f.bench.Planned.Get(m.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.bench.Planned.Reserve(m.Id, m.CoordinatorSession, "never-delivered", "never delivered", 0); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = f.client.MissionMaintenance(ctx, &pb.MissionMaintenanceRequest{Action: "quiesce"}); err != nil {
 		t.Fatal(err)
+	}
+	var delivered uint64 // the coordinator's brief was delivered, so it may be charged
+	for _, r := range before.Reservations {
+		delivered += r.Amount
+	}
+	if after, err := f.bench.Planned.Get(m.Id); err != nil || after.UnpricedCharged-before.UnpricedCharged > delivered || len(after.Reservations) != 0 {
+		t.Fatalf("quiesce charged a turn that never ran: unpriced %d → %d (delivered turns %d), reservations %v (%v)", before.UnpricedCharged, after.UnpricedCharged, delivered, after.Reservations, err)
 	}
 	if readMarker() != 0 || f.bench.Active(m.CoordinatorSession) {
 		t.Fatal("lowered fence before stopping the coordinator")

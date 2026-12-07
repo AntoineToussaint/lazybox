@@ -1,6 +1,7 @@
 package missionv2
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -169,6 +170,15 @@ type Store struct {
 	mu         sync.RWMutex
 	dir        string
 	streams    map[string]*stream
+	unreadable map[string]Unreadable
+}
+
+// Unreadable is a mission log the Runner could not load. Nothing drives it,
+// and its known executions stay mission actors, so they are refused as
+// revoked rather than admitted as ordinary conversations.
+type Unreadable struct {
+	Err    string
+	Actors []string
 }
 
 func Open(stateDir string) (*Store, error) {
@@ -183,18 +193,74 @@ func Open(stateDir string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{dir: dir, streams: map[string]*stream{}}
+	s := &Store{dir: dir, streams: map[string]*stream{}, unreadable: map[string]Unreadable{}}
 	for _, file := range files {
 		id, ok := strings.CutSuffix(file.Name(), ".jsonl")
 		if !ok {
 			continue
 		}
+		// One damaged log must not stop the Runner, legacy missions or the
+		// other planned missions: it is set aside and reported instead.
 		if err := s.load(id); err != nil {
-			_ = s.Close()
-			return nil, err
+			s.setAside(id, err)
 		}
 	}
 	return s, nil
+}
+
+// setAside records an unreadable mission and indexes every execution its
+// records name, read leniently line by line.
+func (s *Store) setAside(id string, cause error) {
+	u := Unreadable{Err: cause.Error()}
+	if raw, err := os.ReadFile(filepath.Join(s.dir, id+".jsonl")); err == nil {
+		seen := map[string]bool{}
+		add := func(actor string) {
+			if actor != "" && !seen[actor] {
+				seen[actor] = true
+				u.Actors = append(u.Actors, actor)
+				s.actors.Store(actor, id)
+			}
+		}
+		var c checkpoint
+		if cp, err := os.ReadFile(filepath.Join(s.dir, id+".checkpoint")); err == nil && json.Unmarshal(cp, &c) == nil {
+			for _, head := range append(slices.Clone(c.State.PreviousHeads), c.State.Head) {
+				add(head)
+			}
+			for _, a := range c.State.Attempts {
+				add(a.Execution)
+			}
+			for _, r := range c.State.Rounds {
+				add(r.Execution)
+			}
+		}
+		for _, line := range bytes.Split(raw, []byte("\n")) {
+			var e Event
+			if json.Unmarshal(line, &e) != nil {
+				continue
+			}
+			if e.Mission != nil {
+				add(e.Mission.Head)
+			}
+			if e.Attempt != nil {
+				add(e.Attempt.Execution)
+			}
+			if e.Round != nil {
+				add(e.Round.Execution)
+			}
+		}
+	}
+	s.unreadable[id] = u
+}
+
+// Unreadable lists the mission logs set aside at startup.
+func (s *Store) Unreadable() map[string]Unreadable {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make(map[string]Unreadable, len(s.unreadable))
+	for id, u := range s.unreadable {
+		out[id] = Unreadable{Err: u.Err, Actors: slices.Clone(u.Actors)}
+	}
+	return out
 }
 
 func (s *Store) load(id string) error {

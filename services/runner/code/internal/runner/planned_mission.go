@@ -14,6 +14,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/missionv2"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/collections"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/engine"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/statecompat"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 )
@@ -184,8 +185,14 @@ func (b *Bench) preparePlanned(ctx context.Context, id string) error {
 	if err = b.reconcilePlannedDelivery(ctx, st); err != nil {
 		return err
 	}
+	if err = b.releasePlannedReservations(ctx, st); err != nil {
+		return err
+	}
 	if st.Held || st.Status == "accepted" || st.Status == "cancelled" {
 		return nil
+	}
+	if err = b.resumePlannedDispatch(ctx, st); err != nil {
+		return err
 	}
 	if st.Status == "preparing" {
 		brief := policy.CoordinatorPrompt + "\n" + fmt.Sprintf("Coordinate mission %s. Goal:\n%s\nPublish a mission-plan.v1 artifact in this workspace, then attach its pinned revision with lazybox mission pilot attach. The person approves the plan.", id, st.Goal)
@@ -539,4 +546,89 @@ func (b *Bench) notifyPlannedHead(ctx context.Context, st missionv2.State, r mis
 func (b *Bench) WasMissionConsultant(id, exec string) bool {
 	st, err := b.Planned.Get(id)
 	return err == nil && slices.ContainsFunc(st.Rounds, func(r missionv2.Round) bool { return r.Execution == exec })
+}
+
+// plannedReceipt reads an operation's delivery outcome from the actor's live
+// engine; known is false when there is no live engine or no record of it.
+func (b *Bench) plannedReceipt(ctx context.Context, execution, op string) (agent.Receipt, bool) {
+	e, err := b.Get(execution)
+	if err != nil {
+		return agent.Receipt{}, false
+	}
+	live, ok := e.Engine.(interface {
+		OperationReceipt(context.Context, string) (agent.Receipt, bool, error)
+	})
+	if !ok {
+		return agent.Receipt{}, false
+	}
+	receipt, known, err := live.OperationReceipt(ctx, op)
+	return receipt, known && err == nil
+}
+
+// neverRan reports a reservation whose turn cannot have started: cancelled
+// before delivery, or still queued or unknown for an actor whose assignment
+// ended (admission refuses it from now on).
+func (b *Bench) neverRan(ctx context.Context, st missionv2.State, r missionv2.Reservation) bool {
+	receipt, known := b.plannedReceipt(ctx, r.Execution, r.Operation)
+	if known && receipt.Delivery == "canceled_before_delivery" {
+		return true
+	}
+	return st.ActiveRole(r.Execution) == "" && (!known || receipt.Delivery == "queued")
+}
+
+// releasePlannedReservations returns reservations whose turn never ran, so a
+// deleted message, a failed start or an ended assignment cannot keep part of
+// the cap forever.
+func (b *Bench) releasePlannedReservations(ctx context.Context, st missionv2.State) error {
+	for _, r := range st.Reservations {
+		if b.neverRan(ctx, st, r) {
+			if err := b.Planned.Release(st.ID, r.Execution, r.Operation); err != nil && !errors.Is(err, missionv2.ErrConflict) {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// resumePlannedDispatch retries the queued turns of every active actor after
+// a resume, a budget change or a settled turn. When the cap leaves no room
+// for a waiting turn it returns ErrSpendCap, which holds the mission with its
+// reason instead of leaving it stalled with nobody told.
+func (b *Bench) resumePlannedDispatch(ctx context.Context, st missionv2.State) error {
+	actors := []string{st.Head}
+	for _, a := range st.Attempts {
+		actors = append(actors, a.Execution)
+	}
+	if r := st.CurrentRound(); r != nil {
+		actors = append(actors, r.Execution)
+	}
+	waiting := false
+	for _, id := range actors {
+		if st.ActiveRole(id) == "" {
+			continue
+		}
+		e, err := b.Get(id)
+		if err != nil {
+			continue
+		}
+		live, ok := e.Engine.(*engine.Engine)
+		if !ok {
+			continue
+		}
+		if snap := live.Snapshot(); snap.Queued > 0 && !snap.Busy {
+			waiting = true
+			live.ResumeDispatch()
+		}
+	}
+	if !waiting {
+		return nil
+	}
+	spent, err := b.plannedSpend(ctx, st)
+	if err != nil {
+		return err
+	}
+	if st.Stuck(spent) {
+		return missionv2.ErrSpendCap
+	}
+	return nil
 }

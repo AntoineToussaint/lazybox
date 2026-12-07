@@ -59,3 +59,7 @@ button.subscription-status-row:hover,button.subscription-status-row:focus-visibl
 .subscription-status-action{font-size:calc(12px * var(--text-scale));color:var(--accent);opacity:0;transition:opacity .1s}
 button.subscription-status-row:hover .subscription-status-action,button.subscription-status-row:focus-visible .subscription-status-action{opacity:1}
 @media (hover:none){.subscription-status-action{opacity:1}}
+
+/* The sub-agents a switch would stop (SubagentsChoice). */
+.subagents-choice-list { margin: 0 0 8px; padding-left: 18px; max-height: 9em; overflow: auto; }
+.subagents-choice-list li { overflow-wrap: anywhere; }

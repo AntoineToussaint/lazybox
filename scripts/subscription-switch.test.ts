@@ -2,7 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { JournalEventSchema, ProfileSchema, SessionSchema, type Profile, type Session } from '@lazybox/protocol';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { backAt, backWhen, bestChoice, clearOffer, comeback, exitFault, failureSentence, faultSentence, limitHeadline, limitStatus, modelLimit, profilesFor, resetTime, sessionLimit, signInDefault, stoppedBy, subscriptionChoices, subscriptionDetail, subscriptionName, switchedLine, switchesItself, switchLabel, switchNote, transportFault, turnFault, untilText } from '../packages/surfaces/src/subscription-model.ts';
+import { backAt, backWhen, bestChoice, clearOffer, comeback, exitFault, failureSentence, faultSentence, limitHeadline, limitStatus, modelLimit, profilesFor, resetTime, runningSubagents, sessionLimit, subagentsRunningText, signInDefault, stoppedBy, subscriptionChoices, subscriptionDetail, subscriptionName, switchedLine, switchesItself, switchLabel, switchNote, transportFault, turnFault, untilText } from '../packages/surfaces/src/subscription-model.ts';
 import { foldTranscript, emptyTranscript } from '../packages/surfaces/src/transcript-model.ts';
 import { liveStatus } from '../packages/surfaces/src/live-status.ts';
 import { continuationPrompt } from '../packages/surfaces/src/continuation-prompt.ts';
@@ -265,4 +265,21 @@ test('a handoff from an ended conversation still says the subscription stopped i
   assert.equal(stoppedBy({ fault: 'provider_error' } as Session), '');
   assert.equal(stoppedBy(undefined), '');
   assert.match(continuationPrompt('', [], [], '', { limit: stoppedBy(ended) }), /lost its sign-in/);
+});
+
+// Switching closes the agent's process: the sub-agents it still runs are the
+// ones the person is asked about; finished ones, and the main agent, are not.
+test('running sub-agents are the ones a switch would stop', () => {
+  const session = create(SessionSchema, { agents: [
+    { id: 'root', status: 'running' },
+    { id: 'a', name: 'Port the lexer', status: 'running' },
+    { id: 'b', name: 'Agent', status: 'waiting_approval' },
+    { id: 'c', name: 'Update docs', status: 'done' },
+    { id: 'd', name: 'Old', status: 'stopped' },
+    { id: 'e', name: 'Starting one', status: 'starting' },
+  ] });
+  assert.deepEqual(runningSubagents(session), [{ id: 'a', name: 'Port the lexer' }, { id: 'b', name: 'Sub-agent' }, { id: 'e', name: 'Starting one' }]);
+  assert.deepEqual(runningSubagents(undefined), []);
+  assert.equal(subagentsRunningText(1), '1 sub-agent is running');
+  assert.equal(subagentsRunningText(2), '2 sub-agents are running');
 });

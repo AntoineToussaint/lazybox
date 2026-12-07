@@ -1577,6 +1577,12 @@ message SwitchSubscriptionRequest {
   // Refused unless an enabled extension's account policy covers the provider
   // (EXTENSIONS.md, "Account policy").
   bool enable_rotation = 3;
+  // Switching to another subscription closes the agent's process, and the
+  // sub-agents it still runs end with it. Without this the switch is refused
+  // (FAILED_PRECONDITION, naming them) while any runs; true is the person's
+  // choice to stop them. The new subscription's checkpoint lists the stopped
+  // sub-agents either way.
+  bool stop_subagents = 4;
 }
 message SetSessionRotationRequest {
   string session_id = 1;

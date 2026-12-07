@@ -9232,8 +9232,14 @@ type SwitchSubscriptionRequest struct {
 	// Refused unless an enabled extension's account policy covers the provider
 	// (EXTENSIONS.md, "Account policy").
 	EnableRotation bool `protobuf:"varint,3,opt,name=enable_rotation,json=enableRotation,proto3" json:"enable_rotation,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Switching to another subscription closes the agent's process, and the
+	// sub-agents it still runs end with it. Without this the switch is refused
+	// (FAILED_PRECONDITION, naming them) while any runs; true is the person's
+	// choice to stop them. The new subscription's checkpoint lists the stopped
+	// sub-agents either way.
+	StopSubagents bool `protobuf:"varint,4,opt,name=stop_subagents,json=stopSubagents,proto3" json:"stop_subagents,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SwitchSubscriptionRequest) Reset() {
@@ -9283,6 +9289,13 @@ func (x *SwitchSubscriptionRequest) GetProfileId() string {
 func (x *SwitchSubscriptionRequest) GetEnableRotation() bool {
 	if x != nil {
 		return x.EnableRotation
+	}
+	return false
+}
+
+func (x *SwitchSubscriptionRequest) GetStopSubagents() bool {
+	if x != nil {
+		return x.StopSubagents
 	}
 	return false
 }
@@ -46799,13 +46812,14 @@ const file_api_proto_rawDesc = "" +
 	"\x06effort\x18\x03 \x01(\tR\x06effort\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x14\n" +
-	"\x05model\x18\x02 \x01(\tR\x05model\"\x82\x01\n" +
+	"\x05model\x18\x02 \x01(\tR\x05model\"\xa9\x01\n" +
 	"\x19SwitchSubscriptionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1d\n" +
 	"\n" +
 	"profile_id\x18\x02 \x01(\tR\tprofileId\x12'\n" +
-	"\x0fenable_rotation\x18\x03 \x01(\bR\x0eenableRotation\"w\n" +
+	"\x0fenable_rotation\x18\x03 \x01(\bR\x0eenableRotation\x12%\n" +
+	"\x0estop_subagents\x18\x04 \x01(\bR\rstopSubagents\"w\n" +
 	"\x19SetSessionRotationRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x18\n" +

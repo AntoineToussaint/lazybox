@@ -38,6 +38,15 @@ type durable struct {
 	Native  json.RawMessage `json:"native"`
 }
 
+// Carry is the native adapter's (agent.SessionCarrier); metering has nothing to move.
+func (a Adapter) Carry(from, to agent.Open, reference string) (string, error) {
+	carrier, ok := a.Native.(agent.SessionCarrier)
+	if !ok {
+		return "", agent.ErrUnsupported
+	}
+	return carrier.Carry(from, to, reference)
+}
+
 func (a Adapter) Open(ctx context.Context, o agent.Open) (agent.Session, error) {
 	scope := a.Scope
 	scope.Profile = o.Profile

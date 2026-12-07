@@ -551,10 +551,29 @@ type ProfileSwitcher interface {
 	// request is unfinished (it failed at a limit, or is running) and must be
 	// continued now; otherwise the checkpoint travels with the next message.
 	// The current profile retries in place instead.
-	SwitchProfile(id string, continueTurn bool) error
+	//
+	// Switching to another profile closes the native process and the
+	// sub-agents it runs: while any runs, it is refused with
+	// ErrSubagentsRunning unless stopSubagents says the person chose to stop
+	// them.
+	SwitchProfile(id string, continueTurn, stopSubagents bool) error
 	// SetRotation replaces the pool switched to automatically at a limit.
 	SetRotation(ids []string) error
 }
+
+// SessionCarrier adapters continue a native conversation under another
+// account of the same provider. Carry makes the conversation reference, held
+// in the provider state of from's account, resumable with to's, and returns
+// the reference to resume; the conversation's process must have exited. It
+// moves the conversation's own records only, never an account's credentials.
+// An error leaves the switch to the portable checkpoint.
+type SessionCarrier interface {
+	Carry(from, to Open, reference string) (string, error)
+}
+
+// ErrSubagentsRunning refuses a requested subscription switch while
+// sub-agents run in the native process it would close.
+var ErrSubagentsRunning = errors.New("sub-agents are running")
 
 // ErrProcessExited marks a provider stream that ended because the native
 // process exited (its exit was observed: a session host's exit report, or a

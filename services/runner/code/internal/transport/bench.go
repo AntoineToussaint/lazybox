@@ -1214,7 +1214,7 @@ func (s *Service) SwitchSubscription(ctx context.Context, r *pb.SwitchSubscripti
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	if err = s.Bench.SwitchSubscription(ctx, e, r.ProfileId, r.EnableRotation); err != nil {
+	if err = s.Bench.SwitchSubscription(ctx, e, r.ProfileId, r.EnableRotation, r.StopSubagents); err != nil {
 		return nil, rpcError(err)
 	}
 	return s.sessionResponse(ctx, e)

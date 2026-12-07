@@ -174,7 +174,7 @@ func TestSwitchReadsAgentsUnderTheLock(t *testing.T) {
 			running = false
 		default:
 		}
-		if err := e.SwitchProfile("other"); err == nil {
+		if err := e.SwitchProfile("other", false); err == nil {
 			t.Fatal("switched a provider that cannot")
 		}
 	}

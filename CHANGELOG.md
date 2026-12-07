@@ -23,6 +23,12 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-07.4] - 2026-12-07 · Switching subscription keeps sub-agents' work in view
+
+- **Switching subscription asks before stopping sub-agents** When sub-agents are still running, Switch subscription says so and offers *Switch when they finish* or *Switch now and stop them*, instead of stopping them silently.
+- **The new subscription knows what was stopped** After any switch, automatic ones included, the agent is told which sub-agents were stopped, what they were doing and where they worked, so it can restart one deliberately.
+- **Claude keeps its whole conversation across a switch** A Claude conversation moved to another subscription resumes with its full history instead of a summary.
+
 ## [2026-12-07.3] - 2026-12-07 · Learning: Know Me and Lessons
 
 - **Clone Me is now Know Me** One page replaces the old dialog: who you are (the same About you as Settings), your style, verification and what to ask you about as short items that show where each came from, with Edit and Delete. *Answer routine questions for me* is a switch, and a log shows each question it answered for you, why, and those it left to you.

@@ -29,7 +29,9 @@ func liveEngine(e *Execution) (*engine.Engine, error) {
 // current subscription retries the interrupted request in place (after a
 // reset). This is the person's explicit choice and needs no account policy;
 // enableRotation also turns automatic switching on for it, which does.
-func (b *Bench) SwitchSubscription(ctx context.Context, e *Execution, profileID string, enableRotation bool) error {
+// Switching to another subscription ends the sub-agents still running: it is
+// refused while any runs (agent.ErrSubagentsRunning) unless stopSubagents.
+func (b *Bench) SwitchSubscription(ctx context.Context, e *Execution, profileID string, enableRotation, stopSubagents bool) error {
 	live, err := liveEngine(e)
 	if err != nil {
 		return err
@@ -59,10 +61,14 @@ func (b *Bench) SwitchSubscription(ctx context.Context, e *Execution, profileID 
 			return ErrNoAccountPolicy
 		}
 	}
-	if err = b.Record(e, map[string]any{"type": "subscription_switch_requested", "profile": profileID}); err != nil {
+	requested := map[string]any{"type": "subscription_switch_requested", "profile": profileID}
+	if stopSubagents {
+		requested["stopSubagents"] = true
+	}
+	if err = b.Record(e, requested); err != nil {
 		return err
 	}
-	if err = live.SwitchProfile(profileID); err != nil || !enableRotation {
+	if err = live.SwitchProfile(profileID, stopSubagents); err != nil || !enableRotation {
 		return err
 	}
 	// Only once switched: a switch that fails leaves the setting as it was.

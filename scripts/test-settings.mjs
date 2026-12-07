@@ -178,9 +178,16 @@ try {
  await expect(dialog.getByText('Finish signing in in the terminal',{exact:true})).toBeVisible();
  // The same attempt, in the Runner's own terminal: found by its id, whatever workspace the window shows.
  await expect(dialog.locator('.sign-in-terminal')).toContainText('Paste code here if prompted');
- await expect(dialog).toContainText('This is the same sign-in as the page Lazybox opened');
- // The email's 6-digit number is not this code: the dialog says where it goes.
- await expect(dialog).toContainText('A 6-digit number from Claude’s email goes into the Claude page where you typed your email');
+ // The page is one click away from the terminal step, and the emailed 6-digit code is said to go there.
+ await expect(dialog.getByRole('button',{name:'Open sign-in page',exact:false})).toBeEnabled();
+ await expect(dialog.getByRole('button',{name:'Copy link',exact:true})).toBeEnabled();
+ await expect(dialog).toContainText('type it on that page, never in the terminal');
+ // The terminal fits the dialog: Claude's lines and link are never cut off at its edge.
+ const term=await dialog.locator('.sign-in-terminal').boundingBox(),box=await dialog.boundingBox();
+ assert.ok(term&&box&&term.x>=box.x&&term.x+term.width<=box.x+box.width+0.5,`terminal ${JSON.stringify(term)} inside dialog ${JSON.stringify(box)}`);
+ const terminalStepLinks=(await page.evaluate(()=>window.__signInLinks)).length;
+ await dialog.getByRole('button',{name:'Open sign-in page',exact:false}).click();
+ assert.equal((await page.evaluate(()=>window.__signInLinks)).length,terminalStepLinks+1,'Open sign-in page opens the page from the terminal step');
  await expect(dialog.getByRole('button',{name:'Open again',exact:true})).toHaveCount(0);
  const flowTerminal=[...fixture.enrollments.values()].find(flow=>flow.label==='Personal').terminalId;
  assert.ok(flowTerminal,'a Claude sign-in names its terminal from its start');

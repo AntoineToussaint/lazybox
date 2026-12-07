@@ -51140,7 +51140,7 @@ const file_api_proto_rawDesc = "" +
 	"\x14DECISION_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fDECISION_ACCEPT\x10\x01\x12\x14\n" +
 	"\x10DECISION_DECLINE\x10\x02\x12\x13\n" +
-	"\x0fDECISION_CANCEL\x10\x032\x91\xd1\x01\n" +
+	"\x0fDECISION_CANCEL\x10\x032\xe6\xd1\x01\n" +
 	"\rRunnerService\x12O\n" +
 	"\fListSnippets\x12\x1d.lazybox.bench.v1.InfoRequest\x1a .lazybox.bench.v1.SnippetCatalog\x12j\n" +
 	"\x14GetRepositoryCatalog\x12-.lazybox.bench.v1.GetRepositoryCatalogRequest\x1a#.lazybox.bench.v1.RepositoryCatalog\x12l\n" +
@@ -51314,9 +51314,9 @@ const file_api_proto_rawDesc = "" +
 	"\fWaitAgentAsk\x12%.lazybox.bench.v1.WaitAgentAskRequest\x1a\x1a.lazybox.bench.v1.AgentAsk\x12[\n" +
 	"\rListProcesses\x12&.lazybox.bench.v1.ListProcessesRequest\x1a\".lazybox.bench.v1.ProcessInventory\x12W\n" +
 	"\vStopProcess\x12$.lazybox.bench.v1.StopProcessRequest\x1a\".lazybox.bench.v1.ProcessInventory\x12{\n" +
-	"\x16CleanUpOrphanProcesses\x12/.lazybox.bench.v1.CleanUpOrphanProcessesRequest\x1a0.lazybox.bench.v1.CleanUpOrphanProcessesResponse\x12p\n" +
-	"\x17GetOrchestrationProcess\x12-.lazybox.bench.v1.OrchestrationProcessRequest\x1a&.lazybox.bench.v1.OrchestrationProcess\x12\x86\x01\n" +
-	"\x1bExplainOrchestrationProcess\x124.lazybox.bench.v1.ExplainOrchestrationProcessRequest\x1a1.lazybox.bench.v1.OrchestrationProcessExplanation\x12b\n" +
+	"\x16CleanUpOrphanProcesses\x12/.lazybox.bench.v1.CleanUpOrphanProcessesRequest\x1a0.lazybox.bench.v1.CleanUpOrphanProcessesResponse\x12u\n" +
+	"\x17GetOrchestrationProcess\x12-.lazybox.bench.v1.OrchestrationProcessRequest\x1a&.lazybox.bench.v1.OrchestrationProcess\"\x03\x88\x02\x01\x12\x8b\x01\n" +
+	"\x1bExplainOrchestrationProcess\x124.lazybox.bench.v1.ExplainOrchestrationProcessRequest\x1a1.lazybox.bench.v1.OrchestrationProcessExplanation\"\x03\x88\x02\x01\x12b\n" +
 	"\x13ListTurnCheckpoints\x12(.lazybox.bench.v1.TurnCheckpointsRequest\x1a!.lazybox.bench.v1.TurnCheckpoints\x12V\n" +
 	"\x0fListTurnChanges\x12$.lazybox.bench.v1.TurnChangesRequest\x1a\x1d.lazybox.bench.v1.TurnChanges\x12R\n" +
 	"\fReadTurnDiff\x12!.lazybox.bench.v1.TurnDiffRequest\x1a\x1f.lazybox.bench.v1.WorkspaceDiff\x12]\n" +
@@ -51353,30 +51353,30 @@ const file_api_proto_rawDesc = "" +
 	"\x13MissionReviewSubmit\x12).lazybox.bench.v1.MissionReviewSubmission\x1a&.lazybox.bench.v1.MissionReviewReceipt\x12c\n" +
 	"\x15RespondMissionFinding\x12(.lazybox.bench.v1.MissionFindingResponse\x1a .lazybox.bench.v1.PlannedMission\x12d\n" +
 	"\x10MissionBoardRead\x12).lazybox.bench.v1.MissionBoardReadRequest\x1a%.lazybox.bench.v1.MissionBoardEntries\x12d\n" +
-	"\x10MissionBoardPost\x12).lazybox.bench.v1.MissionBoardPostRequest\x1a%.lazybox.bench.v1.MissionBoardEntries\x12]\n" +
-	"\fListMissions\x12%.lazybox.bench.v1.ListMissionsRequest\x1a&.lazybox.bench.v1.ListMissionsResponse\x12L\n" +
+	"\x10MissionBoardPost\x12).lazybox.bench.v1.MissionBoardPostRequest\x1a%.lazybox.bench.v1.MissionBoardEntries\x12b\n" +
+	"\fListMissions\x12%.lazybox.bench.v1.ListMissionsRequest\x1a&.lazybox.bench.v1.ListMissionsResponse\"\x03\x88\x02\x01\x12Q\n" +
 	"\n" +
-	"GetMission\x12#.lazybox.bench.v1.GetMissionRequest\x1a\x19.lazybox.bench.v1.Mission\x12R\n" +
-	"\rCreateMission\x12&.lazybox.bench.v1.CreateMissionRequest\x1a\x19.lazybox.bench.v1.Mission\x12R\n" +
-	"\rUpdateMission\x12&.lazybox.bench.v1.UpdateMissionRequest\x1a\x19.lazybox.bench.v1.Mission\x12u\n" +
+	"GetMission\x12#.lazybox.bench.v1.GetMissionRequest\x1a\x19.lazybox.bench.v1.Mission\"\x03\x88\x02\x01\x12W\n" +
+	"\rCreateMission\x12&.lazybox.bench.v1.CreateMissionRequest\x1a\x19.lazybox.bench.v1.Mission\"\x03\x88\x02\x01\x12W\n" +
+	"\rUpdateMission\x12&.lazybox.bench.v1.UpdateMissionRequest\x1a\x19.lazybox.bench.v1.Mission\"\x03\x88\x02\x01\x12u\n" +
 	"\x19SetWorkflowReviewSchedule\x122.lazybox.bench.v1.SetWorkflowReviewScheduleRequest\x1a$.lazybox.bench.v1.CollectionResponse\x12a\n" +
 	"\x0eReviewWorkflow\x12'.lazybox.bench.v1.ReviewWorkflowRequest\x1a&.lazybox.bench.v1.ReviewWorkflowResult\x12`\n" +
-	"\x11ListPromptHistory\x12*.lazybox.bench.v1.ListPromptHistoryRequest\x1a\x1f.lazybox.bench.v1.PromptHistory\x12Q\n" +
+	"\x11ListPromptHistory\x12*.lazybox.bench.v1.ListPromptHistoryRequest\x1a\x1f.lazybox.bench.v1.PromptHistory\x12V\n" +
 	"\n" +
-	"SpawnAgent\x12#.lazybox.bench.v1.SpawnAgentRequest\x1a\x1e.lazybox.bench.v1.AgentLineage\x12l\n" +
-	"\x11AgentMissionBoard\x12*.lazybox.bench.v1.AgentMissionBoardRequest\x1a+.lazybox.bench.v1.AgentMissionBoardResponse\x12Y\n" +
-	"\x10ListAgentLineage\x12%.lazybox.bench.v1.AgentLineageRequest\x1a\x1e.lazybox.bench.v1.AgentLineage\x12d\n" +
-	"\x10SendAgentMessage\x12).lazybox.bench.v1.SendAgentMessageRequest\x1a%.lazybox.bench.v1.AgentMessageReceipt\x12Q\n" +
+	"SpawnAgent\x12#.lazybox.bench.v1.SpawnAgentRequest\x1a\x1e.lazybox.bench.v1.AgentLineage\"\x03\x88\x02\x01\x12q\n" +
+	"\x11AgentMissionBoard\x12*.lazybox.bench.v1.AgentMissionBoardRequest\x1a+.lazybox.bench.v1.AgentMissionBoardResponse\"\x03\x88\x02\x01\x12^\n" +
+	"\x10ListAgentLineage\x12%.lazybox.bench.v1.AgentLineageRequest\x1a\x1e.lazybox.bench.v1.AgentLineage\"\x03\x88\x02\x01\x12i\n" +
+	"\x10SendAgentMessage\x12).lazybox.bench.v1.SendAgentMessageRequest\x1a%.lazybox.bench.v1.AgentMessageReceipt\"\x03\x88\x02\x01\x12V\n" +
 	"\n" +
-	"WaitAgents\x12#.lazybox.bench.v1.WaitAgentsRequest\x1a\x1e.lazybox.bench.v1.AgentLineage\x12Y\n" +
-	"\x0eStopChildAgent\x12'.lazybox.bench.v1.StopChildAgentRequest\x1a\x1e.lazybox.bench.v1.AgentLineage\x12[\n" +
-	"\x0fReportAgentTask\x12(.lazybox.bench.v1.ReportAgentTaskRequest\x1a\x1e.lazybox.bench.v1.AgentLineage\x12R\n" +
-	"\vProposePlan\x12$.lazybox.bench.v1.ProposePlanRequest\x1a\x1d.lazybox.bench.v1.MissionPlan\x12R\n" +
+	"WaitAgents\x12#.lazybox.bench.v1.WaitAgentsRequest\x1a\x1e.lazybox.bench.v1.AgentLineage\"\x03\x88\x02\x01\x12^\n" +
+	"\x0eStopChildAgent\x12'.lazybox.bench.v1.StopChildAgentRequest\x1a\x1e.lazybox.bench.v1.AgentLineage\"\x03\x88\x02\x01\x12`\n" +
+	"\x0fReportAgentTask\x12(.lazybox.bench.v1.ReportAgentTaskRequest\x1a\x1e.lazybox.bench.v1.AgentLineage\"\x03\x88\x02\x01\x12W\n" +
+	"\vProposePlan\x12$.lazybox.bench.v1.ProposePlanRequest\x1a\x1d.lazybox.bench.v1.MissionPlan\"\x03\x88\x02\x01\x12W\n" +
 	"\n" +
-	"ClaimLease\x12#.lazybox.bench.v1.ClaimLeaseRequest\x1a\x1f.lazybox.bench.v1.MissionLeases\x12V\n" +
-	"\fReleaseLease\x12%.lazybox.bench.v1.ReleaseLeaseRequest\x1a\x1f.lazybox.bench.v1.MissionLeases\x12N\n" +
+	"ClaimLease\x12#.lazybox.bench.v1.ClaimLeaseRequest\x1a\x1f.lazybox.bench.v1.MissionLeases\"\x03\x88\x02\x01\x12[\n" +
+	"\fReleaseLease\x12%.lazybox.bench.v1.ReleaseLeaseRequest\x1a\x1f.lazybox.bench.v1.MissionLeases\"\x03\x88\x02\x01\x12S\n" +
 	"\n" +
-	"ListLeases\x12\x1f.lazybox.bench.v1.LeasesRequest\x1a\x1f.lazybox.bench.v1.MissionLeases\x12`\n" +
+	"ListLeases\x12\x1f.lazybox.bench.v1.LeasesRequest\x1a\x1f.lazybox.bench.v1.MissionLeases\"\x03\x88\x02\x01\x12`\n" +
 	"\rListArtifacts\x12&.lazybox.bench.v1.ListArtifactsRequest\x1a'.lazybox.bench.v1.ListArtifactsResponse\x12O\n" +
 	"\vGetArtifact\x12$.lazybox.bench.v1.GetArtifactRequest\x1a\x1a.lazybox.bench.v1.Artifact\x12O\n" +
 	"\vPutArtifact\x12$.lazybox.bench.v1.PutArtifactRequest\x1a\x1a.lazybox.bench.v1.Artifact\x12[\n" +

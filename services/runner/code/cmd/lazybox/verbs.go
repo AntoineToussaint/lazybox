@@ -415,10 +415,8 @@ func (c *cli) send(args []string) error {
 		return err
 	}
 	if session := c.getenv("LAZYBOX_V2_SESSION_ID"); cl.target.Scoped && session != "" {
-		if *steer {
-			return fail(exitUsage, "agent messages queue behind a running turn; send without --steer")
-		}
-		return c.sendLineageMessage(cl, session, positional[0], text)
+		_ = text
+		return fail(exitDenied, "refused: an agent does not message other conversations; in a planned mission, post on its board (lazybox mission post)")
 	}
 	k, err := loadCatalog(c.ctx, cl)
 	if err != nil {

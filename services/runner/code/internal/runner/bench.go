@@ -5,12 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/delivery"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/gitpublish"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/assistant"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/availability"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/docstool"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/toolshell"
 	"log"
 	"os"
 	"path/filepath"
@@ -20,6 +14,13 @@ import (
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/delivery"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/gitpublish"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/assistant"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/availability"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/docstool"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/toolshell"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
@@ -339,8 +340,8 @@ type Bench struct {
 	agentCLI agentCLIState
 	// titling is the conversation naming in progress (titles.go).
 	titling titling
-	// orchestrator serializes spawns and wakes waiting orchestrators (orchestrator.go).
-	orchestrator *orchestratorState
+	// plannedLocks serializes the reconciliation of each planned mission.
+	plannedLocks sync.Map
 	// workItems are the tracked pull requests and their links (items.go).
 	workItems itemsState
 	// homeMu serializes creating and changing home checkouts (homes.go).

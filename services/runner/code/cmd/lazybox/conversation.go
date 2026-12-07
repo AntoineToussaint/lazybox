@@ -14,8 +14,7 @@ import (
 // `lazybox conversation new` is how an agent starts another conversation
 // when the person asks it to (docs/guides/orchestrator.md, "Ask an agent to
 // start another conversation"): it asks, and the person approves it in one
-// click in the agent's chat, the Inbox or on their phone. A conversation that
-// holds an Orchestrator grant in force starts it at once, under the grant.
+// click in the agent's chat, the Inbox or on their phone.
 
 const conversationUsage = `Usage:
   lazybox conversation new --title "…" (--brief "…" | --brief - | --brief-artifact ID)
@@ -26,8 +25,7 @@ Asks the person to start a conversation with this brief; they start it in one
 click (Start, Edit… or Deny, in this conversation, the Inbox or on their
 phone). It is a conversation of its own, in this workspace (or, with
 --workspace new, one with new branches from this one's, or from origin's
-BRANCH with --start-from), and its first message is the brief. With an Orchestrator grant in force it starts at once,
-as an agent of your mission.
+BRANCH with --start-from), and its first message is the brief.
 
 Exit codes: 0 started · 4 the person declined · 5 no answer yet (the request
 stays open; the answer comes to this conversation) · 2 usage · 6 no Runner.`
@@ -152,10 +150,6 @@ func (c *cli) startOutcome(r *pb.ConversationStartRequest) error {
 	switch r.State {
 	case "started":
 		if c.json {
-			return nil
-		}
-		if r.Child {
-			c.out("Started %s (conversation %s) as an agent of your mission “%s”. Follow it with `lazybox agents wait %q` or `lazybox agents watch`.\n", r.StartedTitle, r.StartedConversationId, r.MissionTitle, r.StartedTitle)
 			return nil
 		}
 		where := "in this workspace"

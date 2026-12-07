@@ -4,9 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/artifacts"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
-	"gopkg.in/yaml.v3"
 	"log"
 	"regexp"
 	"sort"
@@ -14,6 +11,10 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/artifacts"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
+	"gopkg.in/yaml.v3"
 )
 
 // Snippet suggestions derive from retained prompt events. Recall history deliberately

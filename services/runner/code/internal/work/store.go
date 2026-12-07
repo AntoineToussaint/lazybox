@@ -19,7 +19,7 @@ import (
 
 // missionLimit bounds one mission's log. Missions are never truncated; a
 // mission that reaches it refuses further events (compaction to a snapshot
-// is ORCHESTRATION.md's answer, for a later slice).
+// is the retired legacy missions design (MISSIONS.md) answer, for a later slice).
 const missionLimit = 64 << 20
 
 // ErrFull indicates the mission log reached its bound.

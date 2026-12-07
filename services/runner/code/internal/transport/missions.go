@@ -2,26 +2,20 @@ package transport
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/process"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources"
 	"os"
 	"strings"
 	"time"
 
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/commands"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources/github"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 	"google.golang.org/grpc/codes"
 )
 
-// Missions (ORCHESTRATION.md slice 1). Every RPC here is the owner's: none is
+// Missions (the retired legacy missions design (MISSIONS.md)). Every RPC here is the owner's: none is
 // on the agent or terminal allowlist, so an agent cannot create, assign,
 // report or accept work, and a human gate is passed only by the person.
 
@@ -86,332 +80,17 @@ func (s *Service) GetMission(ctx context.Context, r *pb.GetMissionRequest) (*pb.
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, workError(err)
 	}
-	if r.RefreshEvidence && err == nil {
-		s.refreshPullRequests(state)
-	}
 	return s.wireMission(ctx, state, err, true), nil
 }
 
-func (s *Service) CreateMission(ctx context.Context, r *pb.CreateMissionRequest) (*pb.Mission, error) {
-	store, err := s.missions()
-	if err != nil {
-		return nil, err
-	}
-	if prior := store.Created(r.RequestKey); prior != nil {
-		return s.wireMission(ctx, prior, nil, true), nil
-	}
-	release, err := s.Bench.AdmitLegacyCreation()
-	if err != nil {
-		return nil, pilotError(err)
-	}
-	defer release()
-	collection, title, item, preset := r.CollectionId, r.Title, r.Origin, r.Preset
-	if r.StartFrom != "" {
-		if r.RequestKey == "" {
-			return nil, grpcError(codes.InvalidArgument, errors.New("mission start requires an operation key"))
-		}
-		ref, err := s.Bench.ResolveItem(r.StartFrom)
-		if err != nil {
-			return nil, grpcError(codes.InvalidArgument, err)
-		}
-		if preset == "" {
-			preset = process.IssueToPR
-		}
-		if r.RequestedAutonomy != 0 && r.RequestedAutonomy != 3 && r.RequestedAutonomy != 4 {
-			return nil, grpcError(codes.InvalidArgument, errors.New("mission start supports autonomy 3 or 4"))
-		}
-		if collection == "" {
-			ws, err := s.Bench.PrepareWorkspaceFromItem(ctx, r.RequestKey, "", "", nil, nil, ref, func(string, string) error { return ctx.Err() })
-			if err != nil {
-				return nil, rpcError(err)
-			}
-			collection = ws.ID
-			if title == "" {
-				title = ws.Name
-			}
-		}
-		item = &pb.Item{Ref: ref}
-		if detail, err := s.GetItem(ctx, &pb.ItemRequest{Ref: ref}); err == nil && detail.Item != nil {
-			item = detail.Item
-		}
-		if title == "" {
-			title = item.Title
-		}
-		if title == "" {
-			title = ref.Key
-		}
-	}
-	var origin *sources.Origin
-	if item != nil {
-		origin = &sources.Origin{Provider: item.GetRef().GetProvider(), Key: item.GetRef().GetKey(), Kind: item.Kind, Title: item.Title, URL: item.Url, ClosingReference: item.ClosingReference}
-		if err := origin.Validate(); err != nil {
-			return nil, grpcError(codes.InvalidArgument, err)
-		}
-	}
-	if collection != "" {
-		if s.Bench.Collections == nil {
-			return nil, grpcError(codes.FailedPrecondition, errors.New("workspace storage unavailable"))
-		}
-		c, err := s.Bench.Collections.Get(collection)
-		if err != nil {
-			return nil, rpcError(err)
-		}
-		if c.Origin != nil {
-			if origin != nil && !c.Origin.Same(origin.Provider, origin.Key) {
-				return nil, grpcError(codes.InvalidArgument, errors.New("mission and workspace name different work items"))
-			}
-			origin = c.Origin
-		}
-	}
-	resolved, err := s.Bench.ResolveMissionProcess(collection, r.ProcessRepository, process.Options{Preset: preset, Tasks: 1, Autonomy: int(r.RequestedAutonomy), Bindings: r.RoleBindings})
-	if err != nil {
-		return nil, rpcError(err)
-	}
-	if resolved.Notice != "" {
-		return nil, grpcError(codes.FailedPrecondition, errors.New(resolved.Notice))
-	}
-	pin, err := work.PinProcess(resolved.Effective, resolved.RepositoryID)
-	if err != nil {
-		return nil, workError(err)
-	}
-	state, err := store.CreateMission(work.Human, r.RequestKey, work.MissionPayload{Title: title, Brief: r.Brief, Workspace: collection, Origin: origin}, pin, s.Bench.DriverCeiling(pin))
-	if err != nil {
-		return nil, workError(err)
-	}
-	return s.wireMission(ctx, state, nil, true), nil
+// CreateMission and UpdateMission are retired: planned missions replace
+// them. Legacy missions stay readable through ListMissions and GetMission.
+func (s *Service) CreateMission(context.Context, *pb.CreateMissionRequest) (*pb.Mission, error) {
+	return nil, legacyRetired()
 }
 
-func (s *Service) UpdateMission(ctx context.Context, r *pb.UpdateMissionRequest) (*pb.Mission, error) {
-	store, err := s.missions()
-	if err != nil {
-		return nil, err
-	}
-	if len(r.OperationId) > 128 {
-		return nil, grpcError(codes.InvalidArgument, errors.New("operation id is longer than 128 bytes"))
-	}
-	id, key := r.MissionId, r.OperationId
-	var state *work.State
-	created, session := "", ""
-	state, err = store.Mission(id)
-	if err != nil {
-		return nil, workError(err)
-	}
-	if state.Process.ApprovalRequired && !state.ProcessAllowed {
-		switch r.Change.(type) {
-		case *pb.UpdateMissionRequest_AllowProcessDigest, *pb.UpdateMissionRequest_Cancel, *pb.UpdateMissionRequest_Delete:
-		default:
-			return nil, grpcError(codes.FailedPrecondition, errors.New("allow this repository process in the inbox first"))
-		}
-	}
-	switch c := r.Change.(type) {
-	case *pb.UpdateMissionRequest_AllowProcessDigest:
-		state, _, err = store.Append(id, work.Draft{Subject: work.MissionSubject, Type: work.MissionProcessAllowed, Actor: work.Human, Idempotency: key, Payload: c.AllowProcessDigest})
-	case *pb.UpdateMissionRequest_PostMessage:
-		state, _, err = store.Append(id, work.Draft{Subject: work.MissionSubject, Type: work.BoardPosted, Actor: work.Human, Idempotency: key, Payload: work.MessagePayload{Shared: true, ReplyTo: c.PostMessage.GetReplyTo(), Tasks: c.PostMessage.GetTaskIds(), Text: c.PostMessage.GetText()}})
-	case *pb.UpdateMissionRequest_DismissNotice:
-		state, _, err = store.Append(id, work.Draft{Subject: work.MissionSubject, Type: work.NoticeDismissed, Actor: work.Human, Idempotency: key, Payload: c.DismissNotice})
-	case *pb.UpdateMissionRequest_PrepareCandidate:
-		state, created, err = s.Bench.PrepareCandidate(ctx, id, key, c.PrepareCandidate.PlanId, c.PrepareCandidate.CheckArgv)
-	case *pb.UpdateMissionRequest_PromoteCandidate:
-		state, err = s.Bench.PromoteCandidate(ctx, id, c.PromoteCandidate.CandidateId)
-	case *pb.UpdateMissionRequest_Edit:
-		state, err = store.EditMission(id, work.Human, key, c.Edit.GetTitle(), c.Edit.GetBrief())
-	case *pb.UpdateMissionRequest_Cancel:
-		state, err = s.Bench.CancelMission(ctx, id, key, c.Cancel.GetReason())
-	case *pb.UpdateMissionRequest_Delete:
-		if !c.Delete {
-			return nil, grpcError(codes.InvalidArgument, errors.New("confirm mission deletion"))
-		}
-		if !state.Deleted {
-			state, err = s.Bench.CancelMission(ctx, id, "mission/delete/cancel", "Mission deleted")
-			if err == nil {
-				state, _, err = store.Append(id, work.Draft{Subject: work.MissionSubject, Type: work.MissionDeleted, Actor: work.Human, Idempotency: "mission/deleted"})
-			}
-		}
-	case *pb.UpdateMissionRequest_AddGoal:
-		state, created, err = store.AddGoal(id, work.Human, key, c.AddGoal.GetTitle())
-	case *pb.UpdateMissionRequest_AddTask:
-		t := c.AddTask
-		state, created, err = store.AddTask(id, work.Human, key, t.GetGoalId(), t.GetTitle(), t.GetBrief(), t.GetBlockedBy())
-	case *pb.UpdateMissionRequest_EditTask:
-		state, err = store.EditTask(id, c.EditTask.GetTaskId(), work.Human, key, c.EditTask.GetTitle(), c.EditTask.GetBrief())
-	case *pb.UpdateMissionRequest_CancelTask:
-		state, err = store.CancelTask(id, c.CancelTask.GetTaskId(), work.Human, key, c.CancelTask.GetReason())
-	case *pb.UpdateMissionRequest_Assign:
-		state, created, session, err = s.assign(ctx, store, id, key, c.Assign)
-	case *pb.UpdateMissionRequest_Report:
-		state, err = store.Report(id, c.Report.GetTaskId(), work.Human, key, c.Report.GetSummary())
-	case *pb.UpdateMissionRequest_Accept:
-		state, err = store.Decide(id, c.Accept.GetTaskId(), work.Human, key, true, c.Accept.GetNote())
-	case *pb.UpdateMissionRequest_Reject:
-		state, err = store.Decide(id, c.Reject.GetTaskId(), work.Human, key, false, c.Reject.GetNote())
-	case *pb.UpdateMissionRequest_Grant:
-		state, created, err = s.grant(ctx, id, key, c.Grant)
-	case *pb.UpdateMissionRequest_RevokeGrant:
-		state, err = s.Bench.Revoke(ctx, id, c.RevokeGrant.GetGrantId(), key, c.RevokeGrant.GetReason())
-	case *pb.UpdateMissionRequest_ApprovePlan:
-		d := c.ApprovePlan
-		state, err = s.Bench.DecidePlan(ctx, id, d.GetPlanId(), key, true, d.GetCapUsd(), int(d.GetMaxChildren()), d.GetNote())
-	case *pb.UpdateMissionRequest_RejectPlan:
-		state, err = s.Bench.DecidePlan(ctx, id, c.RejectPlan.GetPlanId(), key, false, 0, 0, c.RejectPlan.GetNote())
-	case *pb.UpdateMissionRequest_RaiseBudget:
-		state, err = s.Bench.RaiseBudget(ctx, id, c.RaiseBudget.GetGrantId(), key, c.RaiseBudget.GetCapUsd())
-	default:
-		return nil, grpcError(codes.InvalidArgument, errors.New("a typed change is required"))
-	}
-	if err != nil {
-		return nil, workError(err)
-	}
-	out := s.wireMission(ctx, state, nil, true)
-	out.CreatedId, out.SessionId = created, session
-	return out, nil
-}
-
-// assign gives a task to an existing conversation, or opens one in the
-// chosen workspace, and optionally sends it the task's brief as the
-// conversation's next message (recorded as a mission prompt).
-func (s *Service) assign(ctx context.Context, store *work.Store, mission, key string, a *pb.TaskAssign) (*work.State, string, string, error) {
-	// OpenSession allocates a conversation before Store.Assign records its ID.
-	// Serialize this task's requests so a concurrent retry sees the saved ID.
-	scope := [2]string{mission, a.GetTaskId()}
-	done := make(chan struct{})
-	for {
-		active, busy := s.assigning.LoadOrStore(scope, done)
-		if !busy {
-			break
-		}
-		select {
-		case <-active.(chan struct{}):
-		case <-ctx.Done():
-			return nil, "", "", ctx.Err()
-		}
-	}
-	defer func() { s.assigning.Delete(scope); close(done) }()
-	current, err := store.Mission(mission)
-	if err != nil {
-		return nil, "", "", err
-	}
-	task := current.Task(a.GetTaskId())
-	if task == nil {
-		return nil, "", "", fmt.Errorf("%w: task %q does not exist", work.ErrRefused, a.GetTaskId())
-	}
-	if key != "" {
-		// A retried assignment opens no second conversation.
-		if e, ok := current.Event(key); ok {
-			var p work.AttemptPayload
-			if e.Type != work.TaskAssigned || json.Unmarshal(e.Payload, &p) != nil || p.Task != task.ID {
-				return nil, "", "", fmt.Errorf("%w: operation already belongs to another change", work.ErrRefused)
-			}
-			err := s.sendAssignmentBrief(ctx, current, task, p)
-			return current, p.Attempt, p.Execution, err
-		}
-	}
-	if current.Canceled || task.Canceled || current.Done(task) {
-		return nil, "", "", fmt.Errorf("%w: only an open task can be assigned", work.ErrRefused)
-	}
-	var e *runner.Execution
-	switch {
-	case a.Open != nil && a.SessionId != "":
-		return nil, "", "", fmt.Errorf("%w: choose a conversation or open a new one, not both", work.ErrRefused)
-	case a.Open != nil:
-		if a.Open.CollectionId == "" {
-			return nil, "", "", fmt.Errorf("%w: choose the workspace the new conversation works in", work.ErrRefused)
-		}
-		opened, err := s.OpenSession(ctx, a.Open)
-		if err != nil {
-			return nil, "", "", err
-		}
-		if e, err = s.Bench.Get(opened.GetSession().GetId()); err != nil {
-			return nil, "", "", err
-		}
-	default:
-		if e, err = s.Bench.Get(a.SessionId); err != nil {
-			return nil, "", "", err
-		}
-	}
-	if t := agent.TypeOf(e.Purpose); !t.Delegates {
-		return nil, "", "", fmt.Errorf("%w: a conversation of type %s cannot work on a task", work.ErrRefused, t.Label)
-	}
-	conversation := e.Saved.ConversationID
-	if conversation == "" {
-		conversation = e.ID
-	}
-	payload := work.AttemptPayload{Conversation: conversation, Workspace: e.CollectionID, Execution: e.ID, New: a.Open != nil}
-	if a.SendBrief {
-		operation := key
-		if operation == "" {
-			operation = commands.ID()
-		}
-		payload.BriefOperation = fmt.Sprintf("mission-brief-%x", sha256.Sum256([]byte(mission+"/"+operation)))
-	}
-	state, attempt, err := store.Assign(mission, task.ID, work.Human, key, payload)
-	if err != nil {
-		return nil, "", "", err
-	}
-	payload.Attempt = attempt
-	err = s.sendAssignmentBrief(ctx, state, state.Task(task.ID), payload)
-	return state, attempt, e.ID, err
-}
-
-// The operation is persisted with the assignment before delivery. Old assignments
-// carry no pending operation; a retry returns their original result.
-func (s *Service) sendAssignmentBrief(ctx context.Context, state *work.State, task *work.Task, p work.AttemptPayload) error {
-	if p.BriefOperation == "" || (s.Bench.Prompts != nil && s.Bench.Prompts.Submitted(p.Conversation, p.BriefOperation)) {
-		return nil
-	}
-	if at := task.Current(); at == nil || at.ID != p.Attempt || at.Ended || task.Canceled || state.Canceled || state.Done(task) {
-		return fmt.Errorf("%w: assignment ended before its brief was delivered", work.ErrRefused)
-	}
-	origin := &agent.Origin{Kind: agent.OriginMissionBrief, Summary: "Task assigned · " + task.Title, Detail: state.Title}
-	receipt, err := s.apply(ctx, &pb.ApplyRequest{SessionId: p.Execution, OperationId: p.BriefOperation, Operation: &pb.ApplyRequest_Message{Message: &pb.Message{Text: briefMessage(state, task), Source: &pb.PromptSource{Kind: work.SourceMission, MissionId: state.ID, TaskId: task.ID}}}}, origin)
-	if err != nil {
-		return fmt.Errorf("assigned, but the brief was not delivered: %w", err)
-	}
-	if receipt.Error != "" {
-		return fmt.Errorf("assigned, but the brief was not delivered: %s", receipt.Error)
-	}
-	return nil
-}
-
-// briefMessage is the message a conversation receives when a task is
-// assigned to it: the task's brief, and how its work will be judged.
-func briefMessage(m *work.State, t *work.Task) string {
-	var b strings.Builder
-	b.WriteString(t.Title)
-	if t.Brief != "" {
-		b.WriteString("\n\n" + t.Brief)
-	}
-	fmt.Fprintf(&b, "\n\n(Task of the Lazybox mission “%s”. Run tests and builds with `lazybox run -- …`: their exit status is recorded as this task's evidence. Say when you are done; the person reviews and accepts the result.)", m.Title)
-	return b.String()
-}
-
-// Refresh only PRs explicitly delivered on the selected mission's live attempts.
-func (s *Service) refreshPullRequests(state *work.State) {
-	if !s.githubConnected() {
-		return
-	}
-	for _, t := range state.Tasks {
-		a := t.Current()
-		if a == nil || a.Ended || state.Canceled || t.Canceled || state.Done(t) {
-			continue
-		}
-		for _, entry := range t.Evidence {
-			if entry.Attempt != a.ID || !entry.IsPullRequestLink() {
-				continue
-			}
-			key := entry.Workspace + "/" + entry.Ref
-			now := time.Now()
-			last, loaded := s.prRefreshed.LoadOrStore(key, now)
-			if loaded && (now.Sub(last.(time.Time)) < time.Minute || !s.prRefreshed.CompareAndSwap(key, last, now)) {
-				continue
-			}
-			go func(link work.Evidence) {
-				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-				defer cancel()
-				s.Bench.RefreshMissionPullRequest(ctx, link)
-			}(entry.Evidence)
-		}
-	}
+func (s *Service) UpdateMission(context.Context, *pb.UpdateMissionRequest) (*pb.Mission, error) {
+	return nil, legacyRetired()
 }
 
 // observePullRequest records what the PR loop read about a member's branch:
@@ -549,10 +228,6 @@ func (s *Service) wireMission(ctx context.Context, state *work.State, readErr er
 		if report, ok := v.LastReport(); ok {
 			task.Report, task.ReportedAtUnixMillis = report.Summary, millis(report.At)
 		}
-		// What it cost so far, against what its plan estimated.
-		for _, a := range v.Attempts {
-			task.CostUsd += s.Bench.AttemptCost(ctx, state, v.Task, a)
-		}
 		for _, p := range state.Plans {
 			for key, created := range p.Created {
 				if created != v.ID {
@@ -586,7 +261,7 @@ func (s *Service) wireMission(ctx context.Context, state *work.State, readErr er
 		out.Tasks = append(out.Tasks, task)
 	}
 	for _, g := range state.Grants {
-		out.Grants = append(out.Grants, wireGrant(state, g, obs.Conversations[g.Holder].Session, s.Bench.TreeBudgetOf(ctx, state, g)))
+		out.Grants = append(out.Grants, wireGrant(state, g, obs.Conversations[g.Holder].Session))
 	}
 	for i := len(state.Plans) - 1; i >= 0; i-- {
 		out.Plans = append(out.Plans, wirePlan(state.Plans[i]))

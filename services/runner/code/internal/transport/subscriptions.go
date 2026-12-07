@@ -3,10 +3,11 @@ package transport
 import (
 	"context"
 	"errors"
+	"os"
+
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
-	"os"
 
 	"google.golang.org/grpc/codes"
 )

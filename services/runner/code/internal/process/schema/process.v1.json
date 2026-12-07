@@ -743,6 +743,6 @@
   "$id": "urn:lazybox:schema:process:v1",
   "$ref": "#/$defs/Process",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "How Lazybox runs a mission: phases, gates, roles, rules and limits. See ORCHESTRATION.md.",
+  "description": "How Lazybox runs a mission: phases, gates, roles, rules and limits. Retired with legacy missions; see MISSIONS.md.",
   "title": "Lazybox process"
 }

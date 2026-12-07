@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Derived task statuses, ORCHESTRATION.md §2 "Derived state", first match wins.
+// Derived task statuses, the retired legacy missions design (MISSIONS.md) "Derived state", first match wins.
 // A live review of this attempt appears as verifying.
 const (
 	StatusCanceled         = "canceled"

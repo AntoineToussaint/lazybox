@@ -34,7 +34,14 @@ Deploy the fence-capable release 0 before enabling planned missions. The first p
 
 On a supported downgrade, quiesce on the newer Runner first. After returning to the newer Runner, the owner can resume a quiesced mission. A pre-fence binary cannot enforce the marker. Rollback to such a binary is unsupported.
 
-The legacy [issue-to-PR flow](MISSION_FLOW.md), [collection workflow](COLLECTION_MISSIONS.md) and [process rules](ORCHESTRATION.md) describe the compatibility path for existing missions. The additive protocol lets both generations of client operate during the drain window. Removing the legacy protocol, process evaluator and UI is a subsequent release cutover after operators have drained their environments.
+## Legacy missions (retired)
+
+The first mission design is retired. It covered the task board with Assign, Report and Accept; orchestrator grants given with `/orchestrate` and driven with `lazybox agents`; path leases (`lazybox lease`); the repository orchestration process (`.lazybox/process.yaml`, Settings → Process); orchestrator plans (`ProposePlan`) and **Run as a mission** from an issue. Planned missions replace all of it.
+
+- **Old missions stay readable.** The Runner serves `ListMissions` and `GetMission` from a frozen, read-only fold of the legacy journals under `<Runner state>/work`. The Missions page lists them in a **Legacy** section with each mission's title, status and tasks. That section has no actions.
+- **Nothing writes them.** Every mutating legacy RPC (`CreateMission`, `UpdateMission`, `SpawnAgent` and the other agent-lineage calls, leases, plan proposals and decisions) fails with `FailedPrecondition`: `legacy missions retired; use planned missions`. A conversation that asks to start another conversation still works: see [Ask an agent to start another conversation](docs/guides/orchestrator.md#ask-an-agent-to-start-another-conversation).
+- **The protocol is unchanged.** The legacy RPCs and messages stay in `api.proto`, marked deprecated, and the Buf baseline is not updated. Removing them is a later contract decision, recorded in [DECISIONS.md](DECISIONS.md#legacy-missions-retired-protocol-kept-deprecated).
+- **Extensions.** `lazybox.missions.list()` (grant `read:missions`) now returns planned missions in the same shape: `id`, `title`, `canceled`, `accepted`, `unreadable`, `awaitingReview` and `tasks` (with `id`, `title`, `status`, `blockedBy` and the current `owner`). The tasks come from the pinned plan; a task's status is its latest attempt's.
 
 ## Verification
 

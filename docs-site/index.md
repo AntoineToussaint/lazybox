@@ -94,7 +94,7 @@ Light, dark and your own themes, voice, a `lazybox` CLI, your own actions and ho
 
 <div class="lb-pair">
 
-![An orchestrator: its conversation lists each agent it started; in the Agents list, its agents nested under it](../docs/images/orchestrator.webp)
+![Sub-agent cards with their task, live step, time and tokens](../docs/images/subagents.webp)
 
 ![The Actions panel with a dev server running on the workspace's ports](../docs/images/workspace-runtime.webp)
 

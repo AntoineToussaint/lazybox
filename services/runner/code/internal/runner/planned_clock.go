@@ -3,10 +3,11 @@ package runner
 import (
 	"context"
 	"errors"
+	"time"
+
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/missionv2"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/engine"
-	"time"
 )
 
 func (b *Bench) tickPlanned(ctx context.Context, st missionv2.State) error {

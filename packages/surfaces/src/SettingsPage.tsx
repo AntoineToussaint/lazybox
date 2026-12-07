@@ -37,7 +37,6 @@ import { SharedCredentials } from './SharedCredentials';
 import { ClaudeAuthSettings } from './ClaudeAuthSettings';
 import { AgentSettings, PricingSettings, useRunnerSettings } from './RunnerSettings';
 import { RunnerSection } from './RunnerControl';
-import { OrchestrationProcessSettings } from './OrchestrationProcessSettings';
 import { ProviderUpdates } from './ProviderUpdates';
 import { AboutSettings } from './AboutSettings';
 import { Resizer } from './Resizer';
@@ -68,7 +67,7 @@ const SIGN_IN_UNREADABLE = 'Could not read the sign-in request. It may still be 
 function EnrollmentStatus({ tone, icon, children }: { tone: 'waiting' | 'problem' | 'stopped'; icon: string; children: ReactNode }) {
   return <p className={`enrollment-status tone-${tone}`}><Icon name={icon} size={15}/><span>{children}</span></p>;
 }
-export type SettingsTab = 'appearance' | 'chat' | 'subscriptions' | 'repositories' | 'agents' | 'mcp' | 'workspaces' | 'pricing' | 'notifications' | 'voice' | 'web' | 'browser' | 'devices' | 'keyboard' | 'runners' | 'runner' | 'process' | 'power' | 'extensions' | 'about';
+export type SettingsTab = 'appearance' | 'chat' | 'subscriptions' | 'repositories' | 'agents' | 'mcp' | 'workspaces' | 'pricing' | 'notifications' | 'voice' | 'web' | 'browser' | 'devices' | 'keyboard' | 'runners' | 'runner' | 'power' | 'extensions' | 'about';
 /** The sections, in the order and groups the sidebar shows them. */
 export const settingsTabs: { id: SettingsTab; label: string; icon: string; group: string }[] = [
   { id: 'subscriptions', label: 'Subscriptions', icon: 'card', group: 'Accounts' },
@@ -77,7 +76,6 @@ export const settingsTabs: { id: SettingsTab; label: string; icon: string; group
   { id: 'agents', label: 'Agents & workspaces', icon: 'sliders', group: 'Work' },
   { id: 'mcp', label: 'MCP servers', icon: 'puzzle', group: 'Work' },
   { id: 'workspaces', label: 'Workspaces', icon: 'folder', group: 'Work' },
-  { id: 'process', label: 'Process', icon: 'activity', group: 'Work' },
   { id: 'appearance', label: 'Appearance', icon: 'palette', group: 'Preferences' },
   { id: 'chat', label: 'Chat', icon: 'chat', group: 'Preferences' },
   { id: 'notifications', label: 'Notifications', icon: 'bell', group: 'Preferences' },
@@ -531,7 +529,6 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
     {panel('runners', <RunnersSettings/>)}
     {panel('extensions', <ExtensionsSettings onOpenPanel={onOpenExtensionPanel} onManageAccounts={() => { setStatusFilter('All statuses'); select('subscriptions', true); }}/>)}
     {panel('runner', <RunnerSection onShowProcesses={onShowProcesses}/>)}
-    {panel('process', <OrchestrationProcessSettings/>)}
     {panel('about', <AboutSettings app={app}/>)}
     {panel('agents', <><ProviderUpdates onOpenAbout={() => select('about', true)}/><AgentSettings/><ClaudeAuthSettings onRunInShell={onRunInShell}/><AcpAgentsSettings/><TerminalSettings/></>)}
     {panel('mcp', <McpSettings onOpenAgents={() => select('agents', true)}/>)}

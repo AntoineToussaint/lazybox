@@ -6,7 +6,7 @@ review, observability, cost, the phone, and the permissions of an agent that
 starts other agents. The survey ends with a concrete coordination design for
 Lazybox. That design builds on what already exists:
 
-- missions ([ORCHESTRATION.md](../../ORCHESTRATION.md));
+- missions ([MISSIONS.md](../../MISSIONS.md));
 - the review loop and `lazybox ask` ([GITHUB.md](../../GITHUB.md#the-review-loop));
 - the scoped agent credentials ([RESOURCE_OWNERSHIP.md](../../RESOURCE_OWNERSHIP.md#agent-credentials));
 - hooks and grants ([POWER.md](../../POWER.md)).

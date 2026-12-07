@@ -28,8 +28,8 @@ Reviewers inspect workspace files and file findings without approval cards. Oper
 
 - **Works in a workspace**: it edits files, runs interactive commands and
   workspace actions, gets your behaviour profile, and is checkpointed.
-- **Starts agents**: missions, `lazybox agents spawn`, conversations it
-  hands work to.
+- **Starts agents**: planned mission tasks, conversations it asks you to
+  start (`lazybox conversation new`).
 - **Listed**: a conversation of its own in the sidebar, tabs and workspace
   lists. A companion is reached from its artifact, and a reviewer from its
   review card, the review tray, and a sidebar row in the collapsible Reviews folder beneath the conversation that requested it.

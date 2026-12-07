@@ -18,7 +18,7 @@ type Policy interface {
 	Preset() string
 	// Digest identifies the exact process a mission pinned.
 	Digest() string
-	// Autonomy is the level of ORCHESTRATION.md's dial (3 reviewed, 4 gated, 5 dark).
+	// Autonomy is the level of the retired legacy missions design (MISSIONS.md) dial (3 reviewed, 4 gated, 5 dark).
 	Autonomy() int
 	// ReportGate is the human gate a task.reported requests (a rule of the
 	// process, appended by the Runner), or "" when a report needs none.
@@ -27,7 +27,7 @@ type Policy interface {
 	DoneGate() string
 }
 
-// DefaultPreset is what a new mission pins. ORCHESTRATION.md's decision 4
+// DefaultPreset is what a new mission pins. the retired legacy missions design (MISSIONS.md)
 // (reviewed team once a mission has more than one task) needs the
 // coordinator of slice 2; until then every mission is a solo pair.
 const DefaultPreset = process.SoloPair

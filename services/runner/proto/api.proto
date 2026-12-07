@@ -375,13 +375,17 @@ service RunnerService {
   rpc StopProcess(StopProcessRequest) returns (ProcessInventory);
   // Owner only. The safe sweep: stops every host this Runner does not hold.
   rpc CleanUpOrphanProcesses(CleanUpOrphanProcessesRequest) returns (CleanUpOrphanProcessesResponse);
-  // Owner only. The orchestration process (ORCHESTRATION.md §4) a mission
+  // Owner only. The orchestration process (the retired legacy missions design (MISSIONS.md)) a mission
   // in a workspace would run: a built-in preset, the user's process file and
   // the repository's committed .lazybox/process.yaml, resolved under the
   // user's ceiling and validated. Read-only; nothing runs it yet.
-  rpc GetOrchestrationProcess(OrchestrationProcessRequest) returns (OrchestrationProcess);
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc GetOrchestrationProcess(OrchestrationProcessRequest) returns (OrchestrationProcess) { option deprecated = true; }
   // Owner only. What that process does on one event type, in firing order.
-  rpc ExplainOrchestrationProcess(ExplainOrchestrationProcessRequest) returns (OrchestrationProcessExplanation);
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc ExplainOrchestrationProcess(ExplainOrchestrationProcessRequest) returns (OrchestrationProcessExplanation) { option deprecated = true; }
   // Owner only. Per-turn code checkpoints: the workspace's files saved to a
   // private ref before each agent turn and after it, uncommitted and untracked
   // files included. Lists a conversation's turns and reverts.
@@ -429,7 +433,7 @@ service RunnerService {
   rpc GetPushSettings(GetPushSettingsRequest) returns (PushSettings);
   rpc SetPushSettings(SetPushSettingsRequest) returns (PushSettings);
   rpc SendTestPush(SendTestPushRequest) returns (SendTestPushResponse);
-  // Missions (ORCHESTRATION.md slice 1), owner only. A mission's board is
+  // Missions (the retired legacy missions design (MISSIONS.md)), owner only. A mission's board is
   // derived from its event log and live observations; nothing else is stored.
   // Owner-controlled Missions pilot. Legacy mission records have their own reader.
   rpc MissionMaintenance(MissionMaintenanceRequest) returns (MissionMaintenanceStatus);
@@ -445,12 +449,20 @@ service RunnerService {
   rpc RespondMissionFinding(MissionFindingResponse) returns (PlannedMission);
   rpc MissionBoardRead(MissionBoardReadRequest) returns (MissionBoardEntries);
   rpc MissionBoardPost(MissionBoardPostRequest) returns (MissionBoardEntries);
-  rpc ListMissions(ListMissionsRequest) returns (ListMissionsResponse);
-  rpc GetMission(GetMissionRequest) returns (Mission);
-  rpc CreateMission(CreateMissionRequest) returns (Mission);
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc ListMissions(ListMissionsRequest) returns (ListMissionsResponse) { option deprecated = true; }
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc GetMission(GetMissionRequest) returns (Mission) { option deprecated = true; }
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc CreateMission(CreateMissionRequest) returns (Mission) { option deprecated = true; }
   // One typed change: a goal, a task, an assignment, a report, a decision at
   // a gate, a cancellation. Refused changes say why and write nothing.
-  rpc UpdateMission(UpdateMissionRequest) returns (Mission);
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc UpdateMission(UpdateMissionRequest) returns (Mission) { option deprecated = true; }
   // Owner only. Sent prompts, newest first, from the Runner's prompt log, with
   // the snippet chain a conversation offers next.
   // Review human inputs within one workspace and publish editable proposals.
@@ -463,27 +475,49 @@ service RunnerService {
   // (UpdateMission grant); every other verb reaches only the caller's own
   // lineage: the children it started, or its parent. None approves, answers,
   // passes a gate or accepts a task.
-  rpc SpawnAgent(SpawnAgentRequest) returns (AgentLineage);
-  rpc AgentMissionBoard(AgentMissionBoardRequest) returns (AgentMissionBoardResponse);
-  rpc ListAgentLineage(AgentLineageRequest) returns (AgentLineage);
-  rpc SendAgentMessage(SendAgentMessageRequest) returns (AgentMessageReceipt);
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc SpawnAgent(SpawnAgentRequest) returns (AgentLineage) { option deprecated = true; }
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc AgentMissionBoard(AgentMissionBoardRequest) returns (AgentMissionBoardResponse) { option deprecated = true; }
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc ListAgentLineage(AgentLineageRequest) returns (AgentLineage) { option deprecated = true; }
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc SendAgentMessage(SendAgentMessageRequest) returns (AgentMessageReceipt) { option deprecated = true; }
   // Waits, at most timeout_seconds (bounded), until the targets reach a state
   // or (until "event") anything happens in the lineage after after_seq.
-  rpc WaitAgents(WaitAgentsRequest) returns (AgentLineage);
-  rpc StopChildAgent(StopChildAgentRequest) returns (AgentLineage);
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc WaitAgents(WaitAgentsRequest) returns (AgentLineage) { option deprecated = true; }
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc StopChildAgent(StopChildAgentRequest) returns (AgentLineage) { option deprecated = true; }
   // A child reports its own task done to the person (and its parent).
-  rpc ReportAgentTask(ReportAgentTaskRequest) returns (AgentLineage);
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc ReportAgentTask(ReportAgentTaskRequest) returns (AgentLineage) { option deprecated = true; }
   // An orchestrator proposes how it would split the mission into agents,
   // with an estimate (`lazybox mission plan`). It waits for the person's
   // approval (UpdateMission approve_plan, owner only) before any of them
   // starts when the grant requires a plan.
-  rpc ProposePlan(ProposePlanRequest) returns (MissionPlan);
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc ProposePlan(ProposePlanRequest) returns (MissionPlan) { option deprecated = true; }
   // Advisory path leases (`lazybox lease`): an agent leases paths for its own
   // task (an orchestrator, for its agents' tasks). Nothing is blocked; an
   // edit inside another task's exclusive lease is recorded as an overlap.
-  rpc ClaimLease(ClaimLeaseRequest) returns (MissionLeases);
-  rpc ReleaseLease(ReleaseLeaseRequest) returns (MissionLeases);
-  rpc ListLeases(LeasesRequest) returns (MissionLeases);
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc ClaimLease(ClaimLeaseRequest) returns (MissionLeases) { option deprecated = true; }
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc ReleaseLease(ReleaseLeaseRequest) returns (MissionLeases) { option deprecated = true; }
+  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+  // frozen legacy records; every change is refused with FailedPrecondition.
+  rpc ListLeases(LeasesRequest) returns (MissionLeases) { option deprecated = true; }
   // Artifacts: versioned documents (plans, reports, specs, notes) of one
   // workspace, kept by the Runner (ARTIFACTS.md). An agent credential may list,
   // read and put artifacts of its own execution's workspace only

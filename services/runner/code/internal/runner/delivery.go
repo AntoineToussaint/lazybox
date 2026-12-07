@@ -250,9 +250,6 @@ func (b *Bench) recordObservation(state commands.Status) {
 		return
 	}
 	_, err := b.Delivery.Record(*state.Report.Observation)
-	if err == nil {
-		err = b.recordDeliveryAssessment(*state.Report.Observation)
-	}
 	b.deliveryMu.Lock()
 	defer b.deliveryMu.Unlock()
 	if err != nil && !errors.Is(err, delivery.ErrConflict) {
@@ -372,9 +369,6 @@ func (b *Bench) RecordReviewCriterion(session, criterion, result string) (delive
 		Subject:     delivery.Subject{Conversation: run.SourceConversation, Mission: run.Mission, Task: run.Task},
 		CriterionID: criterion, Source: delivery.SourceReview, Reference: reference, Assertion: result}
 	if _, err := b.Delivery.Record(o); err != nil {
-		return none, delivery.Check{}, err
-	}
-	if err := b.recordDeliveryAssessment(o); err != nil {
 		return none, delivery.Check{}, err
 	}
 	check := delivery.Check{CriterionID: criterion, ContractDigest: run.ContractDigest, Attempt: run.ReviewAttempt, Subject: o.Subject, Artifact: contract.Artifact, Title: contract.Title, Version: contract.Version, Candidate: candidate}

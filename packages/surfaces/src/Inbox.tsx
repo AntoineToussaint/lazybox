@@ -2,7 +2,7 @@ import { PlannedMissionDecisions } from './PlannedMissionDecisions';
 import { acceptsSpeaker, workspaceSpeaker } from './voice/voice-floor';
 import { quickQuestion } from './voice/quick-question';
 import { peekProps } from './peek-model';
-import { typedField, useBackdropDismiss } from './dismiss';
+import { useBackdropDismiss } from './dismiss';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { Collection } from '@lazybox/protocol';
 import type { ViewStateStore } from '@lazybox/platform';
@@ -18,7 +18,6 @@ import { bindings, displayKey, isChord } from './actions';
 import { attentionWindowFocused, useAttentionHost, useNotificationPreferences, useViewingReader } from './useAttention';
 import { RunnerBadge, useMergedInbox, useRunnerActionHosts, useRunnerDirectory } from './RunnerDirectory';
 import { rowTarget, type RunnerRow } from './runner-directory';
-import { MissionInboxSection, useMissionCounts, useMissionAttention } from './MissionInbox';
 import { GitHubInboxSections, useGitHubInboxCount } from './Mailbox';
 import { PullRequestInboxSection, usePullInboxCount } from './PullRequestInbox';
 import { lineageLabel } from './agents-model';
@@ -33,7 +32,7 @@ export function AttentionIcon({ state, size = 16 }: { state: AttentionState; siz
   return <span className={`attention-icon attention-${state}`} aria-hidden="true"><Icon name={stateIcon[state]} size={size}/></span>;
 }
 const doneLimit = 8;
-/** What j/k and the arrows move between: conversations, pull requests, and the mission tasks and plans that wait for you. */
+/** What j/k and the arrows move between: conversations, pull requests, and the planned-mission decisions that wait for you. */
 export const INBOX_ROWS = '.inbox-row, [data-inbox-row]';
 const ROWS = INBOX_ROWS;
 /** A working row says what the agent is doing, and for how long: "Running · Bash · 12s". */
@@ -56,22 +55,11 @@ export function AttentionCenter({ collections, selection, onOpen, viewState }: {
   const keymap = useKeymap(viewState);
   const show = () => { if (conversationOpeners()?.showAgents()) requestAgentsFocus(); else setOpen(true); };
   useKeyboardAction('inbox.open', show);
-  const {awaiting, plans, processes, notices} = useMissionCounts(), pulls = usePullInboxCount(), github = useGitHubInboxCount();
-  const inboxNotices = notices.filter(n => n.notice.destinations.includes('inbox')).length;
-  const host = useAttentionHost();
-  const [preferences] = useNotificationPreferences();
-  const priorNotices = useRef<Set<string>>(undefined);
-  useEffect(() => {
-    const before = priorNotices.current;
-    priorNotices.current = new Set(notices.map(n => n.notice.eventId));
-    if (!before || !host?.notifyAttention) return;
-    const fresh = notices.filter(n => n.notice.destinations.includes('desktop') && !before.has(n.notice.eventId));
-    deliverAttention(fresh.map(({mission,notice})=>({key:notice.eventId,kind:'needs-input',title:mission.title,body:notice.text,collectionId:mission.collectionId,sessionId:''})), preferences, {host, focused:attentionWindowFocused(),open:() => show()});
-  }, [notices, host, preferences]);
-  const needsInput = inboxNotices + inbox.counts['needs-input'] + awaiting + plans + processes, count = inboxNotices + inbox.unread + awaiting + plans + processes + pulls + github;
+  const pulls = usePullInboxCount(), github = useGitHubInboxCount();
+  const needsInput = inbox.counts['needs-input'], count = inbox.unread + pulls + github;
   // The Dock shows the Inbox button's number: what needs the person, pull requests and tasks included.
   useAttentionNotifier(inbox, count, collections, selection, onOpen, keymap, viewState);
-  const label = [inbox.unread ? `Inbox, ${inbox.unread} ${inbox.unread === 1 ? 'conversation needs' : 'conversations need'} attention` : 'Inbox', awaiting ? `${awaiting} ${awaiting === 1 ? 'task awaits' : 'tasks await'} acceptance` : '', plans ? `${plans} ${plans === 1 ? 'plan awaits' : 'plans await'} approval` : '', processes ? `${processes} repository ${processes === 1 ? 'process awaits' : 'processes await'} approval` : '', pulls ? `${pulls} ${pulls === 1 ? 'pull request' : 'pull requests'} to look at` : '', github ? `${github} GitHub ${github === 1 ? 'item' : 'items'}` : ''].filter(Boolean).join(', ');
+  const label = [inbox.unread ? `Inbox, ${inbox.unread} ${inbox.unread === 1 ? 'conversation needs' : 'conversations need'} attention` : 'Inbox', pulls ? `${pulls} ${pulls === 1 ? 'pull request' : 'pull requests'} to look at` : '', github ? `${github} GitHub ${github === 1 ? 'item' : 'items'}` : ''].filter(Boolean).join(', ');
   return <>
     <button className="toolbar-action inbox-action" aria-label={label} title={`Inbox (${keymap['inbox.open']})`} aria-expanded={open} onClick={show}>
       <Icon name="inbox"/><span>Inbox</span>
@@ -85,8 +73,7 @@ function InboxDialog({ inbox, collections, selection, onClose, onOpen }: { inbox
   const { info } = useRunner();
   const directory = useRunnerDirectory();
   const dialog = useRef<HTMLDialogElement>(null);
-  // A note being typed ("Ask for changes") is not thrown away by a stray click: its box shakes instead.
-  useBackdropDismiss(dialog, undefined, () => typedField(dialog.current)?.closest<HTMLElement>('.inbox-task-actions'));
+  useBackdropDismiss(dialog);
   const actions = useConversationActions({ onOpen });
   const others = useRunnerActionHosts(() => useConversationActions({ onOpen }), value => value.dialogs);
   const actionsFor = (row: RunnerRow) => row.runner === inbox.here ? actions : others.get(row.runner);
@@ -118,7 +105,7 @@ function InboxDialog({ inbox, collections, selection, onClose, onOpen }: { inbox
       if (row?.unread && row.state !== 'needs-input') { event.preventDefault(); markSeen([row]); }
     }
   };
-  const waiting = inbox.counts['needs-input'] + useMissionAttention();
+  const waiting = inbox.counts['needs-input'];
   const pulls = usePullInboxCount(), github = useGitHubInboxCount();
   const summary = waiting ? `${waiting} waiting for you` : unseen.length ? `${unseen.length} to review` : pulls ? `${pulls} ${pulls === 1 ? 'pull request' : 'pull requests'} to look at` : github ? `${github} GitHub items` : inbox.rows.length ? 'All caught up' : '';
   return <dialog ref={dialog} className="inbox-dialog" aria-labelledby="inbox-title" onCancel={onClose} onKeyDown={keyDown}>
@@ -129,7 +116,6 @@ function InboxDialog({ inbox, collections, selection, onClose, onOpen }: { inbox
       <button data-close-inbox className="icon-button" aria-label="Close inbox" onClick={onClose}>×</button>
     </header>
     <div className="inbox-body">
-      <MissionInboxSection onOpen={onOpen}/>
       <PlannedMissionDecisions/>
       <PullRequestInboxSection collections={collections} onOpen={onOpen}/>
       <GitHubInboxSections collections={collections} onOpen={onOpen}/>

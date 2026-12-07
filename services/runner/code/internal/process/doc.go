@@ -1,4 +1,4 @@
-// Package process is the orchestration process file (ORCHESTRATION.md §4):
+// Package process is the orchestration process file (the retired legacy missions design (MISSIONS.md)):
 // its Go types, JSON Schema, built-in presets, layering under the user's
 // ceiling, validation, CEL conditions and explain. It starts no agent and
 // keeps no state; a mission runtime pins an Effective process and asks it

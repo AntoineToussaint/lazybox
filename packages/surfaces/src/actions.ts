@@ -172,7 +172,6 @@ const tail = [
   { id: 'chat.permissions', title: 'Change permissions…', group: 'Conversation', icon: 'shield', keys: '', scope: 'global', keywords: '/permissions ask read only yolo approve' },
   { id: 'chat.subscription', title: 'Switch subscription…', group: 'Conversation', icon: 'card', keys: '', scope: 'global', keywords: '/subscription account login limit' },
   { id: 'chat.browser', title: 'Give the agent the browser', group: 'Conversation', icon: 'globe', keys: '', scope: 'global', keywords: '/browser agent browser chromium web page preview playwright' },
-  { id: 'chat.orchestrate', title: 'Let this conversation run agents…', group: 'Conversation', icon: 'subagent', keys: '', scope: 'global', keywords: '/orchestrate orchestrator spawn agents mission grant team' },
   { id: 'chat.compact', title: 'Compact the context', group: 'Conversation', icon: 'collapse', keys: '', scope: 'global', keywords: '/compact summarize tokens shrink' },
   { id: 'chat.clear', title: 'Start over in a new conversation', group: 'Conversation', icon: 'plus', keys: '', scope: 'global', keywords: '/clear reset fresh new keep' },
   { id: 'chat.usage', title: 'Show context and token cost', group: 'Conversation', icon: 'activity', keys: '', scope: 'global', safe: true, keywords: '/cost /context usage tokens window price' },
@@ -181,7 +180,7 @@ const tail = [
   { id: 'chat.stop', title: 'Interrupt the agent', group: 'Conversation', icon: 'stop', keys: '', scope: 'global', keywords: '/stop cancel abort halt' },
   { id: 'chat.rename', title: 'Rename the conversation…', group: 'Conversation', icon: 'pencil', keys: '', scope: 'global', keywords: '/rename title name' },
   { id: 'cost-dashboard.open', title: 'Show PR cost dashboard', group: 'Go to', icon: 'activity', keys: '', scope: 'global', palette: false },
-  { id: 'missions.open', title: 'Show missions', group: 'Go to', icon: 'target', keys: '', scope: 'global', safe: true, palette: false, keywords: '/mission tasks goals orchestrate' },
+  { id: 'missions.open', title: 'Show missions', group: 'Go to', icon: 'target', keys: '', scope: 'global', safe: true, palette: false, keywords: '/mission tasks goals plan' },
   { id: 'missions.page', title: 'Open the missions board', group: 'Go to', icon: 'target', keys: '', scope: 'global', safe: true, keywords: 'mission board timeline messages leases orchestrator agents plan' },
   { id: 'pulls.open', title: 'Show pull requests', group: 'Workspace', icon: 'pullRequest', keys: '', scope: 'global', safe: true, keywords: 'pull requests prs checks reviews merge github tracked' },
   // Voice (VOICE.md): dictation and spoken commands, held or toggled.

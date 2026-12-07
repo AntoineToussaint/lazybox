@@ -5,8 +5,8 @@ loops, and proves correctness with checks rather than with a person reading
 every line. This page says how one would work on Lazybox V2: which parts
 exist, which the [roadmap](audits/2026-11-16/README.md) already plans, and
 what is new. It is a design for discussion, not an implemented feature.
-The underlying model and its configuration are in
-[Orchestration](ORCHESTRATION.md).
+The mission model it builds on is in
+[Missions](MISSIONS.md).
 
 ## What the practitioners do (November 2026)
 
@@ -121,10 +121,8 @@ One run setting, not a separate product:
 
 ## Data model
 
-The mission, goal, task and attempt records, the typed event log they are
-derived from, roles as configuration and the `.lazybox/process.yaml` presets
-(including one per autonomy level) are specified in
-[Orchestration](ORCHESTRATION.md). Only the factory-specific records stay
+The mission, plan, task and attempt records and their journal are specified in
+[Missions](MISSIONS.md). Only the factory-specific records stay
 here:
 
 - **Spec** and **Contract:** versioned documents; an **Assertion** has an
@@ -168,7 +166,7 @@ workspace:
 1. **Run and contract.** A run page: brief, contract (editable table of
    assertions), scenarios, approve. Stored in Runner state with a ledger.
 2. **Coordinator tools.** The Lazybox MCP and its scoped credentials, as in
-   [Orchestration §5](ORCHESTRATION.md#5-on-lazybox-v2).
+   [MCP](MCP.md).
 3. **Evidence capture.** Record each `lazybox run` per session with commit and
    exit status (the console work in flight records most of this).
 4. **Verifier role.** On submit, start a read-only session on the other

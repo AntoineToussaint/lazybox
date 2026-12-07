@@ -5,9 +5,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash, createPublicKey, generateKeyPairSync, randomUUID, verify } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 
-const orchestrationProcess = JSON.parse(readFileSync(new URL('./orchestration-process.json', import.meta.url), 'utf8'));
 import { createMissionFake } from './missions-fake.mjs';
 import { createPowerFake } from './power-fake.mjs';
 import { createConfigFake } from './config-fake.mjs';
@@ -90,7 +88,7 @@ export async function startRunnerFixture() {
   const arranged = () => { if (!arrangement.length) return collections; const at = new Map(arrangement.map((id, i) => [id, i])); return [...collections.filter(c => !at.has(c.id)).reverse(), ...collections.filter(c => at.has(c.id)).sort((a, b) => at.get(a.id) - at.get(b.id))]; };
   const sessions = collections.map(collection => ({ id: `${collection.id}-session`, collectionId: collection.id, workId: collection.id, profileId: 'claude-default', gatewayId: 'direct', workingDirectory: collection.root, capabilities: { files: true, images: true, resume: true, livePermission: true }, permission: 'ask', instructionsPending: collection.id === 'alpha', pending: [] }));
   sessions[0].status = 'running'; sessions[0].agents = [{ id: 'root', name: 'Main agent', status: 'done' }, { id: 'child-review', parentId: 'root', name: 'Review', status: 'running' }];
-  const missions = createMissionFake({ sessions, collections, events: { open: openEvents, get: id => eventStreams.get(id) } });
+  const missions = createMissionFake({ sessions });
   // The agent browser (BROWSER.md): explicitly fake, driven by the test (browser-fake.mjs).
   const browser = createBrowserFake({ frame, sessions, mutations });
   const commands = sessions.map(session => ({ id: `${session.collectionId}-command`, sessionId: session.id, title: `${session.collectionId} fixture build`, mode: 'managed', done: true, exitCode: 0, offset: '24' }));
@@ -747,7 +745,6 @@ actions:
         if (body.refresh) availability.refreshes++;
         return json(availabilityReport(body.checkUpdates));
       }
-      case 'ListPlannedMissions': return json({missions:[]});
       case 'Info': return json({ runnerId, restartAvailable: runner.restartAvailable, instanceId: runner.instanceId, profiles, pendingEnrollments: [...enrollments.values()].filter(flow => flow.state === 'awaiting_login').map(({ id, state, provider, label, profileId }) => ({ id, state, provider, label, profileId })), sessions: visibleSessions(), attachmentLimits: { maxFiles: 4, maxFileBytes: '20971520', maxMessageBytes: '20971520' } });
       case 'AddSubscription': {
         // As the Runner (subscription_terminal.go): Claude's sign-in runs in a terminal of the Runner, no workspace's, from its start.
@@ -1503,13 +1500,6 @@ actions:
         return json({session});
       }
       case 'CloseSession': mutations.push({ method, body }); return error('failed_precondition', 'Closing a surface must not close a session');
-      // The real reviewed-team preset as the Runner sends it (`lazybox process show --json --preset reviewed-team`).
-      case 'GetOrchestrationProcess': return json({
-        preset: 'reviewed-team', valid: true, digest: 'sha256:fixture', json: JSON.stringify(orchestrationProcess), userFile: '/fixture/state/process.yaml',
-        layers: [{ kind: 'preset', source: 'reviewed-team', digest: 'sha256:preset' }, ...(body.collectionId ? [{ kind: 'repository', source: 'api/.lazybox/process.yaml', digest: 'sha256:repo' }] : [])],
-        issues: body.collectionId ? [{ severity: 'warning', path: 'roles.worker.instructions.file', message: '.lazybox/roles/worker.md does not exist in this repository; the role starts without these instructions', layer: 'preset:reviewed-team', source: 'preset reviewed-team', line: 39, column: 26 }] : [],
-        candidates: body.collectionId ? [{ repositoryId: 'api', name: 'api', path: '/fixture/api/.lazybox/process.yaml', digest: 'sha256:repo' }] : [],
-      });
       case 'GetWorkspaceRuntime': return collections.some(c => c.id === body.collectionId) ? json(runtimeView(body.collectionId)) : error('not_found', 'Workspace missing');
       case 'StartWorkspaceAction': {
         mutations.push({ method, body });

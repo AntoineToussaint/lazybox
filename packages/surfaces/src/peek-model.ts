@@ -13,7 +13,6 @@ export type PeekItem =
   | { kind: 'command'; commandId: string; title?: string }
   | { kind: 'process'; processId: string; title?: string }
   | { kind: 'artifact'; workspaceId: string; artifactId: string; title?: string }
-  | { kind: 'mission-task'; taskId: string; title?: string }
   | { kind: 'file'; workspaceId: string; path: string; line?: number }
   /** Shown by the conversation's own sub-agent panel, floating. */
   | { kind: 'subagent'; agentId: string; title?: string };
@@ -21,7 +20,7 @@ export type PeekKind = PeekItem['kind'];
 
 const required: Record<PeekKind, string[]> = {
   conversation: ['sessionId'], command: ['commandId'], process: ['processId'], artifact: ['workspaceId', 'artifactId'],
-  'mission-task': ['taskId'], file: ['workspaceId', 'path'], subagent: ['agentId'],
+file: ['workspaceId', 'path'], subagent: ['agentId'],
 };
 const optional = ['workspaceId', 'title', 'runner'];
 const LIMIT = 4096;
@@ -55,7 +54,6 @@ export function peekKey(item: PeekItem): string {
     case 'command': return `command:${item.commandId}`;
     case 'process': return `process:${item.processId}`;
     case 'artifact': return `artifact:${item.workspaceId}:${item.artifactId}`;
-    case 'mission-task': return `mission-task:${item.taskId}`;
     case 'file': return `file:${item.workspaceId}:${item.path}`;
     case 'subagent': return `subagent:${item.agentId}`;
   }
@@ -80,10 +78,10 @@ export function stepPeek(list: readonly PeekItem[], current: PeekItem, step: num
 }
 
 export const peekNouns: Record<PeekKind, string> = {
-  conversation: 'Conversation', command: 'Command', process: 'Process', artifact: 'Artifact', 'mission-task': 'Mission task', file: 'File', subagent: 'Sub-agent',
+  conversation: 'Conversation', command: 'Command', process: 'Process', artifact: 'Artifact', file: 'File', subagent: 'Sub-agent',
 };
 export const peekIcons: Record<PeekKind, string> = {
-  conversation: 'chat', command: 'output', process: 'processes', artifact: 'artifact', 'mission-task': 'checklist', file: 'file', subagent: 'subagent',
+  conversation: 'chat', command: 'output', process: 'processes', artifact: 'artifact', file: 'file', subagent: 'subagent',
 };
 
 /** The title an item has before its live data arrives. */

@@ -9,7 +9,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/recordlog"
 )
 
-// Prompt sources (ORCHESTRATION.md §6): who told the agent to do this.
+// Prompt sources (the retired legacy missions design (MISSIONS.md)): who told the agent to do this.
 const (
 	SourceTyped   = "typed"
 	SourceSnippet = "snippet"

@@ -50,7 +50,7 @@ func schemaDocument() map[string]any {
 	root["$schema"] = "https://json-schema.org/draft/2020-12/schema"
 	root["$id"] = SchemaID
 	root["title"] = "Lazybox process"
-	root["description"] = "How Lazybox runs a mission: phases, gates, roles, rules and limits. See ORCHESTRATION.md."
+	root["description"] = "How Lazybox runs a mission: phases, gates, roles, rules and limits. Retired with legacy missions; see MISSIONS.md."
 	root["$defs"] = g.defs
 	return root
 }

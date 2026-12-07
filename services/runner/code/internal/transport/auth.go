@@ -493,9 +493,6 @@ func authorize(ctx context.Context, owner string, agents AgentCredentials, metho
 	if allowed := agentRPCs[method]; req != nil && allowed != nil && allowed(agents, who, req) {
 		return who, nil
 	}
-	if spawn, ok := req.(*pb.SpawnAgentRequest); ok && method == pb.RunnerService_SpawnAgent_FullMethodName && spawn.SessionId == who.session {
-		return principal{}, status.Error(codes.PermissionDenied, runner.ErrNoGrant.Error())
-	}
 	return principal{}, status.Error(codes.PermissionDenied, agentDenial(method))
 }
 
@@ -505,12 +502,6 @@ func authorize(ctx context.Context, owner string, agents AgentCredentials, metho
 // not a paragraph in every refusal.
 func agentDenial(method string) string {
 	name := method[strings.LastIndex(method, "/")+1:]
-	switch method {
-	case pb.RunnerService_ProposePlan_FullMethodName:
-		return "proposing a plan requires an active Orchestrator grant or the mission planner assignment for your own conversation"
-	case pb.RunnerService_SendAgentMessage_FullMethodName, pb.RunnerService_WaitAgents_FullMethodName, pb.RunnerService_StopChildAgent_FullMethodName:
-		return "refused: you reach only the agents you started, and your own parent: `lazybox agents ls` lists them"
-	}
 	if agentRPCs[method] != nil {
 		return "refused: an agent's " + name + " reaches only its own conversation, commands and workspace"
 	}

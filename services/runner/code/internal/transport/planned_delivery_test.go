@@ -2,18 +2,9 @@ package transport
 
 import (
 	"bufio"
-	"connectrpc.com/vanguard/vanguardgrpc"
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/gitpublish"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/artifacts"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources/github/githubtest"
-	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/encoding/protojson"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -23,6 +14,16 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"connectrpc.com/vanguard/vanguardgrpc"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/gitpublish"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/artifacts"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources/github/githubtest"
+	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 func TestPlannedMissionAcceptsOnlyCheckedCandidate(t *testing.T) { plannedDeliveryScenario(t, "local") }
@@ -384,11 +385,30 @@ func plannedDeliveryScenario(t *testing.T, kind string) {
 		}
 		fake.Update(func(s *githubtest.Server) { s.Pulls[p.Repository][0].HeadSHA = p.Head })
 	}
+	hookOut := filepath.Join(t.TempDir(), "accepted.log")
+	if kind == "local" {
+		// The person's acceptance fires the mission.accepted hook once.
+		t.Setenv("HOOK_OUT", hookOut)
+		hooks := "hooks:\n  - id: accepted\n    on: [mission.accepted]\n    shell: 'printf \"%s|%s\\n\" \"$LAZYBOX_EVENT\" \"$LAZYBOX_EVENT_REASON\" >> \"$HOOK_OUT\"'\n"
+		if err = os.WriteFile(f.bench.Actions().Path(), []byte(hooks), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if snap, _ := f.bench.Actions().Reload(); len(snap.File.Hooks) != 1 {
+			t.Fatalf("actions: %+v", snap)
+		}
+		f.bench.ObserveHookEvents() // the baseline
+	}
 	if _, err = act("accept", c.Id, c.ManifestDigest); err != nil {
 		t.Fatal(err)
 	}
 	wait(func(m *pb.PlannedMission) bool { return m.Status == "accepted" })
 	if kind == "local" {
+		f.bench.ObserveHookEvents()
+		f.bench.ObserveHookEvents()
+		(&powerFixture{client: f.client}).runs(t, settled(1))
+		if log, _ := os.ReadFile(hookOut); string(log) != "mission.accepted|accepted\n" {
+			t.Fatalf("mission.accepted hook saw %q", log)
+		}
 		closed := m
 		original, err := f.client.CreatePlannedMission(ctx, req)
 		if err != nil || original.Status != "planning" || original.CoordinatorSession != closed.CoordinatorSession {

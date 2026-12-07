@@ -1,4 +1,4 @@
-// Package work is the mission model of ORCHESTRATION.md: Mission → (optional)
+// Package work is the mission model of the retired legacy missions design (MISSIONS.md): Mission → (optional)
 // Goal → Task → Attempt, kept as an append-only, typed and versioned event log
 // per mission. Nothing else about a mission is stored: its board (each task's
 // status and the trust behind it) is derived from the log and from live

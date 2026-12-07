@@ -2,12 +2,13 @@ package transport
 
 import (
 	"context"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/collections"
-	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/collections"
+	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 )
 
 func TestWorkspaceReviewAndConversationNamingTransport(t *testing.T) {

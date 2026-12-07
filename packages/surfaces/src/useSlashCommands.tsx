@@ -22,7 +22,6 @@ import {
 import { useProviderAvailability } from './useProviderAvailability';
 import { mergeModels, modelName, resolveModel, sameModel } from './conversation-model';
 import { openUsage } from './TelemetryPanel';
-import { requestOrchestrate } from './OrchestratorBadge';
 import type { TranscriptMessage } from './transcript-model';
 import { humanError } from './human-error';
 
@@ -78,7 +77,7 @@ type Options = {
 /** The palette's names for Lazybox's commands (actions.ts). */
 const ACTIONS: Partial<Record<string, ActionId>> = {
   model: 'chat.model', permissions: 'chat.permissions', subscription: 'chat.subscription', browser: 'chat.browser', compact: 'chat.compact', clear: 'chat.clear',
-  context: 'chat.usage', review: 'chat.review', artifact: 'chat.artifact', stop: 'chat.stop', rename: 'chat.rename', orchestrate: 'chat.orchestrate',
+  context: 'chat.usage', review: 'chat.review', artifact: 'chat.artifact', stop: 'chat.stop', rename: 'chat.rename',
 };
 const PERMISSION_WORDS: Record<string, string> = { ask: 'ask', approve: 'ask', default: 'ask', 'read-only': 'read-only', readonly: 'read-only', 'read only': 'read-only', read: 'read-only', plan: 'read-only', 'full access': 'yolo', yolo: 'yolo', bypass: 'yolo' };
 
@@ -339,7 +338,6 @@ export function useSlashCommands(o: Options) {
       }
       case 'artifact': void startTracking(); break;
       case 'mission': if (!runAction('missions.open')) notice('Missions open in the main window'); break;
-      case 'orchestrate': requestOrchestrate(latest.current.sessionID); break;
       case 'run': if (!runAction('code.run-last')) notice('No command block to run yet'); break;
       case 'stop': actions.interrupt(); break;
       case 'detail': {

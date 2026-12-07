@@ -100,12 +100,11 @@ func (b *Bench) watchTurns(e *Execution) {
 				}
 				return
 			}
-			allowed := b.missionTurnAllowed(conversation)
 			// Beside the checkpoint, never ahead of it: naming waits on the provider.
 			go b.nameConversation(e)
 			// A turn its dead subscription stopped may continue in another
 			// agent, when an account policy asks (continuation.go).
-			if allowed && !agent.IsAssistant(e.Purpose) {
+			if !agent.IsAssistant(e.Purpose) {
 				go b.continueAfterLimit(e)
 			}
 			if !code {
@@ -120,10 +119,8 @@ func (b *Bench) watchTurns(e *Execution) {
 					return b.Checkpoints.EndTurn(ctx, conversation, repos, operation, ended)
 				})
 			}
-			// After the checkpoint: a review asks what the turn changed, and
-			// a mission's attempts are checked for overlap (orchestrator_lease.go).
+			// After the checkpoint: a review asks what the turn changed.
 			b.reviewTurnEnded(e, operation)
-			b.overlapTurnEnded(e)
 		},
 	}
 	if !agent.IsAssistant(e.Purpose) {

@@ -2,12 +2,13 @@ package runner
 
 import (
 	"context"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/sessionstore"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/sessionstore"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/codecheckpoints"

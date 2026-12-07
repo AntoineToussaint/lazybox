@@ -8,7 +8,7 @@ import (
 )
 
 // The built-in presets, one per autonomy level. They are the YAML blocks of
-// ORCHESTRATION.md §4 verbatim; a test keeps the two identical.
+// the retired legacy design (MISSIONS.md, "Legacy missions (retired)").
 //
 //go:embed presets/*.yaml roles/*.md
 var presetFiles embed.FS

@@ -851,7 +851,6 @@ func (b *Bench) startReview(ctx context.Context, req ReviewRequest, markStarted 
 	}
 	// The source conversation shows the review as a card that follows it live.
 	b.recordReviewEvent(source, "review_started", run, reviews.Counts{})
-	b.recordReviewEvidence(run, reviews.Counts{}, false)
 	return e, run, nil
 }
 
@@ -938,78 +937,6 @@ func lowerFirst(text string) string {
 		return text
 	}
 	return strings.ToLower(text[:1]) + text[1:]
-}
-
-// recordReviewEvidence records the review on the source's mission task, if
-// it is an attempt: pending while it runs, failing while blockers are open.
-func (b *Bench) recordReviewEvidence(run reviews.Run, counts reviews.Counts, finished bool) {
-	if b.Work == nil || run.SourceConversation == "" {
-		return
-	}
-	if run.ArtifactID != "" {
-		if finished && run.MissionPlan != "" && !run.InProgress() {
-			outcome := work.OutcomeUnknown
-			if counts.Blockers+counts.Majors > 0 {
-				outcome = work.OutcomeFail
-			} else if run.State == reviews.RunDone && run.StopReason == reviews.StopClean {
-				outcome = work.OutcomePass
-			}
-			ref := fmt.Sprintf("review:%s@%d", run.ID, run.Round)
-			if err := b.reviewFact(run, work.VerdictRecorded, ref+"/verdict/"+outcome, work.Assessment{Ref: ref, Verdict: outcome}); err != nil {
-				log.Printf("record critique %s: %v", run.ID, err)
-			}
-		}
-		return
-	}
-	ev := work.Evidence{Kind: work.EvidenceReview, Ref: "review:" + run.ID, Title: run.ReviewerLabel + " review of " + lowerFirst(run.ScopeLabel), Outcome: work.OutcomePending, Detail: "running",
-		Execution: run.ReviewerSession, Blockers: counts.Blockers, Findings: counts.Total()}
-	if run.TemplateID == reviews.VerificationTemplate {
-		ev.State = "verification"
-	}
-	if finished {
-		ev.Detail = counts.Summary()
-		ev.Outcome = work.OutcomePass
-		if run.State == reviews.RunCancelled || run.State == reviews.RunStopped || run.State == reviews.RunFailed {
-			// No completed verdict, unless a blocker was filed.
-			ev.Detail, ev.Outcome = run.State+" · "+counts.Summary(), work.OutcomeUnknown
-		}
-		if run.TemplateID == reviews.VerificationTemplate && (run.StopReason != reviews.StopClean || !reviews.VerificationComplete(run)) {
-			ev.Detail, ev.Outcome = "unverified · "+counts.Summary(), work.OutcomeUnknown
-		}
-		if counts.Blockers > 0 {
-			ev.Outcome = work.OutcomeFail
-		}
-	}
-	if run.ContractDigest != "" {
-		ev.ContractDigest, ev.Revisions, ev.Workspace = run.ContractDigest, run.MemberHeads, run.ReviewWorkspace
-		if finished {
-			members, err := b.planBaseline(b.ctx, run.ReviewWorkspace)
-			stale := err != nil || len(members) != len(run.MemberHeads)
-			for _, m := range members {
-				if run.MemberHeads[m.Name] != m.Commit {
-					stale = true
-				}
-			}
-			if stale {
-				ev.State = "stale"
-				ev.Outcome = work.OutcomeUnknown
-				ev.Detail = "Candidate changed or could not be read. Review the current workspace revisions."
-			}
-		}
-	}
-	actor := work.Actor{Kind: work.ActorAgent, Role: "reviewer", Conversation: run.ReviewerConversation, Execution: run.ReviewerSession}
-	_, err := b.Work.Record(work.Origin{Conversation: run.SourceConversation, Attempt: run.ReviewAttempt}, actor, ev)
-	if err == nil && finished && !run.InProgress() {
-		ref := fmt.Sprintf("review:%s@%d", run.ID, run.Round)
-		outcome := ev.Outcome
-		if outcome == work.OutcomePass && (run.State != reviews.RunDone || (run.StopReason != "" && run.StopReason != reviews.StopClean) || counts.Majors > 0) {
-			outcome = work.OutcomeUnknown
-		}
-		err = b.reviewFact(run, work.VerdictRecorded, ref+"/verdict/"+outcome, work.Assessment{Ref: ref, Verdict: outcome})
-	}
-	if err != nil {
-		log.Printf("record review %s in mission: %v", run.ID, err)
-	}
 }
 
 // reviewTurnEnded follows reviews when a turn of e ended: a reviewer's turn
@@ -1109,7 +1036,6 @@ func (b *Bench) reviewerTurnEnded(m reviews.Match, operation, reply string) {
 			b.recordReviewEvent(source, "review_finished", run, counts)
 		}
 	}
-	b.recordReviewEvidence(run, counts, true)
 }
 
 // maybeAutoReview starts a review of the turn that just ended when the
@@ -1206,9 +1132,6 @@ func (b *Bench) AddReviewFinding(ctx context.Context, session string, req Findin
 			return reviews.Comment{}, false, m.Run, errors.New("an artifact finding takes a criterion or task anchor")
 		}
 		c, updated, err := b.Reviews.AddFinding(m.Workspace, reviews.Comment{ArtifactRef: artifactRef(m.Run.ArtifactID, m.Run.ArtifactVersion), ArtifactAnchor: req.ArtifactAnchor, Author: reviews.AuthorAgent, AuthorLabel: m.Run.ReviewerLabel, AuthorSession: e.ID, ReviewID: m.Run.ID, Severity: req.Severity, Title: req.Title, Body: req.Body, Key: req.Key})
-		if err == nil {
-			err = b.recordFiledFinding(m.Run, c)
-		}
 		return c, updated, m.Run, err
 	}
 	if req.ArtifactAnchor != "" {
@@ -1257,15 +1180,7 @@ func (b *Bench) AddReviewFinding(ctx context.Context, session string, req Findin
 	c, updated, err := b.Reviews.AddFinding(m.Workspace, reviews.Comment{Member: member.Name, Path: path, StartLine: req.StartLine, Snippet: lines[req.StartLine-1 : req.EndLine],
 		FileHash: reviews.FileHash(content), Head: head, View: "uncommitted", Body: req.Body, Author: reviews.AuthorAgent, AuthorLabel: m.Run.ReviewerLabel, AuthorSession: e.ID,
 		Severity: req.Severity, Title: req.Title, ReviewID: m.Run.ID, Key: req.Key})
-	if err == nil {
-		err = b.recordFiledFinding(m.Run, c)
-	}
 	return c, updated, m.Run, err
-}
-
-func (b *Bench) recordFiledFinding(run reviews.Run, c reviews.Comment) error {
-	ref := "review:" + run.ID + "/finding/" + c.ID
-	return b.reviewFact(run, work.FindingFiled, ref+"/filed", work.Assessment{Ref: ref, Severity: c.Severity})
 }
 
 // workspaceFile resolves "member/path" (or a path in the only repository, or

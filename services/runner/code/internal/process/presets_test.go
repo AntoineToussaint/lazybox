@@ -1,8 +1,6 @@
 package process
 
 import (
-	"os"
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -59,28 +57,6 @@ func TestFactoryIsRefusedWithoutCeilingOrIsolation(t *testing.T) {
 	for path, text := range want {
 		if !hasIssue(e.Issues, path, text) {
 			t.Errorf("missing %s: %q in\n%v", path, text, e.Issues.Err())
-		}
-	}
-}
-
-// The presets are ORCHESTRATION.md's YAML blocks verbatim, so the design
-// and the shipped defaults cannot drift.
-func TestPresetsMatchTheDesignDocument(t *testing.T) {
-	doc, err := os.ReadFile("../../../../../ORCHESTRATION.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	blocks := regexp.MustCompile("(?s)### Preset: [^\n]+\n.*?```yaml\n(.*?)```").FindAllSubmatch(doc, -1)
-	if len(blocks) != len(Presets()) {
-		t.Fatalf("found %d preset blocks in ORCHESTRATION.md, want %d", len(blocks), len(Presets()))
-	}
-	for i, name := range Presets() {
-		shipped, err := PresetSource(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if string(blocks[i][1]) != string(shipped) {
-			t.Errorf("presets/%s.yaml differs from its block in ORCHESTRATION.md; change both together", name)
 		}
 	}
 }

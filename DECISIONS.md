@@ -301,3 +301,9 @@ For each resolved entry, add the date, decision owner, chosen behavior, alternat
 The fence-only release checks the minimum Runner generation before opening sessions, commands or mission stores. The planned release raises that floor before its first creation. Downgrading to the fence-only release requires confirmed quiescence. Rollback to a pre-fence binary is unsupported. Permanent legacy retirement closes downgrade to a legacy writer.
 
 Planned operations use a separate journal and additive RPCs. Keep the existing Buf baseline and legacy verbs throughout the compatibility window. Retiring the legacy writer on one installation preserves a read-only fold of its journals. Removing protocol fields or methods requires a separate versioned contract decision after the drain. [Mission rollout](MISSIONS.md#storage-compatibility-and-rollout)
+
+## Legacy missions retired, protocol kept deprecated
+
+The clients no longer create, drive or decide legacy missions: the task board, orchestrator grants, `lazybox agents`, leases, the orchestration process and orchestrator plans are gone. The Runner serves `ListMissions` and `GetMission` from a frozen read-only reader and refuses every mutating legacy RPC with `FailedPrecondition` ("legacy missions retired; use planned missions"). The Missions page lists old missions read-only.
+
+The legacy RPCs and messages stay in `api.proto`, deprecated, and `contracts/runner-v1.binpb` is unchanged, so older clients get a clear refusal rather than an unknown method. Removing them from the protocol is a separate contract decision, taken once no supported client calls them. [Legacy missions](MISSIONS.md#legacy-missions-retired)

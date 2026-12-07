@@ -4,42 +4,11 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/commands"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/reviews"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 )
-
-func TestVerificationUnverifiedEvidenceIsUnknown(t *testing.T) {
-	f := newReviewFixture(t)
-	mission, task := missionWithTask(t, f.terminalFixture, f.owner)
-	_, err := f.client.UpdateMission(f.owner, &pb.UpdateMissionRequest{MissionId: mission, OperationId: "assign", Change: &pb.UpdateMissionRequest_Assign{Assign: &pb.TaskAssign{TaskId: task, SessionId: f.conversation.ID}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	started, err := f.client.StartReview(f.owner, &pb.StartReviewRequest{CollectionId: f.mine.Id, SourceSessionId: f.conversation.ID, TemplateId: reviews.VerificationTemplate})
-	if err != nil {
-		t.Fatal(err)
-	}
-	<-f.codex.Session.Applied
-	f.codex.Session.Events <- agent.Event{Type: "message_delta", Text: "Review coverage: no commands could be executed."}
-	f.codex.Session.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
-	runUntil(t, f, func(r *pb.ReviewRun) bool { return r.StopReason == "unverified" })
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		for _, e := range taskOf(t, getMission(t, f.terminalFixture, f.owner, mission), task).Evidence {
-			if e.Kind == work.EvidenceReview && e.Outcome == work.OutcomeUnknown {
-				t.Logf("zero-check run %s stays unknown", started.Run.Id)
-				return
-			}
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatal("unverified evidence never became unknown")
-}
 
 func TestVerificationInterruptedPreparationResumesCandidate(t *testing.T) {
 	f := newReviewFixture(t)
@@ -141,55 +110,4 @@ func TestVerificationRetriesTransientCheckoutFailure(t *testing.T) {
 	if err != nil || again.Runs[0].BaseCommandId != recovered.Runs[0].BaseCommandId || again.Runs[0].CandidateCommandId != recovered.Runs[0].CandidateCommandId {
 		t.Fatal("retry duplicated commands", err)
 	}
-}
-
-func TestVerificationReconcilesLegacyPassingEvidence(t *testing.T) {
-	f := newReviewFixture(t)
-	mission, task := missionWithTask(t, f.terminalFixture, f.owner)
-	_, err := f.client.UpdateMission(f.owner, &pb.UpdateMissionRequest{MissionId: mission, OperationId: "assign", Change: &pb.UpdateMissionRequest_Assign{Assign: &pb.TaskAssign{TaskId: task, SessionId: f.conversation.ID}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	started, err := f.client.StartReview(f.owner, &pb.StartReviewRequest{CollectionId: f.mine.Id, SourceSessionId: f.conversation.ID, TemplateId: reviews.VerificationTemplate})
-	if err != nil {
-		t.Fatal(err)
-	}
-	<-f.codex.Session.Applied
-	f.codex.Session.Events <- agent.Event{Type: "message_delta", Text: "Review coverage: no commands executed."}
-	f.codex.Session.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
-	runUntil(t, f, func(r *pb.ReviewRun) bool { return r.StopReason == "unverified" })
-	_, err = f.bench.Reviews.UpdateRun(f.mine.Id, started.Run.Id, func(r *reviews.Run) error {
-		r.StopReason = reviews.StopClean
-		r.Verification = []reviews.VerificationCheck{{Name: "legacy", Member: "api", Runs: []reviews.VerificationExecution{{Round: r.Round, Base: r.Input[0].Base, Candidate: r.Input[0].Commit, State: "passed"}}}}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = f.bench.Work.Record(work.Origin{Conversation: f.conversation.ID}, work.Actor{Kind: work.ActorAgent, Role: "reviewer", Conversation: started.Session.Id}, work.Evidence{Kind: work.EvidenceReview, Ref: "review:" + started.Run.Id, Outcome: work.OutcomePass})
-	if err != nil {
-		t.Fatal(err)
-	}
-	deadline := time.Now().Add(7 * time.Second)
-	for time.Now().Before(deadline) {
-		rv, err := f.bench.Reviews.Load(f.mine.Id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if rv.Runs[0].StopReason == reviews.StopUnverified {
-			taskState := taskOf(t, getMission(t, f.terminalFixture, bearer(timeout(t), ownerToken), mission), task)
-			hasPass := false
-			for _, evidence := range taskState.Evidence {
-				if evidence.Ref == "review:"+started.Run.Id && evidence.Outcome == work.OutcomePass {
-					hasPass = true
-				}
-			}
-			if !hasPass {
-				return
-			}
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	rv, _ := f.bench.Reviews.Load(f.mine.Id)
-	t.Fatalf("legacy success was not retracted: %+v", rv.Runs[0])
 }

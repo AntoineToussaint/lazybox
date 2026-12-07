@@ -2,18 +2,19 @@ package transport
 
 import (
 	"context"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent/agenttest"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/collections"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/telemetry"
-	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent/agenttest"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/collections"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/telemetry"
+	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 )
 
 func TestMeteredWorkspaceSessionsAndAssistantRetainAccountingOnRestart(t *testing.T) {

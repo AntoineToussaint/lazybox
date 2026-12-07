@@ -17,6 +17,7 @@ import (
 
 	"connectrpc.com/vanguard/vanguardgrpc"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/gitpublish"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/missionv2"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/artifacts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources/github/githubtest"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
@@ -722,7 +723,12 @@ func TestPlannedMissionBrowserFixture(t *testing.T) {
 	httpServer := httptest.NewServer(handler)
 	defer httpServer.Close()
 	defer server.Stop()
-	raw, _ := json.Marshal(map[string]string{"url": httpServer.URL, "token": ownerToken, "workspace": ws.Id})
+	// The New mission form lists the installed policies; the browser test
+	// pins this one and expects the invalid file listed with its reason.
+	policy := rosterPolicy(t, "Fixture council", "design", "security")
+	installPolicy(t, f.bench.Config.MissionPolicyDirectory, "fixture.json", policy)
+	installPolicy(t, f.bench.Config.MissionPolicyDirectory, "broken.json", "{")
+	raw, _ := json.Marshal(map[string]string{"url": httpServer.URL, "token": ownerToken, "workspace": ws.Id, "policy": missionv2.Digest(policy)})
 	if err = os.WriteFile(path+".tmp", raw, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -766,8 +772,8 @@ func TestPlannedMissionBrowserFixture(t *testing.T) {
 			}
 		}
 		if _, err = os.Stat(path + ".done"); err == nil {
-			if m.Status != "accepted" {
-				t.Fatal(m.Status)
+			if m.Status != "accepted" || m.PolicyPin.Digest != missionv2.Digest(policy) {
+				t.Fatal(m.Status, m.PolicyPin.Digest)
 			}
 			return
 		}

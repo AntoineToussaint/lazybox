@@ -36,6 +36,11 @@ type Creation struct {
 	ConsultantProfile, ConsultantModel              string
 	SpendCap                                        uint64
 	DeliveryReview                                  bool
+	// PolicyDigest chooses the policy to pin, listed by ListPolicies; empty
+	// is the built-in policy. PolicyContent carries the bytes the Runner
+	// resolved for it; only the digest is part of the request.
+	PolicyDigest  string `json:",omitempty"`
+	PolicyContent string `json:"-"`
 }
 type Mission struct {
 	PolicyPin                PolicyPin
@@ -136,19 +141,24 @@ type Event struct {
 	Reservation        *Reservation        `json:"reservation,omitempty"`
 	Charge             uint64              `json:"charge,omitempty"`
 	Round              *Round              `json:"round,omitempty"`
-	Review             *Review             `json:"review,omitempty"`
-	Response           *Response           `json:"response,omitempty"`
-	Finding            string              `json:"finding,omitempty"`
-	Exceptions         map[string]string   `json:"exceptions,omitempty"`
-	Type               string              `json:"type"`
-	Sequence           uint64              `json:"sequence"`
-	Key                string              `json:"key"`
-	RequestDigest      string              `json:"requestDigest"`
-	Actor              string              `json:"actor"`
-	Mission            *Mission            `json:"mission,omitempty"`
-	Plan               *Pin                `json:"plan,omitempty"`
-	Post               *Post               `json:"post,omitempty"`
-	Note               string              `json:"note,omitempty"`
+	// Roster holds the further seats of a round Round starts, one per
+	// policy role after the first.
+	Roster []Round `json:"roster,omitempty"`
+	// Role addresses a roster seat (a finding response names its role).
+	Role          string            `json:"role,omitempty"`
+	Review        *Review           `json:"review,omitempty"`
+	Response      *Response         `json:"response,omitempty"`
+	Finding       string            `json:"finding,omitempty"`
+	Exceptions    map[string]string `json:"exceptions,omitempty"`
+	Type          string            `json:"type"`
+	Sequence      uint64            `json:"sequence"`
+	Key           string            `json:"key"`
+	RequestDigest string            `json:"requestDigest"`
+	Actor         string            `json:"actor"`
+	Mission       *Mission          `json:"mission,omitempty"`
+	Plan          *Pin              `json:"plan,omitempty"`
+	Post          *Post             `json:"post,omitempty"`
+	Note          string            `json:"note,omitempty"`
 }
 
 type stream struct {
@@ -247,6 +257,9 @@ func (s *Store) setAside(id string, cause error) {
 			if e.Round != nil {
 				add(e.Round.Execution)
 			}
+			for _, r := range e.Roster {
+				add(r.Execution)
+			}
 		}
 	}
 	s.unreadable[id] = u
@@ -341,6 +354,14 @@ func (st *stream) check(id string, e Event) error {
 	}
 	if st.state.ID == "" {
 		return errors.New("missing mission creation")
+	}
+	if e.Round == nil && len(e.Roster) > 0 {
+		return ErrConflict
+	}
+	if e.Round != nil {
+		if err := validRoster(e); err != nil {
+			return err
+		}
 	}
 	switch e.Type {
 	case "tick.decided", "tick.result":
@@ -493,11 +514,7 @@ func fold(s *State, e Event) {
 	case "mission.quiesced":
 		s.Held = true
 		s.Quiesced = true
-		if r := s.CurrentRound(); r != nil && !r.Closed {
-			s.Rounds[len(s.Rounds)-1].Closed = true
-			s.Rounds[len(s.Rounds)-1].Outcome = "missing"
-			s.Rounds[len(s.Rounds)-1].Notified = true
-		}
+		s.closeOpenSeats("missing", true)
 		for i, a := range s.Attempts {
 			if a.Status == "starting" || a.Status == "running" {
 				s.Attempts[i].Status = "stopped"
@@ -570,9 +587,7 @@ func fold(s *State, e Event) {
 			s.Acceptances = append(s.Acceptances, Acceptance{Sequence: e.Sequence, Candidate: c.ID, Workspace: s.Workspace, Note: e.Note, At: e.At})
 			s.AcceptanceNote = e.Note
 		}
-		if e.Round != nil {
-			s.Rounds = append(s.Rounds, e.Round.Copy())
-		}
+		s.appendCouncil(e)
 	case "spend.reserved":
 		if s.Reservations == nil {
 			s.Reservations = map[string]Reservation{}
@@ -589,31 +604,38 @@ func fold(s *State, e Event) {
 			s.Measured[e.Reservation.Execution] = e.Observed
 		}
 	case "council.started":
-		s.Rounds = append(s.Rounds, e.Round.Copy())
+		s.appendCouncil(e)
 	case "council.late":
 		s.LastLate = e.Sequence
 	case "council.concern":
-		s.Rounds[len(s.Rounds)-1].Concern = e.Note
-		s.Rounds[len(s.Rounds)-1].Refused = e.Review
+		i := s.seatIndex(func(r Round) bool { return r.Execution == e.Actor })
+		s.Rounds[i].Concern = e.Note
+		s.Rounds[i].Refused = e.Review
 	case "council.notified":
+		// The head is told once per round, when every seat has closed.
 		for i, r := range s.Rounds {
 			if r.Execution == e.Finding {
+				for j := range s.Rounds {
+					if sameRound(s.Rounds[j], r) {
+						s.Rounds[j].Notified = true
+					}
+				}
 				s.Rounds[i].Notified = true
 			}
 		}
 	case "council.closed":
-		r := &s.Rounds[len(s.Rounds)-1]
+		r := &s.Rounds[s.seatIndex(func(r Round) bool { return e.Finding != "" && r.Execution == e.Finding })]
 		r.Closed = true
 		r.Outcome = e.Note
 	case "council.reviewed":
-		r := &s.Rounds[len(s.Rounds)-1]
+		r := &s.Rounds[s.seatIndex(func(r Round) bool { return r.Execution == e.Actor })]
 		r.Review = e.Review
 		r.Outcome = "submitted"
 		r.Closed = true
 		r.Concern = ""
 		r.Refused = nil
 	case "council.responded":
-		r := &s.Rounds[len(s.Rounds)-1]
+		r := &s.Rounds[s.seatIndex(func(r Round) bool { return r.Role == e.Role })]
 		if r.Responses == nil {
 			r.Responses = map[string]Response{}
 		}
@@ -628,9 +650,7 @@ func fold(s *State, e Event) {
 		}
 		s.ResumeStatus = ""
 	case "plan.proposed":
-		if e.Round != nil {
-			s.Rounds = append(s.Rounds, e.Round.Copy())
-		}
+		s.appendCouncil(e)
 		s.Proposed = e.Plan
 		s.Status = "awaiting-approval"
 	case "plan.approved":
@@ -835,10 +855,18 @@ func (s *Store) Create(key string, req Creation, baseline func() ([]Member, erro
 		if err := beforeWrite(); err != nil {
 			return Event{}, err
 		}
-		_, policy, err := ParsePolicy(DefaultPolicy)
+		raw := DefaultPolicy
+		if req.PolicyDigest != "" {
+			raw = req.PolicyContent
+			if Digest(raw) != req.PolicyDigest {
+				return Event{}, fmt.Errorf("mission policy %s is not installed or was edited; choose a listed policy", req.PolicyDigest)
+			}
+		}
+		_, policy, err := ParsePolicy(raw)
 		if err != nil {
 			return Event{}, err
 		}
+
 		return Event{Type: "mission.created", Mission: &Mission{PolicyPin: policy, ID: id, Key: key, Creation: req, Baseline: members, Workspace: rand.Text(), Head: rand.Text(), Created: time.Now().UTC()}}, nil
 	})
 	if err == nil {
@@ -889,9 +917,25 @@ func (s *Store) index(id string, e Event) {
 		s.actors.Store(e.Mission.Head, id)
 	}
 	if e.Round != nil {
-		s.workspaces.Store(e.Round.Workspace, [3]string{id, "consultant", ""})
-		s.actors.Store(e.Round.Execution, id)
+		for _, r := range append([]Round{*e.Round}, e.Roster...) {
+			s.workspaces.Store(r.Workspace, [3]string{id, "consultant", ""})
+			s.actors.Store(r.Execution, id)
+		}
 	}
+}
+
+// validRoster checks that every further seat of a starting round is a
+// distinct actor of the same round.
+func validRoster(e Event) error {
+	seen := map[string]bool{e.Round.Execution: true}
+	roles := map[string]bool{e.Round.Role: true}
+	for _, r := range e.Roster {
+		if r.Execution == "" || r.Workspace == "" || seen[r.Execution] || roles[r.Role] || r.Role == "" || !sameRound(r, *e.Round) || !r.Deadline.Equal(e.Round.Deadline) {
+			return ErrConflict
+		}
+		seen[r.Execution], roles[r.Role] = true, true
+	}
+	return nil
 }
 
 func validOperation(key string) error {

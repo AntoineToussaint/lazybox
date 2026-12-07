@@ -282,9 +282,8 @@ func foldAttempt(s *State, e Event) {
 		}
 		if s.Candidate != nil {
 			s.RetiredWorkspaces = append(s.RetiredWorkspaces, s.Candidate.Workspace)
-			if r := s.CurrentRound(); r != nil && r.Phase == "delivery" && !r.Closed {
-				s.Rounds[len(s.Rounds)-1].Closed = true
-				s.Rounds[len(s.Rounds)-1].Outcome = "superseded"
+			if r := s.CurrentRound(); r != nil && r.Phase == "delivery" {
+				s.closeOpenSeats("superseded", false)
 			}
 		}
 		s.Candidate = nil

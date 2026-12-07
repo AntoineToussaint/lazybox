@@ -137,22 +137,27 @@ func (s *Service) ActOnPlannedMission(ctx context.Context, r *pb.PlannedActionRe
 			return missionv2.Event{Type: "policy.changed", Policy: &pin, Note: r.Note}, nil
 		case "review-cycle":
 			cr := st.CurrentRound()
-			if !owner || st.Held || cr == nil || !cr.Closed {
+			if !owner || st.Held || cr == nil || st.CouncilOpen() {
 				return e, errors.New("a closed review and owner decision are required")
 			}
 			if st.ConsultantProfile == "" {
 				return e, errors.New("choose a consultant profile before opening a review")
 			}
 			if st.Proposed != nil {
-				round := st.NewRound("plan", st.Proposed.Digest, st.Proposed, st.Baseline, st.NewCycle("plan"), 1)
-				return missionv2.Event{Type: "council.started", Round: &round}, nil
+				e := missionv2.Event{Type: "council.started"}
+				e.SetCouncil(st.NewCouncil("plan", st.Proposed.Digest, st.Proposed, st.Baseline, st.NewCycle("plan"), 1))
+				return e, nil
 			}
 			// After approval the person may review the current candidate again,
 			// for example when the delivery reviewer missed its deadline.
 			if c := st.Candidate; c != nil && c.Status == "ready" && st.DeliveryReview && st.Approved != nil {
-				round := st.NewRound("delivery", c.Digest, st.Approved, c.Members, st.NewCycle("delivery"), 1)
-				round.Reports = slices.Clone(c.Reports)
-				return missionv2.Event{Type: "council.started", Round: &round}, nil
+				seats := st.NewCouncil("delivery", c.Digest, st.Approved, c.Members, st.NewCycle("delivery"), 1)
+				for i := range seats {
+					seats[i].Reports = slices.Clone(c.Reports)
+				}
+				e := missionv2.Event{Type: "council.started"}
+				e.SetCouncil(seats)
+				return e, nil
 			}
 			return e, errors.New("nothing to review: no proposed plan or ready candidate")
 		}
@@ -285,7 +290,7 @@ func (s *Service) ActOnPlannedMission(ctx context.Context, r *pb.PlannedActionRe
 					}
 				}
 				cr := st.CurrentRound()
-				if cr == nil || cr.Phase != "delivery" || cr.Digest != c.Digest || !cr.Closed {
+				if cr == nil || cr.Phase != "delivery" || cr.Digest != c.Digest || st.CouncilOpen() {
 					return e, errors.New("delivery review is pending")
 				}
 			}
@@ -346,9 +351,15 @@ func criteriaPassed(st missionv2.State, id, digest string, criteria []missionv2.
 				return fmt.Errorf("person must sign %s", c.ID)
 			}
 		case "reviewer":
-			r := st.CurrentRound()
-			if r == nil || r.Phase != "delivery" || r.Digest != digest || r.Review == nil || r.Review.Criteria[c.ID] != "pass" {
+			// Every seat of the delivery round must pass the criterion.
+			seats := st.Council()
+			if len(seats) == 0 {
 				return fmt.Errorf("independent reviewer must pass %s on this candidate", c.ID)
+			}
+			for _, r := range seats {
+				if r.Phase != "delivery" || r.Digest != digest || r.Review == nil || r.Review.Criteria[c.ID] != "pass" {
+					return fmt.Errorf("independent reviewer must pass %s on this candidate", c.ID)
+				}
 			}
 		}
 		if (c.Signoff == "person" || c.Signoff == "coordinator") && !signed && strings.TrimSpace(note) == "" {
@@ -373,7 +384,7 @@ func (s *Service) MissionCheck(ctx context.Context, r *pb.MissionCheckRequest) (
 		}
 		role := st.ActiveRole(actor)
 		if role == "consultant" {
-			cr := st.CurrentRound()
+			cr := st.Seat(actor)
 			if cr == nil || cr.Phase != "delivery" || cr.Digest != r.ManifestDigest || st.Candidate == nil || st.Candidate.ID != r.SubjectId {
 				return missionv2.Event{}, errors.New("check outside review assignment")
 			}

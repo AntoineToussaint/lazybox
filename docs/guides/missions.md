@@ -20,11 +20,13 @@ decisions: the plan, each task's output and the delivery.
    | **Outcome** | What should be true when the mission is done. |
    | **Goal** | The brief the coordinator works from. |
    | **Delivery** | **Local manifest** (accepted commits on this machine), **Pull request per changed member**, or **Attested report** for research. |
-   | **Baseline workspace** or **Start from repositories** | The repositories and commits every task starts from. The mission pins each member's commit when it is created. |
+   | **Baseline workspace** or **Start from repositories** | The repositories and commits every task starts from. **Start from repositories** is New workspace's chooser: search the repositories (a GitHub one not yet on this computer is cloned when the mission is created), then **from main ▾** (or ⌥B) on a chosen one picks the branch of origin it starts from. Each member is named after its repository. The mission pins each member's commit when it is created. |
    | **Coordinator** and **Coordinator model** | The agent that writes the plan and runs the tasks. |
    | **Consultant** | Optional: a second agent that reviews the plan read-only before you approve it. |
    | **Permission ceiling** | The most any agent of the mission may get: **Read only**, **Ask before changes** or **Full access**. |
+   | **Supervise idle work and allow two disjoint workers** | On by default. Every minute, if the coordinator is idle and the mission is not done, Lazybox asks it to continue; two workers may run on members that do not overlap. Untick it for a manual mission: one worker, and turns start only when you or a mission event start them. |
    | **Spend cap (USD)** | The most the mission may admit in new paid turns. |
+   | **Mission policy** | The prompts, timings and consultant roster the mission pins: the built-in policy or one installed in the Runner's policies folder ([policy files](../../MISSIONS.md#mission-policies)). A file that is not a valid policy is listed below the picker with the reason. |
 
    **From an issue…** quotes an issue into the goal. From the issue sheet in
    New task, **Run as a planned mission** fills the same form.
@@ -41,7 +43,10 @@ proposed revision; you can also attach a revision yourself in **Plan
 artifact** and **Attach revision**.
 
 If you chose a consultant, its findings and the coordinator's responses are
-listed with the plan. Read them, then **Approve revision** or **Reject
+listed with the plan. When the policy names several consultant roles (for
+example design, security and test), each reviews on its own, the review lists
+each role's state, and every finding names its role; the round closes when
+every role has reported or the round times out. Read them, then **Approve revision** or **Reject
 revision** with a **Decision note**. A blocker left unresolved needs an
 exception from you. A later revision asks you again; **Compare approved and
 proposed revisions** shows what changed.

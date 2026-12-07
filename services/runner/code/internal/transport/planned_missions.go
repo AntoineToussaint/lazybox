@@ -145,7 +145,17 @@ func wireSubject(st missionv2.State, r missionv2.Round) *pb.MissionReviewSubject
 func (s *Service) CreatePlannedMission(ctx context.Context, r *pb.CreatePlannedMissionRequest) (*pb.PlannedMission, error) {
 	var members []missionv2.Start
 	for _, m := range r.Members {
-		members = append(members, missionv2.Start{Key: m.GetKey(), Repository: m.GetRepositoryId(), Branch: m.GetBranch()})
+		repository := m.GetRepositoryId()
+		if repository == "" && m.GetIdentity() != "" {
+			// A repository chosen in the catalog, as New workspace chooses it:
+			// added or cloned first, so a retry finds the same repository.
+			id, err := s.Bench.CatalogRepository(ctx, m.GetIdentity())
+			if err != nil {
+				return nil, pilotError(err)
+			}
+			repository = id
+		}
+		members = append(members, missionv2.Start{Key: m.GetKey(), Repository: repository, Branch: m.GetBranch()})
 	}
 	var origin *sources.Origin
 	if r.Origin != nil {
@@ -160,7 +170,7 @@ func (s *Service) CreatePlannedMission(ctx context.Context, r *pb.CreatePlannedM
 			origin = ws.Origin
 		}
 	}
-	st, err := s.Bench.CreatePlanned(ctx, r.RequestKey, missionv2.Creation{Members: members, Origin: origin, Deliverable: r.Deliverable, Supervised: r.Supervised, MaxRunning: r.MaxRunningTasks, Title: r.Title, Goal: r.Goal, Source: r.SourceCollectionId, Profile: r.ProfileId, Model: r.Model, Permission: r.Permission, SpendCap: r.SpendCapMicrousd, DeliveryReview: r.DeliveryReview, ConsultantProfile: r.ConsultantProfileId, ConsultantModel: r.ConsultantModel})
+	st, err := s.Bench.CreatePlanned(ctx, r.RequestKey, missionv2.Creation{Members: members, Origin: origin, Deliverable: r.Deliverable, Supervised: r.Supervised == nil || *r.Supervised, MaxRunning: r.MaxRunningTasks, Title: r.Title, Goal: r.Goal, Source: r.SourceCollectionId, Profile: r.ProfileId, Model: r.Model, Permission: r.Permission, SpendCap: r.SpendCapMicrousd, DeliveryReview: r.DeliveryReview, ConsultantProfile: r.ConsultantProfileId, ConsultantModel: r.ConsultantModel})
 	if err != nil {
 		return nil, pilotError(err)
 	}

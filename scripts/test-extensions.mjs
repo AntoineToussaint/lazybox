@@ -215,6 +215,8 @@ async function scenario(browser, scheme, full) {
     await panel.getByRole('button', { name: 'Back to extensions' }).click();
     await expect(catalog.getByRole('button', { name: 'Details for Model catalog' })).toBeFocused();
     await catalog.getByRole('button', { name: 'Open Agent board page', exact: true }).click();
+    // The catalog's own Install buttons stay on screen until the page has switched: wait for the board's page first.
+    await expect(panel.getByRole('heading', { name: 'Agent board', exact: true })).toBeVisible();
     await panel.getByRole('button', { name: 'Install', exact: true }).click();
   } else {
     // Approved already (the Runner keeps it): show the board, from the panel's own picker if it shows another.

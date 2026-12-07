@@ -7,7 +7,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/preferences"
 )
 
-// AboutSuggestion is one profile entry Clone Me's interview proposes
+// AboutSuggestion is one profile entry Know Me's learning proposes
 // (ABOUT_YOU.md, "Learned, then confirmed"). It is a draft: the person
 // accepts it in the interview and saves before any agent is told it.
 type AboutSuggestion struct {

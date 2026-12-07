@@ -9,7 +9,10 @@ import (
 	"testing"
 )
 
-//go:embed testdata/disk-cleanup testdata/edit-messages testdata/model-catalog
+// mission-planning is version 1.0.0 as Lazybox shipped it (#186), an older
+// version of an example it still ships: a Runner start updates it.
+//
+//go:embed testdata/disk-cleanup testdata/edit-messages testdata/model-catalog testdata/mission-planning
 var folders embed.FS
 
 func Install(t *testing.T, dir, id string) {

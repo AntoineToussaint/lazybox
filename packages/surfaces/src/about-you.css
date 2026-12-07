@@ -4,7 +4,7 @@
 .about-expertise-row input{min-width:0}
 .about-expertise > button{display:inline-flex;align-items:center;gap:4px}
 
-/* Teach Clone Me: entries learned from the person's messages, each with its quote. */
+/* Entries learned from the person's messages (Know Me) or proposed by agents, each with its quote. */
 .about-suggestions ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .about-suggestions li{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .about-suggestions li > div{display:flex;flex-direction:column;gap:2px;min-width:0}

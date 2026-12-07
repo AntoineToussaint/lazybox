@@ -20,6 +20,8 @@ import type { useChatScroll } from './useChatScroll';
 import type { TranscriptMessage } from './transcript-model';
 import type { useTranscript } from './useTranscript';
 import { PanelShownContext } from './useAttention';
+import { RememberChipsContext } from './RememberChip';
+import { chipsByMessage } from './remember-chip-model';
 
 type ChatScroll = ReturnType<typeof useChatScroll>;
 type Transcript = ReturnType<typeof useTranscript>;
@@ -90,6 +92,9 @@ export function MessageArea({ api, session, sessionID, transcript, scroll, spoke
   const shown = useContext(PanelShownContext);
   useRevealRequests(sessionID, shown && !transcript.loading && !transcript.partial && conversation.length > 0, scroll.revealMessage);
   const handoffWorkspace = session?.collectionId;
+  // "Remember?" chips under the person's messages, as the session lists them.
+  const chipList = session?.rememberChips;
+  const rememberChips = useMemo(() => ({ chips: chipsByMessage(chipList), api, onError }), [chipList, api, onError]);
   const sourceHost = useRef({ api, handoffWorkspace, onOpenHandoff, onError });
   sourceHost.current = { api, handoffWorkspace, onOpenHandoff, onError };
   const openSource = useCallback(async (source: RevealMessageRequest) => {
@@ -121,7 +126,7 @@ export function MessageArea({ api, session, sessionID, transcript, scroll, spoke
         <div className="messages-content" ref={scroll.contentRef}>
           {transcript.loading && !conversation.length && <ConversationLoading replay={transcript.replay}/>}
           {!transcript.loading && !transcript.error && !spoken && <EmptyConversation agentName={agentName}/>}
-          <MessageScopeProvider scope={artifactScope}><ToolLineContext.Provider value={toolScope}><ConversationSourceContext.Provider value={onOpenHandoff && handoffWorkspace ? openSource : undefined}><MessageList conversationId={session?.conversationId || sessionID} key={session?.conversationId || sessionID} messages={spoken ? conversation : []} visible={scroll.visibleMessages} end={scroll.end} agentName={agentName} onOpenFile={onOpenFile} onShowEarlier={scroll.showEarlier} nameFor={nameFor} checkpoints={checkpoints} sessionId={sessionID} onReveal={scroll.revealMessage} onHandoff={onHandoff} onBranch={onBranch} onEdit={onEdit} detail={detail} alwaysShowTime={alwaysShowTime} loadingEarlier={transcript.partial && transcript.loading}/></ConversationSourceContext.Provider></ToolLineContext.Provider></MessageScopeProvider>
+          <MessageScopeProvider scope={artifactScope}><RememberChipsContext.Provider value={rememberChips}><ToolLineContext.Provider value={toolScope}><ConversationSourceContext.Provider value={onOpenHandoff && handoffWorkspace ? openSource : undefined}><MessageList conversationId={session?.conversationId || sessionID} key={session?.conversationId || sessionID} messages={spoken ? conversation : []} visible={scroll.visibleMessages} end={scroll.end} agentName={agentName} onOpenFile={onOpenFile} onShowEarlier={scroll.showEarlier} nameFor={nameFor} checkpoints={checkpoints} sessionId={sessionID} onReveal={scroll.revealMessage} onHandoff={onHandoff} onBranch={onBranch} onEdit={onEdit} detail={detail} alwaysShowTime={alwaysShowTime} loadingEarlier={transcript.partial && transcript.loading}/></ConversationSourceContext.Provider></ToolLineContext.Provider></RememberChipsContext.Provider></MessageScopeProvider>
           {scroll.end<conversation.length && <button type="button" className="show-earlier" onClick={scroll.showLater}>Show later messages</button>}
           {session?.fault && !limited && <FaultBanner key={JSON.stringify([sessionID, session.fault, conversation.findLast(message => message.type === 'failure')?.id])} onContinueTurn={onContinueTurn} api={api} session={session} sessionID={sessionID} onError={onError}/>}
           <PendingRequests enableFullAccess={enableFullAccess} api={api} session={session} sessionID={sessionID} agentName={agentName} onError={onError}/>

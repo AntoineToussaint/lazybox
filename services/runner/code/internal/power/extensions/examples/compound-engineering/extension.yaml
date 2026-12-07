@@ -1,9 +1,9 @@
 lazybox: 1
-name: Compound Engineering
-version: 1.2.0
-description: Turn lessons from archived work into proposed edits to repository instructions, with conversation evidence and a way to verify each change.
+name: Lessons
+version: 1.4.0
+description: "Compound Engineering: review closed work for lessons with you, then accept each proposed edit to the repository instructions as a pull request, with its conversation evidence."
 author: Lazybox
 category: Improve Agent Work
-keywords: [retrospective, agent instructions, documentation]
-caption: After archiving a conversation or workspace, open Artifacts to review the proposed documentation edits.
+keywords: [compound engineering, retrospective, agent instructions, documentation, learning]
+caption: Close or archive work and review it for lessons; accept, edit or reject each proposal in Settings → Learning, and apply the accepted ones as a pull request.
 grants: [review:archives]

@@ -1,9 +1,9 @@
 lazybox: 1
-name: Clone Me
-version: 1.1.0
-description: Teach agents your working preferences in your own words and choose which routine questions they can answer for you.
+name: Know Me
+version: 2.0.0
+description: Tell your agents who you are and how you work, in short items you can edit, and let them answer routine questions for you.
 author: Lazybox
 category: Improve Agent Work
-keywords: [coding style, preferences, answer questions]
-caption: Choose Teach Clone Me after enabling it, review the suggested preferences, then save the ones your agents should use.
+keywords: [coding style, preferences, answer questions, about you]
+caption: Open Know Me after enabling it, review what it learned from your conversations, and see every routine question it answered for you.
 grants: [answer:preferences]

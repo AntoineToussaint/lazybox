@@ -54,7 +54,7 @@ func TestTheProfileSavesWithTheSettingsAndAnOlderClientKeepsIt(t *testing.T) {
 	}
 }
 
-// Clone Me's interview learns the profile: it proposes entries that quote
+// Know Me's interview learns the profile: it proposes entries that quote
 // the person, saves none of them, and saving the interview writes the one
 // profile Settings → Agents edits.
 func TestTheInterviewProposesProfileEntriesAndSavesOnlyWhatThePersonAccepts(t *testing.T) {

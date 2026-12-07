@@ -9,6 +9,26 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-07.3',
+    date: '2026-12-07',
+    title: 'Learning: Know Me and Lessons',
+    items: [
+      { title: 'Clone Me is now Know Me', body: 'One page replaces the old dialog: who you are (the same About you as Settings), your style, verification and what to ask you about as short items that show where each came from, with Edit and Delete. *Answer routine questions for me* is a switch, and a log shows each question it answered for you, why, and those it left to you.' },
+      { title: 'Compound Engineering is now Lessons', body: 'Settings → Learning gathers every proposed lesson from every workspace in one inbox, with its evidence. Accept turns repository lessons into a pull request editing AGENTS.md, from a fresh workspace, never your checkout; Reject is remembered; a review that finds nothing says so.' },
+      { title: 'Review work for lessons when you close it', body: 'Archiving or deleting a workspace, or archiving a conversation, asks whether to review it first. Yes opens a conversation that summarizes the work and proposes instruction edits for you to approve; *Review for lessons* in the menus starts one any time.' },
+      { title: 'Remember a rule when you say it', body: 'When you state a lasting rule in a conversation, a chip under your message offers to remember it for this repository (a lesson to approve) or just for you (Know Me).' },
+    ],
+  },
+  {
+    id: '2026-12-07.2',
+    date: '2026-12-07',
+    title: 'Bundled extensions stay current',
+    items: [
+      { title: 'Bundled extensions update themselves', body: 'An extension Lazybox ships that you installed and never changed now moves to the version Lazybox ships, keeping what you allowed it; anything new it asks for waits for your approval. Settings → Extensions says *Lazybox updated N extensions*, each from old to new name and version.' },
+      { title: 'Your edits are kept', body: 'An extension you changed is never updated for you: its page says *Update available: you edited this extension*. **Show the difference** compares your copy with the shipped one, and **Replace with the shipped version** keeps your copy in the extensions folder\'s `.retired` folder.' },
+    ],
+  },
+  {
     id: '2026-12-07.1',
     date: '2026-12-07',
     title: 'Shared workspace instructions',

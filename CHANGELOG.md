@@ -23,6 +23,18 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-07.3] - 2026-12-07 · Learning: Know Me and Lessons
+
+- **Clone Me is now Know Me** One page replaces the old dialog: who you are (the same About you as Settings), your style, verification and what to ask you about as short items that show where each came from, with Edit and Delete. *Answer routine questions for me* is a switch, and a log shows each question it answered for you, why, and those it left to you.
+- **Compound Engineering is now Lessons** Settings → Learning gathers every proposed lesson from every workspace in one inbox, with its evidence. Accept turns repository lessons into a pull request editing AGENTS.md, from a fresh workspace, never your checkout; Reject is remembered; a review that finds nothing says so.
+- **Review work for lessons when you close it** Archiving or deleting a workspace, or archiving a conversation, asks whether to review it first. Yes opens a conversation that summarizes the work and proposes instruction edits for you to approve; *Review for lessons* in the menus starts one any time.
+- **Remember a rule when you say it** When you state a lasting rule in a conversation, a chip under your message offers to remember it for this repository (a lesson to approve) or just for you (Know Me).
+
+## [2026-12-07.2] - 2026-12-07 · Bundled extensions stay current
+
+- **Bundled extensions update themselves** An extension Lazybox ships that you installed and never changed now moves to the version Lazybox ships, keeping what you allowed it; anything new it asks for waits for your approval. Settings → Extensions says *Lazybox updated N extensions*, each from old to new name and version.
+- **Your edits are kept** An extension you changed is never updated for you: its page says *Update available: you edited this extension*. **Show the difference** compares your copy with the shipped one, and **Replace with the shipped version** keeps your copy in the extensions folder's `.retired` folder.
+
 ## [2026-12-07.1] - 2026-12-07 · Shared workspace instructions
 
 - **One instructions file across workspaces** Install Workspace instructions to link an existing AGENTS.md or maintain one in Lazybox. Existing and new workspaces share symlinks to the source; a file picker and per-workspace status show what is linked, skipped or unavailable.

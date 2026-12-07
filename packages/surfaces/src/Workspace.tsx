@@ -81,7 +81,9 @@ import { LayoutImportDialog, useLayoutFiles } from './layout-files';
 import { requestAsk } from './help-requests';
 import { useProvideConversationOpeners } from './conversation-requests';
 import { ReviewActions } from './ReviewActions';
+import { LessonReviewActions } from './LessonReview';
 import { useConversationRequests, useReviewHost } from './review-client';
+import { focusKnowMeEntry } from './know-me-focus';
 import { useWorkspaceReview } from './useWorkspaceReview';
 import { reviewTabBadge } from './review-model';
 import { requestArtifactWindow, selectMission, useMissionsPageHost } from './navigate-requests';
@@ -545,6 +547,8 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
     return true;
   };
   const manageExtensions = () => { setExtensionPage(undefined); setSurface('extensions'); };
+  /** Know Me's page, on the log entry asked for ("Answered by Know Me · Why?" in a conversation). */
+  const openKnowMe = (entry?: unknown) => { if (typeof entry === 'string' && entry) focusKnowMeEntry(entry); setExtensionPage('clone-me'); setSurface('extensions'); };
   /** Agents asked for by the person (Panels, the palette): back under Workspaces, unfolded, on every page of every workspace. */
   const bringBackAgents = () => {
     if (locked) return '';
@@ -1089,6 +1093,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
     ...tabSlots,
     'layout.add': { run: () => { const group = dock.current?.activeGroup(); if (group) openAddMenu(group.id); }, enabled: () => hasActive() && canAdd(dock.current?.activeGroup()) },
     'layout.reset-all': { run: () => resetEverything(), enabled: () => true },
+    'know-me.open': { run: openKnowMe, enabled: () => !fixedWorkspaceId },
   } as Parameters<typeof useActions>[0]);
   /** Whether a group has a `+`: not the sidebar (its panels are the workspace list), and not a group in a window of its own. */
   const canAdd = (group?: { panels: Panel[]; location: string }) => !!group && group.location !== 'popout' && !group.panels.every(panel => sidebarKinds.has(panel.kind));
@@ -1315,6 +1320,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
     {quickOpen && workbench && <QuickOpen key={workbench.workspaceId} workbench={workbench} onClose={() => setQuickOpen(false)}/>}
     {quickLook && workspaceID && <FilePreview key={`${workspaceID}:${quickLook.path}`} workspaceId={workspaceID} reference={quickLook} viewState={viewState} onClose={() => setQuickLook(undefined)}/>}
     {!missionOpen && workspaceID && <ReviewActions workspaceId={workspaceID} sessionId={page.selection.collectionId === workspaceID ? page.selection.sessionId : ''}/>}
+    {!missionOpen && workspaceID && <LessonReviewActions workspaceId={workspaceID} session={page.selection.collectionId === workspaceID ? info?.sessions.find(session => session.id === page.selection.sessionId) : undefined}/>}
     {importing !== null && <LayoutImportDialog initial={importing} onClose={() => setImporting(null)} onImported={layout => { applyLayout(layout); showToast({ id: 'layout-file', tone: 'info', title: `Imported “${layout.name}”`, body: `${layout.file}.yaml in your layouts folder`, timeout: 3600 }); }}/>}
     <PowerLayer workspaceId={missionOpen ? '' : workspaceID} selection={missionOpen ? emptyTarget() : { collectionId: page.selection.collectionId || workspaceID, sessionId: page.selection.sessionId }} primary={!fixedWorkspaceId && ownWindows} host={host} viewState={viewState}
       onSelect={target => select({ ...target, commandId: '' })} onShowSession={target => showSession({ ...target, commandId: '' })}

@@ -11,6 +11,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent/agenttest"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/power"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/artifacts"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 )
 
@@ -101,7 +102,7 @@ func TestCloneMeRemembersOnlyConfirmedPreferences(t *testing.T) {
 	}
 	select {
 	case op := <-a.Session.Applied:
-		if op.Kind != agent.Answer || op.RequestID != "again" || op.Origin == nil || op.Origin.From != "Clone Me" || op.Answers["style"][0] != "camelCase" {
+		if op.Kind != agent.Answer || op.RequestID != "again" || op.Origin == nil || op.Origin.From != "Know Me" || op.Answers["style"][0] != "camelCase" {
 			t.Fatalf("wrong response %+v", op)
 		}
 	case <-time.After(time.Second):
@@ -150,8 +151,8 @@ func (a archiveAdapter) Open(ctx context.Context, o agent.Open) (agent.Session, 
 	return s, err
 }
 
-func TestCompoundEngineeringReviewsAnArchiveOnce(t *testing.T) {
-	for _, scope := range []string{"conversation", "workspace", "workspace with no lesson"} {
+func TestLessonsReviewAnArchiveOnce(t *testing.T) {
+	for _, scope := range []string{"conversation", "workspace", "workspace with no lesson", "workspace with an invalid proposal"} {
 		t.Run(scope, func(t *testing.T) {
 			s, _ := collectionService(t)
 			ctx := context.Background()
@@ -243,12 +244,15 @@ func TestCompoundEngineeringReviewsAnArchiveOnce(t *testing.T) {
 				t.Fatalf("archive review missing scoped evidence: %s", reviewer.Open.Context)
 			}
 			request := <-reviewer.Applied
-			if !strings.Contains(request.Text, "NO_CHANGE") {
-				t.Fatalf("reviewer has no way to decline a proposal: %s", request.Text)
+			if !strings.Contains(request.Text, "NO_CHANGE") || !strings.Contains(request.Text, `"schema":"lessons.v1"`) {
+				t.Fatalf("reviewer has no way to decline, or to propose lessons one by one: %s", request.Text)
 			}
-			reply := "Add a verification instruction to AGENTS.md."
-			if scope == "workspace with no lesson" {
+			reply := "```json\n" + `{"schema":"lessons.v1","outcome":"proposals","summary":"The gate was missed.","proposals":[{"id":"gate","title":"Verify checks with the gate","scope":"repository","target":{"path":"api/checks/AGENTS.md"},"edit":{"text":"- Verify with the repository gate."},"evidence":[{"quote":"Always verify changes to api/checks/verify.go with the repository gate.","conversation":"c1","turn":3}]}]}` + "\n```"
+			switch scope {
+			case "workspace with no lesson":
 				reply = "NO_CHANGE"
+			case "workspace with an invalid proposal":
+				reply = "Add a verification instruction to AGENTS.md."
 			}
 			reviewer.Events <- agent.Event{Type: "message_delta", Text: reply}
 			reviewer.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
@@ -258,22 +262,34 @@ func TestCompoundEngineeringReviewsAnArchiveOnce(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if scope == "workspace with no lesson" {
-					if len(docs) != 0 {
-						t.Fatalf("an archive without a new lesson published an artifact: %+v", docs)
-					}
-					_, receipt, err := s.Bench.History.ClaimAction(ctx, "archive-review/"+power.EventWorkspaceArchived+"/"+ws.Id+"//")
+				if len(docs) == 1 && strings.HasPrefix(docs[0].Title, "Lessons · ") {
+					doc, err := s.Bench.Artifacts.Get(ws.Id, docs[0].ID, 0)
 					if err != nil {
 						t.Fatal(err)
 					}
-					if string(receipt) == "done" {
+					if scope == "workspace with an invalid proposal" {
+						// Refused with its reason, and the failure is the visible result.
+						if doc.Format != "markdown" || !strings.Contains(doc.Content, "The archive review could not finish.") || !strings.Contains(doc.Content, "lessons.v1") {
+							t.Fatalf("an invalid review: %+v", doc)
+						}
 						break
 					}
-				} else if len(docs) == 1 && strings.Contains(docs[0].Title, "Compound Engineering") {
+					lessons, err := artifacts.ParseLessons(doc.Content)
+					if err != nil || doc.Format != "json" {
+						t.Fatalf("not a lessons.v1 report: %v %s", err, doc.Content)
+					}
+					if scope == "workspace with no lesson" {
+						// No new lesson is recorded, never silence.
+						if lessons.Outcome != artifacts.LessonsNone || len(lessons.Proposals) != 0 {
+							t.Fatalf("no lesson: %+v", lessons)
+						}
+					} else if lessons.Outcome != artifacts.LessonsProposed || lessons.Proposals[0].Target.Path != "api/checks/AGENTS.md" || lessons.Proposals[0].Evidence[0].Turn != 3 {
+						t.Fatalf("proposals: %+v", lessons)
+					}
 					break
 				}
 				if time.Now().After(deadline) {
-					t.Fatalf("missing proposal: %+v", docs)
+					t.Fatalf("missing review result: %+v", docs)
 				}
 				time.Sleep(time.Millisecond)
 			}
@@ -338,7 +354,7 @@ func TestCloneMeInterviewAndNewQuestionConsultation(t *testing.T) {
 	finish("snake_case")
 	select {
 	case op := <-source.Applied:
-		if op.Kind != agent.Answer || op.Answers["style"][0] != "snake_case" || op.Origin.From != "Clone Me" {
+		if op.Kind != agent.Answer || op.Answers["style"][0] != "snake_case" || op.Origin.From != "Know Me" {
 			t.Fatalf("unexpected response %+v", op)
 		}
 	case <-ctx.Done():

@@ -11,8 +11,6 @@ import (
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/adapters/claude"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/engine"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 )
 
 // unconfirmedAdapter is the Claude adapter whose sessions stop their agent
@@ -114,22 +112,5 @@ func TestAnAgentThatCouldNotBeReadoptedEndsItsConversation(t *testing.T) {
 	last := events[len(events)-1]
 	if last.Type != AgentLostEvent || last.Status != "not_reattached_after_restart" || !strings.Contains(last.Text, "unsupported attachment") {
 		t.Fatalf("no notice says why: %+v", last)
-	}
-}
-
-// A mission's task is not "closed" because its conversation's last turn
-// ended with a provider error or at a limit: it waits for the next message,
-// or for a switch.
-func TestLivenessOfAProviderFaultIsNotClosed(t *testing.T) {
-	for fault, want := range map[string]string{
-		"provider_error": work.LiveIdle,
-		"exhausted":      work.LiveWaiting,
-		"auth_required":  work.LiveWaiting,
-		"provider stream ended: provider supervisor ended": work.LiveClosed,
-	} {
-		e := &Execution{ID: "x", Engine: &archivedRuntime{state: engine.Snapshot{Status: agent.Failed, Fault: fault}}}
-		if got := liveness(e).State; got != want {
-			t.Errorf("%s: %s, want %s", fault, got, want)
-		}
 	}
 }

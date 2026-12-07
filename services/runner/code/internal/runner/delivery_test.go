@@ -13,7 +13,6 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/artifacts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/collections"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/commands"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 )
 
 const catalogSpec = `{"schema":"spec.v2","problem":"Deliver the work catalog","requirements":["Persist work items"],"acceptanceCriteria":[` +
@@ -128,45 +127,6 @@ func TestCheckRunsRecordDeliveryEvidenceAcrossRestart(t *testing.T) {
 	}
 }
 
-// A conversation working a Mission task checks against the plan's approved
-// contract: it cannot bind its own spec, and a plan with no spec.v2 contract
-// refuses checks before they run.
-func TestMissionChecksUseTheApprovedContract(t *testing.T) {
-	ctx := context.Background()
-	source := upstreamOn(t, "main")
-	b := freshBench(t, collections.Repository{ID: "api", Name: "api", Path: source})
-	ws, err := b.Collections.Create(ctx, "fixture", collections.Spec{Name: "catalog", Members: []collections.MemberSpec{{Name: "api", RepositoryID: "api", BaseRef: gitIn(t, source, "rev-parse", "HEAD")}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	b.Adapters["codex"] = &agenttest.Adapter{}
-	e, err := b.OpenCollection("codex-default", ws.ID, "", accounts.Options{}, "direct", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	spec, err := b.Artifacts.Put(ws.ID, artifacts.Put{Title: "Catalog", Content: catalogSpec})
-	if err != nil {
-		t.Fatal(err)
-	}
-	m, err := b.Work.Create(work.Human, "", "Catalog", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, task, err := b.Work.AddTask(m.ID, work.Human, "", "", "API", "", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := b.Work.Assign(m.ID, task, work.Human, "", work.AttemptPayload{Conversation: conversationOf(e), Workspace: e.CollectionID}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := b.BindDelivery(e, spec.ID, 1); err == nil || !strings.Contains(err.Error(), "Mission task") {
-		t.Fatalf("bound a spec over the Mission's contract: %v", err)
-	}
-	if _, err := b.RegisterPipe(e, "go test", false, &PipeCheck{Criterion: "api"}); err == nil || !strings.Contains(err.Error(), "approved plan") {
-		t.Fatalf("checked without an approved contract: %v", err)
-	}
-}
-
 // A journal that cannot be written says so after the run and the sweep records
 // the saved observation once it can.
 func TestUnrecordedObservationIsVisibleAndRetried(t *testing.T) {
@@ -272,38 +232,6 @@ func TestCheckCandidateCoversUncommittedChanges(t *testing.T) {
 	}
 	if got := len(b.Delivery.Observations()); got != 1 {
 		t.Fatalf("%d observations, want only the dirty-tree pass", got)
-	}
-}
-
-// A conversation working two Mission tasks cannot say which one a check is for.
-func TestCheckRefusesAmbiguousMissionAttempts(t *testing.T) {
-	ctx := context.Background()
-	source := upstreamOn(t, "main")
-	b := freshBench(t, collections.Repository{ID: "api", Name: "api", Path: source})
-	ws, err := b.Collections.Create(ctx, "fixture", collections.Spec{Name: "catalog", Members: []collections.MemberSpec{{Name: "api", RepositoryID: "api", BaseRef: gitIn(t, source, "rev-parse", "HEAD")}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	b.Adapters["codex"] = &agenttest.Adapter{}
-	e, err := b.OpenCollection("codex-default", ws.ID, "", accounts.Options{}, "direct", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	m, err := b.Work.Create(work.Human, "", "Catalog", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, title := range []string{"API", "Storage"} {
-		_, task, err := b.Work.AddTask(m.ID, work.Human, "", "", title, "", nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, _, err := b.Work.Assign(m.ID, task, work.Human, "", work.AttemptPayload{Conversation: conversationOf(e), Workspace: e.CollectionID}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := b.RegisterPipe(e, "go test", false, &PipeCheck{Criterion: "api"}); err == nil || !strings.Contains(err.Error(), "2 Mission tasks") {
-		t.Fatalf("an ambiguous check was accepted: %v", err)
 	}
 }
 

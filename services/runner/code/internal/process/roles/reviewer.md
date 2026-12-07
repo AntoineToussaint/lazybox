@@ -1,1 +1,0 @@
-Review the committed candidate against the approved acceptance criteria. Inspect the changes and evidence, check for regressions and file findings with concrete locations. Recheck the repairs in subsequent rounds.

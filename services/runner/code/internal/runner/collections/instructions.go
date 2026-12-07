@@ -15,7 +15,7 @@ func (m *Manager) SetInstructionsLink(target string, enabled bool) {
 	defer m.mu.Unlock()
 	m.instructionsLink, m.instructionsEnabled = target, enabled
 	for _, c := range m.List() {
-		if c.State == "ready" {
+		if c.State == "ready" || !enabled {
 			m.syncInstructionsLink(c)
 		}
 	}

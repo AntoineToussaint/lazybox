@@ -128,10 +128,20 @@ func TestWorkspaceInstructionsExtension(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantFile(workspaceFile, "One managed file.")
+	archived, err := b.Collections.Create(ctx, "archived", collections.Spec{Name: "Archived workspace"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	archivedFile := filepath.Join(archived.Root, "AGENTS.md")
+	wantFile(archivedFile, "One managed file.")
+	if _, err := b.Collections.Archive(archived.ID, b.Active); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := f.client.SetExtensionEnabled(ctx, &pb.SetExtensionEnabledRequest{Id: id}); err != nil {
 		t.Fatal(err)
 	}
 	assertAbsent(workspaceFile)
 	assertAbsent(laterFile)
+	assertAbsent(archivedFile)
 	wantFile(ownFile, "Keep this workspace's rules.")
 }

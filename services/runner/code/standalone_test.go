@@ -6,6 +6,7 @@ import (
 	goruntime "runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/installation"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/restart"
@@ -106,5 +107,26 @@ func TestServeNamesTheReleasesDocumentationWhenPresent(t *testing.T) {
 	o, _ = parseStandalone(nil, getenvOf(map[string]string{"HOME": "/h"}), &runtime)
 	if o.environment()["LAZYBOX_V2_DOCS_DIR"] != runtime.Docs() {
 		t.Fatalf("docs %q, want %q", o.docs, runtime.Docs())
+	}
+}
+
+// The Dev Runner of 2026-12-07 hung in its stop, waiting on a window's live
+// stream, and held Dev's launch lock. Stopping is bounded: past its limit the
+// Runner exits anyway.
+func TestStoppingIsBoundedWhenAConnectionNeverEnds(t *testing.T) {
+	never := make(chan struct{})
+	defer close(never)
+	start := time.Now()
+	if stopWithin(func() { <-never }, 50*time.Millisecond) {
+		t.Fatal("a stop that never returns was reported as done")
+	}
+	if waited := time.Since(start); waited > 2*time.Second {
+		t.Fatalf("waited %s for a stop bounded at 50ms", waited)
+	}
+	if !stopWithin(func() {}, time.Second) {
+		t.Fatal("a stop that returns was reported as stuck")
+	}
+	if stopLimit > 30*time.Second {
+		t.Fatalf("stopLimit %s outlasts the launcher's wait for the lock (30 s)", stopLimit)
 	}
 }

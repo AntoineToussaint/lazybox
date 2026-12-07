@@ -530,6 +530,62 @@ export function leftoverDevDesktops(processList, environmentRoot, paths) {
   }
   return pids;
 }
+/** How long a Runner asked to stop may take before it is ended. */
+export const RUNNER_STOP_LIMIT_MS = 20_000;
+/** The processes holding `file` open (the Runner's state lock is held by the Runner alone). */
+export async function lockHolders(file) {
+  return new Promise(resolve => execFile('lsof', ['-t', '--', file], (error, stdout) => {
+    // lsof exits 1 when nobody holds the file.
+    resolve(String(stdout || '').split('\n').map(Number).filter(pid => Number.isSafeInteger(pid) && pid > 0 && pid !== process.pid));
+  }));
+}
+/**
+ * Asks the Runner to stop (SIGINT) and waits for it, at most `limitMs`; past
+ * that it is ended, so a Runner stuck in its shutdown never keeps the launch
+ * lock (and an update) waiting. `runner` is what the launcher spawned: the
+ * Runner itself, or `codefly run`, which starts the Runner in a process group
+ * of its own. So the Runner is also found by what it holds, its state lock
+ * (`lockFile`, state/runner.lock), and ended if it outlives the launcher's
+ * child. Agents, their commands and terminals live in session hosts, each in
+ * a session of its own and never holding that lock: they keep running.
+ */
+export async function stopRunner(runner, finished, { limitMs = RUNNER_STOP_LIMIT_MS, lockFile, holders = lockHolders, log = message => console.error(message) } = {}) {
+  if (!runner?.pid || !finished) return finished;
+  const deadline = Date.now() + limitMs;
+  if (runner.exitCode === null && !runner.signalCode) {
+    try { runner.kill('SIGINT'); } catch { /* already gone */ }
+  }
+  let timer;
+  const late = new Promise(resolve => { timer = setTimeout(() => resolve(true), limitMs); });
+  const stuck = await Promise.race([finished.then(() => false), late]);
+  clearTimeout(timer);
+  if (stuck) {
+    log(`The Runner (pid ${runner.pid}) did not stop within ${Math.round(limitMs / 1000)} s; ending it. Agents, commands and terminals keep running in their session hosts.`);
+    try { process.kill(-runner.pid, 'SIGKILL'); }
+    catch (error) { if (error.code !== 'ESRCH') throw error; }
+  }
+  const result = await finished;
+  if (!lockFile) return result;
+  // The launcher's child is gone; a Runner it started elsewhere may not be.
+  let left = await holders(lockFile);
+  while (left.length && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+    left = await holders(lockFile);
+  }
+  if (left.length) {
+    log(`A Runner (pid ${left.join(', ')}) still holds ${lockFile} after stopping; ending it. Agents, commands and terminals keep running in their session hosts.`);
+    for (const pid of left) {
+      try { process.kill(pid, 'SIGKILL'); }
+      catch (error) { if (error.code !== 'ESRCH') throw error; }
+    }
+    for (const end = Date.now() + 5000; left.length && Date.now() < end;) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      left = await holders(lockFile);
+    }
+    if (left.length) throw new Error(`A Runner (pid ${left.join(', ')}) still holds ${lockFile}`);
+  }
+  return result;
+}
 /** Asks each process to stop and waits until all are gone; throws naming those still running after `limitMs`. */
 export async function stopProcesses(pids, limitMs = 10_000) {
   const left = new Set();
@@ -697,9 +753,8 @@ async function launch(environmentRoot, channel, { validate = false, prepared = f
     failure = error;
   } finally {
     control?.close();
-    runner?.kill('SIGINT');
     const settled = await Promise.allSettled([
-      stopProcessGroup(desktop), stopProcessGroup(worker), cliWatch?.close(), ui?.server.close(), finished,
+      stopRunner(runner, finished, { lockFile: join(paths.state, 'runner.lock') }), stopProcessGroup(desktop), stopProcessGroup(worker), cliWatch?.close(), ui?.server.close(),
     ]);
     process.removeListener('SIGINT', stop); process.removeListener('SIGTERM', stop);
     try { await unlock(); }

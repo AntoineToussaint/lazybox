@@ -1,8 +1,5 @@
-import { useSyncExternalStore } from 'react';
-
 export type Speaker = { id: string; name: string };
 const prefix = 'lazybox:voice-floor:';
-const focusKey = prefix + 'focus';
 const activeKey = prefix + 'active';
 export const floorLock = prefix + 'audio';
 export const replyLock = prefix + 'replies';
@@ -10,11 +7,6 @@ export const replyLock = prefix + 'replies';
 export function workspaceSpeaker(runner: string | undefined, id: string, name: string): Speaker {
   return { id: JSON.stringify([runner || '', id]), name };
 }
-export const focus = () => localStorage.getItem(focusKey) || '';
-export const acceptsSpeaker = (speaker?: Speaker) => !speaker || !focus() || focus() === speaker.id;
-export function changeFocus(id: string) { write(focusKey, id); }
-export const quickKey = (speaker: Speaker, conversation: string) => prefix + 'quick:' + JSON.stringify([speaker.id, conversation]);
-export const quickEnabled = (key: string) => localStorage.getItem(key) === '1';
 export function write(key: string, value: string) {
   localStorage.setItem(key, value);
   window.dispatchEvent(new Event(prefix));
@@ -24,7 +16,6 @@ export function subscribe(listener: () => void) {
   window.addEventListener('storage', listener);
   return () => { window.removeEventListener(prefix, listener); window.removeEventListener('storage', listener); };
 }
-export function useFloorValue(get: () => string) { return useSyncExternalStore(subscribe, get); }
 export function announceSpeaker(speaker?: Speaker) {
   const before = localStorage.getItem(prefix + 'previous');
   const id = speaker?.id || '';
@@ -33,7 +24,7 @@ export function announceSpeaker(speaker?: Speaker) {
   return speaker?.name && before !== id ? speaker.name + '. ' : '';
 }
 export function releaseSpeaker() { write(activeKey, ''); }
-export function activeSpeaker() { return localStorage.getItem(activeKey) || ''; }
+function activeSpeaker() { return localStorage.getItem(activeKey) || ''; }
 
 let stopOrphanedSpeech: (() => Promise<void>) | undefined;
 export function registerFloorRecovery(stop?: () => Promise<void>) { stopOrphanedSpeech = stop; }

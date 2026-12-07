@@ -24,6 +24,7 @@ import (
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/atomicfile"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/ownerlock"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/procid"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/codecheckpoints"
@@ -484,14 +485,14 @@ func relocateSubscriptionStore(root string, move func(string) string) (string, [
 // holds is what a relocation keeps for itself while it runs.
 type holds struct {
 	// The Runner locks it holds; a flock stays with the file through the rename.
-	runners []*os.File
+	runners []*ownerlock.Lock
 	// The channels whose launcher lock it took.
 	launchers []string
 }
 
 func (h *holds) release(root string) {
-	for _, f := range h.runners {
-		_ = f.Close()
+	for _, l := range h.runners {
+		_ = l.Release()
 	}
 	for _, channel := range h.launchers {
 		_ = os.RemoveAll(filepath.Join(root, channel, "launch.lock"))
@@ -553,23 +554,19 @@ func claim(root string) (*holds, error) {
 		}
 		state := filepath.Join(directory, "state")
 		// The Runner's own lock (work.go). Absent: no Runner ever ran here.
-		if lock, err := os.OpenFile(filepath.Join(state, "runner.lock"), os.O_RDWR, 0); err == nil {
-			if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
-				lock.Close()
-				refused.Reasons = append(refused.Reasons, fmt.Sprintf("  the %s Runner is running (it holds %s)", channel, filepath.Join(state, "runner.lock")))
-			} else {
-				held.runners = append(held.runners, lock)
-			}
+		if lock, err := ownerlock.AcquireExisting(filepath.Join(state, "runner.lock")); err == nil {
+			held.runners = append(held.runners, lock)
+		} else if errors.Is(err, ownerlock.ErrHeld) {
+			refused.Reasons = append(refused.Reasons, fmt.Sprintf("  the %s Runner is running (it holds %s)", channel, filepath.Join(state, "runner.lock")))
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return fail(err)
 		}
 		// A Runner started with another state folder on these workspaces.
 		workspaces := filepath.Join(directory, "collections", ".lazybox-collections", "lock")
-		if lock, err := os.OpenFile(workspaces, os.O_RDWR, 0); err == nil {
-			if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
-				refused.Reasons = append(refused.Reasons, fmt.Sprintf("  a Runner owns the %s workspaces (it holds %s)", channel, workspaces))
-			}
-			lock.Close()
+		if lock, err := ownerlock.AcquireExisting(workspaces); err == nil {
+			_ = lock.Release()
+		} else if errors.Is(err, ownerlock.ErrHeld) {
+			refused.Reasons = append(refused.Reasons, fmt.Sprintf("  a Runner owns the %s workspaces (it holds %s)", channel, workspaces))
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return fail(err)
 		}

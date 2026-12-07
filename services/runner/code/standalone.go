@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"syscall"
+	"time"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/installation"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/restart"
@@ -217,9 +218,36 @@ func serve(args []string) error {
 			err = errors.New("the Connect listener stopped")
 		}
 	}
-	server.Stop()
+	// Stopping waits for open streams to end (gRPC's GracefulStop, in the
+	// generated adapters, has no deadline), and a window's live streams never
+	// end by themselves: the Runner of 2026-12-07 hung there for minutes and
+	// held Dev's launch lock, so the update could not start its successor.
+	// Past stopLimit the process exits and the OS closes what is left; agents
+	// and their commands live in session hosts and are not affected.
+	// Stopgap: the bounded stop belongs in Codefly's go-grpc agent (Stop).
+	if !stopWithin(server.Stop, stopLimit) {
+		fmt.Fprintf(os.Stderr, "Lazybox Runner: connections still open %s after stopping; exiting without them\n", stopLimit)
+	}
 	clean()
 	return err
+}
+
+// stopLimit is how long stopping may wait for open connections.
+const stopLimit = 10 * time.Second
+
+// stopWithin runs stop and reports whether it returned within limit. A stop
+// still running is left behind: the process is about to exit.
+func stopWithin(stop func(), limit time.Duration) bool {
+	done := make(chan struct{})
+	go func() { stop(); close(done) }()
+	timer := time.NewTimer(limit)
+	defer timer.Stop()
+	select {
+	case <-done:
+		return true
+	case <-timer.C:
+		return false
+	}
 }
 
 // loopbackPort is a port free on localhost now. The generated listeners take

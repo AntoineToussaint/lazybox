@@ -13,6 +13,8 @@ import (
 	"strings"
 	"syscall"
 	"unicode"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/ownerlock"
 )
 
 var profileID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`)
@@ -225,15 +227,14 @@ func LockSignIn(state, id string) (release func(), err error) {
 	if !filepath.IsAbs(state) || !profileID.MatchString(id) {
 		return nil, errors.New("invalid subscription")
 	}
-	lock, err := os.OpenFile(filepath.Join(state, "accounts", id+".sign-in.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	lock, err := ownerlock.Acquire(filepath.Join(state, "accounts", id+".sign-in.lock"))
+	if errors.Is(err, ownerlock.ErrHeld) {
+		return nil, ErrSigningIn
+	}
 	if err != nil {
 		return nil, err
 	}
-	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		lock.Close()
-		return nil, ErrSigningIn
-	}
-	return func() { lock.Close() }, nil
+	return func() { _ = lock.Release() }, nil
 }
 
 // unconfirmedPath marks a saved subscription whose folder may hold another

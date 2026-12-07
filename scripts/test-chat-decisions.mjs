@@ -280,8 +280,10 @@ try{
  await page.unroute('**/Apply', rejectPermission);
  const before=fixture.mutations.length;
  await fullAccess.click();
- await expect.poll(()=>fixture.mutations.slice(before).filter(m=>m.method==='Apply').map(m=>m.body.permission?.mode||m.body.approval?.requestId)).toEqual(['yolo','full-access-command']);
- assert.equal(applied('approval').at(-1).decision,'DECISION_ACCEPT');
+ await expect.poll(()=>fixture.mutations.slice(before).filter(m=>m.method==='Apply').map(m=>m.body.permission?.mode||m.body.approval?.requestId)).toEqual(['yolo']);
+ // The Runner allows every waiting request Full access covers, this card's too: the card sends no approval of its own.
+ await expect(fullAccess).toHaveCount(0);
+ assert.equal(applied('approval').length, approvalsBefore);
  assert.equal(session.permission,'yolo');
  // A file edit has no command string. Its agent can still change permissions live.
  session.provider='claude';session.profileId='claude-default';session.permission='ask';
@@ -294,7 +296,7 @@ try{
  const editStart=fixture.mutations.length;
  await page.locator('.request.approval-card').focus();
  await page.keyboard.press('f');
- await expect.poll(()=>fixture.mutations.slice(editStart).filter(m=>m.method==='Apply').map(m=>m.body.permission?.mode||m.body.approval?.requestId)).toEqual(['yolo','edit-with-full-access']);
+ await expect.poll(()=>fixture.mutations.slice(editStart).filter(m=>m.method==='Apply').map(m=>m.body.permission?.mode||m.body.approval?.requestId)).toEqual(['yolo']);
  // Claude asks to leave its plan mode (ExitPlanMode) in a read-only conversation: accept and run with Full access, in one choice.
  session.permission='read-only';
  session.pending=[{type:'approval',requestId:'exit-plan-full-access',text:'ExitPlanMode',providerDataJson:b64({tool:'ExitPlanMode',input:{plan:'# Fix the model switch\n\n1. Report the refusal.'}})}];
@@ -303,8 +305,7 @@ try{
  await expect(fullAccess).toBeVisible();
  const planStart=fixture.mutations.length;
  await fullAccess.click();
- await expect.poll(()=>fixture.mutations.slice(planStart).filter(m=>m.method==='Apply').map(m=>m.body.permission?.mode||m.body.approval?.requestId)).toEqual(['yolo','exit-plan-full-access']);
- assert.equal(applied('approval').at(-1).decision,'DECISION_ACCEPT');
+ await expect.poll(()=>fixture.mutations.slice(planStart).filter(m=>m.method==='Apply').map(m=>m.body.permission?.mode||m.body.approval?.requestId)).toEqual(['yolo']);
  // A plan exit explicitly authorizes leaving the Runner workflow as well.
  session.permission='ask';session.workflow='plan';
  session.pending=[{type:'approval',requestId:'exit-plan-in-plan-workflow',text:'ExitPlanMode',providerDataJson:b64({tool:'ExitPlanMode',input:{plan:'# Plan'}})}];
@@ -313,7 +314,7 @@ try{
  await expect(fullAccess).toBeVisible();
  const exitStart=fixture.mutations.length;
  await fullAccess.click();
- await expect.poll(()=>fixture.mutations.slice(exitStart).filter(m=>m.method==='Apply').map(m=>m.body.permission||m.body.approval?.requestId)).toEqual([{mode:'yolo',exitPlanRequestId:'exit-plan-in-plan-workflow'},'exit-plan-in-plan-workflow']);
+ await expect.poll(()=>fixture.mutations.slice(exitStart).filter(m=>m.method==='Apply').map(m=>m.body.permission||m.body.approval?.requestId)).toEqual([{mode:'yolo',exitPlanRequestId:'exit-plan-in-plan-workflow'}]);
  // One question: double-clicking its choice answers it, once. A choose-any question only toggles.
  session.workflow='';
  const colour=(requestId,multiSelect)=>({type:'question',requestId,text:'AskUserQuestion',providerDataJson:b64({tool:'AskUserQuestion',input:{questions:[{question:'Which colour?',header:'Colour',multiSelect,options:[{label:'Red',description:'Warm'},{label:'Blue',description:'Cool'}]}]}})});

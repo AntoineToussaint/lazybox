@@ -487,7 +487,9 @@ func New(cfg Config) (*Bench, error) {
 	}
 	var groups *collections.Manager
 	if cfg.WorktreeRoot != "" {
-		groups, err = collections.New(cfg.WorktreeRoot, cfg.Repositories)
+		if err = checkWorktreeRoot(cfg.State, cfg.WorktreeRoot); err == nil {
+			groups, err = collections.New(cfg.WorktreeRoot, cfg.Repositories)
+		}
 	} else if len(cfg.Repositories) > 0 {
 		err = errors.New("repositories require an explicit worktreeRoot")
 	}

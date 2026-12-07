@@ -78,6 +78,9 @@ type Paths struct {
 	ConfigDir string
 	// OS is the platform the paths are for: "darwin" or "linux".
 	OS string
+	// SupportFrom and WorktreesFrom say where Support and Worktrees came
+	// from: FromDefault or FromStorage (storage.json).
+	SupportFrom, WorktreesFrom string
 }
 
 // Unit is the systemd unit name of the service: lazybox-runner.service for
@@ -116,7 +119,9 @@ func UserPaths(getenv func(string) string) (Paths, error) {
 }
 
 // PathsFor resolves the paths an installed release uses on goos, so either
-// layout can be checked on any machine.
+// layout can be checked on any machine. storage.json in the config directory
+// moves its data (app) and its worktrees (workspaces); a storage.json that
+// cannot be read is an error (ReadStorage).
 func PathsFor(goos string, getenv func(string) string) (Paths, error) {
 	home := getenv("HOME")
 	if home == "" {
@@ -141,17 +146,30 @@ func PathsFor(goos string, getenv func(string) string) (Paths, error) {
 		return filepath.Join(append([]string{home}, fallback...)...)
 	}
 	configHome := xdg("XDG_CONFIG_HOME", ".config")
-	p := Paths{Home: home, Label: label, ConfigDir: filepath.Join(configHome, "lazybox"), OS: goos}
+	p := Paths{Home: home, Label: label, ConfigDir: filepath.Join(configHome, "lazybox"), OS: goos, SupportFrom: FromDefault, WorktreesFrom: FromDefault}
+	storage, err := ReadStorage(p.ConfigDir)
+	if err != nil {
+		return Paths{}, err
+	}
+	// Lazybox's data is a folder of its own, named for the platform, in a
+	// parent folder: the platform's, or storage.json's "app". Only that
+	// folder is Lazybox's (uninstall --remove-data deletes it), never the
+	// parent the person named, which may hold anything.
+	var parent, name string
 	switch goos {
 	case "linux":
-		p.Support = filepath.Join(xdg("XDG_DATA_HOME", ".local", "share"), "lazybox")
+		parent, name = xdg("XDG_DATA_HOME", ".local", "share"), "lazybox"
 		p.Logs = filepath.Join(xdg("XDG_STATE_HOME", ".local", "state"), "lazybox")
 		p.Definition = filepath.Join(configHome, "systemd", "user", p.Unit())
 	default:
-		p.Support = filepath.Join(home, "Library", "Application Support", "Lazybox")
+		parent, name = filepath.Join(home, "Library", "Application Support"), "Lazybox"
 		p.Logs = filepath.Join(home, "Library", "Logs", "Lazybox")
 		p.Definition = filepath.Join(home, "Library", "LaunchAgents", label+".plist")
 	}
+	if storage.App != "" {
+		parent, p.SupportFrom = storage.App, FromStorage
+	}
+	p.Support = filepath.Join(parent, name)
 	if label != DefaultLabel {
 		// A test service never shares state, logs or a locator with the real one.
 		p.Support = filepath.Join(p.Support, "services", label)
@@ -160,6 +178,10 @@ func PathsFor(goos string, getenv func(string) string) (Paths, error) {
 	p.State = filepath.Join(p.Support, "state")
 	p.Config = filepath.Join(p.Support, "runner.config.json")
 	p.Worktrees = filepath.Join(p.Support, "workspaces")
+	if storage.Workspaces != "" {
+		// Each environment in a folder of its own: Dev and Working use theirs.
+		p.Worktrees, p.WorktreesFrom = filepath.Join(storage.Workspaces, p.RunnerName()), FromStorage
+	}
 	p.RestartRequest = filepath.Join(p.Support, "restart-request.json")
 	return p, nil
 }

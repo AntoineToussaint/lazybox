@@ -19,7 +19,8 @@ import (
 
 const itemsUsage = `Usage:
   lazybox link <pull request or issue URL> [--role delivers|mentions] [--workspace W]
-  lazybox items [--workspace W | --all]`
+  lazybox items [--workspace W | --all]
+  lazybox items wait [<pull request>] [--head SHA] [--timeout 45m]`
 
 // looksLikeItemURL tells `lazybox link URL` from `lazybox link` (the CLI on
 // PATH): a URL anywhere, with or without its scheme, or an item flag. Linking
@@ -126,6 +127,9 @@ func (c *cli) linkItem(args []string) error {
 }
 
 func (c *cli) items(args []string) error {
+	if len(args) > 0 && args[0] == "wait" {
+		return c.itemsWait(args[1:])
+	}
 	f := c.flags("items")
 	workspace := f.String("workspace", "", "the workspace (default: the one this agent works in)")
 	all := f.Bool("all", false, "all visible tracked items (inside an agent: its current workspace)")

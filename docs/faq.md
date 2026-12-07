@@ -52,7 +52,9 @@ On your Mac, in `~/Library/Application Support/Lazybox`: conversations and
 subscriptions in `state`, each workspace's git worktrees in `workspaces`. The
 Runner's log is in `~/Library/Logs/Lazybox`, and your actions and hooks in
 `~/.config/lazybox`. On a Linux Runner it is
-`~/.local/share/lazybox`. See [Install](install.md#first-run).
+`~/.local/share/lazybox`. `~/.config/lazybox/storage.json` can put it, or
+only the worktrees, elsewhere; `lazybox doctor` shows where it is. See
+[Install](install.md#first-run).
 
 ### Does it work on Linux or Windows?
 

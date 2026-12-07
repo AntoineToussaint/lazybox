@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -40,6 +41,52 @@ import (
 // network, unless the macOS firewall stops it, for the command's lifetime
 // (MaxDurationMs). The host's own loopback services are reachable too.
 const loopbackProfile = `(allow network-bind network-inbound (local ip "localhost:*"))(allow network-outbound (remote ip "localhost:*"))`
+
+// appleGitLookup bounds `xcrun --find git`. It once had five seconds, which a
+// loaded machine (CI) exceeded: the lookup failed silently, the sandbox ran
+// the /usr/bin/git launcher, which cannot load Xcode's libxcrun inside it,
+// and every git command in a verification failed. The answer is kept once
+// found, so only a Runner's first verification waits for it.
+var appleGitLookup = 2 * time.Minute
+
+// findAppleGit runs `xcrun --find git`; a test replaces it.
+var findAppleGit = func(ctx context.Context, home, tmp string) (string, error) {
+	cmd := exec.CommandContext(ctx, "/usr/bin/xcrun", "--find", "git")
+	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + home, "TMPDIR=" + tmp}
+	out, err := cmd.Output()
+	return strings.TrimSpace(string(out)), err
+}
+
+var appleGitFound struct {
+	sync.Mutex
+	path string
+}
+
+// appleGit is the Git binary Apple's selected developer tools provide, or ""
+// when there is none (no developer tools: git cannot run, inside the sandbox
+// or out). A lookup that did not answer in time is an error: a verification
+// run without it would fail every git command, with a cause nobody could read.
+func appleGit(home, tmp string) (string, error) {
+	appleGitFound.Lock()
+	defer appleGitFound.Unlock()
+	if appleGitFound.path != "" {
+		if _, err := os.Stat(appleGitFound.path); err == nil {
+			return appleGitFound.path, nil
+		}
+		appleGitFound.path = "" // the developer tools changed: look again
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), appleGitLookup)
+	defer cancel()
+	git, err := findAppleGit(ctx, home, tmp)
+	if ctx.Err() != nil {
+		return "", fmt.Errorf("could not find Apple's git for the verification sandbox: xcrun --find git did not answer within %s", appleGitLookup)
+	}
+	if err != nil || !filepath.IsAbs(git) || filepath.Base(git) != "git" {
+		return "", nil
+	}
+	appleGitFound.path = git
+	return git, nil
+}
 
 func isolateVerification(spec Spec) (Spec, error) {
 	root, err := filepath.EvalSymlinks(spec.Cwd)
@@ -83,12 +130,11 @@ func isolateVerification(spec Spec) (Spec, error) {
 		// /usr/bin/git is an xcrun launcher. Resolve Apple's selected Git
 		// before entering Seatbelt, without importing the Runner's credentials
 		// or granting access to the entire Xcode application.
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		findGit := exec.CommandContext(ctx, "/usr/bin/xcrun", "--find", "git")
-		findGit.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + home, "TMPDIR=" + tmp}
-		found, findErr := findGit.Output()
-		cancel()
-		if git := strings.TrimSpace(string(found)); findErr == nil && filepath.IsAbs(git) && filepath.Base(git) == "git" {
+		git, err := appleGit(home, tmp)
+		if err != nil {
+			return spec, err
+		}
+		if git != "" {
 			bin := filepath.Join(home, "bin")
 			if err := os.Mkdir(bin, 0700); err != nil {
 				return spec, err

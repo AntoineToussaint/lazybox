@@ -137,7 +137,10 @@ func (b *Bench) watchTurns(e *Execution) {
 				if len(repos) == 0 {
 					return nil
 				}
-				_, err := b.Checkpoints.BeginTurn(ctx, conversation, repos, op.ID, op.Text)
+				turn, err := b.Checkpoints.BeginTurn(ctx, conversation, repos, op.ID, op.Text)
+				if err == nil {
+					b.checkpointMissed(e.CollectionID, turn.Before)
+				}
 				return err
 			})
 		}

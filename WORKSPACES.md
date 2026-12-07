@@ -201,6 +201,42 @@ workspace; `WaitRepositoryRequest` reaches only the execution's own requests;
 owner's; a workspace terminal can do none of it. A conversation may have three
 requests waiting at once and make ten an hour.
 
+## Where workspace sources live
+
+A workspace's checkouts are Git worktrees. Their history, their branches and
+each checkout's own Git state (its index, its HEAD) live in the **source
+copy** they were made from, not in the workspace's folder. Delete the source
+copy and every workspace made from it breaks at once, though its files are
+still on disk.
+
+So the source copies workspaces depend on are Lazybox's own, inside the
+Runner's state at `<state>/repositories/<id>/source.git`:
+
+- **Imported from GitHub**: cloned there directly.
+- **A bare copy registered outside the state** (made by an older Lazybox, or
+  by hand, of a GitHub repository): **adopted**. Lazybox clones it into the
+  state (`git clone --bare --local`, then every ref, so commits nobody pushed
+  come too), moves each workspace checkout made from it over (its worktree
+  entry is recreated in the new copy with its branch, index and HEAD; its
+  files are not touched), then points the registration and the workspaces at
+  the new copy. New workspaces use it. The outside folder is never changed or
+  deleted: once adopted, deleting it breaks nothing.
+- **The person's own checkout registered by folder**: left where it is. It is
+  their [home checkout](#home-checkouts): their branches, logins and dev
+  servers live there, and Lazybox never changes it. Workspaces made from it
+  depend on it; deleting it is the person's call.
+
+Adoption runs when the Runner starts, for every registration, and when a bare
+copy is registered. It is one migration per repository under the workspaces'
+lock, all or nothing, and may run again. It refuses, changing nothing and
+logging why (`repositories: … kept its source copy at …`), when Git is busy in
+a checkout (an `index.lock`), when a checkout is not a worktree of that copy,
+when the copy would lack any ref, or when the destination holds something
+Lazybox did not make; the next start tries again. A registration the Runner's
+configuration names, or one that is not a GitHub repository (its identity
+depends on where its copy is), is never adopted. The code is
+`services/runner/code/internal/runner/collections/adopt.go`.
+
 ## Home checkouts
 
 A repository's **home checkout** is the person's own regular clone of it, at a
@@ -388,7 +424,10 @@ an entry of its own: the removed entry stays, hidden, because the workspaces
 made from it name its Git directory and need it to be deleted. The library persists across Runner restarts. A registered
 repository whose folder is missing at startup (moved, deleted, unmounted) is
 marked unavailable instead of stopping the Runner: every workspace still
-loads, and creating a workspace from it says why it cannot. Adding the
+loads, and creating a workspace from it says why it cannot. A folder that
+comes back at the same path (put back, re-cloned, remounted) is opened again
+the next time anything needs it: its workspaces attach sessions, start and
+delete again without a Runner restart. Adding the
 repository again fixes it: from the same path it is the same entry again; from
 a new path (the folder was moved) the working clone gets an entry of its own
 and the unavailable one is hidden, kept for the workspaces made from it. A checkout needs an
@@ -1262,8 +1301,35 @@ from the current copy (locally or `origin/<branch>`), and what differs from it
 stays as changes. A branch that was never pushed lived only in the vanished
 copy: **Repair from the base** starts it again at the workspace's base,
 keeping every file as changes, and says that commits made on it there cannot
-come back. Discarding
-removes read-only trees too (Go makes its module cache read-only): the Runner
+come back.
+
+When **no copy is left** (the repository's own clone was deleted and nothing
+else registers it), the dialog offers **Clone again**
+(`ReviveWorkspaceRepository`): the Runner clones the repository again from its
+recorded source URL to its recorded path, through the importer and with the
+account's token, then makes every ready workspace's checkout of it a worktree
+again, as Repair does. One clone serves every workspace that uses it, and
+asking again uses the copy already back. It reports each workspace: its branch
+restored from GitHub, or (never pushed) waiting for consent to start again at
+the base, then recreated there with its files as uncommitted changes. A folder
+at the recorded path that is not that repository is refused, never replaced.
+
+A broken repository does not wait for the delete dialog to be noticed. The
+Runner's **health check** (`collections/health.go`) tells apart a source clone
+that is gone, a checkout that now belongs to another repository, a separate
+clone in its place, a missing Git link and a missing folder, with read-only
+`git rev-parse` calls and no network. It runs when the Runner starts, when an
+agent opens the workspace, when a turn could not checkpoint one of its
+repositories, and after a repair; requests only read its last result. The
+workspace list carries it (`Collection.health`, broken repositories only):
+the workspace's row shows a warning mark, the open workspace a banner under
+its bar naming each repository and the cause in plain words, with **Repair**
+where it applies, **Delete workspace…** and **Details**; a turn's "not
+checkpointed" warning names the same cause instead of Git's text. Agents in
+the workspace are told, in their briefing, which repositories not to work in,
+and told again once they work.
+
+Discarding removes read-only trees too (Go makes its module cache read-only): the Runner
 makes their folders writable first, never following links. If cleanup
 fails, the workspace stays out of the live list: Recently deleted shows the
 failure until you dismiss it, which gives the workspace back. Each Runner that

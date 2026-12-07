@@ -78,7 +78,7 @@ export async function createExtensionsFake({ mutations }) {
       const effective = ext && (ext.state === 'enabled' || ext.state === 'review') ? [ext.grants.filter(g => ext.approvedGrants.includes(g)).join(), ext.hosts.filter(h => ext.approvedHosts.includes(h)).join()].join('|') : '';
       if (effective !== s.signature) { sessions.delete(token); creds.delete(s.credential); }
     }
-    return { directory: dir, extensions, examples: examples.map(x => ({ ...x, installed: extensions.some(e => e.id === x.id) })), revision: String(revision++), protocol: 1 };
+    return { directory: dir, extensions, examples: examples.map(x => ({ ...x, installed: extensions.some(e => e.id === x.id) })), retired: fake.retired, revision: String(revision++), protocol: 1 };
   }
 
   const server = createServer(async (req, res) => {
@@ -113,6 +113,8 @@ export async function createExtensionsFake({ mutations }) {
 
   const fake = {
     dir, origin, approvals, sessions, creds,
+    /** Installed extensions the Runner retired at start (no longer shipped). */
+    retired: [],
     async showSampleDiskReport() { diskReport = await readFile(join(power, '../testdata/disk-report.html'), 'utf8'); },
     /** RPCs extension credentials made, and those refused. */
     calls: [], denied: [],

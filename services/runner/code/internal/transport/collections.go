@@ -15,13 +15,30 @@ func (s *Service) collectionStore() (*collections.Manager, error) {
 	}
 	return s.Bench.Collections, nil
 }
-func wireCollection(c collections.Collection) *pb.Collection {
+
+// wireRecord is a workspace's saved record on the wire.
+func wireRecord(c collections.Collection) *pb.Collection {
 	w := &pb.Collection{ConversationOrder: c.ConversationOrder, Id: c.ID, HourlyWorkflowReview: c.HourlyWorkflowReview, Name: c.Name, WorkId: c.WorkID, Root: c.Root, State: c.State, Error: c.Error, OwnerExecutionId: c.OwnerExecutionID, OwnershipUncertain: c.OwnershipUncertain, OwnerExecutionIds: c.OwnerExecutionIDs, CreatedAtUnixMillis: c.CreatedAt}
 	if c.Origin != nil {
 		w.Origin = &pb.ItemRef{Provider: c.Origin.Provider, Key: c.Origin.Key}
 	}
 	for _, m := range c.Members {
 		w.Members = append(w.Members, &pb.CollectionWorktree{Spec: &pb.WorktreeSpec{Name: m.Name, RepositoryId: m.RepositoryID, BaseRef: m.BaseRef, Branch: m.Branch}, Path: m.Path, BaseCommit: m.BaseCommit, Ready: m.Ready})
+	}
+	return w
+}
+
+// wireCollection is a workspace as clients see it, with what its last health
+// check found broken (collections.Health: read here, never run).
+func (s *Service) wireCollection(c collections.Collection) *pb.Collection {
+	w := wireRecord(c)
+	if s.Bench.Collections == nil {
+		return w
+	}
+	for _, h := range s.Bench.Collections.Health(c.ID) {
+		if h.State != collections.Healthy {
+			w.Health = append(w.Health, &pb.CollectionMemberHealth{Member: h.Member, State: h.State, Detail: h.Detail, Repairable: h.Repairable})
+		}
 	}
 	return w
 }
@@ -217,7 +234,7 @@ func (s *Service) RemoveCollectionRepository(ctx context.Context, r *pb.RemoveCo
 }
 
 func (s *Service) projectCollection(c collections.Collection) *pb.Collection {
-	out := wireCollection(c)
+	out := s.wireCollection(c)
 	if s.Bench.Planned != nil {
 		out.MissionId, out.MissionRole, out.MissionTask = s.Bench.Planned.Workspace(c.ID)
 	}

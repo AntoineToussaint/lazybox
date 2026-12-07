@@ -60,8 +60,16 @@ func (m *Manager) registerRepository(ctx context.Context, r Repository) (Reposit
 		for id, old := range gaveWay {
 			m.repos[id] = old
 		}
+		return registered, err
 	}
-	return registered, err
+	// A bare copy outside the Runner's state becomes Lazybox's own (adopt.go).
+	// Refused, it stays registered where it is, and the next start tries again.
+	if m.adoptable(ctx, registered.ID) {
+		if adoption := m.adoptLocked(ctx, registered.ID); adoption.Err == nil {
+			registered = m.repos[registered.ID]
+		}
+	}
+	return registered, nil
 }
 
 // registerResolved finishes registerRepository for r, whose path, source and

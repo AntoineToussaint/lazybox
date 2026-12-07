@@ -86,6 +86,8 @@ async function scenario(browser, scheme, full) {
     await expect(page.getByRole('status', { name: 'Disk space is critically low on this Runner' })).toHaveCount(0);
   }
   // ---- An empty Extensions panel: the examples, one click to add.
+  // The Runner retired extensions it no longer ships: said once, until dismissed.
+  if (full) f.extensions.retired = [{ id: 'mailbox', name: 'Mailbox', edited: false, keptAt: '', retiredAtUnixMillis: '1796637600000' }, { id: 'reminders', name: 'Reminders', edited: true, keptAt: '/config/extensions/.retired/reminders-2026-12-07', retiredAtUnixMillis: '1796637600000' }];
   await page.locator('summary[aria-label="Panels"]').click();
   await page.getByRole('button', { name: 'New Extensions panel', exact: true }).click();
   const panel = page.locator('.extension-home, .extension-panel').first();
@@ -93,6 +95,11 @@ async function scenario(browser, scheme, full) {
     await expect(panel.getByRole('list', { name: 'Extension catalog' })).toBeVisible();
     await expect(panel.getByText('Agent board', { exact: true })).toBeVisible();
     await expect(panel.getByText('Mischief', { exact: true })).toBeVisible(); // waiting for approval
+    const retiredNotice = panel.getByRole('status', { name: 'Retired extensions' });
+    await expect(retiredNotice).toContainText('Lazybox retired 2 extensions it no longer ships.');
+    await expect(retiredNotice.getByRole('listitem')).toHaveText(['Mailbox', 'Reminders · you had changed it, so its folder is kept at /config/extensions/.retired/reminders-2026-12-07']);
+    await retiredNotice.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(retiredNotice).toHaveCount(0);
     const search = panel.getByRole('searchbox', {name:'Search extensions'});
     const category = panel.getByRole('combobox', {name:'Extension category'});
     const status = panel.getByRole('combobox', { name: 'Installation status' });
@@ -121,6 +128,8 @@ async function scenario(browser, scheme, full) {
     await late.evaluate(() => { const frame = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = run => setTimeout(() => frame(run), 600); window.taken = []; });
     await late.getByRole('button', { name: 'New Extensions panel', exact: true }).click();
     const lateStatus = late.getByRole('combobox', { name: 'Installation status' });
+    await expect(lateStatus).toBeVisible();
+    await expect(late.getByRole('status', { name: 'Retired extensions' }), 'a dismissed retirement notice stays dismissed in another window').toHaveCount(0);
     await lateStatus.selectOption('available');
     await late.evaluate(() => { const focus = HTMLElement.prototype.focus; HTMLElement.prototype.focus = function (...args) { window.taken.push(this.getAttribute('aria-label') || this.className); return focus.apply(this, args); }; });
     await late.waitForTimeout(2200);

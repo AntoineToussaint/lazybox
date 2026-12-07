@@ -598,10 +598,15 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
         </> : flow?.state === 'awaiting_login' && flow.terminalId && inTerminal ? <>
           <EnrollmentStatus tone="waiting" icon="pending">Finish signing in in the terminal</EnrollmentStatus>
           {flow.signInAgain && againEmail && <p className="sign-in-as">Sign in as <strong>{againEmail}</strong>.</p>}
-          <p>This is the same sign-in as the page Lazybox opened. Open the link Claude prints below in the browser where you are signed in to Claude. When the page shows a long code with <strong>Copy code</strong>, copy it and paste it at Claude’s prompt below (click the terminal, then ⌘V). Lazybox continues when Claude says you’re signed in.</p>
-          <p className="sign-in-hint">A 6-digit number from Claude’s email goes into the Claude page where you typed your email, not here.</p>
+          <ol className="sign-in-steps">
+            <li>Open Claude’s sign-in page and enter your email there. <span className="sign-in-step-actions"><button className="primary" data-autofocus disabled={!flow.signInUrl} onClick={() => void open()}>Open sign-in page <Icon name="external"/></button><button disabled={!flow.signInUrl} onClick={() => void copyLink()}>{copied ? 'Link copied' : 'Copy link'}</button></span></li>
+            <li>Claude emails you a 6-digit code: type it <strong>on that page</strong>, never in the terminal.</li>
+            <li>If the page then shows a long code with <strong>Copy code</strong>, paste it at Claude’s prompt below (click the terminal, then ⌘V). Otherwise there’s nothing to paste.</li>
+          </ol>
+          {copyError && <p role="alert">{copyError}</p>}
+          <p className="sign-in-hint">Lazybox continues by itself when Claude says you’re signed in.</p>
           {signInTerminal?.id === flow.terminalId
-            ? <div className="sign-in-terminal"><EmbeddedTerminal api={api} terminal={signInTerminal} focus onClose={() => void cancel()}/></div>
+            ? <div className="sign-in-terminal"><EmbeddedTerminal api={api} terminal={signInTerminal} focus={false} onClose={() => void cancel()}/></div>
             : <p role="status">Opening the terminal…</p>}
           <div className="enrollment-actions"><button className="cancel-sign-in" onClick={() => void cancel()}>Cancel</button></div>
         </> : flow?.state === 'awaiting_login' ? <>

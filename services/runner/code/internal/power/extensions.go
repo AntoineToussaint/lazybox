@@ -729,6 +729,9 @@ type ExtensionsSnapshot struct {
 	Dir        string
 	Extensions []ExtensionInfo
 	Revision   uint64
+	// Retired are the installed extensions Lazybox removed because it no
+	// longer ships them (RetireUnshipped), oldest first.
+	Retired []RetiredExtension
 }
 
 // Find returns the extension of this id.
@@ -784,6 +787,7 @@ type Extensions struct {
 
 	mu        sync.Mutex
 	approvals map[string]extensionApproval
+	retired   []RetiredExtension
 	snap      ExtensionsSnapshot
 	stamp     string
 	sessions  map[string]*ExtensionSession // content token → session
@@ -798,6 +802,9 @@ func NewExtensions(dir, approvalsPath string) *Extensions {
 	e := &Extensions{dir: dir, approvalsPath: approvalsPath, approvals: map[string]extensionApproval{}, sessions: map[string]*ExtensionSession{}, creds: map[string]*ExtensionSession{}}
 	if data, err := os.ReadFile(approvalsPath); err == nil {
 		_ = json.Unmarshal(data, &e.approvals)
+	}
+	if data, err := os.ReadFile(e.retiredPath()); err == nil {
+		_ = json.Unmarshal(data, &e.retired)
 	}
 	e.Reload()
 	return e
@@ -838,7 +845,7 @@ func (e *Extensions) reloadLocked() (ExtensionsSnapshot, bool) {
 		return e.snap, false
 	}
 	e.stamp = stamp
-	e.snap = ExtensionsSnapshot{Dir: e.dir, Extensions: list, Revision: e.snap.Revision + 1}
+	e.snap = ExtensionsSnapshot{Dir: e.dir, Extensions: list, Revision: e.snap.Revision + 1, Retired: slices.Clone(e.retired)}
 	e.revokeStaleLocked()
 	if e.diskScan != nil && !e.snap.diskScanEnabled() {
 		e.diskScan.cancel()
@@ -1076,6 +1083,14 @@ func (e *Extensions) SetEnabled(id string, enabled bool) (ExtensionsSnapshot, er
 func (e *Extensions) Remove(id string) (ExtensionsSnapshot, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	return e.removeLocked(id, "")
+}
+
+// removeLocked uninstalls an extension: its folder goes (moved to keepAt
+// when that is set, so the person's edits are kept), and so does its
+// approval; the reload revokes its open panels' sessions, and the Runner
+// stops the commands its grants ran (StopRevokedRuns).
+func (e *Extensions) removeLocked(id, keepAt string) (ExtensionsSnapshot, error) {
 	if !ExtensionIDPattern.MatchString(id) {
 		return e.snap, ErrNoExtension
 	}
@@ -1083,7 +1098,14 @@ func (e *Extensions) Remove(id string) (ExtensionsSnapshot, error) {
 	if _, err := os.Lstat(folder); err != nil {
 		return e.snap, ErrNoExtension
 	}
-	if err := os.RemoveAll(folder); err != nil {
+	if keepAt != "" {
+		if err := os.MkdirAll(filepath.Dir(keepAt), 0o700); err != nil {
+			return e.snap, err
+		}
+		if err := os.Rename(folder, keepAt); err != nil {
+			return e.snap, err
+		}
+	} else if err := os.RemoveAll(folder); err != nil {
 		return e.snap, err
 	}
 	delete(e.approvals, id)

@@ -36,6 +36,7 @@
     { "id": "runner-blip", "scope": "ui", "script": "test:runner-blip" },
     { "id": "runner-follow", "scope": "ui", "script": "test:runner-follow" },
     { "id": "workspace-actions", "scope": "ui", "script": "test:workspace-actions" },
+    { "id": "workspace-health", "scope": "ui", "script": "test:workspace-health" },
     { "id": "stabilization", "scope": "ui", "script": "test:stabilization" },
     { "id": "editor-navigation", "scope": "ui", "script": "test:editor-navigation" },
     { "id": "chat-scroll", "scope": "ui", "script": "test:chat-scroll" },

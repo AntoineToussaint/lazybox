@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -67,6 +68,11 @@ func (b *Bench) openPower() {
 	b.power.Actions = power.NewManager(path)
 	b.power.Config = power.NewConfig(filepath.Dir(path))
 	b.power.Extensions = power.NewExtensions(filepath.Join(filepath.Dir(path), "extensions"), filepath.Join(b.Config.State, "extensions.json"))
+	// An installed copy of an example Lazybox stopped shipping goes before
+	// anything opens it: deleted, or kept aside when the person edited it.
+	if _, err := b.power.Extensions.RetireUnshipped(time.Now()); err != nil {
+		log.Printf("extensions: retiring the ones Lazybox no longer ships: %v", err)
+	}
 	b.watchers.Add(1)
 	go func() {
 		defer b.watchers.Done()

@@ -1,0 +1,326 @@
+{
+ "extensions": {
+  "cost-dashboard": {
+   "files": {
+    "dashboard.css": [
+     "0f43a998930532e23277df18be698f5144bc20ea518a72075507b1b01bf34208",
+     "80de2a2be682d5a0f56e5661b79addf3692eae6be82bf8bd100bd02f1ca18e52",
+     "ce5f9089b24807a88124050c36236281fe362c803f78ea59d075fbd053385f3a"
+    ],
+    "dashboard.js": [
+     "1ba6639930475fc99ba5edacf2e29d9260c637df8a986d937596793a52d139f5",
+     "58d79811cbba5302508c7199a760268573f850353a86121009cb59452160c1d7",
+     "b72a1a004dbd0288b01c908cf2ec10f7440ebe62d4a7f4d9723ac688cd052d11",
+     "df750081da47557e265fe632d7fb287775485c4f97f54cdfeb7418d393ce1abe"
+    ],
+    "extension.yaml": [
+     "14781327e118334d792f2b87e5c3b505b5ee068e5db30487f288bd737fb7262a",
+     "2fa78772e22ab34cb3ab693b864c630ede7552621dca6bd57136943ca39f249a",
+     "8b1fbebf28747658acad0fa83c3b05a81512d99ae75e0fa362a9c29039f461d4",
+     "9796a96e268bb85e4188e0465e169bc6e7b217aa319fed4f4e8d34d7e718b901",
+     "dd063c2709700b5c234f7600242013b440f96fe8c370d40e25bf62acf4cb68bb"
+    ],
+    "index.html": [
+     "42bc4c7e35d31b3f8eee43b88a2bf538ade4ece7ff54ac718308b22325f17413",
+     "43ba03169d99f28592b7af33b4eb1cf729c511579910f25643b63995739ace6a",
+     "4aaf7cfd7ec369e54c694ee9219063a4a5721f432c22cf0d29c990a9ec057d8b",
+     "c8a6a94b3999fe571b00cbc56f4a283b2b7f04ff640ba54644390b0b60c5dc3e"
+    ],
+    "preview.jpg": [
+     "7a81690fcf021592ff6e7eb2ecf0c9ac645ced2514e996c5dde8744c98687855",
+     "b2f3fca8682d1f03d0bab6ba41976901ebe8c7253b2387ca5380b786ec6b5276",
+     "bbcafd77bee5c0bd83e80b94a7aafdd935f9accd0738c34692615d1d3e411782"
+    ]
+   },
+   "starterShared": []
+  },
+  "disk-cleanup": {
+   "files": {
+    "extension.yaml": [
+     "081adb41b40ebc86feaa27bede1ef79dea29ea74d4046bd69296774d4f7020b5",
+     "4953cf66b0d5da6b949333b564f884082274201d82d7d86c5f72b791db11e180",
+     "64aecfc9c8d4e333a28d3e3783b346dd25b191f9962b4e3ea29a16243439b058",
+     "b8863d8389ddbf51d14aecb0ecba17390cb0359c84ae483aa10f85ee2ce8a20e",
+     "cb4a890eb592745d790623af2d7abaf0287b15840cbd50196b6a436889fa3771",
+     "eadda0ff416bf9e37f90ca75c3fed811ca9cc037ed18cc823d88f8c01eeeec42"
+    ],
+    "index.html": [
+     "65abb3b9d15dd82ba2b921502373a9679327ee69b0ebdcf22f7cab8d4ddf85ac",
+     "ace9e749899e41b330dfe8e11443ac62007a8b0dc06b9c29a637459c96f52c5d"
+    ],
+    "open-report.js": [
+     "e2804a296287673208aa54de303b49ced2c17bada8deabd638e9833108100a39"
+    ],
+    "preview.jpg": [
+     "8110d94ce685c094b0be9438066e91f693419b28eed28fa09ab3b5af64217243",
+     "a2fe64a2e554fcfa9665caca582158cce29559ed1ffbce424489b7b60ed3cbd7",
+     "b9e41c7cfb4151b21d2390850d7526fb19825a982e2f540787d57d962c9d351c"
+    ]
+   },
+   "starterShared": []
+  },
+  "edit-messages": {
+   "files": {
+    "extension.yaml": [
+     "772498e6c9c1dde60cb9459f40a8c0e9ed4381400f82aa2fbe0c97906f470671"
+    ],
+    "preview.jpg": [
+     "aad5c1734f1c32a679bb01c998fe5507d9583e42f784ff45b451ae95eaaaa3a8"
+    ]
+   },
+   "starterShared": []
+  },
+  "handoff-brief": {
+   "files": {
+    "app.js": [
+     "0486ae69cb6f1323ad2b54e8efe7bc3352f98f08baa3c697319b3c1b583710d9",
+     "53b4050cef240e6645b3deb6c2089dc390a4d9bf31ce820cc3caab4a865168ac",
+     "b6211afd2a722e4c6e6c11438d879893fc2ffc6400581c713d9d0325a87b20de",
+     "bc7c7cf28c90d50976ea68fd2ac8705205b8536ebdfa0fee9637e67d98ef6ad0"
+    ],
+    "extension.yaml": [
+     "500055c5394f59f5ef583738055a9bafeead045b0d59fc872d58df1d87595085",
+     "722abaa8194e893f7f1145befedcd0266b947dfd1e6ff9739fa784e928604c13",
+     "88ccebc5c13c7f0740c222386861f0c7d33766319aa7c1ba1ab7c4853b751b78",
+     "9f81f0b3e1504d50ea4419d1ace85aefec7284f9b6d825f25cc5ccfcc00f407e",
+     "f02a7a9ae71ced3e5294ebc18c9eb22f12c9374079fcbe95ab3e460048d0ead2"
+    ],
+    "index.html": [
+     "9e40504f46f039684b3482f82a13a8bf2f725dd6d7fe547df0fb2c8994539772",
+     "9fdd131db4d5f7bbae06152ba467e663cb060fd2a0e69d6eede0ca097d297fa4",
+     "dbca3d301576f7af35ad063bc76c47bce1172e6d7b38c27efe34aaa50a63a681",
+     "de192dedf022db8e848c922c8d4b406c8f3cd834117ff73f013288b67d5276f8"
+    ],
+    "preview.jpg": [
+     "12612410e7e192b5ed96f0565d59d55db71e8672e779efb500360c419102996d",
+     "a7c083ebff8ff706aa78474e0414065edc013a6287e5488568253e2041e8b923",
+     "e7c7614b5e7300e649c3f4e99318125bf46d63330ac72b7a2d99daeb29c41a26"
+    ]
+   },
+   "starterShared": []
+  },
+  "mailbox": {
+   "files": {
+    "app.js": [
+     "0b9490cf80c0eaac08664b07059d30f04a7b6656095da7986daf5699d62f6075",
+     "4507b7bfb3b8ac8f37ae5cb0cbe9b968f32aac3dd28c788b8f2674c6dd2fb4fb",
+     "b436a778beab51b2cce8964388ee632f331dda53a3e8bc18591691b20f7acddc"
+    ],
+    "extension.yaml": [
+     "195f5ab913f8ccc66cca4c408a45a9bce23ff7105fcf2ed409d265b98603337d",
+     "1d41d1980a89ba8b7535f0c5bb9fcf389db024caaa3bc107013e9881c7b7cef2",
+     "3e2cb2c4681c3df8f6ddf2bb2e5c939398419b8c8f1ee9fc7145d28c59194fff",
+     "e518efe03d58a346613a7cafb1c03d9c05548096e33dbc98a0dbeb2e4d49037c"
+    ],
+    "index.html": [
+     "075e8981ce0ced0916728a916fcb3ef87bdd2958862f1a4cde725bbe5541850e",
+     "8d7cbf3341d304abe80f3f0384f649b862695e96a0084d4cf97de37cd17efe1e",
+     "b426179cf3c2c9d7f6ff4c502f0a8ba9cfafa249b181b08cb4f45de3aa39bc32"
+    ],
+    "mailbox.css": [
+     "7313cac688ea177d5da24c50d59c9de65b04ee5b9ae2ec1a3ad7065022943e93",
+     "f2b9701e50b9204fa20e09067ce7a1df96867eeac8216198a5e7f9083b3b4f0a"
+    ],
+    "preview.jpg": [
+     "8120a7b87084072f405876af789c54626489ff5ac18af55f9b152603a4ca9e49",
+     "89b808f13e4707d4b1073c53a1dc16c9074f348ecd1a7d155ed45c3ef6f2777f",
+     "e1ef9e0050127c329227793d42008330b5f19503b4ca10f9e14f24326accef73"
+    ]
+   },
+   "starterShared": []
+  },
+  "model-catalog": {
+   "files": {
+    "extension.yaml": [
+     "4081370f03f86945998c960dbd6f2699ebbe6a281b94d88bbcd14c275d0dcc22"
+    ],
+    "preview.jpg": [
+     "3d803d95f36fbff344bc8d105b7924117e5d2415df14e18fc60c4f75a90b1911"
+    ]
+   },
+   "starterShared": []
+  },
+  "onepassword": {
+   "files": {
+    "extension.yaml": [
+     "6a2d42e4985e28283210185549f1783804b79d84a25fd6abb5de106f95e15fd2"
+    ],
+    "preview.jpg": [
+     "a1fa14e240998a7a3da0a5ed8543dab0e87066727ed21675b26b3436d54d7d65"
+    ]
+   },
+   "starterShared": []
+  },
+  "pr-explainer": {
+   "files": {
+    "app.js": [
+     "30fcd0c4ff4951096df39cad80f0c99eb1d0d9941cbae12806af2ca51613bafe",
+     "55b0730020d4d0196cdbadb4d9ba42e5fe4316953374fc1413d8208de0eeac37"
+    ],
+    "extension.yaml": [
+     "2f5a2e71f706421b647f6b9d223221aa7e0ed100e945d8f06453e4b473e1372a"
+    ],
+    "index.html": [
+     "94d7741fabb47ed2efb4e1ae13ad206ed2d2339fabfd54d4f94a2eb570041685"
+    ],
+    "preview.jpg": [
+     "142e807bb22bdc70f9892eef134ad15938326618ffa949d6792ce166a04d7558"
+    ]
+   },
+   "starterShared": []
+  },
+  "preview-desk": {
+   "files": {
+    "app.js": [
+     "3f064506bc45d8c3578791bd83b2205d9139ccd9041888f456aca3fbe4c4c1f7",
+     "ad61cefbbe903cbf3e4413d834e86b6a7c0874e426744799b0cedb7edd7f3256",
+     "bbdc395b986fcbeefdf499b08c931bbe1dc1c3015d51703e14bc8a9029cb358e",
+     "f230ca4789d4cfb3cff88c9e3944701fecfa897a3006eed82a21d26b1054b178"
+    ],
+    "desk.css": [
+     "0a1fc7d947f5554f6eb019152aa9bbd9d11d362fbfb8d4fc3c8795f8f3880989",
+     "3fbbfd52442a27e32caa5c3d21834f986746fb226299322b3fec9a087a49cfb4"
+    ],
+    "extension.yaml": [
+     "2e046d025992f6590ecc6795368cc8067b13d5c9dedd76db8cef47fef5f71b9d",
+     "7467e561b80be173eaef379e158a7b485c8b5e1022b344046b42eedc85938096",
+     "8f11f6145d4e5c713d17ab2548f3e4bced082a0e1af86b5f75df7c76a7d2bd5a",
+     "a8dcbc8db7e54d94aaf941a03a62662f9f014f01c43084195a15707ca4365ef4"
+    ],
+    "index.html": [
+     "34751f8073c261fbab9aae080a922975b2aecee2f15e83ac3a09ae7f1753e4cf",
+     "3ad1665e7482346a9f6baeed302cfe026cafe6860f9274822ac03524556fa145"
+    ],
+    "preview.jpg": [
+     "343e86539fac16bbb4f1eb0808d3fe960291b03a0324442af1d57908a1aece0a",
+     "c8032afb57366c2a6537056b880523f930e197be5dc6583ae5c5d2ecbacd3bfd",
+     "e26879153d56d31bd99cec552c9455a2b4deaa5fc89e9ce842a83f69045e1bdc"
+    ]
+   },
+   "starterShared": []
+  },
+  "release-watch": {
+   "files": {
+    "app.js": [
+     "1616fb980939d950c4fb170e3d34b379a19a233c428697166195c3d769d3441f",
+     "c91c921433198853101c64ba512685f303aeb5a33df6f29a0e7dbc396a5dbace",
+     "e3271bf95c054bff67e9ee3eefbba79dcb982ecf22568f110eb1bc42f700ee20",
+     "ec8ee6ee06567d5eb9ae466e61340fcff64b101663096622fc41c353b9063838"
+    ],
+    "extension.yaml": [
+     "543a670c9e24c14e1bf6a386babd4872d14b5f45e62a361cbf3f7d52602534c3",
+     "b3270ccdd9708cd9fd9fa4bfd898df569b9fac3aad58039bf3dcbce3ce801dfc",
+     "cfde2c319580aef23242f71aae7278e2aaa50368bc1359be69d69cd0c57f9155",
+     "e8c5b2b4b614ed476d54bc1ac27581bc8fe20a8862d3a2a8d0fa621394a246d9",
+     "ed49bd28d0b41d126ae2337937d16642eb4dc04c270eef6860164fbdb0d8f8ae"
+    ],
+    "index.html": [
+     "1b68e957b30403cf3a7fbf792122fa96171e446fc1d6eebd6a18ac43a79a91cb",
+     "80783bc495d1a00b9f28e8782498cc25d1baa552e062ccac286374db49f368d8",
+     "c72096a575e97b97c2287ba1a45591e1265c1a1964bdd347b0f70b7a89573ccd"
+    ],
+    "preview.jpg": [
+     "400b0f27f16157a5c851bc26161105df9ab85642da2075aef802ab0387391c92",
+     "68a361ef41c6bf2fa630770584a5a6e19328a836dc69b9f85f4c49744561ccaf",
+     "d39b85534c32875b25cbf7c46184e4dfb2a129f5dff443cede0cb3eed29f66e6"
+    ],
+    "release.css": [
+     "a14af2052da8c3aa9b89b36fbe6d7dbb46427e591b6f9dc74fff222948b150e5"
+    ]
+   },
+   "starterShared": []
+  },
+  "reminders": {
+   "files": {
+    "app.js": [
+     "64c05d20d4a46aba148ce33b1c812ceaaad3e5c4658a58e137c50841290ccda5",
+     "d77a84c76e80008610134a174d0da2a5aa707f880e28951be018196878c0d5fc"
+    ],
+    "extension.yaml": [
+     "45386cafe71c14d222faa42d6de8ce9413653ac72a2c0fb410b25321339259dd",
+     "846b26e2cd30b16ca59c3efc970883072e3b13dbf4af8dd5e2bc1383bdaa721c",
+     "8e9bcea3bc57da11e092708f999042702a08bcd1fbbfded4766efd9d3b4795b1",
+     "95a8c0793a92538a1b350deb9f3d17af7c3d6c08398ea803fab4e881e590fde7"
+    ],
+    "index.html": [
+     "78bf9f6ba71c4c0a557528a26763a606e5b04a13396151d7f25abc8378bda84d",
+     "90b03475eb86b6ddd58a42becd751b42f2e862553444f4510ba6342a0e26a41c"
+    ],
+    "preview.jpg": [
+     "6b209b7a89aa7e3b3c93d7c001444a47b4b7045c81c9bab8ddc4ecc2a5ef76d5",
+     "8c5c90a58cf84cfa4a4d66101032c5b41720f7e482e2df319b6738aa0d2d8bfb",
+     "d1de2489de5b2bce1b70ad705953bc0703d7929a1b05ded6848cecdbb13d8e23"
+    ],
+    "reminders.css": [
+     "2f2eca31bdb2441198e693594f39a3b898305537a90814140a5b1f24b56f74d1"
+    ]
+   },
+   "starterShared": []
+  },
+  "runner-radar": {
+   "files": {
+    "app.js": [
+     "4a70ea94131c38591d45817ab9556cd8dc99693b737c9c9cc8a6e6c02326bafa",
+     "ad4b5e14bc00afcdecb16d9fa2020d053895957c68ea908279b63758a907a55c",
+     "c57e1cff9bd17220b1aa1c89d913b6048be62390a1ce41a160863d4d74b274f4",
+     "f6c8e2b2c466bca3a8040a7660405adf8245648b069ddca3e8e75b97259e6654"
+    ],
+    "extension.yaml": [
+     "6970e5268dc4f3d2679bd7922a3316f73f5cc0472a5bd4fca1b2309363217d5f",
+     "9d0c393c57223887e2e39c5fa7d50c879752d89ccfb7ff370de2ea9ba9d03684",
+     "c825cf3febd99195dbae6478c57b6ed32a733c8d967c6c0c7901d2777489f24b",
+     "d4ba180be7246fced67f1b195af790c7fcf2d1eee38ce646c1f87dc91f6c2159",
+     "ecc24902cbb916b8fe4af34270f3e0ac647eea84bc4d6486f02de2cb8f5484dc"
+    ],
+    "index.html": [
+     "2ec76bb6763685a2012681629dffe9d3c7f5b3f07b80c066a0d85c2d19ba0db0",
+     "3cc7d6e5c7b780113a3416add6115e57538cea7550cf902f10f5705e5fb15c0c",
+     "ad8a743d36a98cbb21d3dad977fe8ded30923a5563d7a3d28b3cda4a21c9239a",
+     "eb32faff07fd80efe6c9da8c1fa21acfaf1f39b636dc8c478b014c3db3e57487"
+    ],
+    "preview.jpg": [
+     "0c1dc2ee5b02aaaf99f38aabc6c406b9539a79ca11e1265bd6e4d54b82d28201",
+     "a196ef67bde94605798093671ef052495b1637b119c893b063e47da463d02d2c",
+     "db61e5142bd707b8ca834ff8ecd747267bf0d6cff2856a607a8ed7e842b1b94b"
+    ],
+    "radar.css": [
+     "7e24a39329bca65f669c96e01bd04955e69760c7f7df67b3b9799829829c36d3",
+     "c8c9d22620ef075b32e0639821ebfdd5ceeda7badf352cb1436c133e315bfef3"
+    ]
+   },
+   "starterShared": []
+  },
+  "workspace-bootstrap": {
+   "files": {
+    "app.js": [
+     "64bdc392586c7f14275ccae01114a11e6200deaf599165a8fdfc3de4d0965036",
+     "799b54e08d374ba85ec6bb00e2ae6917710847b3c05b5dae2d8f7956513d0bf4",
+     "9e622fd511231b5675719662e39b75d5d5cfc12098dcbc90cc8da8b0c77da927",
+     "c681dbf952eafb4ac8c978c09a7f9076cefbdef60df41b91be6b49c7086d775f"
+    ],
+    "bootstrap.css": [
+     "3f79d9e4c6e15340c719d8fa5afd343e1eabb588e436f7721e07807cab62397d",
+     "dac7c67d99134a420fbfe87ed26b805f51355ddc14302bcb53f570db9a83a44c"
+    ],
+    "extension.yaml": [
+     "0ebd2c226f295d34d9ceb4751b2f849cba8b27a5915161ff48e7b143d4a6cecc",
+     "72e784544f9c13609f4f7fe9a7e528bd23bfc297f8ccdf395704fff6efffbc58",
+     "a8667f7dc8ea5a12e65a94d910dd5b36f91f1d61cda16ed52da663107ecc3cec",
+     "a91d38bfd670f7197d9e8601c32cedc3bd276bfdd8af63c0974b2f521d8855fe",
+     "e8b1edb0479755a02f430869ee2e3040bdbf61610e3f7b7f4d49b7c70aa0b355"
+    ],
+    "index.html": [
+     "32082f06a7aaad232253d3ec7a1f3973cde5ccac8ae59e1b1284a08c145ddcda",
+     "83f05e12b9b34297c2719929394ffad346c177cc550e86c1a17666032f40e89e",
+     "fed6d8b6982551f892c1f6de5fabe8ba8b834711319fd927f2552869673c3650"
+    ],
+    "preview.jpg": [
+     "9e5b02354ad85fa86247a9021b689a485356332b62af20d2c52b6ae0df60aa78",
+     "c06e9a8a35b666ad3210f7fb960d00b1f053fed53f1a2925ab3ac5c293337a34",
+     "f78ce15a9747f7bba7b0ad3fd332b52ee32f15ef2e6ab84164a5eafb523f49ca"
+    ]
+   },
+   "starterShared": []
+  }
+ }
+}

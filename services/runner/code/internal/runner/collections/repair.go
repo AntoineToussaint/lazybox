@@ -22,8 +22,17 @@ type MemberRepair struct {
 	// so the repair starts it again at the workspace's base. Its files stay,
 	// as changes; commits made on it in the vanished copy cannot come back.
 	FromBase bool
-	Reason   string
+	// Reclone: no registered copy of the repository is left at all (its
+	// own source folder was deleted). ReviveRepository clones it again from
+	// its recorded source URL, to its recorded path, and re-attaches every
+	// workspace that uses it; RepairMember alone refuses (ErrNeedsReclone).
+	Reclone bool
+	Reason  string
 }
+
+// ErrNeedsReclone: the member's repository has no copy left to repair it
+// from; ReviveRepository clones it again first.
+var ErrNeedsReclone = errors.New("no copy of this repository is left: it must be cloned again from its source")
 
 // repairPlan is how one member is repaired: which registration takes it, and
 // what its branch starts from there.
@@ -38,25 +47,44 @@ type repairPlan struct {
 // GitHub name, the only one that survives the copy (the vanished copy's Git
 // directory cannot be read).
 func (m *Manager) planRepair(ctx context.Context, c Collection, member Member) (repairPlan, bool) {
-	if !missingMemberSource(c, member) || !missingWorktreeLink(member.Path, member.CommonDir) {
+	if !missingWorktreeLink(member.Path, member.CommonDir) {
 		return repairPlan{}, false
 	}
+	gone := missingMemberSource(c, member)
 	m.mu.Lock()
 	// A registration whose folder came back is a candidate again.
 	for id := range m.repos {
 		m.reopenLocked(ctx, id)
 	}
 	want := m.identity(member.RepositoryID)
+	own := m.repos[member.RepositoryID]
+	ownCommon := m.common[member.RepositoryID]
 	var current Repository
-	for id, r := range m.repos {
-		if id != member.RepositoryID && !r.Hidden && r.Unavailable == "" && m.common[id] != "" && m.identity(id) == want {
-			current = r
-			break
+	if gone {
+		for id, r := range m.repos {
+			if id != member.RepositoryID && !r.Hidden && r.Unavailable == "" && m.common[id] != "" && m.identity(id) == want {
+				current = r
+				break
+			}
 		}
+	} else if own.ID != "" && ownCommon != "" && ownCommon == resolvedPath(member.CommonDir) {
+		// Its own source is back (cloned again, or restored) but Git's
+		// record of this checkout in it is gone: it is re-attached there.
+		current = own
 	}
 	m.mu.Unlock()
+	if gone && current.ID == "" && revivable(own, member) {
+		return repairPlan{MemberRepair: MemberRepair{Member: member.Name, Repository: repositoryLabel(own), Reclone: true,
+			Reason: member.Name + ": no copy of " + repositoryLabel(own) + " is left (its folder " + own.Path + " is gone). Repairing clones it again from " + own.SourceURL + " and re-attaches every workspace that uses it, keeping every file in their checkouts."}}, true
+	}
 	if current.ID == "" || strings.HasPrefix(want, "unavailable:") {
 		return repairPlan{}, false
+	}
+	if current.ID == member.RepositoryID {
+		// Still registered there: Git's own worktree repair applies, not this.
+		if registered, err := m.registeredWorktree(ctx, current, member.Path); err != nil || registered {
+			return repairPlan{}, false
+		}
 	}
 	p := repairPlan{MemberRepair: MemberRepair{Member: member.Name, Repository: repositoryLabel(current)}, repo: current}
 	branch := member.Branch
@@ -113,6 +141,9 @@ func (m *Manager) RepairMember(ctx context.Context, id, name string, fromBase bo
 	plan, ok := m.planRepair(ctx, c, member)
 	if !ok {
 		return Collection{}, fmt.Errorf("%s: nothing to repair, or no registered copy of its repository has its branch or base", name)
+	}
+	if plan.Reclone {
+		return Collection{}, fmt.Errorf("%s: %w", name, ErrNeedsReclone)
 	}
 	if plan.FromBase && !fromBase {
 		return Collection{}, errors.New(plan.Reason)

@@ -1265,8 +1265,20 @@ from the current copy (locally or `origin/<branch>`), and what differs from it
 stays as changes. A branch that was never pushed lived only in the vanished
 copy: **Repair from the base** starts it again at the workspace's base,
 keeping every file as changes, and says that commits made on it there cannot
-come back. Discarding
-removes read-only trees too (Go makes its module cache read-only): the Runner
+come back.
+
+When **no copy is left** (the repository's own clone was deleted and nothing
+else registers it), the dialog offers **Clone again**
+(`ReviveWorkspaceRepository`): the Runner clones the repository again from its
+recorded source URL to its recorded path, through the importer and with the
+account's token, then makes every ready workspace's checkout of it a worktree
+again, as Repair does. One clone serves every workspace that uses it, and
+asking again uses the copy already back. It reports each workspace: its branch
+restored from GitHub, or (never pushed) waiting for consent to start again at
+the base, then recreated there with its files as uncommitted changes. A folder
+at the recorded path that is not that repository is refused, never replaced.
+
+Discarding removes read-only trees too (Go makes its module cache read-only): the Runner
 makes their folders writable first, never following links. If cleanup
 fails, the workspace stays out of the live list: Recently deleted shows the
 failure until you dismiss it, which gives the workspace back. Each Runner that

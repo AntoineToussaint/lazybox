@@ -104,7 +104,9 @@ type Manager struct {
 	// mu serializes mutations, including Git work. recordsMu protects items
 	// and order for readers that do not need to wait for those operations.
 	// Writers hold mu and take recordsMu only to publish in-memory changes.
-	mu                sync.Mutex
+	mu sync.Mutex
+	// reviving lets one repository revival (revive.go) run at a time.
+	reviving          sync.Mutex
 	recordsMu         sync.RWMutex
 	root              string
 	lock              *os.File

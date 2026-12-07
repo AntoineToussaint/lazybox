@@ -62,7 +62,12 @@ func (m *Manager) deletionPreview(ctx context.Context, c Collection, active func
 			}
 			if verified && member.Path == filepath.Join(c.Root, member.Name) && missingWorktreeLink(member.Path, member.CommonDir) {
 				// A pruned registration leaves ordinary files in the owned
-				// workspace. Both cases require explicit discard consent.
+				// workspace. Both cases require explicit discard consent. Its
+				// own copy is there (cloned again, or restored): repair
+				// re-attaches the checkout to it instead.
+				if plan, ok := m.planRepair(ctx, c, member); ok {
+					p.Repairs = append(p.Repairs, plan.MemberRepair)
+				}
 				p.Dirty = append(p.Dirty, member.Name)
 				p.DiscardReasons = append(p.DiscardReasons, member.Name+": files remain after Git worktree registration was removed.")
 				continue

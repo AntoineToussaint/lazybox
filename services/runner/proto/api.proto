@@ -214,6 +214,12 @@ service RunnerService {
   // its repository's current registration again, keeping its branch and every
   // file (WorkspaceDeletionPreview.repairs offers it).
   rpc RepairWorkspaceMember(RepairWorkspaceMemberRequest) returns (CollectionResponse);
+  // Owner only. Clones a repository whose registered copy was deleted again
+  // from its source URL, to its recorded path, with the account's token, and
+  // makes every ready workspace's checkout of it a worktree again
+  // (WorkspaceMemberRepair.reclone offers it). Files are never written; a
+  // folder at the recorded path that is not that repository is refused.
+  rpc ReviveWorkspaceRepository(RepairWorkspaceMemberRequest) returns (RepositoryRevival);
   rpc ContinueSession(ContinueSessionRequest) returns (SessionResponse);
   // Opens a new conversation that continues another, in the same workspace,
   // on any subscription of any agent, and sends it a brief of the source.
@@ -2642,6 +2648,30 @@ message WorkspaceMemberRepair {
   // workspace's base, keeping the files as changes (needs from_base).
   bool from_base = 3;
   string reason = 4;
+  // No copy of the repository is left: ReviveWorkspaceRepository clones it
+  // again and re-attaches every workspace that uses it.
+  bool reclone = 5;
+}
+message RepositoryRevival {
+  string repository = 1;
+  string path = 2;
+  // False when the copy was already back (an earlier revival).
+  bool cloned = 3;
+  repeated RevivedMember members = 4;
+  // Where it was cloned from (the repository's recorded source URL).
+  string source = 5;
+}
+message RevivedMember {
+  string collection_id = 1;
+  string workspace = 2;
+  string repository = 3;
+  string branch = 4;
+  // The branch was never pushed and starts again at the workspace's base;
+  // changes counts the files that differ from it.
+  bool from_base = 5;
+  int32 changes = 6;
+  // Why it was left as it was (consent to start at the base, or a failure).
+  string skipped = 7;
 }
 message RepairWorkspaceMemberRequest {
   string collection_id = 1;

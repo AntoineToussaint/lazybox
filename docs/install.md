@@ -183,8 +183,10 @@ Where things are:
 
 To keep the data elsewhere, or the worktrees (most of the bytes) on another
 disk, name the folders in `~/.config/lazybox/storage.json` before the first
-start: `{"version": 1, "app": "/Volumes/Fast/lazybox", "workspaces":
-"/Volumes/Scratch/lazybox-workspaces"}`. `lazybox doctor` shows where they are
+start: `{"version": 1, "app": "/Volumes/Fast", "workspaces":
+"/Volumes/Scratch"}` keeps the data in `/Volumes/Fast/Lazybox` and the
+worktrees in `/Volumes/Scratch/lazybox`; Lazybox only ever deletes those
+folders of its own, never the ones you named. `lazybox doctor` shows where they are
 and why. See [Where Lazybox keeps its
 data](../ENVIRONMENTS.md#where-lazybox-keeps-its-data).
 

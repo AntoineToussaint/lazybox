@@ -87,6 +87,10 @@ func (c *cli) itemsWait(args []string) error {
 		if err != nil {
 			return err
 		}
+		// The pull request is chosen once: "the only open one" stops being
+		// open when it merges, which is the end this wait reports, and
+		// another one opened meanwhile is not the one it waits for.
+		want = link.Item.GetRef().GetKey()
 		item, name := link.Item, itemName(link.Item)
 		pr := item.GetPullRequest()
 		if pr == nil {
@@ -280,21 +284,34 @@ func timedOut(name, target string, pr *pb.ItemPullRequest, after time.Duration) 
 
 // localHead is this checkout's HEAD when it is on branch: the commit an agent
 // just pushed, which GitHub may not show yet.
-func (c *cli) localHead(branch string) string {
+func (c *cli) localHead(branch string) string { return localHead(c.ctx, "", branch) }
+
+// localHead reads the branch and the commit of dir's HEAD (the current
+// folder when dir is empty) apart: `git rev-parse --abbrev-ref HEAD HEAD`
+// abbreviates both, and prints the branch twice. A detached HEAD is on no
+// branch.
+func localHead(ctx context.Context, dir, branch string) string {
 	if branch == "" {
 		return ""
 	}
-	ctx, cancel := context.WithTimeout(c.ctx, 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "git", "rev-parse", "--abbrev-ref", "HEAD", "HEAD").Output()
-	if err != nil {
+	git := func(args ...string) string {
+		cmd := exec.CommandContext(ctx, "git", args...)
+		cmd.Dir = dir
+		out, err := cmd.Output()
+		if err != nil {
+			return ""
+		}
+		return strings.TrimSpace(string(out))
+	}
+	if git("symbolic-ref", "--quiet", "--short", "HEAD") != branch {
 		return ""
 	}
-	lines := strings.Fields(string(out))
-	if len(lines) != 2 || lines[0] != branch || !isCommit(lines[1]) {
-		return ""
+	if commit := git("rev-parse", "--verify", "HEAD^{commit}"); isCommit(commit) {
+		return commit
 	}
-	return lines[1]
+	return ""
 }
 
 func isCommit(s string) bool {

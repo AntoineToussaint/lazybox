@@ -22,11 +22,10 @@ func pullRequestSnapshot(head, checks string, runs ...workitems.Check) workitems
 		PR: &workitems.PullRequest{Head: "fix/stop", Base: "main", HeadSHA: head, Checks: checks, CheckRuns: runs}}
 }
 
-// An agent pushed a new commit and waits for its checks. The wait must not
-// settle on the previous head's green checks (what `gh pr checks --watch`
-// can do right after a push), nor while the new head has no checks yet; it
-// ends when the new head's checks end, with the failing ones and exit 1.
-func TestItemsWaitSettlesOnTheNamedCommitOnly(t *testing.T) {
+// tracked is a Runner whose workspace delivers acme/platform#1121, the
+// environment of an agent in it, and how a test says what GitHub shows.
+func tracked(t *testing.T) (*testRunner, map[string]string, func(workitems.Item)) {
+	t.Helper()
 	r := newTestRunner(t)
 	_, native := r.open("agent")
 	env := map[string]string{}
@@ -43,27 +42,40 @@ func TestItemsWaitSettlesOnTheNamedCommitOnly(t *testing.T) {
 		t.Fatalf("link: %+v", out)
 	}
 	store := r.bench.WorkItems()
-	observe := func(item workitems.Item) {
+	return r, env, func(item workitems.Item) {
 		t.Helper()
 		if _, err := store.Observe(item, "", time.Time{}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	observe(pullRequestSnapshot(oldHead, "success", workitems.Check{Name: "test", Conclusion: "success"}))
+}
 
+// waitInBackground runs `lazybox items wait` and returns once it has read the
+// pull request at least once (it asks with focus).
+func waitInBackground(t *testing.T, r *testRunner, env map[string]string, args ...string) chan result {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	stdout := &syncBuffer{}
+	t.Cleanup(cancel)
 	done := make(chan result, 1)
 	go func() {
-		done <- runPowerTo(ctx, t, r.home, env, "", stdout, "items", "wait", "#1121", "--head", newHead[:12], "--timeout", "15s")
+		done <- runPowerTo(ctx, t, r.home, env, "", &syncBuffer{}, append([]string{"items", "wait"}, args...)...)
 	}()
-	// The wait has read the pull request once (it asks with focus) while
-	// GitHub still shows the old, green head.
 	until(t, "the wait reads the tracked pull request", func() bool {
 		every, _ := r.bench.ItemTrackingStatus("")
 		return every == workitems.OpenFocused
 	})
+	return done
+}
+
+// An agent pushed a new commit and waits for its checks. The wait must not
+// settle on the previous head's green checks (what `gh pr checks --watch`
+// can do right after a push), nor while the new head has no checks yet; it
+// ends when the new head's checks end, with the failing ones and exit 1.
+func TestItemsWaitSettlesOnTheNamedCommitOnly(t *testing.T) {
+	r, env, observe := tracked(t)
+	observe(pullRequestSnapshot(oldHead, "success", workitems.Check{Name: "test", Conclusion: "success"}))
+
+	done := waitInBackground(t, r, env, "#1121", "--head", newHead[:12], "--timeout", "15s")
 	steps := []workitems.Item{
 		pullRequestSnapshot(newHead, "none"),
 		pullRequestSnapshot(newHead, "pending", workitems.Check{Name: "test", Status: "in_progress"}),
@@ -98,6 +110,71 @@ func TestItemsWaitSettlesOnTheNamedCommitOnly(t *testing.T) {
 	// What this workspace does not deliver is not waited for.
 	if out = r.cli(env, "", "items", "wait", "acme/platform#9", "--timeout", "1s"); out.code != exitNotFound {
 		t.Fatalf("an untracked pull request: %+v", out)
+	}
+}
+
+// A wait without a pull request named waits for the only open one, and keeps
+// waiting for it: it merging is the end it reports (it stops being "the only
+// open one" then), and another opened meanwhile is not the one it waits for.
+func TestItemsWaitWithoutANameKeepsThePullRequestItChose(t *testing.T) {
+	r, env, observe := tracked(t)
+	observe(pullRequestSnapshot(newHead, "pending", workitems.Check{Name: "test", Status: "in_progress"}))
+	done := waitInBackground(t, r, env, "--head", newHead, "--timeout", "15s")
+	if out := r.cli(env, "", "link", "https://github.com/acme/platform/pull/1122"); out.code != 0 {
+		t.Fatalf("link another: %+v", out)
+	}
+	other := pullRequestSnapshot(oldHead, "success", workitems.Check{Name: "test", Conclusion: "success"})
+	other.Ref.Key, other.Number, other.URL = "acme/platform#1122", 1122, "https://github.com/acme/platform/pull/1122"
+	observe(other)
+	merged := pullRequestSnapshot(newHead, "pending", workitems.Check{Name: "test", Status: "in_progress"})
+	merged.State, merged.RawState, merged.ClosedAt = "merged", "merged", time.Now()
+	observe(merged)
+	out := <-done
+	if out.code != 0 || !strings.Contains(out.stdout, "acme/platform#1121 bbbbbbb: merged") {
+		t.Fatalf("the chosen pull request merged: %+v", out)
+	}
+}
+
+// Without --head, the wait is for this checkout's HEAD on the pull request's
+// branch, even while GitHub still shows the previous push, green.
+func TestItemsWaitDefaultsToTheCheckoutsHead(t *testing.T) {
+	r, env, observe := tracked(t)
+	checkout := t.TempDir()
+	for _, args := range [][]string{{"init", "-b", "fix/stop"}, {"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-m", "pushed"}} {
+		if out, err := exec.Command("git", append([]string{"-C", checkout}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git: %v %s", err, out)
+		}
+	}
+	raw, err := exec.Command("git", "-C", checkout, "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := strings.TrimSpace(string(raw))
+	if got := localHead(context.Background(), checkout, "fix/stop"); got != head {
+		t.Fatalf("local head on the branch: %q, want %s", got, head)
+	}
+	if got := localHead(context.Background(), checkout, "main"); got != "" {
+		t.Fatalf("on another branch: %q", got)
+	}
+	if out, err := exec.Command("git", "-C", checkout, "checkout", "--detach").CombinedOutput(); err != nil {
+		t.Fatalf("detach: %v %s", err, out)
+	}
+	if got := localHead(context.Background(), checkout, "fix/stop"); got != "" {
+		t.Fatalf("a detached HEAD is on no branch: %q", got)
+	}
+	if out, err := exec.Command("git", "-C", checkout, "checkout", "fix/stop").CombinedOutput(); err != nil {
+		t.Fatalf("checkout: %v %s", err, out)
+	}
+
+	t.Chdir(checkout)
+	observe(pullRequestSnapshot(oldHead, "success", workitems.Check{Name: "test", Conclusion: "success"}))
+	out := r.cli(env, "", "items", "wait", "1121", "--timeout", "300ms")
+	if out.code != exitTimeout || !strings.Contains(out.err.Error(), "not "+head[:7]) {
+		t.Fatalf("settled on the previous push's green checks: %+v", out)
+	}
+	observe(pullRequestSnapshot(head, "success", workitems.Check{Name: "test", Conclusion: "success"}))
+	if out = r.cli(env, "", "items", "wait", "1121", "--timeout", "5s"); out.code != 0 || !strings.Contains(out.stdout, head[:7]+": checks passed") {
+		t.Fatalf("the checkout's head passed: %+v", out)
 	}
 }
 

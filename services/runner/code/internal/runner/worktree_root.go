@@ -13,13 +13,18 @@ import (
 const worktreeRootRecord = "worktree-root.json"
 
 // checkWorktreeRoot refuses to start on a worktree folder other than the one
-// this Runner's workspaces are in. The workspace records live with the
-// worktrees (.lazybox-collections), so a Runner started on another folder
-// (storage.json's "workspaces" changed, or a launcher without it) would open
-// with no workspaces while they are still on disk, and every conversation in
-// them would lose its working directory. A folder that is gone (moved away
-// by `make relocate`, deleted) is no reason to refuse: the new one is
-// recorded.
+// this Runner's workspaces are in. The workspace records and the repository
+// library live with the worktrees (.lazybox-collections), so a Runner started
+// on another folder (storage.json's "workspaces" changed, or a launcher
+// without it) would open with none of them while they are still on disk, and
+// every conversation in them would lose its working directory.
+//
+// The folder in use is the recorded one, else (a Runner from before the
+// record, on its first start after an upgrade) the folders a Runner used by
+// default beside this state: <environment>/collections for Dev and Working,
+// <data>/workspaces for the installed app. A folder that is gone or holds
+// nothing (moved away by `make relocate`, deleted, never used) is no reason to
+// refuse: the new one is recorded.
 func checkWorktreeRoot(state, root string) error {
 	record := filepath.Join(state, worktreeRootRecord)
 	var was struct {
@@ -34,19 +39,36 @@ func checkWorktreeRoot(state, root string) error {
 	case !errors.Is(err, os.ErrNotExist):
 		return err
 	}
-	if was.WorktreeRoot != "" && !sameFolder(was.WorktreeRoot, root) {
-		if _, err := os.Stat(filepath.Join(was.WorktreeRoot, ".lazybox-collections")); err == nil {
-			return fmt.Errorf("this Runner's workspaces are in %s, but it was started with %s: it would open with none of them. "+
-				"Set \"workspaces\" in ~/.config/lazybox/storage.json back to the folder that holds them "+
-				"(moving workspaces to another folder is not supported yet); to start with no workspaces on purpose, delete %s",
-				was.WorktreeRoot, root, record)
+	used := []string{was.WorktreeRoot}
+	if was.WorktreeRoot == "" {
+		parent := filepath.Dir(state)
+		used = []string{filepath.Join(parent, "collections"), filepath.Join(parent, "workspaces")}
+	}
+	for _, old := range used {
+		if old == "" || sameFolder(old, root) || !holdsWorkspaces(old) {
+			continue
 		}
+		return fmt.Errorf("this Runner's workspaces are in %s, but it was started with %s: it would open with none of them. "+
+			"Set \"workspaces\" in ~/.config/lazybox/storage.json back to the folder that holds them "+
+			"(moving workspaces to another folder is not supported yet); to start with no workspaces on purpose, write {\"worktreeRoot\": %q} to %s",
+			old, root, root, record)
 	}
 	if was.WorktreeRoot == root {
 		return nil
 	}
 	out, _ := json.Marshal(map[string]string{"worktreeRoot": root})
 	return writeFileAtomic(record, out)
+}
+
+// holdsWorkspaces reports whether a worktree folder holds a workspace record
+// or a repository library: what a Runner opened elsewhere would not show.
+func holdsWorkspaces(folder string) bool {
+	meta := filepath.Join(folder, ".lazybox-collections")
+	if records, err := os.ReadDir(filepath.Join(meta, "records")); err == nil && len(records) > 0 {
+		return true
+	}
+	_, err := os.Stat(filepath.Join(meta, "repositories.json"))
+	return err == nil
 }
 
 // WorktreeRootOf is the worktree folder a Runner with this state last

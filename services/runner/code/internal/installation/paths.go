@@ -151,19 +151,25 @@ func PathsFor(goos string, getenv func(string) string) (Paths, error) {
 	if err != nil {
 		return Paths{}, err
 	}
+	// Lazybox's data is a folder of its own, named for the platform, in a
+	// parent folder: the platform's, or storage.json's "app". Only that
+	// folder is Lazybox's (uninstall --remove-data deletes it), never the
+	// parent the person named, which may hold anything.
+	var parent, name string
 	switch goos {
 	case "linux":
-		p.Support = filepath.Join(xdg("XDG_DATA_HOME", ".local", "share"), "lazybox")
+		parent, name = xdg("XDG_DATA_HOME", ".local", "share"), "lazybox"
 		p.Logs = filepath.Join(xdg("XDG_STATE_HOME", ".local", "state"), "lazybox")
 		p.Definition = filepath.Join(configHome, "systemd", "user", p.Unit())
 	default:
-		p.Support = filepath.Join(home, "Library", "Application Support", "Lazybox")
+		parent, name = filepath.Join(home, "Library", "Application Support"), "Lazybox"
 		p.Logs = filepath.Join(home, "Library", "Logs", "Lazybox")
 		p.Definition = filepath.Join(home, "Library", "LaunchAgents", label+".plist")
 	}
 	if storage.App != "" {
-		p.Support, p.SupportFrom = storage.App, FromStorage
+		parent, p.SupportFrom = storage.App, FromStorage
 	}
+	p.Support = filepath.Join(parent, name)
 	if label != DefaultLabel {
 		// A test service never shares state, logs or a locator with the real one.
 		p.Support = filepath.Join(p.Support, "services", label)

@@ -1,5 +1,5 @@
 {
-  "about": "How storage.json resolves Lazybox's data paths. Read by internal/installation (Go: app, worktrees of the installed release) and scripts/storage.mjs (launchers: environments, worktrees of Dev and Working), so both follow one rule. $HOME and $CHECKOUT stand for the test's home and checkout; config is $HOME/.config/lazybox. \"workspaces\" moves the worktrees of the installed release, and of Dev and Working only in the root storage.json names (\"environments\"): any other root, such as a test's isolated one or another checkout's default, keeps its worktrees in its own collections folder, so two Runners never share one.",
+  "about": "How storage.json resolves Lazybox's data paths. \"app\" is the folder the installed app keeps its own data folder in (<app>/Lazybox), never the data folder itself. Read by internal/installation (Go: app, worktrees of the installed release) and scripts/storage.mjs (launchers: environments, worktrees of Dev and Working), so both follow one rule. $HOME and $CHECKOUT stand for the test's home and checkout; config is $HOME/.config/lazybox. \"workspaces\" moves the worktrees of the installed release, and of Dev and Working only in the root storage.json names (\"environments\"): any other root, such as a test's isolated one or another checkout's default, keeps its worktrees in its own collections folder, so two Runners never share one.",
   "cases": [
     {
       "name": "no storage.json: the defaults",
@@ -23,7 +23,7 @@
       "expect": {
         "environments": "/data/environments",
         "environmentsFrom": "storage.json",
-        "app": "/data/app",
+        "app": "/data/app/Lazybox",
         "appFrom": "storage.json",
         "worktrees": {
           "dev": "/scratch/workspaces/dev",

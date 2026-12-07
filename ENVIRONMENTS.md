@@ -262,7 +262,7 @@ Runner locators. Every field is optional.
 {
   "version": 1,
   "environments": "/Volumes/Fast/lazybox",
-  "app": "/Volumes/Fast/lazybox-app",
+  "app": "/Volumes/Fast",
   "workspaces": "/Volumes/Scratch/lazybox-workspaces"
 }
 ```
@@ -270,7 +270,7 @@ Runner locators. Every field is optional.
 | Field | Moves | Default |
 | --- | --- | --- |
 | `environments` | Dev and Working run from a checkout: `<root>/dev`, `<root>/working`, `<root>/releases` | `<checkout>/.cache/environments` |
-| `app` | The installed app's data (state, settings) | `~/Library/Application Support/Lazybox`, `$XDG_DATA_HOME/lazybox` on Linux |
+| `app` | The folder the installed app keeps its data folder in: `<app>/Lazybox` (`<app>/lazybox` on Linux) | `~/Library/Application Support`, `$XDG_DATA_HOME` on Linux |
 | `workspaces` | Workspaces' git worktrees: `<workspaces>/dev`, `/working`, `/lazybox` | inside each environment |
 
 Worktrees are most of the bytes (a busy Dev holds tens of gigabytes) and can
@@ -288,6 +288,10 @@ installation package, and tested against one set of cases
   keeps its worktrees in `<root>/<channel>/collections`, so two Runners never
   share a worktree folder. Without `environments`, `workspaces` moves only the
   installed app's worktrees.
+- `app` and `workspaces` name folders Lazybox keeps a folder of its own in;
+  only that child is Lazybox's. `lazybox uninstall --remove-data` deletes the
+  child, and only when it holds what Lazybox puts there (its state and
+  settings, its workspace store), never the folder you named.
 - A `storage.json` Lazybox cannot use (not JSON, no `"version": 1`, a relative
   path) stops every launcher and the CLI with the file named. Nothing falls
   back to the default: that would open an empty Lazybox beside your data.
@@ -295,11 +299,14 @@ installation package, and tested against one set of cases
 Two guards keep a changed setting from hiding your data:
 
 - **The Runner refuses another worktree folder** while the one it last used
-  still holds workspaces (it records it in `state/worktree-root.json`). The
-  workspace records live with the worktrees, so starting elsewhere would open
-  with none of them. Set `workspaces` back, or delete that record to start
-  empty on purpose. Moving existing worktrees to another folder is not
-  supported yet.
+  still holds workspaces or repositories (it records it in
+  `state/worktree-root.json`; a Runner from before the record checks the
+  folder it used by default, so setting `workspaces` before the first start
+  of an upgrade does not hide them). The workspace records and the
+  repository library live with the worktrees, so starting elsewhere would
+  open with none of them. Set `workspaces` back, or write the new folder into
+  that record to start empty on purpose. Moving existing worktrees to another
+  folder is not supported yet.
 - **A launcher refuses to start an empty environment beside your data**: when
   the root is this checkout's default (nobody chose it), it holds no
   conversations for that environment, and the environment's locator

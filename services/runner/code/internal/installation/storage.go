@@ -24,8 +24,10 @@ type Storage struct {
 	// checkout runs (default <checkout>/.cache/environments).
 	// LAZYBOX_V2_ENVIRONMENTS, when set, wins.
 	Environments string `json:"environments,omitempty"`
-	// App is the installed release's data (default ~/Library/Application
-	// Support/Lazybox on macOS, $XDG_DATA_HOME/lazybox on Linux).
+	// App is the folder the installed release keeps its data folder in:
+	// <app>/Lazybox (<app>/lazybox on Linux), as the default is Lazybox in
+	// ~/Library/Application Support ($XDG_DATA_HOME on Linux). Lazybox owns
+	// only that child: the folder named may hold anything else.
 	App string `json:"app,omitempty"`
 	// Workspaces is where workspaces' worktrees go: the installed release's
 	// in <workspaces>/lazybox, and Dev's and Working's in <workspaces>/dev

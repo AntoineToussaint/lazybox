@@ -110,7 +110,7 @@ func TestATestServiceKeepsItsOwnFolderInAMovedRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Support != "/data/app/services/qualify.1" || p.Worktrees != "/scratch/qualify.1" {
+	if p.Support != "/data/app/Lazybox/services/qualify.1" || p.Worktrees != "/scratch/qualify.1" {
 		t.Fatalf("a test service shares the real one's data: %+v", p)
 	}
 }

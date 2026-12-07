@@ -343,6 +343,10 @@ when the pull request is closed, 5 on timeout. Agents run it as
 `lazybox run --background -- lazybox items wait NUMBER`, and the Runner
 delivers the result to the conversation.
 
+With no pull request named it waits for the workspace's only open one, chosen
+on its first read and kept: that one merging is the end it reports, and
+another opened meanwhile changes nothing.
+
 It waits for a commit, not for "the checks": `--head`, by default the
 checkout's `HEAD` when it is on the pull request's branch, else the head
 tracking last read (said on stderr). Until tracking shows that commit as the

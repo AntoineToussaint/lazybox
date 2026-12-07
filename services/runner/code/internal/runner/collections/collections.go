@@ -104,7 +104,9 @@ type Manager struct {
 	// mu serializes mutations, including Git work. recordsMu protects items
 	// and order for readers that do not need to wait for those operations.
 	// Writers hold mu and take recordsMu only to publish in-memory changes.
-	mu                sync.Mutex
+	mu sync.Mutex
+	// reviving lets one repository revival (revive.go) run at a time.
+	reviving          sync.Mutex
 	recordsMu         sync.RWMutex
 	root              string
 	lock              *os.File
@@ -125,6 +127,14 @@ type Manager struct {
 	order []string
 	// starts is the branch each repository starts from, by identity (start_from.go).
 	starts map[string]Start
+	// sourcesRoot is the Runner's own folder for source copies; configured
+	// names the repositories the Runner's configuration lists (adopt.go).
+	sourcesRoot string
+	configured  map[string]bool
+	// health is each workspace's last member check (health.go), behind its
+	// own lock: reading it never waits for Git work under mu.
+	healthMu sync.Mutex
+	health   map[string]healthEntry
 }
 
 func New(root string, repositories []Repository) (*Manager, error) {
@@ -151,7 +161,10 @@ func New(root string, repositories []Repository) (*Manager, error) {
 		return nil, errors.New("worktree root already owned by another Runner")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	m := &Manager{root: root, lock: lock, repos: map[string]Repository{}, common: map[string]string{}, items: map[string]Collection{}, ctx: ctx, cancel: cancel}
+	m := &Manager{root: root, lock: lock, repos: map[string]Repository{}, common: map[string]string{}, items: map[string]Collection{}, ctx: ctx, cancel: cancel, configured: map[string]bool{}, health: map[string]healthEntry{}}
+	for _, r := range repositories {
+		m.configured[r.ID] = true
+	}
 	fail := func(err error) (*Manager, error) { m.Close(); return nil, err }
 	libraryData, loadErr := os.ReadFile(filepath.Join(meta, "repositories.json"))
 	if loadErr != nil && !errors.Is(loadErr, os.ErrNotExist) {
@@ -285,6 +298,25 @@ func (m *Manager) openRepository(ctx context.Context, r *Repository) (string, er
 		return "", fmt.Errorf("repository %s: %w", r.ID, err)
 	}
 	return filepath.EvalSymlinks(common)
+}
+
+// reopenLocked opens again a repository whose folder could not be opened when
+// the Runner started. A source folder that comes back (restored, re-cloned,
+// remounted) serves its workspaces at once, without a Runner restart. The
+// caller holds m.mu.
+func (m *Manager) reopenLocked(ctx context.Context, id string) {
+	r, ok := m.repos[id]
+	if !ok || (r.Unavailable == "" && m.common[id] != "") {
+		return
+	}
+	common, err := m.openRepository(ctx, &r)
+	if err != nil {
+		r.Unavailable = err.Error()
+		m.repos[id] = r
+		return
+	}
+	r.Unavailable = ""
+	m.repos[id], m.common[id] = m.resolveRepositorySource(ctx, r), common
 }
 
 func (m *Manager) Repositories() []Repository {
@@ -645,6 +677,7 @@ func (m *Manager) planMembers(ctx context.Context, c Collection, specs []MemberS
 		if len(s.BaseRef) > 1024 || len(s.Branch) > 256 {
 			return Collection{}, errors.New("base ref or branch exceeds collection limits")
 		}
+		m.reopenLocked(ctx, s.RepositoryID)
 		r, ok := m.repos[s.RepositoryID]
 		if !ok {
 			return Collection{}, fmt.Errorf("unknown repository %q", s.RepositoryID)
@@ -758,6 +791,7 @@ func (m *Manager) provision(ctx context.Context, c Collection) (Collection, erro
 		if member.Ready && len(c.AddRequests) != 0 {
 			continue
 		}
+		m.reopenLocked(ctx, member.RepositoryID)
 		r, ok := m.repos[member.RepositoryID]
 		if !ok || m.common[r.ID] != member.CommonDir {
 			return fail(fmt.Errorf("repository %q: expected Git source %q is unavailable or changed", member.Name, member.CommonDir))
@@ -873,6 +907,7 @@ func (m *Manager) Acquire(ctx context.Context, id, owner string, active func(str
 		return Collection{}, errors.New("workspace session capacity exceeded")
 	}
 	for _, member := range c.Members {
+		m.reopenLocked(ctx, member.RepositoryID)
 		if m.common[member.RepositoryID] != member.CommonDir {
 			return Collection{}, fmt.Errorf("repository %q: expected Git source %q is unavailable or changed", member.Name, member.CommonDir)
 		}
@@ -1271,6 +1306,7 @@ func (e *BranchConflict) Unwrap() error { return ErrBranchExists }
 func (m *Manager) DeleteLocalBranch(ctx context.Context, id, branch string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.reopenLocked(ctx, id)
 	r, ok := m.repos[id]
 	if !ok || r.Unavailable != "" {
 		return errors.New("repository unavailable")

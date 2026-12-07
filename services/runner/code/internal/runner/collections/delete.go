@@ -48,6 +48,7 @@ func (m *Manager) deletionPreview(ctx context.Context, c Collection, active func
 		}
 		if err = m.validate(ctx, member); err != nil {
 			m.mu.Lock()
+			m.reopenLocked(ctx, member.RepositoryID)
 			repo, ok := m.repos[member.RepositoryID]
 			verified := ok && m.common[repo.ID] == member.CommonDir
 			m.mu.Unlock()
@@ -61,7 +62,12 @@ func (m *Manager) deletionPreview(ctx context.Context, c Collection, active func
 			}
 			if verified && member.Path == filepath.Join(c.Root, member.Name) && missingWorktreeLink(member.Path, member.CommonDir) {
 				// A pruned registration leaves ordinary files in the owned
-				// workspace. Both cases require explicit discard consent.
+				// workspace. Both cases require explicit discard consent. Its
+				// own copy is there (cloned again, or restored): repair
+				// re-attaches the checkout to it instead.
+				if plan, ok := m.planRepair(ctx, c, member); ok {
+					p.Repairs = append(p.Repairs, plan.MemberRepair)
+				}
 				p.Dirty = append(p.Dirty, member.Name)
 				p.DiscardReasons = append(p.DiscardReasons, member.Name+": files remain after Git worktree registration was removed.")
 				continue
@@ -305,6 +311,7 @@ func (m *Manager) FinishDeletion(ctx context.Context, id string, discard bool, a
 	var prune []string
 	for _, member := range c.Members {
 		m.mu.Lock()
+		m.reopenLocked(ctx, member.RepositoryID)
 		repo, ok := m.repos[member.RepositoryID]
 		verified := ok && m.common[repo.ID] == member.CommonDir
 		m.mu.Unlock()
@@ -384,6 +391,7 @@ func (m *Manager) FinishDeletion(ctx context.Context, id string, discard bool, a
 // removeWorktree also accepts an already-removed worktree so callers can retry
 // after Git succeeds and saving the workspace record fails.
 func (m *Manager) removeWorktree(ctx context.Context, member Member, discard bool) error {
+	m.reopenLocked(ctx, member.RepositoryID)
 	repo, ok := m.repos[member.RepositoryID]
 	if !ok || m.common[repo.ID] != member.CommonDir {
 		return errors.New("source repository changed; cleanup refused")

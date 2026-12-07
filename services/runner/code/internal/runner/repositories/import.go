@@ -78,6 +78,12 @@ func New(root string, library Library, git Cloner) (*Importer, error) {
 	if err := os.MkdirAll(root, 0700); err != nil {
 		return nil, err
 	}
+	// The library's own folder for source copies is the one this importer
+	// clones into, by construction: a copy it makes is never "outside" and
+	// adopted again (collections/adopt.go).
+	if owner, ok := library.(interface{ SetSourcesRoot(string) }); ok {
+		owner.SetSourcesRoot(root)
+	}
 	return &Importer{root: root, library: library, git: git}, nil
 }
 

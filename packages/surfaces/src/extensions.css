@@ -177,3 +177,7 @@ button.extension-chip{cursor:pointer}
 .extension-destination > .extensions-settings { max-width: 980px; margin: 0 auto; padding: clamp(16px, 3vw, 40px); }
 .extension-overview > button.primary { grid-row: 1; }
 .extension-overview .extension-thumbnail img { max-height: 52vh; object-fit: contain; }
+.extension-retired{margin:0 0 12px;border:1px solid var(--line);border-radius:8px;padding:10px 14px}
+.extension-retired p{margin:0 0 6px}
+.extension-retired ul{margin:0 0 8px;padding-left:18px}
+.extension-retired code{word-break:break-all}

@@ -25,8 +25,8 @@ try{
  await expect(deleteAction).toBeVisible();
  await expect.poll(()=>deleteAction.evaluate(node=>{const r=node.getBoundingClientRect();return node.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),{timeout:2000}).toBe(true);
  // A repository whose source copy is gone is offered a repair, next to deleting.
- let repairable=true;const repairs=[];
- const previewRepairs=async route=>{const response=await route.fetch();const json=await response.json();if(repairable)json.repairs=[{repository:'api',source:'api',fromBase:false,reason:'api: its source copy is gone; api has its branch beta. Repairing makes the checkout a worktree of it again and keeps every file in it.'}];await route.fulfill({response,json});};
+ let repairable=true,reclonable=false;const repairs=[];
+ const previewRepairs=async route=>{const response=await route.fetch();const json=await response.json();if(repairable)json.repairs=[{repository:'api',source:'api',fromBase:false,reason:'api: its source copy is gone; api has its branch beta. Repairing makes the checkout a worktree of it again and keeps every file in it.'}];else if(reclonable)json.repairs=[{repository:'api',source:'api',reclone:true,reason:'api: no copy of api is left (its folder is gone). Repairing clones it again from https://github.com/acme/api and re-attaches every workspace that uses it, keeping every file in their checkouts.'}];await route.fulfill({response,json});};
  await page.route('**/PreviewWorkspaceDeletion',previewRepairs);
  await page.route('**/RepairWorkspaceMember',route=>{repairs.push(route.request().postDataJSON());repairable=false;return route.fulfill({json:{collection:{}}});});
  await page.getByRole('button',{name:'Delete workspace…',exact:true}).click();
@@ -39,6 +39,22 @@ try{
  await expect(dialog.getByText('Repair instead of deleting',{exact:true})).toHaveCount(0);
  // previewRepairs stays: with nothing left to repair it passes the Runner's preview through.
  await page.unroute('**/RepairWorkspaceMember');
+ // Repair re-clones: no copy of the repository is left, so it is cloned again and every workspace using it re-attached; an unpushed branch waits for consent to start again at the base.
+ reclonable=true;const revivals=[];
+ await page.route('**/ReviveWorkspaceRepository',route=>{const body=route.request().postDataJSON();revivals.push(body);if(body.fromBase)reclonable=false;return route.fulfill({json:{repository:'api',path:'/repos/api/source.git',source:'https://github.com/acme/api',cloned:!body.fromBase,members:[{collectionId:'alpha',workspace:'Alpha feature',repository:'api',branch:'alpha',changes:2},{collectionId:'beta',workspace:'Beta release',repository:'api',branch:'beta',fromBase:true,changes:3,...(body.fromBase?{}:{skipped:'api: its branch beta was never pushed.'})}]}});});
+ await page.getByRole('button',{name:'Cancel workspace deletion'}).click();await expect(dialog).toHaveCount(0);
+ await actions.click();await page.getByRole('button',{name:'Delete workspace…',exact:true}).click();await expect(dialog).toBeVisible();
+ await dialog.getByRole('button',{name:'Clone api again',exact:true}).click();
+ await expect.poll(()=>revivals.length).toBe(1);assert.equal(revivals[0].repository,'api');assert.equal(!!revivals[0].fromBase,false);
+ await expect(dialog).toContainText('Alpha feature: alpha restored from GitHub, 2 uncommitted changes kept.');
+ await expect(dialog).toContainText('Beta release: not re-attached. api: its branch beta was never pushed.');
+ await dialog.getByRole('button',{name:'Start the unpushed branch again at the base',exact:true}).click();
+ await expect.poll(()=>revivals.length).toBe(2);assert.equal(revivals[1].fromBase,true);
+ await expect(dialog).toContainText("Beta release: beta was never pushed; recreated at the workspace's base with 3 uncommitted changes.");
+ await expect(dialog.getByRole('button',{name:'Clone api again',exact:true})).toHaveCount(0);
+ await page.unroute('**/ReviveWorkspaceRepository');
+ await page.getByRole('button',{name:'Cancel workspace deletion'}).click();await expect(dialog).toHaveCount(0);
+ await actions.click();await page.getByRole('button',{name:'Delete workspace…',exact:true}).click();await expect(dialog).toBeVisible();
  const removeArtifacts=dialog.getByRole('checkbox',{name:'Permanently delete workspace artifacts and all their versions'});
  await expect(removeArtifacts).not.toBeChecked();
  await removeArtifacts.check();

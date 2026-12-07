@@ -110,6 +110,38 @@ reference](docs/reference/extensions.md#catalog-listings-and-background-workflow
   *Off*); *Remove* deletes its folder and its approval after a confirmation.
 - **Examples.** Installing a catalog entry copies it into the extensions folder and opens its approval sheet. Existing installed folders keep their saved approvals.
 
+### When Lazybox stops shipping an extension
+
+An example that leaves the catalog does not stay installed. At start the
+Runner looks at every installed folder named after an example it no longer
+ships (`internal/power/retired.go`), before anything can open it:
+
+- **A copy as Lazybox shipped it** (every file is byte for byte one some
+  version of that example had) is removed as *Remove* does: its folder and
+  its approval go, its open panels close, and the commands its grants ran
+  stop.
+- **A copy you edited** is removed the same way, but its folder is moved to
+  `.retired/<id>-<date>` in the extensions folder, never deleted. A copy older
+  than the repository's history (it matches no shipped file but names
+  `author: Lazybox`) counts as edited.
+- **Your own extension under the same name** (none of its files is one Lazybox
+  shipped, other than what `lazybox extension new` writes, and it does not
+  name Lazybox as its author) is left alone.
+
+Each one is logged, and recorded in the Runner's state
+(`extensions-retired.json`); Settings → Extensions says *Lazybox retired N
+extensions it no longer ships* with the list and where an edited one was
+kept, until you dismiss it. Starting again retires nothing more.
+
+What Lazybox shipped is `internal/power/retired_extensions.json`, every file of
+every version of each retired example, by SHA-256. The pull request that takes
+an example out of the catalog regenerates it from the history of main:
+`node scripts/retired-extensions.mjs <id>`.
+
+Dev and Working share one extensions folder (`~/.config/lazybox/extensions`),
+so whichever Runner starts first on the new version retires them for both;
+the other's leftover approvals name no folder and are ignored.
+
 ## Bundled workflow plugins
 
 Choose **Extensions** in the main navigation or search for “plugins” in the
@@ -490,6 +522,7 @@ command as an ordinary terminal.
 | `internal/power/extension_content.go` | The content origin and its two policies |
 | `internal/power/extensions/runtime/` | `shell.html/js/css`, `lazybox.js` (the bridge client), `lazybox.css`, `lazybox.d.ts`, `policy.json` |
 | `internal/power/extensions/examples/` | Bundled catalog |
+| `internal/power/retired.go`, `retired_extensions.json`, `scripts/retired-extensions.mjs` | Retiring installed copies of examples no longer shipped, and the files they shipped with |
 | `internal/transport/extension_auth.go`, `extensions.go` | The credential's allowlist; the owner-only RPCs |
 | `cmd/lazybox/extension.go` | `lazybox extension new\|validate\|list\|path` |
 | `packages/surfaces/src/extension-bridge.ts`, `extension-data.ts`, `extension-grants.ts` | The bridge host, the projections, the grants in words |
@@ -497,6 +530,15 @@ command as an ordinary terminal.
 
 ## Verification
 
+- Retiring what Lazybox no longer ships: `internal/power`
+  (`TestRetireUnshippedExtensions`: an unedited copy removed with its approval
+  and open panel, an edited one and one older than the history kept in
+  `.retired/`, a person's own under a retired name, a still-shipped example
+  and an unrelated one kept, a second start retiring nothing;
+  `TestRetiredCatalogListsOnlyUnshippedExamples`), `internal/transport`
+  (`TestExtensionsCarryWhatWasRetired`), `scripts/retired-extensions.test.ts`
+  (the notice once per Runner, until dismissed) and `test:extensions` (the
+  notice in the catalog, dismissed for every window).
 - Model catalog: `internal/power` (`TestModelCatalogGrantIsTheExactAddress`),
   `internal/runner/modelcatalog` (a mistake refuses the whole catalog, what a
   feed leaves out, the last good copy, upgrades, redirects, size, approval

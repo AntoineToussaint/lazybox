@@ -151,6 +151,11 @@ func (b *Bench) briefingSections(provider, purpose, workspace string, browser bo
 		dynamic(briefingSection{id: "document-style", heading: "## How to present workflows and decisions", text: documentStyle})
 	}
 	dynamic(briefingSection{id: "browser", text: b.browserBriefing(provider, purpose, workspace, browser)})
+	if !agent.IsAssistant(purpose) {
+		// Its broken repositories (workspace_health.go): an agent never
+		// works blind in a checkout Git cannot open.
+		dynamic(briefingSection{id: "workspace-health", text: b.workspaceHealthBriefing(workspace)})
+	}
 	return out
 }
 
@@ -162,6 +167,7 @@ var goneNotes = []struct{ id, note string }{
 	{"clone-me", "The Clone Me profile was cleared or turned off. Disregard its earlier preferences."},
 	{"settings", "The person removed their instructions in Settings → Agents: disregard them."},
 	{"provider", "The person removed their provider-specific instructions in Settings → Agents: disregard them."},
+	{"workspace-health", "The workspace's repositories that did not work are working again: you may use them."},
 }
 
 // sectionText is the text of section id, "" when the briefing has none.

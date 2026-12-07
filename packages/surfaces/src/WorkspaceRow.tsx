@@ -18,6 +18,7 @@ import { ConversationProviderIcon, SessionMark, useLiveStatus } from "./LiveIndi
 import { generatedName, repositoryGroups, suggestWorkspaceName } from "./repository-model";
 import { useWorkspaceHover, WorkspaceHoverCard } from "./WorkspaceHover";
 import { OwnershipDialog } from "./OwnershipPanel";
+import { brokenRepositories, healthBadgeTitle } from "./workspace-health";
 import "./inbox.css";
 
 /**
@@ -231,6 +232,11 @@ export function WorkspaceRow({
               </small>
             )}
           </span>
+          {brokenRepositories(workspace).length > 0 && (
+            <span className="workspace-health-warning" role="img" aria-label="Repository broken" title={healthBadgeTitle(brokenRepositories(workspace))}>
+              <Icon name="alert" size={12} />
+            </span>
+          )}
           {workspace.ownershipUncertain && (
             <span className="workspace-owner-uncertain" role="img" aria-label="Owner uncertain" title="Owner uncertain: a previous Lazybox left agents or commands here that it can’t confirm stopped. New conversations and deleting wait until that is settled. New conversation, or Settle unconfirmed processes in this workspace’s menu, shows which and lets you stop them or say they’ve stopped.">
               <Icon name="alert" size={12} />

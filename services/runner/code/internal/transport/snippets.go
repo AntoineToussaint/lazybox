@@ -46,5 +46,5 @@ func (s *Service) SetWorkflowReviewSchedule(ctx context.Context, r *pb.SetWorkfl
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	return &pb.CollectionResponse{Collection: wireCollection(c)}, nil
+	return &pb.CollectionResponse{Collection: s.wireCollection(c)}, nil
 }

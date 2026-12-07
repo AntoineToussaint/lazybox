@@ -125,6 +125,7 @@ const (
 	RunnerService_PreviewWorkspaceDeletion_FullMethodName     = "/lazybox.bench.v1.RunnerService/PreviewWorkspaceDeletion"
 	RunnerService_DeleteWorkspace_FullMethodName              = "/lazybox.bench.v1.RunnerService/DeleteWorkspace"
 	RunnerService_RepairWorkspaceMember_FullMethodName        = "/lazybox.bench.v1.RunnerService/RepairWorkspaceMember"
+	RunnerService_ReviveWorkspaceRepository_FullMethodName    = "/lazybox.bench.v1.RunnerService/ReviveWorkspaceRepository"
 	RunnerService_ContinueSession_FullMethodName              = "/lazybox.bench.v1.RunnerService/ContinueSession"
 	RunnerService_ContinueElsewhere_FullMethodName            = "/lazybox.bench.v1.RunnerService/ContinueElsewhere"
 	RunnerService_WatchEvents_FullMethodName                  = "/lazybox.bench.v1.RunnerService/WatchEvents"
@@ -495,6 +496,12 @@ type RunnerServiceClient interface {
 	// its repository's current registration again, keeping its branch and every
 	// file (WorkspaceDeletionPreview.repairs offers it).
 	RepairWorkspaceMember(ctx context.Context, in *RepairWorkspaceMemberRequest, opts ...grpc.CallOption) (*CollectionResponse, error)
+	// Owner only. Clones a repository whose registered copy was deleted again
+	// from its source URL, to its recorded path, with the account's token, and
+	// makes every ready workspace's checkout of it a worktree again
+	// (WorkspaceMemberRepair.reclone offers it). Files are never written; a
+	// folder at the recorded path that is not that repository is refused.
+	ReviveWorkspaceRepository(ctx context.Context, in *RepairWorkspaceMemberRequest, opts ...grpc.CallOption) (*RepositoryRevival, error)
 	ContinueSession(ctx context.Context, in *ContinueSessionRequest, opts ...grpc.CallOption) (*SessionResponse, error)
 	// Opens a new conversation that continues another, in the same workspace,
 	// on any subscription of any agent, and sends it a brief of the source.
@@ -1958,6 +1965,16 @@ func (c *runnerServiceClient) RepairWorkspaceMember(ctx context.Context, in *Rep
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CollectionResponse)
 	err := c.cc.Invoke(ctx, RunnerService_RepairWorkspaceMember_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) ReviveWorkspaceRepository(ctx context.Context, in *RepairWorkspaceMemberRequest, opts ...grpc.CallOption) (*RepositoryRevival, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RepositoryRevival)
+	err := c.cc.Invoke(ctx, RunnerService_ReviveWorkspaceRepository_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -3763,6 +3780,12 @@ type RunnerServiceServer interface {
 	// its repository's current registration again, keeping its branch and every
 	// file (WorkspaceDeletionPreview.repairs offers it).
 	RepairWorkspaceMember(context.Context, *RepairWorkspaceMemberRequest) (*CollectionResponse, error)
+	// Owner only. Clones a repository whose registered copy was deleted again
+	// from its source URL, to its recorded path, with the account's token, and
+	// makes every ready workspace's checkout of it a worktree again
+	// (WorkspaceMemberRepair.reclone offers it). Files are never written; a
+	// folder at the recorded path that is not that repository is refused.
+	ReviveWorkspaceRepository(context.Context, *RepairWorkspaceMemberRequest) (*RepositoryRevival, error)
 	ContinueSession(context.Context, *ContinueSessionRequest) (*SessionResponse, error)
 	// Opens a new conversation that continues another, in the same workspace,
 	// on any subscription of any agent, and sends it a brief of the source.
@@ -4487,6 +4510,9 @@ func (UnimplementedRunnerServiceServer) DeleteWorkspace(context.Context, *Delete
 }
 func (UnimplementedRunnerServiceServer) RepairWorkspaceMember(context.Context, *RepairWorkspaceMemberRequest) (*CollectionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RepairWorkspaceMember not implemented")
+}
+func (UnimplementedRunnerServiceServer) ReviveWorkspaceRepository(context.Context, *RepairWorkspaceMemberRequest) (*RepositoryRevival, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReviveWorkspaceRepository not implemented")
 }
 func (UnimplementedRunnerServiceServer) ContinueSession(context.Context, *ContinueSessionRequest) (*SessionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ContinueSession not implemented")
@@ -6850,6 +6876,24 @@ func _RunnerService_RepairWorkspaceMember_Handler(srv interface{}, ctx context.C
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RunnerServiceServer).RepairWorkspaceMember(ctx, req.(*RepairWorkspaceMemberRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_ReviveWorkspaceRepository_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RepairWorkspaceMemberRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ReviveWorkspaceRepository(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ReviveWorkspaceRepository_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ReviveWorkspaceRepository(ctx, req.(*RepairWorkspaceMemberRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -10013,6 +10057,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RepairWorkspaceMember",
 			Handler:    _RunnerService_RepairWorkspaceMember_Handler,
+		},
+		{
+			MethodName: "ReviveWorkspaceRepository",
+			Handler:    _RunnerService_ReviveWorkspaceRepository_Handler,
 		},
 		{
 			MethodName: "ContinueSession",

@@ -103,6 +103,7 @@ Panels for `--panel` and `shot`: `chat`, `console`, `terminal`, `assistant`,
 | `lazybox process validate\|show\|explain EVENT\|events\|schema` | Check [`.lazybox/process.yaml`](configuration.md#lazyboxprocessyaml-how-missions-run) from files, no Runner needed. |
 | `lazybox link URL [--role delivers\|mentions] [--workspace W]` | Track a [pull request](../guides/review-agent-work.md#pull-requests-your-agents-open) this workspace delivers (the default for a pull request URL), or list an item it only mentions. An agent links to its own workspace; you name one with `--workspace`. |
 | `lazybox items [--workspace W \| --all]` | The workspace's tracked pull requests: state, checks (failing ones with their links), review, and what it mentions. `--all` is every workspace's (your credential). |
+| `lazybox items wait [PR] [--head SHA] [--timeout 45m]` | Wait until a tracked pull request's checks end on one commit: by default this checkout's `HEAD` when it is on the pull request's branch, never the previous push's. Exits 0 when they pass (or the pull request is merged), 1 when they fail (listing the failing checks) or it is closed, 5 on timeout. The pull request is `310`, `#310`, `owner/name#310` or its URL; with none, the workspace's only open one. |
 
 ## Commands agents run
 

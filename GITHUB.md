@@ -333,6 +333,29 @@ workspace it concerns, until a read answers. The Pull requests panel shows it
 as one quiet line; `lazybox items` prints it on stderr. Only linked, delivered
 items are polled.
 
+### Waiting for checks
+
+`lazybox items wait [PR] [--head SHA] [--timeout 45m]` blocks until a tracked
+pull request's checks end on one commit, and its exit status is the outcome:
+0 when they pass (or the pull request is merged), 1 when one fails (each
+failing check printed with its link), when the read stopped `incomplete`, or
+when the pull request is closed, 5 on timeout. Agents run it as
+`lazybox run --background -- lazybox items wait NUMBER`, and the Runner
+delivers the result to the conversation.
+
+It waits for a commit, not for "the checks": `--head`, by default the
+checkout's `HEAD` when it is on the pull request's branch, else the head
+tracking last read (said on stderr). Until tracking shows that commit as the
+head, and while it has no checks yet (`none`, as right after a push), the
+wait goes on. `gh pr checks --watch` started right after a push can instead
+end on the previous head's checks, which is why agents wrote polling loops
+and sleeps around it.
+
+It reads the Runner's snapshot (`ListLinks`), never GitHub, and asks with
+focus, so open pull requests are read every minute while it waits. A
+pull request tracking has never read, with tracking unable to read
+(`tracking_error`, e.g. GitHub not connected), fails at once (exit 6).
+
 ### Mission delivery
 
 An issue-to-pr mission publishes the reviewed commit on its task branch and opens a pull request with the issue’s closing reference. For a plan with several workers, the planner supplies `integration_check` as an argument array. The Runner combines the reviewed revisions, runs that command in the candidate workspace and publishes the passing candidate.

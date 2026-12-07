@@ -13,7 +13,7 @@ export function waitsOnly(work: { command: string; description?: string }): bool
   if (!script) return false;
   if (/\b(until|while)\b[\s\S]*?\bdo\b[\s\S]*?\bsleep\s+[\d.$]/.test(script)) return true;
   if (/^sleep\s+[\d.]+\w?\s*($|[;&\n])/.test(script)) return true;
-  return /\b(gh\s+run\s+watch|gh\s+pr\s+checks\b[^\n]*--watch|kubectl\s+(wait|rollout\s+status)|lazybox\s+wait)\b/.test(script);
+  return /\b(gh\s+run\s+watch|gh\s+pr\s+checks\b[^\n]*--watch|kubectl\s+(wait|rollout\s+status)|lazybox\s+(items\s+)?wait)\b/.test(script);
 }
 
 /**
@@ -23,7 +23,7 @@ export function waitsOnly(work: { command: string; description?: string }): bool
  */
 export function waitSubject(work: { command: string; description?: string }): string {
   const text = `${work.description || ''}\n${work.command}`;
-  if (/\bCI\b|\bchecks?\b|\bworkflows?\b|\bpipeline\b|gh\s+run\s+(watch|view|list)|gh\s+pr\s+checks/i.test(text)) return 'CI';
+  if (/\bCI\b|\bchecks?\b|\bworkflows?\b|\bpipeline\b|gh\s+run\s+(watch|view|list)|gh\s+pr\s+checks|lazybox\s+items\s+wait/i.test(text)) return 'CI';
   if (/\bdeploy(s|ed|ing)?\b|\bdeployments?\b|\brollout\b|kubectl\s+(wait|rollout)/i.test(text)) return 'a deploy';
   if (/\b(merged?|review(s|ed)?|approv(al|ed))\b|gh\s+pr\s+view/i.test(text)) return 'a pull request';
   if (/\bsub-?agents?\b/i.test(text)) return 'sub-agents';

@@ -625,7 +625,10 @@ pack filename as its origin.
 Use the shield beside the model picker to change the conversation’s permissions.
 **Full access** applies to the agent’s own tools and ordinary Lazybox-managed
 commands. Interactive terminal handoffs and changes to Lazybox settings still
-need your review. **CLI settings** inherits the agent’s native settings while
+need your review. Choosing Full access, from the shield or with **Allow and
+enable Full access** on an approval card, also allows every request already
+waiting that Full access covers, so you do not have to allow the other cards
+one by one. **CLI settings** inherits the agent’s native settings while
 Lazybox’s command approvals stay in effect. Hover over the shield to see the
 agent’s last report. The existing `/permissions yolo` shortcut selects Full
 access.

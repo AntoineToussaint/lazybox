@@ -85,14 +85,13 @@ function ApprovalCard({ request, api, session, onError, root = '', position, age
   const decide = async (decision: Decision, extra: { always?: string; reason?: string; fullAccess?: boolean } = {}) => {
     if (sent.current) return;
     sent.current = true; setWaiting(true);
-    let permissionChanged = false;
     try {
-      if (extra.fullAccess && !(await enableFullAccess?.())) { setWaiting(false); sent.current = false; return; }
-      permissionChanged = !!extra.fullAccess;
+      // The Runner allows every waiting request Full access covers, this one too.
+      if (extra.fullAccess) { if (!(await enableFullAccess?.())) { setWaiting(false); sent.current = false; } return; }
       const receipt = await api.apply({ sessionId: session, operationId: crypto.randomUUID(), operation: { case: 'approval', value: { requestId: request.requestId, decision, always: extra.always || '', reason: extra.reason || '' } } });
       if (receipt.delivery === 'failed') throw new Error(receipt.error || 'Could not send the approval.');
     }
-    catch (e) { onError(permissionChanged ? `Full access is enabled. The approval could not be sent. ${humanError(e)}` : humanError(e)); setWaiting(false); sent.current = false; }
+    catch (e) { onError(humanError(e)); setWaiting(false); sent.current = false; }
   };
   const activate = (row: DecisionRow) => {
     if (waiting) return;

@@ -1,6 +1,6 @@
 // The Learning inbox (EXTENSIONS.md, "Lessons"), against the fake Runner, in
 // WebKit (TEST_CHROMIUM=1 for Chromium): Settings → Learning groups Lessons
-// (subtitle Compound Engineering) and Clone Me, linked to its page; once
+// (subtitle Compound Engineering) and Know Me, linked to its page; once
 // Lessons is on, its pending count badges the section, and the inbox lists
 // every pending proposal across workspaces (a deleted one's included) with its
 // evidence and source link, and the reviews that found nothing ("Reviewed: no
@@ -47,17 +47,17 @@ try {
   const learning = page.getByRole('tab', {name: /^Learning/});
   const panel = page.locator('#learning-panel');
 
-  // ---- Off: the Learning heading groups Lessons and Clone Me; no badge, and the inbox asks to turn Lessons on.
+  // ---- Off: the Learning heading groups Lessons and Know Me; no badge, and the inbox asks to turn Lessons on.
   await learning.click();
   await expect(panel.getByRole('heading', {name: 'Learning', exact: true})).toBeVisible();
   await expect(panel.getByRole('heading', {name: /^Lessons\s*Compound Engineering$/})).toBeVisible();
-  await expect(panel.getByRole('heading', {name: 'Clone Me', exact: true})).toBeVisible();
+  await expect(panel.getByRole('heading', {name: 'Know Me', exact: true})).toBeVisible();
   await expect(panel).toContainText('Turn on Lessons to review closed work for lessons.');
   await expect(learning).toHaveAccessibleName('Learning');
-  // Clone Me is linked to its own page, not changed here.
-  await panel.getByRole('button', {name: 'Open Clone Me page', exact: true}).click();
+  // Know Me is linked to its own page, not changed here.
+  await panel.getByRole('button', {name: 'Open Know Me page', exact: true}).click();
   await expect(page.getByRole('tab', {name: 'Extensions'})).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('#extensions-panel').getByRole('heading', {name: 'Clone Me', exact: true})).toBeVisible();
+  await expect(page.locator('#extensions-panel').getByRole('heading', {name: 'Know Me', exact: true})).toBeVisible();
 
   // ---- On: the badge counts the pending lessons; the inbox lists them across workspaces, with their evidence.
   await f.extensions.handle('InstallExampleExtension', {example: 'compound-engineering'});

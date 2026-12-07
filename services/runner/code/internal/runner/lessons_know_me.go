@@ -5,14 +5,17 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/power"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/artifacts"
 )
 
 // PersonalLesson is a lesson about the person, not a repository: a lasting
-// preference a review found in their own words, with its evidence. The
-// Learning inbox's "Add to Know Me" files it (AddLessonToKnowMe).
+// preference they stated in their own words, with its evidence. The Learning
+// inbox's "Add to Know Me" files it (AddLessonToKnowMe), and so does a
+// conversation's "Remember?" chip (remember_chips.go) when the person
+// chooses "Just me".
 type PersonalLesson struct {
 	// Section is where it joins the profile: style, verification or ask
 	// (artifacts.PersonalSections).
@@ -22,30 +25,44 @@ type PersonalLesson struct {
 	Title string
 	// Evidence is the quotes and conversations it came from.
 	Evidence []artifacts.LessonEvidence
-	// Source is its inbox key, "<workspace>/<report>/<proposal id>".
+	// Source names where it was decided: "<workspace>/<report>/<proposal id>"
+	// in the inbox, "<workspace>/remember/<chip id>" for a chip.
 	Source string
 }
 
+// knowMeSection is the Know Me section a lesson's section joins.
+var knowMeSection = map[string]string{"style": SectionStyle, "verification": SectionTesting, "ask": SectionAskWhen}
+
 // AddPersonalLesson is THE seam between Lessons and the person's profile:
-// the one place a personal lesson is filed. It is called by the inbox's
-// "Add to Know Me" (RPC AddLessonToKnowMe) and by nothing else.
+// the one place a personal lesson is filed.
 //
-// Today it appends the lesson, as one line, to Clone Me's confirmed profile
-// (clone-preferences.json, the profile CloneProfile and SaveCloneProfile
-// edit): style to Style, verification to Testing, ask to AskWhen, under the
-// same lock, limit and revision as an interview save, so an open interview
-// sees the profile changed. A line already there is not added twice.
-//
-// Know Me re-points this function at its own store (its merged About-you
-// profile, with each item's origin): keep the signature, file l there, and
-// keep l.Evidence and l.Source as the item's origin.
+// It adds the lesson as an item of Know Me's profile (know_me.go) in its
+// section (style to Style, verification to Verification, ask to Ask me
+// about), as learned: its origin is the conversation its first piece of
+// evidence quotes and the workspace its Source names, so the Know Me page
+// says "Learned from <conversation>" and opens it. It saves under the same
+// lock, limit and revision as a save on the Know Me page, so a page that is
+// open sees the profile changed. An item that already says it is not added
+// twice.
 func (b *Bench) AddPersonalLesson(_ context.Context, l PersonalLesson) error {
 	if !b.workflowEnabled(power.GrantClone) {
-		return errors.New("turn on Clone Me first: Settings → Extensions")
+		return errors.New("turn on Know Me first: Settings → Extensions")
 	}
 	line := strings.Join(strings.Fields(l.Text), " ")
-	if line == "" || !slices.Contains(artifacts.PersonalSections, l.Section) {
+	section, known := knowMeSection[l.Section]
+	if line == "" || !known {
 		return errors.New("a personal lesson needs text and a section: style, verification or ask")
+	}
+	item := ClonePreference{ID: newPreferenceID(), Section: section, Text: line, Source: SourceLearned, AddedAt: time.Now().UnixMilli()}
+	item.Workspace, _, _ = strings.Cut(l.Source, "/")
+	if len(l.Evidence) > 0 {
+		item.Conversation = l.Evidence[0].Conversation
+		if e, err := b.Get(item.Conversation); err == nil {
+			item.Session, item.Title = e.ID, b.cloneConversationTitle(e)
+			if item.Workspace == "" {
+				item.Workspace = e.CollectionID
+			}
+		}
 	}
 	b.cloneMu.Lock()
 	defer b.cloneMu.Unlock()
@@ -53,16 +70,18 @@ func (b *Bench) AddPersonalLesson(_ context.Context, l PersonalLesson) error {
 	if err != nil {
 		return err
 	}
-	field := map[string]*string{"style": &profile.Style, "verification": &profile.Testing, "ask": &profile.AskWhen}[l.Section]
-	for existing := range strings.SplitSeq(*field, "\n") {
-		if strings.EqualFold(strings.TrimSpace(existing), line) {
-			return nil
-		}
+	if slices.ContainsFunc(profile.Items, func(p ClonePreference) bool { return fold(p.Text) == fold(line) }) {
+		return nil
 	}
-	*field = strings.TrimSpace(strings.TrimSpace(*field) + "\n" + line)
-	if len(profile.Style)+len(profile.Testing)+len(profile.AskWhen) > 8192 {
-		return errors.New("your profile is full (8 KiB): remove something from it in Clone Me first")
+	size := len(line)
+	for _, p := range profile.Items {
+		size += len(p.Text)
 	}
+	if size > 8192 {
+		return errors.New("your profile is full (8 KiB): remove something from it on the Know Me page first")
+	}
+	profile.Items = append(profile.Items, item)
+	profile.migrate()
 	profile.Revision++
 	return b.writeClonePreferences(profile)
 }

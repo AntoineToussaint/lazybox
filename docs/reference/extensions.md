@@ -173,7 +173,7 @@ must appear once; without `find` the text is added at the end), an optional
 Markdown and are listed as *Older report*.
 
 **The Learning inbox.** Settings → Learning, under the **Learning** heading
-with Clone Me (linked to its own page), lists every pending lesson of every
+with Know Me (linked to its own page), lists every pending lesson of every
 workspace, deleted ones whose artifacts are kept included, newest first, with
 its quoted evidence and **Open conversation**; the pending count badges the
 Learning section. Reviews without a proposal are listed as **Reviewed: no new
@@ -196,8 +196,9 @@ The person's decisions are kept apart from the reports, in
   the inbox says so, the lesson stays **Accepted**, and **Copy edit** copies
   the file and the exact change.
 - **Add to Know Me** on a lesson about the person files it in their profile
-  (today Clone Me's: the line joins Coding style, Verification or Ask me
-  about; Clone Me must be on) and marks it applied.
+  (an item of Know Me's Style, Verification or Ask me about, learned from
+  the conversation its evidence quotes; Know Me must be on) and marks it
+  applied.
 - **Edit** replaces the exact edit, validated as the report is.
 - **Reject** is remembered by the lesson's fingerprint (its scope, its file
   within the repository or profile section, and its text, ignoring case and

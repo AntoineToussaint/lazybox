@@ -163,7 +163,7 @@ leave out.
 ### Chat and Send now
 
 - **Agents stop polling for their test runs** A test run, a check or a build is no longer taken for a server because it opens a port, so the agent gets its result directly. When a command an agent left in the background ends, Lazybox sends the agent the result (shown in the conversation as *Background command ended*), and `lazybox wait <command>` blocks until it ends. Agents no longer loop on `sleep` to find out.
-- **Tell your agents who you are** Settings → Agents & workspaces → About you holds your background, your expertise per area (new to it, working knowledge, expert), your strengths, what you are growing in and how you want to be answered. Every agent pitches its explanations to it, and is told it is no reason to agree with you. Clone Me's interview can learn entries from your conversations, and agents can propose one on a card in the conversation: each quotes a message you sent, and nothing is saved until you add it. After six months you are asked whether it is still accurate.
+- **Tell your agents who you are** Settings → Agents & workspaces → About you holds your background, your expertise per area (new to it, working knowledge, expert), your strengths, what you are growing in and how you want to be answered. Every agent pitches its explanations to it, and is told it is no reason to agree with you. Know Me's interview can learn entries from your conversations, and agents can propose one on a card in the conversation: each quotes a message you sent, and nothing is saved until you add it. After six months you are asked whether it is still accurate.
 - **Responsive character-by-character input** Desktop draft saves run in the background and combine pending versions during rapid typing. Enabling Edit Messages no longer makes every character re-render the conversation list.
 
 - **Switch models mid-turn** Let the current reply finish or stop and resend its original prompt and attachments on the newly selected model.
@@ -267,7 +267,7 @@ leave out.
 - **Extensions stay beside your work** Opening an extension no longer hides your other panels. Commands you start from one run in its own panel with their progress and result, never take over your terminal, and keep running if you close the panel.
 - **Safer Go cache cleanup** Disk Cleanup asks in a dialog that warns about running builds and tests. Opening it from the low-disk alert hides the alert.
 - **Clean selected disk items** Disk Cleanup can open a fresh interactive scan on the Runner. Select the items to remove, confirm, and see what the cleaner actually removed.
-- **Keep workflow evidence and sources visible** Archive reviews and Clone Me can recover the initiating prompt after large tool output. Handoff Brief identifies unavailable or incomplete sources, and Workspace Bootstrap lists stopped setup scripts under Needs attention.
+- **Keep workflow evidence and sources visible** Archive reviews and Know Me can recover the initiating prompt after large tool output. Handoff Brief identifies unavailable or incomplete sources, and Workspace Bootstrap lists stopped setup scripts under Needs attention.
 
 - **Browse every extension in one catalog** Open Extensions to see installed and available plugins, preview their interfaces, review access, and open an enabled panel.
 

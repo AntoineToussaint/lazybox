@@ -7,7 +7,7 @@ import './lessons-inbox.css';
 /**
  * Settings → Learning: what agents learn from the person's work. Lessons
  * (subtitle Compound Engineering) with its inbox, and the person's profile
- * extension (Clone Me, becoming Know Me), linked to its own page.
+ * extension (Know Me; its id stays clone-me), linked to its own page.
  */
 export function LearningSettings({ lessonsOn, extensions, lessons, onOpenExtension }: {
   lessonsOn: boolean;
@@ -19,7 +19,7 @@ export function LearningSettings({ lessonsOn, extensions, lessons, onOpenExtensi
   // Shown: read the inbox again, so a review that finished meanwhile is listed.
   useEffect(() => { if (lessonsOn) reload(); }, [lessonsOn, reload]);
   const lessonsName = extensions.find(extension => extension.id === 'compound-engineering')?.name || 'Lessons';
-  const profileName = extensions.find(extension => extension.id === 'clone-me')?.name || 'Clone Me';
+  const profileName = extensions.find(extension => extension.id === 'clone-me')?.name || 'Know Me';
   return <div className="learning-settings">
     <SettingsHeader title="Learning" description="What agents learn from your work: lessons for your repositories’ instructions, and what they know about you."/>
     <section className="learning-section" aria-labelledby="learning-lessons">

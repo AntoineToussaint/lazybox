@@ -168,7 +168,7 @@ func TestArchiveSkipsTheSilentReviewOfWorkReviewedWithThePerson(t *testing.T) {
 			}
 			docs, err := s.ListArtifacts(ctx, &pb.ListArtifactsRequest{CollectionId: ws.Id})
 			if err != nil || !slices.ContainsFunc(docs.Artifacts, func(d *pb.Artifact) bool {
-				return strings.HasPrefix(d.Id, "archive-") && strings.HasPrefix(d.Title, "Lessons from ")
+				return strings.HasPrefix(d.Id, "archive-") && strings.HasPrefix(d.Title, "Lessons · ")
 			}) {
 				t.Fatalf("the review's report is gone with the workspace: %v %v", docs, err)
 			}

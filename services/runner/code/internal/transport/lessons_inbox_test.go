@@ -190,8 +190,8 @@ func TestLessonsInboxAcrossWorkspacesAcceptRejectAndRemember(t *testing.T) {
 
 	// Add to Know Me: the personal lesson joins the profile through the seam.
 	tablesKey := ws.Id + "/" + first + "/tables"
-	if _, err = s.AddLessonToKnowMe(ctx, &pb.AddLessonToKnowMeRequest{Key: tablesKey}); err == nil || !strings.Contains(err.Error(), "turn on Clone Me first") {
-		t.Fatalf("filed while Clone Me is off: %v", err)
+	if _, err = s.AddLessonToKnowMe(ctx, &pb.AddLessonToKnowMeRequest{Key: tablesKey}); err == nil || !strings.Contains(err.Error(), "turn on Know Me first") {
+		t.Fatalf("filed while Know Me is off: %v", err)
 	}
 	if _, err = s.AddLessonToKnowMe(ctx, &pb.AddLessonToKnowMeRequest{Key: docsKey}); status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("a repository lesson filed in the profile: %v", err)
@@ -204,6 +204,13 @@ func TestLessonsInboxAcrossWorkspacesAcceptRejectAndRemember(t *testing.T) {
 	profile, err := s.GetCloneProfile(ctx, &pb.GetCloneProfileRequest{})
 	if err != nil || profile.Style != "I prefer table-driven tests." {
 		t.Fatalf("the profile: %v %v", profile, err)
+	}
+	// It is an item of Know Me, learned from the conversation its evidence quotes.
+	if len(profile.Preferences) != 1 {
+		t.Fatalf("Know Me's items: %v", profile.Preferences)
+	}
+	if item := profile.Preferences[0]; item.Section != "style" || item.Text != "I prefer table-driven tests." || item.Source != "learned" || item.ConversationId != "conv1" || item.CollectionId != ws.Id || item.AddedAtUnixMillis == 0 {
+		t.Fatalf("the lesson's item and its origin: %v", item)
 	}
 	if _, err = s.AddLessonToKnowMe(ctx, &pb.AddLessonToKnowMeRequest{Key: tablesKey}); status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("filed twice: %v", err)

@@ -13,7 +13,7 @@ import './lessons-inbox.css';
  * lesson the reviews proposed across all workspaces, deleted ones whose
  * artifacts were kept included (ListLessons). Accept applies a repository
  * lesson as a pull request (ApplyLessons; several of one repository go
- * together), or files a personal one in Clone Me / Know Me
+ * together), or files a personal one in Know Me
  * (AddLessonToKnowMe). Edit changes the exact edit first; Reject is
  * remembered, so no review proposes the same lesson again. A review that
  * found nothing is listed as "Reviewed: no new lessons".

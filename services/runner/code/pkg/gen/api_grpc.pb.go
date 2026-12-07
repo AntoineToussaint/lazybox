@@ -226,6 +226,7 @@ const (
 	RunnerService_RespondMissionFinding_FullMethodName        = "/lazybox.bench.v1.RunnerService/RespondMissionFinding"
 	RunnerService_MissionBoardRead_FullMethodName             = "/lazybox.bench.v1.RunnerService/MissionBoardRead"
 	RunnerService_MissionBoardPost_FullMethodName             = "/lazybox.bench.v1.RunnerService/MissionBoardPost"
+	RunnerService_ListMissionPolicies_FullMethodName          = "/lazybox.bench.v1.RunnerService/ListMissionPolicies"
 	RunnerService_ListMissions_FullMethodName                 = "/lazybox.bench.v1.RunnerService/ListMissions"
 	RunnerService_GetMission_FullMethodName                   = "/lazybox.bench.v1.RunnerService/GetMission"
 	RunnerService_CreateMission_FullMethodName                = "/lazybox.bench.v1.RunnerService/CreateMission"
@@ -746,6 +747,10 @@ type RunnerServiceClient interface {
 	RespondMissionFinding(ctx context.Context, in *MissionFindingResponse, opts ...grpc.CallOption) (*PlannedMission, error)
 	MissionBoardRead(ctx context.Context, in *MissionBoardReadRequest, opts ...grpc.CallOption) (*MissionBoardEntries, error)
 	MissionBoardPost(ctx context.Context, in *MissionBoardPostRequest, opts ...grpc.CallOption) (*MissionBoardEntries, error)
+	// Owner only. The mission policies a new mission can pin: the built-in
+	// policy and every file in the Runner's policies folder, read on each call.
+	// A file that is not a valid policy is listed with its reason.
+	ListMissionPolicies(ctx context.Context, in *ListMissionPoliciesRequest, opts ...grpc.CallOption) (*MissionPolicyFolder, error)
 	// Deprecated: Do not use.
 	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
 	// frozen legacy records; every change is refused with FailedPrecondition.
@@ -3088,6 +3093,16 @@ func (c *runnerServiceClient) MissionBoardPost(ctx context.Context, in *MissionB
 	return out, nil
 }
 
+func (c *runnerServiceClient) ListMissionPolicies(ctx context.Context, in *ListMissionPoliciesRequest, opts ...grpc.CallOption) (*MissionPolicyFolder, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MissionPolicyFolder)
+	err := c.cc.Invoke(ctx, RunnerService_ListMissionPolicies_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // Deprecated: Do not use.
 func (c *runnerServiceClient) ListMissions(ctx context.Context, in *ListMissionsRequest, opts ...grpc.CallOption) (*ListMissionsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
@@ -4242,6 +4257,10 @@ type RunnerServiceServer interface {
 	RespondMissionFinding(context.Context, *MissionFindingResponse) (*PlannedMission, error)
 	MissionBoardRead(context.Context, *MissionBoardReadRequest) (*MissionBoardEntries, error)
 	MissionBoardPost(context.Context, *MissionBoardPostRequest) (*MissionBoardEntries, error)
+	// Owner only. The mission policies a new mission can pin: the built-in
+	// policy and every file in the Runner's policies folder, read on each call.
+	// A file that is not a valid policy is listed with its reason.
+	ListMissionPolicies(context.Context, *ListMissionPoliciesRequest) (*MissionPolicyFolder, error)
 	// Deprecated: Do not use.
 	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
 	// frozen legacy records; every change is refused with FailedPrecondition.
@@ -5103,6 +5122,9 @@ func (UnimplementedRunnerServiceServer) MissionBoardRead(context.Context, *Missi
 }
 func (UnimplementedRunnerServiceServer) MissionBoardPost(context.Context, *MissionBoardPostRequest) (*MissionBoardEntries, error) {
 	return nil, status.Error(codes.Unimplemented, "method MissionBoardPost not implemented")
+}
+func (UnimplementedRunnerServiceServer) ListMissionPolicies(context.Context, *ListMissionPoliciesRequest) (*MissionPolicyFolder, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListMissionPolicies not implemented")
 }
 func (UnimplementedRunnerServiceServer) ListMissions(context.Context, *ListMissionsRequest) (*ListMissionsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListMissions not implemented")
@@ -9006,6 +9028,24 @@ func _RunnerService_MissionBoardPost_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_ListMissionPolicies_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListMissionPoliciesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ListMissionPolicies(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ListMissionPolicies_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ListMissionPolicies(ctx, req.(*ListMissionPoliciesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RunnerService_ListMissions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListMissionsRequest)
 	if err := dec(in); err != nil {
@@ -11012,6 +11052,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "MissionBoardPost",
 			Handler:    _RunnerService_MissionBoardPost_Handler,
+		},
+		{
+			MethodName: "ListMissionPolicies",
+			Handler:    _RunnerService_ListMissionPolicies_Handler,
 		},
 		{
 			MethodName: "ListMissions",

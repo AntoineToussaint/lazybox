@@ -449,6 +449,10 @@ service RunnerService {
   rpc RespondMissionFinding(MissionFindingResponse) returns (PlannedMission);
   rpc MissionBoardRead(MissionBoardReadRequest) returns (MissionBoardEntries);
   rpc MissionBoardPost(MissionBoardPostRequest) returns (MissionBoardEntries);
+  // Owner only. The mission policies a new mission can pin: the built-in
+  // policy and every file in the Runner's policies folder, read on each call.
+  // A file that is not a valid policy is listed with its reason.
+  rpc ListMissionPolicies(ListMissionPoliciesRequest) returns (MissionPolicyFolder);
   // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
   // frozen legacy records; every change is refused with FailedPrecondition.
   rpc ListMissions(ListMissionsRequest) returns (ListMissionsResponse) { option deprecated = true; }
@@ -5312,6 +5316,29 @@ message CreatePlannedMissionRequest {
   string deliverable = 14;
   repeated PlannedStart members = 15;
   Item origin = 16;
+  // A digest listed by ListMissionPolicies; empty pins the built-in policy.
+  // The mission pins these bytes, so a later edit of the file never changes it.
+  string policy_digest = 17;
+}
+message ListMissionPoliciesRequest {}
+message MissionPolicy {
+  // The file name in the policies folder; empty for the built-in policy.
+  string file = 1;
+  bool builtin = 2;
+  string id = 3;
+  string name = 4;
+  string description = 5;
+  // Empty when error is set: an invalid file cannot be chosen.
+  string digest = 6;
+  uint32 version = 7;
+  // The council roster's named consultant roles; empty for one unnamed consultant.
+  repeated string roles = 8;
+  string content = 9;
+  string error = 10;
+}
+message MissionPolicyFolder {
+  string directory = 1;
+  repeated MissionPolicy policies = 2;
 }
 // A mission member's start. The repository is a Runner repository ID or,
 // when that is empty, a repository catalog identity (as PrepareWorkspace
@@ -5431,6 +5458,15 @@ message MissionReviewSubject {
   repeated PlannedMember members = 10;
   repeated MissionFindingResponse own_responses = 11;
   repeated MissionReviewFinding own_findings = 12;
+  // The viewing consultant's roster role; empty for a single consultant.
+  string role = 19;
+  // The owner's view of every seat of the round and its state; a
+  // consultant's own view never lists the other seats.
+  repeated MissionReviewSeat seats = 20;
+}
+message MissionReviewSeat {
+  string role = 1;
+  string state = 2;
 }
 message MissionReviewFinding {
   string id = 1;
@@ -5439,6 +5475,8 @@ message MissionReviewFinding {
   string claim = 4;
   repeated string citations = 5;
   string proposal = 6;
+  // The roster role that raised the finding, set by the Runner.
+  string role = 7;
 }
 message MissionReviewSubmission {
   string mission_id = 1;
@@ -5449,6 +5487,9 @@ message MissionReviewSubmission {
   string verdict = 6;
   repeated MissionReviewFinding findings = 7;
   map<string,string> criteria = 8;
+  // The roster role of the seat that submitted, set by the Runner; a
+  // submission's own value is ignored (the seat is the caller's).
+  string role = 9;
 }
 message MissionReviewReceipt { string outcome = 1; }
 message MissionFindingResponse {
@@ -5460,6 +5501,8 @@ message MissionFindingResponse {
   string decision = 6;
   string note = 7;
   string task = 8;
+  // The roster role whose finding this answers; empty for a single consultant.
+  string role = 9;
 }
 
 // All owner decisions compare the generation rendered by that client.

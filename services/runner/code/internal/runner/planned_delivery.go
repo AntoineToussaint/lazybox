@@ -182,9 +182,11 @@ func (b *Bench) reconcilePlannedDelivery(ctx context.Context, st missionv2.State
 			if st.DeliveryReview {
 				// At most two automatic delivery rounds per cycle, repairs included.
 				if cycle, number, ok := current.NextRound("delivery"); ok {
-					r := current.NewRound("delivery", c.Digest, current.Approved, c.Members, cycle, number)
-					r.Reports = slices.Clone(c.Reports)
-					e.Round = &r
+					seats := current.NewCouncil("delivery", c.Digest, current.Approved, c.Members, cycle, number)
+					for i := range seats {
+						seats[i].Reports = slices.Clone(c.Reports)
+					}
+					e.SetCouncil(seats)
 				}
 			}
 			return e, nil

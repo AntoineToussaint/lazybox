@@ -21,7 +21,7 @@ func (s State) ActiveRole(exec string) string {
 	if exec == s.Head {
 		return "head"
 	}
-	if r := s.CurrentRound(); r != nil && r.Execution == exec && !r.Closed {
+	if r := s.Seat(exec); r != nil && !r.Closed {
 		return "consultant"
 	}
 	return ""

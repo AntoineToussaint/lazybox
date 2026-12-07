@@ -50,8 +50,8 @@ func (s *Service) PlannedReviewTool(ctx context.Context, execution string, raw j
 		if err != nil {
 			return "", err
 		}
-		cr := st.CurrentRound()
-		if cr == nil || cr.Closed || cr.Execution != execution {
+		cr := st.Seat(execution)
+		if cr == nil || cr.Closed {
 			return "", errors.New("review assignment ended")
 		}
 		for _, m := range view.Members {

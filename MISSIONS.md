@@ -6,7 +6,7 @@ Choose **Missions → Planned missions** to open the planned workflow. A mission
 
 1. Choose the goal, source workspace or repository starts, permission ceiling, coordinator profile and spend cap. Repository starts use New workspace's chooser: catalog identities, each with the branch of origin it starts from; the Runner adds or clones a repository it does not have yet, as `PrepareWorkspace` does. For a report-only mission choose **Report** and give the coordinator the research goal. The creation request pins each member’s starting commit and reserves one coordinator identity.
 2. The coordinator publishes a structured plan with `lazybox mission plan put`. Use `lazybox artifact template mission-plan` for the format. The plan names stable task and criterion IDs, dependencies, writers, recipes, working members, verifier inputs and who signs off. Tasks that write the same member need an explicit dependency chain.
-3. If a consultant was selected, it reviews the pinned snapshot with its read-only provider tools. Each finding names a location in the plan or snapshot. The head responds, and the owner records an exception for each unresolved blocker or missing required review. A cycle allows two rounds. Revising the plan gives the person another approval decision.
+3. If a consultant was selected, it reviews the pinned snapshot with its read-only provider tools. Each finding names a location in the plan or snapshot. The head responds, and the owner records an exception for each unresolved blocker or missing required review. A cycle allows two rounds. Revising the plan gives the person another approval decision. When the pinned policy names a [consultant roster](#mission-policies), every role reviews in the same round, as its own read-only session on its own snapshot. A consultant never sees another role's findings, in that round or later rounds. The round closes when every role has submitted, or when the round times out. A role that did not submit is recorded as missing. Each finding carries its role. The head answers a finding by its role, and the owner's decision rows are prefixed with the role, such as `security/f1` or `design/missing-review`. For a criterion signed off by `reviewer`, every role must pass it.
 4. Start eligible tasks from the Tasks view. Each attempt receives its input commits and quoted board messages. A code worker commits its output before reporting. A research worker submits the ID and exact version of its report artifact. The Runner retains output commits by mission, attempt and member. Retrying an upstream task invalidates descendants that consumed its old output.
 5. Assemble the candidate. Its manifest takes the last current output of each writer chain and the baseline for untouched members. The Runner builds the candidate without merging branches. Run each approved check against that candidate. Checks materialize the full manifest in a fresh checkout and use the approved command, environment and timeout. Report checks receive copies of the pinned reports with the final one available as `delivery.txt`.
 6. Review changed verifier inputs, failed checks, sign-offs and any delivery council findings. Approving changed verifier material requires a fresh run. A failed candidate check creates a repair task. For pull requests, publish the reviewed heads and let CI finish. Acceptance verifies the candidate identity, current remote heads, required evidence and the owner’s decisions.
@@ -18,6 +18,43 @@ The **Board** shows recipients and delivery receipts. Consultant findings and th
 Missions are supervised unless the creation request says `supervised: false` (the New mission form's **Supervise idle work** checkbox, ticked by default). Supervised missions allow two workers on disjoint member chains, with a bounded clock and watchdog: each minute, an idle coordinator of an unfinished mission is asked to continue. Manual missions allow one worker and start turns on request or an explicit mission event. The Runner checks the observed conversation sequence again at dispatch. A pending question or approval, a running turn, an interrupted session or a queued message changes eligibility. A draft still in the client becomes visible to this check when the client submits it.
 
 Each mission pins its policy bytes and digest. The bundled policy sets a 30-second idle grace period, ten-minute quiet reminder, five-minute worker stall threshold, twenty-minute council timeout and hourly rate limits. Inspect the shipped values in the [policy manifest](services/runner/code/internal/missionv2/default-policy.json). The spend ceiling controls **admission of a new turn**. An admitted provider turn can cost more than its reservation. Missing prices consume the reservation conservatively. Hold the mission to suspend new paid work or change its policy.
+
+## Mission policies
+
+A policy sets the prompts, timings and limits a mission runs under, and optionally its consultant roster. The **Mission policy** picker in the New mission form lists the built-in policy and every installed one. The mission pins the chosen policy's bytes and digest at creation. Editing or deleting the file later never changes a mission that pinned it. A creation request that names a digest which is no longer installed is refused with that reason. Only **Mission controls → Pinned policy** changes the policy of a held mission.
+
+Install a policy by placing a `.json` file in the `mission-policies` folder under the Runner's resolved state directory (the `missionPolicyDirectory` Runner setting overrides it). `ListMissionPolicies` reads the folder on every call, so the form shows a new or edited file the next time it opens. The Runner lists at most 64 files. It skips hidden files, links and subdirectories. A file that is larger than 64 KiB or is not a valid policy is still listed, with the reason, and cannot be chosen.
+
+A policy file is a `mission-policy.v1` document. Start from the [built-in policy](services/runner/code/internal/missionv2/default-policy.json) and add the optional fields you need:
+
+```json
+{
+  "schema": "mission-policy.v1",
+  "id": "council",
+  "version": 1,
+  "name": "Design, security and test council",
+  "description": "Three consultants review every plan revision.",
+  "consultants": [
+    {"role": "design", "prompt": "Review the architecture and interfaces."},
+    {"role": "security", "prompt": "Review authentication, secrets and input handling."},
+    {"role": "test", "prompt": "Review whether the checks prove the done-when criteria."}
+  ],
+  "coordinatorPrompt": "…", "taskPrompt": "…", "wakePrompt": "…",
+  "idleGrace": "30s", "quietReminder": "10m", "watchdog": true, "workerStall": "5m", "roundTimeout": "20m",
+  "noProgressLimit": 3, "startsPerHour": 12, "wakesPerHour": 12
+}
+```
+
+| Field | Rule |
+| --- | --- |
+| `schema`, `id`, `version` | `mission-policy.v1`, a lowercase identifier, and a positive integer. |
+| `name`, `description` | Optional labels for the picker. A name is at most 80 bytes and a description at most 1 KiB. |
+| `consultants` | Optional roster of up to four roles. Each `role` is a unique lowercase identifier, and each `prompt` is non-empty and at most 8 KiB. Every role runs on the mission's consultant profile and model. Without a roster, the mission has one unnamed consultant, as before. The roster applies only when the mission has a consultant profile. |
+| Prompts | `coordinatorPrompt`, `taskPrompt` and `wakePrompt` are required. |
+| Durations | `idleGrace`, `quietReminder`, `workerStall` and `roundTimeout` are Go durations between one second and one day. All seats of a round share `roundTimeout`. |
+| Limits | `noProgressLimit`, `startsPerHour` and `wakesPerHour` are between 1 and 60. |
+
+Unknown fields are refused. A Runner from before rosters cannot read a policy that uses `name`, `description` or `consultants`. After a downgrade, that Runner holds any mission that pinned such a policy because the pinned policy is unavailable.
 
 ## Storage, compatibility and rollout
 
@@ -45,4 +82,4 @@ The first mission design is retired. It covered the task board with Assign, Repo
 
 ## Verification
 
-The [planned browser gate](scripts/test-planned-mission-flow.mjs) drives the desktop creation, plan approval, worker, candidate, check and acceptance path against the Runner. The [transport scenarios](services/runner/code/internal/transport/planned_delivery_test.go) cover grounded council review, changed verifier approval, report immutability, remote CI and downgrade using a release-0 binary when supplied through `LAZYBOX_TEST_R0_RUNNER`. The [store tests](services/runner/code/internal/missionv2/store_test.go) exercise dependency topology, historical outcomes, torn tails and stale descendants.
+The [planned browser gate](scripts/test-planned-mission-flow.mjs) drives the desktop creation, plan approval, worker, candidate, check and acceptance path against the Runner. The [transport scenarios](services/runner/code/internal/transport/planned_delivery_test.go) cover grounded council review, changed verifier approval, report immutability, remote CI and downgrade using a release-0 binary when supplied through `LAZYBOX_TEST_R0_RUNNER`. The [store tests](services/runner/code/internal/missionv2/store_test.go) exercise dependency topology, historical outcomes, torn tails and stale descendants. The [roster scenario](services/runner/code/internal/transport/planned_roster_test.go) covers blind review by several roles, per-role findings, a round that stays open until every role reports, and a policy pinned by digest while its file is edited.

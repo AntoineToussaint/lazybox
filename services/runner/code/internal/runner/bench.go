@@ -114,6 +114,10 @@ type Config struct {
 	// .json and .toml files parsed on every ListThemes (internal/themes).
 	// Empty selects <State>/themes, so each environment has its own.
 	ThemeDirectory string `json:"themeDirectory,omitempty"`
+	// MissionPolicyDirectory holds the installable planned-mission policies
+	// (MISSIONS.md): .json files read on every ListMissionPolicies. Empty
+	// selects <State>/mission-policies.
+	MissionPolicyDirectory string `json:"missionPolicyDirectory,omitempty"`
 	// OutputBudget bounds both roots together; the oldest files go first.
 	// Zero selects 1 GiB.
 	OutputBudget int64 `json:"commandOutputBudget,omitempty"`
@@ -394,6 +398,9 @@ func New(cfg Config) (*Bench, error) {
 	}
 	if cfg.ThemeDirectory == "" {
 		cfg.ThemeDirectory = filepath.Join(cfg.State, "themes")
+	}
+	if cfg.MissionPolicyDirectory == "" {
+		cfg.MissionPolicyDirectory = filepath.Join(cfg.State, "mission-policies")
 	}
 	if err := cfg.Processes.Validate(); err != nil {
 		return nil, err

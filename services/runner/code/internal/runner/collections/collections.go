@@ -127,6 +127,10 @@ type Manager struct {
 	order []string
 	// starts is the branch each repository starts from, by identity (start_from.go).
 	starts map[string]Start
+	// sourcesRoot is the Runner's own folder for source copies; configured
+	// names the repositories the Runner's configuration lists (adopt.go).
+	sourcesRoot string
+	configured  map[string]bool
 }
 
 func New(root string, repositories []Repository) (*Manager, error) {
@@ -153,7 +157,10 @@ func New(root string, repositories []Repository) (*Manager, error) {
 		return nil, errors.New("worktree root already owned by another Runner")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	m := &Manager{root: root, lock: lock, repos: map[string]Repository{}, common: map[string]string{}, items: map[string]Collection{}, ctx: ctx, cancel: cancel}
+	m := &Manager{root: root, lock: lock, repos: map[string]Repository{}, common: map[string]string{}, items: map[string]Collection{}, ctx: ctx, cancel: cancel, configured: map[string]bool{}}
+	for _, r := range repositories {
+		m.configured[r.ID] = true
+	}
 	fail := func(err error) (*Manager, error) { m.Close(); return nil, err }
 	libraryData, loadErr := os.ReadFile(filepath.Join(meta, "repositories.json"))
 	if loadErr != nil && !errors.Is(loadErr, os.ErrNotExist) {

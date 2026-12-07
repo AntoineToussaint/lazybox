@@ -201,6 +201,42 @@ workspace; `WaitRepositoryRequest` reaches only the execution's own requests;
 owner's; a workspace terminal can do none of it. A conversation may have three
 requests waiting at once and make ten an hour.
 
+## Where workspace sources live
+
+A workspace's checkouts are Git worktrees. Their history, their branches and
+each checkout's own Git state (its index, its HEAD) live in the **source
+copy** they were made from, not in the workspace's folder. Delete the source
+copy and every workspace made from it breaks at once, though its files are
+still on disk.
+
+So the source copies workspaces depend on are Lazybox's own, inside the
+Runner's state at `<state>/repositories/<id>/source.git`:
+
+- **Imported from GitHub**: cloned there directly.
+- **A bare copy registered outside the state** (made by an older Lazybox, or
+  by hand, of a GitHub repository): **adopted**. Lazybox clones it into the
+  state (`git clone --bare --local`, then every ref, so commits nobody pushed
+  come too), moves each workspace checkout made from it over (its worktree
+  entry is recreated in the new copy with its branch, index and HEAD; its
+  files are not touched), then points the registration and the workspaces at
+  the new copy. New workspaces use it. The outside folder is never changed or
+  deleted: once adopted, deleting it breaks nothing.
+- **The person's own checkout registered by folder**: left where it is. It is
+  their [home checkout](#home-checkouts): their branches, logins and dev
+  servers live there, and Lazybox never changes it. Workspaces made from it
+  depend on it; deleting it is the person's call.
+
+Adoption runs when the Runner starts, for every registration, and when a bare
+copy is registered. It is one migration per repository under the workspaces'
+lock, all or nothing, and may run again. It refuses, changing nothing and
+logging why (`repositories: … kept its source copy at …`), when Git is busy in
+a checkout (an `index.lock`), when a checkout is not a worktree of that copy,
+when the copy would lack any ref, or when the destination holds something
+Lazybox did not make; the next start tries again. A registration the Runner's
+configuration names, or one that is not a GitHub repository (its identity
+depends on where its copy is), is never adopted. The code is
+`services/runner/code/internal/runner/collections/adopt.go`.
+
 ## Home checkouts
 
 A repository's **home checkout** is the person's own regular clone of it, at a

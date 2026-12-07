@@ -526,6 +526,12 @@ func New(cfg Config) (*Bench, error) {
 	if err == nil && groups != nil {
 		b.RepositoryImporter, err = repositories.New(filepath.Join(cfg.State, "repositories"), groups, repositories.Git{})
 		if err == nil {
+			// A bare source copy outside the state becomes Lazybox's own,
+			// with its workspaces' checkouts (collections/adopt.go).
+			groups.SetSourcesRoot(filepath.Join(cfg.State, "repositories"))
+			for _, adoption := range groups.AdoptOutsideSources(ctx) {
+				log.Printf("repositories: %s", adoption)
+			}
 			// Source copies imported before their origin had a fetch refspec
 			// get it (repositories/fetchspec.go). Nothing is fetched.
 			if _, migrateErr := b.RepositoryImporter.MigrateOriginFetch(ctx); migrateErr != nil {

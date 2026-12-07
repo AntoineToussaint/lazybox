@@ -422,3 +422,36 @@ func TestRemovingThePersonsSettingsRestoresEachSubscriptions(t *testing.T) {
 		t.Fatalf("backups %v", saved)
 	}
 }
+
+// A restoration that fails (the subscription's directory refuses it) keeps
+// the link, so the next start tries again and restores the settings.
+func TestAFailedSettingsRestorationIsRetried(t *testing.T) {
+	root := t.TempDir()
+	store := SharedStore(root)
+	own := filepath.Join(root, "home", ".claude")
+	put(t, filepath.Join(own, "settings.json"), `{"model":"opus"}`, time.Now())
+	p := profile(root, "claude-had", "claude")
+	put(t, filepath.Join(p.Home, "settings.json"), `{"hooks":{}}`, time.Now().Add(-time.Hour))
+	if _, err := Share(store, p, Personal{Claude: own}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(own, "settings.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(p.Home, 0500); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Share(store, p, Personal{Claude: own}); err == nil {
+		t.Fatal("a restoration into a read-only directory reported no error")
+	}
+	if err := os.Chmod(p.Home, 0700); err != nil {
+		t.Fatal(err)
+	}
+	linkedTo(t, filepath.Join(p.Home, "settings.json"), filepath.Join(store, "claude", "settings.json"))
+	if _, err := Share(store, p, Personal{Claude: own}); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Lstat(filepath.Join(p.Home, "settings.json")); err != nil || !info.Mode().IsRegular() || read(t, filepath.Join(p.Home, "settings.json")) != `{"hooks":{}}` {
+		t.Fatalf("not restored on retry: %v", err)
+	}
+}

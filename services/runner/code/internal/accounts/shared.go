@@ -233,18 +233,32 @@ func (s sharer) withdrawDerived(home, store, rel string) error {
 	if _, err := os.Stat(store); err == nil || !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if err := os.Remove(home); err != nil {
-		return err
-	}
 	saved, _ := filepath.Glob(filepath.Join(s.backup, rel+".*"))
 	sort.Strings(saved) // stamped: the last is the newest
 	for i := len(saved) - 1; i >= 0; i-- {
-		if info, err := os.Lstat(saved[i]); err == nil && info.Mode().IsRegular() {
-			s.report.Restored++
-			return moveEntry(saved[i], home)
+		if info, err := os.Lstat(saved[i]); err != nil || !info.Mode().IsRegular() {
+			continue
 		}
+		// The saved file replaces the link in one rename: until it has, the
+		// link stays, so a restoration that fails is tried again next time.
+		staged := saved[i]
+		if err := os.Rename(staged, home); err != nil {
+			if !errors.Is(err, syscall.EXDEV) {
+				return err
+			}
+			data, err := os.ReadFile(staged)
+			if err != nil {
+				return err
+			}
+			if err = writeAtomic(home, data); err != nil {
+				return err
+			}
+			_ = os.Remove(staged)
+		}
+		s.report.Restored++
+		return nil
 	}
-	return nil
+	return os.Remove(home)
 }
 
 // seed links the store's entry to the person's own where the store has

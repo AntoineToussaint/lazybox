@@ -760,6 +760,36 @@ actions:
         if (runner.journalMessages) openEvents(session.id);
         return json({ session });
       }
+      // "Remember?" chips (runner/remember_chips.go): tests put them on a session (rememberChips); a choice
+      // files the rule as the Runner does: a pending lesson in the inbox, or a Know Me item; Dismiss drops it.
+      case 'DecideRememberChip': {
+        mutations.push({ method, body });
+        const session = sessions.find(value => value.rememberChips?.some(chip => chip.id === body.chipId));
+        const chip = session?.rememberChips.find(value => value.id === body.chipId);
+        if (!chip) return error('invalid_argument', 'remember chip refused: no chip');
+        const status = { repository: 'repository', personal: 'personal', dismiss: 'dismissed' }[body.choice];
+        if (!status) return error('invalid_argument', `remember chip refused: choose repository, personal or dismiss, not "${body.choice}"`);
+        if (chip.status === status) return json(chip);
+        if (chip.status !== 'offered') return error('invalid_argument', 'remember chip refused: this rule was already decided');
+        const granted = async grant => (await extensions.handle('ListExtensions', {})).value.extensions.some(e => (e.state === 'enabled' || e.state === 'review') && e.grants.includes(grant) && e.approvedGrants.includes(grant));
+        if (body.choice === 'repository') {
+          if (!await granted('review:archives')) return error('failed_precondition', 'turn on Lessons first: Settings → Extensions');
+          const report = 'archive-' + createHash('sha256').update('remember/' + chip.id).digest('hex');
+          const key = `${chip.collectionId}/${report}/remember`;
+          lessons.proposals.unshift({ key, collectionId: chip.collectionId, collectionName: collections.find(c => c.id === chip.collectionId)?.name || '', collectionDeleted: false, artifactId: report, reviewTitle: `Lessons · ${session.title || 'Conversation'}`, reviewedAtUnixMillis: String(Date.now()),
+            title: chip.text, scope: 'repository', path: chip.targetPath, newFile: false, section: '', find: '', text: '- ' + chip.text, rationale: 'You stated it as a lasting rule and chose This repository under your message.', status: 'pending', edited: false, previouslyRejected: false,
+            appliedTo: '', pullRequestUrl: '', pullRequestNumber: '0', repository: '', appliedCollectionId: '', branch: '', evidence: [{ quote: chip.text, conversationId: chip.conversationId, turn: '3' }] });
+          chip.lessonKey = key;
+        } else if (body.choice === 'personal') {
+          if (!await granted('answer:preferences')) return error('failed_precondition', 'turn on Know Me first: Settings → Extensions');
+          extensions.knowMe.profile.preferences.push({ id: 'p-' + chip.id, section: { style: 'style', verification: 'testing', ask: 'ask_when' }[chip.section] || 'style', text: chip.text, source: 'learned', collectionId: chip.collectionId, sessionId: chip.sessionId, conversationId: chip.conversationId, conversationTitle: session.title || '', addedAtUnixMillis: String(Date.now()) });
+        } else {
+          session.rememberChips = session.rememberChips.filter(value => value !== chip);
+          return json({ ...chip, status });
+        }
+        Object.assign(chip, { status, decidedAtUnixMillis: String(Date.now()) });
+        return json(chip);
+      }
       // The Learning inbox (runner/lessons_inbox.go), refused while Lessons is off, as StartLessonReview.
       case 'ListLessons': case 'DecideLesson': case 'ApplyLessons': case 'AddLessonToKnowMe': {
         const on = (await extensions.handle('ListExtensions', {})).value.extensions.some(e => (e.state === 'enabled' || e.state === 'review') && e.grants.includes('review:archives') && e.approvedGrants.includes('review:archives'));

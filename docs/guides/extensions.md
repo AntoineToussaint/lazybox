@@ -20,6 +20,8 @@ The **Know Me** page holds, in one place:
 - **Answer routine questions for me**: on once Know Me is approved. Off, every question waits for you.
 - **Answer activity**: every question Know Me answered (when, where, the answer, and the preference or remembered answer it rested on) and every one it left to you, with its reason. An answer reaches the agent at once, so it cannot be taken back: **Don’t answer this kind of question again** deletes what it rested on instead. A conversation shows *Answered by Know Me* on such an answer; **Why?** opens its entry.
 
+When you state a lasting rule in a message ("Always run make check-release before you push."), a **Remember?** chip under your message offers to keep it: **This repository** proposes it for the repository's AGENTS.md in Settings → Learning, **Just me** adds it to Know Me, and **Dismiss** hides it for good. It needs Lessons or Know Me on and never slows a send.
+
 **Settings → Learning** lists every pending lesson across your workspaces: **Accept** opens a pull request for a repository lesson, **Add to Know Me** files a lesson about you as an item of your Know Me profile, **Edit** changes the exact edit first, and **Reject** is remembered so the lesson is not proposed again. On the **Lessons** page, choose a workspace to read each of its reviews.
 
 

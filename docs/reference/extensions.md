@@ -207,5 +207,43 @@ The person's decisions are kept apart from the reports, in
   what the person rejected.
 
 The inbox's RPCs (`ListLessons`, `DecideLesson`, `ApplyLessons`,
-`AddLessonToKnowMe`) are owner only and refused while Lessons is off. Closing a tab leaves the conversation running. Programs in actions.yaml can
+`AddLessonToKnowMe`) are owner only and refused while Lessons is off.
+
+<a id="remember-chips"></a>**"Remember?" chips.** Learning also happens where
+the person says what they want (`runner/remember_chips.go`). After the Runner
+accepts a message the person typed (not a snippet, a quick reply or anything
+Lazybox sent), and only while Lessons or Know Me is on:
+
+- **Detection.** Lines of up to 240 bytes that read like a rule (*always*,
+  *never*, *don't*, *prefer*, *from now on*, *make sure*…) and hold nothing
+  like a secret or an identifier (*token*, *password*, an email address, a
+  long key) are candidates; a message without one is not checked at all.
+  Otherwise one classifier pass runs in the background, through the same
+  read-only assistant as Know Me's learning, on the conversation's own
+  account and model: it is asked for at most one explicit, lasting rule, never
+  a one-off instruction for the task at hand. Its answer counts only if it is
+  a whole line the person wrote (the guard Know Me's learning uses, so "never
+  push unless the tests pass" is never offered as "never push"). It is not
+  offered when Know Me already keeps it or the person dismissed it there,
+  when it was dismissed on a chip, or when the person rejected it in the
+  Learning inbox (its lesson fingerprint), nor twice in one conversation.
+- **Budget.** Each message is checked at most once, and at most 30 checks run
+  in any 24 hours; both are counted in the Runner's state, so a restart does
+  not reset them.
+- **Storage and wire.** Chips live in `remember-chips.json` in the Runner's
+  state with the conversation and the message (its operation) they are under.
+  `Session.remember_chips` lists a conversation's chips, offered and decided
+  (dismissed ones are not listed), with what the person can choose now, so
+  every window shows them with the session it already reads.
+- **Choices** (`DecideRememberChip`, owner only; a chip is decided once):
+  *This repository* (Lessons on) publishes a `lessons.v1` report with one
+  repository proposal: `- <the rule>` added at the end of the nearest
+  AGENTS.md, from the conversation's directory up to its repository's root
+  (at a workspace's root, the repository the message names, or the first),
+  or the root's as a new file; its evidence is the quote, the conversation and
+  the message's turn. It waits in the inbox, pending, for Accept → pull
+  request like any lesson. *Just me* (Know Me on) files the rule through the
+  `AddPersonalLesson` seam: an item of Style, Verification or Ask me about,
+  learned from the conversation. *Dismiss* hides the chip and remembers the
+  rule. Closing a tab leaves the conversation running. Programs in actions.yaml can
 also subscribe to `workspace.archived` and `conversation.archived`.

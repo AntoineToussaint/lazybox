@@ -213,7 +213,10 @@ type Bench struct {
 	lessonInbox   *lessonDecisions
 	lessonApplyMu sync.Mutex
 	// aboutMu guards the profile entries agents proposed (about_proposals.go).
-	aboutMu            sync.Mutex
+	aboutMu sync.Mutex
+	// rememberMu guards the "Remember?" chips, read once (remember_chips.go).
+	rememberMu         sync.Mutex
+	rememberState      *rememberState
 	missionDrains      sync.Map // mission ID to the cancel function for its active effects
 	conversationCosts  sync.Map
 	verificationFlow   sync.Map

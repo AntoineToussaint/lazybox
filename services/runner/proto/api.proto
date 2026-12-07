@@ -560,6 +560,13 @@ service RunnerService {
   // Owner only. Files a personal lesson in the person's profile (the Know Me
   // seam, runner.AddPersonalLesson) and marks it applied.
   rpc AddLessonToKnowMe(AddLessonToKnowMeRequest) returns (LessonProposal);
+  // Owner only. The person's choice on a "Remember?" chip under one of their
+  // messages (Session.remember_chips): "repository" proposes the rule as a
+  // lesson for the nearest AGENTS.md, pending in the Learning inbox (Lessons
+  // must be on); "personal" adds it to Know Me (the AddPersonalLesson seam;
+  // Know Me must be on); "dismiss" hides it, and the same rule is not offered
+  // again. A chip is decided once; the same choice again returns it.
+  rpc DecideRememberChip(DecideRememberChipRequest) returns (RememberChip);
   rpc GetCloneProfile(GetCloneProfileRequest) returns (CloneProfile);
   rpc SaveCloneProfile(SaveCloneProfileRequest) returns (CloneProfile);
   // An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
@@ -1701,6 +1708,11 @@ message Session {
   uint64 cut_cursor = 51;
   // Set on a conversation that reviews a piece of work for lessons.
   LessonReview lesson_review = 52;
+  // "Remember?" chips under the person's messages in this conversation (its
+  // attempts included): a lasting rule they stated, offered to keep for the
+  // repository or for them, and the ones they kept. Dismissed ones are not
+  // listed. Kept in the Runner's state, so they outlive a reload or restart.
+  repeated RememberChip remember_chips = 53;
 }
 // AgentType is one kind of agent: a coding agent, a reviewer, an artifact
 // companion, an Ask Lazybox assistant. Clients read these instead of
@@ -5462,3 +5474,39 @@ message LessonApplication {
   repeated LessonProposal proposals = 8;
 }
 message AddLessonToKnowMeRequest { string key = 1; }
+
+// A "Remember?" chip: a lasting rule the person stated in one of their
+// messages, quoted whole, that Lazybox offers to remember (EXTENSIONS.md,
+// "Learning").
+message RememberChip {
+  string id = 1;
+  // The person's message it is under: its operation in the conversation.
+  string operation_id = 2;
+  string conversation_id = 3;
+  string session_id = 4;
+  string collection_id = 5;
+  // The rule: one whole line of the message, in the person's words.
+  string text = 6;
+  // Where "Just me" files it in Know Me: style, verification or ask.
+  string section = 7;
+  // Where "This repository" proposes it: the nearest AGENTS.md, a workspace
+  // path ("api/AGENTS.md"); empty when the conversation is in no repository.
+  string target_path = 8;
+  // offered, repository (a pending lesson in the inbox) or personal (an
+  // item of Know Me).
+  string status = 9;
+  // For repository: the lesson's key in the Learning inbox.
+  string lesson_key = 10;
+  int64 created_at_unix_millis = 11;
+  int64 decided_at_unix_millis = 12;
+  // What the person can choose now: Lessons is on and there is a target;
+  // Know Me is on.
+  bool repository_available = 13;
+  bool personal_available = 14;
+}
+
+message DecideRememberChipRequest {
+  string chip_id = 1;
+  // repository, personal or dismiss.
+  string choice = 2;
+}

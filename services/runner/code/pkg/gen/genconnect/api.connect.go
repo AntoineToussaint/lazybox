@@ -730,6 +730,9 @@ const (
 	// RunnerServiceAddLessonToKnowMeProcedure is the fully-qualified name of the RunnerService's
 	// AddLessonToKnowMe RPC.
 	RunnerServiceAddLessonToKnowMeProcedure = "/lazybox.bench.v1.RunnerService/AddLessonToKnowMe"
+	// RunnerServiceDecideRememberChipProcedure is the fully-qualified name of the RunnerService's
+	// DecideRememberChip RPC.
+	RunnerServiceDecideRememberChipProcedure = "/lazybox.bench.v1.RunnerService/DecideRememberChip"
 	// RunnerServiceGetCloneProfileProcedure is the fully-qualified name of the RunnerService's
 	// GetCloneProfile RPC.
 	RunnerServiceGetCloneProfileProcedure = "/lazybox.bench.v1.RunnerService/GetCloneProfile"
@@ -1380,6 +1383,13 @@ type RunnerServiceClient interface {
 	// Owner only. Files a personal lesson in the person's profile (the Know Me
 	// seam, runner.AddPersonalLesson) and marks it applied.
 	AddLessonToKnowMe(context.Context, *connect.Request[gen.AddLessonToKnowMeRequest]) (*connect.Response[gen.LessonProposal], error)
+	// Owner only. The person's choice on a "Remember?" chip under one of their
+	// messages (Session.remember_chips): "repository" proposes the rule as a
+	// lesson for the nearest AGENTS.md, pending in the Learning inbox (Lessons
+	// must be on); "personal" adds it to Know Me (the AddPersonalLesson seam;
+	// Know Me must be on); "dismiss" hides it, and the same rule is not offered
+	// again. A chip is decided once; the same choice again returns it.
+	DecideRememberChip(context.Context, *connect.Request[gen.DecideRememberChipRequest]) (*connect.Response[gen.RememberChip], error)
 	GetCloneProfile(context.Context, *connect.Request[gen.GetCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error)
 	SaveCloneProfile(context.Context, *connect.Request[gen.SaveCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error)
 	// An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
@@ -2888,6 +2898,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("AddLessonToKnowMe")),
 			connect.WithClientOptions(opts...),
 		),
+		decideRememberChip: connect.NewClient[gen.DecideRememberChipRequest, gen.RememberChip](
+			httpClient,
+			baseURL+RunnerServiceDecideRememberChipProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("DecideRememberChip")),
+			connect.WithClientOptions(opts...),
+		),
 		getCloneProfile: connect.NewClient[gen.GetCloneProfileRequest, gen.CloneProfile](
 			httpClient,
 			baseURL+RunnerServiceGetCloneProfileProcedure,
@@ -3308,6 +3324,7 @@ type runnerServiceClient struct {
 	decideLesson                 *connect.Client[gen.DecideLessonRequest, gen.LessonProposal]
 	applyLessons                 *connect.Client[gen.ApplyLessonsRequest, gen.LessonApplication]
 	addLessonToKnowMe            *connect.Client[gen.AddLessonToKnowMeRequest, gen.LessonProposal]
+	decideRememberChip           *connect.Client[gen.DecideRememberChipRequest, gen.RememberChip]
 	getCloneProfile              *connect.Client[gen.GetCloneProfileRequest, gen.CloneProfile]
 	saveCloneProfile             *connect.Client[gen.SaveCloneProfileRequest, gen.CloneProfile]
 	proposeAboutYou              *connect.Client[gen.ProposeAboutYouRequest, gen.AboutSuggestion]
@@ -4515,6 +4532,11 @@ func (c *runnerServiceClient) AddLessonToKnowMe(ctx context.Context, req *connec
 	return c.addLessonToKnowMe.CallUnary(ctx, req)
 }
 
+// DecideRememberChip calls lazybox.bench.v1.RunnerService.DecideRememberChip.
+func (c *runnerServiceClient) DecideRememberChip(ctx context.Context, req *connect.Request[gen.DecideRememberChipRequest]) (*connect.Response[gen.RememberChip], error) {
+	return c.decideRememberChip.CallUnary(ctx, req)
+}
+
 // GetCloneProfile calls lazybox.bench.v1.RunnerService.GetCloneProfile.
 func (c *runnerServiceClient) GetCloneProfile(ctx context.Context, req *connect.Request[gen.GetCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error) {
 	return c.getCloneProfile.CallUnary(ctx, req)
@@ -5223,6 +5245,13 @@ type RunnerServiceHandler interface {
 	// Owner only. Files a personal lesson in the person's profile (the Know Me
 	// seam, runner.AddPersonalLesson) and marks it applied.
 	AddLessonToKnowMe(context.Context, *connect.Request[gen.AddLessonToKnowMeRequest]) (*connect.Response[gen.LessonProposal], error)
+	// Owner only. The person's choice on a "Remember?" chip under one of their
+	// messages (Session.remember_chips): "repository" proposes the rule as a
+	// lesson for the nearest AGENTS.md, pending in the Learning inbox (Lessons
+	// must be on); "personal" adds it to Know Me (the AddPersonalLesson seam;
+	// Know Me must be on); "dismiss" hides it, and the same rule is not offered
+	// again. A chip is decided once; the same choice again returns it.
+	DecideRememberChip(context.Context, *connect.Request[gen.DecideRememberChipRequest]) (*connect.Response[gen.RememberChip], error)
 	GetCloneProfile(context.Context, *connect.Request[gen.GetCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error)
 	SaveCloneProfile(context.Context, *connect.Request[gen.SaveCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error)
 	// An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
@@ -6727,6 +6756,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("AddLessonToKnowMe")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceDecideRememberChipHandler := connect.NewUnaryHandler(
+		RunnerServiceDecideRememberChipProcedure,
+		svc.DecideRememberChip,
+		connect.WithSchema(runnerServiceMethods.ByName("DecideRememberChip")),
+		connect.WithHandlerOptions(opts...),
+	)
 	runnerServiceGetCloneProfileHandler := connect.NewUnaryHandler(
 		RunnerServiceGetCloneProfileProcedure,
 		svc.GetCloneProfile,
@@ -7379,6 +7414,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceApplyLessonsHandler.ServeHTTP(w, r)
 		case RunnerServiceAddLessonToKnowMeProcedure:
 			runnerServiceAddLessonToKnowMeHandler.ServeHTTP(w, r)
+		case RunnerServiceDecideRememberChipProcedure:
+			runnerServiceDecideRememberChipHandler.ServeHTTP(w, r)
 		case RunnerServiceGetCloneProfileProcedure:
 			runnerServiceGetCloneProfileHandler.ServeHTTP(w, r)
 		case RunnerServiceSaveCloneProfileProcedure:
@@ -8386,6 +8423,10 @@ func (UnimplementedRunnerServiceHandler) ApplyLessons(context.Context, *connect.
 
 func (UnimplementedRunnerServiceHandler) AddLessonToKnowMe(context.Context, *connect.Request[gen.AddLessonToKnowMeRequest]) (*connect.Response[gen.LessonProposal], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.AddLessonToKnowMe is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) DecideRememberChip(context.Context, *connect.Request[gen.DecideRememberChipRequest]) (*connect.Response[gen.RememberChip], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.DecideRememberChip is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) GetCloneProfile(context.Context, *connect.Request[gen.GetCloneProfileRequest]) (*connect.Response[gen.CloneProfile], error) {

@@ -255,6 +255,7 @@ const (
 	RunnerService_DecideLesson_FullMethodName                 = "/lazybox.bench.v1.RunnerService/DecideLesson"
 	RunnerService_ApplyLessons_FullMethodName                 = "/lazybox.bench.v1.RunnerService/ApplyLessons"
 	RunnerService_AddLessonToKnowMe_FullMethodName            = "/lazybox.bench.v1.RunnerService/AddLessonToKnowMe"
+	RunnerService_DecideRememberChip_FullMethodName           = "/lazybox.bench.v1.RunnerService/DecideRememberChip"
 	RunnerService_GetCloneProfile_FullMethodName              = "/lazybox.bench.v1.RunnerService/GetCloneProfile"
 	RunnerService_SaveCloneProfile_FullMethodName             = "/lazybox.bench.v1.RunnerService/SaveCloneProfile"
 	RunnerService_ProposeAboutYou_FullMethodName              = "/lazybox.bench.v1.RunnerService/ProposeAboutYou"
@@ -847,6 +848,13 @@ type RunnerServiceClient interface {
 	// Owner only. Files a personal lesson in the person's profile (the Know Me
 	// seam, runner.AddPersonalLesson) and marks it applied.
 	AddLessonToKnowMe(ctx context.Context, in *AddLessonToKnowMeRequest, opts ...grpc.CallOption) (*LessonProposal, error)
+	// Owner only. The person's choice on a "Remember?" chip under one of their
+	// messages (Session.remember_chips): "repository" proposes the rule as a
+	// lesson for the nearest AGENTS.md, pending in the Learning inbox (Lessons
+	// must be on); "personal" adds it to Know Me (the AddPersonalLesson seam;
+	// Know Me must be on); "dismiss" hides it, and the same rule is not offered
+	// again. A chip is decided once; the same choice again returns it.
+	DecideRememberChip(ctx context.Context, in *DecideRememberChipRequest, opts ...grpc.CallOption) (*RememberChip, error)
 	GetCloneProfile(ctx context.Context, in *GetCloneProfileRequest, opts ...grpc.CallOption) (*CloneProfile, error)
 	SaveCloneProfile(ctx context.Context, in *SaveCloneProfileRequest, opts ...grpc.CallOption) (*CloneProfile, error)
 	// An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
@@ -3337,6 +3345,16 @@ func (c *runnerServiceClient) AddLessonToKnowMe(ctx context.Context, in *AddLess
 	return out, nil
 }
 
+func (c *runnerServiceClient) DecideRememberChip(ctx context.Context, in *DecideRememberChipRequest, opts ...grpc.CallOption) (*RememberChip, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RememberChip)
+	err := c.cc.Invoke(ctx, RunnerService_DecideRememberChip_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *runnerServiceClient) GetCloneProfile(ctx context.Context, in *GetCloneProfileRequest, opts ...grpc.CallOption) (*CloneProfile, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CloneProfile)
@@ -4206,6 +4224,13 @@ type RunnerServiceServer interface {
 	// Owner only. Files a personal lesson in the person's profile (the Know Me
 	// seam, runner.AddPersonalLesson) and marks it applied.
 	AddLessonToKnowMe(context.Context, *AddLessonToKnowMeRequest) (*LessonProposal, error)
+	// Owner only. The person's choice on a "Remember?" chip under one of their
+	// messages (Session.remember_chips): "repository" proposes the rule as a
+	// lesson for the nearest AGENTS.md, pending in the Learning inbox (Lessons
+	// must be on); "personal" adds it to Know Me (the AddPersonalLesson seam;
+	// Know Me must be on); "dismiss" hides it, and the same rule is not offered
+	// again. A chip is decided once; the same choice again returns it.
+	DecideRememberChip(context.Context, *DecideRememberChipRequest) (*RememberChip, error)
 	GetCloneProfile(context.Context, *GetCloneProfileRequest) (*CloneProfile, error)
 	SaveCloneProfile(context.Context, *SaveCloneProfileRequest) (*CloneProfile, error)
 	// An agent proposes an entry for the person's profile (ABOUT_YOU.md). An
@@ -5005,6 +5030,9 @@ func (UnimplementedRunnerServiceServer) ApplyLessons(context.Context, *ApplyLess
 }
 func (UnimplementedRunnerServiceServer) AddLessonToKnowMe(context.Context, *AddLessonToKnowMeRequest) (*LessonProposal, error) {
 	return nil, status.Error(codes.Unimplemented, "method AddLessonToKnowMe not implemented")
+}
+func (UnimplementedRunnerServiceServer) DecideRememberChip(context.Context, *DecideRememberChipRequest) (*RememberChip, error) {
+	return nil, status.Error(codes.Unimplemented, "method DecideRememberChip not implemented")
 }
 func (UnimplementedRunnerServiceServer) GetCloneProfile(context.Context, *GetCloneProfileRequest) (*CloneProfile, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetCloneProfile not implemented")
@@ -9312,6 +9340,24 @@ func _RunnerService_AddLessonToKnowMe_Handler(srv interface{}, ctx context.Conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_DecideRememberChip_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DecideRememberChipRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).DecideRememberChip(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_DecideRememberChip_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).DecideRememberChip(ctx, req.(*DecideRememberChipRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RunnerService_GetCloneProfile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetCloneProfileRequest)
 	if err := dec(in); err != nil {
@@ -10771,6 +10817,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "AddLessonToKnowMe",
 			Handler:    _RunnerService_AddLessonToKnowMe_Handler,
+		},
+		{
+			MethodName: "DecideRememberChip",
+			Handler:    _RunnerService_DecideRememberChip_Handler,
 		},
 		{
 			MethodName: "GetCloneProfile",

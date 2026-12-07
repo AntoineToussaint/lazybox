@@ -95,6 +95,25 @@ assistants use the configured provider account. These grants expose
 no history or files to extension JavaScript. See the [catalog and workflow
 reference](docs/reference/extensions.md#catalog-listings-and-background-workflows).
 
+**Learning in the conversation: "Remember?"** While Lessons or Know Me is on,
+a lasting rule the person states in a message they type, or a correction of
+an agent that states one, gets a small chip under that message: *Remember:
+"<the rule, in their words>" → This repository / Just me / Dismiss*. *This
+repository* files it as a pending `lessons.v1` proposal in the Learning inbox,
+for the nearest AGENTS.md of the repository the conversation works in, with
+the message as its evidence; *Just me* adds it to Know Me as an item learned
+from that conversation. A decided chip says where the rule went and links
+there; Dismiss hides it and the rule is not offered again. The check never
+delays a send: it runs after the message is accepted, at most once per
+message and 30 times a day, and only for a line that reads like a rule. One
+classifier pass on the conversation's own account picks at most one rule; it
+is offered only as a whole line the person wrote (never a cut-down part of a
+qualified rule), never when it looks like a secret or an identifier, and not
+when Know Me already keeps it or the person dismissed or rejected it. Chips
+are kept in the Runner's state with the conversation, so every window shows
+them and they outlive a reload and a restart. See the
+[reference](docs/reference/extensions.md#remember-chips).
+
 ## Installing, updating, removing
 
 - **Nothing runs until approved.** A new folder shows as *Needs your approval*

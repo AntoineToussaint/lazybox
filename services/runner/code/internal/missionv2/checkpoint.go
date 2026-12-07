@@ -43,6 +43,10 @@ func (st *stream) restoreCheckpoint() error {
 	if c.Version != 1 || c.State.ID != st.id || c.State.Generation == 0 || c.Outcomes == nil {
 		return errors.New("invalid mission checkpoint")
 	}
+	if c.State.Decided == 0 {
+		// A checkpoint from before Decided existed: treat every event as a decision.
+		c.State.Decided = c.State.Generation
+	}
 	st.state = clone(c.State)
 	st.base = c.State
 	st.keys = c.Outcomes

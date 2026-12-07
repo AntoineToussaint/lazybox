@@ -75,7 +75,7 @@ func (s *Service) ActOnPlannedMission(ctx context.Context, r *pb.PlannedActionRe
 	}
 	st, err = s.Bench.Planned.Change(st.ID, actor, r.OperationId, r, func(st missionv2.State) (missionv2.Event, error) {
 		var e missionv2.Event
-		if st.Generation == r.ExpectedGeneration && st.Status == "accepted" && actor == "owner" && r.Action == "reopen" {
+		if st.Current(r.ExpectedGeneration) && st.Status == "accepted" && actor == "owner" && r.Action == "reopen" {
 			if strings.TrimSpace(r.Note) == "" {
 				return e, errors.New("record why the accepted mission is being reopened")
 			}
@@ -86,7 +86,7 @@ func (s *Service) ActOnPlannedMission(ctx context.Context, r *pb.PlannedActionRe
 			incarnation.Head, incarnation.Workspace = rand.Text(), rand.Text()
 			return missionv2.Event{Type: "mission.reopened", Mission: &incarnation, Note: r.Note}, nil
 		}
-		if st.Generation != r.ExpectedGeneration || st.Status == "accepted" || st.Status == "cancelled" {
+		if !st.Current(r.ExpectedGeneration) || st.Status == "accepted" || st.Status == "cancelled" {
 			return e, missionv2.ErrConflict
 		}
 		role := st.ActiveRole(actor)

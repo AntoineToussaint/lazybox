@@ -241,3 +241,47 @@ func TestClockPicksOneIntentAcrossDowntimeAndReplaysUnknown(t *testing.T) {
 		t.Fatal("completion should not wait for idle grace", tick)
 	}
 }
+
+// A person's decision is taken on a view of the mission. Delivery receipts,
+// spend settlement and ticks keep arriving while they read it; only a change
+// to what they decide on may refuse their click (the planned-mission-flow
+// gate failed with "mission changed" when a receipt landed first).
+func TestDecisionStaysCurrentAcrossBookkeeping(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseline := func() ([]Member, error) { return []Member{{"api", "repo", "base"}}, nil }
+	m, err := s.Create("create", Creation{Title: "One", SpendCap: 500000}, baseline, func() error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	control := func(key string, held bool) State {
+		t.Helper()
+		st, err := s.Change(m.ID, "owner", key, held, func(State) (Event, error) {
+			return Event{Type: "mission.control", Held: held, Cap: m.SpendCap}, nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	viewed := control("cap", false).Generation
+	if _, err = s.Reserve(m.ID, m.Head, "turn", "turn", 0); err != nil {
+		t.Fatal(err)
+	}
+	after, err := s.Get(m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Generation == viewed || !after.Current(viewed) {
+		t.Fatalf("a spend reservation made the view at %d stale (now %d, decided %d)", viewed, after.Generation, after.Decided)
+	}
+	resumed := control("hold", true)
+	if resumed.Current(viewed) {
+		t.Fatal("a view from before the owner held the mission still counts as current")
+	}
+	if !resumed.Current(resumed.Generation) || resumed.Current(resumed.Generation+1) {
+		t.Fatal("only views up to the latest generation are current")
+	}
+}

@@ -102,7 +102,12 @@ type State struct {
 	Reservations                                  map[string]Reservation
 	Charged                                       uint64
 	Mission
-	Generation         uint64
+	Generation uint64
+	// Decided is the sequence of the last event that changed what an owner or
+	// agent decides on (plan, attempts, candidate, checks, controls). Receipts,
+	// spend settlement, ticks and board text advance Generation but not Decided,
+	// so a decision made on a view at or after Decided is still current.
+	Decided            uint64
 	Status             string
 	Proposed, Approved *Pin
 	Rounds             []Round
@@ -596,6 +601,23 @@ func fold(s *State, e Event) {
 		s.Board = append(s.Board, *e.Post)
 	}
 	s.Generation = e.Sequence
+	if !bookkeeping[e.Type] {
+		s.Decided = e.Sequence
+	}
+}
+
+// bookkeeping events record delivery, cost or scheduling around a decision
+// without changing any state a decision is taken on.
+var bookkeeping = map[string]bool{
+	"board.delivery": true, "board.posted": true, "spend.reserved": true, "spend.settled": true,
+	"tick.decided": true, "tick.result": true, "kernel.recovery": true, "kernel.recovered": true,
+	"council.notified": true,
+}
+
+// Current reports whether a request made on the view at generation expected
+// still describes the decision state: nothing but bookkeeping happened since.
+func (s State) Current(expected uint64) bool {
+	return expected >= s.Decided && expected <= s.Generation
 }
 
 func (st *stream) apply(e Event) {

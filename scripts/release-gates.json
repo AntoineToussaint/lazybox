@@ -99,7 +99,7 @@
     { "id": "remote-pairing", "scope": "ui", "script": "test:remote-pairing" },
     { "id": "remote-inbox", "scope": "ui", "script": "test:remote-inbox" },
     { "id": "remote-push", "scope": "ui", "script": "test:remote-push" },
-    { "id": "planned-mission-flow", "scope": "ui", "script": "test:planned-mission-flow" },
+    { "id": "planned-mission-flow", "scope": "ui", "script": "test:planned-mission-flow", "needs": ["isolation"] },
     { "id": "mission-flow", "scope": "ui", "script": "test:mission-flow" },
     { "id": "missions", "scope": "ui", "script": "test:missions" },
     { "id": "orchestration", "scope": "ui", "script": "test:orchestration" },

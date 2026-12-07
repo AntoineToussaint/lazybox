@@ -194,7 +194,7 @@ func (s *Service) AttachMissionPlan(ctx context.Context, r *pb.AttachMissionPlan
 		return nil, err
 	}
 	st, err = s.Bench.Planned.Change(st.ID, actor, r.OperationId, r, func(st missionv2.State) (missionv2.Event, error) {
-		if st.Generation != r.ExpectedGeneration || st.Held || (st.Status != "planning" && st.Status != "awaiting-approval" && st.Status != "approved") {
+		if !st.Current(r.ExpectedGeneration) || st.Held || (st.Status != "planning" && st.Status != "awaiting-approval" && st.Status != "approved") {
 			return missionv2.Event{}, missionv2.ErrConflict
 		}
 		if r.Version == 0 {
@@ -256,7 +256,7 @@ func (s *Service) DecideMissionPlan(ctx context.Context, r *pb.DecideMissionPlan
 		return nil, pilotError(err)
 	}
 	st, err = s.Bench.Planned.Change(st.ID, "owner", r.OperationId, r, func(st missionv2.State) (missionv2.Event, error) {
-		if st.Held || st.Status != "awaiting-approval" || st.Generation != r.ExpectedGeneration || st.Proposed == nil || st.Proposed.Digest != r.Digest {
+		if st.Held || st.Status != "awaiting-approval" || !st.Current(r.ExpectedGeneration) || st.Proposed == nil || st.Proposed.Digest != r.Digest {
 			return missionv2.Event{}, missionv2.ErrConflict
 		}
 		if cr := st.CurrentRound(); cr != nil && !cr.Closed {

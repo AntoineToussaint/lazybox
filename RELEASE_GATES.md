@@ -18,6 +18,8 @@ node scripts/release-gates.mjs shards ui 10                      # CI's matrix
 node scripts/release-gates.mjs run ui --only inbox --retry-flaky # CI: a failed UI gate runs once more
 ```
 
+The `planned-mission-flow` browser gate drives a planned mission to acceptance against the real Runner. The `mission-compat` gate builds the fence-only Runner from its pinned revision or uses the executable named by `LAZYBOX_TEST_R0_RUNNER`. It verifies refusal with active planned state and startup after successful quiescence. [Mission rollout](MISSIONS.md#storage-compatibility-and-rollout)
+
 The `reboot` gate kills the Runner, every session host and their programs as
 a reboot does, starts a new Runner on the same state, and checks that
 conversations, checkpoints, missions, queued messages and command history come

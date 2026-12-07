@@ -20,7 +20,7 @@ import type { CaptionPosition } from './overlay.ts';
 
 export * from './step.ts';
 export { hears } from './voice.ts';
-export { History, World, WorkspaceHandle, ConversationHandle, PullRequestHandle, type IssueSpec, type QuestionSpec, type RunOptions, type TaskSpec } from './world.ts';
+export { History, World, WorkspaceHandle, ConversationHandle, PullRequestHandle, type IssueSpec, type QuestionSpec, type RunOptions } from './world.ts';
 
 // ---- The scenario -----------------------------------------------------------
 
@@ -58,7 +58,7 @@ export function scenario(spec: ScenarioSpec): Scenario { return { kind: 'scenari
  * returns; both have the same steps.
  */
 export const agent = new ConversationHandle({ current: true });
-/** A conversation found by its title when the step runs (one an orchestrator started, say). */
+/** A conversation found by its title when the step runs (one an agent asked to start, say). */
 export const conversation = (title: string) => new ConversationHandle({ title }, title);
 
 // ---- Narration --------------------------------------------------------------

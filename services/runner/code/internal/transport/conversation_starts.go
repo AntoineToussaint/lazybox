@@ -27,7 +27,7 @@ func wireConversationStart(r runner.ConversationStart) *pb.ConversationStartRequ
 		InheritedRepositories: r.InheritedRepositories, Workspace: r.Mode, Repository: r.Repository, StartFrom: r.StartFrom, Provider: r.Provider, ProfileId: r.Profile, Model: r.Model, Permission: r.Permission,
 		BriefArtifactId: r.Artifact, BriefArtifactTitle: r.ArtifactTitle, BriefArtifactVersion: r.ArtifactVersion, SharedWith: uint32(max(r.SharedWith, 0)),
 		State: r.State, DeclineReason: r.DeclineReason, StartedSessionId: r.StartedSession, StartedConversationId: r.StartedConversation, StartedCollectionId: r.StartedWorkspace, StartedTitle: r.StartedTitle,
-		Child: r.Child, MissionTitle: r.MissionTitle, CreatedAtUnixMillis: millis(r.CreatedAt), ExpiresAtUnixMillis: millis(r.ExpiresAt), ResolvedAtUnixMillis: millis(r.ResolvedAt)}
+		CreatedAtUnixMillis: millis(r.CreatedAt), ExpiresAtUnixMillis: millis(r.ExpiresAt), ResolvedAtUnixMillis: millis(r.ResolvedAt)}
 }
 
 // conversationStartEvent is a waiting request as a session's pending entry,

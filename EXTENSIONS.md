@@ -60,7 +60,7 @@ person read.
 | `manage:reminders` | create, list and cancel the extension’s follow-ups on this device | Client storage scoped by Runner and extension. The client discards reminders when it observes that their extension was removed, disabled or lost this grant. |
 | `scan:disk` | enables a daily background scan, including with every panel closed, and reveals candidate paths and sizes | runs the first `dev-cleaner` on the Runner PATH with `--dry-run --sizes --json` and serves the report to approved sessions |
 | `draft:artifact` | open a draft for the person to review and save | Client-side confirmation |
-| `read:missions` | missions and their tasks | `ListMissions` |
+| `read:missions` | planned missions and the tasks of their pinned plans | `ListPlannedMissions` |
 | `read:usage` | tokens and cost by workspace, conversation and model, and hour by hour | `GetTelemetry` (with `series` for the hours) |
 | `show:conversations` | bring a conversation or workspace forward in the window | `PostUiRequest` `open` with a conversation or workspace only (no file, panel or screenshot) |
 | `do:<action>` | run that one action of the app's registry; only actions marked safe (show, focus, arrange) can be named | `PostUiRequest` `do` of exactly that action |

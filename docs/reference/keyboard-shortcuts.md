@@ -154,7 +154,6 @@ Act on the conversation you last clicked or focused.
 | Change permissions… | — | — |
 | Switch subscription… | — | — |
 | Give the agent the browser | — | — |
-| Let this conversation run agents… | — | — |
 | Compact the context | — | — |
 | Start over in a new conversation | — | — |
 | Show context and token cost | — | — |

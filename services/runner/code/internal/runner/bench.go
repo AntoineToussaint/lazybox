@@ -5,12 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/delivery"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/gitpublish"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/assistant"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/availability"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/docstool"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/toolshell"
 	"log"
 	"os"
 	"path/filepath"
@@ -21,8 +15,17 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/delivery"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/gitpublish"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/legacymissions"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/assistant"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/availability"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/docstool"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/toolshell"
+
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/missionv2"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/adapters/acp"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/adapters/claude"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/adapters/codex"
@@ -193,6 +196,13 @@ type Execution struct {
 	browserTools bool
 }
 type Bench struct {
+	plannedGate      sync.RWMutex
+	legacyIntake     sync.RWMutex
+	Planned          *missionv2.Store
+	plannedDispatch  sync.Map
+	plannedLimitOnce sync.Once
+	plannedLimit     chan struct{}
+	ConsultantTool   func(context.Context, string, json.RawMessage) (string, error)
 	// toolShell is the launcher agents' shell commands run through, which
 	// stops what a command leaves running (internal/toolshell); "" when it
 	// could not be installed: commands then run as Claude Code runs them.
@@ -322,8 +332,8 @@ type Bench struct {
 	// runtime is the workspace runtime: approvals, port blocks, runs
 	// (workspace_runtime.go).
 	runtime *workspaceRuntime
-	// Work holds every mission's event log; Prompts the prompt log (work.go).
-	Work    *work.Store
+	// Legacy reads the retired legacy missions; Prompts is the prompt log (work.go).
+	Legacy  *legacymissions.Store
 	Prompts *work.Prompts
 	// Delivery is the delivery journal: conversation bindings and check observations (delivery.go).
 	Delivery *delivery.Store
@@ -349,8 +359,8 @@ type Bench struct {
 	agentCLI agentCLIState
 	// titling is the conversation naming in progress (titles.go).
 	titling titling
-	// orchestrator serializes spawns and wakes waiting orchestrators (orchestrator.go).
-	orchestrator *orchestratorState
+	// plannedLocks serializes the reconciliation of each planned mission.
+	plannedLocks sync.Map
 	// workItems are the tracked pull requests and their links (items.go).
 	workItems itemsState
 	// homeMu serializes creating and changing home checkouts (homes.go).
@@ -666,9 +676,12 @@ func New(cfg Config) (*Bench, error) {
 
 // archiveLoad is one load of an ended conversation that readers share.
 type archiveLoad struct {
-	done chan struct{}
-	e    *Execution
-	err  error
+	// joined counts the readers waiting on this load besides its owner
+	// (under b.mu): one load serves them all.
+	joined int
+	done   chan struct{}
+	e      *Execution
+	err    error
 }
 
 // Get returns a live conversation, or an ended one read from its record and
@@ -690,6 +703,7 @@ func (b *Bench) Get(id string) (*Execution, error) {
 		return e, nil
 	}
 	if load := b.loading[id]; load != nil {
+		load.joined++
 		b.mu.Unlock()
 		<-load.done
 		return load.e, load.err
@@ -1273,9 +1287,6 @@ func (b *Bench) RegisterPipe(e *Execution, title string, createsPullRequest bool
 		return nil, errors.New("execution closed")
 	}
 	spec := commands.Spec{SessionID: e.ID, Title: title, Cwd: e.Cwd, CreatesPullRequest: createsPullRequest}
-	if createsPullRequest {
-		spec.DeliveryAttempt = b.deliveryAttempt(conversationOf(e))
-	}
 	if check != nil {
 		resolved, err := b.resolveCheck(e, check.Criterion, check.Prerequisite)
 		if err != nil {

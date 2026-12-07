@@ -178,8 +178,8 @@ reference](../reference/extensions.md). How it is kept safe:
 
 ### Agent board
 
-Select a mission to see its tasks by state. An open owner button takes you to the assigned conversation, including retained history after the attempt ends. Reserved workers become openable when their conversation is ready. A failed refresh leaves the last loaded mission visible with a notice; **Refresh** reads it again.
+Select a planned mission to see the tasks of its pinned plan by state. An open owner button takes you to the conversation of the task's latest attempt. A failed refresh leaves the last loaded mission visible with a notice; **Refresh** reads it again.
 
 ### Mission Planning
 
-**Mission Planning** lists workspace conversations in Plan mode. Enter the mission outcome, add one observable acceptance check per line, and record dependencies or constraints you already know. Choose **Plan for approval** on the Mission orchestrator's conversation. The planner traces the baseline, investigates disproportionate implementation scope, proposes estimates and turns acceptance examples into a versioned delivery spec. Unresolved criteria stay in planning. Configure the Mission grant to require plan approval. Review the spec revision, task boundaries and estimates in the native approval sheet before dispatch. A conversation without a Mission grant can prepare artifacts but cannot submit the Mission proposal.
+**Mission Planning** lists workspace conversations in Plan mode. Enter the mission outcome, add one observable acceptance check per line, and record dependencies or constraints you already know. Choose **Plan for approval** on the conversation that should plan. The planner traces the baseline, investigates disproportionate implementation scope, proposes estimates and turns acceptance examples into a versioned delivery spec. Unresolved criteria stay in planning. To run the work, start a [planned mission](missions.md) and approve its plan revision there.

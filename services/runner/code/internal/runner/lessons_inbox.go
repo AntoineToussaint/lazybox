@@ -547,7 +547,6 @@ func (b *Bench) ApplyLessons(ctx context.Context, keys []string) (LessonApplicat
 	switch {
 	case err == nil:
 		out.Commit = committed.Commit
-		b.RecordCommit(ws.ID, member.Name, committed.Commit, committed.Subject)
 	case errors.Is(err, gitpublish.ErrNothingToCommit):
 		// A retry: the edit was committed before.
 		if out.Commit, err = git.Head(ctx, member.Path); err != nil {

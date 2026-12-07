@@ -219,6 +219,19 @@ const (
 	RunnerService_GetPushSettings_FullMethodName              = "/lazybox.bench.v1.RunnerService/GetPushSettings"
 	RunnerService_SetPushSettings_FullMethodName              = "/lazybox.bench.v1.RunnerService/SetPushSettings"
 	RunnerService_SendTestPush_FullMethodName                 = "/lazybox.bench.v1.RunnerService/SendTestPush"
+	RunnerService_MissionMaintenance_FullMethodName           = "/lazybox.bench.v1.RunnerService/MissionMaintenance"
+	RunnerService_ActOnPlannedMission_FullMethodName          = "/lazybox.bench.v1.RunnerService/ActOnPlannedMission"
+	RunnerService_MissionCheck_FullMethodName                 = "/lazybox.bench.v1.RunnerService/MissionCheck"
+	RunnerService_CreatePlannedMission_FullMethodName         = "/lazybox.bench.v1.RunnerService/CreatePlannedMission"
+	RunnerService_GetPlannedMission_FullMethodName            = "/lazybox.bench.v1.RunnerService/GetPlannedMission"
+	RunnerService_ListPlannedMissions_FullMethodName          = "/lazybox.bench.v1.RunnerService/ListPlannedMissions"
+	RunnerService_AttachMissionPlan_FullMethodName            = "/lazybox.bench.v1.RunnerService/AttachMissionPlan"
+	RunnerService_DecideMissionPlan_FullMethodName            = "/lazybox.bench.v1.RunnerService/DecideMissionPlan"
+	RunnerService_MissionReviewView_FullMethodName            = "/lazybox.bench.v1.RunnerService/MissionReviewView"
+	RunnerService_MissionReviewSubmit_FullMethodName          = "/lazybox.bench.v1.RunnerService/MissionReviewSubmit"
+	RunnerService_RespondMissionFinding_FullMethodName        = "/lazybox.bench.v1.RunnerService/RespondMissionFinding"
+	RunnerService_MissionBoardRead_FullMethodName             = "/lazybox.bench.v1.RunnerService/MissionBoardRead"
+	RunnerService_MissionBoardPost_FullMethodName             = "/lazybox.bench.v1.RunnerService/MissionBoardPost"
 	RunnerService_ListMissions_FullMethodName                 = "/lazybox.bench.v1.RunnerService/ListMissions"
 	RunnerService_GetMission_FullMethodName                   = "/lazybox.bench.v1.RunnerService/GetMission"
 	RunnerService_CreateMission_FullMethodName                = "/lazybox.bench.v1.RunnerService/CreateMission"
@@ -693,12 +706,18 @@ type RunnerServiceClient interface {
 	StopProcess(ctx context.Context, in *StopProcessRequest, opts ...grpc.CallOption) (*ProcessInventory, error)
 	// Owner only. The safe sweep: stops every host this Runner does not hold.
 	CleanUpOrphanProcesses(ctx context.Context, in *CleanUpOrphanProcessesRequest, opts ...grpc.CallOption) (*CleanUpOrphanProcessesResponse, error)
-	// Owner only. The orchestration process (ORCHESTRATION.md §4) a mission
+	// Deprecated: Do not use.
+	// Owner only. The orchestration process (the retired legacy missions design (MISSIONS.md)) a mission
 	// in a workspace would run: a built-in preset, the user's process file and
 	// the repository's committed .lazybox/process.yaml, resolved under the
 	// user's ceiling and validated. Read-only; nothing runs it yet.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	GetOrchestrationProcess(ctx context.Context, in *OrchestrationProcessRequest, opts ...grpc.CallOption) (*OrchestrationProcess, error)
+	// Deprecated: Do not use.
 	// Owner only. What that process does on one event type, in firing order.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	ExplainOrchestrationProcess(ctx context.Context, in *ExplainOrchestrationProcessRequest, opts ...grpc.CallOption) (*OrchestrationProcessExplanation, error)
 	// Owner only. Per-turn code checkpoints: the workspace's files saved to a
 	// private ref before each agent turn and after it, uncommitted and untracked
@@ -747,13 +766,39 @@ type RunnerServiceClient interface {
 	GetPushSettings(ctx context.Context, in *GetPushSettingsRequest, opts ...grpc.CallOption) (*PushSettings, error)
 	SetPushSettings(ctx context.Context, in *SetPushSettingsRequest, opts ...grpc.CallOption) (*PushSettings, error)
 	SendTestPush(ctx context.Context, in *SendTestPushRequest, opts ...grpc.CallOption) (*SendTestPushResponse, error)
-	// Missions (ORCHESTRATION.md slice 1), owner only. A mission's board is
+	// Missions (the retired legacy missions design (MISSIONS.md)), owner only. A mission's board is
 	// derived from its event log and live observations; nothing else is stored.
+	// Owner-controlled Missions pilot. Legacy mission records have their own reader.
+	MissionMaintenance(ctx context.Context, in *MissionMaintenanceRequest, opts ...grpc.CallOption) (*MissionMaintenanceStatus, error)
+	ActOnPlannedMission(ctx context.Context, in *PlannedActionRequest, opts ...grpc.CallOption) (*PlannedMission, error)
+	MissionCheck(ctx context.Context, in *MissionCheckRequest, opts ...grpc.CallOption) (*PlannedCheckRun, error)
+	CreatePlannedMission(ctx context.Context, in *CreatePlannedMissionRequest, opts ...grpc.CallOption) (*PlannedMission, error)
+	GetPlannedMission(ctx context.Context, in *GetPlannedMissionRequest, opts ...grpc.CallOption) (*PlannedMission, error)
+	ListPlannedMissions(ctx context.Context, in *ListPlannedMissionsRequest, opts ...grpc.CallOption) (*ListPlannedMissionsResponse, error)
+	AttachMissionPlan(ctx context.Context, in *AttachMissionPlanRequest, opts ...grpc.CallOption) (*PlannedMission, error)
+	DecideMissionPlan(ctx context.Context, in *DecideMissionPlanRequest, opts ...grpc.CallOption) (*PlannedMission, error)
+	MissionReviewView(ctx context.Context, in *MissionReviewViewRequest, opts ...grpc.CallOption) (*MissionReviewSubject, error)
+	MissionReviewSubmit(ctx context.Context, in *MissionReviewSubmission, opts ...grpc.CallOption) (*MissionReviewReceipt, error)
+	RespondMissionFinding(ctx context.Context, in *MissionFindingResponse, opts ...grpc.CallOption) (*PlannedMission, error)
+	MissionBoardRead(ctx context.Context, in *MissionBoardReadRequest, opts ...grpc.CallOption) (*MissionBoardEntries, error)
+	MissionBoardPost(ctx context.Context, in *MissionBoardPostRequest, opts ...grpc.CallOption) (*MissionBoardEntries, error)
+	// Deprecated: Do not use.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	ListMissions(ctx context.Context, in *ListMissionsRequest, opts ...grpc.CallOption) (*ListMissionsResponse, error)
+	// Deprecated: Do not use.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	GetMission(ctx context.Context, in *GetMissionRequest, opts ...grpc.CallOption) (*Mission, error)
+	// Deprecated: Do not use.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	CreateMission(ctx context.Context, in *CreateMissionRequest, opts ...grpc.CallOption) (*Mission, error)
+	// Deprecated: Do not use.
 	// One typed change: a goal, a task, an assignment, a report, a decision at
 	// a gate, a cancellation. Refused changes say why and write nothing.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	UpdateMission(ctx context.Context, in *UpdateMissionRequest, opts ...grpc.CallOption) (*Mission, error)
 	// Owner only. Sent prompts, newest first, from the Runner's prompt log, with
 	// the snippet chain a conversation offers next.
@@ -761,32 +806,65 @@ type RunnerServiceClient interface {
 	SetWorkflowReviewSchedule(ctx context.Context, in *SetWorkflowReviewScheduleRequest, opts ...grpc.CallOption) (*CollectionResponse, error)
 	ReviewWorkflow(ctx context.Context, in *ReviewWorkflowRequest, opts ...grpc.CallOption) (*ReviewWorkflowResult, error)
 	ListPromptHistory(ctx context.Context, in *ListPromptHistoryRequest, opts ...grpc.CallOption) (*PromptHistory, error)
+	// Deprecated: Do not use.
 	// The Orchestrator verbs (`lazybox agents …`; audits/2026-11-16/sota-agents.md
 	// §6.3). An agent credential calls them only for its own execution. Starting
 	// an agent needs an Orchestrator grant in force, which only the person gives
 	// (UpdateMission grant); every other verb reaches only the caller's own
 	// lineage: the children it started, or its parent. None approves, answers,
 	// passes a gate or accepts a task.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	SpawnAgent(ctx context.Context, in *SpawnAgentRequest, opts ...grpc.CallOption) (*AgentLineage, error)
+	// Deprecated: Do not use.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	AgentMissionBoard(ctx context.Context, in *AgentMissionBoardRequest, opts ...grpc.CallOption) (*AgentMissionBoardResponse, error)
+	// Deprecated: Do not use.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	ListAgentLineage(ctx context.Context, in *AgentLineageRequest, opts ...grpc.CallOption) (*AgentLineage, error)
+	// Deprecated: Do not use.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	SendAgentMessage(ctx context.Context, in *SendAgentMessageRequest, opts ...grpc.CallOption) (*AgentMessageReceipt, error)
+	// Deprecated: Do not use.
 	// Waits, at most timeout_seconds (bounded), until the targets reach a state
 	// or (until "event") anything happens in the lineage after after_seq.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	WaitAgents(ctx context.Context, in *WaitAgentsRequest, opts ...grpc.CallOption) (*AgentLineage, error)
+	// Deprecated: Do not use.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	StopChildAgent(ctx context.Context, in *StopChildAgentRequest, opts ...grpc.CallOption) (*AgentLineage, error)
+	// Deprecated: Do not use.
 	// A child reports its own task done to the person (and its parent).
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	ReportAgentTask(ctx context.Context, in *ReportAgentTaskRequest, opts ...grpc.CallOption) (*AgentLineage, error)
+	// Deprecated: Do not use.
 	// An orchestrator proposes how it would split the mission into agents,
 	// with an estimate (`lazybox mission plan`). It waits for the person's
 	// approval (UpdateMission approve_plan, owner only) before any of them
 	// starts when the grant requires a plan.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	ProposePlan(ctx context.Context, in *ProposePlanRequest, opts ...grpc.CallOption) (*MissionPlan, error)
+	// Deprecated: Do not use.
 	// Advisory path leases (`lazybox lease`): an agent leases paths for its own
 	// task (an orchestrator, for its agents' tasks). Nothing is blocked; an
 	// edit inside another task's exclusive lease is recorded as an overlap.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	ClaimLease(ctx context.Context, in *ClaimLeaseRequest, opts ...grpc.CallOption) (*MissionLeases, error)
+	// Deprecated: Do not use.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	ReleaseLease(ctx context.Context, in *ReleaseLeaseRequest, opts ...grpc.CallOption) (*MissionLeases, error)
+	// Deprecated: Do not use.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	ListLeases(ctx context.Context, in *LeasesRequest, opts ...grpc.CallOption) (*MissionLeases, error)
 	// Artifacts: versioned documents (plans, reports, specs, notes) of one
 	// workspace, kept by the Runner (ARTIFACTS.md). An agent credential may list,
@@ -2761,6 +2839,7 @@ func (c *runnerServiceClient) CleanUpOrphanProcesses(ctx context.Context, in *Cl
 	return out, nil
 }
 
+// Deprecated: Do not use.
 func (c *runnerServiceClient) GetOrchestrationProcess(ctx context.Context, in *OrchestrationProcessRequest, opts ...grpc.CallOption) (*OrchestrationProcess, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(OrchestrationProcess)
@@ -2771,6 +2850,7 @@ func (c *runnerServiceClient) GetOrchestrationProcess(ctx context.Context, in *O
 	return out, nil
 }
 
+// Deprecated: Do not use.
 func (c *runnerServiceClient) ExplainOrchestrationProcess(ctx context.Context, in *ExplainOrchestrationProcessRequest, opts ...grpc.CallOption) (*OrchestrationProcessExplanation, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(OrchestrationProcessExplanation)
@@ -3011,6 +3091,137 @@ func (c *runnerServiceClient) SendTestPush(ctx context.Context, in *SendTestPush
 	return out, nil
 }
 
+func (c *runnerServiceClient) MissionMaintenance(ctx context.Context, in *MissionMaintenanceRequest, opts ...grpc.CallOption) (*MissionMaintenanceStatus, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MissionMaintenanceStatus)
+	err := c.cc.Invoke(ctx, RunnerService_MissionMaintenance_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) ActOnPlannedMission(ctx context.Context, in *PlannedActionRequest, opts ...grpc.CallOption) (*PlannedMission, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PlannedMission)
+	err := c.cc.Invoke(ctx, RunnerService_ActOnPlannedMission_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) MissionCheck(ctx context.Context, in *MissionCheckRequest, opts ...grpc.CallOption) (*PlannedCheckRun, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PlannedCheckRun)
+	err := c.cc.Invoke(ctx, RunnerService_MissionCheck_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) CreatePlannedMission(ctx context.Context, in *CreatePlannedMissionRequest, opts ...grpc.CallOption) (*PlannedMission, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PlannedMission)
+	err := c.cc.Invoke(ctx, RunnerService_CreatePlannedMission_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) GetPlannedMission(ctx context.Context, in *GetPlannedMissionRequest, opts ...grpc.CallOption) (*PlannedMission, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PlannedMission)
+	err := c.cc.Invoke(ctx, RunnerService_GetPlannedMission_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) ListPlannedMissions(ctx context.Context, in *ListPlannedMissionsRequest, opts ...grpc.CallOption) (*ListPlannedMissionsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListPlannedMissionsResponse)
+	err := c.cc.Invoke(ctx, RunnerService_ListPlannedMissions_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) AttachMissionPlan(ctx context.Context, in *AttachMissionPlanRequest, opts ...grpc.CallOption) (*PlannedMission, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PlannedMission)
+	err := c.cc.Invoke(ctx, RunnerService_AttachMissionPlan_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) DecideMissionPlan(ctx context.Context, in *DecideMissionPlanRequest, opts ...grpc.CallOption) (*PlannedMission, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PlannedMission)
+	err := c.cc.Invoke(ctx, RunnerService_DecideMissionPlan_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) MissionReviewView(ctx context.Context, in *MissionReviewViewRequest, opts ...grpc.CallOption) (*MissionReviewSubject, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MissionReviewSubject)
+	err := c.cc.Invoke(ctx, RunnerService_MissionReviewView_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) MissionReviewSubmit(ctx context.Context, in *MissionReviewSubmission, opts ...grpc.CallOption) (*MissionReviewReceipt, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MissionReviewReceipt)
+	err := c.cc.Invoke(ctx, RunnerService_MissionReviewSubmit_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) RespondMissionFinding(ctx context.Context, in *MissionFindingResponse, opts ...grpc.CallOption) (*PlannedMission, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PlannedMission)
+	err := c.cc.Invoke(ctx, RunnerService_RespondMissionFinding_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) MissionBoardRead(ctx context.Context, in *MissionBoardReadRequest, opts ...grpc.CallOption) (*MissionBoardEntries, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MissionBoardEntries)
+	err := c.cc.Invoke(ctx, RunnerService_MissionBoardRead_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) MissionBoardPost(ctx context.Context, in *MissionBoardPostRequest, opts ...grpc.CallOption) (*MissionBoardEntries, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MissionBoardEntries)
+	err := c.cc.Invoke(ctx, RunnerService_MissionBoardPost_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Deprecated: Do not use.
 func (c *runnerServiceClient) ListMissions(ctx context.Context, in *ListMissionsRequest, opts ...grpc.CallOption) (*ListMissionsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListMissionsResponse)
@@ -3021,6 +3232,7 @@ func (c *runnerServiceClient) ListMissions(ctx context.Context, in *ListMissions
 	return out, nil
 }
 
+// Deprecated: Do not use.
 func (c *runnerServiceClient) GetMission(ctx context.Context, in *GetMissionRequest, opts ...grpc.CallOption) (*Mission, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Mission)
@@ -3031,6 +3243,7 @@ func (c *runnerServiceClient) GetMission(ctx context.Context, in *GetMissionRequ
 	return out, nil
 }
 
+// Deprecated: Do not use.
 func (c *runnerServiceClient) CreateMission(ctx context.Context, in *CreateMissionRequest, opts ...grpc.CallOption) (*Mission, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Mission)
@@ -3041,6 +3254,7 @@ func (c *runnerServiceClient) CreateMission(ctx context.Context, in *CreateMissi
 	return out, nil
 }
 
+// Deprecated: Do not use.
 func (c *runnerServiceClient) UpdateMission(ctx context.Context, in *UpdateMissionRequest, opts ...grpc.CallOption) (*Mission, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Mission)
@@ -3081,6 +3295,7 @@ func (c *runnerServiceClient) ListPromptHistory(ctx context.Context, in *ListPro
 	return out, nil
 }
 
+// Deprecated: Do not use.
 func (c *runnerServiceClient) SpawnAgent(ctx context.Context, in *SpawnAgentRequest, opts ...grpc.CallOption) (*AgentLineage, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AgentLineage)
@@ -3091,6 +3306,7 @@ func (c *runnerServiceClient) SpawnAgent(ctx context.Context, in *SpawnAgentRequ
 	return out, nil
 }
 
+// Deprecated: Do not use.
 func (c *runnerServiceClient) AgentMissionBoard(ctx context.Context, in *AgentMissionBoardRequest, opts ...grpc.CallOption) (*AgentMissionBoardResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AgentMissionBoardResponse)
@@ -3101,6 +3317,7 @@ func (c *runnerServiceClient) AgentMissionBoard(ctx context.Context, in *AgentMi
 	return out, nil
 }
 
+// Deprecated: Do not use.
 func (c *runnerServiceClient) ListAgentLineage(ctx context.Context, in *AgentLineageRequest, opts ...grpc.CallOption) (*AgentLineage, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AgentLineage)
@@ -3111,6 +3328,7 @@ func (c *runnerServiceClient) ListAgentLineage(ctx context.Context, in *AgentLin
 	return out, nil
 }
 
+// Deprecated: Do not use.
 func (c *runnerServiceClient) SendAgentMessage(ctx context.Context, in *SendAgentMessageRequest, opts ...grpc.CallOption) (*AgentMessageReceipt, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AgentMessageReceipt)
@@ -3121,6 +3339,7 @@ func (c *runnerServiceClient) SendAgentMessage(ctx context.Context, in *SendAgen
 	return out, nil
 }
 
+// Deprecated: Do not use.
 func (c *runnerServiceClient) WaitAgents(ctx context.Context, in *WaitAgentsRequest, opts ...grpc.CallOption) (*AgentLineage, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AgentLineage)
@@ -3131,6 +3350,7 @@ func (c *runnerServiceClient) WaitAgents(ctx context.Context, in *WaitAgentsRequ
 	return out, nil
 }
 
+// Deprecated: Do not use.
 func (c *runnerServiceClient) StopChildAgent(ctx context.Context, in *StopChildAgentRequest, opts ...grpc.CallOption) (*AgentLineage, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AgentLineage)
@@ -3141,6 +3361,7 @@ func (c *runnerServiceClient) StopChildAgent(ctx context.Context, in *StopChildA
 	return out, nil
 }
 
+// Deprecated: Do not use.
 func (c *runnerServiceClient) ReportAgentTask(ctx context.Context, in *ReportAgentTaskRequest, opts ...grpc.CallOption) (*AgentLineage, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AgentLineage)
@@ -3151,6 +3372,7 @@ func (c *runnerServiceClient) ReportAgentTask(ctx context.Context, in *ReportAge
 	return out, nil
 }
 
+// Deprecated: Do not use.
 func (c *runnerServiceClient) ProposePlan(ctx context.Context, in *ProposePlanRequest, opts ...grpc.CallOption) (*MissionPlan, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(MissionPlan)
@@ -3161,6 +3383,7 @@ func (c *runnerServiceClient) ProposePlan(ctx context.Context, in *ProposePlanRe
 	return out, nil
 }
 
+// Deprecated: Do not use.
 func (c *runnerServiceClient) ClaimLease(ctx context.Context, in *ClaimLeaseRequest, opts ...grpc.CallOption) (*MissionLeases, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(MissionLeases)
@@ -3171,6 +3394,7 @@ func (c *runnerServiceClient) ClaimLease(ctx context.Context, in *ClaimLeaseRequ
 	return out, nil
 }
 
+// Deprecated: Do not use.
 func (c *runnerServiceClient) ReleaseLease(ctx context.Context, in *ReleaseLeaseRequest, opts ...grpc.CallOption) (*MissionLeases, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(MissionLeases)
@@ -3181,6 +3405,7 @@ func (c *runnerServiceClient) ReleaseLease(ctx context.Context, in *ReleaseLease
 	return out, nil
 }
 
+// Deprecated: Do not use.
 func (c *runnerServiceClient) ListLeases(ctx context.Context, in *LeasesRequest, opts ...grpc.CallOption) (*MissionLeases, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(MissionLeases)
@@ -4167,12 +4392,18 @@ type RunnerServiceServer interface {
 	StopProcess(context.Context, *StopProcessRequest) (*ProcessInventory, error)
 	// Owner only. The safe sweep: stops every host this Runner does not hold.
 	CleanUpOrphanProcesses(context.Context, *CleanUpOrphanProcessesRequest) (*CleanUpOrphanProcessesResponse, error)
-	// Owner only. The orchestration process (ORCHESTRATION.md §4) a mission
+	// Deprecated: Do not use.
+	// Owner only. The orchestration process (the retired legacy missions design (MISSIONS.md)) a mission
 	// in a workspace would run: a built-in preset, the user's process file and
 	// the repository's committed .lazybox/process.yaml, resolved under the
 	// user's ceiling and validated. Read-only; nothing runs it yet.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	GetOrchestrationProcess(context.Context, *OrchestrationProcessRequest) (*OrchestrationProcess, error)
+	// Deprecated: Do not use.
 	// Owner only. What that process does on one event type, in firing order.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	ExplainOrchestrationProcess(context.Context, *ExplainOrchestrationProcessRequest) (*OrchestrationProcessExplanation, error)
 	// Owner only. Per-turn code checkpoints: the workspace's files saved to a
 	// private ref before each agent turn and after it, uncommitted and untracked
@@ -4221,13 +4452,39 @@ type RunnerServiceServer interface {
 	GetPushSettings(context.Context, *GetPushSettingsRequest) (*PushSettings, error)
 	SetPushSettings(context.Context, *SetPushSettingsRequest) (*PushSettings, error)
 	SendTestPush(context.Context, *SendTestPushRequest) (*SendTestPushResponse, error)
-	// Missions (ORCHESTRATION.md slice 1), owner only. A mission's board is
+	// Missions (the retired legacy missions design (MISSIONS.md)), owner only. A mission's board is
 	// derived from its event log and live observations; nothing else is stored.
+	// Owner-controlled Missions pilot. Legacy mission records have their own reader.
+	MissionMaintenance(context.Context, *MissionMaintenanceRequest) (*MissionMaintenanceStatus, error)
+	ActOnPlannedMission(context.Context, *PlannedActionRequest) (*PlannedMission, error)
+	MissionCheck(context.Context, *MissionCheckRequest) (*PlannedCheckRun, error)
+	CreatePlannedMission(context.Context, *CreatePlannedMissionRequest) (*PlannedMission, error)
+	GetPlannedMission(context.Context, *GetPlannedMissionRequest) (*PlannedMission, error)
+	ListPlannedMissions(context.Context, *ListPlannedMissionsRequest) (*ListPlannedMissionsResponse, error)
+	AttachMissionPlan(context.Context, *AttachMissionPlanRequest) (*PlannedMission, error)
+	DecideMissionPlan(context.Context, *DecideMissionPlanRequest) (*PlannedMission, error)
+	MissionReviewView(context.Context, *MissionReviewViewRequest) (*MissionReviewSubject, error)
+	MissionReviewSubmit(context.Context, *MissionReviewSubmission) (*MissionReviewReceipt, error)
+	RespondMissionFinding(context.Context, *MissionFindingResponse) (*PlannedMission, error)
+	MissionBoardRead(context.Context, *MissionBoardReadRequest) (*MissionBoardEntries, error)
+	MissionBoardPost(context.Context, *MissionBoardPostRequest) (*MissionBoardEntries, error)
+	// Deprecated: Do not use.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	ListMissions(context.Context, *ListMissionsRequest) (*ListMissionsResponse, error)
+	// Deprecated: Do not use.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	GetMission(context.Context, *GetMissionRequest) (*Mission, error)
+	// Deprecated: Do not use.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	CreateMission(context.Context, *CreateMissionRequest) (*Mission, error)
+	// Deprecated: Do not use.
 	// One typed change: a goal, a task, an assignment, a report, a decision at
 	// a gate, a cancellation. Refused changes say why and write nothing.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	UpdateMission(context.Context, *UpdateMissionRequest) (*Mission, error)
 	// Owner only. Sent prompts, newest first, from the Runner's prompt log, with
 	// the snippet chain a conversation offers next.
@@ -4235,32 +4492,65 @@ type RunnerServiceServer interface {
 	SetWorkflowReviewSchedule(context.Context, *SetWorkflowReviewScheduleRequest) (*CollectionResponse, error)
 	ReviewWorkflow(context.Context, *ReviewWorkflowRequest) (*ReviewWorkflowResult, error)
 	ListPromptHistory(context.Context, *ListPromptHistoryRequest) (*PromptHistory, error)
+	// Deprecated: Do not use.
 	// The Orchestrator verbs (`lazybox agents …`; audits/2026-11-16/sota-agents.md
 	// §6.3). An agent credential calls them only for its own execution. Starting
 	// an agent needs an Orchestrator grant in force, which only the person gives
 	// (UpdateMission grant); every other verb reaches only the caller's own
 	// lineage: the children it started, or its parent. None approves, answers,
 	// passes a gate or accepts a task.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	SpawnAgent(context.Context, *SpawnAgentRequest) (*AgentLineage, error)
+	// Deprecated: Do not use.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	AgentMissionBoard(context.Context, *AgentMissionBoardRequest) (*AgentMissionBoardResponse, error)
+	// Deprecated: Do not use.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	ListAgentLineage(context.Context, *AgentLineageRequest) (*AgentLineage, error)
+	// Deprecated: Do not use.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	SendAgentMessage(context.Context, *SendAgentMessageRequest) (*AgentMessageReceipt, error)
+	// Deprecated: Do not use.
 	// Waits, at most timeout_seconds (bounded), until the targets reach a state
 	// or (until "event") anything happens in the lineage after after_seq.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	WaitAgents(context.Context, *WaitAgentsRequest) (*AgentLineage, error)
+	// Deprecated: Do not use.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	StopChildAgent(context.Context, *StopChildAgentRequest) (*AgentLineage, error)
+	// Deprecated: Do not use.
 	// A child reports its own task done to the person (and its parent).
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	ReportAgentTask(context.Context, *ReportAgentTaskRequest) (*AgentLineage, error)
+	// Deprecated: Do not use.
 	// An orchestrator proposes how it would split the mission into agents,
 	// with an estimate (`lazybox mission plan`). It waits for the person's
 	// approval (UpdateMission approve_plan, owner only) before any of them
 	// starts when the grant requires a plan.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	ProposePlan(context.Context, *ProposePlanRequest) (*MissionPlan, error)
+	// Deprecated: Do not use.
 	// Advisory path leases (`lazybox lease`): an agent leases paths for its own
 	// task (an orchestrator, for its agents' tasks). Nothing is blocked; an
 	// edit inside another task's exclusive lease is recorded as an overlap.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	ClaimLease(context.Context, *ClaimLeaseRequest) (*MissionLeases, error)
+	// Deprecated: Do not use.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	ReleaseLease(context.Context, *ReleaseLeaseRequest) (*MissionLeases, error)
+	// Deprecated: Do not use.
+	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
+	// frozen legacy records; every change is refused with FailedPrecondition.
 	ListLeases(context.Context, *LeasesRequest) (*MissionLeases, error)
 	// Artifacts: versioned documents (plans, reports, specs, notes) of one
 	// workspace, kept by the Runner (ARTIFACTS.md). An agent credential may list,
@@ -5055,6 +5345,45 @@ func (UnimplementedRunnerServiceServer) SetPushSettings(context.Context, *SetPus
 }
 func (UnimplementedRunnerServiceServer) SendTestPush(context.Context, *SendTestPushRequest) (*SendTestPushResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SendTestPush not implemented")
+}
+func (UnimplementedRunnerServiceServer) MissionMaintenance(context.Context, *MissionMaintenanceRequest) (*MissionMaintenanceStatus, error) {
+	return nil, status.Error(codes.Unimplemented, "method MissionMaintenance not implemented")
+}
+func (UnimplementedRunnerServiceServer) ActOnPlannedMission(context.Context, *PlannedActionRequest) (*PlannedMission, error) {
+	return nil, status.Error(codes.Unimplemented, "method ActOnPlannedMission not implemented")
+}
+func (UnimplementedRunnerServiceServer) MissionCheck(context.Context, *MissionCheckRequest) (*PlannedCheckRun, error) {
+	return nil, status.Error(codes.Unimplemented, "method MissionCheck not implemented")
+}
+func (UnimplementedRunnerServiceServer) CreatePlannedMission(context.Context, *CreatePlannedMissionRequest) (*PlannedMission, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreatePlannedMission not implemented")
+}
+func (UnimplementedRunnerServiceServer) GetPlannedMission(context.Context, *GetPlannedMissionRequest) (*PlannedMission, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPlannedMission not implemented")
+}
+func (UnimplementedRunnerServiceServer) ListPlannedMissions(context.Context, *ListPlannedMissionsRequest) (*ListPlannedMissionsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListPlannedMissions not implemented")
+}
+func (UnimplementedRunnerServiceServer) AttachMissionPlan(context.Context, *AttachMissionPlanRequest) (*PlannedMission, error) {
+	return nil, status.Error(codes.Unimplemented, "method AttachMissionPlan not implemented")
+}
+func (UnimplementedRunnerServiceServer) DecideMissionPlan(context.Context, *DecideMissionPlanRequest) (*PlannedMission, error) {
+	return nil, status.Error(codes.Unimplemented, "method DecideMissionPlan not implemented")
+}
+func (UnimplementedRunnerServiceServer) MissionReviewView(context.Context, *MissionReviewViewRequest) (*MissionReviewSubject, error) {
+	return nil, status.Error(codes.Unimplemented, "method MissionReviewView not implemented")
+}
+func (UnimplementedRunnerServiceServer) MissionReviewSubmit(context.Context, *MissionReviewSubmission) (*MissionReviewReceipt, error) {
+	return nil, status.Error(codes.Unimplemented, "method MissionReviewSubmit not implemented")
+}
+func (UnimplementedRunnerServiceServer) RespondMissionFinding(context.Context, *MissionFindingResponse) (*PlannedMission, error) {
+	return nil, status.Error(codes.Unimplemented, "method RespondMissionFinding not implemented")
+}
+func (UnimplementedRunnerServiceServer) MissionBoardRead(context.Context, *MissionBoardReadRequest) (*MissionBoardEntries, error) {
+	return nil, status.Error(codes.Unimplemented, "method MissionBoardRead not implemented")
+}
+func (UnimplementedRunnerServiceServer) MissionBoardPost(context.Context, *MissionBoardPostRequest) (*MissionBoardEntries, error) {
+	return nil, status.Error(codes.Unimplemented, "method MissionBoardPost not implemented")
 }
 func (UnimplementedRunnerServiceServer) ListMissions(context.Context, *ListMissionsRequest) (*ListMissionsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListMissions not implemented")
@@ -8853,6 +9182,240 @@ func _RunnerService_SendTestPush_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_MissionMaintenance_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MissionMaintenanceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).MissionMaintenance(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_MissionMaintenance_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).MissionMaintenance(ctx, req.(*MissionMaintenanceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_ActOnPlannedMission_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PlannedActionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ActOnPlannedMission(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ActOnPlannedMission_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ActOnPlannedMission(ctx, req.(*PlannedActionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_MissionCheck_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MissionCheckRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).MissionCheck(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_MissionCheck_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).MissionCheck(ctx, req.(*MissionCheckRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_CreatePlannedMission_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreatePlannedMissionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).CreatePlannedMission(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_CreatePlannedMission_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).CreatePlannedMission(ctx, req.(*CreatePlannedMissionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_GetPlannedMission_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetPlannedMissionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).GetPlannedMission(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_GetPlannedMission_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).GetPlannedMission(ctx, req.(*GetPlannedMissionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_ListPlannedMissions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListPlannedMissionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ListPlannedMissions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ListPlannedMissions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ListPlannedMissions(ctx, req.(*ListPlannedMissionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_AttachMissionPlan_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AttachMissionPlanRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).AttachMissionPlan(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_AttachMissionPlan_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).AttachMissionPlan(ctx, req.(*AttachMissionPlanRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_DecideMissionPlan_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DecideMissionPlanRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).DecideMissionPlan(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_DecideMissionPlan_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).DecideMissionPlan(ctx, req.(*DecideMissionPlanRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_MissionReviewView_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MissionReviewViewRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).MissionReviewView(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_MissionReviewView_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).MissionReviewView(ctx, req.(*MissionReviewViewRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_MissionReviewSubmit_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MissionReviewSubmission)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).MissionReviewSubmit(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_MissionReviewSubmit_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).MissionReviewSubmit(ctx, req.(*MissionReviewSubmission))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_RespondMissionFinding_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MissionFindingResponse)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).RespondMissionFinding(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_RespondMissionFinding_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).RespondMissionFinding(ctx, req.(*MissionFindingResponse))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_MissionBoardRead_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MissionBoardReadRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).MissionBoardRead(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_MissionBoardRead_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).MissionBoardRead(ctx, req.(*MissionBoardReadRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_MissionBoardPost_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MissionBoardPostRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).MissionBoardPost(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_MissionBoardPost_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).MissionBoardPost(ctx, req.(*MissionBoardPostRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RunnerService_ListMissions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListMissionsRequest)
 	if err := dec(in); err != nil {
@@ -10957,6 +11520,58 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SendTestPush",
 			Handler:    _RunnerService_SendTestPush_Handler,
+		},
+		{
+			MethodName: "MissionMaintenance",
+			Handler:    _RunnerService_MissionMaintenance_Handler,
+		},
+		{
+			MethodName: "ActOnPlannedMission",
+			Handler:    _RunnerService_ActOnPlannedMission_Handler,
+		},
+		{
+			MethodName: "MissionCheck",
+			Handler:    _RunnerService_MissionCheck_Handler,
+		},
+		{
+			MethodName: "CreatePlannedMission",
+			Handler:    _RunnerService_CreatePlannedMission_Handler,
+		},
+		{
+			MethodName: "GetPlannedMission",
+			Handler:    _RunnerService_GetPlannedMission_Handler,
+		},
+		{
+			MethodName: "ListPlannedMissions",
+			Handler:    _RunnerService_ListPlannedMissions_Handler,
+		},
+		{
+			MethodName: "AttachMissionPlan",
+			Handler:    _RunnerService_AttachMissionPlan_Handler,
+		},
+		{
+			MethodName: "DecideMissionPlan",
+			Handler:    _RunnerService_DecideMissionPlan_Handler,
+		},
+		{
+			MethodName: "MissionReviewView",
+			Handler:    _RunnerService_MissionReviewView_Handler,
+		},
+		{
+			MethodName: "MissionReviewSubmit",
+			Handler:    _RunnerService_MissionReviewSubmit_Handler,
+		},
+		{
+			MethodName: "RespondMissionFinding",
+			Handler:    _RunnerService_RespondMissionFinding_Handler,
+		},
+		{
+			MethodName: "MissionBoardRead",
+			Handler:    _RunnerService_MissionBoardRead_Handler,
+		},
+		{
+			MethodName: "MissionBoardPost",
+			Handler:    _RunnerService_MissionBoardPost_Handler,
 		},
 		{
 			MethodName: "ListMissions",

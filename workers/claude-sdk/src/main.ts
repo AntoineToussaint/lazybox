@@ -77,6 +77,12 @@ const callRunner = (name: string, args: unknown) => new Promise<string>((resolve
 
 /** Runner tools by purpose: the help assistant gets only Lazybox's settings, other assistants nothing, coding agents managed commands and, when the Runner offers it, the agent browser. */
 export function mcpServers(purpose: string, browser = false, call: typeof callRunner = callRunner): Record<string, McpServerConfig> {
+  if (purpose === 'mission-consultant') {
+    const review = tool('mission_review', 'Read the assigned review, inspect a Git tree or file, submit a JSON verdict, or request an approved delivery check.', {
+      action: z.enum(['view','tree','file','submit','check']), member: z.string().optional(), path: z.string().optional(), payload: z.string().optional(),
+    }, async args => ({content:[{type:'text', text:await call('lazybox_mission_review',args)}]}));
+    return {lazybox:createSdkMcpServer({name:'lazybox',version:'0.1.0',tools:[review]})};
+  }
   if (purpose === 'help') return { [settingsServerName]: settingsServer(call, settingsApprovals) };
   if (['planning', 'summary'].includes(purpose)) return {};
   const commandTool = tool('command', 'Start/read/wait/cancel runner-owned commands with shared console output. Start returns an id; reuse it for read/wait/cancel, never restart a command to read output. interactive proposes argv for the person to review and run in a real terminal for prompts or sign-in. Set agentInput to true for ordinary prompts. After approval use interactive_read with the returned id and offset to see prompts and exit status, and interactive_write with id and input to type exact text (include a newline to submit). For credentials omit agentInput so the person types privately and the tool waits for exit. actions lists the workspace actions (dev servers and the like, with state and URL); start_action starts one by name (restart: true restarts it); read its output with its commandId.', {
@@ -101,7 +107,7 @@ async function listServers(operationId?: string) {
 }
 
 async function open(options: any) {
-  reviewer = options.purpose === 'reviewer';
+  reviewer = options.purpose === 'reviewer' || options.purpose === 'mission-consultant';
   permission = options.permission || '';
   const restored = restoreGrants(options.grants);
   grants = restored.grants;
@@ -121,13 +127,14 @@ async function open(options: any) {
   const native = nativeOptions(options, process.env);
   asks = asksBySettings(native);
   const own = mcpServers(options.purpose, options.browser === true && !readOnlyReviewer(options.purpose, permission));
-  const servers = withPersonServers(own, options.mcpServers);
+  const servers = options.purpose === 'mission-consultant' ? own : withPersonServers(own, options.mcpServers);
   ownServers = new Set(Object.keys(own));
   personServerNames = new Set(Object.keys(servers).filter(name => !ownServers.has(name)));
   session = query({ prompt: input(), options: {
     ...native,
     mcpServers: servers,
     canUseTool: async (name, original, context): Promise<PermissionResult> => {
+      if (options.purpose === 'mission-consultant') return name === 'mcp__lazybox__mission_review' ? {behavior:'allow',updatedInput:original} : {behavior:'deny',message:'This consultant has only its assigned review tool.'};
       if (name === 'mcp__lazybox__review_finding') return { behavior: 'allow', updatedInput: original };
       if (readOnlyReviewer(options.purpose, permission) && name !== 'AskUserQuestion') {
         const decision = reviewToolDecision(name, original.action);

@@ -6,7 +6,7 @@ import type { ViewStateStore } from '@lazybox/platform';
 import { runAction } from './actions';
 import { getAppearance, subscribeAppearance } from './appearance/apply';
 import { BRIDGE_PROTOCOL, BridgeRefusal, bridgeLimits, createBridgeHost, stringParam, type BridgeHandlers, type BridgeRefused } from './extension-bridge';
-import { projectAttention, projectCommands, projectConversations, projectMissions, projectUsage, projectWorkspaces } from './extension-data';
+import { projectAttention, projectCommands, projectConversations, projectPlannedMissions, projectUsage, projectWorkspaces } from './extension-data';
 import { describeGrant, extensionStateLabel } from './extension-grants';
 import { ExtensionApprovalSheet } from './ExtensionApprovalSheet';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -17,6 +17,7 @@ import { requestTerminal } from './TerminalPanel';
 import type { ExtensionPanelChoice, ModuleProps } from './PanelRegistry';
 import { useRunner } from './RunnerContext';
 import { useRunnerIdentity } from './RunnerDirectory';
+import { conversationName } from './conversation-model';
 import { listReminders, createReminder, removeReminder } from './reminders';
 import { useAttentionRoot, useSeen } from './useAttention';
 import { useExtensions } from './useExtensions';
@@ -122,7 +123,8 @@ function ExtensionPanel({ chooseMarkdownFile, viewState, collections, workspaceI
 
 /** One running panel: its session, its frame and its bridge. */
 function RunningExtension({ extension, panelId, collections, workspaceId, onShowPanel, onClose, onManage, onSwitch }: { extension: Extension; panelId: string; collections: Collection[]; workspaceId: string; onShowPanel?: ModuleProps['onShowPanel']; onClose(): void; onManage(): void; onSwitch(choice: Choice): void }) {
-  const { api, connection } = useRunner();
+  const { api, connection, info } = useRunner();
+  const sessionsRef = useRef(info?.sessions); sessionsRef.current = info?.sessions;
   const runner = useRunnerIdentity();
   const { value } = useExtensions();
   const { seen } = useSeen();
@@ -259,7 +261,13 @@ function RunningExtension({ extension, panelId, collections, workspaceId, onShow
         return { ...projectAttention(sessions, collectionsRef.current, seenRef.current), hasMore };
       },
       'commands.list': async params => projectCommands((await client.listCommands({ sessionId: stringParam(params, 'sessionId') })).commands),
-      'missions.list': async () => projectMissions((await client.listMissions({})).missions),
+      'missions.board': async params => {
+        const after = String(params.afterSequence ?? '0');
+        if (!/^\d{1,20}$/.test(after) || BigInt(after) > 18446744073709551615n) throw new BridgeRefusal('bad-request', 'Invalid board cursor');
+        const rows = await client.missionBoardRead({ missionId: stringParam(params,'missionId'), afterSequence: BigInt(after) });
+        return { entries: rows.entries.map(p => ({sequence: String(p.sequence), replyTo: String(p.replyTo), actor:p.actor, recipient:p.recipient, text:p.text})) };
+      },
+      'missions.list': async () => projectPlannedMissions((await client.listPlannedMissions({})).missions, id => { const s = sessionsRef.current?.find(v => v.id === id); return s ? conversationName(s) : ''; }),
       'usage.read': async params => {
         const ids = typeof params.workspaceId === 'string' ? [params.workspaceId] : collectionsRef.current.filter(c => c.state !== 'deleted').map(c => c.id);
         const series = params.series === true;

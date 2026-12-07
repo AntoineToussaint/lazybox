@@ -28,7 +28,9 @@ V2 is a Codefly workspace. The **Runner** service uses the go-grpc agent pinned 
         adapters/codex/             native app-server adapter
         adapters/claude/            supported SDK worker adapter
         adapters/jsonl/             supervised local process transport
-      internal/work/                missions: event log, fold, derived board, prompt log
+      internal/work/                the Runner-wide prompt log and permission levels
+      internal/missionv2/           planned missions: journal, plan, council, clock
+      internal/legacymissions/      read-only reader of retired legacy mission logs
       internal/transport/           one gRPC implementation and authority checks
       cmd/lazybox/                  test client and transparent log publisher
       tests/integration/            real harness and deterministic gateway cases

@@ -46,6 +46,18 @@ func isolateVerification(spec Spec) (Spec, error) {
 	if err != nil {
 		return spec, err
 	}
+	cwd := root
+	if spec.VerificationRoot != "" {
+		root, err = filepath.EvalSymlinks(spec.VerificationRoot)
+		if err != nil {
+			return spec, err
+		}
+		rel, err := filepath.Rel(root, cwd)
+		if err != nil || !filepath.IsLocal(rel) {
+			return spec, errors.New("verification member outside the disposable checkout")
+		}
+		spec.VerificationRoot = root
+	}
 	// Allocate a fresh directory: a repository cannot pre-create a symlink
 	// at HOME or reserve its name to prevent verification.
 	home, err := os.MkdirTemp(root, ".verification-home-")
@@ -56,7 +68,7 @@ func isolateVerification(spec Spec) (Spec, error) {
 	if err := os.Mkdir(tmp, 0700); err != nil {
 		return spec, err
 	}
-	spec.Cwd = root
+	spec.Cwd = cwd
 	searchPath := "/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/homebrew/bin"
 	switch runtime.GOOS {
 	case "darwin":
@@ -106,13 +118,15 @@ func isolateVerification(spec Spec) (Spec, error) {
 				args = append(args, "--ro-bind", path, path)
 			}
 		}
-		args = append(args, "--proc", "/proc", "--dev", "/dev", "--bind", root, root, "--chdir", root, "--")
+		args = append(args, "--proc", "/proc", "--dev", "/dev", "--bind", root, root, "--chdir", cwd, "--")
 		spec.Argv = append(args, spec.Argv...)
 	default:
 		return spec, errors.New("verification isolation is unavailable on this platform")
 	}
 	spec.Env = []string{"PATH=" + searchPath, "HOME=" + home, "TMPDIR=" + tmp, "LANG=C", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"}
 	spec.Isolated = true
-	spec.MaxDurationMs = (15 * time.Minute).Milliseconds()
+	if spec.MaxDurationMs <= 0 {
+		spec.MaxDurationMs = (15 * time.Minute).Milliseconds()
+	}
 	return spec, nil
 }

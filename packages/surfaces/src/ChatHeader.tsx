@@ -10,7 +10,6 @@ import type { LiveStatus } from './live-status';
 import type { TranscriptMessage } from './transcript-model';
 import { TelemetryPanel } from './TelemetryPanel';
 import { ToolActivity } from './ToolActivity';
-import { OrchestratorBadge } from './OrchestratorBadge';
 import './chat-header.css';
 
 type Branch = ReturnType<typeof branchSummary>;
@@ -181,8 +180,6 @@ export function ChatHeader({ agentName, session, sessionID, title, status, statu
     <div className="chat-heading-actions">
       {review}
       {origin}
-      {/* Where this conversation sits in an agent tree: its Orchestrator grant, or the orchestrator that started it. */}
-      <OrchestratorBadge session={session} sessionID={sessionID}/>
       {onOpenChat && <button className="icon-button" aria-label="Open chat window ↗" title="Open in a separate window" onClick={onOpenChat}><Icon name="external"/></button>}
       {menu}
     </div>

@@ -4,13 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/preferences"
 	"log"
 	"maps"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/preferences"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/power"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"

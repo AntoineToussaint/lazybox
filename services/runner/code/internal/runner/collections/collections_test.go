@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -697,5 +698,63 @@ func TestAddWithMissingPreviouslyProvisionedSource(t *testing.T) {
 	}
 	if _, err := m.Acquire(ctx, c.ID, "owner", func(string) bool { return false }); err == nil || !strings.Contains(err.Error(), "api") {
 		t.Fatalf("attachment must identify missing member: %v", err)
+	}
+}
+
+func TestArchivedWorkspaceFreesAnActiveSlot(t *testing.T) {
+	m := newTest(t, t.TempDir())
+	ctx := t.Context()
+	var first string
+	for i := range 128 {
+		key := fmt.Sprintf("capacity-%d", i)
+		ws, err := m.Create(ctx, key, Spec{Name: key})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			first = ws.ID
+		}
+	}
+	if _, err := m.Create(ctx, "next", Spec{Name: "next"}); err == nil {
+		t.Fatal("active workspace limit ignored")
+	}
+	if _, err := m.Archive(first, func(string) bool { return false }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Create(ctx, "next", Spec{Name: "next"}); err != nil {
+		t.Fatal(err)
+	}
+	if prior, err := m.Get(first); err != nil || prior.State != "archived" {
+		t.Fatalf("archived workspace %v, %v", prior, err)
+	}
+}
+
+func TestMissionRefsSurviveArchiveForTwoMembersOfOneRepository(t *testing.T) {
+	ctx := context.Background()
+	repo := repoTest(t)
+	m := newTest(t, t.TempDir(), repo)
+	ws, err := m.Create(ctx, "members", Spec{Name: "Two members", Members: []MemberSpec{{Name: "one", RepositoryID: repo.ID}, {Name: "two", RepositoryID: repo.ID}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, output := map[string]string{}, map[string]string{}
+	for _, member := range ws.Members {
+		base[member.Name] = gitTest(t, member.Path, "rev-parse", "HEAD")
+		gitTest(t, member.Path, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-m", member.Name)
+		output[member.Name] = gitTest(t, member.Path, "rev-parse", "HEAD")
+	}
+	if err = m.VerifyMissionOutput(ctx, ws.ID, output, base); err == nil {
+		t.Fatal("accepted a clean non-descendant")
+	}
+	if err = m.RetainMissionOutput(ctx, ws.ID, "mission", "attempt", base, output); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = m.Archive(ws.ID, func(string) bool { return false }); err != nil {
+		t.Fatal(err)
+	}
+	for name, sha := range output {
+		if actual := gitTest(t, repo.Path, "rev-parse", "refs/lazybox/missions/mission/attempt/"+name); actual != sha {
+			t.Fatal(name, actual, sha)
+		}
 	}
 }

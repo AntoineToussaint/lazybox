@@ -2,11 +2,12 @@ package transport
 
 import (
 	"context"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
-	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
+	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 )
 
 func TestAssistantUsesSharedProviderWithoutRepositoryOrCommandAuthority(t *testing.T) {

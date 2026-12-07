@@ -46,12 +46,12 @@ export function nativeOptions(o: ExecutionOptions, env: NodeJS.ProcessEnv): Opti
 }
 
 function baseOptions(o: ExecutionOptions, env: NodeJS.ProcessEnv): Options {
-  const connectors = o.claudeAiConnectors === true && o.purpose !== 'reviewer';
+  const connectors = o.claudeAiConnectors === true && o.purpose !== 'reviewer' && o.purpose !== 'mission-consultant';
   const off: Settings = connectors ? {} : connectorsOff.setting;
   const permission: Partial<Options> =
     // The help assistant's only tools are Lazybox's settings: reading them is
     // allowed, and every update asks, whatever the Runner permission says.
-    readOnlyReviewer(o.purpose, o.permission) ? {
+    o.purpose === 'mission-consultant' ? { permissionMode: 'default', strictMcpConfig: true, settingSources: [], tools: [], settings: connectorsOff.setting } : readOnlyReviewer(o.purpose, o.permission) ? {
       permissionMode: 'default', strictMcpConfig: true,
       // Keep native read-only shell inspection. A saved Bash allow rule must
       // never bypass the reviewer's denial of commands that require permission.
@@ -68,9 +68,10 @@ function baseOptions(o: ExecutionOptions, env: NodeJS.ProcessEnv): Options {
       : o.permission === 'ask' ? { permissionMode: 'default', settings: { permissions: { ask: [...COMMAND_TOOL_NAMES] }, ...off } }
       : {};
   const base = permission.settings ?? (connectors ? undefined : off);
-  // Only a coding agent writes memory: the help assistant, planning and
-  // summaries run without tools, and a reviewer reads the code alone.
-  const memory = o.memoryDirectory && !['help', 'planning', 'summary', 'reviewer'].includes(o.purpose || '')
+  // Only a coding agent writes memory: the help assistant, planning,
+  // summaries and a mission consultant run without tools, and a reviewer
+  // reads the code alone.
+  const memory = o.memoryDirectory && !['help', 'planning', 'summary', 'reviewer', 'mission-consultant'].includes(o.purpose || '')
     ? { autoMemoryDirectory: o.memoryDirectory } satisfies Settings : undefined;
   // base is always an object here; Options.settings also takes a file path.
   const flagSettings = memory ? { ...(typeof base === 'object' ? base : {}), ...memory } : base;

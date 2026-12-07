@@ -23,7 +23,6 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/power"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/commands"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 )
 
 // Power-user extensibility (POWER.md): the actions and hooks file, the hooks
@@ -153,14 +152,15 @@ func (b *Bench) ExtensionScope(token string) (string, []string, error) {
 // hookObserver turns state changes into events. Its first pass only records
 // what is already there: a Runner restart replays nothing.
 type hookObserver struct {
-	mu       sync.Mutex
-	started  bool
-	pending  map[string]bool
-	turns    map[string]time.Time
-	faults   map[string]string
-	known    map[string]bool
-	version  uint64
-	missions map[string]uint64
+	mu             sync.Mutex
+	started        bool
+	pending        map[string]bool
+	turns          map[string]time.Time
+	faults         map[string]string
+	known          map[string]bool
+	version        uint64
+	plannedVersion uint64
+	missions       map[string]uint64
 }
 
 // ObserveHookEvents looks once for new events and dispatches them. The
@@ -240,62 +240,26 @@ func (b *Bench) ObserveHookEvents() {
 			delete(o.faults, id)
 		}
 	}
-	events = append(events, b.missionEvents(o, baseline)...)
+	if b.Planned != nil && o.plannedVersion != b.Planned.Version() {
+		o.plannedVersion = b.Planned.Version()
+		for _, s := range b.Planned.List() {
+			for _, accept := range s.Acceptances {
+				if accept.Sequence <= o.missions[s.ID] {
+					continue
+				}
+				o.missions[s.ID] = accept.Sequence
+				if baseline {
+					continue
+				}
+				events = append(events, power.Event{Name: power.EventMissionAccepted, At: accept.At, Mission: &power.Mission{ID: s.ID, Title: s.Title, Note: accept.Note, Origin: s.Origin}, Workspace: b.workspaceRef(accept.Workspace), Reason: "accepted", Key: "mission/" + s.ID + "/" + accept.Candidate})
+			}
+		}
+	}
 	o.mu.Unlock()
 	for _, ev := range events {
 		b.power.Hooks.Dispatch(ev)
 		b.answerFromClone(ev)
 	}
-}
-
-// missionEvents: a person passed a task's gate (accepted its work).
-func (b *Bench) missionEvents(o *hookObserver, baseline bool) []power.Event {
-	if b.Work == nil || b.Work.Version() == o.version {
-		return nil
-	}
-	o.version = b.Work.Version()
-	var out []power.Event
-	for _, snap := range b.Work.Missions() {
-		if snap.State == nil {
-			continue
-		}
-		id := snap.State.ID
-		if snap.State.Seq == o.missions[id] {
-			continue
-		}
-		state, err := b.Work.Mission(id)
-		if err != nil {
-			continue
-		}
-		after := o.missions[id]
-		o.missions[id] = state.Seq
-		if baseline {
-			continue
-		}
-		for _, ev := range state.Events {
-			if ev.Seq <= after || ev.Type != work.GatePassed || ev.Actor.Kind != work.ActorHuman {
-				continue
-			}
-			var gate work.GatePayload
-			_ = json.Unmarshal(ev.Payload, &gate)
-			m := &power.Mission{Origin: state.Origin, ID: id, Title: state.Title, Task: gate.Task, Note: gate.Note}
-			event := power.Event{Name: power.EventMissionAccepted, At: ev.At, Mission: m, Reason: "accepted", Key: ev.ID}
-			if t := state.Task(gate.Task); t != nil {
-				m.TaskTitle = t.Title
-				for i := len(t.Attempts) - 1; i >= 0; i-- {
-					if a := t.Attempts[i]; a.Workspace != "" {
-						event.Workspace = b.workspaceRef(a.Workspace)
-						if a.Conversation != "" {
-							event.Conversation = &power.Conversation{ID: a.Conversation, Session: a.Execution}
-						}
-						break
-					}
-				}
-			}
-			out = append(out, event)
-		}
-	}
-	return out
 }
 
 func (b *Bench) workspaceRef(id string) *power.Ref {

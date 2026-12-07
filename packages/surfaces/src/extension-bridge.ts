@@ -30,6 +30,7 @@ export const bridgeMethods = {
   'reminders.remove': 'manage:reminders',
   'attention.list': 'read:attention',
   'commands.list': 'read:commands',
+  'missions.board': 'read:mission-board',
   'missions.list': 'read:missions',
   'usage.read': 'read:usage',
   'conversations.show': 'show:conversations',

@@ -6,7 +6,6 @@ import { AttentionIcon, LiveText } from './Inbox';
 import { conversationDetails, conversationName } from './conversation-model';
 import { ageLabel, attentionTitle, conversationKey, seenMark, type Attention } from './attention';
 import { agentSections, isPinned, lineageLabel, liveSubagents, metaLine, nestByLineage, visibleRows, type Grouping } from './agents-model';
-import { useMissionAttention } from './MissionInbox';
 import { useRunner } from './RunnerContext';
 import { RunnerBadge, RunnerScope, useMergedInbox, useRunnerActionHosts, useRunnerDirectory } from './RunnerDirectory';
 import { healthLabel, rowTarget, type RunnerRow } from './runner-directory';
@@ -16,7 +15,6 @@ import { peekProps } from './peek-model';
 import { InlineConversationRename, useConversationActions } from './ConversationActions';
 import { conversationRowGestures, useAgentsFocusRequests } from './conversation-requests';
 import { LiveIndicator } from './LiveIndicator';
-import { MissionInboxSection } from './MissionInbox';
 import { GitHubInboxSections, useGitHubInboxCount } from './Mailbox';
 import { PullRequestInboxSection, usePullInboxCount } from './PullRequestInbox';
 import type { ViewTarget } from './workspace-model';
@@ -86,8 +84,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
   const rowsByKey = useMemo(() => new Map(inbox.rows.map(row => [row.key, row])), [inbox.rows]);
   const runnerRow = (row: Attention) => ({ ...row, runner: rowsByKey.get(row.key)?.runner || inbox.here });
   const focusable = () => [...panel.current?.querySelectorAll<HTMLElement>('.agent-row, .agent-subagent') || []];
-  // A plan to approve or a task to accept comes first: it is what waits on the person.
-  const focusFirst = () => { const first = panel.current?.querySelector<HTMLElement>('.inbox-missions .inbox-task-actions button, .agent-row'); (first || filterInput.current)?.focus({ preventScroll: false }); first?.scrollIntoView({ block: 'nearest' }); };
+  const focusFirst = () => { const first = panel.current?.querySelector<HTMLElement>('.agent-row'); (first || filterInput.current)?.focus({ preventScroll: false }); first?.scrollIntoView({ block: 'nearest' }); };
   useAgentsFocusRequests(focusFirst);
 
   // A row that moves to another group (pinned, or its state changed) is a new
@@ -150,8 +147,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
     else if (event.key === 'ArrowLeft') { event.preventDefault(); toggleExpanded(row.key, false); element.closest<HTMLElement>('[data-key]')?.querySelector<HTMLElement>('.agent-row')?.focus(); }
   };
 
-  const missionAttention = useMissionAttention();
-  const waiting = inbox.counts['needs-input'] + missionAttention;
+  const waiting = inbox.counts['needs-input'];
   const visibleCount = sections.reduce((sum, section) => sum + section.rows.length, 0);
   // Three grouping choices leave less room: the short form says the same.
   const pulls = usePullInboxCount(), github = useGitHubInboxCount();
@@ -175,7 +171,6 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
       <span className="agents-summary" role="status" data-urgent={waiting > 0 || undefined}>{summary}</span>
     </div>
     <div className="agents-list">
-    {onShowSession && <MissionInboxSection onOpen={onShowSession}/>}
     {onShowSession && <PullRequestInboxSection collections={collections} onOpen={onShowSession}/>}
     {onShowSession && <GitHubInboxSections collections={collections} onOpen={onShowSession}/>}
     {inbox.offline.map(row => <p key={row.id} className="agents-runner-offline" role="status" data-health={row.health}><RunnerBadge runner={row.id}/>{healthLabel[row.health]}. Its agents show here again once it answers.</p>)}
@@ -194,7 +189,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
           const title = conversationName(row.session), pinned = isPinned(row.session), dot = row.unread && row.state !== 'needs-input';
           const subagents = liveSubagents(row.session), open_ = expanded.includes(row.key);
           const lineage = row.session.lineage, from = depth ? '' : lineageLabel(row.session);
-          return <li key={row.key} data-key={row.key} data-state={row.state} data-unread={dot || undefined} data-pinned={pinned || undefined} data-depth={depth || undefined} data-orchestrator={lineage?.grantId ? '' : undefined}
+          return <li key={row.key} data-key={row.key} data-state={row.state} data-unread={dot || undefined} data-pinned={pinned || undefined} data-depth={depth || undefined}
             data-runner={inbox.multi ? row.runner : undefined}
             onContextMenu={contextMenu('conversation', () => acts?.items(row.session, { rename: () => setRenaming(row.key) }) || [], { sessionId: row.session.id, workspaceId: row.session.collectionId }, `Conversation ${title}`)}>
             {renaming === row.key
@@ -206,8 +201,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
                   <span className="sr-only">{attentionTitle[row.state]}{dot ? ', unread' : ''}{pinned ? ', pinned' : ''}: </span>
                   <span className="agent-main">
                     <span className="agent-title"><strong>{title}</strong>{pinned && section.id !== 'pinned' && <span className="agent-pinned" aria-hidden="true"><Icon name="pin" size={10}/></span>}
-                      {depth > 0 && <span className="agent-role agent-lineage" title={lineageLabel(row.session)}>{lineage?.role || 'agent'}</span>}
-                      {lineage?.grantId && <span className="agent-orchestrator" title={`Orchestrator of “${lineage.missionTitle}”: ${lineage.liveChildren} of ${lineage.maxChildren} agents running`}><Icon name="subagent" size={10}/>{lineage.liveChildren}/{lineage.maxChildren}</span>}</span>
+                      {depth > 0 && <span className="agent-role agent-lineage" title={lineageLabel(row.session)}>{lineage?.role || 'agent'}</span>}</span>
                     {from && <span className="agent-lineage" title={lineageLabel(row.session)}><Icon name="subagent" size={10}/>{from}</span>}
                     <span className="agent-meta">{inbox.multi && grouping !== 'runner' && <RunnerBadge runner={row.runner}/>}{row.state === 'working' ? <>{grouping !== 'workspace' && <span className="agent-workspace">{workspace(row)}</span>}<LiveText session={row.session} subagentsShown={subagents.length > 0}/></> : <span>{metaLine(row, workspace(row), grouping !== 'workspace' || section.id === 'pinned')}</span>}</span>
                     {grouping === 'recent' && row.state !== 'needs-input' && row.state !== 'failed' && row.line && <span className="agent-recent-line">{row.line}</span>}

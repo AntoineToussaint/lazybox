@@ -129,6 +129,9 @@ var errConversationMoved = errors.New("the conversation has moved on; reload it 
 // account profile. Nothing is stopped or started.
 func (b *Bench) successorSource(ctx context.Context, e *Execution) (sessionstore.Record, accounts.Profile, error) {
 	var profile accounts.Profile
+	if id, _ := b.PlannedPrincipal(e.ID); id != "" {
+		return sessionstore.Record{}, profile, errors.New("a mission execution needs a new reserved assignment to resume")
+	}
 	if e.Saved.ResumeBlocked != "" {
 		return sessionstore.Record{}, profile, errors.New(e.Saved.ResumeBlocked)
 	}

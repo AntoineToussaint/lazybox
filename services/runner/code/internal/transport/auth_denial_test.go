@@ -13,8 +13,6 @@ import (
 func TestAgentDenialIsOneActionableLine(t *testing.T) {
 	for method, want := range map[string]string{
 		pb.RunnerService_SpawnAgent_FullMethodName:         "its own conversation",
-		pb.RunnerService_ProposePlan_FullMethodName:        "Orchestrator grant",
-		pb.RunnerService_SendAgentMessage_FullMethodName:   "lazybox agents ls",
 		pb.RunnerService_PutArtifact_FullMethodName:        "its own conversation",
 		pb.RunnerService_Apply_FullMethodName:              "Apply is the person's",
 		pb.RunnerService_UpdateMission_FullMethodName:      "UpdateMission is the person's",

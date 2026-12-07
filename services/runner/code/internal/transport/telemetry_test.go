@@ -2,10 +2,11 @@ package transport
 
 import (
 	"context"
+	"testing"
+
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/telemetry"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
-	"testing"
 )
 
 func TestTelemetryWirePreservesUnknownCountsAndWorkspaceAttribution(t *testing.T) {

@@ -207,6 +207,19 @@ func (b *Bench) executionEnv(base []string, id, collectionID string) []string {
 		}
 	}
 	env = append(b.withCLI(env), "LAZYBOX_V2_ENDPOINT="+b.AgentEndpoint(id), "LAZYBOX_V2_SESSION_ID="+id, b.outputEnv(id))
+	if b.Planned != nil {
+		if mid := b.Planned.ActorMission(id); mid != "" {
+			env = append(env, "LAZYBOX_V2_MISSION="+mid)
+			if st, err := b.Planned.Get(mid); err == nil {
+				for _, a := range st.Attempts {
+					if a.Execution == id {
+						env = append(env, "LAZYBOX_V2_ATTEMPT="+a.ID, "LAZYBOX_V2_TASK="+a.Task)
+						break
+					}
+				}
+			}
+		}
+	}
 	// What an agent's shell command leaves running stops with it.
 	env = toolshell.Contain(env, b.toolShell)
 	if collectionID != "" {

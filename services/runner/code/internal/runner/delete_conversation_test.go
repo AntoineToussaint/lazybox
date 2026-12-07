@@ -3,12 +3,13 @@ package runner
 import (
 	"context"
 	"errors"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent/agenttest"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/attachments"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent/agenttest"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/attachments"
 )
 
 func TestDeleteConversationStopsResourcesAndSurvivesRestart(t *testing.T) {

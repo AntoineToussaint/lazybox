@@ -119,9 +119,17 @@ test('a coding session uses the memory directory every subscription shares', () 
   }
   const withConnectors = nativeOptions({ cwd: '/repo', claudeAiConnectors: true, memoryDirectory: dir }, {});
   assert.deepEqual(withConnectors.settings, { autoMemoryDirectory: dir });
-  for (const purpose of ['help', 'planning', 'summary', 'reviewer']) {
+  for (const purpose of ['help', 'planning', 'summary', 'reviewer', 'mission-consultant']) {
     const options = nativeOptions({ cwd: '/repo', purpose, memoryDirectory: dir }, {});
     assert.equal((options.settings as { autoMemoryDirectory?: string } | undefined)?.autoMemoryDirectory, undefined, purpose);
   }
   assert.equal((nativeOptions({ cwd: '/repo' }, {}).settings as { autoMemoryDirectory?: string }).autoMemoryDirectory, undefined);
+});
+
+test('a mission consultant starts without native tools, inherited settings or browser access', () => {
+  const configured = nativeOptions({ cwd:'/fixture', purpose:'mission-consultant', permission:'read-only', browser:true },{});
+  assert.equal(configured.strictMcpConfig,true);
+  assert.deepEqual(configured.tools,[]);
+  assert.deepEqual(configured.settingSources,[]);
+  assert.equal(configured.permissionMode,'default');
 });

@@ -11,6 +11,7 @@ export type GrantTone = 'read' | 'act' | 'send';
 export type GrantText = { grant: string; icon: string; title: string; detail: string; tone: GrantTone };
 
 const fixed: Record<string, Omit<GrantText, 'grant'>> = {
+  'workspace:instructions': { icon: 'pencil', title: 'Link shared workspace instructions', detail: 'Use the file you configure as AGENTS.md in existing and new workspaces on this Runner. Existing workspace instructions are kept.', tone: 'act' },
   'fill:login': { icon: 'lock', title: 'Fill a login during browser takeover', detail: 'When you choose a 1Password item, fill the focused field on its saved HTTPS site using the Runner’s 1Password CLI.', tone: 'act' },
   'edit:messages': { icon: 'pencil', title: 'Enable editing delivered messages', detail: 'When you edit a Claude or Codex message, stop its current execution and continue the same conversation from your revised prompt, using the current workspace files.', tone: 'act' },
   'manage:reminders': { icon: 'bell', title: 'Manage follow-up reminders', detail: 'Schedule, view and cancel this extension’s reminders on this device', tone: 'act' },

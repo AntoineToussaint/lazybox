@@ -2544,22 +2544,46 @@ pub async fn choose_repository_folder(
     app: tauri::AppHandle,
     window: Webview,
 ) -> Result<Option<String>, String> {
+    choose_local_path(app, window, false).await
+}
+
+#[tauri::command]
+pub async fn choose_markdown_file(
+    app: tauri::AppHandle,
+    window: Webview,
+) -> Result<Option<String>, String> {
+    choose_local_path(app, window, true).await
+}
+
+async fn choose_local_path(
+    app: tauri::AppHandle,
+    window: Webview,
+    markdown: bool,
+) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
     validate_repository_picker_window(window.label())?;
     tauri::async_runtime::spawn_blocking(move || {
-        app.dialog()
-            .file()
-            .set_title("Choose a folder containing your repositories")
-            .blocking_pick_folder()
+        let picker = app.dialog().file();
+        let selected = if markdown {
+            picker
+                .set_title("Choose shared workspace instructions")
+                .add_filter("Markdown", &["md", "markdown"])
+                .blocking_pick_file()
+        } else {
+            picker
+                .set_title("Choose a folder containing your repositories")
+                .blocking_pick_folder()
+        };
+        selected
             .map(|path| {
                 path.into_path()
                     .map(|path| path.to_string_lossy().into_owned())
-                    .map_err(|_| "Expected a local folder".to_string())
+                    .map_err(|_| "Expected a local path".to_string())
             })
             .transpose()
     })
     .await
-    .map_err(|_| "Could not open the folder picker".to_string())?
+    .map_err(|_| "Could not open the picker".to_string())?
 }
 
 fn validate_repository_picker_window(label: &str) -> Result<(), String> {

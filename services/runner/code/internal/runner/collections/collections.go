@@ -135,8 +135,10 @@ type Manager struct {
 	configured  map[string]bool
 	// health is each workspace's last member check (health.go), behind its
 	// own lock: reading it never waits for Git work under mu.
-	healthMu sync.Mutex
-	health   map[string]healthEntry
+	healthMu            sync.Mutex
+	health              map[string]healthEntry
+	instructionsLink    string
+	instructionsEnabled bool
 }
 
 func New(root string, repositories []Repository) (*Manager, error) {
@@ -781,9 +783,8 @@ func (m *Manager) provision(ctx context.Context, c Collection) (Collection, erro
 	if err := os.MkdirAll(c.Root, 0700); err != nil {
 		return fail(err)
 	}
-	resolved, err := filepath.EvalSymlinks(c.Root)
-	if err != nil || resolved != c.Root {
-		return fail(errors.New("collection root moved or replaced by a symlink"))
+	if err := validateRoot(c.Root); err != nil {
+		return fail(err)
 	}
 	for i := range c.Members {
 		member := &c.Members[i]
@@ -841,7 +842,16 @@ func (m *Manager) provision(ctx context.Context, c Collection) (Collection, erro
 	if err := m.save(c); err != nil {
 		return clone(c), err
 	}
+	m.syncInstructionsLink(c)
 	return clone(c), nil
+}
+
+func validateRoot(root string) error {
+	resolved, err := filepath.EvalSymlinks(root)
+	if err != nil || resolved != root {
+		return errors.New("collection root moved or replaced by a symlink")
+	}
+	return nil
 }
 
 func (m *Manager) validate(ctx context.Context, member Member) error {

@@ -159,6 +159,27 @@ Open **Inbox** to answer a blocked conversation, investigate failed pull request
 | Improve Agent Work | Compound Engineering | Review proposed repository guidance grounded in archived work. |
 | Subscription Management | Subscription Management | Manage the accounts that can take over when a provider reaches a subscription limit. |
 
+## Workspace instructions
+
+Install **Workspace instructions** from Extensions and approve
+`workspace:instructions`. On its card, link an existing Markdown file by
+absolute path on the Runner. The desktop app offers **Choose file** for a
+local Runner. Choose **Write in Lazybox** to edit a single
+`AGENTS.md` in Runner state. Save to apply the source to every ready workspace
+on that Runner and to workspaces created later.
+
+Each workspace root gets an `AGENTS.md` symlink through the plugin's shared
+source pointer. Changing the selected source retargets the pointer. Editing the
+file updates every linked workspace. The card shows the selected path, the link
+count and a status for each workspace. **Refresh status** checks the links again.
+A pre-existing root file or link is left in place. A source that becomes unreadable is reported on the card.
+
+The Runner includes shared instructions in new coding conversations and sends
+edits with the next turn of an existing conversation. Instructions in member
+repositories still apply. Turning the extension off or removing it removes
+the links it manages and preserves both the original source and any text you
+wrote in Lazybox.
+
 ## Account policy
 
 The core keeps several signed-in accounts per provider (a personal and a work

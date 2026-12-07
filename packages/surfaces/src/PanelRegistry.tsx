@@ -40,6 +40,7 @@ export type ModuleProps = {
   workspaceId: string;
   /** This panel's identity on its page, stable while it is open. */
   panelId?: string;
+  chooseMarkdownFile?(): Promise<string | null>;
   chooseRepositoryFolder?(): Promise<string | null>;
   target: ViewTarget;
   onTarget(target: ViewTarget): void;

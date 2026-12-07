@@ -184,6 +184,9 @@ named after a shipped example with every version Lazybox shipped of it
   nothing new is ever granted by an update. Its open panels close, as when an
   approval changes, and the commands its grants ran stop once no grant holds
   them.
+- **A copy with hidden files of yours** (a `.git`, notes, an `.env`;
+  `.DS_Store` aside) is never refreshed, since replacing the folder would
+  delete them: it is offered the shipped version as an edited copy is.
 - **A copy you edited** (matches no version) is never touched. Its page says
   *Update available: you edited this extension*, with **Show the
   difference**: the files that differ, yours against the shipped one, and

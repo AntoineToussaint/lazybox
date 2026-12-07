@@ -185,12 +185,13 @@ The person's decisions are kept apart from the reports, in
   lessons of one repository can be selected and applied as one. The commit is
   never made in the person's checkout or a worktree with their changes: the
   Runner creates a fresh workspace, **Lessons · <date>**, on a new
-  `lessons/<date>` branch (`-2`, `-3`… when taken) from the repository's
+  `lessons/<date>` branch (`-2`, `-3`… when taken here or on origin) from the repository's
   default branch, refreshed from origin first; makes the exact edits through
   the workspace's confined file access; commits them (`docs(agents): …`);
   pushes with the GitHub connection's credential; and opens the pull request,
   whose body quotes each lesson's evidence and names its review, workspace,
-  conversation and turn. Lazybox tracks it like any pull request a workspace
+  conversation and turn; a quoted line that may hold a secret (the pattern
+  the Remember chips use) is withheld, since the repository may be public. Lazybox tracks it like any pull request a workspace
   delivers, and the lessons become **Applied** with its link. A retry after a
   failure resumes the same workspace and branch. Without a GitHub connection
   the inbox says so, the lesson stays **Accepted**, and **Copy edit** copies
@@ -200,6 +201,9 @@ The person's decisions are kept apart from the reports, in
   the conversation its evidence quotes; Know Me must be on) and marks it
   applied.
 - **Edit** replaces the exact edit, validated as the report is.
+- A decision holds for the proposal it was made on: when the review
+  publishes again with other content under the same id, that is a new
+  lesson, pending, and the earlier decision (and edit) no longer applies.
 - **Reject** is remembered by the lesson's fingerprint (its scope, its file
   within the repository or profile section, and its text, ignoring case and
   spacing): the same lesson proposed by any later review is not pending again

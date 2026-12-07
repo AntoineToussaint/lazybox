@@ -353,4 +353,26 @@ func TestApplyLessonsOpensAPullRequestFromAFreshBranch(t *testing.T) {
 	if err != nil || next.Branch != branch+"-2" || next.PullRequestNumber != 2 || next.CollectionId == applied.CollectionId {
 		t.Fatalf("a second apply: %+v %v", next, err)
 	}
+
+	// The review republishes "more" with other content: a new lesson, not the applied one.
+	republished := artifacts.Lessons{Schema: artifacts.LessonsSchema, Outcome: artifacts.LessonsProposed, Summary: "Reviewed again.", Proposals: []artifacts.LessonProposal{repositoryLesson("more", "Something else", "api/AGENTS.md", "", "- Something else entirely.", "Something else.")}}
+	if _, err := s.Bench.Artifacts.PublishLessons(ws.Id, again, "Lessons · More", republished, artifacts.Source{Kind: "agent", SessionID: "reviewer", TurnID: "again"}); err != nil {
+		t.Fatal(err)
+	}
+	if p := inboxItem(t, s, ws.Id+"/"+again+"/more"); p.Status != "pending" || p.PullRequestUrl != "" {
+		t.Fatalf("a decision followed the id to other content: %+v", p)
+	}
+
+	// Origin already has the next branch name (pushed elsewhere): Apply takes
+	// the one after, and a quote that may hold a secret stays out of the
+	// pull request.
+	runGit(t, home, "push", "origin", base+":refs/heads/"+branch+"-3")
+	secret := publishLessons(t, s, ws.Id, "Secret", repositoryLesson("secret", "Use the staging token", "api/AGENTS.md", "", "- Ask for the staging token.", "The staging password is hunter2-staging\nAsk first next time."))
+	third, err := s.ApplyLessons(ctx, &pb.ApplyLessonsRequest{Keys: []string{ws.Id + "/" + secret + "/secret"}})
+	if err != nil || third.Branch != branch+"-4" {
+		t.Fatalf("an apply onto a branch origin has: %+v %v", third, err)
+	}
+	if pr := fake.Pull("team/api", int(third.PullRequestNumber)); pr == nil || strings.Contains(pr.Body, "hunter2") || !strings.Contains(pr.Body, "> [line withheld: it may hold a secret]") || !strings.Contains(pr.Body, "> Ask first next time.") {
+		t.Fatalf("the pull request shows a possible secret: %+v", pr)
+	}
 }

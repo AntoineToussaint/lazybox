@@ -122,6 +122,14 @@ func (s shippedEntry) shippedVersion(files map[string]string) bool {
 // are not the extension's), by SHA-256. ok is false when it holds anything
 // but regular files, which no shipped version did.
 func folderSums(folder string) (sums map[string]string, ok bool, err error) {
+	sums, ok, _, err = folderContents(folder)
+	return sums, ok, err
+}
+
+// folderContents is folderSums, and whether the folder also holds a hidden
+// entry the person may have put there (a .git, notes, an .env; .DS_Store
+// aside). Replacing such a folder would delete it, so a refresh leaves it be.
+func folderContents(folder string) (sums map[string]string, ok, hidden bool, err error) {
 	sums, ok = map[string]string{}, true
 	err = filepath.WalkDir(folder, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -129,6 +137,9 @@ func folderSums(folder string) (sums map[string]string, ok bool, err error) {
 		}
 		rel, _ := filepath.Rel(folder, p)
 		if rel != "." && strings.HasPrefix(d.Name(), ".") {
+			if d.Name() != ".DS_Store" {
+				hidden = true
+			}
 			if d.IsDir() {
 				return filepath.SkipDir
 			}
@@ -148,7 +159,7 @@ func folderSums(folder string) (sums map[string]string, ok bool, err error) {
 		sums[filepath.ToSlash(rel)] = sha256Hex(data)
 		return nil
 	})
-	return sums, ok, err
+	return sums, ok, hidden, err
 }
 
 // shippedUpdate says whether the folder is an edited copy of the bundled
@@ -163,12 +174,12 @@ func shippedUpdate(id, folder, author string) *ShippedUpdate {
 	if !shipping || err != nil {
 		return nil
 	}
-	sums, regular, err := folderSums(folder)
+	sums, regular, hidden, err := folderContents(folder)
 	if err != nil || (regular && maps.Equal(sums, current[id])) {
 		return nil
 	}
 	entry := catalog.Extensions[id]
-	if regular && entry.shippedVersion(sums) {
+	if regular && !hidden && entry.shippedVersion(sums) {
 		return nil // an older version, unedited: the next start refreshes it
 	}
 	if author != lazyboxAuthor {
@@ -276,12 +287,12 @@ func (e *Extensions) RefreshShipped(now time.Time) ([]UpdatedExtension, error) {
 		if !shipping {
 			continue
 		}
-		sums, regular, err := folderSums(info.Path)
+		sums, regular, hidden, err := folderContents(info.Path)
 		if err != nil {
 			problems = append(problems, fmt.Errorf("%s: %w", info.ID, err))
 			continue
 		}
-		if !regular || maps.Equal(sums, current[info.ID]) || !catalog.Extensions[info.ID].shippedVersion(sums) {
+		if !regular || hidden || maps.Equal(sums, current[info.ID]) || !catalog.Extensions[info.ID].shippedVersion(sums) {
 			continue
 		}
 		if testHookBeforeSwap != nil {

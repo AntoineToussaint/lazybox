@@ -71,7 +71,11 @@ type LessonDecision struct {
 	// The workspace and branch Apply made the commit in.
 	Workspace string `json:"workspace,omitempty"`
 	Branch    string `json:"branch,omitempty"`
-	At        int64  `json:"at"`
+	// Proposed is the digest of the proposal as the review wrote it when the
+	// person decided: a review that republishes the same id with other
+	// content proposes a new lesson, and the decision no longer holds.
+	Proposed string `json:"proposed,omitempty"`
+	At       int64  `json:"at"`
 }
 
 // RejectedLesson is a lesson the person said no to, remembered by fingerprint.
@@ -106,6 +110,27 @@ type LessonItem struct {
 	// PreviouslyRejected: the person rejected the same lesson in another review.
 	PreviouslyRejected bool
 	Decision           LessonDecision
+	// proposed is the digest of the proposal as the review wrote it.
+	proposed string
+}
+
+// proposalDigest names a proposal's exact content, as its review wrote it.
+func proposalDigest(p artifacts.LessonProposal) string {
+	data, _ := json.Marshal(p)
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+// decisionOf is the decision on item to change: the recorded one when it was
+// made on this very proposal, a fresh one when the review has since proposed
+// something else under the same id.
+func decisionOf(state *lessonDecisions, item LessonItem) LessonDecision {
+	d := state.Decisions[item.Key]
+	if d.Proposed != "" && d.Proposed != item.proposed {
+		d = LessonDecision{}
+	}
+	d.Proposed = item.proposed
+	return d
 }
 
 // LessonReviewResult is a review in the inbox that has no proposal to decide:
@@ -285,8 +310,12 @@ func (b *Bench) ListLessons(ctx context.Context) (LessonInbox, error) {
 			}
 			for _, p := range lessons.Proposals {
 				key := ws.ID + "/" + report.ID + "/" + p.ID
+				proposed := proposalDigest(p)
 				decision, decided := state.Decisions[key]
-				item := LessonItem{Key: key, Workspace: ws.ID, WorkspaceName: ws.Name, WorkspaceDeleted: deleted, Artifact: report.ID, ReviewTitle: report.Title, ReviewedAt: report.UpdatedAt, Status: LessonPending, Decision: decision}
+				if decided && decision.Proposed != "" && decision.Proposed != proposed {
+					decision, decided = LessonDecision{}, false
+				}
+				item := LessonItem{Key: key, Workspace: ws.ID, WorkspaceName: ws.Name, WorkspaceDeleted: deleted, Artifact: report.ID, ReviewTitle: report.Title, ReviewedAt: report.UpdatedAt, Status: LessonPending, Decision: decision, proposed: proposed}
 				item.Proposal, item.Edited = edited(p, decision)
 				if decided {
 					item.Status = decision.Status
@@ -345,7 +374,7 @@ func (b *Bench) DecideLesson(ctx context.Context, key, decision, find, text stri
 	}
 	now := time.Now().UnixMilli()
 	err = b.changeLessonDecisions(func(state *lessonDecisions) error {
-		d := state.Decisions[key]
+		d := decisionOf(state, item)
 		d.At = now
 		switch decision {
 		case DecideAccept:
@@ -477,7 +506,7 @@ func (b *Bench) ApplyLessons(ctx context.Context, keys []string) (LessonApplicat
 	now := time.Now().UnixMilli()
 	if err = b.changeLessonDecisions(func(state *lessonDecisions) error {
 		for _, item := range items {
-			d := state.Decisions[item.Key]
+			d := decisionOf(state, item)
 			d.Status, d.At = LessonAccepted, now
 			state.Decisions[item.Key] = d
 		}
@@ -485,14 +514,14 @@ func (b *Bench) ApplyLessons(ctx context.Context, keys []string) (LessonApplicat
 	}); err != nil {
 		return LessonApplication{}, err
 	}
-	ws, member, err := b.lessonWorkspace(ctx, items, repositoryID)
+	ws, member, err := b.lessonWorkspace(ctx, items, repositoryID, repo.Path)
 	if err != nil {
 		return LessonApplication{}, err
 	}
 	out := LessonApplication{Workspace: ws.ID, Member: member.Name, Branch: member.Branch, Repository: origin.GitHub}
 	if err = b.changeLessonDecisions(func(state *lessonDecisions) error {
 		for _, item := range items {
-			d := state.Decisions[item.Key]
+			d := decisionOf(state, item)
 			d.Workspace, d.Branch = ws.ID, member.Branch
 			state.Decisions[item.Key] = d
 		}
@@ -556,7 +585,7 @@ func (b *Bench) ApplyLessons(ctx context.Context, keys []string) (LessonApplicat
 	at := time.Now().UnixMilli()
 	if err = b.changeLessonDecisions(func(state *lessonDecisions) error {
 		for _, item := range items {
-			d := state.Decisions[item.Key]
+			d := decisionOf(state, item)
 			d.Status, d.At, d.AppliedTo = LessonApplied, at, "pull-request"
 			d.PullRequest, d.Number, d.Repository = status.URL, status.Number, origin.GitHub
 			state.Decisions[item.Key] = d
@@ -594,7 +623,7 @@ func (b *Bench) lessonRepository(item LessonItem) (string, error) {
 // lessonWorkspace is the workspace Apply commits in: the one an earlier
 // attempt for these lessons made, or a new one on a fresh lessons/<date>
 // branch from the repository's default branch.
-func (b *Bench) lessonWorkspace(ctx context.Context, items []LessonItem, repositoryID string) (collections.Collection, collections.Member, error) {
+func (b *Bench) lessonWorkspace(ctx context.Context, items []LessonItem, repositoryID, repositoryPath string) (collections.Collection, collections.Member, error) {
 	if previous := items[0].Decision.Workspace; previous != "" {
 		if ws, err := b.Collections.Get(previous); err == nil && ws.State == "ready" && len(ws.Members) == 1 && ws.Members[0].RepositoryID == repositoryID {
 			return ws, ws.Members[0], nil
@@ -609,6 +638,16 @@ func (b *Bench) lessonWorkspace(ctx context.Context, items []LessonItem, reposit
 	date := time.Now().Format("2006-01-02")
 	// Origin's default branch as it is now; offline, as last fetched.
 	_ = b.refreshBase(ctx, "", repositoryID, repositoryID, func(string, string) error { return nil })
+	// A branch origin already has (pushed from another computer, or by a
+	// lessons workspace since deleted) would refuse the push on every retry.
+	var onOrigin []gitpublish.RemoteBranch
+	if err := b.GitHub.WithCredential(ctx, func(token string) error {
+		var err error
+		onOrigin, _, err = gitpublish.Git{}.RemoteBranches(ctx, repositoryPath, token)
+		return err
+	}); err != nil {
+		return collections.Collection{}, collections.Member{}, err
+	}
 	for attempt := 1; attempt <= 20; attempt++ {
 		branch := "lessons/" + date
 		if attempt > 1 {
@@ -618,7 +657,7 @@ func (b *Bench) lessonWorkspace(ctx context.Context, items []LessonItem, reposit
 		if err != nil {
 			return collections.Collection{}, collections.Member{}, err
 		}
-		if !free {
+		if !free || slices.ContainsFunc(onOrigin, func(r gitpublish.RemoteBranch) bool { return r.Name == branch }) {
 			continue
 		}
 		key := fmt.Sprintf("lessons/%x/%s", sum[:12], branch)
@@ -735,11 +774,11 @@ func lessonPullBody(items []LessonItem) string {
 		}
 		body.WriteString("\n")
 		if p.Rationale != "" {
-			fmt.Fprintf(&body, "\n%s\n", p.Rationale)
+			fmt.Fprintf(&body, "\n%s\n", publicLines(p.Rationale))
 		}
 		body.WriteString("\n**Evidence**\n")
 		for _, e := range p.Evidence {
-			for _, line := range strings.Split(strings.TrimSpace(e.Quote), "\n") {
+			for _, line := range strings.Split(publicLines(strings.TrimSpace(e.Quote)), "\n") {
 				fmt.Fprintf(&body, "\n> %s", line)
 			}
 			fmt.Fprintf(&body, "\n\n— %s, conversation `%s`", item.ReviewTitle, e.Conversation)
@@ -750,6 +789,22 @@ func lessonPullBody(items []LessonItem) string {
 		}
 	}
 	return body.String()
+}
+
+// withheldLine stands for a line of a conversation a pull request leaves out.
+const withheldLine = "[line withheld: it may hold a secret]"
+
+// publicLines is text from a conversation as a pull request may show it: a
+// line that may hold a secret (secretLike, as the Remember chips use) is
+// withheld, since the repository may be public.
+func publicLines(text string) string {
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		if secretLike.MatchString(line) {
+			lines[i] = withheldLine
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // AddLessonToKnowMe files a personal lesson in the person's profile through
@@ -769,7 +824,7 @@ func (b *Bench) AddLessonToKnowMe(ctx context.Context, key string) (LessonItem, 
 		return LessonItem{}, err
 	}
 	if err = b.changeLessonDecisions(func(state *lessonDecisions) error {
-		d := state.Decisions[key]
+		d := decisionOf(state, item)
 		d.Status, d.At, d.AppliedTo = LessonApplied, time.Now().UnixMilli(), "know-me"
 		state.Decisions[key] = d
 		return nil

@@ -334,3 +334,43 @@ func TestReplaceEditedWithShipped(t *testing.T) {
 		t.Fatal("replaced an extension Lazybox does not ship")
 	}
 }
+
+// A refresh replaces the whole folder, so a copy holding a hidden entry the
+// person put there (a .git, notes) is never refreshed: it would be deleted.
+func TestRefreshShippedLeavesAFolderWithHiddenFiles(t *testing.T) {
+	_, current := bundled()
+	board := bundledManifest(t, "agent-board")
+	oldBoard := replaced(t, replaced(t, board, "version: 2.0.0", "version: 1.0.0"), "name: Agent board", "name: Mission board")
+	withShipped(t, map[string][]map[string]string{
+		"agent-board": {withManifest(t, "agent-board", oldBoard), current["agent-board"]},
+	})
+	root := t.TempDir()
+	dir, state := filepath.Join(root, "extensions"), filepath.Join(root, "state", "extensions.json")
+	installAs(t, dir, "agent-board", oldBoard)
+	folder := filepath.Join(dir, "agent-board")
+	if err := os.MkdirAll(filepath.Join(folder, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{".git/HEAD": "ref: refs/heads/main\n", ".notes.md": "mine\n"} {
+		if err := os.WriteFile(filepath.Join(folder, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e := NewExtensions(dir, state)
+	t.Cleanup(e.Close)
+	updated, err := e.RefreshShipped(time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(updated) != 0 {
+		t.Fatalf("a folder with hidden files was refreshed: %+v", updated)
+	}
+	for _, name := range []string{".git/HEAD", ".notes.md"} {
+		if _, err := os.Stat(filepath.Join(folder, name)); err != nil {
+			t.Fatalf("%s is gone: %v", name, err)
+		}
+	}
+	if info, _ := e.Snapshot().Find("agent-board"); info.ShippedUpdate == nil {
+		t.Fatalf("the copy is not offered the shipped version: %+v", info)
+	}
+}

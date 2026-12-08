@@ -340,6 +340,12 @@ flaky gate is still a bug to fix, as above. What has held on a slow runner:
   the next step needs;
 - a fixture answers as the Runner does: proto3 JSON leaves out a field at its
   zero value, which the Runner saves as that value.
+- measure motion against what the test itself sent, never against a per-frame
+  budget or the events the page reports: a slow frame carries several wheel
+  steps, and a busy page is handed fewer events than the browser scrolls by;
+- a gate that measures scrolling or timing passes locally with Chromium's CPU
+  throttled six times (Emulation.setCPUThrottlingRate, see
+  scripts/test-chat-scroll-range.mjs) before it is pushed.
 
 ### Jobs that never got a machine
 

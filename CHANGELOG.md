@@ -23,6 +23,10 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-08.7] - 2026-12-08 · Task lists that read as sentences
+
+- **A task with inline code stays one sentence** In an artifact, a checklist item that names code no longer breaks into narrow columns, one per code span: its text wraps as one paragraph beside its checkbox.
+
 ## [2026-12-08.6] - 2026-12-08 · Workspace repository warnings you can trust
 
 - **Deleting a separate clone says when it is the only copy** When a clone took a repository's place in a workspace and the folder it was cloned from is gone, the delete dialog no longer says everything is on its remote: it says every commit exists only in that clone.

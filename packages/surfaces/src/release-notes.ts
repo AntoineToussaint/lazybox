@@ -9,6 +9,14 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-08.7',
+    date: '2026-12-08',
+    title: 'Task lists that read as sentences',
+    items: [
+      { title: 'A task with inline code stays one sentence', body: 'In an artifact, a checklist item that names code no longer breaks into narrow columns, one per code span: its text wraps as one paragraph beside its checkbox.' },
+    ],
+  },
+  {
     id: '2026-12-08.6',
     date: '2026-12-08',
     title: 'Workspace repository warnings you can trust',

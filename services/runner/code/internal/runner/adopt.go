@@ -58,17 +58,23 @@ func (b *Bench) sessionAdapter(e *Execution, selected accounts.Profile, options 
 // executionEvidence is where an execution's work stands, for a handoff: its
 // commands, its directory and, in a workspace, each repository's revisions
 // and working-tree state. A subscription switch (rotation) and a
-// continuation in a new conversation (continuation.go) both send it.
+// continuation in a new conversation (continuation.go) both send it, inside
+// one message: it is bounded (evidence.go), whatever the conversation ran.
 func (b *Bench) executionEvidence(id, collectionID, cwd string) string {
 	ctx, cancel := context.WithTimeout(b.ctx, 5*time.Second)
 	defer cancel()
-	facts := map[string]any{"commands": b.Commands.List(id), "cwd": cwd}
+	listed, omitted := evidenceCommands(b.Commands.List(id))
+	facts := map[string]any{"commands": listed, "cwd": cwd}
+	if omitted > 0 {
+		facts["commandsOmitted"] = omitted
+		facts["commandsNote"] = "Running commands and the most recent ones are listed; `lazybox ls` lists them all"
+	}
 	if collectionID != "" && b.Collections != nil {
 		revisions, err := b.Collections.Evidence(ctx, collectionID)
 		if err != nil {
 			facts["sourceEvidenceError"] = "Collection inspection unavailable"
 		} else {
-			facts["sourceRevisions"] = revisions
+			facts["sourceRevisions"] = evidenceRevisions(revisions)
 		}
 	} else {
 		facts["sourceEvidenceError"] = "No Collection revision inventory; inspect the current directory before continuing"

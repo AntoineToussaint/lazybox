@@ -2,6 +2,8 @@ package transport
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +14,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/commands"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/sessionstore"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 )
@@ -367,6 +370,56 @@ func TestContinueInLooksPastSubscriptionsOutOfTheSameModel(t *testing.T) {
 			if continues {
 				t.Fatal("a subscription out of the same model kept the conversation waiting")
 			}
+		}
+	}
+}
+
+// A conversation that ran many commands with long command lines (scripts
+// passed to a shell) still hands over: the Runner's evidence is a bounded summary,
+// so the brief fits in the one message that carries it.
+func TestContinueElsewhereDeliversTheBriefAfterManyLongCommands(t *testing.T) {
+	service, _ := collectionService(t)
+	b := service.Bench
+	codex, claude := codexAndClaude(t, b)
+	ctx := context.Background()
+	cwd := t.TempDir()
+	source, err := service.OpenSession(ctx, &pb.OpenSessionRequest{ProfileId: "a", Cwd: cwd, Options: &pb.RunnerOptions{Permission: "read-only"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := source.Session.Id
+	oneTurn(t, service, id, opened(t, codex), "Run the checks", "Ran them.")
+	e, _ := b.Get(id)
+	until(t, "turn not ended", func() bool { return !e.Engine.Snapshot().Busy })
+	// As an agent's own shell tool runs them: the script is an argument.
+	// Together, far more than a message may hold.
+	script := "true # " + strings.Repeat("checking the next file; ", 2600)
+	for i := range 20 {
+		command, err := b.Commands.Start(commands.Spec{SessionID: id, Title: fmt.Sprint("check ", i), Cwd: cwd, Argv: []string{"sh", "-c", script}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if status, err := command.Wait(ctx); err != nil || !status.Done {
+			t.Fatalf("command did not finish: %+v %v", status, err)
+		}
+	}
+	if evidence, _ := json.Marshal(b.Commands.List(id)); len(evidence) < 1<<20 {
+		t.Fatalf("the commands take %d bytes: not more than a message holds", len(evidence))
+	}
+	got, err := service.ContinueElsewhere(ctx, &pb.ContinueElsewhereRequest{SourceSessionId: id, ProfileId: "claude-default", RequestKey: "long"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Warning != "" {
+		t.Fatalf("the brief was not delivered: %s", got.Warning)
+	}
+	brief := delivered(t, opened(t, claude))
+	if len(brief.Text) > 256<<10 {
+		t.Fatalf("the brief is %d bytes", len(brief.Text))
+	}
+	for _, want := range []string{"Run the checks", "Where the work stands", "check 19", "true # checking the next file", "… [shortened]", cwd} {
+		if !strings.Contains(brief.Text, want) {
+			t.Fatalf("brief lacks %q", want)
 		}
 	}
 }

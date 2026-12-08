@@ -15,7 +15,16 @@ const turns=60;
 const fixture=await startRunnerFixture();
 const session=fixture.sessions[0];Object.assign(session,{closed:true,status:'stopped',busy:false,providerReference:'saved-claude-conversation',agents:[{id:'root',status:'done'}],provider:'claude'});
 const channel=fixture.openEvents(session.id);
-for(const event of longConversation({turns,toolOutputBytes:600}))channel.push(event);channel.complete();
+const sentAt = '2026-01-15T14:30:00.000Z';
+for(const event of longConversation({turns,toolOutputBytes:600})) {
+ channel.push(event, event.type === 'operation_accepted' && event.turnId === 'turn-3' ? sentAt : undefined);
+}
+// A long answer can fill the mounted history window with no user prompt in it.
+for (let part = 0; part < 70; part++) {
+ channel.push({type:'message_delta',text:`Long answer part ${part}\n\n` + 'More explanation. '.repeat(80),turnId:`continued-${part}`});
+ channel.push({type:'turn_ended',status:'completed',turnId:`continued-${part}`});
+}
+channel.complete();
 const root=fileURLToPath(new URL('../apps/web',import.meta.url));
 const server=await createServer({...testViteCache(import.meta.url),configFile:false,root,logLevel:'warn',plugins:[react(),monacoVimCompat()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:fixture.url}}}});
 await server.listen();
@@ -29,7 +38,7 @@ try{
  });
  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=${session.id}#token=${fixture.token}`);
  const pane=page.locator('.messages:visible');
- await expect(pane).toContainText(`ANSWER_END_${turns-1}`,{timeout:60000});
+ await expect(pane).toContainText('Long answer part 69',{timeout:60000});
  // The prompt is shown at the top of the conversation view.
  const atTop=async question=>expect.poll(()=>page.evaluate(q=>{
   const view=document.querySelector('.messages');const node=[...document.querySelectorAll('.messages .message.operation_accepted')].find(n=>n.textContent.includes(q));
@@ -38,6 +47,15 @@ try{
 
  const rail=page.getByRole('navigation',{name:'Your prompts'});
  await expect(rail.getByRole('button')).toHaveCount(turns);
+ assert.equal(await pane.locator('.message.operation_accepted').count(),0,'the long answer has unmounted its prompt');
+ const sticky=page.locator('.pinned-prompt');
+ await expect(sticky).toContainText('Question 59:');
+ await sticky.click();
+ await atTop('Question 59:');
+ await expect(sticky).toContainText('Question 58:');
+ await sticky.click();
+ await atTop('Question 58:');
+ await expect(sticky).toContainText('Question 57:');
  // A prompt far back in history, not mounted when the conversation opened.
  assert.equal(await pane.locator('.message.operation_accepted').filter({hasText:'Question 3:'}).count(),0,'early prompts start unmounted');
  // The chip is one of the chat header's tools: it covers no part of the transcript, and says what it counts.
@@ -54,21 +72,28 @@ try{
  await page.keyboard.press('Enter');
  await expect(list).toHaveCount(0);
  await atTop('Question 3:');
+ await pane.evaluate(node=>{node.scrollTop+=150;});
  // The prompt stays within reach while the transcript scrolls under its preview.
  const pinned=page.getByRole('button',{name:/^Jump to prompt: Question 3:/});
  await expect(pinned).toBeVisible();
+ const timestamp = pinned.locator('time');
+ await expect(timestamp).toBeVisible();
+ await expect(timestamp).toHaveAttribute('datetime', sentAt);
+ await expect(timestamp).toHaveText(await page.evaluate(at => new Intl.DateTimeFormat(undefined, {timeStyle:'short'}).format(new Date(at)), sentAt));
  const previewTop=(await pinned.boundingBox()).y;
  const prompt=pane.getByRole('article',{name:/^You: Question 3:/});
  await pane.evaluate(node=>{node.scrollTop+=150;});
  await expect.poll(async()=> (await prompt.boundingBox()).y < (await pane.boundingBox()).y).toBe(true);
  assert.equal((await pinned.boundingBox()).y,previewTop);
- // A short window keeps its few lines for the transcript: the preview hides, and comes back.
+ // Keep the prompt and its timestamp available in short windows, too.
  await page.setViewportSize({width:1300,height:440});
- await expect(pinned).toBeHidden();
+ await expect(pinned).toBeVisible();
+ await expect(timestamp).toBeInViewport();
  await page.setViewportSize({width:1300,height:850});
  await expect(pinned).toBeVisible();
  await pinned.click();
  await atTop('Question 3:');
+ await expect(sticky).toContainText('Question 2:');
  await prompt.getByRole('button',{name:'Copy message',exact:true}).click();
  await expect.poll(()=>page.evaluate(()=>window.copiedPrompt)).toBe('Question 3: please continue with the next step of the refactor and explain it.');
  await expect(pane.locator('.message.operation_accepted .message-copy')).toHaveCount(await pane.locator('.message.operation_accepted').count());

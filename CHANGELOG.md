@@ -23,6 +23,11 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-08.2] - 2026-12-08 · Send times on sticky prompts
+
+- **See when you sent a prompt** The preview at the top of the chat shows its send time on the right and stays visible in short windows.
+- **Step back through your prompts** Clicking the preview lands just above that message and shows the preceding prompt in the preview. Long answers keep the correct prompt as their jump target.
+
 ## [2026-12-08.1] - 2026-12-08 · A snippet that finishes the workspace
 
 - **Finish** The new `finish` snippet asks the agent to take the workspace all the way: everything committed, pushed, reviewed, green on the pushed commit and merged, then proves it against the default branch. It keeps going through CI failures and conflicts, never discards work to look clean, and stops only for a decision that is yours, such as merging without your word.

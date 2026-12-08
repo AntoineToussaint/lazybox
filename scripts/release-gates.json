@@ -42,6 +42,7 @@
     { "id": "stabilization", "scope": "ui", "script": "test:stabilization" },
     { "id": "editor-navigation", "scope": "ui", "script": "test:editor-navigation" },
     { "id": "chat-scroll", "scope": "ui", "script": "test:chat-scroll" },
+    { "id": "chat-scroll-range", "scope": "ui", "script": "test:chat-scroll-range" },
     { "id": "sidebar-polish", "scope": "ui", "script": "test:sidebar-polish" },
     { "id": "workspace-hover", "scope": "ui", "script": "test:workspace-hover" },
     { "id": "workspace-reorder", "scope": "ui", "script": "test:workspace-reorder" },

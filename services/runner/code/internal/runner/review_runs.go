@@ -15,6 +15,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/gitinspect"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/availability"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/codecheckpoints"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/collections"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/preferences"
@@ -112,21 +113,19 @@ type reviewer struct {
 	fallback string
 }
 
-// reviewerReady reports whether a provider's agent can review now: it has a
-// profile, its program is not known to be missing (the last probe; none is
-// run here) and not every one of its subscriptions is known to need a new
-// sign-in. The best such profile comes back: a subscription Lazybox manages
-// first (it can switch at a limit).
+// reviewerReady reports whether a provider's agent can review now: its
+// program is not known to be missing (the last probe; none is run here) and
+// one of its subscriptions can take work (cannotReview). The best such
+// profile comes back: a subscription Lazybox manages first (it can switch at
+// a limit).
 func (b *Bench) reviewerReady(provider string) (accounts.Profile, bool) {
-	if b.Availability != nil {
-		if program, probed := b.Availability.Cached()[provider]; probed && (!program.Installed || program.Error != "") {
-			return accounts.Profile{}, false
-		}
+	if !b.reviewerProgram(provider) {
+		return accounts.Profile{}, false
 	}
 	var chosen *accounts.Profile
 	profiles := b.Profiles()
 	for i, p := range profiles {
-		if p.Provider != provider || (b.Accounts != nil && b.Accounts.Observation(p.ID).State == "auth_required") {
+		if p.Provider != provider || b.cannotReview(p) != "" {
 			continue
 		}
 		if chosen == nil || (p.Managed && !chosen.Managed) {
@@ -137,6 +136,81 @@ func (b *Bench) reviewerReady(provider string) (accounts.Profile, bool) {
 		return accounts.Profile{}, false
 	}
 	return *chosen, true
+}
+
+// reviewerProgram: the provider's program is not known to be missing or broken.
+func (b *Bench) reviewerProgram(provider string) bool {
+	if b.Availability != nil {
+		if program, probed := b.Availability.Cached()[provider]; probed && (!program.Installed || program.Error != "") {
+			return false
+		}
+	}
+	return true
+}
+
+// The reasons a subscription cannot review now, as the end of a sentence
+// about it ("Codex reached its limit"), the one that passes soonest first:
+// a provider is summed up by the most hopeful of its subscriptions, as the
+// availability report does.
+var reviewerReasons = []string{reviewerAtLimit, reviewerThrottled, reviewerBilling, reviewerSignedOut}
+
+const (
+	reviewerAtLimit   = "reached its limit"
+	reviewerThrottled = "is rate limited"
+	reviewerSignedOut = "needs you to sign in again"
+	reviewerBilling   = "has a billing problem"
+)
+
+// cannotReview says why a subscription cannot take a review now, or "" when
+// it can, as far as its provider last reported: the availability report's
+// own judgement of that (availability.Observed), which shares the rule a
+// conversation switches subscriptions by. A review opened on a subscription
+// at its limit is a conversation that fails at its first turn.
+//
+// Two things are not considered. Whether a credential is on this machine:
+// the report looks (a subscription nobody used yet shows as signed out), a
+// review does not, as it would then depend on the files of the machine; a
+// client that shows another reviewer for that names it. And the limit of
+// one model: nothing says which limit a model draws on.
+func (b *Bench) cannotReview(p accounts.Profile) string {
+	if b.Accounts == nil {
+		return ""
+	}
+	switch s := availability.Observed(p, b.Accounts.Observation(p.ID), time.Now()); {
+	case s.State == "limited" && s.Detail == "Rate limited":
+		return reviewerThrottled
+	case s.State == "limited":
+		return reviewerAtLimit
+	case s.State == "billing":
+		return reviewerBilling
+	case s.State == "sign_in":
+		return reviewerSignedOut
+	}
+	return ""
+}
+
+// providerCannotReview says why none of a provider's subscriptions can
+// review now. "" when one can, when the provider has none, or when its
+// program is the reason.
+func (b *Bench) providerCannotReview(provider string) string {
+	if !b.reviewerProgram(provider) {
+		return ""
+	}
+	why := len(reviewerReasons)
+	for _, p := range b.Profiles() {
+		if p.Provider != provider {
+			continue
+		}
+		reason := b.cannotReview(p)
+		if reason == "" {
+			return ""
+		}
+		why = min(why, slices.Index(reviewerReasons, reason))
+	}
+	if why == len(reviewerReasons) {
+		return ""
+	}
+	return reviewerReasons[why]
 }
 
 // knownProvider: Claude, Codex or an ACP agent ("acp:<id>").
@@ -165,6 +239,15 @@ func (b *Bench) reviewerProfile(source *Execution, req ReviewRequest) (reviewer,
 		if !ok {
 			return reviewer{}, fmt.Errorf("subscription %q is not signed in on this Runner", req.Profile)
 		}
+		// Asked for by name, a reviewer that cannot work is refused, not
+		// replaced, and before a conversation is opened for it.
+		if why := b.cannotReview(p); why != "" {
+			name := agentLabel(p)
+			if p.Label != "" && !accounts.ACPProvider(p.Provider) {
+				name += " · " + p.Label
+			}
+			return reviewer{}, fmt.Errorf("%s cannot review now: it %s. Choose another reviewer", name, why)
+		}
 		return reviewer{profile: p, model: req.Model}, nil
 	}
 	if req.Provider != "" {
@@ -172,6 +255,9 @@ func (b *Bench) reviewerProfile(source *Execution, req ReviewRequest) (reviewer,
 			return reviewer{}, errors.New(`the reviewer is "claude", "codex" or an ACP agent ("acp:<id>")`)
 		}
 		p, ok := b.reviewerReady(req.Provider)
+		if why := b.providerCannotReview(req.Provider); !ok && why != "" {
+			return reviewer{}, fmt.Errorf("%s cannot review now: it %s. Choose another reviewer", ProviderLabel(req.Provider), why)
+		}
 		if !ok {
 			return reviewer{}, fmt.Errorf("%s is not available on this Runner (not installed, or not signed in); add it in Settings → Subscriptions or Agents", ProviderLabel(req.Provider))
 		}
@@ -184,15 +270,19 @@ func (b *Bench) reviewerProfile(source *Execution, req ReviewRequest) (reviewer,
 	author := source.Profile.Provider
 	// The agent the setting asks for; a fixed reviewer that is not available
 	// is named in the fallback sentence, and the other agent stands in.
-	wanted, missing := otherProvider(author), ""
+	// unavailable is why: "is not available" unless a subscription says more.
+	wanted, missing, unavailable := otherProvider(author), "", ""
 	switch prefs.ReviewerModeOf() {
 	case preferences.ReviewerSame:
 		wanted = author
 	case preferences.ReviewerFixed:
 		model := firstOf(req.Model, prefs.ReviewerModel)
 		if p, ok := byID(prefs.Reviewer); ok {
-			if _, ready := b.reviewerReady(p.Provider); ready && (b.Accounts == nil || b.Accounts.Observation(p.ID).State != "auth_required") {
+			if b.reviewerProgram(p.Provider) && b.cannotReview(p) == "" {
 				return reviewer{profile: p, model: model}, nil
+			}
+			if b.reviewerProgram(p.Provider) {
+				unavailable = b.cannotReview(p)
 			}
 			missing = agentLabel(p)
 			if p.Label != "" && !accounts.ACPProvider(p.Provider) {
@@ -202,17 +292,25 @@ func (b *Bench) reviewerProfile(source *Execution, req ReviewRequest) (reviewer,
 			if p, ok := b.reviewerReady(prefs.Reviewer); ok {
 				return reviewer{profile: p, model: model}, nil
 			}
-			missing = ProviderLabel(prefs.Reviewer)
+			missing, unavailable = ProviderLabel(prefs.Reviewer), b.providerCannotReview(prefs.Reviewer)
 		} else {
 			missing = "The reviewer you chose"
 		}
 	}
 	fallback := func(p accounts.Profile) reviewer {
-		who := firstOf(missing, ProviderLabel(wanted))
-		if p.Provider == author {
-			return reviewer{profile: p, model: req.Model, fallback: fmt.Sprintf("%s is not available, so a fresh %s conversation reviews.", who, agentLabel(p))}
+		who, why := firstOf(missing, ProviderLabel(wanted)), unavailable
+		if missing == "" {
+			why = b.providerCannotReview(wanted)
 		}
-		return reviewer{profile: p, model: req.Model, fallback: fmt.Sprintf("%s is not available, so %s reviews.", who, agentLabel(p))}
+		// A sign-in reads as before: only what passes by itself or needs
+		// another fix than signing in is named.
+		if why == "" || why == reviewerSignedOut {
+			why = "is not available"
+		}
+		if p.Provider == author {
+			return reviewer{profile: p, model: req.Model, fallback: fmt.Sprintf("%s %s, so a fresh %s conversation reviews.", who, why, agentLabel(p))}
+		}
+		return reviewer{profile: p, model: req.Model, fallback: fmt.Sprintf("%s %s, so %s reviews.", who, why, agentLabel(p))}
 	}
 	if p, ok := b.reviewerReady(wanted); ok {
 		if missing != "" {
@@ -224,6 +322,9 @@ func (b *Bench) reviewerProfile(source *Execution, req ReviewRequest) (reviewer,
 		if p, ok := b.reviewerReady(provider); ok {
 			return fallback(p), nil
 		}
+	}
+	if why := b.providerCannotReview(wanted); why != "" {
+		return reviewer{}, fmt.Errorf("no agent can review now: %s %s", ProviderLabel(wanted), why)
 	}
 	return reviewer{}, errors.New("no agent is available on this Runner to review with")
 }

@@ -349,3 +349,47 @@ func TestACPAgentLaunchFlagsAreCheckedAgainstTheirHelp(t *testing.T) {
 		t.Fatal("the report does not carry the problem")
 	}
 }
+
+// The report calls a subscription limited exactly when a conversation would
+// not switch to it (accounts.CapacityOf): a limit or an account-wide usage
+// window that is full, until its reset has passed. A review picks its
+// reviewer by this state, so the lists and the Runner cannot disagree.
+func TestALimitedSubscriptionIsOneNoConversationSwitchesTo(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	later, earlier := now.Unix()+3600, now.Unix()-60
+	full := func(name string, reset int64) []agent.UsageWindow {
+		return []agent.UsageWindow{{Name: name, UsedPercent: 100, ResetAt: reset}}
+	}
+	p := accounts.Profile{ID: "codex-default", Provider: "codex", Isolation: "inherited"}
+	for _, tc := range []struct {
+		name          string
+		seen          agent.AccountObservation
+		state, detail string
+		reset         int64
+	}{
+		{"available", agent.AccountObservation{State: "available"}, "", "", 0},
+		{"exhausted until later", agent.AccountObservation{State: "exhausted", ResetAt: later}, "limited", "Reached its limit", later},
+		{"exhausted, reset unknown", agent.AccountObservation{State: "exhausted"}, "limited", "Reached its limit", 0},
+		{"exhausted, reset passed", agent.AccountObservation{State: "exhausted", ResetAt: earlier}, "", "", 0},
+		{"throttled", agent.AccountObservation{State: "throttled", ResetAt: later}, "limited", "Rate limited", later},
+		{"available with a full window", agent.AccountObservation{State: "available", Windows: full("weekly", later)}, "limited", "Reached its limit", later},
+		{"available with a full window, reset unknown", agent.AccountObservation{State: "available", Windows: full("weekly", 0)}, "limited", "Reached its limit", 0},
+		{"a full window whose reset passed", agent.AccountObservation{State: "available", Windows: full("weekly", earlier)}, "", "", 0},
+		{"one model's window is full", agent.AccountObservation{State: "available", Windows: full("seven_day_opus", later)}, "", "", 0},
+		{"needs a sign-in", agent.AccountObservation{State: "auth_required"}, "sign_in", "Needs you to sign in again", 0},
+		{"a billing problem", agent.AccountObservation{State: "billing_error"}, "billing", "Has a billing problem", 0},
+		{"never observed", agent.AccountObservation{State: "unknown"}, "", "", 0},
+	} {
+		got := Observed(p, tc.seen, now)
+		if got.State != tc.state || got.Detail != tc.detail || got.ResetAt != tc.reset {
+			t.Errorf("%s: %q %q %d, want %q %q %d", tc.name, got.State, got.Detail, got.ResetAt, tc.state, tc.detail, tc.reset)
+		}
+		if known := tc.seen.State != "unknown"; known && (got.State != "") != (accounts.CapacityOf(tc.seen, now, "") == accounts.Unavailable) {
+			t.Errorf("%s: the report says %q where switching says %v", tc.name, got.State, accounts.CapacityOf(tc.seen, now, ""))
+		}
+		// What the report lists is that state, or what the credential adds to none.
+		if listed := Subscriptions([]accounts.Profile{p}, func(string) agent.AccountObservation { return tc.seen }, []string{"HOME=" + t.TempDir()}, now)["codex"][0]; got.Blocked() && listed != got {
+			t.Errorf("%s: listed %+v, observed %+v", tc.name, listed, got)
+		}
+	}
+}

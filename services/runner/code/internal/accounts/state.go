@@ -270,6 +270,13 @@ func (s *State) RotationCapacity(id string, now time.Time, modelLimit string) Ca
 	if !ok {
 		return ProbeAllowed
 	}
+	return CapacityOf(value, now, modelLimit)
+}
+
+// CapacityOf is RotationCapacity for an account whose provider reported
+// value: the one rule for "this account can take work", which the
+// availability report (and so every list of subscriptions) reads too.
+func CapacityOf(value agent.AccountObservation, now time.Time, modelLimit string) Capacity {
 	unix := now.Unix()
 	capacity := CapacityReported
 	switch value.State {

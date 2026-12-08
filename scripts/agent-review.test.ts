@@ -2,7 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { JournalEventSchema, ReviewCommentSchema, ReviewRunSchema } from '@lazybox/protocol';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loopLine, loopNeedsYou, loopActive, reviewTabBadge, unavailableAgents, reviewerModeOf, reviewButtonTitle, reviewInProgress, reviewAgain, endedByHand, findingsKept } from '../packages/surfaces/src/review-model.ts';
+import { loopLine, loopNeedsYou, loopActive, reviewTabBadge, unavailableAgents, reviewerStanding, nextReset, reviewAgainWith, reviewerModeOf, reviewButtonTitle, reviewInProgress, reviewAgain, endedByHand, findingsKept } from '../packages/surfaces/src/review-model.ts';
 import { authorLabel, countsSummary, dispositionLabel, isPending, matchesFilter, matchesQuery, parseSeverity, reviewAuthors, reviewerChoices, reviewMessage, runSummary, severityRank } from '../packages/surfaces/src/review-model.ts';
 import { appendTranscript, emptyTranscript } from '../packages/surfaces/src/transcript-model.ts';
 import { reviewRequest } from '../packages/surfaces/src/slash-commands.ts';
@@ -199,3 +199,64 @@ test('the agents asking each other, and a loop asking you, are labelled lines', 
 });
 
 test('unverified review never displays a clean completion badge', () => { assert.equal(reviewTabBadge(create(ReviewRunSchema, {stopReason:'unverified',state:'done'})).text, 'unverified'); });
+
+test('a reviewer that cannot take work is offered as such and never the default', () => {
+  const profiles = [{ id: 'claude-default', provider: 'claude' }, { id: 'codex-default', provider: 'codex' }, { id: 'codex-saved', provider: 'codex', label: 'Saved Codex' }];
+  const report = (codex: string, subscriptions: { profileId: string; state: string; resetAt?: bigint }[]) => reviewerStanding({ providers: [{ provider: 'claude', state: 'ready', subscriptions: [{ profileId: 'claude-default', state: 'available' }] }, { provider: 'codex', state: codex, subscriptions }] }, 0);
+  // Every Codex subscription is at its limit: Codex gives way, and stays in the list with why and when.
+  const limited = report('limited', [{ profileId: 'codex-default', state: 'limited', resetAt: 2000n }, { profileId: 'codex-saved', state: 'limited', resetAt: 1000n }]);
+  assert.deepEqual([...limited.providers], [['codex', { why: 'reached its limit', resetAt: 1000 }]]);
+  const choices = reviewerChoices(profiles, 'claude', {}, new Set(), limited);
+  assert.deepEqual([choices[0].key, choices[0].isDefault, choices[0].blocked, choices[0].note], ['claude', true, undefined, 'Codex reached its limit, so a fresh Claude conversation reviews.']);
+  assert.deepEqual(choices.filter(c => c.provider === 'codex').map(c => [c.key, c.blocked, c.resetAt]), [['codex', 'reached its limit', 1000], ['profile:codex-default', 'reached its limit', 2000], ['profile:codex-saved', 'reached its limit', 1000]]);
+  // One subscription at its limit, another free: Codex reviews, and only that subscription is marked.
+  const one = reviewerChoices(profiles, 'claude', {}, new Set(), report('ready', [{ profileId: 'codex-saved', state: 'available' }, { profileId: 'codex-default', state: 'limited', resetAt: 0n }]));
+  assert.deepEqual([one[0].key, one[0].blocked, one[0].note], ['codex', undefined, undefined]);
+  assert.deepEqual(one.filter(c => c.blocked).map(c => [c.key, c.resetAt]), [['profile:codex-default', undefined]]);
+  // A fixed reviewer whose subscription is at its limit gives way to the other agent's own, with the reason.
+  const fixed = reviewerChoices(profiles, 'claude', { reviewerMode: 'fixed', reviewer: 'codex-saved' }, new Set(), report('ready', [{ profileId: 'codex-default', state: 'available' }, { profileId: 'codex-saved', state: 'limited' }]))[0];
+  assert.deepEqual([fixed.key, fixed.note], ['codex', 'Codex · Saved Codex reached its limit, so Codex reviews.']);
+  // Signed out reads as "not available", as the Runner writes it; a billing problem is named.
+  assert.equal(reviewerChoices(profiles, 'claude', {}, new Set(), report('sign_in', [{ profileId: 'codex-default', state: 'sign_in' }]))[0].note, 'Codex is not available, so a fresh Claude conversation reviews.');
+  assert.equal(reviewerChoices(profiles, 'claude', {}, new Set(), report('billing', [{ profileId: 'codex-default', state: 'billing' }]))[0].note, 'Codex has a billing problem, so a fresh Claude conversation reviews.');
+  // Nobody can review: the agent asked for leads, marked, with no note that another reviews.
+  const none = reviewerChoices(profiles, 'claude', {}, new Set(), reviewerStanding({ providers: [{ provider: 'claude', state: 'limited', subscriptions: [{ profileId: 'claude-default', state: 'limited' }] }, { provider: 'codex', state: 'limited', subscriptions: [] }] }));
+  assert.deepEqual([none[0].key, none[0].blocked, none[0].note], ['codex', 'reached its limit', undefined]);
+  // No report (an older Runner): as before.
+  assert.equal(reviewerChoices(profiles, 'claude')[0].blocked, undefined);
+  assert.deepEqual([...reviewerStanding(undefined).providers], []);
+});
+
+test('a limit that has reset blocks nothing, a rate limit is called one, and what the lists show is what starts', () => {
+  const profiles = [{ id: 'claude-default', provider: 'claude' }, { id: 'codex-default', provider: 'codex' }, { id: 'codex-saved', provider: 'codex', label: 'Saved Codex' }];
+  const now = 1_800_000_000_000, later = BigInt(now / 1000 + 3600), earlier = BigInt(now / 1000 - 60);
+  const claude = { provider: 'claude', state: 'ready', subscriptions: [{ profileId: 'claude-default', state: 'available' }] };
+  const codex = (state: string, subscriptions: { profileId: string; state: string; detail?: string; resetAt?: bigint }[]) => ({ providers: [claude, { provider: 'codex', state, subscriptions }] });
+  // The report is from before the reset: nothing is blocked any more, and nothing is left to wait for.
+  const stale = reviewerStanding(codex('limited', [{ profileId: 'codex-default', state: 'limited', resetAt: earlier }, { profileId: 'codex-saved', state: 'limited', resetAt: later }]), now);
+  assert.deepEqual([[...stale.providers.keys()], [...stale.profiles.keys()], nextReset(stale, now)], [[], ['codex-saved'], Number(later)]);
+  assert.equal(reviewerChoices(profiles, 'claude', {}, new Set(), stale)[0].key, 'codex');
+  assert.equal(nextReset(reviewerStanding(codex('limited', [{ profileId: 'codex-default', state: 'limited' }]), now), now), 0);
+  // A rate limit, by its detail: for the subscription, and for the agent when it is the most hopeful one.
+  const throttled = reviewerStanding(codex('limited', [{ profileId: 'codex-default', state: 'limited', detail: 'Rate limited', resetAt: later }, { profileId: 'codex-saved', state: 'billing' }]), now);
+  assert.deepEqual([throttled.providers.get('codex'), throttled.profiles.get('codex-saved')], [{ why: 'is rate limited', resetAt: Number(later) }, { why: 'has a billing problem', resetAt: 0 }]);
+  assert.equal(reviewerChoices(profiles, 'claude', {}, new Set(), throttled)[0].note, 'Codex is rate limited, so a fresh Claude conversation reviews.');
+  // A fixed subscription gives its own reason, whatever sums its agent up.
+  const fixed = reviewerChoices(profiles, 'claude', { reviewerMode: 'fixed', reviewer: 'codex-saved' }, new Set(), throttled)[0];
+  assert.deepEqual([fixed.key, fixed.note], ['claude', 'Codex · Saved Codex has a billing problem, so a fresh Claude conversation reviews.']);
+  // Signed out as the lists see it: the Runner may not know yet, so the stand-in is named. One it knows about needs no naming.
+  const signedOut = reviewerChoices(profiles, 'claude', {}, new Set(), reviewerStanding(codex('sign_in', [{ profileId: 'codex-default', state: 'sign_in' }, { profileId: 'codex-saved', state: 'sign_in' }]), now))[0];
+  assert.deepEqual([signedOut.key, signedOut.pinned, signedOut.note], ['claude', true, 'Codex is not available, so a fresh Claude conversation reviews.']);
+  assert.equal(reviewerChoices(profiles, 'claude', {}, new Set(), throttled)[0].pinned, undefined);
+  // An agent that is not installed is not blamed on its subscriptions.
+  assert.equal(reviewerChoices(profiles, 'claude', {}, new Set(['codex']), throttled)[0].note, 'Codex is not available, so a fresh Claude conversation reviews.');
+  // Review again: the same subscription; its agent when that one cannot work and another can; marked when none can.
+  const again = { key: 'profile:codex-default', label: 'Codex', provider: 'codex', profileId: 'codex-default' };
+  const one = reviewerChoices(profiles, 'claude', {}, new Set(), reviewerStanding(codex('ready', [{ profileId: 'codex-saved', state: 'available' }, { profileId: 'codex-default', state: 'limited', resetAt: later }]), now));
+  assert.deepEqual(reviewAgainWith(again, reviewerChoices(profiles, 'claude')), again);
+  assert.deepEqual(reviewAgainWith(again, one), { ...again, key: 'codex', profileId: '' });
+  assert.deepEqual(reviewAgainWith(again, reviewerChoices(profiles, 'claude', {}, new Set(), throttled)), { ...again, blocked: 'is rate limited', resetAt: Number(later) });
+  // A single subscription is listed as its agent alone.
+  const single = [{ id: 'claude-default', provider: 'claude' }, { id: 'codex-default', provider: 'codex' }];
+  assert.equal(reviewAgainWith(again, reviewerChoices(single, 'claude', {}, new Set(), reviewerStanding(codex('limited', [{ profileId: 'codex-default', state: 'limited' }]), now))).blocked, 'reached its limit');
+});

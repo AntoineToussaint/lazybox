@@ -632,15 +632,24 @@ actions:
         if(reviewOf(collection.id).runs.some(run=>run.reviewerSessionId===source.id))return error('failed_precondition','this conversation is itself a review; review the conversation it reviews instead');
         // Who reviews, as the Runner decides (review_runs.go reviewerProfile): the one named, else the
         // setting: the other agent (default), the same one, or a fixed one; one not installed gives way, said in `fallback`.
-        const authorProvider=providerOf(source),setting=runnerSettings.review||{},ready=provider=>(availability[provider]?.installed??true)&&profiles.some(p=>p.provider===provider);
+        // A subscription that cannot take work now (availability.states: limited, billing, sign_in) is never
+        // picked, and one named is refused before anything opens (cannotReview, providerCannotReview).
+        const reasons=['reached its limit','is rate limited','has a billing problem','needs you to sign in again'];
+        const blockedWhy=p=>{const s=availability.states[p.id];return !s?'':s.state==='limited'?(s.detail==='Rate limited'?reasons[1]:reasons[0]):s.state==='billing'?reasons[2]:s.state==='sign_in'?reasons[3]:'';};
+        const installed=provider=>(availability[provider]?.installed??true)&&profiles.some(p=>p.provider===provider);
+        const pick=provider=>installed(provider)?profiles.find(p=>p.provider===provider&&!blockedWhy(p)):undefined,ready=provider=>!!pick(provider);
+        const providerWhy=provider=>{if(!installed(provider))return '';const why=profiles.filter(p=>p.provider===provider).map(blockedWhy);return why.some(reason=>!reason)?'':reasons.find(reason=>why.includes(reason))||'';};
+        const authorProvider=providerOf(source),setting=runnerSettings.review||{};
         const mode=setting.reviewerMode||(setting.reviewer?'fixed':'other'),configured=profiles.find(p=>p.id===setting.reviewer);
         let profile,fallback='',model=body.model||'';
-        if(body.profileId)profile=profiles.find(p=>p.id===body.profileId);
-        else if(body.provider){if(!ready(body.provider))return error('failed_precondition',`${providerName(body.provider)} is not available on this Runner (not installed, or not signed in)`);profile=profiles.find(p=>p.provider===body.provider);}
-        else if(mode==='fixed'&&configured&&ready(configured.provider)){profile=configured;model=model||setting.reviewerModel||'';}
-        else{const wanted=mode==='same'?authorProvider:authorProvider==='claude'?'codex':'claude',stand=[wanted,authorProvider,'claude','codex'].find(ready);profile=stand&&profiles.find(p=>p.provider===stand);
+        if(body.profileId){profile=profiles.find(p=>p.id===body.profileId);const why=profile&&blockedWhy(profile);if(why)return error('failed_precondition',`${providerName(profile.provider)}${profile.label?` · ${profile.label}`:''} cannot review now: it ${why}. Choose another reviewer`);}
+        else if(body.provider){if(!ready(body.provider)){const why=providerWhy(body.provider);return error('failed_precondition',why?`${providerName(body.provider)} cannot review now: it ${why}. Choose another reviewer`:`${providerName(body.provider)} is not available on this Runner (not installed, or not signed in)`);}profile=pick(body.provider);}
+        else if(mode==='fixed'&&configured&&installed(configured.provider)&&!blockedWhy(configured)){profile=configured;model=model||setting.reviewerModel||'';}
+        else{const wanted=mode==='same'?authorProvider:authorProvider==='claude'?'codex':'claude',stand=[wanted,authorProvider,'claude','codex'].find(ready);profile=stand&&pick(stand);
           const missing=mode==='fixed'?(configured?providerName(configured.provider)+(configured.label?` · ${configured.label}`:''):'The reviewer you chose'):'';
-          if(profile&&(missing||stand!==wanted))fallback=`${missing||providerName(wanted)} is not available, so ${stand===authorProvider?`a fresh ${providerName(stand)} conversation reviews`:`${providerName(stand)} reviews`}.`;}
+          let gave=missing?(configured&&installed(configured.provider)?blockedWhy(configured):''):providerWhy(wanted);if(!gave||gave===reasons[3])gave='is not available';
+          if(!profile){const why=providerWhy(wanted);return error('failed_precondition',why?`no agent can review now: ${providerName(wanted)} ${why}`:'no agent is available on this Runner to review with');}
+          if(missing||stand!==wanted)fallback=`${missing||providerName(wanted)} ${gave}, so ${stand===authorProvider?`a fresh ${providerName(stand)} conversation reviews`:`${providerName(stand)} reviews`}.`;}
         if(!profile)return error('failed_precondition',`subscription ${body.profileId||body.provider} is not signed in on this Runner`);
         const scope=body.scope||'changes';let scopeLabel;
         if(scope==='turn'){const turn=checkpointState(source.id).turns.find(t=>t.turn===body.turn);if(!turn)return error('failed_precondition',`this conversation has no turn ${body.turn}`);scopeLabel=`Turn ${body.turn}`;}

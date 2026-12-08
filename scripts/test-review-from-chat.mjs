@@ -46,6 +46,33 @@ try{
  const review=header.getByRole('group',{name:"Review this conversation's work"});
  const button=review.getByRole('button',{name:'Review with Codex'});
  await expect(button).toBeVisible();
+ // 0. Every Codex subscription is out of capacity: the button reviews with Claude instead, the list
+ // keeps Codex, greyed with why, and asking for it by name starts nothing and says why.
+ const resetAt=String(Math.floor(Date.now()/1000)+3*3600);
+ for(const id of ['codex-default','codex-saved'])fixture.availability.states[id]={state:'limited',detail:'Reached its limit',resetAt};
+ await page.reload();
+ await expect(review.getByRole('button',{name:'Review with Claude'})).toBeVisible();
+ await expect(button).toHaveCount(0);
+ await review.getByLabel('Choose the reviewer',{exact:true}).click();
+ const limited=page.getByRole('button',{name:/^Review with Codex/}).first();
+ await expect(limited,'a reviewer at its limit cannot be chosen').toBeDisabled();
+ await expect(limited).toHaveAttribute('title',/^Codex reached its limit \(back at /);
+ await page.keyboard.press('Escape');
+ await box().fill('/review codex');
+ await box().press('Enter');
+ await expect(page.getByText(/Codex reached its limit \(back at [^)]+\)\. Choose another reviewer\./).first()).toBeVisible();
+ assert.equal(starts().length,0,'a reviewer at its limit is not started');
+ // One subscription free: Codex reviews, and only the one at its limit is greyed.
+ delete fixture.availability.states['codex-saved'];
+ await page.reload();
+ await expect(button).toBeVisible();
+ await review.getByLabel('Choose the reviewer',{exact:true}).click();
+ await expect(page.getByRole('button',{name:/^Review with Codex · codex-default/})).toBeDisabled();
+ await expect(page.getByRole('button',{name:/^Review with Codex · Saved Codex/})).toBeEnabled();
+ await page.keyboard.press('Escape');
+ delete fixture.availability.states['codex-default'];
+ await page.reload();
+ await expect(button).toBeVisible();
  await expect(button).toHaveAttribute('title',/^Review with Codex \(\] \] (⇧|Shift\+)r\)$/);
  await reviewShot(page, {path:'.cache/review-from-chat-header.png'});
  // One click: the same review Changes starts (the workspace's changes), the default reviewer left to the Runner.

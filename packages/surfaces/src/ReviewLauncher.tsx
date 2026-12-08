@@ -9,8 +9,8 @@ import { useRunner } from './RunnerContext';
 import { liveStatus } from './live-status';
 import { LiveIndicator } from './LiveIndicator';
 import type { MenuItem } from './context-menu-model';
-import { showConversation, showReview, useReviewLauncher, type ReviewLauncher, type ReviewScope } from './review-client';
-import { countsSummary, endedByHand, isPending, isProposed, loopLine, loopNeedsYou, reviewAgain, reviewInProgress, runSummary } from './review-model';
+import { blockedReviewer, showConversation, showReview, useReviewLauncher, type ReviewLauncher, type ReviewScope } from './review-client';
+import { countsSummary, endedByHand, isPending, isProposed, loopLine, loopNeedsYou, reviewAgain, reviewAgainWith, reviewInProgress, runSummary } from './review-model';
 import { openArtifact } from './artifact-events';
 import { useCancelReview } from './ReviewCancel';
 import { humanError } from './human-error';
@@ -29,7 +29,7 @@ export function reviewMenuItems(launcher: ReviewLauncher, scope: ReviewScope, wh
   // the Changes page's ▾ menu's, not every menu's.
   const [first, ...rest] = launcher.choices;
   return [first, ...rest.filter(choice => !choice.profileId && choice.provider !== first.provider)].map(choice =>
-    ({ label: `Review ${what} with ${choice.label}`, icon: 'review', disabled: !!launcher.busy && 'A review is starting', run: () => void launcher.start(scope, choice) }));
+    ({ label: `Review ${what} with ${choice.label}`, icon: 'review', disabled: launcher.busy ? 'A review is starting' : choice.blocked ? blockedReviewer(choice) : false, run: () => void launcher.start(scope, choice) }));
 }
 
 /**
@@ -43,9 +43,10 @@ export function ReviewWithButton({ launcher, scope, label = 'Review with', class
   const [first, ...rest] = launcher.choices;
   if (!first) return null;
   const busy = !!launcher.busy;
-  const items: MenuItem[] = launcher.choices.map((choice, index) => ({ label: choice.label, icon: 'review', note: index === 0 ? 'Default' : undefined, run: () => void launcher.start(scope, choice) }));
+  // One that cannot take work now stays in the list, with why: it is neither hidden nor started.
+  const items: MenuItem[] = launcher.choices.map((choice, index) => ({ label: choice.label, icon: 'review', note: choice.blocked ? blockedReviewer(choice).slice(choice.label.length + 1) : index === 0 ? 'Default' : undefined, disabled: choice.blocked ? blockedReviewer(choice) : false, run: () => void launcher.start(scope, choice) }));
   return <span className={`review-with ${className}`} role="group" aria-label="Review with another agent">
-    <button type="button" disabled={busy || !!launcher.unavailable} title={launcher.unavailable || `${first.label} reviews it in a new read-only conversation; its findings land in the Review tray`} onClick={() => void launcher.start(scope, first)}>
+    <button type="button" disabled={busy || !!launcher.unavailable || !!first.blocked} title={launcher.unavailable || (first.blocked ? `No agent can review now: ${blockedReviewer(first)}` : `${first.label} reviews it in a new read-only conversation; its findings land in the Review tray`)} onClick={() => void launcher.start(scope, first)}>
       <Icon name="review" size={14}/>{busy ? `Starting ${launcher.choices.find(c => c.key === launcher.busy)?.label || 'the review'}…` : `${label} ${first.label}`}
     </button>
     {rest.length > 0 && !launcher.unavailable && <ActionMenu className="review-with-more" label="Choose the reviewer" summary={<Icon name="chevron" size={12}/>}>
@@ -102,6 +103,8 @@ export function ReviewCard({ data }: { data: ReviewCardData }) {
   const cancelling = useCancelReview(data.workspace);
   const again = live && (ended || (!!live.templateId && !running)) ? reviewAgain(live) : undefined;
   const launcher = useReviewLauncher(data.workspace, again && live ? { id: live.sourceSessionId, profileId: '', provider: live.sourceProvider } : undefined);
+  // The same reviewer, or its agent when that subscription cannot take work now and another can.
+  const againWith = again && reviewAgainWith(again.choice, launcher.choices);
   useEffect(() => { if (launcher.error) { showMenuNotice(`Could not start the review: ${launcher.error}`); launcher.setError(''); } }, [launcher.error]);
   const onKeyDown = (event: ReactKeyboardEvent) => {
     // Only from the card itself or its buttons, never a dialog it opened.
@@ -141,8 +144,8 @@ export function ReviewCard({ data }: { data: ReviewCardData }) {
     </span>}
     <span className="review-card-actions">
       {live?.resultArtifactId && <button type="button" onClick={() => openArtifact({ collectionId: data.workspace, artifactId: live.resultArtifactId, version: 1 })}>Open findings artifact</button>}
-      {again && <button type="button" className="primary" disabled={!!launcher.busy || !!launcher.unavailable} title={launcher.unavailable || `${run.reviewerLabel} reviews ${run.scopeLabel.toLowerCase()} again, in a new read-only conversation`}
-        onClick={() => void launcher.start(again.scope, again.choice, live?.focus || '', live?.templateId)}><Icon name="review" size={12}/>{launcher.busy ? 'Starting…' : 'Review again'}</button>}
+      {again && <button type="button" className="primary" disabled={!!launcher.busy || !!launcher.unavailable || !!againWith?.blocked} title={launcher.unavailable || (againWith?.blocked ? blockedReviewer(againWith) : `${run.reviewerLabel} reviews ${run.scopeLabel.toLowerCase()} again, in a new read-only conversation`)}
+        onClick={() => void launcher.start(again.scope, againWith, live?.focus || '', live?.templateId)}><Icon name="review" size={12}/>{launcher.busy ? 'Starting…' : 'Review again'}</button>}
       {canSend && <button type="button" className="primary" disabled={sending} title={`Send the findings directly to ${author}`} onClick={() => void send()}>Send {unsent.length} finding{unsent.length === 1 ? '' : 's'} to {author}</button>}
       <button type="button" className={!running && findings && !canSend && !again ? 'primary' : ''} title={findings ? `Triage ${countsSummary(run)} in the Review tray` : 'Open the Review tray'} onClick={() => showReview({ collectionId: data.workspace, reviewId: data.review })}>Open review</button>
       <button type="button" title={request || `Open ${run.reviewerLabel}'s review conversation: ask it about a finding`} onClick={() => showConversation({ collectionId: data.workspace, sessionId: reviewerId })}>{request ? 'Open request' : 'Open conversation'}</button>

@@ -567,13 +567,21 @@ The Runner does the handoff (`ContinueElsewhere`,
 the source, adds where the work stands (`executionEvidence`: commands, the
 directory, each repository's revisions and working-tree state) to the client's
 brief, and delivers it as a Lazybox `continuation` message linked to the
-source. Both conversations keep the link on the Runner
+source. That evidence is a bounded summary (`internal/runner/evidence.go`),
+since it travels inside one message: the commands still running, then the most
+recent ones up to 48 KiB, each argument cut at 512 bytes, with the number left
+out; and 48 KiB of working-tree state shared between the repositories. A
+subscription switch sends the same summary. Both conversations keep the link on the Runner
 (`Session.continued_from_session_id` / `continued_in_session_id`, persisted
 with each attempt and its successors), so **Open continued conversation** and
 the source's "Continued in a new conversation with …" line show on every
-device. A retry with the same request key returns the same conversation; a
-brief that was not delivered comes back as `SessionResponse.warning` and waits
-in the new conversation's message box. An account policy with `continueIn`
+device. The source keeps its limit card beside that link: it can still
+switch subscription, wait for its reset, go on by itself, or be continued in
+another conversation again, so a continuation that did not work out (its
+brief refused, its agent out of capacity too, or deleted) is not a dead end.
+A retry with the same request key returns the same conversation; a brief
+that was not delivered comes back as `SessionResponse.warning` and waits in
+the new conversation's message box. An account policy with `continueIn`
 (EXTENSIONS.md) does the same by itself, with a brief the Runner writes from
 the journal, once no account of the conversation's agent can take work.
 

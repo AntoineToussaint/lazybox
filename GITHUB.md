@@ -555,15 +555,37 @@ point that starts the default reviewer names none in `StartReview`, so the
 Runner applies the setting (`reviewerProfile`); the client mirrors it to name
 the reviewer (`review-model.ts reviewerChoices`). The chevrons list every
 agent that can run and, for one with several, each subscription; naming one
-starts exactly it, or fails when it is not available.
+starts exactly it, or fails when it is not available: `StartReview` refuses
+it before a conversation is opened (*Codex cannot review now: it reached its
+limit. Choose another reviewer*). Named as an agent, the Runner picks one of
+its subscriptions that can take work.
 
 **When the default is not available** — its program is missing or cannot run
-in the last probe (none is run to start a review), it has no profile, or all
-of its subscriptions need a new sign-in — the other agent stands in for a
-fixed one, and the author's own agent, in a fresh conversation, for the other
-or the same one. The run's `fallback` says so in one sentence (*Codex is not
-available, so a fresh Claude conversation reviews.*), shown quietly on the
-review's card and in the button's tooltip, and appended to its `detail`.
+in the last probe (none is run to start a review), it has no profile, or none
+of its subscriptions can take work — the other agent stands in for a fixed
+one, and the author's own agent, in a fresh conversation, for the other or
+the same one. With nobody left, the review is refused with the reason. The
+run's `fallback` says so in one sentence, shown quietly on the review's card
+and in the button's tooltip, and appended to its `detail`: *Codex is not
+available, so a fresh Claude conversation reviews.* for a missing program or
+a sign-in, and by name for the rest (*Codex reached its limit, so …*, *Codex
+is rate limited, so …*, *Codex has a billing problem, so …*).
+
+**A subscription can take work** as its provider last reported
+(`review_runs.go cannotReview`, over `availability.Observed`): not one that
+needs a new sign-in, has a billing problem, or is at a limit whose reset has
+not passed — the rule a conversation switches subscriptions by
+(`accounts.CapacityOf`), so an account-wide usage window that is full counts,
+and one model's does not. The availability report (`GetProviderAvailability`)
+starts from the same state, so the lists and the Runner agree; the report
+also looks for a credential on the machine, which a review does not. The
+client reads the report (`review-model.ts reviewerStanding`): a reviewer that
+cannot take work stays in every list (the Changes button's, the chat
+header's, the context menus, `/review`), disabled, with why and when it is
+back, and stops being blocked when its reset passes. When the lists show the
+default as signed out, the client names the stand-in it shows, since the
+Runner may not know yet. **Review again** keeps the reviewer's subscription,
+or its agent when that subscription cannot take work and another can.
 
 **The focus** (`StartReviewRequest.focus`, at most 32 KiB; `/review <focus>`)
 is a section of the brief (`{{focus}}`, or before `{{report}}` when the

@@ -56,8 +56,26 @@ try{
  const changes=page.getByRole('region',{name:'Workspace changes'});
  await expect(changes.getByRole('grid',{name:'File diff'})).toContainText('log.Print("handle")');
 
- // 1. One click: Codex (the other provider than Claude, the author) reviews the changes.
  const reviewWith=changes.getByRole('group',{name:'Review with another agent'});
+ // 0. Codex is out of capacity on every subscription: it is not the default
+ // (a fresh Claude conversation is, and nothing is started on Codex), and the
+ // list still names it, with why, where it cannot be chosen.
+ const resetAt=String(Math.floor(Date.now()/1000)+3*3600);
+ for(const id of ['codex-default','codex-saved'])fixture.availability.states[id]={state:'limited',detail:'Reached its limit',resetAt};
+ await page.reload();
+ await openWorkspaceChanges(page);
+ await expect(reviewWith.getByRole('button',{name:'Review with Claude'})).toBeVisible();
+ await expect(reviewWith.getByRole('button',{name:'Review with Codex'})).toHaveCount(0);
+ await reviewWith.getByLabel('Choose the reviewer',{exact:true}).click();
+ const limited=page.getByRole('button',{name:/^Codex/}).first();
+ await expect(limited,'a reviewer at its limit cannot be chosen').toBeDisabled();
+ await expect(limited).toHaveAttribute('title',/^Codex reached its limit \(back at /);
+ await expect(limited).toContainText('reached its limit');
+ await page.keyboard.press('Escape');
+ for(const id of ['codex-default','codex-saved'])delete fixture.availability.states[id];
+ await page.reload();
+ await openWorkspaceChanges(page);
+ // 1. One click: Codex (the other provider than Claude, the author) reviews the changes.
  await expect(reviewWith.getByRole('button',{name:'Review with Codex'})).toBeVisible();
  await reviewShot(page, {path:'.cache/agent-review-start.png'});
  fixture.runnerSettings.review = {...fixture.runnerSettings.review,loop:'off'};

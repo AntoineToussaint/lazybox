@@ -44,6 +44,10 @@ export const releaseNotes: readonly Release[] = [
     title: 'Shared workspace instructions',
     items: [
       { title: 'One instructions file across workspaces', body: 'Install Workspace instructions to link an existing AGENTS.md or maintain one in Lazybox. Existing and new workspaces share symlinks to the source; a file picker and per-workspace status show what is linked, skipped or unavailable.' },
+      { title: 'A scrollbar for the whole conversation', body: 'The conversation\'s scrollbar now covers all of its history, not only the messages loaded around you: the thumb keeps its size and place as you scroll, and dragging it anywhere shows the messages there. Dragging it to the bottom follows the latest reply again.' },
+      { title: 'Reviews skip an agent that is out of capacity', body: 'Review with Codex (or any agent) no longer opens a reviewer whose subscriptions have all reached their limit: the default gives way to an agent that can review and says why, and the reviewer list shows the one at its limit greyed, with when it is back.' },
+      { title: 'A continued conversation is not a dead end', body: 'After continuing in a new conversation, the original keeps its limit card next to **Open continued conversation**: you can still switch subscription, wait for the reset, or continue in another agent again if the new conversation did not work out.' },
+      { title: 'Continue a long conversation with another agent', body: 'Continuing in a new conversation no longer fails with “message exceeds limits” after a conversation that ran many commands or long scripts: the brief now names the running commands and the most recent ones instead of every command in full.' },
     ],
   },
   {

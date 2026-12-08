@@ -3,8 +3,9 @@
 // each distinct licence once, naming the components it covers.
 //
 //   npm      the production packages of the desktop app and the phone app
-//            (bundled into their JavaScript) and of the Claude worker (copied
-//            into the app as they are): packages.mjs
+//            (bundled into their JavaScript) and of the Claude worker and the
+//            agent browser service (copied into the app as they are):
+//            packages.mjs
 //   Go       the modules linked into the lazybox CLI and the Runner
 //            (go list -deps), and Go's own standard library and runtime
 //   Rust     the crates the desktop app links (cargo metadata, normal
@@ -25,7 +26,7 @@ import { productionPackages, licenseFiles } from './packages.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const NOTICES_FILE = 'THIRD_PARTY_NOTICES.txt';
 /** The workspaces whose production packages ship in the app. */
-export const NPM_WORKSPACES = { 'apps/desktop': 'the desktop app', 'apps/web': 'the phone app', 'workers/claude-sdk': 'the Claude worker' };
+export const NPM_WORKSPACES = { 'apps/desktop': 'the desktop app', 'apps/web': 'the phone app', 'workers/claude-sdk': 'the Claude worker', 'workers/browser': 'the agent browser service' };
 const GO_MAIN = 'github.com/AntoineToussaint/lazybox/v2';
 const FONTS = { '@fontsource-variable/inter': 'Inter', '@fontsource-variable/jetbrains-mono': 'JetBrains Mono', '@fontsource-variable/newsreader': 'Newsreader' };
 

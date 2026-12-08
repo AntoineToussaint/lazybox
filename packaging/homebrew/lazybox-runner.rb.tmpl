@@ -34,6 +34,7 @@ class LazyboxRunner < Formula
     assert_match version.to_s, shell_output("#{bin}/lazybox --version")
     assert_predicate libexec/"bin/lazybox-runner", :executable?
     assert_predicate libexec/"worker/dist/main.js", :file?
+    assert_predicate libexec/"browser/dist/main.js", :file?
     system libexec/"node/bin/node", "--version"
   end
 end

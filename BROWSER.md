@@ -47,9 +47,9 @@ without handing an agent the person's browser, cookies or network.
 - **Browse freely in this conversation** (panel menu): no site asks for the
   rest of the conversation. Hard blocks still hold.
 - **Settings → Browser**: when agents cannot browse, why and the fix in one
-  click — *Chromium isn't installed* with **Install Chromium** (a developer
-  build: the install runs as a Runner command whose output shows there; once
-  it is in, agents' browsers open without a restart), *The agent browser is
+  click — *Chromium isn't installed* with **Install Chromium** (what a fresh
+  installation shows: the install runs as a Runner command whose output shows
+  there; once it is in, agents' browsers open without a restart), *The agent browser is
   off* with **Turn on**, or why this Runner has no browser at all. Then the
   default permission (*Ask before each new site*, recommended; *Allow any
   site*; *Off* — agents get no browser), sites any agent may open without
@@ -163,11 +163,23 @@ screencast frames drawn on a canvas.
   policy is tested against a fake service, and one Go test drives the real
   service end to end.
 
-`make browser` (`npm run install:browser`) installs the Chromium build matched
-to the pinned `playwright-core` into Playwright's own cache, and downloads
-nothing once it is there. Without it, opening the browser fails with that
-instruction, in the panel, to the agent and in the service's tests. `make
-check` runs it before those tests; CI's typescript job runs the script.
+**The service ships in every Lazybox; Chromium is installed on demand.** A
+release's runtime holds the built service and the `playwright-core` it runs
+(`runtime/browser`, [RELEASING.md](RELEASING.md)), and `lazybox-runner serve`
+runs it by default, as Dev and Working run the checkout's. Chromium itself
+(about 100 MB to download, 200 MB on disk, and not signed for
+redistribution in a notarized app) is not bundled: **Install Chromium** in
+Settings → Browser runs that `playwright-core`'s own installer, which puts
+the build matched to it into Playwright's cache in the person's home and
+downloads nothing once it is there. So a fresh installation reaches a working
+browser in one click, with no clone and no terminal, and an update that
+changes the pinned `playwright-core` asks for the one click again.
+
+In a checkout, `make browser` (`npm run install:browser`) does the same
+install. Without Chromium, opening the browser fails with the instruction to
+install it from Settings, in the panel, to the agent and in the service's
+tests. `make check` runs `make browser` before those tests; CI's typescript
+job runs the script.
 
 ## Lifetime and ownership
 
@@ -299,9 +311,13 @@ watches and a slow watcher gets the latest frame, never a backlog.
   `browser_request` whose provider data is a `BrowserRequest`.
 - UI: `packages/surfaces/src/BrowserPanel.tsx`, `BrowserRequestCard.tsx`,
   `BrowserSettingsPanel.tsx`, `browser-model.ts`, `useBrowser.ts`.
-- Launch: `LAZYBOX_V2_BROWSER_WORKER` names the built service
-  (`scripts/runner-command.mjs`, `make run`, `make test`); `make build-worker`
-  builds it with the Claude worker. Unset, agents get no browser and Settings →
+- Launch: `LAZYBOX_V2_BROWSER_WORKER` names the built service. Every
+  launcher sets it: an installed release defaults to the one in its runtime
+  (`standalone.go`, `installation.Layout.BrowserWorker`), Dev and Working to
+  the checkout's (`scripts/runner-command.mjs`), as do `make run` and `make
+  test`; `make build-worker` builds it with the Claude worker and
+  `scripts/release/build.mjs` copies it into the runtime (`bundleBrowser`).
+  Only a Runner started by hand without it has no browser, and Settings →
   Browser says why.
 - Availability (`internal/runner/browser/availability.go`): the service's
   `playwright-core` (found beside it, as Node resolves it) pins a headless
@@ -311,7 +327,8 @@ watches and a slow watcher gets the latest frame, never a backlog.
   `playwright-core` beside the service the Runner does not guess.
   `InstallBrowser` runs `node <playwright-core>/cli.js install --only-shell
   --no-remove chromium` (what `make browser` runs, without its `npm ci`) as a
-  `runner` command, with the service's environment.
+  `runner` command, with the service's environment. An installed release
+  runs it with its bundled Node and `runtime/browser/node_modules/playwright-core`.
 - Proto: `GiveBrowser`, `InstallBrowser`; `Session.browser_access`;
   `BrowserSettings.availability`, `installable`, `install_command_id`;
   `BrowserWorkspaceSites.off`.
@@ -351,6 +368,12 @@ watches and a slow watcher gets the latest frame, never a backlog.
   the restarted agent hears it has it; a re-attached agent keeps what it
   reported; Install Chromium runs as a Runner command; the RPCs are the
   owner's.
+- Release (`TestRelease*` in `cmd/lazybox`, run against every built app):
+  the runtime ships the service and its `playwright-core`, both load under
+  the bundled Node, and the release's Runner, started with no flag, reports
+  the browser as installable in an empty home. A build without the browser
+  fails the smoke test; `serve` defaulting to the shipped service is
+  `TestServeDefaultsToTheInstalledLayout`.
 - UI (`npm run test:agent-browser`) also: *Give Claude the browser* in the ⋯
   menu; **Preview :5173** in the live bar opening the Web panel, and in the
   console; Settings → Browser with Chromium missing (Install Chromium, its
@@ -376,10 +399,14 @@ watches and a slow watcher gets the latest frame, never a backlog.
   an option of the query too, Codex has no live equivalent, and the agents
   that lack the tools are exactly those whose worker predates them; a
   restart between turns, conversation kept, covers all of them.
-- The installed release (`lazybox-runner serve`) does not ship the service or
-  its Chromium yet, so its agents get no browser unless `--browser-worker`
-  (or `LAZYBOX_V2_BROWSER_WORKER`) names a built service; Dev and Working run
-  it from the checkout.
+- **Not verified:** Install Chromium on a Linux Runner. Playwright's
+  download works there, but Chromium also needs system libraries that
+  `playwright install-deps` installs with `sudo`; the Runner does not run
+  that, and what the person sees when they are missing is the service's own
+  launch error. A Mac whose network blocks Playwright's download host cannot
+  install Chromium from Settings either.
+- Chromium is not bundled with the app (above): the first browse on a fresh
+  installation needs the one click and a download.
 - Computer control: [COMPUTER_CONTROL.md](COMPUTER_CONTROL.md).
 
 ### Fill a login with 1Password

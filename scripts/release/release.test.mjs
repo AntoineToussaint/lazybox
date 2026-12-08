@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { artifactNames, latestJson, renderCask, signingPlan, tagOf, tauriReleaseConfig, downloadURL, bundleVersion, parseArgs, workerPackages, LINUX_ARCHES, linuxArtifactNames, sumsText, verifyUpdaterSignature, checkRotation } from './build.mjs';
+import { artifactNames, latestJson, renderCask, signingPlan, tagOf, tauriReleaseConfig, downloadURL, bundleVersion, parseArgs, workerPackages, LINUX_ARCHES, linuxArtifactNames, sumsText, verifyUpdaterSignature, checkRotation, notesVersion, sourceVersion, BROWSER } from './build.mjs';
 import { productionPackages, isClaudeCodePackage } from './packages.mjs';
 import { renderNotices, needsAttention, NOTICES_FILE } from './notices.mjs';
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, realpathSync } from 'node:fs';
@@ -339,4 +339,39 @@ test('the Linux Runner ships for x64 and arm64 with a pinned Node each', async (
   assert.throws(() => sumsText([['x', 'not-a-sum']]));
   assert.equal(parseArgs(['--version', '1.0.0', '--linux-only'], {}).linuxOnly, true);
   assert.throws(() => parseArgs(['--from-source', '--linux-only'], {}));
+});
+
+test('a build from source passes with dated sections above the last version; a release of that version does not', async () => {
+  const dated = ['## [2026-11-18.1] - 2026-11-18 · Later', '', '- **Later** After the section.', ''];
+  const first = ['## [0.1.0-pre.1] - 2026-11-17 · First', '', '- **Send now** It sends.', ''];
+  const releases = parseChangelog([...dated, ...first].join('\n'));
+  // make install on main: the version is the newest one named, and the notes above it are not its problem.
+  assert.equal(sourceVersion(releases), '0.1.0-pre.1');
+  assert.equal(notesVersion(releases, '0.1.0-pre.1', { source: true }), '0.1.0-pre.1');
+  // make release of the same version would publish notes without them: refused.
+  assert.throws(() => notesVersion(releases, '0.1.0-pre.1'), /dated sections above 0\.1\.0-pre\.1's \(2026-11-18\.1\)/);
+  // A test version borrows the newest version's notes; a version with no section is refused either way.
+  assert.equal(notesVersion(releases, '0.1.0-pre.9'), '0.1.0-pre.1');
+  assert.throws(() => notesVersion(releases, '0.2.0'), /no section for 0\.2\.0/);
+  assert.throws(() => notesVersion(releases, '0.2.0', { source: true }), /no section for 0\.2\.0/);
+  // The changelog as it stands, whatever has landed above its last version: make install builds.
+  const current = parseChangelog(await readFile(changelogPath, 'utf8'));
+  const version = sourceVersion(current);
+  assert.equal(notesVersion(current, version, { source: true }), version);
+});
+
+test('the agent browser service ships: its packages are resolved for the runtime and listed in the notices', async () => {
+  const { productionPackages } = await import('./packages.mjs');
+  const { NPM_WORKSPACES } = await import('./notices.mjs');
+  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const packages = productionPackages(root, BROWSER);
+  // The Runner finds playwright-core beside the service (availability.go) to
+  // tell whether Chromium is installed and to install it: it must be at the
+  // top of the service's node_modules, with the CLI and the browser pins.
+  const core = packages.find(p => p.name === 'playwright-core');
+  assert.equal(core?.path, 'playwright-core');
+  const pinned = JSON.parse(await readFile(new URL(`../../${BROWSER}/package.json`, import.meta.url), 'utf8')).dependencies['playwright-core'];
+  assert.equal(core.version, pinned);
+  for (const file of ['cli.js', 'browsers.json']) assert.ok((await readFile(`${core.dir}/${file}`)).length, file);
+  assert.ok(NPM_WORKSPACES[BROWSER], 'the browser service is not in the third-party notices');
 });

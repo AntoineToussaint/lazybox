@@ -64,9 +64,9 @@ func init() {
 type standaloneOptions struct {
 	state, config, worktrees, actions, restartRequest string
 	worker, node, web, cliDir, claude, docs           string
-	// browserWorker is the agent browser service (BROWSER.md); the installer
-	// does not ship it yet, so an installed Runner has no agent browser unless
-	// this names one.
+	// browserWorker is the agent browser service (BROWSER.md): the one the
+	// release ships, like the Claude worker. Its Chromium is installed from
+	// Settings → Browser, not shipped.
 	browserWorker          string
 	supervised, keepAgents bool
 }
@@ -83,9 +83,9 @@ func parseStandalone(args []string, getenv func(string) string, runtime *install
 		return fallback
 	}
 	o := standaloneOptions{}
-	var worker, node, web, cliDir, claude, docs string
+	var worker, browserWorker, node, web, cliDir, claude, docs string
 	if runtime != nil {
-		worker, node, web, cliDir = runtime.Worker(), runtime.Node(), runtime.Web(), runtime.Bin()
+		worker, browserWorker, node, web, cliDir = runtime.Worker(), runtime.BrowserWorker(), runtime.Node(), runtime.Web(), runtime.Bin()
 		if _, err := os.Stat(runtime.ClaudeBinary()); err == nil {
 			claude = runtime.ClaudeBinary()
 		}
@@ -102,7 +102,7 @@ func parseStandalone(args []string, getenv func(string) string, runtime *install
 	flags.StringVar(&o.restartRequest, "restart-request", paths.RestartRequest, "where Restart Runner records its request (with --supervised)")
 	flags.StringVar(&o.worker, "worker", pick("LAZYBOX_V2_WORKER", worker), "Claude SDK worker (dist/main.js)")
 	flags.StringVar(&o.node, "node", pick("LAZYBOX_V2_NODE", node), "Node that runs the worker")
-	flags.StringVar(&o.browserWorker, "browser-worker", getenv("LAZYBOX_V2_BROWSER_WORKER"), "agent browser service (workers/browser/dist/main.js); empty: agents get no browser")
+	flags.StringVar(&o.browserWorker, "browser-worker", pick("LAZYBOX_V2_BROWSER_WORKER", browserWorker), "agent browser service (dist/main.js, with its playwright-core beside it)")
 	flags.StringVar(&o.web, "web", pick("LAZYBOX_V2_WEB_DIR", web), "phone app the device gateway serves")
 	flags.StringVar(&o.cliDir, "cli-dir", pick("LAZYBOX_V2_CLI_DIR", cliDir), "directory of the lazybox CLI agents and hooks run")
 	flags.StringVar(&o.claude, "claude", pick("LAZYBOX_V2_CLAUDE_BINARY", claude), "Claude Code executable (default: the one the SDK ships)")

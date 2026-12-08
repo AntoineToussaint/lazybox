@@ -707,7 +707,8 @@ and linux/arm64, test files included. Nothing was run on Linux.
    - `adapters/codex/account.go`: Keychain on macOS, `~/.codex/auth.json` on
      Linux;
    - `homes.go`: `xdg-open`, which is host-local and not offered remotely;
-   - `browser/availability.go`: Chromium on Linux, plus `playwright
+   - `browser/availability.go`: Chromium on Linux (the bundle ships the
+     browser service; Install Chromium downloads it), plus `playwright
      install-deps`, which needs `sudo`;
    - `agentshell/probe.go`;
    - `power/manifest.go`.

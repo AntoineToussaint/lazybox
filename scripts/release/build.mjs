@@ -31,7 +31,8 @@
 // no updater at all (no key, no feed: it updates with `make update`), and a
 // runtime/SOURCE.json naming the commit and checkout it was built from. No
 // disk image, feed, cask or checksums. The version defaults to the newest
-// one CHANGELOG.md names.
+// one CHANGELOG.md names; dated sections above it do not stop the build
+// (notesVersion).
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createHash, createPublicKey, verify as verifySignature } from 'node:crypto';
@@ -162,6 +163,24 @@ export function sourceVersion(releases) {
   const found = releases.find(r => versionPattern.test(r.id))?.id;
   if (!found) throw new Error('CHANGELOG.md names no version (## [x.y.z] - date · title)');
   return found;
+}
+
+/**
+ * Which CHANGELOG.md section a build's notes come from. A release needs its
+ * own section (a prerelease label without one is a test version and borrows
+ * the newest version's), with no dated sections above it: its notes start at
+ * its section and would leave them out. A build from source publishes no
+ * notes and carries the newest version the changelog names, above which
+ * dated sections land between releases (CHANGELOG.md's preface): that is the
+ * normal state of main, so it never blocks `make install`.
+ */
+export function notesVersion(releases, version, { source = false } = {}) {
+  const prerelease = version.includes('-');
+  const noteVersion = releases.some(r => r.id === version) ? version : prerelease ? releases.find(r => versionPattern.test(r.id))?.id : undefined;
+  if (!noteVersion) throw new Error(`CHANGELOG.md has no section for ${version}; add "## [${version}] - YYYY-MM-DD · Title" at the top, then run node scripts/release/changelog.mjs --write`);
+  const unfolded = noteVersion === version && !source ? unfoldedAbove(releases, version) : [];
+  if (unfolded.length) throw new Error(`CHANGELOG.md has dated sections above ${version}'s (${unfolded.join(', ')}), which its release notes would leave out: fold them into its section, then node scripts/release/changelog.mjs --write`);
+  return noteVersion;
 }
 
 /** runtime/SOURCE.json: what a build from source was built from, for About and `make update`. */
@@ -340,15 +359,40 @@ async function bundleWorker(runtime, { claudeCode = true, platform = ARCH.node, 
   // Resolved from package.json and node_modules (packages.mjs), not from
   // `npm ls` text, which hides UUID-looking path segments as ***.
   const packages = workerPackages(productionPackages(root, WORKER), { claudeCode });
+  await copyPackages(packages, worker);
+  if (claudeCode && !packages.some(p => p.name === `@anthropic-ai/claude-agent-sdk-${platform}`)) throw new Error(`The Claude Agent SDK for ${platform} is not installed; run npm ci on this platform`);
+  return packages.length;
+}
+
+/** Copies packages (productionPackages) into dir/node_modules, each at the path Node resolves it from. */
+async function copyPackages(packages, dir) {
   const placed = new Map();
   for (const p of packages) {
-    if (placed.has(p.path)) throw new Error(`${p.name}@${p.version} and ${placed.get(p.path)} both belong at worker/node_modules/${p.path}`);
+    if (placed.has(p.path)) throw new Error(`${p.name}@${p.version} and ${placed.get(p.path)} both belong at ${basename(dir)}/node_modules/${p.path}`);
     placed.set(p.path, `${p.name}@${p.version}`);
-    // Each package without its own node_modules: the ones in it that the
-    // worker needs are in the list, at their own paths.
-    await cp(p.dir, join(worker, 'node_modules', p.path), { recursive: true, filter: source => basename(source) !== '.bin' && !relative(p.dir, source).split('/').includes('node_modules') });
+    // Each package without its own node_modules: the ones in it that are
+    // needed are in the list, at their own paths.
+    await cp(p.dir, join(dir, 'node_modules', p.path), { recursive: true, filter: source => basename(source) !== '.bin' && !relative(p.dir, source).split('/').includes('node_modules') });
   }
-  if (claudeCode && !packages.some(p => p.name === `@anthropic-ai/claude-agent-sdk-${platform}`)) throw new Error(`The Claude Agent SDK for ${platform} is not installed; run npm ci on this platform`);
+}
+
+export const BROWSER = 'workers/browser';
+
+/**
+ * The agent browser service (BROWSER.md), built by `npm run build:worker`
+ * with the Claude worker, and the playwright-core it resolves beside it:
+ * runtime/browser/dist/main.js is what `lazybox-runner serve` runs by default
+ * (installation.Layout.BrowserWorker). Its Chromium is not bundled: Settings →
+ * Browser installs it in one click (InstallBrowser), with this playwright-core,
+ * into Playwright's cache. Nothing here is platform-specific.
+ */
+async function bundleBrowser(runtime) {
+  const browser = join(runtime, 'browser');
+  await cp(join(root, BROWSER, 'dist'), join(browser, 'dist'), { recursive: true, filter: source => !source.endsWith('.test.js') && !source.endsWith('.d.ts') });
+  await cp(join(root, BROWSER, 'package.json'), join(browser, 'package.json'));
+  const packages = productionPackages(root, BROWSER);
+  if (!packages.some(p => p.name === 'playwright-core')) throw new Error('playwright-core is not installed for the agent browser service; run npm ci');
+  await copyPackages(packages, browser);
   return packages.length;
 }
 
@@ -455,6 +499,7 @@ async function populateLinuxRuntime(runtime, version, arch) {
   await buildGo(runtime, version, { goos: 'linux', goarch: arch.go });
   const nodeVersion = await fetchNode(runtime, arch.node);
   const packages = await bundleWorker(runtime, { claudeCode: false, platform: arch.node, build: false });
+  await bundleBrowser(runtime);
   await cp(join(root, 'apps/web/dist'), join(runtime, 'web'), { recursive: true });
   await copyDocs(runtime);
   await writeFile(join(runtime, 'VERSION'), version + '\n');
@@ -508,7 +553,7 @@ async function buildLinuxBundles({ version, out, stage, notices }) {
       await writeFile(join(out, file + '.sha256'), sumsText([[file, sum]]));
       artifacts.push([file, sum]);
     }
-    console.log(`  linux-${arch.name}: ${names.runner}, ${names.cli} (${packages} worker packages, without Claude Code)`);
+    console.log(`  linux-${arch.name}: ${names.runner}, ${names.cli} (${packages} worker packages, the agent browser service, without Claude Code)`);
   }
   const template = await readFile(join(root, 'packaging/homebrew/lazybox-runner.rb.tmpl'), 'utf8');
   const sums = new Map(artifacts);
@@ -573,12 +618,8 @@ async function main() {
 
   step('Release notes');
   if (await readFile(releaseNotesPath, 'utf8') !== renderReleaseNotes(releases)) throw new Error('packages/surfaces/src/release-notes.ts does not match CHANGELOG.md: run node scripts/release/changelog.mjs --write and commit');
-  const prerelease = version.includes('-');
-  const noteVersion = releases.some(r => r.id === version) ? version : prerelease ? releases.find(r => versionPattern.test(r.id))?.id : undefined;
-  if (!noteVersion) throw new Error(`CHANGELOG.md has no section for ${version}; add "## [${version}] - YYYY-MM-DD · Title" at the top, then run node scripts/release/changelog.mjs --write`);
+  const noteVersion = notesVersion(releases, version, { source: options.source });
   if (noteVersion !== version) console.log(`  ${version} is a test version: using the notes of ${noteVersion}.`);
-  const unfolded = noteVersion === version ? unfoldedAbove(releases, version) : [];
-  if (unfolded.length) throw new Error(`CHANGELOG.md has dated sections above ${version}'s (${unfolded.join(', ')}), which its release notes would leave out: fold them into its section, then node scripts/release/changelog.mjs --write`);
 
   const key = options.source ? { pubkey: undefined, env: {}, kind: 'none' } : await updaterKey(options.publishable);
 
@@ -587,13 +628,14 @@ async function main() {
     await run(process.execPath, ['scripts/release-gates.mjs', 'run', 'release', '--report', join(cache, `gates-${version}.json`)]);
   }
 
-  step('Runtime: Runner, CLI, Node, Claude worker, phone app');
+  step('Runtime: Runner, CLI, Node, Claude worker, agent browser service, phone app');
   await rm(stage, { recursive: true, force: true });
   await mkdir(join(runtime, 'bin'), { recursive: true });
   await run('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund']);
   await buildGo(runtime, version);
   const nodeVersion = await fetchNode(runtime);
   const packages = await bundleWorker(runtime, { claudeCode: options.claudeCode });
+  await bundleBrowser(runtime);
   await run('npm', ['run', 'build:web']);
   await cp(join(root, 'apps/web/dist'), join(runtime, 'web'), { recursive: true });
   // The documentation Ask Lazybox reads (the app bundles its own copy for
@@ -606,7 +648,7 @@ async function main() {
     await writeFile(join(runtime, 'SOURCE.json'), JSON.stringify(sourceManifest({ commit, dirty, checkout: root }), null, 2) + '\n');
   }
   for (const exe of ['bin/lazybox', 'bin/lazybox-runner', 'node/bin/node']) await chmod(join(runtime, exe), 0o755);
-  console.log(`  Node ${nodeVersion}, ${packages} worker packages${options.claudeCode ? ', Claude Code included' : ', without Claude Code (the person installs it)'}`);
+  console.log(`  Node ${nodeVersion}, the agent browser service (Chromium installs from Settings → Browser), ${packages} worker packages${options.claudeCode ? ', Claude Code included' : ', without Claude Code (the person installs it)'}`);
   const signatures = await signRuntime(runtime, plan);
 
   step('Third-party notices');

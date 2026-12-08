@@ -84,7 +84,7 @@ func TestAvailabilitySaysWhyAgentsCannotBrowseAndHowToFixIt(t *testing.T) {
 
 	// No service: unavailable, and why.
 	none := newManager(t, func(c *Config) { c.Script = "" })
-	if a := none.Availability(); a.State != AvailabilityUnavailable || !strings.Contains(a.Problem, "developer-build feature") {
+	if a := none.Availability(); a.State != AvailabilityUnavailable || !strings.Contains(a.Problem, "without the agent browser service") {
 		t.Fatalf("no service: %+v", a)
 	}
 }

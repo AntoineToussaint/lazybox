@@ -75,7 +75,7 @@ builds require the production updater key. Only a tag push publishes.
 | `lazybox-runner.rb` | The Linux formula with checksums for both Runner bundles |
 | `RELEASE_NOTES.md` | The GitHub release body, from the changelog |
 | `THIRD_PARTY_NOTICES.txt` | Every bundled component's licence (below); also in the app and on the disk image |
-| `lazybox-runner-<v>-linux-{x64,arm64}.tar.gz` and `.sha256` | The Runner for a Linux machine: the app's `runtime/` tree without the app (static Runner and CLI, the pinned Node's official Linux build, the Claude worker without Claude Code, the phone app, the docs, the notices), with a `SHA256SUMS` of every file inside, all at the top level: the bundle `lazybox remote add --bundle` uploads. `node scripts/release/build.mjs --linux-only --version <v>` builds just these, on any OS |
+| `lazybox-runner-<v>-linux-{x64,arm64}.tar.gz` and `.sha256` | The Runner for a Linux machine: the app's `runtime/` tree without the app (static Runner and CLI, the pinned Node's official Linux build, the Claude worker without Claude Code, the agent browser service, the phone app, the docs, the notices), with a `SHA256SUMS` of every file inside, all at the top level: the bundle `lazybox remote add --bundle` uploads. `node scripts/release/build.mjs --linux-only --version <v>` builds just these, on any OS |
 | `lazybox-cli-<v>-linux-{x64,arm64}.tar.gz` and `.sha256` | The CLI alone |
 | `SHA256SUMS` | Checksums of everything above |
 | `release.json` | How it was built: signing, notarization, updater key, Node, each runtime binary's signer |
@@ -98,6 +98,7 @@ Inside the app, `Contents/Resources/runtime/`:
 | `bin/lazybox`, `bin/lazybox-runner` | Go, `GOARCH=arm64`, `-trimpath`, version stamped (`internal/version`) |
 | `node/bin/node` | Node pinned in [`scripts/release/node.json`](scripts/release/node.json), checksum-verified |
 | `worker/` | The compiled Claude worker and exactly the production packages the lockfile resolved for it, including the Claude Code the SDK ships unless the build says `--without-claude-code` (below) |
+| `browser/` | The compiled agent browser service and the `playwright-core` it runs, which also installs its Chromium from Settings → Browser ([BROWSER.md](BROWSER.md)). Chromium itself is not in the app |
 | `web/` | The phone app the device gateway serves |
 
 `Contents/Resources/THIRD_PARTY_NOTICES.txt` (and the same file on the disk

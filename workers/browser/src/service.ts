@@ -336,7 +336,7 @@ function validPolicy(policy: Partial<Policy> | undefined): Policy {
 /** A launch failure in words the person can act on. */
 export function launchProblem(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
-  if (/Executable doesn't exist|browserType\.launch.*ENOENT|Looks like Playwright/i.test(text)) return 'Chromium for the agent browser is not installed. Run `make browser` to install it.';
+  if (/Executable doesn't exist|browserType\.launch.*ENOENT|Looks like Playwright/i.test(text)) return 'Chromium for the agent browser is not installed. Install it in Lazybox: Settings → Browser, Install Chromium.';
   if (/ProcessSingleton|profile.*in use|SingletonLock/i.test(text)) return 'Another browser is using this workspace\'s agent browser profile.';
   return `The agent browser could not start: ${reason(error)}`;
 }

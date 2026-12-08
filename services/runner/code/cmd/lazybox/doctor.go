@@ -165,6 +165,11 @@ func (c *cli) diagnose(ctx context.Context) []check {
 	} else {
 		add(check{ID: "worker", Title: "Claude worker", Status: checkOK, Detail: "bundled"})
 	}
+	if _, err := os.Stat(in.Layout.BrowserWorker()); err != nil {
+		add(check{ID: "browser", Title: "Agent browser", Status: checkFail, Detail: err.Error(), Fix: "Reinstall Lazybox"})
+	} else {
+		add(check{ID: "browser", Title: "Agent browser", Status: checkOK, Detail: "bundled (its Chromium installs from Settings → Browser)"})
+	}
 	servicePath := report.Path
 	if servicePath == "" {
 		servicePath = c.getenv("PATH")

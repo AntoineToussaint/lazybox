@@ -23,10 +23,10 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
-## [2026-12-08.5] - 2026-12-08 · Edit prompts with pasted text
+## [2026-12-08.5] - 2026-12-08 · Keep message editing reachable
 
 - **Edit messages with attachments** Edit stays available on messages with pasted text, supported images or PDFs. Their retained contents are loaded before editing changes the conversation and sent with the revised prompt. An unavailable attachment leaves the original history intact.
-- **Message actions fit narrow bubbles** Edit, restart and copy wrap onto another line when needed, keeping them reachable on short messages and in narrow conversation panes.
+- **Short messages keep a full-width box** Every message box fills the conversation column, so short text does not shrink the space for Edit, restart and copy. Actions wrap when the conversation pane itself is narrow.
 
 ## [2026-12-08.4] - 2026-12-08 · Reviews and scrolling without loose ends
 

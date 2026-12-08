@@ -239,11 +239,20 @@ try{
   const chat=editPage.locator('.embedded-chat:visible').first();
   const prompt=chat.locator('article.message.operation_accepted').filter({hasText:'Now ship it.'});
   await expect(prompt.getByRole('button',{name:'Edit message'})).toBeVisible();
-  // A short bubble or a narrow chat pane must keep every action reachable.
+  // Short messages fill the conversation column, just like long messages;
+  // shortening the text must never shrink the box around its controls.
   const shortPrompt=chat.locator('article.message.operation_accepted').filter({hasText:'Draft the plan.'});
+  const column=chat.locator('.messages-content');
+  const columnBox=await column.boundingBox();
+  for (const message of [shortPrompt,prompt]) {
+    const box=await message.boundingBox();
+    assert.ok(Math.abs(box.width-columnBox.width)<=1,'short message box must fill the conversation column');
+  }
+  await reviewShot(editPage,{path:'.cache/transcript-polish-full-width-messages.png'});
   for (const width of [260,320,480]) {
-    await shortPrompt.evaluate((node,width)=>{node.style.maxWidth=width+'px';},width);
+    await column.evaluate((node,width)=>{node.style.maxWidth=width+'px';},width);
     await shortPrompt.scrollIntoViewIfNeeded();
+    assert.ok(Math.abs((await shortPrompt.boundingBox()).width-width)<=1,'message box must follow the column width');
     for (const control of await shortPrompt.locator('.message-byline button, .message-byline select, .message-byline summary').all()) {
       const box=await control.boundingBox(),bubble=await shortPrompt.boundingBox();
       assert.ok(box.x>=bubble.x && box.x+box.width<=bubble.x+bubble.width+1,'message action must fit within a narrow bubble');
@@ -253,7 +262,7 @@ try{
     await expect(chat.getByRole('textbox',{name:'Edit message'})).toBeVisible();
     await chat.getByRole('textbox',{name:'Edit message'}).press('Escape');
   }
-  await shortPrompt.evaluate(node=>{node.style.maxWidth='';});
+  await column.evaluate(node=>{node.style.maxWidth='';});
   // Typing with Edit enabled must not re-render the entire transcript for
   // each character. Allow incidental session/fixture updates, but not one
   // render per key (StrictMode doubles that work in this fixture).

@@ -23,10 +23,14 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
-## [2026-12-08.2] - 2026-12-08 · The agent browser in the installed app
+## [2026-12-08.3] - 2026-12-08 · The agent browser in the installed app
 
 - **Agent browser, installed** The installed Lazybox now includes the agent browser, which used to need a developer build. Its Chromium is one click away: Settings → Browser → **Install Chromium** downloads it once, and agents use it without a restart. A conversation started before the update gets it with **Give Claude the browser**.
 - **Install without admin rights** `make install` now builds from main whatever has landed in the changelog since the last version, and uses `~/Applications` by itself on a Mac where you cannot write to `/Applications`; `make update` and `make uninstall` find the copy there.
+## [2026-12-08.2] - 2026-12-08 · Send times on sticky prompts
+
+- **See when you sent a prompt** The preview at the top of the chat shows its send time on the right and stays visible in short windows.
+- **Step back through your prompts** Clicking the preview lands just above that message and shows the preceding prompt in the preview. Long answers keep the correct prompt as their jump target.
 
 ## [2026-12-08.1] - 2026-12-08 · A snippet that finishes the workspace
 

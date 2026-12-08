@@ -9,12 +9,21 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
-    id: '2026-12-08.2',
+    id: '2026-12-08.3',
     date: '2026-12-08',
     title: 'The agent browser in the installed app',
     items: [
       { title: 'Agent browser, installed', body: 'The installed Lazybox now includes the agent browser, which used to need a developer build. Its Chromium is one click away: Settings → Browser → **Install Chromium** downloads it once, and agents use it without a restart. A conversation started before the update gets it with **Give Claude the browser**.' },
       { title: 'Install without admin rights', body: '`make install` now builds from main whatever has landed in the changelog since the last version, and uses `~/Applications` by itself on a Mac where you cannot write to `/Applications`; `make update` and `make uninstall` find the copy there.' },
+    ],
+  },
+  {
+    id: '2026-12-08.2',
+    date: '2026-12-08',
+    title: 'Send times on sticky prompts',
+    items: [
+      { title: 'See when you sent a prompt', body: 'The preview at the top of the chat shows its send time on the right and stays visible in short windows.' },
+      { title: 'Step back through your prompts', body: 'Clicking the preview lands just above that message and shows the preceding prompt in the preview. Long answers keep the correct prompt as their jump target.' },
     ],
   },
   {

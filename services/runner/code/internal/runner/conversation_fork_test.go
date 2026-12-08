@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -46,7 +47,7 @@ func TestForkBoundaryExcludesLaterAndQueuedPrompts(t *testing.T) {
 		{Type: "turn_started", TurnID: "two"},
 		reply("two", "second reply"),
 		end("two", "queued"),
-		prompt("third", "later prompt"),
+		{Type: "operation_accepted", OperationID: "third", Text: "later prompt", Data: json.RawMessage(`{"files":[{"name":"pasted.txt","path":"/retained/pasted.txt"}]}`)},
 	} {
 		if _, err := spool.Append(event); err != nil {
 			t.Fatal(err)

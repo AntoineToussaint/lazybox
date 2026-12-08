@@ -23,6 +23,12 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-08.5] - 2026-12-08 · Keep message editing reachable
+
+- **Edit messages with attachments** Edit stays available on messages with pasted text, supported images or PDFs. Their retained contents are loaded before editing changes the conversation and sent with the revised prompt. An unavailable attachment leaves the original history intact.
+- **Short messages keep a full-width box** Every message box fills the conversation column, so short text does not shrink the space for Edit, restart and copy. Actions wrap when the conversation pane itself is narrow.
+- **Sent messages keep their line breaks** Newlines inside your paragraphs stay visible instead of being collapsed into spaces by Markdown styling.
+
 ## [2026-12-08.4] - 2026-12-08 · Reviews and scrolling without loose ends
 
 - **Scrolling up a long conversation keeps its pace** On a slow machine, wheeling up through history no longer jumps a few hundred pixels further than you scrolled when Lazybox refines its estimate of the messages' heights, and no wheel step is lost when earlier messages load in on the way.

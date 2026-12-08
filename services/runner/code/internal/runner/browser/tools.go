@@ -294,15 +294,20 @@ func (m *Manager) permitted(ctx context.Context, b *conv, raw, reason string) (*
 		}
 		return nil, err
 	}
+	reason = strings.TrimSpace(reason)
+	if len([]rune(reason)) > 500 {
+		reason = string([]rune(reason)[:500])
+	}
+	// A host on a private network is the person's to approve first, whatever
+	// the site rules say (allow-list, browse freely, YOLO).
+	if err = m.privateGate(ctx, b, u, reason); err != nil {
+		return nil, err
+	}
 	m.mu.Lock()
 	allowed := m.allowedLocked(b, u)
 	m.mu.Unlock()
 	if allowed {
 		return u, nil
-	}
-	reason = strings.TrimSpace(reason)
-	if len([]rune(reason)) > 500 {
-		reason = string([]rune(reason)[:500])
 	}
 	answer := m.ask(ctx, b, Request{Kind: "site", URL: u.String(), Origin: Origin(u), Reason: reason})
 	if !answer.allow {
@@ -521,6 +526,16 @@ func (m *Manager) Control(ctx context.Context, c Caller, action, raw string) (St
 			u, err := m.parseURL(ctx, workspace, raw)
 			if err != nil {
 				return State{}, err
+			}
+			// The person's own navigation does not wait on a card: they are told
+			// where to approve the host.
+			m.mu.Lock()
+			approved := m.privateHostLocked(u.Hostname())
+			m.mu.Unlock()
+			if address := ""; !approved {
+				if address = m.privateAddress(ctx, u); address != "" {
+					return State{}, fmt.Errorf("%s is on a private network (%s). Add it under Settings → Browser → Private-network hosts to open it", u.Hostname(), address)
+				}
 			}
 			params["url"], summary = u.String(), "You went to "+Site(u)
 		}

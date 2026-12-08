@@ -6,7 +6,7 @@ import type { ActParams, CloseParams, CloseProfileParams, InputParams, OpenParam
 import { AgentBrowser, reason, shortURL, type Host } from './browser.js';
 import { signInGuardScript, signInHeldBinding } from './sign-in-guard.js';
 import { judgeURL, originOf } from './policy.js';
-import { GateProxy } from './proxy.js';
+import { GateProxy, type Network } from './proxy.js';
 
 /** The Runner, as the service sees it. */
 export type Runner = {
@@ -47,7 +47,7 @@ export class BrowserService {
   private recentBlocks = new Map<string, number>();
   private blockCounts = new Map<string, { minute: number; count: number }>();
 
-  constructor(private runner: Runner, private launch: { executablePath?: string } = {}) {}
+  constructor(private runner: Runner, private launch: { executablePath?: string; network?: Network } = {}) {}
 
   /** Dispatches one Runner request. */
   handle(method: string, params: any): Promise<unknown> {
@@ -126,13 +126,20 @@ export class BrowserService {
     await mkdir(dir, { recursive: true, mode: 0o700 });
     const profile = { dir, policy, browsers: new Set<AgentBrowser>(), closing: false, strays: [], unclaimed: [] } as unknown as Profile;
     profile.proxy = new GateProxy(() => profile.policy, refusal => {
-      if (profile.lastActive) this.log(profile.lastActive, 'blocked', `Blocked ${refusal.host}:${refusal.port}: ${refusal.reason}`);
+      if (!profile.lastActive) return;
+      profile.lastActive.refusal = refusal;
+      this.log(profile.lastActive, 'blocked', `Blocked ${refusal.host}:${refusal.port}: ${refusal.reason}`);
     }, async port => {
       const browser = profile.lastActive;
       if (!browser) return false;
       const reply = await this.runner.request('preview_port', { browser: browser.id, port });
       return reply?.allow === true;
-    });
+    }, async host => {
+      const browser = profile.lastActive;
+      if (!browser) return false;
+      const reply = await this.runner.request('private_host', { browser: browser.id, host });
+      return reply?.allow === true;
+    }, this.launch.network);
     const server = await profile.proxy.listen();
     try {
       profile.context = await chromium.launchPersistentContext(dir, {

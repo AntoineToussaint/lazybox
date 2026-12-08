@@ -65,6 +65,11 @@ test('a browser request reads as what the agent wants, with the choices it offer
   const download = browserRequestOf(event({ id: 'b2', kind: 'download', url: 'https://example.com/r.pdf', origin: 'https://example.com', fileName: 'report.pdf' }));
   assert.equal(browserRequestHeading(download, 'Claude'), 'Claude wants to download report.pdf');
   assert.deepEqual(decisionRows(download, 'Claude').map(r => r.decision), ['once', 'deny']);
+  // A host on a private network: allowed as that exact host, kept, or denied; never "once".
+  const intranet = browserRequestOf(event({ id: 'b5', kind: 'private_host', url: 'https://iam.corp.example/identityiq', origin: 'https://iam.corp.example', address: '100.64.1.12' }));
+  assert.equal(intranet.address, '100.64.1.12');
+  assert.equal(browserRequestHeading(intranet, 'Claude'), 'Claude wants to open iam.corp.example, on a private network');
+  assert.deepEqual(decisionRows(intranet, 'Claude').map(r => [r.decision, r.key]), [['always', 'y'], ['deny', 'n']]);
   assert.equal(browserRequestSummary(event({ id: 'b3', kind: 'sign_in', origin: 'https://app.example.com' })), 'Sign in on app.example.com');
   const fill = browserRequestOf(event({ id: 'b4', kind: 'login_fill', origin: 'https://app.example.com', permission: 'yolo' }));
   assert.equal(browserRequestHeading(fill, 'Claude'), 'Allow this 1Password fill on app.example.com?');

@@ -29,6 +29,8 @@ export function BrowserSettingsPanel() {
   const [status, setStatus] = useState('');
   const [site, setSite] = useState('');
   const [siteError, setSiteError] = useState('');
+  const [privateHost, setPrivateHost] = useState('');
+  const [privateError, setPrivateError] = useState('');
   const [clearing, setClearing] = useState<BrowserWorkspaceSites>();
   // The Chromium install whose output shows here: the one started now, else the Runner's latest.
   const [install, setInstall] = useState('');
@@ -83,6 +85,15 @@ export function BrowserSettingsPanel() {
     setSiteError('');
     if (await save(from => ({ allowedSites: [...from.allowedSites.filter(s => s !== result.site), result.site] }), `${result.site} allowed`)) setSite('');
   };
+  const addPrivateHost = async (event: FormEvent) => {
+    event.preventDefault();
+    const host = privateHost.trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/[/:?#].*$/, '').replace(/\.$/, '');
+    if (!/^(?=.{1,253}$)[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) || /^[0-9.]+$/.test(host)) { setPrivateError('Enter one exact host name, such as intranet.example.com. No wildcard, address or port.'); return; }
+    if (current.current?.privateHosts.includes(host)) { setPrivateError(`${host} is already allowed.`); return; }
+    setPrivateError('');
+    if (await save(from => ({ privateHosts: [...from.privateHosts, host] }), `${host} allowed on the private network`)) setPrivateHost('');
+  };
+  const removePrivateHost = (removed: string) => void save(from => ({ privateHosts: from.privateHosts.filter(h => h !== removed) }), `${removed} removed`);
   const removeSite = (removed: string) => void save(from => ({ allowedSites: from.allowedSites.filter(s => s !== removed) }), `${removed} removed`);
   const removeWorkspaceSite = (workspace: BrowserWorkspaceSites, removed: string) =>
     void save(from => ({ workspaces: from.workspaces.map(w => w.collectionId === workspace.collectionId ? { ...w, sites: w.sites.filter(s => s !== removed) } : w) }), `${removed} removed from ${workspace.name || 'the workspace'}`);
@@ -113,6 +124,17 @@ export function BrowserSettingsPanel() {
           <button type="submit" disabled={!site.trim()}><Icon name="plus" size={13}/> Allow</button>
         </form>
         {siteError && <p id="browser-site-error" className="settings-error" role="alert">{siteError}</p>}
+      </SettingsGroup>
+      <SettingsGroup title="Private-network hosts" description="Agent browsers do not reach private networks: a host whose name resolves to a company-network or VPN address is blocked unless it is listed here. Exact host names only. This computer, link-local addresses and Lazybox itself are never reachable.">
+        {settings.privateHosts.length > 0 ? <ul className="browser-sites" aria-label="Private-network hosts">
+          {settings.privateHosts.map(value => <li key={value}><Icon name="shield" size={13}/><span className="mono">{value}</span>
+            <button type="button" className="icon-button" aria-label={`Remove ${value}`} title="Remove" onClick={() => removePrivateHost(value)}><Icon name="close" size={12}/></button></li>)}
+        </ul> : <p className="browser-sites-empty">None. An agent that opens one asks you first, naming the host and its address.</p>}
+        <form className="browser-site-add" onSubmit={addPrivateHost}>
+          <input aria-label="Private-network host to allow" aria-invalid={!!privateError || undefined} aria-describedby={privateError ? 'browser-private-error' : undefined} className="mono" placeholder="intranet.example.com" spellCheck={false} autoCapitalize="off" value={privateHost} onChange={event => { setPrivateHost(event.target.value); setPrivateError(''); }}/>
+          <button type="submit" disabled={!privateHost.trim()}><Icon name="plus" size={13}/> Allow</button>
+        </form>
+        {privateError && <p id="browser-private-error" className="settings-error" role="alert">{privateError}</p>}
       </SettingsGroup>
       <SettingsGroup title="Downloads and the panel">
         <SettingsRow label="Downloads" htmlFor="browser-downloads" description="A file a page sends. Allowed files are saved where the agent can read them; nothing is opened or run.">

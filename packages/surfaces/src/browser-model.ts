@@ -114,16 +114,16 @@ export const mouseButton = (button: number): 'left' | 'middle' | 'right' => butt
 
 // ───────────── Requests ─────────────
 
-export type BrowserRequestKind = 'site' | 'download' | 'sign_in' | 'login_fill';
-export type BrowserRequestView = { workspace: string; id: string; kind: BrowserRequestKind; url: string; origin: string; host: string; reason: string; fileName: string; permission: string; agentName: string };
+export type BrowserRequestKind = 'site' | 'download' | 'sign_in' | 'login_fill' | 'private_host';
+export type BrowserRequestView = { workspace: string; id: string; kind: BrowserRequestKind; url: string; origin: string; host: string; reason: string; fileName: string; permission: string; agentName: string; /** private_host: the private-network address the host resolved to. */ address: string };
 const text = (value: unknown) => typeof value === 'string' ? value : '';
 /** A pending "browser_request" entry, its provider data read. */
 export function browserRequestOf(request: AgentEvent): BrowserRequestView {
   const data = providerData(request.providerDataJson);
-  const kind = (['site', 'download', 'sign_in', 'login_fill'] as const).find(k => k === data.kind) || 'site';
+  const kind = (['site', 'download', 'sign_in', 'login_fill', 'private_host'] as const).find(k => k === data.kind) || 'site';
   const url = text(data.url), origin = text(data.origin);
   const host = pageOrigin(origin || url)?.host || origin || url;
-  return { workspace: text(data.collectionId), id: text(data.id) || request.requestId, kind, url, origin, host, reason: text(data.reason), fileName: text(data.fileName), permission: text(data.permission), agentName: text(data.agentName) };
+  return { workspace: text(data.collectionId), id: text(data.id) || request.requestId, kind, url, origin, host, reason: text(data.reason), fileName: text(data.fileName), permission: text(data.permission), agentName: text(data.agentName), address: text(data.address) };
 }
 /** The request in one line, for the inbox and the status: "Open example.com". */
 export function browserRequestSummary(request: AgentEvent): string {
@@ -131,6 +131,7 @@ export function browserRequestSummary(request: AgentEvent): string {
   if (view.kind === 'download') return `Download ${view.fileName || 'a file'}${view.host ? ` from ${view.host}` : ''}`;
   if (view.kind === 'login_fill') return `Fill with 1Password on ${view.host}`;
   if (view.kind === 'sign_in') return `Sign in on ${view.host || 'a site'}`;
+  if (view.kind === 'private_host') return `Open ${view.host || 'a site'} on a private network`;
   return `Open ${view.host || 'a site'}`;
 }
 /** The card's heading. */
@@ -138,9 +139,10 @@ export function browserRequestHeading(view: BrowserRequestView, agent: string): 
   if (view.kind === 'download') return `${agent} wants to download ${view.fileName || 'a file'}`;
   if (view.kind === 'login_fill') return `Allow this 1Password fill on ${view.host}?`;
   if (view.kind === 'sign_in') return `${agent} wants to sign in on ${view.host || 'this site'}`;
+  if (view.kind === 'private_host') return `${agent} wants to open ${view.host || 'a site'}, on a private network`;
   return `${agent} wants to open ${view.host || 'a site'}`;
 }
-export type BrowserDecision = 'once' | 'conversation' | 'workspace' | 'workspace_previews' | 'deny';
+export type BrowserDecision = 'always' | 'once' | 'conversation' | 'workspace' | 'workspace_previews' | 'deny';
 export type DecisionRow = { decision: BrowserDecision; label: string; detail: string; key: string; tone: 'allow' | 'always' | 'deny' };
 /** The choices a request offers, with their keys. */
 export function decisionRows(view: BrowserRequestView, agent: string): DecisionRow[] {
@@ -152,6 +154,7 @@ export function decisionRows(view: BrowserRequestView, agent: string): DecisionR
   ];
   if (view.kind === 'sign_in') return [{ decision: 'once', label: 'Allow this sign-in', detail: 'Submits the form once; the password stays in the page', key: 'y', tone: 'allow' }, deny];
   const host = view.host || 'this site';
+  if (view.kind === 'private_host') return [{ decision: 'always', label: 'Allow this host', detail: `Only ${host}; remove it in Settings → Browser`, key: 'y', tone: 'always' }, deny];
   return [
     { decision: 'once', label: 'Allow once', detail: `This visit to ${host}`, key: 'y', tone: 'allow' },
     { decision: 'conversation', label: 'Allow for this conversation', detail: `${host}, until this conversation ends`, key: 'c', tone: 'always' },

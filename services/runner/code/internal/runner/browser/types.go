@@ -76,8 +76,11 @@ type Event struct {
 // Request is a site, download or sign-in waiting for the person.
 type Request struct {
 	ID, Session, Conversation, Workspace string
-	// Kind: site | download | sign_in.
+	// Kind: site | download | sign_in | login_fill | private_host (a host
+	// name that resolves to a private-network address; Address is one it
+	// resolved to).
 	Kind, URL, Origin, Reason, FileName string
+	Address                             string
 	Permission, Agent                   string
 	Created                             time.Time
 }

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -176,7 +177,9 @@ func newManager(t *testing.T, change ...func(*Config)) *Manager {
 		t.Fatal(err)
 	}
 	cfg := Config{Node: exe, Script: "-test.run=^$", Root: t.TempDir(), BlockedHosts: []string{"127.0.0.1:7777"}, Env: append(os.Environ(), "LAZYBOX_FAKE_BROWSER=1"),
-		LoopbackPorts: func(context.Context, string) []int { return []int{5173} }, AskTimeout: 5 * time.Second, HoldTimeout: 5 * time.Second}
+		LoopbackPorts: func(context.Context, string) []int { return []int{5173} }, AskTimeout: 5 * time.Second, HoldTimeout: 5 * time.Second,
+		// No test reads the machine's DNS: every name is public unless a test says otherwise.
+		Resolve: func(context.Context, string) ([]net.IP, error) { return []net.IP{net.ParseIP("93.184.216.34")}, nil }}
 	for _, c := range change {
 		c(&cfg)
 	}

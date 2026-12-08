@@ -1,6 +1,6 @@
 import type { CDPSession, Download, Frame, Locator, Page } from 'playwright-core';
 import type { ActParams, ActResult, Box, InputParams, PageState, Policy } from './protocol.js';
-import { judgeNavigation, judgeURL, originOf } from './policy.js';
+import { bareHost, judgeNavigation, judgeURL, originOf } from './policy.js';
 import { NavigationWatch, navigationWait } from './navigation-watch.js';
 import { capSnapshot, filledTextboxes, hiddenValue, pageLine, quote, refLabels } from './snapshot.js';
 import { armExpression, dropExpression, pendingExpression, releaseExpression, secretFieldSelector } from './sign-in-guard.js';
@@ -86,6 +86,8 @@ export class AgentBrowser {
   denial?: { origin: string; reason: string };
   /** Why the gate refused the page's latest navigation, if it did. */
   blocked = '';
+  /** The gate proxy's latest refusal of a connection, to explain a navigation that failed at the proxy. */
+  refusal?: { host: string; port: number; reason: string };
   closing = false;
   private refs = new Map<string, string>();
   private queue: Promise<unknown> = Promise.resolve();
@@ -520,7 +522,13 @@ export class AgentBrowser {
     const url = p.url || '';
     const verdict = judgeNavigation(this.host.policy(), url);
     if (!verdict.allow) throw new Error(`Not opened: ${verdict.reason}.`);
-    this.denial = undefined; this.blocked = '';
+    this.denial = undefined; this.blocked = ''; this.refusal = undefined;
+    // What the gate proxy said about this address's host, when it refused the connection.
+    const atProxy = () => {
+      let host = '';
+      try { host = bareHost(new URL(url).hostname); } catch { /* judged above */ }
+      return this.refusal?.host === host ? this.refusal.reason : '';
+    };
     const refused = () => {
       const denial = this.denial as { origin: string; reason: string } | undefined;
       if (!denial) return;
@@ -535,6 +543,7 @@ export class AgentBrowser {
       if (this.blocked) { const why = this.blocked; this.blocked = ''; throw new Error(`Lazybox blocked ${url}: ${why}.`); }
       const why = reason(error);
       if (/Download is starting/i.test(why)) return this.result(p, `${url} is a download, not a page. The person decides whether to keep it.`, `Opened a download link`, undefined, false);
+      if (/ERR_BLOCKED_BY_CLIENT|ERR_TUNNEL_CONNECTION_FAILED/.test(why) && atProxy()) throw new Error(`Lazybox blocked ${url}: ${atProxy()}.`);
       if (/ERR_BLOCKED_BY_CLIENT|ERR_TUNNEL_CONNECTION_FAILED/.test(why)) throw new Error(`Lazybox blocked ${url}: agent browsers do not reach this computer's or a private network's addresses.`);
       throw new Error(`Could not open ${url}: ${why}`);
     }

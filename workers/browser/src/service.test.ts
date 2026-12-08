@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import { after, before, describe, it } from 'node:test';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { lookup } from 'node:dns/promises';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { BrowserService, type Runner } from './service.js';
@@ -12,7 +13,7 @@ import type { ActParams, Policy } from './protocol.js';
 class FakeRunner implements Runner {
   asks: { method: string; params: any }[] = [];
   events: { method: string; params: any }[] = [];
-  answers: Record<string, (params: any) => unknown> = { preview_port: () => ({ allow: true }), site: () => ({ allow: true }), download: () => ({ allow: false }), sign_in: () => ({ allow: false }) };
+  answers: Record<string, (params: any) => unknown> = { private_host: () => ({ allow: false }), preview_port: () => ({ allow: true }), site: () => ({ allow: true }), download: () => ({ allow: false }), sign_in: () => ({ allow: false }) };
   request(method: string, params: unknown) { this.asks.push({ method, params }); return Promise.resolve(this.answers[method]?.(params)); }
   emit(method: string, params: unknown) { this.events.push({ method, params }); }
   asked(method: string) { return this.asks.filter(a => a.method === method).map(a => a.params); }
@@ -53,7 +54,14 @@ describe('browser service', () => {
     profile = await mkdtemp(join(tmpdir(), 'lazybox-browser-profile-'));
     downloads = await mkdtemp(join(tmpdir(), 'lazybox-browser-downloads-'));
     runner = new FakeRunner();
-    service = new BrowserService(runner);
+    // Names on a private network, as a company resolver answers them (100.64.0.0/10 is what Zscaler gives);
+    // their addresses are dialled at the fixture, since no test machine serves from them.
+    const names: Record<string, string> = { 'iam.corp.test': '100.64.1.12', 'wiki.corp.test': '10.20.30.40', 'metadata.corp.test': '169.254.169.254', 'self.corp.test': '192.168.77.7', 'mixed.corp.test': '127.0.0.1' };
+    service = new BrowserService(runner, { network: {
+      lookup: async name => names[name] ? [{ address: names[name] }] : lookup(name, { all: true }),
+      ownAddresses: () => ['192.168.77.7'],
+      dial: (address, port) => Object.values(names).includes(address) ? { address: '127.0.0.1', port } : { address, port },
+    } });
     policy = { loopbackPorts: [sites.ports.home, sites.ports.other], blockedHosts: [] };
     const state = await service.open({ browser: 'c1', profile, policy });
     assert.equal(state.url, 'about:blank');
@@ -166,6 +174,37 @@ describe('browser service', () => {
     await service.open({ browser: 'c1', profile, policy: { ...policy, blockedHosts: [`127.0.0.1:${sites.ports.other}`] } });
     await assert.rejects(act({ action: 'navigate', url: `${sites.other}/other` }), /belongs to Lazybox/);
     await service.open({ browser: 'c1', profile, policy });
+  });
+
+  // Regression (2026-12-08): a company site behind Zscaler resolves to 100.64.0.0/10 and was refused before it
+  // loaded, with nothing the person could approve.
+  it('opens a private-network host the person approved, and only that host', async () => {
+    const iam = `http://iam.corp.test:${sites.ports.home}`, wiki = `http://wiki.corp.test:${sites.ports.home}`;
+    const approved = new Set<string>();
+    runner.answers.private_host = p => ({ allow: approved.has(p.host) });
+    await assert.rejects(act({ action: 'navigate', url: `${iam}/` }), /Lazybox blocked .*iam\.corp\.test is on a private network \(100\.64\.1\.12\) and the person has not approved it/);
+    approved.add('iam.corp.test');
+    assert.match((await act({ action: 'navigate', url: `${iam}/` })).text, /Opened "Home"/);
+    assert.deepEqual(runner.asked('private_host').at(-1), { browser: 'c1', host: 'iam.corp.test' });
+    // Another private host stays blocked: typed, as a redirect from the approved one, and as its page's fetch.
+    await assert.rejects(act({ action: 'navigate', url: `${wiki}/` }), /wiki\.corp\.test is on a private network \(10\.20\.30\.40\)/);
+    await assert.rejects(act({ action: 'navigate', url: `${iam}/redirect-to?to=${encodeURIComponent(`${wiki}/`)}` }), /Lazybox blocked .*wiki\.corp\.test is on a private network/);
+    assert.doesNotMatch(await snapshot(), /Fixture home/, 'the refused redirect showed the other host\'s page');
+    const asksBefore = runner.asked('private_host').length;
+    await act({ action: 'navigate', url: `${iam}/fetch-to?to=${encodeURIComponent(`${wiki}/`)}` });
+    // The proxy vets the fetch by its own host and answers it itself: the other host gets no connection.
+    await runner.until(() => runner.asked('private_host').slice(asksBefore).some(p => p.host === 'wiki.corp.test'));
+    assert.ok(runner.logged('blocked').some(s => s.includes('wiki.corp.test')), 'the refused fetch is logged');
+    // Approval never reaches link-local (cloud metadata), loopback or this computer's own addresses.
+    for (const host of ['metadata.corp.test', 'mixed.corp.test', 'self.corp.test']) approved.add(host);
+    await assert.rejects(act({ action: 'navigate', url: `http://metadata.corp.test:${sites.ports.home}/` }), /points to a refused address/);
+    await assert.rejects(act({ action: 'navigate', url: `http://mixed.corp.test:${sites.ports.forbidden}/` }), /points to a refused address/);
+    await assert.rejects(act({ action: 'navigate', url: `http://self.corp.test:${sites.ports.home}/` }), /points to this computer/);
+    // A literal private address is not a host the person can approve.
+    await assert.rejects(act({ action: 'navigate', url: 'http://100.64.1.12/' }), /private or local network/);
+    // An approval the person removes ends with the next connection.
+    approved.clear();
+    await assert.rejects(act({ action: 'navigate', url: `${iam}/form` }), /has not approved it/);
   });
 
   // Regression: request interception does not see redirect hops, and the site was asked about only once the

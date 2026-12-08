@@ -9,6 +9,14 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-08.1',
+    date: '2026-12-08',
+    title: 'A snippet that finishes the workspace',
+    items: [
+      { title: 'Finish', body: 'The new `finish` snippet asks the agent to take the workspace all the way: everything committed, pushed, reviewed, green on the pushed commit and merged, then proves it against the default branch. It keeps going through CI failures and conflicts, never discards work to look clean, and stops only for a decision that is yours, such as merging without your word.' },
+    ],
+  },
+  {
     id: '2026-12-07.4',
     date: '2026-12-07',
     title: 'Switching subscription keeps sub-agents\' work in view',

@@ -23,6 +23,10 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-08.1] - 2026-12-08 · A snippet that finishes the workspace
+
+- **Finish** The new `finish` snippet asks the agent to take the workspace all the way: everything committed, pushed, reviewed, green on the pushed commit and merged, then proves it against the default branch. It keeps going through CI failures and conflicts, never discards work to look clean, and stops only for a decision that is yours, such as merging without your word.
+
 ## [2026-12-07.4] - 2026-12-07 · Switching subscription keeps sub-agents' work in view
 
 - **Switching subscription asks before stopping sub-agents** When sub-agents are still running, Switch subscription says so and offers *Switch when they finish* or *Switch now and stop them*, instead of stopping them silently.

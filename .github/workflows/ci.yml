@@ -163,7 +163,10 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: package-lock.json
+      - name: Use package mirrors that do not depend on the runner's region
+        run: sh scripts/ci-apt-mirrors.sh
       - name: Install verification isolation
+        timeout-minutes: 10
         run: |
           sudo apt-get update
           sudo apt-get install -y bubblewrap apparmor-profiles
@@ -423,7 +426,10 @@ jobs:
         with:
           go-version-file: services/runner/code/go.mod
           cache-dependency-path: services/runner/code/go.sum
+      - name: Use package mirrors that do not depend on the runner's region
+        run: sh scripts/ci-apt-mirrors.sh
       - name: Install verification isolation
+        timeout-minutes: 10
         run: |
           sudo apt-get update
           sudo apt-get install -y bubblewrap apparmor-profiles
@@ -431,6 +437,7 @@ jobs:
           sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
           bwrap --unshare-all --ro-bind / / --proc /proc --dev /dev -- true
       - name: Install the browser the gates drive
+        timeout-minutes: 10
         run: npx playwright install --with-deps webkit
       - name: Warm the mission browser fixture build cache
         working-directory: services/runner/code

@@ -115,7 +115,7 @@ try {
   assert.deepEqual(started().at(-1), {collectionId: 'alpha', sessionId: '', close: 'archive_workspace'});
   assert.equal(f.collections.find(c => c.id === 'alpha').state, 'ready', 'the workspace waits for the review');
   await bar.getByRole('button', {name: 'Archive workspace…', exact: true}).click();
-  await expect(archiveWorkspace).toContainText('This review conversation ends first');
+  await expect(archiveWorkspace).toContainText('This Compound Engineering Session ends first');
   await expect(offer(archiveWorkspace)).toHaveCount(0);
   await archiveWorkspace.locator('footer').getByRole('button', {name: 'Cancel', exact: true}).click();
 

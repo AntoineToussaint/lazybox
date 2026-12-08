@@ -18,7 +18,7 @@ const FINISH: Record<Exclude<LessonClose, ''>, string> = {
 
 /**
  * The review conversation's way to finish the close it was started from: a
- * bar above the chat ("Review done → Delete workspace…") that opens the
+ * bar above the chat ("Session done? → Delete workspace…") that opens the
  * close's own dialog, as the workspace's menu does.
  */
 export function LessonReviewBar({ session }: { session: Pick<Session, 'id' | 'lessonReview'> }) {
@@ -47,7 +47,7 @@ export function LessonReviewBar({ session }: { session: Pick<Session, 'id' | 'le
   const done = () => setOpen(undefined);
   return <section className="lesson-review-bar" aria-label="Finish closing the reviewed work">
     <Icon name="notes" size={14}/>
-    <span>Review done? Finish closing {review.subject ? <>“{review.subject}”</> : 'the work'}.</span>
+    <span>Session done? Finish closing {review.subject ? <>“{review.subject}”</> : 'the work'}.</span>
     <button type="button" disabled={loading} onClick={() => void finish()}>{FINISH[close]}</button>
     {error && <span className="lesson-review-error" role="alert">{error}</span>}
     {open?.workspace && close === 'archive_workspace' && <ArchiveWorkspaceDialog workspace={open.workspace} endReview={session.id} offerReview={false} onClose={done}/>}
@@ -65,7 +65,7 @@ export function LessonReviewActions({ workspaceId, session }: { workspaceId: str
   const { available, start } = useLessonReviews();
   useActions({
     'lessons.review': available && !session?.lessonReview && {
-      run: () => void start({ collectionId: workspaceId, sessionId: session?.id }).catch(error => showMenuNotice(`Could not start the review: ${humanError(error)}`)),
+      run: () => void start({ collectionId: workspaceId, sessionId: session?.id }).catch(error => showMenuNotice(`Could not start the Compound Engineering Session: ${humanError(error)}`)),
     },
   });
   return null;

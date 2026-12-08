@@ -146,7 +146,7 @@ Runner refuses a version that does not validate and names the reason, so the
 agent fixes it and puts it again. A review with no lesson publishes outcome
 `no-lessons`. The brief lists the lessons the person rejected, so they are not
 proposed again. A
-bar above the review conversation, **Review done? Finish closing …**, opens
+bar above the review conversation, **Session done? Finish closing …**, opens
 the close's own dialog (**Archive workspace…**, **Delete workspace…** or
 **Archive conversation…**), without offering the review again. Archiving the
 workspace from it ends the review conversation first, as archiving waits for

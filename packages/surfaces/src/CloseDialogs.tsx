@@ -18,7 +18,7 @@ export function ArchiveWorkspaceDialog({ workspace, endReview, offerReview = tru
   const { api, refresh } = useRunner();
   const alternative = useLessonOffer({ collectionId: workspace.id }, 'archive_workspace', onClose, offerReview);
   return <ConfirmDialog title="Archive workspace?" subject={workspace.name} confirm="Archive workspace" working="Archiving…" tone="primary" alternative={alternative}
-    kept={endReview ? 'This review conversation ends first: archiving waits for the workspace’s agents.' : undefined}
+    kept={endReview ? 'This Compound Engineering Session ends first: archiving waits for the workspace’s agents.' : undefined}
     onClose={onClose} onConfirm={async () => {
       if (endReview) await api.closeSession({ sessionId: endReview });
       await api.archiveCollection({ collectionId: workspace.id });

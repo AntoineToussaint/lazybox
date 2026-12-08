@@ -61,7 +61,7 @@ export function useConversationActions({ onOpen, onDeleted }: { onOpen?(target: 
   const lessons = useLessonReviews();
   const reviewLessons = async (session: Session) => {
     try { await lessons.start({ collectionId: session.collectionId, sessionId: session.id }); }
-    catch (error) { showMenuNotice(`Could not start the review: ${humanError(error)}`); }
+    catch (error) { showMenuNotice(`Could not start the Compound Engineering Session: ${humanError(error)}`); }
   };
 
   const items = (session: Session, row: { rename?(): void } = {}): MenuItem[] => {

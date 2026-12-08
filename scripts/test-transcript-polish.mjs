@@ -228,7 +228,8 @@ try{
   const chat=editPage.locator('.embedded-chat:visible').first();
   const prompt=chat.locator('article.message.operation_accepted').filter({hasText:'Now ship it.'});
   await expect(prompt.getByRole('button',{name:'Edit message'})).toHaveCount(0);
-  await f.extensions.installLegacy('edit-messages');
+  const installed = await f.extensions.handle('InstallExampleExtension',{example:'edit-messages'});
+  assert.equal(installed.error, undefined, 'Edit messages must be installable from the shipped catalog');
   await expect(prompt.getByRole('button',{name:'Edit message'})).toHaveCount(0);
   await f.extensions.handle('ApproveExtension',{id:'edit-messages',grants:['edit:messages'],hosts:[]});
   await expect(prompt.getByRole('button',{name:'Edit message'})).toBeVisible();

@@ -39,6 +39,7 @@ Open **Inbox** to answer a blocked conversation, investigate failed pull request
 | Mission & Orchestration | Mission Planning | Define an outcome, acceptance checks and dependencies before submitting a plan for approval. |
 | Mission & Orchestration | Agent board | Inspect task ownership and dependencies while a mission runs. |
 | Improve Agent Work | Know Me | Tell agents who you are and how you work, and see every routine question it answered for you. |
+| Improve Agent Work | Edit messages | Edit an earlier Claude or Codex message and continue the same conversation from there. |
 | Improve Agent Work | Lessons (Compound Engineering) | Accept, edit or reject lessons from closed work, and apply them as pull requests. |
 | Subscription Management | Subscription Management | Manage the accounts that can take over when a provider reaches a subscription limit. |
 

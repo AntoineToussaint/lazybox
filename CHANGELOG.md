@@ -23,6 +23,10 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-08.3] - 2026-12-08 · Edit earlier messages again
+
+- **Edit messages is available again** Install and approve Edit messages in Extensions to edit a delivered prompt and continue the same conversation from that point. App updates keep the installed extension.
+
 ## [2026-12-08.2] - 2026-12-08 · Send times on sticky prompts
 
 - **See when you sent a prompt** The preview at the top of the chat shows its send time on the right and stays visible in short windows.

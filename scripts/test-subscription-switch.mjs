@@ -285,7 +285,14 @@ try{
  await revisit.getByRole('combobox',{name:'Session',exact:true}).selectOption('delta-session');
  const continued=revisit.getByRole('button',{name:'Open continued conversation'});
  await expect(continued).toBeVisible();
- await expect(revisit.getByRole('region',{name:'Subscription limit'})).toHaveCount(0);
+ // The source is not a dead end: a continuation that did not work out (its brief refused, its agent out of
+ // capacity too) leaves everything the limit card offers, with the way to the new conversation.
+ const stillHere=revisit.getByRole('region',{name:'Subscription limit'});
+ await expect(stillHere).toContainText('This conversation was continued in a new one.');
+ await expect(stillHere.getByRole('button',{name:'Open continued conversation'})).toBeVisible();
+ await expect(stillHere.getByRole('button',{name:'Continue in another agent…'})).toBeEnabled();
+ await expect(stillHere.getByRole('button',{name:'Show all subscriptions'})).toBeEnabled();
+ await expect(stillHere.getByRole('button',{name:/^(Wait for reset|Try again on )/})).toBeEnabled();
  const openedBefore=f.mutations.filter(m=>m.method==='OpenSession').length;
  await continued.click();
  await expect(revisit.getByRole('combobox',{name:'Session',exact:true})).toHaveValue(continuedId);
@@ -358,7 +365,23 @@ try{
  f.runner.continuationWarning='';
  await drainPageErrors(errors);
  await menuPage.close();
- // Back to the source as if it had not been continued: its limit card again.
+ // Back to the source, whose brief was not delivered: its limit card is there, and continues elsewhere again.
+ const stuck=await browser.newPage({viewport:{width:1440,height:900}});
+ await collectPageErrors(stuck,errors);
+ await stuck.goto(`${base}/?view=workspace&collection=delta&session=delta-session#token=${f.token}`);
+ await stuck.getByRole('combobox',{name:'Session',exact:true}).selectOption('delta-session');
+ const again=stuck.getByRole('region',{name:'Subscription limit'});
+ await expect(again.getByRole('button',{name:'Open continued conversation'})).toBeVisible();
+ const continuedBeforeAgain=f.mutations.filter(m=>m.method==='ContinueElsewhere').length,conversationsBefore=f.sessions.length;
+ await again.getByRole('button',{name:'Continue in another agent…'}).click();
+ await stuck.getByRole('dialog',{name:'Continue in another agent'}).getByRole('button',{name:'Continue in Codex'}).click();
+ await expect.poll(()=>f.mutations.filter(m=>m.method==='ContinueElsewhere').length).toBe(continuedBeforeAgain+1);
+ assert.equal(f.sessions.length,conversationsBefore+1,'continuing again opens another conversation');
+ await expect(stuck.getByRole('combobox',{name:'Session',exact:true})).toHaveValue(f.sessions.at(-1).id);
+ await expect(stuck.locator('.toast').filter({hasText:'did not get the brief'})).toHaveCount(0);
+ await drainPageErrors(errors);
+ await stuck.close();
+ // Back to the source as if it had not been continued: its limit card as it was.
  delete f.sessions.find(s=>s.id==='delta-session').continuedInSessionId;
  const refreshPage=await browser.newPage({viewport:{width:1440,height:900}});
  await collectPageErrors(refreshPage,errors);

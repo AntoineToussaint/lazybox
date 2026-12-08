@@ -54,6 +54,8 @@ export function SubscriptionControls({ session, profiles, viewState, dialogOpen,
   const automatic = !!settings?.automaticSwitchingProviders.includes(provider);
   const limit = sessionLimit(session);
   // Continued in a new conversation (ContinueElsewhere): the Runner keeps the link, so every device offers it.
+  // The limit card stays with it: a continuation that did not work out (its brief was refused, its agent
+  // is out of capacity too, it was deleted) must not leave this conversation with nothing to do.
   const continuation = limit && session.continuedInSessionId;
   const send = async (profileId: string, always: boolean, stopSubagents = false) => {
     const result = await api.switchSubscription({ sessionId: session.id, profileId, enableRotation: always, stopSubagents });
@@ -81,7 +83,8 @@ export function SubscriptionControls({ session, profiles, viewState, dialogOpen,
   useEffect(() => { setAskEverywhere(false); setAsking(undefined); setDeferred(undefined); }, [session.id]);
   const targetName = (id: string) => subscriptionName(profiles.find(p => p.id === id), id);
   return <>
-    {continuation ? <button type="button" className="text-button" onClick={() => onOpenContinuation(continuation)}>Open continued conversation</button> : limit ? <LimitCard key={session.id} session={session} profiles={profiles} provider={provider} automatic={automatic} viewState={viewState} switchTo={switchTo} onError={onError} onContinueElsewhere={onContinueElsewhere} onChooseElsewhere={onChooseElsewhere}/>
+    {limit ? <LimitCard key={session.id} session={session} profiles={profiles} provider={provider} automatic={automatic} viewState={viewState} switchTo={switchTo} onError={onError} onContinueElsewhere={onContinueElsewhere} onChooseElsewhere={onChooseElsewhere}
+      continued={continuation ? () => onOpenContinuation(continuation) : undefined}/>
       : askEverywhere ? <EverywherePrompt provider={provider} onAnswer={async everywhere => {
         try { writePreference(viewState, askedKey, '1'); } catch { /* asked again next time */ }
         setAskEverywhere(false);
@@ -233,7 +236,7 @@ function SubscriptionStatusDialog({ profiles, provider, currentId, currentLimit,
   </DraggableDialog>;
 }
 
-function LimitCard({ session, profiles, provider, automatic, viewState, switchTo, onError, onContinueElsewhere, onChooseElsewhere }: Pick<Props, 'session' | 'profiles' | 'viewState' | 'onError' | 'onContinueElsewhere' | 'onChooseElsewhere'> & { provider: string; automatic: boolean; switchTo(id: string, always: boolean): Promise<void> }) {
+function LimitCard({ session, profiles, provider, automatic, viewState, switchTo, onError, onContinueElsewhere, onChooseElsewhere, continued }: Pick<Props, 'session' | 'profiles' | 'viewState' | 'onError' | 'onContinueElsewhere' | 'onChooseElsewhere'> & { provider: string; automatic: boolean; switchTo(id: string, always: boolean): Promise<void>; /** Opens the conversation this one was continued in, when it was. */ continued?(): void }) {
   const usage = useUsageCheck(profiles);
   const { updated } = usage;
   const currentProfiles = useMemo(() => profilesFor(session, usage.profiles), [session, usage.profiles]);
@@ -304,6 +307,8 @@ function LimitCard({ session, profiles, provider, automatic, viewState, switchTo
     {elsewhere && onContinueElsewhere && <button type="button" className="primary" disabled={!!busy} onClick={() => void act('elsewhere', async () => { forgetWait(); setWaiting(false); await onContinueElsewhere(elsewhere.id); })}>{busy === 'elsewhere' ? `Sending context to ${elsewhereAgent}…` : `Continue in a new ${elsewhereAgent} conversation`}</button>}
     {onChooseElsewhere && <button type="button" aria-haspopup="dialog" disabled={!!busy} onClick={onChooseElsewhere}>Continue in another agent…</button>}
   </>;
+  // The work went on in a new conversation; everything else stays possible here, should that one not do.
+  const continuedNote = continued && <p className="limit-card-note limit-card-continued">This conversation was continued in a new one. <button type="button" className="text-button" onClick={continued}>Open continued conversation</button> If that one cannot go on, continue here or start another.</p>;
   const queued = session.queued > 0 && <p className="limit-card-note">Your {session.queued === 1 ? 'message is' : `${session.queued} messages are`} saved and will be sent once, when the conversation continues.</p>;
   const currentLimit = !checkedCurrent && !isLimitState(currentProfile?.availability?.state) ? headline : undefined;
   const statusControl = <>
@@ -316,11 +321,13 @@ function LimitCard({ session, profiles, provider, automatic, viewState, switchTo
   </>;
   if (waiting && !currentReady) return <section className="limit-card is-waiting" aria-label="Subscription limit" data-limit={limit}>
     <p className="limit-card-line"><strong>Waiting for {current}: {backWhen(reportedReset, now)}.</strong> The conversation continues on its own then.</p>
+    {continuedNote}
     {queued}
     <div className="limit-card-actions">{continueWith}{continueElsewhere}{refreshButton}{statusControl}<button type="button" disabled={!!busy} onClick={() => { forgetWait(); setWaiting(false); }}>Don’t wait</button></div>
   </section>;
   return <section className="limit-card" aria-label="Subscription limit" data-limit={limit}>
     <h3>{headline}</h3>
+    {continuedNote}
     {currentReady ? <p>Continue the interrupted request on this subscription.</p> : selected ? <p>Continue this conversation on {others.length > 1 ? 'another subscription' : selected.name}. The interrupted request picks up where it stopped.</p>
       : <p>No other {providerName(provider)} subscription is available right now. {elsewhere ? `Send the conversation context to ${elsewhereAgent} and continue in this workspace.` : `Add another subscription in Settings → Subscriptions${onChooseElsewhere ? ', or continue in another agent' : ''}.`}</p>}
     {!currentReady && (others.length > 1 ? <ChoiceList choices={others} value={selected?.id || ''} onChange={setChoice} onActivate={switchNow} name={`limit-${session.id}`} disabled={!!busy}/> : selected && <p className="limit-card-detail">{selected.name} · {selected.detail}</p>)}

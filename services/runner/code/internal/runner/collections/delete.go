@@ -85,6 +85,9 @@ func (m *Manager) deletionPreview(ctx context.Context, c Collection, active func
 				continue
 			}
 			if reason, ok := m.separateClone(ctx, c, member); ok {
+				if plan, ok := m.planCloneRepair(ctx, c, member); ok {
+					p.Repairs = append(p.Repairs, plan.MemberRepair)
+				}
 				p.Dirty = append(p.Dirty, member.Name)
 				p.DiscardReasons = append(p.DiscardReasons, reason)
 				continue

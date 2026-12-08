@@ -1303,6 +1303,28 @@ copy: **Repair from the base** starts it again at the workspace's base,
 keeping every file as changes, and says that commits made on it there cannot
 come back.
 
+A **standalone clone in a member's place** can also be repaired when its
+GitHub origin matches the recorded repository. Repair preserves its actual
+branch and HEAD (including unpushed commits), index, stashes and files. It
+copies the complete Git store to a private retained source and converts the
+checkout in place. A separate home/source registration stays unchanged; the
+repaired member gets its own hidden source alias. If the clone was itself the
+registered source, that registration moves only when no other member uses it.
+
+End workspace sessions and stop terminals/actions before converting a clone.
+Conversations remain available. The owner's CLI can repair several members:
+`lazybox workspace repair WORKSPACE REPOSITORY... --stop-sessions`. That flag
+ends sessions and their commands; active terminals must still be closed.
+Agent and workspace-terminal credentials cannot perform this owner operation.
+
+The original Git directory stays beside the retained source as `original.git`,
+outside the disposable workspace, including after workspace deletion. A
+journal under `.lazybox-collections/repairs` records the conversion before
+`.git` is replaced. Restart completes a committed repair or restores the
+original clone and registrations. Unsupported metadata (such as alternates,
+submodules, nested worktrees, Git locks or an unfinished rebase) is refused
+before replacing `.git`; repository validation is never relaxed.
+
 When **no copy is left** (the repository's own clone was deleted and nothing
 else registers it), the dialog offers **Clone again**
 (`ReviveWorkspaceRepository`): the Runner clones the repository again from its

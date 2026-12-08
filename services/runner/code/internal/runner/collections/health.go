@@ -121,6 +121,7 @@ func (m *Manager) memberHealth(ctx context.Context, c Collection, member Member)
 		h.State, h.Detail = ForeignWorktree, "its checkout now belongs to another repository ("+other+")."
 	case func() bool { _, ok := m.separateClone(ctx, c, member); return ok }():
 		h.State, h.Detail = SeparateClone, "a separate clone took the place of its checkout."
+		_, h.Repairable = m.planCloneRepair(ctx, c, member)
 	case missingWorktreeLink(member.Path, member.CommonDir):
 		h.State, h.Detail = LinkMissing, "its link to Git is missing."
 	default:

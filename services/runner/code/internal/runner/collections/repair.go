@@ -38,6 +38,7 @@ var ErrNeedsReclone = errors.New("no copy of this repository is left: it must be
 // what its branch starts from there.
 type repairPlan struct {
 	MemberRepair
+	clone bool
 	repo  Repository
 	start []string // git worktree add arguments after --no-checkout
 }
@@ -47,6 +48,9 @@ type repairPlan struct {
 // GitHub name, the only one that survives the copy (the vanished copy's Git
 // directory cannot be read).
 func (m *Manager) planRepair(ctx context.Context, c Collection, member Member) (repairPlan, bool) {
+	if plan, ok := m.planCloneRepair(ctx, c, member); ok {
+		return plan, true
+	}
 	if !missingWorktreeLink(member.Path, member.CommonDir) {
 		return repairPlan{}, false
 	}
@@ -116,7 +120,7 @@ func (m *Manager) hasRef(ctx context.Context, repo, ref string) bool {
 // from the current copy, and what differs from it stays as changes. Starting
 // the branch again at the workspace's base, because it was never pushed,
 // needs fromBase.
-func (m *Manager) RepairMember(ctx context.Context, id, name string, fromBase bool) (Collection, error) {
+func (m *Manager) RepairMember(ctx context.Context, id, name string, fromBase bool, active ...func(string) bool) (Collection, error) {
 	m.mu.Lock()
 	c, ok := m.items[id]
 	if !ok {
@@ -138,7 +142,17 @@ func (m *Manager) RepairMember(ctx context.Context, id, name string, fromBase bo
 		return Collection{}, fmt.Errorf("%s: no such repository in this workspace", name)
 	}
 	member := c.Members[at]
+	if member.Ready && m.validate(ctx, member) == nil {
+		return c, nil
+	}
 	plan, ok := m.planRepair(ctx, c, member)
+	if plan.clone {
+		var running func(string) bool
+		if len(active) > 0 {
+			running = active[0]
+		}
+		return m.repairCloneMember(ctx, id, name, running)
+	}
 	if !ok {
 		return Collection{}, fmt.Errorf("%s: nothing to repair, or no registered copy of its repository has its branch or base", name)
 	}

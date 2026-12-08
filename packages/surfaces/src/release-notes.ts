@@ -9,6 +9,15 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-08.7',
+    date: '2026-12-08',
+    title: 'Repair a workspace checkout replaced by a clone',
+    items: [
+      { title: 'Keep the workspace and its work', body: 'Repair converts a matching standalone clone back into a managed worktree while preserving its actual branch, unpushed commits, staged changes, stashes and files. Its original Git store is retained outside the workspace, and a separate home checkout stays untouched.' },
+      { title: 'Repair from your terminal', body: '`lazybox workspace repair WORKSPACE REPOSITORY... --stop-sessions` uses the same repair action and can end workspace sessions first while keeping their conversations. Interrupted conversions recover on restart.' },
+    ],
+  },
+  {
     id: '2026-12-08.5',
     date: '2026-12-08',
     title: 'Keep message editing reachable',

@@ -123,9 +123,11 @@ lazybox repo home api --forget         # no file changes
 
 - It never deletes a home: not when you forget it, not when you remove the
   repository, not when a workspace goes.
-- No workspace operation reaches it. Workspaces stay worktrees of Lazybox's
-  own copy; a home is a separate clone, so an agent's branch never appears in
-  it and its branch is yours.
+- Homes created for imported repositories are separate from Lazybox's source
+  copies. A regular checkout registered by folder can also serve as the
+  source for existing workspace worktrees; their branches then share its Git
+  store. Repairing a standalone clone in a workspace creates a private source
+  for that member and leaves the separate home unchanged.
 - Its `origin` is the real remote, used with your own Git credentials.
   Lazybox's GitHub token never goes in it.
 - Paths are local to the Runner's computer; nothing about a home is shared or

@@ -283,6 +283,9 @@ func New(root string, repositories []Repository) (*Manager, error) {
 		c.syncOwners()
 		keys[c.RequestKey], work[c.WorkID], m.items[c.ID] = true, true, c
 	}
+	if err := m.recoverCloneRepairs(context.Background()); err != nil {
+		return fail(err)
+	}
 	m.loadArrangement()
 	m.loadStarts()
 	return m, nil

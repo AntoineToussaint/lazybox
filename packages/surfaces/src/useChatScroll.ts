@@ -86,6 +86,15 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
  },[reader,messages,end,visibleMessages,geometry]);
  // What the last commit left above the mounted rows, and which rows those were.
  const spaced=useRef({before:0,first:'',last:''});
+ // The same rows under a shorter spacer (the fit was refined) move up with it, and the layout effect moves
+ // the pane up as far. Until it has, the range would end that much sooner, and the browser would clamp a
+ // reader nearer its end than that to the new end: the clamp and the correction would both move what they
+ // read. So the space the spacer gives up stays below for this commit, and goes once the pane has moved.
+ const landing=useRef<{id:string;inside:number}|undefined>(undefined);
+ const sameRows=messages[Math.max(0,end-visibleMessages)]?.id===spaced.current.first&&messages[end-1]?.id===spaced.current.last;
+ const slack=shown&&sameRows&&!landing.current&&!pinAfterTrim.current&&prependHeight.current===undefined&&!following.current&&!waitingForAnchor.current
+  ?Math.max(0,spaced.current.before-before):0;
+ const [,settle]=useState(0);
  /** The rendered spacers: the pane's scroll range minus them is the mounted rows. */
  const space=()=>({before:beforeRef.current?.offsetHeight||0,after:afterRef.current?.offsetHeight||0});
  /** Fit height to text length over the measured messages (least squares), once enough more were measured. */
@@ -257,8 +266,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   return true;
  },[reader]);
  // The scrollbar reaches any part of the conversation, mounted or not. A
- // reader who lands in a spacer gets the rows that belong there.
- const landing=useRef<{id:string;inside:number}|undefined>(undefined);
+ // reader who lands in a spacer gets the rows that belong there (landing).
  const land=(pane:HTMLDivElement)=>{
   const {messages,end,visibleMessages}=range.current,top=pane.scrollTop;
   if(!messages.length||prependHeight.current!==undefined||landing.current)return false;
@@ -424,6 +432,8 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   // (its earlier history arrived). What they read keeps its place.
   else if(!waited){restore(pane);measure(pane);}
   spaced.current={before,first,last};
+  // The pane has moved with the spacer: the space it kept below can go (slack).
+  if(slack)settle(value=>value+1);
   reader.view.visibleMessages=visibleMessages;reader.view.endId=endId;
   if(reveal.current&&revealNow())return;
   if(nearTop(pane)){
@@ -519,5 +529,5 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   }else requestAnimationFrame(()=>{revealNow();});
  },[messages,end,visibleMessages,setFollowing]);
  const showEarlier=useCallback(()=>{setFollowing(false);loadEarlier(paneRef.current);},[setFollowing,loadEarlier]);
- return{paneRef,contentRef,beforeRef,afterRef,before,after,followingLatest,visibleMessages,end,onScroll,jumpToLatest,showEarlier,showLater,revealMessage};
+ return{paneRef,contentRef,beforeRef,afterRef,before,after:after+slack,followingLatest,visibleMessages,end,onScroll,jumpToLatest,showEarlier,showLater,revealMessage};
 }

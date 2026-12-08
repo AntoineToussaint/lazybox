@@ -36,7 +36,9 @@ for(const [name,engine] of Object.entries(engines)){
   await server.listen();browser=await engine.launch({headless:true});
   const page=await browser.newPage({viewport:{width:1300,height:850}});page.setDefaultTimeout(15000);
   // A slow machine widens the gap between a wheel step and the rows it makes mount (THROTTLE=6 node … --chromium).
-  if(process.env.THROTTLE&&name==='chromium'){const cdp=await page.context().newCDPSession(page);await cdp.send('Emulation.setCPUThrottlingRate',{rate:Number(process.env.THROTTLE)});page.setDefaultTimeout(60000);}
+  const cdp=name==='chromium'?await page.context().newCDPSession(page):undefined;
+  const throttle=rate=>cdp?.send('Emulation.setCPUThrottlingRate',{rate});
+  if(process.env.THROTTLE&&cdp){await throttle(Number(process.env.THROTTLE));page.setDefaultTimeout(60000);}
   const errors=[];await collectPageErrors(page,errors);
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=alpha-session#token=${f.token}`);
   const pane=page.locator('.messages:visible');
@@ -103,13 +105,17 @@ for(const [name,engine] of Object.entries(engines)){
    // What was on screen travelled as far as the wheel was turned, in all: rows exchanged on the way
    // moved nothing. The total is what the test sent, not the events the page saw: a busy page is
    // handed fewer events than the browser scrolls by, and a frame can carry several steps.
-   // Within a thirtieth: an anchor lost to an exchange of rows is a page of them, thousands of pixels.
-   // Not to the pixel, because a page that stalls while the wheel turns (a slow machine mounting rows)
-   // corrects its offset over scrolling the browser still has in flight, and that much is travelled twice.
-   if(sent!==undefined)assert.ok(Math.abs(travelled+sent)<=Math.abs(sent)/30,`${name}: ${how}: what the reader looks at travels with the wheel (${Math.round(travelled)} px for ${-sent} px of wheel)`);
+   // To within rounding, on a slow machine too (THROTTLE=6): a spacer that shrank above the reader once
+   // let the browser clamp them to the end of a range that was briefly shorter, and the clamp and the
+   // correction both moved what they read (hundreds of pixels).
+   if(sent!==undefined)assert.ok(Math.abs(travelled+sent)<=20,`${name}: ${how}: what the reader looks at travels with the wheel (${Math.round(travelled)} px for ${-sent} px of wheel)`);
   };
-  // Up through history nobody has seen: heights are estimates until the rows mount.
+  // Up through history nobody has seen: heights are estimates until the rows mount. On a slow
+  // machine (Chromium's CPU four times slower), as a refined estimate can then shrink the spacer
+  // above the reader while they are still near the end of the range.
+  if(!process.env.THROTTLE)await throttle(4);
   const up=await wheel(-100,300);
+  if(!process.env.THROTTLE)await throttle(1);
   await expect(latest).toBeVisible();
   check(up,'wheeling up through unseen history',{range:1.25,step:.05,sent:-100*300});
   // Back down through rows that were measured: nothing is left to estimate.

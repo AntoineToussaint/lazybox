@@ -525,6 +525,7 @@ Select text in a workspace shell beside your chat and click **Send to agent** to
   the editor reports the error before changing the conversation.
   Message boxes fill the conversation column even for short text. Their actions
   wrap onto another line when the chat pane is narrow.
+  Line breaks within your sent paragraphs stay visible in the bubble.
 - **Copy a prompt:** click **Copy message** on any of your sent message bubbles.
 - **Snippets** (`]] s`, or the snippet icon in the message box): a searchable
   picker over Lazybox's snippet catalog. Choose **Preview snippet text** to read

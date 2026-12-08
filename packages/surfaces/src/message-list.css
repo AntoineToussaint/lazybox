@@ -24,6 +24,8 @@
 .session-detail-button{display:inline-flex;align-items:center;gap:4px}
 .message.operation_accepted>.message-byline{flex-wrap:wrap}
 .message.operation_accepted>.message-byline>*{flex-shrink:0;max-width:100%}
+/* Sent text keeps the person's line breaks instead of Markdown's soft wrap. */
+.message.operation_accepted .rich-content p{white-space:pre-wrap!important}
 /* Edit, on the message it replaces: quiet until the message is pointed at. */
 .prompt-edit{display:inline-flex;align-items:center;gap:4px;padding:2px 6px;border:0;background:transparent;color:var(--text-muted);font-size:calc(11px * var(--text-scale));opacity:.55;transition:opacity .12s}
 .message:hover .prompt-edit,.message:focus-within .prompt-edit{opacity:1}

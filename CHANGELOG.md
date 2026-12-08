@@ -27,6 +27,7 @@ leave out.
 
 - **Edit messages with attachments** Edit stays available on messages with pasted text, supported images or PDFs. Their retained contents are loaded before editing changes the conversation and sent with the revised prompt. An unavailable attachment leaves the original history intact.
 - **Short messages keep a full-width box** Every message box fills the conversation column, so short text does not shrink the space for Edit, restart and copy. Actions wrap when the conversation pane itself is narrow.
+- **Sent messages keep their line breaks** Newlines inside your paragraphs stay visible instead of being collapsed into spaces by Markdown styling.
 
 ## [2026-12-08.4] - 2026-12-08 · Reviews and scrolling without loose ends
 

@@ -15,6 +15,7 @@ export const releaseNotes: readonly Release[] = [
     items: [
       { title: 'Edit messages with attachments', body: 'Edit stays available on messages with pasted text, supported images or PDFs. Their retained contents are loaded before editing changes the conversation and sent with the revised prompt. An unavailable attachment leaves the original history intact.' },
       { title: 'Short messages keep a full-width box', body: 'Every message box fills the conversation column, so short text does not shrink the space for Edit, restart and copy. Actions wrap when the conversation pane itself is narrow.' },
+      { title: 'Sent messages keep their line breaks', body: 'Newlines inside your paragraphs stay visible instead of being collapsed into spaces by Markdown styling.' },
     ],
   },
   {

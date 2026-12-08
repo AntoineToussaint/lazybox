@@ -248,6 +248,12 @@ try{
     const box=await message.boundingBox();
     assert.ok(Math.abs(box.width-columnBox.width)<=1,'short message box must fill the conversation column');
   }
+  const linePositions=await shortPrompt.locator('.rich-content p').first().evaluate(node=>{
+    const text=node.firstChild,range=document.createRange();
+    const top=offset=>{range.setStart(text,offset);range.setEnd(text,offset+1);return range.getBoundingClientRect().top;};
+    return [top(0),top(text.textContent.indexOf('Then stop.'))];
+  });
+  assert.ok(linePositions[1]>linePositions[0]+10,'a newline in the sent prompt must start a new rendered line');
   await reviewShot(editPage,{path:'.cache/transcript-polish-full-width-messages.png'});
   for (const width of [260,320,480]) {
     await column.evaluate((node,width)=>{node.style.maxWidth=width+'px';},width);

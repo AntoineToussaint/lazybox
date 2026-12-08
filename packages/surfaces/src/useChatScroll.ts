@@ -137,9 +137,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
  // Where the pane was last left, by the reader or by us: a scroll event's
  // movement is measured from it, so our own scrolling never reads as theirs.
  const lastTop=useRef(0);
- // By the difference, never by assigning the offset: WebKit drops a wheel step it has not applied yet
- // when the offset is assigned (and a trackpad fling with it); a relative scroll keeps it.
- const place=(pane:HTMLDivElement,top:number)=>{pane.scrollBy({top:top-pane.scrollTop,behavior:'instant'});lastTop.current=pane.scrollTop;};
+ const place=(pane:HTMLDivElement,top:number)=>{pane.scrollTop=top;lastTop.current=pane.scrollTop;};
  const intent=useRef<Intent|undefined>(undefined),pressed=useRef<'pointer'|'touch'|undefined>(undefined);
  const queueEdge=useRef<()=>void>(()=>{});
  const wheelDirection=useRef<'up'|'down'|undefined>(undefined);
@@ -157,6 +155,31 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
  // its place when content above it changes height, such as an image or a
  // diagram rendering in an earlier message, or a tool group folding.
  const anchor=useRef<{node:Element;offset:number}|undefined>(undefined);
+ // What the spacer above the rows holds beyond the history it stands for. While the reader scrolls, a
+ // correction goes there rather than into the offset: any scroll the page makes ends the one in flight
+ // in WebKit (Linux animates each wheel step; on macOS, a trackpad fling), and the reader loses that
+ // much. It goes back into the offset once their scrolling has settled (settleDebt).
+ const debt=useRef(0);
+ /** The pane says while it holds one (data-scroll-settling): what it shows is final once that goes. */
+ const owe=(value:number)=>{debt.current=value;paneRef.current?.toggleAttribute('data-scroll-settling',value!==0);};
+ const gesturing=()=>!!wheelDirection.current||pressed.current==='touch'||(!pressed.current&&readerScrolling());
+ const setBefore=(height:number)=>{if(beforeRef.current)beforeRef.current.style.height=`${height}px`;};
+ /** Move what is on screen up by `shift`, as scrolling down by it would. */
+ const correct=(pane:HTMLDivElement,shift:number)=>{
+  if(Math.abs(shift)<1)return;
+  const held=beforeRef.current?.offsetHeight;
+  if(held!==undefined&&held-shift>=0&&gesturing()){owe(debt.current-shift);setBefore(held-shift);queueEdge.current();return;}
+  place(pane,pane.scrollTop+shift);
+ };
+ /** The spacer back to the history it stands for, and the offset by as much: nothing on screen moves. */
+ const settleDebt=(pane:HTMLDivElement)=>{
+  const owed=debt.current,held=beforeRef.current?.offsetHeight;
+  owe(0);if(!owed||held===undefined)return;
+  // The range never ends above the reader: up before it shrinks, down after it grows.
+  if(owed>0){place(pane,pane.scrollTop-owed);setBefore(held-owed);}
+  else{setBefore(held-owed);place(pane,pane.scrollTop-owed);}
+  measure(pane);
+ };
  const capture=(pane:HTMLDivElement)=>{
   if(waitingForAnchor.current)return;
   anchor.current=undefined;
@@ -190,8 +213,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   const node=live?held.node:reader.view.anchorId&&contentRef.current?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(reader.view.anchorId)}"]`);
   if(!node)return false;
   const offset=live?held.offset:reader.view.anchorOffset;
-  const shift=node.getBoundingClientRect().top-pane.getBoundingClientRect().top-offset;
-  if(Math.abs(shift)>=1)place(pane,pane.scrollTop+shift);
+  correct(pane,node.getBoundingClientRect().top-pane.getBoundingClientRect().top-offset);
   if(!live)capture(pane);
   return true;
  };
@@ -272,6 +294,8 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
  const land=(pane:HTMLDivElement)=>{
   const {messages,end,visibleMessages}=range.current,top=pane.scrollTop;
   if(!messages.length||prependHeight.current!==undefined||landing.current)return false;
+  // Where the reader is in the history the spacers stand for, not counting what the spacer holds for a gesture.
+  if(debt.current){setBefore((beforeRef.current?.offsetHeight??0)-debt.current);owe(0);}
   // The very end of the range is the latest reply.
   if(pane.scrollHeight-top-pane.clientHeight<=1){jumpRef.current();return true;}
   // The message under the top edge, and how far into it the reader is (a share
@@ -321,6 +345,8 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
     const direction=wheelDirection.current,paged=wheelPaged.current;
     wheelDirection.current=undefined;wheelPaged.current=undefined;
     if(direction)intent.current=undefined;
+    // Nothing has scrolled for a moment: a correction kept in the spacer can go into the offset.
+    if(!pressed.current&&!gesturing())settleDebt(pane);
     if(pressed.current||following.current)return;
     // The edges are those of the mounted rows: the spacers stand for the history beyond them.
     const {before,after}=space(),above=pane.scrollTop-before,below=pane.scrollHeight-pane.scrollTop-pane.clientHeight-after;
@@ -387,8 +413,8 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   window.addEventListener('keydown',key);window.addEventListener('pointerup',releasePointer);window.addEventListener('pointercancel',releasePointer);window.addEventListener('pointermove',hover);
   window.addEventListener('touchend',releaseTouch);window.addEventListener('touchcancel',releaseTouch);
   return()=>{
-   clearTimeout(edgeTimer);queueEdge.current=()=>{};wheelDirection.current=undefined;
-   resize.disconnect();anchor.current=undefined;
+   clearTimeout(edgeTimer);queueEdge.current=()=>{};wheelDirection.current=undefined;intent.current=undefined;
+   settleDebt(pane);resize.disconnect();anchor.current=undefined;
    if(!waitingForAnchor.current)reader.view.scrollTop=lastTop.current;
    reader.view.following=following.current;
    pane.removeEventListener('wheel',wheel);pane.removeEventListener('pointerdown',press);pane.removeEventListener('touchstart',touch);
@@ -424,12 +450,12 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
    measure(pane);if(!following.current)capture(pane);
   }
   else if(pinAfterTrim.current){pinAfterTrim.current=false;if(following.current)pin(pane);}
-  else if(prependHeight.current!==undefined){if(following.current)pin(pane);else if(!restore(pane))place(pane,pane.scrollTop+pane.scrollHeight-prependHeight.current);prependHeight.current=undefined;measure(pane);capture(pane);}
+  else if(prependHeight.current!==undefined){if(following.current)pin(pane);else if(!restore(pane))correct(pane,pane.scrollHeight-prependHeight.current);prependHeight.current=undefined;measure(pane);capture(pane);}
   else if(following.current)follow(pane);
   // The same rows under a spacer of another height (the fit was refined, or
   // earlier history arrived): they moved by exactly that much. An anchor could
   // be a frame old while the reader scrolls.
-  else if(!waited&&first===spaced.current.first&&last===spaced.current.last){if(before!==spaced.current.before){place(pane,pane.scrollTop+before-spaced.current.before);measure(pane);}}
+  else if(!waited&&first===spaced.current.first&&last===spaced.current.last){if(before!==spaced.current.before){correct(pane,before-spaced.current.before);measure(pane);}}
   // Other rows without the reader paging: the conversation itself changed
   // (its earlier history arrived). What they read keeps its place.
   else if(!waited){restore(pane);measure(pane);}
@@ -490,6 +516,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
  };
  const goToTail=(count=INITIAL_MESSAGES)=>{
   waitingForAnchor.current=false;intent.current=undefined;pressed.current=undefined;anchor.current=undefined;wheelDirection.current=undefined;
+  if(debt.current){setBefore((beforeRef.current?.offsetHeight??0)-debt.current);owe(0);}
   reveal.current=undefined;prependHeight.current=undefined;
   setFollowing(true);
   if(paneRef.current)pin(paneRef.current);
@@ -531,5 +558,5 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   }else requestAnimationFrame(()=>{revealNow();});
  },[messages,end,visibleMessages,setFollowing]);
  const showEarlier=useCallback(()=>{setFollowing(false);loadEarlier(paneRef.current);},[setFollowing,loadEarlier]);
- return{paneRef,contentRef,beforeRef,afterRef,before,after:after+slack,followingLatest,visibleMessages,end,onScroll,jumpToLatest,showEarlier,showLater,revealMessage};
+ return{paneRef,contentRef,beforeRef,afterRef,before:before+debt.current,after:after+slack,followingLatest,visibleMessages,end,onScroll,jumpToLatest,showEarlier,showLater,revealMessage};
 }

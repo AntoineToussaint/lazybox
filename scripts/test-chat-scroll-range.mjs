@@ -84,7 +84,10 @@ for(const [name,engine] of Object.entries(engines)){
   await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
   const wheel=async(delta,steps)=>{
    for(let i=0;i<steps;i++){await page.mouse.wheel(0,delta);await page.waitForTimeout(16);}
-   await page.waitForTimeout(300);
+   // Until the pane holds no correction for later and has been still for 400 ms: an engine that
+   // animates wheel steps (WebKit on Linux) is still scrolling after the last one, and the correction
+   // a gesture kept in the spacer goes into the offset once it has stopped (data-scroll-settling).
+   await pane.evaluate(node=>new Promise(resolve=>{let seen='',since=performance.now();const tick=()=>{const now=`${node.scrollTop}/${node.scrollHeight}/${node.hasAttribute('data-scroll-settling')}`;if(now!==seen){seen=now;since=performance.now();}if(!node.hasAttribute('data-scroll-settling')&&performance.now()-since>400)resolve();else requestAnimationFrame(tick);};requestAnimationFrame(tick);}));
    return page.evaluate(()=>window.__samples.splice(0));
   };
   const check=(samples,how,{range,step,sent})=>{
@@ -107,8 +110,8 @@ for(const [name,engine] of Object.entries(engines)){
    // handed fewer events than the browser scrolls by, and a frame can carry several steps.
    // To within rounding, on a slow machine too: a spacer that shrank above the reader once let the
    // browser clamp them to the end of a range that was briefly shorter, so the clamp and the correction
-   // both moved what they read; and WebKit dropped the wheel step in flight whenever the offset was
-   // assigned. Each cost hundreds of pixels.
+   // both moved what they read; and WebKit dropped the scroll in flight whenever the page scrolled the
+   // pane during the gesture (on Linux it animates every wheel step). Each cost hundreds of pixels.
    if(sent!==undefined)assert.ok(Math.abs(travelled+sent)<=20,`${name}: ${how}: what the reader looks at travels with the wheel (${Math.round(travelled)} px for ${-sent} px of wheel)`);
   };
   // Up through history nobody has seen: heights are estimates until the rows mount. On a slow

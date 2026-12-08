@@ -471,6 +471,29 @@ try {
   // Task lists, code with its language and copy, footnotes.
   await expect(article.locator('.task-list-item input[type=checkbox]')).toHaveCount(5);
   await expect(article.locator('.task-list-item input[type=checkbox]:checked')).toHaveCount(3);
+  // A task with inline code reads as one sentence beside its checkbox: every
+  // line starts at the same edge, and no code span or text run gets a column.
+  const taskLines = await article.locator('.task-list-item').filter({ hasText: 'Reconciliation job' }).evaluate(item => {
+    const starts = new Map();
+    const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      // A code span is measured by its box: its text sits inside its padding.
+      const code = node.parentElement.closest('code');
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const rect of (code || range).getClientRects()) {
+        // The middle of a box names its line: code and plain text share a
+        // line but not a top edge.
+        const line = [...starts.keys()].find(middle => Math.abs(middle - (rect.top + rect.bottom) / 2) < rect.height / 2);
+        if (line === undefined) starts.set((rect.top + rect.bottom) / 2, rect.left);
+        else starts.set(line, Math.min(starts.get(line), rect.left));
+      }
+    }
+    return { starts: [...starts.values()].map(Math.round), box: item.querySelector('input').getBoundingClientRect().right };
+  });
+  assert.ok(taskLines.starts.length > 1, `the task wraps onto a second line: ${taskLines.starts}`);
+  assert.ok(Math.max(...taskLines.starts) - Math.min(...taskLines.starts) <= 1, `every line of a task starts at one edge: ${taskLines.starts}`);
+  assert.ok(taskLines.starts[0] > taskLines.box, 'the text of a task starts after its checkbox');
   const goBlock = article.locator('.code-block').filter({ hasText: 'TenantStore reads and writes' });
   await expect(goBlock.locator('header')).toContainText('Go');
   await expect(goBlock.getByRole('button', { name: 'Copy code' })).toHaveCount(1);
@@ -567,6 +590,16 @@ try {
   await expect(rendered.locator('.doc-diff-block.is-added tr.is-marked').first()).toContainText('2. Dual reads');
   await expect(rendered.locator('.doc-diff-block.is-added tr.is-marked')).toHaveCount(3);
   await expect(rendered.locator('.doc-diff-fold').first()).toContainText('unchanged block');
+  // A changed task keeps its checkbox inside its mark and clear of its text.
+  const changedTask = rendered.locator('.doc-diff-block.is-added .task-list-item.is-marked');
+  await expect(changedTask).toHaveText('Dual reads at 5%');
+  const changedTaskEdges = await changedTask.evaluate(item => {
+    const range = document.createRange();
+    range.selectNodeContents(item.lastChild);
+    const box = item.querySelector('input').getBoundingClientRect();
+    return { mark: item.getBoundingClientRect().left, boxLeft: box.left, boxRight: box.right, text: range.getBoundingClientRect().left };
+  });
+  assert.ok(changedTaskEdges.mark < changedTaskEdges.boxLeft && changedTaskEdges.boxRight < changedTaskEdges.text, `a changed task shows its mark, its checkbox, then its text: ${JSON.stringify(changedTaskEdges)}`);
   await reviewShot(page, { path: '.cache/artifact-reader-changes-check.png' });
   await article.getByRole('radio', { name: 'Text' }).click();
   await expect(article.getByRole('region', { name: 'Changes from v1 to v2' }).locator('.artifact-diff-line.is-add')).toHaveCount(5);

@@ -87,7 +87,7 @@ const store = flags.enabled('billing.regional_reads', tenant) ? regional : legac
 - [x] Shadow reads in production
 - [x] Mismatch dashboard and alerts
 - [ ] Dual reads at 5%
-- [ ] Reconciliation job
+- [ ] Reconciliation job: \`billing.reconcile\` compares both stores every night, \`billing.regional_reads\` stays at 5% until it reports two clean weeks, and a mismatch pages the on-call
 - [ ] Cut over and remove the legacy path
 
 ## Open questions

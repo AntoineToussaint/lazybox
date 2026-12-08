@@ -66,7 +66,9 @@ func (m *Manager) CheckHealth(ctx context.Context, id string) ([]MemberHealth, e
 	}
 	m.mu.Unlock()
 	if err != nil {
-		m.ForgetHealth(id)
+		if !ok {
+			m.ForgetHealth(id)
+		}
 		return nil, err
 	}
 	if c.State != "ready" {

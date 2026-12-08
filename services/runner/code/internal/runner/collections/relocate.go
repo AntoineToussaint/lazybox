@@ -91,7 +91,7 @@ func Relocate(ctx context.Context, root string, move func(string) string) (Reloc
 		return done, fmt.Errorf("the relocated workspace records do not open: %w", err)
 	}
 	defer opened.Close()
-	for _, c := range records {
+	for _, c := range opened.List() {
 		for _, member := range c.Members {
 			if _, statErr := os.Lstat(member.Path); statErr != nil {
 				continue
@@ -197,6 +197,9 @@ func (m *Manager) repairWorktrees(ctx context.Context, library []Repository, rec
 	worktrees := map[string][]string{}
 	for _, c := range records {
 		for _, member := range c.Members {
+			if member.Standalone || m.standaloneRoot(ctx, member.Path) {
+				continue
+			}
 			if _, err := os.Lstat(member.Path); err != nil {
 				// Never provisioned, or its workspace was deleted.
 				if !errors.Is(err, os.ErrNotExist) || (member.Ready && c.State == "ready") {

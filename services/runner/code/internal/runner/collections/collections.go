@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/gitidentity"
 	"io"
 	"os"
 	"os/exec"
@@ -61,11 +62,13 @@ type Spec struct {
 }
 type Member struct {
 	MemberSpec
-	Path       string `json:"path"`
-	BaseCommit string `json:"baseCommit"`
-	CommonDir  string `json:"commonDir"`
-	Ready      bool   `json:"ready"`
-	ReuseTip   string `json:"reuseTip,omitempty"`
+	Path               string `json:"path"`
+	BaseCommit         string `json:"baseCommit"`
+	CommonDir          string `json:"commonDir"`
+	Ready              bool   `json:"ready"`
+	Standalone         bool   `json:"standalone,omitempty"`
+	StandaloneIdentity string `json:"standaloneIdentity,omitempty"`
+	ReuseTip           string `json:"reuseTip,omitempty"`
 }
 
 // ErrBranchExists indicates a branch is already present in a selected repository.
@@ -283,8 +286,10 @@ func New(root string, repositories []Repository) (*Manager, error) {
 		c.syncOwners()
 		keys[c.RequestKey], work[c.WorkID], m.items[c.ID] = true, true, c
 	}
-	if err := m.recoverCloneRepairs(context.Background()); err != nil {
-		return fail(err)
+	for _, c := range m.items {
+		if _, err := m.refreshStandaloneLocked(context.Background(), c); err != nil {
+			return fail(err)
+		}
 	}
 	m.loadArrangement()
 	m.loadStarts()
@@ -597,6 +602,11 @@ func (m *Manager) addRepositories(ctx context.Context, id, key string, specs []M
 		}
 		c = resumed
 	}
+	var err error
+	c, err = m.refreshStandaloneLocked(ctx, c)
+	if err != nil {
+		return Collection{}, err
+	}
 	if ensure {
 		remaining := make([]MemberSpec, 0, len(specs))
 		for _, spec := range specs {
@@ -623,7 +633,6 @@ func (m *Manager) addRepositories(ctx context.Context, id, key string, specs []M
 	if len(c.AddRequests) >= maxAddRequests {
 		return Collection{}, fmt.Errorf("this workspace reached its limit of %d repository additions; start a new workspace for more", maxAddRequests)
 	}
-	var err error
 	c, err = m.planMembers(ctx, c, specs)
 	if err != nil {
 		return Collection{}, err
@@ -791,6 +800,12 @@ func (m *Manager) provision(ctx context.Context, c Collection) (Collection, erro
 	}
 	for i := range c.Members {
 		member := &c.Members[i]
+		if member.Standalone {
+			if err := m.validate(ctx, *member); err != nil {
+				return fail(err)
+			}
+			continue
+		}
 		// Additions and their retries only provision pending work. Acquire
 		// independently verifies every member before a session can attach.
 		if member.Ready && len(c.AddRequests) != 0 {
@@ -877,6 +892,16 @@ func (m *Manager) validate(ctx context.Context, member Member) error {
 	if err != nil || common != member.CommonDir {
 		return errors.New("worktree belongs to a different repository")
 	}
+	if member.Standalone {
+		origin, _ := m.git(ctx, member.Path, "config", "--get", "remote.origin.url")
+		if gitidentity.Repository(common, origin) != member.StandaloneIdentity {
+			return errors.New("standalone checkout belongs to a different repository")
+		}
+		if common != filepath.Join(member.Path, ".git") || !m.standaloneRoot(ctx, member.Path) {
+			return errors.New("standalone checkout no longer owns its Git directory")
+		}
+		return nil
+	}
 	// Verify Git's registration too, rather than trusting a copied .git file.
 	gitdir, err := m.git(ctx, member.Path, "rev-parse", "--absolute-git-dir")
 	if err != nil {
@@ -905,6 +930,11 @@ func (m *Manager) Acquire(ctx context.Context, id, owner string, active func(str
 	if c.OwnershipUncertain {
 		return Collection{}, errors.New("collection has unreconciled ownership from a previous Runner; verify its agent and commands have stopped before reconciliation")
 	}
+	var err error
+	c, err = m.refreshStandaloneLocked(ctx, c)
+	if err != nil {
+		return Collection{}, err
+	}
 	c = clone(c)
 	owners := []string{}
 	found := false
@@ -922,7 +952,7 @@ func (m *Manager) Acquire(ctx context.Context, id, owner string, active func(str
 	}
 	for _, member := range c.Members {
 		m.reopenLocked(ctx, member.RepositoryID)
-		if m.common[member.RepositoryID] != member.CommonDir {
+		if !member.Standalone && m.common[member.RepositoryID] != member.CommonDir {
 			return Collection{}, fmt.Errorf("repository %q: expected Git source %q is unavailable or changed", member.Name, member.CommonDir)
 		}
 		if err := m.validate(ctx, member); err != nil {

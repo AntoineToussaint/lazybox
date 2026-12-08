@@ -23,10 +23,10 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
-## [2026-12-08.7] - 2026-12-08 · Repair a workspace checkout replaced by a clone
+## [2026-12-08.8] - 2026-12-08 · Use workspace clones without repair
 
-- **Keep the workspace and its work** Repair converts a matching standalone clone back into a managed worktree while preserving its actual branch, unpushed commits, staged changes, stashes and files. Its original Git store is retained outside the workspace, and a separate home checkout stays untouched.
-- **Repair from your terminal** `lazybox workspace repair WORKSPACE REPOSITORY... --stop-sessions` uses the same repair action and can end workspace sessions first while keeping their conversations. Interrupted conversions recover on restart.
+- **Clones work directly** A valid clone of the workspace's repository no longer blocks conversations because it is not a linked worktree. Lazybox recognizes it automatically and keeps its branch, files, index and stashes where they are. Terminals can stay open; no conversion or repair command is needed.
+- **Checkpoints stay useful** Checkpoint forks retain their own Git source and publishing remote. Deleting a clone still asks before discarding its history and refuses to strand dependent checkouts.
 
 ## [2026-12-08.5] - 2026-12-08 · Keep message editing reachable
 

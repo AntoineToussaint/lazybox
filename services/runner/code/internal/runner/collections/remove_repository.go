@@ -56,6 +56,9 @@ func (m *Manager) RemoveRepositoryMember(ctx context.Context, id, name string, a
 		return Collection{}, errors.New("workspace root moved or replaced; cleanup refused")
 	}
 	member := c.Members[i]
+	if _, isClone := m.separateClone(ctx, c, member); isClone {
+		return Collection{}, errors.New("this checkout is a standalone clone and owns its history; removing it needs the workspace deletion dialog's explicit discard choice")
+	}
 	if _, err := os.Lstat(member.Path); !errors.Is(err, os.ErrNotExist) {
 		if err = m.validate(ctx, member); err != nil {
 			return Collection{}, err

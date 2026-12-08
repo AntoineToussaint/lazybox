@@ -17,6 +17,11 @@ func (m *Manager) InspectionPath(ctx context.Context, id, name string) (string, 
 	if !ok {
 		return "", errors.New("workspace not found")
 	}
+	var err error
+	c, err = m.refreshStandaloneLocked(ctx, c)
+	if err != nil {
+		return "", err
+	}
 	for _, member := range c.Members {
 		if member.Name == name && member.Ready {
 			if err := m.validate(ctx, member); err != nil {

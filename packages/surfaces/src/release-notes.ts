@@ -9,12 +9,12 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
-    id: '2026-12-08.7',
+    id: '2026-12-08.8',
     date: '2026-12-08',
-    title: 'Repair a workspace checkout replaced by a clone',
+    title: 'Use workspace clones without repair',
     items: [
-      { title: 'Keep the workspace and its work', body: 'Repair converts a matching standalone clone back into a managed worktree while preserving its actual branch, unpushed commits, staged changes, stashes and files. Its original Git store is retained outside the workspace, and a separate home checkout stays untouched.' },
-      { title: 'Repair from your terminal', body: '`lazybox workspace repair WORKSPACE REPOSITORY... --stop-sessions` uses the same repair action and can end workspace sessions first while keeping their conversations. Interrupted conversions recover on restart.' },
+      { title: 'Clones work directly', body: 'A valid clone of the workspace\'s repository no longer blocks conversations because it is not a linked worktree. Lazybox recognizes it automatically and keeps its branch, files, index and stashes where they are. Terminals can stay open; no conversion or repair command is needed.' },
+      { title: 'Checkpoints stay useful', body: 'Checkpoint forks retain their own Git source and publishing remote. Deleting a clone still asks before discarding its history and refuses to strand dependent checkouts.' },
     ],
   },
   {

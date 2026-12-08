@@ -46,6 +46,18 @@ func (m *Manager) deletionPreview(ctx context.Context, c Collection, active func
 		if _, err = os.Lstat(member.Path); errors.Is(err, os.ErrNotExist) {
 			continue
 		}
+		if reason, isClone := m.separateClone(ctx, c, member); isClone {
+			m.mu.Lock()
+			dependencyErr := m.cloneHasDependents(ctx, member)
+			m.mu.Unlock()
+			if dependencyErr != nil {
+				p.Blocked = member.Name + ": " + dependencyErr.Error()
+				return p, nil
+			}
+			p.Dirty = append(p.Dirty, member.Name)
+			p.DiscardReasons = append(p.DiscardReasons, reason)
+			continue
+		}
 		if err = m.validate(ctx, member); err != nil {
 			m.mu.Lock()
 			m.reopenLocked(ctx, member.RepositoryID)
@@ -85,9 +97,6 @@ func (m *Manager) deletionPreview(ctx context.Context, c Collection, active func
 				continue
 			}
 			if reason, ok := m.separateClone(ctx, c, member); ok {
-				if plan, ok := m.planCloneRepair(ctx, c, member); ok {
-					p.Repairs = append(p.Repairs, plan.MemberRepair)
-				}
 				p.Dirty = append(p.Dirty, member.Name)
 				p.DiscardReasons = append(p.DiscardReasons, reason)
 				continue
@@ -329,6 +338,12 @@ func (m *Manager) FinishDeletion(ctx context.Context, id string, discard bool, a
 			continue // Its files go with the workspace folder below.
 		}
 		if _, clone := m.separateClone(ctx, c, member); clone {
+			m.mu.Lock()
+			dependencyErr := m.cloneHasDependents(ctx, member)
+			m.mu.Unlock()
+			if dependencyErr != nil {
+				return fail(dependencyErr)
+			}
 			if !discard {
 				return fail(fmt.Errorf("%s: a separate clone took its place; review and explicitly discard", member.Name))
 			}

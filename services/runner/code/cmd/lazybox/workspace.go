@@ -23,7 +23,6 @@ const workspaceUsage = `Usage:
   lazybox workspace realize FILE --key REQUEST [--name NAME]
   lazybox workspace rename "DISPLAY NAME"
   lazybox workspace recover-copy CHECKOUT NEW_DIRECTORY
-  lazybox workspace repair WORKSPACE REPOSITORY... [--stop-sessions]
   lazybox workspace repos [WORKSPACE]
   lazybox workspace request-repo <name|owner/repo|path> --reason "why you need it" [--no-wait] [--timeout 90s]`
 
@@ -47,8 +46,6 @@ func (c *cli) workspace(args []string) error {
 			return fail(exitUsage, "usage: lazybox workspace recover-copy CHECKOUT NEW_DIRECTORY")
 		}
 		return recoverCheckout(c.ctx, args[1], args[2])
-	case "repair":
-		return c.repairWorkspace(args[1:])
 	case "repos":
 		return c.workspaceRepos(args[1:])
 	case "request-repo":

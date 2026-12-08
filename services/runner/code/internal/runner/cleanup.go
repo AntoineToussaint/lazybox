@@ -120,8 +120,18 @@ func (b *Bench) RemoveWorkspaceRepository(ctx context.Context, id, name string) 
 	}
 	b.terminalStart.Lock()
 	defer b.terminalStart.Unlock()
-	if err := b.workspaceWritersStopped(id); err != nil {
-		return collections.Collection{}, err
+	if b.Terminals != nil {
+		for _, terminal := range b.Terminals.List(id) {
+			// An extension's command runs in the home folder, not in the workspace.
+			if !terminal.Done && terminal.Spec.Place != terminals.ExtensionRunPlace {
+				return collections.Collection{}, errors.New("close active workspace terminals before removing a repository")
+			}
+		}
+	}
+	for _, command := range b.Commands.ListWorkspace(id) {
+		if !command.Done || command.CleanupUnconfirmed() {
+			return collections.Collection{}, errors.New("stop active workspace actions and commands before removing a repository")
+		}
 	}
 	forgetRuntime := func() error {
 		if b.runtime == nil {
@@ -149,38 +159,4 @@ func (b *Bench) RemoveWorkspaceRepository(ctx context.Context, id, name string) 
 		}
 	}
 	return c, err
-}
-
-// workspaceWritersStopped is called with the action and terminal-start locks held.
-func (b *Bench) workspaceWritersStopped(id string) error {
-	if b.Terminals != nil {
-		for _, terminal := range b.Terminals.List(id) {
-			// An extension's command runs in the home folder, not in the workspace.
-			if !terminal.Done && terminal.Spec.Place != terminals.ExtensionRunPlace {
-				return errors.New("close active workspace terminals before changing a repository checkout")
-			}
-		}
-	}
-	for _, command := range b.Commands.ListWorkspace(id) {
-		if !command.Done || command.CleanupUnconfirmed() {
-			return errors.New("stop active workspace actions and commands before changing a repository checkout")
-		}
-	}
-	return nil
-}
-
-func (b *Bench) RepairWorkspaceMember(ctx context.Context, id, name string, fromBase bool) (collections.Collection, error) {
-	if b.Collections == nil {
-		return collections.Collection{}, errors.New("workspaces unavailable")
-	}
-	if b.runtime != nil {
-		b.runtime.control.Lock()
-		defer b.runtime.control.Unlock()
-	}
-	b.terminalStart.Lock()
-	defer b.terminalStart.Unlock()
-	if err := b.workspaceWritersStopped(id); err != nil {
-		return collections.Collection{}, err
-	}
-	return b.Collections.RepairMember(ctx, id, name, fromBase, b.Active)
 }

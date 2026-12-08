@@ -125,9 +125,9 @@ lazybox repo home api --forget         # no file changes
   repository, not when a workspace goes.
 - Homes created for imported repositories are separate from Lazybox's source
   copies. A regular checkout registered by folder can also serve as the
-  source for existing workspace worktrees; their branches then share its Git
-  store. Repairing a standalone clone in a workspace creates a private source
-  for that member and leaves the separate home unchanged.
+  source for existing linked worktrees; their branches then share its Git
+  store. Standalone clones inside a workspace own their Git state and leave
+  the separate home unchanged.
 - Its `origin` is the real remote, used with your own Git credentials.
   Lazybox's GitHub token never goes in it.
 - Paths are local to the Runner's computer; nothing about a home is shared or

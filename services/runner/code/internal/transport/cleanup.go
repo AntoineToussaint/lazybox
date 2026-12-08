@@ -34,7 +34,7 @@ func (s *Service) RepairWorkspaceMember(ctx context.Context, r *pb.RepairWorkspa
 	if err != nil {
 		return nil, err
 	}
-	c, err := s.Bench.RepairWorkspaceMember(ctx, r.CollectionId, r.Repository, r.FromBase)
+	c, err := m.RepairMember(ctx, r.CollectionId, r.Repository, r.FromBase)
 	if err != nil {
 		return nil, rpcError(err)
 	}

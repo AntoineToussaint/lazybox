@@ -3,7 +3,9 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -83,8 +85,15 @@ func TestForkBoundaryExcludesLaterAndQueuedPrompts(t *testing.T) {
 }
 
 func TestForkCheckpointWorkspaceLeavesSourceFilesAlone(t *testing.T) {
+	for _, standalone := range []bool{false, true} {
+		t.Run(fmt.Sprint(standalone), func(t *testing.T) {
+			testForkCheckpointWorkspace(t, standalone)
+		})
+	}
+}
+func testForkCheckpointWorkspace(t *testing.T, standalone bool) {
 	repo := runtimeRepo(t, "")
-	b := runtimeBench(t, t.TempDir(), t.TempDir(), collections.Repository{ID: "api", Path: repo})
+	b := runtimeBench(t, t.TempDir(), t.TempDir(), collections.Repository{ID: "api", Path: repo, SourceURL: "https://github.com/acme/fork-checkpoint"})
 	t.Cleanup(func() { b.Close() })
 	ctx := context.Background()
 	source, err := b.Collections.Create(ctx, "source", collections.Spec{
@@ -94,6 +103,29 @@ func TestForkCheckpointWorkspaceLeavesSourceFilesAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := source.Members[0].Path
+	if standalone {
+		forkGit(t, repo, "worktree", "remove", "--force", path)
+		forkGit(t, repo, "clone", "--quiet", repo, path)
+		forkGit(t, path, "remote", "set-url", "origin", "https://github.com/acme/fork-checkpoint")
+		if _, err := b.Collections.InspectionPath(ctx, source.ID, "api"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("SHELL", "/bin/sh")
+	terminal, err := b.OpenTerminal(source.ID, "", 80, 24, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.CloseTerminal(ctx, terminal.Status().ID)
+	if _, err := b.Collections.Acquire(ctx, source.ID, "attachment", func(string) bool { return false }); err != nil {
+		t.Fatal(err)
+	}
+	if terminal.Status().Done {
+		t.Fatal("using checkout ended terminal")
+	}
+	if err := b.Collections.Release(source.ID, "attachment"); err != nil {
+		t.Fatal(err)
+	}
 	repositories := []codecheckpoints.Repository{{Member: "api", Path: path}}
 	write := func(value string) {
 		t.Helper()
@@ -191,5 +223,13 @@ func TestLegacyChildRestartRecoversOriginalBoundary(t *testing.T) {
 	point, err := b.forkBoundary(context.Background(), child, timeline, "", 3, nil)
 	if err != nil || point.thread != parent.ID || point.turn != "native-turn" || point.operation != "three" || len(point.history) != 2 {
 		t.Fatalf("unexpected inherited boundary: %+v, %v", point, err)
+	}
+}
+
+func forkGit(t *testing.T, path string, args ...string) {
+	t.Helper()
+	out, err := exec.Command("git", append([]string{"-C", path}, args...)...).CombinedOutput()
+	if err != nil {
+		t.Fatal(err, string(out))
 	}
 }

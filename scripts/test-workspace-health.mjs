@@ -34,7 +34,7 @@ let browser;
 try {
   await server.listen(); await mkdir('.cache', { recursive: true });
   if (process.argv.includes('--review')) {
-    alpha.health = [{ member: 'api', state: 'separate_clone', detail: 'a separate clone took the place of its checkout.', repairable: true }];
+    alpha.health = [{ member: 'api', state: 'healthy', detail: '', repairable: false }];
     console.log(`Review fixture: http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=${session.id}#token=${f.token}`);
     console.log(`Resume regression with: kill -USR2 ${process.pid}`);
     await new Promise(resolve => process.once('SIGUSR2', resolve));
@@ -82,12 +82,12 @@ try {
   await expect(banner).toHaveCount(0);
   await expect(marks).toHaveCount(1);
 
-  alpha.health = [{ member: 'api', state: 'separate_clone', detail: 'a separate clone took the place of its checkout.', repairable: true }];
+  // Native clones have healthy checkout status, without a conversion action.
+  alpha.health = [{ member: 'api', state: 'healthy', detail: '', repairable: false }];
   await page.reload();
-  await expect(banner).toContainText('a separate clone took the place of its checkout');
-  await banner.getByRole('button', { name: 'Repair api', exact: true }).click();
-  await expect.poll(() => repairs().length).toBe(2);
   await expect(banner).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Repair api', exact: true })).toHaveCount(0);
+  await expect(page.locator('.messages:visible')).toContainText('Tidy the store');
 
   // A repository Repair cannot bring back: no Repair, and Delete opens the workspace's deletion.
   await nav.getByRole('button', { name: /Beta release/ }).first().click();

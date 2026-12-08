@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -96,6 +97,11 @@ func fakeService() {
 			}
 			reply := func(v any) { write(map[string]any{"id": m.ID, "result": v}) }
 			switch m.Method {
+			case "add_cookies":
+				// What reached the browser's profile, for the test to read back.
+				sent, _ := json.Marshal(m.Params["cookies"])
+				_ = os.WriteFile(os.Getenv("LAZYBOX_FAKE_COOKIES"), sent, 0o600)
+				reply(map[string]any{"added": 1})
 			case "fill_login":
 				if m.Params["origin"] == "https://docs.example" && m.Params["value"] == "fixture-only" && m.Params["field"] == "password" {
 					reply(map[string]any{})
@@ -176,7 +182,9 @@ func newManager(t *testing.T, change ...func(*Config)) *Manager {
 		t.Fatal(err)
 	}
 	cfg := Config{Node: exe, Script: "-test.run=^$", Root: t.TempDir(), BlockedHosts: []string{"127.0.0.1:7777"}, Env: append(os.Environ(), "LAZYBOX_FAKE_BROWSER=1"),
-		LoopbackPorts: func(context.Context, string) []int { return []int{5173} }, AskTimeout: 5 * time.Second, HoldTimeout: 5 * time.Second}
+		LoopbackPorts: func(context.Context, string) []int { return []int{5173} }, AskTimeout: 5 * time.Second, HoldTimeout: 5 * time.Second,
+		// No test reads the machine's DNS: every name is public unless a test says otherwise.
+		Resolve: func(context.Context, string) ([]net.IP, error) { return []net.IP{net.ParseIP("93.184.216.34")}, nil }}
 	for _, c := range change {
 		c(&cfg)
 	}

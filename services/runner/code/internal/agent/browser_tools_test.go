@@ -6,7 +6,7 @@ import (
 )
 
 func TestBrowserToolsAreNamedValidAndOnlyReadsReplay(t *testing.T) {
-	if len(BrowserTools) != 13 {
+	if len(BrowserTools) != 14 {
 		t.Fatalf("the browser tool surface changed (%d tools); update BROWSER.md and both adapters", len(BrowserTools))
 	}
 	for _, tool := range BrowserTools {

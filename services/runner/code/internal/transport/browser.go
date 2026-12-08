@@ -37,7 +37,7 @@ func wireBrowserState(s browser.State) *pb.BrowserState {
 }
 
 func wireBrowserRequest(r browser.Request) *pb.BrowserRequest {
-	return &pb.BrowserRequest{Id: r.ID, SessionId: r.Session, ConversationId: r.Conversation, CollectionId: r.Workspace, Kind: r.Kind, Url: r.URL, Origin: r.Origin, Reason: r.Reason, FileName: r.FileName, CreatedAtUnixMillis: millis(r.Created), Permission: r.Permission, AgentName: r.Agent}
+	return &pb.BrowserRequest{Id: r.ID, SessionId: r.Session, ConversationId: r.Conversation, CollectionId: r.Workspace, Kind: r.Kind, Url: r.URL, Origin: r.Origin, Reason: r.Reason, FileName: r.FileName, CreatedAtUnixMillis: millis(r.Created), Permission: r.Permission, AgentName: r.Agent, Address: r.Address, Source: r.Source}
 }
 
 // browserRequestEvent is a waiting browser request as a session's pending
@@ -190,7 +190,7 @@ func (s *Service) GetBrowserSettings(context.Context, *pb.InfoRequest) (*pb.Brow
 // browserSettings is Settings → Browser: the rules, and per workspace its
 // always-allowed sites and the size of its browser profile.
 func (s *Service) browserSettings(v browser.Settings) *pb.BrowserSettings {
-	w := &pb.BrowserSettings{Revision: v.Revision, DefaultPermission: v.DefaultPermission, AllowedSites: v.AllowedSites, Downloads: v.Downloads, ShowPanel: v.ShowPanel}
+	w := &pb.BrowserSettings{Revision: v.Revision, DefaultPermission: v.DefaultPermission, AllowedSites: v.AllowedSites, Downloads: v.Downloads, ShowPanel: v.ShowPanel, PrivateHosts: v.PrivateHosts}
 	// Why agents cannot browse, and the fix: install Chromium, turn it on.
 	a := s.Bench.Browser.Availability()
 	w.Availability, w.Problem, w.Installable = a.State, a.Problem, len(a.Install) > 0
@@ -240,7 +240,7 @@ func (s *Service) SaveBrowserSettings(_ context.Context, r *pb.BrowserSettings) 
 	if s.Bench.Browser == nil {
 		return nil, grpcError(codes.Unavailable, browser.ErrUnavailable)
 	}
-	next := browser.Settings{Revision: r.Revision, DefaultPermission: r.DefaultPermission, AllowedSites: r.AllowedSites, Downloads: r.Downloads, ShowPanel: r.ShowPanel, WorkspaceSites: map[string][]string{}}
+	next := browser.Settings{Revision: r.Revision, DefaultPermission: r.DefaultPermission, AllowedSites: r.AllowedSites, Downloads: r.Downloads, ShowPanel: r.ShowPanel, WorkspaceSites: map[string][]string{}, PrivateHosts: r.PrivateHosts}
 	for _, ws := range r.Workspaces {
 		next.WorkspaceSites[ws.CollectionId] = ws.Sites
 		if ws.Off {

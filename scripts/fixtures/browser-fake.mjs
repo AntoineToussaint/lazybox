@@ -9,7 +9,7 @@ const b64 = value => Buffer.from(JSON.stringify(value)).toString('base64');
 export function createBrowserFake({ frame, sessions, mutations }) {
   const browsers = new Map();
   let seq = 0;
-  const settings = { revision: '1', defaultPermission: 'ask', allowedSites: ['docs.python.org'], downloads: 'ask', showPanel: true, problem: '', availability: 'ready', installable: false, installCommandId: '',
+  const settings = { revision: '1', defaultPermission: 'ask', allowedSites: ['docs.python.org'], privateHosts: [], downloads: 'ask', showPanel: true, problem: '', availability: 'ready', installable: false, installCommandId: '',
     workspaces: [{ collectionId: 'alpha', name: 'Alpha feature', sites: ['github.com'], hasData: true, dataBytes: String(3_600_000), off: false }, { collectionId: 'beta', name: 'Beta release', sites: [], hasData: false, dataBytes: '0', off: false }] };
   // Whether Chromium is installed (Settings → Browser's "Install Chromium"); the test flips it.
   let chromium = true;
@@ -144,7 +144,7 @@ export function createBrowserFake({ frame, sessions, mutations }) {
         case 'SaveBrowserSettings': {
           mutations.push({ method, body });
           if (body.revision !== settings.revision) return { error: { code: 'aborted', message: 'Browser settings changed' } };
-          Object.assign(settings, { defaultPermission: body.defaultPermission, allowedSites: body.allowedSites || [], downloads: body.downloads, showPanel: !!body.showPanel, workspaces: (body.workspaces || []).map(w => ({ ...settings.workspaces.find(o => o.collectionId === w.collectionId), sites: w.sites || [], off: !!w.off })), revision: String(Number(settings.revision) + 1) });
+          Object.assign(settings, { defaultPermission: body.defaultPermission, allowedSites: body.allowedSites || [], privateHosts: body.privateHosts || [], downloads: body.downloads, showPanel: !!body.showPanel, workspaces: (body.workspaces || []).map(w => ({ ...settings.workspaces.find(o => o.collectionId === w.collectionId), sites: w.sites || [], off: !!w.off })), revision: String(Number(settings.revision) + 1) });
           return { value: available() };
         }
         case 'ClearBrowserData': {

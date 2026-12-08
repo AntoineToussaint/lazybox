@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -46,6 +47,14 @@ type Config struct {
 	// LoopbackPorts returns the ports of a workspace's running previews, the
 	// only addresses on this computer its agent browser may reach.
 	LoopbackPorts func(ctx context.Context, workspace string) []int
+	// Resolve returns the addresses a host name resolves to, to tell the person
+	// when a site is on a private network; nil selects the system resolver.
+	Resolve func(ctx context.Context, host string) ([]net.IP, error)
+	// CookieSources are the person's browsers a site's cookies may be imported
+	// from, and KeychainSecret reads the secret one encrypts them with; nil
+	// selects this computer's (Chromium-family browsers on macOS).
+	CookieSources  func() []CookieSource
+	KeychainSecret func(ctx context.Context, service, account string) (string, error)
 	// Env is the service's environment; nil selects a minimal one (no credentials).
 	Env []string
 	// AskTimeout bounds a wait for the person's answer; zero selects 10 minutes.
@@ -106,6 +115,9 @@ type conv struct {
 	page                                      PageState
 	freely, stopped, used, opened             bool
 	granted                                   map[string]bool
+	// cookieSites are the sites whose cookies the person lets this conversation
+	// import from their browser without asking again; not kept across a restart.
+	cookieSites map[string]bool
 	// once is the origin allowed for the current visit ("Allow once").
 	once string
 	// lastURL reopens the page after the browser closed underneath the agent.
@@ -164,6 +176,17 @@ func New(cfg Config) (*Manager, error) {
 	}
 	if cfg.HoldTimeout == 0 {
 		cfg.HoldTimeout = 10 * time.Minute
+	}
+	if cfg.Resolve == nil {
+		cfg.Resolve = func(ctx context.Context, host string) ([]net.IP, error) {
+			return net.DefaultResolver.LookupIP(ctx, "ip", host)
+		}
+	}
+	if cfg.CookieSources == nil {
+		cfg.CookieSources = defaultCookieSources
+	}
+	if cfg.KeychainSecret == nil {
+		cfg.KeychainSecret = keychainSecret
 	}
 	if cfg.LoopbackPorts == nil {
 		cfg.LoopbackPorts = func(context.Context, string) []int { return nil }
@@ -655,6 +678,7 @@ func (m *Manager) pageLocked(b *conv, page PageState) {
 func (m *Manager) serve(p *jsonl.Process, msg jsonl.Message) {
 	var r struct {
 		Browser  string `json:"browser"`
+		Host     string `json:"host"`
 		Port     int    `json:"port"`
 		URL      string `json:"url"`
 		Origin   string `json:"origin"`
@@ -680,9 +704,20 @@ func (m *Manager) serve(p *jsonl.Process, msg jsonl.Message) {
 	case "preview_port":
 		allowed := r.Port > 0 && r.Port <= 65535 && slices.Contains(m.cfg.LoopbackPorts(ctx, workspace), r.Port)
 		_ = p.Reply(msg.ID, map[string]any{"allow": allowed})
+	case "private_host":
+		// The gate proxy is about to connect a host name to a private-network
+		// address: only a host the person approved.
+		m.mu.Lock()
+		allowed := m.privateHostLocked(r.Host)
+		m.mu.Unlock()
+		_ = p.Reply(msg.ID, map[string]any{"allow": allowed})
 	case "site":
 		u, err := m.parseURL(ctx, workspace, r.URL)
 		if err != nil {
+			_ = p.Reply(msg.ID, map[string]any{"allow": false, "reason": err.Error()})
+			return
+		}
+		if err = m.privateGate(ctx, b, u, ""); err != nil {
 			_ = p.Reply(msg.ID, map[string]any{"allow": false, "reason": err.Error()})
 			return
 		}
@@ -815,6 +850,69 @@ func (m *Manager) siteGrantedLocked(b *conv, u *url.URL) bool {
 	return false
 }
 
+// privateHostLocked: the person approved host although it is on a private network.
+func (m *Manager) privateHostLocked(host string) bool {
+	host, err := canonicalHost(host)
+	return err == nil && slices.Contains(m.settings.current.PrivateHosts, strings.TrimSuffix(host, "."))
+}
+
+// privateAddress resolves u's host name and returns a private-network address
+// it points to that the person may approve, or "" when it has none (a public
+// site, a name that does not resolve, or one pointing at an address nobody
+// can approve, which the service refuses).
+func (m *Manager) privateAddress(ctx context.Context, u *url.URL) string {
+	host, err := canonicalHost(u.Hostname())
+	if err != nil || net.ParseIP(host) != nil || isLoopbackName(host) {
+		return ""
+	}
+	lookup, cancel := context.WithTimeout(ctx, resolveTimeout)
+	defer cancel()
+	ips, err := m.cfg.Resolve(lookup, strings.TrimSuffix(host, "."))
+	if err != nil {
+		return ""
+	}
+	found := ""
+	for _, ip := range ips {
+		if !privateIP(ip) {
+			continue
+		}
+		if !approvablePrivateIP(ip) {
+			return ""
+		}
+		if found == "" {
+			found = ip.String()
+		}
+	}
+	return found
+}
+
+// privateGate holds a navigation to a host name that resolves to a
+// private-network address until the person approved that host: asked once,
+// then kept in Settings → Browser. The service enforces the same list on
+// every connection, so this only asks; it is not the guard.
+func (m *Manager) privateGate(ctx context.Context, b *conv, u *url.URL, reason string) error {
+	m.mu.Lock()
+	approved := m.privateHostLocked(u.Hostname())
+	m.mu.Unlock()
+	if approved {
+		return nil
+	}
+	address := m.privateAddress(ctx, u)
+	if address == "" {
+		return nil
+	}
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	a := m.ask(ctx, b, Request{Kind: "private_host", URL: u.String(), Origin: Origin(u), Reason: reason, Address: address})
+	if a.allow {
+		return nil
+	}
+	msg := fmt.Sprintf("%s is on a private network (%s) and the person did not allow it", host, address)
+	if a.reason != "" {
+		msg += ": " + a.reason
+	}
+	return errors.New(msg)
+}
+
 // ask puts a request to the person and waits for the answer, the timeout,
 // Stop, or ctx.
 func (m *Manager) ask(ctx context.Context, b *conv, r Request) answer {
@@ -824,6 +922,12 @@ func (m *Manager) ask(ctx context.Context, b *conv, r Request) answer {
 	r.Created = m.cfg.Now()
 	m.mu.Lock()
 	r.Session, r.Conversation, r.Workspace, r.Permission, r.Agent = b.session, b.id, b.workspace, b.permission, b.agent
+	if r.Kind == "private_host" {
+		if u, err := url.Parse(r.URL); err == nil && m.privateHostLocked(u.Hostname()) {
+			m.mu.Unlock()
+			return answer{allow: true}
+		}
+	}
 	if r.Kind == "site" {
 		if u, err := url.Parse(r.URL); err == nil && m.siteGrantedLocked(b, u) {
 			m.mu.Unlock()
@@ -901,6 +1005,9 @@ func (m *Manager) resolveSiteGrantsLocked() {
 	}
 }
 
+// resolveTimeout bounds the lookup that tells a private-network host from a public one.
+const resolveTimeout = 5 * time.Second
+
 const localhostPreviews = "localhost:*"
 
 // Decide answers a request: a site once, for the conversation, always for the
@@ -915,6 +1022,43 @@ func (m *Manager) Decide(id, decision, reason string) (State, error) {
 	b := m.browsers[r.conv]
 	valid := []string{"once", "deny"}
 	u, _ := url.Parse(r.URL)
+	if r.Kind == "cookies" {
+		valid = append(valid, "conversation")
+		if decision == "conversation" && b != nil && u != nil {
+			if b.cookieSites == nil {
+				b.cookieSites = map[string]bool{}
+			}
+			b.cookieSites[Site(u)] = true
+		}
+	}
+	if r.Kind == "private_host" {
+		// Approving a private-network host is kept: the service asks the Runner
+		// about it on every connection.
+		valid = []string{"always", "deny"}
+		if decision == "always" && u != nil {
+			host, err := NormalizePrivateHost(u.Hostname())
+			if err != nil {
+				return State{}, err
+			}
+			if _, err = m.settings.update(func(s *Settings) { s.PrivateHosts = append(s.PrivateHosts, host) }); err != nil {
+				return State{}, err
+			}
+			// One answer for the page: approving the host covers this visit to its site.
+			if b != nil {
+				b.once = r.Origin
+			}
+			// Others waiting on the same host are answered too.
+			for other, request := range m.requests {
+				if ou, err := url.Parse(request.URL); other != id && request.Kind == "private_host" && err == nil && m.privateHostLocked(ou.Hostname()) {
+					delete(m.requests, other)
+					request.answer <- answer{allow: true}
+					if ob := m.browsers[request.conv]; ob != nil {
+						m.changedLocked(ob)
+					}
+				}
+			}
+		}
+	}
 	if r.Kind == "site" {
 		if b != nil && b.workspace != "" && u != nil && strings.ToLower(u.Hostname()) == "localhost" {
 			valid = append(valid, "workspace_previews")
@@ -971,9 +1115,9 @@ func (m *Manager) Decide(id, decision, reason string) (State, error) {
 		return State{Conversation: r.conv}, nil
 	}
 	if decision != "deny" || r.Kind != "site" {
-		action := map[string]string{"site": "Allowed " + r.Origin, "download": "Allowed the download of " + r.FileName, "sign_in": "Allowed signing in on " + r.Origin}[r.Kind]
+		action := map[string]string{"cookies": "Allowed importing cookies for " + r.Origin + " from " + r.Source, "private_host": "Allowed " + r.Origin + " on a private network (" + r.Address + ")", "site": "Allowed " + r.Origin, "download": "Allowed the download of " + r.FileName, "sign_in": "Allowed signing in on " + r.Origin}[r.Kind]
 		if decision == "deny" {
-			action = map[string]string{"download": "Declined the download of " + r.FileName, "sign_in": "Declined signing in on " + r.Origin}[r.Kind]
+			action = map[string]string{"cookies": "Declined importing cookies for " + r.Origin, "private_host": "Declined " + r.Origin + " on a private network", "download": "Declined the download of " + r.FileName, "sign_in": "Declined signing in on " + r.Origin}[r.Kind]
 		}
 		m.logLocked(b, Action{Kind: "site", Actor: "person", Summary: action, URL: r.URL, Status: "done"})
 	} else {

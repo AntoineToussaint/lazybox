@@ -18,11 +18,11 @@ const page = (title: string, body: string) => `<!doctype html><html><head><meta 
 /** `delay`: the reply comes this many ms late (a slow server). */
 type Reply = { status?: number; headers?: Record<string, string>; body: string; delay?: number };
 
-async function serve(handler: (path: string, query: URLSearchParams) => Reply, seen?: string[]): Promise<{ server: Server; port: number }> {
+async function serve(handler: (path: string, query: URLSearchParams, cookie: string) => Reply, seen?: string[]): Promise<{ server: Server; port: number }> {
   const server = createServer((req, res) => {
     const url = new URL(req.url || '/', 'http://fixture');
     seen?.push(url.pathname + url.search);
-    const reply = handler(url.pathname, url.searchParams);
+    const reply = handler(url.pathname, url.searchParams, req.headers.cookie || '');
     setTimeout(() => {
       res.writeHead(reply.status || 200, { 'content-type': 'text/html; charset=utf-8', ...reply.headers });
       res.end(reply.body);
@@ -37,7 +37,7 @@ export async function startSites(): Promise<Sites> {
   const otherRequests: string[] = [];
   const other = await serve(() => ({ body: page('Other site', '<h1>Other origin page</h1>') }), otherRequests);
   const otherURL = `http://127.0.0.1:${other.port}`, forbiddenURL = `http://127.0.0.1:${forbidden.port}`;
-  const home = await serve((path, query): Reply => {
+  const home = await serve((path, query, cookie): Reply => {
     switch (path) {
       case '/': return { body: page('Home', `<h1>Fixture home</h1><a href="/form">Form</a> <a href="${otherURL}/other">Other site</a>`) };
       case '/form': return { body: page('Form', `<form action="/done"><label>Name <input name="name"></label><label>Color <select name="color"><option>red</option><option>blue</option></select></label><button>Send</button></form>`) };
@@ -80,6 +80,11 @@ export async function startSites(): Promise<Sites> {
       // A page that moves itself to the other site, with no one pressing anything.
       case '/moves-itself': return { body: page('Moving', `<p>Moving on</p><script>setTimeout(() => { location.href = '${otherURL}/other?moved'; }, 100)</script>`) };
       case '/link-other': return { body: page('Link', `<a href="${otherURL}/other?clicked" style="display: block; width: 400px; height: 200px">Go to the other site</a>`) };
+      // A redirect and a fetch to wherever the test names (another host on a private network).
+      case '/redirect-to': return { status: 302, headers: { location: query.get('to') || '/' }, body: '' };
+      case '/fetch-to': return { body: page('Fetch', `<p id="out">pending</p><script>fetch(${JSON.stringify(query.get('to') || '/')}, { mode: 'no-cors' }).then(() => out.textContent = 'reached', () => out.textContent = 'refused')</script>`) };
+      // What the browser sent as cookies.
+      case '/cookies': return { body: page('Cookies', `<p>Cookies: ${escape(cookie || 'none')}</p>`) };
       case '/long': return { body: page('Long', `<div style="height:3000px">Top</div><p>Bottom</p>`) };
       case '/alert': return { body: page('Alert', `<script>alert('hello')</script><p>After the alert</p>`) };
       default: return { status: 404, body: page('Not found', 'Not found') };

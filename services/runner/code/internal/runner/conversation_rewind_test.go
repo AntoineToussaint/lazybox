@@ -1,8 +1,6 @@
 package runner
 
 import (
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/extensiontest"
-
 	"context"
 	"encoding/json"
 	"errors"
@@ -32,11 +30,6 @@ func editingRewindsInPlace(t *testing.T, provider string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { b.Close() })
-	extensiontest.Install(t, b.Extensions().Dir(), "edit-messages")
-	b.Extensions().Reload()
-	if _, err := b.Extensions().Approve("edit-messages", []string{"edit:messages"}, nil); err != nil {
-		t.Fatal(err)
-	}
 
 	fake := &agenttest.Adapter{}
 	b.Adapters[provider] = fake
@@ -203,11 +196,6 @@ func rewindBench(t *testing.T) (b *Bench, fake *agenttest.Adapter, first *Execut
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { b.Close() })
-	extensiontest.Install(t, b.Extensions().Dir(), "edit-messages")
-	b.Extensions().Reload()
-	if _, err := b.Extensions().Approve("edit-messages", []string{"edit:messages"}, nil); err != nil {
-		t.Fatal(err)
-	}
 
 	fake = &agenttest.Adapter{}
 	b.Adapters["claude"] = fake
@@ -359,41 +347,12 @@ func TestATurnThatNamesNothingIsNoBoundary(t *testing.T) {
 	}
 }
 
-func TestEditingRequiresAnApprovedEnabledExtension(t *testing.T) {
+func TestEditingWorksWithoutAnExtension(t *testing.T) {
 	b, _, first, say := rewindBench(t)
 	say(first, "keep", "first-turn")
 	before := say(first, "replace", "second-turn")
-	refuse := func() {
-		t.Helper()
-		if _, err := b.RewindConversation(context.Background(), first.ID, before); err == nil || !strings.Contains(err.Error(), "edit:messages") {
-			t.Fatalf("edit without approval: %v", err)
-		}
-		if first.Engine.Snapshot().Closed {
-			t.Fatal("refused edit stopped the conversation")
-		}
-		if _, err := b.History.Successor(context.Background(), first.ID); err == nil {
-			t.Fatal("refused edit created a successor")
-		}
-	}
-	if _, err := b.Extensions().SetEnabled("edit-messages", false); err != nil {
-		t.Fatal(err)
-	}
-	refuse()
-	if _, err := b.Extensions().Remove("edit-messages"); err != nil {
-		t.Fatal(err)
-	}
-	refuse()
-	extensiontest.Install(t, b.Extensions().Dir(), "edit-messages")
-	b.Extensions().Reload()
-	refuse()
-	if _, err := b.Extensions().Approve("edit-messages", []string{"edit:messages"}, nil); err != nil {
-		t.Fatal(err)
-	}
 	next, err := b.RewindConversation(context.Background(), first.ID, before)
 	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := b.Extensions().SetEnabled("edit-messages", false); err != nil {
 		t.Fatal(err)
 	}
 	timeline, err := b.OpenTimeline(next.ID)
@@ -401,6 +360,6 @@ func TestEditingRequiresAnApprovedEnabledExtension(t *testing.T) {
 		t.Fatal(err)
 	}
 	if timeline.Retained() == 0 {
-		t.Fatal("disabling the extension hid the retained conversation")
+		t.Fatal("editing lost the retained conversation")
 	}
 }

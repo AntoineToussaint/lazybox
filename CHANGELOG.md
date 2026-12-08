@@ -23,10 +23,14 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
-## [2026-12-08.3] - 2026-12-08 · Reviews and scrolling without loose ends
+## [2026-12-08.4] - 2026-12-08 · Reviews and scrolling without loose ends
 
 - **Scrolling up a long conversation keeps its pace** On a slow machine, wheeling up through history no longer jumps a few hundred pixels further than you scrolled when Lazybox refines its estimate of the messages' heights, and no wheel step is lost when earlier messages load in on the way.
 - **A reviewer on a model at its limit gives way** A reviewer fixed to one model (Claude on Fable, say) is no longer started when that model's own weekly limit is full: the default gives way to an agent that can review and says *Claude reached its limit for the model you chose*, the lists show it greyed until the limit resets, and the same subscription still reviews on any other model.
+
+## [2026-12-08.3] - 2026-12-08 · Edit earlier messages again
+
+- **Edit earlier messages directly** Click Edit on an eligible delivered Claude or Codex prompt to revise it and continue the same conversation from that point. Editing is built in and needs no extension installation.
 
 ## [2026-12-08.2] - 2026-12-08 · Send times on sticky prompts
 

@@ -6,7 +6,6 @@ import (
 	"os"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/power"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/commands"
 )
 
@@ -21,9 +20,6 @@ import (
 // drops its cut and stands as an ordinary failed resume of the conversation
 // as it was (openWithID): nothing is lost, and it can be resumed.
 func (b *Bench) RewindConversation(ctx context.Context, id string, before uint64) (*Execution, error) {
-	if !b.workflowEnabled(power.GrantEditMessages) {
-		return nil, errors.New("editing delivered messages requires an enabled extension with the approved edit:messages grant")
-	}
 	if id == "" || before == 0 {
 		return nil, errors.New("select the message to replace")
 	}

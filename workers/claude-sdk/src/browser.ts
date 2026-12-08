@@ -46,6 +46,7 @@ export const browserTools = [
   ['browser_back', 'Go back one page in your browser\'s history.', {}, act],
   ['browser_forward', 'Go forward one page in your browser\'s history.', {}, act],
   ['browser_wait_for', 'Wait until text appears, text disappears, or an element by ref becomes visible.', { text: z.string().optional(), textGone: z.string().optional(), ref: z.string().optional(), timeoutSeconds: z.number().min(1).max(60).optional() }, read],
+  ['browser_import_cookies', 'Use the person\'s own sign-in on one site: copies the cookies their browser (Chrome, Edge) holds for that site into your browser, after they approve it on a card. Call it when a page asks you to sign in, before asking the person to take over. You are told how many cookies were imported, never their values.', { url: z.string().optional().describe('The site, as an http or https URL; the current page\'s site by default.'), reason: z.string().optional().describe('One short sentence for the person: why you need their sign-in there.') }, act],
   ['browser_close', 'Close your browser when you are done with it.', {}, act],
 ] as const;
 

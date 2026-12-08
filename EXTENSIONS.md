@@ -766,20 +766,8 @@ A login-fill extension requests `fill:login`. The host handles the fill during b
 
 ## Edit messages
 
-Approve an installed extension that requests `edit:messages`. This
-panel-less workflow enables **Edit** on delivered Claude and Codex messages. Submit
-the inline editor to stop the current execution and continue the same conversation
-from the revised prompt using the current workspace files. The client sends what
-the editor's field shows, and never the message unchanged (surrounding space
-aside): a rewind removes what came after it.
-
-The Runner owns the history cut and provider fork. It checks that an extension is
-running and both requests and holds approval for `edit:messages` on every rewind.
-Disabling or removing the extension hides the editor and refuses new rewinds.
-Previously edited timelines remain readable and resumable. Installation alone
-leaves the workflow off until approved. Queued-message editing continues through
-its existing controls.
-
-This grant enables the person's native conversation controls. It grants no RPC
-or conversation-text access to sandboxed extension JavaScript. The manifest is
-in the installed extension folder.
+Editing delivered messages is a built-in owner control. Choose **Edit** on an
+eligible Claude or Codex prompt and submit the inline editor to continue the
+same conversation from the revised message. The Runner enforces owner-only
+access to RewindSession. The legacy `edit:messages` manifest grant remains
+accepted for compatibility and is no longer required to display or use Edit.

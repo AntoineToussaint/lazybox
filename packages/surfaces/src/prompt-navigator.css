@@ -34,5 +34,6 @@
 .pinned-prompt span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pinned-prompt time{flex:none;margin-inline-start:auto;white-space:nowrap;color:var(--text-muted);font-variant-numeric:tabular-nums}
 .pinned-prompt:hover{background:var(--surface-hover);color:var(--text)}
+@media (max-height:520px){.embedded-chat .messages-frame>.messages{padding-block:0}}
 /* A short window leaves the transcript a few lines: the preview gives them
    back rather than push the conversation under the composer. */

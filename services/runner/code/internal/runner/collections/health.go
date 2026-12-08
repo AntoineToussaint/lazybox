@@ -79,6 +79,11 @@ func (m *Manager) CheckHealth(ctx context.Context, id string) ([]MemberHealth, e
 			return nil, err
 		}
 		members = append(members, m.memberHealth(ctx, c, member))
+		// A check cut short (its deadline, the Runner closing) says nothing
+		// of the member: Git was stopped, the checkout is not broken.
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 	}
 	m.healthMu.Lock()
 	m.health[id] = healthEntry{members: members, at: time.Now()}
@@ -86,13 +91,16 @@ func (m *Manager) CheckHealth(ctx context.Context, id string) ([]MemberHealth, e
 	return append([]MemberHealth(nil), members...), nil
 }
 
-// CheckAllHealth checks every ready workspace (at Runner start).
-func (m *Manager) CheckAllHealth(ctx context.Context) {
+// CheckAllHealth checks every ready workspace (at Runner start), each within
+// its own time limit: a slow one never costs the others their check.
+func (m *Manager) CheckAllHealth(ctx context.Context, each time.Duration) {
 	for _, c := range m.List() {
 		if ctx.Err() != nil {
 			return
 		}
-		_, _ = m.CheckHealth(ctx, c.ID)
+		one, cancel := context.WithTimeout(ctx, each)
+		_, _ = m.CheckHealth(one, c.ID)
+		cancel()
 	}
 }
 
@@ -119,16 +127,19 @@ func (m *Manager) memberHealth(ctx context.Context, c Collection, member Member)
 	if err == nil {
 		return h
 	}
+	// What stands in the checkout's place first, as deleting the workspace
+	// decides (FinishDeletion): with its source gone too, a clone there is
+	// still a clone Git opens, and its commits may be nowhere else.
 	switch {
-	case missingMemberSource(c, member):
-		h.State = SourceMissing
-		h.Detail = "the clone it belongs to (" + member.CommonDir + ") is gone, so Git cannot open it."
-		_, h.Repairable = m.planRepair(ctx, c, member)
 	case func() bool { _, ok := foreignWorktree(c, member); return ok }():
 		other, _ := foreignWorktree(c, member)
 		h.State, h.Detail = ForeignWorktree, "its checkout now belongs to another repository ("+other+")."
 	case func() bool { _, ok := m.separateClone(ctx, c, member); return ok }():
 		h.State, h.Detail = SeparateClone, "a separate clone took the place of its checkout."
+	case missingMemberSource(c, member):
+		h.State = SourceMissing
+		h.Detail = "the clone it belongs to (" + member.CommonDir + ") is gone, so Git cannot open it."
+		_, h.Repairable = m.planRepair(ctx, c, member)
 	case missingWorktreeLink(member.Path, member.CommonDir):
 		h.State, h.Detail = LinkMissing, "its link to Git is missing."
 	default:

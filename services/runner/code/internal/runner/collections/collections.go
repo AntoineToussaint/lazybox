@@ -908,8 +908,20 @@ func (m *Manager) validate(ctx context.Context, member Member) error {
 		return err
 	}
 	link, err := os.ReadFile(filepath.Join(gitdir, "gitdir"))
-	if err != nil || strings.TrimSpace(string(link)) != filepath.Join(member.Path, ".git") {
+	if err != nil {
 		return errors.New("worktree registration does not match its path")
+	}
+	// Git records the checkout by an absolute path, or by one relative to
+	// this folder (worktree.useRelativePaths, Git 2.48).
+	registered := strings.TrimSpace(string(link))
+	if !filepath.IsAbs(registered) {
+		registered = filepath.Join(gitdir, registered)
+	}
+	if registered != filepath.Join(member.Path, ".git") {
+		// Relative, it may cross a symbolic link the member's own path resolved.
+		if resolved, err := filepath.EvalSymlinks(registered); err != nil || resolved != filepath.Join(member.Path, ".git") {
+			return errors.New("worktree registration does not match its path")
+		}
 	}
 	return nil
 }

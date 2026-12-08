@@ -18,6 +18,16 @@ export const releaseNotes: readonly Release[] = [
     ],
   },
   {
+    id: '2026-12-08.6',
+    date: '2026-12-08',
+    title: 'Workspace repository warnings you can trust',
+    items: [
+      { title: 'Deleting a separate clone says when it is the only copy', body: 'When a clone took a repository\'s place in a workspace and the folder it was cloned from is gone, the delete dialog no longer says everything is on its remote: it says every commit exists only in that clone.' },
+      { title: 'No false "does not work" warnings', body: 'A repository is no longer marked broken because its check ran out of time, or because Git recorded its checkout by a relative path. At startup every workspace gets its own check, so a slow one no longer leaves the others unchecked.' },
+      { title: 'The warning names what is there', body: 'A separate clone in a repository\'s place is called that even when the original copy is gone too.' },
+    ],
+  },
+  {
     id: '2026-12-08.5',
     date: '2026-12-08',
     title: 'Keep message editing reachable',

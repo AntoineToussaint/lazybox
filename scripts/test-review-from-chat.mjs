@@ -48,6 +48,7 @@ try{
  await expect(button).toBeVisible();
  // 0. Every Codex subscription is out of capacity: the button reviews with Claude instead, the list
  // keeps Codex, greyed with why, and asking for it by name starts nothing and says why.
+ // Three hours ahead is today or, late in the evening, tomorrow: the wording says which.
  const resetAt=String(Math.floor(Date.now()/1000)+3*3600);
  for(const id of ['codex-default','codex-saved'])fixture.availability.states[id]={state:'limited',detail:'Reached its limit',resetAt};
  await page.reload();
@@ -56,11 +57,11 @@ try{
  await review.getByLabel('Choose the reviewer',{exact:true}).click();
  const limited=page.getByRole('button',{name:/^Review with Codex/}).first();
  await expect(limited,'a reviewer at its limit cannot be chosen').toBeDisabled();
- await expect(limited).toHaveAttribute('title',/^Codex reached its limit \(back at /);
+ await expect(limited).toHaveAttribute('title',/^Codex reached its limit \(back (tomorrow )?at /);
  await page.keyboard.press('Escape');
  await box().fill('/review codex');
  await box().press('Enter');
- await expect(page.getByText(/Codex reached its limit \(back at [^)]+\)\. Choose another reviewer\./).first()).toBeVisible();
+ await expect(page.getByText(/Codex reached its limit \(back (tomorrow )?at [^)]+\)\. Choose another reviewer\./).first()).toBeVisible();
  assert.equal(starts().length,0,'a reviewer at its limit is not started');
  // One subscription free: Codex reviews, and only the one at its limit is greyed.
  delete fixture.availability.states['codex-saved'];

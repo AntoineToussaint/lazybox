@@ -1298,8 +1298,10 @@ removes the checkout's files and prunes that repository's record of it, which
 keeps its commits and branches. A separate clone in a member's place (an
 agent cloned the repository there, say to cut a release) is discard-with-consent
 too: the dialog names its remote and what exists only in it (commits on no
-remote, changes, stashes), or says everything in it is on its remote. A bare
-Git repository in a member's place is still refused.
+remote, changes, stashes), or says everything in it is on its remote. "On its
+remote" is what the clone last saw there: when the remote is a folder on this
+machine and that folder is gone, the dialog says every commit in the clone
+exists only in it. A bare Git repository in a member's place is still refused.
 
 Native clones use the existing checkpoint capture and restore machinery at
 their own paths. Forking a conversation into a separate workspace retains the
@@ -1334,7 +1336,12 @@ A broken repository does not wait for the delete dialog to be noticed. The
 Runner's **health check** (`collections/health.go`) tells apart a source clone
 that is gone, a checkout that now belongs to another repository, a separate
 clone in its place, a missing Git link and a missing folder, with read-only
-`git rev-parse` calls and no network. It runs when the Runner starts, when an
+`git rev-parse` calls and no network. What stands in the checkout's place is
+named first: a separate clone whose source is gone too is still a clone Git
+opens. A checkout Git registered by a relative path
+(`worktree.useRelativePaths`, Git 2.48) is the same checkout. A check cut
+short by its time limit records nothing, since Git being stopped says nothing
+of the checkout, and at Runner start each workspace has its own limit. It runs when the Runner starts, when an
 agent opens the workspace, when a turn could not checkpoint one of its
 repositories, and after a repair; requests only read its last result. The
 workspace list carries it (`Collection.health`, broken repositories only):

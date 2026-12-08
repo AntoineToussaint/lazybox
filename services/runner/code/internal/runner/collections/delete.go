@@ -641,7 +641,18 @@ func (m *Manager) separateClone(ctx context.Context, c Collection, member Member
 		remote = "no remote"
 	}
 	var lost []string
-	if out, err := m.git(ctx, member.Path, "rev-list", "--count", "HEAD", "--branches", "--not", "--remotes"); err != nil {
+	// "On its remote" is what the clone last saw there. A remote that is a
+	// folder on this machine can be checked, and one that is gone holds nothing.
+	remoteGone := false
+	if folder, local := localRemote(member.Path, remote); local {
+		if _, err := os.Stat(folder); err != nil {
+			remoteGone = true
+			lost = append(lost, "every commit in it (its remote, "+folder+", is gone)")
+		}
+	}
+	if remoteGone {
+		// Counted above: all of them.
+	} else if out, err := m.git(ctx, member.Path, "rev-list", "--count", "HEAD", "--branches", "--not", "--remotes"); err != nil {
 		lost = append(lost, "commits Lazybox could not check against its remote")
 	} else if n := strings.TrimSpace(out); n != "0" {
 		word := "commits"
@@ -665,4 +676,19 @@ func (m *Manager) separateClone(ctx context.Context, c Collection, member Member
 		reason += " and what exists only in it: " + strings.Join(lost, ", ") + "."
 	}
 	return reason, true
+}
+
+// localRemote reports the folder a clone's remote names when it is one on
+// this machine (an absolute or relative path, or a file:// URL), not a host.
+func localRemote(clone, remote string) (string, bool) {
+	if path, ok := strings.CutPrefix(remote, "file://"); ok {
+		return filepath.Clean(path), path != ""
+	}
+	switch {
+	case filepath.IsAbs(remote):
+		return filepath.Clean(remote), true
+	case strings.HasPrefix(remote, "./") || strings.HasPrefix(remote, "../") || remote == "." || remote == "..":
+		return filepath.Join(clone, remote), true
+	}
+	return "", false
 }

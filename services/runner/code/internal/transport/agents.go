@@ -10,12 +10,8 @@ import (
 	"google.golang.org/grpc/codes"
 )
 
-// The legacy Orchestrator verbs (`lazybox agents …`, leases, ProposePlan)
-// are retired: planned missions replace them (MISSIONS.md). The RPCs stay in
-// the contract, deprecated, until a separate contract decision removes them
-// (DECISIONS.md), and every call is refused with that reason.
-
-// errLegacyRetired refuses every mutating legacy mission or orchestration call.
+// errLegacyRetired answers a lookup that names a legacy mission: they are
+// gone (MISSIONS.md), and so are the RPCs that served them.
 var errLegacyRetired = errors.New("legacy missions and orchestration are retired; use planned missions (lazybox mission pilot, MISSIONS.md)")
 
 func legacyRetired() error { return grpcError(codes.FailedPrecondition, errLegacyRetired) }
@@ -26,48 +22,6 @@ func agentError(err error) error {
 		return nil
 	}
 	return workError(err)
-}
-
-func (s *Service) SpawnAgent(context.Context, *pb.SpawnAgentRequest) (*pb.AgentLineage, error) {
-	return nil, legacyRetired()
-}
-func (s *Service) ListAgentLineage(context.Context, *pb.AgentLineageRequest) (*pb.AgentLineage, error) {
-	return nil, legacyRetired()
-}
-func (s *Service) SendAgentMessage(context.Context, *pb.SendAgentMessageRequest) (*pb.AgentMessageReceipt, error) {
-	return nil, legacyRetired()
-}
-func (s *Service) WaitAgents(context.Context, *pb.WaitAgentsRequest) (*pb.AgentLineage, error) {
-	return nil, legacyRetired()
-}
-func (s *Service) StopChildAgent(context.Context, *pb.StopChildAgentRequest) (*pb.AgentLineage, error) {
-	return nil, legacyRetired()
-}
-func (s *Service) ProposePlan(context.Context, *pb.ProposePlanRequest) (*pb.MissionPlan, error) {
-	return nil, legacyRetired()
-}
-func (s *Service) ReportAgentTask(context.Context, *pb.ReportAgentTaskRequest) (*pb.AgentLineage, error) {
-	return nil, legacyRetired()
-}
-func (s *Service) ClaimLease(context.Context, *pb.ClaimLeaseRequest) (*pb.MissionLeases, error) {
-	return nil, legacyRetired()
-}
-func (s *Service) ReleaseLease(context.Context, *pb.ReleaseLeaseRequest) (*pb.MissionLeases, error) {
-	return nil, legacyRetired()
-}
-
-// ListLeases has nothing to list: no lease can be claimed any more.
-func (s *Service) ListLeases(context.Context, *pb.LeasesRequest) (*pb.MissionLeases, error) {
-	return &pb.MissionLeases{}, nil
-}
-func (s *Service) AgentMissionBoard(context.Context, *pb.AgentMissionBoardRequest) (*pb.AgentMissionBoardResponse, error) {
-	return nil, legacyRetired()
-}
-func (s *Service) GetOrchestrationProcess(context.Context, *pb.OrchestrationProcessRequest) (*pb.OrchestrationProcess, error) {
-	return nil, legacyRetired()
-}
-func (s *Service) ExplainOrchestrationProcess(context.Context, *pb.ExplainOrchestrationProcessRequest) (*pb.OrchestrationProcessExplanation, error) {
-	return nil, legacyRetired()
 }
 
 // sessionLineage is where a conversation sits under another, for the app.

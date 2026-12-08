@@ -10,16 +10,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources/github"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources/github/githubtest"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 )
-
-func denied(t *testing.T, what string, err error) {
-	t.Helper()
-	if status.Code(err) != codes.PermissionDenied {
-		t.Fatalf("%s: got %v, want PermissionDenied", what, err)
-	}
-}
 
 // missionGitHubFixture publishes real commits to a local bare remote and serves GitHub observations for its heads.
 func missionGitHubFixture(t *testing.T, f *terminalFixture) (*githubtest.Server, *int) {
@@ -67,13 +58,4 @@ func missionGitHubFixture(t *testing.T, f *terminalFixture) (*githubtest.Server,
 		return pushed, nil
 	}
 	return fake, &pushes
-}
-
-func contains(list []string, value string) bool {
-	for _, v := range list {
-		if v == value {
-			return true
-		}
-	}
-	return false
 }

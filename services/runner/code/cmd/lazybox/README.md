@@ -79,7 +79,7 @@ Put `--` before text or an ID that may begin with `-`.
 | `wait <command> [--timeout 30m]` | Block until a command ends: prints the result its `lazybox run` would have printed and exits with the command's status; exit 5 if it still runs after the timeout. Inside an agent, its own commands only. |
 | `watch <conversation\|workspace> [--since CURSOR\|DURATION] [--tail N]` | Follow events live as a timeline: time, agent or sub-agent, event, short text; streamed message deltas are folded into one line. Shows the last `--tail` (20) events first; `--since 0`/`--since 10m` replays from a cursor or a time. A workspace follows every live conversation and picks up new ones. `--json` prints NDJSON, one record per journal record (deltas included, `replay: true` for history). Colour only on a terminal, never with `NO_COLOR`. |
 | `debug <conversation> [--events N]` | Diagnosis from the journal and the Runner's state: busy/queued/fault/status, pending requests, sub-agents, the last N lifecycle events (turns, accepted operations, receipts, failures, re-attachments, agent status) and findings in plain words — "the last turn ended by an interrupt you sent at 16:59", "fault X blocks messages", "a message has been queued behind the running turn for 5m", "no event for 12m while a turn runs". |
-| `mission pilot\|review …` · `mission ls\|show ID` | Planned missions ([MISSIONS.md](../../../../../MISSIONS.md)): `lazybox mission pilot help` lists the verbs. `ls` and `show` read retired legacy missions. |
+| `mission pilot\|review …` | Planned missions ([MISSIONS.md](../../../../../MISSIONS.md)): `lazybox mission pilot help` lists the verbs. |
 | `shot [window\|PANEL] [--out FILE]` | PNG of the window or one panel, taken by the desktop app (a browser tab cannot). Default `./lazybox-shot-<time>.png`; `--out -` writes to stdout. |
 | `actions [ls\|validate [FILE]\|schema\|path\|init\|run ID [--conversation C]]` | Your actions and hooks file (`POWER.md`): list what loaded and its problems by line, check a file locally (exit 2 on errors), print the JSON Schema, create the file, or have the window run an action. |
 | `hooks [ls\|runs\|test ID\|log RUN]` | Your hooks, their recent runs, a test run with its output, a run's output. |
@@ -226,9 +226,8 @@ ID` from your own terminal); `lazybox delivery publish [--id ID]` keeps it as
 a versioned report artifact; `lazybox delivery review <criterion>
 passed|failed` records a contract-bound reviewer's verdict.
 
-`lazybox mission ls|show ID` reads retired legacy missions; every other legacy
-mission verb, `lazybox agents`, `lazybox lease` and `lazybox process` are
-retired ([MISSIONS.md](../../../../../MISSIONS.md#legacy-missions-retired)).
+The legacy mission verbs (`lazybox mission ls|show|new|accept…`), `lazybox
+agents`, `lazybox lease` and `lazybox process` are removed ([MISSIONS.md](../../../../../MISSIONS.md#legacy-missions-retired)).
 
 `lazybox review verify --name NAME --member REPOSITORY --expected TEXT [--regression TEXT] -- COMMAND [ARGS...]` registers a frozen acceptance check in the caller’s active Behavior verification review. It returns the base and candidate managed-command IDs as JSON. `lazybox review list --json` includes recorded checks and current results.
 

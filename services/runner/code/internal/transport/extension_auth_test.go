@@ -166,10 +166,7 @@ grants: [read:workspaces, read:sessions, read:commands, read:missions, read:usag
 	if _, err := f.client.ListCollections(ext, &pb.ListCollectionsRequest{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.client.ListMissions(ext, &pb.ListMissionsRequest{}); err != nil {
-		t.Fatal(err)
-	}
-	// missions.list reads planned missions under the same grant.
+	// missions.list reads planned missions under read:missions.
 	if _, err := f.client.ListPlannedMissions(ext, &pb.ListPlannedMissionsRequest{}); err != nil {
 		t.Fatal("read:missions cannot list planned missions:", err)
 	}

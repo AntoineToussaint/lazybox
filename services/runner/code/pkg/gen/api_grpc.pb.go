@@ -194,8 +194,6 @@ const (
 	RunnerService_ListProcesses_FullMethodName                = "/lazybox.bench.v1.RunnerService/ListProcesses"
 	RunnerService_StopProcess_FullMethodName                  = "/lazybox.bench.v1.RunnerService/StopProcess"
 	RunnerService_CleanUpOrphanProcesses_FullMethodName       = "/lazybox.bench.v1.RunnerService/CleanUpOrphanProcesses"
-	RunnerService_GetOrchestrationProcess_FullMethodName      = "/lazybox.bench.v1.RunnerService/GetOrchestrationProcess"
-	RunnerService_ExplainOrchestrationProcess_FullMethodName  = "/lazybox.bench.v1.RunnerService/ExplainOrchestrationProcess"
 	RunnerService_ListTurnCheckpoints_FullMethodName          = "/lazybox.bench.v1.RunnerService/ListTurnCheckpoints"
 	RunnerService_ListTurnChanges_FullMethodName              = "/lazybox.bench.v1.RunnerService/ListTurnChanges"
 	RunnerService_ReadTurnDiff_FullMethodName                 = "/lazybox.bench.v1.RunnerService/ReadTurnDiff"
@@ -233,24 +231,9 @@ const (
 	RunnerService_MissionBoardRead_FullMethodName             = "/lazybox.bench.v1.RunnerService/MissionBoardRead"
 	RunnerService_MissionBoardPost_FullMethodName             = "/lazybox.bench.v1.RunnerService/MissionBoardPost"
 	RunnerService_ListMissionPolicies_FullMethodName          = "/lazybox.bench.v1.RunnerService/ListMissionPolicies"
-	RunnerService_ListMissions_FullMethodName                 = "/lazybox.bench.v1.RunnerService/ListMissions"
-	RunnerService_GetMission_FullMethodName                   = "/lazybox.bench.v1.RunnerService/GetMission"
-	RunnerService_CreateMission_FullMethodName                = "/lazybox.bench.v1.RunnerService/CreateMission"
-	RunnerService_UpdateMission_FullMethodName                = "/lazybox.bench.v1.RunnerService/UpdateMission"
 	RunnerService_SetWorkflowReviewSchedule_FullMethodName    = "/lazybox.bench.v1.RunnerService/SetWorkflowReviewSchedule"
 	RunnerService_ReviewWorkflow_FullMethodName               = "/lazybox.bench.v1.RunnerService/ReviewWorkflow"
 	RunnerService_ListPromptHistory_FullMethodName            = "/lazybox.bench.v1.RunnerService/ListPromptHistory"
-	RunnerService_SpawnAgent_FullMethodName                   = "/lazybox.bench.v1.RunnerService/SpawnAgent"
-	RunnerService_AgentMissionBoard_FullMethodName            = "/lazybox.bench.v1.RunnerService/AgentMissionBoard"
-	RunnerService_ListAgentLineage_FullMethodName             = "/lazybox.bench.v1.RunnerService/ListAgentLineage"
-	RunnerService_SendAgentMessage_FullMethodName             = "/lazybox.bench.v1.RunnerService/SendAgentMessage"
-	RunnerService_WaitAgents_FullMethodName                   = "/lazybox.bench.v1.RunnerService/WaitAgents"
-	RunnerService_StopChildAgent_FullMethodName               = "/lazybox.bench.v1.RunnerService/StopChildAgent"
-	RunnerService_ReportAgentTask_FullMethodName              = "/lazybox.bench.v1.RunnerService/ReportAgentTask"
-	RunnerService_ProposePlan_FullMethodName                  = "/lazybox.bench.v1.RunnerService/ProposePlan"
-	RunnerService_ClaimLease_FullMethodName                   = "/lazybox.bench.v1.RunnerService/ClaimLease"
-	RunnerService_ReleaseLease_FullMethodName                 = "/lazybox.bench.v1.RunnerService/ReleaseLease"
-	RunnerService_ListLeases_FullMethodName                   = "/lazybox.bench.v1.RunnerService/ListLeases"
 	RunnerService_ListArtifacts_FullMethodName                = "/lazybox.bench.v1.RunnerService/ListArtifacts"
 	RunnerService_GetArtifact_FullMethodName                  = "/lazybox.bench.v1.RunnerService/GetArtifact"
 	RunnerService_PutArtifact_FullMethodName                  = "/lazybox.bench.v1.RunnerService/PutArtifact"
@@ -707,19 +690,6 @@ type RunnerServiceClient interface {
 	StopProcess(ctx context.Context, in *StopProcessRequest, opts ...grpc.CallOption) (*ProcessInventory, error)
 	// Owner only. The safe sweep: stops every host this Runner does not hold.
 	CleanUpOrphanProcesses(ctx context.Context, in *CleanUpOrphanProcessesRequest, opts ...grpc.CallOption) (*CleanUpOrphanProcessesResponse, error)
-	// Deprecated: Do not use.
-	// Owner only. The orchestration process (the retired legacy missions design (MISSIONS.md)) a mission
-	// in a workspace would run: a built-in preset, the user's process file and
-	// the repository's committed .lazybox/process.yaml, resolved under the
-	// user's ceiling and validated. Read-only; nothing runs it yet.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	GetOrchestrationProcess(ctx context.Context, in *OrchestrationProcessRequest, opts ...grpc.CallOption) (*OrchestrationProcess, error)
-	// Deprecated: Do not use.
-	// Owner only. What that process does on one event type, in firing order.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	ExplainOrchestrationProcess(ctx context.Context, in *ExplainOrchestrationProcessRequest, opts ...grpc.CallOption) (*OrchestrationProcessExplanation, error)
 	// Owner only. Per-turn code checkpoints: the workspace's files saved to a
 	// private ref before each agent turn and after it, uncommitted and untracked
 	// files included. Lists a conversation's turns and reverts.
@@ -787,90 +757,12 @@ type RunnerServiceClient interface {
 	// policy and every file in the Runner's policies folder, read on each call.
 	// A file that is not a valid policy is listed with its reason.
 	ListMissionPolicies(ctx context.Context, in *ListMissionPoliciesRequest, opts ...grpc.CallOption) (*MissionPolicyFolder, error)
-	// Deprecated: Do not use.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	ListMissions(ctx context.Context, in *ListMissionsRequest, opts ...grpc.CallOption) (*ListMissionsResponse, error)
-	// Deprecated: Do not use.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	GetMission(ctx context.Context, in *GetMissionRequest, opts ...grpc.CallOption) (*Mission, error)
-	// Deprecated: Do not use.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	CreateMission(ctx context.Context, in *CreateMissionRequest, opts ...grpc.CallOption) (*Mission, error)
-	// Deprecated: Do not use.
-	// One typed change: a goal, a task, an assignment, a report, a decision at
-	// a gate, a cancellation. Refused changes say why and write nothing.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	UpdateMission(ctx context.Context, in *UpdateMissionRequest, opts ...grpc.CallOption) (*Mission, error)
 	// Owner only. Sent prompts, newest first, from the Runner's prompt log, with
 	// the snippet chain a conversation offers next.
 	// Review human inputs within one workspace and publish editable proposals.
 	SetWorkflowReviewSchedule(ctx context.Context, in *SetWorkflowReviewScheduleRequest, opts ...grpc.CallOption) (*CollectionResponse, error)
 	ReviewWorkflow(ctx context.Context, in *ReviewWorkflowRequest, opts ...grpc.CallOption) (*ReviewWorkflowResult, error)
 	ListPromptHistory(ctx context.Context, in *ListPromptHistoryRequest, opts ...grpc.CallOption) (*PromptHistory, error)
-	// Deprecated: Do not use.
-	// The Orchestrator verbs (`lazybox agents …`; audits/2026-11-16/sota-agents.md
-	// §6.3). An agent credential calls them only for its own execution. Starting
-	// an agent needs an Orchestrator grant in force, which only the person gives
-	// (UpdateMission grant); every other verb reaches only the caller's own
-	// lineage: the children it started, or its parent. None approves, answers,
-	// passes a gate or accepts a task.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	SpawnAgent(ctx context.Context, in *SpawnAgentRequest, opts ...grpc.CallOption) (*AgentLineage, error)
-	// Deprecated: Do not use.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	AgentMissionBoard(ctx context.Context, in *AgentMissionBoardRequest, opts ...grpc.CallOption) (*AgentMissionBoardResponse, error)
-	// Deprecated: Do not use.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	ListAgentLineage(ctx context.Context, in *AgentLineageRequest, opts ...grpc.CallOption) (*AgentLineage, error)
-	// Deprecated: Do not use.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	SendAgentMessage(ctx context.Context, in *SendAgentMessageRequest, opts ...grpc.CallOption) (*AgentMessageReceipt, error)
-	// Deprecated: Do not use.
-	// Waits, at most timeout_seconds (bounded), until the targets reach a state
-	// or (until "event") anything happens in the lineage after after_seq.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	WaitAgents(ctx context.Context, in *WaitAgentsRequest, opts ...grpc.CallOption) (*AgentLineage, error)
-	// Deprecated: Do not use.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	StopChildAgent(ctx context.Context, in *StopChildAgentRequest, opts ...grpc.CallOption) (*AgentLineage, error)
-	// Deprecated: Do not use.
-	// A child reports its own task done to the person (and its parent).
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	ReportAgentTask(ctx context.Context, in *ReportAgentTaskRequest, opts ...grpc.CallOption) (*AgentLineage, error)
-	// Deprecated: Do not use.
-	// An orchestrator proposes how it would split the mission into agents,
-	// with an estimate (`lazybox mission plan`). It waits for the person's
-	// approval (UpdateMission approve_plan, owner only) before any of them
-	// starts when the grant requires a plan.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	ProposePlan(ctx context.Context, in *ProposePlanRequest, opts ...grpc.CallOption) (*MissionPlan, error)
-	// Deprecated: Do not use.
-	// Advisory path leases (`lazybox lease`): an agent leases paths for its own
-	// task (an orchestrator, for its agents' tasks). Nothing is blocked; an
-	// edit inside another task's exclusive lease is recorded as an overlap.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	ClaimLease(ctx context.Context, in *ClaimLeaseRequest, opts ...grpc.CallOption) (*MissionLeases, error)
-	// Deprecated: Do not use.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	ReleaseLease(ctx context.Context, in *ReleaseLeaseRequest, opts ...grpc.CallOption) (*MissionLeases, error)
-	// Deprecated: Do not use.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	ListLeases(ctx context.Context, in *LeasesRequest, opts ...grpc.CallOption) (*MissionLeases, error)
 	// Artifacts: versioned documents (plans, reports, specs, notes) of one
 	// workspace, kept by the Runner (ARTIFACTS.md). An agent credential may list,
 	// read and put artifacts of its own execution's workspace only
@@ -1017,9 +909,7 @@ type RunnerServiceClient interface {
 	// "Ask an agent to start another conversation"). An agent credential may
 	// ask for its own execution and wait for its own requests: it never starts
 	// one. The request waits in the asking conversation like an approval; the
-	// person starts it (as asked, or edited) or declines it. A conversation
-	// that holds an Orchestrator grant in force starts the agent at once, as
-	// SpawnAgent does, under that grant.
+	// person starts it (as asked, or edited) or declines it.
 	RequestConversationStart(ctx context.Context, in *RequestConversationStartRequest, opts ...grpc.CallOption) (*ConversationStartRequest, error)
 	// Waits, at most timeout_seconds (bounded), for the person's answer.
 	WaitConversationStart(ctx context.Context, in *WaitConversationStartRequest, opts ...grpc.CallOption) (*ConversationStartRequest, error)
@@ -2844,28 +2734,6 @@ func (c *runnerServiceClient) CleanUpOrphanProcesses(ctx context.Context, in *Cl
 	return out, nil
 }
 
-// Deprecated: Do not use.
-func (c *runnerServiceClient) GetOrchestrationProcess(ctx context.Context, in *OrchestrationProcessRequest, opts ...grpc.CallOption) (*OrchestrationProcess, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(OrchestrationProcess)
-	err := c.cc.Invoke(ctx, RunnerService_GetOrchestrationProcess_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// Deprecated: Do not use.
-func (c *runnerServiceClient) ExplainOrchestrationProcess(ctx context.Context, in *ExplainOrchestrationProcessRequest, opts ...grpc.CallOption) (*OrchestrationProcessExplanation, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(OrchestrationProcessExplanation)
-	err := c.cc.Invoke(ctx, RunnerService_ExplainOrchestrationProcess_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *runnerServiceClient) ListTurnCheckpoints(ctx context.Context, in *TurnCheckpointsRequest, opts ...grpc.CallOption) (*TurnCheckpoints, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(TurnCheckpoints)
@@ -3236,50 +3104,6 @@ func (c *runnerServiceClient) ListMissionPolicies(ctx context.Context, in *ListM
 	return out, nil
 }
 
-// Deprecated: Do not use.
-func (c *runnerServiceClient) ListMissions(ctx context.Context, in *ListMissionsRequest, opts ...grpc.CallOption) (*ListMissionsResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ListMissionsResponse)
-	err := c.cc.Invoke(ctx, RunnerService_ListMissions_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// Deprecated: Do not use.
-func (c *runnerServiceClient) GetMission(ctx context.Context, in *GetMissionRequest, opts ...grpc.CallOption) (*Mission, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(Mission)
-	err := c.cc.Invoke(ctx, RunnerService_GetMission_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// Deprecated: Do not use.
-func (c *runnerServiceClient) CreateMission(ctx context.Context, in *CreateMissionRequest, opts ...grpc.CallOption) (*Mission, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(Mission)
-	err := c.cc.Invoke(ctx, RunnerService_CreateMission_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// Deprecated: Do not use.
-func (c *runnerServiceClient) UpdateMission(ctx context.Context, in *UpdateMissionRequest, opts ...grpc.CallOption) (*Mission, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(Mission)
-	err := c.cc.Invoke(ctx, RunnerService_UpdateMission_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *runnerServiceClient) SetWorkflowReviewSchedule(ctx context.Context, in *SetWorkflowReviewScheduleRequest, opts ...grpc.CallOption) (*CollectionResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CollectionResponse)
@@ -3304,127 +3128,6 @@ func (c *runnerServiceClient) ListPromptHistory(ctx context.Context, in *ListPro
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(PromptHistory)
 	err := c.cc.Invoke(ctx, RunnerService_ListPromptHistory_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// Deprecated: Do not use.
-func (c *runnerServiceClient) SpawnAgent(ctx context.Context, in *SpawnAgentRequest, opts ...grpc.CallOption) (*AgentLineage, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(AgentLineage)
-	err := c.cc.Invoke(ctx, RunnerService_SpawnAgent_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// Deprecated: Do not use.
-func (c *runnerServiceClient) AgentMissionBoard(ctx context.Context, in *AgentMissionBoardRequest, opts ...grpc.CallOption) (*AgentMissionBoardResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(AgentMissionBoardResponse)
-	err := c.cc.Invoke(ctx, RunnerService_AgentMissionBoard_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// Deprecated: Do not use.
-func (c *runnerServiceClient) ListAgentLineage(ctx context.Context, in *AgentLineageRequest, opts ...grpc.CallOption) (*AgentLineage, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(AgentLineage)
-	err := c.cc.Invoke(ctx, RunnerService_ListAgentLineage_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// Deprecated: Do not use.
-func (c *runnerServiceClient) SendAgentMessage(ctx context.Context, in *SendAgentMessageRequest, opts ...grpc.CallOption) (*AgentMessageReceipt, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(AgentMessageReceipt)
-	err := c.cc.Invoke(ctx, RunnerService_SendAgentMessage_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// Deprecated: Do not use.
-func (c *runnerServiceClient) WaitAgents(ctx context.Context, in *WaitAgentsRequest, opts ...grpc.CallOption) (*AgentLineage, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(AgentLineage)
-	err := c.cc.Invoke(ctx, RunnerService_WaitAgents_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// Deprecated: Do not use.
-func (c *runnerServiceClient) StopChildAgent(ctx context.Context, in *StopChildAgentRequest, opts ...grpc.CallOption) (*AgentLineage, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(AgentLineage)
-	err := c.cc.Invoke(ctx, RunnerService_StopChildAgent_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// Deprecated: Do not use.
-func (c *runnerServiceClient) ReportAgentTask(ctx context.Context, in *ReportAgentTaskRequest, opts ...grpc.CallOption) (*AgentLineage, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(AgentLineage)
-	err := c.cc.Invoke(ctx, RunnerService_ReportAgentTask_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// Deprecated: Do not use.
-func (c *runnerServiceClient) ProposePlan(ctx context.Context, in *ProposePlanRequest, opts ...grpc.CallOption) (*MissionPlan, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(MissionPlan)
-	err := c.cc.Invoke(ctx, RunnerService_ProposePlan_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// Deprecated: Do not use.
-func (c *runnerServiceClient) ClaimLease(ctx context.Context, in *ClaimLeaseRequest, opts ...grpc.CallOption) (*MissionLeases, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(MissionLeases)
-	err := c.cc.Invoke(ctx, RunnerService_ClaimLease_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// Deprecated: Do not use.
-func (c *runnerServiceClient) ReleaseLease(ctx context.Context, in *ReleaseLeaseRequest, opts ...grpc.CallOption) (*MissionLeases, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(MissionLeases)
-	err := c.cc.Invoke(ctx, RunnerService_ReleaseLease_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// Deprecated: Do not use.
-func (c *runnerServiceClient) ListLeases(ctx context.Context, in *LeasesRequest, opts ...grpc.CallOption) (*MissionLeases, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(MissionLeases)
-	err := c.cc.Invoke(ctx, RunnerService_ListLeases_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -4407,19 +4110,6 @@ type RunnerServiceServer interface {
 	StopProcess(context.Context, *StopProcessRequest) (*ProcessInventory, error)
 	// Owner only. The safe sweep: stops every host this Runner does not hold.
 	CleanUpOrphanProcesses(context.Context, *CleanUpOrphanProcessesRequest) (*CleanUpOrphanProcessesResponse, error)
-	// Deprecated: Do not use.
-	// Owner only. The orchestration process (the retired legacy missions design (MISSIONS.md)) a mission
-	// in a workspace would run: a built-in preset, the user's process file and
-	// the repository's committed .lazybox/process.yaml, resolved under the
-	// user's ceiling and validated. Read-only; nothing runs it yet.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	GetOrchestrationProcess(context.Context, *OrchestrationProcessRequest) (*OrchestrationProcess, error)
-	// Deprecated: Do not use.
-	// Owner only. What that process does on one event type, in firing order.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	ExplainOrchestrationProcess(context.Context, *ExplainOrchestrationProcessRequest) (*OrchestrationProcessExplanation, error)
 	// Owner only. Per-turn code checkpoints: the workspace's files saved to a
 	// private ref before each agent turn and after it, uncommitted and untracked
 	// files included. Lists a conversation's turns and reverts.
@@ -4487,90 +4177,12 @@ type RunnerServiceServer interface {
 	// policy and every file in the Runner's policies folder, read on each call.
 	// A file that is not a valid policy is listed with its reason.
 	ListMissionPolicies(context.Context, *ListMissionPoliciesRequest) (*MissionPolicyFolder, error)
-	// Deprecated: Do not use.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	ListMissions(context.Context, *ListMissionsRequest) (*ListMissionsResponse, error)
-	// Deprecated: Do not use.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	GetMission(context.Context, *GetMissionRequest) (*Mission, error)
-	// Deprecated: Do not use.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	CreateMission(context.Context, *CreateMissionRequest) (*Mission, error)
-	// Deprecated: Do not use.
-	// One typed change: a goal, a task, an assignment, a report, a decision at
-	// a gate, a cancellation. Refused changes say why and write nothing.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	UpdateMission(context.Context, *UpdateMissionRequest) (*Mission, error)
 	// Owner only. Sent prompts, newest first, from the Runner's prompt log, with
 	// the snippet chain a conversation offers next.
 	// Review human inputs within one workspace and publish editable proposals.
 	SetWorkflowReviewSchedule(context.Context, *SetWorkflowReviewScheduleRequest) (*CollectionResponse, error)
 	ReviewWorkflow(context.Context, *ReviewWorkflowRequest) (*ReviewWorkflowResult, error)
 	ListPromptHistory(context.Context, *ListPromptHistoryRequest) (*PromptHistory, error)
-	// Deprecated: Do not use.
-	// The Orchestrator verbs (`lazybox agents …`; audits/2026-11-16/sota-agents.md
-	// §6.3). An agent credential calls them only for its own execution. Starting
-	// an agent needs an Orchestrator grant in force, which only the person gives
-	// (UpdateMission grant); every other verb reaches only the caller's own
-	// lineage: the children it started, or its parent. None approves, answers,
-	// passes a gate or accepts a task.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	SpawnAgent(context.Context, *SpawnAgentRequest) (*AgentLineage, error)
-	// Deprecated: Do not use.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	AgentMissionBoard(context.Context, *AgentMissionBoardRequest) (*AgentMissionBoardResponse, error)
-	// Deprecated: Do not use.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	ListAgentLineage(context.Context, *AgentLineageRequest) (*AgentLineage, error)
-	// Deprecated: Do not use.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	SendAgentMessage(context.Context, *SendAgentMessageRequest) (*AgentMessageReceipt, error)
-	// Deprecated: Do not use.
-	// Waits, at most timeout_seconds (bounded), until the targets reach a state
-	// or (until "event") anything happens in the lineage after after_seq.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	WaitAgents(context.Context, *WaitAgentsRequest) (*AgentLineage, error)
-	// Deprecated: Do not use.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	StopChildAgent(context.Context, *StopChildAgentRequest) (*AgentLineage, error)
-	// Deprecated: Do not use.
-	// A child reports its own task done to the person (and its parent).
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	ReportAgentTask(context.Context, *ReportAgentTaskRequest) (*AgentLineage, error)
-	// Deprecated: Do not use.
-	// An orchestrator proposes how it would split the mission into agents,
-	// with an estimate (`lazybox mission plan`). It waits for the person's
-	// approval (UpdateMission approve_plan, owner only) before any of them
-	// starts when the grant requires a plan.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	ProposePlan(context.Context, *ProposePlanRequest) (*MissionPlan, error)
-	// Deprecated: Do not use.
-	// Advisory path leases (`lazybox lease`): an agent leases paths for its own
-	// task (an orchestrator, for its agents' tasks). Nothing is blocked; an
-	// edit inside another task's exclusive lease is recorded as an overlap.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	ClaimLease(context.Context, *ClaimLeaseRequest) (*MissionLeases, error)
-	// Deprecated: Do not use.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	ReleaseLease(context.Context, *ReleaseLeaseRequest) (*MissionLeases, error)
-	// Deprecated: Do not use.
-	// Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-	// frozen legacy records; every change is refused with FailedPrecondition.
-	ListLeases(context.Context, *LeasesRequest) (*MissionLeases, error)
 	// Artifacts: versioned documents (plans, reports, specs, notes) of one
 	// workspace, kept by the Runner (ARTIFACTS.md). An agent credential may list,
 	// read and put artifacts of its own execution's workspace only
@@ -4717,9 +4329,7 @@ type RunnerServiceServer interface {
 	// "Ask an agent to start another conversation"). An agent credential may
 	// ask for its own execution and wait for its own requests: it never starts
 	// one. The request waits in the asking conversation like an approval; the
-	// person starts it (as asked, or edited) or declines it. A conversation
-	// that holds an Orchestrator grant in force starts the agent at once, as
-	// SpawnAgent does, under that grant.
+	// person starts it (as asked, or edited) or declines it.
 	RequestConversationStart(context.Context, *RequestConversationStartRequest) (*ConversationStartRequest, error)
 	// Waits, at most timeout_seconds (bounded), for the person's answer.
 	WaitConversationStart(context.Context, *WaitConversationStartRequest) (*ConversationStartRequest, error)
@@ -5290,12 +4900,6 @@ func (UnimplementedRunnerServiceServer) StopProcess(context.Context, *StopProces
 func (UnimplementedRunnerServiceServer) CleanUpOrphanProcesses(context.Context, *CleanUpOrphanProcessesRequest) (*CleanUpOrphanProcessesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CleanUpOrphanProcesses not implemented")
 }
-func (UnimplementedRunnerServiceServer) GetOrchestrationProcess(context.Context, *OrchestrationProcessRequest) (*OrchestrationProcess, error) {
-	return nil, status.Error(codes.Unimplemented, "method GetOrchestrationProcess not implemented")
-}
-func (UnimplementedRunnerServiceServer) ExplainOrchestrationProcess(context.Context, *ExplainOrchestrationProcessRequest) (*OrchestrationProcessExplanation, error) {
-	return nil, status.Error(codes.Unimplemented, "method ExplainOrchestrationProcess not implemented")
-}
 func (UnimplementedRunnerServiceServer) ListTurnCheckpoints(context.Context, *TurnCheckpointsRequest) (*TurnCheckpoints, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListTurnCheckpoints not implemented")
 }
@@ -5407,18 +5011,6 @@ func (UnimplementedRunnerServiceServer) MissionBoardPost(context.Context, *Missi
 func (UnimplementedRunnerServiceServer) ListMissionPolicies(context.Context, *ListMissionPoliciesRequest) (*MissionPolicyFolder, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListMissionPolicies not implemented")
 }
-func (UnimplementedRunnerServiceServer) ListMissions(context.Context, *ListMissionsRequest) (*ListMissionsResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method ListMissions not implemented")
-}
-func (UnimplementedRunnerServiceServer) GetMission(context.Context, *GetMissionRequest) (*Mission, error) {
-	return nil, status.Error(codes.Unimplemented, "method GetMission not implemented")
-}
-func (UnimplementedRunnerServiceServer) CreateMission(context.Context, *CreateMissionRequest) (*Mission, error) {
-	return nil, status.Error(codes.Unimplemented, "method CreateMission not implemented")
-}
-func (UnimplementedRunnerServiceServer) UpdateMission(context.Context, *UpdateMissionRequest) (*Mission, error) {
-	return nil, status.Error(codes.Unimplemented, "method UpdateMission not implemented")
-}
 func (UnimplementedRunnerServiceServer) SetWorkflowReviewSchedule(context.Context, *SetWorkflowReviewScheduleRequest) (*CollectionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetWorkflowReviewSchedule not implemented")
 }
@@ -5427,39 +5019,6 @@ func (UnimplementedRunnerServiceServer) ReviewWorkflow(context.Context, *ReviewW
 }
 func (UnimplementedRunnerServiceServer) ListPromptHistory(context.Context, *ListPromptHistoryRequest) (*PromptHistory, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListPromptHistory not implemented")
-}
-func (UnimplementedRunnerServiceServer) SpawnAgent(context.Context, *SpawnAgentRequest) (*AgentLineage, error) {
-	return nil, status.Error(codes.Unimplemented, "method SpawnAgent not implemented")
-}
-func (UnimplementedRunnerServiceServer) AgentMissionBoard(context.Context, *AgentMissionBoardRequest) (*AgentMissionBoardResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method AgentMissionBoard not implemented")
-}
-func (UnimplementedRunnerServiceServer) ListAgentLineage(context.Context, *AgentLineageRequest) (*AgentLineage, error) {
-	return nil, status.Error(codes.Unimplemented, "method ListAgentLineage not implemented")
-}
-func (UnimplementedRunnerServiceServer) SendAgentMessage(context.Context, *SendAgentMessageRequest) (*AgentMessageReceipt, error) {
-	return nil, status.Error(codes.Unimplemented, "method SendAgentMessage not implemented")
-}
-func (UnimplementedRunnerServiceServer) WaitAgents(context.Context, *WaitAgentsRequest) (*AgentLineage, error) {
-	return nil, status.Error(codes.Unimplemented, "method WaitAgents not implemented")
-}
-func (UnimplementedRunnerServiceServer) StopChildAgent(context.Context, *StopChildAgentRequest) (*AgentLineage, error) {
-	return nil, status.Error(codes.Unimplemented, "method StopChildAgent not implemented")
-}
-func (UnimplementedRunnerServiceServer) ReportAgentTask(context.Context, *ReportAgentTaskRequest) (*AgentLineage, error) {
-	return nil, status.Error(codes.Unimplemented, "method ReportAgentTask not implemented")
-}
-func (UnimplementedRunnerServiceServer) ProposePlan(context.Context, *ProposePlanRequest) (*MissionPlan, error) {
-	return nil, status.Error(codes.Unimplemented, "method ProposePlan not implemented")
-}
-func (UnimplementedRunnerServiceServer) ClaimLease(context.Context, *ClaimLeaseRequest) (*MissionLeases, error) {
-	return nil, status.Error(codes.Unimplemented, "method ClaimLease not implemented")
-}
-func (UnimplementedRunnerServiceServer) ReleaseLease(context.Context, *ReleaseLeaseRequest) (*MissionLeases, error) {
-	return nil, status.Error(codes.Unimplemented, "method ReleaseLease not implemented")
-}
-func (UnimplementedRunnerServiceServer) ListLeases(context.Context, *LeasesRequest) (*MissionLeases, error) {
-	return nil, status.Error(codes.Unimplemented, "method ListLeases not implemented")
 }
 func (UnimplementedRunnerServiceServer) ListArtifacts(context.Context, *ListArtifactsRequest) (*ListArtifactsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListArtifacts not implemented")
@@ -8754,42 +8313,6 @@ func _RunnerService_CleanUpOrphanProcesses_Handler(srv interface{}, ctx context.
 	return interceptor(ctx, in, info, handler)
 }
 
-func _RunnerService_GetOrchestrationProcess_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(OrchestrationProcessRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RunnerServiceServer).GetOrchestrationProcess(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RunnerService_GetOrchestrationProcess_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RunnerServiceServer).GetOrchestrationProcess(ctx, req.(*OrchestrationProcessRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RunnerService_ExplainOrchestrationProcess_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ExplainOrchestrationProcessRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RunnerServiceServer).ExplainOrchestrationProcess(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RunnerService_ExplainOrchestrationProcess_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RunnerServiceServer).ExplainOrchestrationProcess(ctx, req.(*ExplainOrchestrationProcessRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _RunnerService_ListTurnCheckpoints_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(TurnCheckpointsRequest)
 	if err := dec(in); err != nil {
@@ -9456,78 +8979,6 @@ func _RunnerService_ListMissionPolicies_Handler(srv interface{}, ctx context.Con
 	return interceptor(ctx, in, info, handler)
 }
 
-func _RunnerService_ListMissions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ListMissionsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RunnerServiceServer).ListMissions(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RunnerService_ListMissions_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RunnerServiceServer).ListMissions(ctx, req.(*ListMissionsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RunnerService_GetMission_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetMissionRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RunnerServiceServer).GetMission(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RunnerService_GetMission_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RunnerServiceServer).GetMission(ctx, req.(*GetMissionRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RunnerService_CreateMission_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(CreateMissionRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RunnerServiceServer).CreateMission(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RunnerService_CreateMission_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RunnerServiceServer).CreateMission(ctx, req.(*CreateMissionRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RunnerService_UpdateMission_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(UpdateMissionRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RunnerServiceServer).UpdateMission(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RunnerService_UpdateMission_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RunnerServiceServer).UpdateMission(ctx, req.(*UpdateMissionRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _RunnerService_SetWorkflowReviewSchedule_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(SetWorkflowReviewScheduleRequest)
 	if err := dec(in); err != nil {
@@ -9578,204 +9029,6 @@ func _RunnerService_ListPromptHistory_Handler(srv interface{}, ctx context.Conte
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RunnerServiceServer).ListPromptHistory(ctx, req.(*ListPromptHistoryRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RunnerService_SpawnAgent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(SpawnAgentRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RunnerServiceServer).SpawnAgent(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RunnerService_SpawnAgent_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RunnerServiceServer).SpawnAgent(ctx, req.(*SpawnAgentRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RunnerService_AgentMissionBoard_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(AgentMissionBoardRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RunnerServiceServer).AgentMissionBoard(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RunnerService_AgentMissionBoard_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RunnerServiceServer).AgentMissionBoard(ctx, req.(*AgentMissionBoardRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RunnerService_ListAgentLineage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(AgentLineageRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RunnerServiceServer).ListAgentLineage(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RunnerService_ListAgentLineage_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RunnerServiceServer).ListAgentLineage(ctx, req.(*AgentLineageRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RunnerService_SendAgentMessage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(SendAgentMessageRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RunnerServiceServer).SendAgentMessage(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RunnerService_SendAgentMessage_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RunnerServiceServer).SendAgentMessage(ctx, req.(*SendAgentMessageRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RunnerService_WaitAgents_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(WaitAgentsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RunnerServiceServer).WaitAgents(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RunnerService_WaitAgents_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RunnerServiceServer).WaitAgents(ctx, req.(*WaitAgentsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RunnerService_StopChildAgent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(StopChildAgentRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RunnerServiceServer).StopChildAgent(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RunnerService_StopChildAgent_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RunnerServiceServer).StopChildAgent(ctx, req.(*StopChildAgentRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RunnerService_ReportAgentTask_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ReportAgentTaskRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RunnerServiceServer).ReportAgentTask(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RunnerService_ReportAgentTask_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RunnerServiceServer).ReportAgentTask(ctx, req.(*ReportAgentTaskRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RunnerService_ProposePlan_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ProposePlanRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RunnerServiceServer).ProposePlan(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RunnerService_ProposePlan_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RunnerServiceServer).ProposePlan(ctx, req.(*ProposePlanRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RunnerService_ClaimLease_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ClaimLeaseRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RunnerServiceServer).ClaimLease(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RunnerService_ClaimLease_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RunnerServiceServer).ClaimLease(ctx, req.(*ClaimLeaseRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RunnerService_ReleaseLease_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ReleaseLeaseRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RunnerServiceServer).ReleaseLease(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RunnerService_ReleaseLease_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RunnerServiceServer).ReleaseLease(ctx, req.(*ReleaseLeaseRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RunnerService_ListLeases_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(LeasesRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RunnerServiceServer).ListLeases(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RunnerService_ListLeases_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RunnerServiceServer).ListLeases(ctx, req.(*LeasesRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -11462,14 +10715,6 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _RunnerService_CleanUpOrphanProcesses_Handler,
 		},
 		{
-			MethodName: "GetOrchestrationProcess",
-			Handler:    _RunnerService_GetOrchestrationProcess_Handler,
-		},
-		{
-			MethodName: "ExplainOrchestrationProcess",
-			Handler:    _RunnerService_ExplainOrchestrationProcess_Handler,
-		},
-		{
 			MethodName: "ListTurnCheckpoints",
 			Handler:    _RunnerService_ListTurnCheckpoints_Handler,
 		},
@@ -11618,22 +10863,6 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _RunnerService_ListMissionPolicies_Handler,
 		},
 		{
-			MethodName: "ListMissions",
-			Handler:    _RunnerService_ListMissions_Handler,
-		},
-		{
-			MethodName: "GetMission",
-			Handler:    _RunnerService_GetMission_Handler,
-		},
-		{
-			MethodName: "CreateMission",
-			Handler:    _RunnerService_CreateMission_Handler,
-		},
-		{
-			MethodName: "UpdateMission",
-			Handler:    _RunnerService_UpdateMission_Handler,
-		},
-		{
 			MethodName: "SetWorkflowReviewSchedule",
 			Handler:    _RunnerService_SetWorkflowReviewSchedule_Handler,
 		},
@@ -11644,50 +10873,6 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListPromptHistory",
 			Handler:    _RunnerService_ListPromptHistory_Handler,
-		},
-		{
-			MethodName: "SpawnAgent",
-			Handler:    _RunnerService_SpawnAgent_Handler,
-		},
-		{
-			MethodName: "AgentMissionBoard",
-			Handler:    _RunnerService_AgentMissionBoard_Handler,
-		},
-		{
-			MethodName: "ListAgentLineage",
-			Handler:    _RunnerService_ListAgentLineage_Handler,
-		},
-		{
-			MethodName: "SendAgentMessage",
-			Handler:    _RunnerService_SendAgentMessage_Handler,
-		},
-		{
-			MethodName: "WaitAgents",
-			Handler:    _RunnerService_WaitAgents_Handler,
-		},
-		{
-			MethodName: "StopChildAgent",
-			Handler:    _RunnerService_StopChildAgent_Handler,
-		},
-		{
-			MethodName: "ReportAgentTask",
-			Handler:    _RunnerService_ReportAgentTask_Handler,
-		},
-		{
-			MethodName: "ProposePlan",
-			Handler:    _RunnerService_ProposePlan_Handler,
-		},
-		{
-			MethodName: "ClaimLease",
-			Handler:    _RunnerService_ClaimLease_Handler,
-		},
-		{
-			MethodName: "ReleaseLease",
-			Handler:    _RunnerService_ReleaseLease_Handler,
-		},
-		{
-			MethodName: "ListLeases",
-			Handler:    _RunnerService_ListLeases_Handler,
 		},
 		{
 			MethodName: "ListArtifacts",

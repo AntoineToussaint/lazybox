@@ -39,7 +39,7 @@ type verb struct {
 var verbs []verb
 
 func missionVerb(name string) verb {
-	return verb{Name: name, Args: "[pilot|review|status|task|check|post|report|signoff|findings|respond|plan put|ls|show|preflight|quiesce|drain-legacy|retire-legacy] …", Summary: "planned missions: create, plan, review, deliver and accept; ls and show read retired legacy missions", Subs: []string{"pilot", "review", "status", "task", "check", "post", "report", "signoff", "findings", "respond", "plan", "ls", "show", "preflight", "quiesce", "drain-legacy", "retire-legacy"}, Flags: []string{"--json"}, run: (*cli).mission}
+	return verb{Name: name, Args: "[pilot|review|status|task|check|post|report|signoff|findings|respond|plan put|preflight|quiesce] …", Summary: "planned missions: create, plan, review, deliver and accept", Subs: []string{"pilot", "review", "status", "task", "check", "post", "report", "signoff", "findings", "respond", "plan", "preflight", "quiesce"}, Flags: []string{"--json"}, run: (*cli).mission}
 }
 
 func init() {

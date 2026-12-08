@@ -2,7 +2,6 @@ package work
 
 import (
 	"crypto/rand"
-	"fmt"
 	"strings"
 	"time"
 )
@@ -30,11 +29,4 @@ func newID(at time.Time) string {
 		}
 	}
 	return out.String()
-}
-
-// shortID is a readable identifier with a kind prefix: m_3f9a2c1b.
-func shortID(prefix string) string {
-	var raw [4]byte
-	_, _ = rand.Read(raw[:])
-	return fmt.Sprintf("%s_%x", prefix, raw)
 }

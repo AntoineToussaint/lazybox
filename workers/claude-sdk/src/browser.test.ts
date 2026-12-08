@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { nativeOptions } from './options.js';
 import { browserContent, browserRule, browserServer, browserServerName, browserToolDefinitions } from './browser.js';
 
-const names = ['browser_open', 'browser_navigate', 'browser_snapshot', 'browser_click', 'browser_type', 'browser_select', 'browser_press', 'browser_scroll', 'browser_screenshot', 'browser_back', 'browser_forward', 'browser_wait_for', 'browser_close'];
+const names = ['browser_open', 'browser_navigate', 'browser_snapshot', 'browser_click', 'browser_type', 'browser_select', 'browser_press', 'browser_scroll', 'browser_screenshot', 'browser_back', 'browser_forward', 'browser_wait_for', 'browser_import_cookies', 'browser_close'];
 
 test('the browser server exposes every browser tool and routes each to the Runner tool of the same name', async () => {
   const calls: [string, unknown][] = [];

@@ -227,10 +227,6 @@ try{
   await editPage.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=beta&session=beta-session#token=${f.token}`);
   const chat=editPage.locator('.embedded-chat:visible').first();
   const prompt=chat.locator('article.message.operation_accepted').filter({hasText:'Now ship it.'});
-  await expect(prompt.getByRole('button',{name:'Edit message'})).toHaveCount(0);
-  await f.extensions.installLegacy('edit-messages');
-  await expect(prompt.getByRole('button',{name:'Edit message'})).toHaveCount(0);
-  await f.extensions.handle('ApproveExtension',{id:'edit-messages',grants:['edit:messages'],hosts:[]});
   await expect(prompt.getByRole('button',{name:'Edit message'})).toBeVisible();
   // Typing with Edit enabled must not re-render the entire transcript for
   // each character. Allow incidental session/fixture updates, but not one
@@ -320,8 +316,6 @@ try{
   assert.equal(f.mutations.findLast(m=>m.method==='Apply').body.sessionId,editedAgain.id);
   await expect(editor).toHaveCount(0);
   await drainPageErrors(editErrors);assert.deepEqual(editErrors,[]);
-  await f.extensions.handle('SetExtensionEnabled',{id:'edit-messages',enabled:false});
-  await expect(chat.getByRole('button',{name:'Edit message'})).toHaveCount(0);
   await editPage.close();
  }
 

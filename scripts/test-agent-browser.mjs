@@ -344,6 +344,14 @@ try {
   await expect(site).toHaveValue('');
   await settings.getByRole('button', { name: 'Remove docs.python.org' }).click();
   await expect.poll(() => saves().at(-1)?.allowedSites).toEqual(['docs.rust-lang.org']);
+  // Private-network hosts: exact names only.
+  const privateHost = settings.getByRole('textbox', { name: 'Private-network host to allow' });
+  await privateHost.fill('*.corp.example'); await privateHost.press('Enter');
+  await expect(settings.getByRole('alert')).toContainText('one exact host name');
+  await privateHost.fill('https://IAM.corp.example/identityiq'); await privateHost.press('Enter');
+  await expect.poll(() => saves().at(-1)?.privateHosts).toEqual(['iam.corp.example']);
+  await settings.getByRole('button', { name: 'Remove iam.corp.example' }).click();
+  await expect.poll(() => saves().at(-1)?.privateHosts ?? []).toEqual([]);
   await settings.getByRole('button', { name: 'Remove github.com from Alpha feature' }).click();
   await expect.poll(() => saves().at(-1)?.workspaces?.find(w => w.collectionId === 'alpha')?.sites ?? []).toEqual([]);
   assert.ok(saves().at(-1).workspaces.some(w => w.collectionId === 'alpha'), 'the workspace is saved with no sites');

@@ -517,6 +517,9 @@ Select text in a workspace shell beside your chat and click **Send to agent** to
   prompt, so another click steps back again. Long answers keep their prompt
   available even when it has scrolled out of the rendered history.
   The marker rail and `⌥↑` / `⌥↓` also move between your messages.
+- **Edit a prompt:** click **Edit** on an eligible delivered Claude or Codex message,
+  revise it and press Enter. The current execution stops and the same conversation
+  continues from your revised message. Later messages leave the active timeline.
 - **Copy a prompt:** click **Copy message** on any of your sent message bubbles.
 - **Snippets** (`]] s`, or the snippet icon in the message box): a searchable
   picker over Lazybox's snippet catalog. Choose **Preview snippet text** to read

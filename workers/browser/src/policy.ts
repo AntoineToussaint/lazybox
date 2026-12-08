@@ -8,8 +8,11 @@ import type { Policy } from './protocol.js';
  * Everything else that would let a web page reach this machine or its network
  * is refused: other loopback ports (the Runner, the person's own servers),
  * private, link-local, CGNAT and unique-local addresses, and the host:port
- * pairs the Runner lists. These rules are not the person's to waive from a
- * card; they hold whoever drives the browser.
+ * pairs the Runner lists. These rules hold whoever drives the browser. One
+ * is the person's to waive, host by host: a host name they approved may
+ * resolve to a private-network address (proxy.ts asks the Runner). Literal
+ * private addresses, loopback, link-local and this computer's own addresses
+ * stay refused whatever is approved.
  */
 
 /** Schemes a page may load. data: and blob: never leave the browser. */
@@ -110,6 +113,25 @@ export function isPrivateAddress(address: string): boolean {
   if (isIP(a) !== 6) return false;
   const first = parseInt(a.split(':')[0] || '0', 16);
   return a === '::' || (first & 0xfe00) === 0xfc00 /* fc00::/7 unique local */ || (first & 0xffc0) === 0xfe80 /* fe80::/10 link local */ || (first & 0xff00) === 0xff00 /* multicast */;
+}
+
+/**
+ * A private-network address the person may approve a host name for: RFC 1918,
+ * carrier-grade NAT (100.64.0.0/10: tailnets, and the synthetic addresses of
+ * Zscaler-like clients), the benchmarking range fake-IP proxies use
+ * (198.18.0.0/15) and IPv6 unique-local. Loopback, this host's "unspecified"
+ * address, link-local (cloud metadata) and multicast never are.
+ */
+export function isApprovablePrivateAddress(address: string): boolean {
+  const a = bareHost(address), mapped = mappedIPv4(a);
+  if (mapped) return isApprovablePrivateAddress(mapped);
+  const v4 = ipv4(a);
+  if (v4) {
+    const [x, y] = v4;
+    return x === 10 || (x === 172 && y >= 16 && y <= 31) || (x === 192 && y === 168) || (x === 100 && y >= 64 && y <= 127) || (x === 198 && (y === 18 || y === 19));
+  }
+  if (isIP(a) !== 6) return false;
+  return (parseInt(a.split(':')[0] || '0', 16) & 0xfe00) === 0xfc00;
 }
 
 /** Whether host:port is one the Runner listed as never reachable. */

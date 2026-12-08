@@ -137,7 +137,9 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
  // Where the pane was last left, by the reader or by us: a scroll event's
  // movement is measured from it, so our own scrolling never reads as theirs.
  const lastTop=useRef(0);
- const place=(pane:HTMLDivElement,top:number)=>{pane.scrollTop=top;lastTop.current=pane.scrollTop;};
+ // By the difference, never by assigning the offset: WebKit drops a wheel step it has not applied yet
+ // when the offset is assigned (and a trackpad fling with it); a relative scroll keeps it.
+ const place=(pane:HTMLDivElement,top:number)=>{pane.scrollBy({top:top-pane.scrollTop,behavior:'instant'});lastTop.current=pane.scrollTop;};
  const intent=useRef<Intent|undefined>(undefined),pressed=useRef<'pointer'|'touch'|undefined>(undefined);
  const queueEdge=useRef<()=>void>(()=>{});
  const wheelDirection=useRef<'up'|'down'|undefined>(undefined);

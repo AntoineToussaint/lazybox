@@ -105,17 +105,21 @@ for(const [name,engine] of Object.entries(engines)){
    // What was on screen travelled as far as the wheel was turned, in all: rows exchanged on the way
    // moved nothing. The total is what the test sent, not the events the page saw: a busy page is
    // handed fewer events than the browser scrolls by, and a frame can carry several steps.
-   // To within rounding, on a slow machine too (THROTTLE=6): a spacer that shrank above the reader once
-   // let the browser clamp them to the end of a range that was briefly shorter, and the clamp and the
-   // correction both moved what they read (hundreds of pixels).
+   // To within rounding, on a slow machine too: a spacer that shrank above the reader once let the
+   // browser clamp them to the end of a range that was briefly shorter, so the clamp and the correction
+   // both moved what they read; and WebKit dropped the wheel step in flight whenever the offset was
+   // assigned. Each cost hundreds of pixels.
    if(sent!==undefined)assert.ok(Math.abs(travelled+sent)<=20,`${name}: ${how}: what the reader looks at travels with the wheel (${Math.round(travelled)} px for ${-sent} px of wheel)`);
   };
   // Up through history nobody has seen: heights are estimates until the rows mount. On a slow
-  // machine (Chromium's CPU four times slower), as a refined estimate can then shrink the spacer
-  // above the reader while they are still near the end of the range.
+  // machine, as CI's is: Chromium's CPU four times slower, and WebKit (which has no such switch)
+  // busy for 20 ms of every frame. A refined estimate then lands while the reader is near the end
+  // of the range, and rows mount while wheel steps are still in flight.
   if(!process.env.THROTTLE)await throttle(4);
+  if(name==='webkit')await page.evaluate(()=>{const busy=()=>{const end=performance.now()+20;while(performance.now()<end);if(!window.__idle)requestAnimationFrame(busy);};requestAnimationFrame(busy);});
   const up=await wheel(-100,300);
   if(!process.env.THROTTLE)await throttle(1);
+  await page.evaluate(()=>{window.__idle=true;});
   await expect(latest).toBeVisible();
   check(up,'wheeling up through unseen history',{range:1.25,step:.05,sent:-100*300});
   // Back down through rows that were measured: nothing is left to estimate.

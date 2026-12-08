@@ -5,7 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // Each way a workspace repository can stop being usable is told apart, in
@@ -35,6 +37,26 @@ func TestHealthClassifiesEveryBrokenMember(t *testing.T) {
 			gitTest(t, repo.Path, "worktree", "remove", member.Path)
 			gitTest(t, repo.Path, "clone", "--quiet", repo.Path, member.Path)
 		}, SeparateClone, "separate clone"},
+		// Its source gone too, a clone in its place is still a clone Git opens.
+		{"a separate clone in its place and its source gone", func(t *testing.T, repo Repository, member Member) {
+			gitTest(t, repo.Path, "worktree", "remove", member.Path)
+			gitTest(t, repo.Path, "clone", "--quiet", repo.Path, member.Path)
+			if err := os.RemoveAll(member.CommonDir); err != nil {
+				t.Fatal(err)
+			}
+		}, SeparateClone, "separate clone"},
+		// Git 2.48 can record a checkout by a path relative to its
+		// administrative folder (worktree.useRelativePaths): it is the same checkout.
+		{"registered by a relative path", func(t *testing.T, repo Repository, member Member) {
+			admin := strings.TrimSpace(gitTest(t, member.Path, "rev-parse", "--absolute-git-dir"))
+			relative, err := filepath.Rel(admin, filepath.Join(member.Path, ".git"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(admin, "gitdir"), []byte(relative+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}, Healthy, ""},
 		{"git link gone", func(t *testing.T, repo Repository, member Member) {
 			if err := os.Remove(filepath.Join(member.Path, ".git")); err != nil {
 				t.Fatal(err)
@@ -76,6 +98,51 @@ func TestHealthClassifiesEveryBrokenMember(t *testing.T) {
 				t.Fatal("a forgotten check is still served")
 			}
 		})
+	}
+}
+
+// cutContext is done from the start but says so only after `after` questions:
+// a deadline that passes while Git runs for a member.
+type cutContext struct {
+	context.Context
+	asked atomic.Int32
+	after int32
+	done  chan struct{}
+}
+
+func (c *cutContext) Done() <-chan struct{} { return c.done }
+func (c *cutContext) Err() error {
+	if c.asked.Add(1) > c.after {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
+// A check cut short while Git ran for a member records nothing: Git was
+// stopped, which says nothing of the checkout. It was kept as "broken: Git
+// refuses it: context canceled" when the member was the workspace's last.
+func TestHealthCheckCutShortRecordsNothing(t *testing.T) {
+	repo := repoTest(t)
+	m := newTest(t, t.TempDir(), repo)
+	c, err := m.Create(context.Background(), "health-cut-short", specTest(repo.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	close(done)
+	got, err := m.CheckHealth(&cutContext{Context: context.Background(), after: 1, done: done}, c.ID)
+	if err == nil || got != nil || m.Health(c.ID) != nil {
+		t.Fatalf("a check cut short was kept: %+v, %v, cached %+v", got, err, m.Health(c.ID))
+	}
+	// At Runner start every workspace has its own limit: one that has none
+	// left is not recorded, and the check goes on to the next.
+	m.CheckAllHealth(context.Background(), time.Nanosecond)
+	if kept := m.Health(c.ID); kept != nil {
+		t.Fatalf("a check with no time left was kept: %+v", kept)
+	}
+	m.CheckAllHealth(context.Background(), time.Minute)
+	if kept := m.Health(c.ID); len(kept) != 1 || kept[0].State != Healthy {
+		t.Fatalf("checked with time to spare: %+v", kept)
 	}
 }
 

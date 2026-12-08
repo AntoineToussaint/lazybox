@@ -9,7 +9,8 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/collections"
 )
 
-// healthCheckTimeout bounds one background health check of a workspace.
+// healthCheckTimeout bounds one background health check of a workspace; at
+// Runner start each workspace has its own.
 const healthCheckTimeout = 2 * time.Minute
 
 // CheckWorkspaceHealth checks workspace id's repositories in the background
@@ -43,13 +44,13 @@ func (b *Bench) CheckWorkspaceHealth(id string) {
 		defer b.watchers.Done()
 		defer b.healthChecks.Done()
 		for {
-			ctx, cancel := context.WithTimeout(b.ctx, healthCheckTimeout)
 			if id == "" {
-				b.Collections.CheckAllHealth(ctx)
+				b.Collections.CheckAllHealth(b.ctx, healthCheckTimeout)
 			} else {
+				ctx, cancel := context.WithTimeout(b.ctx, healthCheckTimeout)
 				_, _ = b.Collections.CheckHealth(ctx, id)
+				cancel()
 			}
-			cancel()
 			b.mu.Lock()
 			if !b.healthChecking[id] || b.closed {
 				delete(b.healthChecking, id)

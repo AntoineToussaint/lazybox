@@ -23,6 +23,12 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-08.6] - 2026-12-08 · Workspace repository warnings you can trust
+
+- **Deleting a separate clone says when it is the only copy** When a clone took a repository's place in a workspace and the folder it was cloned from is gone, the delete dialog no longer says everything is on its remote: it says every commit exists only in that clone.
+- **No false "does not work" warnings** A repository is no longer marked broken because its check ran out of time, or because Git recorded its checkout by a relative path. At startup every workspace gets its own check, so a slow one no longer leaves the others unchecked.
+- **The warning names what is there** A separate clone in a repository's place is called that even when the original copy is gone too.
+
 ## [2026-12-08.5] - 2026-12-08 · Keep message editing reachable
 
 - **Edit messages with attachments** Edit stays available on messages with pasted text, supported images or PDFs. Their retained contents are loaded before editing changes the conversation and sent with the revised prompt. An unavailable attachment leaves the original history intact.

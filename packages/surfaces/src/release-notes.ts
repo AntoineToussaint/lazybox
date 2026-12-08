@@ -13,7 +13,7 @@ export const releaseNotes: readonly Release[] = [
     date: '2026-12-08',
     title: 'Edit earlier messages again',
     items: [
-      { title: 'Edit messages is available again', body: 'Install and approve Edit messages in Extensions to edit a delivered prompt and continue the same conversation from that point. App updates keep the installed extension.' },
+      { title: 'Edit earlier messages directly', body: 'Click Edit on an eligible delivered Claude or Codex prompt to revise it and continue the same conversation from that point. Editing is built in and needs no extension installation.' },
     ],
   },
   {

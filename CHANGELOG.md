@@ -25,7 +25,7 @@ leave out.
 
 ## [2026-12-08.3] - 2026-12-08 · Edit earlier messages again
 
-- **Edit messages is available again** Install and approve Edit messages in Extensions to edit a delivered prompt and continue the same conversation from that point. App updates keep the installed extension.
+- **Edit earlier messages directly** Click Edit on an eligible delivered Claude or Codex prompt to revise it and continue the same conversation from that point. Editing is built in and needs no extension installation.
 
 ## [2026-12-08.2] - 2026-12-08 · Send times on sticky prompts
 

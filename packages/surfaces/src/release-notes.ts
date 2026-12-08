@@ -9,6 +9,14 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-08.2',
+    date: '2026-12-08',
+    title: 'Send times on sticky prompts',
+    items: [
+      { title: 'See when you sent a prompt', body: 'The preview at the top of the chat shows its send time on the right and stays visible in short windows.' },
+    ],
+  },
+  {
     id: '2026-12-08.1',
     date: '2026-12-08',
     title: 'A snippet that finishes the workspace',

@@ -1,11 +1,13 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { exactTime, validActivityTime } from './ActivityTime';
 import { Icon } from './Icons';
 import { useDismiss } from './dismiss';
 import type { TranscriptMessage } from './transcript-model';
 import './prompt-navigator.css';
 
 const firstLine = (text: string) => text.trim().split('\n', 1)[0].slice(0, 120);
+const promptTime = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
 
 const isPrompt = (message: TranscriptMessage) =>
  message.type === 'operation_accepted' && !message.origin && !message.command && !!message.text.trim();
@@ -53,13 +55,16 @@ export const PinnedPrompt = memo(function PinnedPrompt({ messages, paneRef, onRe
 
  const prompt = prompts.find(message => message.id === currentId) || prompts[0];
  if (!prompt) return null;
+ const sentAt = validActivityTime(prompt.at) ? prompt.at : undefined;
+ const sentDescription = sentAt === undefined ? undefined : `Sent ${exactTime(sentAt)}`;
  const jump = () => {
   if (onReveal) { onReveal(prompt.id); return; }
   const row = paneRef.current?.querySelector(`[data-message-id="${CSS.escape(prompt.id)}"]`);
   if (row && button.current) window.scrollBy({ top: row.getBoundingClientRect().top - button.current.getBoundingClientRect().bottom - 12 });
  };
- return <button type="button" ref={button} className="pinned-prompt" aria-label={`Jump to prompt: ${firstLine(prompt.text)}`} title="Jump to this prompt" onClick={jump}>
+ return <button type="button" ref={button} className="pinned-prompt" aria-label={`Jump to prompt: ${firstLine(prompt.text)}`} aria-description={sentDescription} title="Jump to this prompt" onClick={jump}>
   <Icon name="chat" size={14}/><span>{firstLine(prompt.text)}</span>
+  {sentAt !== undefined && <time dateTime={new Date(sentAt).toISOString()} title={sentDescription}>{promptTime.format(sentAt)}</time>}
  </button>;
 });
 

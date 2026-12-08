@@ -32,7 +32,7 @@
 .pinned-prompt{display:flex;align-items:center;gap:8px;flex:none;min-width:0;margin:4px 16px 4px 12px;padding:4px 8px;text-align:left;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--text-soft);font-size:calc(12px * var(--text-scale))}
 .pinned-prompt svg{flex:none;color:var(--text-muted)}
 .pinned-prompt span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pinned-prompt time{flex:none;margin-inline-start:auto;white-space:nowrap;color:var(--text-muted);font-variant-numeric:tabular-nums}
 .pinned-prompt:hover{background:var(--surface-hover);color:var(--text)}
 /* A short window leaves the transcript a few lines: the preview gives them
    back rather than push the conversation under the composer. */
-@media (max-height:520px){.pinned-prompt{display:none}}

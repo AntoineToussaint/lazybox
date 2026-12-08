@@ -15,7 +15,11 @@ const turns=60;
 const fixture=await startRunnerFixture();
 const session=fixture.sessions[0];Object.assign(session,{closed:true,status:'stopped',busy:false,providerReference:'saved-claude-conversation',agents:[{id:'root',status:'done'}],provider:'claude'});
 const channel=fixture.openEvents(session.id);
-for(const event of longConversation({turns,toolOutputBytes:600}))channel.push(event);channel.complete();
+const sentAt = '2026-01-15T14:30:00.000Z';
+for(const event of longConversation({turns,toolOutputBytes:600})) {
+ channel.push(event, event.type === 'operation_accepted' && event.turnId === 'turn-3' ? sentAt : undefined);
+}
+channel.complete();
 const root=fileURLToPath(new URL('../apps/web',import.meta.url));
 const server=await createServer({...testViteCache(import.meta.url),configFile:false,root,logLevel:'warn',plugins:[react(),monacoVimCompat()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:fixture.url}}}});
 await server.listen();
@@ -57,14 +61,19 @@ try{
  // The prompt stays within reach while the transcript scrolls under its preview.
  const pinned=page.getByRole('button',{name:/^Jump to prompt: Question 3:/});
  await expect(pinned).toBeVisible();
+ const timestamp = pinned.locator('time');
+ await expect(timestamp).toBeVisible();
+ await expect(timestamp).toHaveAttribute('datetime', sentAt);
+ await expect(timestamp).toHaveText(await page.evaluate(at => new Intl.DateTimeFormat(undefined, {timeStyle:'short'}).format(new Date(at)), sentAt));
  const previewTop=(await pinned.boundingBox()).y;
  const prompt=pane.getByRole('article',{name:/^You: Question 3:/});
  await pane.evaluate(node=>{node.scrollTop+=150;});
  await expect.poll(async()=> (await prompt.boundingBox()).y < (await pane.boundingBox()).y).toBe(true);
  assert.equal((await pinned.boundingBox()).y,previewTop);
- // A short window keeps its few lines for the transcript: the preview hides, and comes back.
+ // Keep the prompt and its timestamp available in short windows, too.
  await page.setViewportSize({width:1300,height:440});
- await expect(pinned).toBeHidden();
+ await expect(pinned).toBeVisible();
+ await expect(timestamp).toBeInViewport();
  await page.setViewportSize({width:1300,height:850});
  await expect(pinned).toBeVisible();
  await pinned.click();

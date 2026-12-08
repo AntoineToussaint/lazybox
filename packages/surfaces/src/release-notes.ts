@@ -9,12 +9,21 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
-    id: '2026-12-08.2',
+    id: '2026-12-08.3',
     date: '2026-12-08',
     title: 'Reviews and scrolling without loose ends',
     items: [
       { title: 'Scrolling up a long conversation keeps its pace', body: 'On a slow machine, wheeling up through history no longer jumps a few hundred pixels further than you scrolled when Lazybox refines its estimate of the messages\' heights, and no wheel step is lost when earlier messages load in on the way.' },
       { title: 'A reviewer on a model at its limit gives way', body: 'A reviewer fixed to one model (Claude on Fable, say) is no longer started when that model\'s own weekly limit is full: the default gives way to an agent that can review and says *Claude reached its limit for the model you chose*, the lists show it greyed until the limit resets, and the same subscription still reviews on any other model.' },
+    ],
+  },
+  {
+    id: '2026-12-08.2',
+    date: '2026-12-08',
+    title: 'Send times on sticky prompts',
+    items: [
+      { title: 'See when you sent a prompt', body: 'The preview at the top of the chat shows its send time on the right and stays visible in short windows.' },
+      { title: 'Step back through your prompts', body: 'Clicking the preview lands just above that message and shows the preceding prompt in the preview. Long answers keep the correct prompt as their jump target.' },
     ],
   },
   {

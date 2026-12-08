@@ -23,10 +23,15 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
-## [2026-12-08.2] - 2026-12-08 · Reviews and scrolling without loose ends
+## [2026-12-08.3] - 2026-12-08 · Reviews and scrolling without loose ends
 
 - **Scrolling up a long conversation keeps its pace** On a slow machine, wheeling up through history no longer jumps a few hundred pixels further than you scrolled when Lazybox refines its estimate of the messages' heights, and no wheel step is lost when earlier messages load in on the way.
 - **A reviewer on a model at its limit gives way** A reviewer fixed to one model (Claude on Fable, say) is no longer started when that model's own weekly limit is full: the default gives way to an agent that can review and says *Claude reached its limit for the model you chose*, the lists show it greyed until the limit resets, and the same subscription still reviews on any other model.
+
+## [2026-12-08.2] - 2026-12-08 · Send times on sticky prompts
+
+- **See when you sent a prompt** The preview at the top of the chat shows its send time on the right and stays visible in short windows.
+- **Step back through your prompts** Clicking the preview lands just above that message and shows the preceding prompt in the preview. Long answers keep the correct prompt as their jump target.
 
 ## [2026-12-08.1] - 2026-12-08 · A snippet that finishes the workspace
 

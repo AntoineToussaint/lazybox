@@ -238,6 +238,65 @@ func TestStartReviewDoesNotUseASubscriptionAtItsLimit(t *testing.T) {
 	}
 }
 
+// Claude's Fable limit is full while its account serves other models. A
+// reviewer fixed to Fable gives way and says why, and Fable asked for by name
+// is refused before anything is opened; the same subscription still reviews
+// on another model, and on Fable again once that limit resets.
+func TestStartReviewDoesNotUseAModelAtItsOwnLimit(t *testing.T) {
+	f := newReviewFixture(t)
+	const fable = "claude-fable-5-2"
+	later := time.Now().Add(3 * time.Hour).Unix()
+	if err := f.bench.Accounts.Observe("claude-default", agent.AccountObservation{State: "available", Windows: []agent.UsageWindow{{Name: agent.FableWindow, UsedPercent: 100, ResetAt: later}, {Name: "five_hour", UsedPercent: 20}}}); err != nil {
+		t.Fatal(err)
+	}
+	cancel := func(run *pb.ReviewRun) {
+		t.Helper()
+		if _, err := f.client.CancelReview(f.owner, &pb.CancelReviewRequest{CollectionId: f.mine.Id, ReviewId: run.Id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	saveReviewer(t, f, "fixed", "claude-default", fable)
+	started, err := f.client.StartReview(f.owner, &pb.StartReviewRequest{CollectionId: f.mine.Id, SourceSessionId: f.conversation.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if started.Run.ReviewerProvider != "codex" || !strings.HasPrefix(started.Run.Fallback, "Claude") || !strings.HasSuffix(started.Run.Fallback, " reached its limit for the model you chose, so Codex reviews.") {
+		t.Fatalf("a fixed reviewer whose model is at its limit: %+v", started.Run)
+	}
+	briefOf(t, f.codex.Session.Applied)
+	cancel(started.Run)
+
+	before := len(f.bench.List())
+	for _, named := range []*pb.StartReviewRequest{
+		{CollectionId: f.mine.Id, SourceSessionId: f.conversation.ID, ProfileId: "claude-default", Model: fable},
+		{CollectionId: f.mine.Id, SourceSessionId: f.conversation.ID, Provider: "claude", Model: fable},
+	} {
+		if _, err := f.client.StartReview(f.owner, named); err == nil || !strings.Contains(err.Error(), "cannot review now: it reached its limit for the model you chose") {
+			t.Fatalf("a named reviewer on a model at its limit: %v", err)
+		}
+	}
+	if after := len(f.bench.List()); after != before {
+		t.Fatalf("a refused review opened a conversation: %d, then %d", before, after)
+	}
+
+	saveReviewer(t, f, "fixed", "claude-default", "claude-opus-5-5")
+	other, err := f.client.StartReview(f.owner, &pb.StartReviewRequest{CollectionId: f.mine.Id, SourceSessionId: f.conversation.ID})
+	if err != nil || other.Run.ReviewerProfileId != "claude-default" || other.Run.Fallback != "" || f.claude.Session.Open.Model != "claude-opus-5-5" {
+		t.Fatalf("another model of the same subscription: %+v %v", other.GetRun(), err)
+	}
+	cancel(other.Run)
+
+	if err := f.bench.Accounts.Observe("claude-default", agent.AccountObservation{State: "available", Windows: []agent.UsageWindow{{Name: agent.FableWindow, UsedPercent: 100, ResetAt: time.Now().Add(-time.Minute).Unix()}}}); err != nil {
+		t.Fatal(err)
+	}
+	saveReviewer(t, f, "fixed", "claude-default", fable)
+	again, err := f.client.StartReview(f.owner, &pb.StartReviewRequest{CollectionId: f.mine.Id, SourceSessionId: f.conversation.ID})
+	if err != nil || again.Run.ReviewerProfileId != "claude-default" || again.Run.Fallback != "" || f.claude.Session.Open.Model != fable {
+		t.Fatalf("after the Fable limit reset: %+v %v", again.GetRun(), err)
+	}
+	cancel(again.Run)
+}
+
 // With two Codex subscriptions, the one at its limit is passed over for the
 // one that can work, whoever asked: the agent by name, or a setting that
 // fixes the limited one. Each reason a reviewer cannot work is named as it

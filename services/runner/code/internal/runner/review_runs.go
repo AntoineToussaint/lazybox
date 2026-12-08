@@ -113,19 +113,19 @@ type reviewer struct {
 	fallback string
 }
 
-// reviewerReady reports whether a provider's agent can review now: its
-// program is not known to be missing (the last probe; none is run here) and
-// one of its subscriptions can take work (cannotReview). The best such
-// profile comes back: a subscription Lazybox manages first (it can switch at
-// a limit).
-func (b *Bench) reviewerReady(provider string) (accounts.Profile, bool) {
+// reviewerReady reports whether a provider's agent can review now, on model
+// ("" its default): its program is not known to be missing (the last probe;
+// none is run here) and one of its subscriptions can take work
+// (cannotReview). The best such profile comes back: a subscription Lazybox
+// manages first (it can switch at a limit).
+func (b *Bench) reviewerReady(provider, model string) (accounts.Profile, bool) {
 	if !b.reviewerProgram(provider) {
 		return accounts.Profile{}, false
 	}
 	var chosen *accounts.Profile
 	profiles := b.Profiles()
 	for i, p := range profiles {
-		if p.Provider != provider || b.cannotReview(p) != "" {
+		if p.Provider != provider || b.cannotReview(p, model) != "" {
 			continue
 		}
 		if chosen == nil || (p.Managed && !chosen.Managed) {
@@ -152,13 +152,14 @@ func (b *Bench) reviewerProgram(provider string) bool {
 // about it ("Codex reached its limit"), the one that passes soonest first:
 // a provider is summed up by the most hopeful of its subscriptions, as the
 // availability report does.
-var reviewerReasons = []string{reviewerAtLimit, reviewerThrottled, reviewerBilling, reviewerSignedOut}
+var reviewerReasons = []string{reviewerAtLimit, reviewerModelAtLimit, reviewerThrottled, reviewerBilling, reviewerSignedOut}
 
 const (
-	reviewerAtLimit   = "reached its limit"
-	reviewerThrottled = "is rate limited"
-	reviewerSignedOut = "needs you to sign in again"
-	reviewerBilling   = "has a billing problem"
+	reviewerAtLimit      = "reached its limit"
+	reviewerModelAtLimit = "reached its limit for the model you chose"
+	reviewerThrottled    = "is rate limited"
+	reviewerSignedOut    = "needs you to sign in again"
+	reviewerBilling      = "has a billing problem"
 )
 
 // cannotReview says why a subscription cannot take a review now, or "" when
@@ -167,16 +168,21 @@ const (
 // conversation switches subscriptions by. A review opened on a subscription
 // at its limit is a conversation that fails at its first turn.
 //
-// Two things are not considered. Whether a credential is on this machine:
-// the report looks (a subscription nobody used yet shows as signed out), a
-// review does not, as it would then depend on the files of the machine; a
-// client that shows another reviewer for that names it. And the limit of
-// one model: nothing says which limit a model draws on.
-func (b *Bench) cannotReview(p accounts.Profile) string {
+// The review runs on model, or the Runner's default model when it is "", and
+// a subscription whose own limit for that model is full cannot take it
+// (accounts.ModelAtLimit), though it serves other models: the conversation
+// would fail at its first turn all the same.
+//
+// Whether a credential is on this machine is not considered: the report
+// looks (a subscription nobody used yet shows as signed out), a review does
+// not, as it would then depend on the files of the machine; a client that
+// shows another reviewer for that names it.
+func (b *Bench) cannotReview(p accounts.Profile, model string) string {
 	if b.Accounts == nil {
 		return ""
 	}
-	switch s := availability.Observed(p, b.Accounts.Observation(p.ID), time.Now()); {
+	now, observation := time.Now(), b.Accounts.Observation(p.ID)
+	switch s := availability.Observed(p, observation, now); {
 	case s.State == "limited" && s.Detail == "Rate limited":
 		return reviewerThrottled
 	case s.State == "limited":
@@ -186,13 +192,16 @@ func (b *Bench) cannotReview(p accounts.Profile) string {
 	case s.State == "sign_in":
 		return reviewerSignedOut
 	}
+	if accounts.ModelAtLimit(observation, now, firstOf(model, b.Config.Defaults.Model)) {
+		return reviewerModelAtLimit
+	}
 	return ""
 }
 
 // providerCannotReview says why none of a provider's subscriptions can
-// review now. "" when one can, when the provider has none, or when its
-// program is the reason.
-func (b *Bench) providerCannotReview(provider string) string {
+// review now, on model. "" when one can, when the provider has none, or when
+// its program is the reason.
+func (b *Bench) providerCannotReview(provider, model string) string {
 	if !b.reviewerProgram(provider) {
 		return ""
 	}
@@ -201,7 +210,7 @@ func (b *Bench) providerCannotReview(provider string) string {
 		if p.Provider != provider {
 			continue
 		}
-		reason := b.cannotReview(p)
+		reason := b.cannotReview(p, model)
 		if reason == "" {
 			return ""
 		}
@@ -241,7 +250,7 @@ func (b *Bench) reviewerProfile(source *Execution, req ReviewRequest) (reviewer,
 		}
 		// Asked for by name, a reviewer that cannot work is refused, not
 		// replaced, and before a conversation is opened for it.
-		if why := b.cannotReview(p); why != "" {
+		if why := b.cannotReview(p, req.Model); why != "" {
 			name := agentLabel(p)
 			if p.Label != "" && !accounts.ACPProvider(p.Provider) {
 				name += " · " + p.Label
@@ -254,8 +263,8 @@ func (b *Bench) reviewerProfile(source *Execution, req ReviewRequest) (reviewer,
 		if !knownProvider(req.Provider) {
 			return reviewer{}, errors.New(`the reviewer is "claude", "codex" or an ACP agent ("acp:<id>")`)
 		}
-		p, ok := b.reviewerReady(req.Provider)
-		if why := b.providerCannotReview(req.Provider); !ok && why != "" {
+		p, ok := b.reviewerReady(req.Provider, req.Model)
+		if why := b.providerCannotReview(req.Provider, req.Model); !ok && why != "" {
 			return reviewer{}, fmt.Errorf("%s cannot review now: it %s. Choose another reviewer", ProviderLabel(req.Provider), why)
 		}
 		if !ok {
@@ -278,21 +287,21 @@ func (b *Bench) reviewerProfile(source *Execution, req ReviewRequest) (reviewer,
 	case preferences.ReviewerFixed:
 		model := firstOf(req.Model, prefs.ReviewerModel)
 		if p, ok := byID(prefs.Reviewer); ok {
-			if b.reviewerProgram(p.Provider) && b.cannotReview(p) == "" {
+			if b.reviewerProgram(p.Provider) && b.cannotReview(p, model) == "" {
 				return reviewer{profile: p, model: model}, nil
 			}
 			if b.reviewerProgram(p.Provider) {
-				unavailable = b.cannotReview(p)
+				unavailable = b.cannotReview(p, model)
 			}
 			missing = agentLabel(p)
 			if p.Label != "" && !accounts.ACPProvider(p.Provider) {
 				missing += " · " + p.Label
 			}
 		} else if knownProvider(prefs.Reviewer) {
-			if p, ok := b.reviewerReady(prefs.Reviewer); ok {
+			if p, ok := b.reviewerReady(prefs.Reviewer, model); ok {
 				return reviewer{profile: p, model: model}, nil
 			}
-			missing, unavailable = ProviderLabel(prefs.Reviewer), b.providerCannotReview(prefs.Reviewer)
+			missing, unavailable = ProviderLabel(prefs.Reviewer), b.providerCannotReview(prefs.Reviewer, model)
 		} else {
 			missing = "The reviewer you chose"
 		}
@@ -300,7 +309,7 @@ func (b *Bench) reviewerProfile(source *Execution, req ReviewRequest) (reviewer,
 	fallback := func(p accounts.Profile) reviewer {
 		who, why := firstOf(missing, ProviderLabel(wanted)), unavailable
 		if missing == "" {
-			why = b.providerCannotReview(wanted)
+			why = b.providerCannotReview(wanted, req.Model)
 		}
 		// A sign-in reads as before: only what passes by itself or needs
 		// another fix than signing in is named.
@@ -312,18 +321,18 @@ func (b *Bench) reviewerProfile(source *Execution, req ReviewRequest) (reviewer,
 		}
 		return reviewer{profile: p, model: req.Model, fallback: fmt.Sprintf("%s %s, so %s reviews.", who, why, agentLabel(p))}
 	}
-	if p, ok := b.reviewerReady(wanted); ok {
+	if p, ok := b.reviewerReady(wanted, req.Model); ok {
 		if missing != "" {
 			return fallback(p), nil
 		}
 		return reviewer{profile: p, model: req.Model}, nil
 	}
 	for _, provider := range []string{author, "claude", "codex"} {
-		if p, ok := b.reviewerReady(provider); ok {
+		if p, ok := b.reviewerReady(provider, req.Model); ok {
 			return fallback(p), nil
 		}
 	}
-	if why := b.providerCannotReview(wanted); why != "" {
+	if why := b.providerCannotReview(wanted, req.Model); why != "" {
 		return reviewer{}, fmt.Errorf("no agent can review now: %s %s", ProviderLabel(wanted), why)
 	}
 	return reviewer{}, errors.New("no agent is available on this Runner to review with")

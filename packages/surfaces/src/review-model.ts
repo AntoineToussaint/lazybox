@@ -309,7 +309,11 @@ export type ReviewerChoice = {
   pinned?: boolean;
 };
 /** Settings → Review by another agent → Default reviewer (ReviewSettings). */
-export type ReviewerSetting = { reviewerMode?: string; reviewer?: string; reviewerModel?: string };
+export type ReviewerSetting = {
+  reviewerMode?: string; reviewer?: string; reviewerModel?: string;
+  /** The Runner's default model (InfoResponse.defaultModel): a review that names none runs on it. */
+  defaultModel?: string;
+};
 export type ReviewerMode = 'other' | 'same' | 'fixed';
 /** The mode a setting means; one from before the mode is fixed when it names a reviewer. */
 export function reviewerModeOf(setting: ReviewerSetting | undefined): ReviewerMode {
@@ -320,7 +324,8 @@ export function reviewerModeOf(setting: ReviewerSetting | undefined): ReviewerMo
 export const otherAgent = (author: string) => author === 'claude' ? 'codex' : 'claude';
 const isAcpProvider = (provider: string) => provider.startsWith('acp:') && provider.length > 4;
 const knownProvider = (provider: string) => provider === 'claude' || provider === 'codex' || isAcpProvider(provider);
-type ReviewerProfile = { id: string; provider: string; label?: string };
+/** A subscription as the lists know it; its usage windows say which models' own limits are full. */
+type ReviewerProfile = { id: string; provider: string; label?: string; availability?: { windows: readonly { name: string; usedPercent: number; resetAt?: bigint | number }[] } };
 const agentName = (provider: string, profiles: readonly ReviewerProfile[]) => {
   if (provider === 'codex') return 'Codex';
   if (provider === 'claude') return 'Claude';
@@ -370,6 +375,44 @@ export function nextReset(standing: ReviewerStanding, now = Date.now()): number 
   return resets.length ? Math.min(...resets) : 0;
 }
 const NO_STANDING: ReviewerStanding = { providers: new Map(), profiles: new Map() };
+/** Why a subscription cannot review on a model whose own limit is full (review_runs.go reviewerModelAtLimit). */
+const MODEL_LIMIT = 'reached its limit for the model you chose';
+/** The reasons, the most hopeful first: an agent is summed up by its most hopeful subscription (review_runs.go reviewerReasons). */
+const HOPE = [BLOCKS.limited, MODEL_LIMIT, 'is rate limited', BLOCKS.billing, BLOCKS.sign_in];
+/**
+ * Whether a usage window is the limit of one model that `model` draws on
+ * (agent/status.go LimitsModel): Claude names a model's own limit by its
+ * family, "model:Fable" or seven_day_opus, and a model ID names its family as
+ * one of its words ("claude-fable-5-2", "opus").
+ */
+export function limitsModel(window: string, model: string): boolean {
+  const family = window.startsWith('model:') ? (window.slice(6).trim().split(/\s+/)[0] || '').toLowerCase()
+    : window === 'seven_day_opus' ? 'opus' : window === 'seven_day_sonnet' ? 'sonnet' : '';
+  return !!family && model.toLowerCase().split(/[^\p{L}\p{N}]+/u).includes(family);
+}
+/**
+ * The standing of a review on `model` ('' the agent's default): a subscription
+ * whose own limit for that model is full cannot take it though it serves other
+ * models, and an agent none of whose subscriptions can is blocked with its
+ * most hopeful reason — as the Runner decides (review_runs.go cannotReview).
+ */
+export function modelStanding(standing: ReviewerStanding, profiles: readonly ReviewerProfile[], model: string, now = Date.now()): ReviewerStanding {
+  if (!model) return standing;
+  const blocked = new Map(standing.profiles), providers = new Map(standing.providers);
+  for (const p of profiles) {
+    const full = blocked.has(p.id) ? [] : (p.availability?.windows || []).filter(w => limitsModel(w.name, model) && w.usedPercent >= 100 && (!Number(w.resetAt || 0) || Number(w.resetAt) * 1000 > now));
+    if (full.length) blocked.set(p.id, { why: MODEL_LIMIT, resetAt: full.every(w => Number(w.resetAt || 0)) ? Math.max(...full.map(w => Number(w.resetAt))) : 0 });
+  }
+  if (blocked.size === standing.profiles.size) return standing;
+  for (const provider of new Set(profiles.map(p => p.provider))) {
+    const own = profiles.filter(p => p.provider === provider).map(p => blocked.get(p.id));
+    if (providers.has(provider) || own.some(block => !block)) continue;
+    const blocks = own as ReviewerBlock[], why = HOPE.find(reason => blocks.some(block => block.why === reason)) || blocks[0].why;
+    const resets = blocks.filter(block => block.why === BLOCKS.limited || block.why === MODEL_LIMIT).map(block => block.resetAt);
+    providers.set(provider, { why, resetAt: resets.length && resets.every(Boolean) ? Math.min(...resets) : 0 });
+  }
+  return { providers, profiles: blocked };
+}
 /** What the fallback sentence says of a reviewer that gave way: a sign-in reads as "not available", as the Runner writes it. */
 const gaveWay = (block: ReviewerBlock | undefined) => block && block.why !== BLOCKS.sign_in ? block.why : 'is not available';
 /**
@@ -380,13 +423,18 @@ const gaveWay = (block: ReviewerBlock | undefined) => block && block.why !== BLO
  * that is not available gives way (the other agent for a fixed one, else the
  * author's own agent in a fresh conversation), and the default says why in
  * its note — as the Runner decides (review_runs.go reviewerProfile). An agent
- * or subscription that cannot take work now (`standing`) stays in the list,
- * marked `blocked`, and is never the default while another can review.
+ * or subscription that cannot take work now (`reported`, or whose own limit
+ * for the model the review would run on is full) stays in the list, marked
+ * `blocked`, and is never the default while another can review.
  */
-export function reviewerChoices(profiles: readonly ReviewerProfile[], authorProvider: string, setting: string | ReviewerSetting = '', unavailable: ReadonlySet<string> = new Set(), standing: ReviewerStanding = NO_STANDING): ReviewerChoice[] {
+export function reviewerChoices(profiles: readonly ReviewerProfile[], authorProvider: string, setting: string | ReviewerSetting = '', unavailable: ReadonlySet<string> = new Set(), reported: ReviewerStanding = NO_STANDING, now = Date.now()): ReviewerChoice[] {
   const wanted: ReviewerSetting = typeof setting === 'string' ? { reviewer: setting } : setting;
+  // A review runs on the default model, a fixed reviewer on its own: each is judged on the model it would run.
+  const standing = modelStanding(reported, profiles, wanted.defaultModel || '', now);
+  const fixedStanding = modelStanding(reported, profiles, wanted.reviewerModel || wanted.defaultModel || '', now);
   const installed = (provider: string) => knownProvider(provider) && !unavailable.has(provider) && profiles.some(p => p.provider === provider);
-  const ready = (provider: string) => installed(provider) && !standing.providers.has(provider);
+  const readyOn = (on: ReviewerStanding, provider: string) => installed(provider) && !on.providers.has(provider);
+  const ready = (provider: string) => readyOn(standing, provider);
   const block = (at: ReviewerBlock | undefined) => at ? { blocked: at.why, ...(at.resetAt ? { resetAt: at.resetAt } : {}) } : {};
   const acp = [...new Set(profiles.map(p => p.provider).filter(isAcpProvider))];
   const providers = ['codex', 'claude', ...acp].filter(installed);
@@ -403,10 +451,10 @@ export function reviewerChoices(profiles: readonly ReviewerProfile[], authorProv
   if (mode === 'fixed') {
     const profile = profiles.find(p => p.id === wanted.reviewer);
     // A subscription's own reason first, as the Runner says it; an agent's when the setting names the agent.
-    if (profile && installed(profile.provider)) why = standing.profiles.get(profile.id) ?? standing.providers.get(profile.provider);
-    else if (!profile && wanted.reviewer && installed(wanted.reviewer)) why = standing.providers.get(wanted.reviewer);
-    if (profile && ready(profile.provider) && !standing.profiles.has(profile.id)) preferred = { ...(choices.find(c => c.profileId === profile.id) || { key: `profile:${profile.id}`, label: `${agentName(profile.provider, profiles)} · ${profile.label || profile.id}`, provider: profile.provider, profileId: profile.id }), model: wanted.reviewerModel || '' };
-    else if (!profile && wanted.reviewer && ready(wanted.reviewer)) preferred = { ...choices.find(c => c.key === wanted.reviewer)!, model: wanted.reviewerModel || '' };
+    if (profile && installed(profile.provider)) why = fixedStanding.profiles.get(profile.id) ?? fixedStanding.providers.get(profile.provider);
+    else if (!profile && wanted.reviewer && installed(wanted.reviewer)) why = fixedStanding.providers.get(wanted.reviewer);
+    if (profile && readyOn(fixedStanding, profile.provider) && !fixedStanding.profiles.has(profile.id)) preferred = { ...(choices.find(c => c.profileId === profile.id) || { key: `profile:${profile.id}`, label: `${agentName(profile.provider, profiles)} · ${profile.label || profile.id}`, provider: profile.provider, profileId: profile.id }), model: wanted.reviewerModel || '' };
+    else if (!profile && wanted.reviewer && readyOn(fixedStanding, wanted.reviewer)) preferred = { ...choices.find(c => c.key === wanted.reviewer)!, model: wanted.reviewerModel || '' };
     else missing = profile ? `${agentName(profile.provider, profiles)}${profile.label && !isAcpProvider(profile.provider) ? ` · ${profile.label}` : ''}` : knownProvider(wanted.reviewer || '') ? agentName(wanted.reviewer!, profiles) : 'The reviewer you chose';
   }
   if (!preferred) {

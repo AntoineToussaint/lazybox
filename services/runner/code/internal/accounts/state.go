@@ -300,6 +300,21 @@ func CapacityOf(value agent.AccountObservation, now time.Time, modelLimit string
 	return capacity
 }
 
+// ModelAtLimit reports whether the account's own limit for model is full and
+// not yet reset (the rule CapacityOf applies to the account's limits): the
+// account serves other models, not this one. "" never is.
+func ModelAtLimit(value agent.AccountObservation, now time.Time, model string) bool {
+	if model == "" {
+		return false
+	}
+	for _, window := range value.Windows {
+		if agent.LimitsModel(window.Name, model) && window.UsedPercent >= 100 && (window.ResetAt <= 0 || window.ResetAt > now.Unix()) {
+			return true
+		}
+	}
+	return false
+}
+
 // Eligible reports whether automatic rotation may try the account, for a
 // conversation refused at modelLimit when one is given.
 func (s *State) Eligible(id string, now time.Time, modelLimit string) bool {

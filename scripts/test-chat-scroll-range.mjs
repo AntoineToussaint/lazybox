@@ -36,7 +36,9 @@ for(const [name,engine] of Object.entries(engines)){
   await server.listen();browser=await engine.launch({headless:true});
   const page=await browser.newPage({viewport:{width:1300,height:850}});page.setDefaultTimeout(15000);
   // A slow machine widens the gap between a wheel step and the rows it makes mount (THROTTLE=6 node … --chromium).
-  if(process.env.THROTTLE&&name==='chromium'){const cdp=await page.context().newCDPSession(page);await cdp.send('Emulation.setCPUThrottlingRate',{rate:Number(process.env.THROTTLE)});page.setDefaultTimeout(60000);}
+  const cdp=name==='chromium'?await page.context().newCDPSession(page):undefined;
+  const throttle=rate=>cdp?.send('Emulation.setCPUThrottlingRate',{rate});
+  if(process.env.THROTTLE&&cdp){await throttle(Number(process.env.THROTTLE));page.setDefaultTimeout(60000);}
   const errors=[];await collectPageErrors(page,errors);
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=alpha-session#token=${f.token}`);
   const pane=page.locator('.messages:visible');
@@ -80,9 +82,21 @@ for(const [name,engine] of Object.entries(engines)){
   });
   const box=await pane.boundingBox();
   await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
-  const wheel=async(delta,steps)=>{
-   for(let i=0;i<steps;i++){await page.mouse.wheel(0,delta);await page.waitForTimeout(16);}
-   await page.waitForTimeout(300);
+  // A slow machine, as CI's is: Chromium's CPU four times slower, and WebKit (which has no such switch)
+  // busy for 20 ms of every frame. For the first steps only: both defects it shows came within 70 of them.
+  const slow=async on=>{
+   if(!process.env.THROTTLE)await throttle(on?4:1);
+   if(name==='webkit')await page.evaluate(on=>{window.__idle=!on;if(!on)return;const busy=()=>{const end=performance.now()+20;while(performance.now()<end);if(!window.__idle)requestAnimationFrame(busy);};requestAnimationFrame(busy);},on);
+  };
+  const wheel=async(delta,steps,slowFor=0)=>{
+   if(slowFor)await slow(true);
+   for(let i=0;i<steps;i++){if(i===slowFor&&slowFor)await slow(false);await page.mouse.wheel(0,delta);await page.waitForTimeout(16);}
+   // Until the pane holds no correction for later and has been still for 400 ms: an engine that
+   // animates wheel steps (WebKit on Linux) is still scrolling after the last one, and the correction
+   // a gesture kept in the spacer goes into the offset once it has stopped (data-scroll-settling).
+   // Bounded: a pane that never settles fails here with what it was doing, not at the gate's deadline.
+   const still=await pane.evaluate(node=>new Promise(resolve=>{let seen='',since=performance.now(),changes=0;const start=performance.now();const tick=()=>{const now=`${Math.round(node.scrollTop)}/${node.scrollHeight}/${node.hasAttribute('data-scroll-settling')}`;if(now!==seen){seen=now;since=performance.now();changes++;}if(!node.hasAttribute('data-scroll-settling')&&performance.now()-since>400)resolve('');else if(performance.now()-start>20000)resolve(`not still after 20 s: offset/height/holding ${seen}, ${changes} changes`);else requestAnimationFrame(tick);};requestAnimationFrame(tick);}));
+   assert.equal(still,'',`${name}: the pane settles once the wheel stops`);
    return page.evaluate(()=>window.__samples.splice(0));
   };
   const check=(samples,how,{range,step,sent})=>{
@@ -103,13 +117,16 @@ for(const [name,engine] of Object.entries(engines)){
    // What was on screen travelled as far as the wheel was turned, in all: rows exchanged on the way
    // moved nothing. The total is what the test sent, not the events the page saw: a busy page is
    // handed fewer events than the browser scrolls by, and a frame can carry several steps.
-   // Within a thirtieth: an anchor lost to an exchange of rows is a page of them, thousands of pixels.
-   // Not to the pixel, because a page that stalls while the wheel turns (a slow machine mounting rows)
-   // corrects its offset over scrolling the browser still has in flight, and that much is travelled twice.
-   if(sent!==undefined)assert.ok(Math.abs(travelled+sent)<=Math.abs(sent)/30,`${name}: ${how}: what the reader looks at travels with the wheel (${Math.round(travelled)} px for ${-sent} px of wheel)`);
+   // To within rounding, on a slow machine too: a spacer that shrank above the reader once let the
+   // browser clamp them to the end of a range that was briefly shorter, so the clamp and the correction
+   // both moved what they read; and WebKit dropped the scroll in flight whenever the page scrolled the
+   // pane during the gesture (on Linux it animates every wheel step). Each cost hundreds of pixels.
+   if(sent!==undefined)assert.ok(Math.abs(travelled+sent)<=20,`${name}: ${how}: what the reader looks at travels with the wheel (${Math.round(travelled)} px for ${-sent} px of wheel)`);
   };
-  // Up through history nobody has seen: heights are estimates until the rows mount.
-  const up=await wheel(-100,300);
+  // Up through history nobody has seen: heights are estimates until the rows mount. On a slow machine
+  // for the first 120 steps: a refined estimate then lands while the reader is near the end of the
+  // range, and rows mount while wheel steps are still in flight.
+  const up=await wheel(-100,300,120);
   await expect(latest).toBeVisible();
   check(up,'wheeling up through unseen history',{range:1.25,step:.05,sent:-100*300});
   // Back down through rows that were measured: nothing is left to estimate.

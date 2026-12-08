@@ -62,7 +62,7 @@ is not part of the build: install it and sign in as usual.
 
 | | |
 | --- | --- |
-| `make install PREFIX=~/Applications` | Install for your account only, when you cannot write to `/Applications`. Pass the same `PREFIX` to `update` and `uninstall`. |
+| `make install PREFIX=~/Applications` | Install for your account only, when you cannot write to `/Applications`. `update` and `uninstall` then find it there without `PREFIX`, unless `/Applications` holds a Lazybox too. |
 | `make install OPEN=0` | Do not open the app at the end. |
 | `make install LINK_DIR=<folder>` | Link `lazybox` into this folder instead of `/usr/local/bin` (or `~/.local/bin`). |
 

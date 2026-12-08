@@ -513,7 +513,10 @@ Select text in a workspace shell beside your chat and click **Send to agent** to
 - **Jump to a prompt:** the top of the transcript shows a one-line preview of
   the prompt you’re reading, with its send time on the right. Hover over the
   time to see the full date and time. Click the preview to jump to your full
-  message. The marker rail and `⌥↑` / `⌥↓` also move between your messages.
+  message, with a little space above it. The preview then shows the preceding
+  prompt, so another click steps back again. Long answers keep their prompt
+  available even when it has scrolled out of the rendered history.
+  The marker rail and `⌥↑` / `⌥↓` also move between your messages.
 - **Copy a prompt:** click **Copy message** on any of your sent message bubbles.
 - **Snippets** (`]] s`, or the snippet icon in the message box): a searchable
   picker over Lazybox's snippet catalog. Choose **Preview snippet text** to read

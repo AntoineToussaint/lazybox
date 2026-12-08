@@ -26,6 +26,7 @@ leave out.
 ## [2026-12-08.2] - 2026-12-08 · Send times on sticky prompts
 
 - **See when you sent a prompt** The preview at the top of the chat shows its send time on the right and stays visible in short windows.
+- **Step back through your prompts** Clicking the preview lands just above that message and shows the preceding prompt in the preview. Long answers keep the correct prompt as their jump target.
 
 ## [2026-12-08.1] - 2026-12-08 · A snippet that finishes the workspace
 

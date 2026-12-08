@@ -25,23 +25,30 @@ export const PinnedPrompt = memo(function PinnedPrompt({ messages, paneRef, onRe
  useLayoutEffect(() => {
   const pane = paneRef.current;
   if (!pane || !prompts.length) return;
-  const indices = new Map(prompts.map((prompt, index) => [prompt.id, index]));
+  const indices = new Map(messages.map((message, index) => [message.id, index]));
   const scroller = onReveal ? pane : window;
   let frame = 0;
   const measure = () => {
    frame = 0;
-   const top = (onReveal ? pane.getBoundingClientRect().top : button.current?.getBoundingClientRect().bottom ?? 0) + 16;
-   let current: string | undefined;
-   for (const row of pane.querySelectorAll<HTMLElement>('.message.operation_accepted[data-message-id]')) {
+   // Reveal leaves the selected message 12px below the edge. At that position
+   // the preceding prompt becomes the next sticky navigation target.
+   const top = (onReveal ? pane.getBoundingClientRect().top : button.current?.getBoundingClientRect().bottom ?? 0) + 8;
+   let visibleIndex: number | undefined;
+   // A long reply may have unmounted its prompt. Use every rendered message
+   // to locate the viewport within the full transcript.
+   for (const row of pane.querySelectorAll<HTMLElement>('[data-message-id]')) {
     const index = indices.get(row.dataset.messageId || '');
     if (index === undefined) continue;
     if (row.getBoundingClientRect().top > top) {
-     current ??= prompts[Math.max(0, index - (onReveal ? 1 : 0))].id;
+     visibleIndex ??= index - 1;
      break;
     }
-    current = prompts[index].id;
+    visibleIndex = index;
    }
-   setCurrentId(current || '');
+   if (visibleIndex !== undefined) {
+    const current = prompts.findLast(prompt => indices.get(prompt.id)! <= visibleIndex);
+    setCurrentId(current?.id || prompts[0].id);
+   }
   };
   const schedule = () => { if (!frame) frame = requestAnimationFrame(measure); };
   const resize = new ResizeObserver(schedule);
@@ -51,7 +58,7 @@ export const PinnedPrompt = memo(function PinnedPrompt({ messages, paneRef, onRe
   scroller.addEventListener('scroll', schedule, { passive: true });
   measure();
   return () => { scroller.removeEventListener('scroll', schedule); resize.disconnect(); cancelAnimationFrame(frame); };
- }, [paneRef, prompts, !!onReveal]);
+ }, [paneRef, messages, prompts, !!onReveal]);
 
  const prompt = prompts.find(message => message.id === currentId) || prompts[0];
  if (!prompt) return null;

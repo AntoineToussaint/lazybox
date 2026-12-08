@@ -14,6 +14,7 @@ export const releaseNotes: readonly Release[] = [
     title: 'Send times on sticky prompts',
     items: [
       { title: 'See when you sent a prompt', body: 'The preview at the top of the chat shows its send time on the right and stays visible in short windows.' },
+      { title: 'Step back through your prompts', body: 'Clicking the preview lands just above that message and shows the preceding prompt in the preview. Long answers keep the correct prompt as their jump target.' },
     ],
   },
   {

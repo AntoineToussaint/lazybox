@@ -2,7 +2,7 @@ import { fillLoginField } from './login-fill.js';
 import { mkdir } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import { chromium, type BrowserContext, type Page, type Request, type Route } from 'playwright-core';
-import type { ActParams, CloseParams, CloseProfileParams, InputParams, OpenParams, Policy, ScreencastParams } from './protocol.js';
+import type { ActParams, AddCookiesParams, CloseParams, CloseProfileParams, InputParams, OpenParams, Policy, ScreencastParams } from './protocol.js';
 import { AgentBrowser, reason, shortURL, type Host } from './browser.js';
 import { signInGuardScript, signInHeldBinding } from './sign-in-guard.js';
 import { judgeURL, originOf } from './policy.js';
@@ -55,6 +55,7 @@ export class BrowserService {
       case 'open': return this.open(params);
       case 'act': return this.act(params);
       case 'fill_login': return fillLoginField(this.browser(params.browser).page, params).then(() => ({}));
+      case 'add_cookies': return this.addCookies(params);
       case 'input': return this.input(params);
       case 'screencast': return this.screencast(params);
       case 'close': return this.close(params);
@@ -280,6 +281,17 @@ export class BrowserService {
       if (p.previewPorts) profile.policy = validPolicy({ ...profile.policy, loopbackPorts: p.previewPorts });
     }
     return browser.act(p);
+  }
+
+  /** Sets cookies in the browser's profile, one at a time: one the browser refuses does not lose the rest. */
+  async addCookies(p: AddCookiesParams) {
+    const browser = this.browser(p?.browser), context = browser.page.context();
+    let added = 0;
+    for (const cookie of Array.isArray(p.cookies) ? p.cookies : []) {
+      const { name, value, domain, path, expires, httpOnly, secure, sameSite } = cookie;
+      try { await context.addCookies([{ name, value, domain, path: path || '/', expires: expires > 0 ? expires : -1, httpOnly: !!httpOnly, secure: !!secure, ...(sameSite ? { sameSite } : {}) }]); added++; } catch { /* a cookie Chromium refuses */ }
+    }
+    return { added };
   }
 
   async input(p: InputParams) {

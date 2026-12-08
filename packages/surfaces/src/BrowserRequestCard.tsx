@@ -6,7 +6,7 @@ import { CardHead, editable, focusDecision, Kbd, useChatKeys, useInitialFocus } 
 import type { RequestCardProps } from './RequestCards';
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-const EYEBROW = { site: 'New site', download: 'Download', sign_in: 'Sign-in', login_fill: '1Password', private_host: 'Private network' } as const;
+const EYEBROW = { site: 'New site', download: 'Download', sign_in: 'Sign-in', login_fill: '1Password', private_host: 'Private network', cookies: 'Your sign-in' } as const;
 
 /**
  * The agent's browsing waits for the person (BROWSER.md): a first visit to a
@@ -28,7 +28,7 @@ export function BrowserRequestCard({ request, api, onError, position, agentName 
     busy.current = true; setMode('sending');
     try {
       await api.decideBrowserRequest({ requestId: view.id, decision: row.decision, reason: why });
-      setDone(row.decision === 'browse_freely' ? 'Full browser access enabled for this conversation' : row.decision === 'deny' ? (view.kind === 'login_fill' ? 'Fill denied' : `Denied · ${agent} is told`) : row.decision === 'always' ? `Allowed on the private network · ${view.host}` : row.decision === 'workspace_previews' ? 'Allowed registered localhost previews in this workspace' : row.decision === 'workspace' ? `Allowed in this workspace · ${view.host}` : row.decision === 'conversation' ? `Allowed for this conversation · ${view.host}` : 'Allowed once');
+      setDone(row.decision === 'browse_freely' ? 'Full browser access enabled for this conversation' : row.decision === 'deny' ? (view.kind === 'login_fill' ? 'Fill denied' : `Denied · ${agent} is told`) : row.decision === 'always' ? `Allowed on the private network · ${view.host}` : row.decision === 'workspace_previews' ? 'Allowed registered localhost previews in this workspace' : row.decision === 'workspace' ? `Allowed in this workspace · ${view.host}` : view.kind === 'cookies' ? `Importing your cookies for ${view.host}` : row.decision === 'conversation' ? `Allowed for this conversation · ${view.host}` : 'Allowed once');
       setMode('done');
     } catch (e) { onError(humanError(e)); setMode(row.decision === 'deny' ? 'denying' : 'ask'); }
     finally { busy.current = false; }
@@ -69,6 +69,7 @@ export function BrowserRequestCard({ request, api, onError, position, agentName 
     {view.kind === 'site' && view.permission === 'yolo' && <p className="browser-request-note"><Icon name="shield" size={12}/>Full access is on for files and commands. Choose how this conversation can browse.</p>}
     {view.kind === 'sign_in' && <p className="browser-request-note"><Icon name="lock" size={12}/>The form holds a password. {agent} never types passwords; this one was typed into the page. Allowing submits it once.</p>}
     {view.kind === 'private_host' && <p className="browser-request-note"><Icon name="shield" size={12}/>{view.host} resolves to {view.address || 'a private address'}, on a private network (a company network or VPN). Agent browsers are kept off those unless you allow the host. This allows only this exact host, in every workspace; other private hosts it links or redirects to still ask.</p>}
+    {view.kind === 'cookies' && <p className="browser-request-note"><Icon name="lock" size={12}/>Lazybox copies the cookies {view.source || 'your browser'} holds for {view.host} into this workspace’s agent browser, so the site sees you as signed in there and {agent} can act as you on it. {agent} never sees the cookie values. macOS may ask for your password to unlock {view.source || 'the browser'}’s cookie storage.</p>}
     {view.kind === 'download' && <p className="browser-request-note"><Icon name="download" size={12}/>The file is saved for {agent} to read. Nothing is opened or run.</p>}
     {mode === 'denying' || (mode === 'sending' && reason) ? <form className="deny-reason" onSubmit={event => { event.preventDefault(); deny(); }}>
       <label>Why not? <small>Optional. {agent} is told, and can try another way.</small>

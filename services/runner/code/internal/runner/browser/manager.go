@@ -50,6 +50,11 @@ type Config struct {
 	// Resolve returns the addresses a host name resolves to, to tell the person
 	// when a site is on a private network; nil selects the system resolver.
 	Resolve func(ctx context.Context, host string) ([]net.IP, error)
+	// CookieSources are the person's browsers a site's cookies may be imported
+	// from, and KeychainSecret reads the secret one encrypts them with; nil
+	// selects this computer's (Chromium-family browsers on macOS).
+	CookieSources  func() []CookieSource
+	KeychainSecret func(ctx context.Context, service, account string) (string, error)
 	// Env is the service's environment; nil selects a minimal one (no credentials).
 	Env []string
 	// AskTimeout bounds a wait for the person's answer; zero selects 10 minutes.
@@ -110,6 +115,9 @@ type conv struct {
 	page                                      PageState
 	freely, stopped, used, opened             bool
 	granted                                   map[string]bool
+	// cookieSites are the sites whose cookies the person lets this conversation
+	// import from their browser without asking again; not kept across a restart.
+	cookieSites map[string]bool
 	// once is the origin allowed for the current visit ("Allow once").
 	once string
 	// lastURL reopens the page after the browser closed underneath the agent.
@@ -173,6 +181,12 @@ func New(cfg Config) (*Manager, error) {
 		cfg.Resolve = func(ctx context.Context, host string) ([]net.IP, error) {
 			return net.DefaultResolver.LookupIP(ctx, "ip", host)
 		}
+	}
+	if cfg.CookieSources == nil {
+		cfg.CookieSources = defaultCookieSources
+	}
+	if cfg.KeychainSecret == nil {
+		cfg.KeychainSecret = keychainSecret
 	}
 	if cfg.LoopbackPorts == nil {
 		cfg.LoopbackPorts = func(context.Context, string) []int { return nil }
@@ -1008,6 +1022,15 @@ func (m *Manager) Decide(id, decision, reason string) (State, error) {
 	b := m.browsers[r.conv]
 	valid := []string{"once", "deny"}
 	u, _ := url.Parse(r.URL)
+	if r.Kind == "cookies" {
+		valid = append(valid, "conversation")
+		if decision == "conversation" && b != nil && u != nil {
+			if b.cookieSites == nil {
+				b.cookieSites = map[string]bool{}
+			}
+			b.cookieSites[Site(u)] = true
+		}
+	}
 	if r.Kind == "private_host" {
 		// Approving a private-network host is kept: the service asks the Runner
 		// about it on every connection.
@@ -1092,9 +1115,9 @@ func (m *Manager) Decide(id, decision, reason string) (State, error) {
 		return State{Conversation: r.conv}, nil
 	}
 	if decision != "deny" || r.Kind != "site" {
-		action := map[string]string{"private_host": "Allowed " + r.Origin + " on a private network (" + r.Address + ")", "site": "Allowed " + r.Origin, "download": "Allowed the download of " + r.FileName, "sign_in": "Allowed signing in on " + r.Origin}[r.Kind]
+		action := map[string]string{"cookies": "Allowed importing cookies for " + r.Origin + " from " + r.Source, "private_host": "Allowed " + r.Origin + " on a private network (" + r.Address + ")", "site": "Allowed " + r.Origin, "download": "Allowed the download of " + r.FileName, "sign_in": "Allowed signing in on " + r.Origin}[r.Kind]
 		if decision == "deny" {
-			action = map[string]string{"private_host": "Declined " + r.Origin + " on a private network", "download": "Declined the download of " + r.FileName, "sign_in": "Declined signing in on " + r.Origin}[r.Kind]
+			action = map[string]string{"cookies": "Declined importing cookies for " + r.Origin, "private_host": "Declined " + r.Origin + " on a private network", "download": "Declined the download of " + r.FileName, "sign_in": "Declined signing in on " + r.Origin}[r.Kind]
 		}
 		m.logLocked(b, Action{Kind: "site", Actor: "person", Summary: action, URL: r.URL, Status: "done"})
 	} else {

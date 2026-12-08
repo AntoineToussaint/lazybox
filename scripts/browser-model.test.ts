@@ -65,6 +65,11 @@ test('a browser request reads as what the agent wants, with the choices it offer
   const download = browserRequestOf(event({ id: 'b2', kind: 'download', url: 'https://example.com/r.pdf', origin: 'https://example.com', fileName: 'report.pdf' }));
   assert.equal(browserRequestHeading(download, 'Claude'), 'Claude wants to download report.pdf');
   assert.deepEqual(decisionRows(download, 'Claude').map(r => r.decision), ['once', 'deny']);
+  // Importing the person's sign-in: one site, once.
+  const cookies = browserRequestOf(event({ id: 'b6', kind: 'cookies', url: 'https://iam.corp.example/', origin: 'https://iam.corp.example', source: 'Chrome' }));
+  assert.equal(browserRequestHeading(cookies, 'Claude'), 'Claude wants to use your Chrome sign-in on iam.corp.example');
+  assert.equal(browserRequestSummary(event({ id: 'b6', kind: 'cookies', origin: 'https://iam.corp.example', source: 'Chrome' })), 'Use your Chrome sign-in on iam.corp.example');
+  assert.deepEqual(decisionRows(cookies, 'Claude').map(r => r.decision), ['once', 'conversation', 'deny']);
   // A host on a private network: allowed as that exact host, kept, or denied; never "once".
   const intranet = browserRequestOf(event({ id: 'b5', kind: 'private_host', url: 'https://iam.corp.example/identityiq', origin: 'https://iam.corp.example', address: '100.64.1.12' }));
   assert.equal(intranet.address, '100.64.1.12');

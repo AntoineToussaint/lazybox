@@ -5055,7 +5055,8 @@ message BrowserRequest {
   string collection_id = 4;
   // site (first visit to an origin) | download | sign_in (a form with a
   // password) | login_fill | private_host (a host name that resolves to a
-  // private-network address; `address` is one it resolved to)
+  // private-network address; `address` is one it resolved to) | cookies
+  // (import the site's cookies from the person's browser, named by `source`)
   string kind = 5;
   string url = 6;
   string origin = 7;
@@ -5068,11 +5069,14 @@ message BrowserRequest {
   string agent_name = 12;
   // private_host: the private-network address the host resolved to.
   string address = 13;
+  // cookies: the person's browser the cookies would come from ("Chrome").
+  string source = 14;
 }
 message DecideBrowserRequestRequest {
   string request_id = 1;
   // site: once | conversation | workspace | deny. download, sign_in: once | deny.
   // private_host: always (kept in BrowserSettings.private_hosts) | deny.
+  // cookies: once | deny.
   string decision = 2;
   // Told to the agent with a deny.
   string reason = 3;

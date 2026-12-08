@@ -76,7 +76,7 @@ the person's answer.
 
 ## What agents get
 
-Thirteen tools, the same for Claude (`mcp__lazybox_browser__browser_*` on the
+Fourteen tools, the same for Claude (`mcp__lazybox_browser__browser_*` on the
 worker's in-process MCP server, `workers/claude-sdk/src/browser.ts`) and Codex
 (dynamic tools, `internal/runner/adapters/codex/tools.go`); the canonical list
 is `agent.BrowserTools` (`internal/agent/browser_tools.go`):
@@ -94,6 +94,7 @@ is `agent.BrowserTools` (`internal/agent/browser_tools.go`):
 | `browser_screenshot(fullPage?)` | A JPEG, attached to the agent's context as an image. |
 | `browser_back()`, `browser_forward()` | History. |
 | `browser_wait_for(text?, textGone?, ref?, timeoutSeconds?)` | Waits up to 60s. |
+| `browser_import_cookies(url?, reason?)` | Copies the cookies the person's own browser holds for one site into the agent's, after they approve it on a card (see *Sign-ins from your browser*). |
 | `browser_close()` | Closes the browser. |
 
 Results are compact like `lazybox run`: a line saying what happened, the
@@ -251,6 +252,58 @@ without a card. Both read a host as a browser does: a trailing dot
 `[64:ff9b::a9fe:a9fe]`) are the address they name, and a host whose last label
 is a number but no IPv4 address is refused, as a browser refuses it.
 
+**Private-network hosts.** One of those rules is the person's to waive, host
+by host: a host *name* that resolves to a private-network address (a company
+site behind a VPN; behind Zscaler, a public name answered with a synthetic
+`100.64.0.0/10` address). The Runner resolves the name before an agent's
+navigation and before a link or redirect the service asks about; if it points
+at a private address and is not approved, a card asks, naming the host and the
+address (*Allow this host* / *Deny*). An approval is kept in Settings → Browser
+→ *Private-network hosts* (`privateHosts` in the Runner's browser settings),
+for every workspace, until the person removes it there; they can also add a
+host there by hand. The gate proxy remains the guard: on every connection of a
+name to a private address it asks the Runner (`private_host`) whether that
+exact name is approved, so a removed approval ends with the next connection.
+What an approval never covers:
+
+- anything but the exact name: no wildcard, no port, and no literal address
+  (`http://10.0.0.5/` stays refused; approve the name);
+- other private hosts the approved one redirects to, links to or loads from:
+  each is vetted by its own name, and a main-frame navigation to one asks;
+- loopback, the unspecified address, link-local (`169.254.0.0/16`, cloud
+  metadata) and multicast, whatever the name resolves to;
+- one of this computer's own interface addresses;
+- the Runner's own host:port entries.
+
+> **Decision** `100.64.0.0/10` gets no blanket exemption. Zscaler's synthetic
+> addresses cannot be told from a tailnet's by the address (Tailscale uses the
+> same range for real devices, the Runner's own gateway among them), so
+> opening the range would expose those. It is treated like RFC 1918: blocked,
+> approvable per host name. `198.18.0.0/15` (fake-IP proxies) and IPv6
+> unique-local are approvable the same way. An approval is not pinned to the
+> address it was given for: synthetic addresses change between sessions. It
+> therefore trusts whoever answers DNS for that name to point it anywhere on
+> the private network, short of the exclusions above.
+
+During Take over the person's own navigation to an unapproved private host is
+refused with a message pointing at the setting, rather than waiting on a card.
+
+**Sign-ins from your browser.** The agent browser never reads the person's
+browser on its own. `browser_import_cookies` asks for one site: the Runner
+looks in the person's Chromium-family browsers on macOS (Chrome, Edge, Brave,
+Chromium; every profile) for unexpired cookies of that host and its parent
+domains, without decrypting anything. If one holds some, a card asks (*Import
+this site's cookies*, *Allow for this conversation*, *Deny*), naming the site
+and the browser. Only after approval does the Runner read that browser's
+cookie secret from the keychain (macOS asks the person itself the first time),
+decrypt those cookies from a private copy of the store, and hand them to the
+service (`add_cookies`), which sets them in the workspace's profile. The agent
+is told how many were imported, never a value; a read-only conversation cannot
+ask. *For this conversation* is not kept across a Runner restart. The agent
+can then act as the person on that site, which is the point and the risk: the
+card says so. Safari and Firefox are not read; nor is any browser on Linux or
+Windows.
+
 **Credentials.** A password field is an `<input type=password>`, one whose
 `autocomplete` says it holds a password, or one that was a password field
 before the page showed it as text (a "show password" toggle: the init script
@@ -322,7 +375,10 @@ watches and a slow watcher gets the latest frame, never a backlog.
   type and submit, select, press, back/forward, wait_for, screenshots; the site
   gate for typed URLs and clicked links; blocked schemes, loopback ports,
   private addresses, the Runner's address, a redirect and a page's fetch to a
-  refused port; a redirect to another site asked about before that site gets a
+  refused port; a private-network host loading once approved while another
+  one, a redirect to it and a fetch of it stay refused, as do link-local,
+  loopback and this computer's own addresses behind an approved name; cookies
+  the Runner hands over reaching the site; a redirect to another site asked about before that site gets a
   request; only the person's own navigations becoming the agent's site;
   downloads denied and allowed; password typing refused; passwords hidden from
   snapshots and masked in screenshots; sign-in asks for a click, Enter,
@@ -332,7 +388,10 @@ watches and a slow watcher gets the latest frame, never a backlog.
 - Runner (`go test ./internal/runner/browser`): asks and answers (once,
   conversation, workspace, deny with a reason), grants across a restart, YOLO
   still asking, allow-list and browse freely, blocked URLs without a card,
-  navigation the service asks about, read-only, Take over pausing and Give
+  navigation the service asks about, a private-network host asking once with
+  its address and being kept (`private_test.go`), cookie import asking per site
+  and copying only that site's unexpired cookies from an encrypted store
+  (`cookies_test.go`), read-only, Take over pausing and Give
   back resuming, a page that moved itself during Take over granting nothing,
   reopening asking for a site no longer allowed, hosts read as a browser reads
   them, Stop and Resume, watchers' history, frames and boxes,
@@ -341,7 +400,7 @@ watches and a slow watcher gets the latest frame, never a backlog.
 - Transport: the RPCs are the owner's; an agent's request lands on its own
   conversation; Stop is per conversation; settings round trip.
 - Adapters: Codex offers the tools without approval and returns screenshots
-  as images; the Claude worker exposes and routes all thirteen tools, returns
+  as images; the Claude worker exposes and routes all fourteen tools, returns
   screenshots as images and allows them without a prompt.
 - Availability and access (`availability_test.go`,
   `internal/runner/browser_access_test.go`, `transport/browser_test.go`):

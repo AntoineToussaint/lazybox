@@ -40046,7 +40046,8 @@ type BrowserRequest struct {
 	CollectionId   string                 `protobuf:"bytes,4,opt,name=collection_id,json=collectionId,proto3" json:"collection_id,omitempty"`
 	// site (first visit to an origin) | download | sign_in (a form with a
 	// password) | login_fill | private_host (a host name that resolves to a
-	// private-network address; `address` is one it resolved to)
+	// private-network address; `address` is one it resolved to) | cookies
+	// (import the site's cookies from the person's browser, named by `source`)
 	Kind   string `protobuf:"bytes,5,opt,name=kind,proto3" json:"kind,omitempty"`
 	Url    string `protobuf:"bytes,6,opt,name=url,proto3" json:"url,omitempty"`
 	Origin string `protobuf:"bytes,7,opt,name=origin,proto3" json:"origin,omitempty"`
@@ -40058,7 +40059,9 @@ type BrowserRequest struct {
 	Permission string `protobuf:"bytes,11,opt,name=permission,proto3" json:"permission,omitempty"`
 	AgentName  string `protobuf:"bytes,12,opt,name=agent_name,json=agentName,proto3" json:"agent_name,omitempty"`
 	// private_host: the private-network address the host resolved to.
-	Address       string `protobuf:"bytes,13,opt,name=address,proto3" json:"address,omitempty"`
+	Address string `protobuf:"bytes,13,opt,name=address,proto3" json:"address,omitempty"`
+	// cookies: the person's browser the cookies would come from ("Chrome").
+	Source        string `protobuf:"bytes,14,opt,name=source,proto3" json:"source,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -40184,11 +40187,19 @@ func (x *BrowserRequest) GetAddress() string {
 	return ""
 }
 
+func (x *BrowserRequest) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
 type DecideBrowserRequestRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	RequestId string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	// site: once | conversation | workspace | deny. download, sign_in: once | deny.
 	// private_host: always (kept in BrowserSettings.private_hosts) | deny.
+	// cookies: once | deny.
 	Decision string `protobuf:"bytes,2,opt,name=decision,proto3" json:"decision,omitempty"`
 	// Told to the agent with a deny.
 	Reason        string `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
@@ -53518,7 +53529,7 @@ const file_api_proto_rawDesc = "" +
 	"\x03key\x18\t \x01(\tR\x03key\x12\x12\n" +
 	"\x04text\x18\n" +
 	" \x01(\tR\x04text\x12\x1c\n" +
-	"\tmodifiers\x18\v \x01(\rR\tmodifiers\"\x8e\x03\n" +
+	"\tmodifiers\x18\v \x01(\rR\tmodifiers\"\xa6\x03\n" +
 	"\x0eBrowserRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -53537,7 +53548,8 @@ const file_api_proto_rawDesc = "" +
 	"permission\x12\x1d\n" +
 	"\n" +
 	"agent_name\x18\f \x01(\tR\tagentName\x12\x18\n" +
-	"\aaddress\x18\r \x01(\tR\aaddress\"p\n" +
+	"\aaddress\x18\r \x01(\tR\aaddress\x12\x16\n" +
+	"\x06source\x18\x0e \x01(\tR\x06source\"p\n" +
 	"\x1bDecideBrowserRequestRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1a\n" +

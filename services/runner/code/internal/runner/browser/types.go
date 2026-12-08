@@ -78,9 +78,10 @@ type Request struct {
 	ID, Session, Conversation, Workspace string
 	// Kind: site | download | sign_in | login_fill | private_host (a host
 	// name that resolves to a private-network address; Address is one it
-	// resolved to).
+	// resolved to) | cookies (import the site's cookies from the person's
+	// browser; Source names it).
 	Kind, URL, Origin, Reason, FileName string
-	Address                             string
+	Address, Source                     string
 	Permission, Agent                   string
 	Created                             time.Time
 }

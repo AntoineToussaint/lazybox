@@ -97,6 +97,11 @@ func fakeService() {
 			}
 			reply := func(v any) { write(map[string]any{"id": m.ID, "result": v}) }
 			switch m.Method {
+			case "add_cookies":
+				// What reached the browser's profile, for the test to read back.
+				sent, _ := json.Marshal(m.Params["cookies"])
+				_ = os.WriteFile(os.Getenv("LAZYBOX_FAKE_COOKIES"), sent, 0o600)
+				reply(map[string]any{"added": 1})
 			case "fill_login":
 				if m.Params["origin"] == "https://docs.example" && m.Params["value"] == "fixture-only" && m.Params["field"] == "password" {
 					reply(map[string]any{})

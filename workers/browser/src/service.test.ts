@@ -207,6 +207,17 @@ describe('browser service', () => {
     await assert.rejects(act({ action: 'navigate', url: `${iam}/form` }), /has not approved it/);
   });
 
+  it("sets the cookies the Runner hands it, so the site sees the person's sign-in", async () => {
+    assert.match((await act({ action: 'navigate', url: `${sites.home}/cookies`, withSnapshot: true })).text, /Cookies: none/);
+    const result = await service.handle('add_cookies', { browser: 'c1', cookies: [
+      { name: 'session', value: 'abc123', domain: '127.0.0.1', path: '/', expires: -1, httpOnly: true, secure: false, sameSite: 'Lax' },
+      { name: 'theme', value: 'dark', domain: '127.0.0.1', path: '/', expires: Date.now() / 1000 + 3600, httpOnly: false, secure: false },
+      { name: 'broken', value: 'x', domain: '', path: '/', expires: -1, httpOnly: false, secure: false },
+    ] });
+    assert.deepEqual(result, { added: 2 });
+    assert.match((await act({ action: 'navigate', url: `${sites.home}/cookies`, withSnapshot: true })).text, /Cookies: session=abc123; theme=dark/);
+  });
+
   // Regression: request interception does not see redirect hops, and the site was asked about only once the
   // redirect had landed: the other site had the request, and what it carried, before the person answered.
   it('asks before following a redirect to another site, which gets nothing if the person declines', async () => {

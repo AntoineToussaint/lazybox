@@ -37,7 +37,7 @@ func wireBrowserState(s browser.State) *pb.BrowserState {
 }
 
 func wireBrowserRequest(r browser.Request) *pb.BrowserRequest {
-	return &pb.BrowserRequest{Id: r.ID, SessionId: r.Session, ConversationId: r.Conversation, CollectionId: r.Workspace, Kind: r.Kind, Url: r.URL, Origin: r.Origin, Reason: r.Reason, FileName: r.FileName, CreatedAtUnixMillis: millis(r.Created), Permission: r.Permission, AgentName: r.Agent, Address: r.Address}
+	return &pb.BrowserRequest{Id: r.ID, SessionId: r.Session, ConversationId: r.Conversation, CollectionId: r.Workspace, Kind: r.Kind, Url: r.URL, Origin: r.Origin, Reason: r.Reason, FileName: r.FileName, CreatedAtUnixMillis: millis(r.Created), Permission: r.Permission, AgentName: r.Agent, Address: r.Address, Source: r.Source}
 }
 
 // browserRequestEvent is a waiting browser request as a session's pending

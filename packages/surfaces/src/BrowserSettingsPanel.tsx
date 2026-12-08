@@ -99,7 +99,7 @@ export function BrowserSettingsPanel() {
     void save(from => ({ workspaces: from.workspaces.map(w => w.collectionId === workspace.collectionId ? { ...w, sites: w.sites.filter(s => s !== removed) } : w) }), `${removed} removed from ${workspace.name || 'the workspace'}`);
 
   return <section aria-labelledby="browser-settings-title">
-    <SettingsHeader id="browser-settings-title" title="Browser" description="The browser agents drive, beside your chat. It is Lazybox’s own Chromium with a separate profile per workspace — never your browser, your cookies or your passwords."
+    <SettingsHeader id="browser-settings-title" title="Browser" description="The browser agents drive, beside your chat. It is Lazybox’s own Chromium with a separate profile per workspace — never your browser or your passwords. It gets a site’s cookies from your browser only when you approve that import on a card."
       actions={<span className="browser-settings-status" role="status" aria-live="polite">{status && <><Icon name="check" size={13}/> {status}</>}</span>}/>
     {settings && <BrowserAvailability settings={settings} installing={installing} onInstall={() => void installChromium()} onTurnOn={() => void save(() => ({ defaultPermission: 'ask' }), 'The agent browser is on')}/>}
     {/* While it runs, and after a failed one (Chromium still missing); quiet once installed. */}

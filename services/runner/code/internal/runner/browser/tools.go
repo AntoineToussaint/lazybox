@@ -46,7 +46,7 @@ type actResult struct {
 }
 
 // acting are the tools that change a page rather than read it.
-var acting = map[string]bool{"click": true, "type": true, "select": true, "press": true}
+var acting = map[string]bool{"click": true, "type": true, "select": true, "press": true, "import_cookies": true}
 
 var errStopped = errors.New("the person stopped your browser. Do not use it again unless they ask you to")
 
@@ -165,6 +165,10 @@ func (m *Manager) awaitAgent(ctx context.Context, b *conv) (bool, error) {
 func (m *Manager) run(ctx context.Context, b *conv, action string, a toolArgs) (string, *agent.BrowserImage, error) {
 	if action == "close" {
 		return m.closeBrowser(ctx, b, "agent"), nil, nil
+	}
+	if action == "import_cookies" {
+		text, err := m.importCookies(ctx, b, a.URL, a.Reason)
+		return text, nil, err
 	}
 	params := map[string]any{"browser": b.id, "actor": "agent", "action": action}
 	target := a.Element

@@ -63,7 +63,17 @@ for(const [name,engine] of Object.entries(engines)){
     }
     return rows;
    };
-   let held=visible();
+   let held=visible(),wheeled=0;
+   // What the wheel asked for since the last sample: a slow frame carries several steps.
+   // A step over a block with its own scrollbar (a long code block) is that block's until it reaches its end.
+   const inner=(target,down)=>{
+    for(let at=target;at&&at!==node;at=at.parentElement){
+     if(at.scrollHeight<=at.clientHeight+1||!/auto|scroll/.test(getComputedStyle(at).overflowY))continue;
+     if(down?at.scrollTop+at.clientHeight<at.scrollHeight-1:at.scrollTop>0)return true;
+    }
+    return false;
+   };
+   node.addEventListener('wheel',event=>{if(!inner(event.target,event.deltaY>0))wheeled+=event.deltaY;},{passive:true,capture:true});
    const tick=()=>{
     let moved=null;
     for(const [id,top] of held){
@@ -71,8 +81,8 @@ for(const [name,engine] of Object.entries(engines)){
      if(row){moved=row.getBoundingClientRect().top-top;break;}
     }
     const now=visible();
-    samples.push({top:node.scrollTop,height:node.scrollHeight,client:node.clientHeight,moved,lost:held.size>0&&moved===null,blank:now.size===0});
-    held=now;if(!window.__stop)requestAnimationFrame(tick);
+    samples.push({top:node.scrollTop,height:node.scrollHeight,client:node.clientHeight,moved,wheeled,lost:held.size>0&&moved===null,blank:now.size===0});
+    held=now;wheeled=0;if(!window.__stop)requestAnimationFrame(tick);
    };
    requestAnimationFrame(tick);
   });
@@ -90,16 +100,20 @@ for(const [name,engine] of Object.entries(engines)){
    // a wheel step never exchanges everything on screen, nor leaves a spacer there.
    assert.equal(samples.filter(sample=>sample.blank).length,0,`${name}: ${how}: no frame shows unmounted history`);
    assert.equal(samples.filter(sample=>sample.lost).length,0,`${name}: ${how}: no frame replaces every message that was on screen`);
-   let hop=0,jump=0;
+   // What is on screen moves by what the wheel asked for, never by rows being exchanged: the two are
+   // compared as running totals, since a scroll lands a frame or more after its wheel event and a
+   // slow frame carries several. A jump leaves the totals apart for good.
+   let hop=0,apart=0,drift=0;
    for(let i=1;i<samples.length;i++){
     const a=samples[i-1],b=samples[i];
-    // Where the thumb stands on its track.
-    hop=Math.max(hop,Math.abs(b.top/(b.height-b.client)-a.top/(a.height-a.client)));
-    // What is on screen moves with the wheel, never by a page being exchanged.
-    jump=Math.max(jump,Math.abs(b.moved||0));
+    // Where the thumb stands on its track, beyond what the wheel itself moved it.
+    hop=Math.max(hop,Math.abs(b.top/(b.height-b.client)-a.top/(a.height-a.client))-Math.abs(b.moved||0)/(b.height-b.client));
+    drift+=(b.moved||0)+b.wheeled;
+    apart=Math.max(apart,Math.abs(drift));
    }
    assert.ok(hop<step,`${name}: ${how}: the thumb does not hop along its track (${(hop*100).toFixed(1)}% in one frame)`);
-   assert.ok(jump<=420,`${name}: ${how}: what the reader looks at moves with the wheel (${Math.round(jump)} px in one frame)`);
+   assert.ok(apart<=600,`${name}: ${how}: what the reader looks at moves with the wheel (${Math.round(apart)} px away from it at most)`);
+   assert.ok(Math.abs(drift)<=150,`${name}: ${how}: and ends where the wheel put it (${Math.round(drift)} px off)`);
   };
   // Up through history nobody has seen: heights are estimates until the rows mount.
   const up=await wheel(-100,300);
@@ -108,7 +122,8 @@ for(const [name,engine] of Object.entries(engines)){
   assert.ok(up.reduce((sum,sample)=>sum+(sample.moved||0),0)>20000,'the wheel went through 20 000 px of history');
   check(up,'wheeling up through unseen history',{range:1.25,step:.05});
   // Back down through rows that were measured: nothing is left to estimate.
-  const down=await wheel(100,300);
+  // Short of the end, where the wheel would ask for more than there is.
+  const down=await wheel(100,280);
   check(down,'wheeling back down',{range:1.01,step:.01});
   await page.evaluate(()=>{window.__stop=true;});
 

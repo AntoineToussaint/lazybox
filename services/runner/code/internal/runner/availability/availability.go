@@ -391,7 +391,12 @@ func Subscriptions(profiles []accounts.Profile, observe func(string) agent.Accou
 	return result
 }
 
-func subscription(p accounts.Profile, seen agent.AccountObservation, env []string, now time.Time) Subscription {
+// Observed is a profile's state as its provider last reported it, before
+// any look at its credential: sign_in, billing or limited, else "" (nothing
+// against it). Whoever picks a subscription by itself (a review's reviewer)
+// asks this: it is the part of the report that does not depend on which
+// files the Runner's machine holds, and the report starts from it.
+func Observed(p accounts.Profile, seen agent.AccountObservation, now time.Time) Subscription {
 	s := Subscription{ProfileID: p.ID, Label: p.Label, Managed: p.Managed, Isolation: p.Isolation, ResetAt: seen.ResetAt}
 	// A limit lasts until every window at 100% has reset.
 	for _, w := range seen.Windows {
@@ -406,13 +411,34 @@ func subscription(p accounts.Profile, seen agent.AccountObservation, env []strin
 	case "billing_error":
 		s.State, s.Detail = "billing", "Has a billing problem"
 		return s
-	case "exhausted", "throttled":
-		if s.ResetAt == 0 || s.ResetAt > now.Unix() {
-			s.State, s.Detail = "limited", map[string]string{"exhausted": "Reached its limit", "throttled": "Rate limited"}[seen.State]
+	case "available", "exhausted", "throttled":
+		// The rule a conversation switches subscriptions by: a limit, or an
+		// account-wide usage window that is full, until its reset has passed.
+		if accounts.CapacityOf(seen, now, "") == accounts.Unavailable {
+			s.State, s.Detail = "limited", "Reached its limit"
+			if seen.State == "throttled" {
+				s.Detail = "Rate limited"
+			}
+			if s.ResetAt <= now.Unix() {
+				s.ResetAt = 0
+			}
 			return s
 		}
-		// The reset passed: the next use tells.
-		s.ResetAt = 0
+	}
+	// No limit, or its reset passed: the next use tells.
+	s.ResetAt = 0
+	return s
+}
+
+// Blocked reports a state in which a subscription cannot take work.
+func (s Subscription) Blocked() bool {
+	return s.State == "limited" || s.State == "billing" || s.State == "sign_in"
+}
+
+func subscription(p accounts.Profile, seen agent.AccountObservation, env []string, now time.Time) Subscription {
+	s := Observed(p, seen, now)
+	if s.Blocked() {
+		return s
 	}
 	signIn, reason := accounts.CheckSignIn(p, env)
 	switch {

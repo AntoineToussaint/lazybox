@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { blockedReviewer } from './review-client';
 import type { RunnerClient } from '@lazybox/client-core';
 import type { Artifact, Session, Snippet } from '@lazybox/protocol';
 import type { ViewStateStore } from '@lazybox/platform';
@@ -332,6 +333,8 @@ export function useSlashCommands(o: Options) {
           requestReviewTray(workspaceId); if (!runAction('changes.show')) notice('Open the Changes panel to see the review tray'); break;
         }
         if (reviewLauncher.busy) { notice('A review is starting'); break; }
+        // Named or the default: one that cannot take work now starts nothing, and says why.
+        if (request.reviewer.blocked && !(request.reviewer.resetAt && request.reviewer.resetAt * 1000 <= Date.now())) { onError(`${blockedReviewer(request.reviewer)}. Choose another reviewer.`); break; }
         if (!reviewLauncher.activeFor({scope: 'changes'})) notice(`Starting ${request.reviewer.label}’s review${request.focus ? ', with your focus' : ''}…`);
         void reviewLauncher.start({ scope: 'changes' }, request.reviewer, request.focus);
         break;

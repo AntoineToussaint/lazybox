@@ -7,7 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/accounts"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/availability"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
@@ -179,4 +181,148 @@ func TestStartReviewFallsBackWhenTheOtherAgentIsSignedOut(t *testing.T) {
 	if started.Run.ReviewerProvider != "claude" || started.Run.Fallback != "Codex is not available, so a fresh Claude conversation reviews." {
 		t.Fatalf("fallback: %+v", started.Run)
 	}
+}
+
+// Codex's only subscription is out of capacity. A review does not open a
+// Codex conversation that would fail at its first turn: the default gives
+// way and says why, and Codex asked for by name (the agent, or that
+// subscription) is refused before anything is opened. Once the limit's reset
+// has passed, Codex reviews again.
+func TestStartReviewDoesNotUseASubscriptionAtItsLimit(t *testing.T) {
+	f := newReviewFixture(t)
+	later := time.Now().Add(3 * time.Hour).Unix()
+	if err := f.bench.Accounts.Observe("codex-default", agent.AccountObservation{State: "exhausted", ResetAt: later}); err != nil {
+		t.Fatal(err)
+	}
+	conversations := func() int { return len(f.bench.List()) }
+	before := conversations()
+	for _, named := range []*pb.StartReviewRequest{
+		{CollectionId: f.mine.Id, SourceSessionId: f.conversation.ID, Provider: "codex"},
+		{CollectionId: f.mine.Id, SourceSessionId: f.conversation.ID, ProfileId: "codex-default"},
+	} {
+		if _, err := f.client.StartReview(f.owner, named); err == nil || !strings.Contains(err.Error(), "cannot review now") || !strings.Contains(err.Error(), "reached its limit") {
+			t.Fatalf("a named reviewer at its limit: %v", err)
+		}
+	}
+	if after := conversations(); after != before {
+		t.Fatalf("a refused review opened a conversation: %d, then %d", before, after)
+	}
+	started, err := f.client.StartReview(f.owner, &pb.StartReviewRequest{CollectionId: f.mine.Id, SourceSessionId: f.conversation.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if started.Run.ReviewerProvider != "claude" || started.Run.Fallback != "Codex reached its limit, so a fresh Claude conversation reviews." {
+		t.Fatalf("fallback: %+v", started.Run)
+	}
+	briefOf(t, f.claude.Session.Applied)
+	if _, err = f.client.CancelReview(f.owner, &pb.CancelReviewRequest{CollectionId: f.mine.Id, ReviewId: started.Run.Id}); err != nil {
+		t.Fatal(err)
+	}
+	// The reset passed: the next use tells, so Codex is asked.
+	if err := f.bench.Accounts.Observe("codex-default", agent.AccountObservation{State: "exhausted", ResetAt: time.Now().Add(-time.Minute).Unix()}); err != nil {
+		t.Fatal(err)
+	}
+	again, err := f.client.StartReview(f.owner, &pb.StartReviewRequest{CollectionId: f.mine.Id, SourceSessionId: f.conversation.ID, Provider: "codex"})
+	if err != nil || again.Run.ReviewerProvider != "codex" || again.Run.Fallback != "" {
+		t.Fatalf("after the reset: %+v %v", again.GetRun(), err)
+	}
+	if _, err = f.client.CancelReview(f.owner, &pb.CancelReviewRequest{CollectionId: f.mine.Id, ReviewId: again.Run.Id}); err != nil {
+		t.Fatal(err)
+	}
+	// A usage window that is full counts, whatever the account's state says.
+	if err := f.bench.Accounts.Observe("codex-default", agent.AccountObservation{State: "available", Windows: []agent.UsageWindow{{Name: "weekly", UsedPercent: 100, ResetAt: later}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.client.StartReview(f.owner, &pb.StartReviewRequest{CollectionId: f.mine.Id, SourceSessionId: f.conversation.ID, Provider: "codex"}); err == nil || !strings.Contains(err.Error(), "reached its limit") {
+		t.Fatalf("a full usage window: %v", err)
+	}
+}
+
+// With two Codex subscriptions, the one at its limit is passed over for the
+// one that can work, whoever asked: the agent by name, or a setting that
+// fixes the limited one. Each reason a reviewer cannot work is named as it
+// is, an agent whose program is missing is not blamed on its subscriptions,
+// and with nobody left the review is refused with the reason.
+func TestStartReviewPicksASubscriptionThatCanWorkAndSaysWhyNoneCan(t *testing.T) {
+	f := newReviewFixture(t)
+	spare := accounts.Profile{ID: "spare", Provider: "codex", Label: "Spare", Isolation: "environment", Home: filepath.Join(f.bench.Config.State, "accounts", "spare", "codex")}
+	if err := accounts.StoreProfile(f.bench.Config.State, spare); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.bench.ReloadProfiles(); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(3 * time.Hour).Unix()
+	observe := func(id string, o agent.AccountObservation) {
+		t.Helper()
+		if err := f.bench.Accounts.Observe(id, o); err != nil {
+			t.Fatal(err)
+		}
+	}
+	review := func(req *pb.StartReviewRequest) *pb.ReviewRun {
+		t.Helper()
+		req.CollectionId, req.SourceSessionId = f.mine.Id, f.conversation.ID
+		started, err := f.client.StartReview(f.owner, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = f.client.CancelReview(f.owner, &pb.CancelReviewRequest{CollectionId: f.mine.Id, ReviewId: started.Run.Id}); err != nil {
+			t.Fatal(err)
+		}
+		return started.Run
+	}
+	refused := func(req *pb.StartReviewRequest, want string) {
+		t.Helper()
+		req.CollectionId, req.SourceSessionId = f.mine.Id, f.conversation.ID
+		if _, err := f.client.StartReview(f.owner, req); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("want a refusal with %q: %v", want, err)
+		}
+	}
+	observe("codex-default", agent.AccountObservation{State: "exhausted", ResetAt: later})
+	if run := review(&pb.StartReviewRequest{Provider: "codex"}); run.ReviewerProfileId != "spare" {
+		t.Fatalf("Codex by name used %q, not the subscription that can work", run.ReviewerProfileId)
+	}
+	if run := review(&pb.StartReviewRequest{}); run.ReviewerProfileId != "spare" || run.Fallback != "" {
+		t.Fatalf("the default reviewer: %q %q", run.ReviewerProfileId, run.Fallback)
+	}
+	saveReviewer(t, f, "fixed", "codex-default", "")
+	if run := review(&pb.StartReviewRequest{}); run.ReviewerProfileId != "spare" || run.Fallback != "Codex reached its limit, so Codex reviews." {
+		t.Fatalf("a fixed subscription at its limit: %q %q", run.ReviewerProfileId, run.Fallback)
+	}
+	// A fixed agent, none of whose subscriptions can work: a rate limit is called one.
+	saveReviewer(t, f, "fixed", "codex", "")
+	observe("spare", agent.AccountObservation{State: "throttled", ResetAt: later})
+	observe("codex-default", agent.AccountObservation{State: "throttled", ResetAt: later})
+	refused(&pb.StartReviewRequest{Provider: "codex"}, "Codex cannot review now: it is rate limited")
+	if run := review(&pb.StartReviewRequest{}); run.ReviewerProvider != "claude" || run.Fallback != "Codex is rate limited, so a fresh Claude conversation reviews." {
+		t.Fatalf("a fixed agent that is rate limited: %q %q", run.ReviewerProvider, run.Fallback)
+	}
+	saveReviewer(t, f, "other", "", "")
+	// The most hopeful subscription sums the agent up: a limit passes, a billing problem does not.
+	observe("spare", agent.AccountObservation{State: "billing_error"})
+	refused(&pb.StartReviewRequest{Provider: "codex"}, "it is rate limited")
+	observe("codex-default", agent.AccountObservation{State: "billing_error"})
+	if run := review(&pb.StartReviewRequest{}); run.Fallback != "Codex has a billing problem, so a fresh Claude conversation reviews." {
+		t.Fatalf("a billing problem: %q", run.Fallback)
+	}
+	refused(&pb.StartReviewRequest{ProfileId: "spare"}, "Codex · Spare cannot review now: it has a billing problem")
+	// Nobody is left.
+	observe("claude-default", agent.AccountObservation{State: "exhausted", ResetAt: later})
+	refused(&pb.StartReviewRequest{}, "no agent can review now: Codex has a billing problem")
+	// A missing program is the reason, whatever its subscriptions say.
+	worker := filepath.Join(t.TempDir(), "worker.mjs")
+	if err := os.WriteFile(worker, []byte("//"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.bench.Availability = &availability.Cache{Probe: availability.Probe{ClaudeBinary: "/bin/sh", Worker: worker, Node: "/bin/sh",
+		LookPath: func(name string) (string, error) {
+			if name == "codex" {
+				return "", errors.New("not found")
+			}
+			return "/fixture/" + name, nil
+		},
+		Version: func(context.Context, string) (string, error) { return "1.0.0", nil },
+	}}
+	f.bench.Availability.Programs(timeout(t), false)
+	refused(&pb.StartReviewRequest{Provider: "codex"}, "Codex is not available on this Runner")
 }

@@ -7,7 +7,7 @@ import { requestReviewTray } from './ChangesPanel';
 import { Icon } from './Icons';
 import { LiveIndicator } from './LiveIndicator';
 import type { MenuItem } from './context-menu-model';
-import { showConversation, useReviewLauncher, type ReviewLauncher } from './review-client';
+import { blockedReviewer, showConversation, useReviewLauncher, type ReviewLauncher } from './review-client';
 import { reviewButtonTitle, reviewInProgress, type ReviewerChoice } from './review-model';
 import { useCancelReview } from './ReviewCancel';
 import { showMenuNotice } from './ContextMenu';
@@ -43,6 +43,8 @@ export function useChatReview({ session, sessionID, onError }: { session?: Sessi
     if (launcher.unavailable) { showMenuNotice(launcher.unavailable); return; }
     const reviewer = choice || launcher.choices[0];
     if (!reviewer) return;
+    // Out of capacity, signed out: nothing is started, and the notice says who and why.
+    if (reviewer.blocked && !(reviewer.resetAt && reviewer.resetAt * 1000 <= Date.now())) { showMenuNotice(`${choice ? '' : 'No agent can review now: '}${blockedReviewer(reviewer)}`); return; }
     if (!launcher.activeFor({ scope: 'changes' })) showMenuNotice(`Starting ${reviewer.label}’s review…`);
     void launcher.start({ scope: 'changes' }, reviewer, focus);
   };
@@ -52,7 +54,7 @@ export function useChatReview({ session, sessionID, onError }: { session?: Sessi
   const cancelling = useCancelReview(workspaceId);
   /** The ⋯ menu's items: Review (the button folds into it in a slim panel), and Cancel review while one is under way. */
   const menuItems: MenuItem[] = [
-    ...(shown ? [{ label: `Review with ${launcher.choices[0].label}`, icon: 'review', disabled: running ? 'Review already in progress' : !!launcher.busy && 'A review is starting', run: () => start() }] : []),
+    ...(shown ? [{ label: `Review with ${launcher.choices[0].label}`, icon: 'review', disabled: running ? 'Review already in progress' : launcher.busy ? 'A review is starting' : launcher.choices[0].blocked ? `No agent can review now: ${blockedReviewer(launcher.choices[0])}` : false, run: () => start() }] : []),
     ...(underWay ? [{ label: 'Cancel review', icon: 'stop', run: () => cancelling.request(underWay) }] : []),
   ];
   return { visible, launcher, shown, running, start, menuItems, workspaceId, asReviewer, underWay, dialog: cancelling.dialog };
@@ -71,7 +73,7 @@ export function ReviewChatButton({ review, keys }: { review: ChatReview; keys: s
   const [first] = launcher.choices;
   const busy = !!launcher.busy;
   const items: MenuItem[] = [
-    ...launcher.choices.map(choice => ({ label: `Review with ${choice.label}`, icon: 'review', note: choice.isDefault ? 'Default' : undefined, disabled: running ? 'Review already in progress' : busy && 'A review is starting', run: () => start(choice) })),
+    ...launcher.choices.map(choice => ({ label: `Review with ${choice.label}`, icon: 'review', note: choice.blocked ? blockedReviewer(choice).slice(choice.label.length + 1) : choice.isDefault ? 'Default' : undefined, disabled: running ? 'Review already in progress' : busy ? 'A review is starting' : choice.blocked ? blockedReviewer(choice) : false, run: () => start(choice) })),
     'separator',
     { label: 'Open the review tray', icon: 'eye', run: () => { requestReviewTray(workspaceId); if (!runAction('changes.show')) showMenuNotice('Open the Changes panel to see the review tray'); } },
   ];
@@ -80,7 +82,7 @@ export function ReviewChatButton({ review, keys }: { review: ChatReview; keys: s
       ? <button type="button" className="chat-review-button" title={`${running.reviewerLabel} is reviewing ${running.scopeLabel.toLowerCase()}: show its conversation`} onClick={() => showConversation({ collectionId: workspaceId, sessionId: running.reviewerSessionId })}>
         <LiveIndicator tone="busy"/><span>Reviewing</span>
       </button>
-      : <button type="button" className="chat-review-button" disabled={busy} title={reviewButtonTitle(first, keys)} aria-label={`Review with ${first.label}`} onClick={() => start()}>
+      : <button type="button" className="chat-review-button" disabled={busy || !!first.blocked} title={first.blocked ? `No agent can review now: ${blockedReviewer(first)}` : reviewButtonTitle(first, keys)} aria-label={`Review with ${first.label}`} onClick={() => start()}>
         <Icon name="review" size={14}/><span>{busy ? 'Starting…' : 'Review'}</span>
       </button>}
     <ActionMenu className="review-with-more chat-review-more" label="Choose the reviewer" title="Choose the reviewer for this run" summary={<Icon name="chevron" size={12}/>}>

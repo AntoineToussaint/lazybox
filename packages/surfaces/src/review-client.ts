@@ -5,7 +5,8 @@ import type { ReviewRun, Session, StartReviewRequest } from '@lazybox/protocol';
 import { useRunner } from './RunnerContext';
 import { useRunnerSettings } from './RunnerSettings';
 
-import { reviewInProgress, reviewerChoices, unavailableAgents, type ReviewerChoice } from './review-model';
+import { backAt } from './subscription-model';
+import { nextReset, reviewInProgress, reviewerChoices, reviewerStanding, unavailableAgents, type ReviewerChoice } from './review-model';
 import { useProviderAvailability } from './useProviderAvailability';
 import { refreshWorkspaceReview, useWorkspaceReview } from './useWorkspaceReview';
 import { openRelatedConversation } from './conversation-requests';
@@ -104,6 +105,13 @@ export async function startReview(api: RunnerClient, request: Omit<StartReviewRe
  * (the setting's subscription, else the other provider than the author's),
  * and the start itself, with what it is doing and why it failed.
  */
+/** "Codex reached its limit (back at 3:00 PM)": why a reviewer is offered but cannot be started. */
+export function blockedReviewer(choice: Pick<ReviewerChoice, 'label' | 'blocked' | 'resetAt'>, now = Date.now()): string {
+  if (!choice.blocked) return '';
+  const when = backAt(choice.resetAt, now);
+  return `${choice.label} ${choice.blocked}${when ? ` (${when})` : ''}`;
+}
+
 export function useReviewLauncher(workspaceId: string, source?: Pick<Session, 'id' | 'profileId' | 'provider'>) {
   const { api, info } = useRunner();
   // No conversation to review (a transcript on the phone, Peek): nothing to choose a reviewer for.
@@ -116,8 +124,19 @@ export function useReviewLauncher(workspaceId: string, source?: Pick<Session, 'i
   const availability = useProviderAvailability(!!source);
   const missing = useMemo(() => [...unavailableAgents(availability.report)].sort().join(','), [availability.report]);
   const review = settings?.review;
-  const choices = useMemo(() => reviewerChoices(info?.profiles || [], authorProvider, { reviewerMode: review?.reviewerMode, reviewer: review?.reviewer, reviewerModel: review?.reviewerModel }, new Set(missing ? missing.split(',') : [])),
-    [info?.profiles, authorProvider, review?.reviewerMode, review?.reviewer, review?.reviewerModel, missing]);
+  // Agents and subscriptions at a limit, signed out or with a billing problem: offered as such, never started.
+  // A limit that resets while the window is open stops blocking then, without a new report.
+  const [resets, setResets] = useState(0);
+  const standing = useMemo(() => reviewerStanding(availability.report), [availability.report, resets]);
+  const next = nextReset(standing);
+  useEffect(() => {
+    if (!next) return;
+    const timer = setTimeout(() => { setResets(count => count + 1); void availability.refresh(); }, Math.max(0, next * 1000 - Date.now()) + 1000);
+    return () => clearTimeout(timer);
+  }, [next]);
+  const choices = useMemo(() => reviewerChoices(info?.profiles || [], authorProvider, { reviewerMode: review?.reviewerMode, reviewer: review?.reviewer, reviewerModel: review?.reviewerModel }, new Set(missing ? missing.split(',') : []), standing),
+    [info?.profiles, authorProvider, review?.reviewerMode, review?.reviewer, review?.reviewerModel, missing, standing]);
+  // Why nothing can be reviewed here at all. A reviewer that cannot take work now is its own matter (ReviewerChoice.blocked).
   const unavailable = !workspaceId ? 'Choose a workspace first' : !source ? 'No conversation in this workspace to review yet' : !choices.length ? 'No agent is available to review with' : '';
   const runs = useWorkspaceReview(source ? workspaceId : '').review?.runs;
   const activeFor = (scope: ReviewScope) => runs?.find(run => {
@@ -129,6 +148,8 @@ export function useReviewLauncher(workspaceId: string, source?: Pick<Session, 'i
   /** `focus`: what the reviewer should look at in particular (`/review <focus>`). */
   const start = async (scope: ReviewScope, choice: ReviewerChoice | undefined = choices[0], focus = '', templateId = '', requestKey = '') => {
     if (!source || !choice || busy || starting.current) return;
+    // A command or a shortcut can name a reviewer the menus show as unable to work; one whose limit has reset since is the Runner's to judge.
+    if (choice.blocked && !(choice.resetAt && choice.resetAt * 1000 <= Date.now())) { setError(`${blockedReviewer(choice)}. Choose another reviewer.`); return; }
     const active = activeFor(scope);
     if (active && !requestKey) {
       showReview({collectionId: workspaceId, reviewId: active.id});
@@ -138,7 +159,7 @@ export function useReviewLauncher(workspaceId: string, source?: Pick<Session, 'i
     try {
       // The default reviewer is left to the Runner, which applies the setting the same way and
       // records why another agent stands in; one picked for this run is named.
-      const named = !choice.isDefault;
+      const named = !choice.isDefault || !!choice.pinned;
       const started = await startReview(api, { collectionId: workspaceId, sourceSessionId: source.id, scope: scope.scope, compare: scope.scope === 'changes' ? scope.compare || '' : '', turn: scope.scope === 'turn' ? scope.turn : 0, member: scope.scope === 'pr' ? scope.member : '',
         profileId: named ? choice.profileId : '', provider: named && !choice.profileId ? choice.provider : '', focus: focus.trim(), model: '', templateId, requestKey });
       if (started.run?.state === 'failed') setError(started.run.detail);

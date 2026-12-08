@@ -118,8 +118,12 @@ request card (**Review the PR with Codex**) and ⌘K.
 fresh conversation*, or always one agent or subscription (an ACP agent too),
 with the model it runs on — whether findings go back to the author between
 rounds, and can review every turn that changes files. When the default
-reviewer is not installed or signed in, a fresh conversation of the author's
-agent reviews, and the review's card says so in a quiet line.
+reviewer is not installed or signed in, or every one of its subscriptions has
+reached its limit, a fresh conversation of the author's agent reviews, and
+the review's card says so in a quiet line (*Codex reached its limit, so a
+fresh Claude conversation reviews.*). The reviewer list still names an agent
+or subscription that cannot take work now, greyed, with why and when it is
+back; choosing it starts nothing.
 
 ### The reviewer runs the tests
 

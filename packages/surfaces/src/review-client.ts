@@ -6,7 +6,7 @@ import { useRunner } from './RunnerContext';
 import { useRunnerSettings } from './RunnerSettings';
 
 import { backAt } from './subscription-model';
-import { nextReset, reviewInProgress, reviewerChoices, reviewerStanding, unavailableAgents, type ReviewerChoice } from './review-model';
+import { modelStanding, nextReset, reviewInProgress, reviewerChoices, reviewerStanding, unavailableAgents, type ReviewerChoice } from './review-model';
 import { useProviderAvailability } from './useProviderAvailability';
 import { refreshWorkspaceReview, useWorkspaceReview } from './useWorkspaceReview';
 import { openRelatedConversation } from './conversation-requests';
@@ -128,14 +128,16 @@ export function useReviewLauncher(workspaceId: string, source?: Pick<Session, 'i
   // A limit that resets while the window is open stops blocking then, without a new report.
   const [resets, setResets] = useState(0);
   const standing = useMemo(() => reviewerStanding(availability.report), [availability.report, resets]);
-  const next = nextReset(standing);
+  // A model's own limit blocks a review on that model (the default, or a fixed reviewer's): it stops blocking at its reset too.
+  const models = [info?.defaultModel || '', review?.reviewerModel || info?.defaultModel || ''];
+  const next = Math.min(...[standing, ...models.map(model => modelStanding(standing, info?.profiles || [], model))].map(s => nextReset(s) || Infinity));
   useEffect(() => {
-    if (!next) return;
+    if (!Number.isFinite(next)) return;
     const timer = setTimeout(() => { setResets(count => count + 1); void availability.refresh(); }, Math.max(0, next * 1000 - Date.now()) + 1000);
     return () => clearTimeout(timer);
   }, [next]);
-  const choices = useMemo(() => reviewerChoices(info?.profiles || [], authorProvider, { reviewerMode: review?.reviewerMode, reviewer: review?.reviewer, reviewerModel: review?.reviewerModel }, new Set(missing ? missing.split(',') : []), standing),
-    [info?.profiles, authorProvider, review?.reviewerMode, review?.reviewer, review?.reviewerModel, missing, standing]);
+  const choices = useMemo(() => reviewerChoices(info?.profiles || [], authorProvider, { reviewerMode: review?.reviewerMode, reviewer: review?.reviewer, reviewerModel: review?.reviewerModel, defaultModel: info?.defaultModel }, new Set(missing ? missing.split(',') : []), standing),
+    [info?.profiles, authorProvider, review?.reviewerMode, review?.reviewer, review?.reviewerModel, info?.defaultModel, missing, standing]);
   // Why nothing can be reviewed here at all. A reviewer that cannot take work now is its own matter (ReviewerChoice.blocked).
   const unavailable = !workspaceId ? 'Choose a workspace first' : !source ? 'No conversation in this workspace to review yet' : !choices.length ? 'No agent is available to review with' : '';
   const runs = useWorkspaceReview(source ? workspaceId : '').review?.runs;

@@ -9,6 +9,14 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-08.1',
+    date: '2026-12-08',
+    title: 'Reviews and scrolling without loose ends',
+    items: [
+      { title: 'A reviewer on a model at its limit gives way', body: 'A reviewer fixed to one model (Claude on Fable, say) is no longer started when that model\'s own weekly limit is full: the default gives way to an agent that can review and says *Claude reached its limit for the model you chose*, the lists show it greyed until the limit resets, and the same subscription still reviews on any other model.' },
+    ],
+  },
+  {
     id: '2026-12-07.4',
     date: '2026-12-07',
     title: 'Switching subscription keeps sub-agents\' work in view',

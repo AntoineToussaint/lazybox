@@ -23,6 +23,10 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-08.1] - 2026-12-08 · Reviews and scrolling without loose ends
+
+- **A reviewer on a model at its limit gives way** A reviewer fixed to one model (Claude on Fable, say) is no longer started when that model's own weekly limit is full: the default gives way to an agent that can review and says *Claude reached its limit for the model you chose*, the lists show it greyed until the limit resets, and the same subscription still reviews on any other model.
+
 ## [2026-12-07.4] - 2026-12-07 · Switching subscription keeps sub-agents' work in view
 
 - **Switching subscription asks before stopping sub-agents** When sub-agents are still running, Switch subscription says so and offers *Switch when they finish* or *Switch now and stop them*, instead of stopping them silently.

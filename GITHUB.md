@@ -575,8 +575,14 @@ is rate limited, so …*, *Codex has a billing problem, so …*).
 (`review_runs.go cannotReview`, over `availability.Observed`): not one that
 needs a new sign-in, has a billing problem, or is at a limit whose reset has
 not passed — the rule a conversation switches subscriptions by
-(`accounts.CapacityOf`), so an account-wide usage window that is full counts,
-and one model's does not. The availability report (`GetProviderAvailability`)
+(`accounts.CapacityOf`), so an account-wide usage window that is full counts.
+One model's own limit (Claude's Fable, Opus or Sonnet window) counts only
+for a review on that model: the model asked for, a fixed reviewer's, or else
+the Runner's default model (`accounts.ModelAtLimit`, which maps a model ID to
+the window it draws on with `agent.LimitsModel`). Such a subscription *reached
+its limit for the model you chose*, and still reviews on any other model. The
+client applies the same rule to the subscriptions' usage windows
+(`review-model.ts modelStanding`). The availability report (`GetProviderAvailability`)
 starts from the same state, so the lists and the Runner agree; the report
 also looks for a credential on the machine, which a review does not. The
 client reads the report (`review-model.ts reviewerStanding`): a reviewer that

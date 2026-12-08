@@ -219,8 +219,12 @@ try{
  {
   Object.assign(f.sessions[1],{provider:'claude',status:'ready',busy:false});
   const beta=f.openEvents('beta-session');
+  const attachmentPath='/fixture/attachments/beta-session/pasted.txt';
+  const attachmentText='The plan decided today.\nKeep this context.';
+  const attachment={name:'pasted.txt',mediaType:'text/plain',data:Buffer.from(attachmentText)};
+  f.attachments.set(attachmentPath,attachment);
   [['operation_accepted',{text:'Draft the plan.\r\nThen stop.',operationId:'b1'}],['turn_started',{}],['message_delta',{text:'The plan.'}],['turn_ended',{status:'completed',turnId:'b1-end'}],
-   ['operation_accepted',{text:'Now ship it.',operationId:'b2'}],['turn_started',{}],['message_delta',{text:'Shipped.'}],['turn_ended',{status:'completed',turnId:'b2-end'}]]
+   ['operation_accepted',{text:'Now ship it.',operationId:'b2',providerDataJson:b64({files:[{name:'pasted.txt',size:attachment.data.length,mediaType:'text/plain',path:attachmentPath}]})}],['turn_started',{}],['message_delta',{text:'Shipped.'}],['turn_ended',{status:'completed',turnId:'b2-end'}]]
    .forEach(([type,event],i)=>beta.push({type,...event},at(-9000+i*1000)));
   const editPage=await browser.newPage({viewport:{width:1440,height:960}});
   const editErrors=[];await collectPageErrors(editPage, editErrors);await logFocus(editPage);
@@ -285,12 +289,22 @@ try{
   await expect(editor).toHaveCount(0);
   await prompt.getByRole('button',{name:'Edit message'}).click();
   await editor.fill('Run the tests');
+  f.attachments.delete(attachmentPath);
+  await editor.press('Enter');
+  await expect(chat.locator('.prompt-editor').getByRole('alert')).toBeVisible();
+  assert.equal(f.mutations.filter(m=>m.method==='RewindSession').length,0,'a missing attachment must not cut history');
+  await expect(editor).toHaveValue('Run the tests');
+  f.attachments.set(attachmentPath,attachment);
   // What the field shows is what is sent, even if the page missed a change to it.
   await editor.evaluate(node=>Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(node,'Run the tests first.'));
   await editor.press('Enter');
   await expect.poll(()=>f.mutations.findLast(m=>m.method==='Apply')?.body?.message?.text).toBe('Run the tests first.');
   const rewinds=f.mutations.filter(m=>m.method==='RewindSession');
   assert.equal(rewinds.length,1);
+  const submitted=f.mutations.findLast(m=>m.method==='Apply').body.message.attachments;
+  assert.equal(submitted.length,1);
+  assert.equal(submitted[0].name,'pasted.txt');
+  assert.equal(Buffer.from(submitted[0].data,'base64').toString(),attachmentText);
   assert.equal(rewinds[0].body.sessionId,'beta-session');
   assert.equal(rewinds[0].body.beforePromptCursor,cursor);
   const rewound=f.sessions.find(s=>s.previousExecutionId==='beta-session');

@@ -9,6 +9,14 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-08.5',
+    date: '2026-12-08',
+    title: 'Edit prompts with pasted text',
+    items: [
+      { title: 'Edit messages with attachments', body: 'Edit stays available on messages with pasted text, supported images or PDFs. Their retained contents are loaded before editing changes the conversation and sent with the revised prompt. An unavailable attachment leaves the original history intact.' },
+    ],
+  },
+  {
     id: '2026-12-08.4',
     date: '2026-12-08',
     title: 'Reviews and scrolling without loose ends',

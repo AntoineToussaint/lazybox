@@ -782,6 +782,13 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   // same conversation from just before the message; the revised text is then
   // sent as that conversation's next message.
   const editMessageNow = async (message: TranscriptMessage, text: string) => {
+    // Read every retained attachment before changing history. A missing file
+    // leaves the original conversation and the inline draft intact.
+    const attachments = await Promise.all((message.files || []).map(async file => {
+      if (!file.path) throw new Error(`The original attachment ${file.name} is unavailable.`);
+      const { name, mediaType, data } = await api.readAttachment({ path: file.path });
+      return { name, mediaType, data };
+    }));
     const rewound = await api.rewindSession({ sessionId: sessionID, beforePromptCursor: BigInt(message.id) }, { timeoutMs: 90_000 });
     const next = rewound.session;
     if (!next) throw new Error('Runner did not return the conversation');
@@ -792,7 +799,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
     // Its text is in the prompt history either way, so it can be recalled.
     savePrompt(viewState, text, next.conversationId || next.id);
     try {
-      const receipt = await api.apply({ sessionId: next.id, operationId: crypto.randomUUID(), operation: { case: 'message', value: { text, attachments: [] } } });
+      const receipt = await api.apply({ sessionId: next.id, operationId: crypto.randomUUID(), operation: { case: 'message', value: { text, attachments } } });
       if (receipt.error || receipt.delivery === 'failed') throw new Error(receipt.error || 'The Runner could not deliver this message.');
     } catch (error) {
       setError(`The conversation was rewound, but your edited message was not sent (recall it from the prompt history): ${error instanceof Error ? error.message : String(error)}`);

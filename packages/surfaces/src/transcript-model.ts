@@ -712,10 +712,14 @@ function boundedActivity(record:JournalEvent):JournalEvent {
  * conversation cannot be cut just before it.
  */
 export function canEditPrompt(message: TranscriptMessage): boolean {
-  return canRestartPrompt(message) && !message.waited;
+  return canRevisePrompt(message) && !message.waited;
 }
 
 export function canRestartPrompt(message: TranscriptMessage): boolean {
+  return canRevisePrompt(message) && !message.files?.length;
+}
+
+function canRevisePrompt(message: TranscriptMessage): boolean {
   return message.type === 'operation_accepted' && !!message.operationId &&
-    !message.origin && !message.command && !message.steered && !message.files?.length;
+    !message.origin && !message.command && !message.steered;
 }

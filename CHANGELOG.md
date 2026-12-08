@@ -26,6 +26,7 @@ leave out.
 ## [2026-12-08.5] - 2026-12-08 · Edit prompts with pasted text
 
 - **Edit messages with attachments** Edit stays available on messages with pasted text, supported images or PDFs. Their retained contents are loaded before editing changes the conversation and sent with the revised prompt. An unavailable attachment leaves the original history intact.
+- **Message actions fit narrow bubbles** Edit, restart and copy wrap onto another line when needed, keeping them reachable on short messages and in narrow conversation panes.
 
 ## [2026-12-08.4] - 2026-12-08 · Reviews and scrolling without loose ends
 

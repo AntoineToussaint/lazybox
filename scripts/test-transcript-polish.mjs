@@ -227,11 +227,33 @@ try{
    ['operation_accepted',{text:'Now ship it.',operationId:'b2',providerDataJson:b64({files:[{name:'pasted.txt',size:attachment.data.length,mediaType:'text/plain',path:attachmentPath}]})}],['turn_started',{}],['message_delta',{text:'Shipped.'}],['turn_ended',{status:'completed',turnId:'b2-end'}]]
    .forEach(([type,event],i)=>beta.push({type,...event},at(-9000+i*1000)));
   const editPage=await browser.newPage({viewport:{width:1440,height:960}});
+  // Keep this seeded conversation available to an independent visible-browser
+  // review; SIGUSR2 resumes the regression and its normal fixture cleanup.
+  if (process.argv.includes('--review')) {
+    console.log(`Review fixture (open/cancel edits only): http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=beta&session=beta-session#token=${f.token}`);
+    console.log(`Resume tests with: kill -USR2 ${process.pid}`);
+    await new Promise(resolve=>process.once('SIGUSR2',resolve));
+  }
   const editErrors=[];await collectPageErrors(editPage, editErrors);await logFocus(editPage);
   await editPage.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=beta&session=beta-session#token=${f.token}`);
   const chat=editPage.locator('.embedded-chat:visible').first();
   const prompt=chat.locator('article.message.operation_accepted').filter({hasText:'Now ship it.'});
   await expect(prompt.getByRole('button',{name:'Edit message'})).toBeVisible();
+  // A short bubble or a narrow chat pane must keep every action reachable.
+  const shortPrompt=chat.locator('article.message.operation_accepted').filter({hasText:'Draft the plan.'});
+  for (const width of [260,320,480]) {
+    await shortPrompt.evaluate((node,width)=>{node.style.maxWidth=width+'px';},width);
+    await shortPrompt.scrollIntoViewIfNeeded();
+    for (const control of await shortPrompt.locator('.message-byline button, .message-byline select, .message-byline summary').all()) {
+      const box=await control.boundingBox(),bubble=await shortPrompt.boundingBox();
+      assert.ok(box.x>=bubble.x && box.x+box.width<=bubble.x+bubble.width+1,'message action must fit within a narrow bubble');
+    }
+    if (width===260) await reviewShot(editPage,{path:'.cache/transcript-polish-narrow-actions.png'});
+    await shortPrompt.getByRole('button',{name:'Edit message'}).click();
+    await expect(chat.getByRole('textbox',{name:'Edit message'})).toBeVisible();
+    await chat.getByRole('textbox',{name:'Edit message'}).press('Escape');
+  }
+  await shortPrompt.evaluate(node=>{node.style.maxWidth='';});
   // Typing with Edit enabled must not re-render the entire transcript for
   // each character. Allow incidental session/fixture updates, but not one
   // render per key (StrictMode doubles that work in this fixture).

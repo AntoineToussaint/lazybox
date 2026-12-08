@@ -14,6 +14,7 @@ export const releaseNotes: readonly Release[] = [
     title: 'Edit prompts with pasted text',
     items: [
       { title: 'Edit messages with attachments', body: 'Edit stays available on messages with pasted text, supported images or PDFs. Their retained contents are loaded before editing changes the conversation and sent with the revised prompt. An unavailable attachment leaves the original history intact.' },
+      { title: 'Message actions fit narrow bubbles', body: 'Edit, restart and copy wrap onto another line when needed, keeping them reachable on short messages and in narrow conversation panes.' },
     ],
   },
   {

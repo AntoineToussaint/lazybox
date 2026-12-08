@@ -7,17 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/legacymissions"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sources/github"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 	"google.golang.org/grpc/codes"
 )
-
-// Legacy missions are retired (MISSIONS.md, "Legacy missions (retired)").
-// ListMissions and GetMission read them as they were; every other legacy
-// mission RPC is refused (agents.go). All are the owner's, except the
-// read:missions extension grant (extension_auth.go).
 
 // workError says why a change was refused, without the internal prefix.
 func workError(err error) error {
@@ -30,62 +24,6 @@ func workError(err error) error {
 		return grpcError(codes.NotFound, err)
 	}
 	return rpcError(err)
-}
-
-func (s *Service) ListMissions(context.Context, *pb.ListMissionsRequest) (*pb.ListMissionsResponse, error) {
-	out := &pb.ListMissionsResponse{}
-	if s.Bench.Legacy == nil {
-		return out, nil
-	}
-	for _, m := range s.Bench.Legacy.Missions() {
-		if !m.Deleted {
-			out.Missions = append(out.Missions, wireLegacyMission(m))
-		}
-	}
-	return out, nil
-}
-
-func (s *Service) GetMission(_ context.Context, r *pb.GetMissionRequest) (*pb.Mission, error) {
-	if r.EventId != "" {
-		return nil, legacyRetired()
-	}
-	if s.Bench.Legacy == nil {
-		return nil, grpcError(codes.NotFound, os.ErrNotExist)
-	}
-	m, err := s.Bench.Legacy.Mission(r.MissionId)
-	if err != nil {
-		return nil, workError(err)
-	}
-	return wireLegacyMission(m), nil
-}
-
-// CreateMission and UpdateMission are retired: planned missions replace
-// them. Legacy missions stay readable through ListMissions and GetMission.
-func (s *Service) CreateMission(context.Context, *pb.CreateMissionRequest) (*pb.Mission, error) {
-	return nil, legacyRetired()
-}
-
-func (s *Service) UpdateMission(context.Context, *pb.UpdateMissionRequest) (*pb.Mission, error) {
-	return nil, legacyRetired()
-}
-
-// wireLegacyMission is a legacy mission as it was: titles, tasks and their
-// last status. No live observation, cost or evidence is attached.
-func wireLegacyMission(m *legacymissions.Mission) *pb.Mission {
-	out := &pb.Mission{Id: m.ID, Title: m.Title, Brief: m.Brief, Process: m.Process, CollectionId: m.Workspace,
-		CreatedAtUnixMillis: millis(m.Created), UpdatedAtUnixMillis: millis(m.Updated),
-		Canceled: m.Canceled || m.Stopped, Accepted: m.Accepted, Deleted: m.Deleted, Ignored: uint32(m.Ignored)}
-	if m.Err != nil {
-		out.Error = m.Err.Error()
-	}
-	for _, t := range m.Tasks {
-		out.Tasks = append(out.Tasks, &pb.MissionTask{Id: t.ID, Title: t.Title, Brief: t.Brief, Status: t.Status, Report: t.Report, BlockedBy: t.BlockedBy,
-			CreatedAtUnixMillis: millis(t.Created), UpdatedAtUnixMillis: millis(t.Updated)})
-		if t.Status == legacymissions.NeedsYou {
-			out.AwaitingReview++
-		}
-	}
-	return out
 }
 
 // observePullRequest records what the PR loop read about a member's branch:

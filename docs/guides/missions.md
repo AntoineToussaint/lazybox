@@ -84,9 +84,8 @@ MISSION` read missions; see the [CLI reference](../reference/cli.md#missions-art
 
 ## Older missions
 
-Missions created before planned missions are retired. They are still listed,
-read-only, in the **Legacy** section of the Missions page: their title,
-status and tasks, with no actions. See
+Missions created before planned missions are retired and no longer shown:
+their logs stay on disk, unread. See
 [Legacy missions](../../MISSIONS.md#legacy-missions-retired).
 
 ## Delivery criteria in a conversation

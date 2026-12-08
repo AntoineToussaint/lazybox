@@ -68,11 +68,13 @@ export function usePlannedCatalog() {
   const { api } = useRunner();
   const [missions, setMissions] = useState<PlannedMission[]>([]);
   const [error, setError] = useState('');
+  const [loaded, setLoaded] = useState(false);
   const refresh = useCallback(
     async (signal?: AbortSignal) => {
       const { missions } = await api.listPlannedMissions({}, { signal });
       if (!signal?.aborted) {
         setError('');
+        setLoaded(true);
         setMissions((previous) =>
           missions.map((m) => previous.find((p) => p.id === m.id && p.generation > m.generation) || m),
         );
@@ -94,7 +96,7 @@ export function usePlannedCatalog() {
       clearInterval(timer);
     };
   }, [refresh]);
-  return { missions, refresh, error };
+  return { missions, refresh, error, loaded };
 }
 
 export function PlannedMissions({

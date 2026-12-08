@@ -35,7 +35,7 @@ func TestAFullRunnerSaysBusyAndStillAnswersLiveness(t *testing.T) {
 	if _, err := a.Unary(context.Background(), nil, health, quick); err != nil {
 		t.Fatalf("the health check waited for a slot: %v", err)
 	}
-	for _, long := range []string{pb.RunnerService_WaitCommand_FullMethodName, pb.RunnerService_WaitAgents_FullMethodName, pb.RunnerService_FollowPipe_FullMethodName} {
+	for _, long := range []string{pb.RunnerService_WaitCommand_FullMethodName, pb.RunnerService_FollowPipe_FullMethodName} {
 		if _, err := a.Unary(context.Background(), nil, &grpc.UnaryServerInfo{FullMethod: long}, quick); err != nil {
 			t.Fatalf("a long poll (%s) took a slot: %v", long, err)
 		}

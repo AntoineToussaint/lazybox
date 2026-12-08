@@ -12,13 +12,6 @@ import { startRunnerFixture } from './fixtures/runner-ui.mjs';
 import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
 const shell = await startRunnerFixture();
-// Legacy missions are retired: the Runner lists them from a frozen store and
-// refuses every change; the Missions page shows them read-only.
-shell.missions.seedLegacy({ title: 'Split the parser', accepted: true, tasks: [
-  { title: 'Split the lexer', status: 'done', conversation: 'Refactor the parser' },
-  { title: 'Move the AST', status: 'canceled' },
-] });
-shell.missions.seedLegacy({ title: 'Cache responses', tasks: [{ title: 'Add the cache', status: 'needs_you' }] });
 const server = await createServer({
   ...testViteCache(import.meta.url),
   configFile: false,
@@ -58,15 +51,6 @@ try {
     .getByRole('navigation', { name: 'Pages' })
     .getByRole('button', { name: 'Missions', exact: true })
     .click();
-  // The legacy list: title, status and tasks, folded; nothing in it acts.
-  const legacy = page.locator('section.legacy-missions');
-  await expect(legacy.getByRole('heading', { name: /Legacy/ })).toBeVisible();
-  await expect(legacy.locator('summary')).toHaveText([/Cache responses.*Retired before it finished.*0 of 1 task done/, /Split the parser.*Accepted.*1 of 2 tasks done/]);
-  await legacy.locator('summary').filter({ hasText: 'Split the parser' }).click();
-  const tasks = legacy.getByRole('list', { name: 'Tasks of Split the parser' }).getByRole('listitem');
-  await expect(tasks).toHaveText([/Split the lexer.*Done.*Refactor the parser/, /Move the AST.*Canceled/]);
-  await expect(legacy.locator('button, input, select, textarea, a, [role=button], [role=menuitem]')).toHaveCount(0);
-  assert.deepEqual(shell.calls.filter((c) => /^(CreateMission|UpdateMission)$/.test(c.method)), [], 'the legacy list changed nothing');
   proc = spawn(
     process.execPath,
     [

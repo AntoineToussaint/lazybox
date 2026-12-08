@@ -1,4 +1,4 @@
-/* Missions: planned missions, and the retired legacy missions read-only. Color says state, not decoration. */
+/* Missions: planned missions. Color says state, not decoration. */
 :root{--trust-claimed:var(--warn);--trust-observed:var(--info);--trust-verified:var(--ok);--trust-accepted:var(--accent)}
 .missions-panel{display:flex;flex-direction:column;flex:1;min-height:0;background:var(--canvas,var(--surface));container-type:inline-size;font-family:var(--font-ui)}
 .missions-header{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 12px;border-bottom:1px solid var(--line,var(--line-subtle));background:var(--surface)}
@@ -36,19 +36,3 @@
 .mission-directory-row:hover { background: var(--surface-hover); }
 .mission-directory-row span, .mission-directory-row small { color: var(--text-soft); }
 
-/* Legacy missions (retired): read-only facts, folded under each title. */
-.legacy-missions{max-width:60rem;margin:20px auto 0;display:grid;gap:6px}
-.legacy-missions h3{display:flex;align-items:baseline;gap:8px;margin:0;font-size:calc(11px * var(--text-scale));font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:var(--text-muted)}
-.legacy-missions h3 small{font-weight:400;letter-spacing:0;text-transform:none;color:var(--text-faint)}
-.legacy-missions>ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
-.legacy-missions details{border:1px solid var(--line-subtle);border-radius:8px;padding:8px 12px}
-.legacy-missions summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;cursor:pointer;font-size:calc(12.5px * var(--text-scale))}
-.legacy-missions summary strong{font-weight:500;color:var(--text-soft);overflow-wrap:anywhere}
-.legacy-missions summary small,.legacy-mission-status{color:var(--text-subtle);font-size:calc(11px * var(--text-scale))}
-.legacy-mission-brief{margin:8px 0 0;white-space:pre-wrap;line-height:1.55;font-size:calc(11.5px * var(--text-scale));color:var(--text-tertiary)}
-.legacy-mission-tasks{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px}
-.legacy-mission-tasks li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:calc(12px * var(--text-scale));color:var(--text-soft)}
-.legacy-mission-tasks li>svg{flex:none;color:var(--text-muted)}
-.legacy-mission-tasks li>span:first-of-type{flex:1;min-width:12em;overflow-wrap:anywhere}
-.legacy-mission-tasks li small{color:var(--text-faint)}
-.legacy-mission-tasks li.status-canceled>span:first-of-type{text-decoration:line-through;color:var(--text-subtle)}

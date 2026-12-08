@@ -779,3 +779,45 @@ func TestPlannedMissionBrowserFixture(t *testing.T) {
 		}
 	}
 }
+
+// Legacy missions are removed, but an owner's earlier retirement of them
+// stands: its marker keeps the downgrade closed, without anything reading the
+// legacy logs. The operations that drained and retired them are gone.
+func TestMaintenanceHonoursAnEarlierLegacyRetirement(t *testing.T) {
+	f := newServedRunner(t)
+	ctx := bearer(timeout(t), ownerToken)
+	maintain := func(action string) (*pb.MissionMaintenanceStatus, error) {
+		return f.client.MissionMaintenance(ctx, &pb.MissionMaintenanceRequest{Action: action})
+	}
+	before, err := maintain("preflight")
+	if err != nil || before.LegacyRetired {
+		t.Fatalf("a fresh installation reports a legacy retirement: %+v %v", before, err)
+	}
+	if _, err = maintain("quiesce"); err != nil {
+		t.Fatalf("quiesce without a legacy retirement: %v", err)
+	}
+	for _, gone := range []string{"drain-legacy", "retire-legacy"} {
+		if _, err = maintain(gone); err == nil || !strings.Contains(err.Error(), "unknown maintenance operation") {
+			t.Fatalf("%s is still a maintenance operation: %v", gone, err)
+		}
+	}
+	// What an earlier Runner left: the retirement marker and a mission log.
+	work := filepath.Join(f.bench.Config.State, "work")
+	log := filepath.Join(work, "missions", "m_old.jsonl")
+	if err = os.MkdirAll(filepath.Dir(log), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(log, []byte("not a record any Runner reads\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(work, "legacy-retired"), []byte("frozen-v1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	after, err := maintain("preflight")
+	if err != nil || !after.LegacyRetired {
+		t.Fatalf("the retirement marker is not reported: %+v %v", after, err)
+	}
+	if _, err = maintain("quiesce"); err == nil || !strings.Contains(err.Error(), "downgrade to a legacy writer is closed") {
+		t.Fatalf("quiesce reopened a downgrade the owner closed: %v", err)
+	}
+}

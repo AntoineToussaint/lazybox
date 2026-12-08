@@ -30,7 +30,6 @@ V2 is a Codefly workspace. The **Runner** service uses the go-grpc agent pinned 
         adapters/jsonl/             supervised local process transport
       internal/work/                the Runner-wide prompt log and permission levels
       internal/missionv2/           planned missions: journal, plan, council, clock
-      internal/legacymissions/      read-only reader of retired legacy mission logs
       internal/transport/           one gRPC implementation and authority checks
       cmd/lazybox/                  test client and transparent log publisher
       tests/integration/            real harness and deterministic gateway cases

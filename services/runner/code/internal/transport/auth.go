@@ -226,77 +226,6 @@ var agentRPCs = map[string]func(agents AgentCredentials, who principal, req any)
 		asker, err := starts.ConversationStartSession(r.RequestId)
 		return err == nil && asker == who.session
 	},
-	// The Orchestrator verbs (agents.go), for the caller's own execution.
-	// Starting an agent needs a grant in force, which only the person gives;
-	// every target must be one of the children the caller started (or, for a
-	// child, its parent, which it may message and wait on but never stop).
-	pb.RunnerService_SpawnAgent_FullMethodName: func(agents AgentCredentials, who principal, req any) bool {
-		r, ok := req.(*pb.SpawnAgentRequest)
-		o, can := orchestration(agents)
-		return ok && can && r.SessionId != "" && r.SessionId == who.session && o.OrchestratorGrant(who.session)
-	},
-	pb.RunnerService_AgentMissionBoard_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
-		r, ok := req.(*pb.AgentMissionBoardRequest)
-		return ok && r.SessionId != "" && r.SessionId == who.session
-	},
-	pb.RunnerService_ListAgentLineage_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
-		r, ok := req.(*pb.AgentLineageRequest)
-		return ok && r.SessionId != "" && r.SessionId == who.session
-	},
-	pb.RunnerService_SendAgentMessage_FullMethodName: func(agents AgentCredentials, who principal, req any) bool {
-		r, ok := req.(*pb.SendAgentMessageRequest)
-		o, can := orchestration(agents)
-		return ok && can && r.SessionId != "" && r.SessionId == who.session && o.InLineage(who.session, r.To)
-	},
-	pb.RunnerService_WaitAgents_FullMethodName: func(agents AgentCredentials, who principal, req any) bool {
-		r, ok := req.(*pb.WaitAgentsRequest)
-		o, can := orchestration(agents)
-		if !ok || !can || r.SessionId == "" || r.SessionId != who.session {
-			return false
-		}
-		for _, target := range r.Targets {
-			if !o.InLineage(who.session, target) {
-				return false
-			}
-		}
-		return true
-	},
-	pb.RunnerService_StopChildAgent_FullMethodName: func(agents AgentCredentials, who principal, req any) bool {
-		r, ok := req.(*pb.StopChildAgentRequest)
-		o, can := orchestration(agents)
-		return ok && can && r.SessionId != "" && r.SessionId == who.session && r.Target != "parent" && o.InLineage(who.session, r.Target)
-	},
-	pb.RunnerService_ReportAgentTask_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
-		r, ok := req.(*pb.ReportAgentTaskRequest)
-		return ok && r.SessionId != "" && r.SessionId == who.session
-	},
-	// Leases are the caller's own task's (or, for an orchestrator, its
-	// agents' tasks'): the Runner derives the task and the log checks it.
-	pb.RunnerService_ClaimLease_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
-		r, ok := req.(*pb.ClaimLeaseRequest)
-		return ok && r.SessionId != "" && r.SessionId == who.session
-	},
-	pb.RunnerService_ReleaseLease_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
-		r, ok := req.(*pb.ReleaseLeaseRequest)
-		return ok && r.SessionId != "" && r.SessionId == who.session
-	},
-	pb.RunnerService_ListLeases_FullMethodName: func(_ AgentCredentials, who principal, req any) bool {
-		r, ok := req.(*pb.LeasesRequest)
-		return ok && r.SessionId != "" && r.SessionId == who.session
-	},
-	// A plan is proposed only by an orchestrator with a grant in force; only
-	// the person decides it (UpdateMission, owner only).
-	pb.RunnerService_ProposePlan_FullMethodName: func(agents AgentCredentials, who principal, req any) bool {
-		r, ok := req.(*pb.ProposePlanRequest)
-		if !ok || r.SessionId == "" || r.SessionId != who.session {
-			return false
-		}
-		if b, ok := agents.(interface{ CanProposePlan(string) bool }); ok {
-			return b.CanProposePlan(who.session)
-		}
-		o, can := orchestration(agents)
-		return can && o.OrchestratorGrant(who.session)
-	},
 }
 
 // OrchestrationCredentials answers the Orchestrator verbs' checks
@@ -306,11 +235,6 @@ var agentRPCs = map[string]func(agents AgentCredentials, who principal, req any)
 type OrchestrationCredentials interface {
 	OrchestratorGrant(session string) bool
 	InLineage(session, target string) bool
-}
-
-func orchestration(agents AgentCredentials) (OrchestrationCredentials, bool) {
-	o, ok := agents.(OrchestrationCredentials)
-	return o, ok
 }
 
 // inOwnWorkspace admits a workspace only when it is the one the execution

@@ -142,7 +142,7 @@ changes with any edit. The client validates them against its token catalogue
 and polls while a user theme is in use, so edits reload live. `CreateTheme`
 never replaces a file. Both are owner-only. See [Appearance](APPEARANCE.md).
 
-Planned missions keep their journals under `<Runner state>/missions-v2` ([Missions](MISSIONS.md#storage-compatibility-and-rollout)). Retired legacy missions stay under `<Runner state>/work` (`missions/<id>.jsonl`), read-only: `ListMissions` and `GetMission` fold them on read and every legacy write is refused ([legacy missions](MISSIONS.md#legacy-missions-retired)). The prompt log (`prompts.jsonl`, bounded and compacted to its newest half) lives there too.
+Planned missions keep their journals under `<Runner state>/missions-v2` ([Missions](MISSIONS.md#storage-compatibility-and-rollout)). Legacy mission logs an earlier Runner wrote under `<Runner state>/work/missions` are left on disk and never read ([legacy missions](MISSIONS.md#legacy-missions-retired)). The prompt log (`prompts.jsonl`, bounded and compacted to its newest half) lives there too.
 
 The Agents & workspaces tab configures workspace display-name suggestions,
 default permissions, common Lazybox context, additional Claude/Codex context,

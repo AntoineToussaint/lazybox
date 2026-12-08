@@ -58,14 +58,12 @@ Unknown fields are refused. A Runner from before rosters cannot read a policy th
 
 ## Storage, compatibility and rollout
 
-Planned missions have separate journals under the Runner’s resolved state directory in `missions-v2`. Resources and managed commands use reserved identifiers so recovery can look up earlier effects. The checkpoint contains operation outcomes, pending work and the material needed to reconstruct previous responses. Historic segments preserve earlier decisions. Legacy mission records remain in the legacy store.
+Planned missions have separate journals under the Runner’s resolved state directory in `missions-v2`. Resources and managed commands use reserved identifiers so recovery can look up earlier effects. The checkpoint contains operation outcomes, pending work and the material needed to reconstruct previous responses. Historic segments preserve earlier decisions. Logs of legacy missions that an earlier Runner wrote under `<Runner state>/work/missions` are left on disk; nothing reads them.
 
 | Owner operation | Effect |
 | --- | --- |
-| `lazybox missions preflight` | Inspect counts of active and unreadable legacy missions and active planned missions. |
-| `lazybox missions drain-legacy` | Close new legacy intake. Existing missions can finish or the owner can cancel and wait for confirmed cleanup. |
-| `lazybox missions quiesce` | Before permanent retirement, hold planned missions, withdraw queued turns, stop mission-owned hosts and commands, and lower the compatibility fence after cleanup is confirmed. Workspaces and retained refs survive. |
-| `lazybox missions retire-legacy` | After drain and confirmed terminal state for every readable legacy mission, close the legacy writers and keep their history readable. This closes downgrade to a legacy writer. |
+| `lazybox missions preflight` | Inspect counts of active and unreadable planned missions, whether they are quiesced, and whether legacy retirement closed the downgrade. |
+| `lazybox missions quiesce` | Hold planned missions, withdraw queued turns, stop mission-owned hosts and commands, and lower the compatibility fence after cleanup is confirmed. Workspaces and retained refs survive. Refused on an installation where the owner retired legacy missions with an earlier Runner (`<Runner state>/work/legacy-retired`): that decision closed the downgrade and still stands. |
 
 Deploy the fence-capable release 0 before enabling planned missions. The first planned creation raises the minimum Runner generation before shared runtime recovery can encounter a planned session. The owner can reopen accepted work with a reason. The new coordinator starts against the pinned baseline, with the approved plan and retained outputs. The earlier acceptance stays in history.
 
@@ -75,10 +73,9 @@ On a supported downgrade, quiesce on the newer Runner first. After returning to 
 
 The first mission design is retired. It covered the task board with Assign, Report and Accept; orchestrator grants given with `/orchestrate` and driven with `lazybox agents`; path leases (`lazybox lease`); the repository orchestration process (`.lazybox/process.yaml`, Settings → Process); orchestrator plans (`ProposePlan`) and **Run as a mission** from an issue. Planned missions replace all of it.
 
-- **Old missions stay readable.** The Runner serves `ListMissions` and `GetMission` from a frozen, read-only fold of the legacy journals under `<Runner state>/work`. The Missions page lists them in a **Legacy** section with each mission's title, status and tasks. That section has no actions.
-- **Nothing writes them.** Every mutating legacy RPC (`CreateMission`, `UpdateMission`, `SpawnAgent` and the other agent-lineage calls, leases, plan proposals and decisions) fails with `FailedPrecondition`: `legacy missions retired; use planned missions`. A conversation that asks to start another conversation still works: see [Ask an agent to start another conversation](docs/guides/orchestrator.md#ask-an-agent-to-start-another-conversation).
-- **The protocol is unchanged.** The legacy RPCs and messages stay in `api.proto`, marked deprecated, and the Buf baseline is not updated. Removing them is a later contract decision, recorded in [DECISIONS.md](DECISIONS.md#legacy-missions-retired-protocol-kept-deprecated).
-- **Extensions.** `lazybox.missions.list()` (grant `read:missions`) now returns planned missions in the same shape: `id`, `title`, `canceled`, `accepted`, `unreadable`, `awaitingReview` and `tasks` (with `id`, `title`, `status`, `blockedBy` and the current `owner`). The tasks come from the pinned plan; a task's status is its latest attempt's.
+- **Old missions are no longer shown.** The Runner does not read the legacy journals under `<Runner state>/work/missions`, and the Missions page, `lazybox mission` and the protocol have no legacy list. The files stay on disk: nothing deletes them.
+- **The legacy protocol is removed.** `ListMissions`, `GetMission`, `CreateMission`, `UpdateMission`, the agent-lineage calls (`SpawnAgent`, `AgentMissionBoard`, `ListAgentLineage`, `SendAgentMessage`, `WaitAgents`, `StopChildAgent`, `ReportAgentTask`), `ProposePlan`, the lease calls and the orchestration-process calls are gone from `api.proto` with their messages, as are the `drain-legacy` and `retire-legacy` maintenance operations. A client older than this release that still calls one gets `Unimplemented`. The decision is recorded in [DECISIONS.md](DECISIONS.md#legacy-mission-protocol-removed). A conversation that asks to start another conversation still works: see [Ask an agent to start another conversation](docs/guides/orchestrator.md#ask-an-agent-to-start-another-conversation).
+- **Extensions.** `lazybox.missions.list()` (grant `read:missions`) returns planned missions in the shape extensions read before: `id`, `title`, `canceled`, `accepted`, `unreadable`, `awaitingReview` and `tasks` (with `id`, `title`, `status`, `blockedBy` and the current `owner`). The tasks come from the pinned plan; a task's status is its latest attempt's.
 
 ## Verification
 

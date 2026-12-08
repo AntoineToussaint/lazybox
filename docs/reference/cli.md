@@ -90,7 +90,7 @@ Panels for `--panel` and `shot`: `chat`, `console`, `terminal`, `assistant`,
 | Command | What it does |
 | --- | --- |
 | `lazybox mission pilot ls` · `pilot show MISSION` · `pilot board MISSION [--after SEQ]` · `pilot create\|attach\|decide\|act\|post\|check\|respond FILE\|-` | Read and drive [planned missions](../guides/missions.md) from your terminal; write commands take a JSON request, retried with the same `operationId`. |
-| `lazybox mission preflight\|drain-legacy\|quiesce\|retire-legacy` | Owner maintenance for the [mission rollout](../../MISSIONS.md#storage-compatibility-and-rollout). |
+| `lazybox mission preflight\|quiesce` | Owner maintenance for the [mission rollout](../../MISSIONS.md#storage-compatibility-and-rollout). |
 | `lazybox artifact put FILE\|- --title T --kind plan` · `get ID [--version N]` · `list` | Publish and read a workspace's [artifacts](../guides/artifacts.md). Used by agents, from inside their workspace. |
 | `lazybox actions [ls\|validate [FILE]\|schema\|path\|init\|run ID]` | Your [actions file](configuration.md#actionsyaml-your-actions-and-hooks): list what loaded and its problems, check a file, print the schema, create it, or have the window run an action. |
 | `lazybox hooks [ls\|runs\|test ID\|log RUN]` | Your hooks, their recent runs, a test run, a run's output. |

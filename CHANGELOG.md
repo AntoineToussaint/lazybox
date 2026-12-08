@@ -23,10 +23,14 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
-## [2026-12-08.1] - 2026-12-08 · Reviews and scrolling without loose ends
+## [2026-12-08.2] - 2026-12-08 · Reviews and scrolling without loose ends
 
 - **Scrolling up a long conversation keeps its pace** On a slow machine, wheeling up through history no longer jumps a few hundred pixels further than you scrolled when Lazybox refines its estimate of the messages' heights.
 - **A reviewer on a model at its limit gives way** A reviewer fixed to one model (Claude on Fable, say) is no longer started when that model's own weekly limit is full: the default gives way to an agent that can review and says *Claude reached its limit for the model you chose*, the lists show it greyed until the limit resets, and the same subscription still reviews on any other model.
+
+## [2026-12-08.1] - 2026-12-08 · A snippet that finishes the workspace
+
+- **Finish** The new `finish` snippet asks the agent to take the workspace all the way: everything committed, pushed, reviewed, green on the pushed commit and merged, then proves it against the default branch. It keeps going through CI failures and conflicts, never discards work to look clean, and stops only for a decision that is yours, such as merging without your word.
 
 ## [2026-12-07.4] - 2026-12-07 · Switching subscription keeps sub-agents' work in view
 

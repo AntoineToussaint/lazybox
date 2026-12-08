@@ -27,7 +27,7 @@ import type { ViewTarget } from './workspace-model';
  *   Close other tabs · Close tabs to the right (when its tab has neighbours)
  *   Rename · Pin · Mark as read
  *   Copy ID · Stop · Open in Terminal · Continue in Claude Code… ·
- *   Review for lessons (while Compound Engineering is on)
+ *   Compound Engineering Session (while Compound Engineering is on)
  *   Archive… · Delete
  */
 export function useConversationActions({ onOpen, onDeleted }: { onOpen?(target: ViewTarget): void; onDeleted?(session: Session): void } = {}) {

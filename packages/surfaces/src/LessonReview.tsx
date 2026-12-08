@@ -57,7 +57,7 @@ export function LessonReviewBar({ session }: { session: Pick<Session, 'id' | 'le
 }
 
 /**
- * ⌘K "Review for lessons": the page's conversation, or its workspace when
+ * ⌘K "Compound Engineering Session": the page's conversation, or its workspace when
  * none is shown, reviewed for lessons with the person. Only while Compound
  * Engineering is on, and never a review of a review.
  */

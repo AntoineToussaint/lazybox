@@ -21,7 +21,7 @@ function ArchiveReviews({ workspace }: { workspace: Collection }) {
   const review = items.find(item => item.id === selected);
   if (error) return <LoadError error={error} retry={reload}/>;
   if (!loaded) return <p role="status">Loading reviews…</p>;
-  if (!items.length) return <p>Archive a conversation or workspace, or choose Review for lessons, to review it for reusable lessons. Each review is listed here, including one that found no new lesson.</p>;
+  if (!items.length) return <p>Archive a conversation or workspace, or choose Compound Engineering Session, to review it for reusable lessons. Each review is listed here, including one that found no new lesson.</p>;
   if (review) return <>
     <button type="button" onClick={() => setSelected('')}>Back to archive reviews</button>
     <div className="learning-extension-reader"><ArtifactPage collectionId={workspace.id} artifactId={review.id} summary={review} collection={workspace} onDeleted={() => setSelected('')}/></div>

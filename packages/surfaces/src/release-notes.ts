@@ -9,6 +9,14 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-08.3',
+    date: '2026-12-08',
+    title: 'Edit earlier messages again',
+    items: [
+      { title: 'Edit earlier messages directly', body: 'Click Edit on an eligible delivered Claude or Codex prompt to revise it and continue the same conversation from that point. Editing is built in and needs no extension installation.' },
+    ],
+  },
+  {
     id: '2026-12-08.2',
     date: '2026-12-08',
     title: 'Send times on sticky prompts',

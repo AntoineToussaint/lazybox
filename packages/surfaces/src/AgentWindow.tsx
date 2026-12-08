@@ -21,7 +21,6 @@ import { useTranscript } from './useTranscript';
 import { useLiveStatus } from './LiveIndicator';
 import { useExtensions } from './useExtensions';
 import { LessonReviewBar } from './LessonReview';
-import { extensionHasGrant } from './extension-grants';
 import { useRestartPreview } from './useRestartPreview';
 import { RewindPicker } from './RewindPicker';
 import { PromptHistoryDialog } from './PromptHistoryDialog';
@@ -729,7 +728,6 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   const [rewindSession, setRewindSession] = useState('');
   const escapePress = useRef<{ source: string; at: number } | undefined>(undefined);
   const extensions = useExtensions();
-  const canEditMessages = extensions.value?.extensions.some(extension => extensionHasGrant(extension, 'edit:messages'));
   const canBranch = allowStart && !assistant && (session?.provider === 'codex' || session?.provider === 'claude');
   const pendingRestartKey = useCallback((id: string, sideQuestion = false) => JSON.stringify(['restart', viewState?.key, sessionID, id, sideQuestion]), [viewState?.key, sessionID]);
   const selectBranch = useCallback((entry: TranscriptMessage, sideQuestion = false) => {
@@ -985,7 +983,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
             onContinueTurn={canCompose && continuesAfterError && !session?.busy && !sending && !uncertainSend && !message && !files.length && !missingFiles.length
               ? () => send(undefined, 'Continue from where the turn stopped. Check the existing commands and their results first, then finish the remaining work. Avoid repeating operations that already ran.')
               : undefined}
-            onBranch={canBranch ? selectBranch : undefined} onEdit={canBranch && canEditMessages ? editMessage : undefined} onOpenHandoff={onOpenHandoff} onHandoff={session?.collectionId && onOpenHandoff && !assistant ? setHandoffMessage : undefined} api={api} session={session} sessionID={sessionID} transcript={transcript} scroll={scroll} spoken={spoken} agentName={agentName} limited={limited} nameFor={nameFor}
+            onBranch={canBranch ? selectBranch : undefined} onEdit={canBranch ? editMessage : undefined} onOpenHandoff={onOpenHandoff} onHandoff={session?.collectionId && onOpenHandoff && !assistant ? setHandoffMessage : undefined} api={api} session={session} sessionID={sessionID} transcript={transcript} scroll={scroll} spoken={spoken} agentName={agentName} limited={limited} nameFor={nameFor}
             enableFullAccess={session?.capabilities?.livePermission && !session.closed && session.permission !== 'yolo' && !assistant ? requestId => changePermission('yolo', requestId) : undefined}
             onOpenFile={session?.collectionId ? openFile : undefined} onError={setError} detail={activity.detail} alwaysShowTime={display.timestamps}
             subscription={session && <><SubscriptionControls session={session} profiles={profileList || []} viewState={viewState} dialogOpen={switchingSubscription} onCloseDialog={() => { setSwitchingSubscription(false); requestAnimationFrame(() => { const active = document.activeElement; if (!active || active === document.body) composer.current?.focus({ preventScroll: true }); }); }} onSession={next => { transcript.reader.session = next; setSession(next); }} onError={setError} onOpenContinuation={id => void openLinkedConversation(id, 0n)} onContinueElsewhere={continueElsewhere} onChooseElsewhere={chooseElsewhere}/>

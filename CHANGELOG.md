@@ -23,6 +23,10 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-08.3] - 2026-12-08 · Edit earlier messages again
+
+- **Edit earlier messages directly** Click Edit on an eligible delivered Claude or Codex prompt to revise it and continue the same conversation from that point. Editing is built in and needs no extension installation.
+
 ## [2026-12-08.2] - 2026-12-08 · Send times on sticky prompts
 
 - **See when you sent a prompt** The preview at the top of the chat shows its send time on the right and stays visible in short windows.

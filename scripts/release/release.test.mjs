@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { artifactNames, latestJson, renderCask, signingPlan, tagOf, tauriReleaseConfig, downloadURL, bundleVersion, parseArgs, workerPackages, LINUX_ARCHES, linuxArtifactNames, sumsText, verifyUpdaterSignature, checkRotation } from './build.mjs';
+import { artifactNames, latestJson, renderCask, signingPlan, tagOf, tauriReleaseConfig, downloadURL, bundleVersion, parseArgs, workerPackages, LINUX_ARCHES, linuxArtifactNames, sumsText, verifyUpdaterSignature, checkRotation, unpublishedNotes } from './build.mjs';
 import { productionPackages, isClaudeCodePackage } from './packages.mjs';
 import { renderNotices, needsAttention, NOTICES_FILE } from './notices.mjs';
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, realpathSync } from 'node:fs';
@@ -302,6 +302,10 @@ test('dated notes merged after a version\'s section are collected by the next ve
   // A later version's section on top collects them, and leaves pre.1's own items out.
   const next = parseChangelog(['## [0.1.0-pre.2] - 2026-11-19 · Second', '', '- **New** Thing.', '', ...dated, ...first].join('\n'));
   assert.deepEqual(unfoldedAbove(next, '0.1.0-pre.2'), []);
+  // Regression: make install on main was refused whenever dated notes sat above the released version,
+  // although a build from source publishes no release notes. Only a release is held.
+  assert.deepEqual(unpublishedNotes(releases, '0.1.0-pre.1', '0.1.0-pre.1'), ['2026-11-18.2', '2026-11-18.1']);
+  assert.deepEqual(unpublishedNotes(releases, '0.1.0-pre.1', '0.1.0-pre.1', { source: true }), []);
   const body = releaseBody(next, '0.1.0-pre.2');
   assert.ok(body.includes('After the section') && body.includes('After it too') && !body.includes('It sends'));
   // The changelog as it stands: dated notes land on top after a version's section

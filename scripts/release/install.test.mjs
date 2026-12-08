@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { appPath, compareVersions, evaluate, evaluateDevelopment, linuxRuntimePath, report, reportDevelopment, requirements, runningCopies, versionIn } from './install.mjs';
+import { appPath, defaultPrefix, compareVersions, evaluate, evaluateDevelopment, linuxRuntimePath, report, reportDevelopment, requirements, runningCopies, versionIn } from './install.mjs';
 import { sourceManifest, sourceVersion, tauriReleaseConfig } from './build.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -70,6 +70,15 @@ test('PREFIX picks the folder; ~ is the home folder', () => {
   assert.equal(appPath('~/Applications', '/Users/me'), '/Users/me/Applications/Lazybox.app');
   assert.equal(appPath('/tmp/x', '/Users/me'), '/tmp/x/Lazybox.app');
   assert.throws(() => appPath('Applications', '/Users/me'), /absolute/);
+});
+
+// Regression: make update on a Mac without admin rights went for /Applications and stopped, although
+// Lazybox was installed in ~/Applications.
+test('with no PREFIX, an install for one person is the one updated', () => {
+  const at = (...folders) => folder => folders.includes(folder);
+  assert.equal(defaultPrefix('/Users/me', at('/Users/me/Applications')), '/Users/me/Applications');
+  assert.equal(defaultPrefix('/Users/me', at('/Applications', '/Users/me/Applications')), '');
+  assert.equal(defaultPrefix('/Users/me', at()), '');
 });
 
 test('only the copy being replaced is closed, never another Lazybox', () => {

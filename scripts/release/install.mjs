@@ -11,7 +11,7 @@
 // `install` checks what the build needs and says how to get anything
 // missing, builds the app from source (scripts/release/build.mjs
 // --from-source: ad-hoc signed, no updater, no secrets), puts Lazybox.app in
-// PREFIX (/Applications by default), and then does what the app's first-run
+// PREFIX (/Applications by default, or ~/Applications when Lazybox is already there), and then does what the app's first-run
 // window does, through the same bundled CLI: `lazybox service install` (the
 // Runner as a launchd service) and `lazybox link` (the CLI on PATH). Running
 // agents keep running across a reinstall: only the Runner restarts.
@@ -232,6 +232,16 @@ function cliJSON(cli, args) {
   try { return JSON.parse(result.stdout.trim()); } catch { return undefined; }
 }
 
+/**
+ * The folder used when no PREFIX is given: where Lazybox already is, so that
+ * make update and make uninstall reach a copy installed for one person
+ * (~/Applications, on a Mac without admin rights); /Applications otherwise.
+ */
+export function defaultPrefix(home = homedir(), installed = folder => existsSync(join(folder, 'Lazybox.app'))) {
+  const own = join(home, 'Applications');
+  return !installed('/Applications') && installed(own) ? own : '';
+}
+
 /** Linux PREFIX is the directory that contains the installed runtime. */
 export function linuxRuntimePath(prefix, home = homedir()) {
   const folder = !prefix ? join(home, '.local', 'lib') : prefix === '~' ? home : prefix.startsWith('~/') ? join(home, prefix.slice(2)) : prefix;
@@ -279,7 +289,7 @@ async function install({ prefix, linkDir, open, smoke }) {
   const checks = evaluate(requirements(), probe(), process.platform);
   if (!report(checks)) process.exit(1);
   if (process.platform === 'linux') return installLinux({ prefix, linkDir, smoke });
-  const app = appPath(prefix);
+  const app = appPath(prefix || defaultPrefix());
   const folder = dirname(app);
   if (existsSync(folder) && !writable(folder)) throw new Error(`Cannot write to ${folder}. Install for yourself instead: make install PREFIX=~/Applications`);
   if (existsSync(app) && plistValue(app, 'CFBundleIdentifier') !== APP_ID) throw new Error(`${app} is not Lazybox (its identifier is not ${APP_ID}); move it away or choose another PREFIX`);
@@ -332,7 +342,7 @@ Next:
 
 async function uninstall({ prefix, purge }) {
   const linux = process.platform === 'linux';
-  const app = linux ? linuxRuntimePath(prefix) : appPath(prefix);
+  const app = linux ? linuxRuntimePath(prefix) : appPath(prefix || defaultPrefix());
   const cli = linux ? join(app, 'bin', 'lazybox') : join(app, 'Contents', 'Resources', 'runtime', 'bin', 'lazybox');
   if (!existsSync(cli)) {
     console.log(`No Lazybox at ${app}${prefix ? '' : ' (pass PREFIX= if you installed it elsewhere)'}.`);

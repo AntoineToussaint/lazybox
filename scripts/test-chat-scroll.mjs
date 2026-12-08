@@ -26,7 +26,13 @@ async function run(name,engine){
   await page.route('**/GetSession',async route=>{await new Promise(resolve=>setTimeout(resolve,500));await route.continue();});
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=alpha-session#token=${fixture.token}`);
   const pane=page.locator('.messages:visible');const gap=()=>pane.evaluate(node=>node.scrollHeight-node.clientHeight-node.scrollTop);
-  const top=()=>pane.evaluate(node=>node.scrollTop);
+  // Where the reader is in the mounted rows. The spacer above them is resized
+  // as more heights are measured, with the pane's offset: nothing moves on screen.
+  const top=()=>pane.evaluate(node=>node.scrollTop-(node.querySelector('.history-space')?.offsetHeight||0));
+  // Unmounted history keeps its height in a spacer on each side of the mounted
+  // rows: positions "in the mounted rows" are measured from the spacers.
+  await page.evaluate(()=>{window.__space=node=>{const [before,after]=node.querySelectorAll('.history-space');return{before:before?.offsetHeight||0,after:after?.offsetHeight||0};};});
+  const below=()=>pane.evaluate(node=>node.scrollHeight-node.clientHeight-node.scrollTop-window.__space(node).after);
   const latest=page.getByRole('button',{name:'Jump to latest'});
   await expect(pane).toContainText('Answer 29');await expect(page.locator('.conversation-title')).toBeVisible();
   await expect.poll(gap,{message:'Late session header must not leave the last lines below the viewport'}).toBeLessThan(3);
@@ -39,13 +45,13 @@ async function run(name,engine){
   await expect(page.locator('.chat-heading')).toContainText('claude-reported-model');await expect(page.locator('.chat-heading')).not.toContainText('claude-default');
   const followedHeight=await pane.evaluate(node=>node.clientHeight);
   // Deliberately read earlier messages, then stream and resize without snapping back.
-  await pane.evaluate(node=>{node.scrollTop=200;node.dispatchEvent(new Event('scroll'));});await expect(latest).toBeVisible();
+  await pane.evaluate(node=>{node.scrollTop=window.__space(node).before+200;node.dispatchEvent(new Event('scroll'));});await expect(latest).toBeVisible();
   assert.equal(await pane.evaluate(node=>node.clientHeight),followedHeight,'Showing Jump to latest must preserve the scroll range');
   const reading=await top();channel.push({type:'message_delta',text:'\n\nMore text while reading earlier.'});await expect(pane).toContainText('More text while reading earlier.');await page.setViewportSize({width:1100,height:750});
   assert.ok(Math.abs((await top())-reading)<3,'stream and layout must preserve intentional reading position');
   await page.locator('.workspace-row').filter({hasText:'Beta release'}).locator('button').first().click();await page.locator('.workspace-row').filter({hasText:'Alpha feature'}).locator('button').first().click();await expect.poll(top).toBe(reading);
   await latest.click();await expect.poll(gap).toBeLessThan(3);
-  await pane.evaluate(node=>{node.scrollTop=200;node.dispatchEvent(new Event('scroll'));});
+  await pane.evaluate(node=>{node.scrollTop=window.__space(node).before+200;node.dispatchEvent(new Event('scroll'));});
   await page.getByRole('textbox',{name:'Message',exact:true}).fill('Continue from here');await page.getByRole('button',{name:'Send message',exact:true}).click();
   await expect.poll(gap,{message:'Sending should return to the latest turn'}).toBeLessThan(3);
   channel.push({type:'operation_accepted',text:'Continue from here'});channel.push({type:'message_delta',text:'LATEST_SENT_TURN'});await expect(pane).toContainText('LATEST_SENT_TURN');await expect.poll(gap).toBeLessThan(3);
@@ -60,12 +66,18 @@ async function run(name,engine){
    channel.push({type:'message_delta',text:'Answer while reading '+n+' '+ 'detail '.repeat(100)});
   }
   await expect(pane.getByRole('button',{name:'Show later messages'})).toBeVisible();
+  // The turns that arrived are part of the scroll range before they are mounted.
+  assert.ok(await pane.evaluate(node=>window.__space(node).after)>100,'Unmounted later turns keep their place in the scroll range');
   await pane.hover();
-  await page.mouse.wheel(0,20000);
+  await page.mouse.wheel(0,500);
   await expect(pane).toContainText('Answer while reading 0');
-  await expect.poll(gap,{message:'Loading the next page must leave its unread replies below the viewport'}).toBeGreaterThan(100);
+  await expect.poll(gap,{message:'Mounting the next rows must leave their unread replies below the viewport'}).toBeGreaterThan(100);
   await expect(latest).toBeVisible();
-  await latest.click();
+  // The end of the scroll range is the latest reply, however far the wheel goes.
+  await page.mouse.wheel(0,200000);
+  await expect(pane).toContainText('Answer while reading 7');
+  await expect.poll(gap,{message:'Wheeling to the end of the range reaches the latest reply'}).toBeLessThan(3);
+  await expect(latest).toBeHidden();
 
   // Dragging the native scrollbar maps a fixed track to a fixed scroll range.
   // Prefetching another page before the thumb reaches the end changes that
@@ -91,7 +103,7 @@ async function run(name,engine){
   await page.mouse.move(track.x,track.near,{steps:6});
   if(!track.native)await pane.evaluate(node=>{node.scrollTop=node.scrollHeight-1.5*node.clientHeight;});
   await pane.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-  assert.equal(await pane.evaluate(node=>node.scrollHeight),track.height,'Do not resize the thumb partway through a scrollbar drag');
+  assert.ok(Math.abs(await pane.evaluate(node=>node.scrollHeight)-track.height)<track.height*.05,'Do not resize the thumb partway through a scrollbar drag');
   await page.mouse.move(track.x,track.end,{steps:4});
   if(!track.native)await pane.evaluate(node=>{node.scrollTop=node.scrollHeight;});
   await page.mouse.up();
@@ -134,11 +146,12 @@ async function run(name,engine){
   const settle=how=>pane.evaluate(async(node,label)=>{
    // Sample in the browser. Under load three Playwright round trips can
    // exceed the entire deadline even when scrollTop never moves.
-   let last=node.scrollTop,stableSince=performance.now(),frames=0;
+   const at=()=>node.scrollTop-(node.querySelector('.history-space')?.offsetHeight||0);
+   let last=at(),stableSince=performance.now(),frames=0;
    const start=stableSince;
    for(;;){
     await new Promise(requestAnimationFrame);
-    const now=performance.now(),top=node.scrollTop;
+    const now=performance.now(),top=at();
     if(Math.abs(top-last)>=1){stableSince=now;frames=0;}
     else frames++;
     if(frames>=3&&now-stableSince>=240)return top;
@@ -275,11 +288,12 @@ async function run(name,engine){
   await expect(pane).toContainText('Short reply 100');
   await expect(pane).toContainText('Short reply 119');
   await expect(pane.getByRole('button',{name:'Show later messages'})).toHaveCount(0);
+  assert.ok(Math.abs(await pane.evaluate(node=>node.scrollHeight)-savedHeight)<savedHeight*.05,'Paging through uniform rows must leave the scroll range, and so the thumb, as it was');
   await expect(latest).toBeVisible();
   await latest.click();
 
   // Move to just outside the upward prefetch zone, then wheel across it.
-  await pane.evaluate(node=>{node.scrollTop=node.clientHeight+60;node.dispatchEvent(new Event('scroll'));});
+  await pane.evaluate(node=>{node.scrollTop=window.__space(node).before+node.clientHeight+60;node.dispatchEvent(new Event('scroll'));});
   const beforeUp=await pane.evaluate(node=>({height:node.scrollHeight,first:node.querySelector('[data-message-id]').dataset.messageId}));
   // Momentum delivers more deltas before the gesture settles. Paging must
   // keep the range and mounted rows stable through those frames.
@@ -302,19 +316,30 @@ async function run(name,engine){
   assert.ok(await pane.locator('[data-message-id]').count()>=150,'One older page should bring in about 120 rows alongside the recent tail');
   const wheelOffset=await pane.evaluate((node,id)=>node.querySelector(`[data-message-id="${CSS.escape(id)}"]`).getBoundingClientRect().top-node.getBoundingClientRect().top,duringWheel.anchor.id);
   assert.ok(Math.abs(wheelOffset-duringWheel.anchor.offset)<=2,'Keep the visible message in place when wheel paging commits');
+  assert.ok(Math.abs(await pane.evaluate(node=>node.scrollHeight)-beforeUp.height)<beforeUp.height*.05,'Paging upward through uniform rows should preserve the scrollbar range');
   await latest.click();
   // At the 360-message limit a compact window can show its final row
   // even within the upward prefetch zone. There is nothing safe to drop.
   const earlier=pane.getByRole('button',{name:'Show earlier messages'});
-  for(let step=0;step<3;step++)await earlier.evaluate(button=>button.click());
-  const tiny=await page.addStyleTag({content:'.messages-content{display:block!important;min-height:130%!important}.messages-content [data-message-id]{display:block!important;height:.25px!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;overflow:hidden!important}'});
+  // Rows this small are measured as such: collapse them first, then widen the window.
+  const tiny=await page.addStyleTag({content:'.messages-content{display:block!important}.messages-content::after{content:"";display:block;height:400px}.messages-content [data-message-id]{display:block!important;height:.25px!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;overflow:hidden!important}'});
+  const frames=()=>pane.evaluate(async()=>{for(let i=0;i<3;i++)await new Promise(requestAnimationFrame);});
+  await frames();
+  // The button stands above the mounted rows: whoever presses it is reading there.
+  for(let step=0;step<6&&await pane.locator('[data-message-id]').count()<360;step++){
+   await pane.evaluate(node=>{node.scrollTop=window.__space(node).before;node.dispatchEvent(new Event('scroll'));});
+   await frames();
+   if(await pane.locator('[data-message-id]').count()<360)await earlier.evaluate(button=>button.click());
+   await frames();
+  }
   const firstId=()=>pane.locator('[data-message-id]').first().getAttribute('data-message-id');
   const beforeNoop=await firstId();
   await pane.evaluate(node=>{
-   node.scrollTop=20;
+   const mounted=window.__space(node).before;
+   node.scrollTop=mounted+20;
    node.dispatchEvent(new Event('scroll'));
    const rows=node.querySelectorAll('[data-message-id]');
-   if(rows.length!==360||rows[359].getBoundingClientRect().top>=node.getBoundingClientRect().bottom||node.scrollTop<2)throw Error('Invalid compact-window fixture: '+[rows.length,node.scrollTop,rows[rows.length-1].getBoundingClientRect().top,node.clientHeight]);
+   if(rows.length!==360||rows[359].getBoundingClientRect().top>=node.getBoundingClientRect().bottom||node.scrollTop<mounted+2)throw Error('Invalid compact-window fixture: '+[rows.length,node.scrollTop,rows[rows.length-1].getBoundingClientRect().top,node.clientHeight]);
    node.dispatchEvent(new WheelEvent('wheel',{deltaY:-1,bubbles:true}));
    node.scrollTop-=1;
    node.dispatchEvent(new Event('scroll'));
@@ -339,7 +364,9 @@ async function run(name,engine){
   channel.push({type:'message_delta',text:'KEYBOARD_TAIL'});
   await expect(pane.getByRole('button',{name:'Show later messages'})).toBeVisible();
   const folded=await page.addStyleTag({content:'.messages-content .message{display:none}'});
-  await expect.poll(gap).toBeLessThan(2);
+  // The end of the mounted rows, with later turns still beyond them.
+  await pane.evaluate(node=>{node.scrollTop=node.scrollHeight-node.clientHeight-window.__space(node).after;node.dispatchEvent(new Event('scroll'));});
+  await expect.poll(below).toBeLessThan(2);
   await pane.focus();await page.keyboard.press('ArrowDown');
   await expect(pane).toContainText('KEYBOARD_TAIL');
   await page.keyboard.press('ArrowDown');
@@ -351,7 +378,7 @@ async function run(name,engine){
   // element. The first actual message should stay on screen as older rows mount.
   const heldRow=await pane.evaluate(node=>{
    node.dispatchEvent(new PointerEvent('pointerdown',{button:0,pointerType:'mouse',bubbles:true}));
-   node.scrollTop=0;
+   node.scrollTop=window.__space(node).before;
    const row=[...node.querySelectorAll('[data-message-id]')].find(item=>item.getBoundingClientRect().height>0);
    const held={id:row.dataset.messageId,offset:row.getBoundingClientRect().top-node.getBoundingClientRect().top};
    node.dispatchEvent(new Event('scroll'));

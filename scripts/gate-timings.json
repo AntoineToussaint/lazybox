@@ -20,6 +20,7 @@
   "chat-header": 18,
   "chat-polish": 26,
   "chat-scroll": 48,
+  "chat-scroll-range": 40,
   "chat-window-failure": 8,
   "claude-compliance": 9,
   "code-run": 20,

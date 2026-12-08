@@ -62,7 +62,8 @@ async function checkEveryTurn(pane){
   previousFirst=visible[0];
   for(const turn of visible)seenTurns.add(turn);
   if(visible.includes(0))break;
-  await pane.evaluate(node=>{node.scrollTop=0;node.dispatchEvent(new Event('scroll'));});
+  // The top of the mounted rows: the spacer above them stands for the turns still to come in.
+  await pane.evaluate(node=>{node.scrollTop=node.querySelector('.history-space')?.offsetHeight||0;node.dispatchEvent(new Event('scroll'));});
   await pane.page().waitForTimeout(120);
  }
  assert.deepEqual([...seenTurns].sort((a,b)=>a-b),Array.from({length:turns},(_,i)=>i),'every turn was reachable');

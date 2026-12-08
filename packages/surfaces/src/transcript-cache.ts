@@ -41,7 +41,9 @@ function inputSize(event:JournalEvent){
 export class ConversationReader {
  snapshot: Snapshot = {...emptyTranscript(),status:'Connecting',error:'',loading:true};
  session?: Session;
- view = {scrollTop:0,following:true,visibleMessages:INITIAL_MESSAGES,endId:"",anchorId:"",anchorOffset:0};
+ view = {scrollTop:0,following:true,visibleMessages:INITIAL_MESSAGES,endId:"",anchorId:"",anchorOffset:0,
+  /** Rendered message heights at `heightsWidth`, and the height assumed for the others from their text length, fitted over `sample` of them: the scroll range of unmounted history (useChatScroll). */
+  heights:new Map<string,number>(),heightsWidth:0,fit:{base:120,perChar:0,sample:0}};
  private listeners = new Set<()=>void>();
  private controller?: AbortController;
  identity:string;

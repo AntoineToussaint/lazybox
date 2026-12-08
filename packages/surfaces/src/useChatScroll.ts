@@ -2,6 +2,13 @@ import {useCallback,useLayoutEffect,useMemo,useRef,useState,type UIEvent} from '
 import {EARLIER_MESSAGES,INITIAL_MESSAGES,type ConversationReader} from './transcript-cache';
 /** How close to the bottom a reader scrolling down picks up following again. */
 const FOLLOW_THRESHOLD=48;
+/** Text beyond this adds nothing to a message's assumed height. */
+const TEXT_CAP=20000;
+/** Rows mounted when the reader lands in unmounted history (a scrollbar drag): how many, and how many of them above the landing point. */
+const LANDING_MESSAGES=EARLIER_MESSAGES,LANDING_ABOVE=20;
+/** Measured messages below which every new one refines the assumed heights; beyond it, a quarter more does. */
+const FIT_SAMPLE=INITIAL_MESSAGES;
+
 // Native scrollbar drags do not always deliver pointer events to the pane.
 const EDGE_SETTLE_MS=150;
 const HISTORY_PAGE=120;
@@ -27,13 +34,22 @@ const editable=(target:EventTarget|null)=>target instanceof HTMLElement&&(target
 /** Follow the rendered content, including asynchronous diagrams and viewport changes.
  * Earlier history is mounted as the reader nears the top, keeping what they look at in place.
  *
+ * Only a window of the conversation is mounted, but the pane scrolls over all
+ * of it: a spacer on each side stands for the messages that are not mounted,
+ * at their measured height, or before they were ever shown at the height the
+ * measured ones suggest for a text of their length. The scrollbar therefore describes the conversation,
+ * not the window, and exchanging rows for a spacer of their height moves
+ * nothing.
+ *
+ *
  * The reader's scrolling always wins: a wheel, key, touch or pointer (the
  * scrollbar, a selection) that moves the pane up stops following at once, even
  * while a reply streams in, and only moving back to the bottom (or Jump to
  * latest, or sending) resumes it. Scrolls the reader did not make, such as the
  * browser clamping after a resize or our own pinning, never change it. */
-export function useChatScroll(reader:ConversationReader,messages:readonly {id:string}[],pendingCount:number|undefined,shown:boolean){
+export function useChatScroll(reader:ConversationReader,messages:readonly {id:string;text?:string}[],pendingCount:number|undefined,shown:boolean){
  const paneRef=useRef<HTMLDivElement>(null),contentRef=useRef<HTMLDivElement>(null);
+ const beforeRef=useRef<HTMLDivElement>(null),afterRef=useRef<HTMLDivElement>(null);
  const waitingForAnchor=useRef(false);
  const following=useRef(reader.view.following);
  const [followingLatest,setFollowingLatest]=useState(reader.view.following);
@@ -53,6 +69,57 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
  const prependHeight=useRef<number|undefined>(undefined);
  const dimensions=useRef({height:0,width:0,content:0});
  const hidden=useRef(0);hidden.current=Math.max(0,end-visibleMessages);
+ // The spacers change with the window and the conversation, never with a
+ // measurement alone: a reply streaming in must not resize history it is not part of.
+ const [geometry,setGeometry]=useState(0);
+ /** A message's height: as measured, or as the measured ones suggest for its text. */
+ const assumed=(message:{id:string;text?:string})=>reader.view.heights.get(message.id)
+  ??reader.view.fit.base+reader.view.fit.perChar*Math.min(message.text?.length||0,TEXT_CAP);
+ const [before,after]=useMemo(()=>{
+  let before=0,after=0;
+  for(let i=Math.max(0,end-visibleMessages)-1;i>=0;i--)before+=assumed(messages[i]);
+  for(let i=end;i<messages.length;i++)after+=assumed(messages[i]);
+  return [Math.round(before),Math.round(after)];
+ },[reader,messages,end,visibleMessages,geometry]);
+ // What the last commit left above the mounted rows, and which rows those were.
+ const spaced=useRef({before:0,first:'',last:''});
+ /** The rendered spacers: the pane's scroll range minus them is the mounted rows. */
+ const space=()=>({before:beforeRef.current?.offsetHeight||0,after:afterRef.current?.offsetHeight||0});
+ /** Fit height to text length over the measured messages (least squares), once enough more were measured. */
+ const settleFit=(force=false)=>{
+  const view=reader.view,size=view.heights.size;
+  if(!force&&size<view.fit.sample*1.25)return;
+  let n=0,sx=0,sy=0,sxx=0,sxy=0;
+  for(const message of range.current.messages){
+   const y=view.heights.get(message.id);if(y===undefined)continue;
+   const x=Math.min(message.text?.length||0,TEXT_CAP);
+   n++;sx+=x;sy+=y;sxx+=x*x;sxy+=x*y;
+  }
+  if(!n)return;
+  const spread=n*sxx-sx*sx;
+  let perChar=spread>0?Math.max(0,(n*sxy-sx*sy)/spread):0,base=(sy-perChar*sx)/n;
+  // Heights do not go below nothing: without a base, text length alone carries them.
+  if(base<0){base=0;perChar=sxx>0?sxy/sxx:0;}
+  view.fit={base,perChar,sample:size};setGeometry(value=>value+1);
+ };
+ /** Record the height of every mounted message. One without a row of its own (folded activity) takes none. */
+ const measureRows=(pane:HTMLDivElement)=>{
+  const content=contentRef.current,view=reader.view;if(!content||!pane.clientWidth)return;
+  // Text wraps differently at another width: nothing measured before applies.
+  const rewrapped=view.heightsWidth!==pane.clientWidth;
+  if(rewrapped){view.heights.clear();view.heightsWidth=pane.clientWidth;}
+  const {messages,end,visibleMessages}=range.current;
+  const tops:{id:string;top:number;bottom:number}[]=[],seen=new Set<string>();
+  for(const row of content.querySelectorAll<HTMLElement>('[data-message-id]')){
+   const id=row.dataset.messageId||'';if(seen.has(id))continue;
+   const box=row.getBoundingClientRect();seen.add(id);tops.push({id,top:box.top,bottom:box.bottom});
+  }
+  for(let i=Math.max(0,end-visibleMessages);i<end;i++)if(!seen.has(messages[i].id))view.heights.set(messages[i].id,0);
+  // From one row's top to the next: margins, day lines and unnamed rows between them are counted once.
+  tops.forEach((row,i)=>view.heights.set(row.id,Math.max(0,(tops[i+1]?.top??row.bottom)-row.top)));
+  // The first rows of a conversation that is still loading say little about the rest.
+  settleFit(rewrapped||(view.fit.sample<FIT_SAMPLE&&view.heights.size>view.fit.sample));
+ };
  const measure=(pane:HTMLDivElement)=>{dimensions.current={height:pane.clientHeight,width:pane.clientWidth,content:pane.scrollHeight};};
  const resized=(pane:HTMLDivElement)=>dimensions.current.height!==pane.clientHeight||dimensions.current.width!==pane.clientWidth;
  // Where the pane was last left, by the reader or by us: a scroll event's
@@ -116,7 +183,9 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
  // A move up and away from the bottom in a pane that kept its size is no
  // layout scroll (those only clamp to the bottom): it is the reader's, perhaps
  // through a scrollbar an engine reports no pointer for.
- const readerMovedUp=(pane:HTMLDivElement)=>!resized(pane)&&pane.scrollTop<lastTop.current-1&&pane.scrollHeight-pane.scrollTop-pane.clientHeight>=FOLLOW_THRESHOLD;
+ // A range that shrank clamps the pane by itself, and rows that then enter
+ // below it leave a gap the reader never made.
+ const readerMovedUp=(pane:HTMLDivElement)=>!resized(pane)&&pane.scrollHeight>=dimensions.current.content&&pane.scrollTop<lastTop.current-1&&pane.scrollHeight-pane.scrollTop-pane.clientHeight>=FOLLOW_THRESHOLD;
  // New content follows, unless the reader moved up by a scroll whose event has
  // not arrived yet: pinning now would undo it.
  const follow=(pane:HTMLDivElement)=>{
@@ -150,14 +219,19 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   if(nextEnd===end&&nextEnd-start===visibleMessages)return;
   prependHeight.current=pane?.scrollHeight;
   if(pane)capture(pane);
+  settleFit();
   // A short tail may auto-fill the viewport while still following live output.
   if(nextEnd<messages.length)setFollowing(false);
   setEndId(following.current?'':messages[nextEnd-1]?.id||'');setVisibleMessages(nextEnd-start);
  },[reader,setFollowing]);
  // Within a screen of the top, the next step of history is mounted before the reader reaches it.
- const nearTop=(pane:HTMLDivElement)=>hidden.current>0&&(following.current
-  ? pane.scrollHeight<=pane.clientHeight+1&&range.current.visibleMessages<limit
-  : !wheelDirection.current&&canPageAhead('up')&&pane.scrollTop<Math.max(400,pane.clientHeight));
+ const nearTop=(pane:HTMLDivElement)=>{
+  if(!hidden.current)return false;
+  const {before,after}=space();
+  return following.current
+   ? pane.scrollHeight-before-after<=pane.clientHeight+1&&range.current.visibleMessages<limit
+   : !wheelDirection.current&&canPageAhead('up')&&pane.scrollTop-before<Math.max(400,pane.clientHeight);
+ };
  const loadLater=useCallback((scrolling:boolean)=>{
   const pane=paneRef.current;
   const {messages,end,visibleMessages}=range.current;
@@ -172,10 +246,34 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   }
   if(nextEnd===end)return false;
   capture(pane);prependHeight.current=pane.scrollHeight;
+  settleFit();
   setVisibleMessages(Math.min(limit,nextEnd-start));
   setEndId(messages[nextEnd-1].id);
   return true;
  },[reader]);
+ // The scrollbar reaches any part of the conversation, mounted or not. A
+ // reader who lands in a spacer gets the rows that belong there.
+ const landing=useRef<{id:string;inside:number}|undefined>(undefined);
+ const land=(pane:HTMLDivElement)=>{
+  const {messages,end,visibleMessages}=range.current,top=pane.scrollTop;
+  if(!messages.length||prependHeight.current!==undefined||landing.current)return false;
+  // The very end of the range is the latest reply.
+  if(pane.scrollHeight-top-pane.clientHeight<=1){jumpRef.current();return true;}
+  // The message under the top edge, and how far into it the reader is (a share
+  // of its height: an assumed height can differ from the one it mounts with).
+  let index=0,inside=0;
+  for(let sum=0;;index++){
+   const height=assumed(messages[index]);
+   if(sum+height>top||index===messages.length-1){inside=height>0?Math.min(1,Math.max(0,(top-sum)/height)):0;break;}
+   sum+=height;
+  }
+  const nextEnd=Math.min(messages.length,Math.max(0,index-LANDING_ABOVE)+LANDING_MESSAGES),start=Math.max(0,nextEnd-LANDING_MESSAGES);
+  if(nextEnd===end&&nextEnd-start===visibleMessages)return false;
+  landing.current={id:messages[index].id,inside};anchor.current=undefined;reader.view.anchorId='';
+  setFollowing(false);setEndId(messages[nextEnd-1].id);setVisibleMessages(nextEnd-start);
+  measure(pane);reader.view.scrollTop=top;
+  return true;
+ };
  useLayoutEffect(()=>{
   if(!shown)return;
   following.current=reader.view.following;setFollowingLatest(reader.view.following);setVisibleMessages(reader.view.visibleMessages);setEndId(reader.view.endId);
@@ -196,6 +294,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
     else restore(pane);
     measure(pane);
    }
+   measureRows(pane);
   });
   resize.observe(pane);resize.observe(content);
   // The scrollbar and the browser's wheel momentum both use the current
@@ -208,10 +307,11 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
     wheelDirection.current=undefined;
     if(direction)intent.current=undefined;
     if(pressed.current||following.current)return;
-    const gap=pane.scrollHeight-pane.scrollTop-pane.clientHeight;
+    // The edges are those of the mounted rows: the spacers stand for the history beyond them.
+    const {before,after}=space(),above=pane.scrollTop-before,below=pane.scrollHeight-pane.scrollTop-pane.clientHeight-after;
     const edge=direction?Math.max(400,pane.clientHeight*(direction==='down'?2:1)):1;
-    if(direction!=='down'&&pane.scrollTop<=edge&&hidden.current)loadEarlier(pane,direction==='up');
-    else if(direction!=='up'&&gap<=edge)loadLater(true);
+    if(direction!=='down'&&above<=edge&&hidden.current)loadEarlier(pane,direction==='up');
+    else if(direction!=='up'&&below<=edge)loadLater(true);
    },EDGE_SETTLE_MS);
   };
   // The reader's intent arrives before the scroll it causes. Stopping on it
@@ -224,13 +324,14 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   // A compact history window can end without any room left to scroll.
   // In that case the user's input is the only signal: no scroll event fires.
   const resumeAtEdge=()=>{
-   if(pane.scrollHeight-pane.clientHeight-pane.scrollTop>1)return false;
+   const {before,after}=space();
+   if(pane.scrollHeight-pane.clientHeight-pane.scrollTop-after>1)return false;
    if(range.current.end>=range.current.messages.length){
     if(!following.current)setFollowing(true);
     return false;
    }
    // A completely folded transcript has no visible row to anchor or scroll.
-   if(pane.scrollHeight<=pane.clientHeight+1&&!Array.from(pane.querySelectorAll<HTMLElement>('[data-message-id]')).some(row=>row.offsetHeight>0)){
+   if(pane.scrollHeight-before-after<=pane.clientHeight+1&&!Array.from(pane.querySelectorAll<HTMLElement>('[data-message-id]')).some(row=>row.offsetHeight>0)){
     jumpRef.current();return true;
    }
    return loadLater(true);
@@ -282,6 +383,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
  },[reader,setFollowing,loadEarlier,loadLater,shown]);
  useLayoutEffect(()=>{
   const pane=paneRef.current;if(!shown||!pane)return;
+  const waited=waitingForAnchor.current;
   if(waitingForAnchor.current){
    const row=reader.view.anchorId&&contentRef.current?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(reader.view.anchorId)}"]`);
    if(!row&&reader.snapshot.loading)return;
@@ -290,9 +392,33 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
    else place(pane,reader.view.scrollTop);
    measure(pane);capture(pane);
   }
-  if(pinAfterTrim.current){pinAfterTrim.current=false;if(following.current)pin(pane);}
+  const first=messages[Math.max(0,end-visibleMessages)]?.id||'',last=messages[end-1]?.id||'';
+  measureRows(pane);
+  if(landing.current){
+   // Estimated heights put the rows near the reader, not under them: bring
+   // the message they aimed at under the top edge, as far into it as they were.
+   const aimed=contentRef.current?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(landing.current.id)}"]`);
+   const row=aimed??contentRef.current?.querySelector<HTMLElement>('[data-message-id]'),inside=aimed?landing.current.inside:0;
+   landing.current=undefined;prependHeight.current=undefined;
+   if(row&&!following.current){
+    const box=row.getBoundingClientRect(),next=row.nextElementSibling?.getBoundingClientRect().top;
+    // A message's height runs to the next row's top, as it was measured.
+    const shift=box.top+inside*Math.max(box.height,(next??box.bottom)-box.top)-pane.getBoundingClientRect().top;
+    if(Math.abs(shift)>=1)place(pane,pane.scrollTop+shift);
+   }
+   measure(pane);if(!following.current)capture(pane);
+  }
+  else if(pinAfterTrim.current){pinAfterTrim.current=false;if(following.current)pin(pane);}
   else if(prependHeight.current!==undefined){if(following.current)pin(pane);else if(!restore(pane))place(pane,pane.scrollTop+pane.scrollHeight-prependHeight.current);prependHeight.current=undefined;measure(pane);capture(pane);}
   else if(following.current)follow(pane);
+  // The same rows under a spacer of another height (the fit was refined, or
+  // earlier history arrived): they moved by exactly that much. An anchor could
+  // be a frame old while the reader scrolls.
+  else if(!waited&&first===spaced.current.first&&last===spaced.current.last){if(before!==spaced.current.before){place(pane,pane.scrollTop+before-spaced.current.before);measure(pane);}}
+  // Other rows without the reader paging: the conversation itself changed
+  // (its earlier history arrived). What they read keeps its place.
+  else if(!waited){restore(pane);measure(pane);}
+  spaced.current={before,first,last};
   reader.view.visibleMessages=visibleMessages;reader.view.endId=endId;
   if(reveal.current&&revealNow())return;
   if(nearTop(pane)){
@@ -301,7 +427,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
    const frame=requestAnimationFrame(()=>{if(nearTop(pane))loadEarlier(pane,canPageAhead('up'));});
    return()=>cancelAnimationFrame(frame);
   }
- },[reader,messages,visibleMessages,endId,pendingCount,loadEarlier,shown]);
+ },[reader,messages,visibleMessages,endId,pendingCount,loadEarlier,shown,before,after]);
  const showLater=()=>loadLater(false);
  const onScroll=(event:UIEvent<HTMLDivElement>)=>{
   if(!shown)return;
@@ -314,9 +440,15 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
    waitingForAnchor.current=false;
   }
   lastTop.current=top;
-  const gap=pane.scrollHeight-top-pane.clientHeight;
-  // The bottom of the mounted page can still be far from the latest turn.
-  if(!wheelDirection.current&&moreBelow&&moved>0&&canPageAhead('down')&&gap<Math.max(400,pane.clientHeight)&&loadLater(true))return;
+  const gap=pane.scrollHeight-top-pane.clientHeight,{before,after}=space(),below=gap-after;
+  // No mounted row is left on screen: the reader went past them, into a spacer.
+  if((top+pane.clientHeight<before||below<-pane.clientHeight)&&land(pane))return;
+  // The end of the range is the latest reply, whatever is mounted: a thumb
+  // dragged there, or a wheel that ran out of range, asks for it. Mounting the
+  // next rows instead would leave the reader above them when they are taller than assumed.
+  if(moreBelow&&moved>0&&gap<=1){jumpRef.current();return;}
+  // The bottom of the mounted rows can still be far from the latest turn.
+  if(!wheelDirection.current&&moreBelow&&moved>0&&canPageAhead('down')&&below<Math.max(400,pane.clientHeight)&&loadLater(true))return;
   if(readerScrolling()){
    // Up by any amount stops following, even within the threshold; down to near the bottom resumes it.
    // A pane clamped to its new bottom (content folding below), or moved by its
@@ -336,7 +468,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   if(following.current)anchor.current=undefined;else capture(pane);
   if(wheelDirection.current){if(moved)queueEdge.current();}
   else if(nearTop(pane))loadEarlier(pane,canPageAhead('up'));
-  else if(!following.current&&(pane.scrollTop<=1||(moreBelow&&gap<=1)))queueEdge.current();
+  else if(!following.current&&(top-before<=1||(moreBelow&&below<=1)))queueEdge.current();
  };
  const goToTail=(count=INITIAL_MESSAGES)=>{
   waitingForAnchor.current=false;intent.current=undefined;pressed.current=undefined;anchor.current=undefined;wheelDirection.current=undefined;
@@ -381,5 +513,5 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   }else requestAnimationFrame(()=>{revealNow();});
  },[messages,end,visibleMessages,setFollowing]);
  const showEarlier=useCallback(()=>{setFollowing(false);loadEarlier(paneRef.current);},[setFollowing,loadEarlier]);
- return{paneRef,contentRef,followingLatest,visibleMessages,end,onScroll,jumpToLatest,showEarlier,showLater,revealMessage};
+ return{paneRef,contentRef,beforeRef,afterRef,before,after,followingLatest,visibleMessages,end,onScroll,jumpToLatest,showEarlier,showLater,revealMessage};
 }

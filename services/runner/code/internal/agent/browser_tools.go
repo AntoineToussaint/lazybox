@@ -46,6 +46,8 @@ var BrowserTools = []BrowserToolDef{
 	{"browser_forward", "Go forward one page in your browser's history.", json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`)},
 	{"browser_wait_for", "Wait until text appears, text disappears, or an element by ref becomes visible.",
 		json.RawMessage(`{"type":"object","properties":{"text":{"type":"string"},"textGone":{"type":"string"},"ref":{"type":"string"},"timeoutSeconds":{"type":"number","minimum":1,"maximum":60}},"additionalProperties":false}`)},
+	{"browser_import_cookies", "Use the person's own sign-in on one site: copies the cookies their browser (Chrome, Edge) holds for that site into your browser, after they approve it on a card. Call it when a page asks you to sign in, before asking the person to take over. You are told how many cookies were imported, never their values.",
+		json.RawMessage(`{"type":"object","properties":{"url":{"type":"string","description":"The site, as an http or https URL; the current page's site by default."},"reason":{"type":"string","description":"One short sentence for the person: why you need their sign-in there."}},"additionalProperties":false}`)},
 	{"browser_close", "Close your browser when you are done with it.", json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`)},
 }
 

@@ -27,6 +27,10 @@ type Settings struct {
 	// OffWorkspaces are the workspaces whose agents get no browser, whatever
 	// DefaultPermission says (Settings → Browser, per workspace).
 	OffWorkspaces []string `json:"offWorkspaces,omitempty"`
+	// PrivateHosts are the host names the person approved although they
+	// resolve to a private-network address (a company network, a VPN's
+	// synthetic addresses). Exact names: no wildcard, no address, no port.
+	PrivateHosts []string `json:"privateHosts,omitempty"`
 }
 
 // ErrConflict refuses a save made against an older revision.
@@ -73,6 +77,24 @@ func (s *Settings) validate() error {
 			continue
 		}
 		s.WorkspaceSites[workspace] = list
+	}
+	private := []string{}
+	for _, entry := range s.PrivateHosts {
+		host, err := NormalizePrivateHost(entry)
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(private, host) {
+			private = append(private, host)
+		}
+	}
+	if len(private) > maxSites {
+		return fmt.Errorf("at most %d private-network hosts", maxSites)
+	}
+	sort.Strings(private)
+	s.PrivateHosts = private
+	if len(private) == 0 {
+		s.PrivateHosts = nil
 	}
 	off := []string{}
 	for _, workspace := range s.OffWorkspaces {
@@ -169,6 +191,7 @@ func clone(s Settings) Settings {
 	}
 	s.WorkspaceSites = sites
 	s.OffWorkspaces = slices.Clone(s.OffWorkspaces)
+	s.PrivateHosts = slices.Clone(s.PrivateHosts)
 	return s
 }
 

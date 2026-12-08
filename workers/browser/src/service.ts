@@ -2,11 +2,11 @@ import { fillLoginField } from './login-fill.js';
 import { mkdir } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import { chromium, type BrowserContext, type Page, type Request, type Route } from 'playwright-core';
-import type { ActParams, CloseParams, CloseProfileParams, InputParams, OpenParams, Policy, ScreencastParams } from './protocol.js';
+import type { ActParams, AddCookiesParams, CloseParams, CloseProfileParams, InputParams, OpenParams, Policy, ScreencastParams } from './protocol.js';
 import { AgentBrowser, reason, shortURL, type Host } from './browser.js';
 import { signInGuardScript, signInHeldBinding } from './sign-in-guard.js';
 import { judgeURL, originOf } from './policy.js';
-import { GateProxy } from './proxy.js';
+import { GateProxy, type Network } from './proxy.js';
 
 /** The Runner, as the service sees it. */
 export type Runner = {
@@ -47,7 +47,7 @@ export class BrowserService {
   private recentBlocks = new Map<string, number>();
   private blockCounts = new Map<string, { minute: number; count: number }>();
 
-  constructor(private runner: Runner, private launch: { executablePath?: string } = {}) {}
+  constructor(private runner: Runner, private launch: { executablePath?: string; network?: Network } = {}) {}
 
   /** Dispatches one Runner request. */
   handle(method: string, params: any): Promise<unknown> {
@@ -55,6 +55,7 @@ export class BrowserService {
       case 'open': return this.open(params);
       case 'act': return this.act(params);
       case 'fill_login': return fillLoginField(this.browser(params.browser).page, params).then(() => ({}));
+      case 'add_cookies': return this.addCookies(params);
       case 'input': return this.input(params);
       case 'screencast': return this.screencast(params);
       case 'close': return this.close(params);
@@ -126,13 +127,20 @@ export class BrowserService {
     await mkdir(dir, { recursive: true, mode: 0o700 });
     const profile = { dir, policy, browsers: new Set<AgentBrowser>(), closing: false, strays: [], unclaimed: [] } as unknown as Profile;
     profile.proxy = new GateProxy(() => profile.policy, refusal => {
-      if (profile.lastActive) this.log(profile.lastActive, 'blocked', `Blocked ${refusal.host}:${refusal.port}: ${refusal.reason}`);
+      if (!profile.lastActive) return;
+      profile.lastActive.refusal = refusal;
+      this.log(profile.lastActive, 'blocked', `Blocked ${refusal.host}:${refusal.port}: ${refusal.reason}`);
     }, async port => {
       const browser = profile.lastActive;
       if (!browser) return false;
       const reply = await this.runner.request('preview_port', { browser: browser.id, port });
       return reply?.allow === true;
-    });
+    }, async host => {
+      const browser = profile.lastActive;
+      if (!browser) return false;
+      const reply = await this.runner.request('private_host', { browser: browser.id, host });
+      return reply?.allow === true;
+    }, this.launch.network);
     const server = await profile.proxy.listen();
     try {
       profile.context = await chromium.launchPersistentContext(dir, {
@@ -273,6 +281,17 @@ export class BrowserService {
       if (p.previewPorts) profile.policy = validPolicy({ ...profile.policy, loopbackPorts: p.previewPorts });
     }
     return browser.act(p);
+  }
+
+  /** Sets cookies in the browser's profile, one at a time: one the browser refuses does not lose the rest. */
+  async addCookies(p: AddCookiesParams) {
+    const browser = this.browser(p?.browser), context = browser.page.context();
+    let added = 0;
+    for (const cookie of Array.isArray(p.cookies) ? p.cookies : []) {
+      const { name, value, domain, path, expires, httpOnly, secure, sameSite } = cookie;
+      try { await context.addCookies([{ name, value, domain, path: path || '/', expires: expires > 0 ? expires : -1, httpOnly: !!httpOnly, secure: !!secure, ...(sameSite ? { sameSite } : {}) }]); added++; } catch { /* a cookie Chromium refuses */ }
+    }
+    return { added };
   }
 
   async input(p: InputParams) {

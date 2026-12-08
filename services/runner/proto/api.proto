@@ -4364,7 +4364,10 @@ message BrowserRequest {
   string session_id = 2;
   string conversation_id = 3;
   string collection_id = 4;
-  // site (first visit to an origin) | download | sign_in (a form with a password)
+  // site (first visit to an origin) | download | sign_in (a form with a
+  // password) | login_fill | private_host (a host name that resolves to a
+  // private-network address; `address` is one it resolved to) | cookies
+  // (import the site's cookies from the person's browser, named by `source`)
   string kind = 5;
   string url = 6;
   string origin = 7;
@@ -4375,10 +4378,16 @@ message BrowserRequest {
   // The conversation's permission mode when asked ("yolo" still asks for sites).
   string permission = 11;
   string agent_name = 12;
+  // private_host: the private-network address the host resolved to.
+  string address = 13;
+  // cookies: the person's browser the cookies would come from ("Chrome").
+  string source = 14;
 }
 message DecideBrowserRequestRequest {
   string request_id = 1;
   // site: once | conversation | workspace | deny. download, sign_in: once | deny.
+  // private_host: always (kept in BrowserSettings.private_hosts) | deny.
+  // cookies: once | deny.
   string decision = 2;
   // Told to the agent with a deny.
   string reason = 3;
@@ -4414,6 +4423,10 @@ message BrowserSettings {
   bool installable = 9;
   // The latest InstallBrowser command, while it runs and after: its output.
   string install_command_id = 10;
+  // Host names agents' pages may reach although they resolve to a
+  // private-network address (a company network, a VPN). Exact names: no
+  // wildcard, no address, no port.
+  repeated string private_hosts = 11;
 }
 message ClearBrowserDataRequest {
   string collection_id = 1;

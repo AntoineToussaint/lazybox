@@ -325,7 +325,8 @@
   "edit-messages": {
    "files": {
     "extension.yaml": [
-     "772498e6c9c1dde60cb9459f40a8c0e9ed4381400f82aa2fbe0c97906f470671"
+     "772498e6c9c1dde60cb9459f40a8c0e9ed4381400f82aa2fbe0c97906f470671",
+     "b99ace1f90a19e5b757b87d3b40c510e9eff543816e9dc0429fbe53d4c157e4c"
     ],
     "preview.jpg": [
      "aad5c1734f1c32a679bb01c998fe5507d9583e42f784ff45b451ae95eaaaa3a8"
@@ -335,6 +336,10 @@
    "versions": [
     {
      "extension.yaml": 0,
+     "preview.jpg": 0
+    },
+    {
+     "extension.yaml": 1,
      "preview.jpg": 0
     }
    ]

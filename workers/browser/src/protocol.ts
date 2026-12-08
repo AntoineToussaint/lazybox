@@ -98,7 +98,21 @@ export type CloseParams = { browser: string };
 /** close_profile: closes every browser of a profile and its context, so the Runner can delete it. → {} */
 export type CloseProfileParams = { profile: string };
 
+/**
+ * add_cookies: sets cookies in the browser's profile: a site's cookies the
+ * person approved importing from their own browser. → { added: number }
+ */
+export type CookieParam = { name: string; value: string; domain: string; path: string; expires: number; httpOnly: boolean; secure: boolean; sameSite?: 'Strict' | 'Lax' | 'None' };
+export type AddCookiesParams = { browser: string; cookies: CookieParam[] };
+
 // ───────────── service → Runner requests ─────────────
+
+/**
+ * private_host: the gate proxy is about to connect a host name to a
+ * private-network address. → { allow: boolean }: whether the person approved
+ * that exact name. Asked on every such connection; never raises a card.
+ */
+export type PrivateHostParams = { browser: string; host: string };
 
 /**
  * site: a main-frame navigation the agent's page is about to make to an

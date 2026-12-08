@@ -351,3 +351,59 @@ func SiteMatches(entry string, u *url.URL) bool {
 	}
 	return entry == Site(u)
 }
+
+// NormalizePrivateHost validates an entry of the private-network allow-list:
+// one exact host name. A wildcard, an address, a port and any name for this
+// computer are refused: the approval is for a named host, and loopback stays
+// closed whatever is listed. A pasted URL is reduced to its host.
+func NormalizePrivateHost(entry string) (string, error) {
+	entry = strings.TrimSpace(entry)
+	if strings.Contains(entry, "://") {
+		u, err := url.Parse(entry)
+		if err != nil || u.Hostname() == "" {
+			return "", fmt.Errorf("%q is not a host", entry)
+		}
+		entry = u.Hostname()
+	}
+	entry = strings.TrimSuffix(strings.TrimSuffix(entry, "/"), ".")
+	if entry == "" || len(entry) > 253 || strings.ContainsAny(entry, "/*?#@:[] ") {
+		return "", fmt.Errorf("%q is not a private-network host: use one exact host name such as intranet.example.com (no wildcard, no port)", entry)
+	}
+	host, err := canonicalHost(entry)
+	if err != nil {
+		return "", fmt.Errorf("%q is not a host name", entry)
+	}
+	if net.ParseIP(host) != nil {
+		return "", fmt.Errorf("%q is an address: private-network hosts are approved by name", entry)
+	}
+	if isLoopbackName(host) || !strings.Contains(host, ".") {
+		return "", fmt.Errorf("%q is not a private-network host: use a full host name such as intranet.example.com", entry)
+	}
+	return host, nil
+}
+
+// approvablePrivateIP: a private-network address the person may approve a
+// host name for: RFC 1918, carrier-grade NAT (100.64.0.0/10: tailnets, and
+// the synthetic addresses of Zscaler-like clients), the benchmarking range
+// fake-IP proxies use (198.18.0.0/15) and IPv6 unique-local. Loopback, the
+// unspecified address, link-local (cloud metadata) and multicast are not.
+func approvablePrivateIP(ip net.IP) bool {
+	if v4 := embeddedIPv4(ip); v4 != nil {
+		ip = v4
+	}
+	if ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsMulticast() {
+		return false
+	}
+	if v4 := ip.To4(); v4 != nil && v4[0] == 0 {
+		return false
+	}
+	if ip.IsPrivate() {
+		return true
+	}
+	for _, cidr := range []string{"100.64.0.0/10", "198.18.0.0/15"} {
+		if _, n, _ := net.ParseCIDR(cidr); n.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}

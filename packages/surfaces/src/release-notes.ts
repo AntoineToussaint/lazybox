@@ -9,6 +9,23 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-08.3',
+    date: '2026-12-08',
+    title: 'Edit earlier messages again',
+    items: [
+      { title: 'Edit earlier messages directly', body: 'Click Edit on an eligible delivered Claude or Codex prompt to revise it and continue the same conversation from that point. Editing is built in and needs no extension installation.' },
+    ],
+  },
+  {
+    id: '2026-12-08.2',
+    date: '2026-12-08',
+    title: 'Send times on sticky prompts',
+    items: [
+      { title: 'See when you sent a prompt', body: 'The preview at the top of the chat shows its send time on the right and stays visible in short windows.' },
+      { title: 'Step back through your prompts', body: 'Clicking the preview lands just above that message and shows the preceding prompt in the preview. Long answers keep the correct prompt as their jump target.' },
+    ],
+  },
+  {
     id: '2026-12-08.1',
     date: '2026-12-08',
     title: 'A snippet that finishes the workspace',

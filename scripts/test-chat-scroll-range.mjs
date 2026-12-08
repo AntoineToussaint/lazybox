@@ -82,12 +82,21 @@ for(const [name,engine] of Object.entries(engines)){
   });
   const box=await pane.boundingBox();
   await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
-  const wheel=async(delta,steps)=>{
-   for(let i=0;i<steps;i++){await page.mouse.wheel(0,delta);await page.waitForTimeout(16);}
+  // A slow machine, as CI's is: Chromium's CPU four times slower, and WebKit (which has no such switch)
+  // busy for 20 ms of every frame. For the first steps only: both defects it shows came within 70 of them.
+  const slow=async on=>{
+   if(!process.env.THROTTLE)await throttle(on?4:1);
+   if(name==='webkit')await page.evaluate(on=>{window.__idle=!on;if(!on)return;const busy=()=>{const end=performance.now()+20;while(performance.now()<end);if(!window.__idle)requestAnimationFrame(busy);};requestAnimationFrame(busy);},on);
+  };
+  const wheel=async(delta,steps,slowFor=0)=>{
+   if(slowFor)await slow(true);
+   for(let i=0;i<steps;i++){if(i===slowFor&&slowFor)await slow(false);await page.mouse.wheel(0,delta);await page.waitForTimeout(16);}
    // Until the pane holds no correction for later and has been still for 400 ms: an engine that
    // animates wheel steps (WebKit on Linux) is still scrolling after the last one, and the correction
    // a gesture kept in the spacer goes into the offset once it has stopped (data-scroll-settling).
-   await pane.evaluate(node=>new Promise(resolve=>{let seen='',since=performance.now();const tick=()=>{const now=`${node.scrollTop}/${node.scrollHeight}/${node.hasAttribute('data-scroll-settling')}`;if(now!==seen){seen=now;since=performance.now();}if(!node.hasAttribute('data-scroll-settling')&&performance.now()-since>400)resolve();else requestAnimationFrame(tick);};requestAnimationFrame(tick);}));
+   // Bounded: a pane that never settles fails here with what it was doing, not at the gate's deadline.
+   const still=await pane.evaluate(node=>new Promise(resolve=>{let seen='',since=performance.now(),changes=0;const start=performance.now();const tick=()=>{const now=`${Math.round(node.scrollTop)}/${node.scrollHeight}/${node.hasAttribute('data-scroll-settling')}`;if(now!==seen){seen=now;since=performance.now();changes++;}if(!node.hasAttribute('data-scroll-settling')&&performance.now()-since>400)resolve('');else if(performance.now()-start>20000)resolve(`not still after 20 s: offset/height/holding ${seen}, ${changes} changes`);else requestAnimationFrame(tick);};requestAnimationFrame(tick);}));
+   assert.equal(still,'',`${name}: the pane settles once the wheel stops`);
    return page.evaluate(()=>window.__samples.splice(0));
   };
   const check=(samples,how,{range,step,sent})=>{
@@ -114,15 +123,10 @@ for(const [name,engine] of Object.entries(engines)){
    // pane during the gesture (on Linux it animates every wheel step). Each cost hundreds of pixels.
    if(sent!==undefined)assert.ok(Math.abs(travelled+sent)<=20,`${name}: ${how}: what the reader looks at travels with the wheel (${Math.round(travelled)} px for ${-sent} px of wheel)`);
   };
-  // Up through history nobody has seen: heights are estimates until the rows mount. On a slow
-  // machine, as CI's is: Chromium's CPU four times slower, and WebKit (which has no such switch)
-  // busy for 20 ms of every frame. A refined estimate then lands while the reader is near the end
-  // of the range, and rows mount while wheel steps are still in flight.
-  if(!process.env.THROTTLE)await throttle(4);
-  if(name==='webkit')await page.evaluate(()=>{const busy=()=>{const end=performance.now()+20;while(performance.now()<end);if(!window.__idle)requestAnimationFrame(busy);};requestAnimationFrame(busy);});
-  const up=await wheel(-100,300);
-  if(!process.env.THROTTLE)await throttle(1);
-  await page.evaluate(()=>{window.__idle=true;});
+  // Up through history nobody has seen: heights are estimates until the rows mount. On a slow machine
+  // for the first 120 steps: a refined estimate then lands while the reader is near the end of the
+  // range, and rows mount while wheel steps are still in flight.
+  const up=await wheel(-100,300,120);
   await expect(latest).toBeVisible();
   check(up,'wheeling up through unseen history',{range:1.25,step:.05,sent:-100*300});
   // Back down through rows that were measured: nothing is left to estimate.

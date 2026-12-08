@@ -346,7 +346,9 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
     wheelDirection.current=undefined;wheelPaged.current=undefined;
     if(direction)intent.current=undefined;
     // Nothing has scrolled for a moment: a correction kept in the spacer can go into the offset.
+    // Still scrolling (a key's or a finger's momentum): it is tried again, never left behind.
     if(!pressed.current&&!gesturing())settleDebt(pane);
+    else if(debt.current)queueEdge.current();
     if(pressed.current||following.current)return;
     // The edges are those of the mounted rows: the spacers stand for the history beyond them.
     const {before,after}=space(),above=pane.scrollTop-before,below=pane.scrollHeight-pane.scrollTop-pane.clientHeight-after;

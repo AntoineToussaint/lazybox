@@ -235,3 +235,34 @@ export function insertText(message: string, text: string, start = message.length
   const from = Math.max(0, Math.min(start, message.length)), to = Math.max(from, Math.min(end, message.length));
   return { message: message.slice(0, from) + text + message.slice(to), caret: from + text.length };
 }
+
+/**
+ * Icons from a terminal's prompt theme (Powerline separators, Nerd Font git
+ * and folder icons) sit in Unicode's Private Use Areas: they draw only in a
+ * font that defines them, as empty boxes anywhere else, and mean nothing to
+ * an agent. A copied prompt brings them along, each standing on its own
+ * between spaces.
+ */
+const PUA = String.raw`\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}`;
+/** A run of icons standing alone: line start or a space before, a space or line end after; with the spaces around it. */
+const STANDING_ICONS = new RegExp(String.raw`(^|[ \t]+)[${PUA}]+(?:[ \t]+[${PUA}]+)*(?=[ \t]|\r?$)[ \t]*`, 'gu');
+const HAS_ICON = new RegExp(`[${PUA}]`, 'u');
+
+/**
+ * Pasted text without the prompt-theme icons that stand alone in it. An icon
+ * that is part of something (in quotes or brackets, as a prompt
+ * configuration writes them) stays, and so does every other character: only
+ * the spaces around a removed icon change, to one space, or to none at the
+ * edges of a line, so indentation and other spacing are kept. A paste
+ * without one stays byte for byte.
+ */
+export function withoutPromptGlyphs(text: string): string {
+  if (!HAS_ICON.test(text)) return text;
+  return text.split('\n').map(line => line.replace(STANDING_ICONS, (match, before: string, offset: number) => {
+    const end = offset + match.length;
+    const atStart = offset === 0, atEnd = end >= line.length || line.slice(end) === '\r';
+    // At the line's start the indentation in front stays; at its end nothing is left behind.
+    if (atStart) return before;
+    return atEnd ? '' : ' ';
+  })).join('\n');
+}

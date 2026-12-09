@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { highlightCode } from '../packages/surfaces/src/syntax-highlight.ts';
-import { PASTE_BOX_CHARS, PASTE_BOX_LINES, admitFiles, attachmentLanguage, boxIcon, boxKind, boxSubtitle, deliveryNote, detectLanguage, insertText, isPastedName, languageOfName, lineCount, moveItem, pastedTextFile, pastedTextOf, pdfPageCount, replaceText, restorePastedText, shouldBoxPaste, textSummary } from '../packages/surfaces/src/attachment-boxes.ts';
+import { PASTE_BOX_CHARS, PASTE_BOX_LINES, admitFiles, attachmentLanguage, boxIcon, boxKind, boxSubtitle, deliveryNote, detectLanguage, insertText, isPastedName, languageOfName, lineCount, moveItem, pastedTextFile, pastedTextOf, pdfPageCount, replaceText, restorePastedText, shouldBoxPaste, textSummary, withoutPromptGlyphs } from '../packages/surfaces/src/attachment-boxes.ts';
 
 test('a paste becomes a box past 800 characters or 12 lines, not at them', () => {
   assert.equal(PASTE_BOX_CHARS, 800); assert.equal(PASTE_BOX_LINES, 12);
@@ -163,4 +163,21 @@ test('quoted Python commands preserve Bash highlighting on subsequent lines', ()
     assert.match(html, /class="language-python"/);
     assert.equal(html.split('\n')[1], highlightCode(following, 'bash'));
   }
+});
+
+test('a copied prompt loses its theme icons, and nothing else does', () => {
+  // Powerline separators and Nerd Font icons, BMP and supplementary Private Use Areas, standing between spaces.
+  const prompt = 'I want to run:  alex  …/projects/demo \u{f0219}  ./run-tool ask "What items do I have?"';
+  assert.equal(withoutPromptGlyphs(prompt), 'I want to run: alex …/projects/demo ./run-tool ask "What items do I have?"');
+  // At a line's edges the icons go with the space beside them; a line without one is untouched.
+  assert.equal(withoutPromptGlyphs(' make test \n    indented  code\n'), 'make test\n    indented  code\n');
+  // Only the spaces around a removed icon change: indentation, tabs and double spaces elsewhere stay.
+  assert.equal(withoutPromptGlyphs('          print("a  b",\tname)'), '        print("a  b",\tname)');
+  assert.equal(withoutPromptGlyphs('col1\tcol2  col3\r\nnext'), 'col1\tcol2 col3\r\nnext');
+  // An icon that is part of something (a prompt configuration, quoted or bracketed) is content: kept.
+  for (const config of ['format = "[](fg:#fff)$directory[](bg:blue)"', 'symbol = " "', 'logo']) assert.equal(withoutPromptGlyphs(config), config);
+  // A paste of icons alone cleans to nothing (the composer then pastes nothing).
+  assert.equal(withoutPromptGlyphs(''), '');
+  // Emoji, box drawing, CJK and ordinary text are not prompt icons: untouched, byte for byte.
+  for (const text of ['ship it 🚀', '├── src\n└── test', '你好，世界', '  two  spaces  ', '']) assert.equal(withoutPromptGlyphs(text), text);
 });

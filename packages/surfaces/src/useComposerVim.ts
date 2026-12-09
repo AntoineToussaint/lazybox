@@ -12,7 +12,8 @@ export type ComposerVim = {
   textareaProps: {
     'data-vim-mode'?: VimMode;
     onKeyDown?(event: KeyboardEvent<HTMLTextAreaElement>): void;
-    onPaste?(event: ClipboardEvent<HTMLTextAreaElement>): void;
+    /** `text`: the paste as the composer cleaned it (the clipboard's own text when absent). */
+    onPaste?(event: ClipboardEvent<HTMLTextAreaElement>, text?: string): void;
     onSelect?(): void;
     onFocus?(): void;
   };
@@ -86,11 +87,11 @@ export function useComposerVim({ textarea, enabled, value, resetKey, reserved, o
         show(el, out.cursor);
         if (out.send) send.current();
       },
-      onPaste(event) {
+      onPaste(event, cleaned) {
         const el = event.currentTarget, current = state.current;
         if (current.mode === 'insert') return;
         event.preventDefault();
-        const text = event.clipboardData.getData('text/plain');
+        const text = cleaned ?? event.clipboardData.getData('text/plain');
         if (!text) return;
         const out = vimInsertText(current, { text: el.value, cursor: current.mode === 'visual' ? current.head : el.selectionStart }, text);
         write(el, out.text); set(out.state); show(el, out.cursor);

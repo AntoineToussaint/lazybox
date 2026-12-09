@@ -286,6 +286,14 @@ try {
     const composer = chat.getByRole('textbox', { name: 'Message', exact: true });
     const attached = chat.getByRole('list', { name: 'Attached files' });
     await expect(composer).toBeEnabled();
+    // A copied terminal prompt's theme icons (Private Use Area) are dropped; the words stay.
+    await pasteText(composer, 'I want to run: \ue0b6\ue0b6 alex \ue0b0 …/projects/demo \uf126\u{f0219} \ue0b0 ./run-tool ask');
+    await expect(composer).toHaveValue('I want to run: alex …/projects/demo ./run-tool ask');
+    // Icons alone paste nothing: the selected text stays.
+    await composer.fill('keep this'); await composer.selectText();
+    await pasteText(composer, '\ue0b0');
+    await expect(composer).toHaveValue('keep this');
+    await composer.fill('');
     const log = Array.from({ length: 40 }, (_, i) => `2026-11-17T10:31:${String(i).padStart(2, '0')}Z INFO step ${i}`).join('\n');
     await pasteText(composer, log);
     await expect(attached.getByRole('button', { name: /^Open Pasted text · 40 lines/ })).toBeVisible();
@@ -342,7 +350,7 @@ try {
     await context.close();
   }
   await drainPageErrors(errors);assert.deepEqual(errors, []);
-  console.log('PASS: standalone, detached and embedded chat file drops; exact text/binary payloads; retry identity; no auto-send; size/count/total limits; folder and ended-session rejection; text drops unaffected; pasted text, image and PDF boxes sent in order to Codex and ACP conversations with how each agent got them; the phone layout. Fake RPC, no credentials or inference.');
+  console.log('PASS: prompt-theme icons dropped from a paste; standalone, detached and embedded chat file drops; exact text/binary payloads; retry identity; no auto-send; size/count/total limits; folder and ended-session rejection; text drops unaffected; pasted text, image and PDF boxes sent in order to Codex and ACP conversations with how each agent got them; the phone layout. Fake RPC, no credentials or inference.');
 } finally {
   await browser?.close(); await server.close(); await fixture.close();
 }

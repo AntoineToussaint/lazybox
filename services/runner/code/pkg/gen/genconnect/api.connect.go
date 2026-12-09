@@ -336,6 +336,9 @@ const (
 	// RunnerServicePreviewLinkProcedure is the fully-qualified name of the RunnerService's PreviewLink
 	// RPC.
 	RunnerServicePreviewLinkProcedure = "/lazybox.bench.v1.RunnerService/PreviewLink"
+	// RunnerServiceReportHomeRunProcedure is the fully-qualified name of the RunnerService's
+	// ReportHomeRun RPC.
+	RunnerServiceReportHomeRunProcedure = "/lazybox.bench.v1.RunnerService/ReportHomeRun"
 	// RunnerServiceCloseSessionProcedure is the fully-qualified name of the RunnerService's
 	// CloseSession RPC.
 	RunnerServiceCloseSessionProcedure = "/lazybox.bench.v1.RunnerService/CloseSession"
@@ -1060,6 +1063,14 @@ type RunnerServiceClient interface {
 	// asks for the preview. No cookies, no scripts; never this machine or a
 	// private network. The owner only: never an agent or a paired phone.
 	PreviewLink(context.Context, *connect.Request[gen.PreviewLinkRequest]) (*connect.Response[gen.LinkPreview], error)
+	// Owner only. A command the person ran from a "Run in <repo> home" button
+	// finished: Lazybox tells the conversation, as a message Lazybox wrote (a
+	// home_run_finished origin, shown as an event, never as the person's
+	// words), queued behind a turn in progress. The Runner writes the agent's
+	// text from the command, its exit code, where it ran and the captured
+	// output (its last 8000 characters). operation_id makes it idempotent: a
+	// retry with the same key and report delivers nothing new.
+	ReportHomeRun(context.Context, *connect.Request[gen.ReportHomeRunRequest]) (*connect.Response[gen.HomeRunReport], error)
 	CloseSession(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.SessionResponse], error)
 	StopSessionResources(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.SessionResponse], error)
 	DeleteConversation(context.Context, *connect.Request[gen.DeleteConversationRequest]) (*connect.Response[gen.DeleteConversationResponse], error)
@@ -2114,6 +2125,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+RunnerServicePreviewLinkProcedure,
 			connect.WithSchema(runnerServiceMethods.ByName("PreviewLink")),
+			connect.WithClientOptions(opts...),
+		),
+		reportHomeRun: connect.NewClient[gen.ReportHomeRunRequest, gen.HomeRunReport](
+			httpClient,
+			baseURL+RunnerServiceReportHomeRunProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ReportHomeRun")),
 			connect.WithClientOptions(opts...),
 		),
 		closeSession: connect.NewClient[gen.SessionRequest, gen.SessionResponse](
@@ -3231,6 +3248,7 @@ type runnerServiceClient struct {
 	apply                        *connect.Client[gen.ApplyRequest, gen.Receipt]
 	readAttachment               *connect.Client[gen.ReadAttachmentRequest, gen.AttachmentContent]
 	previewLink                  *connect.Client[gen.PreviewLinkRequest, gen.LinkPreview]
+	reportHomeRun                *connect.Client[gen.ReportHomeRunRequest, gen.HomeRunReport]
 	closeSession                 *connect.Client[gen.SessionRequest, gen.SessionResponse]
 	stopSessionResources         *connect.Client[gen.SessionRequest, gen.SessionResponse]
 	deleteConversation           *connect.Client[gen.DeleteConversationRequest, gen.DeleteConversationResponse]
@@ -3909,6 +3927,11 @@ func (c *runnerServiceClient) ReadAttachment(ctx context.Context, req *connect.R
 // PreviewLink calls lazybox.bench.v1.RunnerService.PreviewLink.
 func (c *runnerServiceClient) PreviewLink(ctx context.Context, req *connect.Request[gen.PreviewLinkRequest]) (*connect.Response[gen.LinkPreview], error) {
 	return c.previewLink.CallUnary(ctx, req)
+}
+
+// ReportHomeRun calls lazybox.bench.v1.RunnerService.ReportHomeRun.
+func (c *runnerServiceClient) ReportHomeRun(ctx context.Context, req *connect.Request[gen.ReportHomeRunRequest]) (*connect.Response[gen.HomeRunReport], error) {
+	return c.reportHomeRun.CallUnary(ctx, req)
 }
 
 // CloseSession calls lazybox.bench.v1.RunnerService.CloseSession.
@@ -4974,6 +4997,14 @@ type RunnerServiceHandler interface {
 	// asks for the preview. No cookies, no scripts; never this machine or a
 	// private network. The owner only: never an agent or a paired phone.
 	PreviewLink(context.Context, *connect.Request[gen.PreviewLinkRequest]) (*connect.Response[gen.LinkPreview], error)
+	// Owner only. A command the person ran from a "Run in <repo> home" button
+	// finished: Lazybox tells the conversation, as a message Lazybox wrote (a
+	// home_run_finished origin, shown as an event, never as the person's
+	// words), queued behind a turn in progress. The Runner writes the agent's
+	// text from the command, its exit code, where it ran and the captured
+	// output (its last 8000 characters). operation_id makes it idempotent: a
+	// retry with the same key and report delivers nothing new.
+	ReportHomeRun(context.Context, *connect.Request[gen.ReportHomeRunRequest]) (*connect.Response[gen.HomeRunReport], error)
 	CloseSession(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.SessionResponse], error)
 	StopSessionResources(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.SessionResponse], error)
 	DeleteConversation(context.Context, *connect.Request[gen.DeleteConversationRequest]) (*connect.Response[gen.DeleteConversationResponse], error)
@@ -6024,6 +6055,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		RunnerServicePreviewLinkProcedure,
 		svc.PreviewLink,
 		connect.WithSchema(runnerServiceMethods.ByName("PreviewLink")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceReportHomeRunHandler := connect.NewUnaryHandler(
+		RunnerServiceReportHomeRunProcedure,
+		svc.ReportHomeRun,
+		connect.WithSchema(runnerServiceMethods.ByName("ReportHomeRun")),
 		connect.WithHandlerOptions(opts...),
 	)
 	runnerServiceCloseSessionHandler := connect.NewUnaryHandler(
@@ -7240,6 +7277,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceReadAttachmentHandler.ServeHTTP(w, r)
 		case RunnerServicePreviewLinkProcedure:
 			runnerServicePreviewLinkHandler.ServeHTTP(w, r)
+		case RunnerServiceReportHomeRunProcedure:
+			runnerServiceReportHomeRunHandler.ServeHTTP(w, r)
 		case RunnerServiceCloseSessionProcedure:
 			runnerServiceCloseSessionHandler.ServeHTTP(w, r)
 		case RunnerServiceStopSessionResourcesProcedure:
@@ -7991,6 +8030,10 @@ func (UnimplementedRunnerServiceHandler) ReadAttachment(context.Context, *connec
 
 func (UnimplementedRunnerServiceHandler) PreviewLink(context.Context, *connect.Request[gen.PreviewLinkRequest]) (*connect.Response[gen.LinkPreview], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.PreviewLink is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ReportHomeRun(context.Context, *connect.Request[gen.ReportHomeRunRequest]) (*connect.Response[gen.HomeRunReport], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ReportHomeRun is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) CloseSession(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.SessionResponse], error) {

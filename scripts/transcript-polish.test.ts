@@ -38,6 +38,12 @@ test('every kind of message Lazybox writes maps to an icon, a tone and one line'
   assert.equal(ask.line, 'Codex asked Claude: why a mutex?');
   assert.equal(ask.sentBy, 'Codex’s message, as Lazybox gave it to Claude');
   assert.equal(systemEventView({ kind: 'something_new', summary: 'A future event', detail: '', copy: '', from: '' }).icon, 'sparkle', 'an unknown kind still shows, plainly');
+  // A command the person ran from a home: Lazybox's event, its tone from how the command ended.
+  const home = (detail: string) => systemEventView({ kind: 'home_run_finished', summary: '`git pull --ff-only` failed in api home', detail, copy: '', from: '' }, 'Claude');
+  assert.deepEqual([home('exit 1').icon, home('exit 1').tone, home('exit 1').line, home('exit 1').detail, home('exit 1').sentBy], ['terminal', 'warn', '`git pull --ff-only` failed in api home', 'exit 1', 'What Lazybox told Claude']);
+  assert.equal(home('exit 0').tone, 'ok');
+  assert.equal(home('').tone, 'neutral', 'an unknown exit status is neither');
+  assert.equal(systemEventView({ kind: 'home_run_finished', summary: '', detail: '', copy: '', from: '' }).line, 'A command you ran from this conversation ended');
   assert.equal(messageOrigin({ kind: '' }), undefined);
   assert.equal(messageOrigin('review'), undefined);
   assert.deepEqual(messageOrigin({ kind: 'review_findings', summary: 'Codex review · 3 findings sent' }), { kind: 'review_findings', summary: 'Codex review · 3 findings sent', detail: '', copy: '', from: '' });

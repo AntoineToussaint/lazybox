@@ -211,11 +211,3 @@ export function placeFor(target: HomeTarget, repositories: readonly HomeReposito
 export function placeLabel(place: HomePlace): string {
   return place.kind === 'user' ? 'Run in your home folder' : place.kind === 'repository' ? `Run in ${place.repository.name} home` : `Run in ${place.name} home`;
 }
-
-/** What "Tell <agent> it's done" sends: the command, and its exit status when the shell said. */
-export function doneMessage(command: string, exitCode?: number): string {
-  const how = exitCode === 0 ? 'completed successfully' : exitCode === undefined ? 'finished' : `failed (exit ${exitCode})`;
-  if (!command.includes('\n') && !command.includes('`')) return `\`${command}\` ${how}.`;
-  const fence = command.includes('```') ? '````' : '```';
-  return `The command ${how}.\n\n${fence}sh\n${command}\n${fence}`;
-}

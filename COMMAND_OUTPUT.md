@@ -303,10 +303,17 @@ terminal (`needsTerminal` in `home-run.ts`: a login, `auth`, a sign-in,
 `--no-launch-browser`). The shell marks each command line's end (OSC
 133;D;<status>, agentshell's zsh integration); the Runner counts the marks on
 the terminal (`TerminalStatus.command_ends`, `last_command_status`), so the
-block says *Finished · exit N*. A handoff started by **Run** sends the
-command and exit status to the conversation automatically. **Tell the agent
-it’s done** is available for edited or pasted commands and for a report that
-could not be delivered. The report contains no terminal output.
+block says *Finished · exit N*. A handoff started by **Run** reports the
+command, where it ran and its exit status automatically; **Tell the agent
+it’s done** does it for edited or pasted commands and for a report that
+could not be delivered. The client reports through `ReportHomeRun` (owner
+only, idempotent on the run's report id) and the Runner writes the message
+(`runner/home_run.go`): a message Lazybox wrote, origin `home_run_finished`,
+shown as *Your command ended* (`` `git pull` failed in api home · exit 1 ``,
+ok or warn by the exit) in the queue behind a busy turn and in the
+conversation, never as the person's words, so it offers no Edit or Request
+delegation. A failed run's report carries the terminal's last lines (at most
+40, 4000 characters, read back from the shell's retained output).
 
 Inline code that reads as a command (`make lint`, `bin/devbox check`, or a
 bare subcommand such as `build` next to a program the message runs by path,

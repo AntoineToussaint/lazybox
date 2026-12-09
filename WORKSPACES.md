@@ -320,9 +320,12 @@ terminal app (`open` at the folder, the command copied) and Copy. A repository w
 and run"). A global tool's login (`gcloud`, `aws`, `gh`…) goes to the home
 folder. When the shell's command-end mark arrives (`TerminalStatus.command_ends`,
 see [command output](COMMAND_OUTPUT.md)), the button says *Finished · exit N*.
-A command launched directly by the handoff’s Run button sends its exit status
-to the conversation automatically. Pasted commands and unsuccessful reports
-offer **Tell the agent it’s done**.
+A command launched directly by the handoff’s Run button reports its exit
+status to the conversation automatically. Pasted commands and unsuccessful
+reports offer **Tell the agent it’s done**. Either way Lazybox writes the
+message (`ReportHomeRun`, origin `home_run_finished`): the conversation shows
+it as Lazybox's event, *`make playground` finished in api home · exit 0*,
+never as something the person typed ([command output](COMMAND_OUTPUT.md)).
 
 **Update to latest main.** `UpdateRepositoryHome` (owner only; the row, its ⋯
 menu, `lazybox repo home <name> --update`) fetches origin with the person's own

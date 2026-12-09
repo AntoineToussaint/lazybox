@@ -67,6 +67,8 @@ export async function startRunnerFixture() {
   const lessons = { proposals: [], reviews: [], githubConnected: false, nextPull: 1 };
   // Messages a conversation accepted while at a subscription limit, by operation.
   const waitingMessages=new WeakMap();
+  // Home-run reports already delivered, by operation: a retry is the same report (runner/home_run.go).
+  const homeRunReports=new Map();
   // A saved conversation without a channel: one line per execution of its lineage, and a sub-agent's line.
   const lineageEvents=sessionId=>{const lineage=[];let id=sessionId;while(id&&!lineage.includes(id)){lineage.unshift(id);id=sessions.find(s=>s.id===id)?.previousExecutionId;}return lineage.flatMap((id,index)=>[{cursor:String(index*2+1),event:{type:'message_delta',text:`Retained conversation for ${id}`,sessionReference:id}},{cursor:String(index*2+2),event:{type:'message_delta',text:'CHILD_PRIVATE_TRANSCRIPT',agentId:'child-review',parentAgentId:'root'}}]);};
   // ReadSessionTail's answer, as the Runner pages a timeline. `tailReadDelayMs` slows each read.
@@ -1559,6 +1561,24 @@ actions:
         // Like the Runner, which journals every message it accepts; opt-in (runner.journalMessages) so tests that count events keep theirs.
         else if(session&&body.message&&runner.journalMessages)eventStreams.get(session.id)?.push({type:'operation_accepted',operationId:body.operationId,text:body.message.text||''});
         return json({ operationId: body.operationId, delivery: 'accepted' });
+      }
+      // Like the Runner (runner/home_run.go): a command the person ran from a home ended. Lazybox writes
+      // the message, with its origin (never the person's), once per report id; it waits in the queue
+      // behind a busy turn (a test opts in with session.queuedMessages), else it is journaled at once.
+      case 'ReportHomeRun': {
+        mutations.push({method,body});
+        const session=sessions.find(s=>s.id===body.sessionId);if(!session)return error('not_found','Session not found');
+        if(!body.operationId||!String(body.command||'').trim())return error('invalid_argument','invalid home-run report: a report id and the command are required');
+        const operationId='home-run-'+body.operationId;
+        if(homeRunReports.has(operationId))return json({delivery:homeRunReports.get(operationId)});
+        const exit=body.exitCode,verb=exit===undefined?'ended':exit===0?'finished':'failed';
+        const origin={kind:'home_run_finished',summary:`\`${body.command}\` ${verb}${body.place?` in ${body.place}`:''}`,detail:exit===undefined?'':`exit ${exit}`,copy:'',from:''};
+        const text=`[Lazybox] The person ran a command you handed them, in ${body.place||"the person's terminal"}, and it ended. Lazybox wrote this, not the person.\n\n\`\`\`sh\n${body.command}\n\`\`\`${body.output?`\n\n${body.output}`:''}`;
+        const queued=!!session.busy&&Array.isArray(session.queuedMessages);
+        if(queued){session.queuedMessages.push({operationId,text:text.slice(0,280),queuedAtUnixMillis:String(Date.now()),origin});session.queued=session.queuedMessages.length;}
+        eventStreams.get(session.id)?.push({type:'operation_accepted',operationId,text,providerDataJson:originData(origin)});
+        homeRunReports.set(operationId,queued?'queued':'delivered');
+        return json({delivery:homeRunReports.get(operationId)});
       }
       // What a site offers for a link: runner.linkPreviews, by address (a value or a function of the request).
       case 'PreviewLink': {

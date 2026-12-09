@@ -32,7 +32,7 @@ func TestHomeRunResultIsALazyboxMessageDeliveredOnce(t *testing.T) {
 	native := f.fake.Session
 	owner := bearer(timeout(t), ownerToken)
 	exit := int32(1)
-	request := &pb.ReportHomeRunRequest{SessionId: e.ID, OperationId: "4b1c3a52-report", Command: "git pull --ff-only", ExitCode: &exit, Place: "platform-obin-environment home", Output: "Terminal output (last lines)\n> fatal: Not possible to fast-forward, aborting."}
+	request := &pb.ReportHomeRunRequest{SessionId: e.ID, OperationId: "4b1c3a52-report", Command: "git pull --ff-only", ExitCode: &exit, Place: "api home", Output: "Terminal output (last lines)\n> fatal: Not possible to fast-forward, aborting."}
 
 	// Neither the agent nor anyone without the owner's credential reports one.
 	if _, err := f.client.ReportHomeRun(bearer(timeout(t), agentToken(t, native.Open.Env)), request); status.Code(err) != codes.PermissionDenied {
@@ -54,7 +54,7 @@ func TestHomeRunResultIsALazyboxMessageDeliveredOnce(t *testing.T) {
 		t.Fatalf("queue: %+v %v", view, err)
 	}
 	origin := view.Session.QueuedMessages[0].Origin
-	if origin.GetKind() != agent.OriginHomeRunFinished || origin.GetSummary() != "`git pull --ff-only` failed in platform-obin-environment home" || origin.GetDetail() != "exit 1" {
+	if origin.GetKind() != agent.OriginHomeRunFinished || origin.GetSummary() != "`git pull --ff-only` failed in api home" || origin.GetDetail() != "exit 1" {
 		t.Fatalf("the queued report is not a Lazybox event: %+v", origin)
 	}
 	// A retry of the same report is the same message; the same id with
@@ -83,7 +83,7 @@ func TestHomeRunResultIsALazyboxMessageDeliveredOnce(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the report never reached the agent")
 	}
-	for _, want := range []string{"[Lazybox]", "Lazybox wrote this, not the person", "platform-obin-environment home", "it failed (exit 1)", "```sh\ngit pull --ff-only\n```", "fatal: Not possible to fast-forward"} {
+	for _, want := range []string{"[Lazybox]", "Lazybox wrote this, not the person", "api home", "it failed (exit 1)", "```sh\ngit pull --ff-only\n```", "fatal: Not possible to fast-forward"} {
 		if !strings.Contains(message.Text, want) {
 			t.Errorf("the agent's message lacks %q:\n%s", want, message.Text)
 		}

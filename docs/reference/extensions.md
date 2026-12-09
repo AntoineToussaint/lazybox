@@ -126,11 +126,14 @@ typed report (below), and **Settings → Learning** gathers every proposal.
 
 **With the person, when closing work.** While it is on, the **Archive
 workspace**, **Delete workspace** and **Archive conversation** dialogs offer
-**Review this work for lessons first**. Choosing it archives and deletes
-nothing: it opens a review conversation, **Lessons from <workspace or
-conversation>**, and the work stays as it is. The review is a normal agent
-conversation in the same workspace, so it can read the repositories. It runs on
-the reviewed work's subscription, model and gateway, with permission **Ask**.
+**Start a Compound Engineering Session first**. Choosing it archives and
+deletes nothing: it opens a review conversation, **Lessons from <workspace or
+conversation>**, and the work stays as it is until the person finishes the
+close from that conversation. The review is a normal agent conversation in the
+same workspace, so it can read the repositories. It runs on the reviewed work's
+subscription, model, gateway and permission, so it can write its report
+without asking at every step; a read-only work's review gets the Runner's
+default permission instead, since a review that cannot write cannot publish.
 Its first message, from Lazybox, carries the evidence the silent review reads:
 recent conversation excerpts, and each repository's `AGENTS.md` and the nested
 ones the work names. It asks the agent to summarise what happened, propose
@@ -143,11 +146,11 @@ Runner refuses a version that does not validate and names the reason, so the
 agent fixes it and puts it again. A review with no lesson publishes outcome
 `no-lessons`. The brief lists the lessons the person rejected, so they are not
 proposed again. A
-bar above the review conversation, **Review done? Finish closing …**, opens
+bar above the review conversation, **Session done? Finish closing …**, opens
 the close's own dialog (**Archive workspace…**, **Delete workspace…** or
 **Archive conversation…**), without offering the review again. Archiving the
 workspace from it ends the review conversation first, as archiving waits for
-the workspace's agents. **Review for lessons**, in a workspace's and a
+the workspace's agents. **Compound Engineering Session**, in a workspace's and a
 conversation's menus and in the command palette, starts the same review at
 any time. Asking again for the same work opens the review already started.
 The Runner refuses `StartLessonReview` while the extension or its grant is

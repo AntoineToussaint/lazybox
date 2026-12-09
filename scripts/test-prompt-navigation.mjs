@@ -77,16 +77,21 @@ try{
  // Windows resize from their corner; a yes/no confirmation keeps its size; the attachment text viewer resizes too.
  {const resize=await page.evaluate(()=>Object.fromEntries([['window','draggable-dialog'],['confirm','draggable-dialog confirm-dialog'],['text','text-viewer']].map(([name,cls])=>{const d=document.createElement('dialog');d.className=cls;d.setAttribute('open','');document.body.append(d);const r=getComputedStyle(d).resize;d.remove();return [name,r];})));
   assert.deepEqual(resize,{window:'both',confirm:'none',text:'both'});}
- // A window resized from its corner grows under the pointer (it is pinned, not grown on both sides), and opens again at its own size.
+ // A press on a window's resize corner pins it where it is, so as it grows (the browser's own resizing,
+ // which a synthetic drag does not drive on every engine) its left edge stays and its corner follows;
+ // opened again, it has its own size.
  await page.keyboard.press('Escape');
  {const tools=page.getByRole('button',{name:'View tools and activity'}).first();await tools.click();
   const dialog=page.getByRole('dialog',{name:'Tools and activity'});await expect(dialog).toBeVisible();
   const before=await dialog.boundingBox();
-  await page.mouse.move(before.x+before.width-5,before.y+before.height-5);await page.mouse.down();
-  await page.mouse.move(before.x+before.width+115,before.y+before.height+35,{steps:8});await page.mouse.up();
+  await page.mouse.move(before.x+before.width-5,before.y+before.height-5);await page.mouse.down();await page.mouse.up();
+  const pinned=await dialog.evaluate(n=>({margin:n.style.margin,left:n.style.left,top:n.style.top}));
+  assert.equal(pinned.margin,'0px','a press on the corner pins the window (no auto margin)');
+  assert.ok(Math.abs(parseFloat(pinned.left)-before.x)<2,`pinned where it was: ${pinned.left} vs ${before.x}`);
+  await dialog.evaluate((n,w)=>{n.style.width=`${w}px`;},before.width+120);
   const after=await dialog.boundingBox();
-  assert.ok(Math.abs(after.x-before.x)<2,`resizing moved the window's left edge: ${before.x} → ${after.x}`);
-  assert.ok(Math.abs((after.x+after.width)-(before.x+before.width+120))<8,`the corner did not follow the pointer: right edge ${before.x+before.width} → ${after.x+after.width}`);
+  assert.ok(Math.abs(after.x-before.x)<2,`growing moved the window's left edge: ${before.x} → ${after.x}`);
+  assert.ok(Math.abs((after.x+after.width)-(before.x+before.width+120))<2,'its right edge grows with it');
   await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);
   await tools.click();await expect(dialog).toBeVisible();
   assert.ok(Math.abs((await dialog.boundingBox()).width-before.width)<2,'a window opened again keeps a size it was given');

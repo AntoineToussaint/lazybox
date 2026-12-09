@@ -12000,11 +12000,14 @@ func (*OpenRepositoryHomeResponse) Descriptor() ([]byte, []int) {
 }
 
 type AddLocalRepositoryRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Path          string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Path  string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	Name  string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// The person agreed to make a plain folder (or a Git repository with no
+	// commit yet) a repository first: git init and a first commit of its files.
+	MakeRepository bool `protobuf:"varint,3,opt,name=make_repository,json=makeRepository,proto3" json:"make_repository,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *AddLocalRepositoryRequest) Reset() {
@@ -12049,6 +12052,13 @@ func (x *AddLocalRepositoryRequest) GetName() string {
 		return x.Name
 	}
 	return ""
+}
+
+func (x *AddLocalRepositoryRequest) GetMakeRepository() bool {
+	if x != nil {
+		return x.MakeRepository
+	}
+	return false
 }
 
 type AddLocalRepositoryResponse struct {
@@ -32203,9 +32213,12 @@ type RepositoryCandidate struct {
 	Identity string `protobuf:"bytes,1,opt,name=identity,proto3" json:"identity,omitempty"`
 	Name     string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	// workspace, registered, local, github or folder.
-	Source        string `protobuf:"bytes,3,opt,name=source,proto3" json:"source,omitempty"`
-	LocalPath     string `protobuf:"bytes,4,opt,name=local_path,json=localPath,proto3" json:"local_path,omitempty"`
-	Score         int32  `protobuf:"varint,5,opt,name=score,proto3" json:"score,omitempty"`
+	Source    string `protobuf:"bytes,3,opt,name=source,proto3" json:"source,omitempty"`
+	LocalPath string `protobuf:"bytes,4,opt,name=local_path,json=localPath,proto3" json:"local_path,omitempty"`
+	Score     int32  `protobuf:"varint,5,opt,name=score,proto3" json:"score,omitempty"`
+	// local_path is a folder that is not a Git repository yet: adding it makes
+	// it one (AddLocalRepositoryRequest.make_repository).
+	PlainFolder   bool `protobuf:"varint,6,opt,name=plain_folder,json=plainFolder,proto3" json:"plain_folder,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -32273,6 +32286,13 @@ func (x *RepositoryCandidate) GetScore() int32 {
 		return x.Score
 	}
 	return 0
+}
+
+func (x *RepositoryCandidate) GetPlainFolder() bool {
+	if x != nil {
+		return x.PlainFolder
+	}
+	return false
 }
 
 type RequestRepositoryRequest struct {
@@ -44769,10 +44789,11 @@ const file_api_proto_rawDesc = "" +
 	"\x19OpenRepositoryHomeRequest\x12#\n" +
 	"\rrepository_id\x18\x01 \x01(\tR\frepositoryId\x12\x10\n" +
 	"\x03app\x18\x02 \x01(\tR\x03app\"\x1c\n" +
-	"\x1aOpenRepositoryHomeResponse\"C\n" +
+	"\x1aOpenRepositoryHomeResponse\"l\n" +
 	"\x19AddLocalRepositoryRequest\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\"Z\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12'\n" +
+	"\x0fmake_repository\x18\x03 \x01(\bR\x0emakeRepository\"Z\n" +
 	"\x1aAddLocalRepositoryResponse\x12<\n" +
 	"\n" +
 	"repository\x18\x01 \x01(\v2\x1c.lazybox.bench.v1.RepositoryR\n" +
@@ -46474,14 +46495,15 @@ const file_api_proto_rawDesc = "" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
 	"\x06branch\x18\x03 \x01(\tR\x06branch\x12I\n" +
 	"\frepositories\x18\x04 \x03(\v2%.lazybox.bench.v1.WorkspaceRepositoryR\frepositories\x12?\n" +
-	"\brequests\x18\x05 \x03(\v2#.lazybox.bench.v1.RepositoryRequestR\brequests\"\x92\x01\n" +
+	"\brequests\x18\x05 \x03(\v2#.lazybox.bench.v1.RepositoryRequestR\brequests\"\xb5\x01\n" +
 	"\x13RepositoryCandidate\x12\x1a\n" +
 	"\bidentity\x18\x01 \x01(\tR\bidentity\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
 	"\x06source\x18\x03 \x01(\tR\x06source\x12\x1d\n" +
 	"\n" +
 	"local_path\x18\x04 \x01(\tR\tlocalPath\x12\x14\n" +
-	"\x05score\x18\x05 \x01(\x05R\x05score\"g\n" +
+	"\x05score\x18\x05 \x01(\x05R\x05score\x12!\n" +
+	"\fplain_folder\x18\x06 \x01(\bR\vplainFolder\"g\n" +
 	"\x18RequestRepositoryRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x14\n" +

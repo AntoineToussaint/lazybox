@@ -74,6 +74,9 @@ type RepositoryCandidate struct {
 	Source    string `json:"source"`
 	LocalPath string `json:"localPath,omitempty"`
 	Score     int    `json:"score"`
+	// PlainFolder: LocalPath is not a Git repository yet; adding it makes it
+	// one, with the person's agreement on the request card.
+	PlainFolder bool `json:"plainFolder,omitempty"`
 }
 
 // WorkspaceRepository is one repository of a workspace.
@@ -332,6 +335,23 @@ func (b *Bench) workspaceMember(m collections.Member) WorkspaceRepository {
 	return WorkspaceRepository{Name: m.Name, Path: m.Path, Branch: m.Branch, Identity: b.Collections.RepositoryIdentity(m.RepositoryID), Ready: m.Ready, Home: home, RepositoryID: m.RepositoryID}
 }
 
+// localQueryPath is the folder a request names: an absolute path, or one
+// under the home folder written as ~/…; "" for anything else.
+func localQueryPath(query string) string {
+	query = strings.TrimSpace(query)
+	if query == "~" || strings.HasPrefix(query, "~/") {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return ""
+		}
+		query = filepath.Join(home, strings.TrimPrefix(query, "~"))
+	}
+	if !filepath.IsAbs(query) {
+		return ""
+	}
+	return filepath.Clean(query)
+}
+
 // gitRoot is the git repository a local path is in, or "".
 func gitRoot(path string) string {
 	info, err := os.Stat(path)
@@ -360,9 +380,15 @@ func (b *Bench) matchRepository(ctx context.Context, query string) ([]Repository
 	}
 	var out []RepositoryCandidate
 	matched := repositorycatalog.Match(rows, query, maxRepositoryCandidates)
-	if filepath.IsAbs(query) && (len(matched) == 0 || matched[0].Score < 95) {
-		// A git folder the catalog does not know yet: the person can still add it.
-		if root := gitRoot(filepath.Clean(query)); root != "" {
+	if path := localQueryPath(query); path != "" && (len(matched) == 0 || matched[0].Score < 95) {
+		// A folder the catalog does not know yet: the person can still add it.
+		if b.Collections.PlainFolder(ctx, path) {
+			// Not a repository yet (or one without a commit): the person can
+			// still add it, and adding makes it one.
+			if canonical, err := filepath.EvalSymlinks(path); err == nil {
+				out = append(out, RepositoryCandidate{Name: filepath.Base(canonical), Source: "folder", LocalPath: canonical, Score: 100, PlainFolder: true})
+			}
+		} else if root := gitRoot(path); root != "" {
 			out = append(out, RepositoryCandidate{Name: filepath.Base(root), Source: "folder", LocalPath: root, Score: 100})
 		}
 	}

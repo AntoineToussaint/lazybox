@@ -298,6 +298,19 @@ func TestRepositoryRequestValidationAndPersistence(t *testing.T) {
 	if top, ok := r.Match(); !ok || top.Source != "folder" || top.LocalPath != folder || top.Identity != "" {
 		t.Fatalf("%+v", r.Candidates)
 	}
+	// A plain folder (no Git) is offered too, marked so adding it makes it a
+	// repository first; it used to be dropped silently.
+	plain := t.TempDir()
+	if err := os.WriteFile(filepath.Join(plain, "notes.md"), []byte("notes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	canonical, _ := filepath.EvalSymlinks(plain)
+	if top, ok := f.ask(t, plain, "a plain folder").Match(); !ok || top.Source != "folder" || top.LocalPath != canonical || !top.PlainFolder || top.Name != filepath.Base(canonical) {
+		t.Fatalf("plain folder not offered: %+v", top)
+	}
+	if _, err := os.Stat(filepath.Join(plain, ".git")); err == nil {
+		t.Fatal("asking made the folder a repository; only the person's Add may")
+	}
 	// Requests outlive the Runner.
 	reopened, err := openRepositoryRequests(f.b.repositoryRequests.path)
 	if err != nil {

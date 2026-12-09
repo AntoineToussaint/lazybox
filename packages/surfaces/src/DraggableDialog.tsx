@@ -116,7 +116,8 @@ export const DraggableDialog = forwardRef<HTMLDialogElement, ComponentPropsWitho
       props.onPointerDown?.(event);
       if (event.defaultPrevented || event.button !== 0 || !event.isPrimary) return;
       const node = event.currentTarget;
-      if (event.target === node && onResizeGrip(node, event.clientX, event.clientY)) {
+      // The corner is a place, not an element: content can reach into it (and does, on some engines).
+      if (onResizeGrip(node, event.clientX, event.clientY)) {
         // Its corner: pinned where it is, so the corner follows the pointer; kept on screen once let go.
         pinForResize(node); moved.current = true; resizing.current = true;
         const done = () => {

@@ -1971,7 +1971,13 @@ message OpenRepositoryHomeRequest {
   string app = 2;
 }
 message OpenRepositoryHomeResponse {}
-message AddLocalRepositoryRequest { string path = 1; string name = 2; }
+message AddLocalRepositoryRequest {
+  string path = 1;
+  string name = 2;
+  // The person agreed to make a plain folder (or a Git repository with no
+  // commit yet) a repository first: git init and a first commit of its files.
+  bool make_repository = 3;
+}
 message AddLocalRepositoryResponse { Repository repository = 1; }
 message ListRepositoriesRequest {}
 message ListRepositoriesResponse { repeated Repository repositories = 1; }
@@ -4124,6 +4130,9 @@ message RepositoryCandidate {
   string source = 3;
   string local_path = 4;
   int32 score = 5;
+  // local_path is a folder that is not a Git repository yet: adding it makes
+  // it one (AddLocalRepositoryRequest.make_repository).
+  bool plain_folder = 6;
 }
 message RequestRepositoryRequest {
   // The asking execution; an agent may only name its own.

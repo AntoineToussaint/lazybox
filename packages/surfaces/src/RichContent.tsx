@@ -17,6 +17,7 @@ import { inlineRunItems, useRunnableBlock, useRunScope } from './code-runs';
 import { inlineCommand, pathProgramsIn, programAt } from './code-run';
 import { ConversationSourceContext, conversationSourceFromLink } from './conversation-source';
 import { headingSlug } from './docs-model';
+import { codeAddress } from './web-address';
 
 
 function Copy({text}:{text:string}) {
@@ -48,6 +49,12 @@ const components={
   return language==='mermaid'?<MermaidDiagram text={text} sourceView={mermaidSource}/>:<CodeBlock text={text} language={language} runnable offset={node?.position?.start.offset}/>;
  },
  a:({href,children}:{href?:string;children?:ReactNode})=>href&&/^https?:\/\//i.test(href)?<a href={href} target="_blank" rel="noopener noreferrer">{children}</a>:<span className="content-reference">{children}</span>,
+ // Inline code that is one web address (`http://localhost:3000/`) opens like a bare link. A
+ // block's code is drawn by `pre` above, which reads these children as text.
+ code:({className,children}:{className?:string;children?:ReactNode})=>{
+  const url=!className?codeAddress(codeText(children)):'';
+  return url?<a href={url} target="_blank" rel="noopener noreferrer"><code>{children}</code></a>:<code className={className}>{children}</code>;
+ },
  // Do not load external images from model output just by viewing a message.
  img:({alt}:{alt?:string})=><span className="content-reference">{alt||'Image reference'}</span>,
 };
@@ -94,6 +101,7 @@ export const RichContent=memo(function RichContent({text,onOpenFile,document:doc
   if (source) return <a href={href} onClick={event => { event.preventDefault(); openSource(source); }}>{children}</a>;
   const file=href&&fileReference(href);return file&&onOpenFile?<button className="file-reference" title={fileTitle} onPointerEnter={preloadEditor} onClick={event=>onOpenFile(file,event)} onContextMenu={fileMenu(file)}>{children}</button>:components.a({href,children});},
  code:({children,className,node})=>{const file=!className&&typeof children==='string'?fileReference(children,'automatic'):undefined;if(file&&onOpenFile)return <button className="file-reference inline-file" title={fileTitle} onPointerEnter={preloadEditor} onClick={event=>onOpenFile(file,event)} onContextMenu={fileMenu(file)}>{children}</button>;
+  if(!className&&typeof children==='string'&&codeAddress(children))return components.code({className,children});
   const command=run&&!className&&typeof children==='string'?inlineCommand(children,programAt(programs,node?.position?.start.offset)):'';
   return <code className={className} onContextMenu={command?contextMenu('inline-code',()=>inlineRunItems(run!.host,run!.messageId,command,run!.text,node?.position?.start.offset),{text:children,command}):undefined}>{children}</code>;}
  }}>{text}</Markdown>}</div>;

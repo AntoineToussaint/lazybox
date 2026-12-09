@@ -5,7 +5,7 @@ import { humanError } from './human-error';
 import { CardHead, editable, focusDecision, Kbd, useChatKeys, useInitialFocus } from './request-parts';
 import type { RequestCardProps } from './RequestCards';
 import { repositoryCatalog } from './repository-catalog';
-import { type RepositoryCandidateView, additionKey, pickerQuery, repositoryRequestOf, sourceLabel, sourceTag } from './repository-request-model';
+import { type RepositoryCandidateView, addDetail, additionKey, pickerQuery, repositoryRequestOf, sourceLabel, sourceTag } from './repository-request-model';
 import { shortPath } from './tool-lines';
 import { WorkspaceRepositoryDialog } from './WorkspaceRepositoryDialog';
 
@@ -34,7 +34,7 @@ export function RepositoryRequestCard({ request, api, onError, position, agentNa
   const target = view.candidates[chosen] ?? (refreshed?.request === view.id ? refreshed.candidate : undefined);
   const agent = capital(agentName);
   const rows: Row[] = [
-    ...(target ? [{ id: 'add', label: `Add ${target.name}`, detail: target.source === 'github' ? 'Clones it, then adds a worktree to this workspace' : 'Adds a worktree to this workspace', key: 'y', tone: 'allow' } as Row] : []),
+    ...(target ? [{ id: 'add', label: `Add ${target.name}`, detail: addDetail(target), key: 'y', tone: 'allow' } as Row] : []),
     ...(!target ? [{ id: 'refresh', label: 'Refresh repositories', key: 'r', tone: 'always' } as Row] : []),
     { id: 'choose', label: target ? 'Choose another…' : 'Choose a repository…', detail: 'Pick it from your repositories', key: 'c', tone: 'always' },
     { id: 'decline', label: 'Decline…', detail: `Tell ${agentName} why`, key: 'n', tone: 'deny' },
@@ -46,9 +46,11 @@ export function RepositoryRequestCard({ request, api, onError, position, agentNa
     try {
       let identity = target.identity;
       if (!identity && target.localPath) {
-        // A folder the catalog does not know yet: register it, as "Choose folder…" does.
-        setProgress(`Registering ${shortPath(target.localPath)}…`);
-        identity = (await api.addLocalRepository({ path: target.localPath, name: '' })).repository?.gitIdentity || '';
+        // A folder the catalog does not know yet: register it, as "Choose
+        // folder…" does. A plain folder becomes a Git repository first: the
+        // card's Add row says so, so pressing it is the person's agreement.
+        setProgress(target.plainFolder ? `Tracking ${shortPath(target.localPath)} with Git…` : `Registering ${shortPath(target.localPath)}…`);
+        identity = (await api.addLocalRepository({ path: target.localPath, name: '', makeRepository: !!target.plainFolder })).repository?.gitIdentity || '';
         if (!identity) throw Error('Lazybox could not register that folder as a repository.');
       }
       let added = false;

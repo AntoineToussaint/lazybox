@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { arrive, current, emptyHistory, linkHint, nextZoom, originOf, pageLabel, parseHistory, resolveAddress, searchEngine, step, titled, visit, webPage } from '../packages/surfaces/src/web-address.ts';
+import { arrive, codeAddress, current, emptyHistory, linkHint, nextZoom, originOf, pageLabel, parseHistory, resolveAddress, searchEngine, step, titled, visit, webPage } from '../packages/surfaces/src/web-address.ts';
 import { placement } from '../packages/surfaces/src/native-web-view.ts';
 
 const ddg = searchEngine('duckduckgo');
@@ -121,4 +121,12 @@ test('a native view is placed exactly over the page area, fractions and all, and
   // A menu over the part of the panel a clip hides leaves the view on screen; one over the rest does not.
   assert.ok(placement(rect(262.5, 113.25, 700.5, 760.5), viewport, [rect(920, 300, 200, 200)], false, [group]));
   assert.equal(placement(rect(262.5, 113.25, 700.5, 760.5), viewport, [rect(880, 300, 200, 200)], false, [group]), undefined);
+});
+
+test('inline code that is one web address opens like a link; other code stays code', () => {
+  assert.equal(codeAddress('http://localhost:18011/api/travel/app/'), 'http://localhost:18011/api/travel/app/');
+  assert.equal(codeAddress(' https://example.com/a?b=1 '), 'https://example.com/a?b=1');
+  for (const code of ['curl http://localhost:3000/', 'localhost:3000', 'javascript:alert(1)', 'file:///etc/passwd', 'https://user:pw@example.com/', 'http://', 'npm run dev']) {
+    assert.equal(codeAddress(code), '', code);
+  }
 });

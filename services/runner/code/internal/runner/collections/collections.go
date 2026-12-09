@@ -108,7 +108,9 @@ type Manager struct {
 	// Writers hold mu and take recordsMu only to publish in-memory changes.
 	mu sync.Mutex
 	// reviving lets one repository revival (revive.go) run at a time.
-	reviving          sync.Mutex
+	reviving sync.Mutex
+	// making lets one MakeRepository (make_repository.go) run at a time.
+	making            sync.Mutex
 	recordsMu         sync.RWMutex
 	root              string
 	lock              *ownerlock.Lock

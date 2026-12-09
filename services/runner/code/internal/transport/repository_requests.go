@@ -24,7 +24,7 @@ func wireRepositoryRequest(r runner.RepositoryRequest) *pb.RepositoryRequest {
 	w := &pb.RepositoryRequest{Id: r.ID, SessionId: r.Session, ConversationId: r.Conversation, CollectionId: r.Workspace, Query: r.Query, Reason: r.Reason, State: r.State, Branch: r.Branch, DeclineReason: r.DeclineReason, Already: r.Already,
 		CreatedAtUnixMillis: millis(r.CreatedAt), ExpiresAtUnixMillis: millis(r.ExpiresAt), ResolvedAtUnixMillis: millis(r.ResolvedAt)}
 	for _, c := range r.Candidates {
-		w.Candidates = append(w.Candidates, &pb.RepositoryCandidate{Identity: c.Identity, Name: c.Name, Source: c.Source, LocalPath: c.LocalPath, Score: int32(c.Score)})
+		w.Candidates = append(w.Candidates, &pb.RepositoryCandidate{Identity: c.Identity, Name: c.Name, Source: c.Source, LocalPath: c.LocalPath, Score: int32(c.Score), PlainFolder: c.PlainFolder})
 	}
 	for _, a := range r.Added {
 		w.Added = append(w.Added, wireWorkspaceRepository(a))

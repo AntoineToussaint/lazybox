@@ -29,6 +29,16 @@ export function webPage(text: string): string {
   } catch { return ''; }
 }
 
+/**
+ * The web page an inline code span names when it is nothing but one address
+ * (`http://localhost:3000/app/`, as agents often write local servers), so it
+ * can be clicked like a bare link; '' for any other code.
+ */
+export function codeAddress(code: string): string {
+  const trimmed = code.trim();
+  return /^https?:\/\/\S+$/i.test(trimmed) ? webPage(trimmed) : '';
+}
+
 export type Resolved = { url: string; search?: string } | { error: string };
 /**
  * What the address bar was given: a web address (scheme optional), or terms

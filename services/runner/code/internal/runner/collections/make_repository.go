@@ -21,6 +21,9 @@ import (
 // folder.
 var maxFolderFiles = 50000
 
+// staging, when a test sets it, runs as MakeRepository starts staging.
+var staging func(*Manager)
+
 // ErrPlainFolder says a folder is not a Git repository (yet).
 var ErrPlainFolder = errors.New("that folder is not a Git repository yet; Lazybox can make it one")
 
@@ -28,7 +31,9 @@ var ErrPlainFolder = errors.New("that folder is not a Git repository yet; Lazybo
 // repository: a folder outside any Git repository, or the root of a Git
 // repository that has no commit yet.
 func (m *Manager) PlainFolder(ctx context.Context, path string) bool {
+	m.mu.Lock()
 	canonical, err := m.makeableFolder(path)
+	m.mu.Unlock()
 	if err != nil {
 		return false
 	}
@@ -49,13 +54,19 @@ func (m *Manager) PlainFolder(ctx context.Context, path string) bool {
 // another repository, the home folder or one of its parents, the
 // filesystem's root and Lazybox's own folders are refused. When the commit
 // fails, a .git it created is removed again.
+//
+// Staging a large folder can take a while, so it runs outside m.mu: other
+// workspace work goes on, and making repositories runs one at a time.
 func (m *Manager) MakeRepository(ctx context.Context, path string) error {
+	m.making.Lock()
+	defer m.making.Unlock()
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.closed {
+	closed := m.closed
+	canonical, err := m.makeableFolder(path)
+	m.mu.Unlock()
+	if closed {
 		return errors.New("workspace manager closed")
 	}
-	canonical, err := m.makeableFolder(path)
 	if err != nil {
 		return err
 	}
@@ -76,9 +87,19 @@ func (m *Manager) MakeRepository(ctx context.Context, path string) error {
 		}
 		created = true
 	}
+	// A failure leaves the folder as it was: a .git begun here is removed; a
+	// repository that had no commit gets its own index (what it had staged)
+	// back.
+	index, _ := m.git(ctx, canonical, "rev-parse", "--path-format=absolute", "--git-path", "index")
+	saved, readErr := os.ReadFile(index)
 	undo := func(err error) error {
-		if created {
+		switch {
+		case created:
 			_ = os.RemoveAll(filepath.Join(canonical, ".git"))
+		case index != "" && readErr == nil:
+			_ = os.WriteFile(index, saved, 0o644)
+		case index != "" && errors.Is(readErr, os.ErrNotExist):
+			_ = os.Remove(index)
 		}
 		return err
 	}
@@ -90,6 +111,9 @@ func (m *Manager) MakeRepository(ctx context.Context, path string) error {
 			return undo(fmt.Errorf("that folder holds more than %d files; add a .gitignore for what should not be committed, or choose a smaller folder", maxFolderFiles))
 		}
 		return undo(fmt.Errorf("could not list the folder's files: %w", err))
+	}
+	if staging != nil {
+		staging(m)
 	}
 	if _, err := m.git(ctx, canonical, "add", "--all"); err != nil {
 		return undo(fmt.Errorf("could not stage the folder's files: %w", err))
@@ -108,7 +132,7 @@ func (m *Manager) MakeRepository(ctx context.Context, path string) error {
 }
 
 // makeableFolder resolves path and refuses one Lazybox must never make a
-// repository of.
+// repository of. The caller holds m.mu (it reads the Runner's folders).
 func (m *Manager) makeableFolder(path string) (string, error) {
 	if !filepath.IsAbs(path) {
 		return "", errors.New("choose an absolute folder path on the Runner")

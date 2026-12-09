@@ -142,3 +142,54 @@ func TestMakeRepositoryCountsFilesAsGitSeesThem(t *testing.T) {
 		t.Fatalf("first commit holds %q", files)
 	}
 }
+
+// A first commit that fails leaves a repository without history as it was:
+// what the person had staged is staged again, and nothing else.
+func TestMakeRepositoryFailureRestoresWhatWasStaged(t *testing.T) {
+	ctx := context.Background()
+	m := newTest(t, t.TempDir())
+	folder := t.TempDir()
+	gitTest(t, folder, "init", "-b", "main")
+	for name, body := range map[string]string{"staged.txt": "mine", "other.txt": "not staged"} {
+		if err := os.WriteFile(filepath.Join(folder, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gitTest(t, folder, "add", "staged.txt")
+	// The branch cannot be created, so the commit fails after staging.
+	blocker := filepath.Join(folder, ".git", "refs", "heads", "main")
+	if err := os.MkdirAll(blocker, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(blocker, "keep"), []byte("not a ref"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.MakeRepository(ctx, folder); err == nil {
+		t.Fatal("the first commit succeeded")
+	}
+	if staged := gitTest(t, folder, "diff", "--cached", "--name-only"); staged != "staged.txt" {
+		t.Fatalf("staged after the failure: %q", staged)
+	}
+	if _, err := os.Stat(filepath.Join(folder, ".git")); err != nil {
+		t.Fatal("the person's own repository was removed", err)
+	}
+}
+
+// Staging a folder does not hold the workspace manager: other workspace work
+// goes on while a large folder is committed.
+func TestMakeRepositoryStagesWithoutHoldingTheManager(t *testing.T) {
+	m := newTest(t, t.TempDir())
+	free := false
+	staging = func(m *Manager) {
+		if free = m.mu.TryLock(); free {
+			m.mu.Unlock()
+		}
+	}
+	t.Cleanup(func() { staging = nil })
+	if err := m.MakeRepository(context.Background(), t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	if !free {
+		t.Fatal("the manager was held while staging")
+	}
+}

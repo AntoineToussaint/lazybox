@@ -454,8 +454,10 @@ every file the folder's own `.gitignore` does not exclude, signed with the
 person's Git identity (or *Lazybox* when Git has none). Nothing is moved,
 rewritten or uploaded, and no remote is added; the folder is then an ordinary
 local repository and the person's home checkout of it. A repository that
-already has a commit is left as it is. When the first commit fails, the `.git`
-Lazybox created is removed again.
+already has a commit is left as it is. When the first commit fails, the folder
+is left as it was: a `.git` Lazybox created is removed, and a repository that
+had no commit gets back exactly what it had staged. Staging runs outside the
+Runner's workspace lock, so a large folder does not hold up other workspaces.
 
 Refused, with the reason: a folder inside another Git repository (add that
 repository instead), the home folder or a folder containing it, the

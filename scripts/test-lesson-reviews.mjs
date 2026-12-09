@@ -75,7 +75,7 @@ try {
   await expect(page.locator('.panel-chat').filter({visible: true, hasText: 'Lessons from'}).first()).toBeVisible();
   await workspaceAction('Beta release', 'Delete workspace…');
   await expect(offer(deleteWorkspace)).toBeVisible();
-  await expect(deleteWorkspace).toContainText('Nothing is deleted until you finish');
+  await expect(deleteWorkspace).toContainText('Nothing is deleted now: when you are done, the bar above that conversation finishes it.');
   await mkdir('.cache', {recursive: true});
   await reviewShot(page, {path: '.cache/lesson-review-offer.png'});
   await offer(deleteWorkspace).click();

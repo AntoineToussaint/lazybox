@@ -6,7 +6,8 @@ import type { AgentEvent } from '@lazybox/protocol';
  * lists it among a conversation's pending requests (type
  * "repository_request", the request itself as provider data).
  */
-export type RepositoryCandidateView = { identity: string; name: string; source: string; localPath: string; score: number };
+/** plainFolder: localPath is not a Git repository yet; adding makes it one. */
+export type RepositoryCandidateView = { identity: string; name: string; source: string; localPath: string; score: number; plainFolder?: boolean };
 export type RepositoryRequestView = {
   id: string; workspace: string; query: string; reason: string; branch: string;
   candidates: RepositoryCandidateView[];
@@ -19,10 +20,16 @@ const number = (value: unknown) => Number(value) || 0;
 export function repositoryRequestOf(request: AgentEvent): RepositoryRequestView {
   const data = providerData(request.providerDataJson);
   const candidates: RepositoryCandidateView[] = (Array.isArray(data.candidates) ? data.candidates : []).map((c: any) => ({
-    identity: text(c?.identity), name: text(c?.name) || text(c?.identity) || text(c?.localPath), source: text(c?.source), localPath: text(c?.localPath), score: number(c?.score),
+    identity: text(c?.identity), name: text(c?.name) || text(c?.identity) || text(c?.localPath), source: text(c?.source), localPath: text(c?.localPath), score: number(c?.score), plainFolder: c?.plainFolder === true,
   })).filter((c: RepositoryCandidateView) => c.name);
   return { id: text(data.id) || request.requestId, workspace: text(data.collectionId), query: text(data.query), reason: text(data.reason), branch: text(data.branch), candidates,
     createdAt: number(data.createdAtUnixMillis), expiresAt: number(data.expiresAtUnixMillis) };
+}
+
+/** What Add does with a candidate, in the person's words. */
+export function addDetail(candidate: RepositoryCandidateView): string {
+  if (candidate.plainFolder) return 'Tracks it with Git first (a .git folder and a first commit of its files, in place), then adds a worktree to this workspace';
+  return candidate.source === 'github' ? 'Clones it, then adds a worktree to this workspace' : 'Adds a worktree to this workspace';
 }
 
 /** Where a candidate comes from, in the person's words. */
@@ -31,7 +38,7 @@ export function sourceLabel(candidate: RepositoryCandidateView): string {
     case 'registered': return 'Already on this computer';
     case 'local': return 'Local checkout';
     case 'github': return 'GitHub · cloned when added';
-    case 'folder': return 'Local folder, not in your repositories yet';
+    case 'folder': return candidate.plainFolder ? 'Local folder, not tracked with Git yet' : 'Local folder, not in your repositories yet';
   }
   return 'Repository catalog';
 }

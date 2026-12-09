@@ -324,3 +324,16 @@
 .repository-selected-results:empty { display: none; }
 .repository-selected-results .repository-browser-row:has(.start-from-picker) { flex-wrap: wrap; }
 .repository-selected-results .start-from-picker { position: static; flex: 0 0 100%; height: min(200px, 28dvh); }
+.local-discovery .plain-folder {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.local-discovery .plain-folder .mono {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.local-discovery .plain-folder-actions {
+  display: flex;
+  gap: 8px;
+}

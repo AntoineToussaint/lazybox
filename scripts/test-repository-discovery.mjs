@@ -121,10 +121,27 @@ try {
     ).length,
     0,
   );
+  // A chosen folder with no Git repository: the picker says so and makes it
+  // one only when the person agrees (Settings → Repositories, same picker).
+  await page.getByRole("button", { name: "Connections & folders", exact: true }).first().click();
+  await page.getByRole("textbox", { name: "Folder to search", exact: true }).fill("/fixture/notes/plain");
+  await page.getByRole("button", { name: "Find repositories in folder", exact: true }).click();
+  const ask = page.getByRole("group", { name: "Track this folder with Git?", exact: true });
+  await expect(ask).toContainText("/fixture/notes/plain");
+  // Not now: nothing is tracked, and the question goes away.
+  await ask.getByRole("button", { name: "Not now", exact: true }).click();
+  await expect(ask).toHaveCount(0);
+  assert.equal(f.calls.filter((c) => c.method === "AddLocalRepository").length, 0, "nothing is tracked before the person agrees");
+  await page.getByRole("button", { name: "Find repositories in folder", exact: true }).click();
+  await expect(ask).toContainText("/fixture/notes/plain");
+  await ask.getByRole("button", { name: "Track with Git and add", exact: true }).click();
+  await expect(ask).toHaveCount(0);
+  assert.deepEqual(f.mutations.filter((m) => m.method === "AddLocalRepository").map((m) => [m.body.path, m.body.makeRepository]), [["/fixture/notes/plain", true]]);
+  await expect(page.locator(".repository-browser-results").getByText("plain", { exact: true })).toHaveCount(1);
   await drainPageErrors(errors);
   assert.deepEqual(errors, [], 'no page errors');
   console.log(
-    "PASS shared local discovery, deduplicated clones/worktrees, cached reload, corrected naming, explicit empty workspace, removal preserves workspaces; UI never prepares sources individually.",
+    "PASS shared local discovery, plain folder tracked with Git only on agreement (or Not now), deduplicated clones/worktrees, cached reload, corrected naming, explicit empty workspace, removal preserves workspaces; UI never prepares sources individually.",
   );
 } finally {
   await browser?.close();

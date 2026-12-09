@@ -126,7 +126,7 @@ try {
   await page.getByRole("button", { name: "Connections & folders", exact: true }).first().click();
   await page.getByRole("textbox", { name: "Folder to search", exact: true }).fill("/fixture/notes/plain");
   await page.getByRole("button", { name: "Find repositories in folder", exact: true }).click();
-  const ask = page.getByRole("group", { name: "Track this folder with Git?", exact: true });
+  const ask = page.getByRole("group", { name: "Track /fixture/notes/plain with Git?", exact: true });
   await expect(ask).toContainText("/fixture/notes/plain");
   // Not now: nothing is tracked, and the question goes away.
   await ask.getByRole("button", { name: "Not now", exact: true }).click();

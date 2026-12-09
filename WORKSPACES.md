@@ -443,9 +443,11 @@ A folder that is not one yet (a folder of notes, scripts or documents, or a
 `git init` without a commit) can still join: Lazybox offers to make it a Git
 repository **in place**, and does so only when the person agrees.
 
-- **Choose folder…** in *Connections & folders*: when the chosen folder holds
-  no Git repository, the picker asks **Track this folder with Git?**, with
-  **Track with Git and add** or **Not now** (nothing changes).
+- **Choose folders…** in *Connections & folders* (the desktop picker takes
+  several at once: hold ⌘ or Shift). Each chosen folder is searched; one that
+  cannot be searched is named in the error and does not stop the others. Each
+  folder that holds no Git repository gets its own **Track this folder with
+  Git?**, with **Track with Git and add** or **Not now** (nothing changes).
 - An agent's `request-repo` with the folder's path: the request card's **Add**
   says it tracks the folder with Git first; **Decline** leaves it untouched.
 

@@ -2547,6 +2547,34 @@ pub async fn choose_repository_folder(
     choose_local_path(app, window, false).await
 }
 
+/// Several folders at once (⌘- or Shift-click in the picker): each is searched
+/// for repositories, and one holding none is offered to be tracked with Git.
+/// An empty list when the person cancels.
+#[tauri::command]
+pub async fn choose_repository_folders(
+    app: tauri::AppHandle,
+    window: Webview,
+) -> Result<Vec<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    validate_repository_picker_window(window.label())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_title("Choose folders containing your repositories")
+            .blocking_pick_folders()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|path| {
+                path.into_path()
+                    .map(|path| path.to_string_lossy().into_owned())
+                    .map_err(|_| "Expected a local path".to_string())
+            })
+            .collect()
+    })
+    .await
+    .map_err(|_| "Could not open the picker".to_string())?
+}
+
 #[tauri::command]
 pub async fn choose_markdown_file(
     app: tauri::AppHandle,

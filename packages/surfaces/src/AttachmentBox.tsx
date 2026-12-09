@@ -1,3 +1,4 @@
+import { onResizeGrip, pinForResize } from './resize-grip';
 import { useCallback, useId, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { placePreview, type PreviewPlacement } from './attachment-images';
@@ -177,6 +178,8 @@ export function TextViewer({ name, text, language, details, editable, onSave, on
   }, []);
   const copy = () => { void navigator.clipboard?.writeText(draft).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1200); }, () => {}); };
   return createPortal(<dialog ref={dialog} className="text-viewer" aria-label={name}
+    // Resized from its corner, it stays where it is and grows under the pointer.
+    onPointerDown={event => { if (onResizeGrip(event.currentTarget, event.clientX, event.clientY)) pinForResize(event.currentTarget); }}
     onCancel={event => { event.preventDefault(); onClose(); }}
     onKeyDown={event => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); }

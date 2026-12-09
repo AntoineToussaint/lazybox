@@ -64,6 +64,39 @@ try{
  await page.getByRole('button',{name:'Your prompts',exact:true}).click();
  const list=page.getByRole('dialog',{name:'Jump to a prompt'});
  await expect(list.getByRole('searchbox',{name:'Find a prompt'})).toBeFocused();
+ // The search box stays inside the list; the list grows taller from its handle (it is anchored at its right edge).
+ {const box=await list.boundingBox(),field=await list.getByRole('searchbox',{name:'Find a prompt'}).boundingBox();
+  assert.ok(field.x>=box.x&&field.x+field.width<=box.x+box.width+0.5,`search box overflows the list: ${JSON.stringify({box,field})}`);
+  assert.equal(await list.evaluate(n=>getComputedStyle(n).resize),'vertical');}
+ // Nothing the conversation scrolls under is see-through: the floating chip is opaque, its background too.
+ {const look=await page.evaluate(()=>{const wrap=document.createElement('div');wrap.className='prompt-jump';const chip=document.createElement('button');chip.className='prompt-jump-toggle';wrap.append(chip);document.body.append(wrap);const style=getComputedStyle(chip);const out={opacity:style.opacity,background:style.backgroundColor};wrap.remove();return out;});
+  assert.equal(look.opacity,'1','the prompts chip must not be translucent');
+  // Alpha as any colour syntax serialises it: rgba(…, a), color(… / a), oklab(… / a).
+  const alpha=look.background==='transparent'?0:Number((/^rgba\(.*,\s*([\d.]+)\)$/.exec(look.background)||/\/\s*([\d.]+)\)$/.exec(look.background)||[,'1'])[1]);
+  assert.equal(alpha,1,`the prompts chip needs an opaque background, got ${look.background}`);}
+ // Windows resize from their corner; a yes/no confirmation keeps its size; the attachment text viewer resizes too.
+ {const resize=await page.evaluate(()=>Object.fromEntries([['window','draggable-dialog'],['confirm','draggable-dialog confirm-dialog'],['text','text-viewer']].map(([name,cls])=>{const d=document.createElement('dialog');d.className=cls;d.setAttribute('open','');document.body.append(d);const r=getComputedStyle(d).resize;d.remove();return [name,r];})));
+  assert.deepEqual(resize,{window:'both',confirm:'none',text:'both'});}
+ // A press on a window's resize corner pins it where it is, so as it grows (the browser's own resizing,
+ // which a synthetic drag does not drive on every engine) its left edge stays and its corner follows;
+ // opened again, it has its own size.
+ await page.keyboard.press('Escape');
+ {const tools=page.getByRole('button',{name:'View tools and activity'}).first();await tools.click();
+  const dialog=page.getByRole('dialog',{name:'Tools and activity'});await expect(dialog).toBeVisible();
+  const before=await dialog.boundingBox();
+  await page.mouse.move(before.x+before.width-5,before.y+before.height-5);await page.mouse.down();await page.mouse.up();
+  const pinned=await dialog.evaluate(n=>({margin:n.style.margin,left:n.style.left,top:n.style.top}));
+  assert.equal(pinned.margin,'0px','a press on the corner pins the window (no auto margin)');
+  assert.ok(Math.abs(parseFloat(pinned.left)-before.x)<2,`pinned where it was: ${pinned.left} vs ${before.x}`);
+  await dialog.evaluate((n,w)=>{n.style.width=`${w}px`;},before.width+120);
+  const after=await dialog.boundingBox();
+  assert.ok(Math.abs(after.x-before.x)<2,`growing moved the window's left edge: ${before.x} → ${after.x}`);
+  assert.ok(Math.abs((after.x+after.width)-(before.x+before.width+120))<2,'its right edge grows with it');
+  await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);
+  await tools.click();await expect(dialog).toBeVisible();
+  assert.ok(Math.abs((await dialog.boundingBox()).width-before.width)<2,'a window opened again keeps a size it was given');
+  await page.keyboard.press('Escape');}
+ await page.getByRole('button',{name:'Your prompts',exact:true}).click();
  const promptBounds=await list.boundingBox();
  await list.getByRole('searchbox').fill('zzqxyunmatched');
  await expect(list.getByText('No prompt matches.')).toBeVisible();
@@ -108,5 +141,5 @@ try{
  // The rail jumps straight to a prompt.
  await rail.getByRole('button',{name:/^Prompt 20:/}).click();await atTop('Question 19:');
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
- console.log(`PASS: prompt rail (${turns} markers), searchable prompt list with Enter, Alt+↑/↓ from the chat and an empty composer (not over a draft), jumping into unmounted history.`);
+ console.log(`PASS: opaque prompts chip, search box inside a taller-resizable list, resizable windows (not confirmations); prompt rail (${turns} markers), searchable prompt list with Enter, Alt+↑/↓ from the chat and an empty composer (not over a draft), jumping into unmounted history.`);
 }finally{await browser?.close();await server.close();await fixture.close();}

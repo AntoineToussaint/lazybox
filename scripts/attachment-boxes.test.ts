@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { highlightCode } from '../packages/surfaces/src/syntax-highlight.ts';
-import { PASTE_BOX_CHARS, PASTE_BOX_LINES, admitFiles, attachmentLanguage, boxIcon, boxKind, boxSubtitle, deliveryNote, detectLanguage, insertText, isPastedName, languageOfName, lineCount, moveItem, pastedTextFile, pastedTextOf, pdfPageCount, replaceText, restorePastedText, shouldBoxPaste, textSummary, withoutPromptGlyphs } from '../packages/surfaces/src/attachment-boxes.ts';
+import { PASTE_BOX_CHARS, PASTE_BOX_LINES, admitFiles, attachmentLanguage, boxIcon, boxKind, boxSubtitle, deliveryNote, detectLanguage, insertText, isPastedName, languageOfName, lineCount, moveItem, pastedTextFile, pastedTextOf, pdfPageCount, replaceText, restorePastedText, shouldBoxPaste, textSummary, withoutPromptGlyphs, promptLabel } from '../packages/surfaces/src/attachment-boxes.ts';
 
 test('a paste becomes a box past 800 characters or 12 lines, not at them', () => {
   assert.equal(PASTE_BOX_CHARS, 800); assert.equal(PASTE_BOX_LINES, 12);
@@ -180,4 +180,11 @@ test('a copied prompt loses its theme icons, and nothing else does', () => {
   assert.equal(withoutPromptGlyphs(''), '');
   // Emoji, box drawing, CJK and ordinary text are not prompt icons: untouched, byte for byte.
   for (const text of ['ship it 🚀', '├── src\n└── test', '你好，世界', '  two  spaces  ', '']) assert.equal(withoutPromptGlyphs(text), text);
+});
+
+test('a prompt is labelled by its first line with text, without prompt icons', () => {
+  assert.equal(promptLabel('\nfix the build'), 'fix the build', 'a first line of icons alone gives way to the next');
+  assert.equal(promptLabel('   alex  make test  \nmore'), 'alex make test');
+  assert.equal(promptLabel('x'.repeat(200)).length, 120);
+  assert.equal(promptLabel(''), '');
 });

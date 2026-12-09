@@ -266,3 +266,11 @@ export function withoutPromptGlyphs(text: string): string {
     return atEnd ? '' : ' ';
   })).join('\n');
 }
+
+/**
+ * A prompt's label: its first line with text, once the prompt-theme icons
+ * are gone (a first line of icons alone gives way to the next), cut to max.
+ */
+export function promptLabel(text: string, max = 120): string {
+  return (withoutPromptGlyphs(text).split('\n').map(line => line.trim()).find(Boolean) ?? '').slice(0, max);
+}

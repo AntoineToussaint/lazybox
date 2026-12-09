@@ -55,3 +55,22 @@ export function emptyScannedFolder(roots: readonly { path: string; scannedAt: bi
   if (!latest) for (const root of roots) if (!latest || BigInt(root.scannedAt) >= BigInt(latest.scannedAt)) latest = root;
   return latest && !latest.truncated && latest.repositories.length === 0 ? latest.path : "";
 }
+
+type ScannedRoot = Parameters<typeof emptyScannedFolder>[0][number];
+/**
+ * Searches each chosen folder in turn. One that cannot be searched does not
+ * stop the others: its error is kept with its path. `plain` lists the
+ * folders that hold no Git repository at all, each once, in the order chosen.
+ */
+export async function scanFolders(paths: readonly string[], scan: (path: string) => Promise<readonly ScannedRoot[]>): Promise<{ plain: string[]; failed: { path: string; error: unknown }[] }> {
+  const plain: string[] = [], failed: { path: string; error: unknown }[] = [];
+  for (const path of [...new Set(paths.map(p => p.trim()).filter(Boolean))]) {
+    try {
+      const empty = emptyScannedFolder(await scan(path), path);
+      if (empty && !plain.includes(empty)) plain.push(empty);
+    } catch (error) {
+      failed.push({ path, error });
+    }
+  }
+  return { plain, failed };
+}

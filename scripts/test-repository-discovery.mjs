@@ -121,12 +121,19 @@ try {
     ).length,
     0,
   );
+  // A folder that cannot be searched is named, and stays typed so it can be corrected.
+  await page.getByRole("button", { name: "Connections & folders", exact: true }).first().click();
+  await page.getByRole("textbox", { name: "Folder to search", exact: true }).fill("/fixture/missing");
+  await page.getByRole("button", { name: "Find repositories in folder", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("unavailable");
+  await expect(page.getByRole("textbox", { name: "Folder to search", exact: true })).toHaveValue("/fixture/missing");
+  await page.getByRole("button", { name: "Connections & folders", exact: true }).first().click();
   // A chosen folder with no Git repository: the picker says so and makes it
   // one only when the person agrees (Settings → Repositories, same picker).
   await page.getByRole("button", { name: "Connections & folders", exact: true }).first().click();
   await page.getByRole("textbox", { name: "Folder to search", exact: true }).fill("/fixture/notes/plain");
   await page.getByRole("button", { name: "Find repositories in folder", exact: true }).click();
-  const ask = page.getByRole("group", { name: "Track this folder with Git?", exact: true });
+  const ask = page.getByRole("group", { name: "Track /fixture/notes/plain with Git?", exact: true });
   await expect(ask).toContainText("/fixture/notes/plain");
   // Not now: nothing is tracked, and the question goes away.
   await ask.getByRole("button", { name: "Not now", exact: true }).click();

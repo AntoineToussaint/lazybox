@@ -130,7 +130,7 @@ function foreignHost(host: WorkspaceHost): WorkspaceHost {
 }
 /** Another computer's Runner: a folder picked on this computer means nothing there. */
 function remoteHost(host: WorkspaceHost): WorkspaceHost {
-  const { chooseRepositoryFolder: _p, chooseMarkdownFile: _i, ...rest } = foreignHost(host);
+  const { chooseRepositoryFolder: _p, chooseRepositoryFolders: _ps, chooseMarkdownFile: _i, ...rest } = foreignHost(host);
   return rest;
 }
 

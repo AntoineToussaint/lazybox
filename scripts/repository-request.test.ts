@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { create } from "@bufbuild/protobuf";
 import { AgentEventSchema, SessionSchema } from "@lazybox/protocol";
 import { addDetail, additionKey, pickerQuery, repositoryRequestOf, repositoryRequestSummary, sourceLabel } from "../packages/surfaces/src/repository-request-model.ts";
-import { emptyScannedFolder } from "../packages/surfaces/src/repository-model.ts";
+import { emptyScannedFolder, scanFolders } from "../packages/surfaces/src/repository-model.ts";
 import { deriveAttention } from "../packages/surfaces/src/attention.ts";
 import { liveStatus } from "../packages/surfaces/src/live-status.ts";
 
@@ -71,4 +71,18 @@ test("a scanned folder with no Git repository can be made one", () => {
   // Scanned in the same second as another: the folder asked for, not whichever is listed last.
   assert.equal(emptyScannedFolder([root("/src/notes", 7n), root("/src/apps", 7n, [{}])], "/src/notes"), "/src/notes");
   assert.equal(emptyScannedFolder([root("/src/notes", 7n), root("/src/apps", 7n, [{}])], "/src/apps"), "");
+});
+
+test("several chosen folders are each searched; one that fails does not stop the others", async () => {
+  const root = (path: string, repositories: unknown[] = []) => ({ path, scannedAt: 1n, truncated: false, repositories });
+  const scanned: string[] = [];
+  const { plain, failed } = await scanFolders(["/src/notes", "/src/apps", " /src/broken ", "/src/notes", "", "/src/drafts"], async path => {
+    scanned.push(path);
+    if (path === "/src/broken") throw new Error("repository search folder is unavailable");
+    return [root(path, path === "/src/apps" ? [{}] : [])];
+  });
+  // Each folder once, in the order chosen; blanks skipped.
+  assert.deepEqual(scanned, ["/src/notes", "/src/apps", "/src/broken", "/src/drafts"]);
+  assert.deepEqual(plain, ["/src/notes", "/src/drafts"]);
+  assert.deepEqual(failed.map(f => [f.path, (f.error as Error).message]), [["/src/broken", "repository search folder is unavailable"]]);
 });

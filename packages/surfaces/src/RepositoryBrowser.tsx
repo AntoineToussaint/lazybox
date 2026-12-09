@@ -8,14 +8,15 @@ import {
   repositoryOrganization,
 } from "./repository-model";
 import { shortName } from "./repository-request-model";
-import { emptyScannedFolder } from "./repository-model";
+import { scanFolders } from "./repository-model";
+import { isMac } from "./workbench";
 import { GitHubSettings } from "./GitHubSettings";
 import { ReplaceRepositoryCopy } from "./RepositoryReplacement";
 import "./repository-browser.css";
 export const RepositoryHostContext = createContext<
   Pick<
     WorkspaceHost,
-    "openSignIn" | "copySignInCode" | "chooseRepositoryFolder"
+    "openSignIn" | "copySignInCode" | "chooseRepositoryFolder" | "chooseRepositoryFolders"
   >
 >({});
 type Props = {
@@ -55,8 +56,13 @@ export function RepositoryBrowser({
     [localPath, setLocalPath] = useState(""),
     [busy, setBusy] = useState(false),
     [sourceError, setSourceError] = useState(""),
-    // A chosen folder with no Git repository in it: Lazybox offers to make it one.
-    [plainFolder, setPlainFolder] = useState(""),
+    // Folders the last search could not search, each named: kept apart from
+    // an action's error, so tracking another folder does not hide them.
+    [scanError, setScanError] = useState(""),
+    // Chosen folders with no Git repository in them: Lazybox offers to make each one.
+    [plainFolders, setPlainFolders] = useState<string[]>([]),
+    // The folder being made a repository now, if any.
+    [tracking, setTracking] = useState(""),
     [removing, setRemoving] = useState<string>(),
     [replacing, setReplacing] = useState<string>(),
     [replacedNote, setReplacedNote] = useState("");
@@ -82,38 +88,47 @@ export function RepositoryBrowser({
   const github = catalog?.sources.find((s) => s.id === "github"),
     limited = github?.state !== "connected";
   const choose = chooseRepositoryFolder || host.chooseRepositoryFolder;
+  // The desktop picker takes several folders at once (⌘- or Shift-click).
+  const chooseMany = host.chooseRepositoryFolders;
+  const picks = !!(chooseMany || choose);
   const scan = async () => {
     setBusy(true);
     setSourceError("");
     try {
-      setPlainFolder("");
-      const path = choose ? await choose() : localPath.trim();
-      if (path) {
-        const discovery = await api.scanRepositoryRoot({ path }, { timeoutMs: 75000 });
-        await reload();
-        setLocalPath("");
-        setPlainFolder(emptyScannedFolder(discovery.roots, path));
-      }
+      const paths = chooseMany ? await chooseMany() : choose ? [await choose()].filter((p): p is string => !!p) : [localPath.trim()];
+      // Cancelled: the folders still waiting to be tracked stay offered.
+      if (!paths.some(Boolean)) return;
+      setScanError("");
+      const { plain, failed } = await scanFolders(paths, async path => (await api.scanRepositoryRoot({ path }, { timeoutMs: 75000 })).roots);
+      // What the search found is shown before the list reloads, so a failed reload hides none of it.
+      setPlainFolders(plain);
+      if (failed.length) setScanError(failed.map(f => paths.length > 1 ? `${f.path}: ${humanError(f.error)}` : humanError(f.error)).join(" · "));
+      // A typed folder that could not be searched stays in the box, to correct it.
+      if (failed.length < paths.length) setLocalPath("");
+      await reload();
     } catch (error) {
       setSourceError(humanError(error));
     } finally {
       setBusy(false);
     }
   };
+  const notNow = (folder: string) => setPlainFolders(folders => folders.filter(f => f !== folder));
   // The person agreed: make the folder a Git repository (a first commit of
   // its files, in place), register it, and choose it.
-  const makeRepository = async () => {
+  const makeRepository = async (folder: string) => {
     setBusy(true);
+    setTracking(folder);
     setSourceError("");
     try {
-      const { repository } = await api.addLocalRepository({ path: plainFolder, name: "", makeRepository: true }, { timeoutMs: 180000 });
-      await reload(true);
-      setPlainFolder("");
+      const { repository } = await api.addLocalRepository({ path: folder, name: "", makeRepository: true }, { timeoutMs: 180000 });
+      notNow(folder);
       if (repository?.gitIdentity && onSelected) onSelected(new Set([...selected, repository.gitIdentity]));
+      await reload(true);
     } catch (error) {
       setSourceError(humanError(error));
     } finally {
       setBusy(false);
+      setTracking("");
     }
   };
   const selectedRows = [...new Set([...selected, ...(moving ? [moving.identity] : [])])]
@@ -302,7 +317,7 @@ export function RepositoryBrowser({
               Discover repositories in a folder. Existing checkouts are not
               moved.
             </p>
-            {!choose && (
+            {!picks && (
               <input
                 aria-label="Folder to search"
                 value={localPath}
@@ -312,41 +327,44 @@ export function RepositoryBrowser({
             )}
             <button
               type="button"
-              disabled={disabled || busy || (!choose && !localPath.trim())}
+              disabled={disabled || busy || (!picks && !localPath.trim())}
               onClick={() => void scan()}
             >
               {busy
                 ? "Finding repositories…"
-                : choose
-                  ? "Choose folder…"
-                  : "Find repositories in folder"}
+                : chooseMany
+                  ? "Choose folders…"
+                  : choose
+                    ? "Choose folder…"
+                    : "Find repositories in folder"}
             </button>
-            {plainFolder && (
-              <div className="plain-folder" role="group" aria-label="Track this folder with Git?">
+            {chooseMany && <small>Hold {isMac ? "⌘" : "Ctrl"} or Shift to choose several folders.</small>}
+            {plainFolders.map(folder => (
+              <div key={folder} className="plain-folder" role="group" aria-label={`Track ${folder} with Git?`}>
                 <strong>Track this folder with Git?</strong>
                 <p>
-                  <span className="mono" title={plainFolder}>{plainFolder}</span> is
+                  <span className="mono" title={folder}>{folder}</span> is
                   not tracked with Git yet. A workspace needs that to give each
                   task its own copy and show what changed. Lazybox adds a{" "}
                   <code>.git</code> folder and a first commit of its files, in
                   place: nothing is moved or uploaded.
                 </p>
                 <div className="plain-folder-actions">
-                  <button type="button" disabled={disabled || busy} onClick={() => void makeRepository()}>
-                    {busy ? "Tracking it…" : "Track with Git and add"}
+                  <button type="button" disabled={disabled || busy} onClick={() => void makeRepository(folder)}>
+                    {tracking === folder ? "Tracking it…" : "Track with Git and add"}
                   </button>
-                  <button type="button" disabled={busy} onClick={() => setPlainFolder("")}>
+                  <button type="button" disabled={busy} onClick={() => notNow(folder)}>
                     Not now
                   </button>
                 </div>
               </div>
-            )}
+            ))}
           </div>
         </div>
       )}
-      {(error || sourceError) && (
+      {(error || sourceError || scanError) && (
         <p className="error" role="alert">
-          {error || sourceError}
+          {[error, sourceError, scanError].filter(Boolean).join(" · ")}
         </p>
       )}
       {replacedNote && (

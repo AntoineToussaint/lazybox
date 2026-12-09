@@ -398,9 +398,14 @@ does not draw on that limit (`agent.LimitLiftedFor`): Fable's allowance used
 up, `/model claude-opus-5-5` lifts the stop on the same subscription and
 delivers the messages that waited. Another model of the same family, a limit
 of the whole account, or a limit named for that model keeps the conversation
-waiting. When the refusal's name is no longer known (a conversation stopped
-before this rule), the full windows decide: only full windows of other
-models lift it. The limit card says so at a model's limit.
+waiting, and so does a `model:` limit that names no model. When the
+refusal's name is no longer known (a conversation stopped before this rule),
+the windows decide, and only if they show the account itself has room: an
+account-wide window reported and none full, and every full window another
+model's. An exhaustion no window shows (credits, say) never lifts. A model
+change that lifts nothing still forgets the previous model's limit when the
+new model does not draw on it. Where the model can change mid-conversation,
+the limit card says a model other than the limited one continues now.
 The one-line summary ("61% used") is the most-used
 account-wide window that has not reset since it was reported.
 The experimental method may change on an SDK upgrade and must be revalidated.

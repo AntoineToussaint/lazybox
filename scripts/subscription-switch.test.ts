@@ -52,7 +52,9 @@ test('any model\'s own limit is one model\'s, and the card says another model go
   assert.deepEqual(modelLimit(at('model:Haiku')), { window: 'model:Haiku', model: 'Haiku' });
   assert.equal(modelLimit(at('seven_day_opus'))?.model, 'Opus');
   for (const whole of ['seven_day', 'five_hour', '', 'model:']) assert.equal(modelLimit(at(whole)), undefined, whole);
-  assert.match(otherModelNote('Fable'), /Only Fable's own allowance is used up\. Choose another model with \/model to continue now/);
+  assert.equal(otherModelNote('Fable'), "Only Fable's own allowance is used up. Choose a model other than Fable with /model to continue now on this subscription.");
+  assert.match(otherModelNote('Fable', 1), /; your waiting message is sent then\.$/);
+  assert.match(otherModelNote('Fable', 3), /; your waiting messages are sent then\.$/);
 });
 
 test('usage from a window that has since reset is not shown as used now', () => {

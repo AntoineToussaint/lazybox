@@ -310,7 +310,8 @@ function LimitCard({ session, profiles, provider, automatic, viewState, switchTo
   // The work went on in a new conversation; everything else stays possible here, should that one not do.
   const continuedNote = continued && <p className="limit-card-note limit-card-continued">This conversation was continued in a new one. <button type="button" className="text-button" onClick={continued}>Open continued conversation</button> If that one cannot go on, continue here or start another.</p>;
   // At one model's own limit, another model continues now (the Runner lifts the limit for it).
-  const otherModel = stoppedModel && <p className="limit-card-note limit-card-model">{otherModelNote(stoppedModel.model)}</p>;
+  // Only where the model can change mid-conversation (the Runner refuses /model otherwise).
+  const otherModel = stoppedModel && session.capabilities?.liveModel && <p className="limit-card-note limit-card-model">{otherModelNote(stoppedModel.model, session.queued)}</p>;
   const queued = session.queued > 0 && <p className="limit-card-note">Your {session.queued === 1 ? 'message is' : `${session.queued} messages are`} saved and will be sent once, when the conversation continues.</p>;
   const currentLimit = !checkedCurrent && !isLimitState(currentProfile?.availability?.state) ? headline : undefined;
   const statusControl = <>

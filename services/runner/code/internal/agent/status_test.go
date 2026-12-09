@@ -58,6 +58,9 @@ func TestLimitLiftedFor(t *testing.T) {
 		{"name gone, Fable's limit already reset", &AccountObservation{State: "exhausted", Windows: []UsageWindow{{Name: FableWindow, UsedPercent: 100, ResetAt: now.Add(-time.Minute).Unix()}}}, "opus", false},
 		{"name gone, nothing known", &AccountObservation{State: "exhausted"}, "opus", false},
 		{"no model chosen", &AccountObservation{State: "exhausted", Reason: FableEventWindow}, " ", false},
+		{"a model limit that names no model", &AccountObservation{State: "exhausted", Reason: "model:"}, "opus", false},
+		{"a model limit named with spaces only", &AccountObservation{State: "exhausted", Reason: "model:  "}, "opus", false},
+		{"name gone, Fable full, the account's own windows unreported (credits, say)", &AccountObservation{State: "exhausted", Windows: []UsageWindow{full(FableWindow)}}, "opus", false},
 	} {
 		if got := LimitLiftedFor(c.account, c.model, now); got != c.want {
 			t.Errorf("%s: got %v, want %v", c.name, got, c.want)

@@ -42,13 +42,18 @@ const MODEL_LIMITS: Record<string, { window: string; model: string }> = {
 export function modelLimit(session?: Session): { window: string; model: string } | undefined {
   if (sessionLimit(session) !== 'exhausted') return undefined;
   const reason = session?.account?.reason || '';
-  const named = reason.startsWith('model:') && reason.slice('model:'.length).trim();
+  const named = reason.startsWith('model:') && reason.slice('model:'.length).trim(); // "model:" alone names none
   return MODEL_LIMITS[reason] || (named ? { window: reason, model: named } : undefined);
 }
 
-/** What a conversation stopped at one model's own limit can do now: another model goes on at once. */
-export function otherModelNote(model: string): string {
-  return `Only ${model}'s own allowance is used up. Choose another model with /model to continue now on this subscription; your waiting message is sent then.`;
+/**
+ * What a conversation stopped at one model's own limit can do now: a model of
+ * another family goes on at once (one of the same family draws on the same
+ * allowance). Its waiting messages are mentioned only when there are some.
+ */
+export function otherModelNote(model: string, queued = 0): string {
+  const waiting = queued === 1 ? '; your waiting message is sent then' : queued > 1 ? '; your waiting messages are sent then' : '';
+  return `Only ${model}'s own allowance is used up. Choose a model other than ${model} with /model to continue now on this subscription${waiting}.`;
 }
 
 /**

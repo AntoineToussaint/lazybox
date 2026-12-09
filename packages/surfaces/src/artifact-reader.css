@@ -100,8 +100,10 @@ html[data-scheme=light] .doc-body :not(pre)>code{background:var(--surface-sunken
 
 /* Task lists. */
 .doc-body .contains-task-list{list-style:none;padding-left:.2em}
-.doc-body .task-list-item{display:flex;align-items:flex-start;gap:.65em;padding-left:0}
-.doc-body .task-list-item input[type=checkbox]{appearance:none;-webkit-appearance:none;position:relative;flex:none;width:1.05em;height:1.05em;margin:.33em 0 0;border-radius:5px;border:1.5px solid var(--line-bold);background:transparent}
+/* The checkbox hangs in the item's left padding and the text stays inline: a
+   flex row would give every code span and text run its own column. */
+.doc-body .task-list-item{position:relative;padding-left:calc(1.7em + 3px)}
+.doc-body .task-list-item input[type=checkbox]{appearance:none;-webkit-appearance:none;position:absolute;left:0;width:1.05em;height:1.05em;margin:.33em 0 0;border-radius:5px;border:1.5px solid var(--line-bold);background:transparent}
 .doc-body .task-list-item input[type=checkbox]:checked{background:var(--accent-solid);border-color:var(--accent-solid)}
 .doc-body .task-list-item input[type=checkbox]:checked::after{content:'';position:absolute;left:.3em;top:.1em;width:.25em;height:.5em;border:solid var(--on-accent-solid);border-width:0 2px 2px 0;transform:rotate(45deg)}
 .doc-body .task-list-item:has(input:checked){color:var(--text-muted);text-decoration:line-through;text-decoration-color:var(--text-faint)}
@@ -202,6 +204,8 @@ html[data-scheme=light] .doc-table tbody tr:nth-child(even) td{background:var(--
 .doc-diff-block.is-removed tr.is-marked>td:first-child{box-shadow:inset 3px 0 0 var(--diff-del-mark)}
 .doc-diff-block.is-added tr.is-marked>td:first-child{box-shadow:inset 3px 0 0 var(--diff-add-mark)}
 .doc-diff-block li.is-marked,.doc-diff-block p.is-marked{margin-left:-.4em;padding:.1em .4em;border-radius:6px}
+.doc-diff-block .task-list-item.is-marked{padding-left:calc(2.1em + 3px)}
+.doc-diff-block .task-list-item.is-marked input[type=checkbox]{left:.4em}
 .doc-diff-block.is-removed .is-marked{text-decoration:line-through;text-decoration-color:var(--diff-del-mark)}
 .doc-diff-block.is-removed tr.is-marked{text-decoration:none}
 .doc-diff-block.is-removed tr.is-marked>td{text-decoration:line-through;text-decoration-color:var(--diff-del-mark)}

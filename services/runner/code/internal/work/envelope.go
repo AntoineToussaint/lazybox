@@ -1,8 +1,8 @@
 // Package work is the Runner-wide prompt log (prompts.go): what told each
 // agent to do what, across conversations, for history and snippets. It also
 // holds the permission levels conversations compare. The legacy missions it
-// once modelled are retired: internal/legacymissions reads their logs, and
-// planned missions (internal/missionv2) replace them.
+// once modelled are removed: planned missions (internal/missionv2) replace
+// them.
 package work
 
 import (

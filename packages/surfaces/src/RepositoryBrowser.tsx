@@ -8,6 +8,7 @@ import {
   repositoryOrganization,
 } from "./repository-model";
 import { shortName } from "./repository-request-model";
+import { emptyScannedFolder } from "./repository-model";
 import { GitHubSettings } from "./GitHubSettings";
 import { ReplaceRepositoryCopy } from "./RepositoryReplacement";
 import "./repository-browser.css";
@@ -54,6 +55,8 @@ export function RepositoryBrowser({
     [localPath, setLocalPath] = useState(""),
     [busy, setBusy] = useState(false),
     [sourceError, setSourceError] = useState(""),
+    // A chosen folder with no Git repository in it: Lazybox offers to make it one.
+    [plainFolder, setPlainFolder] = useState(""),
     [removing, setRemoving] = useState<string>(),
     [replacing, setReplacing] = useState<string>(),
     [replacedNote, setReplacedNote] = useState("");
@@ -83,12 +86,30 @@ export function RepositoryBrowser({
     setBusy(true);
     setSourceError("");
     try {
+      setPlainFolder("");
       const path = choose ? await choose() : localPath.trim();
       if (path) {
-        await api.scanRepositoryRoot({ path }, { timeoutMs: 75000 });
+        const discovery = await api.scanRepositoryRoot({ path }, { timeoutMs: 75000 });
         await reload();
         setLocalPath("");
+        setPlainFolder(emptyScannedFolder(discovery.roots, path));
       }
+    } catch (error) {
+      setSourceError(humanError(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+  // The person agreed: make the folder a Git repository (a first commit of
+  // its files, in place), register it, and choose it.
+  const makeRepository = async () => {
+    setBusy(true);
+    setSourceError("");
+    try {
+      const { repository } = await api.addLocalRepository({ path: plainFolder, name: "", makeRepository: true }, { timeoutMs: 180000 });
+      await reload(true);
+      setPlainFolder("");
+      if (repository?.gitIdentity && onSelected) onSelected(new Set([...selected, repository.gitIdentity]));
     } catch (error) {
       setSourceError(humanError(error));
     } finally {
@@ -300,6 +321,26 @@ export function RepositoryBrowser({
                   ? "Choose folder…"
                   : "Find repositories in folder"}
             </button>
+            {plainFolder && (
+              <div className="plain-folder" role="group" aria-label="Track this folder with Git?">
+                <strong>Track this folder with Git?</strong>
+                <p>
+                  <span className="mono" title={plainFolder}>{plainFolder}</span> is
+                  not tracked with Git yet. A workspace needs that to give each
+                  task its own copy and show what changed. Lazybox adds a{" "}
+                  <code>.git</code> folder and a first commit of its files, in
+                  place: nothing is moved or uploaded.
+                </p>
+                <div className="plain-folder-actions">
+                  <button type="button" disabled={disabled || busy} onClick={() => void makeRepository()}>
+                    {busy ? "Tracking it…" : "Track with Git and add"}
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => setPlainFolder("")}>
+                    Not now
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

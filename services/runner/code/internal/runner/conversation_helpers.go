@@ -14,16 +14,6 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 )
 
-func (b *Bench) titleOf(ctx context.Context, conversation string) string {
-	if b.History == nil {
-		return ""
-	}
-	if record, err := b.History.Get(ctx, conversation); err == nil {
-		return firstOf(record.DisplayTitle, record.Title)
-	}
-	return ""
-}
-
 func (b *Bench) agentTitle(ctx context.Context, e *Execution) string {
 	if record, err := b.History.Get(ctx, e.ID); err == nil && record.DisplayTitle != "" {
 		return record.DisplayTitle
@@ -74,11 +64,6 @@ func truncateRunes(s string, n int) string {
 		r = r[:n]
 	}
 	return string(r)
-}
-
-// lazyboxOrigin marks a message Lazybox itself writes to an orchestrator.
-func lazyboxOrigin(kind, summary, detail string) agent.Origin {
-	return agent.Origin{Kind: kind, Summary: summary, Detail: detail}
 }
 
 // deliverAgentMessage queues a message in a conversation as a turn,
@@ -144,13 +129,6 @@ func oneLine(text string, limit int) string {
 		text = string(r[:limit-1]) + "…"
 	}
 	return text
-}
-
-func suffixed(text string) string {
-	if text = strings.TrimSpace(text); text != "" {
-		return ": " + text
-	}
-	return ""
 }
 
 func (b *Bench) planBaseline(ctx context.Context, workspace string) ([]work.BaselineMember, error) {

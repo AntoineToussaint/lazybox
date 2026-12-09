@@ -1,31 +1,24 @@
 package runner
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/legacymissions"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/missionv2"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/snippets"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/work"
 )
 
-// <State>/work holds the Runner-wide prompt log and the retired legacy
-// mission logs, which are only read (internal/legacymissions). Planned
-// missions keep their own journals (internal/missionv2).
+// <State>/work holds the Runner-wide prompt log. Planned missions keep their
+// own journals (internal/missionv2). Legacy mission logs an older Runner left
+// under it are never read; they stay on disk.
 func (b *Bench) openWork() error {
 	dir := filepath.Join(b.Config.State, "work")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	legacy, err := legacymissions.Open(dir)
-	if err != nil {
 		return err
 	}
 	prompts, err := work.OpenPrompts(filepath.Join(dir, "prompts.jsonl"))
@@ -37,11 +30,11 @@ func (b *Bench) openWork() error {
 		_ = prompts.Close()
 		return err
 	}
-	b.Planned, b.Legacy, b.Prompts = planned, legacy, prompts
+	b.Planned, b.Prompts = planned, prompts
 	if err := b.openDelivery(); err != nil {
 		_ = prompts.Close()
 		_ = planned.Close()
-		b.Planned, b.Legacy, b.Prompts = nil, nil, nil
+		b.Planned, b.Prompts = nil, nil
 		return err
 	}
 	return nil
@@ -75,19 +68,6 @@ func firstOf(values ...string) string {
 func (b *Bench) SnippetCatalog() snippets.Command {
 	cfg := b.Config
 	return snippets.Command{Binary: cfg.SnippetCommand, Directory: cfg.SnippetDirectory, Packs: cfg.SnippetPacks, SavedPack: filepath.Join(cfg.State, "saved-snippets.yaml")}
-}
-
-func (b *Bench) ruleSnippet(ctx context.Context, key string) (string, error) {
-	entries, err := b.SnippetCatalog().List(ctx)
-	if err != nil {
-		return "", err
-	}
-	for _, entry := range entries {
-		if entry.Key == key {
-			return entry.Body, nil
-		}
-	}
-	return "", fmt.Errorf("unknown snippet %q", key)
 }
 
 func (b *Bench) RememberSnippets(entries []snippets.Entry) {
@@ -137,14 +117,4 @@ func (b *Bench) forgetConversation(ids ...string) {
 	if b.Prompts != nil {
 		_ = b.Prompts.Forget(ids...)
 	}
-}
-
-func bytesLabel(n uint64) string {
-	switch {
-	case n >= 1<<20:
-		return fmt.Sprintf("%.1f MiB", float64(n)/(1<<20))
-	case n >= 1<<10:
-		return fmt.Sprintf("%.1f KiB", float64(n)/(1<<10))
-	}
-	return fmt.Sprintf("%d B", n)
 }

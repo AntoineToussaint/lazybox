@@ -64,8 +64,14 @@ the PR body says so.
 - **Dev and Working are the user's live environments.** Never stop, restart,
   stage over or promote them unless asked. Their state lives under
   `.cache/environments` (or `LAZYBOX_V2_ENVIRONMENTS`) and holds live agents.
-- **Tracker records need the user's go-ahead.** Do not file an issue, PR or
-  ticket unless the user asked for it.
+- **Tracker records need the user's go-ahead.** Do not file an issue or a
+  ticket unless the user asked for it. Asking for a fix or a feature is the
+  go-ahead for its pull request: commit on the workspace branch, open the PR
+  and get CI green without asking again.
+- **Fix everything before merging.** A pull request merges only when CI is
+  green and every problem found while making it is fixed: review findings, CI
+  failures and residuals you measured. A known residual is not written up in
+  the PR body and merged anyway; fix it first.
 
 ## Build, run, test
 
@@ -102,6 +108,10 @@ can take a Runner's port.
 ## Conventions
 
 - Conventional Commits for commit messages and PR titles.
+- Commit each fix on the workspace branch as soon as its tests pass, one
+  commit per fix. Fetch origin/main before you start and before you report
+  done: main moves many times a day, often in the same files, and work left
+  uncommitted for hours ends in a conflicting rebase.
 - Every behaviour change lands with a test; every bug fix with a regression
   test that fails without the fix. UI behaviour is covered by a Playwright
   suite registered in `scripts/release-gates.json` — an unclassified `test:`

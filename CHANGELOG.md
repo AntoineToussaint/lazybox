@@ -23,10 +23,31 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
-## [2026-12-08.4] - 2026-12-08 · The agent browser in the installed app
+## [2026-12-09.1] - 2026-12-09 · The agent browser in the installed app
 
 - **Agent browser, installed** The installed Lazybox now includes the agent browser, which used to need a developer build. Its Chromium is one click away: Settings → Browser → **Install Chromium** downloads it once, and agents use it without a restart. A conversation started before the update gets it with **Give Claude the browser**.
-- **Install without admin rights** `make install` now builds from main whatever has landed in the changelog since the last version, and uses `~/Applications` by itself on a Mac where you cannot write to `/Applications`; `make update` and `make uninstall` find the copy there.
+- **Install without admin rights** On a Mac where you cannot write to `/Applications`, `make install` uses `~/Applications` by itself.
+
+## [2026-12-08.7] - 2026-12-08 · Task lists that read as sentences
+
+- **A task with inline code stays one sentence** In an artifact, a checklist item that names code no longer breaks into narrow columns, one per code span: its text wraps as one paragraph beside its checkbox.
+
+## [2026-12-08.6] - 2026-12-08 · Workspace repository warnings you can trust
+
+- **Deleting a separate clone says when it is the only copy** When a clone took a repository's place in a workspace and the folder it was cloned from is gone, the delete dialog no longer says everything is on its remote: it says every commit exists only in that clone.
+- **No false "does not work" warnings** A repository is no longer marked broken because its check ran out of time, or because Git recorded its checkout by a relative path. At startup every workspace gets its own check, so a slow one no longer leaves the others unchecked.
+- **The warning names what is there** A separate clone in a repository's place is called that even when the original copy is gone too.
+
+## [2026-12-08.5] - 2026-12-08 · Keep message editing reachable
+
+- **Edit messages with attachments** Edit stays available on messages with pasted text, supported images or PDFs. Their retained contents are loaded before editing changes the conversation and sent with the revised prompt. An unavailable attachment leaves the original history intact.
+- **Short messages keep a full-width box** Every message box fills the conversation column, so short text does not shrink the space for Edit, restart and copy. Actions wrap when the conversation pane itself is narrow.
+- **Sent messages keep their line breaks** Newlines inside your paragraphs stay visible instead of being collapsed into spaces by Markdown styling.
+
+## [2026-12-08.4] - 2026-12-08 · Reviews and scrolling without loose ends
+
+- **Scrolling up a long conversation keeps its pace** On a slow machine, wheeling up through history no longer jumps a few hundred pixels further than you scrolled when Lazybox refines its estimate of the messages' heights, and no wheel step is lost when earlier messages load in on the way.
+- **A reviewer on a model at its limit gives way** A reviewer fixed to one model (Claude on Fable, say) is no longer started when that model's own weekly limit is full: the default gives way to an agent that can review and says *Claude reached its limit for the model you chose*, the lists show it greyed until the limit resets, and the same subscription still reviews on any other model.
 
 ## [2026-12-08.3] - 2026-12-08 · Edit earlier messages again
 

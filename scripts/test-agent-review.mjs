@@ -60,6 +60,7 @@ try{
  // 0. Codex is out of capacity on every subscription: it is not the default
  // (a fresh Claude conversation is, and nothing is started on Codex), and the
  // list still names it, with why, where it cannot be chosen.
+ // Three hours ahead is today or, late in the evening, tomorrow: the wording says which.
  const resetAt=String(Math.floor(Date.now()/1000)+3*3600);
  for(const id of ['codex-default','codex-saved'])fixture.availability.states[id]={state:'limited',detail:'Reached its limit',resetAt};
  await page.reload();
@@ -69,7 +70,7 @@ try{
  await reviewWith.getByLabel('Choose the reviewer',{exact:true}).click();
  const limited=page.getByRole('button',{name:/^Codex/}).first();
  await expect(limited,'a reviewer at its limit cannot be chosen').toBeDisabled();
- await expect(limited).toHaveAttribute('title',/^Codex reached its limit \(back at /);
+ await expect(limited).toHaveAttribute('title',/^Codex reached its limit \(back (tomorrow )?at /);
  await expect(limited).toContainText('reached its limit');
  await page.keyboard.press('Escape');
  for(const id of ['codex-default','codex-saved'])delete fixture.availability.states[id];

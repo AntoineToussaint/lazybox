@@ -22,6 +22,12 @@ import (
 // which the person named a directory; every agent opened is announced on a.
 func lessonFixture(t *testing.T) (*Service, *pb.Collection, archiveAdapter, string) {
 	t.Helper()
+	return lessonFixtureAt(t, "")
+}
+
+// lessonFixtureAt is lessonFixture with its conversation at a permission mode.
+func lessonFixtureAt(t *testing.T, permission string) (*Service, *pb.Collection, archiveAdapter, string) {
+	t.Helper()
 	s, _ := collectionService(t)
 	ctx := context.Background()
 	ws := createTestCollection(t, s)
@@ -35,7 +41,7 @@ func lessonFixture(t *testing.T) (*Service, *pb.Collection, archiveAdapter, stri
 	}
 	a := archiveAdapter{make(chan *agenttest.Session, 4)}
 	s.Bench.Adapters["claude"] = a
-	opened, err := s.OpenSession(ctx, &pb.OpenSessionRequest{ProfileId: "claude-default", CollectionId: ws.Id})
+	opened, err := s.OpenSession(ctx, &pb.OpenSessionRequest{ProfileId: "claude-default", CollectionId: ws.Id, Options: &pb.RunnerOptions{Permission: permission}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +55,8 @@ func lessonFixture(t *testing.T) (*Service, *pb.Collection, archiveAdapter, stri
 }
 
 func TestLessonReviewStartsAConversationInTheWorkspace(t *testing.T) {
-	s, ws, a, session := lessonFixture(t)
+	// The review runs at the reviewed work's permission, so it can write its report.
+	s, ws, a, session := lessonFixtureAt(t, "yolo")
 	ctx := context.Background()
 	approveWorkflow(t, s, "compound-engineering", power.GrantCompound)
 	started, err := s.StartLessonReview(ctx, &pb.StartLessonReviewRequest{CollectionId: ws.Id, SessionId: session, Close: "archive_conversation"})
@@ -63,8 +70,8 @@ func TestLessonReviewStartsAConversationInTheWorkspace(t *testing.T) {
 		t.Fatal("no review conversation started")
 	}
 	review := started.Session
-	if review.CollectionId != ws.Id || review.AgentType.GetName() != agent.Coding || review.Permission != "ask" || !strings.HasPrefix(review.Title, "Lessons from ") {
-		t.Fatalf("not a conversation of the workspace that asks first: %+v", review)
+	if review.CollectionId != ws.Id || review.AgentType.GetName() != agent.Coding || review.Permission != "yolo" || !strings.HasPrefix(review.Title, "Lessons from ") {
+		t.Fatalf("not a conversation of the workspace at the reviewed work's permission: %+v", review)
 	}
 	lesson := review.LessonReview
 	if lesson == nil || lesson.CollectionId != ws.Id || lesson.SessionId != session || lesson.Close != "archive_conversation" || !strings.HasPrefix(lesson.ArtifactId, "archive-") {

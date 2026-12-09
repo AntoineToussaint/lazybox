@@ -200,6 +200,9 @@ func (m *Manager) AddLocalRepository(ctx context.Context, path, name string) (Re
 	}
 	bare, err := m.git(ctx, canonical, "rev-parse", "--is-bare-repository")
 	if err != nil {
+		if info, statErr := os.Stat(canonical); statErr == nil && info.IsDir() {
+			return Repository{}, ErrPlainFolder
+		}
 		return Repository{}, errors.New("path is not an accessible Git repository on the Runner")
 	}
 	if bare != "true" {

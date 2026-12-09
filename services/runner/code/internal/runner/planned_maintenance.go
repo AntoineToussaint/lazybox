@@ -9,7 +9,6 @@ import (
 	"slices"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/atomicfile"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/missionv2"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/engine"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/sessionstore"
@@ -17,58 +16,37 @@ import (
 )
 
 type MissionMaintenance struct {
-	ActiveLegacy, UnreadableLegacy, ActivePlanned, UnreadablePlanned uint32
-	LegacyRetired, LegacyDrain, Quiesced                             bool
+	ActivePlanned, UnreadablePlanned uint32
+	LegacyRetired, Quiesced          bool
 }
 
-func (b *Bench) legacyDrainPath() string {
-	return filepath.Join(b.Config.State, "missions-v2", "legacy-drain")
-}
-func (b *Bench) admitLegacy() (func(), error) {
-	b.legacyIntake.RLock()
-	_, err := os.Stat(b.legacyDrainPath())
+// legacyRetired reports the marker an owner left by retiring legacy missions
+// (<State>/work/legacy-retired) on a Runner that still had them. Nothing
+// reads legacy missions any more, but that decision stands: a downgrade to a
+// Runner that would drive them again stays closed.
+func (b *Bench) legacyRetired() (bool, error) {
+	_, err := os.Stat(filepath.Join(b.Config.State, "work", "legacy-retired"))
 	if errors.Is(err, os.ErrNotExist) {
-		return b.legacyIntake.RUnlock, nil
+		return false, nil
 	}
-	b.legacyIntake.RUnlock()
-	if err != nil {
-		return nil, err
-	}
-	return nil, errors.New("legacy mission intake is draining; create a planned mission")
+	return err == nil, err
 }
-func (b *Bench) AdmitLegacyCreation() (func(), error) { return b.admitLegacy() }
-func (b *Bench) LockPlannedAction() func()            { b.plannedGate.RLock(); return b.plannedGate.RUnlock }
-func (b *Bench) RaiseMissionFence() error             { return statecompat.RequireCurrent(b.Config.State) }
+
+func (b *Bench) LockPlannedAction() func() { b.plannedGate.RLock(); return b.plannedGate.RUnlock }
+func (b *Bench) RaiseMissionFence() error  { return statecompat.RequireCurrent(b.Config.State) }
 
 func (b *Bench) MaintainMissions(ctx context.Context, action string) (MissionMaintenance, error) {
 	var status MissionMaintenance
 	b.plannedGate.Lock()
 	defer b.plannedGate.Unlock()
-	b.legacyIntake.Lock()
-	defer b.legacyIntake.Unlock()
+	retired, err := b.legacyRetired()
+	if err != nil {
+		return status, err
+	}
 	switch action {
 	case "preflight":
-	case "drain-legacy":
-		if err := atomicfile.WriteFile(b.legacyDrainPath(), []byte("draining\n")); err != nil {
-			return status, err
-		}
-	case "retire-legacy":
-		if _, err := os.Stat(b.legacyDrainPath()); err != nil {
-			return status, errors.New("drain legacy intake before retirement")
-		}
-		busy := false
-		b.missionDrains.Range(func(_, _ any) bool { busy = true; return false })
-		if busy {
-			return status, errors.New("waiting for the last legacy driver operation")
-		}
-		if err := statecompat.RequireCurrent(b.Config.State); err != nil {
-			return status, err
-		}
-		if err := b.Legacy.Retire(); err != nil {
-			return status, err
-		}
 	case "quiesce":
-		if b.Legacy.Retired() {
+		if retired {
 			return status, errors.New("legacy history has been retired; downgrade to a legacy writer is closed")
 		}
 		for _, st := range b.Planned.List() {
@@ -123,25 +101,13 @@ func (b *Bench) MaintainMissions(ctx context.Context, action string) (MissionMai
 	default:
 		return status, fmt.Errorf("unknown maintenance operation %q", action)
 	}
-	if _, err := os.Stat(b.legacyDrainPath()); err == nil {
-		status.LegacyDrain = true
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return status, err
-	}
-	for _, m := range b.Legacy.Missions() {
-		if m.Err != nil {
-			status.UnreadableLegacy++
-		} else if m.Active() {
-			status.ActiveLegacy++
-		}
-	}
 	status.UnreadablePlanned = uint32(len(b.Planned.Unreadable()))
 	for _, m := range b.Planned.List() {
 		if !m.Quiesced && m.Status != "accepted" && m.Status != "cancelled" {
 			status.ActivePlanned++
 		}
 	}
-	if action == "preflight" && !b.Legacy.Retired() {
+	if action == "preflight" && !retired {
 		all := b.Planned.List()
 		status.Quiesced = len(all) > 0
 		for _, m := range all {
@@ -158,7 +124,7 @@ func (b *Bench) MaintainMissions(ctx context.Context, action string) (MissionMai
 			status.Quiesced = lowered
 		}
 	}
-	status.LegacyRetired = b.Legacy.Retired()
+	status.LegacyRetired = retired
 	return status, nil
 }
 func (b *Bench) quiescePlannedActor(ctx context.Context, id string) error {

@@ -340,6 +340,12 @@ flaky gate is still a bug to fix, as above. What has held on a slow runner:
   the next step needs;
 - a fixture answers as the Runner does: proto3 JSON leaves out a field at its
   zero value, which the Runner saves as that value.
+- measure motion against what the test itself sent, never against a per-frame
+  budget or the events the page reports: a slow frame carries several wheel
+  steps, and a busy page is handed fewer events than the browser scrolls by;
+- a gate that measures scrolling or timing passes locally with Chromium's CPU
+  throttled six times (Emulation.setCPUThrottlingRate, see
+  scripts/test-chat-scroll-range.mjs) before it is pushed.
 
 ### Jobs that never got a machine
 
@@ -475,6 +481,6 @@ error collector as workspace reorder, including its refresh page.
 
 The chat-scroll gate also applies a small downward compositor correction during an upward key gesture: this must not resume following near the bottom. Near-bottom tolerance belongs to downward input; an unclassified scrollbar movement must reach the actual bottom. Link revocation tests join the serving side before checking its final audit record.
 
-The chat-scroll-range gate wheels through a 300-turn conversation of uneven rows in WebKit and Chromium, sampling every frame: the scroll range must cover the whole conversation (unmounted history keeps its height in a spacer on each side of the mounted rows), stay within a quarter while unseen history is measured and within 1% once it was, and the thumb must not hop along its track. It then sets the offset as a thumb drag does, to 30%, the top and the bottom, and expects the messages that belong there. The chat-scroll gate measures reading positions from the spacer above the mounted rows, since that spacer is resized, with the offset, as heights are learned.
+The chat-scroll-range gate wheels through a 300-turn conversation of uneven rows in WebKit and Chromium, sampling every frame: the scroll range must cover the whole conversation (unmounted history keeps its height in a spacer on each side of the mounted rows), stay within a quarter while unseen history is measured and within 1% once it was, and the thumb must not hop along its track. What was on screen must travel as far as the test turned the wheel, to within 20 px, on a slow page for the upward run (Chromium's CPU four times slower; WebKit busy for 20 ms of every frame): a refined height estimate that shrinks the spacer above a reader near the end of the range once let the browser clamp them there, so the clamp and the correction both moved what they read, and WebKit dropped the scroll in flight (Linux animates each wheel step) whenever the page scrolled the pane during the gesture; corrections now wait in the spacer above the rows until the pane is still, and the gate waits for that too (`data-scroll-settling`). It then sets the offset as a thumb drag does, to 30%, the top and the bottom, and expects the messages that belong there. The chat-scroll gate measures reading positions from the spacer above the mounted rows, since that spacer is resized, with the offset, as heights are learned.
 
 The chat-scroll gate keeps native Chromium scrollbars visible and verifies that prompt markers stay inside the content edge, then drags the thumb while output streams. The prompt-navigation gate checks that those markers still navigate the transcript.

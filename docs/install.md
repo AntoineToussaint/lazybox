@@ -38,7 +38,7 @@ prints the command that installs it. Then it:
    If Lazybox is open, it closes it first. Your agents keep running.
    On a Mac where your account cannot write to `/Applications` (a
    company-managed one, for instance), or where Lazybox is already in
-   `~/Applications`, it uses `~/Applications` and says so.
+   `~/Applications`, it uses `~/Applications`.
 3. **Sets up the Runner and the `lazybox` command**, exactly as the app's
    [first launch](#first-run) does (`lazybox service install`,
    `lazybox link`), so the app opens straight to its welcome.
@@ -69,7 +69,7 @@ once.
 
 | | |
 | --- | --- |
-| `make install PREFIX=~/Applications` | Install for your account only. `make install` chooses this by itself when you cannot write to `/Applications`, and `make update` and `make uninstall` find a copy installed there; pass `PREFIX` to them only for another folder. |
+| `make install PREFIX=~/Applications` | Install for your account only. `make install` chooses this by itself when you cannot write to `/Applications`, and `update` and `uninstall` then find it there without `PREFIX`, unless `/Applications` holds a Lazybox too. |
 | `make install OPEN=0` | Do not open the app at the end. |
 | `make install LINK_DIR=<folder>` | Link `lazybox` into this folder instead of `/usr/local/bin` (or `~/.local/bin`). |
 

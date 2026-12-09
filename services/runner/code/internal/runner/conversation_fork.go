@@ -271,18 +271,6 @@ func readForkBoundary(ctx context.Context, timeline *Timeline, native func(curso
 			if event.OperationID == "" || !turnStart(record.Value) {
 				break
 			}
-			var prompt struct {
-				ImageCount int `json:"imageCount"`
-				Data       struct {
-					Files []json.RawMessage `json:"files"`
-				} `json:"data"`
-			}
-			if err := json.Unmarshal(record.Value, &prompt); err != nil {
-				return fork, err
-			}
-			if prompt.ImageCount > 0 || len(prompt.Data.Files) > 0 {
-				return fork, errors.New("edit and retry requires a prompt without attachments")
-			}
 			if lastCompleted.SessionID != "" {
 				fork.thread, fork.turn = lastCompleted.SessionID, lastCompleted.TurnID
 				if fork.turn == "" {

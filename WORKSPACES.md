@@ -164,7 +164,9 @@ lazybox workspace request-repo acme/module-directory --reason "the parser import
 absolute). The Runner matches it against the [catalog](#create-or-extend-a-workspace)
 — IDs and qualified names require an exact identity. Bare names allow alternate separators and small typos; a path inside a catalog
 checkout finds that repository; a git folder the catalog does not know yet is
-offered as itself — and records a **pending request on the asking
+offered as itself; a plain folder (no Git, or a Git repository without a
+commit) is offered too, and its card says that **Add** makes it a Git
+repository first ([Plain folders](#plain-folders)) — and records a **pending request on the asking
 conversation**. It adds nothing. If the best match is already in the
 workspace it says where, and records nothing; asking again for a repository
 that is still waiting returns the same request.
@@ -433,6 +435,34 @@ a new path (the folder was moved) the working clone gets an entry of its own
 and the unavailable one is hidden, kept for the workspaces made from it. A checkout needs an
 initial commit; subfolders and `.git` paths are rejected rather than silently
 registering a parent repository.
+
+### Plain folders
+
+A workspace is made of Git worktrees, so a folder joins one as a repository.
+A folder that is not one yet (a folder of notes, scripts or documents, or a
+`git init` without a commit) can still join: Lazybox offers to make it a Git
+repository **in place**, and does so only when the person agrees.
+
+- **Choose folder…** in *Connections & folders*: when the chosen folder holds
+  no Git repository, the picker asks **Track this folder with Git?**, with
+  **Track with Git and add** or **Not now** (nothing changes).
+- An agent's `request-repo` with the folder's path: the request card's **Add**
+  says it tracks the folder with Git first; **Decline** leaves it untouched.
+
+Making it a repository is `git init` (branch `main`) and one first commit of
+every file the folder's own `.gitignore` does not exclude, signed with the
+person's Git identity (or *Lazybox* when Git has none). Nothing is moved,
+rewritten or uploaded, and no remote is added; the folder is then an ordinary
+local repository and the person's home checkout of it. A repository that
+already has a commit is left as it is. When the first commit fails, the folder
+is left as it was: a `.git` Lazybox created is removed, and a repository that
+had no commit gets back exactly what it had staged. Staging runs outside the
+Runner's workspace lock, so a large folder does not hold up other workspaces.
+
+Refused, with the reason: a folder inside another Git repository (add that
+repository instead), the home folder or a folder containing it, the
+filesystem's root, Lazybox's own folders, and a folder with more than 50,000
+files (add a `.gitignore` or choose a smaller folder).
 
 New workspace folders use a unique three-word petname generated once. The display
 name can be edited in its sidebar row with **Rename workspace** (Enter to save,
@@ -1288,8 +1318,10 @@ removes the checkout's files and prunes that repository's record of it, which
 keeps its commits and branches. A separate clone in a member's place (an
 agent cloned the repository there, say to cut a release) is discard-with-consent
 too: the dialog names its remote and what exists only in it (commits on no
-remote, changes, stashes), or says everything in it is on its remote. A bare
-Git repository in a member's place is still refused.
+remote, changes, stashes), or says everything in it is on its remote. "On its
+remote" is what the clone last saw there: when the remote is a folder on this
+machine and that folder is gone, the dialog says every commit in the clone
+exists only in it. A bare Git repository in a member's place is still refused.
 
 A repository whose **source copy is gone** (an old clone location Lazybox no
 longer uses, a deleted folder) can be **repaired** instead of deleted when the
@@ -1318,7 +1350,12 @@ A broken repository does not wait for the delete dialog to be noticed. The
 Runner's **health check** (`collections/health.go`) tells apart a source clone
 that is gone, a checkout that now belongs to another repository, a separate
 clone in its place, a missing Git link and a missing folder, with read-only
-`git rev-parse` calls and no network. It runs when the Runner starts, when an
+`git rev-parse` calls and no network. What stands in the checkout's place is
+named first: a separate clone whose source is gone too is still a clone Git
+opens. A checkout Git registered by a relative path
+(`worktree.useRelativePaths`, Git 2.48) is the same checkout. A check cut
+short by its time limit records nothing, since Git being stopped says nothing
+of the checkout, and at Runner start each workspace has its own limit. It runs when the Runner starts, when an
 agent opens the workspace, when a turn could not checkpoint one of its
 repositories, and after a repair; requests only read its last result. The
 workspace list carries it (`Collection.health`, broken repositories only):

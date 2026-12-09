@@ -105,7 +105,7 @@ const tail = [
   // The review under way stops: its reviewer interrupted and ended, no further round; its findings kept (ReviewCancel.tsx).
   { id: 'review.cancel', title: 'Cancel review', group: 'Workspace', icon: 'stop', keys: '', scope: 'global', keywords: 'stop abort end agent cross review reviewer codex claude loop round' },
   // Compound Engineering, while it is on: a conversation that reviews the page's conversation, or its workspace, for lessons with the person (LessonReview.tsx).
-  { id: 'lessons.review', title: 'Review for lessons', group: 'Workspace', icon: 'notes', keys: '', scope: 'global', keywords: 'compound engineering lessons learned retrospective agents.md claude.md instructions improve documentation' },
+  { id: 'lessons.review', title: 'Compound Engineering Session', group: 'Workspace', icon: 'notes', keys: '', scope: 'global', keywords: 'compound engineering lessons learned retrospective agents.md claude.md instructions improve documentation' },
   { id: 'files.explorer', title: 'Browse files', group: 'Workspace', icon: 'folder', keys: '] ] e', scope: 'global', safe: true, keywords: 'explorer tree' },
   { id: 'terminal.open', title: 'Open a terminal', group: 'Workspace', icon: 'terminal', keys: '', scope: 'global', keywords: 'shell console' },
   // The person's own terminal app at the workspace's folder (handoff.tsx); a browser copies the cd.

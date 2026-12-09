@@ -717,7 +717,8 @@ actions:
       }
       case 'ListRepositoryDiscovery': return json(discovery);
       case 'RemoveRepository': {mutations.push({method,body});const index=library.findIndex(repo=>repo.id===body.repositoryId);if(index>=0)library.splice(index,1);for(const root of discovery.roots)root.repositories=root.repositories.filter(repo=>repo.gitIdentity!==body.gitIdentity);return json(discovery);}
-      case 'ScanRepositoryRoot': { mutations.push({ method, body }); const root = { path: body.path, scannedAt: '1', repositories: [...['api', 'web', 'tools'].map(name => ({ name, path: body.path + '/' + name, gitIdentity: 'github:team/' + name })), { name: 'api-other-clone', path: body.path + '/other-clone', gitIdentity: 'github:team/api' }, { name: 'api-feature-worktree', path: body.path + '/api-feature', gitIdentity: 'github:team/api' }] }; discovery.roots = [...discovery.roots.filter(item => item.path !== body.path), root]; return json(discovery); }
+      // A folder ending in /plain holds no Git repository: the picker offers to make it one.
+      case 'ScanRepositoryRoot': { mutations.push({ method, body }); if (body.path.endsWith('/plain')) { discovery.roots = [...discovery.roots.filter(item => item.path !== body.path), { path: body.path, scannedAt: String(Date.now()), repositories: [] }]; return json(discovery); } const root = { path: body.path, scannedAt: '1', repositories: [...['api', 'web', 'tools'].map(name => ({ name, path: body.path + '/' + name, gitIdentity: 'github:team/' + name })), { name: 'api-other-clone', path: body.path + '/other-clone', gitIdentity: 'github:team/api' }, { name: 'api-feature-worktree', path: body.path + '/api-feature', gitIdentity: 'github:team/api' }] }; discovery.roots = [...discovery.roots.filter(item => item.path !== body.path), root]; return json(discovery); }
       case 'GetGitHubConnection': return json(github);
       case 'ConnectGitHubPersonalToken': { mutations.push({ method, body }); if (body.token !== 'ghp_offline_fixture') // The real Runner reports a rejected GitHub credential as failed_precondition;
         // unauthenticated is reserved for a refused Runner bearer.
@@ -886,6 +887,9 @@ actions:
       case 'AddLocalRepository': {
         mutations.push({ method, body });
         let repository = library.find(repo => repo.path === body.path);
+        const plain = body.path.endsWith('/plain');
+        if (!repository && plain && !body.makeRepository) return error('failed_precondition', 'that folder is not a Git repository yet; Lazybox can make it one');
+        if (!repository && plain) { repository = { id: 'local-' + (library.length + 1), name: body.path.split('/').at(-1), path: body.path }; repository.gitIdentity = 'local:' + repository.id; library.push(repository); }
         if (!repository) { repository = { id: 'local-' + (library.length + 1), name: body.name || body.path.split('/').at(-1), path: body.path, gitIdentity: discovery.roots.flatMap(root => root.repositories).find(repo => repo.path === body.path)?.gitIdentity || '' }; library.push(repository); }
         return json({ repository });
       }

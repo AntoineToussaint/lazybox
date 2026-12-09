@@ -70,7 +70,6 @@ var extensionRPCs = map[string][]extensionRule{
 	pb.RunnerService_ListReleaseWatch_FullMethodName:    {{grant: power.GrantReadReleases}},
 	pb.RunnerService_ListMailbox_FullMethodName:         {{grant: power.GrantReadMailbox}},
 	pb.RunnerService_MissionBoardRead_FullMethodName:    {{grant: power.GrantReadMissionBoard}},
-	pb.RunnerService_ListMissions_FullMethodName:        {{grant: power.GrantReadMissions}},
 	pb.RunnerService_ListPlannedMissions_FullMethodName: {{grant: power.GrantReadMissions}},
 	pb.RunnerService_GetTelemetry_FullMethodName:        {{grant: power.GrantReadUsage}},
 	pb.RunnerService_Apply_FullMethodName: {{grant: power.GrantSendMessages, allow: func(_ principal, req any) bool {

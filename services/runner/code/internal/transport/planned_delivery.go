@@ -442,5 +442,5 @@ func (s *Service) MissionMaintenance(ctx context.Context, r *pb.MissionMaintenan
 	if err != nil {
 		return nil, pilotError(err)
 	}
-	return &pb.MissionMaintenanceStatus{ActiveLegacy: m.ActiveLegacy, UnreadableLegacy: m.UnreadableLegacy, ActivePlanned: m.ActivePlanned, LegacyRetired: m.LegacyRetired, LegacyDrain: m.LegacyDrain, Quiesced: m.Quiesced, UnreadablePlanned: m.UnreadablePlanned}, nil
+	return &pb.MissionMaintenanceStatus{ActivePlanned: m.ActivePlanned, LegacyRetired: m.LegacyRetired, Quiesced: m.Quiesced, UnreadablePlanned: m.UnreadablePlanned}, nil
 }

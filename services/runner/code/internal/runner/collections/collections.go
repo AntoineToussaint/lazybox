@@ -108,7 +108,9 @@ type Manager struct {
 	// Writers hold mu and take recordsMu only to publish in-memory changes.
 	mu sync.Mutex
 	// reviving lets one repository revival (revive.go) run at a time.
-	reviving          sync.Mutex
+	reviving sync.Mutex
+	// making lets one MakeRepository (make_repository.go) run at a time.
+	making            sync.Mutex
 	recordsMu         sync.RWMutex
 	root              string
 	lock              *ownerlock.Lock
@@ -880,8 +882,20 @@ func (m *Manager) validate(ctx context.Context, member Member) error {
 		return err
 	}
 	link, err := os.ReadFile(filepath.Join(gitdir, "gitdir"))
-	if err != nil || strings.TrimSpace(string(link)) != filepath.Join(member.Path, ".git") {
+	if err != nil {
 		return errors.New("worktree registration does not match its path")
+	}
+	// Git records the checkout by an absolute path, or by one relative to
+	// this folder (worktree.useRelativePaths, Git 2.48).
+	registered := strings.TrimSpace(string(link))
+	if !filepath.IsAbs(registered) {
+		registered = filepath.Join(gitdir, registered)
+	}
+	if registered != filepath.Join(member.Path, ".git") {
+		// Relative, it may cross a symbolic link the member's own path resolved.
+		if resolved, err := filepath.EvalSymlinks(registered); err != nil || resolved != filepath.Join(member.Path, ".git") {
+			return errors.New("worktree registration does not match its path")
+		}
 	}
 	return nil
 }

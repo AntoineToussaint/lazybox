@@ -398,17 +398,6 @@ service RunnerService {
   rpc StopProcess(StopProcessRequest) returns (ProcessInventory);
   // Owner only. The safe sweep: stops every host this Runner does not hold.
   rpc CleanUpOrphanProcesses(CleanUpOrphanProcessesRequest) returns (CleanUpOrphanProcessesResponse);
-  // Owner only. The orchestration process (the retired legacy missions design (MISSIONS.md)) a mission
-  // in a workspace would run: a built-in preset, the user's process file and
-  // the repository's committed .lazybox/process.yaml, resolved under the
-  // user's ceiling and validated. Read-only; nothing runs it yet.
-  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-  // frozen legacy records; every change is refused with FailedPrecondition.
-  rpc GetOrchestrationProcess(OrchestrationProcessRequest) returns (OrchestrationProcess) { option deprecated = true; }
-  // Owner only. What that process does on one event type, in firing order.
-  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-  // frozen legacy records; every change is refused with FailedPrecondition.
-  rpc ExplainOrchestrationProcess(ExplainOrchestrationProcessRequest) returns (OrchestrationProcessExplanation) { option deprecated = true; }
   // Owner only. Per-turn code checkpoints: the workspace's files saved to a
   // private ref before each agent turn and after it, uncommitted and untracked
   // files included. Lists a conversation's turns and reverts.
@@ -476,75 +465,12 @@ service RunnerService {
   // policy and every file in the Runner's policies folder, read on each call.
   // A file that is not a valid policy is listed with its reason.
   rpc ListMissionPolicies(ListMissionPoliciesRequest) returns (MissionPolicyFolder);
-  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-  // frozen legacy records; every change is refused with FailedPrecondition.
-  rpc ListMissions(ListMissionsRequest) returns (ListMissionsResponse) { option deprecated = true; }
-  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-  // frozen legacy records; every change is refused with FailedPrecondition.
-  rpc GetMission(GetMissionRequest) returns (Mission) { option deprecated = true; }
-  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-  // frozen legacy records; every change is refused with FailedPrecondition.
-  rpc CreateMission(CreateMissionRequest) returns (Mission) { option deprecated = true; }
-  // One typed change: a goal, a task, an assignment, a report, a decision at
-  // a gate, a cancellation. Refused changes say why and write nothing.
-  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-  // frozen legacy records; every change is refused with FailedPrecondition.
-  rpc UpdateMission(UpdateMissionRequest) returns (Mission) { option deprecated = true; }
   // Owner only. Sent prompts, newest first, from the Runner's prompt log, with
   // the snippet chain a conversation offers next.
   // Review human inputs within one workspace and publish editable proposals.
   rpc SetWorkflowReviewSchedule(SetWorkflowReviewScheduleRequest) returns (CollectionResponse);
   rpc ReviewWorkflow(ReviewWorkflowRequest) returns (ReviewWorkflowResult);
   rpc ListPromptHistory(ListPromptHistoryRequest) returns (PromptHistory);
-  // The Orchestrator verbs (`lazybox agents …`; audits/2026-11-16/sota-agents.md
-  // §6.3). An agent credential calls them only for its own execution. Starting
-  // an agent needs an Orchestrator grant in force, which only the person gives
-  // (UpdateMission grant); every other verb reaches only the caller's own
-  // lineage: the children it started, or its parent. None approves, answers,
-  // passes a gate or accepts a task.
-  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-  // frozen legacy records; every change is refused with FailedPrecondition.
-  rpc SpawnAgent(SpawnAgentRequest) returns (AgentLineage) { option deprecated = true; }
-  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-  // frozen legacy records; every change is refused with FailedPrecondition.
-  rpc AgentMissionBoard(AgentMissionBoardRequest) returns (AgentMissionBoardResponse) { option deprecated = true; }
-  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-  // frozen legacy records; every change is refused with FailedPrecondition.
-  rpc ListAgentLineage(AgentLineageRequest) returns (AgentLineage) { option deprecated = true; }
-  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-  // frozen legacy records; every change is refused with FailedPrecondition.
-  rpc SendAgentMessage(SendAgentMessageRequest) returns (AgentMessageReceipt) { option deprecated = true; }
-  // Waits, at most timeout_seconds (bounded), until the targets reach a state
-  // or (until "event") anything happens in the lineage after after_seq.
-  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-  // frozen legacy records; every change is refused with FailedPrecondition.
-  rpc WaitAgents(WaitAgentsRequest) returns (AgentLineage) { option deprecated = true; }
-  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-  // frozen legacy records; every change is refused with FailedPrecondition.
-  rpc StopChildAgent(StopChildAgentRequest) returns (AgentLineage) { option deprecated = true; }
-  // A child reports its own task done to the person (and its parent).
-  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-  // frozen legacy records; every change is refused with FailedPrecondition.
-  rpc ReportAgentTask(ReportAgentTaskRequest) returns (AgentLineage) { option deprecated = true; }
-  // An orchestrator proposes how it would split the mission into agents,
-  // with an estimate (`lazybox mission plan`). It waits for the person's
-  // approval (UpdateMission approve_plan, owner only) before any of them
-  // starts when the grant requires a plan.
-  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-  // frozen legacy records; every change is refused with FailedPrecondition.
-  rpc ProposePlan(ProposePlanRequest) returns (MissionPlan) { option deprecated = true; }
-  // Advisory path leases (`lazybox lease`): an agent leases paths for its own
-  // task (an orchestrator, for its agents' tasks). Nothing is blocked; an
-  // edit inside another task's exclusive lease is recorded as an overlap.
-  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-  // frozen legacy records; every change is refused with FailedPrecondition.
-  rpc ClaimLease(ClaimLeaseRequest) returns (MissionLeases) { option deprecated = true; }
-  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-  // frozen legacy records; every change is refused with FailedPrecondition.
-  rpc ReleaseLease(ReleaseLeaseRequest) returns (MissionLeases) { option deprecated = true; }
-  // Deprecated: legacy missions are retired (MISSIONS.md). Reads serve the
-  // frozen legacy records; every change is refused with FailedPrecondition.
-  rpc ListLeases(LeasesRequest) returns (MissionLeases) { option deprecated = true; }
   // Artifacts: versioned documents (plans, reports, specs, notes) of one
   // workspace, kept by the Runner (ARTIFACTS.md). An agent credential may list,
   // read and put artifacts of its own execution's workspace only
@@ -691,9 +617,7 @@ service RunnerService {
   // "Ask an agent to start another conversation"). An agent credential may
   // ask for its own execution and wait for its own requests: it never starts
   // one. The request waits in the asking conversation like an approval; the
-  // person starts it (as asked, or edited) or declines it. A conversation
-  // that holds an Orchestrator grant in force starts the agent at once, as
-  // SpawnAgent does, under that grant.
+  // person starts it (as asked, or edited) or declines it.
   rpc RequestConversationStart(RequestConversationStartRequest) returns (ConversationStartRequest);
   // Waits, at most timeout_seconds (bounded), for the person's answer.
   rpc WaitConversationStart(WaitConversationStartRequest) returns (ConversationStartRequest);
@@ -2047,7 +1971,13 @@ message OpenRepositoryHomeRequest {
   string app = 2;
 }
 message OpenRepositoryHomeResponse {}
-message AddLocalRepositoryRequest { string path = 1; string name = 2; }
+message AddLocalRepositoryRequest {
+  string path = 1;
+  string name = 2;
+  // The person agreed to make a plain folder (or a Git repository with no
+  // commit yet) a repository first: git init and a first commit of its files.
+  bool make_repository = 3;
+}
 message AddLocalRepositoryResponse { Repository repository = 1; }
 message ListRepositoriesRequest {}
 message ListRepositoriesResponse { repeated Repository repositories = 1; }
@@ -3119,101 +3049,6 @@ message CleanUpOrphanProcessesResponse {
   ProcessInventory inventory = 3;
 }
 
-message OrchestrationProcessRequest {
-  // Workspace whose repositories' committed .lazybox/process.yaml is read;
-  // empty resolves the user's process file over the presets alone.
-  string collection_id = 1;
-  // The workspace repository (id or name) whose process file applies. Empty
-  // applies the only one that has a file; with several, none applies and
-  // notice says so.
-  string repository = 2;
-  // Tasks in the mission, which selects the default preset; 0 without one.
-  uint32 tasks = 3;
-}
-message OrchestrationProcessLayer {
-  // preset, user or repository.
-  string kind = 1;
-  string source = 2;
-  // sha256 of the file as read: what a person approves before first use.
-  string digest = 3;
-}
-message OrchestrationProcessIssue {
-  // error or warning.
-  string severity = 1;
-  // Key path in the effective process, such as roles.worker.permission.
-  string path = 2;
-  string message = 3;
-  // The layer and file that wrote the value, when known.
-  string layer = 4;
-  string source = 5;
-  uint32 line = 6;
-  uint32 column = 7;
-}
-message OrchestrationProcessCandidate {
-  string repository_id = 1;
-  string name = 2;
-  string path = 3;
-  string digest = 4;
-}
-message OrchestrationProcess {
-  string preset = 1;
-  bool valid = 2;
-  // The effective process as a process file, and as JSON in the shape of the
-  // published schema (process.v1.json). Empty when a layer cannot be parsed.
-  string yaml = 3;
-  string json = 4;
-  // sha256 of the effective process: what a mission pins.
-  string digest = 5;
-  // Lowest first: preset, user, repository.
-  repeated OrchestrationProcessLayer layers = 6;
-  repeated OrchestrationProcessIssue issues = 7;
-  // Workspace repositories that carry a process file.
-  repeated OrchestrationProcessCandidate candidates = 8;
-  // Why no repository file applies although some exist, or empty.
-  string notice = 9;
-  // The user's ceiling as JSON (the schema's Ceiling).
-  string ceiling_json = 10;
-  // Where the user's process file is read from (it may not exist).
-  string user_file = 11;
-}
-message ExplainOrchestrationProcessRequest {
-  OrchestrationProcessRequest process = 1;
-  // An event type such as task.reported, or timer or stall.
-  string event_type = 2;
-}
-message OrchestrationReaction {
-  // rule, trigger or notification.
-  string kind = 1;
-  // Where it is in the process: rules[2], roles.coordinator.triggers[0].
-  string path = 2;
-  // CEL condition; empty fires always.
-  string condition = 3;
-  // The role it wakes or acts on, with that role's permission and scopes.
-  string role = 4;
-  string permission = 5;
-  repeated string scopes = 6;
-  // A person starts the role (manual trigger).
-  bool manual = 7;
-  // A rule's count limit per subject; 0 without one.
-  uint32 limit = 8;
-  // Where a notification goes.
-  repeated string to = 9;
-  // Event types it may cause.
-  repeated string emits = 10;
-  string summary = 11;
-}
-message OrchestrationProcessExplanation {
-  string event_type = 1;
-  // In firing order: rules, then role triggers, then notifications.
-  repeated OrchestrationReaction reactions = 2;
-  // The same, written for a person.
-  string text = 3;
-  // The effective process explained, and its problems.
-  string digest = 4;
-  bool valid = 5;
-  repeated OrchestrationProcessIssue issues = 6;
-}
-
 // Inline review comments (see GITHUB.md, "Review comments").
 message ReviewComment {
   string id = 1;
@@ -3470,125 +3305,6 @@ message AskAgentRequest {
   uint32 timeout_seconds = 4;
 }
 message WaitAgentAskRequest { string ask_id = 1; uint32 timeout_seconds = 2; }
-message SpawnAgentRequest {
-  // The orchestrator's execution.
-  string session_id = 1;
-  // Idempotency: a retried spawn starts no second agent.
-  string operation_id = 2;
-  // A new task's title and brief (its first message), or an existing task.
-  string title = 3;
-  string brief = 4;
-  string task_id = 5;
-  // Within the grant's ceiling; empty: the orchestrator's own subscription
-  // and model, and the narrower of its permission and the ceiling.
-  string profile_id = 6;
-  string model = 7;
-  string permission = 8;
-  // "same" (default: the orchestrator's workspace, shared files) or "new"
-  // (a workspace of its own: its repositories on new branches started from
-  // the orchestrator's).
-  string workspace = 9;
-  // A label: worker (default), reviewer, researcher.
-  string role = 10;
-}
-message AgentLineageRequest { string session_id = 1; }
-message AgentChild {
-  string conversation_id = 1;
-  // The child's latest session.
-  string session_id = 2;
-  string title = 3;
-  string task_id = 4;
-  string task_title = 5;
-  // The task's derived status (working, needs_you, claimed_done, done).
-  string task_status = 6;
-  string collection_id = 7;
-  string workspace_name = 8;
-  string profile_id = 9;
-  string model = 10;
-  string permission = 11;
-  string role = 12;
-  // running, waiting (for the person), idle, closed or missing.
-  string live = 13;
-  string live_detail = 14;
-  // The child reported its task; report is what it said.
-  bool reported = 15;
-  string report = 16;
-  // The tail of its latest message.
-  string last_message = 17;
-  int64 started_at_unix_millis = 18;
-  // The attempt ended (stopped, deleted).
-  bool ended = 19;
-  string outcome = 20;
-  // "parent" for the caller's own parent, else "child".
-  string relation = 21;
-  // What its conversation cost so far, and its plan estimate.
-  double cost_usd = 22;
-  double estimate_usd = 23;
-}
-message AgentLineageEvent {
-  uint64 seq = 1;
-  int64 at_unix_millis = 2;
-  string type = 3;
-  string conversation_id = 4;
-  string summary = 5;
-}
-message AgentLineage {
-  string mission_id = 1;
-  string mission_title = 2;
-  // The caller's own grant, when it orchestrates.
-  MissionGrant grant = 3;
-  // The caller's parent, when an orchestrator started it.
-  AgentChild parent = 4;
-  repeated AgentChild children = 5;
-  // The mission log's cursor: wait and watch continue after it.
-  uint64 seq = 6;
-  // WaitAgents: what happened in the lineage after after_seq, oldest first.
-  repeated AgentLineageEvent events = 7;
-  // WaitAgents: the condition held (else the wait timed out); why, in words.
-  bool matched = 8;
-  string reason = 9;
-  // SpawnAgent: the child just started.
-  AgentChild spawned = 10;
-  // The caller's newest plan: what it proposed and, once approved, the task each entry became.
-  MissionPlan plan = 11;
-  // The caller's grant's tree: spent and reserved against its cap (also on grant).
-  double spent_usd = 12;
-  double reserved_usd = 13;
-}
-message SendAgentMessageRequest {
-  string session_id = 1;
-  // "parent", or a child: its conversation id, session id or title.
-  string to = 2;
-  string text = 3;
-  string operation_id = 4;
-}
-message AgentMessageReceipt {
-  string id = 1;
-  string to_conversation_id = 2;
-  string to_label = 3;
-  // queued (the receiver is in a turn) or delivered.
-  string delivery = 4;
-}
-message WaitAgentsRequest {
-  string session_id = 1;
-  // Children (conversation id, session id or title), or "parent"; empty: every live child.
-  repeated string targets = 2;
-  // idle (its turn ended), needs-input (it waits for the person), reported,
-  // closed, settled (any of these: the default) or event (anything new).
-  string until = 3;
-  // Every target must hold (the default), or any one.
-  bool any = 4;
-  uint32 timeout_seconds = 5;
-  uint64 after_seq = 6;
-}
-message StopChildAgentRequest {
-  string session_id = 1;
-  string target = 2;
-  // End the conversation and its attempt, not only its turn.
-  bool end = 3;
-  string reason = 4;
-}
-message ReportAgentTaskRequest { string session_id = 1; string summary = 2; }
 message AgentAsk {
   string id = 1;
   string review_id = 2;
@@ -3967,405 +3683,6 @@ message SendTestPushRequest {
   string device_id = 1;
 }
 message SendTestPushResponse { PushSettings push = 1; }
-// Missions. Statuses: ready, blocked, working, needs_you, changes_requested,
-// claimed_done, done, failed, canceled (verifying is reserved). Trust:
-// claimed (said so), observed (the Runner saw the exit status or process),
-// verified (checks passed on the newest head), accepted (a person, at a gate).
-message ListMissionsRequest {}
-message ListMissionsResponse { repeated Mission missions = 1; }
-message GetMissionRequest {
-  string mission_id = 1;
-  // Also refresh the pull requests of live attempts (at most once a minute per
-  // repository); the result arrives as evidence on a later read.
-  bool refresh_evidence = 2;
-  // Return the event and its complete chain of causes, newest first.
-  string event_id = 3;
-}
-message CreateMissionRequest {
-  string request_key = 1;
-  string title = 2;
-  string brief = 3;
-  // Inherit the issue snapshot from this workspace when present.
-  string collection_id = 4;
-  Item origin = 5;
-  // Member whose process applies when several have one.
-  string process_repository = 6;
-  // Start the pinned process from this tracker reference, preparing a workspace if collection_id is empty.
-  string start_from = 7;
-  string preset = 8;
-  uint32 requested_autonomy = 9;
-  map<string,string> role_bindings = 10; // role -> provider[:model]
-
-}
-message UpdateMissionRequest {
-  string mission_id = 1;
-  // Idempotency: a retried change with the same id is not applied twice.
-  string operation_id = 2;
-  oneof change {
-    MissionEdit edit = 3;
-    MissionCancel cancel = 4;
-    GoalCreate add_goal = 5;
-    TaskCreate add_task = 6;
-    TaskEdit edit_task = 7;
-    TaskCancel cancel_task = 8;
-    TaskAssign assign = 9;
-    TaskReport report = 10;
-    GateDecision accept = 11;
-    GateDecision reject = 12;
-    // The person lets one conversation run agents for this mission, and
-    // takes that back. Never an agent's: UpdateMission is owner only.
-    OrchestratorGrantChange grant = 13;
-    GrantRevoke revoke_grant = 14;
-    // The person decides an orchestrator's plan; approving creates its tasks
-    // and makes the cap and fan-out the grant's. Then raises a budget that
-    // stopped new agents.
-    PlanDecision approve_plan = 15;
-    PlanDecision reject_plan = 16;
-    BudgetRaise raise_budget = 17;
-    IntegrationPrepare prepare_candidate = 18;
-    IntegrationPromote promote_candidate = 19;
-    string allow_process_digest = 20;
-    string dismiss_notice = 21;
-    BoardPost post_message = 22;
-    bool delete = 23;
-  }
-}
-message BoardPost { string text = 1; repeated string task_ids = 2; string reply_to = 3; }
-message AgentMissionBoardRequest {
-  string session_id = 1;
-  string mission_id = 2;
-  BoardPost post = 3;
-  string operation_id = 4;
-  uint64 after_seq = 5;
-}
-message AgentMissionBoardResponse {
-  string mission_id = 1;
-  repeated MissionMessage messages = 2;
-  bool has_more = 3;
-}
-message IntegrationPrepare {
-  string plan_id = 1;
-  repeated string check_argv = 2;
-}
-message IntegrationPromote { string candidate_id = 1; }
-message IntegrationCandidate {
-  string id = 1;
-  string plan_id = 2;
-  uint64 base_generation = 3;
-  string state = 4;
-  string command_id = 5;
-  string detail = 6;
-  map<string, string> revisions = 7;
-  repeated string check_argv = 8;
-  map<string, string> task_reviews = 9;
-  string repair_task_id = 10;
-}
-message PlanDecision {
-  string plan_id = 1;
-  // Approval: what the whole tree may spend (0: no cap) and how many agents at once (0: unchanged).
-  double cap_usd = 2;
-  uint32 max_children = 3;
-  string note = 4;
-}
-message BudgetRaise { string grant_id = 1; double cap_usd = 2; }
-message PlanTask {
-  // Names the task inside the plan; after refers to keys.
-  string key = 1;
-  string title = 2;
-  string brief = 3;
-  string role = 4;
-  string profile_id = 5;
-  string permission = 6;
-  // same or new.
-  string workspace = 7;
-  // Paths it would change (relative; a trailing / names a folder).
-  repeated string paths = 8;
-  double estimate_usd = 9;
-  repeated string after = 10;
-  // Once approved: the mission task it became.
-  string task_id = 11;
-}
-message PlanOverlap { string path = 1; repeated string keys = 2; }
-message MissionPlan {
-  string id = 1;
-  string grant_id = 2;
-  string summary = 3;
-  repeated PlanTask tasks = 4;
-  double total_usd = 5;
-  // proposed, approved, rejected or superseded.
-  string state = 6;
-  double cap_usd = 7;
-  string note = 8;
-  int64 proposed_at_unix_millis = 9;
-  int64 decided_at_unix_millis = 10;
-  // Paths more than one task would change: parallel writers collide there.
-  repeated PlanOverlap overlaps = 11;
-  // The orchestrator that proposed it.
-  string conversation_id = 12;
-  string proposed_by = 13;
-  repeated PlanBaselineMember baseline = 14;
-  PlanContract contract = 15;
-  repeated string integration_check = 16;
-}
-message ClaimLeaseRequest {
-  string session_id = 1;
-  // The task (an orchestrator's agent's); empty: the caller's own.
-  string task_id = 2;
-  // Relative to the workspace: api/handler.go, or web/ for a folder.
-  string path = 3;
-  bool exclusive = 4;
-  uint32 ttl_seconds = 5;
-  string reason = 6;
-}
-message ReleaseLeaseRequest { string session_id = 1; string lease = 2; }
-message LeasesRequest { string session_id = 1; }
-message MissionLease {
-  string id = 1;
-  string task_id = 2;
-  string task_title = 3;
-  string path = 4;
-  // exclusive or shared.
-  string mode = 5;
-  string holder_conversation_id = 6;
-  int64 claimed_at_unix_millis = 7;
-  int64 expires_at_unix_millis = 8;
-  string reason = 9;
-}
-message MissionLeases { string mission_id = 1; repeated MissionLease leases = 2; MissionLease claimed = 3; }
-message MissionOverlap {
-  repeated string task_ids = 1;
-  repeated string paths = 2;
-  // files (both changed them) or lease (one changed what the other leased exclusively).
-  string kind = 3;
-  string lease_id = 4;
-  int64 at_unix_millis = 5;
-}
-message ProposePlanRequest {
-  string session_id = 1;
-  string operation_id = 2;
-  string summary = 3;
-  repeated PlanTask tasks = 4;
-  PlanContract contract = 5;
-  repeated string integration_check = 6;
-}
-message OrchestratorGrantChange {
-  // Any session of the conversation that is to orchestrate.
-  string session_id = 1;
-  OrchestratorCeiling ceiling = 2;
-}
-// The most an orchestrator's children may get. Each field only narrows.
-message OrchestratorCeiling {
-  // read-only, ask or yolo; at most the holder's own permission.
-  string permission = 1;
-  // The subscriptions children may run on; empty: the holder's own and its rotation.
-  repeated string profile_ids = 2;
-  // Children live at once (1-16, default 3).
-  uint32 max_children = 3;
-  // 1: children start no agents (default); 2-3: the orchestrator may narrow
-  // its grant for a child.
-  uint32 depth = 4;
-  // What the whole tree may spend; 0 sets no cap.
-  double budget_usd = 5;
-  // No agent starts before the person approves a plan; then only its tasks.
-  bool plan_required = 6;
-  // New agents are held while this many tasks wait for the person (0: 3).
-  uint32 review_limit = 7;
-}
-message GrantRevoke { string grant_id = 1; string reason = 2; }
-message MissionGrant {
-  string id = 1;
-  // The conversation that orchestrates, and its latest session.
-  string conversation_id = 2;
-  string session_id = 3;
-  string title = 4;
-  // The grant this one was narrowed from, for a child orchestrator.
-  string parent_grant_id = 5;
-  OrchestratorCeiling ceiling = 6;
-  repeated string scopes = 7;
-  int64 issued_at_unix_millis = 8;
-  int64 revoked_at_unix_millis = 9;
-  string revoke_reason = 10;
-  // human, agent (narrowed for a child) or lazybox (the conversation was deleted).
-  string issued_by = 11;
-  string revoked_by = 12;
-  bool live = 13;
-  uint32 live_children = 14;
-  uint32 children = 15;
-  // What the tree (the orchestrator and its agents) spent, what its live
-  // agents reserved of their estimates, and "" / warning / exhausted.
-  double spent_usd = 16;
-  double reserved_usd = 17;
-  string budget_state = 18;
-}
-message MissionMessage {
-  string id = 1;
-  uint64 seq = 2;
-  int64 at_unix_millis = 3;
-  string from_conversation_id = 4;
-  string to_conversation_id = 5;
-  string from_label = 6;
-  string to_label = 7;
-  // note or report.
-  string kind = 8;
-  string text = 9;
-  repeated BoardRecipient recipients = 10;
-  string reply_to = 11;
-}
-message BoardRecipient { string task_id = 1; string status = 2; string conversation_id = 3; string label = 4; }
-message MissionEdit { string title = 1; string brief = 2; }
-message MissionCancel { string reason = 1; }
-message GoalCreate { string title = 1; }
-message TaskCreate { string goal_id = 1; string title = 2; string brief = 3; repeated string blocked_by = 4; }
-message TaskEdit { string task_id = 1; string title = 2; string brief = 3; }
-message TaskCancel { string task_id = 1; string reason = 2; }
-message TaskAssign {
-  string task_id = 1;
-  // An existing conversation (any of its sessions), or open a new one.
-  string session_id = 2;
-  OpenSessionRequest open = 3;
-  // Send the task's brief as the conversation's next message.
-  bool send_brief = 4;
-}
-message TaskReport { string task_id = 1; string summary = 2; }
-message GateDecision { string task_id = 1; string note = 2; }
-message Mission {
-  string id = 1; string title = 2; string brief = 3;
-  string process = 4; string process_digest = 5; int32 autonomy = 6;
-  int64 created_at_unix_millis = 7; int64 updated_at_unix_millis = 8;
-  bool canceled = 9; uint64 seq = 10;
-  repeated MissionGoal goals = 11;
-  repeated MissionTask tasks = 12;
-  // GetMission only: the log, newest first (at most 200).
-  repeated MissionEvent events = 13;
-  // The mission's log could not be read; it is listed, never written.
-  string error = 14;
-  // Events kept in the log that this Runner does not fold (unknown types or newer versions).
-  uint32 ignored = 15;
-  // UpdateMission: the change's result, e.g. the id of a created task.
-  string created_id = 16;
-  // UpdateMission with assign: the session the task went to.
-  string session_id = 17;
-  // Orchestrator grants, live and revoked, oldest first.
-  repeated MissionGrant grants = 18;
-  // GetMission only: messages between agents, newest first (at most 200).
-  repeated MissionMessage messages = 19;
-  // Orchestrators' plans, newest first.
-  repeated MissionPlan plans = 20;
-  // Leases in force, and the overlaps the Runner observed, newest first.
-  repeated MissionLease leases = 21;
-  repeated MissionOverlap overlaps = 22;
-  // Tasks waiting for the person's review (at a gate).
-  uint32 awaiting_review = 23;
-  repeated IntegrationCandidate candidates = 24;
-  uint64 accepted_generation = 25;
-  string accepted_candidate_id = 26;
-  Item origin = 27;
-  string collection_id = 28;
-  // Present while this pinned repository process needs the owner's approval.
-  string pending_process_digest = 29;
-  string process_source = 30;
-  string pending_process_yaml = 31;
-  string phase = 32;
-  repeated string phases = 33;
-  string mission_gate = 34;
-  repeated MissionNotice notices = 35;
-  // The currently published PR and CI observed on its exact head.
-  MissionEvidence publication = 36;
-  bool accepted = 37;
-  bool deleted = 38;
-}
-message MissionNotice {
-  string event_id = 1;
-  string text = 2;
-  repeated string destinations = 3;
-}
-message MissionGoal { string id = 1; string title = 2; }
-message MissionTask {
-  string id = 1; string goal_id = 2; string title = 3; string brief = 4;
-  string status = 5;
-  // What backs the status; empty where it claims nothing.
-  string trust = 6;
-  // What the recorded evidence alone supports.
-  string evidence_trust = 7;
-  // One sentence: why this status, and what backs it.
-  string reason = 8;
-  // stale, failing, ci_failing, no_evidence, blockers (an agent review has open blockers).
-  repeated string flags = 9;
-  // The human gate waiting for a decision (awaiting acceptance), or empty.
-  string gate = 10;
-  MissionAttempt attempt = 11;
-  repeated MissionAttempt attempts = 12;
-  // Newest first.
-  repeated MissionEvidence evidence = 13;
-  string report = 14; int64 reported_at_unix_millis = 15;
-  // The note of the last decision at a gate.
-  string decision_note = 16;
-  repeated string blocked_by = 17;
-  int64 created_at_unix_millis = 18; int64 updated_at_unix_millis = 19;
-  // The snippet last sent to the current attempt's conversation, and what it chains to.
-  string last_snippet = 20; repeated string next_snippets = 21;
-  // What its conversations cost so far, and the estimate of the plan it came from.
-  double cost_usd = 22;
-  double estimate_usd = 23;
-  string plan_id = 24;
-  string review_role = 25;
-  string review_verdict = 26;
-  string review_reference = 27;
-  uint32 review_round = 28;
-}
-message MissionAttempt {
-  string id = 1; string conversation_id = 2;
-  // The conversation's latest session, to open it.
-  string session_id = 3;
-  string collection_id = 4;
-  int64 started_at_unix_millis = 5; int64 ended_at_unix_millis = 6;
-  // deleted, handoff or stopped, once ended.
-  string outcome = 7;
-  // running, waiting, idle, closed or missing.
-  string live = 8;
-  string live_detail = 9;
-  string title = 10;
-  // Lineage: the conversation that started this one, under which grant, as
-  // what role, at which permission and on which subscription.
-  string parent_conversation_id = 11;
-  string grant_id = 12;
-  string role = 13;
-  string permission = 14;
-  string profile_id = 15;
-}
-message MissionEvidence {
-  string ref = 1;
-  // run, commit, pr or review (an agent review: failing while blockers are open).
-  string kind = 2;
-  string title = 3;
-  // pass, fail, pending or unknown.
-  string outcome = 4;
-  optional int32 exit_code = 5;
-  bool piped = 6;
-  string member = 7; string repository = 8; string head = 9;
-  int64 number = 10; string url = 11; string state = 12;
-  string collection_id = 13; string session_id = 14; string command_id = 15;
-  string output_path = 16; string detail = 17;
-  int64 at_unix_millis = 18;
-  map<string,string> revisions = 19;
-  string contract_digest = 20;
-  // Preserved in history, excluded from the current attempt’s evidence.
-  bool historical = 21;
-}
-message MissionEvent {
-  uint64 seq = 1; int64 at_unix_millis = 2; string type = 3; uint32 version = 4;
-  string subject = 5; string actor_kind = 6; string actor_role = 7; string conversation_id = 8;
-  string summary = 9;
-  // This Runner folds it; otherwise it is kept and shown raw.
-  bool known = 10;
-  repeated string evidence = 11;
-  string raw_json = 12;
-  // The event's id and the event it reacts to: the timeline's arrows.
-  string id = 13;
-  string caused_by = 14;
-  string rule_path = 15;
-  string rule_text = 16;
-}
 message SetWorkflowReviewScheduleRequest {
   string collection_id = 1;
   bool hourly = 2;
@@ -4813,6 +4130,9 @@ message RepositoryCandidate {
   string source = 3;
   string local_path = 4;
   int32 score = 5;
+  // local_path is a folder that is not a Git repository yet: adding it makes
+  // it one (AddLocalRepositoryRequest.make_repository).
+  bool plain_folder = 6;
 }
 message RequestRepositoryRequest {
   // The asking execution; an agent may only name its own.
@@ -5566,22 +4886,6 @@ message ReviewVerificationExecution {
   string detail = 9;
 }
 
-message PlanBaselineMember {
-  string name = 1;
-  string repository_id = 2;
-  string commit = 3;
-}
-message PlanContract {
-  string artifact_id = 1;
-  uint32 version = 2;
-  // Resolved by the Runner from the proposing workspace.
-  string collection_id = 3;
-  string digest = 4;
-  repeated string acceptance_criteria = 5;
-  // The spec artifact's title when the plan pinned it.
-  string title = 6;
-}
-
 message ArrangeConversationsRequest {
   string collection_id = 1;
   repeated string conversation_ids = 2;
@@ -5895,7 +5199,17 @@ message PlannedCheckRun {
 message PlannedTick {string action=1;string outcome=2;int64 slot=3;uint64 board_through=4;string detail=5; int64 idle_millis=6; uint64 slots_elapsed=7;}
 
 message MissionMaintenanceRequest { string action=1; }
-message MissionMaintenanceStatus { uint32 active_legacy=1; uint32 unreadable_legacy=2; uint32 active_planned=3; bool legacy_drain=4; bool quiesced=5; bool legacy_retired=6; uint32 unreadable_planned=7; }
+message MissionMaintenanceStatus {
+  // Legacy missions are gone; their counters are not reused.
+  reserved 1, 2, 4;
+  reserved "active_legacy", "unreadable_legacy", "legacy_drain";
+  uint32 active_planned = 3;
+  bool quiesced = 5;
+  // The owner retired legacy missions on this installation before they were
+  // removed: a downgrade to a Runner that would drive them stays closed.
+  bool legacy_retired = 6;
+  uint32 unreadable_planned = 7;
+}
 
 // The Learning inbox (ListLessons).
 message ListLessonsRequest {}

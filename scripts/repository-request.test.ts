@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { create } from "@bufbuild/protobuf";
 import { AgentEventSchema, SessionSchema } from "@lazybox/protocol";
-import { additionKey, pickerQuery, repositoryRequestOf, repositoryRequestSummary, sourceLabel } from "../packages/surfaces/src/repository-request-model.ts";
+import { addDetail, additionKey, pickerQuery, repositoryRequestOf, repositoryRequestSummary, sourceLabel } from "../packages/surfaces/src/repository-request-model.ts";
+import { emptyScannedFolder } from "../packages/surfaces/src/repository-model.ts";
 import { deriveAttention } from "../packages/surfaces/src/attention.ts";
 import { liveStatus } from "../packages/surfaces/src/live-status.ts";
 
@@ -23,6 +24,13 @@ test("a repository request reads from the pending entry the Runner lists", () =>
   const folder = repositoryRequestOf(event({ id: "repo-2", query: "/src/fork", candidates: [{ source: "folder", localPath: "/src/fork", name: "fork" }] }));
   assert.equal(folder.candidates[0].identity, "");
   assert.equal(folder.candidates[0].localPath, "/src/fork");
+  assert.equal(folder.candidates[0].plainFolder, false);
+  assert.equal(addDetail(folder.candidates[0]), "Adds a worktree to this workspace");
+  // A plain folder (no Git yet) says Add makes it a repository: pressing Add is the person's agreement.
+  const plain = repositoryRequestOf(event({ id: "repo-3", query: "/src/notes", candidates: [{ source: "folder", localPath: "/src/notes", name: "notes", plainFolder: true }] }));
+  assert.equal(plain.candidates[0].plainFolder, true);
+  assert.equal(sourceLabel(plain.candidates[0]), "Local folder, not tracked with Git yet");
+  assert.match(addDetail(plain.candidates[0]), /Tracks it with Git first/);
   // Malformed data reads as a request with nothing matched, never a crash.
   assert.deepEqual(repositoryRequestOf(create(AgentEventSchema, { type: "repository_request", requestId: "r", providerDataJson: new TextEncoder().encode("{") })).candidates, []);
 });
@@ -50,4 +58,17 @@ test("a waiting repository request needs the person, in the inbox and the status
   assert.equal(attention.line, "Add acme/module-directory to this workspace");
   assert.equal(liveStatus(session, Date.now()).text, "Waiting for a repository");
   assert.equal(repositoryRequestSummary(event({ ...request, candidates: [] })), "Add module_directory to this workspace");
+});
+
+test("a scanned folder with no Git repository can be made one", () => {
+  const root = (path: string, scannedAt: bigint, repositories: unknown[] = [], truncated = false) => ({ path, scannedAt, truncated, repositories });
+  // The latest scan found nothing: offer that folder.
+  assert.equal(emptyScannedFolder([root("/old", 1n, [{}]), root("/src/notes", 5n)]), "/src/notes");
+  // It found repositories, or stopped early: nothing to offer.
+  assert.equal(emptyScannedFolder([root("/old", 9n), root("/src/apps", 10n, [{}])]), "");
+  assert.equal(emptyScannedFolder([root("/huge", 3n, [], true)]), "");
+  assert.equal(emptyScannedFolder([]), "");
+  // Scanned in the same second as another: the folder asked for, not whichever is listed last.
+  assert.equal(emptyScannedFolder([root("/src/notes", 7n), root("/src/apps", 7n, [{}])], "/src/notes"), "/src/notes");
+  assert.equal(emptyScannedFolder([root("/src/notes", 7n), root("/src/apps", 7n, [{}])], "/src/apps"), "");
 });

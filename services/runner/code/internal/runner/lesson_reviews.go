@@ -265,10 +265,10 @@ func (b *Bench) conversationName(ctx context.Context, e *Execution) string {
 
 // startLessonReview opens the review the way a conversation another one asked
 // for is started (startPeer): in the workspace, on the reviewed work's
-// subscription, model and gateway, named, and given its brief as a message
-// from Lazybox. Its permission is ask: it writes nothing without the person.
-// A non-nil execution with an error is a review that started without its
-// brief: it stands, and the person sees why.
+// subscription, model, gateway and permission, named, and given its brief as
+// a message from Lazybox (lessonPermission). A non-nil execution with an
+// error is a review that started without its brief: it stands, and the
+// person sees why.
 func (b *Bench) startLessonReview(ctx context.Context, r LessonReview) (*Execution, error) {
 	source, evidence, paths, err := b.lessonEvidence(ctx, r.Workspace, r.Session)
 	if err != nil {
@@ -277,7 +277,7 @@ func (b *Bench) startLessonReview(ctx context.Context, r LessonReview) (*Executi
 	if source == nil {
 		return nil, errors.New("nothing to review yet: this work has no conversation with retained messages")
 	}
-	options := accounts.Options{Model: source.Options.Model, Effort: source.Options.Effort, BehaviorProfile: source.Options.BehaviorProfile, RotationProfiles: source.Options.RotationProfiles, NoRotation: source.Options.NoRotation, Permission: "ask"}
+	options := accounts.Options{Model: source.Options.Model, Effort: source.Options.Effort, BehaviorProfile: source.Options.BehaviorProfile, RotationProfiles: source.Options.RotationProfiles, NoRotation: source.Options.NoRotation, Permission: lessonPermission(source.Options.Permission)}
 	e, err := b.OpenCollection(source.Profile.ID, r.Workspace, "", options, source.Saved.GatewayID, "")
 	if err != nil {
 		return nil, err
@@ -305,6 +305,19 @@ func (b *Bench) startLessonReview(ctx context.Context, r LessonReview) (*Executi
 		return e, err
 	}
 	return e, nil
+}
+
+// lessonPermission is the review's permission: the reviewed work's, as a
+// continuation carries it over, so the review writes its report file and runs
+// `lazybox artifact put` as that work could. A read-only work gives the
+// Runner's default instead: a review that cannot write cannot publish its
+// report. What it may change is the brief's rule: never the instruction
+// files, which the person accepts as a pull request from Settings → Learning.
+func lessonPermission(source string) string {
+	if source == "read-only" {
+		return ""
+	}
+	return source
 }
 
 func lessonScope(r LessonReview) string {

@@ -2,7 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { JournalEventSchema, ReviewCommentSchema, ReviewRunSchema } from '@lazybox/protocol';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loopLine, loopNeedsYou, loopActive, reviewTabBadge, unavailableAgents, reviewerStanding, nextReset, reviewAgainWith, reviewerModeOf, reviewButtonTitle, reviewInProgress, reviewAgain, endedByHand, findingsKept } from '../packages/surfaces/src/review-model.ts';
+import { loopLine, loopNeedsYou, loopActive, reviewTabBadge, unavailableAgents, reviewerStanding, nextReset, modelStanding, limitsModel, reviewAgainWith, reviewerModeOf, reviewButtonTitle, reviewInProgress, reviewAgain, endedByHand, findingsKept } from '../packages/surfaces/src/review-model.ts';
 import { authorLabel, countsSummary, dispositionLabel, isPending, matchesFilter, matchesQuery, parseSeverity, reviewAuthors, reviewerChoices, reviewMessage, runSummary, severityRank } from '../packages/surfaces/src/review-model.ts';
 import { appendTranscript, emptyTranscript } from '../packages/surfaces/src/transcript-model.ts';
 import { reviewRequest } from '../packages/surfaces/src/slash-commands.ts';
@@ -225,6 +225,28 @@ test('a reviewer that cannot take work is offered as such and never the default'
   // No report (an older Runner): as before.
   assert.equal(reviewerChoices(profiles, 'claude')[0].blocked, undefined);
   assert.deepEqual([...reviewerStanding(undefined).providers], []);
+});
+
+test('a model whose own limit is full is not reviewed on, as the Runner decides', () => {
+  const now = 1_800_000_000_000, later = BigInt(now / 1000 + 3600), earlier = BigInt(now / 1000 - 60);
+  for (const [window, model, want] of [['model:Fable', 'claude-fable-5-2', true], ['model:Fable 5', 'fable', true], ['seven_day_opus', 'claude-opus-5-5', true], ['seven_day_sonnet', 'claude-opus-5-5', false], ['seven_day', 'claude-fable-5-2', false], ['model:Fable', 'claude-fableish-1', false], ['model:Fable', '', false]] as const) {
+    assert.equal(limitsModel(window, model), want, `${window} ${model}`);
+  }
+  const fable = (resetAt: bigint) => ({ id: 'claude-default', provider: 'claude', availability: { windows: [{ name: 'model:Fable', usedPercent: 100, resetAt }, { name: 'five_hour', usedPercent: 20 }] } });
+  const profiles = [fable(later), { id: 'codex-default', provider: 'codex' }];
+  const ready = reviewerStanding({ providers: [{ provider: 'claude', state: 'ready', subscriptions: [{ profileId: 'claude-default', state: 'available' }] }, { provider: 'codex', state: 'ready', subscriptions: [{ profileId: 'codex-default', state: 'available' }] }] }, now);
+  // A reviewer fixed to Fable gives way, with the Runner's sentence.
+  const fixed = reviewerChoices(profiles, 'claude', { reviewerMode: 'fixed', reviewer: 'claude-default', reviewerModel: 'claude-fable-5-2' }, new Set(), ready, now)[0];
+  assert.deepEqual([fixed.key, fixed.note], ['codex', 'Claude reached its limit for the model you chose, so Codex reviews.']);
+  // On another model the same subscription reviews; Claude is not marked for a model it is not asked to run.
+  const opus = reviewerChoices(profiles, 'claude', { reviewerMode: 'fixed', reviewer: 'claude-default', reviewerModel: 'claude-opus-5-5' }, new Set(), ready, now);
+  assert.deepEqual([opus[0].key, opus[0].model, opus.find(c => c.key === 'claude')?.blocked], ['profile:claude-default', 'claude-opus-5-5', undefined]);
+  // The Runner's default model at its limit marks Claude, with when it resets, and the timer wakes then.
+  const onDefault = reviewerChoices(profiles, 'codex', { defaultModel: 'claude-fable-5-2' }, new Set(), ready, now);
+  assert.deepEqual([onDefault[0].key, onDefault[0].note, onDefault.find(c => c.key === 'claude')?.blocked, onDefault.find(c => c.key === 'claude')?.resetAt], ['codex', 'Claude reached its limit for the model you chose, so a fresh Codex conversation reviews.', 'reached its limit for the model you chose', Number(later)]);
+  assert.equal(nextReset(modelStanding(ready, profiles, 'claude-fable-5-2', now), now), Number(later));
+  // Once that limit has reset it blocks nothing.
+  assert.equal(reviewerChoices([fable(earlier), profiles[1]], 'claude', { reviewerMode: 'fixed', reviewer: 'claude-default', reviewerModel: 'claude-fable-5-2' }, new Set(), ready, now)[0].key, 'profile:claude-default');
 });
 
 test('a limit that has reset blocks nothing, a rate limit is called one, and what the lists show is what starts', () => {

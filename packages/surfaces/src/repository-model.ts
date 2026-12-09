@@ -43,3 +43,15 @@ export function suggestWorkspaceName(labels:readonly string[]):string{
  if(names.length===2&&names[0].length+names[1].length<=40)return `${names[0]} + ${names[1]}`;
  return `${names[0].slice(0,100)} +${names.length-1}`;
 }
+
+/**
+ * The folder a search just scanned when it holds no Git repository at all,
+ * or "": that folder can be made a repository. The root whose path is the
+ * one asked for, else the latest scanned (the Runner saves a folder by its
+ * resolved path, so a symlink comes back under another name).
+ */
+export function emptyScannedFolder(roots: readonly { path: string; scannedAt: bigint | number; truncated: boolean; repositories: readonly unknown[] }[], asked = ""): string {
+  let latest = roots.find(root => root.path === asked);
+  if (!latest) for (const root of roots) if (!latest || BigInt(root.scannedAt) >= BigInt(latest.scannedAt)) latest = root;
+  return latest && !latest.truncated && latest.repositories.length === 0 ? latest.path : "";
+}

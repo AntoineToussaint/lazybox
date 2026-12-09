@@ -306,4 +306,17 @@ Planned operations use a separate journal and additive RPCs. Keep the existing B
 
 The clients no longer create, drive or decide legacy missions: the task board, orchestrator grants, `lazybox agents`, leases, the orchestration process and orchestrator plans are gone. The Runner serves `ListMissions` and `GetMission` from a frozen read-only reader and refuses every mutating legacy RPC with `FailedPrecondition` ("legacy missions retired; use planned missions"). The Missions page lists old missions read-only.
 
-The legacy RPCs and messages stay in `api.proto`, deprecated, and `contracts/runner-v1.binpb` is unchanged, so older clients get a clear refusal rather than an unknown method. Removing them from the protocol is a separate contract decision, taken once no supported client calls them. [Legacy missions](MISSIONS.md#legacy-missions-retired)
+The legacy RPCs and messages stay in `api.proto`, deprecated, and `contracts/runner-v1.binpb` is unchanged, so older clients get a clear refusal rather than an unknown method. Removing them from the protocol is a separate contract decision, taken once no supported client calls them. That decision is [Legacy mission protocol removed](#legacy-mission-protocol-removed). [Legacy missions](MISSIONS.md#legacy-missions-retired)
+
+## Legacy mission protocol removed
+
+2026-12-08, decided by the owner. The compatibility window opened by "Legacy missions retired, protocol kept deprecated" is closed: the 17 deprecated legacy RPCs are removed from `api.proto` with the 65 messages only they used.
+
+- **Removed RPCs:** `ListMissions`, `GetMission`, `CreateMission`, `UpdateMission`, `SpawnAgent`, `AgentMissionBoard`, `ListAgentLineage`, `SendAgentMessage`, `WaitAgents`, `StopChildAgent`, `ReportAgentTask`, `ProposePlan`, `ClaimLease`, `ReleaseLease`, `ListLeases`, `GetOrchestrationProcess`, `ExplainOrchestrationProcess`.
+- **Removed with them:** the read-only legacy reader (`internal/legacymissions`), the **Legacy** list on the Missions page, `lazybox mission ls|show`, the `drain-legacy` and `retire-legacy` maintenance operations, and the `active_legacy`, `unreadable_legacy` and `legacy_drain` fields of `MissionMaintenanceStatus` (their numbers and names are reserved).
+- **Kept:** legacy mission logs under `<Runner state>/work/missions` stay on disk, unread; nothing deletes them. An installation whose owner retired legacy missions earlier keeps its `legacy-retired` marker, and `quiesce` still refuses there, so a downgrade that the owner closed stays closed.
+- **Compatibility:** a client older than this release that calls a removed RPC gets `Unimplemented` instead of the `FailedPrecondition` refusal. No current client, script or CLI verb calls one. `contracts/runner-v1.binpb` is unchanged: the baseline predates these RPCs, so `buf breaking` passes against it without an update.
+- **Alternative considered:** removing only the 15 mutating RPCs and keeping `ListMissions` and `GetMission` for the Legacy list. Rejected by the owner in favour of a full removal; the two environments in use held one legacy mission each.
+- **Reopen if:** legacy history must be shown again. The logs are still on disk, and the reader is in history (removed in this change).
+
+[Legacy missions](MISSIONS.md#legacy-missions-retired)

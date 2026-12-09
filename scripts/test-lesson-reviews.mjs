@@ -2,9 +2,9 @@
 // against the fake Runner, in WebKit (TEST_CHROMIUM=1 for Chromium): while the
 // extension is off, the Archive workspace, Delete workspace and Archive
 // conversation dialogs and the menus are as before; once it is on, each
-// dialog offers "Review this work for lessons first", which opens the review
+// dialog offers "Start a Compound Engineering Session first", which opens the review
 // conversation and leaves the work as it is; the review's bar reopens the
-// close's dialog, without offering the review again; "Review for lessons" in
+// close's dialog, without offering the review again; "Compound Engineering Session" in
 // the workspace and conversation menus starts a review at any time; and a
 // review's report stays listed once its workspace is deleted.
 import {createServer, testViteCache} from './fixtures/vite-cache.mjs';
@@ -32,7 +32,7 @@ try {
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=alpha-session#token=${f.token}`);
   const workspaces = page.locator('.panel-collections');
   const menu = page.locator('.context-menu[data-depth="0"]');
-  const offer = dialog => dialog.getByRole('button', {name: 'Review this work for lessons first', exact: true});
+  const offer = dialog => dialog.getByRole('button', {name: 'Start a Compound Engineering Session first', exact: true});
   const archiveWorkspace = page.getByRole('dialog', {name: 'Archive workspace?', exact: true});
   const deleteWorkspace = page.getByRole('dialog', {name: 'Delete workspace', exact: true});
   const archiveConversation = page.getByRole('dialog', {name: 'Archive conversation', exact: true});
@@ -51,13 +51,13 @@ try {
   await expect(offer(deleteWorkspace)).toHaveCount(0);
   await deleteWorkspace.locator('footer').getByRole('button', {name: 'Cancel', exact: true}).click();
   await parserMenu();
-  await expect(menu.getByRole('menuitem', {name: 'Review for lessons'})).toHaveCount(0);
+  await expect(menu.getByRole('menuitem', {name: 'Compound Engineering Session'})).toHaveCount(0);
   await menu.getByRole('menuitem', {name: /^Archive…/}).click();
   await expect(archiveConversation).toBeVisible();
   await expect(offer(archiveConversation)).toHaveCount(0);
   await archiveConversation.locator('footer').getByRole('button', {name: 'Cancel', exact: true}).click();
   await workspaces.locator('.workspace-row', {hasText: 'Alpha feature'}).click({button: 'right'});
-  await expect(menu.getByRole('menuitem', {name: 'Review for lessons'})).toHaveCount(0);
+  await expect(menu.getByRole('menuitem', {name: 'Compound Engineering Session'})).toHaveCount(0);
   await page.keyboard.press('Escape');
   assert.deepEqual(started(), [], 'nothing asked for a review while Lessons is off');
 
@@ -65,17 +65,17 @@ try {
   await f.extensions.handle('InstallExampleExtension', {example: 'compound-engineering'});
   await f.extensions.handle('ApproveExtension', {id: 'compound-engineering', grants: ['review:archives']});
   // The window learns the extension is on (its next extensions poll): the workspace menu offers the review.
-  await expect.poll(async () => { await workspaces.locator('.workspace-row', {hasText: 'Alpha feature'}).click({button: 'right'}); const found = await menu.getByRole('menuitem', {name: 'Review for lessons'}).count(); await page.keyboard.press('Escape'); await expect(menu).toHaveCount(0); return found; }).toBe(1);
+  await expect.poll(async () => { await workspaces.locator('.workspace-row', {hasText: 'Alpha feature'}).click({button: 'right'}); const found = await menu.getByRole('menuitem', {name: 'Compound Engineering Session'}).count(); await page.keyboard.press('Escape'); await expect(menu).toHaveCount(0); return found; }).toBe(1);
   // ⌘K reviews the page's conversation.
   const palette = page.getByRole('dialog', {name: 'Command palette'});
   await page.keyboard.press('Meta+k');
-  await palette.getByRole('combobox', {name: 'Search commands'}).fill('>Review for lessons');
-  await palette.getByRole('option', {name: /Review for lessons/}).click();
+  await palette.getByRole('combobox', {name: 'Search commands'}).fill('>Compound Engineering Session');
+  await palette.getByRole('option', {name: /Compound Engineering Session/}).click();
   await expect.poll(() => started().at(-1)).toEqual({collectionId: 'alpha', sessionId: 'alpha-session', close: ''});
   await expect(page.locator('.panel-chat').filter({visible: true, hasText: 'Lessons from'}).first()).toBeVisible();
   await workspaceAction('Beta release', 'Delete workspace…');
   await expect(offer(deleteWorkspace)).toBeVisible();
-  await expect(deleteWorkspace).toContainText('Nothing is deleted until you finish');
+  await expect(deleteWorkspace).toContainText('Nothing is deleted now: when you are done, the bar above that conversation finishes it.');
   await mkdir('.cache', {recursive: true});
   await reviewShot(page, {path: '.cache/lesson-review-offer.png'});
   await offer(deleteWorkspace).click();
@@ -115,20 +115,20 @@ try {
   assert.deepEqual(started().at(-1), {collectionId: 'alpha', sessionId: '', close: 'archive_workspace'});
   assert.equal(f.collections.find(c => c.id === 'alpha').state, 'ready', 'the workspace waits for the review');
   await bar.getByRole('button', {name: 'Archive workspace…', exact: true}).click();
-  await expect(archiveWorkspace).toContainText('This review conversation ends first');
+  await expect(archiveWorkspace).toContainText('This Compound Engineering Session ends first');
   await expect(offer(archiveWorkspace)).toHaveCount(0);
   await archiveWorkspace.locator('footer').getByRole('button', {name: 'Cancel', exact: true}).click();
 
   // ---- The menus start a review at any time, without a close to finish: the workspace's, and a conversation's.
   await workspaces.locator('.workspace-row', {hasText: 'Beta release'}).click({button: 'right'});
-  await expect(menu.getByRole('menuitem', {name: 'Review for lessons'})).toBeVisible();
+  await expect(menu.getByRole('menuitem', {name: 'Compound Engineering Session'})).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
   f.sessions.push({id: 'docs-session', collectionId: 'beta', workId: 'beta', profileId: 'claude-default', workingDirectory: '/fixture/collections/beta', title: 'Write the docs', status: 'done', capabilities: {files: true}, pending: [], permission: 'ask', createdAtUnixMillis: String(now - 1_800_000)});
   const docs = workspaces.locator('.workspace-conversations .conversation-row').filter({hasText: 'Write the docs'});
   await expect(docs).toBeVisible();
   await docs.locator('.conversation-link').click({button: 'right'});
-  await menu.getByRole('menuitem', {name: 'Review for lessons'}).click();
+  await menu.getByRole('menuitem', {name: 'Compound Engineering Session'}).click();
   await expect.poll(() => started().at(-1)).toEqual({collectionId: 'beta', sessionId: 'docs-session', close: ''});
   await expect(page.locator('.panel-chat').filter({visible: true, hasText: 'Lessons from Write the docs'}).first()).toBeVisible();
   await expect(bar).toHaveCount(0);

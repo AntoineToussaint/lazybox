@@ -1,8 +1,10 @@
 package agent
 
 import (
+	"slices"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Status is observed execution state. Done means a provider turn completed;
@@ -93,6 +95,31 @@ func (o AccountObservation) ModelLimit() string {
 		return o.Reason
 	}
 	return ""
+}
+
+// LimitsModel reports whether window is the limit of one model that model
+// draws on. Claude names a model's own limit by its family: a usage query as
+// "model:<display name>" ("model:Fable"), older reports as seven_day_opus or
+// seven_day_sonnet; a model ID or alias names its family as one of its words
+// ("claude-fable-5-2", "opus"). An account-wide window is not one model's.
+func LimitsModel(window, model string) bool {
+	family := ""
+	switch {
+	case strings.HasPrefix(window, "model:"):
+		if words := strings.Fields(strings.TrimPrefix(window, "model:")); len(words) > 0 {
+			family = strings.ToLower(words[0])
+		}
+	case window == "seven_day_opus":
+		family = "opus"
+	case window == "seven_day_sonnet":
+		family = "sonnet"
+	}
+	if family == "" {
+		return false
+	}
+	return slices.Contains(strings.FieldsFunc(strings.ToLower(model), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	}), family)
 }
 
 func LimitState(code string) string {

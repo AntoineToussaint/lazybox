@@ -183,6 +183,11 @@ func (s *Service) AddLocalRepository(ctx context.Context, r *pb.AddLocalReposito
 	if err != nil {
 		return nil, err
 	}
+	if r.MakeRepository {
+		if err = m.MakeRepository(ctx, r.Path); err != nil {
+			return nil, rpcError(err)
+		}
+	}
 	repo, err := m.AddLocalRepository(ctx, r.Path, r.Name)
 	if err != nil {
 		return nil, rpcError(err)

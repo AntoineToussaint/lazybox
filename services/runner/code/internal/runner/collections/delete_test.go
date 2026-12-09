@@ -959,3 +959,47 @@ func TestDeleteMemberReplacedByASeparateClone(t *testing.T) {
 		})
 	}
 }
+
+// A clone knows its remote as it last saw it. When that remote is a folder on
+// this machine and the folder is gone, nothing in the clone is anywhere else:
+// the dialog said "everything in it is on its remote".
+func TestDeleteSeparateCloneWhoseLocalRemoteIsGone(t *testing.T) {
+	repo := repoTest(t)
+	m := newTest(t, t.TempDir(), repo)
+	c, err := m.Create(context.Background(), "clone-remote-gone", specTest(repo.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	member := c.Members[0]
+	elsewhere := filepath.Join(t.TempDir(), "elsewhere.git")
+	gitTest(t, repo.Path, "clone", "--quiet", "--bare", repo.Path, elsewhere)
+	gitTest(t, repo.Path, "worktree", "remove", member.Path)
+	gitTest(t, repo.Path, "clone", "--quiet", elsewhere, member.Path)
+	said := func() string {
+		t.Helper()
+		preview, err := m.PreviewDeletion(context.Background(), c.ID, func(string) bool { return false })
+		if err != nil || len(preview.DiscardReasons) != 1 {
+			t.Fatalf("preview: %+v, %v", preview, err)
+		}
+		return preview.DiscardReasons[0]
+	}
+	if s := said(); !strings.Contains(s, "everything in it is on its remote") {
+		t.Fatalf("with its remote there: %s", s)
+	}
+	if err := os.RemoveAll(elsewhere); err != nil {
+		t.Fatal(err)
+	}
+	if s := said(); strings.Contains(s, "everything in it is on its remote") || !strings.Contains(s, "every commit in it") || !strings.Contains(s, "is gone") {
+		t.Fatalf("with its remote gone: %s", s)
+	}
+	for remote, want := range map[string]string{"file:///srv/x.git": "/srv/x.git", "/srv/x.git": "/srv/x.git", "../x.git": filepath.Join(member.Path, "../x.git")} {
+		if got, local := localRemote(member.Path, remote); !local || got != want {
+			t.Fatalf("localRemote(%q) = %q, %v", remote, got, local)
+		}
+	}
+	for _, remote := range []string{"https://github.com/o/r.git", "git@github.com:o/r.git", "ssh://git@host/o/r.git", "no remote", ""} {
+		if got, local := localRemote(member.Path, remote); local {
+			t.Fatalf("localRemote(%q) = %q: a host is not a folder", remote, got)
+		}
+	}
+}

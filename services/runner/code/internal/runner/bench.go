@@ -17,7 +17,6 @@ import (
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/delivery"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/gitpublish"
-	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/legacymissions"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/assistant"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/availability"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/docstool"
@@ -201,7 +200,6 @@ type Execution struct {
 }
 type Bench struct {
 	plannedGate      sync.RWMutex
-	legacyIntake     sync.RWMutex
 	Planned          *missionv2.Store
 	plannedDispatch  sync.Map
 	plannedLimitOnce sync.Once
@@ -231,7 +229,6 @@ type Bench struct {
 	// rememberMu guards the "Remember?" chips, read once (remember_chips.go).
 	rememberMu         sync.Mutex
 	rememberState      *rememberState
-	missionDrains      sync.Map // mission ID to the cancel function for its active effects
 	conversationCosts  sync.Map
 	verificationFlow   sync.Map
 	verificationLaunch sync.Map
@@ -336,8 +333,7 @@ type Bench struct {
 	// runtime is the workspace runtime: approvals, port blocks, runs
 	// (workspace_runtime.go).
 	runtime *workspaceRuntime
-	// Legacy reads the retired legacy missions; Prompts is the prompt log (work.go).
-	Legacy  *legacymissions.Store
+	// Prompts is the prompt log (work.go).
 	Prompts *work.Prompts
 	// Delivery is the delivery journal: conversation bindings and check observations (delivery.go).
 	Delivery *delivery.Store

@@ -469,23 +469,24 @@ func TestActionsAndHooksVerbs(t *testing.T) {
 	}
 }
 
-// Legacy missions are retired: ls and show read the ones a Runner kept, both
-// nouns behave the same, and every legacy change is refused.
+// Legacy missions are removed: a log an earlier Runner left on disk is not
+// read, the legacy verbs are unknown commands, and both nouns behave the same.
 func TestMissionsVerb(t *testing.T) {
 	const id = "m_legacy"
 	log := `{"id":"01","seq":1,"at":"2026-11-16T14:00:01Z","mission":"m_legacy","subject":"mission","type":"mission.created","v":1,"actor":{"kind":"human"},"payload":{"title":"Ship the parser","brief":"Make it fast"}}
-{"id":"02","seq":2,"at":"2026-11-16T14:00:02Z","mission":"m_legacy","subject":"task:t_1","type":"task.created","v":1,"actor":{"kind":"human"},"payload":{"task":"t_1","title":"Split the lexer"}}
 `
+	var path string
 	r := newTestRunner(t, func(state string) {
 		dir := filepath.Join(state, "work", "missions")
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, id+".jsonl"), []byte(log), 0o600); err != nil {
+		path = filepath.Join(dir, id+".jsonl")
+		if err := os.WriteFile(path, []byte(log), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	})
-	for _, args := range [][]string{nil, {"ls"}, {"show", id, "--json"}, {"help"}, {"new", "Another"}, {"accept", id, "t_1"}} {
+	for _, args := range [][]string{nil, {"help"}, {"ls"}, {"show", id}, {"new", "Another"}, {"drain-legacy"}} {
 		singular := r.cli(r.owner(), "", append([]string{"mission"}, args...)...)
 		plural := r.cli(r.owner(), "", append([]string{"missions"}, args...)...)
 		if singular.code != plural.code || singular.stdout != plural.stdout || singular.stderr != plural.stderr || fmt.Sprint(singular.err) != fmt.Sprint(plural.err) {
@@ -494,25 +495,31 @@ func TestMissionsVerb(t *testing.T) {
 	}
 	for _, noun := range []string{"mission", "missions"} {
 		completion := findVerb(noun)
-		for _, sub := range []string{"pilot", "review", "ls", "show", "preflight"} {
+		for _, sub := range []string{"pilot", "review", "preflight", "quiesce"} {
 			if !slices.Contains(completion.Subs, sub) {
 				t.Errorf("%s completion missing %s", noun, sub)
 			}
 		}
-	}
-	if out := r.cli(r.owner(), "", "missions"); !strings.Contains(out.stdout, "Ship the parser") || !strings.Contains(out.stdout, id) {
-		t.Fatalf("ls: %+v", out)
-	}
-	if out := r.cli(r.owner(), "", "missions", "show", id, "--json"); !strings.Contains(out.stdout, "Make it fast") || !strings.Contains(out.stdout, "Split the lexer") {
-		t.Fatalf("show: %+v", out)
-	}
-	for _, args := range [][]string{{"new", "Another"}, {"accept", id, "t_1"}, {"cancel", id}} {
-		if out := r.cli(r.owner(), "", append([]string{"missions"}, args...)...); out.code != exitDenied || !strings.Contains(fmt.Sprint(out.err), "retired") {
-			t.Fatalf("%v was not refused as retired: %+v", args, out)
+		for _, gone := range []string{"ls", "show", "drain-legacy", "retire-legacy"} {
+			if slices.Contains(completion.Subs, gone) {
+				t.Errorf("%s still completes the removed %s", noun, gone)
+			}
 		}
 	}
-	if out := r.cli(r.owner(), "", "missions", "show", "nope"); out.code != exitNotFound {
-		t.Fatalf("show missing: %+v", out)
+	if out := r.cli(r.owner(), "", "missions"); out.code != 0 || !strings.Contains(out.stdout, "lazybox mission pilot") || strings.Contains(out.stdout, "Ship the parser") {
+		t.Fatalf("missions: %+v", out)
+	}
+	for _, args := range [][]string{{"ls"}, {"show", id}, {"new", "Another"}, {"accept", id, "t_1"}, {"drain-legacy"}, {"retire-legacy"}} {
+		if out := r.cli(r.owner(), "", append([]string{"missions"}, args...)...); out.code != exitUsage || strings.Contains(out.stdout, "Ship the parser") {
+			t.Fatalf("%v is not an unknown command: %+v", args, out)
+		}
+	}
+	// The planned list never shows it, and the log is left as it was.
+	if out := r.cli(r.owner(), "", "mission", "pilot", "ls"); out.code != 0 || strings.Contains(out.stdout, "Ship the parser") {
+		t.Fatalf("pilot ls: %+v", out)
+	}
+	if kept, err := os.ReadFile(path); err != nil || string(kept) != log {
+		t.Fatalf("the legacy log was touched: %q %v", kept, err)
 	}
 }
 

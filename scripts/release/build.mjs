@@ -31,8 +31,7 @@
 // no updater at all (no key, no feed: it updates with `make update`), and a
 // runtime/SOURCE.json naming the commit and checkout it was built from. No
 // disk image, feed, cask or checksums. The version defaults to the newest
-// one CHANGELOG.md names; dated sections above it do not stop the build
-// (notesVersion).
+// one CHANGELOG.md names.
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createHash, createPublicKey, verify as verifySignature } from 'node:crypto';
@@ -166,21 +165,14 @@ export function sourceVersion(releases) {
 }
 
 /**
- * Which CHANGELOG.md section a build's notes come from. A release needs its
- * own section (a prerelease label without one is a test version and borrows
- * the newest version's), with no dated sections above it: its notes start at
- * its section and would leave them out. A build from source publishes no
- * notes and carries the newest version the changelog names, above which
- * dated sections land between releases (CHANGELOG.md's preface): that is the
- * normal state of main, so it never blocks `make install`.
+ * The dated sections a build must not go out without: those above the section
+ * of the version being released, which its published notes would leave out.
+ * A build from source publishes nothing (make install, make update): it
+ * carries the newest released version's number and whatever main holds, and
+ * its What's new is rendered from the whole CHANGELOG.md, so it is never held.
  */
-export function notesVersion(releases, version, { source = false } = {}) {
-  const prerelease = version.includes('-');
-  const noteVersion = releases.some(r => r.id === version) ? version : prerelease ? releases.find(r => versionPattern.test(r.id))?.id : undefined;
-  if (!noteVersion) throw new Error(`CHANGELOG.md has no section for ${version}; add "## [${version}] - YYYY-MM-DD · Title" at the top, then run node scripts/release/changelog.mjs --write`);
-  const unfolded = noteVersion === version && !source ? unfoldedAbove(releases, version) : [];
-  if (unfolded.length) throw new Error(`CHANGELOG.md has dated sections above ${version}'s (${unfolded.join(', ')}), which its release notes would leave out: fold them into its section, then node scripts/release/changelog.mjs --write`);
-  return noteVersion;
+export function unpublishedNotes(releases, version, noteVersion, { source = false } = {}) {
+  return !source && noteVersion === version ? unfoldedAbove(releases, version) : [];
 }
 
 /** runtime/SOURCE.json: what a build from source was built from, for About and `make update`. */
@@ -618,8 +610,12 @@ async function main() {
 
   step('Release notes');
   if (await readFile(releaseNotesPath, 'utf8') !== renderReleaseNotes(releases)) throw new Error('packages/surfaces/src/release-notes.ts does not match CHANGELOG.md: run node scripts/release/changelog.mjs --write and commit');
-  const noteVersion = notesVersion(releases, version, { source: options.source });
+  const prerelease = version.includes('-');
+  const noteVersion = releases.some(r => r.id === version) ? version : prerelease ? releases.find(r => versionPattern.test(r.id))?.id : undefined;
+  if (!noteVersion) throw new Error(`CHANGELOG.md has no section for ${version}; add "## [${version}] - YYYY-MM-DD · Title" at the top, then run node scripts/release/changelog.mjs --write`);
   if (noteVersion !== version) console.log(`  ${version} is a test version: using the notes of ${noteVersion}.`);
+  const unfolded = unpublishedNotes(releases, version, noteVersion, options);
+  if (unfolded.length) throw new Error(`CHANGELOG.md has dated sections above ${version}'s (${unfolded.join(', ')}), which its release notes would leave out: fold them into its section, then node scripts/release/changelog.mjs --write`);
 
   const key = options.source ? { pubkey: undefined, env: {}, kind: 'none' } : await updaterKey(options.publishable);
 

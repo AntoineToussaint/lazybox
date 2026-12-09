@@ -123,7 +123,7 @@ export function WorkspaceRow({
   const lessons = useLessonReviews();
   const reviewLessons = async () => {
     try { await lessons.start({ collectionId: workspace.id }); }
-    catch (error) { showMenuNotice(`Could not start the review: ${humanError(error)}`); }
+    catch (error) { showMenuNotice(`Could not start the Compound Engineering Session: ${humanError(error)}`); }
   };
   // The ⋯ menu and the row's context menu: one list.
   const items: MenuItem[] = [

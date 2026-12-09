@@ -72,6 +72,21 @@ test('PREFIX picks the folder; ~ is the home folder', () => {
   assert.throws(() => appPath('Applications', '/Users/me'), /absolute/);
 });
 
+// Regression: make update on a Mac without admin rights went for /Applications and stopped, although
+// Lazybox was installed in ~/Applications.
+test('with no PREFIX, an install for one person is the one updated', () => {
+  const at = (...folders) => folder => folders.includes(folder);
+  assert.equal(defaultPrefix('/Users/me', at('/Users/me/Applications')), '/Users/me/Applications');
+  assert.equal(defaultPrefix('/Users/me', at('/Applications', '/Users/me/Applications')), '');
+  assert.equal(defaultPrefix('/Users/me', at(), () => true), '');
+  // A managed Mac without admin rights: a fresh install goes to the person's own Applications.
+  const readOnly = folder => folder !== '/Applications';
+  assert.equal(defaultPrefix('/Users/me', at(), readOnly), '/Users/me/Applications');
+  // A copy in /Applications stays the one this updates, writable or not: install says it cannot write there rather than make a second copy.
+  assert.equal(defaultPrefix('/Users/me', at('/Applications'), readOnly), '');
+  assert.equal(defaultPrefix('/Users/me', at(), () => true), '');
+});
+
 test('only the copy being replaced is closed, never another Lazybox', () => {
   const ps = [
     '  101 /Applications/Lazybox.app/Contents/MacOS/lazybox-desktop',
@@ -109,23 +124,4 @@ test('Linux needs the Runner build tools and uses a per-user runtime directory',
   assert.equal(linuxRuntimePath('~/apps', '/home/me'), '/home/me/apps/lazybox');
   assert.equal(linuxRuntimePath('/opt/apps', '/home/me'), '/opt/apps/lazybox');
   assert.throws(() => linuxRuntimePath('apps', '/home/me'), /absolute/);
-});
-
-test('without PREFIX the app goes to /Applications, or to ~/Applications when Lazybox is there or /Applications is not writable', () => {
-  const home = '/Users/me', system = '/Applications/Lazybox.app', own = '/Users/me/Applications/Lazybox.app';
-  const at = (...apps) => app => apps.includes(app);
-  // A Mac with admin rights and no Lazybox: /Applications, as before.
-  assert.deepEqual(defaultPrefix({ home, installed: at(), canWrite: () => true }), { prefix: '/Applications' });
-  // A managed Mac without admin rights: the person's own Applications, and why.
-  const managed = defaultPrefix({ home, installed: at(), canWrite: dir => dir !== '/Applications' });
-  assert.equal(managed.prefix, '/Users/me/Applications');
-  assert.match(managed.why, /cannot write to \/Applications/);
-  // make update finds the copy installed with PREFIX=~/Applications, even where /Applications is writable.
-  const mine = defaultPrefix({ home, installed: at(own), canWrite: () => true });
-  assert.equal(mine.prefix, '/Users/me/Applications');
-  assert.match(mine.why, /is installed in \/Users\/me\/Applications/);
-  // A copy in /Applications stays the one this updates: where it cannot be
-  // written, install says so rather than quietly making a second copy.
-  assert.deepEqual(defaultPrefix({ home, installed: at(system, own), canWrite: () => true }), { prefix: '/Applications' });
-  assert.deepEqual(defaultPrefix({ home, installed: at(system), canWrite: () => false }), { prefix: '/Applications' });
 });

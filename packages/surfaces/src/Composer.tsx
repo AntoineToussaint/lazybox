@@ -189,12 +189,14 @@ export function Composer({ workingTurn, textarea, fileInput, agentName, embedded
     if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'z' && attachments.undoPaste()) { event.preventDefault(); return; }
     if (slash?.onKeyDown(event, vim.mode)) return; if (onRecallKey(event, vim.mode)) return; vim.textareaProps.onKeyDown?.(event);
   };
-  // Text the paste handler cleaned goes in as typing does: the browser's undo keeps it.
+  // Text the paste handler cleaned goes in as typing does: the browser's undo
+  // keeps it, and the textarea's own input handler (dictation, the draft) sees it.
   const insertAtSelection = (node: HTMLTextAreaElement, text: string) => {
     if (document.execCommand('insertText', false, text)) return;
     const { message: next, caret } = insertText(node.value, text, node.selectionStart, node.selectionEnd);
-    onChange(next);
-    requestAnimationFrame(() => node.setSelectionRange(caret, caret));
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(node, next);
+    node.setSelectionRange(caret, caret);
+    node.dispatchEvent(new Event('input', { bubbles: true }));
   };
   // Links pasted into each conversation's message: each still in it has a card.
   const [linksChanged, setLinksChanged] = useState(0);
@@ -208,6 +210,8 @@ export function Composer({ workingTurn, textarea, fileInput, agentName, embedded
       const raw = event.clipboardData.getData('text/plain');
       // A copied terminal prompt carries its theme's icons, which draw as empty boxes here.
       const text = withoutPromptGlyphs(raw), cleaned = text !== raw;
+      // Nothing but icons: nothing to paste, and the selection stays.
+      if (cleaned && !text) { event.preventDefault(); return; }
       const node = event.currentTarget;
       // A plain-text paste belongs to the next draft while attachments are in flight, and stays text.
       if (!sending && shouldBoxPaste(text) && attachments.pasteText(text, node.selectionStart, node.selectionEnd)) { event.preventDefault(); return; }

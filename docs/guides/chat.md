@@ -75,6 +75,12 @@ it did.
   message instead. A pasted box counts as one of the four files, and it is
   kept with your draft if the window reloads. Large pasted boxes use the local
   attachment store and can still be edited after reloading.
+- **Paste a copied terminal prompt** and its theme's icons (Powerline
+  separators, Nerd Font folder and git icons, which other fonts draw as empty
+  boxes) are left out: `▯ alex ▯ ~/projects ▯ make test` pastes as
+  `alex ~/projects make test`. Only icons that stand alone between spaces go;
+  one inside quotes or brackets, as a prompt's configuration writes them,
+  stays, and so do indentation and every other character.
 - **Paste a link** to a public web page and it gets a card above the message;
   the link itself stays in the text. Choose **Show preview** for the page's
   title and its own sharing image, or the site's icon when it has none. Lazybox

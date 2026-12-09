@@ -289,6 +289,10 @@ try {
     // A copied terminal prompt's theme icons (Private Use Area) are dropped; the words stay.
     await pasteText(composer, 'I want to run: \ue0b6\ue0b6 alex \ue0b0 …/projects/demo \uf126\u{f0219} \ue0b0 ./run-tool ask');
     await expect(composer).toHaveValue('I want to run: alex …/projects/demo ./run-tool ask');
+    // Icons alone paste nothing: the selected text stays.
+    await composer.fill('keep this'); await composer.selectText();
+    await pasteText(composer, '\ue0b0');
+    await expect(composer).toHaveValue('keep this');
     await composer.fill('');
     const log = Array.from({ length: 40 }, (_, i) => `2026-11-17T10:31:${String(i).padStart(2, '0')}Z INFO step ${i}`).join('\n');
     await pasteText(composer, log);

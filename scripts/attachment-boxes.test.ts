@@ -166,11 +166,18 @@ test('quoted Python commands preserve Bash highlighting on subsequent lines', ()
 });
 
 test('a copied prompt loses its theme icons, and nothing else does', () => {
-  // Powerline separators and Nerd Font icons, BMP and supplementary Private Use Areas.
-  const prompt = 'I want to run: \ue0b6\ue0b6 alex \ue0b0 …/projects/demo \uf126\u{f0219}\ue0a0 \ue0b0 ./run-tool ask "What items do I have?"';
+  // Powerline separators and Nerd Font icons, BMP and supplementary Private Use Areas, standing between spaces.
+  const prompt = 'I want to run:  alex  …/projects/demo \u{f0219}  ./run-tool ask "What items do I have?"';
   assert.equal(withoutPromptGlyphs(prompt), 'I want to run: alex …/projects/demo ./run-tool ask "What items do I have?"');
-  // Only a line that had an icon changes: code keeps its indentation, a line its spacing.
-  assert.equal(withoutPromptGlyphs('\ue0b0 make test\n    indented  code\n'), 'make test\n    indented  code\n');
+  // At a line's edges the icons go with the space beside them; a line without one is untouched.
+  assert.equal(withoutPromptGlyphs(' make test \n    indented  code\n'), 'make test\n    indented  code\n');
+  // Only the spaces around a removed icon change: indentation, tabs and double spaces elsewhere stay.
+  assert.equal(withoutPromptGlyphs('          print("a  b",\tname)'), '        print("a  b",\tname)');
+  assert.equal(withoutPromptGlyphs('col1\tcol2  col3\r\nnext'), 'col1\tcol2 col3\r\nnext');
+  // An icon that is part of something (a prompt configuration, quoted or bracketed) is content: kept.
+  for (const config of ['format = "[](fg:#fff)$directory[](bg:blue)"', 'symbol = " "', 'logo']) assert.equal(withoutPromptGlyphs(config), config);
+  // A paste of icons alone cleans to nothing (the composer then pastes nothing).
+  assert.equal(withoutPromptGlyphs(''), '');
   // Emoji, box drawing, CJK and ordinary text are not prompt icons: untouched, byte for byte.
   for (const text of ['ship it 🚀', '├── src\n└── test', '你好，世界', '  two  spaces  ', '']) assert.equal(withoutPromptGlyphs(text), text);
 });

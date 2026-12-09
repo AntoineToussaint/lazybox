@@ -184,7 +184,7 @@ function ClearDataDialog({ workspace, onClose, onCleared }: { workspace: Browser
 
 /**
  * Whether agents can browse now and, when they cannot, why and the fix in
- * one click: install Chromium (a developer build), or turn the browser on.
+ * one click: install Chromium, or turn the browser on.
  * Nothing shows when the browser is ready.
  */
 function BrowserAvailability({ settings, installing, onInstall, onTurnOn }: { settings: BrowserSettings; installing: boolean; onInstall(): void; onTurnOn(): void }) {
@@ -192,7 +192,7 @@ function BrowserAvailability({ settings, installing, onInstall, onTurnOn }: { se
     case 'ready': case '': return null;
     case 'not_installed': return <div className="browser-availability" role="status" data-state="not_installed">
       <Icon name="alert" size={14}/>
-      <span><strong>Chromium isn’t installed.</strong> Agents have the browser, but it can’t open until Chromium is there; once it is, they use it without restarting.{!settings.installable && <> Install it with <code>make browser</code> in the Lazybox source.</>}</span>
+      <span><strong>Chromium isn’t installed.</strong> Agents have the browser, but it can’t open until Chromium is there; once it is, they use it without restarting.{!settings.installable && <> This Lazybox cannot install it itself: update or reinstall Lazybox.</>}</span>
       {settings.installable && <button type="button" className="primary" disabled={installing} onClick={onInstall}><Icon name="download" size={13}/> {installing ? 'Installing…' : 'Install Chromium'}</button>}
     </div>;
     case 'off': return <div className="browser-availability" role="status" data-state="off">

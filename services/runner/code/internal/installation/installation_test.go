@@ -25,11 +25,13 @@ func fakeRuntime(t *testing.T, root, version string) Layout {
 			t.Fatal(err)
 		}
 	}
-	if err := os.MkdirAll(filepath.Dir(l.Worker()), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(l.Worker(), nil, 0o644); err != nil {
-		t.Fatal(err)
+	for _, script := range []string{l.Worker(), l.BrowserWorker()} {
+		if err := os.MkdirAll(filepath.Dir(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(script, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := os.WriteFile(l.Version(), []byte(version+"\n"), 0o644); err != nil {
 		t.Fatal(err)

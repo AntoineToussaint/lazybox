@@ -36,6 +36,9 @@ prints the command that installs it. Then it:
    secrets: the app is signed for this Mac only.
 2. **Installs `Lazybox.app` in `/Applications`**, replacing an earlier copy.
    If Lazybox is open, it closes it first. Your agents keep running.
+   On a Mac where your account cannot write to `/Applications` (a
+   company-managed one, for instance), or where Lazybox is already in
+   `~/Applications`, it uses `~/Applications`.
 3. **Sets up the Runner and the `lazybox` command**, exactly as the app's
    [first launch](#first-run) does (`lazybox service install`,
    `lazybox link`), so the app opens straight to its welcome.
@@ -58,11 +61,15 @@ installing it does not: a missing one does not fail the check.
 The build includes Claude Code, so there is nothing to install for it. Codex
 is not part of the build: install it and sign in as usual.
 
+The build includes the [agent browser](guides/agent-browser.md) too. Its
+Chromium is a separate download: **Settings → Browser → Install Chromium**,
+once.
+
 **Options.**
 
 | | |
 | --- | --- |
-| `make install PREFIX=~/Applications` | Install for your account only, when you cannot write to `/Applications`. `update` and `uninstall` then find it there without `PREFIX`, unless `/Applications` holds a Lazybox too. |
+| `make install PREFIX=~/Applications` | Install for your account only. `make install` chooses this by itself when you cannot write to `/Applications`, and `update` and `uninstall` then find it there without `PREFIX`, unless `/Applications` holds a Lazybox too. |
 | `make install OPEN=0` | Do not open the app at the end. |
 | `make install LINK_DIR=<folder>` | Link `lazybox` into this folder instead of `/usr/local/bin` (or `~/.local/bin`). |
 
@@ -386,8 +393,8 @@ at boot; without it (a container) the Runner runs, but you start it.
 does all of this over SSH ([guide](guides/remote-computers.md)). By hand:
 
 **From source.** From a Lazybox checkout, run `make install-check` and then
-`make install`. The installer builds the Runner, CLI, Claude worker, and web
-client without Xcode or Rust. It installs the runtime under
+`make install`. The installer builds the Runner, CLI, Claude worker, agent browser
+service, and web client without Xcode or Rust. It installs the runtime under
 `~/.local/lib/lazybox`, registers and starts the Runner under your user account,
 and links the CLI to your PATH. Use `PREFIX=/absolute/directory` to change the
 runtime's parent directory, and `LINK_DIR=/absolute/directory` to choose where

@@ -78,7 +78,13 @@ test('with no PREFIX, an install for one person is the one updated', () => {
   const at = (...folders) => folder => folders.includes(folder);
   assert.equal(defaultPrefix('/Users/me', at('/Users/me/Applications')), '/Users/me/Applications');
   assert.equal(defaultPrefix('/Users/me', at('/Applications', '/Users/me/Applications')), '');
-  assert.equal(defaultPrefix('/Users/me', at()), '');
+  assert.equal(defaultPrefix('/Users/me', at(), () => true), '');
+  // A managed Mac without admin rights: a fresh install goes to the person's own Applications.
+  const readOnly = folder => folder !== '/Applications';
+  assert.equal(defaultPrefix('/Users/me', at(), readOnly), '/Users/me/Applications');
+  // A copy in /Applications stays the one this updates, writable or not: install says it cannot write there rather than make a second copy.
+  assert.equal(defaultPrefix('/Users/me', at('/Applications'), readOnly), '');
+  assert.equal(defaultPrefix('/Users/me', at(), () => true), '');
 });
 
 test('only the copy being replaced is closed, never another Lazybox', () => {

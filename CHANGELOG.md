@@ -23,6 +23,11 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-09.1] - 2026-12-09 · The agent browser in the installed app
+
+- **Agent browser, installed** The installed Lazybox now includes the agent browser, which used to need a developer build. Its Chromium is one click away: Settings → Browser → **Install Chromium** downloads it once, and agents use it without a restart. A conversation started before the update gets it with **Give Claude the browser**.
+- **Install without admin rights** On a Mac where you cannot write to `/Applications`, `make install` uses `~/Applications` by itself.
+
 ## [2026-12-08.7] - 2026-12-08 · Task lists that read as sentences
 
 - **A task with inline code stays one sentence** In an artifact, a checklist item that names code no longer breaks into narrow columns, one per code span: its text wraps as one paragraph beside its checkbox.

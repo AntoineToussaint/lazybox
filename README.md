@@ -47,7 +47,7 @@ make install
 
 The first build takes 5 to 10 minutes and needs about 8 GB of free disk
 space; no accounts, keys or secrets. `make install` builds the app, installs it in
-`/Applications` (`PREFIX=~/Applications` for your account only), sets up its
+`/Applications` (`~/Applications` when you cannot write there), sets up its
 background service (the **Runner**, where your agents run), puts the
 `lazybox` command on your PATH and opens Lazybox. Then:
 

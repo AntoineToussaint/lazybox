@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { artifactNames, latestJson, renderCask, signingPlan, tagOf, tauriReleaseConfig, downloadURL, bundleVersion, parseArgs, workerPackages, LINUX_ARCHES, linuxArtifactNames, sumsText, verifyUpdaterSignature, checkRotation, unpublishedNotes } from './build.mjs';
+import { artifactNames, latestJson, renderCask, signingPlan, tagOf, tauriReleaseConfig, downloadURL, bundleVersion, parseArgs, workerPackages, LINUX_ARCHES, linuxArtifactNames, sumsText, verifyUpdaterSignature, checkRotation, unpublishedNotes , BROWSER } from './build.mjs';
 import { productionPackages, isClaudeCodePackage } from './packages.mjs';
 import { renderNotices, needsAttention, NOTICES_FILE } from './notices.mjs';
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, realpathSync } from 'node:fs';
@@ -343,4 +343,20 @@ test('the Linux Runner ships for x64 and arm64 with a pinned Node each', async (
   assert.throws(() => sumsText([['x', 'not-a-sum']]));
   assert.equal(parseArgs(['--version', '1.0.0', '--linux-only'], {}).linuxOnly, true);
   assert.throws(() => parseArgs(['--from-source', '--linux-only'], {}));
+});
+
+test('the agent browser service ships: its packages are resolved for the runtime and listed in the notices', async () => {
+  const { productionPackages } = await import('./packages.mjs');
+  const { NPM_WORKSPACES } = await import('./notices.mjs');
+  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const packages = productionPackages(root, BROWSER);
+  // The Runner finds playwright-core beside the service (availability.go) to
+  // tell whether Chromium is installed and to install it: it must be at the
+  // top of the service's node_modules, with the CLI and the browser pins.
+  const core = packages.find(p => p.name === 'playwright-core');
+  assert.equal(core?.path, 'playwright-core');
+  const pinned = JSON.parse(await readFile(new URL(`../../${BROWSER}/package.json`, import.meta.url), 'utf8')).dependencies['playwright-core'];
+  assert.equal(core.version, pinned);
+  for (const file of ['cli.js', 'browsers.json']) assert.ok((await readFile(`${core.dir}/${file}`)).length, file);
+  assert.ok(NPM_WORKSPACES[BROWSER], 'the browser service is not in the third-party notices');
 });

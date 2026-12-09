@@ -186,9 +186,10 @@ func (b *Bench) GiveBrowser(ctx context.Context, e *Execution) (*Execution, erro
 // installTitle names the Chromium install in its console.
 const installTitle = "Install Chromium for the agent browser"
 
-// InstallBrowser installs the Chromium the agent browser runs, in a
-// developer build where it is missing: the command `make browser` runs, as a
-// Runner command the person watches in Settings → Browser. One at a time:
+// InstallBrowser installs the Chromium the agent browser runs, where it is
+// missing (a fresh installation, or a checkout before `make browser`): the
+// service's own playwright-core downloads it, as a Runner command the person
+// watches in Settings → Browser. One at a time:
 // while one runs, it is returned again.
 func (b *Bench) InstallBrowser() (commands.Status, error) {
 	if b.Browser == nil || !b.Browser.Available() {
@@ -206,7 +207,7 @@ func (b *Bench) InstallBrowser() (commands.Status, error) {
 	case a.State != browser.AvailabilityNotInstalled:
 		return commands.Status{}, errors.New(a.Problem)
 	case len(a.Install) == 0:
-		return commands.Status{}, errors.New("this Lazybox cannot install Chromium itself: run make browser in its source checkout")
+		return commands.Status{}, errors.New("this Lazybox cannot install Chromium itself: its browser service has no playwright-core beside it. Update or reinstall Lazybox")
 	}
 	c, err := b.Commands.Start(commands.Spec{Kind: commands.KindRunner, Title: installTitle, Cwd: filepath.Dir(a.Install[1]), Argv: a.Install, Env: b.Browser.InstallEnv()})
 	if err != nil {

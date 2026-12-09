@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"net"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -82,8 +84,10 @@ func TestReleaseRunnerServesAndStops(t *testing.T) {
 	t.Cleanup(func() { _ = cmd.Process.Kill() })
 	endpoint := filepath.Join(state, "endpoint.json")
 	tg := waitForEndpoint(t, endpoint, "", 60*time.Second)
-	if !strings.HasPrefix(tg.URL, "http://localhost:") {
-		t.Fatalf("endpoint %s", tg.URL)
+	// Loopback only, advertised as the address the listener bound (listen.go:
+	// 127.0.0.1 for "localhost"), never as a name a client may resolve elsewhere.
+	if u, err := url.Parse(tg.URL); err != nil || u.Scheme != "http" || !net.ParseIP(u.Hostname()).IsLoopback() {
+		t.Fatalf("endpoint %s is not a loopback address", tg.URL)
 	}
 	if info, err := os.Stat(endpoint); err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("endpoint file mode: %v %v", info.Mode(), err)
@@ -98,6 +102,18 @@ func TestReleaseRunnerServesAndStops(t *testing.T) {
 	ls := runIn(t, env, runtime.CLI(), "--endpoint", endpoint, "ls", "--json")
 	if !json.Valid([]byte(ls)) {
 		t.Fatalf("ls: %s", ls)
+	}
+	// The agent browser is part of every release (BROWSER.md): with no flag
+	// and no LAZYBOX_V2_BROWSER_WORKER, the Runner has the service it ships.
+	// In this empty home Chromium is not installed, and the one click that
+	// installs it (Settings → Browser) is on offer: a fresh installation
+	// reaches a working browser without a clone or a terminal.
+	browser, err := dial(tg).GetBrowserSettings(context.Background(), connect.NewRequest(&pb.InfoRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := browser.Msg.Availability; got != "not_installed" || !browser.Msg.Installable {
+		t.Fatalf("the release's Runner has no installable agent browser: availability %q, installable %v: %s", got, browser.Msg.Installable, browser.Msg.Problem)
 	}
 	if err = cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
@@ -335,5 +351,52 @@ func TestReleaseServiceUpdateKeepsWhatRuns(t *testing.T) {
 	runIn(t, env, second.CLI(), "service", "uninstall")
 	if _, err = os.Stat(manager.DefinitionPath(paths)); err == nil {
 		t.Fatal("uninstall left the service definition")
+	}
+}
+
+// A release ships the agent browser service whole: the service, and beside it
+// the playwright-core that runs it and installs its Chromium, both loading
+// under the release's own Node. A build without them fails here (and in
+// Layout.Check, which every test above starts with).
+func TestReleaseShipsTheAgentBrowserService(t *testing.T) {
+	runtime := releaseRuntime(t)
+	home := t.TempDir()
+	env := []string{"HOME=" + home, "PATH=/usr/bin:/bin"}
+	core := filepath.Join(filepath.Dir(filepath.Dir(runtime.BrowserWorker())), "node_modules", "playwright-core")
+	for _, file := range []string{"package.json", "browsers.json", "cli.js"} {
+		if info, err := os.Stat(filepath.Join(core, file)); err != nil || !info.Mode().IsRegular() {
+			t.Fatalf("the release has no playwright-core beside its browser service: %s: %v", file, err)
+		}
+	}
+	// What Install Chromium runs is this CLI: it answers with its version.
+	var manifest struct {
+		Version string `json:"version"`
+	}
+	data, err := os.ReadFile(filepath.Join(core, "package.json"))
+	if err != nil || json.Unmarshal(data, &manifest) != nil || manifest.Version == "" {
+		t.Fatalf("playwright-core's package.json: %v", err)
+	}
+	if got := strings.TrimSpace(runIn(t, env, runtime.Node(), filepath.Join(core, "cli.js"), "--version")); !strings.Contains(got, manifest.Version) {
+		t.Fatalf("playwright-core's CLI answered %q, want version %s", got, manifest.Version)
+	}
+	// The service loads everything it imports and ends when its pipe closes
+	// (no stdin here), without a browser having been asked for.
+	cmd := exec.Command(runtime.Node(), runtime.BrowserWorker())
+	cmd.Env = env
+	done := make(chan error, 1)
+	var out []byte
+	go func() {
+		var err error
+		out, err = cmd.CombinedOutput()
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("the browser service did not load: %v\n%s", err, out)
+		}
+	case <-time.After(20 * time.Second):
+		_ = cmd.Process.Kill()
+		t.Fatal("the browser service did not end when its pipe closed")
 	}
 }

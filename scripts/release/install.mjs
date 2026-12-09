@@ -11,7 +11,7 @@
 // `install` checks what the build needs and says how to get anything
 // missing, builds the app from source (scripts/release/build.mjs
 // --from-source: ad-hoc signed, no updater, no secrets), puts Lazybox.app in
-// PREFIX (/Applications by default, or ~/Applications when Lazybox is already there), and then does what the app's first-run
+// PREFIX (/Applications by default, or ~/Applications when Lazybox is already there or this account cannot write to /Applications), and then does what the app's first-run
 // window does, through the same bundled CLI: `lazybox service install` (the
 // Runner as a launchd service) and `lazybox link` (the CLI on PATH). Running
 // agents keep running across a reinstall: only the Runner restarts.
@@ -235,11 +235,14 @@ function cliJSON(cli, args) {
 /**
  * The folder used when no PREFIX is given: where Lazybox already is, so that
  * make update and make uninstall reach a copy installed for one person
- * (~/Applications, on a Mac without admin rights); /Applications otherwise.
+ * (~/Applications, on a Mac without admin rights); on a fresh install,
+ * ~/Applications too when this account cannot write to /Applications (a
+ * managed Mac); /Applications otherwise ('').
  */
-export function defaultPrefix(home = homedir(), installed = folder => existsSync(join(folder, 'Lazybox.app'))) {
+export function defaultPrefix(home = homedir(), installed = folder => existsSync(join(folder, 'Lazybox.app')), canWrite = folder => !existsSync(folder) || writable(folder)) {
   const own = join(home, 'Applications');
-  return !installed('/Applications') && installed(own) ? own : '';
+  if (installed('/Applications')) return '';
+  return installed(own) || !canWrite('/Applications') ? own : '';
 }
 
 /** Linux PREFIX is the directory that contains the installed runtime. */

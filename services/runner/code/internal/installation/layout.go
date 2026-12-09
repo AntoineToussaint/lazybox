@@ -44,6 +44,13 @@ func (l Layout) Worker() string     { return filepath.Join(l.Root, "worker", "di
 func (l Layout) WorkerRoot() string { return filepath.Join(l.Root, "worker") }
 func (l Layout) Web() string        { return filepath.Join(l.Root, "web") }
 
+// BrowserWorker is the agent browser service (BROWSER.md). The playwright-core
+// it runs sits beside it (browser/node_modules), which is also what installs
+// its Chromium from Settings → Browser: Chromium itself is not in the runtime.
+func (l Layout) BrowserWorker() string {
+	return filepath.Join(l.Root, "browser", "dist", "main.js")
+}
+
 // Docs is the documentation (docs, Markdown only) the help assistant reads.
 func (l Layout) Docs() string { return filepath.Join(l.Root, "docs") }
 
@@ -81,8 +88,10 @@ func (l Layout) Check() error {
 			return fmt.Errorf("the Lazybox runtime is incomplete: %s is not executable", exe)
 		}
 	}
-	if _, err := os.Stat(l.Worker()); err != nil {
-		return fmt.Errorf("the Lazybox runtime is incomplete: %w", err)
+	for _, script := range []string{l.Worker(), l.BrowserWorker()} {
+		if _, err := os.Stat(script); err != nil {
+			return fmt.Errorf("the Lazybox runtime is incomplete: %w", err)
+		}
 	}
 	if _, err := l.ReadVersion(); err != nil {
 		return fmt.Errorf("the Lazybox runtime is incomplete: %w", err)

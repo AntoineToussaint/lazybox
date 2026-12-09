@@ -22,8 +22,9 @@ const (
 	AvailabilityNotInstalled = "not_installed"
 	// AvailabilityOff: the person chose Off in Settings → Browser.
 	AvailabilityOff = "off"
-	// AvailabilityUnavailable: this Runner has no browser service (an
-	// installed release, for now).
+	// AvailabilityUnavailable: this Runner was started without a browser
+	// service. Every launcher names one (the installed release its own, Dev
+	// and Working the checkout's), so this is a Runner started by hand.
 	AvailabilityUnavailable = "unavailable"
 )
 
@@ -33,14 +34,15 @@ type Availability struct {
 	// Problem says, in the person's words, why agents cannot browse; empty when ready.
 	Problem string
 	// Install is the command that installs the Chromium the service runs: set
-	// when it is missing and the service runs from a source checkout.
+	// when it is missing and the service has its playwright-core beside it
+	// (an installed release and a source checkout both do).
 	Install []string
 }
 
 // Problems, shown in Settings → Browser and told to agents.
 const (
-	problemUnavailable  = "The agent browser is a developer-build feature for now: the installed app does not include it, so agents cannot browse. In a developer build, run make browser once, then start Lazybox with make dev or make working. The Web panel is not affected."
-	problemNotInstalled = "Chromium for the agent browser isn’t installed, so the browser cannot open yet. Install it once (make browser); agents keep their browser and it works as soon as Chromium is there."
+	problemUnavailable  = "This Runner was started without the agent browser service, so agents cannot browse. Update or reinstall Lazybox, which includes it; a Runner started by hand names it with --browser-worker. The Web panel is not affected."
+	problemNotInstalled = "Chromium for the agent browser isn’t installed, so the browser cannot open yet. Install it once in Settings → Browser (Install Chromium); agents keep their browser and it works as soon as Chromium is there."
 	problemOff          = "The agent browser is off: agents get no browser. Choose Ask before each new site to turn it on."
 )
 
@@ -102,7 +104,8 @@ func (m *Manager) SetWorkspaceOff(workspace string, off bool) (Settings, error) 
 }
 
 // installCommand installs the service's Chromium with the playwright-core it
-// runs (what `make browser` does), or nil when there is none beside it.
+// runs (what Settings → Browser's Install Chromium and `make browser` do), or
+// nil when there is none beside it.
 func (m *Manager) installCommand() []string {
 	core := playwrightCore(m.cfg.Script)
 	if core == "" {

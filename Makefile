@@ -159,7 +159,8 @@ release: deps
 # Install from a clone (docs/install.md#install-from-source): checks what the
 # build needs and says how to get anything missing, builds the app from
 # source (ad-hoc signed, no updater, no secrets), puts it in PREFIX
-# (/Applications by default). On Linux, this installs the Runner runtime
+# (/Applications by default; ~/Applications when Lazybox is already there or
+# /Applications is not writable). On Linux, this installs the Runner runtime
 # under PREFIX (default ~/.local/lib), with the CLI and web client.
 # Both platforms set up the Runner service and link the
 # lazybox command, as the app's first launch does. make update pulls and

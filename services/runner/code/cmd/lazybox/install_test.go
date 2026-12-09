@@ -52,11 +52,12 @@ func newRelease(t *testing.T, version string) *release {
 func (r *release) write(version string) {
 	r.t.Helper()
 	for path, body := range map[string]string{
-		r.runtime.CLI():     "#!/bin/sh\n",
-		r.runtime.Runner():  "#!/bin/sh\n",
-		r.runtime.Node():    "#!/bin/sh\necho v26.13.1\n",
-		r.runtime.Worker():  "",
-		r.runtime.Version(): version + "\n",
+		r.runtime.CLI():           "#!/bin/sh\n",
+		r.runtime.Runner():        "#!/bin/sh\n",
+		r.runtime.Node():          "#!/bin/sh\necho v26.13.1\n",
+		r.runtime.Worker():        "",
+		r.runtime.BrowserWorker(): "",
+		r.runtime.Version():       version + "\n",
 	} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			r.t.Fatal(err)

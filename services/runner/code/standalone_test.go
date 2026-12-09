@@ -18,7 +18,9 @@ func getenvOf(values map[string]string) func(string) string {
 
 // An installed Runner needs no flags: its state goes to the person's
 // Application Support (on Linux, ${XDG_DATA_HOME:-~/.local/share}/lazybox), and it runs the Node, worker and Claude Code its
-// release ships. Under launchd it offers Restart Runner and keeps agents.
+// release ships, and gives agents the browser service it ships: no installed
+// Runner is without the agent browser. Under launchd it offers Restart Runner
+// and keeps agents.
 func TestServeDefaultsToTheInstalledLayout(t *testing.T) {
 	runtime := installation.Layout{Root: "/Applications/Lazybox.app/Contents/Resources/runtime"}
 	o, err := parseStandalone([]string{"--supervised"}, getenvOf(map[string]string{"HOME": "/Users/me"}), &runtime)
@@ -34,12 +36,13 @@ func TestServeDefaultsToTheInstalledLayout(t *testing.T) {
 	}
 	env := o.environment()
 	want := map[string]string{
-		"LAZYBOX_V2_WORKER":      runtime.Worker(),
-		"LAZYBOX_V2_NODE":        runtime.Node(),
-		"LAZYBOX_V2_CLI_DIR":     runtime.Bin(),
-		"LAZYBOX_V2_WEB_DIR":     runtime.Web(),
-		"LAZYBOX_V2_KEEP_AGENTS": "1",
-		restart.Environment:      support + "/restart-request.json",
+		"LAZYBOX_V2_WORKER":         runtime.Worker(),
+		"LAZYBOX_V2_BROWSER_WORKER": runtime.BrowserWorker(),
+		"LAZYBOX_V2_NODE":           runtime.Node(),
+		"LAZYBOX_V2_CLI_DIR":        runtime.Bin(),
+		"LAZYBOX_V2_WEB_DIR":        runtime.Web(),
+		"LAZYBOX_V2_KEEP_AGENTS":    "1",
+		restart.Environment:         support + "/restart-request.json",
 	}
 	for k, v := range want {
 		if env[k] != v {
@@ -58,12 +61,12 @@ func TestServeFlagsAndEnvironmentOverrideTheDefaults(t *testing.T) {
 	runtime := installation.Layout{Root: "/rt"}
 	state := t.TempDir()
 	o, err := parseStandalone([]string{"--state", state, "--keep-agents=false"},
-		getenvOf(map[string]string{"HOME": "/Users/me", "LAZYBOX_V2_WORKER": "/elsewhere/main.js"}), &runtime)
+		getenvOf(map[string]string{"HOME": "/Users/me", "LAZYBOX_V2_WORKER": "/elsewhere/main.js", "LAZYBOX_V2_BROWSER_WORKER": "/elsewhere/browser.js"}), &runtime)
 	if err != nil {
 		t.Fatal(err)
 	}
 	env := o.environment()
-	if env["LAZYBOX_V2_STATE"] != state || env["LAZYBOX_V2_WORKER"] != "/elsewhere/main.js" || env["LAZYBOX_V2_KEEP_AGENTS"] != "" || env[restart.Environment] != "" {
+	if env["LAZYBOX_V2_STATE"] != state || env["LAZYBOX_V2_WORKER"] != "/elsewhere/main.js" || env["LAZYBOX_V2_BROWSER_WORKER"] != "/elsewhere/browser.js" || env["LAZYBOX_V2_KEEP_AGENTS"] != "" || env[restart.Environment] != "" {
 		t.Fatalf("%v", env)
 	}
 	if _, err = parseStandalone([]string{"--state", "relative"}, getenvOf(map[string]string{"HOME": "/h"}), &runtime); err == nil {

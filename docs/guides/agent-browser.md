@@ -5,23 +5,22 @@ click through a flow — and you watch every step beside the chat. It is a
 separate Chromium, never your Chrome: it has none of your sign-ins, and the
 ones made in it stay in its workspace.
 
-**For now the agent browser is a developer-build feature.** The installed
-Lazybox app does not include it yet: Settings → Browser says so, and an agent
-that tries to browse is told it cannot. To use it, run a developer build
-([CONTRIBUTING.md](../../CONTRIBUTING.md#set-up)). If its Chromium is missing,
-Settings → Browser says so and **Install Chromium** installs it in one click,
-its output shown there.
+**Lazybox includes the agent browser; its Chromium installs in one click.**
+The first time, **Settings → Browser** says *Chromium isn't installed*:
+choose **Install Chromium** and it downloads (about 100 MB, once), its output
+shown there. Agents keep their browser meanwhile and use it as soon as
+Chromium is there, without a restart. An agent that tries to browse before
+then is told to ask you to install it; it never installs it itself.
 
-Where the browser is available, every new Claude or Codex conversation gets
-it, unless you turned it off (Settings → Browser, everywhere or per workspace). Its agent is told so
+Every new Claude or Codex conversation gets the browser, unless you turned it off (Settings → Browser, everywhere or per workspace). Its agent is told so
 in its briefing, and told to use it rather than a headless browser of its own
 that you cannot see.
 
 ## When the agent says it has no browser
 
 A conversation keeps the tools its agent started with. One that started
-before the browser was available (or while it was off for its workspace) has
-none, and its agent says so. Choose **Give Claude the browser** from the
+before your Lazybox included the browser (or while it was off for its
+workspace) has none, and its agent says so. Choose **Give Claude the browser** from the
 conversation's **⋯** menu, `/browser`, or ⌘K: the agent restarts with the
 browser between turns and the conversation continues where it was. The same
 choice turns the browser back on for a workspace you had turned it off for.

@@ -9,6 +9,15 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-09.1',
+    date: '2026-12-09',
+    title: 'The agent browser in the installed app',
+    items: [
+      { title: 'Agent browser, installed', body: 'The installed Lazybox now includes the agent browser, which used to need a developer build. Its Chromium is one click away: Settings → Browser → **Install Chromium** downloads it once, and agents use it without a restart. A conversation started before the update gets it with **Give Claude the browser**.' },
+      { title: 'Install without admin rights', body: 'On a Mac where you cannot write to `/Applications`, `make install` uses `~/Applications` by itself.' },
+    ],
+  },
+  {
     id: '2026-12-08.7',
     date: '2026-12-08',
     title: 'Task lists that read as sentences',

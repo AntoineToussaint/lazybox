@@ -640,8 +640,19 @@ func (e *Engine) applyLocked(ctx context.Context, op agent.Operation, fingerprin
 	}
 	if op.Kind == agent.Model && err == nil && r.Delivery != "failed" {
 		e.modelOperationID = op.ID
-		if e.state.Account != nil && e.state.Account.ModelLimit() != "" {
-			// The limit was the previous model's: it says nothing of this one.
+		if e.state.Fault == "exhausted" && agent.LimitLiftedFor(e.state.Account, op.Model, time.Now()) {
+			// Stopped at one model's own limit (Fable's allowance, say), and
+			// the chosen model does not draw on it: the conversation goes on,
+			// and what waited in the queue is delivered now. The windows
+			// (that model's full one among them) are kept.
+			account := *e.state.Account
+			account.State, account.Reason, account.ResetAt = "available", "", 0
+			e.state.Account = &account
+			e.state.Fault = ""
+			go e.dispatch()
+		} else if e.state.Account != nil && e.state.Account.ModelLimit() != "" && !agent.LimitsModel(e.state.Account.ModelLimit(), op.Model) {
+			// Not stopped by it (any more), and the chosen model does not draw
+			// on it: the previous model's limit says nothing of this one.
 			account := *e.state.Account
 			account.Reason = ""
 			e.state.Account = &account

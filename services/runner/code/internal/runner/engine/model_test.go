@@ -207,7 +207,93 @@ func TestModelLimitIsKeptUntilAnotherModelIsChosen(t *testing.T) {
 	if _, err := e.Apply(contextFor(t), agent.Operation{ID: "other", Kind: agent.Model, Model: "opus"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := e.Snapshot(); limit() != "" || got.Account.State != "exhausted" || got.Fault != "exhausted" {
+	if got := e.Snapshot(); limit() != "" || got.Account.State != "available" || got.Fault != "" {
 		t.Fatalf("still held to the previous model's limit: %+v %q", got.Account, got.Fault)
+	}
+}
+
+// Stopped at one model's own allowance (Fable's), the conversation goes on
+// with a model that does not draw on it: the message the person sent while it
+// waited is delivered at once, on the new model. Another model of the same
+// family, or a limit of the whole subscription, still waits.
+func TestAnotherModelContinuesPastOneModelsLimit(t *testing.T) {
+	reset := time.Now().Add(96 * time.Hour).Unix()
+	for _, c := range []struct {
+		name, reason, model string
+		lifted              bool
+	}{
+		{"Fable allowance, Opus chosen", agent.FableEventWindow, "claude-opus-5-5", true},
+		{"Fable allowance, another Fable", agent.FableEventWindow, "claude-fable-5-2", false},
+		{"Opus limit, Sonnet chosen", "seven_day_opus", "sonnet", true},
+		{"any model's limit by name, another model", "model:Haiku", "claude-opus-5-5", true},
+		{"any model's limit by name, that model", "model:Haiku", "claude-haiku-5-5", false},
+		{"whole subscription", "seven_day", "claude-opus-5-5", false},
+		{"a model limit that names no model", "model:", "claude-opus-5-5", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e, s := bench(t, false)
+			e.mu.Lock()
+			e.state.Capabilities.LiveModel = true
+			e.mu.Unlock()
+			s.Events <- agent.Event{Type: "failure", Status: "exhausted", Account: &agent.AccountObservation{State: "exhausted", Reason: c.reason, ResetAt: reset}}
+			eventually(t, "the limit", func() bool { return e.Snapshot().Fault == "exhausted" })
+			if _, err := e.Apply(contextFor(t), agent.Operation{ID: "waiting", Kind: agent.Message, Text: "continue"}); err != nil {
+				t.Fatal(err)
+			}
+			if got := e.Snapshot(); got.Queued != 1 {
+				t.Fatalf("the message did not wait at the limit: %+v", got)
+			}
+			if _, err := e.Apply(contextFor(t), agent.Operation{ID: "model", Kind: agent.Model, Model: c.model}); err != nil {
+				t.Fatal(err)
+			}
+			if c.lifted {
+				eventually(t, "the waiting message delivered", func() bool {
+					for {
+						select {
+						case op := <-s.Applied:
+							if op.Kind == agent.Message && op.ID == "waiting" {
+								return true
+							}
+						default:
+							return false
+						}
+					}
+				})
+				if got := e.Snapshot(); got.Fault != "" || got.Account.State != "available" {
+					t.Fatalf("%+v %q", got.Account, got.Fault)
+				}
+				return
+			}
+			if got := e.Snapshot(); got.Fault != "exhausted" || got.Queued != 1 {
+				t.Fatalf("a limit that still applies was lifted: %+v %q", got.Account, got.Fault)
+			}
+		})
+	}
+}
+
+// A conversation no longer stopped (a turn went through since) still forgets
+// the previous model's limit when the chosen one does not draw on it, and
+// keeps it when it does: the card never names a limit that is not this
+// model's.
+func TestAnotherModelForgetsThePreviousModelsLimitWhenNotStopped(t *testing.T) {
+	for _, c := range []struct {
+		model string
+		keeps bool
+	}{{"claude-opus-5-5", false}, {"claude-fable-5-2", true}} {
+		e, s := bench(t, false)
+		e.mu.Lock()
+		e.state.Capabilities.LiveModel = true
+		e.mu.Unlock()
+		s.Events <- agent.Event{Type: "failure", Status: "exhausted", Account: &agent.AccountObservation{State: "exhausted", Reason: agent.FableEventWindow, ResetAt: time.Now().Add(time.Hour).Unix()}}
+		eventually(t, "the limit", func() bool { return e.Snapshot().Fault == "exhausted" })
+		e.mu.Lock()
+		e.state.Fault = "" // as a later turn that went through leaves it
+		e.mu.Unlock()
+		if _, err := e.Apply(contextFor(t), agent.Operation{ID: "model-" + c.model, Kind: agent.Model, Model: c.model}); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.Snapshot().Account.ModelLimit() != ""; got != c.keeps {
+			t.Fatalf("%s: the previous model's limit kept = %v, want %v", c.model, got, c.keeps)
+		}
 	}
 }

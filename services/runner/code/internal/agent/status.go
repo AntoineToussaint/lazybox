@@ -88,13 +88,61 @@ func (o AccountObservation) ModelLimit() string {
 	if o.State != "exhausted" {
 		return ""
 	}
-	switch o.Reason {
-	case FableEventWindow:
+	switch {
+	case o.Reason == FableEventWindow:
 		return FableWindow
-	case "seven_day_opus", "seven_day_sonnet":
+	case o.Reason == "seven_day_opus", o.Reason == "seven_day_sonnet", modelWindow(o.Reason):
 		return o.Reason
 	}
 	return ""
+}
+
+// LimitLiftedFor reports whether a conversation stopped at a usage limit can
+// go on with model: the limit it stopped at is one model's own and model
+// does not draw on it. Any model's limit counts, named by its refusal
+// (ModelLimit) or, when that name is gone, by the observation's windows: only
+// when they show the account itself has room (an account-wide window
+// reported, none full) and every full one is another model's. An exhaustion
+// no window shows (credits, say) never lifts; nor does a limit of model
+// itself, or no model ("" keeps the provider's default).
+func LimitLiftedFor(account *AccountObservation, model string, now time.Time) bool {
+	if account == nil || account.State != "exhausted" || strings.TrimSpace(model) == "" {
+		return false
+	}
+	if window := account.ModelLimit(); window != "" {
+		return !LimitsModel(window, model)
+	}
+	if account.Reason != "" {
+		return false // A named limit of the whole subscription.
+	}
+	other, accountRoom := false, false
+	for _, window := range account.Windows {
+		full := window.UsedPercent >= 100 && (window.ResetAt <= 0 || window.ResetAt > now.Unix())
+		if window.AccountWide() && !modelWindow(window.Name) {
+			if full {
+				return false
+			}
+			accountRoom = true
+			continue
+		}
+		if !full {
+			continue
+		}
+		if !modelWindow(window.Name) || LimitsModel(window.Name, model) {
+			return false
+		}
+		other = true
+	}
+	return other && accountRoom
+}
+
+// modelWindow reports whether window is one model's own limit: a model it
+// names ("model:" alone names none and is not one), or Opus's or Sonnet's.
+func modelWindow(window string) bool {
+	if name, ok := strings.CutPrefix(window, "model:"); ok {
+		return strings.TrimSpace(name) != ""
+	}
+	return window == "seven_day_opus" || window == "seven_day_sonnet"
 }
 
 // LimitsModel reports whether window is the limit of one model that model

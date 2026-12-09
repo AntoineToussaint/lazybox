@@ -6,7 +6,7 @@ import { useRunner } from './RunnerContext';
 import { DraggableDialog, DialogHeader } from './DraggableDialog';
 import { readPreference, writePreference } from './view-state';
 import { useRunnerSettings } from './RunnerSettings';
-import { backAt, backWhen, comeback, bestChoice, isLimitState, limitHeadline, modelLimit, profilesFor, resetTime, sessionLimit, subscriptionChoices, subscriptionDetail, subscriptionName, subscriptionReady, switchesItself, switchLabel, usageRefreshable, withConnectorNotes, type ConnectorListing, type SubscriptionChoice, runningSubagents, subagentsRunningText } from './subscription-model';
+import { backAt, backWhen, comeback, bestChoice, isLimitState, limitHeadline, modelLimit, otherModelNote, profilesFor, resetTime, sessionLimit, subscriptionChoices, subscriptionDetail, subscriptionName, subscriptionReady, switchesItself, switchLabel, usageRefreshable, withConnectorNotes, type ConnectorListing, type SubscriptionChoice, runningSubagents, subagentsRunningText } from './subscription-model';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icons';
 import { bestOtherAgent, cardStatus, continuationChoices, groupByProvider, subscriptionGroups } from './subscription-groups';
@@ -309,6 +309,9 @@ function LimitCard({ session, profiles, provider, automatic, viewState, switchTo
   </>;
   // The work went on in a new conversation; everything else stays possible here, should that one not do.
   const continuedNote = continued && <p className="limit-card-note limit-card-continued">This conversation was continued in a new one. <button type="button" className="text-button" onClick={continued}>Open continued conversation</button> If that one cannot go on, continue here or start another.</p>;
+  // At one model's own limit, another model continues now (the Runner lifts the limit for it).
+  // Only where the model can change mid-conversation (the Runner refuses /model otherwise).
+  const otherModel = stoppedModel && session.capabilities?.liveModel && <p className="limit-card-note limit-card-model">{otherModelNote(stoppedModel.model, session.queued)}</p>;
   const queued = session.queued > 0 && <p className="limit-card-note">Your {session.queued === 1 ? 'message is' : `${session.queued} messages are`} saved and will be sent once, when the conversation continues.</p>;
   const currentLimit = !checkedCurrent && !isLimitState(currentProfile?.availability?.state) ? headline : undefined;
   const statusControl = <>
@@ -322,6 +325,7 @@ function LimitCard({ session, profiles, provider, automatic, viewState, switchTo
   if (waiting && !currentReady) return <section className="limit-card is-waiting" aria-label="Subscription limit" data-limit={limit}>
     <p className="limit-card-line"><strong>Waiting for {current}: {backWhen(reportedReset, now)}.</strong> The conversation continues on its own then.</p>
     {continuedNote}
+    {otherModel}
     {queued}
     <div className="limit-card-actions">{continueWith}{continueElsewhere}{refreshButton}{statusControl}<button type="button" disabled={!!busy} onClick={() => { forgetWait(); setWaiting(false); }}>Don’t wait</button></div>
   </section>;
@@ -330,6 +334,7 @@ function LimitCard({ session, profiles, provider, automatic, viewState, switchTo
     {continuedNote}
     {currentReady ? <p>Continue the interrupted request on this subscription.</p> : selected ? <p>Continue this conversation on {others.length > 1 ? 'another subscription' : selected.name}. The interrupted request picks up where it stopped.</p>
       : <p>No other {providerName(provider)} subscription is available right now. {elsewhere ? `Send the conversation context to ${elsewhereAgent} and continue in this workspace.` : `Add another subscription in Settings → Subscriptions${onChooseElsewhere ? ', or continue in another agent' : ''}.`}</p>}
+    {!currentReady && otherModel}
     {!currentReady && (others.length > 1 ? <ChoiceList choices={others} value={selected?.id || ''} onChange={setChoice} onActivate={switchNow} name={`limit-${session.id}`} disabled={!!busy}/> : selected && <p className="limit-card-detail">{selected.name} · {selected.detail}</p>)}
     {queued}
     <div className="limit-card-actions">

@@ -381,8 +381,8 @@ query and `seven_day_overage_included` in a live event (Claude Code labels it
 in those already saved, so a refresh updates it and its usage never counts as the
 whole account's.
 
-A request Claude rejects at one model's limit (Fable, Opus or Sonnet; the
-event names it) fills that limit and leaves the account available to other
+A request Claude rejects at one model's limit (Fable, Opus, Sonnet, or any
+`model:<name>` limit; the event names it) fills that limit and leaves the account available to other
 models. Any limit or billing problem the whole account already had stands.
 The conversation still stops as `exhausted`. The Runner gives that limit and
 its reset to the vaguer errors that follow (sub-agents' too) until a request
@@ -392,6 +392,20 @@ switching, `continueIn` and the limit card count that limit like the whole
 account's (`AccountObservation.ModelLimit`, `modelLimit`). Automatic switching never uses a subscription out of the same model, so two
 of them never switch back and forth. Switch subscription marks such a
 subscription and still lets the person choose it.
+
+Choosing another model continues the conversation at once when the model
+does not draw on that limit (`agent.LimitLiftedFor`): Fable's allowance used
+up, `/model claude-opus-5-5` lifts the stop on the same subscription and
+delivers the messages that waited. Another model of the same family, a limit
+of the whole account, or a limit named for that model keeps the conversation
+waiting, and so does a `model:` limit that names no model. When the
+refusal's name is no longer known (a conversation stopped before this rule),
+the windows decide, and only if they show the account itself has room: an
+account-wide window reported and none full, and every full window another
+model's. An exhaustion no window shows (credits, say) never lifts. A model
+change that lifts nothing still forgets the previous model's limit when the
+new model does not draw on it. Where the model can change mid-conversation,
+the limit card says a model other than the limited one continues now.
 The one-line summary ("61% used") is the most-used
 account-wide window that has not reset since it was reported.
 The experimental method may change on an SDK upgrade and must be revalidated.

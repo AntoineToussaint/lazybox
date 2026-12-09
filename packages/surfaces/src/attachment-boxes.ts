@@ -235,3 +235,24 @@ export function insertText(message: string, text: string, start = message.length
   const from = Math.max(0, Math.min(start, message.length)), to = Math.max(from, Math.min(end, message.length));
   return { message: message.slice(0, from) + text + message.slice(to), caret: from + text.length };
 }
+
+/**
+ * Icons from a terminal's prompt theme (Powerline separators, Nerd Font git
+ * and folder icons) sit in Unicode's Private Use Areas: they draw only in a
+ * font that defines them, as empty boxes anywhere else, and mean nothing to
+ * an agent. A copied prompt brings them along.
+ */
+const PROMPT_GLYPH = /[-\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]/u;
+const PROMPT_GLYPHS = new RegExp(PROMPT_GLYPH.source, 'gu');
+
+/**
+ * Pasted text without prompt-theme icons. Only a line that had one changes:
+ * the icons go, and the spaces they stood between become one, so a line of
+ * code keeps its indentation and an untouched paste stays byte for byte.
+ */
+export function withoutPromptGlyphs(text: string): string {
+  if (!PROMPT_GLYPH.test(text)) return text;
+  return text.split('\n').map(line => PROMPT_GLYPH.test(line)
+    ? line.replace(PROMPT_GLYPHS, ' ').replace(/[ \t]{2,}/g, ' ').trim()
+    : line).join('\n');
+}

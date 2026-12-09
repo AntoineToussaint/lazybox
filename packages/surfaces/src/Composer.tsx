@@ -6,7 +6,7 @@ import { ErrorBox } from './AttachmentBox';
 import { LinkCards } from './LinkCards';
 import { keepPastedLinks, linksIn, pastedLinks, rememberLinks, shownLinks } from './link-cards';
 import { fileKey, pastedFiles } from './attachment-images';
-import { shouldBoxPaste } from './attachment-boxes';
+import { insertText, shouldBoxPaste, withoutPromptGlyphs } from './attachment-boxes';
 import type { ComposerAttachments } from './useComposerAttachments';
 import type { Session } from '@lazybox/protocol';
 import type { ViewStateStore } from '@lazybox/platform';
@@ -189,6 +189,13 @@ export function Composer({ workingTurn, textarea, fileInput, agentName, embedded
     if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'z' && attachments.undoPaste()) { event.preventDefault(); return; }
     if (slash?.onKeyDown(event, vim.mode)) return; if (onRecallKey(event, vim.mode)) return; vim.textareaProps.onKeyDown?.(event);
   };
+  // Text the paste handler cleaned goes in as typing does: the browser's undo keeps it.
+  const insertAtSelection = (node: HTMLTextAreaElement, text: string) => {
+    if (document.execCommand('insertText', false, text)) return;
+    const { message: next, caret } = insertText(node.value, text, node.selectionStart, node.selectionEnd);
+    onChange(next);
+    requestAnimationFrame(() => node.setSelectionRange(caret, caret));
+  };
   // Links pasted into each conversation's message: each still in it has a card.
   const [linksChanged, setLinksChanged] = useState(0);
   const changeLinks = (change: (links: readonly string[]) => string[]) => { keepPastedLinks(sessionID, change(pastedLinks(sessionID))); setLinksChanged(count => count + 1); };
@@ -198,14 +205,17 @@ export function Composer({ workingTurn, textarea, fileInput, agentName, embedded
   const paste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
     const pasted = pastedFiles(event.clipboardData);
     if (!pasted.length) {
-      const text = event.clipboardData.getData('text/plain');
+      const raw = event.clipboardData.getData('text/plain');
+      // A copied terminal prompt carries its theme's icons, which draw as empty boxes here.
+      const text = withoutPromptGlyphs(raw), cleaned = text !== raw;
       const node = event.currentTarget;
       // A plain-text paste belongs to the next draft while attachments are in flight, and stays text.
       if (!sending && shouldBoxPaste(text) && attachments.pasteText(text, node.selectionStart, node.selectionEnd)) { event.preventDefault(); return; }
       const links = linksIn(text);
       if (links.length) changeLinks(current => rememberLinks(current, links));
-      if (sending) return;
-      vim.textareaProps.onPaste?.(event); return;
+      if (!sending) vim.textareaProps.onPaste?.(event, text);
+      if (cleaned && !event.defaultPrevented) { event.preventDefault(); insertAtSelection(node, text); }
+      return;
     }
     event.preventDefault();
     if (!canAttach) { onError('This conversation cannot accept files right now.'); return; }

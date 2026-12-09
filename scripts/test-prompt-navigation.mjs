@@ -64,6 +64,17 @@ try{
  await page.getByRole('button',{name:'Your prompts',exact:true}).click();
  const list=page.getByRole('dialog',{name:'Jump to a prompt'});
  await expect(list.getByRole('searchbox',{name:'Find a prompt'})).toBeFocused();
+ // The search box stays inside the list; the list grows taller from its handle (it is anchored at its right edge).
+ {const box=await list.boundingBox(),field=await list.getByRole('searchbox',{name:'Find a prompt'}).boundingBox();
+  assert.ok(field.x>=box.x&&field.x+field.width<=box.x+box.width+0.5,`search box overflows the list: ${JSON.stringify({box,field})}`);
+  assert.equal(await list.evaluate(n=>getComputedStyle(n).resize),'vertical');}
+ // Nothing the conversation scrolls under is see-through: the floating chip is opaque, its background too.
+ {const look=await page.evaluate(()=>{const wrap=document.createElement('div');wrap.className='prompt-jump';const chip=document.createElement('button');chip.className='prompt-jump-toggle';wrap.append(chip);document.body.append(wrap);const style=getComputedStyle(chip);const out={opacity:style.opacity,background:style.backgroundColor};wrap.remove();return out;});
+  assert.equal(look.opacity,'1','the prompts chip must not be translucent');
+  assert.ok(!/rgba\([^)]*,\s*0(\.\d+)?\)$/.test(look.background)&&look.background!=='transparent',`the prompts chip needs an opaque background, got ${look.background}`);}
+ // Windows resize from their corner; a yes/no confirmation keeps its size; the attachment text viewer resizes too.
+ {const resize=await page.evaluate(()=>Object.fromEntries([['window','draggable-dialog'],['confirm','draggable-dialog confirm-dialog'],['text','text-viewer']].map(([name,cls])=>{const d=document.createElement('dialog');d.className=cls;d.setAttribute('open','');document.body.append(d);const r=getComputedStyle(d).resize;d.remove();return [name,r];})));
+  assert.deepEqual(resize,{window:'both',confirm:'none',text:'both'});}
  const promptBounds=await list.boundingBox();
  await list.getByRole('searchbox').fill('zzqxyunmatched');
  await expect(list.getByText('No prompt matches.')).toBeVisible();
@@ -108,5 +119,5 @@ try{
  // The rail jumps straight to a prompt.
  await rail.getByRole('button',{name:/^Prompt 20:/}).click();await atTop('Question 19:');
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
- console.log(`PASS: prompt rail (${turns} markers), searchable prompt list with Enter, Alt+↑/↓ from the chat and an empty composer (not over a draft), jumping into unmounted history.`);
+ console.log(`PASS: opaque prompts chip, search box inside a taller-resizable list, resizable windows (not confirmations); prompt rail (${turns} markers), searchable prompt list with Enter, Alt+↑/↓ from the chat and an empty composer (not over a draft), jumping into unmounted history.`);
 }finally{await browser?.close();await server.close();await fixture.close();}

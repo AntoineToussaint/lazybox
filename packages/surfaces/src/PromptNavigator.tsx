@@ -1,3 +1,4 @@
+import { withoutPromptGlyphs } from './attachment-boxes';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { exactTime, validActivityTime } from './ActivityTime';
@@ -6,7 +7,8 @@ import { useDismiss } from './dismiss';
 import type { TranscriptMessage } from './transcript-model';
 import './prompt-navigator.css';
 
-const firstLine = (text: string) => text.trim().split('\n', 1)[0].slice(0, 120);
+/** A prompt's first line as shown, without the prompt-theme icons a pasted terminal line brought (they draw as boxes). */
+const firstLine = (text: string) => withoutPromptGlyphs(text.trim()).split('\n', 1)[0].slice(0, 120);
 const promptTime = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
 
 const isPrompt = (message: TranscriptMessage) =>
@@ -173,7 +175,7 @@ export const PromptNavigator = memo(function PromptNavigator({ messages, paneRef
     <input ref={search} type="search" placeholder="Find a prompt…" aria-label="Find a prompt" value={query} onChange={event => setQuery(event.target.value)}/>
     <ul role="listbox" aria-label="Prompts, newest first">
      {filtered.map(({ message, k }, row) => <li key={message.id} role="option" aria-selected={row === active}>
-      <button type="button" onMouseEnter={() => setActive(row)} onClick={() => choose(message.id)}><small>#{k + 1}</small><span>{firstLine(message.text)}</span></button>
+      <button type="button" title={withoutPromptGlyphs(message.text).slice(0, 600)} onMouseEnter={() => setActive(row)} onClick={() => choose(message.id)}><small>#{k + 1}</small><span>{firstLine(message.text)}</span></button>
      </li>)}
      {!filtered.length && <li className="prompt-jump-empty">No prompt matches.</li>}
     </ul>

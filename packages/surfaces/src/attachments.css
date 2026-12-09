@@ -88,7 +88,7 @@
 .attachment-details-preview strong{color:var(--text);font-weight:600;overflow-wrap:anywhere}
 
 /* The text viewer: a text box full size, editable in the composer. */
-.text-viewer{display:flex;flex-direction:column;width:min(920px,calc(100vw - 32px));height:min(720px,calc(100dvh - 48px));max-width:none;max-height:none;padding:0;border:1px solid var(--line-strong);border-radius:12px;background:var(--surface-raised,var(--surface));color:var(--text);box-shadow:0 24px 70px color-mix(in srgb,var(--shadow) calc(70% * var(--shadow-strength)),transparent);overflow:hidden}
+.text-viewer{display:flex;flex-direction:column;width:min(920px,calc(100vw - 32px));height:min(720px,calc(100dvh - 48px));max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);min-width:min(320px,calc(100vw - 16px));min-height:200px;resize:both;overflow:hidden;padding:0;border:1px solid var(--line-strong);border-radius:12px;background:var(--surface-raised,var(--surface));color:var(--text);box-shadow:0 24px 70px color-mix(in srgb,var(--shadow) calc(70% * var(--shadow-strength)),transparent);overflow:hidden}
 .text-viewer:not([open]){display:none}
 .text-viewer::backdrop{background:color-mix(in srgb,var(--bg) 70%,transparent)}
 .text-viewer header{display:flex;align-items:center;gap:10px;padding:10px 10px 10px 16px;border-bottom:1px solid var(--line)}

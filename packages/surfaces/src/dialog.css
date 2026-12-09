@@ -2,6 +2,10 @@
 .draggable-dialog > [data-dialog-drag-handle] { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:12px; }
 .draggable-dialog > [data-dialog-drag-handle] > button { margin-left:auto; flex-shrink:0; }
 .draggable-dialog[open] { position:fixed; box-sizing:border-box; max-width:calc(100vw - 16px); max-height:min(85dvh, calc(100dvh - 16px)); overflow:auto; }
+/* Every window can be resized from its corner (its content already scrolls
+   inside it), down to a size that still shows a line of it. A yes/no
+   confirmation keeps its size: there is nothing more in it to see. */
+.draggable-dialog[open]:not(.confirm-dialog) { resize:both; min-width:min(280px, calc(100vw - 16px)); min-height:120px; }
 .draggable-dialog::backdrop { background:color-mix(in srgb,var(--bg) 25%,transparent); }
 .draggable-dialog [data-dialog-drag-handle] { cursor:grab; user-select:none; touch-action:none; }
 .draggable-dialog [data-dialog-drag-handle]:focus-visible { outline:2px solid var(--focus); outline-offset:4px; border-radius:4px; }

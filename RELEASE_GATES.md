@@ -353,15 +353,18 @@ GitHub cancels a job it finds no runner for after 15 to 20 minutes ("The job was
 not acquired by Runner"), which fails the run though nothing was tested. On
 2026-12-01, 8 to 10 of the latest 50 macOS jobs had ended that way, depending on
 the hour. `.github/workflows/rerun-unacquired.yml` runs after each failed CI run
-started by a push or by hand, and reruns its unsuccessful jobs
+started by a push, by hand or for a pull request from this repository (not a
+fork's), and reruns its unsuccessful jobs
 (`scripts/rerun-unacquired.mjs`) only when:
 
 - every job that did not succeed was cancelled with that message, before it had
   any step. The `ci` job only sums up the others, so its failure does not count;
 - the run has had fewer than four attempts;
-- its branch has no newer run, in any state, except a pull request's. They share
-  a concurrency group, where a rerun could take the place of one still waiting.
-  A run started during a rerun waits for it, as for any other run.
+- no newer run, in any state, shares its concurrency group: for a push or a
+  manual run, the branch's other runs except its pull request's; for a pull
+  request's run, that pull request's later runs. A rerun there could take the
+  place of one still waiting. A run started during a rerun waits for it, as for
+  any other run.
 
 This retries no failure: one job that failed, timed out or was cancelled for
 another reason, and nothing runs again. A run still without a machine stays

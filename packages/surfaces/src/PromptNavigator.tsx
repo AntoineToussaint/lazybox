@@ -1,4 +1,4 @@
-import { withoutPromptGlyphs } from './attachment-boxes';
+import { promptLabel, withoutPromptGlyphs } from './attachment-boxes';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { exactTime, validActivityTime } from './ActivityTime';
@@ -8,7 +8,7 @@ import type { TranscriptMessage } from './transcript-model';
 import './prompt-navigator.css';
 
 /** A prompt's first line as shown, without the prompt-theme icons a pasted terminal line brought (they draw as boxes). */
-const firstLine = (text: string) => withoutPromptGlyphs(text.trim()).split('\n', 1)[0].slice(0, 120);
+const firstLine = (text: string) => promptLabel(text);
 const promptTime = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
 
 const isPrompt = (message: TranscriptMessage) =>
@@ -150,6 +150,13 @@ export const PromptNavigator = memo(function PromptNavigator({ messages, paneRef
   return prompts.map((p, k) => ({ ...p, k })).reverse().filter(({ message }) => !needle || message.text.toLowerCase().includes(needle));
  }, [open, prompts, query]);
  useEffect(() => { if (open) { setActive(0); requestAnimationFrame(() => search.current?.focus()); } }, [open]);
+ // It grows taller from its handle only as far as the screen goes below it, so the handle stays in reach.
+ useLayoutEffect(() => {
+  const node = panel.current; if (!open || !node) return;
+  const cap = () => { node.style.maxHeight = `${Math.max(160, window.innerHeight - node.getBoundingClientRect().top - 8)}px`; };
+  cap(); window.addEventListener('resize', cap);
+  return () => window.removeEventListener('resize', cap);
+ }, [open]);
  useEffect(() => setActive(0), [query]);
  useEffect(() => {
   if (open) panel.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });

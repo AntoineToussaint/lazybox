@@ -2,6 +2,7 @@ import { forwardRef, useLayoutEffect, useImperativeHandle, useRef, useState, typ
 import { createPortal } from 'react-dom';
 import { bindBackdropDismiss, isEditField, nudge, requestDialogClose } from './dismiss';
 import { beginDrag, preventMouseDown } from './drag-gesture';
+import { onResizeGrip, pinForResize } from './resize-grip';
 import './dialog.css';
 
 type DismissProps = {
@@ -29,12 +30,15 @@ export const DraggableDialog = forwardRef<HTMLDialogElement, ComponentPropsWitho
   /** Ends the header drag under way. */
   const drag = useRef<(() => void) | null>(null);
   const moved = useRef(false);
+  /** The person is resizing it from its corner: keeping it on screen waits until they let go. */
+  const resizing = useRef(false);
   const [dragging, setDragging] = useState(false);
 
   const stop = () => { drag.current?.(); drag.current = null; setDragging(false); };
   const center = () => {
     stop(); moved.current = false;
-    for (const property of ['left', 'top', 'right', 'bottom', 'margin']) dialog.current?.style.removeProperty(property);
+    // A size the person gave it is this opening's: centred again (on opening, Home, a double-click), it has its own.
+    for (const property of ['left', 'top', 'right', 'bottom', 'margin', 'width', 'height']) dialog.current?.style.removeProperty(property);
   };
   const move = (left: number, top: number) => {
     const node = dialog.current;
@@ -63,7 +67,7 @@ export const DraggableDialog = forwardRef<HTMLDialogElement, ComponentPropsWitho
     const remember = (event: FocusEvent) => { if (!node.open && event.target instanceof HTMLElement && !node.contains(event.target)) opener = event.target; };
     document.addEventListener('focusin', remember, true);
     const fit = () => {
-      if (!moved.current || !node.open) return;
+      if (!moved.current || !node.open || resizing.current) return;
       const bounds = node.getBoundingClientRect(); move(bounds.left, bounds.top);
     };
     const open = new MutationObserver(()=>{
@@ -110,9 +114,21 @@ export const DraggableDialog = forwardRef<HTMLDialogElement, ComponentPropsWitho
     }}
     onPointerDown={event => {
       props.onPointerDown?.(event);
-      if (event.defaultPrevented || event.button !== 0 || !event.isPrimary || !isHandle(event.target)) return;
+      if (event.defaultPrevented || event.button !== 0 || !event.isPrimary) return;
+      const node = event.currentTarget;
+      if (event.target === node && onResizeGrip(node, event.clientX, event.clientY)) {
+        // Its corner: pinned where it is, so the corner follows the pointer; kept on screen once let go.
+        pinForResize(node); moved.current = true; resizing.current = true;
+        const done = () => {
+          resizing.current = false; window.removeEventListener('pointerup', done); window.removeEventListener('pointercancel', done);
+          const bounds = node.getBoundingClientRect(); move(bounds.left, bounds.top);
+        };
+        window.addEventListener('pointerup', done); window.addEventListener('pointercancel', done);
+        return;
+      }
+      if (!isHandle(event.target)) return;
       event.preventDefault();
-      const node = event.currentTarget, bounds = node.getBoundingClientRect(), x = event.clientX, y = event.clientY;
+      const bounds = node.getBoundingClientRect(), x = event.clientX, y = event.clientY;
       // Where it was, for Escape to put it back.
       const was = { moved: moved.current, style: ['left', 'top', 'right', 'bottom', 'margin'].map(property => [property, node.style.getPropertyValue(property)] as const) };
       setDragging(true);

@@ -121,6 +121,13 @@ try {
     ).length,
     0,
   );
+  // A folder that cannot be searched is named, and stays typed so it can be corrected.
+  await page.getByRole("button", { name: "Connections & folders", exact: true }).first().click();
+  await page.getByRole("textbox", { name: "Folder to search", exact: true }).fill("/fixture/missing");
+  await page.getByRole("button", { name: "Find repositories in folder", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("unavailable");
+  await expect(page.getByRole("textbox", { name: "Folder to search", exact: true })).toHaveValue("/fixture/missing");
+  await page.getByRole("button", { name: "Connections & folders", exact: true }).first().click();
   // A chosen folder with no Git repository: the picker says so and makes it
   // one only when the person agrees (Settings → Repositories, same picker).
   await page.getByRole("button", { name: "Connections & folders", exact: true }).first().click();

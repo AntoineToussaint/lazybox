@@ -9,6 +9,7 @@ import {
 } from "./repository-model";
 import { shortName } from "./repository-request-model";
 import { scanFolders } from "./repository-model";
+import { isMac } from "./workbench";
 import { GitHubSettings } from "./GitHubSettings";
 import { ReplaceRepositoryCopy } from "./RepositoryReplacement";
 import "./repository-browser.css";
@@ -55,8 +56,13 @@ export function RepositoryBrowser({
     [localPath, setLocalPath] = useState(""),
     [busy, setBusy] = useState(false),
     [sourceError, setSourceError] = useState(""),
+    // Folders the last search could not search, each named: kept apart from
+    // an action's error, so tracking another folder does not hide them.
+    [scanError, setScanError] = useState(""),
     // Chosen folders with no Git repository in them: Lazybox offers to make each one.
     [plainFolders, setPlainFolders] = useState<string[]>([]),
+    // The folder being made a repository now, if any.
+    [tracking, setTracking] = useState(""),
     [removing, setRemoving] = useState<string>(),
     [replacing, setReplacing] = useState<string>(),
     [replacedNote, setReplacedNote] = useState("");
@@ -89,14 +95,17 @@ export function RepositoryBrowser({
     setBusy(true);
     setSourceError("");
     try {
-      setPlainFolders([]);
       const paths = chooseMany ? await chooseMany() : choose ? [await choose()].filter((p): p is string => !!p) : [localPath.trim()];
+      // Cancelled: the folders still waiting to be tracked stay offered.
       if (!paths.some(Boolean)) return;
+      setScanError("");
       const { plain, failed } = await scanFolders(paths, async path => (await api.scanRepositoryRoot({ path }, { timeoutMs: 75000 })).roots);
-      await reload();
-      setLocalPath("");
+      // What the search found is shown before the list reloads, so a failed reload hides none of it.
       setPlainFolders(plain);
-      if (failed.length) setSourceError(failed.map(f => failed.length > 1 || paths.length > 1 ? `${f.path}: ${humanError(f.error)}` : humanError(f.error)).join(" · "));
+      if (failed.length) setScanError(failed.map(f => paths.length > 1 ? `${f.path}: ${humanError(f.error)}` : humanError(f.error)).join(" · "));
+      // A typed folder that could not be searched stays in the box, to correct it.
+      if (failed.length < paths.length) setLocalPath("");
+      await reload();
     } catch (error) {
       setSourceError(humanError(error));
     } finally {
@@ -108,16 +117,18 @@ export function RepositoryBrowser({
   // its files, in place), register it, and choose it.
   const makeRepository = async (folder: string) => {
     setBusy(true);
+    setTracking(folder);
     setSourceError("");
     try {
       const { repository } = await api.addLocalRepository({ path: folder, name: "", makeRepository: true }, { timeoutMs: 180000 });
-      await reload(true);
       notNow(folder);
       if (repository?.gitIdentity && onSelected) onSelected(new Set([...selected, repository.gitIdentity]));
+      await reload(true);
     } catch (error) {
       setSourceError(humanError(error));
     } finally {
       setBusy(false);
+      setTracking("");
     }
   };
   const selectedRows = [...new Set([...selected, ...(moving ? [moving.identity] : [])])]
@@ -327,7 +338,7 @@ export function RepositoryBrowser({
                     ? "Choose folder…"
                     : "Find repositories in folder"}
             </button>
-            {chooseMany && <small>Hold ⌘ or Shift to choose several folders.</small>}
+            {chooseMany && <small>Hold {isMac ? "⌘" : "Ctrl"} or Shift to choose several folders.</small>}
             {plainFolders.map(folder => (
               <div key={folder} className="plain-folder" role="group" aria-label={`Track ${folder} with Git?`}>
                 <strong>Track this folder with Git?</strong>
@@ -340,7 +351,7 @@ export function RepositoryBrowser({
                 </p>
                 <div className="plain-folder-actions">
                   <button type="button" disabled={disabled || busy} onClick={() => void makeRepository(folder)}>
-                    {busy ? "Tracking it…" : "Track with Git and add"}
+                    {tracking === folder ? "Tracking it…" : "Track with Git and add"}
                   </button>
                   <button type="button" disabled={busy} onClick={() => notNow(folder)}>
                     Not now
@@ -351,9 +362,9 @@ export function RepositoryBrowser({
           </div>
         </div>
       )}
-      {(error || sourceError) && (
+      {(error || sourceError || scanError) && (
         <p className="error" role="alert">
-          {error || sourceError}
+          {[error, sourceError, scanError].filter(Boolean).join(" · ")}
         </p>
       )}
       {replacedNote && (

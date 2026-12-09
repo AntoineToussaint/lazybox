@@ -132,6 +132,8 @@ try {
   await ask.getByRole("button", { name: "Not now", exact: true }).click();
   await expect(ask).toHaveCount(0);
   assert.equal(f.calls.filter((c) => c.method === "AddLocalRepository").length, 0, "nothing is tracked before the person agrees");
+  // A scan clears the folder field: choose the folder again.
+  await page.getByRole("textbox", { name: "Folder to search", exact: true }).fill("/fixture/notes/plain");
   await page.getByRole("button", { name: "Find repositories in folder", exact: true }).click();
   await expect(ask).toContainText("/fixture/notes/plain");
   await ask.getByRole("button", { name: "Track with Git and add", exact: true }).click();

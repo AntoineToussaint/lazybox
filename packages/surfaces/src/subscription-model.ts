@@ -34,9 +34,21 @@ const MODEL_LIMITS: Record<string, { window: string; model: string }> = {
   seven_day_sonnet: { window: 'seven_day_sonnet', model: 'Sonnet' },
 };
 
-/** The one model's limit a conversation stopped at; undefined for a limit of the whole subscription. */
+/**
+ * The one model's limit a conversation stopped at; undefined for a limit of
+ * the whole subscription. Any model's own limit counts: the known names, and
+ * any `model:<name>` the Runner reports.
+ */
 export function modelLimit(session?: Session): { window: string; model: string } | undefined {
-  return sessionLimit(session) === 'exhausted' ? MODEL_LIMITS[session?.account?.reason || ''] : undefined;
+  if (sessionLimit(session) !== 'exhausted') return undefined;
+  const reason = session?.account?.reason || '';
+  const named = reason.startsWith('model:') && reason.slice('model:'.length).trim();
+  return MODEL_LIMITS[reason] || (named ? { window: reason, model: named } : undefined);
+}
+
+/** What a conversation stopped at one model's own limit can do now: another model goes on at once. */
+export function otherModelNote(model: string): string {
+  return `Only ${model}'s own allowance is used up. Choose another model with /model to continue now on this subscription; your waiting message is sent then.`;
 }
 
 /**

@@ -88,13 +88,47 @@ func (o AccountObservation) ModelLimit() string {
 	if o.State != "exhausted" {
 		return ""
 	}
-	switch o.Reason {
-	case FableEventWindow:
+	switch {
+	case o.Reason == FableEventWindow:
 		return FableWindow
-	case "seven_day_opus", "seven_day_sonnet":
+	case o.Reason == "seven_day_opus", o.Reason == "seven_day_sonnet", strings.HasPrefix(o.Reason, "model:"):
 		return o.Reason
 	}
 	return ""
+}
+
+// LimitLiftedFor reports whether a conversation stopped at a usage limit can
+// go on with model: the limit it stopped at is one model's own and model
+// does not draw on it. Any model's limit counts, named by its refusal
+// (ModelLimit) or, when that name is gone, by the observation's windows:
+// full ones that are all some other model's. An account-wide limit, a limit
+// of model itself, or no model ("" keeps the provider's default) never lifts.
+func LimitLiftedFor(account *AccountObservation, model string, now time.Time) bool {
+	if account == nil || account.State != "exhausted" || strings.TrimSpace(model) == "" {
+		return false
+	}
+	if window := account.ModelLimit(); window != "" {
+		return !LimitsModel(window, model)
+	}
+	if account.Reason != "" {
+		return false // A named limit of the whole subscription.
+	}
+	other := false
+	for _, window := range account.Windows {
+		if window.UsedPercent < 100 || (window.ResetAt > 0 && window.ResetAt <= now.Unix()) {
+			continue
+		}
+		if !modelWindow(window.Name) || LimitsModel(window.Name, model) {
+			return false
+		}
+		other = true
+	}
+	return other
+}
+
+// modelWindow reports whether window is one model's own limit.
+func modelWindow(window string) bool {
+	return strings.HasPrefix(window, "model:") || window == "seven_day_opus" || window == "seven_day_sonnet"
 }
 
 // LimitsModel reports whether window is the limit of one model that model

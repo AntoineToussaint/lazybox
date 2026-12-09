@@ -2,7 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { JournalEventSchema, ProfileSchema, SessionSchema, type Profile, type Session } from '@lazybox/protocol';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { backAt, backWhen, bestChoice, clearOffer, comeback, exitFault, failureSentence, faultSentence, limitHeadline, limitStatus, modelLimit, profilesFor, resetTime, sessionLimit, signInDefault, stoppedBy, subscriptionChoices, subscriptionDetail, subscriptionName, switchedLine, switchesItself, switchLabel, switchNote, connectorNote, withConnectorNotes, transportFault, turnFault, untilText, runningSubagents, subagentsRunningText } from '../packages/surfaces/src/subscription-model.ts';
+import { backAt, backWhen, bestChoice, clearOffer, comeback, exitFault, failureSentence, faultSentence, limitHeadline, limitStatus, modelLimit, otherModelNote, profilesFor, resetTime, sessionLimit, signInDefault, stoppedBy, subscriptionChoices, subscriptionDetail, subscriptionName, switchedLine, switchesItself, switchLabel, switchNote, connectorNote, withConnectorNotes, transportFault, turnFault, untilText, runningSubagents, subagentsRunningText } from '../packages/surfaces/src/subscription-model.ts';
 import { foldTranscript, emptyTranscript } from '../packages/surfaces/src/transcript-model.ts';
 import { liveStatus } from '../packages/surfaces/src/live-status.ts';
 import { continuationPrompt } from '../packages/surfaces/src/continuation-prompt.ts';
@@ -45,6 +45,14 @@ test('a conversation stopped at one model limit skips subscriptions out of that 
   }
   assert.equal(all[0].availability?.windows[0].name, 'model:Fable', 'the profiles themselves are untouched');
   assert.equal(limitHeadline('Full', 'exhausted', 0n, noon, 'Fable'), 'Full reached its Fable limit');
+});
+
+test('any model\'s own limit is one model\'s, and the card says another model goes on now', () => {
+  const at = (reason: string) => session({ fault: 'exhausted', account: { state: 'exhausted', reason } as any });
+  assert.deepEqual(modelLimit(at('model:Haiku')), { window: 'model:Haiku', model: 'Haiku' });
+  assert.equal(modelLimit(at('seven_day_opus'))?.model, 'Opus');
+  for (const whole of ['seven_day', 'five_hour', '', 'model:']) assert.equal(modelLimit(at(whole)), undefined, whole);
+  assert.match(otherModelNote('Fable'), /Only Fable's own allowance is used up\. Choose another model with \/model to continue now/);
 });
 
 test('usage from a window that has since reset is not shown as used now', () => {

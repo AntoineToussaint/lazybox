@@ -22,6 +22,10 @@ test('the findings view accepts the shape a review skill returns, bare, fenced o
   // title or description name it as well as summary; camelCase scenario; null optional fields are absent.
   assert.deepEqual(matchFindings([{ file: 'a.go', title: 'T', failureScenario: 'S', line: null, severity: null }]), [{ file: 'a.go', summary: 'T', failureScenario: 'S' }]);
   assert.deepEqual(matchFindings([{ file: 'a.go', description: 'D' }]), [{ file: 'a.go', summary: 'D' }]);
+  // What Claude's ReportFindings tool takes and returns: {level, findings} and {count, level, findings}.
+  const reported = { level: 'high', findings: [{ file: 'a.go', line: 3, summary: 'S', short_summary: 's', failure_scenario: 'F', severity: 'pre_existing', verdict: 'CONFIRMED' }] };
+  assert.equal(matchFindings(reported)?.[0].severity, 'pre_existing');
+  assert.equal(matchFindings({ count: 1, ...reported })?.length, 1);
   // An empty list, explicitly of findings, is "no findings".
   assert.deepEqual(matchResultView('{"findings":[]}'), { id: 'findings', data: [] });
   assert.equal(findingsHeader([]), 'No findings');
@@ -42,6 +46,7 @@ test('near misses are not findings: they stay a JSON block', () => {
     ['a mixed array with a string', [{ file: 'a.go', summary: 'x' }, 'and more']],
     ['an array of strings', ['a.go', 'b.go']],
     ['a wrapper with other keys', { findings: [{ file: 'a.go', summary: 'x' }], total: 1 }],
+    ['a wrapper whose level is not a string', { findings: [{ file: 'a.go', summary: 'x' }], level: 3 }],
     ['a wrapper whose findings is not a list', { findings: { file: 'a.go', summary: 'x' } }],
     ['one finding, not in a list', { file: 'a.go', summary: 'x' }],
     ['a number', 3], ['null', null],
@@ -69,6 +74,8 @@ test('findings in words: the header, the tone, Copy and Fix', () => {
   assert.equal(severityTone('important'), 'major');
   assert.equal(severityTone('low'), 'minor');
   assert.equal(severityTone('nit'), 'nit');
+  assert.equal(severityTone('pre_existing'), 'minor');
+  assert.equal(findingsHeader([{ file: 'a', summary: 'b', severity: 'pre_existing' }]), '1 finding · 1 pre existing');
   assert.equal(severityTone('whatever'), '');
   assert.equal(findingText(first), '[important] services/api/handler.go:155: The retry loop never resets its backoff.\nFailure scenario: After one 503 every later request waits 30 s.');
   const fix = findingFixMessage(first);

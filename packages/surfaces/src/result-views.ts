@@ -46,14 +46,18 @@ function finding(value: unknown): Finding | undefined {
 }
 
 /**
- * Findings: an array of findings, or `{ "findings": [...] }`. Every element
+ * Findings: an array of findings, or `{ "findings": [...] }` (with, at most,
+ * the `level` and `count` Claude's ReportFindings tool adds). Every element
  * must be one; a mixed array is not findings. A bare empty array says nothing
  * about what it lists, so it is not; `{ "findings": [] }` is "no findings".
  */
+const wrapper: Record<string, (value: unknown) => boolean> = {
+  findings: Array.isArray, level: value => typeof value === 'string', count: value => typeof value === 'number',
+};
 export function matchFindings(value: unknown): Finding[] | undefined {
   let list: unknown;
   if (Array.isArray(value)) { if (!value.length) return undefined; list = value; }
-  else if (record(value) && Object.keys(value).length === 1 && Array.isArray(value.findings)) list = value.findings;
+  else if (record(value) && Array.isArray(value.findings) && Object.keys(value).every(key => wrapper[key]?.(value[key]))) list = value.findings;
   else return undefined;
   const findings: Finding[] = [];
   for (const item of list as unknown[]) { const parsed = finding(item); if (!parsed) return undefined; findings.push(parsed); }
@@ -103,13 +107,16 @@ export function matchResultView(text: string): MatchedView | undefined {
 export type SeverityTone = 'blocker' | 'major' | 'minor' | 'nit' | '';
 const tones: Record<string, SeverityTone> = {
   blocker: 'blocker', critical: 'blocker', high: 'blocker', error: 'blocker', severe: 'blocker',
-  important: 'major', major: 'major', medium: 'major', warning: 'major', moderate: 'major',
+  important: 'major', pre_existing: 'minor', major: 'major', medium: 'major', warning: 'major', moderate: 'major',
   minor: 'minor', low: 'minor', suggestion: 'minor', info: 'minor',
   nit: 'nit', nitpick: 'nit', trivial: 'nit', style: 'nit',
 };
 const rank: SeverityTone[] = ['blocker', 'major', 'minor', 'nit', ''];
 /** The colour a severity reads in, as the review tray's: whatever words the producer uses. */
-export const severityTone = (severity: string | undefined): SeverityTone => tones[(severity || '').trim().toLowerCase()] || '';
+export const severityTone = (severity: string | undefined): SeverityTone => tones[(severity || '').trim().toLowerCase().replace(/[ -]+/g, '_')] || '';
+
+/** A severity as words: "important", "pre existing". */
+export const severityWord = (severity: string) => severity.trim().toLowerCase().replace(/[_-]+/g, ' ');
 
 /** "file:line", or the file alone. */
 export const findingLocation = (finding: Finding) => finding.line ? `${finding.file}:${finding.line}` : finding.file;
@@ -118,7 +125,7 @@ export const findingLocation = (finding: Finding) => finding.line ? `${finding.f
 export function findingsHeader(findings: Finding[]): string {
   if (!findings.length) return 'No findings';
   const counts = new Map<string, number>();
-  for (const f of findings) if (f.severity) { const word = f.severity.trim().toLowerCase(); counts.set(word, (counts.get(word) || 0) + 1); }
+  for (const f of findings) if (f.severity) { const word = severityWord(f.severity); counts.set(word, (counts.get(word) || 0) + 1); }
   const severities = [...counts].sort(([a], [b]) => rank.indexOf(severityTone(a)) - rank.indexOf(severityTone(b))).map(([word, n]) => `${n} ${word}`);
   return [`${findings.length} finding${findings.length === 1 ? '' : 's'}`, ...severities].join(' · ');
 }
@@ -139,7 +146,7 @@ export function findingText(finding: Finding): string {
 export function findingFixMessage(finding: Finding): string {
   return [
     'Verify this finding against the current workspace, then address it if it still applies.',
-    `**${finding.severity ? finding.severity.charAt(0).toUpperCase() + finding.severity.slice(1) : 'Finding'}: ${finding.summary}** (${findingLocation(finding)})`,
+    `**${finding.severity ? severityWord(finding.severity).replace(/^./, c => c.toUpperCase()) : 'Finding'}: ${finding.summary}** (${findingLocation(finding)})`,
     finding.failureScenario && `Failure scenario: ${finding.failureScenario}`,
     'When you are done, say how you addressed it, or why it does not apply.',
   ].filter(Boolean).join('\n\n');

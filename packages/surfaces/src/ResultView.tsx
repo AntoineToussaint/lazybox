@@ -4,7 +4,7 @@ import { CodeBlock, RichContent } from './RichContent';
 import { copyText } from './ContextMenu';
 import type { FileLink } from './file-reference';
 import type { OpenModifiers } from './file-links';
-import { findingFixMessage, findingLocation, findingsHeader, findingText, jsonDocument, matchResultView, severityTone, type Finding, type MatchedView, type ResultViewId } from './result-views';
+import { findingFixMessage, findingLocation, findingsHeader, findingText, jsonDocument, matchResultView, severityTone, severityWord, type Finding, type MatchedView, type ResultViewId } from './result-views';
 import './review-agents.css';
 import './result-views.css';
 
@@ -20,7 +20,7 @@ function FindingRow({ finding, actions }: { finding: Finding; actions: ResultAct
   const location = findingLocation(finding), tone = severityTone(finding.severity);
   return <li className="finding-row">
     <div className="finding-head">
-      {finding.severity && <span className={`review-severity${tone ? ` sev-${tone}` : ''}`}>{finding.severity}</span>}
+      {finding.severity && <span className={`review-severity${tone ? ` sev-${tone}` : ''}`}>{severityWord(finding.severity)}</span>}
       {actions.openFile
         ? <button type="button" className="file-reference finding-file" title={`Open ${location}`} onClick={event => actions.openFile!({ path: finding.file, line: finding.line }, event)}>{location}</button>
         : <code className="finding-file">{location}</code>}

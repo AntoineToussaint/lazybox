@@ -181,7 +181,19 @@ reference](../reference/extensions.md). How it is kept safe:
 
 ### Agent Theater
 
-Install **Agent Theater** from **Settings → Extensions** and open it beside a conversation. The stage follows the panel’s conversation and animates reported subagent starts and completions. Select **Inspect** on a subagent to open its captured instructions and any available results in the native viewer. If its transcript is in a separate window, open the subagent from **Background work** there. The extension receives relationships, status and timing. It samples the Runner’s reported activity, so brief changes between reads may be missed.
+Install **Agent Theater** from **Settings → Extensions** and open it beside a conversation.
+It follows the panel’s conversation and shows task names, who delegated to whom and the latest reported
+status. **Inspect** opens the captured instructions and available replies in
+Lazybox’s subagent viewer, reopening Instructions on every inspection. Names
+may quote instructions, so the approval sheet asks for task-name access separately.
+The panel reports when the Runner’s bounded activity snapshot has omitted agents.
+Its animations follow reported state; polling can miss very brief transitions.
+If the transcript is in a separate window, open the subagent from **Background work** there.
+
+Closing a conversation or switching profiles preserves completed child outcomes
+from this build onward, and Codex follow-up messages preserve the spawning parent.
+Previously saved activity that already lost an outcome or parent is not reconstructed;
+use the conversation’s recorded transcript to inspect that earlier work.
 
 ### Agent board
 
@@ -190,17 +202,3 @@ Select a planned mission to see the tasks of its pinned plan by state. An open o
 ### Mission Planning
 
 **Mission Planning** lists workspace conversations in Plan mode. Enter the mission outcome, add one observable acceptance check per line, and record dependencies or constraints you already know. Choose **Plan for approval** on the conversation that should plan. The planner traces the baseline, investigates disproportionate implementation scope, proposes estimates and turns acceptance examples into a versioned delivery spec. Unresolved criteria stay in planning. To run the work, start a [planned mission](missions.md) and approve its plan revision there.
-
-### Agent Theater
-
-Agent Theater shows task names, who delegated to whom and the latest reported
-status. **Inspect** opens the captured instructions and available replies in
-Lazybox’s subagent viewer, reopening Instructions on every inspection. Names
-may quote instructions, so the approval sheet asks for task-name access separately.
-The panel reports when the Runner’s bounded activity snapshot has omitted agents.
-Its animations follow reported state; polling can miss very brief transitions.
-
-Closing a conversation or switching profiles preserves completed child outcomes
-from this build onward, and Codex follow-up messages preserve the spawning parent.
-Previously saved activity that already lost an outcome or parent is not reconstructed;
-use the conversation’s recorded transcript to inspect that earlier work.

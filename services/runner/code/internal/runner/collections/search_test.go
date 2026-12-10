@@ -145,6 +145,26 @@ func TestResolvePathFindsFoldersTheWorkspaceDidNotAdd(t *testing.T) {
 	}
 }
 
+// A path no file is at: the files of that name are offered closest to the
+// path first, not shortest first, so the one in the folders it names leads.
+func TestResolvePathOffersSameNamedFilesClosestToThePathFirst(t *testing.T) {
+	ctx := context.Background()
+	m, c := twoRepositories(t)
+	for _, file := range []string{"api/main.py", "api/tools/main.py", "web/service/src/other_pkg/main.py", "web/service/main.py"} {
+		writeTest(t, filepath.Join(c.Root, file), "")
+	}
+	matches, exact, _, err := m.ResolvePath(ctx, c.ID, "service/src/missing_pkg/main.py")
+	want := []string{"web/service/src/other_pkg/main.py", "web/service/main.py", "api/main.py", "api/tools/main.py"}
+	if err != nil || exact || !reflect.DeepEqual(paths(matches), want) {
+		t.Fatalf("got %v exact=%v err=%v; want %v", paths(matches), exact, err, want)
+	}
+	// A bare name keeps shortest first.
+	matches, _, _, _ = m.ResolvePath(ctx, c.ID, "main.py")
+	if got := paths(matches); len(got) == 0 || got[0] != "api/main.py" {
+		t.Fatalf("bare name: got %v", got)
+	}
+}
+
 func TestSearchFilesRespectsGitignoreAndStaysInside(t *testing.T) {
 	ctx := context.Background()
 	m, c := twoRepositories(t)

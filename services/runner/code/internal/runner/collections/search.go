@@ -151,6 +151,65 @@ func (m *Manager) index(ctx context.Context, c Collection) (*fileIndex, error) {
 
 // listRepository streams `git ls-files` so the index never buffers more than
 // it keeps, and stops Git as soon as the bound is reached.
+// sameName is the files named like the reference's last part when no file is
+// at its path: closest to the path it names first, so a reference to
+// service/src/docsearch/main.py lists a main.py under service/src (or one
+// sharing more of its folders) before every other main.py. Closeness is the
+// folders shared at the end of the path, then any of its folders the
+// candidate's path contains, then the shorter path.
+func sameName(index []string, parts []string, stat func(string) (PathMatch, bool)) ([]PathMatch, bool) {
+	name, folders := parts[len(parts)-1], parts[:len(parts)-1]
+	type candidate struct {
+		path           string
+		trailing, some int
+	}
+	candidates := []candidate{}
+	for _, p := range index {
+		if path.Base(p) != name {
+			continue
+		}
+		c := candidate{path: p}
+		dirs := strings.Split(p, "/")
+		dirs = dirs[:len(dirs)-1]
+		for i := 1; i <= len(folders) && i <= len(dirs) && folders[len(folders)-i] == dirs[len(dirs)-i]; i++ {
+			c.trailing = i
+		}
+		has := map[string]bool{}
+		for _, dir := range dirs {
+			has[dir] = true
+		}
+		for _, folder := range folders {
+			if has[folder] {
+				c.some++
+			}
+		}
+		candidates = append(candidates, c)
+	}
+	sort.SliceStable(candidates, func(i, j int) bool {
+		a, b := candidates[i], candidates[j]
+		if a.trailing != b.trailing {
+			return a.trailing > b.trailing
+		}
+		if a.some != b.some {
+			return a.some > b.some
+		}
+		if len(a.path) != len(b.path) {
+			return len(a.path) < len(b.path)
+		}
+		return a.path < b.path
+	})
+	found := []PathMatch{}
+	for _, c := range candidates {
+		if match, ok := stat(c.path); ok {
+			if len(found) == resolveLimit {
+				return found, true
+			}
+			found = append(found, match)
+		}
+	}
+	return found, false
+}
+
 // workspaceFolders is every folder of the workspace a file can be in, sorted:
 // its ready repositories, and the folders made in it some other way (an agent
 // that ran `git worktree add` or `git clone` there, a folder it created). What
@@ -566,9 +625,7 @@ func (m *Manager) ResolvePath(ctx context.Context, id, reference string) ([]Path
 		}
 	}
 	name := parts[len(parts)-1]
-	found, truncated := collect(func(candidate string) (string, bool) {
-		return candidate, path.Base(candidate) == name
-	})
+	found, truncated := sameName(index.paths, parts, stat)
 	if len(found) == 0 {
 		found, truncated = collect(func(candidate string) (string, bool) {
 			if i := strings.Index("/"+candidate, "/"+name+"/"); i >= 0 {

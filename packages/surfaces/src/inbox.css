@@ -24,7 +24,8 @@
 .inbox-mark-all{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;font-size:calc(11px * var(--text-scale));background:transparent;border-color:transparent;color:var(--text-tertiary)}
 .inbox-mark-all:hover:not(:disabled){background:var(--surface-selected)}
 .inbox-dialog [data-close-inbox]{width:30px;height:30px;font-size:calc(20px * var(--text-scale));background:transparent;border:0;color:var(--text-muted)}
-.inbox-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:6px 6px 10px}
+/* Starts at its content's height (a zero start lets an engine collapse it in a dialog sized by its content), scrolls once the inbox is at its tallest. */
+.inbox-body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:6px 6px 10px}
 .inbox-group h3{display:flex;align-items:center;gap:7px;margin:12px 10px 4px;font-size:calc(10px * var(--text-scale));font-weight:600;letter-spacing:.7px;text-transform:uppercase;color:var(--text-muted)}
 .inbox-group h3>span:last-child{margin-left:auto;font-variant-numeric:tabular-nums;letter-spacing:0}
 .inbox-group ul{list-style:none;margin:0;padding:0}

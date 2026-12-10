@@ -62,6 +62,13 @@
 .inbox-dialog>footer kbd{min-width:16px;padding:1px 5px;border:1px solid var(--line-strong);border-bottom-width:2px;border-radius:4px;background:var(--surface-selected);color:var(--text-soft);font:calc(10px * var(--text-scale))/1.3 var(--font-mono);text-align:center}
 .inbox-dialog>footer kbd+kbd{margin-left:-1px}
 .inbox-dialog>footer kbd:not(:first-child):not(kbd+kbd){margin-left:8px}
+/* A short window (a detached chat, a small screen): the list gets the height. The inbox starts near
+   the top and may use all of it, and the key hints step aside (the keys still work). */
+@media (max-height:480px){
+  .inbox-dialog{top:8px;max-height:calc(100dvh - 16px)}
+  .inbox-dialog>header{padding:8px 10px 8px 14px}
+  .inbox-dialog>footer{display:none}
+}
 @media(max-width:760px){
   .inbox-dialog{inset:0;width:100vw;max-width:none;height:100dvh;max-height:100dvh;border:0;border-radius:0}
   .inbox-dialog>footer{display:none}

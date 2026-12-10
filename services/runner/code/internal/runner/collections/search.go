@@ -129,20 +129,18 @@ func (m *Manager) index(ctx context.Context, c Collection) (*fileIndex, error) {
 			}
 		}
 	}
-	members := append([]Member(nil), c.Members...)
-	sort.Slice(members, func(i, j int) bool { return members[i].Name < members[j].Name })
-	for _, member := range members {
-		if !member.Ready || !component.MatchString(member.Name) || next.truncated {
-			continue
+	for _, name := range workspaceFolders(c) {
+		if next.truncated {
+			break
 		}
-		folder := filepath.Join(c.Root, member.Name)
-		if err := listRepository(ctx, folder, func(relative string) bool { return add(member.Name + "/" + relative) }); err != nil {
+		folder := filepath.Join(c.Root, name)
+		if err := listRepository(ctx, folder, func(relative string) bool { return add(name + "/" + relative) }); err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
 			// Not a Git checkout (or Git failed): fall back to a bounded walk
 			// that skips the folders Git would.
-			walkFolder(ctx, folder, func(relative string) bool { return add(member.Name + "/" + relative) })
+			walkFolder(ctx, folder, func(relative string) bool { return add(name + "/" + relative) })
 		}
 	}
 	cache.mu.Lock()
@@ -153,6 +151,32 @@ func (m *Manager) index(ctx context.Context, c Collection) (*fileIndex, error) {
 
 // listRepository streams `git ls-files` so the index never buffers more than
 // it keeps, and stops Git as soon as the bound is reached.
+// workspaceFolders is every folder of the workspace a file can be in, sorted:
+// its ready repositories, and the folders made in it some other way (an agent
+// that ran `git worktree add` or `git clone` there, a folder it created). What
+// is in the workspace's folder is in the workspace, registered or not, so the
+// finder and file links find it. A repository still being added is left out
+// until it is ready, and so are hidden folders (.lazybox-collections, .git).
+func workspaceFolders(c Collection) []string {
+	names, members := []string{}, map[string]bool{}
+	for _, member := range c.Members {
+		members[member.Name] = true
+		if member.Ready && component.MatchString(member.Name) {
+			names = append(names, member.Name)
+		}
+	}
+	if entries, err := os.ReadDir(c.Root); err == nil {
+		for _, entry := range entries {
+			name := entry.Name()
+			if entry.IsDir() && !members[name] && !strings.HasPrefix(name, ".") && component.MatchString(name) {
+				names = append(names, name)
+			}
+		}
+	}
+	sort.Strings(names)
+	return names
+}
+
 func listRepository(ctx context.Context, folder string, add func(string) bool) error {
 	cmd := exec.CommandContext(ctx, "git", "-C", folder, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -466,13 +490,7 @@ func (m *Manager) ResolvePath(ctx context.Context, id, reference string) ([]Path
 		}
 		return PathMatch{Path: p, Directory: info.IsDir()}, true
 	}
-	members := []string{}
-	for _, member := range c.Members {
-		if component.MatchString(member.Name) {
-			members = append(members, member.Name)
-		}
-	}
-	sort.Strings(members)
+	members := workspaceFolders(c)
 	// Exact: the reference, then each shorter tail of it, at the workspace root
 	// and under each repository. The longest tail that names something wins. A
 	// bare name counts as exact only when the reference was that bare name;

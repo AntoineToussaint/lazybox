@@ -108,6 +108,43 @@ func TestResolvePathFindsWhatAgentsMean(t *testing.T) {
 	}
 }
 
+// An agent that runs `git worktree add` (or makes a folder) in the workspace
+// itself: Lazybox did not add that checkout, but it is in the workspace, so a
+// link to one of its files opens it, the finder lists it, and a path below it
+// is not taken for every file of the same name elsewhere.
+func TestResolvePathFindsFoldersTheWorkspaceDidNotAdd(t *testing.T) {
+	ctx := context.Background()
+	m, c := twoRepositories(t)
+	repo := strings.TrimSpace(gitTest(t, filepath.Join(c.Root, "api"), "rev-parse", "--path-format=absolute", "--git-common-dir"))
+	gitTest(t, filepath.Dir(repo), "worktree", "add", "-q", "-b", "second-branch", filepath.Join(c.Root, "api-feature"))
+	writeTest(t, filepath.Join(c.Root, "api-feature", "solutions", "one", "service", "src", "one_pkg", "main.py"), "")
+	writeTest(t, filepath.Join(c.Root, "api-feature", "solutions", "one", "apps", "robin", "tools", "search.yaml"), "")
+	writeTest(t, filepath.Join(c.Root, "api", "other", "main.py"), "")
+	writeTest(t, filepath.Join(c.Root, "notes", "todo.md"), "")
+	writeTest(t, filepath.Join(c.Root, ".hidden", "todo.md"), "")
+	for _, test := range []struct {
+		reference string
+		want      []string
+		exact     bool
+	}{
+		// Relative to a folder inside the unregistered checkout.
+		{"service/src/one_pkg/main.py", []string{"api-feature/solutions/one/service/src/one_pkg/main.py"}, false},
+		{"apps/robin/tools/search.yaml", []string{"api-feature/solutions/one/apps/robin/tools/search.yaml"}, false},
+		// A folder made in the workspace, not a checkout.
+		{"todo.md", []string{"notes/todo.md"}, true}, // never .hidden/todo.md
+		{"notes/todo.md", []string{"notes/todo.md"}, true},
+	} {
+		matches, exact, _, err := m.ResolvePath(ctx, c.ID, test.reference)
+		if err != nil || !reflect.DeepEqual(paths(matches), test.want) || exact != test.exact {
+			t.Errorf("%s: got %v exact=%v err=%v; want %v exact=%v", test.reference, paths(matches), exact, err, test.want, test.exact)
+		}
+	}
+	found, _, _, err := m.SearchFiles(ctx, c.ID, "one_pkg/main.py", 10)
+	if err != nil || len(found) == 0 || found[0].Path != "api-feature/solutions/one/service/src/one_pkg/main.py" {
+		t.Fatalf("finder: got %+v %v", found, err)
+	}
+}
+
 func TestSearchFilesRespectsGitignoreAndStaysInside(t *testing.T) {
 	ctx := context.Background()
 	m, c := twoRepositories(t)

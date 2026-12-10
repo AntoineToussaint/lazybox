@@ -92,6 +92,32 @@ try {
   const inbox = page.getByRole('dialog', {name: 'Inbox'});
   await expect(inbox).toBeVisible();
   await expect(inbox.locator('.inbox-summary')).toHaveText('2 waiting for you');
+  // Guards (these pass on main too): the list is never squeezed between the header and the footer. It shows
+  // in full, or the inbox is at its tallest and the list scrolls; with one row in it, the row shows.
+  {const fit = await inbox.evaluate(dialog => {const body = dialog.querySelector('.inbox-body'), cap = parseFloat(getComputedStyle(dialog).maxHeight);
+    return {body: body.clientHeight, content: body.scrollHeight, dialog: dialog.getBoundingClientRect().height, cap};});
+   assert.ok(fit.body >= fit.content - 1 || fit.dialog >= fit.cap - 2, `inbox list squeezed: ${JSON.stringify(fit)}`);
+   assert.ok(fit.body >= 120, `inbox list too short to read: ${JSON.stringify(fit)}`);}
+  {const little = await inbox.evaluate(async dialog => {
+     const body = dialog.querySelector('.inbox-body'), keep = body.querySelector('.inbox-item');
+     if (!keep) return {error: 'no row'};
+     const group = keep.closest('.inbox-group'), hidden = [];
+     const hide = el => { hidden.push([el, el.style.display]); el.style.display = 'none'; };
+     try {
+       for (const child of body.children) if (child !== group) hide(child);
+       for (const li of group.querySelectorAll('.inbox-item')) if (li !== keep) hide(li);
+       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+       return {body: body.clientHeight, content: body.scrollHeight, row: keep.getBoundingClientRect().height};
+     } finally { for (const [el, display] of hidden) el.style.display = display; }
+   });
+   assert.ok(!little.error && little.body >= little.content - 1 && little.body >= little.row, `inbox list collapsed with one row in it: ${JSON.stringify(little)}`);}
+  // A short window (a detached chat, a small screen; 220px tall, as reported) still leaves the list room to read two rows.
+  {const size = page.viewportSize(); await page.setViewportSize({width: size.width, height: 220});
+   const short = await inbox.evaluate(dialog => {const body = dialog.querySelector('.inbox-body'), box = dialog.getBoundingClientRect();
+     return {body: body.clientHeight, top: box.top, bottom: box.bottom, viewport: innerHeight};});
+   assert.ok(short.body >= 110, `inbox list squeezed in a short window: ${JSON.stringify(short)}`);
+   assert.ok(short.top >= 0 && short.bottom <= short.viewport, `inbox leaves a short window: ${JSON.stringify(short)}`);
+   await page.setViewportSize(size);}
   assert.deepEqual(await inbox.locator('.inbox-group h3').allInnerTexts().then(v => v.map(t => t.replace(/\s+/g, ' ').trim())), ['NEEDS INPUT 2', 'FAILED 1', 'READY FOR REVIEW 1', 'WORKING 1', 'DONE 1']);
   assert.deepEqual(await inbox.locator('.group-needs-input .inbox-title').allInnerTexts(), ['Bump dependencies', 'Ship release notes'], 'newest first');
   const review = inbox.locator('.inbox-item').filter({hasText: 'Refactor the parser'});

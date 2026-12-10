@@ -279,6 +279,16 @@ impl Layout {
         }
         Ok(())
     }
+    /// Forgets a saved size that cannot be restored (zero, or content larger
+    /// than its frame), so the window opens at its default size instead of the
+    /// whole layout being set aside. Every other rule still holds.
+    pub fn forget_invalid_geometry(&mut self) {
+        for surface in self.surfaces.values_mut() {
+            if surface.geometry.as_ref().is_some_and(|g| !g.valid()) {
+                surface.geometry = None;
+            }
+        }
+    }
     pub fn touch(&mut self, label: &str) -> Result<&mut Surface, String> {
         self.sequence = self.sequence.saturating_add(1);
         let surface = self
@@ -551,7 +561,8 @@ impl Repository {
         if data.len() > 1 << 20 {
             return Err("Saved window layout exceeds its size limit".into());
         }
-        let layout: Layout = serde_json::from_slice(&data).map_err(|e| e.to_string())?;
+        let mut layout: Layout = serde_json::from_slice(&data).map_err(|e| e.to_string())?;
+        layout.forget_invalid_geometry();
         layout.validate()?;
         Ok(layout)
     }
@@ -640,6 +651,64 @@ mod tests {
         fs::write(&repository.path, b"broken").expect("corrupt fixture");
         assert!(repository.load().is_err());
         assert_eq!(fs::read(&repository.path).expect("preserved"), b"broken");
+    }
+    #[test]
+    fn a_window_size_that_cannot_be_restored_is_forgotten_not_the_layout() {
+        use crate::placement::{Display, Geometry, Rect};
+        let geometry = |inner_width: f64| Geometry {
+            outer: Rect {
+                x: 20.0,
+                y: 66.0,
+                width: 1200.0,
+                height: 800.0,
+            },
+            inner_width,
+            inner_height: 780.0,
+            display: Display {
+                name: Some("Display".into()),
+                work: Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 3456.0,
+                    height: 2018.0,
+                },
+                scale: 2.0,
+                primary: true,
+            },
+        };
+        let root = tempfile::tempdir().expect("directory");
+        let repository = Repository::new(root.path(), "authority-a");
+        let mut layout = repository.load().expect("initial");
+        layout
+            .save_target("main", target("command"))
+            .expect("target");
+        layout.surfaces.get_mut("main").expect("main").geometry = Some(geometry(1200.0));
+        repository.save(&layout).expect("save");
+        // A size reported while minimized or hidden: zero content width.
+        layout.surfaces.get_mut("main").expect("main").geometry = Some(geometry(0.0));
+        assert!(layout.validate().is_err(), "the layout refuses it as it is");
+        fs::write(&repository.path, serde_json::to_vec(&layout).expect("json")).expect("fixture");
+
+        let restored = repository.load().expect("the layout is kept");
+        assert_eq!(
+            restored.surfaces["main"].target,
+            target("command"),
+            "every window and its target stay"
+        );
+        assert!(
+            restored.surfaces["main"].geometry.is_none(),
+            "only the size that cannot be restored is forgotten"
+        );
+        repository.save(&restored).expect("and it saves again");
+
+        let mut valid = restored.clone();
+        valid.surfaces.get_mut("main").expect("main").geometry = Some(geometry(1200.0));
+        valid.forget_invalid_geometry();
+        assert_eq!(
+            valid.surfaces["main"].geometry,
+            Some(geometry(1200.0)),
+            "a size that can be restored is kept"
+        );
     }
     #[test]
     fn identities_and_window_counts_are_bounded() {

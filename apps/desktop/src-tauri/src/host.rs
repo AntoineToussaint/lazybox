@@ -1447,7 +1447,10 @@ pub fn window_event(window: &tauri::Window, event: &WindowEvent) {
             {
                 report(app, error);
             }
-            let captured = geometry(window).ok();
+            // A size the window reports while minimized, hidden or mid-transition
+            // (zero, or content larger than the frame) is not one to restore: the
+            // last good one stays, and the layout stays savable.
+            let captured = geometry(window).ok().filter(Geometry::valid);
             mutate(app, |layout| {
                 if let Some(geometry) = captured {
                     let surface = layout.touch(label)?;
@@ -1465,7 +1468,7 @@ pub fn window_event(window: &tauri::Window, event: &WindowEvent) {
             let captured = if maximized {
                 None
             } else {
-                geometry(window).ok()
+                geometry(window).ok().filter(Geometry::valid)
             };
             // Cache motion; close, navigation, and Quit persist it atomically.
             // Dragging a window must not fsync the UI thread on every pixel.

@@ -249,7 +249,7 @@ fn builder(
         report.clone(),
     );
     let mut builder = WebviewBuilder::new(label, WebviewUrl::External(url))
-        .data_store_identifier(DATA_STORE)
+        .profile_identifier(DATA_STORE)
         .zoom_hotkeys_enabled(false)
         .devtools(cfg!(debug_assertions))
         .on_navigation(move |url| match navigation(url) {

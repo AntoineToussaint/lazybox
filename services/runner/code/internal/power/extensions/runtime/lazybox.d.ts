@@ -116,6 +116,8 @@ declare namespace Lazybox {
     mailbox: { list(): Promise<{ items: { id: string; repository: string; title: string; reason: string; url: string; updatedAt: string }[]; truncated: boolean }> };
     /** read:sessions — titles and status, never messages. */
     sessions: { list(options?: { workspaceId?: string; limit?: number; planOnly?: boolean }): Promise<{ conversations: Conversation[] }> };
+    /** read:subagents — reported activity for the panel's conversation. Times are Unix milliseconds, or 0 when unknown. */
+    subagents: { focused(): Promise<{ sessionId: string; mainStatus: string; agents: { id: string; parentId: string; status: string; startedAt: number; endedAt: number }[] }>; /** Also needs show:conversations. */ open(id: string): Promise<{ shown: boolean }> };
     /** manage:reminders. Due times are Unix milliseconds. */
     reminders: {
       list(): Promise<{ id: string; text: string; due: number }[]>;

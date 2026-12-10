@@ -1,9 +1,10 @@
 import { ExtensionsSettings } from './ExtensionsSettings';
-import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Component, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ConnectError, createRunnerClient, type RunnerClient } from '@lazybox/client-core';
 import type { Collection, Extension, ExtensionPanelSession } from '@lazybox/protocol';
 import type { ViewStateStore } from '@lazybox/platform';
 import { runAction } from './actions';
+import { openReportedSubagent } from './SubagentHost';
 import { getAppearance, subscribeAppearance } from './appearance/apply';
 import { BRIDGE_PROTOCOL, BridgeRefusal, bridgeLimits, createBridgeHost, stringParam, type BridgeHandlers, type BridgeRefused } from './extension-bridge';
 import { projectAttention, projectCommands, projectConversations, projectPlannedMissions, projectUsage, projectWorkspaces } from './extension-data';
@@ -80,7 +81,7 @@ class ExtensionBoundary extends Component<{ children: ReactNode }, { error?: str
   }
 }
 
-function ExtensionPanel({ chooseMarkdownFile, viewState, collections, workspaceId, onShowPanel, onPanelTitle, extensionRequest }: ModuleProps) {
+function ExtensionPanel({ chooseMarkdownFile, viewState, collections, workspaceId, target, onShowPanel, onPanelTitle, extensionRequest }: ModuleProps) {
   const key = viewState ? `${viewState.key}:extension` : '';
   const [choice, setChoiceState] = useState<Choice | undefined>(() => extensionRequest ? extensionRequest.choice : readChoice(viewState, key));
   const setChoice = (next?: Choice) => { setChoiceState(next); try { viewState?.setItem(key, next ? JSON.stringify(next) : ''); } catch { /* a convenience */ } };
@@ -118,11 +119,11 @@ function ExtensionPanel({ chooseMarkdownFile, viewState, collections, workspaceI
     {choice && !page && <p role="status">The extension this panel showed ({choice.id}) is no longer in your extensions folder.</p>}
     <ExtensionsSettings chooseMarkdownFile={chooseMarkdownFile} collectionId={workspaceId} initialExtension={page?.id} onBackToCatalog={() => setChoice(undefined)} onOpenPanel={setChoice} onManageAccounts={() => runAction('settings.open', 'subscriptions')}/>
   </div>;
-  return <RunningExtension key={`${extension.id}/${panel.id}`} extension={extension} panelId={panel.id} collections={collections} workspaceId={workspaceId} onShowPanel={onShowPanel} onClose={() => setChoice(undefined)} onManage={() => setChoice({ id: extension.id, panel: '' })} onSwitch={setChoice}/>;
+  return <RunningExtension key={`${extension.id}/${panel.id}`} extension={extension} panelId={panel.id} collections={collections} workspaceId={workspaceId} target={target} onShowPanel={onShowPanel} onClose={() => setChoice(undefined)} onManage={() => setChoice({ id: extension.id, panel: '' })} onSwitch={setChoice}/>;
 }
 
 /** One running panel: its session, its frame and its bridge. */
-function RunningExtension({ extension, panelId, collections, workspaceId, onShowPanel, onClose, onManage, onSwitch }: { extension: Extension; panelId: string; collections: Collection[]; workspaceId: string; onShowPanel?: ModuleProps['onShowPanel']; onClose(): void; onManage(): void; onSwitch(choice: Choice): void }) {
+function RunningExtension({ extension, panelId, collections, workspaceId, target, onShowPanel, onClose, onManage, onSwitch }: { extension: Extension; panelId: string; collections: Collection[]; workspaceId: string; target: ModuleProps['target']; onShowPanel?: ModuleProps['onShowPanel']; onClose(): void; onManage(): void; onSwitch(choice: Choice): void }) {
   const { api, connection, info } = useRunner();
   const sessionsRef = useRef(info?.sessions); sessionsRef.current = info?.sessions;
   const runner = useRunnerIdentity();
@@ -130,8 +131,8 @@ function RunningExtension({ extension, panelId, collections, workspaceId, onShow
   const { seen } = useSeen();
   const seenRef = useRef(seen); seenRef.current = seen;
   const [draft, setDraft] = useState<{ workspaceId: string; content: string }>();
-  const current = useRef({ workspaceId, onShowPanel, runnerLabel: runner.label });
-  current.current = { workspaceId, onShowPanel, runnerLabel: runner.label };
+  const current = useRef({ workspaceId, target, onShowPanel, runnerId: runner.id, runnerLabel: runner.label });
+  current.current = { workspaceId, target, onShowPanel, runnerId: runner.id, runnerLabel: runner.label };
   const collectionsRef = useRef(collections); collectionsRef.current = collections;
   const frame = useRef<HTMLIFrameElement>(null);
   const [session, setSession] = useState<ExtensionPanelSession>();
@@ -153,6 +154,11 @@ function RunningExtension({ extension, panelId, collections, workspaceId, onShow
   const panel = extension.panels.find(p => p.id === panelId) || extension.panels[0];
   const reminderRoot = useAttentionRoot();
   const runs = extension.state === 'enabled' || extension.state === 'review';
+  const livePanel = useRef<ExtensionPanelSession | undefined>(undefined);
+  useLayoutEffect(() => {
+    livePanel.current = runs ? session : undefined;
+    return () => { livePanel.current = undefined; };
+  }, [runs, session]);
   const notify = (notice: Notice) => setNotices(list => [notice, ...list.filter(n => n.key !== notice.key)].slice(0, 3));
   // A session per panel, and a new one whenever its files or grants change (hot reload).
   useEffect(() => {
@@ -173,6 +179,16 @@ function RunningExtension({ extension, panelId, collections, workspaceId, onShow
       if (done.state === 'failed') throw new BridgeRefusal('failed', done.error || 'The window could not do that');
       return done;
     };
+    const focusedActivity = async () => {
+      const { target: { sessionId, collectionId }, runnerId } = current.current;
+      const activity = sessionId ? await client.listSubagentActivity({ sessionId }) : undefined;
+      const stillFocused = () => livePanel.current === session && current.current.runnerId === runnerId &&
+        current.current.target.sessionId === sessionId && current.current.target.collectionId === collectionId;
+      if (!stillFocused()) throw new BridgeRefusal('unavailable', 'The selected conversation changed');
+      return { sessionId, collectionId, stillFocused, agents: activity?.agents || [], mainStatus: activity?.mainStatus || '' };
+    };
+    const showConversation = async (sessionId: string, collectionId?: string) =>
+      wait((await client.postUiRequest({ kind: 'open', sessionId, collectionId })).id);
     const handlers: BridgeHandlers = {
       hello: async () => ({ protocol: BRIDGE_PROTOCOL, extension: { id: extension.id, name: extension.name || extension.id, version: extension.version }, panel: { id: panel.id, title: panel.title }, grants: session.grants, hosts: session.hosts, runnerLabel: current.current.runnerLabel, theme: themePayload() }),
       'workspaces.focused': async () => {
@@ -251,6 +267,22 @@ function RunningExtension({ extension, panelId, collections, workspaceId, onShow
         const workspaceId = typeof params.workspaceId === 'string' ? params.workspaceId : undefined;
         return projectConversations((await client.listHistory({ limit, ...(workspaceId ? { collectionId: workspaceId } : {}) })).sessions, collectionsRef.current, workspaceId, params.planOnly === true);
       },
+      'subagents.focused': async () => {
+        const { sessionId, agents, mainStatus } = await focusedActivity();
+        return { sessionId, mainStatus, agents: agents.map(a => ({ id: a.id, parentId: a.parentId, status: a.status,
+          startedAt: Number(a.startedAtUnixMillis), endedAt: Number(a.endedAtUnixMillis) })) };
+      },
+      'subagents.open': async params => {
+        const agentId = stringParam(params, 'id');
+        if (!session.grants.includes('read:subagents')) throw new BridgeRefusal('not-granted', 'This extension was not given read:subagents', 'read:subagents');
+        const { sessionId, collectionId, agents, stillFocused } = await focusedActivity();
+        if (!agents.some(agent => agent.id === agentId)) throw new BridgeRefusal('bad-request', 'That subagent is not in the selected conversation');
+        const navigation = await showConversation(sessionId, collectionId);
+        if (navigation.state !== 'done' || !stillFocused()) return { shown: false };
+        // The extension can be disabled elsewhere while the window opens the conversation.
+        const latest = await focusedActivity();
+        return { shown: stillFocused() && latest.agents.some(agent => agent.id === agentId) && openReportedSubagent({ api, sessionId, agentId }) };
+      },
       'reminders.list': async () => listReminders(localStorage, reminderRoot, extension.id),
       'reminders.create': async params => createReminder(localStorage, reminderRoot, extension.id, stringParam(params, 'text', 240), params.due),
       'reminders.remove': async params => removeReminder(localStorage, reminderRoot, extension.id, stringParam(params, 'id', 64)),
@@ -284,7 +316,8 @@ function RunningExtension({ extension, panelId, collections, workspaceId, onShow
       },
       'conversations.show': async params => {
         const sessionId = stringParam(params, 'sessionId');
-        await wait((await client.postUiRequest({ kind: 'open', sessionId })).id);
+        const target = current.current.target;
+        await showConversation(sessionId, target.sessionId === sessionId ? target.collectionId : undefined);
         return { shown: true };
       },
       'messages.send': async params => {
@@ -308,15 +341,19 @@ function RunningExtension({ extension, panelId, collections, workspaceId, onShow
       else if (refused.code === 'refused') { notify({ key: k, tone: 'warn', text: 'Lazybox refused a request from this extension; reconnecting it.' }); setReopen(n => n + 1); }
       else notify({ key: k, tone: refused.code === 'rate-limited' ? 'warn' : 'info', text: refused.message });
     } });
-  }, [session, client, reminderRoot, extension.id]);
+  }, [session, client, api, reminderRoot, extension.id]);
   // Messages from the frame: only from this panel's own shell.
   useEffect(() => {
     if (!host || !session) return;
+    let listening = true;
     const receive = async (event: MessageEvent) => {
-      if (!frame.current || event.source !== frame.current.contentWindow) return;
+      const source = frame.current?.contentWindow;
+      if (!source || event.source !== source) return;
       const data = event.data as { lazybox?: unknown; from?: unknown; event?: unknown; data?: Record<string, unknown>; message?: { event?: unknown; data?: Record<string, unknown> } };
       if (!data || data.lazybox !== 1) return;
-      const post = (message: unknown) => frame.current?.contentWindow?.postMessage({ lazybox: 1, to: 'extension', message }, '*');
+      const post = (message: unknown) => {
+        if (listening && frame.current?.contentWindow === source) source.postMessage({ lazybox: 1, to: 'extension', message }, '*');
+      };
       if (data.from === 'shell') {
         if (data.event === 'blocked') notify({ key: 'left', tone: 'bad', text: `${extension.name || extension.id} tried to leave its panel for ${String(data.data?.uri || 'another page')}; it stays on its own pages.`, reload: true });
         return;
@@ -335,7 +372,7 @@ function RunningExtension({ extension, panelId, collections, workspaceId, onShow
     };
     window.addEventListener('message', receive);
     const theme = subscribeAppearance(() => frame.current?.contentWindow?.postMessage({ lazybox: 1, to: 'extension', message: { lazybox: 1, event: 'theme', data: themePayload() } }, '*'));
-    return () => { window.removeEventListener('message', receive); theme(); };
+    return () => { listening = false; window.removeEventListener('message', receive); theme(); };
   }, [host, session]);
   // A load in progress is recorded until it says hello, so a frozen window offers safe mode next time.
   useEffect(() => {

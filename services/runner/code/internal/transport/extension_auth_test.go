@@ -3,8 +3,10 @@ package transport
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/power"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 	"google.golang.org/grpc"
@@ -196,6 +198,55 @@ grants: [read:workspaces, read:sessions, read:commands, read:missions, read:usag
 	}
 	if _, err := f.client.PostUiRequest(ext, &pb.UiRequest{Kind: "open", SessionId: f.session}); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("showed without show:conversations: %v", err)
+	}
+}
+
+func TestExtensionReadsOnlyReportedSubagentActivity(t *testing.T) {
+	f := newPowerFixture(t, "")
+	panel := installExtension(t, f, "theater", `name: Agent Theater
+panels: [{id: stage, title: Stage}]
+grants: [read:subagents]
+`)
+	ext := bearer(timeout(t), panel.Credential)
+	req := &pb.SessionRequest{SessionId: f.session}
+	if _, err := f.client.ListSubagentActivity(ext, &pb.SessionRequest{}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("unscoped read: %v", err)
+	}
+	if _, err := f.client.GetSession(ext, req); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("read with transcript context: %v", err)
+	}
+	if _, err := f.client.ListHistory(ext, &pb.ListHistoryRequest{}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("list conversations: %v", err)
+	}
+	for _, event := range []agent.Event{
+		{Type: "agent_status", AgentID: "first", ParentAgentID: "root", AgentKind: "skill", Status: "running", Name: "Private task"},
+		{Type: "agent_status", AgentID: "command", ParentAgentID: "first", AgentKind: "local_bash", Status: "running", Name: "Private command"},
+		{Type: "agent_status", AgentID: "shell", ParentAgentID: "first", AgentKind: "shell", Status: "running", Name: "Private shell"},
+		{Type: "turn_started", AgentID: "nested", ParentAgentID: "first", Name: "Private instructions"},
+		{Type: "turn_ended", AgentID: "nested", Status: "completed", Text: "Private report"},
+	} {
+		f.fake.Session.Events <- event
+	}
+	t.Cleanup(func() {
+		if t.Failed() {
+			got, _ := f.client.ListSubagentActivity(ext, req)
+			t.Logf("observed activity: %v", got)
+		}
+	})
+	until(t, "nested agent did not finish", func() bool {
+		got, err := f.client.ListSubagentActivity(ext, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(got.Agents) == 2 && strings.HasSuffix(got.Agents[0].Id, ":first") && got.Agents[0].ParentId == "root" &&
+			strings.HasSuffix(got.Agents[1].Id, ":nested") && got.Agents[1].ParentId == got.Agents[0].Id && got.Agents[1].Status == "done" &&
+			got.Agents[1].StartedAtUnixMillis > 0 && got.Agents[1].EndedAtUnixMillis >= got.Agents[1].StartedAtUnixMillis
+	})
+	if _, err := f.client.SetExtensionEnabled(f.owner(t), &pb.SetExtensionEnabledRequest{Id: "theater", Enabled: false}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.client.ListSubagentActivity(ext, req); status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("a disabled extension still reads activity: %v", err)
 	}
 }
 

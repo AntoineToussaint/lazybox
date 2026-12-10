@@ -657,6 +657,8 @@ service RunnerService {
   rpc SaveSnippet(SaveSnippetRequest) returns (Snippet);
   // Repository-shareable aggregates for a PR prepared from one conversation.
   rpc GetPullRequestEvidence(SessionRequest) returns (PullRequestEvidence);
+  // A conversation's reported subagent activity, without transcript content.
+  rpc ListSubagentActivity(SessionRequest) returns (ListSubagentActivityResponse);
 }
 
 message InfoRequest {}
@@ -5340,4 +5342,16 @@ message DecideRememberChipRequest {
   string chip_id = 1;
   // repository, personal or dismiss.
   string choice = 2;
+}
+
+message SubagentActivity {
+  string id = 1;
+  string parent_id = 2;
+  string status = 3;
+  int64 started_at_unix_millis = 4;
+  int64 ended_at_unix_millis = 5;
+}
+message ListSubagentActivityResponse {
+  repeated SubagentActivity agents = 1;
+  string main_status = 2;
 }

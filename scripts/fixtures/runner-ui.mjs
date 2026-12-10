@@ -1018,6 +1018,12 @@ actions:
         previous.successorExecutionId=session.id;mutations.push({method,body});return json({session});
       }
       // `frozenSessions`: a poll that lags the stream, answering with the session as it was when frozen.
+      case 'ListSubagentActivity': {
+        const session = sessions.find(s => s.id === body.sessionId);
+        if (!session) return error('not_found', 'Fixture session not found');
+        return json({ mainStatus: session.agents?.find(a => a.id === 'root')?.status || session.status, agents: (session.agents || []).filter(a => a.id !== 'root' && !['local_bash', 'command', 'shell', 'bash'].includes(a.kind))
+          .map(a => ({ id: a.id, parentId: a.parentId, status: a.status, startedAtUnixMillis: a.turnStartedAtUnixMillis, endedAtUnixMillis: a.turnEndedAtUnixMillis })) });
+      }
       case 'GetSession': { const session = sessions.find(value => value.id === body.sessionId); if (session && frozenSessions.has(session.id)) return json({ session: frozenSessions.get(session.id) }); return session ? json({ session }) : error('not_found', 'Fixture session not found'); }
       case 'ListCommands': { const workspace = sessions.find(value => value.id === body.sessionId)?.collectionId; return json({ commands: commands.filter(value => value.sessionId === body.sessionId || (!value.sessionId && value.collectionId && value.collectionId === workspace)).map(listedCommand) }); }
       case 'ClaimCommandShare': { const command = commands.find(value => value.id === body.commandId); if (!command) return error('not_found', 'Command missing'); const claimed = !!command.shareWith && command.done && !claimedShares.has(command.id); if (claimed) claimedShares.add(command.id); return json({ claimed, status: wireCommand(command) }); }

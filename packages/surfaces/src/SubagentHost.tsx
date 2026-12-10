@@ -1,9 +1,18 @@
-import { useLayoutEffect, useState } from 'react';
+import { useContext, useLayoutEffect, useState } from 'react';
 import { Code, ConnectError, type RunnerClient } from '@lazybox/client-core';
 import type { Session } from '@lazybox/protocol';
 import type { OpenModifiers } from './file-links';
 import type { FileLink } from './file-reference';
-import type { Subagents } from './subagent-model';
+import { panelAgent, type Subagents } from './subagent-model';
+import { PanelShownContext } from './useAttention';
+
+const showSubagentInstructions = 'lazybox-subagent-instructions';
+type InstructionsTarget = { api: RunnerClient; sessionId: string; agentId: string };
+
+/** The visible chat that owns the subagent opens its existing native viewer. */
+export function openReportedSubagent(target: InstructionsTarget): boolean {
+  return !window.dispatchEvent(new CustomEvent(showSubagentInstructions, { detail: target, cancelable: true }));
+}
 import { SubagentView } from './subagent-view';
 
 /**
@@ -18,6 +27,20 @@ export function useSubagentHost({ api, sessionID, session, index, revealMessage,
   onError(message: string): void;
 }): SubagentView {
   const [view] = useState(() => new SubagentView());
+  const shown = useContext(PanelShownContext);
+  useLayoutEffect(() => {
+    if (!shown || !sessionID) return;
+    const open = (event: Event) => {
+      const target = (event as CustomEvent<InstructionsTarget>).detail;
+      if (event.defaultPrevented || target?.api !== api || target.sessionId !== sessionID) return;
+      const agent = panelAgent(view.index, target.agentId);
+      if (!agent || agent.kind !== 'agent') return;
+      event.preventDefault();
+      view.openInstructions(agent.id);
+    };
+    window.addEventListener(showSubagentInstructions, open);
+    return () => window.removeEventListener(showSubagentInstructions, open);
+  }, [api, sessionID, shown, view]);
   // Read during this render by the cards it mounts; announced once committed.
   // The saved panel and attention state belong to the conversation, which a resume or
   // a restart (a new execution, a new sessionID) continues.

@@ -96,6 +96,35 @@
     }
    ]
   },
+  "agent-theater": {
+   "files": {
+    "extension.yaml": [
+     "4ca91faf5ea8346b1d47dc76647a8d15612894aa948b0beb2941a6856d0542a6"
+    ],
+    "index.html": [
+     "e67dee5c4cc660225db5d7dde70a26d9b5997100e961bb39c756e59df8323b29"
+    ],
+    "preview.jpg": [
+     "67644852f7c8d88e5930dedf22556f59c88569cbca590ee20555c3cfa43581ac"
+    ],
+    "theater.css": [
+     "d3faf18684985328222ceed41d0cb55898a19f50a512364021c27cc7fa6f243a"
+    ],
+    "theater.js": [
+     "e635e6589e081b5da225c0d90332b1cd3ec847ecfc9cc5764562719ffbbbdf92"
+    ]
+   },
+   "starterShared": [],
+   "versions": [
+    {
+     "extension.yaml": 0,
+     "index.html": 0,
+     "preview.jpg": 0,
+     "theater.css": 0,
+     "theater.js": 0
+    }
+   ]
+  },
   "clone-me": {
    "files": {
     "extension.yaml": [

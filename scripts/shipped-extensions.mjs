@@ -34,7 +34,9 @@ const embedded = rel => rel.split('/').every(part => !part.startsWith('.') && !p
 // The folder at each commit of ref that touched it, oldest first: path → SHA-256.
 function history(dir) {
   const versions = [];
-  const commits = text('log', '--reverse', '--format=%H', ref, '--', dir).split('\n').filter(Boolean);
+  // Follow both sides of merges: a release can have shipped a version that
+  // a later merge removed, and Git's default path simplification hides it.
+  const commits = text('log', '--full-history', '--reverse', '--format=%H', ref, '--', dir).split('\n').filter(Boolean);
   for (const commit of commits) {
     const files = {};
     for (const line of text('ls-tree', '-r', commit, '--', dir).split('\n').filter(Boolean)) {

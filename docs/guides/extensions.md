@@ -37,6 +37,7 @@ Open **Inbox** to answer a blocked conversation, investigate failed pull request
 | Category | Extension | What you can do |
 | --- | --- | --- |
 | Mission & Orchestration | Mission Planning | Define an outcome, acceptance checks and dependencies before submitting a plan for approval. |
+| Mission & Orchestration | Agent Theater | Watch a conversation delegate work and see the subagents finish. |
 | Mission & Orchestration | Agent board | Inspect task ownership and dependencies while a mission runs. |
 | Improve Agent Work | Know Me | Tell agents who you are and how you work, and see every routine question it answered for you. |
 | Improve Agent Work | Lessons (Compound Engineering) | Accept, edit or reject lessons from closed work, and apply them as pull requests. |
@@ -57,6 +58,7 @@ When you allow an extension, you allow exactly the grants its sheet lists:
 | See your workspaces | `read:workspaces` |
 | See your conversations (titles, status — not messages) | `read:sessions` |
 | See what needs you | `read:attention` |
+| See subagent activity | `read:subagents` |
 | See a conversation's commands (not their output) | `read:commands` |
 | See your missions | `read:missions` |
 | See token use and cost | `read:usage` |
@@ -175,6 +177,10 @@ lazybox.every(5000, async () => {
 Every call, its grant and what it returns: [the bridge
 reference](../reference/extensions.md). How it is kept safe:
 [EXTENSIONS.md](../../EXTENSIONS.md).
+
+### Agent Theater
+
+Install **Agent Theater** from **Settings → Extensions** and open it beside a conversation. The stage follows the panel’s conversation and animates reported subagent starts and completions. Select **Inspect** on a subagent to open its captured instructions and any available results in the native viewer. If its transcript is in a separate window, open the subagent from **Background work** there. The extension receives relationships, status and timing. It samples the Runner’s reported activity, so brief changes between reads may be missed.
 
 ### Agent board
 

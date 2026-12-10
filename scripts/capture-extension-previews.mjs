@@ -26,7 +26,14 @@ async function reviewPage(id, page, target) {
 const fixture = await startRunnerFixture();
 fixture.artifacts.agentPut({collectionId:'alpha',sessionId:'alpha-session',kind:'notes',title:'Deployment checklist',content:'Verify the release candidate before promoting it.'});
 Object.assign(fixture.sessions.find(item => item.id === 'beta-session'), {title:'Review the migration plan',status:'waiting_input',pending:[{type:'question',requestId:'migration',text:'Which schema should we deploy?'}]});
-if (process.argv.includes('mission-planning')) fixture.sessions.find(s => s.id === 'alpha-session').workflow = 'plan';
+const conversation = fixture.sessions.find(s => s.id === 'alpha-session');
+if (process.argv.includes('mission-planning')) conversation.workflow = 'plan';
+conversation.agents = [
+  { id: 'root', status: 'running' },
+  { id: 'review', parentId: 'root', status: 'done' },
+  { id: 'tests', parentId: 'review', status: 'done' },
+  { id: 'docs', parentId: 'root', status: 'running' },
+];
 fixture.missions.seedPlanned({ title: 'Storage migration', tasks: [{ id: 'schema', title: 'Migrate the schema' }, { id: 'verify', title: 'Verify the restored data', dependsOn: ['schema'] }],
   attempts: [{ taskId: 'schema', status: 'running', sessionId: 'beta-session' }] });
 const server = await createServer({...testViteCache(import.meta.url), configFile:false, root:fileURLToPath(new URL('../apps/web',import.meta.url)),plugins:[react()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:fixture.url}}}});
@@ -100,7 +107,7 @@ try {
       await reviewPage(id, page, target);
     } else {
       const box = await target.boundingBox();
-      const height = id === 'mission-planning' ? 620 : 360;
+      const height = ({ 'mission-planning': 620, 'agent-theater': 540 })[id] ?? 360;
       const clip = {x:box.x,y:box.y,width:Math.min(box.width,560),height:Math.min(box.height,height)};
       await page.screenshot({path:fileURLToPath(new URL(id+'/preview.jpg',root)),type:'jpeg',quality:35,clip});
     }

@@ -49,7 +49,11 @@ type extensionRule struct {
 // devices, the config files, approvals, starting or stopping work — and no
 // RPC added later.
 var extensionRPCs = map[string][]extensionRule{
-	pb.RunnerService_ListHistory_FullMethodName:     {{grant: power.GrantReadSessions}, {grant: power.GrantReadAttention}},
+	pb.RunnerService_ListHistory_FullMethodName: {{grant: power.GrantReadSessions}, {grant: power.GrantReadAttention}},
+	pb.RunnerService_ListSubagentActivity_FullMethodName: {{grant: power.GrantReadSubagents, allow: func(_ principal, req any) bool {
+		r, ok := req.(*pb.SessionRequest)
+		return ok && r.SessionId != ""
+	}}},
 	pb.RunnerService_ListCollections_FullMethodName: {{grant: power.GrantReadWorkspaces}},
 	pb.RunnerService_ListCommands_FullMethodName: {{grant: power.GrantReadCommands, allow: func(_ principal, req any) bool {
 		r, ok := req.(*pb.ListCommandsRequest)

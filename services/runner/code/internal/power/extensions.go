@@ -67,6 +67,7 @@ var ExtensionIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,47}$`)
 const (
 	GrantReadWorkspaces    = "read:workspaces"
 	GrantReadSessions      = "read:sessions"
+	GrantReadSubagents     = "read:subagents"
 	GrantReadAttention     = "read:attention"
 	GrantReadCommands      = "read:commands"
 	GrantReadRuntime       = "read:runtime"
@@ -119,7 +120,7 @@ const maxGrant = 300
 var AccountPolicyGrants = []string{SwitchAccountsPrefix + "claude", SwitchAccountsPrefix + "codex"}
 
 // ExtensionGrants are the fixed grants, in the order the sheet lists them.
-var ExtensionGrants = []string{GrantReadWorkspaces, GrantReadSessions, GrantReadAttention, GrantReadCommands, GrantReadMissions, GrantReadMissionBoard, GrantReadUsage, GrantReadRuntime, GrantReadPulls, GrantReadReleases, GrantReadArtifacts, GrantReadMailbox, GrantShowRuntime, GrantShowGitHub, GrantDraftArtifact, GrantShowConversations, GrantDiskScan, GrantReminders, GrantSendMessages, GrantClone, GrantCompound, GrantEditMessages, GrantFillLogin, GrantWorkspaceInstructions}
+var ExtensionGrants = []string{GrantReadWorkspaces, GrantReadSessions, GrantReadSubagents, GrantReadAttention, GrantReadCommands, GrantReadMissions, GrantReadMissionBoard, GrantReadUsage, GrantReadRuntime, GrantReadPulls, GrantReadReleases, GrantReadArtifacts, GrantReadMailbox, GrantShowRuntime, GrantShowGitHub, GrantDraftArtifact, GrantShowConversations, GrantDiskScan, GrantReminders, GrantSendMessages, GrantClone, GrantCompound, GrantEditMessages, GrantFillLogin, GrantWorkspaceInstructions}
 
 // ExtensionIcons are the icons a panel may name (the app's own set).
 var ExtensionIcons = []string{"puzzle", "chart", "columns", "activity", "target", "sliders", "globe", "bell", "inbox", "checklist", "report", "notes", "card", "tag", "sparkle", "shield", "agent", "eye", "history", "file", "folder", "chat", "terminal", "branch", "cloud", "review", "layout"}

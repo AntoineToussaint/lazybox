@@ -119,7 +119,8 @@ async function scenario(browser, scheme, full) {
     ]);
     await expect(catalog.getByRole('listitem', { name: 'Mischief' })).toHaveCount(0);
     await expect(catalog.getByRole('listitem', { name: 'Subscription Management', exact: true })).toBeVisible();
-    await expect(catalog.locator(':scope > li')).toHaveCount(6);
+    await expect(catalog.getByRole('listitem', { name: 'Agent Theater', exact: true })).toBeVisible();
+    await expect(catalog.locator(':scope > li')).toHaveCount(7);
     await expect(catalog.getByRole('listitem', { name: /Runner Radar|Release Watch/ })).toHaveCount(0);
     await status.selectOption('all');
     await category.selectOption('');
@@ -686,12 +687,56 @@ async function diskCleanup(browser) {
   await f.extensions.handle('RemoveExtension', { id: 'bystander' });
 }
 
+async function agentTheater(browser) {
+  const chat = f.sessions.find(s => s.id === 'alpha-session');
+  const journal = f.openEvents(chat.id);
+  const reportAgent = (agentId, parentAgentId, name, prompt) => journal.push({
+    type: 'agent_status', agentId, parentAgentId, name, agentKind: 'local_agent', status: 'running',
+    providerDataJson: Buffer.from(JSON.stringify({ prompt })).toString('base64'),
+  });
+  reportAgent('child-review', 'root', 'Check the parser', 'Review the input format for compatibility.');
+  const page = await browser.newPage();
+  await page.goto(url);
+  await f.power.waitForWindow();
+  await page.locator('summary[aria-label="Panels"]').click();
+  await page.getByRole('button', { name: 'New Extensions panel', exact: true }).click();
+  const row = page.getByRole('listitem', { name: 'Agent Theater', exact: true });
+  await row.getByRole('button', { name: 'Install' }).click();
+  await page.getByRole('dialog', { name: 'Allow Agent Theater?' }).getByRole('button', { name: 'Allow and turn on' }).click();
+  await page.getByRole('region', { name: 'Agent Theater details' }).getByRole('button', { name: 'Open Agent Theater', exact: true }).click();
+  const theater = page.frameLocator('iframe.extension-frame').frameLocator('iframe');
+  const first = chat.agents.find(a => a.id === 'child-review');
+  first.name = 'Private delegation text';
+  await expect(theater.getByText('Subagent 1', { exact: true })).toBeVisible();
+  await expect(theater.locator('.desk').getByText('Working', { exact: true })).toBeVisible();
+  await expect(theater.locator('body')).not.toContainText(first.name);
+  const child = { id: 'nested-review', parentId: first.id, kind: 'agent', status: 'running' };
+  chat.agents.push(child);
+  const nestedPrompt = 'Check which regression cases are missing.';
+  reportAgent(child.id, child.parentId, 'Review regression coverage', nestedPrompt);
+  await expect(theater.getByText('From Subagent 1', { exact: true })).toBeVisible();
+  await expect(theater.locator('#cast > li > .children')).toContainText('Subagent 2');
+  await expect(theater.locator('li[data-cue="outbound"]')).toContainText('Subagent 2');
+  child.status = 'done';
+  await expect(theater.locator('li[data-cue="inbound"]')).toContainText('Finished');
+  await expect(theater.locator('body')).not.toContainText(nestedPrompt);
+  await theater.getByRole('button', { name: 'Inspect Subagent 2' }).click();
+  const details = page.locator('.subagent-panel');
+  await expect(details).toHaveAccessibleName('Sub-agent: Review regression coverage');
+  await expect(details.locator('details[open]')).toContainText(nestedPrompt);
+  await expect(details).not.toContainText('Review the input format for compatibility.');
+  await f.extensions.handle('SetExtensionEnabled', { id: 'agent-theater', enabled: false });
+  await expect(theater.getByText('Subagent 2', { exact: true })).not.toBeVisible();
+  await page.close();
+}
+
 let browser;
 try {
   browser = await webkit.launch();
   await diskCleanup(browser);
   await scenario(browser, 'dark', true);
   await scenario(browser, 'light', false);
+  await agentTheater(browser);
   const page = await browser.newPage();
   const errors = []; await collectPageErrors(page, errors);
   await page.goto(url);

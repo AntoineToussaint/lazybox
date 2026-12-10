@@ -9,6 +9,14 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-10.1',
+    date: '2026-12-10',
+    title: 'Watch subagents work',
+    items: [
+      { title: 'Agent Theater', body: 'Install the extension to watch a conversation’s subagents start, delegate and finish. Select **Inspect** to open a subagent’s captured instructions and available results in the native viewer.' },
+    ],
+  },
+  {
     id: '2026-12-09.1',
     date: '2026-12-09',
     title: 'The agent browser in the installed app',

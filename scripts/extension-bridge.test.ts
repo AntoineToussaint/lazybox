@@ -48,6 +48,14 @@ test('every method needs its grant; do needs do:<that action>', async () => {
   assert.equal(await host({ not: 'ours' }), undefined);
 });
 
+test('subagent activity requires its dedicated read grant', async () => {
+  const sessionReader = createBridgeHost({ grants: ['read:sessions'], handlers: handlers() });
+  assert.equal((await sessionReader(req('subagents.focused')))?.error?.grant, 'read:subagents');
+  const activityReader = createBridgeHost({ grants: ['read:subagents'], handlers: handlers() });
+  assert.deepEqual((await activityReader(req('subagents.focused')))?.result, { ok: 'subagents.focused' });
+  assert.equal((await activityReader(req('sessions.list')))?.error?.grant, 'read:sessions');
+});
+
 test('reading mission status and reading contributor messages have separate grants', async () => {
   const summary = createBridgeHost({ grants: ['read:missions'], handlers: handlers() });
   assert.equal((await summary(req('missions.board', { missionId: 'one' })))?.error?.grant, 'read:mission-board');

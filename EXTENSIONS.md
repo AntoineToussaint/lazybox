@@ -49,6 +49,7 @@ person read.
 | `read:workspaces` | names and repositories of the workspaces | `ListCollections` |
 | `read:sessions` | conversations: title, workspace, provider, model, status — not messages | `ListHistory` |
 | `read:attention` | what needs the person, as the Inbox shows it (the question or the last line) | `ListHistory` |
+| `read:subagents` | one conversation’s reported subagent relationships, status and timing | `ListSubagentActivity` for one conversation |
 | `read:commands` | a conversation's command runs: title, state, exit — not output | `ListCommands` for one conversation |
 | `read:runtime` | workspace service, port and setup status | `GetWorkspaceRuntime` with script bodies and command output removed |
 | `read:pulls` | tracked PR titles, check results and status | `ListLinks` without changing poll rate |
@@ -65,6 +66,10 @@ person read.
 | `show:conversations` | bring a conversation or workspace forward in the window | `PostUiRequest` `open` with a conversation or workspace only (no file, panel or screenshot) |
 | `do:<action>` | run that one action of the app's registry; only actions marked safe (show, focus, arrange) can be named | `PostUiRequest` `do` of exactly that action |
 | `send:messages` | send a message to a conversation, as the person | `Apply` with a message only (never interrupt, permission, model, approval) |
+
+For subagent activity, the Runner admits one specified conversation per request
+under the approved grant. The trusted bridge takes that conversation from the
+panel’s target. The frame cannot choose a conversation or obtain its credential.
 
 `WaitUiRequest` is admitted to an extension that may post window requests, for
 its own requests only. **No grant reads a conversation's messages, a command's

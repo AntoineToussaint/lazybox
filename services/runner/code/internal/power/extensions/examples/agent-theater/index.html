@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Theater</title>
+<link rel="stylesheet" href="_lazybox/lazybox.css">
+<link rel="stylesheet" href="theater.css">
+<script src="_lazybox/lazybox.js"></script>
+<script src="theater.js" defer></script>
+</head>
+<body>
+<main>
+  <header>
+    <p id="status" role="status">Connecting to Lazybox…</p>
+    <button type="button" id="conversation" hidden>Open conversation</button>
+  </header>
+  <p id="notice" role="status" hidden></p>
+  <section id="stage" aria-label="Subagent activity" hidden>
+    <div class="lead">
+      <span class="robot" aria-hidden="true"></span>
+      <div><strong>Main agent</strong><span class="state"></span></div>
+    </div>
+    <ul id="cast"></ul>
+  </section>
+</main>
+<template id="agent">
+  <li>
+    <div class="exchange">
+      <span class="signal" aria-hidden="true"></span>
+      <span class="sender"></span>
+    </div>
+    <div class="desk">
+      <span class="robot" aria-hidden="true"></span>
+      <div><strong class="name"></strong><span class="state"></span></div>
+      <button type="button" class="inspect">Inspect</button>
+    </div>
+    <ul class="children" hidden></ul>
+  </li>
+</template>
+</body>
+</html>

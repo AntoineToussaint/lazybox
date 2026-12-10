@@ -55,14 +55,17 @@ export function SubagentPanel() {
     return () => observer.disconnect();
   }, [!!panel]);
   // Opening takes focus to the panel; closing gives it back.
-  const agentId = panel?.agentId;
+  const agentId = panel?.agentId, showInstructions = !!panel?.showInstructions;
   useEffect(() => {
     if (!agentId) return;
     if (!host.current?.contains(document.activeElement)) returnFocus.current = document.activeElement;
-    following.current = true;
     header.current?.focus({ preventScroll: true });
-  }, [agentId]);
-  useLayoutEffect(() => { const node = body.current; if (node && following.current) node.scrollTop = node.scrollHeight; }, [agent?.items, agent?.status, agentId]);
+  }, [agentId, panel, showInstructions]);
+  useLayoutEffect(() => {
+    following.current = !showInstructions;
+    if (body.current && showInstructions) body.current.scrollTop = 0;
+  }, [agentId, panel, showInstructions]);
+  useLayoutEffect(() => { const node = body.current; if (node && following.current) node.scrollTop = node.scrollHeight; }, [agent?.items, agent?.status, agentId, showInstructions]);
   if (!view || !panel) return null;
   const close = () => { view.closePanel(); const back = returnFocus.current; if (back instanceof HTMLElement && back.isConnected) back.focus(); };
   if (!agent) return <aside ref={host} className="subagent-panel" data-mode="float" aria-label="Sub-agent"><header ref={header} tabIndex={-1}><span>This sub-agent is no longer in the conversation’s history.</span><button type="button" className="icon-button" aria-label="Close sub-agent panel" onClick={close}><Icon name="close" size={14}/></button></header></aside>;
@@ -145,7 +148,7 @@ export function SubagentPanel() {
     {active && agent.progress && <p className="subagent-progress">{agent.progress}</p>}
     <div className="subagent-panel-body" ref={body} tabIndex={0} aria-label={command ? 'Command and output' : 'Sub-agent timeline'} onScroll={event => { const node = event.currentTarget; following.current = node.scrollHeight - node.scrollTop - node.clientHeight < 32; }}>
       {command ? <CommandDetails agent={agent} status={status}/> : <>
-        <SubagentPrompt agent={agent}/>
+        <SubagentPrompt key={agent.id} agent={agent} open={showInstructions}/>
         <SubagentTimeline agent={agent} status={status} scroller={body}/>
         {!active && <SubagentOutcome view={view} agent={agent} status={status}/>}
       </>}

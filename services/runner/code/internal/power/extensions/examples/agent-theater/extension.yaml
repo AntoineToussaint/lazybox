@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=../extension.schema.json
+lazybox: 1
+name: Agent Theater
+author: Lazybox
+version: 1.0.0
+category: Mission & Orchestration
+description: Watch the main agent delegate work and see how each subagent finishes.
+keywords: [agent, subagent, activity, animation]
+panels:
+  - id: stage
+    title: Agent Theater
+    icon: agent
+    entry: index.html
+grants:
+  - read:subagents
+  - show:conversations
+network: []

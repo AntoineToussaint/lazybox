@@ -696,6 +696,7 @@ async function agentTheater(browser) {
   });
   reportAgent('child-review', 'root', 'Check the parser', 'Review the input format for compatibility.');
   const page = await browser.newPage();
+  const errors = []; await collectPageErrors(page, errors);
   await page.goto(url);
   await f.power.waitForWindow();
   await page.locator('summary[aria-label="Panels"]').click();
@@ -739,6 +740,8 @@ async function agentTheater(browser) {
   await expect(theater.getByRole('button', { name: 'Inspect Subagent 2' })).toBeVisible();
   await f.extensions.handle('SetExtensionEnabled', { id: 'agent-theater', enabled: false });
   await expect(theater.getByText('Subagent 2', { exact: true })).not.toBeVisible();
+  await drainPageErrors(errors);
+  assert.deepEqual(errors, [], 'no page errors in Agent Theater');
   await page.close();
 }
 

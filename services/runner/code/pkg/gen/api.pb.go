@@ -43764,8 +43764,10 @@ type SubagentActivity struct {
 	Status              string                 `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`
 	StartedAtUnixMillis int64                  `protobuf:"varint,4,opt,name=started_at_unix_millis,json=startedAtUnixMillis,proto3" json:"started_at_unix_millis,omitempty"`
 	EndedAtUnixMillis   int64                  `protobuf:"varint,5,opt,name=ended_at_unix_millis,json=endedAtUnixMillis,proto3" json:"ended_at_unix_millis,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Only returned to the owner or with read:subagent-names; may quote instructions.
+	Name          string `protobuf:"bytes,6,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SubagentActivity) Reset() {
@@ -43833,10 +43835,19 @@ func (x *SubagentActivity) GetEndedAtUnixMillis() int64 {
 	return 0
 }
 
+func (x *SubagentActivity) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
 type ListSubagentActivityResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Agents        []*SubagentActivity    `protobuf:"bytes,1,rep,name=agents,proto3" json:"agents,omitempty"`
-	MainStatus    string                 `protobuf:"bytes,2,opt,name=main_status,json=mainStatus,proto3" json:"main_status,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Agents     []*SubagentActivity    `protobuf:"bytes,1,rep,name=agents,proto3" json:"agents,omitempty"`
+	MainStatus string                 `protobuf:"bytes,2,opt,name=main_status,json=mainStatus,proto3" json:"main_status,omitempty"`
+	// The bounded activity snapshot omitted agents; not transcript completeness.
+	Truncated     bool `protobuf:"varint,3,opt,name=truncated,proto3" json:"truncated,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -43883,6 +43894,13 @@ func (x *ListSubagentActivityResponse) GetMainStatus() string {
 		return x.MainStatus
 	}
 	return ""
+}
+
+func (x *ListSubagentActivityResponse) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
 }
 
 var File_api_proto protoreflect.FileDescriptor
@@ -47737,17 +47755,19 @@ const file_api_proto_rawDesc = "" +
 	"\x12personal_available\x18\x0e \x01(\bR\x11personalAvailable\"L\n" +
 	"\x19DecideRememberChipRequest\x12\x17\n" +
 	"\achip_id\x18\x01 \x01(\tR\x06chipId\x12\x16\n" +
-	"\x06choice\x18\x02 \x01(\tR\x06choice\"\xbd\x01\n" +
+	"\x06choice\x18\x02 \x01(\tR\x06choice\"\xd1\x01\n" +
 	"\x10SubagentActivity\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\tparent_id\x18\x02 \x01(\tR\bparentId\x12\x16\n" +
 	"\x06status\x18\x03 \x01(\tR\x06status\x123\n" +
 	"\x16started_at_unix_millis\x18\x04 \x01(\x03R\x13startedAtUnixMillis\x12/\n" +
-	"\x14ended_at_unix_millis\x18\x05 \x01(\x03R\x11endedAtUnixMillis\"{\n" +
+	"\x14ended_at_unix_millis\x18\x05 \x01(\x03R\x11endedAtUnixMillis\x12\x12\n" +
+	"\x04name\x18\x06 \x01(\tR\x04name\"\x99\x01\n" +
 	"\x1cListSubagentActivityResponse\x12:\n" +
 	"\x06agents\x18\x01 \x03(\v2\".lazybox.bench.v1.SubagentActivityR\x06agents\x12\x1f\n" +
 	"\vmain_status\x18\x02 \x01(\tR\n" +
-	"mainStatus*d\n" +
+	"mainStatus\x12\x1c\n" +
+	"\ttruncated\x18\x03 \x01(\bR\ttruncated*d\n" +
 	"\bDecision\x12\x18\n" +
 	"\x14DECISION_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fDECISION_ACCEPT\x10\x01\x12\x14\n" +

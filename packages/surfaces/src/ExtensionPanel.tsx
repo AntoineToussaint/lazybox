@@ -185,7 +185,7 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
       const stillFocused = () => livePanel.current === session && current.current.runnerId === runnerId &&
         current.current.target.sessionId === sessionId && current.current.target.collectionId === collectionId;
       if (!stillFocused()) throw new BridgeRefusal('unavailable', 'The selected conversation changed');
-      return { sessionId, collectionId, stillFocused, agents: activity?.agents || [], mainStatus: activity?.mainStatus || '' };
+      return { sessionId, collectionId, stillFocused, agents: activity?.agents || [], mainStatus: activity?.mainStatus || '', truncated: activity?.truncated || false };
     };
     const showConversation = async (sessionId: string, collectionId?: string) =>
       wait((await client.postUiRequest({ kind: 'open', sessionId, collectionId })).id);
@@ -268,8 +268,9 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
         return projectConversations((await client.listHistory({ limit, ...(workspaceId ? { collectionId: workspaceId } : {}) })).sessions, collectionsRef.current, workspaceId, params.planOnly === true);
       },
       'subagents.focused': async () => {
-        const { sessionId, agents, mainStatus } = await focusedActivity();
-        return { sessionId, mainStatus, agents: agents.map(a => ({ id: a.id, parentId: a.parentId, status: a.status,
+        const { sessionId, agents, mainStatus, truncated } = await focusedActivity();
+        return { sessionId, mainStatus, truncated, agents: agents.map(a => ({ id: a.id, parentId: a.parentId, status: a.status,
+          name: session.grants.includes('read:subagent-names') ? a.name : '',
           startedAt: Number(a.startedAtUnixMillis), endedAt: Number(a.endedAtUnixMillis) })) };
       },
       'subagents.open': async params => {

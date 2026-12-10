@@ -13,5 +13,6 @@ panels:
     entry: index.html
 grants:
   - read:subagents
+  - read:subagent-names
   - show:conversations
 network: []

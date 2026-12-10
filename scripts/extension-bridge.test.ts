@@ -172,7 +172,10 @@ test('the bridge client, its types and the Runner agree on every method and gran
   // The Runner itself acts on these, not a panel: it schedules scan:disk and serves its report
   // on the content origin, answers routine questions (Know Me) and reviews archives (Compound Engineering).
   const runnerGrants = ['scan:disk', 'answer:preferences', 'review:archives', 'edit:messages', 'fill:login', 'workspace:instructions'];
-  assert.deepEqual(goGrants.sort(), [...bridgeGrants, ...runnerGrants].sort(), 'each fixed grant has a bridge method or a Runner workflow');
+  // Additive fields require their own approval as well as the method's read grant.
+  const projectionGrants = ['read:subagent-names'];
+  assert.deepEqual(goGrants.sort(), [...bridgeGrants, ...runnerGrants, ...projectionGrants].sort(), 'each fixed grant has a bridge method, projection or Runner workflow');
+  for (const grant of projectionGrants) assert.ok(types.includes(grant), `lazybox.d.ts documents ${grant}`);
   for (const grant of [...bridgeGrants, 'do:']) assert.ok(types.includes(grant), `lazybox.d.ts documents ${grant}`);
   for (const grant of goGrants) assert.notEqual(describeGrant(grant).icon, 'alert', `the sheet describes ${grant}`);
   assert.equal(describeGrant('do:inbox.open').title, 'Run “Open the inbox”');

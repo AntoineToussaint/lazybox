@@ -30,9 +30,9 @@ const conversation = fixture.sessions.find(s => s.id === 'alpha-session');
 if (process.argv.includes('mission-planning')) conversation.workflow = 'plan';
 conversation.agents = [
   { id: 'root', status: 'running' },
-  { id: 'review', parentId: 'root', status: 'done' },
-  { id: 'tests', parentId: 'review', status: 'done' },
-  { id: 'docs', parentId: 'root', status: 'running' },
+  { id: 'review', parentId: 'root', name: 'Check parser compatibility', status: 'done' },
+  { id: 'tests', parentId: 'review', name: 'Inspect regression coverage', status: 'done' },
+  { id: 'docs', parentId: 'root', name: 'Review release notes', status: 'running' },
 ];
 fixture.missions.seedPlanned({ title: 'Storage migration', tasks: [{ id: 'schema', title: 'Migrate the schema' }, { id: 'verify', title: 'Verify the restored data', dependsOn: ['schema'] }],
   attempts: [{ taskId: 'schema', status: 'running', sessionId: 'beta-session' }] });
@@ -91,6 +91,7 @@ try {
         await inner.getByLabel('Acceptance checks').fill('Recover the latest edit.\nShow which changes are waiting to sync.');
         await inner.getByLabel('Dependencies and constraints').fill('Agree on the saved draft format before changing the reader.');
       }
+      if (id === 'agent-theater') await expect(inner.getByText('Check parser compatibility', { exact: true })).toBeVisible();
       if (id === 'agent-board') await expect(inner.getByText('Depends on: Migrate the schema')).toBeVisible();
     }
     if (id === 'subscription-rotation') {

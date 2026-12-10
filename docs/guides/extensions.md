@@ -59,6 +59,7 @@ When you allow an extension, you allow exactly the grants its sheet lists:
 | See your conversations (titles, status — not messages) | `read:sessions` |
 | See what needs you | `read:attention` |
 | See subagent activity | `read:subagents` |
+| See subagent task names (may include instruction excerpts) | `read:subagent-names` |
 | See a conversation's commands (not their output) | `read:commands` |
 | See your missions | `read:missions` |
 | See token use and cost | `read:usage` |
@@ -189,3 +190,17 @@ Select a planned mission to see the tasks of its pinned plan by state. An open o
 ### Mission Planning
 
 **Mission Planning** lists workspace conversations in Plan mode. Enter the mission outcome, add one observable acceptance check per line, and record dependencies or constraints you already know. Choose **Plan for approval** on the conversation that should plan. The planner traces the baseline, investigates disproportionate implementation scope, proposes estimates and turns acceptance examples into a versioned delivery spec. Unresolved criteria stay in planning. To run the work, start a [planned mission](missions.md) and approve its plan revision there.
+
+### Agent Theater
+
+Agent Theater shows task names, who delegated to whom and the latest reported
+status. **Inspect** opens the captured instructions and available replies in
+Lazybox’s subagent viewer, reopening Instructions on every inspection. Names
+may quote instructions, so the approval sheet asks for task-name access separately.
+The panel reports when the Runner’s bounded activity snapshot has omitted agents.
+Its animations follow reported state; polling can miss very brief transitions.
+
+Closing a conversation or switching profiles preserves completed child outcomes
+from this build onward, and Codex follow-up messages preserve the spawning parent.
+Previously saved activity that already lost an outcome or parent is not reconstructed;
+use the conversation’s recorded transcript to inspect that earlier work.

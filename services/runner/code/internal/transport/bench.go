@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/devices"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/gitinspect"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/missionv2"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/power"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/attachments"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/checkpoints"
@@ -176,7 +178,7 @@ func wireSession(e *runner.Execution) *pb.Session {
 
 // ListSubagentActivity exposes only the engine's reported activity, using
 // the same bounded snapshot and agent identities as the conversation.
-func (s *Service) ListSubagentActivity(_ context.Context, r *pb.SessionRequest) (*pb.ListSubagentActivityResponse, error) {
+func (s *Service) ListSubagentActivity(ctx context.Context, r *pb.SessionRequest) (*pb.ListSubagentActivityResponse, error) {
 	e, err := s.Bench.Get(r.SessionId)
 	if err != nil {
 		return nil, rpcError(err)
@@ -190,7 +192,9 @@ func (s *Service) ListSubagentActivity(_ context.Context, r *pb.SessionRequest) 
 	if root, ok := snapshot.Agents["root"]; ok {
 		mainStatus = root.Status
 	}
-	response := &pb.ListSubagentActivityResponse{MainStatus: string(mainStatus)}
+	who, _ := ctx.Value(principalKey{}).(principal)
+	includeNames := who.extension == "" || slices.Contains(who.grants, power.GrantReadSubagentNames)
+	response := &pb.ListSubagentActivityResponse{MainStatus: string(mainStatus), Truncated: snapshot.ActivityTruncated}
 	for _, a := range engine.SortedActivities(snapshot.Agents) {
 		switch a.Kind {
 		case "command", "local_bash", "shell", "bash":
@@ -200,8 +204,12 @@ func (s *Service) ListSubagentActivity(_ context.Context, r *pb.SessionRequest) 
 			continue
 		}
 		activity := wireActivity(a)
+		name := ""
+		if includeNames {
+			name = activity.Name
+		}
 		response.Agents = append(response.Agents, &pb.SubagentActivity{
-			Id: activity.Id, ParentId: activity.ParentId, Status: activity.Status,
+			Id: activity.Id, ParentId: activity.ParentId, Status: activity.Status, Name: name,
 			StartedAtUnixMillis: activity.TurnStartedAtUnixMillis, EndedAtUnixMillis: activity.TurnEndedAtUnixMillis,
 		})
 	}

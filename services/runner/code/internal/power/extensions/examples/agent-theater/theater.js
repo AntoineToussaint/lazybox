@@ -1,6 +1,7 @@
 const status = document.querySelector('#status');
 const stage = document.querySelector('#stage');
 const notice = document.querySelector('#notice');
+const partial = document.querySelector('#partial');
 const lead = document.querySelector('.lead');
 const cast = document.querySelector('#cast');
 const conversation = document.querySelector('#conversation');
@@ -24,7 +25,9 @@ const terminal = new Set(['done', 'failed', 'stopped', 'interrupted']);
 let sessionId = '';
 let nextNumber = 1;
 
-function show({ sessionId: nextSession, mainStatus, agents }) {
+const actorName = actor => actor.agent?.name && actor.agent.name !== 'Agent' ? actor.agent.name : `Subagent ${actor.number}`;
+
+function show({ sessionId: nextSession, mainStatus, agents, truncated = false }) {
   const sameSession = nextSession === sessionId;
   if (!sameSession) {
     actors.clear();
@@ -33,6 +36,7 @@ function show({ sessionId: nextSession, mainStatus, agents }) {
     nextNumber = 1;
     report('');
   }
+  partial.hidden = !sessionId || !truncated;
   conversation.hidden = !sessionId;
   stage.hidden = !sessionId;
   status.textContent = !sessionId ? 'Open a conversation to watch its subagents.'
@@ -62,14 +66,20 @@ function show({ sessionId: nextSession, mainStatus, agents }) {
   }
   for (const agent of agents) {
     const actor = actors.get(agent.id);
-    const previous = actor.agent;
+    actor.previous = actor.agent;
+    actor.agent = agent;
+  }
+  for (const agent of agents) {
+    const actor = actors.get(agent.id);
+    const previous = actor.previous;
     const [label, tone] = phase(agent.status);
     const parent = actors.get(agent.parentId);
-    actor.element.querySelector('.name').textContent = `Subagent ${actor.number}`;
+    actor.element.querySelector('.name').textContent = actorName(actor);
+    actor.element.querySelector('.inspect').setAttribute('aria-label', `Inspect ${actorName(actor)}`);
     const children = parent?.element.querySelector(':scope > .children');
     const group = children && !actor.element.contains(children) ? children : cast;
     if (actor.element.parentElement !== group) group.append(actor.element);
-    const sender = parent ? `Subagent ${parent.number}` : agent.parentId === 'root' ? 'main agent' : 'another subagent';
+    const sender = parent ? actorName(parent) : agent.parentId === 'root' ? 'main agent' : 'another subagent';
     actor.element.querySelector('.sender').textContent = (agent.status === 'done' ? 'Back to ' : 'From ') + sender;
     actor.element.querySelector('.state').textContent = label;
     actor.element.dataset.tone = tone;

@@ -49,7 +49,8 @@ person read.
 | `read:workspaces` | names and repositories of the workspaces | `ListCollections` |
 | `read:sessions` | conversations: title, workspace, provider, model, status — not messages | `ListHistory` |
 | `read:attention` | what needs the person, as the Inbox shows it (the question or the last line) | `ListHistory` |
-| `read:subagents` | one conversation’s reported subagent relationships, status and timing | `ListSubagentActivity` for one conversation |
+| `read:subagents` | one conversation’s reported subagent relationships, status, timing and activity-tree truncation | `ListSubagentActivity` for one conversation |
+| `read:subagent-names` | task names, which may contain instruction excerpts | Adds names to `ListSubagentActivity` only when `read:subagents` is also approved |
 | `read:commands` | a conversation's command runs: title, state, exit — not output | `ListCommands` for one conversation |
 | `read:runtime` | workspace service, port and setup status | `GetWorkspaceRuntime` with script bodies and command output removed |
 | `read:pulls` | tracked PR titles, check results and status | `ListLinks` without changing poll rate |

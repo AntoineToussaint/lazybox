@@ -5361,8 +5361,12 @@ message SubagentActivity {
   string status = 3;
   int64 started_at_unix_millis = 4;
   int64 ended_at_unix_millis = 5;
+  // Only returned to the owner or with read:subagent-names; may quote instructions.
+  string name = 6;
 }
 message ListSubagentActivityResponse {
   repeated SubagentActivity agents = 1;
   string main_status = 2;
+  // The bounded activity snapshot omitted agents; not transcript completeness.
+  bool truncated = 3;
 }

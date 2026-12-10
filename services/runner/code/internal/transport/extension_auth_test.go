@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -240,6 +241,7 @@ grants: [read:subagents]
 		}
 		return len(got.Agents) == 2 && strings.HasSuffix(got.Agents[0].Id, ":first") && got.Agents[0].ParentId == "root" &&
 			strings.HasSuffix(got.Agents[1].Id, ":nested") && got.Agents[1].ParentId == got.Agents[0].Id && got.Agents[1].Status == "done" &&
+			got.Agents[0].Name == "" && got.Agents[1].Name == "" && !got.Truncated &&
 			got.Agents[1].StartedAtUnixMillis > 0 && got.Agents[1].EndedAtUnixMillis >= got.Agents[1].StartedAtUnixMillis
 	})
 	if _, err := f.client.SetExtensionEnabled(f.owner(t), &pb.SetExtensionEnabledRequest{Id: "theater", Enabled: false}); err != nil {
@@ -247,6 +249,36 @@ grants: [read:subagents]
 	}
 	if _, err := f.client.ListSubagentActivity(ext, req); status.Code(err) != codes.Unauthenticated {
 		t.Fatalf("a disabled extension still reads activity: %v", err)
+	}
+}
+
+func TestSubagentNamesNeedSeparateApprovalAndActivityReportsTruncation(t *testing.T) {
+	f := newPowerFixture(t, "")
+	panel := installExtension(t, f, "named-theater", `name: Named theater
+panels: [{id: stage, title: Stage}]
+grants: [read:subagents, read:subagent-names]
+`)
+	ext := bearer(timeout(t), panel.Credential)
+	req := &pb.SessionRequest{SessionId: f.session}
+	onlyNames := installExtension(t, f, "names-only", `name: Names only
+panels: [{id: stage, title: Stage}]
+grants: [read:subagent-names]
+`)
+	if _, err := f.client.ListSubagentActivity(bearer(timeout(t), onlyNames.Credential), req); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("names without activity permission: %v", err)
+	}
+	for i := 0; i < 260; i++ {
+		f.fake.Session.Events <- agent.Event{Type: "agent_status", AgentID: fmt.Sprintf("child-%d", i), ParentAgentID: "root", Status: "done", Name: "Check compatibility"}
+	}
+	until(t, "bounded activity did not report names and truncation", func() bool {
+		got, err := f.client.ListSubagentActivity(ext, req)
+		return err == nil && got.Truncated && len(got.Agents) > 0 && got.Agents[0].Name == "Check compatibility"
+	})
+	if _, err := f.client.SetExtensionEnabled(f.owner(t), &pb.SetExtensionEnabledRequest{Id: "named-theater", Enabled: false}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.client.ListSubagentActivity(ext, req); status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("revoked name access: %v", err)
 	}
 }
 

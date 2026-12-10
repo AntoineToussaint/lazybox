@@ -5,7 +5,7 @@ import type { FileLink } from './file-reference';
 import type { OpenModifiers } from './file-links';
 
 export type SubagentPanelMode = 'float' | 'dock';
-type PanelSelection = { agentId: string; mode: SubagentPanelMode; showInstructions?: boolean };
+type PanelSelection = { agentId: string; mode: SubagentPanelMode; showInstructions?: boolean; instructionsRequest?: number };
 const panelKey = (conversation: string) => `lazybox.background-work.panel.${conversation}`;
 function loadPanel(conversation: string): PanelSelection | null {
   if (!conversation) return null;
@@ -162,7 +162,7 @@ export class SubagentView {
   }
   openInstructions(id: string) {
     this.see(id);
-    this.savePanel({ agentId: id, mode: this.panel?.mode || 'dock', showInstructions: true });
+    this.savePanel({ agentId: id, mode: this.panel?.mode || 'dock', showInstructions: true, instructionsRequest: (this.panel?.instructionsRequest || 0) + 1 });
   }
   closePanel() { this.savePanel(null); }
   setMode(mode: SubagentPanelMode) { if (this.panel) this.savePanel({ ...this.panel, mode }); }

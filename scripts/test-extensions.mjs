@@ -724,6 +724,10 @@ async function agentTheater(browser) {
   const details = page.locator('.subagent-panel');
   await expect(details).toHaveAccessibleName('Sub-agent: Review regression coverage');
   await expect(details.locator('details[open]')).toContainText(nestedPrompt);
+  await details.getByText('Instructions', { exact: true }).click();
+  await expect(details.locator('.subagent-prompt')).not.toHaveAttribute('open');
+  await theater.getByRole('button', { name: 'Inspect Subagent 2' }).click();
+  await expect(details.locator('details[open]')).toContainText(nestedPrompt);
   await expect(details).not.toContainText('Review the input format for compatibility.');
   await f.extensions.handle('SetExtensionEnabled', { id: 'agent-theater', enabled: false });
   await expect(theater.getByText('Subagent 2', { exact: true })).not.toBeVisible();

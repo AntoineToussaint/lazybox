@@ -70,6 +70,19 @@ test('a heartbeat on an idle stream says Live, after a first connection and afte
   assert.deepEqual(statuses.filter(status => !status.startsWith('Disconnected')), ['Connecting', 'Live', 'Reconnecting', 'Live']);
 });
 
+test('a live event goes to its own callback, never moves the cursor, and is not a gap', async () => {
+  const received: bigint[] = [], live: string[] = [];
+  const control = new AbortController();
+  await follow(async function* (after) {
+    yield { cursor: after + 1n };
+    // At the last record's cursor: no record, and no replay gap either.
+    yield { cursor: after + 1n, live: true, text: 'preview' };
+    yield { cursor: after + 2n };
+  }, control.signal, event => received.push(event.cursor), () => {}, undefined, 4n, { live: event => live.push(event.text!) });
+  assert.deepEqual(received, [5n, 6n]);
+  assert.deepEqual(live, ['preview']);
+});
+
 // The stuck conversation of 2026-12-05: the window's stream stopped
 // delivering, without an error, at a record 72 h old. Its bar said "Writing ·
 // nothing new for 72h" and offered an Interrupt the Runner (idle) refused.

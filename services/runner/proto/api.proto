@@ -2281,6 +2281,9 @@ message WatchEventsRequest {
   // a live but idle conversation from a stream that never connected. A Runner
   // from before this field sends none.
   bool heartbeats = 4;
+  // Ask for live events too: a JournalEvent with `live` set for each, while
+  // the stream is open. A Runner from before this field sends none.
+  bool live_events = 5;
 }
 message JournalEvent {
   uint64 cursor = 1;
@@ -2296,6 +2299,14 @@ message JournalEvent {
   // `cursor` repeats the last record sent (0 before any). The reader is
   // caught up and the stream is alive.
   bool heartbeat = 7;
+  // A live event (WatchEventsRequest.live_events), not a record: `event` is
+  // a preview of what the agent is doing right now (a file edit's input while
+  // it is written: type "tool_input_live"), shown to the readers following
+  // the conversation as it is said. It is never journaled or replayed, so a
+  // reader that was not listening never sees it; the record it previews (the
+  // finished tool call) follows in the journal. `cursor` repeats the last
+  // record sent (0 before any).
+  bool live = 8;
 }
 // A page of a conversation's timeline (the records WatchEvents replays with
 // include_previous), read backward from `before`.

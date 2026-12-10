@@ -10,6 +10,7 @@ import { usePresentation, useSubagent, useSubagentView, type SubagentView } from
 import './subagents.css';
 import { contextMenu } from './ContextMenu';
 import { subagentItems, type SubagentMenuDetail } from './subagent-context-menu';
+import { ResultBody, resultViewSummary, useResultView } from './ResultView';
 
 const TIMELINE_STEP = 40;
 /** Steps an open card shows: the latest few; the panel and "Show all" show the rest. */
@@ -158,7 +159,9 @@ export function SubagentPrompt({ agent, open = false }: { agent: Subagent; open?
 /** How it ended, in a line, and what it handed back. */
 export function SubagentOutcome({ view, agent, status }: { view: SubagentView; agent: Subagent; status: SubagentStatus }) {
   const full = view.results.has(agent.id);
-  const preview = agent.result ? resultPreview(agent.result) : '';
+  // A result with a shape a view knows (findings, …) is shown by that view, and summed up by it.
+  const matched = useResultView(agent.result);
+  const preview = matched ? resultViewSummary(matched) : agent.result ? resultPreview(agent.result) : '';
   const word = status === 'stopped' ? (view.isStopping(agent) ? 'Stopped by you' : 'Stopped') : status === 'done' ? 'Done' : statusWord[status];
   const line = status === 'failed' ? agent.error || agent.summary || preview
     : status === 'unreported' ? preview || agent.summary || (view.gone.has(agent.id) ? 'It was no longer running when you asked to stop it; how it ended was never reported.' : 'Its turn ended, and how it ended was never reported.')
@@ -166,7 +169,7 @@ export function SubagentOutcome({ view, agent, status }: { view: SubagentView; a
   return <div className="subagent-outcome" data-status={status}>
     <p><strong>{word}</strong>{line && <span className="subagent-outcome-text">{line}</span>}</p>
     {agent.result && <button type="button" className="subagent-link" aria-expanded={full} onClick={() => view.toggleResult(agent.id)}>{full ? 'Hide full result' : 'Show full result'}</button>}
-    {full && agent.result && <div className="subagent-result"><RichContent text={agent.result} onOpenFile={view.actions.openFile}/></div>}
+    {full && agent.result && <div className="subagent-result"><ResultBody text={agent.result} view={matched} actions={view.actions}/></div>}
   </div>;
 }
 

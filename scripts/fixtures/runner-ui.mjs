@@ -78,7 +78,9 @@ export async function startRunnerFixture() {
   // the conversation goes on in the next Runner. An event's `receipt` is the
   // record's, as the Runner sends a receipt.
   const frozenSessions=new Map();
-  const openEvents=id=>{const channel={events:[],clients:new Set(),done:false,push({receipt,...event},capturedAt){const record={cursor:String(this.events.length+1),event,...(receipt?{receipt}:{}),...(capturedAt?{capturedAt}:{})};this.events.push(record);for(const res of this.clients)res.write(frame({...record,retained:record.cursor}));},complete(){this.done=true;for(const res of this.clients)res.end(frame({},2));this.clients.clear();},cut(){for(const res of this.clients)res.end(frame({error:{code:'unavailable',message:'the Runner is restarting; reconnect'}},2));this.clients.clear();}};eventStreams.set(id,channel);return channel;};
+  const openEvents=id=>{const channel={events:[],clients:new Set(),done:false,push({receipt,...event},capturedAt){const record={cursor:String(this.events.length+1),event,...(receipt?{receipt}:{}),...(capturedAt?{capturedAt}:{})};this.events.push(record);for(const res of this.clients)res.write(frame({...record,retained:record.cursor}));},complete(){this.done=true;for(const res of this.clients)res.end(frame({},2));this.clients.clear();},
+    // A live event (a file edit being written): sent only to readers that asked (live_events), at the last record's cursor, never kept.
+    live(event){for(const res of this.clients)if(res.liveEvents)res.write(frame({cursor:String(this.events.length),live:true,event}));},cut(){for(const res of this.clients)res.end(frame({error:{code:'unavailable',message:'the Runner is restarting; reconnect'}},2));this.clients.clear();}};eventStreams.set(id,channel);return channel;};
   const collections = ['alpha', 'beta'].map((id, index) => ({ id, name: index ? 'Beta release' : 'Alpha feature', workId: id, root: `/fixture/collections/${id}`, state: 'ready', ownerExecutionId: `${id}-session`, members: ['api', 'web'].map((name, i) => ({ spec: { name, repositoryId: i ? 'frontend' : 'backend', baseRef: 'main', branch: `lazybox/${id}/${name}` }, path: `/fixture/collections/${id}/${name}`, baseCommit: (index ? 'b' : 'a').repeat(40), ready: true })) }));
   const pendingDeletions = new Map();
   // `unlisted`: sessions a test keeps out of the live list, as the Runner leaves out
@@ -1051,7 +1053,7 @@ actions:
       }
       case 'DeleteWorkspace': {const index=collections.findIndex(c=>c.id===body.collectionId);if(index<0||body.confirmName!==collections[index].name)return error('failed_precondition','Confirm name');if(collections[index].ownershipUncertain)return error('failed_precondition','Previous process ownership is unconfirmed; reconcile the workspace before deleting it.');if(!body.stopSessions||!body.discardChanges)return error('failed_precondition','Explicit cleanup consent required');mutations.push({method,body});const collection=collections.splice(index,1)[0];for(const s of sessions.filter(s=>s.collectionId===collection.id)){s.closed=true;s.status='stopped';}return json({collection:{...collection,state:'deleted'}});}
       case 'WatchEvents': {
-        const channel=eventStreams.get(body.sessionId);if(channel){res.writeHead(200,{'Content-Type':'application/connect+json'});res.flushHeaders();
+        const channel=eventStreams.get(body.sessionId);if(channel){res.writeHead(200,{'Content-Type':'application/connect+json'});res.flushHeaders();res.liveEvents=!!body.liveEvents;
           // Like the Runner, each replayed record says where the retained history ends.
           const head=String(channel.events.length);
           const backlog=channel.events.filter(event=>BigInt(event.cursor)>BigInt(body.after||0)).map(event=>({...event,retained:head}));

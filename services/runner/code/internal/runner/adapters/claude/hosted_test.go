@@ -119,3 +119,53 @@ func redeliver(t *testing.T, arguments string, after func(context.Context) (stri
 	t.Cleanup(func() { _ = again.Close() })
 	return runs, again
 }
+
+// A preview of an edit (agent.LiveToolInputEvent) the previous Runner received
+// but never acknowledged is not shown again after a restart: that moment has
+// passed, and its call is recorded in full. The next line is read at once.
+func TestRedeliveredLivePreviewIsSkipped(t *testing.T) {
+	root, err := os.MkdirTemp("", "lbx-claude-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ids, _ := sessionhost.Hosts(root)
+		for _, id := range ids {
+			_ = sessionhost.Stop(context.Background(), root, id)
+		}
+		_ = os.RemoveAll(root)
+	})
+	worker := filepath.Join(t.TempDir(), "worker.sh")
+	script := `read -r line
+printf '%s\n' '{"id":"lazybox-1","result":{"reference":"fixture-ref"}}'
+printf '%s\n' '{"method":"event","params":{"type":"tool_input_live","name":"Write","data":{"id":"call-1","name":"Write","offset":0,"delta":"{"}}}'
+printf '%s\n' '{"method":"event","params":{"type":"message_delta","text":"after"}}'
+while IFS= read -r line; do :; done
+`
+	if err = os.WriteFile(worker, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	a := Adapter{Node: "/bin/sh", Worker: worker}
+	session, err := a.Open(context.Background(), agent.Open{Cwd: t.TempDir(), Host: &agent.Hosting{Root: root}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	// The first Runner hears the preview, and goes away before acknowledging it.
+	if ev, err := session.Receive(ctx); err != nil || ev.Type != agent.LiveToolInputEvent {
+		t.Fatalf("first Runner: %+v %v", ev, err)
+	}
+	state := session.(agent.Durable).DurableState()
+	if err = session.(agent.Detacher).Detach(); err != nil {
+		t.Fatal(err)
+	}
+	again, err := a.Open(context.Background(), agent.Open{Cwd: t.TempDir(), Host: &agent.Hosting{Root: root, Attach: &agent.Attachment{State: state, Reference: "fixture-ref"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = again.Close() })
+	if ev, err := again.Receive(ctx); err != nil || ev.Type != "message_delta" || ev.Text != "after" {
+		t.Fatalf("after the restart: %+v %v, want the line after the preview", ev, err)
+	}
+}

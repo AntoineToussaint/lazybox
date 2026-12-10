@@ -15005,7 +15005,10 @@ type WatchEventsRequest struct {
 	// then one every 15 seconds while no record arrives. A reader can then tell
 	// a live but idle conversation from a stream that never connected. A Runner
 	// from before this field sends none.
-	Heartbeats    bool `protobuf:"varint,4,opt,name=heartbeats,proto3" json:"heartbeats,omitempty"`
+	Heartbeats bool `protobuf:"varint,4,opt,name=heartbeats,proto3" json:"heartbeats,omitempty"`
+	// Ask for live events too: a JournalEvent with `live` set for each, while
+	// the stream is open. A Runner from before this field sends none.
+	LiveEvents    bool `protobuf:"varint,5,opt,name=live_events,json=liveEvents,proto3" json:"live_events,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -15068,6 +15071,13 @@ func (x *WatchEventsRequest) GetHeartbeats() bool {
 	return false
 }
 
+func (x *WatchEventsRequest) GetLiveEvents() bool {
+	if x != nil {
+		return x.LiveEvents
+	}
+	return false
+}
+
 type JournalEvent struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	Cursor       uint64                 `protobuf:"varint,1,opt,name=cursor,proto3" json:"cursor,omitempty"`
@@ -15082,7 +15092,15 @@ type JournalEvent struct {
 	// A heartbeat (WatchEventsRequest.heartbeats), not a record: no event, and
 	// `cursor` repeats the last record sent (0 before any). The reader is
 	// caught up and the stream is alive.
-	Heartbeat     bool `protobuf:"varint,7,opt,name=heartbeat,proto3" json:"heartbeat,omitempty"`
+	Heartbeat bool `protobuf:"varint,7,opt,name=heartbeat,proto3" json:"heartbeat,omitempty"`
+	// A live event (WatchEventsRequest.live_events), not a record: `event` is
+	// a preview of what the agent is doing right now (a file edit's input while
+	// it is written: type "tool_input_live"), shown to the readers following
+	// the conversation as it is said. It is never journaled or replayed, so a
+	// reader that was not listening never sees it; the record it previews (the
+	// finished tool call) follows in the journal. `cursor` repeats the last
+	// record sent (0 before any).
+	Live          bool `protobuf:"varint,8,opt,name=live,proto3" json:"live,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -15162,6 +15180,13 @@ func (x *JournalEvent) GetRetained() uint64 {
 func (x *JournalEvent) GetHeartbeat() bool {
 	if x != nil {
 		return x.Heartbeat
+	}
+	return false
+}
+
+func (x *JournalEvent) GetLive() bool {
+	if x != nil {
+		return x.Live
 	}
 	return false
 }
@@ -45143,7 +45168,7 @@ const file_api_proto_rawDesc = "" +
 	"\bdelivery\x18\x02 \x01(\tR\bdelivery\x12\x1f\n" +
 	"\vprovider_id\x18\x03 \x01(\tR\n" +
 	"providerId\x12\x14\n" +
-	"\x05error\x18\x04 \x01(\tR\x05error\"\x94\x01\n" +
+	"\x05error\x18\x04 \x01(\tR\x05error\"\xb5\x01\n" +
 	"\x12WatchEventsRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x14\n" +
@@ -45151,7 +45176,9 @@ const file_api_proto_rawDesc = "" +
 	"\x10include_previous\x18\x03 \x01(\bR\x0fincludePrevious\x12\x1e\n" +
 	"\n" +
 	"heartbeats\x18\x04 \x01(\bR\n" +
-	"heartbeats\"\x8f\x02\n" +
+	"heartbeats\x12\x1f\n" +
+	"\vlive_events\x18\x05 \x01(\bR\n" +
+	"liveEvents\"\xa3\x02\n" +
 	"\fJournalEvent\x12\x16\n" +
 	"\x06cursor\x18\x01 \x01(\x04R\x06cursor\x12\x1f\n" +
 	"\vcaptured_at\x18\x02 \x01(\tR\n" +
@@ -45160,7 +45187,8 @@ const file_api_proto_rawDesc = "" +
 	"\areceipt\x18\x04 \x01(\v2\x19.lazybox.bench.v1.ReceiptR\areceipt\x12#\n" +
 	"\rmetadata_json\x18\x05 \x01(\fR\fmetadataJson\x12\x1a\n" +
 	"\bretained\x18\x06 \x01(\x04R\bretained\x12\x1c\n" +
-	"\theartbeat\x18\a \x01(\bR\theartbeat\"\xa3\x01\n" +
+	"\theartbeat\x18\a \x01(\bR\theartbeat\x12\x12\n" +
+	"\x04live\x18\b \x01(\bR\x04live\"\xa3\x01\n" +
 	"\x16ReadSessionTailRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x16\n" +

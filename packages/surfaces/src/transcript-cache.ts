@@ -3,6 +3,7 @@ import { foldTranscript, emptyTranscript, hasAcceptedMessage, type Transcript } 
 import type { JournalEvent } from '@lazybox/protocol';
 import type { Session } from '@lazybox/protocol';
 import { humanError } from './human-error';
+import { applyLiveInput, endLiveEdits, NO_LIVE_EDITS, settleLiveEdits, settlingRecords, type LiveEdits } from './live-edits';
 
 /** Initial mounted tail and the context around an explicit jump to a message. */
 export const INITIAL_MESSAGES=40,EARLIER_MESSAGES=60;
@@ -21,7 +22,9 @@ const FINAL=[Code.OutOfRange,Code.PermissionDenied,Code.FailedPrecondition,Code.
 export type ReplayProgress = { loaded: number; total: number };
 type Snapshot = Transcript & { status: string; error: string; loading: boolean; replay?: ReplayProgress;
  /** Only the latest turns are shown: the earlier history is still being read. `loading` stays set until it is in. */
- partial?: boolean };
+ partial?: boolean;
+ /** File edits the agent is writing now (live events: never in the journal), until their calls are recorded. */
+ live?: LiveEdits };
 /** A page's records are its cursors from `start`, one after another, as the live stream checks (client-core `follow`). */
 const contiguous=(events:readonly JournalEvent[],start:bigint)=>events.every((event,i)=>event.cursor===start+BigInt(i));
 const GAP='Replay gap: retained cursor is not contiguous';
@@ -66,11 +69,23 @@ export class ConversationReader {
   if(this.history)void this.complete(controller);
  }
  private follow(controller:AbortController){
-  void follow((after,signal)=>this.api.watchEvents({sessionId:this.id,after,includePrevious:true,heartbeats:true},{signal}),controller.signal,
+  void follow((after,signal)=>this.api.watchEvents({sessionId:this.id,after,includePrevious:true,heartbeats:true,liveEvents:true},{signal}),controller.signal,
    event=>{if(!controller.signal.aborted)this.receive(event);},
    status=>{if(!controller.signal.aborted)this.status(status);},
-   error=>{if(!controller.signal.aborted){this.flush();this.publish({error:humanError(error),loading:false});}},this.snapshot.cursor,{heartbeats:true});
+   error=>{if(!controller.signal.aborted){this.flush();this.publish({error:humanError(error),loading:false});}},this.snapshot.cursor,
+   {heartbeats:true,live:event=>{if(!controller.signal.aborted)this.receiveLive(event);}});
  }
+ // A file edit being written: shown at once, outside the transcript, until
+ // its call is recorded (flush settles it in the same render as the record).
+ private receiveLive(event:JournalEvent){
+  const e=event.event;
+  if(e?.type!=='tool_input_live'||(e.agentId&&e.agentId!=='root'))return;
+  let data:unknown;
+  try{data=JSON.parse(new TextDecoder().decode(e.providerDataJson));}catch{return;}
+  const live=this.snapshot.live??NO_LIVE_EDITS,next=applyLiveInput(live,data);
+  if(next!==live)this.publish({live:next});
+ }
+ private settling:JournalEvent[]=[];
  // Rebuild the exact projection in cursor order. Live events are already in
  // the Runner journal, so the preview does not need a second copy of them.
  private history?:Transcript;
@@ -105,7 +120,7 @@ export class ConversationReader {
    if(cursor===target){
     const exact=this.history;
     this.history=undefined;
-    this.snapshot={...exact,status:this.snapshot.status,error:this.snapshot.error,loading:false};
+    this.snapshot={...exact,status:this.snapshot.status,error:this.snapshot.error,loading:false,...(this.snapshot.live&&{live:this.snapshot.live})};
     this.listeners.forEach(listener=>listener());
     return;
    }
@@ -174,6 +189,7 @@ export class ConversationReader {
  private behind=false;
  private receive(event:JournalEvent){
   this.queue.push(event);
+  if(this.snapshot.live?.edits.length)this.settling.push(event);
   const bytes=inputSize(event);this.inputBytes+=bytes;this.queuedBytes+=bytes;
   this.retained=event.retained;
   if(this.queuedBytes>=PAGE_BYTES||this.queue.length>=512)this.foldQueue();
@@ -205,14 +221,23 @@ export class ConversationReader {
   this.foldQueue();
   const staged=this.staged,status=this.pendingStatus;
   this.staged=undefined;this.pendingStatus=undefined;this.flushed=Date.now();
-  if(staged)this.publish({...staged,...(this.history||this.retained>staged.cursor?{}:{loading:false}),replay:undefined,...(status?{status}:{})});
+  if(staged)this.publish({...staged,...(this.history||this.retained>staged.cursor?{}:{loading:false}),replay:undefined,...(status?{status}:{}),...this.settleLive()});
   else if(this.snapshot.replay)this.publish({replay:undefined});
  };
+ /** Previews whose calls the records just folded hold, ended. */
+ private settleLive():{live?:LiveEdits}{
+  const settling=this.settling;this.settling=[];
+  const live=this.snapshot.live;
+  if(!live?.edits.length||!settling.length)return {};
+  const {ids,ended}=settlingRecords(settling);
+  const next=ended?endLiveEdits(live):settleLiveEdits(live,ids);
+  return next===live?{}:{live:next};
+ }
  retry=()=>{
   this.controller?.abort();this.controller=undefined;
   clearTimeout(this.timer);this.timer=undefined;
   this.queue=[];this.staged=undefined;this.queuedBytes=0;this.inputBytes=0;
-  this.behind=false;this.pendingStatus=undefined;this.history=undefined;
+  this.behind=false;this.pendingStatus=undefined;this.history=undefined;this.settling=[];
   this.snapshot={...emptyTranscript(),error:'',loading:true,status:'Connecting'};
   this.listeners.forEach(listener=>listener());
   if(this.active)this.start();

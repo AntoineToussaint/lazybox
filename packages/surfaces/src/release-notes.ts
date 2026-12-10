@@ -9,11 +9,19 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
-    id: '2026-12-10.1',
+    id: '2026-12-10.2',
     date: '2026-12-10',
     title: 'Watch subagents work',
     items: [
       { title: 'Agent Theater', body: 'Install the extension to watch a conversation’s subagents start, delegate and finish. Select **Inspect** to open a subagent’s captured instructions and available results in the native viewer.' },
+    ],
+  },
+  {
+    id: '2026-12-10.1',
+    date: '2026-12-10',
+    title: 'Edits as they are written',
+    items: [
+      { title: 'Watch edits being written', body: 'While Claude writes a file, the conversation shows the change growing line by line under *Writing api/owner.go*, a caret on the line being written, instead of nothing until the call ends. It then settles into the edit\'s usual line; the file name opens the file. Codex\'s changes are revealed line by line as they land. Reduced motion turns the animation off.' },
     ],
   },
   {

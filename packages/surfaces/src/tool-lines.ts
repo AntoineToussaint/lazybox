@@ -41,7 +41,9 @@ export type ToolEntry = {
 };
 
 const object = (value: unknown): Record<string, any> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {};
-const STRING_LIMIT = 4000, OUTPUT_HEAD = 6000, OUTPUT_TAIL = 10000, PATCH_LIMIT = 12000;
+const STRING_LIMIT = 4000, OUTPUT_HEAD = 6000, OUTPUT_TAIL = 10000;
+/** The most of a change's patch kept per call (and shown of one being written, live-edits.ts). */
+export const PATCH_LIMIT = 12000;
 
 function boundStrings(value: unknown, depth = 0): unknown {
   if (typeof value === 'string') return value.length > STRING_LIMIT ? value.slice(0, STRING_LIMIT) + '\n[…]' : value;

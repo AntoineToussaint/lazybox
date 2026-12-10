@@ -23,9 +23,13 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
-## [2026-12-10.1] - 2026-12-10 · Watch subagents work
+## [2026-12-10.2] - 2026-12-10 · Watch subagents work
 
 - **Agent Theater** Install the extension to watch a conversation’s subagents start, delegate and finish. Select **Inspect** to open a subagent’s captured instructions and available results in the native viewer.
+
+## [2026-12-10.1] - 2026-12-10 · Edits as they are written
+
+- **Watch edits being written** While Claude writes a file, the conversation shows the change growing line by line under *Writing api/owner.go*, a caret on the line being written, instead of nothing until the call ends. It then settles into the edit's usual line; the file name opens the file. Codex's changes are revealed line by line as they land. Reduced motion turns the animation off.
 
 ## [2026-12-09.1] - 2026-12-09 · The agent browser in the installed app
 

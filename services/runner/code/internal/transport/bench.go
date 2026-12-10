@@ -691,8 +691,39 @@ func (s *Service) WatchEvents(r *pb.WatchEventsRequest, stream grpc.ServerStream
 	// stream says nothing else, and its reader could not tell it from one
 	// that never connected.
 	caughtUp := !r.Heartbeats
+	// Records, heartbeats and live events share the stream: one Send at a
+	// time, and `sent` is the last record sent, which a live event repeats.
+	var sendMu sync.Mutex
+	var sent uint64
+	send := func(w *pb.JournalEvent) error {
+		sendMu.Lock()
+		defer sendMu.Unlock()
+		if w.Live {
+			w.Cursor = sent
+		} else if !w.Heartbeat {
+			sent = w.Cursor
+		}
+		return stream.Send(w)
+	}
 	beat := func() error {
-		return stream.Send(&pb.JournalEvent{Cursor: cursor, Retained: max(retained, cursor), Heartbeat: true})
+		return send(&pb.JournalEvent{Cursor: cursor, Retained: max(retained, cursor), Heartbeat: true})
+	}
+	if runtime, ok := e.Engine.(liveRuntime); ok && r.LiveEvents {
+		// Live events (agent.Live) go to this reader while it follows, never
+		// from the journal. They end with the stream: Send is never called
+		// after this handler returns. A conversation that is not running
+		// (an archived attempt) says none.
+		live, stop := runtime.Live()
+		forward := make(chan struct{})
+		defer func() { stop(); <-forward }()
+		go func() {
+			defer close(forward)
+			for ev := range live {
+				if send(&pb.JournalEvent{Event: wireEvent(ev), Live: true}) != nil {
+					stop()
+				}
+			}
+		}()
 	}
 	if !caughtUp && cursor >= head() {
 		if err = beat(); err != nil {
@@ -748,7 +779,7 @@ func (s *Service) WatchEvents(r *pb.WatchEventsRequest, stream grpc.ServerStream
 		if err != nil {
 			return rpcError(err)
 		}
-		if err = stream.Send(w); err != nil {
+		if err = send(w); err != nil {
 			return err
 		}
 		cursor = record.Sequence
@@ -759,6 +790,11 @@ func (s *Service) WatchEvents(r *pb.WatchEventsRequest, stream grpc.ServerStream
 			caughtUp = true
 		}
 	}
+}
+
+// liveRuntime is a running conversation's engine, which says live events (engine.Live).
+type liveRuntime interface {
+	Live() (<-chan agent.Event, func())
 }
 
 // watchHeartbeat is how long a WatchEvents stream that asked for heartbeats

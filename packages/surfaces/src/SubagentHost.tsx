@@ -14,6 +14,8 @@ export function openReportedSubagent(target: InstructionsTarget): boolean {
   return !window.dispatchEvent(new CustomEvent(showSubagentInstructions, { detail: target, cancelable: true }));
 }
 import { SubagentView } from './subagent-view';
+import { composeInConversation } from './compose';
+import { showMenuNotice } from './ContextMenu';
 
 /**
  * One chat's sub-agent presentation, kept current with its transcript and
@@ -49,6 +51,8 @@ export function useSubagentHost({ api, sessionID, session, index, revealMessage,
   view.setIndex(index);
   view.actions = {
     revealMessage, openFile,
+    // As the review tray and "Quote in reply" do: into the message box, never sent for the person.
+    compose: text => { if (!composeInConversation({ sessionId: sessionID, text, api })) showMenuNotice('It appears in the message box when this conversation can take a message'); },
     stop: async agentId => {
       try { await api.apply({ sessionId: sessionID, operationId: crypto.randomUUID(), operation: { case: 'stopAgent', value: { agentId } } }); return 'stopping'; }
       catch (error) {

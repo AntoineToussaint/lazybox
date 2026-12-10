@@ -28,11 +28,21 @@ fixture.artifacts.agentPut({collectionId:'alpha',sessionId:'alpha-session',kind:
 Object.assign(fixture.sessions.find(item => item.id === 'beta-session'), {title:'Review the migration plan',status:'waiting_input',pending:[{type:'question',requestId:'migration',text:'Which schema should we deploy?'}]});
 const conversation = fixture.sessions.find(s => s.id === 'alpha-session');
 if (process.argv.includes('mission-planning')) conversation.workflow = 'plan';
+const minutesAgo = n => Date.now() - n * 60_000;
 conversation.agents = [
   { id: 'root', status: 'running' },
-  { id: 'review', parentId: 'root', name: 'Check parser compatibility', status: 'done' },
-  { id: 'tests', parentId: 'review', name: 'Inspect regression coverage', status: 'done' },
-  { id: 'docs', parentId: 'root', name: 'Review release notes', status: 'running' },
+  { id: 'review', parentId: 'root', name: 'Check parser compatibility', status: 'done', agentType: 'Explore',
+    brief: 'Review the input format for compatibility with the v2 tokenizer.',
+    outcome: 'The format is compatible; only the BOM-led files need a follow-up.',
+    turnStartedAtUnixMillis: minutesAgo(9), turnEndedAtUnixMillis: minutesAgo(4) },
+  { id: 'tests', parentId: 'review', name: 'Inspect regression coverage', status: 'done', agentType: 'general-purpose',
+    brief: 'List the regression cases the parser change leaves uncovered.',
+    outcome: 'Two cases are missing: empty input and a BOM-led file.',
+    turnStartedAtUnixMillis: minutesAgo(7), turnEndedAtUnixMillis: minutesAgo(5) },
+  { id: 'docs', parentId: 'root', name: 'Review release notes', status: 'running', agentType: 'Explore',
+    brief: 'Read the draft release notes and flag anything the parser change contradicts.',
+    detail: 'Comparing CHANGELOG.md against the merged parser commits.',
+    phase: 'tool', tool: 'Grep', turnStartedAtUnixMillis: minutesAgo(2) },
 ];
 fixture.missions.seedPlanned({ title: 'Storage migration', tasks: [{ id: 'schema', title: 'Migrate the schema' }, { id: 'verify', title: 'Verify the restored data', dependsOn: ['schema'] }],
   attempts: [{ taskId: 'schema', status: 'running', sessionId: 'beta-session' }] });

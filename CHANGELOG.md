@@ -23,6 +23,10 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-10.3] - 2026-12-10 · The theater quotes the conversation
+
+- **Read what each subagent was told and answered** Agent Theater now quotes, for every subagent, the brief it was given, its type, what it is doing right now (the running tool, its latest progress line and a live duration) and the outcome it reported back — click a quote to read all of it. The header tallies working, done and failed. The approval sheet's task-name access now covers all these quoted texts.
+
 ## [2026-12-10.2] - 2026-12-10 · Watch subagents work
 
 - **Agent Theater** Install the extension to watch a conversation’s subagents start, delegate and finish. Select **Inspect** to open a subagent’s captured instructions and available results in the native viewer.

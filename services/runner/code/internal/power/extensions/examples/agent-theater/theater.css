@@ -3,23 +3,24 @@ main { max-inline-size: 66rem; margin: auto; padding: clamp(.75rem, 3vw, 1.75rem
 header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin-block-end: 1rem; }
 header p { margin: 0; color: var(--text-muted); }
 #stage {
-  padding: clamp(.75rem, 3vw, 1.75rem);
+  padding: clamp(.75rem, 2.5vw, 1.5rem);
   border: 1px solid var(--line);
   border-radius: 1rem;
   background: radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 24rem), var(--surface);
 }
 .lead, .desk { display: flex; align-items: center; gap: .8rem; }
-.lead { min-block-size: 3.6rem; justify-content: center; color: var(--accent); }
-#cast, .children { display: grid; gap: .75rem; padding: 0; margin: 0; list-style: none; }
-#cast { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16.5rem), 1fr)); align-items: start; }
+.lead { min-block-size: 3rem; justify-content: center; color: var(--accent); }
+.lead .state { color: var(--text-muted); }
+#cast, .children { display: grid; gap: .6rem; padding: 0; margin: 0; list-style: none; }
+#cast { grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); align-items: start; }
 .children { border-inline-start: 1px solid var(--line); margin-inline-start: .8rem; padding-inline-start: .55rem; }
 .children[hidden] { display: none; }
 #cast li { min-inline-size: 0; --signal-color: var(--accent); }
 #cast li[data-tone="good"] { --signal-color: var(--ok); }
 #cast li[data-tone="warn"] { --signal-color: var(--warn); }
 #cast li[data-tone="bad"] { --signal-color: var(--danger); }
-.exchange { display: flex; flex-direction: column; align-items: center; gap: .25rem; min-block-size: 2.7rem; padding-block-end: .45rem; text-align: center; color: var(--text-muted); font-size: .8rem; }
-.signal { position: relative; display: block; block-size: 1.25rem; inline-size: 2px; background: var(--line); }
+.exchange { display: flex; flex-direction: column; align-items: center; gap: .2rem; min-block-size: 2.1rem; padding-block-end: .3rem; text-align: center; color: var(--text-muted); font-size: .8rem; }
+.signal { position: relative; display: block; block-size: 1.1rem; inline-size: 2px; background: var(--line); }
 .signal::after { content: ""; position: absolute; inset-inline-start: -2px; inline-size: 6px; block-size: 6px; border-radius: 2px; background: var(--signal-color); opacity: 0; }
 [data-cue="outbound"] > .exchange > .signal::after { animation: relay .9s ease-in-out 2; }
 [data-cue="inbound"] > .exchange > .signal::after { animation: relay .9s ease-in-out 2 reverse; }
@@ -28,23 +29,46 @@ header p { margin: 0; color: var(--text-muted); }
   25%, 75% { opacity: 1; }
   100% { transform: translateY(1rem); opacity: 0; }
 }
-.desk { min-block-size: 4.5rem; padding: .65rem .75rem; border: 1px solid var(--line); border-block-end: .22rem solid var(--signal-color); border-radius: .65rem; background: var(--surface-raised); }
-.desk { flex-wrap: wrap; }
+.desk { padding: .55rem .7rem; border: 1px solid var(--line); border-block-end: .22rem solid var(--signal-color); border-radius: .65rem; background: var(--surface-raised); flex-wrap: wrap; }
 .inspect { margin-inline-start: auto; }
 .desk > div { min-inline-size: 0; flex: 1; overflow-wrap: anywhere; }
 .desk strong, .state { display: block; }
-.state { color: var(--text-muted); }
+.desk .type { display: inline-block; margin-inline-start: .45rem; padding: 0 .4rem; border: 1px solid var(--line); border-radius: .5rem; color: var(--text-muted); font-size: .72rem; vertical-align: .08rem; }
+.desk .type:empty { display: none; }
+.desk strong { display: inline; }
+.state { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+/* The words that travel: the brief down to the agent, the outcome back up.
+   Clamped to a few lines; the person's click shows the whole text. */
+.quote {
+  display: block; inline-size: 100%; margin: 0 0 .3rem; padding: .15rem .25rem; border: 0; background: none;
+  color: var(--text-muted); font: inherit; font-size: .84rem; text-align: start; cursor: pointer;
+  overflow-wrap: anywhere; white-space: pre-line;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.quote.open { -webkit-line-clamp: unset; }
+.quote:hover { color: var(--text); }
+.quote[hidden] { display: none; }
+.quote::before { font-size: .9rem; }
+.brief::before { content: "⟩ "; color: var(--accent); }
+.outcome { margin-block-start: .3rem; color: var(--text); }
+.outcome::before { content: "⟨ "; color: var(--signal-color); }
+li[data-tone="bad"] > .outcome { color: var(--danger); }
+/* The latest progress line while it works. */
+.detail { margin: .3rem 0 0; padding-inline-start: .25rem; color: var(--text-muted); font-size: .84rem; font-style: italic; overflow-wrap: anywhere; }
+.detail::before { content: "⚙ "; font-style: normal; }
+li[data-working] > .detail { animation: settle 2.4s ease-in-out infinite; }
+@keyframes settle { 50% { opacity: .55; } }
 .robot {
-  position: relative; flex: 0 0 2.4rem; block-size: 1.8rem; border: 2px solid currentColor; border-radius: .5rem;
+  position: relative; flex: 0 0 2.1rem; block-size: 1.6rem; border: 2px solid currentColor; border-radius: .5rem;
   background: var(--surface); color: var(--signal-color, var(--accent));
 }
 .robot::before { content: ""; position: absolute; inset: -.45rem auto auto calc(50% - 1px); inline-size: 2px; block-size: .36rem; background: currentColor; }
 .robot::after {
-  content: ""; position: absolute; inset: .55rem auto auto .48rem; inline-size: .22rem; block-size: .32rem;
-  background: currentColor; box-shadow: .68rem 0 currentColor;
+  content: ""; position: absolute; inset: .48rem auto auto .42rem; inline-size: .22rem; block-size: .32rem;
+  background: currentColor; box-shadow: .6rem 0 currentColor;
 }
 .lead[data-working] > .robot::after, li[data-working] > .desk > .robot::after { animation: blink 3.6s steps(1, end) infinite; }
 @keyframes blink { 94%, 98% { transform: scaleY(.2); } 96%, 100% { transform: scaleY(1); } }
 @media (prefers-reduced-motion: reduce) {
-  .robot::after, .signal::after { animation: none !important; }
+  .robot::after, .signal::after, .detail { animation: none !important; }
 }

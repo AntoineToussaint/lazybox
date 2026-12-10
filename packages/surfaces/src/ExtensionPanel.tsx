@@ -266,8 +266,12 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
       },
       'subagents.focused': async () => {
         const { sessionId, agents, mainStatus, truncated } = await focusedActivity();
+        // The Runner already withholds the quoted texts from a panel without
+        // read:subagent-names; this mirrors that rule for a client fake.
+        const quoted = session.grants.includes('read:subagent-names');
         return { sessionId, mainStatus, truncated, agents: agents.map(a => ({ id: a.id, parentId: a.parentId, status: a.status,
-          name: session.grants.includes('read:subagent-names') ? a.name : '',
+          agentType: a.agentType, phase: a.phase, tool: a.tool,
+          name: quoted ? a.name : '', brief: quoted ? a.brief : '', detail: quoted ? a.detail : '', outcome: quoted ? a.outcome : '',
           startedAt: Number(a.startedAtUnixMillis), endedAt: Number(a.endedAtUnixMillis) })) };
       },
       'subagents.open': async params => {

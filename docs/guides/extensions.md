@@ -183,10 +183,14 @@ reference](../reference/extensions.md). How it is kept safe:
 ### Agent Theater
 
 Install and enable **Agent Theater** once. Beside a conversation, choose **Panels → Agent Theater**, or press **⌘K**, search “Agent Theater” and choose **Open Agent Theater**. Its panel stays in your saved workspace layout until you close it; the same command brings it back.
-It follows the panel’s conversation and shows task names, who delegated to whom and the latest reported
-status. **Inspect** opens the captured instructions and available replies in
-Lazybox’s subagent viewer, reopening Instructions on every inspection. Names
-may quote instructions, so the approval sheet asks for task-name access separately.
+It follows the panel’s conversation and shows, for each subagent, who delegated
+to it, the brief it was given (click the quote to read all of it), its type, what
+it is doing right now (status, the running tool and its latest progress line, with
+a live duration), and the outcome it reported back when it finished. **Inspect**
+opens the captured instructions and available replies in Lazybox’s subagent
+viewer, reopening Instructions on every inspection. The quoted texts — names,
+briefs, progress lines and outcomes — excerpt instructions and reports, so the
+approval sheet asks for that access separately.
 The panel reports when the Runner’s bounded activity snapshot has omitted agents.
 Its animations follow reported state; polling can miss very brief transitions.
 If the transcript is in a separate window, open the subagent from **Background work** there.

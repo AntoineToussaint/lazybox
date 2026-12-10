@@ -31,11 +31,14 @@
       <span class="signal" aria-hidden="true"></span>
       <span class="sender"></span>
     </div>
+    <button type="button" class="quote brief" hidden aria-expanded="false" title="The brief it was given — click to show all of it"></button>
     <div class="desk">
       <span class="robot" aria-hidden="true"></span>
-      <div><strong class="name"></strong><span class="state"></span></div>
+      <div><strong class="name"></strong><span class="type"></span><span class="state"></span></div>
       <button type="button" class="inspect">Inspect</button>
     </div>
+    <p class="detail" hidden></p>
+    <button type="button" class="quote outcome" hidden aria-expanded="false" title="What it reported back — click to show all of it"></button>
     <ul class="children" hidden></ul>
   </li>
 </template>

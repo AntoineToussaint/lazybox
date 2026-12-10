@@ -274,12 +274,16 @@ export type RunnerClient = ReturnType<typeof createClient<typeof RunnerService>>
 // before heartbeats is recognised by its streams, two cut in a row for silence
 // without one heartbeat, and after that only a stream that sent a heartbeat is
 // watched. Without `heartbeats` (output streams), only a heartbeat arms it.
-export async function follow<T extends { cursor: bigint; heartbeat?: boolean }>(
+//
+// `live`: the caller asked for live events (WatchEvents with `live_events`).
+// Each is no record either: it goes to `live` as it arrives, never moves the
+// cursor, and is never asked for again after a reconnect.
+export async function follow<T extends { cursor: bigint; heartbeat?: boolean; live?: boolean }>(
   open: (after: bigint, signal: AbortSignal) => AsyncIterable<T>,
   signal: AbortSignal, receive: (event: T) => void, status: (value: string) => void,
   failed?: (error: ConnectError) => void,
   initialCursor = 0n,
-  { delay = reconnectDelay, quietLimit = QUIET_STREAM_LIMIT, heartbeats = false }: { delay?: (failures: number) => number; quietLimit?: number; heartbeats?: boolean } = {},
+  { delay = reconnectDelay, quietLimit = QUIET_STREAM_LIMIT, heartbeats = false, live }: { delay?: (failures: number) => number; quietLimit?: number; heartbeats?: boolean; live?: (event: T) => void } = {},
 ) {
   let after = initialCursor;
   let firstAttempt = true;
@@ -308,6 +312,7 @@ export async function follow<T extends { cursor: bigint; heartbeat?: boolean }>(
         failures = 0;
         watchdog.heard(!!event.heartbeat);
         if (event.heartbeat) { beat = true; sendsHeartbeats = true; silentCuts = 0; if (signal.aborted) return; status('Live'); continue; }
+        if (event.live) { if (signal.aborted) return; live?.(event); continue; }
         if (event.cursor <= after) continue;
         if (event.cursor !== after + 1n) throw new ConnectError('Replay gap: retained cursor is not contiguous', Code.OutOfRange);
         if (signal.aborted) return;

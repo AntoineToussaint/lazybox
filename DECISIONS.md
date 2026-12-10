@@ -320,3 +320,14 @@ The legacy RPCs and messages stay in `api.proto`, deprecated, and `contracts/run
 - **Reopen if:** legacy history must be shown again. The logs are still on disk, and the reader is in history (removed in this change).
 
 [Legacy missions](MISSIONS.md#legacy-missions-retired)
+
+## Live events: previews that are never journaled
+
+2026-12-10. A file edit's input while Claude writes it (`tool_input_live`) is the first **live event**: a preview for whoever follows the conversation at that moment, never a record.
+
+- **Path:** the Claude worker forwards the `input_json_delta` chunks of the main agent's `Edit`, `MultiEdit` and `Write` calls, at most one event per 100 ms and 64 KiB per call (`workers/claude-sdk/src/live-input.ts`). The engine hands them to its live readers (`engine/live.go`) and acknowledges their lines without journaling, saving or observing them; a reader that falls behind loses the newest, never holds the agent up. A preview the session host redelivers after a Runner restart is dropped by the adapter.
+- **Wire:** `WatchEventsRequest.live_events` asks for them; each arrives as a `JournalEvent` with `live` set and `cursor` repeating the last record sent, like a heartbeat. Both fields are additive: `buf breaking` passes against `contracts/runner-v1.binpb` unchanged, a Runner from before them sends none, and a client from before them never asks.
+- **Why not journal them:** the finished call's `tool_call` already carries the whole input, so journaling the chunks would store every edit twice and replay a preview nobody can watch any more. `ReadSessionTail` and replays are unchanged.
+- **Reopen if:** a preview must survive a reconnect (the reader then shows the edit only once it is recorded), or another provider streams tool input.
+
+[Activity detail](docs/guides/activity-detail.md#edits-as-they-are-written)

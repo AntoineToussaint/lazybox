@@ -13,7 +13,7 @@ import { revealMessage, useRevealRequests, type RevealMessageRequest } from './a
 import { useBackgroundRunning } from './SubagentTray';
 import { PinnedPrompt, PromptNavigator } from './PromptNavigator';
 import { RequestCard } from './session-parts';
-import { ToolLineContext } from './ToolLine';
+import { LiveEditLines, ToolLineContext } from './ToolLine';
 import { latestPlanId, type ActivityDetail } from './tool-lines';
 import { exitFault, faultSentence, transportFault } from './subscription-model';
 import type { useChatScroll } from './useChatScroll';
@@ -128,7 +128,7 @@ export function MessageArea({ api, session, sessionID, transcript, scroll, spoke
           {!transcript.loading && !transcript.error && !spoken && <EmptyConversation agentName={agentName}/>}
           {/* Unmounted history keeps its height: the scrollbar covers the whole conversation. */}
           {spoken && <div className="history-space" aria-hidden="true" ref={scroll.beforeRef} style={{ height: scroll.before }}/>}
-          <MessageScopeProvider scope={artifactScope}><RememberChipsContext.Provider value={rememberChips}><ToolLineContext.Provider value={toolScope}><ConversationSourceContext.Provider value={onOpenHandoff && handoffWorkspace ? openSource : undefined}><MessageList conversationId={session?.conversationId || sessionID} key={session?.conversationId || sessionID} messages={spoken ? conversation : []} visible={scroll.visibleMessages} end={scroll.end} agentName={agentName} onOpenFile={onOpenFile} onShowEarlier={scroll.showEarlier} nameFor={nameFor} checkpoints={checkpoints} sessionId={sessionID} onReveal={scroll.revealMessage} onHandoff={onHandoff} onBranch={onBranch} onEdit={onEdit} detail={detail} alwaysShowTime={alwaysShowTime} loadingEarlier={transcript.partial && transcript.loading}/></ConversationSourceContext.Provider></ToolLineContext.Provider></RememberChipsContext.Provider></MessageScopeProvider>
+          <MessageScopeProvider scope={artifactScope}><RememberChipsContext.Provider value={rememberChips}><ToolLineContext.Provider value={toolScope}><ConversationSourceContext.Provider value={onOpenHandoff && handoffWorkspace ? openSource : undefined}><MessageList conversationId={session?.conversationId || sessionID} key={session?.conversationId || sessionID} messages={spoken ? conversation : []} visible={scroll.visibleMessages} end={scroll.end} agentName={agentName} onOpenFile={onOpenFile} onShowEarlier={scroll.showEarlier} nameFor={nameFor} checkpoints={checkpoints} sessionId={sessionID} onReveal={scroll.revealMessage} onHandoff={onHandoff} onBranch={onBranch} onEdit={onEdit} detail={detail} alwaysShowTime={alwaysShowTime} loadingEarlier={transcript.partial && transcript.loading}/></ConversationSourceContext.Provider>{spoken && scroll.end >= conversation.length && <LiveEditLines edits={transcript.live?.edits}/>}</ToolLineContext.Provider></RememberChipsContext.Provider></MessageScopeProvider>
           {scroll.end<conversation.length && <button type="button" className="show-earlier" onClick={scroll.showLater}>Show later messages</button>}
           {spoken && <div className="history-space" aria-hidden="true" ref={scroll.afterRef} style={{ height: scroll.after }}/>}
           {session?.fault && !limited && <FaultBanner key={JSON.stringify([sessionID, session.fault, conversation.findLast(message => message.type === 'failure')?.id])} onContinueTurn={onContinueTurn} api={api} session={session} sessionID={sessionID} onError={onError}/>}

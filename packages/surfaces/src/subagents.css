@@ -116,10 +116,12 @@
 .subagent-tray-root{display:inline-flex;align-items:center;gap:8px;flex:none;white-space:nowrap}
 .subagent-tray-count{flex:none;color:var(--text-subtle);white-space:nowrap}
 .subagent-tray-root+.subagent-tray-count::before{content:'·';margin-right:10px;color:var(--text-disabled)}
-/* Every running chip stays visible: chips shrink to an ellipsis, then wrap to another row, never scroll away out of sight. */
-.subagent-chips{display:flex;flex-wrap:wrap;gap:6px;min-width:0;flex:1;padding:1px}
+/* Chips wrap to a second row rather than run past the edge cut mid-word, and beyond two rows the row scrolls, with its
+   scrollbar showing: many chips never take the chat's room. Each chip starts from the same width (its name ends in an
+   ellipsis when longer), so a clock ticking from 59s to 1m 0s never moves a chip to another row. */
+.subagent-chips{--chip-row:calc(26px * var(--text-scale));display:flex;flex-wrap:wrap;gap:6px;min-width:0;flex:1;padding:1px;max-height:calc(2 * var(--chip-row) + 8px);overflow-y:auto}
 /* The pill is the item, so a chip's stop button sits inside it, not loose between two chips. */
-.subagent-chip-item{display:inline-flex;align-items:center;gap:1px;flex:0 1 auto;min-width:96px;max-width:300px;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface-hover)}
+.subagent-chip-item{display:inline-flex;align-items:center;gap:1px;flex:1 1 160px;min-width:96px;max-width:300px;height:var(--chip-row);box-sizing:border-box;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface-hover)}
 .subagent-chip-item:hover,.subagent-chip-item:focus-within{border-color:var(--accent-line)}
 .subagent-chip-item>.subagent-stop[data-compact]{margin-right:3px}
 .embedded-chat .subagent-chip,.subagent-chip{display:inline-flex;align-items:center;gap:7px;flex:1 1 auto;min-width:0;padding:4px 10px!important;border:0!important;border-radius:999px!important;background:transparent!important;color:var(--text-soft)!important;font-size:calc(11.5px * var(--text-scale))!important;font-weight:400!important}
@@ -220,7 +222,7 @@
   .subagent-body{padding-inline:8px}
   .subagent-body .tool-details{margin-left:8px}
 }
-/* Narrow and phone layouts: the tray scrolls. */
+/* Narrow and phone layouts: smaller chips, the same two rows at most. */
 @media (max-width:720px){
   .subagent-tray{padding:6px 12px;gap:8px}
   .subagent-tray-root{display:none}

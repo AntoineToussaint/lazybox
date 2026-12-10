@@ -443,7 +443,7 @@ try{
  await expect(page.getByRole('dialog',{name:'Background work',exact:true}).locator('li[data-id]')).toHaveCount(1);
  await page.keyboard.press('Escape');
 
- // Phone width: the tray scrolls, a panel covers the chat as a sheet.
+ // Phone width: the tray keeps to two rows of chips, a panel covers the chat as a sheet.
  await page.setViewportSize({width:390,height:844});
  await expect(tray.locator('.subagent-chip').first()).toBeVisible();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'no horizontal page scroll');

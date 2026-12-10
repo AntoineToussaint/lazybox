@@ -1,8 +1,10 @@
-// Fixture only: several sub-agents with long names run in the background of a
-// chat too narrow for all their chips on one line. Every chip stays in sight
-// (shrunk to an ellipsis, then on another row; never scrolled out of view or cut
-// mid-word), chips never overlap, and each chip's stop button sits inside its
-// own chip rather than loose between two. WebKit (the desktop engine) and Chromium.
+// Fixture only: many sub-agents, some with long names, run in the background of
+// a chat too narrow for their chips on one line. Chips wrap to a second row and,
+// beyond two rows, the row scrolls (never cut at the edge, never taking the
+// chat's room); in sight, chips never overlap or hide one another; the pill is
+// the chip item, so each stop button sits inside its own chip; and a clock
+// ticking past a minute moves no chip. At 1000, 760 and 390 (phone) px, in
+// WebKit (the desktop engine) and Chromium.
 import {testViteCache,createServer} from './fixtures/vite-cache.mjs';
 import react from '@vitejs/plugin-react';
 import {webkit,chromium,expect} from './fixtures/playwright.mjs';
@@ -11,7 +13,7 @@ import assert from 'node:assert/strict';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
 import {collectPageErrors,drainPageErrors} from './fixtures/page-errors.mjs';
 
-const NAMES=['Dependabot pull requests and dependency upgrades','Relocate installed workspaces to another folder','Findings view for structured skill results'];
+const NAMES=['Dependabot pull requests and dependency upgrades','Relocate installed workspaces to another folder','Findings view for structured skill results','Lint','Tests','Docs','Review the API','Map the routes','Check types','Bench'];
 
 async function run(name,engine){
  const f=await startRunnerFixture();
@@ -31,36 +33,54 @@ async function run(name,engine){
  try{
   await server.listen();browser=await engine.launch({headless:true});
   const page=await browser.newPage({viewport:{width:1000,height:800}});page.setDefaultTimeout(15000);
+  await page.clock.install({time:now});
   const errors=[];await collectPageErrors(page,errors);
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=${session.id}#token=${f.token}`);
   const tray=page.locator('.embedded-chat:visible .subagent-tray').first();
   await expect(tray.locator('.subagent-chip-item')).toHaveCount(NAMES.length);
-  for(const width of [1000,760]){
-   await page.setViewportSize({width,height:800});
-   const boxes=await tray.evaluate(node=>{
-    const chips=node.querySelector('.subagent-chips').getBoundingClientRect();
-    return [...node.querySelectorAll('.subagent-chip-item')].map(item=>{
-     const box=item.getBoundingClientRect(),name=item.querySelector('.subagent-chip-name'),stop=item.querySelector('.subagent-stop');
-     const at=document.elementFromPoint(box.left+box.width/2,box.top+box.height/2);
-     return {box:[box.left,box.top,box.right,box.bottom],inside:box.left>=chips.left-1&&box.right<=chips.right+1,onTop:item.contains(at),
-      ellipsis:name&&name.scrollWidth>name.clientWidth?getComputedStyle(name).textOverflow:'fits',
-      stop:stop&&(()=>{const s=stop.getBoundingClientRect();return s.left>=box.left-1&&s.right<=box.right+1&&s.top>=box.top-1&&s.bottom<=box.bottom+1;})()};
-    });
+  const layout=()=>tray.evaluate(node=>{
+   const row=node.querySelector('.subagent-chips'),chips=row.getBoundingClientRect(),style=getComputedStyle(row);
+   const items=[...node.querySelectorAll('.subagent-chip-item')].map(item=>{
+    const box=item.getBoundingClientRect(),name=item.querySelector('.subagent-chip-name'),stop=item.querySelector('.subagent-stop'),chip=item.querySelector('.subagent-chip');
+    const shown=box.top>=chips.top-1&&box.bottom<=chips.bottom+1;
+    const at=shown?document.elementFromPoint(box.left+box.width/2,box.top+box.height/2):null;
+    return {box:[box.left,box.top,box.right,box.bottom],shown,inside:box.left>=chips.left-1&&box.right<=chips.right+1,onTop:!shown||item.contains(at),
+     ellipsis:name&&name.scrollWidth>name.clientWidth?getComputedStyle(name).textOverflow:'fits',
+     pill:parseFloat(getComputedStyle(item).borderTopWidth)>=1&&parseFloat(getComputedStyle(item).borderTopLeftRadius)>=8,
+     chipBorder:parseFloat(getComputedStyle(chip).borderTopWidth),
+     stop:stop&&(()=>{const s=stop.getBoundingClientRect();return s.left>=box.left-1&&s.right<=box.right+1&&s.top>=box.top-1&&s.bottom<=box.bottom+1;})()};
    });
-   boxes.forEach((b,i)=>{
-    assert.ok(b.inside,`${name} ${width}px: chip ${i} lies inside the chip row, not scrolled or cut off (${b.box})`);
-    assert.ok(b.onTop,`${name} ${width}px: chip ${i} is visible, nothing covers it`);
+   return {items,height:chips.height,row:items[0]?items[0].box[3]-items[0].box[1]:0,scrolls:row.scrollHeight>row.clientHeight+1,overflowY:style.overflowY};
+  });
+  for(const width of [1000,760,390]){
+   await page.setViewportSize({width,height:800});
+   const {items,height,row,scrolls,overflowY}=await layout();
+   assert.ok(height<=2*row+6+8+2,`${name} ${width}px: at most two rows of chips (${height}px for ${row}px chips)`);
+   assert.ok(scrolls&&overflowY==='auto',`${name} ${width}px: chips beyond two rows scroll in their row (${overflowY})`);
+   items.forEach((b,i)=>{
+    assert.ok(b.inside,`${name} ${width}px: chip ${i} lies inside the chip row, not cut off at its edge (${b.box})`);
+    assert.ok(b.onTop,`${name} ${width}px: chip ${i} in sight is not covered`);
     assert.ok(b.ellipsis==='fits'||b.ellipsis==='ellipsis',`${name} ${width}px: a long name ends in an ellipsis, got ${b.ellipsis}`);
+    assert.ok(b.pill&&b.chipBorder===0,`${name} ${width}px: the pill is chip ${i}'s item (border on the item, none on the button)`);
     if(b.stop!==null)assert.ok(b.stop,`${name} ${width}px: chip ${i}'s stop button sits inside its chip`);
    });
-   for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++){
-    const [a,b]=[boxes[i].box,boxes[j].box];
+   const shown=items.filter(b=>b.shown);
+   for(let i=0;i<shown.length;i++)for(let j=i+1;j<shown.length;j++){
+    const [a,b]=[shown[i].box,shown[j].box];
     assert.ok(a[2]<=b[0]+1||b[2]<=a[0]+1||a[3]<=b[1]+1||b[3]<=a[1]+1,`${name} ${width}px: chips ${i} and ${j} overlap`);
    }
+   // The last chip is there to scroll to.
+   const last=tray.locator('.subagent-chip-item').last();await last.scrollIntoViewIfNeeded();await expect(last).toBeInViewport();
+   await tray.locator('.subagent-chips').evaluate(node=>{node.scrollTop=0;});
+   // Clocks tick past a minute: no chip changes row or place.
+   const before=(await layout()).items.map(b=>b.box);
+   await page.clock.fastForward(61_000);
+   await expect(tray.locator('.subagent-chip time').first()).not.toHaveText(/^\d+s$/);
+   assert.deepEqual((await layout()).items.map(b=>b.box),before,`${name} ${width}px: ticking clocks move no chip`);
   }
   assert.ok(await tray.locator('.subagent-stop').count()>0,`${name}: running sub-agents offer a stop button`);
   await drainPageErrors(errors);assert.deepEqual(errors,[]);
-  console.log(`PASS subagent tray (${name}): every chip in sight, none overlapping, stop inside its chip`);
+  console.log(`PASS subagent tray (${name}): two rows at most then the row scrolls, none cut or overlapping, the pill holds its stop button, clocks move nothing (1000/760/390 px)`);
  }finally{await browser?.close();await server.close();await f.close();}
 }
 const engines=process.argv.includes('--webkit')?{webkit}:process.argv.includes('--chromium')?{chromium}:{webkit,chromium};

@@ -145,6 +145,9 @@ type Engine struct {
 	// not record an event, before it takes the lock it ends under; for tests
 	// only (a detach failing in that instant), nil in the Runner.
 	receiveEnding func()
+	// live fans the provider's live events out to the readers following
+	// now; none is recorded (live.go).
+	live liveReaders
 }
 
 // TurnHooks observe the main agent's turns, for code checkpoints.
@@ -1269,6 +1272,8 @@ func (e *Engine) endReplayLocked(ev agent.Event) {
 }
 
 func (e *Engine) receive() {
+	// Once the agent is no longer read, nothing live will be said.
+	defer e.live.close()
 	for {
 		ev, err := e.provider.Receive(e.ctx)
 		if err != nil {
@@ -1293,6 +1298,21 @@ func (e *Engine) receive() {
 			close(e.done)
 			e.mu.Unlock()
 			return
+		}
+		if agent.Live(ev) {
+			// A preview of what is being written, for whoever follows now: never
+			// journaled, never part of the state. Its line is acknowledged at once
+			// (everything before it is recorded: Receive is called again only
+			// then). While detaching it goes the way of any event: the next
+			// Runner reads the line again.
+			e.mu.Lock()
+			detaching := e.detaching
+			e.mu.Unlock()
+			if !detaching {
+				e.live.say(ev)
+				e.commit(ev)
+				continue
+			}
 		}
 		e.mu.Lock()
 		if key := agent.ReplayKey(ev); ev.Cursor != 0 && e.replayed[key] > 0 {

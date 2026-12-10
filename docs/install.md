@@ -197,6 +197,15 @@ folders of its own, never the ones you named. `lazybox doctor` shows where they 
 and why. See [Where Lazybox keeps its
 data](../ENVIRONMENTS.md#where-lazybox-keeps-its-data).
 
+To move worktrees you already have, do not edit `workspaces` by hand (the
+Runner then refuses to start, rather than open without them). Quit Lazybox,
+run `lazybox service stop`, then `lazybox relocate --workspaces ~/.lazybox`:
+it moves them to `~/.lazybox/lazybox`, rewrites every record that names
+them, repairs Git's links to your checkouts and saves the setting. It refuses
+while an agent, command or terminal of the app still runs. See [Move the
+installed app's
+workspaces](../ENVIRONMENTS.md#move-the-installed-apps-workspaces).
+
 ## Updates
 
 Lazybox offers updates and never forces one. **Settings → About & updates** (or

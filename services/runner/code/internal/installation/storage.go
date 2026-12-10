@@ -84,6 +84,43 @@ func ReadStorage(configDir string) (Storage, error) {
 	return s, nil
 }
 
+// SaveWorkspaces sets "workspaces" in storage.json in configDir, creating the
+// file when there is none and keeping every other setting as written. It is
+// what `lazybox relocate --workspaces` saves once the installed app's
+// worktrees are in <workspaces>/lazybox. A file ReadStorage refuses is not
+// rewritten: the person's other choices in it would be lost.
+func SaveWorkspaces(configDir, workspaces string) error {
+	if !filepath.IsAbs(workspaces) {
+		return fmt.Errorf("%q must be an absolute path, not %q", "workspaces", workspaces)
+	}
+	if _, err := ReadStorage(configDir); err != nil {
+		return err
+	}
+	path := filepath.Join(configDir, StorageFile)
+	file := map[string]json.RawMessage{"version": json.RawMessage("1")}
+	data, err := os.ReadFile(path)
+	switch {
+	case err == nil:
+		if err = json.Unmarshal(data, &file); err != nil {
+			return &StorageError{path, fmt.Errorf("is not valid JSON: %w", err)}
+		}
+	case !errors.Is(err, os.ErrNotExist):
+		return &StorageError{path, err}
+	}
+	value, err := json.Marshal(filepath.Clean(workspaces))
+	if err != nil {
+		return err
+	}
+	file["workspaces"] = value
+	if data, err = json.MarshalIndent(file, "", "  "); err != nil {
+		return err
+	}
+	if err = os.MkdirAll(configDir, 0o700); err != nil {
+		return err
+	}
+	return writeAtomic(path, append(data, '\n'), 0o600)
+}
+
 func clean(path string) string {
 	if path == "" {
 		return ""

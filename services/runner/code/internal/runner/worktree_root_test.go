@@ -33,8 +33,8 @@ func TestRunnerRefusesAnotherWorktreeFolderWhileItsWorkspacesAreInTheFirst(t *te
 	if b, err = New(Config{State: state, WorktreeRoot: second}); err == nil {
 		_ = b.Close()
 		t.Fatal("started on another folder while the workspaces are in the first")
-	} else if !strings.Contains(err.Error(), first) || !strings.Contains(err.Error(), second) || !strings.Contains(err.Error(), "storage.json") {
-		t.Fatalf("the refusal names both folders and what to change: %v", err)
+	} else if !strings.Contains(err.Error(), first) || !strings.Contains(err.Error(), second) || !strings.Contains(err.Error(), "storage.json") || !strings.Contains(err.Error(), "lazybox relocate --workspaces") || strings.Contains(err.Error(), "not supported") {
+		t.Fatalf("the refusal names both folders, what to change and the command that moves them: %v", err)
 	}
 	// The same folder, spelled through a symlink, is the same folder.
 	link := filepath.Join(t.TempDir(), "link")

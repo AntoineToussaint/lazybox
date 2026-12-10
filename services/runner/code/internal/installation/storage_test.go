@@ -114,3 +114,50 @@ func TestATestServiceKeepsItsOwnFolderInAMovedRoot(t *testing.T) {
 		t.Fatalf("a test service shares the real one's data: %+v", p)
 	}
 }
+
+// Saving "workspaces" keeps every other choice in the file, and the installed
+// release then resolves its worktrees there.
+func TestSaveWorkspacesKeepsTheOtherSettings(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, ".config", "lazybox")
+	getenv := func(name string) string { return map[string]string{"HOME": home}[name] }
+	// No file yet: one is made.
+	if err := SaveWorkspaces(dir, "/scratch/lazybox-workspaces/"); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := PathsFor("darwin", getenv); err != nil || p.Worktrees != "/scratch/lazybox-workspaces/lazybox" || p.WorktreesFrom != FromStorage {
+		t.Fatalf("after saving into no file: %+v %v", p, err)
+	}
+	if info, err := os.Stat(filepath.Join(dir, StorageFile)); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("storage.json: %v %v", info, err)
+	}
+	written := `{"version": 1, "environments": "/data/environments", "app": "/data/app", "workspaces": "/old", "note": "mine"}`
+	if err := os.WriteFile(filepath.Join(dir, StorageFile), []byte(written), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveWorkspaces(dir, "/new"); err != nil {
+		t.Fatal(err)
+	}
+	var file map[string]any
+	data, _ := os.ReadFile(filepath.Join(dir, StorageFile))
+	if err := json.Unmarshal(data, &file); err != nil {
+		t.Fatal(err)
+	}
+	if file["workspaces"] != "/new" || file["environments"] != "/data/environments" || file["app"] != "/data/app" || file["note"] != "mine" || file["version"] != float64(1) {
+		t.Fatalf("storage.json after saving: %s", data)
+	}
+	// A file Lazybox cannot use is never rewritten.
+	broken := `{"version": 1, "app": "relative"}`
+	if err := os.WriteFile(filepath.Join(dir, StorageFile), []byte(broken), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveWorkspaces(dir, "/new"); err == nil {
+		t.Fatal("rewrote a storage.json it cannot read")
+	}
+	if data, _ = os.ReadFile(filepath.Join(dir, StorageFile)); string(data) != broken {
+		t.Fatalf("a refused save changed the file: %s", data)
+	}
+	if err := SaveWorkspaces(dir, "relative"); err == nil {
+		t.Fatal("saved a relative path")
+	}
+}

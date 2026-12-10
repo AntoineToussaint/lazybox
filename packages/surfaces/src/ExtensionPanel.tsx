@@ -2,7 +2,6 @@ import { ExtensionsSettings } from './ExtensionsSettings';
 import { Component, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ConnectError, createRunnerClient, type RunnerClient } from '@lazybox/client-core';
 import type { Collection, Extension, ExtensionPanelSession } from '@lazybox/protocol';
-import type { ViewStateStore } from '@lazybox/platform';
 import { runAction } from './actions';
 import { openReportedSubagent } from './SubagentHost';
 import { getAppearance, subscribeAppearance } from './appearance/apply';
@@ -22,6 +21,7 @@ import { conversationName } from './conversation-model';
 import { listReminders, createReminder, removeReminder } from './reminders';
 import { useAttentionRoot, useSeen } from './useAttention';
 import { useExtensions } from './useExtensions';
+import { extensionChoiceKey, readExtensionChoice } from './extension-panels';
 import { openInBrowser } from './web-links';
 import { TrackArtifactDialog } from './ArtifactDialogs';
 import { requestActionFocus, requestPreview } from './workspace-runtime';
@@ -48,10 +48,6 @@ function githubPage(raw: string) {
   if (url?.origin !== 'https://github.com' || url.username || url.password) return undefined;
   return /^\/[\w.-]+\/[\w.-]+\/(?:deployments\/?$|(?:pull|issues|actions\/runs)\/\d+(?:\/|$))/.test(url.pathname) ? url.href : undefined;
 }
-
-const readChoice = (store: ViewStateStore | undefined, key: string): Choice | undefined => {
-  try { const value = JSON.parse(store?.getItem(key) || 'null'); return value && typeof value.id === 'string' ? { id: value.id, panel: typeof value.panel === 'string' ? value.panel : '' } : undefined; } catch { return undefined; }
-};
 
 function themePayload() {
   const { theme, typography } = getAppearance();
@@ -82,8 +78,8 @@ class ExtensionBoundary extends Component<{ children: ReactNode }, { error?: str
 }
 
 function ExtensionPanel({ chooseMarkdownFile, viewState, collections, workspaceId, target, onShowPanel, onPanelTitle, extensionRequest }: ModuleProps) {
-  const key = viewState ? `${viewState.key}:extension` : '';
-  const [choice, setChoiceState] = useState<Choice | undefined>(() => extensionRequest ? extensionRequest.choice : readChoice(viewState, key));
+  const key = extensionChoiceKey(viewState);
+  const [choice, setChoiceState] = useState<Choice | undefined>(() => extensionRequest ? extensionRequest.choice : readExtensionChoice(viewState));
   const setChoice = (next?: Choice) => { setChoiceState(next); try { viewState?.setItem(key, next ? JSON.stringify(next) : ''); } catch { /* a convenience */ } };
   const { value, error, refresh } = useExtensions();
   // An extension asked for from outside (an alert's Open, a command) may have been installed since the list was last
@@ -107,7 +103,7 @@ function ExtensionPanel({ chooseMarkdownFile, viewState, collections, workspaceI
   useEffect(() => {
     if (!checking && choice?.panel && !extension && example && !example.installed) setChoice({ id: choice.id, panel: '' });
   }, [checking, choice, extension, example]);
-  const panel = choice?.panel ? extension?.panels.find(p => p.id === choice.panel) || extension?.panels[0] : undefined;
+  const panel = choice?.panel ? extension?.panels.find(p => p.id === choice.panel) : undefined;
   const name = page?.name || page?.id;
   useEffect(() => {
     onPanelTitle?.(name ? { text: panel?.title || name, tooltip: panel ? `${panel.title} · ${name} (extension)` : `${name} (extension)` } : undefined);
@@ -116,6 +112,7 @@ function ExtensionPanel({ chooseMarkdownFile, viewState, collections, workspaceI
   if (!value) return <div className="extension-state" role="status">{error ? <><Icon name="alert" size={18}/><p>Extensions are not available: {error}</p></> : <p>Loading extensions…</p>}</div>;
   if (checking && choice && !extension) return <div className="extension-state" role="status"><p>Loading extensions…</p></div>;
   if (!choice || !extension || !panel) return <div className="extension-home">
+    {choice?.panel && extension && !panel && <p role="status">The panel you opened is no longer available in {extension.name || extension.id}. Choose one of its current panels below.</p>}
     {choice && !page && <p role="status">The extension this panel showed ({choice.id}) is no longer in your extensions folder.</p>}
     <ExtensionsSettings chooseMarkdownFile={chooseMarkdownFile} collectionId={workspaceId} initialExtension={page?.id} onBackToCatalog={() => setChoice(undefined)} onOpenPanel={setChoice} onManageAccounts={() => runAction('settings.open', 'subscriptions')}/>
   </div>;

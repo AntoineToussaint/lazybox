@@ -108,10 +108,10 @@ export function ExtensionsSettings({ chooseMarkdownFile, collectionId, initialEx
       <button type="button" className="primary" disabled={!!busy} onClick={() => void add(available.id)}>{busy ? 'Installing…' : 'Install'}</button>
     </section> : selected && added ? <div className="extension-details" role="region" aria-label={`${selected.name || selected.id} details`}>
       {selected.state !== 'broken' && selected.accountPolicy?.switchOnLimit && <SubscriptionPolicySettings extension={selected} installed={value?.extensions ?? []} manage={onManageAccounts}/>}
-      {selected.panels.length > 0 && <SettingsGroup title="Panels">
+      {selected.panels.length > 0 && <SettingsGroup title="Panels" description={on ? 'Open it here, from the workspace’s Panels menu, or by searching its name in command search.' : undefined}>
         {selected.panels.map(panel => <div key={panel.id} className="settings-row">
           <div className="settings-row-text"><span className="settings-row-label">{panel.title}</span>{panel.description && <small>{panel.description}</small>}</div>
-          {on && onOpenPanel && <div className="settings-row-control"><button type="button" aria-label={`Open ${panel.title}`} onClick={() => onOpenPanel({ id: selected.id, panel: panel.id })}>Open panel</button></div>}
+          {on && onOpenPanel && <div className="settings-row-control"><button type="button" className="primary" onClick={() => onOpenPanel({ id: selected.id, panel: panel.id })}>Open {panel.title}</button></div>}
         </div>)}
       </SettingsGroup>}
       {selected.shippedUpdate && <section className="extension-update settings-row is-stacked" role="note" aria-label="Update available">

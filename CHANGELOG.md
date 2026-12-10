@@ -26,6 +26,7 @@ leave out.
 ## [2026-12-10.2] - 2026-12-10 · Watch subagents work
 
 - **Agent Theater** Install the extension to watch a conversation’s subagents start, delegate and finish. Select **Inspect** to open a subagent’s captured instructions and available results in the native viewer.
+- **Open your extensions from the workspace** Enabled extension panels appear by name in **Panels**, the tab **+** menu and **⌘K** search. Opening one again brings its existing panel forward, keeping other extensions in place. After installation, a named **Open** button leads straight to the panel.
 
 ## [2026-12-10.1] - 2026-12-10 · Edits as they are written
 

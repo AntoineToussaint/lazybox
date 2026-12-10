@@ -14,6 +14,7 @@ export const releaseNotes: readonly Release[] = [
     title: 'Watch subagents work',
     items: [
       { title: 'Agent Theater', body: 'Install the extension to watch a conversation’s subagents start, delegate and finish. Select **Inspect** to open a subagent’s captured instructions and available results in the native viewer.' },
+      { title: 'Open your extensions from the workspace', body: 'Enabled extension panels appear by name in **Panels**, the tab **+** menu and **⌘K** search. Opening one again brings its existing panel forward, keeping other extensions in place. After installation, a named **Open** button leads straight to the panel.' },
     ],
   },
   {

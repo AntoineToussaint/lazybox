@@ -165,6 +165,11 @@ export function CommandPalette({ keymap, navigator, viewState, initialQuery = ''
       key: `window:${item.id}`, kind: 'panel', title: `Put ${item.title} back in main window`, detail: 'In another window', extra: `${item.title} dock attach return window`, icon: <Icon name="put-back" size={15}/>,
       run: () => item.putBack(),
     }));
+    panels.push(...(navigator.extensionPanels || []).map(panel => ({
+      key: `extension:${panel.choice.id}:${panel.choice.panel}`, kind: 'panel' as const,
+      title: `Open ${panel.title}`, detail: panel.extension, extra: `${panel.extension} extension plugin`,
+      icon: <Icon name={panel.icon} size={15}/>, run: () => navigator.openExtensionPanel?.(panel.choice),
+    })));
     const artifactItems: Item[] = navigator.showPanel ? artifactPaletteEntries(found, workspaceId).map(entry => ({
       key: entry.key, kind: 'artifact', title: entry.title, detail: entry.detail, extra: entry.extra, icon: <Icon name={entry.icon} size={15}/>,
       run: () => {

@@ -687,6 +687,62 @@ async function diskCleanup(browser) {
   await f.extensions.handle('RemoveExtension', { id: 'bystander' });
 }
 
+async function extensionPanelDiscovery(browser) {
+  // Any installed extension, with multiple panels; no special case for a bundled ID.
+  const manifest = `lazybox: 1\nname: Project Tools\nversion: 1.0.0\npanels:\n  - id: overview\n    title: Project Overview\n    entry: overview.html\n  - id: details\n    title: Build Details\n    entry: details.html\ngrants: []\nnetwork: []\n`;
+  await f.extensions.addFolder('project-tools', {
+    'extension.yaml': manifest,
+    'overview.html': '<!doctype html><h1>Project overview content</h1>',
+    'details.html': '<!doctype html><h1>Build details content</h1>',
+  });
+  await f.extensions.handle('ApproveExtension', { id: 'project-tools', grants: [] });
+  const page = await browser.newPage();
+  const errors = []; await collectPageErrors(page, errors);
+  await page.goto(url);
+  const openFromMenu = async name => {
+    await page.locator('summary[aria-label="Panels"]').click();
+    await page.locator('.panels-menu').getByRole('button', { name: `Open ${name}`, exact: true }).click();
+  };
+  await openFromMenu('Project Overview');
+  await expect((await inner(page, 'overview.html')).getByRole('heading', { name: 'Project overview content' })).toBeVisible();
+  await openFromMenu('Build Details');
+  await expect((await inner(page, 'details.html')).getByRole('heading', { name: 'Build details content' })).toBeVisible();
+  await expect(page.locator('iframe.extension-frame')).toHaveCount(2);
+  // Search by extension name; each of its panels has a separate, named result.
+  await page.keyboard.press('Meta+k');
+  const palette = page.getByRole('dialog', { name: 'Command palette' });
+  await palette.getByRole('combobox', { name: 'Search commands' }).fill('Project Tools');
+  await expect(palette.getByRole('option', { name: /Open Build Details/ })).toBeVisible();
+  await palette.getByRole('option', { name: /Open Project Overview/ }).click();
+  await expect(page.locator('iframe.extension-frame')).toHaveCount(2);
+  // Identity survives reload: reopening the first must not overwrite the second or add a duplicate.
+  await page.reload();
+  await expect(page.locator('iframe.extension-frame')).toHaveCount(2);
+  await openFromMenu('Build Details');
+  await expect(page.locator('iframe.extension-frame')).toHaveCount(2);
+  await expect((await inner(page, 'overview.html')).getByRole('heading')).toHaveText('Project overview content');
+  const addMenu = page.locator('.dock-add-menu').first();
+  await addMenu.locator('summary').click();
+  await addMenu.getByRole('button', { name: 'Open Build Details', exact: true }).click();
+  await expect(page.locator('iframe.extension-frame')).toHaveCount(2);
+  // Review state retains old approved access and remains directly launchable.
+  await f.extensions.writeFile('project-tools', 'extension.yaml', manifest.replace('grants: []', 'grants: [read:sessions]'));
+  await openFromMenu('Project Overview');
+  await expect(page.locator('iframe.extension-frame')).toHaveCount(2);
+  // Removing a named panel must not silently show another panel in its place.
+  await f.extensions.writeFile('project-tools', 'extension.yaml', manifest.replace('  - id: details\n    title: Build Details\n    entry: details.html\n', ''));
+  await expect(page.getByRole('status').filter({ hasText: 'The panel you opened is no longer available in Project Tools.' })).toBeVisible();
+  await page.locator('summary[aria-label="Panels"]').click();
+  await expect(page.locator('.panels-menu').getByRole('button', { name: 'Open Build Details', exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await f.extensions.handle('RemoveExtension', { id: 'project-tools' });
+  await page.locator('summary[aria-label="Panels"]').click();
+  await expect(page.locator('.panels-menu').getByRole('button', { name: 'Open Project Overview', exact: true })).toHaveCount(0);
+  await drainPageErrors(errors);
+  assert.deepEqual(errors, [], 'no page errors while discovering and reopening installed extension panels');
+  await page.close();
+}
+
 async function agentTheater(browser) {
   const chat = f.sessions.find(s => s.id === 'alpha-session');
   const journal = f.openEvents(chat.id);
@@ -705,6 +761,16 @@ async function agentTheater(browser) {
   await row.getByRole('button', { name: 'Install' }).click();
   await page.getByRole('dialog', { name: 'Allow Agent Theater?' }).getByRole('button', { name: 'Allow and turn on' }).click();
   await page.getByRole('region', { name: 'Agent Theater details' }).getByRole('button', { name: 'Open Agent Theater', exact: true }).click();
+  // Installed panels are everyday workspace tools: close it, then reopen without visiting management.
+  await page.getByRole('button', { name: 'Close Agent Theater panel', exact: true }).click();
+  await page.locator('summary[aria-label="Panels"]').click();
+  await page.locator('.panels-menu').getByRole('button', { name: 'Open Agent Theater', exact: true }).click();
+  await expect(page.locator('iframe.extension-frame')).toHaveCount(1);
+  await page.keyboard.press('Meta+k');
+  const palette = page.getByRole('dialog', { name: 'Command palette' });
+  await palette.getByRole('combobox', { name: 'Search commands' }).fill('Agent Theater');
+  await palette.getByRole('option', { name: /Open Agent Theater/ }).click();
+  await expect(page.locator('iframe.extension-frame')).toHaveCount(1);
   const theater = page.frameLocator('iframe.extension-frame').frameLocator('iframe');
   const first = chat.agents.find(a => a.id === 'child-review');
   first.name = 'Check the parser';
@@ -740,6 +806,13 @@ async function agentTheater(browser) {
   await expect(theater.getByRole('button', { name: 'Inspect Subagent 2' })).toBeVisible();
   await f.extensions.handle('SetExtensionEnabled', { id: 'agent-theater', enabled: false });
   await expect(theater.getByText('Subagent 2', { exact: true })).not.toBeVisible();
+  await page.locator('summary[aria-label="Panels"]').click();
+  await expect(page.locator('.panels-menu').getByRole('button', { name: 'Open Agent Theater', exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Meta+k');
+  await palette.getByRole('combobox', { name: 'Search commands' }).fill('Agent Theater');
+  await expect(palette.getByRole('option', { name: /Open Agent Theater/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await drainPageErrors(errors);
   assert.deepEqual(errors, [], 'no page errors in Agent Theater');
   await page.close();
@@ -751,6 +824,7 @@ try {
   await diskCleanup(browser);
   await scenario(browser, 'dark', true);
   await scenario(browser, 'light', false);
+  await extensionPanelDiscovery(browser);
   await agentTheater(browser);
   const page = await browser.newPage();
   const errors = []; await collectPageErrors(page, errors);

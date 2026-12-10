@@ -31,6 +31,7 @@ When you state a lasting rule in a message ("Always run make check-release befor
 2. Find *Agent board* or *Mission Planning* and choose **Install**.
 3. Read the sheet: what it can see, what it can do, where it can connect.
    **Allow and turn on** — or **Not now**.
+4. Choose **Open <panel name>** to use it. Installed, enabled panels also appear by name in the workspace’s **Panels** menu, the tab **+** menu and **⌘K** command search. You can close and reopen them there without returning to extension settings.
 
 Open **Inbox** to answer a blocked conversation, investigate failed pull request checks, or review a deployment approval. Enable GitHub deployments in the repository connection settings.
 
@@ -181,7 +182,7 @@ reference](../reference/extensions.md). How it is kept safe:
 
 ### Agent Theater
 
-Install **Agent Theater** from **Settings → Extensions** and open it beside a conversation.
+Install and enable **Agent Theater** once. Beside a conversation, choose **Panels → Agent Theater**, or press **⌘K**, search “Agent Theater” and choose **Open Agent Theater**. Its panel stays in your saved workspace layout until you close it; the same command brings it back.
 It follows the panel’s conversation and shows task names, who delegated to whom and the latest reported
 status. **Inspect** opens the captured instructions and available replies in
 Lazybox’s subagent viewer, reopening Instructions on every inspection. Names

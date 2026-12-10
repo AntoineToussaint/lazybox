@@ -237,8 +237,14 @@ when an example's files are not one of its listed versions.
 ## Bundled workflow plugins
 
 Choose **Extensions** in the main navigation or search for “plugins” in the
-command palette to manage installed extensions and add examples. Use **Open
-panel** on an enabled extension to launch it. New Extensions panels and Settings show the same alphabetical catalog of installed and available extensions. Search by purpose, filter by category or installation status, and expand **Requested access** on an installed extension to inspect its permissions and folder. Each plugin shows the name of the workspace or Runner
+command palette to manage installed extensions and add examples. After enabling,
+use **Open <panel name>** on its detail page. Every runnable extension panel also
+appears by name in **Panels**, the tab **+** menu and command search. Reopening a
+named panel focuses its existing container; it does not replace a different
+extension’s panel. Disabled, broken and unapproved panels are not offered;
+extensions awaiting review remain usable with their previously approved access.
+A panel removed from a manifest shows an unavailable notice instead of silently
+opening a different panel. New Extensions panels and Settings show the same alphabetical catalog of installed and available extensions. Search by purpose, filter by category or installation status, and expand **Requested access** on an installed extension to inspect its permissions and folder. Each plugin shows the name of the workspace or Runner
 it acts on.
 
 Open **Inbox** to answer a blocked conversation, investigate failed pull request checks, or review a deployment approval. Enable GitHub deployments in the repository connection settings.

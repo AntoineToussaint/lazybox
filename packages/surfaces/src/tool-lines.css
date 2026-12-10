@@ -74,3 +74,21 @@ code.tool-target.tool-aside{color:var(--text-faint);margin-left:2px}
 .tool-summary[data-state=running]>.tool-line-row .tool-verb{color:var(--accent)}
 .tool-summary[data-state=failed]>.tool-line-row .tool-icon{color:var(--danger-soft)}
 .tool-summary-live{margin-left:18px;padding-left:6px;border-left:1px solid var(--line-subtle)}
+/* A file edit while the agent writes it (live-edits.ts): its lines come in as they are written, the newest with a caret. */
+.live-edit>.tool-line-row{cursor:default}
+.live-edit>.tool-line-row:hover{background:none}
+.tool-file-link{all:unset;cursor:pointer;border-radius:3px}
+.tool-file-link:hover code,.tool-file-link:focus-visible code{text-decoration:underline;color:var(--text)}
+.tool-file-link:focus-visible{outline:1px solid var(--info-solid-hover)}
+.live-diff pre{max-height:none;overflow:hidden}
+.live-diff-before{color:var(--text-faint)}
+.live-diff pre>span[data-sign]{display:inline;animation:live-line-in .22s ease-out both}
+.live-diff pre>span[data-sign=add]{animation:live-line-in .22s ease-out both,live-line-flash .9s ease-out both}
+.live-caret{display:inline-block;width:.55em;height:1.1em;margin-left:1px;vertical-align:text-bottom;background:var(--accent);opacity:.8;animation:live-caret 1s steps(1) infinite}
+@keyframes live-line-in{from{opacity:0;transform:translateY(3px)}}
+@keyframes live-line-flash{from{background:var(--accent-bg-strong);box-shadow:inset 2px 0 var(--accent)}}
+@keyframes live-caret{50%{opacity:0}}
+/* A change that arrived whole, just now: its lines come in one after another. */
+.tool-inline-diff[data-reveal] pre>span{animation:live-line-in .24s ease-out both;animation-delay:calc(var(--line,0) * 35ms)}
+@media (prefers-reduced-motion:reduce){.live-diff pre>span[data-sign],.live-diff pre>span[data-sign=add],.live-caret,.tool-inline-diff[data-reveal] pre>span{animation:none}}
+html[data-motion=reduce] .live-diff pre>span[data-sign],html[data-motion=reduce] .live-diff pre>span[data-sign=add],html[data-motion=reduce] .live-caret,html[data-motion=reduce] .tool-inline-diff[data-reveal] pre>span{animation:none}

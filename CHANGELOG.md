@@ -23,6 +23,10 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-10.1] - 2026-12-10 · Edits as they are written
+
+- **Watch edits being written** While Claude writes a file, the conversation shows the change growing line by line under *Writing api/owner.go*, a caret on the line being written, instead of nothing until the call ends. It then settles into the edit's usual line; the file name opens the file. Codex's changes are revealed line by line as they land. Reduced motion turns the animation off.
+
 ## [2026-12-09.1] - 2026-12-09 · The agent browser in the installed app
 
 - **Agent browser, installed** The installed Lazybox now includes the agent browser, which used to need a developer build. Its Chromium is one click away: Settings → Browser → **Install Chromium** downloads it once, and agents use it without a restart. A conversation started before the update gets it with **Give Claude the browser**.

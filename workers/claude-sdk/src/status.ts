@@ -1,4 +1,5 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { LIVE_TOOL_INPUT, LiveToolInput } from './live-input.js';
 
 type Event = { type: string; turnId?: string; agentId?: string; parentAgentId?: string; nativeId?: string; name?: string; agentKind?: string; status?: string; sessionId?: string; text?: string; data?: unknown; account?: { state: string; reason?: string; resetAt?: number; windows?: { name: string; usedPercent: number; resetAt?: number; durationMinutes?: number }[] } };
 // Inspection payloads must not exhaust the durable event budget. Tool execution
@@ -101,6 +102,9 @@ export class NativeStatus {
   // Children whose text arrived as stream deltas since their last complete
   // message: that message's text was already emitted.
   private streamed = new Set<string>();
+  // The main agent's file edits while Claude writes them (live-input.ts).
+  private live: LiveToolInput;
+  constructor(now: () => number = Date.now) { this.live = new LiveToolInput(now); }
   normalize(message: SDKMessage): Event[] {
     const out: Event[] = [];
     const emit = (e: Event) => {
@@ -139,7 +143,13 @@ export class NativeStatus {
           if (MANAGED_COMMANDS.has(block.name)) this.rememberManaged(this.managedCalls, block.id);
           emit({type:'activity',agentId:child,status:'tool',name:block.name});
         }
+        if (!child) this.live.start(e.index, block);
       }
+      // Live only: the Runner never journals these, and the finished call carries the whole input.
+      const live = !child && e.type === 'content_block_delta' && e.delta.type === 'input_json_delta' ? this.live.delta(e.index, e.delta.partial_json)
+        : !child && e.type === 'content_block_stop' ? this.live.stop(e.index) : undefined;
+      if (live) emit({ type: LIVE_TOOL_INPUT, name: live.name, data: live });
+      if (!child && e.type === 'message_stop') this.live.clear();
       if (e.type === 'content_block_delta' && e.delta.type === 'text_delta' && child) this.streamed.add(child);
       if (e.type === 'content_block_delta' && e.delta.type === 'text_delta') emit({ type: 'message_delta', agentId: child, parentAgentId: child ? 'root' : undefined, text: e.delta.text });
     } else if (m.type === 'system' && m.subtype === 'status') {
@@ -348,6 +358,7 @@ export class NativeStatus {
    * Background tasks and commands outlive the turn and are left alone.
    */
   private endTurn(emit: (e: Event) => void) {
+    this.live.clear();
     for (const [call, id] of this.forks) emit({ type: 'agent_status', agentId: id, status: 'unknown', data: { toolUseId: call, reason: 'turn_ended' } });
     this.forks.clear();
     for (const [taskId, task] of this.tasks) {

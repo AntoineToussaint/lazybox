@@ -129,6 +129,7 @@
     { "id": "remember-chips", "scope": "ui", "script": "test:remember-chips" },
     { "id": "cost-dashboard", "scope": "ui", "script": "test:cost-dashboard" },
     { "id": "activity-detail", "scope": "ui", "script": "test:activity-detail" },
+    { "id": "live-edits", "scope": "ui", "script": "test:live-edits" },
     { "id": "code-run", "scope": "ui", "script": "test:code-run" },
     { "id": "docking", "scope": "ui", "script": "test:docking" },
     { "id": "reattach", "scope": "ui", "script": "test:reattach" },

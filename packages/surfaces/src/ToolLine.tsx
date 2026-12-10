@@ -1,4 +1,4 @@
-import { createContext, memo, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, memo, useContext, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { AnsiText } from './ansi';
 import type { FileLink } from './file-reference';
 import type { OpenModifiers } from './file-links';
@@ -8,6 +8,7 @@ import { artifactOutcomes, briefItems, commandText, describeGroup, describeTool,
 import { ArtifactCard, RetiredArtifactsCard } from './ArtifactCard';
 import { useMessageScope } from './MessageArtifactActions';
 import { titleWhenTruncated } from './truncated-title';
+import { liveEntry, tailLines, type LiveEdit, type LiveLine } from './live-edits';
 import './tool-lines.css';
 
 /**
@@ -140,6 +141,7 @@ function Summary({ className, open, onToggle, running, icon, failed, text, meta,
 export const ToolLine = memo(function ToolLine({ entry }: { entry: ToolEntry }) {
   const { root, onOpenFile, latestPlan, detail = 'verbose' } = useContext(ToolLineContext);
   const [open, setOpen] = useState(false);
+  const reveal = useRevealed(entry);
   const brief = detail !== 'verbose';
   const title: ReturnType<typeof describeToolBrief> = brief ? describeToolBrief(entry, root) : describeTool(entry, root);
   const kind = kindOf(entry);
@@ -158,22 +160,82 @@ export const ToolLine = memo(function ToolLine({ entry }: { entry: ToolEntry }) 
     </button>
     {title.problem && !open && <p className="tool-line-problem" role="note">{title.problem}</p>}
     {!open && kind === 'plan' && entry.id === latestPlan && <div className="tool-inline"><PlanList input={entry.input && typeof entry.input === 'object' ? entry.input as Record<string, any> : undefined}/></div>}
-    {!open && !brief && kind === 'edit' && entry.patch && entry.status !== 'failed' && !notRun(entry) && <InlineDiff patch={entry.patch} onMore={() => setOpen(true)}/>}
+    {!open && !brief && kind === 'edit' && entry.patch && entry.status !== 'failed' && !notRun(entry) && <InlineDiff patch={entry.patch} onMore={() => setOpen(true)} reveal={reveal}/>}
     {open && <ToolDetails entry={entry} kind={kind} root={root} file={title.file} onOpenFile={onOpenFile}/>}
   </div>;
 });
 
 const INLINE_DIFF_LINES = 8;
-/** An edit's changed lines under its line, the start of them: the rest on open. */
-function InlineDiff({ patch, onMore }: { patch: string; onMore(): void }) {
+/** An edit's changed lines under its line, the start of them: the rest on open. `reveal`: it just arrived, and its lines come in one after another. */
+function InlineDiff({ patch, onMore, reveal }: { patch: string; onMore(): void; reveal?: boolean }) {
   const lines = useMemo(() => patch.split('\n').filter(l => (l.startsWith('+') || l.startsWith('-')) && !l.startsWith('+++') && !l.startsWith('---')), [patch]);
   if (!lines.length) return null;
   const shown = lines.slice(0, INLINE_DIFF_LINES);
-  return <div className="tool-inline tool-inline-diff" aria-label="Changed lines">
-    <pre>{shown.map((l, i) => <span key={i} data-sign={l[0] === '+' ? 'add' : 'del'}>{l}{'\n'}</span>)}</pre>
+  return <div className="tool-inline tool-inline-diff" aria-label="Changed lines" data-reveal={reveal || undefined}>
+    <pre>{shown.map((l, i) => <span key={i} data-sign={l[0] === '+' ? 'add' : 'del'} style={reveal ? { '--line': i } as CSSProperties : undefined}>{l}{'\n'}</span>)}</pre>
     {lines.length > shown.length && <button type="button" className="tool-output-more" onClick={onMore}>{lines.length - shown.length} more changed lines</button>}
   </div>;
 }
+
+/**
+ * Calls whose change was shown as it was written: their settled line does
+ * not reveal it again. Bounded: only the newest matter.
+ */
+const streamed = new Set<string>();
+const STREAMED_LIMIT = 256;
+/** A change that arrived whole (Codex's file changes, or an edit no preview showed) and just now: its lines come in one after another. Decided once per line, when it mounts. */
+const REVEAL_WITHIN_MS = 5_000;
+function useRevealed(entry: ToolEntry) {
+  const [reveal] = useState(() => !streamed.has(entry.id) && entry.startedAt !== undefined && Date.now() - entry.startedAt < REVEAL_WITHIN_MS);
+  return reveal;
+}
+
+/** Edits the agent is writing now (live-edits.ts): each as the line it settles into, its change growing under it. */
+export const LiveEditLines = memo(function LiveEditLines({ edits }: { edits?: readonly LiveEdit[] }) {
+  if (!edits?.length) return null;
+  return <div className="tool-lines live-edits" role="list" aria-label="Edits being written">
+    {edits.map(edit => <LiveEditLine key={edit.id} edit={edit}/>)}
+  </div>;
+});
+
+const LIVE_LINES = 8;
+function LiveEditLine({ edit }: { edit: LiveEdit }) {
+  const { root, onOpenFile } = useContext(ToolLineContext);
+  const entry = useMemo(() => liveEntry(edit), [edit]);
+  useEffect(() => {
+    streamed.delete(edit.id); streamed.add(edit.id);
+    if (streamed.size > STREAMED_LIMIT) streamed.delete(streamed.values().next().value!);
+  }, [edit.id]);
+  const title = describeTool(entry, root);
+  const change = entry.live;
+  const tail = useMemo(() => change ? tailLines(change.lines, LIVE_LINES) : undefined, [change]);
+  // Each line keyed by its place among the lines of its sign: a new line mounts (and comes in), the others stay.
+  const keys = useMemo(() => {
+    if (!change || !tail) return [];
+    const seen = { '+': 0, '-': 0, ' ': 0 };
+    for (const line of change.lines.slice(0, tail.before)) seen[line.sign]++;
+    return tail.shown.map(line => line.sign + seen[line.sign]++);
+  }, [change, tail]);
+  const label = `${title.verb} ${title.target}`.trim();
+  return <div className="tool-line live-edit" role="listitem" data-state="running" data-kind="edit" data-tool-id={edit.id} aria-label={`${label}${title.meta.length ? ' · ' + title.meta.join(' · ') : ''} · Writing`}>
+    <div className="tool-line-row">
+      <span className="tool-chevron" aria-hidden="true"/><StateIcon kind="edit" state="running"/>
+      <span className="tool-line-title"><span className="tool-verb">{title.verb}</span>{' '}
+        {title.file && onOpenFile
+          ? <button type="button" className="tool-file-link" title={`Open ${title.target}`} onClick={event => onOpenFile({ path: title.file! }, event)}><code className="tool-target">{title.target}</code></button>
+          : title.file ? <code className="tool-target">{title.target}</code> : <span className="tool-target">a file…</span>}
+      </span>
+      <Meta meta={title.meta}/>
+    </div>
+    {tail && tail.shown.length > 0 && <div className="tool-inline tool-inline-diff live-diff" aria-label="Lines being written">
+      <pre>{tail.before > 0 && <span className="live-diff-before">{tail.before.toLocaleString()} more line{tail.before === 1 ? '' : 's'} above{'\n'}</span>}
+        {tail.shown.map((line, k) => <LiveDiffLine key={keys[k]} line={line} last={k === tail.shown.length - 1 && !edit.truncated && !edit.broken}/>)}</pre>
+    </div>}
+  </div>;
+}
+const LiveDiffLine = memo(function LiveDiffLine({ line, last }: { line: LiveLine; last: boolean }) {
+  return <span data-sign={line.sign === '+' ? 'add' : line.sign === '-' ? 'del' : undefined}>{line.sign}{line.text}{last && <span className="live-caret" aria-hidden="true"/>}{'\n'}</span>;
+});
 
 function Chevron({ open }: { open: boolean }) {
   return <span className="tool-chevron" data-open={open || undefined} aria-hidden="true"><Icon name="chevronRight" size={12}/></span>;

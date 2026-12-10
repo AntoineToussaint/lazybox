@@ -530,6 +530,17 @@ type Event struct {
 	Attempt uint64 `json:"-"`
 }
 
+// LiveToolInputEvent is a file edit's input while the agent is still writing
+// it (the Claude worker's live-input.ts): Data is {id, name, offset, delta,
+// truncated}, the call's input JSON text from offset on. It is live only (see
+// Live): the finished call's tool_call carries the whole input.
+const LiveToolInputEvent = "tool_input_live"
+
+// Live says ev is a live event: shown to whoever follows the conversation as
+// it is said (WatchEvents with live_events), never journaled, saved or
+// replayed. A reader that was not listening simply never sees it.
+func Live(ev Event) bool { return ev.Type == LiveToolInputEvent }
+
 // UnreadableEvent records a provider line an adapter skipped because it could
 // not read it. One odd line never ends supervision of a live agent: the
 // adapter goes on, and this record (journal only, not shown in the

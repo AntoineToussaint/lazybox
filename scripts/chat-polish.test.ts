@@ -188,11 +188,11 @@ test('a turn that ended with only background commands waits on them: nothing tur
   assert.equal(liveStatus(session({ status: 'ready', agents: [done, command('w1', 'Wait for CI'), command('w2', 'Watch the deploy')] }), 0).text, 'Waiting on 2 commands');
   // Beside real work, the wait is counted apart.
   const mixed = session({ status: 'ready', agents: [done, command('b', 'Build the image'), command('w', 'Wait for CI')] });
-  assert.equal(liveStatus(mixed, 0).text, '1 background command running · waiting on 1 more');
+  assert.equal(liveStatus(mixed, 0).text, '1 background command running · 1 command waiting');
   assert.equal(liveStatus(mixed, 0).tone, 'external');
   // A sub-agent is work: the ring turns, whatever else waits.
   const withChild = session({ status: 'ready', agents: [done, { id: 'child', status: 'running' }, command('w', 'Wait for CI')] });
-  assert.deepEqual([liveStatus(withChild, 0).tone, liveStatus(withChild, 0).text], ['busy', '1 sub-agent working · waiting on 1 more']);
+  assert.deepEqual([liveStatus(withChild, 0).tone, liveStatus(withChild, 0).text], ['busy', '1 sub-agent working · 1 command waiting']);
 });
 
 test('a tool call that only waits is not the agent working: it says what it waits on', () => {

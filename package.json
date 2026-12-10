@@ -138,6 +138,7 @@
     "test:subagents": "node scripts/test-subagents.mjs",
     "test:result-views": "node scripts/test-result-views.mjs",
     "test:live-bar": "node scripts/test-live-bar.mjs",
+    "test:subagent-tray": "node scripts/test-subagent-tray.mjs",
     "test:polish-pass": "node scripts/test-polish-pass.mjs",
     "test:layout-stability": "node scripts/test-layout-stability.mjs && node scripts/test-sidebar-stability.mjs",
     "test:reattach": "node scripts/test-reattach.mjs",

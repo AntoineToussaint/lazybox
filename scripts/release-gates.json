@@ -92,6 +92,7 @@
     { "id": "subagents", "scope": "ui", "script": "test:subagents" },
     { "id": "result-views", "scope": "ui", "script": "test:result-views" },
     { "id": "live-bar", "scope": "ui", "script": "test:live-bar" },
+    { "id": "subagent-tray", "scope": "ui", "script": "test:subagent-tray" },
     { "id": "polish-pass", "scope": "ui", "script": "test:polish-pass" },
     { "id": "appearance", "scope": "ui", "script": "test:appearance" },
     { "id": "layout-stability", "scope": "ui", "script": "test:layout-stability" },

@@ -116,11 +116,16 @@
 .subagent-tray-root{display:inline-flex;align-items:center;gap:8px;flex:none;white-space:nowrap}
 .subagent-tray-count{flex:none;color:var(--text-subtle);white-space:nowrap}
 .subagent-tray-root+.subagent-tray-count::before{content:'·';margin-right:10px;color:var(--text-disabled)}
-.subagent-chips{display:flex;gap:6px;min-width:0;flex:1;overflow-x:auto;scrollbar-width:none;padding:1px}
-.subagent-chips::-webkit-scrollbar{display:none}
-.subagent-chip-item{display:inline-flex;align-items:center;gap:1px;flex:none;min-width:0}
-.embedded-chat .subagent-chip,.subagent-chip{display:inline-flex;align-items:center;gap:7px;flex:none;max-width:280px;padding:4px 10px!important;border:1px solid var(--line-strong)!important;border-radius:999px!important;background:var(--surface-hover)!important;color:var(--text-soft)!important;font-size:calc(11.5px * var(--text-scale))!important;font-weight:400!important}
-.subagent-chip:hover{border-color:var(--accent-line)!important;background:var(--surface-selected)!important}
+/* Chips wrap to a second row rather than run past the edge cut mid-word, and beyond two rows the row scrolls, with its
+   scrollbar showing: many chips never take the chat's room. Each chip starts from the same width (its name ends in an
+   ellipsis when longer), so a clock ticking from 59s to 1m 0s never moves a chip to another row. */
+.subagent-chips{--chip-row:calc(26px * var(--text-scale));display:flex;flex-wrap:wrap;gap:6px;min-width:0;flex:1;padding:1px;max-height:calc(2 * var(--chip-row) + 8px);overflow-y:auto}
+/* The pill is the item, so a chip's stop button sits inside it, not loose between two chips. */
+.subagent-chip-item{display:inline-flex;align-items:center;gap:1px;flex:1 1 160px;min-width:96px;max-width:300px;height:var(--chip-row);box-sizing:border-box;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface-hover)}
+.subagent-chip-item:hover,.subagent-chip-item:focus-within{border-color:var(--accent-line)}
+.subagent-chip-item>.subagent-stop[data-compact]{margin-right:3px}
+.embedded-chat .subagent-chip,.subagent-chip{display:inline-flex;align-items:center;gap:7px;flex:1 1 auto;min-width:0;padding:4px 10px!important;border:0!important;border-radius:999px!important;background:transparent!important;color:var(--text-soft)!important;font-size:calc(11.5px * var(--text-scale))!important;font-weight:400!important}
+.subagent-chip:hover{background:var(--surface-selected)!important}
 .subagent-chip-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .subagent-chip-name .subagent-type,.subagent-tree-name .subagent-type{font-weight:600;color:var(--accent)}
 .subagent-chip>time{color:var(--text-muted);flex:none}
@@ -173,7 +178,8 @@
 .subagent-tree-more>.subagent-tree-earlier:hover{color:var(--text)!important}
 .subagent-tree-name>code,code.subagent-chip-name,.subagent-panel-title code{font-family:var(--font-mono,ui-monospace,monospace);font-size:calc(11.5px * var(--code-scale));color:var(--text-soft);background:none;padding:0}
 .subagent-chip.command>svg{flex:none;color:var(--text-subtle)}
-.subagent-chip.command[data-waits]{border-style:dashed;color:var(--text-muted)}
+.subagent-chip.command[data-waits]{color:var(--text-muted)}
+.subagent-chip-item:has(>.subagent-chip[data-waits]){border-style:dashed}
 .subagent-chip-waits{flex:none;font-size:calc(10px * var(--text-scale));text-transform:uppercase;letter-spacing:.04em;color:var(--text-subtle)}
 .background-work{position:relative;display:inline-flex}
 /* Wider than an icon button: its icon and words must not spill out of it. */
@@ -216,12 +222,12 @@
   .subagent-body{padding-inline:8px}
   .subagent-body .tool-details{margin-left:8px}
 }
-/* Narrow and phone layouts: the tray scrolls. */
+/* Narrow and phone layouts: smaller chips, the same two rows at most. */
 @media (max-width:720px){
   .subagent-tray{padding:6px 12px;gap:8px}
   .subagent-tray-root{display:none}
   .subagent-tray-noun{display:none}
-  .subagent-chip{max-width:200px}
+  .subagent-chip-item{max-width:200px}
   .subagent-chip>time{display:none}
   .subagent-tree{right:8px;width:calc(100% - 16px)}
 }

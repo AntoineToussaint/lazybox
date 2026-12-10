@@ -28,7 +28,7 @@ export function backgroundWork(session: Session, { subagentsShown = false }: { s
     !subagentsShown && children && `${counted(children, 'sub-agent', 'sub-agents')} working`,
     builds && `${counted(builds, 'background command', 'background commands')} running`,
   ].filter(Boolean) as string[];
-  const label = !waits ? parts.join(' · ') || 'Running' : parts.length ? `${parts.join(' · ')} · waiting on ${waits} more` : waitWords;
+  const label = !waits ? parts.join(' · ') || 'Running' : parts.length ? `${parts.join(' · ')} · ${counted(waits, 'command', 'commands')} waiting` : waitWords;
   return { children, commands, waits, working: children > 0, label };
 }
 

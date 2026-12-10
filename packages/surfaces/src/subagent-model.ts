@@ -1033,13 +1033,14 @@ export function workSummary(c: WorkCounts): string {
 /**
  * "3 sub-agents · 1 command running": what runs now, by kind. A command that
  * only waits is not counted as running: "Waiting on 1 command", or
- * "1 command running · waiting on 1 more" beside real work.
+ * "1 command running · 1 command waiting" beside real work (a bare "1 more"
+ * did not say of what).
  */
 export function runningSummary(c: WorkCounts): string {
   const working = c.commandsRunning - c.commandsWaiting;
   const kinds = [c.agentsRunning && counted(c.agentsRunning, 'sub-agent', 'sub-agents'), working && counted(working, 'command', 'commands')].filter(Boolean).join(' · ');
   if (!c.commandsWaiting) return kinds ? `${kinds} running` : 'Nothing running';
-  return kinds ? `${kinds} running · waiting on ${c.commandsWaiting} more` : `Waiting on ${counted(c.commandsWaiting, 'command', 'commands')}`;
+  return kinds ? `${kinds} running · ${counted(c.commandsWaiting, 'command', 'commands')} waiting` : `Waiting on ${counted(c.commandsWaiting, 'command', 'commands')}`;
 }
 
 /**

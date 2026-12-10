@@ -317,7 +317,7 @@ the agent goes on.
 
 ## Follow what it does
 
-Scroll up to read an earlier turn while the agent works. Scroll down to read later turns in order. The scrollbar covers the whole conversation: its thumb shows where you are in all of it, and dragging it anywhere shows the messages there, however long the conversation is. Lazybox keeps only the messages around you on screen, and sizes the rest from the ones it has shown, so in history you have not visited yet the thumb can shift slightly as messages appear. While you scroll, the messages ahead load a few at a time, and a larger batch follows once the gesture settles. Scroll or drag to the bottom, press End, or click **Jump to latest** to return to the newest reply and follow it.
+Scroll up to read an earlier turn while the agent works. Scroll down to read later turns in order. The scrollbar covers the whole conversation: its thumb shows where you are in all of it, and dragging it anywhere shows the messages there, however long the conversation is. Lazybox keeps only the messages around you on screen, and sizes the rest from the ones it has shown, so in history you have not visited yet the thumb can shift slightly as messages appear. While you scroll, the messages ahead load a few at a time, and a larger batch follows once the gesture settles. Scroll or drag to the bottom, press End, or click **Jump to latest** to return to the newest reply and follow it. While you hold the mouse button down in the conversation, to select text say, the reply it follows stops scrolling under the pointer; when you let go it catches up.
 
 Long conversations show their latest turns first while earlier history loads in pages.
 If an earlier page fails, you can still read incoming replies. Use **Retry** to rebuild

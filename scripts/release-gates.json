@@ -43,6 +43,7 @@
     { "id": "editor-navigation", "scope": "ui", "script": "test:editor-navigation" },
     { "id": "chat-scroll", "scope": "ui", "script": "test:chat-scroll" },
     { "id": "chat-scroll-range", "scope": "ui", "script": "test:chat-scroll-range" },
+    { "id": "reply-time", "scope": "ui", "script": "test:reply-time" },
     { "id": "chat-selection", "scope": "ui", "script": "test:chat-selection" },
     { "id": "sidebar-polish", "scope": "ui", "script": "test:sidebar-polish" },
     { "id": "workspace-hover", "scope": "ui", "script": "test:workspace-hover" },

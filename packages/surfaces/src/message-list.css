@@ -46,5 +46,7 @@
 .messages .tool-lines+.message.message_delta{padding-top:4px}
 /* A reply's time shows on hover; until it always shows, it takes no line of its own. */
 @media(hover:hover){.messages .message.message_delta:not([data-time-visible])>.message-byline{height:0;align-items:flex-end}}
+/* Except right after a line of work: there is no gap above it for the time, which would be drawn over that line. */
+@media(hover:hover){.messages .tool-lines+.message.message_delta{padding-top:0}.messages .tool-lines+.message.message_delta>.message-byline{height:auto}}
 
 .message-byline .message-copy{margin-inline-start:auto;align-self:center;flex:none}

@@ -218,6 +218,11 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   return true;
  };
  const pin=(pane:HTMLDivElement)=>{place(pane,pane.scrollHeight);measure(pane);};
+ // A held pointer or finger is the reader's: pressed to select, the text under
+ // it must not move, or the selection ends a line or more from where they let
+ // go. Following waits for the release, then catches up.
+ const heldPin=useRef(false);
+ const keepUp=(pane:HTMLDivElement)=>{if(pressed.current){heldPin.current=true;measure(pane);}else pin(pane);};
  // A move up and away from the bottom in a pane that kept its size is no
  // layout scroll (those only clamp to the bottom): it is the reader's, perhaps
  // through a scrollbar an engine reports no pointer for.
@@ -228,7 +233,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
  // not arrived yet: pinning now would undo it.
  const follow=(pane:HTMLDivElement)=>{
   if(readerMovedUp(pane)){setFollowing(false);capture(pane);measure(pane);}
-  else pin(pane);
+  else keepUp(pane);
  };
  const setFollowing=useCallback((value:boolean)=>{
   if(following.current!==value){
@@ -407,7 +412,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   // by its own events: the browser cancels the pointer once a finger pans.
   const press=(event:PointerEvent)=>{if(event.pointerType!=='touch'&&event.button===0){waitingForAnchor.current=false;pressed.current='pointer';intent.current=undefined;wheelDirection.current=undefined;}};
   const touch=()=>{waitingForAnchor.current=false;pressed.current='touch';wheelDirection.current=undefined;};
-  const release=(ms:number)=>{if(!pressed.current)return;intent.current={direction:'any',until:performance.now()+ms,touch:pressed.current==='touch'};pressed.current=undefined;queueEdge.current();};
+  const release=(ms:number)=>{if(!pressed.current)return;intent.current={direction:'any',until:performance.now()+ms,touch:pressed.current==='touch'};pressed.current=undefined;if(heldPin.current){heldPin.current=false;if(following.current)pin(pane);}queueEdge.current();};
   const releasePointer=(event:PointerEvent)=>{if(event.pointerType!=='touch')release(150);},releaseTouch=()=>release(1500);
   // A scrollbar drag may end without a pointerup reaching the page.
   const hover=(event:PointerEvent)=>{if(event.pointerType!=='touch'&&!event.buttons)release(150);};
@@ -451,8 +456,8 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
    }
    measure(pane);if(!following.current)capture(pane);
   }
-  else if(pinAfterTrim.current){pinAfterTrim.current=false;if(following.current)pin(pane);}
-  else if(prependHeight.current!==undefined){if(following.current)pin(pane);else if(!restore(pane))correct(pane,pane.scrollHeight-prependHeight.current);prependHeight.current=undefined;measure(pane);capture(pane);}
+  else if(pinAfterTrim.current){pinAfterTrim.current=false;if(following.current)keepUp(pane);}
+  else if(prependHeight.current!==undefined){if(following.current)keepUp(pane);else if(!restore(pane))correct(pane,pane.scrollHeight-prependHeight.current);prependHeight.current=undefined;measure(pane);capture(pane);}
   else if(following.current)follow(pane);
   // The same rows under a spacer of another height (the fit was refined, or
   // earlier history arrived): they moved by exactly that much. An anchor could

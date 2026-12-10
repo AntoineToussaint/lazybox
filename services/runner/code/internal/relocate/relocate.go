@@ -96,12 +96,18 @@ type LiveHost struct {
 
 // InUseError refuses a relocation while anything uses the root.
 type InUseError struct {
+	// Subject is what is in use: the environments, else the installed app.
+	Subject string
 	Reasons []string
 	Hosts   []LiveHost
 }
 
 func (e *InUseError) Error() string {
-	lines := append([]string{"the environments are in use; nothing was changed. Stop them first:"}, e.Reasons...)
+	subject := e.Subject
+	if subject == "" {
+		subject = "the environments are in use"
+	}
+	lines := append([]string{subject + "; nothing was changed. Stop them first:"}, e.Reasons...)
 	if len(e.Hosts) > 0 {
 		lines = append(lines, "these are still running (a relocation never stops them; end them in the app, or stop the environment that runs them):")
 		for _, h := range e.Hosts {
@@ -121,30 +127,39 @@ type journal struct {
 	To      string `json:"to"`
 	// State is "moving" (written in From just before the rename), "rewriting"
 	// (the root is at To; Steps lists the rewrites that finished) or "done".
-	State      string    `json:"state"`
-	Steps      []string  `json:"steps"`
+	State string   `json:"state"`
+	Steps []string `json:"steps"`
+	// Workspaces is the "workspaces" setting a move of the installed app's
+	// worktrees saves (WorkspacesJournal); empty for an environment root.
+	Workspaces string    `json:"workspaces,omitempty"`
 	StartedAt  time.Time `json:"startedAt"`
 	FinishedAt time.Time `json:"finishedAt,omitzero"`
 }
 
 func readJournal(root string) (journal, error) {
+	return readJournalFile(filepath.Join(root, JournalFile))
+}
+
+func readJournalFile(path string) (journal, error) {
 	var j journal
-	data, err := os.ReadFile(filepath.Join(root, JournalFile))
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return j, err
 	}
 	if err = json.Unmarshal(data, &j); err != nil || j.Version != 1 {
-		return j, fmt.Errorf("unreadable relocation record %s; preserve it for inspection", filepath.Join(root, JournalFile))
+		return j, fmt.Errorf("unreadable relocation record %s; preserve it for inspection", path)
 	}
 	return j, nil
 }
 
-func (j journal) write(root string) error {
+func (j journal) write(root string) error { return j.writeFile(filepath.Join(root, JournalFile)) }
+
+func (j journal) writeFile(path string) error {
 	data, err := json.MarshalIndent(j, "", "  ")
 	if err != nil {
 		return err
 	}
-	return atomicfile.WriteFile(filepath.Join(root, JournalFile), data)
+	return atomicfile.WriteFile(path, data)
 }
 
 // canonical resolves the folder that holds path, so path is named as the
@@ -267,45 +282,23 @@ func Run(ctx context.Context, opts Options) (Report, error) {
 		}
 	}
 	move := Mover(from, to)
-	finished := map[string]bool{}
-	for _, step := range j.Steps {
-		finished[step] = true
-	}
 	var all []step
 	for _, channel := range channels {
 		directory := filepath.Join(to, channel)
 		if info, err := os.Lstat(directory); err != nil || !info.IsDir() {
 			continue
 		}
-		for _, s := range steps(directory) {
+		for _, s := range steps(directory, filepath.Join(directory, "collections")) {
 			all = append(all, step{channel + "/" + s.name, s.run})
 		}
 	}
 	all = append(all, step{"subscription store", func(_ context.Context, move func(string) string) (string, []string, error) {
 		return relocateSubscriptionStore(to, move)
 	}})
-	for _, s := range all {
-		if finished[s.name] {
-			report.Done = append(report.Done, s.name+": finished by the earlier run")
-			continue
-		}
-		if opts.before != nil {
-			if err = opts.before(s.name); err != nil {
-				return report, incomplete(s.name, to, err)
-			}
-		}
-		done, problems, err := s.run(ctx, move)
-		if err != nil {
-			return report, incomplete(s.name, to, err)
-		}
-		report.Done = append(report.Done, s.name+": "+done)
-		for _, problem := range problems {
-			report.Problems = append(report.Problems, s.name+": "+problem)
-		}
-		j.Steps = append(j.Steps, s.name)
-		if err = j.write(to); err != nil {
-			return report, incomplete(s.name, to, err)
-		}
+	if err = runSteps(ctx, all, &j, &report, move, opts.before, func() error { return j.write(to) }, func(step string, err error) error {
+		return incomplete(step, to, err)
+	}); err != nil {
+		return report, err
 	}
 	j.State, j.FinishedAt = "done", time.Now().UTC()
 	return report, j.write(to)
@@ -374,8 +367,10 @@ type step struct {
 
 // steps are the stores of one environment that hold a path the Runner opens
 // again, in the order they are rewritten. Each is the Relocate of the package
-// that owns the store.
-func steps(directory string) []step {
+// that owns the store. directory holds the Runner's runner.config.json and
+// state; worktrees is the folder its workspaces were in, before the move,
+// when its state has no record of it (a Runner from before the record).
+func steps(directory, worktrees string) []step {
 	state := filepath.Join(directory, "state")
 	count := func(n int, what string) string { return fmt.Sprintf("%d %s rewritten", n, what) }
 	return []step{
@@ -392,13 +387,14 @@ func steps(directory string) []step {
 		}},
 		{"workspaces", func(ctx context.Context, move func(string) string) (string, []string, error) {
 			// Where the Runner keeps them: <directory>/collections, or the
-			// folder storage.json chose, which does not move but whose
-			// records and worktrees name the moved state.
-			worktrees, err := runner.WorktreeRootOf(state, filepath.Join(directory, "collections"))
+			// folder storage.json chose. In an environment root's move, that
+			// folder does not move but its records and worktrees name the
+			// moved state; in a move of the workspaces, it is what moved.
+			root, err := runner.WorktreeRootOf(state, worktrees)
 			if err != nil {
 				return "", nil, err
 			}
-			moved, err := collections.Relocate(ctx, move(worktrees), move)
+			moved, err := collections.Relocate(ctx, move(root), move)
 			done := fmt.Sprintf("%d workspace records and %d library entries rewritten; %d worktrees repaired and verified", moved.Records, moved.Repositories, moved.Repaired)
 			problems := moved.Problems
 			for _, skipped := range moved.Skipped {

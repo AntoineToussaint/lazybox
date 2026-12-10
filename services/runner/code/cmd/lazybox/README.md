@@ -188,7 +188,12 @@ this CLI: the Runner enforces the allowlists (`internal/transport/auth.go`,
 `lazybox relocate --from OLD_ROOT --to NEW_ROOT` moves a Dev and Working
 environment root and rewrites the records that name it. It talks to no
 Runner and refuses while one runs there; `make relocate` runs it
-(`ENVIRONMENTS.md`, "Move the environments").
+(`ENVIRONMENTS.md`, "Move the environments"). `lazybox relocate --workspaces
+FOLDER`, from the installed app's `lazybox`, moves the installed app's
+workspaces to `FOLDER/lazybox`, rewrites their records the same way, saves
+`FOLDER` as `workspaces` in `storage.json` and writes the service definition
+again; it refuses while the app's Runner, its service or any of its session
+hosts runs (`ENVIRONMENTS.md`, "Move the installed app's workspaces").
 
 In a Lazybox workspace terminal no flag is needed: `cmd 2>&1 | lazybox log
 [--title CMD] [--to CONVERSATION]` and `lazybox run [--to CONVERSATION] --

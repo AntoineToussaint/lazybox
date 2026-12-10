@@ -126,7 +126,7 @@ func run() error {
 	}
 	if args[0] == "relocate" {
 		// Not interruptible: a relocation stopped between its steps is finished by running it again.
-		return relocateVerb(context.Background(), args[1:], os.Stdout, os.Stderr)
+		return relocateVerb(context.Background(), args[1:], os.Stdout, os.Stderr, defaultSetup(os.Getenv).installer)
 	}
 	if args[0] == "run" {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

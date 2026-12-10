@@ -305,8 +305,11 @@ Two guards keep a changed setting from hiding your data:
   of an upgrade does not hide them). The workspace records and the
   repository library live with the worktrees, so starting elsewhere would
   open with none of them. Set `workspaces` back, or write the new folder into
-  that record to start empty on purpose. Moving existing worktrees to another
-  folder is not supported yet.
+  that record to start empty on purpose. The installed app's existing
+  worktrees move with `lazybox relocate --workspaces`, which also saves the
+  setting ([Move the installed app's
+  workspaces](#move-the-installed-apps-workspaces)); Dev's and Working's move
+  only with their whole root (`make relocate`).
 - **A launcher refuses to start an empty environment beside your data**: when
   the root is this checkout's default (nobody chose it), it holds no
   conversations for that environment, and the environment's locator
@@ -455,6 +458,82 @@ Workspace records still hold absolute paths. Deriving them from the root when
 a record is loaded would make a later move need no rewrite, but a pinned
 older release must keep reading the records a newer one writes, so that
 format change is a separate decision and is not made here.
+
+## Move the installed app's workspaces
+
+The installed app keeps its workspaces' worktrees, with their records and
+repository library (`.lazybox-collections`), in
+`~/Library/Application Support/Lazybox/workspaces` (`~/.local/share/lazybox/workspaces`
+on Linux), or in `<workspaces>/lazybox` when `storage.json` names
+[`workspaces`](#where-lazybox-keeps-its-data). Changing the setting alone
+does not move them: the Runner then refuses to start, so as not to open with
+none of them. Move them, and the setting with them, with the installed app's
+own `lazybox`:
+
+```sh
+# Quit Lazybox, then stop its Runner service (agents keep running: end them in the app first).
+lazybox service stop
+lazybox relocate --workspaces ~/.lazybox    # the worktrees go to ~/.lazybox/lazybox
+```
+
+Then open Lazybox. `FOLDER` is the new value of `workspaces`, absolute; the
+worktrees go to `FOLDER/lazybox`, which must not exist or be an empty folder.
+Do not edit `workspaces` in `storage.json` first: the command saves it, after
+the move. It is a mode of `lazybox relocate`, not a verb of its own, because it
+is the same operation on a smaller folder: one atomic rename, then each store
+rewritten by the package that owns it, with the same refusals and journal.
+
+**It refuses, and changes nothing, while the installed app is in use**: its
+Runner service is loaded (launchd on macOS, systemd or Lazybox's supervisor on
+Linux), its Runner holds `state/runner.lock`, a Runner owns the workspaces, or
+any session host of the installed app (an agent, a managed command, a
+terminal) still runs. The refusal lists each one, as `make relocate` does.
+Nothing stops them for you. It also refuses unsafe folders (a symlink, a
+folder inside the one that moves, a `FOLDER/lazybox` that holds something),
+different volumes (the move is one `rename`; there is no copy), a
+`storage.json` it cannot read, and a setting that would also move Dev's or
+Working's worktrees away from workspaces they hold: `workspaces` applies to
+them too in the root `environments` names, and this moves only the installed
+app's.
+
+It must be the `lazybox` of the installed app (on `PATH` after installing, or
+`Lazybox.app/Contents/Resources/runtime/bin/lazybox`): it writes that release's
+service definition again. A development build refuses.
+
+What it does, in order:
+
+1. Holds the installed Runner's lock, so no Runner starts meanwhile, and
+   writes `workspaces-relocation.json` in the app's data folder (`from`, `to`,
+   the setting, and the steps finished).
+2. Renames the worktree folder (the one `state/worktree-root.json` names) to
+   `FOLDER/lazybox`, creating `FOLDER` if needed.
+3. Rewrites the installed Runner's stores, each through the package that
+   owns it, exactly as [Move the environments](#move-the-environments) does
+   for one environment: `runner.config.json`, the source copies' records, the
+   workspace records and library (then `git worktree repair` from each
+   repository, the person's own checkouts included, which fixes both
+   `<repository>/.git/worktrees/*/gitdir` and each worktree's `.git` file;
+   then every worktree is checked as a session's start checks it), saved
+   subscriptions, each conversation's working directory, checkpoints and
+   pending requests.
+4. Records `FOLDER/lazybox` in `state/worktree-root.json`.
+5. Saves `FOLDER` as `workspaces` in `storage.json`, keeping every other
+   setting as written.
+6. Writes the service definition again (`lazybox service install
+   --no-start`), so the service starts the Runner with the new folder.
+
+**If it stops after the rename**, the worktrees are in `FOLDER/lazybox` and
+partly rewritten, with the journal saying how far it got. Do not open Lazybox.
+Fix the cause and run the same command again: it continues from the step that
+failed. A move to another folder is refused until this one is finished. A
+failure before the rename leaves everything as it was. Running the command
+again after it finished changes nothing.
+
+It leaves alone the same history as a root's move (the list under [Move the
+environments](#move-the-environments)): a file attached to an earlier message,
+command journals, ended terminals and missions keep naming the old folder.
+Anything outside Lazybox that names the old folder (an editor's recent
+folders, a terminal's working directory) is yours to update.
 
 ## Share saved subscriptions between Working and Dev
 

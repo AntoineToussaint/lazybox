@@ -265,7 +265,9 @@
 .transcript-notice{padding:12px 20px;border-bottom:1px solid var(--line,var(--line-strong));display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .transcript-notice.error{color:var(--danger-strong)}.transcript-notice button{margin-left:auto}
 .chat-scroll-actions{position:absolute;align-self:center;bottom:6px;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-width:calc(100% - 12px);max-height:40%;overflow:auto}
-.chat-scroll-actions button{padding:5px 12px;font-size:calc(12px * var(--text-scale))}
+/* These float over the conversation: an opaque chip, never text on text (the chat's button rule makes buttons transparent). */
+.chat-scroll-actions button,.chat-scroll-actions button:hover{padding:5px 12px;font-size:calc(12px * var(--text-scale));background:var(--surface-raised);color:var(--text);border:1px solid var(--line-strong);border-radius:999px;box-shadow:0 4px 14px color-mix(in srgb,var(--shadow) calc(30% * var(--shadow-strength)),transparent)}
+.chat-scroll-actions button:hover{background:var(--surface-hover)}
 
 /* Navigation: restrained selection, consistent row rhythm, workspace-only scope. */
 

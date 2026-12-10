@@ -46,6 +46,13 @@ async function run(name,engine){
   const followedHeight=await pane.evaluate(node=>node.clientHeight);
   // Deliberately read earlier messages, then stream and resize without snapping back.
   await pane.evaluate(node=>{node.scrollTop=window.__space(node).before+200;node.dispatchEvent(new Event('scroll'));});await expect(latest).toBeVisible();
+  // It floats over the conversation: an opaque chip, so its label never lands on the text beneath it.
+  for(const state of ['rest','hover']){
+   if(state==='hover')await latest.hover();
+   const background=await latest.evaluate(node=>getComputedStyle(node).backgroundColor);
+   const alpha=background.startsWith('rgba')?Number(background.match(/[\d.]+(?=\))/)[0]):background.startsWith('rgb')?1:0;
+   assert.equal(alpha,1,`Jump to latest must be opaque at ${state}, got ${background}`);
+  }
   assert.equal(await pane.evaluate(node=>node.clientHeight),followedHeight,'Showing Jump to latest must preserve the scroll range');
   const reading=await top();channel.push({type:'message_delta',text:'\n\nMore text while reading earlier.'});await expect(pane).toContainText('More text while reading earlier.');await page.setViewportSize({width:1100,height:750});
   assert.ok(Math.abs((await top())-reading)<3,'stream and layout must preserve intentional reading position');

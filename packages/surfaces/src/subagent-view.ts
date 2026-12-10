@@ -37,6 +37,8 @@ export type SubagentActions = {
    */
   stop?(agentId: string): Promise<StopOutcome>;
   openFile?(reference: FileLink, how: OpenModifiers): void;
+  /** Put text in this conversation's message box, for the person to send (a finding's Fix). */
+  compose?(text: string): void;
 };
 
 /**

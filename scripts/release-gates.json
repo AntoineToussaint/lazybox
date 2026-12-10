@@ -90,6 +90,7 @@
     { "id": "settings-polish", "scope": "ui", "script": "test:settings-polish" },
     { "id": "send-recovery", "scope": "ui", "script": "test:send-recovery" },
     { "id": "subagents", "scope": "ui", "script": "test:subagents" },
+    { "id": "result-views", "scope": "ui", "script": "test:result-views" },
     { "id": "live-bar", "scope": "ui", "script": "test:live-bar" },
     { "id": "polish-pass", "scope": "ui", "script": "test:polish-pass" },
     { "id": "appearance", "scope": "ui", "script": "test:appearance" },

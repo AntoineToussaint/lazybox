@@ -216,8 +216,8 @@ test('a command that only waits is said to wait, not to run', () => {
   const status = (a: Subagent) => a.status;
   assert.equal(runningSummary(workCounts([], [ci], status)), 'Waiting on 1 command');
   assert.equal(runningSummary(workCounts([], [ci, loop], status)), 'Waiting on 2 commands');
-  assert.equal(runningSummary(workCounts([], [ci, tests], status)), '1 command running · waiting on 1 more');
-  assert.equal(runningSummary(workCounts([agent('a', 'agent', 'running')], [ci, tests, retry], status)), '1 sub-agent · 2 commands running · waiting on 1 more');
+  assert.equal(runningSummary(workCounts([], [ci, tests], status)), '1 command running · 1 command waiting');
+  assert.equal(runningSummary(workCounts([agent('a', 'agent', 'running')], [ci, tests, retry], status)), '1 sub-agent · 2 commands running · 1 command waiting');
   // A wait that ended is no longer counted.
   assert.equal(runningSummary(workCounts([], [{ ...ci, status: 'done' }, tests], status)), '1 command running');
 });

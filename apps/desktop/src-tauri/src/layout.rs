@@ -279,6 +279,30 @@ impl Layout {
         }
         Ok(())
     }
+    /// Records the size a window reports for `label`, unless it is one that
+    /// cannot be restored (zero, or content larger than its frame: what a
+    /// minimized, hidden or mid-transition window reports), and returns
+    /// whether it was kept. The last good size stays otherwise, so the layout
+    /// stays savable. A maximized window keeps the size it is restored to.
+    pub fn record_geometry(
+        &mut self,
+        label: &str,
+        captured: Option<Geometry>,
+    ) -> Result<bool, String> {
+        let surface = self
+            .surfaces
+            .get_mut(label)
+            .ok_or("Unknown window surface")?;
+        match captured {
+            Some(geometry) if geometry.valid() => {
+                if !surface.maximized {
+                    surface.geometry = Some(geometry);
+                }
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    }
     /// Forgets a saved size that cannot be restored (zero, or content larger
     /// than its frame), so the window opens at its default size instead of the
     /// whole layout being set aside. Every other rule still holds.
@@ -700,6 +724,38 @@ mod tests {
             "only the size that cannot be restored is forgotten"
         );
         repository.save(&restored).expect("and it saves again");
+
+        // As windows report it: a size that cannot be restored keeps the last good one, and the layout saves.
+        let mut live = restored.clone();
+        assert!(
+            live.record_geometry("main", Some(geometry(1200.0)))
+                .expect("record")
+        );
+        assert!(
+            !live
+                .record_geometry("main", Some(geometry(0.0)))
+                .expect("record"),
+            "a minimized window's size is not kept"
+        );
+        assert!(
+            !live
+                .record_geometry("main", Some(geometry(1300.0)))
+                .expect("record"),
+            "nor content larger than its frame"
+        );
+        assert_eq!(live.surfaces["main"].geometry, Some(geometry(1200.0)));
+        repository.save(&live).expect("the layout still saves");
+        live.surfaces.get_mut("main").expect("main").maximized = true;
+        assert!(
+            live.record_geometry("main", Some(geometry(1100.0)))
+                .expect("record")
+        );
+        assert_eq!(
+            live.surfaces["main"].geometry,
+            Some(geometry(1200.0)),
+            "a maximized window keeps the size it is restored to"
+        );
+        assert!(live.record_geometry("nope", None).is_err());
 
         let mut valid = restored.clone();
         valid.surfaces.get_mut("main").expect("main").geometry = Some(geometry(1200.0));

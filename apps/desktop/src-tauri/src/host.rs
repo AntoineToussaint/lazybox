@@ -1447,16 +1447,14 @@ pub fn window_event(window: &tauri::Window, event: &WindowEvent) {
             {
                 report(app, error);
             }
-            // A size the window reports while minimized, hidden or mid-transition
-            // (zero, or content larger than the frame) is not one to restore: the
-            // last good one stays, and the layout stays savable.
-            let captured = geometry(window).ok().filter(Geometry::valid);
+            let captured = geometry(window).ok();
             mutate(app, |layout| {
-                if let Some(geometry) = captured {
-                    let surface = layout.touch(label)?;
-                    if !surface.maximized {
-                        surface.geometry = Some(geometry);
-                    }
+                // Closing is use: it counts for which window is kept longest, whatever its size.
+                layout.touch(label)?;
+                if !layout.record_geometry(label, captured.clone())? {
+                    eprintln!(
+                        "window {label}: closing size not kept (cannot be restored): {captured:?}"
+                    );
                 }
                 layout.close(label)
             })
@@ -1468,7 +1466,7 @@ pub fn window_event(window: &tauri::Window, event: &WindowEvent) {
             let captured = if maximized {
                 None
             } else {
-                geometry(window).ok().filter(Geometry::valid)
+                geometry(window).ok()
             };
             // Cache motion; close, navigation, and Quit persist it atomically.
             // Dragging a window must not fsync the UI thread on every pixel.
@@ -1479,8 +1477,8 @@ pub fn window_event(window: &tauri::Window, event: &WindowEvent) {
                     .get_mut(label)
                     .ok_or("Unknown window surface")?;
                 surface.maximized = maximized;
-                if let Some(geometry) = captured {
-                    surface.geometry = Some(geometry);
+                if captured.is_some() && !layout.record_geometry(label, captured.clone())? {
+                    eprintln!("window {label}: size not kept (cannot be restored): {captured:?}");
                 }
                 Ok(())
             })()
@@ -1575,7 +1573,12 @@ fn arrange_windows(
             if w.is_fullscreen().map_err(error)? || w.is_minimized().map_err(error)? {
                 continue;
             }
-            saved.insert(label, (geometry(&w)?, w.is_maximized().map_err(error)?));
+            // A size that cannot be restored would only reset the window to its default.
+            let g = geometry(&w)?;
+            if !g.valid() {
+                continue;
+            }
+            saved.insert(label, (g, w.is_maximized().map_err(error)?));
         }
         if saved.is_empty() {
             return Err("No visible windows to save".into());
@@ -1669,8 +1672,10 @@ fn arrange_windows(
     let mut moves = Vec::new();
     for (i, (_, w, g)) in local.into_iter().enumerate() {
         let rect = placement::cell(&work, pattern, i, count);
-        let width = (rect.width - (g.outer.width - g.inner_width)) / g.display.scale;
-        let height = (rect.height - (g.outer.height - g.inner_height)) / g.display.scale;
+        // The frame around the content, never negative: content reported larger
+        // than its frame (mid-transition) must not widen the window past its cell.
+        let width = (rect.width - (g.outer.width - g.inner_width).max(0.0)) / g.display.scale;
+        let height = (rect.height - (g.outer.height - g.inner_height).max(0.0)) / g.display.scale;
         if width < 320.0 || height < 240.0 {
             return Err("These windows do not fit on this display. Move some to another display or choose another arrangement.".into());
         }

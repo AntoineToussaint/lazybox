@@ -462,6 +462,22 @@ they stay ended when the conversation resumes. A step Claude did not run because
 *Stopped*, and one you declined *Denied*; Claude's own words are in its
 details.
 
+**Show full result** shows what a sub-agent handed back. When the result is a
+JSON document (alone, or alone inside a ```` ```json ```` fence) whose shape
+Lazybox has a view for, that view shows it; any other result reads as it was
+written. Views go by the shape of the data, never by which agent or skill
+produced it. Findings are the first: a list of objects that each name a
+`file` and say what is wrong (`summary`, `title` or `description`), with an
+optional `line`, `severity`, `failure_scenario`, `category` and `verdict`,
+bare or as `{"findings": [...]}`. A list that mixes in anything else is not
+findings. The card's one-line outcome counts them (*3 findings · 2
+important*), and the full result lists one row per finding: its severity,
+`file:line` as a link that opens the file the way a file named in chat does,
+and the summary, with **Failure scenario** opening beneath it. **Fix** puts
+the finding in the message box, asking the agent to verify it against the
+current workspace and address it; you send it. **Copy** copies the finding as
+text, and **Raw JSON** shows the document as it came.
+
 Beside the message box, one chip per running sub-agent or background command
 takes you to it; **All**, and the background-work button in the chat header,
 list active sub-agents and background commands. Starting, running and

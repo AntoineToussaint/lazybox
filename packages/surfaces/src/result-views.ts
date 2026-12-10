@@ -1,0 +1,146 @@
+/**
+ * Views for structured results. A sub-agent or skill that hands back a JSON
+ * document gets a view made for it when the document has a shape one of these
+ * views knows; otherwise it stays a JSON block. Views match on the shape of the
+ * data, never on who produced it: a review skill's findings and any other
+ * tool's findings read the same. The renderers live in `ResultView.tsx`; this
+ * file is pure so the matchers are tested on their own.
+ */
+
+/** One finding: a file, what is wrong there, and how it fails. */
+export type Finding = {
+  file: string;
+  line?: number;
+  summary: string;
+  severity?: string;
+  failureScenario?: string;
+  category?: string;
+  verdict?: string;
+};
+
+/** A view: its id, and a strict check of the shape it shows that returns the data typed, or undefined. */
+export type ResultView<Id extends string, T> = { id: Id; match(value: unknown): T | undefined };
+
+const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+/** A field that may be absent (missing or null) and, when present, is a non-empty string. */
+const optionalText = (value: unknown): string | undefined | false =>
+  value === undefined || value === null ? undefined : typeof value === 'string' ? value.trim() || undefined : false;
+
+function finding(value: unknown): Finding | undefined {
+  if (!record(value) || typeof value.file !== 'string' || !value.file.trim()) return undefined;
+  const summary = [value.summary, value.title, value.description].find(text => typeof text === 'string' && text.trim()) as string | undefined;
+  if (!summary) return undefined;
+  // Each known field, when present, has its type; anything else is not this shape.
+  for (const key of ['summary', 'title', 'description'] as const) if (optionalText(value[key]) === false) return undefined;
+  const line = value.line;
+  if (line !== undefined && line !== null && !(typeof line === 'number' && Number.isInteger(line) && line >= 0)) return undefined;
+  const severity = optionalText(value.severity), scenario = optionalText(value.failure_scenario ?? value.failureScenario);
+  const category = optionalText(value.category), verdict = optionalText(value.verdict);
+  if (severity === false || scenario === false || category === false || verdict === false) return undefined;
+  return {
+    file: value.file.trim(), summary: summary.trim(),
+    ...(typeof line === 'number' && line > 0 ? { line } : {}),
+    ...(severity ? { severity } : {}), ...(scenario ? { failureScenario: scenario } : {}),
+    ...(category ? { category } : {}), ...(verdict ? { verdict } : {}),
+  };
+}
+
+/**
+ * Findings: an array of findings, or `{ "findings": [...] }`. Every element
+ * must be one; a mixed array is not findings. A bare empty array says nothing
+ * about what it lists, so it is not; `{ "findings": [] }` is "no findings".
+ */
+export function matchFindings(value: unknown): Finding[] | undefined {
+  let list: unknown;
+  if (Array.isArray(value)) { if (!value.length) return undefined; list = value; }
+  else if (record(value) && Object.keys(value).length === 1 && Array.isArray(value.findings)) list = value.findings;
+  else return undefined;
+  const findings: Finding[] = [];
+  for (const item of list as unknown[]) { const parsed = finding(item); if (!parsed) return undefined; findings.push(parsed); }
+  return findings;
+}
+
+export const findingsView: ResultView<'findings', Finding[]> = { id: 'findings', match: matchFindings };
+
+/** Every view, in the order they are tried: the first that accepts a result shows it. */
+export const resultViews = [findingsView] as const;
+type View = (typeof resultViews)[number];
+export type ResultViewId = View['id'];
+/** A result a view accepted: which view, and its data. */
+export type MatchedView = View extends ResultView<infer Id, infer T> ? { id: Id; data: T } : never;
+
+/**
+ * The JSON document a result is, as written: the whole text, or the whole
+ * text inside one ```json fence. Prose around it means it is not a document.
+ */
+export function jsonDocument(text: string): string | undefined {
+  let body = text.trim();
+  const fenced = /^```(?:json)?[ \t]*\n([\s\S]*?)\n[ \t]*```$/i.exec(body);
+  if (fenced) body = fenced[1].trim();
+  return /^[[{]/.test(body) ? body : undefined;
+}
+
+/** A result as JSON, if it is a JSON document (see `jsonDocument`). */
+export function parseResult(text: string): unknown {
+  const body = jsonDocument(text);
+  if (body === undefined) return undefined;
+  try { return JSON.parse(body); } catch { return undefined; }
+}
+
+/** The view a result gets, if any: the first view whose shape it has. */
+export function matchResultView(text: string): MatchedView | undefined {
+  const value = parseResult(text);
+  if (value === undefined) return undefined;
+  for (const view of resultViews) {
+    const data = view.match(value);
+    if (data) return { id: view.id, data } as MatchedView;
+  }
+  return undefined;
+}
+
+// ---- Findings, in words ----------------------------------------------------
+
+export type SeverityTone = 'blocker' | 'major' | 'minor' | 'nit' | '';
+const tones: Record<string, SeverityTone> = {
+  blocker: 'blocker', critical: 'blocker', high: 'blocker', error: 'blocker', severe: 'blocker',
+  important: 'major', major: 'major', medium: 'major', warning: 'major', moderate: 'major',
+  minor: 'minor', low: 'minor', suggestion: 'minor', info: 'minor',
+  nit: 'nit', nitpick: 'nit', trivial: 'nit', style: 'nit',
+};
+const rank: SeverityTone[] = ['blocker', 'major', 'minor', 'nit', ''];
+/** The colour a severity reads in, as the review tray's: whatever words the producer uses. */
+export const severityTone = (severity: string | undefined): SeverityTone => tones[(severity || '').trim().toLowerCase()] || '';
+
+/** "file:line", or the file alone. */
+export const findingLocation = (finding: Finding) => finding.line ? `${finding.file}:${finding.line}` : finding.file;
+
+/** "3 findings · 2 important · 1 nit": the count, then each severity, most severe first. */
+export function findingsHeader(findings: Finding[]): string {
+  if (!findings.length) return 'No findings';
+  const counts = new Map<string, number>();
+  for (const f of findings) if (f.severity) { const word = f.severity.trim().toLowerCase(); counts.set(word, (counts.get(word) || 0) + 1); }
+  const severities = [...counts].sort(([a], [b]) => rank.indexOf(severityTone(a)) - rank.indexOf(severityTone(b))).map(([word, n]) => `${n} ${word}`);
+  return [`${findings.length} finding${findings.length === 1 ? '' : 's'}`, ...severities].join(' · ');
+}
+
+/** A finding as plain text, for the clipboard. */
+export function findingText(finding: Finding): string {
+  const head = [finding.severity && `[${finding.severity}]`, findingLocation(finding)].filter(Boolean).join(' ');
+  return [`${head}: ${finding.summary}`,
+    finding.failureScenario && `Failure scenario: ${finding.failureScenario}`,
+    finding.category && `Category: ${finding.category}`,
+    finding.verdict && `Verdict: ${finding.verdict}`].filter(Boolean).join('\n');
+}
+
+/**
+ * What Fix puts in the message box: the finding, filed as it was, and the
+ * instruction the review tray gives with findings it hands to an agent.
+ */
+export function findingFixMessage(finding: Finding): string {
+  return [
+    'Verify this finding against the current workspace, then address it if it still applies.',
+    `**${finding.severity ? finding.severity.charAt(0).toUpperCase() + finding.severity.slice(1) : 'Finding'}: ${finding.summary}** (${findingLocation(finding)})`,
+    finding.failureScenario && `Failure scenario: ${finding.failureScenario}`,
+    'When you are done, say how you addressed it, or why it does not apply.',
+  ].filter(Boolean).join('\n\n');
+}

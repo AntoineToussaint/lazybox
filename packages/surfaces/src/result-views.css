@@ -1,0 +1,18 @@
+/* A structured result shown by its view (ResultView.tsx): findings as rows. */
+.result-view{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}
+.result-view-header{margin:0;font-weight:600;font-size:calc(12px * var(--text-scale));color:var(--text-secondary)}
+.findings-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;align-self:stretch;min-width:0}
+/* Each row is opaque and in the flow: rows stack, never overlap. */
+.finding-row{position:relative;display:flex;flex-direction:column;gap:4px;min-width:0;padding:8px 10px;border:1px solid var(--line-subtle);border-radius:7px;background:var(--surface-raised)}
+.finding-head{display:flex;align-items:center;gap:8px;min-width:0}
+.finding-head>.review-severity{flex:none}
+.embedded-chat .finding-file,.finding-file{flex:0 1 auto;min-width:0;padding:0!important;text-align:left;font-family:var(--font-mono);font-size:calc(12px * var(--text-scale))!important;overflow-wrap:anywhere}
+.finding-actions{display:flex;gap:4px;margin-left:auto;flex:none}
+.embedded-chat .finding-action,.finding-action{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 7px!important;border:1px solid var(--line-subtle)!important;border-radius:6px!important;background:var(--surface)!important;color:var(--text-tertiary)!important;font-size:calc(11px * var(--text-scale))!important;font-weight:500!important;white-space:nowrap;cursor:pointer}
+.finding-action:hover,.finding-action:focus-visible{border-color:var(--line)!important;color:var(--text)!important}
+.finding-action:focus-visible,.finding-scenario>summary:focus-visible,.finding-file:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.finding-summary{margin:0;font-size:calc(13px * var(--text-scale));line-height:1.55;color:var(--text);overflow-wrap:anywhere}
+.finding-meta{margin:0;font-size:calc(11px * var(--text-scale));color:var(--text-subtle)}
+.finding-scenario>summary{cursor:pointer;font-size:calc(11px * var(--text-scale));color:var(--text-subtle);width:max-content;max-width:100%}
+.finding-scenario>p{margin:4px 0 0;font-size:calc(12px * var(--text-scale));line-height:1.55;color:var(--text-secondary);overflow-wrap:anywhere}
+.result-view .code-block,.result-view pre{align-self:stretch}

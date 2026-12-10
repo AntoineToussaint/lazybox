@@ -19,7 +19,10 @@ const now = Date.now(), at = offset => new Date(now + offset).toISOString();
 const FINDINGS = [
   { file: 'services/api/handler.go', line: 155, summary: 'The retry loop never resets its backoff.', failure_scenario: 'After one 503 every later request waits the full 30 s.', severity: 'important' },
   { file: 'services/api/store.go', line: 42, summary: 'The cache key ignores the tenant.', failure_scenario: 'Two tenants read each other\'s rows after a cache hit.', severity: 'important' },
-  { file: 'services/api/routes.go', line: 9, summary: 'An unused import.', severity: 'nit' },
+  // A line written into the path, as models often do: the link opens routes.go at line 9.
+  { file: 'services/api/routes.go:9', summary: 'An unused import.', severity: 'nit' },
+  // A URL names no file: the row shows it as written, not as a link.
+  { file: 'https://example.com/services/api/docs.go', summary: 'A stale doc link.', severity: 'nit' },
 ];
 const OTHER = [{ name: 'handler', calls: 3 }];
 const SKILL = 'attempt-0:claude-tool:toolu_review', TASK = 'claude-tool:toolu_other';
@@ -60,13 +63,13 @@ try {
     await expect(skill).toHaveAttribute('data-status', 'done');
 
     // Closed, the card sums the findings up instead of quoting the JSON's first characters.
-    await expect(skill.locator('.subagent-outcome-text')).toHaveText('3 findings · 2 important · 1 nit');
+    await expect(skill.locator('.subagent-outcome-text')).toHaveText('4 findings · 2 important · 2 nit');
     await skill.getByRole('button', { name: 'Show full result' }).click();
     const result = skill.locator('.subagent-result');
     const view = result.locator('.result-view[data-view="findings"]');
-    await expect(view.locator('.result-view-header')).toHaveText('3 findings · 2 important · 1 nit');
+    await expect(view.locator('.result-view-header')).toHaveText('4 findings · 2 important · 2 nit');
     const rows = view.getByRole('list', { name: 'Findings' }).locator(':scope > li');
-    await expect(rows).toHaveCount(3);
+    await expect(rows).toHaveCount(4);
     await expect(rows.nth(0).locator('.review-severity')).toHaveText('important');
     await expect(rows.nth(0).locator('.review-severity')).toHaveClass(/sev-major/);
     await expect(rows.nth(2).locator('.review-severity')).toHaveClass(/sev-nit/);
@@ -97,6 +100,15 @@ try {
     await link.click();
     await expect.poll(resolves).toBe(before + 1);
     await expect(page.locator('section.workspace-panel.panel-editor').getByRole('tab').filter({ hasText: 'handler.go' })).toHaveCount(1);
+
+    // A path with its line is the file at that line; a URL is not a link.
+    const routes = () => f.calls.filter(c => c.method === 'ResolveWorkspacePath' && c.body.path === 'services/api/routes.go').length;
+    const routesBefore = routes();
+    await rows.nth(2).getByRole('button', { name: 'services/api/routes.go:9', exact: true }).click();
+    await expect.poll(routes).toBe(routesBefore + 1);
+    assert.equal(f.calls.filter(c => c.method === 'ResolveWorkspacePath' && /:9$/.test(c.body.path)).length, 0, `${name}: the line is not part of the path`);
+    await expect(rows.nth(3).getByRole('button')).toHaveCount(2);
+    await expect(rows.nth(3).locator('code.finding-file')).toHaveText('https://example.com/services/api/docs.go');
 
     // Fix puts the finding in the message box, for the person to send; nothing is sent.
     const sent = () => f.calls.filter(c => c.method === 'Apply' && c.body.sessionId === 'alpha-session').length;

@@ -7,10 +7,18 @@
  * file is pure so the matchers are tested on their own.
  */
 
-/** One finding: a file, what is wrong there, and how it fails. */
+import { fileReference } from './file-reference';
+
+/**
+ * One finding: a file, what is wrong there, and how it fails. `file` and
+ * `line` are read as the chat reads a file reference (a `:155` or `#L155`
+ * suffix is the line); `openable` is false when `file` names no file (a URL,
+ * a newline), and it then shows as written, never as a link.
+ */
 export type Finding = {
   file: string;
   line?: number;
+  openable: boolean;
   summary: string;
   severity?: string;
   failureScenario?: string;
@@ -26,7 +34,15 @@ const record = (value: unknown): value is Record<string, unknown> => !!value && 
 const optionalText = (value: unknown): string | undefined | false =>
   value === undefined || value === null ? undefined : typeof value === 'string' ? value.trim() || undefined : false;
 
-function finding(value: unknown): Finding | undefined {
+/**
+ * One finding, or undefined. `wrapped`: it came under a `findings` key, which
+ * says what it is. A bare array of `{file, title}` or `{file, description}` is
+ * as often a file catalogue an explorer returns, so outside the wrapper every
+ * element must carry what only a finding has: a severity, a failure scenario
+ * or a verdict. Every element, not one: a list where some entries say it and
+ * others do not is a mixed list, which is not findings.
+ */
+function finding(value: unknown, wrapped: boolean): Finding | undefined {
   if (!record(value) || typeof value.file !== 'string' || !value.file.trim()) return undefined;
   const summary = [value.summary, value.title, value.description].find(text => typeof text === 'string' && text.trim()) as string | undefined;
   if (!summary) return undefined;
@@ -37,9 +53,12 @@ function finding(value: unknown): Finding | undefined {
   const severity = optionalText(value.severity), scenario = optionalText(value.failure_scenario ?? value.failureScenario);
   const category = optionalText(value.category), verdict = optionalText(value.verdict);
   if (severity === false || scenario === false || category === false || verdict === false) return undefined;
+  if (!wrapped && !severity && !scenario && !verdict) return undefined;
+  const reference = fileReference(value.file);
+  const at = typeof line === 'number' && line > 0 ? line : reference?.line;
   return {
-    file: value.file.trim(), summary: summary.trim(),
-    ...(typeof line === 'number' && line > 0 ? { line } : {}),
+    file: reference?.path ?? value.file.trim(), openable: !!reference, summary: summary.trim(),
+    ...(at ? { line: at } : {}),
     ...(severity ? { severity } : {}), ...(scenario ? { failureScenario: scenario } : {}),
     ...(category ? { category } : {}), ...(verdict ? { verdict } : {}),
   };
@@ -55,12 +74,12 @@ const wrapper: Record<string, (value: unknown) => boolean> = {
   findings: Array.isArray, level: value => typeof value === 'string', count: value => typeof value === 'number',
 };
 export function matchFindings(value: unknown): Finding[] | undefined {
-  let list: unknown;
+  let list: unknown, wrapped = false;
   if (Array.isArray(value)) { if (!value.length) return undefined; list = value; }
-  else if (record(value) && Array.isArray(value.findings) && Object.keys(value).every(key => wrapper[key]?.(value[key]))) list = value.findings;
+  else if (record(value) && Array.isArray(value.findings) && Object.keys(value).every(key => wrapper[key]?.(value[key]))) { list = value.findings; wrapped = true; }
   else return undefined;
   const findings: Finding[] = [];
-  for (const item of list as unknown[]) { const parsed = finding(item); if (!parsed) return undefined; findings.push(parsed); }
+  for (const item of list as unknown[]) { const parsed = finding(item, wrapped); if (!parsed) return undefined; findings.push(parsed); }
   return findings;
 }
 
@@ -118,7 +137,7 @@ export const severityTone = (severity: string | undefined): SeverityTone => tone
 /** A severity as words: "important", "pre existing". */
 export const severityWord = (severity: string) => severity.trim().toLowerCase().replace(/[_-]+/g, ' ');
 
-/** "file:line", or the file alone. */
+/** "file:line", or the file alone: the normalised location the row, Copy and Fix all show. */
 export const findingLocation = (finding: Finding) => finding.line ? `${finding.file}:${finding.line}` : finding.file;
 
 /** "3 findings · 2 important · 1 nit": the count, then each severity, most severe first. */

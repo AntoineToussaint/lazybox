@@ -469,8 +469,11 @@ written. Views go by the shape of the data, never by which agent or skill
 produced it. Findings are the first: a list of objects that each name a
 `file` and say what is wrong (`summary`, `title` or `description`), with an
 optional `line`, `severity`, `failure_scenario`, `category` and `verdict`,
-bare or as `{"findings": [...]}`. A list that mixes in anything else is not
-findings. The card's one-line outcome counts them (*3 findings · 2
+as `{"findings": [...]}` or as a bare list. In a bare list every entry must
+also carry a `severity`, a `failure_scenario` or a `verdict`, so a list of
+files and what they do is not taken for findings. A list that mixes in
+anything else is not findings. A `file` read as `path:155` or `path#L155`
+links to that line; one that names no file (a URL) shows as written. The card's one-line outcome counts them (*3 findings · 2
 important*), and the full result lists one row per finding: its severity,
 `file:line` as a link that opens the file the way a file named in chat does,
 and the summary, with **Failure scenario** opening beneath it. **Fix** puts

@@ -21,7 +21,7 @@ function FindingRow({ finding, actions }: { finding: Finding; actions: ResultAct
   return <li className="finding-row">
     <div className="finding-head">
       {finding.severity && <span className={`review-severity${tone ? ` sev-${tone}` : ''}`}>{severityWord(finding.severity)}</span>}
-      {actions.openFile
+      {actions.openFile && finding.openable
         ? <button type="button" className="file-reference finding-file" title={`Open ${location}`} onClick={event => actions.openFile!({ path: finding.file, line: finding.line }, event)}>{location}</button>
         : <code className="finding-file">{location}</code>}
       <span className="finding-actions">

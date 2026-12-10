@@ -31,6 +31,7 @@ header p { margin: 0; color: var(--text-muted); }
 .desk { min-block-size: 4.5rem; padding: .65rem .75rem; border: 1px solid var(--line); border-block-end: .22rem solid var(--signal-color); border-radius: .65rem; background: var(--surface-raised); }
 .desk { flex-wrap: wrap; }
 .inspect { margin-inline-start: auto; }
+.desk > div { min-inline-size: 0; flex: 1; overflow-wrap: anywhere; }
 .desk strong, .state { display: block; }
 .state { color: var(--text-muted); }
 .robot {
@@ -42,7 +43,7 @@ header p { margin: 0; color: var(--text-muted); }
   content: ""; position: absolute; inset: .55rem auto auto .48rem; inline-size: .22rem; block-size: .32rem;
   background: currentColor; box-shadow: .68rem 0 currentColor;
 }
-[data-working] .robot::after { animation: blink 3.6s steps(1, end) infinite; }
+.lead[data-working] > .robot::after, li[data-working] > .desk > .robot::after { animation: blink 3.6s steps(1, end) infinite; }
 @keyframes blink { 94%, 98% { transform: scaleY(.2); } 96%, 100% { transform: scaleY(1); } }
 @media (prefers-reduced-motion: reduce) {
   .robot::after, .signal::after { animation: none !important; }

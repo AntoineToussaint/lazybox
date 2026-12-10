@@ -719,6 +719,8 @@ async function agentTheater(browser) {
   await expect(theater.locator('li[data-cue="outbound"]')).toContainText('Subagent 2');
   child.status = 'done';
   await expect(theater.locator('li[data-cue="inbound"]')).toContainText('Finished');
+  const nestedRobot = theater.locator('#cast > li > .children > li > .desk > .robot');
+  await expect.poll(() => nestedRobot.evaluate(node => getComputedStyle(node, '::after').animationName)).toBe('none');
   await expect(theater.locator('body')).not.toContainText(nestedPrompt);
   await theater.getByRole('button', { name: 'Inspect Subagent 2' }).click();
   const details = page.locator('.subagent-panel');

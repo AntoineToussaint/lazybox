@@ -103,7 +103,7 @@ func (e *Engine) observe(ev agent.Event) {
 		}
 	case "profile_switching":
 		for id, child := range e.state.Agents {
-			if id != "root" {
+			if id != "root" && !stoppedStatus(child.Status) {
 				child.Status = agent.Stopped
 				e.state.Agents[id] = child
 			}
@@ -137,6 +137,9 @@ func (e *Engine) observe(ev agent.Event) {
 		phase("", "")
 	case "session_closed":
 		for id, child := range e.state.Agents {
+			if id != "root" && stoppedStatus(child.Status) {
+				continue
+			}
 			child.Status = agent.Stopped
 			child.UpdatedAt = now
 			child.Phase, child.Tool = "", ""

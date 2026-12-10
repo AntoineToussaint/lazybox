@@ -233,3 +233,28 @@ func TestSubagentNameSurvivesToolActivityAndMetadataPreservesStatus(t *testing.T
 		t.Fatalf("unexpected child after activity and metadata: %+v", got)
 	}
 }
+
+func TestClosingOrSwitchingPreservesChildOutcomes(t *testing.T) {
+	for _, event := range []string{"session_closed", "profile_switching"} {
+		t.Run(event, func(t *testing.T) {
+			e := &Engine{state: Snapshot{Agents: map[string]agent.Activity{}}}
+			e.observe(agent.Event{Type: "turn_started"})
+			finished := []agent.Status{agent.Done, agent.Failed, agent.Interrupted, agent.Stopped}
+			live := []agent.Status{agent.Running, agent.Starting, agent.Ready, agent.WaitingInput, agent.WaitingApproval, agent.Unknown}
+			for _, status := range append(finished, live...) {
+				e.observe(agent.Event{Type: "agent_status", AgentID: string(status), ParentAgentID: "root", Status: string(status)})
+			}
+			e.observe(agent.Event{Type: event})
+			for _, status := range finished {
+				if got := e.Snapshot().Agents[string(status)].Status; got != status {
+					t.Errorf("%s changed %s to %s", event, status, got)
+				}
+			}
+			for _, status := range live {
+				if got := e.Snapshot().Agents[string(status)].Status; got != agent.Stopped {
+					t.Errorf("%s left %s as %s", event, status, got)
+				}
+			}
+		})
+	}
+}

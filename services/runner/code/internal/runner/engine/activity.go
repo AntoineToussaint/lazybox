@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"encoding/json"
 	"sort"
 	"time"
 	"unicode/utf8"
@@ -101,6 +102,7 @@ func (e *Engine) observe(ev agent.Event) {
 		default:
 			a.Status = agent.Unknown
 		}
+		quoteReports(&a, ev)
 	case "profile_switching":
 		for id, child := range e.state.Agents {
 			if id != "root" && !stoppedStatus(child.Status) {
@@ -223,6 +225,58 @@ func (e *Engine) recordMessage(ev agent.Event) {
 		if ev.Status == "tool" {
 			e.messageOpen = false
 		}
+	}
+}
+
+// Bounds of the quoted excerpts an Activity keeps. The adapters journal the
+// provider's own bound (8000 runes); the activity tree is a display snapshot
+// of up to 256 agents, so it keeps less and Inspect shows the rest.
+const (
+	agentTypeRunes = 120
+	briefRunes     = 2000
+	detailRunes    = 400
+	outcomeRunes   = 2000
+)
+
+// quoteReports folds what an agent_status event's Data quotes into the
+// activity: the brief a sub-agent was spawned with, its latest progress line
+// while it works, and its reported outcome once its run ended. The fields are
+// as the Claude worker (status.ts) and the Codex adapter (status.go) journal
+// them.
+func quoteReports(a *agent.Activity, ev agent.Event) {
+	if len(ev.Data) == 0 {
+		return
+	}
+	var d struct {
+		Prompt       string `json:"prompt"`
+		Summary      string `json:"summary"`
+		Message      string `json:"message"`
+		SubagentType string `json:"subagentType"`
+	}
+	if json.Unmarshal(ev.Data, &d) != nil {
+		return
+	}
+	if d.SubagentType != "" {
+		a.AgentType = agent.BoundedRunes(d.SubagentType, agentTypeRunes)
+	}
+	// Only a spawn quotes a prompt (the adapters see to it), and the first
+	// one is the brief the sub-agent started with.
+	if d.Prompt != "" && a.Brief == "" {
+		a.Brief = agent.BoundedRunes(d.Prompt, briefRunes)
+	}
+	text := d.Summary
+	if text == "" {
+		text = d.Message
+	}
+	if text == "" {
+		return
+	}
+	switch a.Status {
+	case agent.Done, agent.Failed, agent.Stopped, agent.Interrupted:
+		a.Outcome = agent.BoundedRunes(text, outcomeRunes)
+		a.Detail = ""
+	default:
+		a.Detail = agent.BoundedRunes(text, detailRunes)
 	}
 }
 

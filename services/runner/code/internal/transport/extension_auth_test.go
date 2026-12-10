@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -220,7 +221,10 @@ grants: [read:subagents]
 		t.Fatalf("list conversations: %v", err)
 	}
 	for _, event := range []agent.Event{
-		{Type: "agent_status", AgentID: "first", ParentAgentID: "root", AgentKind: "skill", Status: "running", Name: "Private task"},
+		{Type: "agent_status", AgentID: "first", ParentAgentID: "root", AgentKind: "skill", Status: "running", Name: "Private task",
+			Data: json.RawMessage(`{"prompt":"Private instructions.","subagentType":"Explore"}`)},
+		{Type: "agent_status", AgentID: "first", ParentAgentID: "root", Status: "done",
+			Data: json.RawMessage(`{"summary":"Private report."}`)},
 		{Type: "agent_status", AgentID: "command", ParentAgentID: "first", AgentKind: "local_bash", Status: "running", Name: "Private command"},
 		{Type: "agent_status", AgentID: "shell", ParentAgentID: "first", AgentKind: "shell", Status: "running", Name: "Private shell"},
 		{Type: "turn_started", AgentID: "nested", ParentAgentID: "first", Name: "Private instructions"},
@@ -242,6 +246,10 @@ grants: [read:subagents]
 		return len(got.Agents) == 2 && strings.HasSuffix(got.Agents[0].Id, ":first") && got.Agents[0].ParentId == "root" &&
 			strings.HasSuffix(got.Agents[1].Id, ":nested") && got.Agents[1].ParentId == got.Agents[0].Id && got.Agents[1].Status == "done" &&
 			got.Agents[0].Name == "" && got.Agents[1].Name == "" && !got.Truncated &&
+			// Without read:subagent-names nothing quoted leaves: no brief,
+			// no progress line, no outcome. The agent type is not a quote.
+			got.Agents[0].Brief == "" && got.Agents[0].Detail == "" && got.Agents[0].Outcome == "" &&
+			got.Agents[0].AgentType == "Explore" && got.Agents[0].Status == "done" &&
 			got.Agents[1].StartedAtUnixMillis > 0 && got.Agents[1].EndedAtUnixMillis >= got.Agents[1].StartedAtUnixMillis
 	})
 	if _, err := f.client.SetExtensionEnabled(f.owner(t), &pb.SetExtensionEnabledRequest{Id: "theater", Enabled: false}); err != nil {
@@ -268,11 +276,14 @@ grants: [read:subagent-names]
 		t.Fatalf("names without activity permission: %v", err)
 	}
 	for i := 0; i < 260; i++ {
-		f.fake.Session.Events <- agent.Event{Type: "agent_status", AgentID: fmt.Sprintf("child-%d", i), ParentAgentID: "root", Status: "done", Name: "Check compatibility"}
+		f.fake.Session.Events <- agent.Event{Type: "agent_status", AgentID: fmt.Sprintf("child-%d", i), ParentAgentID: "root", Status: "done", Name: "Check compatibility",
+			Data: json.RawMessage(`{"prompt":"Check the lexer.","summary":"All compatible."}`)}
 	}
-	until(t, "bounded activity did not report names and truncation", func() bool {
+	until(t, "bounded activity did not report names, quotes and truncation", func() bool {
 		got, err := f.client.ListSubagentActivity(ext, req)
-		return err == nil && got.Truncated && len(got.Agents) > 0 && got.Agents[0].Name == "Check compatibility"
+		return err == nil && got.Truncated && len(got.Agents) > 0 && got.Agents[0].Name == "Check compatibility" &&
+			// With read:subagent-names the brief and the outcome are quoted.
+			got.Agents[0].Brief == "Check the lexer." && got.Agents[0].Outcome == "All compatible."
 	})
 	if _, err := f.client.SetExtensionEnabled(f.owner(t), &pb.SetExtensionEnabledRequest{Id: "named-theater", Enabled: false}); err != nil {
 		t.Fatal(err)

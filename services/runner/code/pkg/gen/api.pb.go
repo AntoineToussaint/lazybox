@@ -43765,7 +43765,20 @@ type SubagentActivity struct {
 	StartedAtUnixMillis int64                  `protobuf:"varint,4,opt,name=started_at_unix_millis,json=startedAtUnixMillis,proto3" json:"started_at_unix_millis,omitempty"`
 	EndedAtUnixMillis   int64                  `protobuf:"varint,5,opt,name=ended_at_unix_millis,json=endedAtUnixMillis,proto3" json:"ended_at_unix_millis,omitempty"`
 	// Only returned to the owner or with read:subagent-names; may quote instructions.
-	Name          string `protobuf:"bytes,6,opt,name=name,proto3" json:"name,omitempty"`
+	Name string `protobuf:"bytes,6,opt,name=name,proto3" json:"name,omitempty"`
+	// The type it was spawned as (Explore, general-purpose, a Codex role).
+	AgentType string `protobuf:"bytes,7,opt,name=agent_type,json=agentType,proto3" json:"agent_type,omitempty"`
+	// What it reports doing inside a turn (working, thinking, tool), and the
+	// tool during the tool phase, when the provider reports them.
+	Phase string `protobuf:"bytes,8,opt,name=phase,proto3" json:"phase,omitempty"`
+	Tool  string `protobuf:"bytes,9,opt,name=tool,proto3" json:"tool,omitempty"`
+	// Bounded excerpts of the brief it was spawned with, its latest progress
+	// line while it works, and what it reported when its run ended. Returned
+	// under name's rule: only to the owner or with read:subagent-names; they
+	// quote instructions and reports.
+	Brief         string `protobuf:"bytes,10,opt,name=brief,proto3" json:"brief,omitempty"`
+	Detail        string `protobuf:"bytes,11,opt,name=detail,proto3" json:"detail,omitempty"`
+	Outcome       string `protobuf:"bytes,12,opt,name=outcome,proto3" json:"outcome,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -43838,6 +43851,48 @@ func (x *SubagentActivity) GetEndedAtUnixMillis() int64 {
 func (x *SubagentActivity) GetName() string {
 	if x != nil {
 		return x.Name
+	}
+	return ""
+}
+
+func (x *SubagentActivity) GetAgentType() string {
+	if x != nil {
+		return x.AgentType
+	}
+	return ""
+}
+
+func (x *SubagentActivity) GetPhase() string {
+	if x != nil {
+		return x.Phase
+	}
+	return ""
+}
+
+func (x *SubagentActivity) GetTool() string {
+	if x != nil {
+		return x.Tool
+	}
+	return ""
+}
+
+func (x *SubagentActivity) GetBrief() string {
+	if x != nil {
+		return x.Brief
+	}
+	return ""
+}
+
+func (x *SubagentActivity) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
+func (x *SubagentActivity) GetOutcome() string {
+	if x != nil {
+		return x.Outcome
 	}
 	return ""
 }
@@ -47755,14 +47810,22 @@ const file_api_proto_rawDesc = "" +
 	"\x12personal_available\x18\x0e \x01(\bR\x11personalAvailable\"L\n" +
 	"\x19DecideRememberChipRequest\x12\x17\n" +
 	"\achip_id\x18\x01 \x01(\tR\x06chipId\x12\x16\n" +
-	"\x06choice\x18\x02 \x01(\tR\x06choice\"\xd1\x01\n" +
+	"\x06choice\x18\x02 \x01(\tR\x06choice\"\xe2\x02\n" +
 	"\x10SubagentActivity\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\tparent_id\x18\x02 \x01(\tR\bparentId\x12\x16\n" +
 	"\x06status\x18\x03 \x01(\tR\x06status\x123\n" +
 	"\x16started_at_unix_millis\x18\x04 \x01(\x03R\x13startedAtUnixMillis\x12/\n" +
 	"\x14ended_at_unix_millis\x18\x05 \x01(\x03R\x11endedAtUnixMillis\x12\x12\n" +
-	"\x04name\x18\x06 \x01(\tR\x04name\"\x99\x01\n" +
+	"\x04name\x18\x06 \x01(\tR\x04name\x12\x1d\n" +
+	"\n" +
+	"agent_type\x18\a \x01(\tR\tagentType\x12\x14\n" +
+	"\x05phase\x18\b \x01(\tR\x05phase\x12\x12\n" +
+	"\x04tool\x18\t \x01(\tR\x04tool\x12\x14\n" +
+	"\x05brief\x18\n" +
+	" \x01(\tR\x05brief\x12\x16\n" +
+	"\x06detail\x18\v \x01(\tR\x06detail\x12\x18\n" +
+	"\aoutcome\x18\f \x01(\tR\aoutcome\"\x99\x01\n" +
 	"\x1cListSubagentActivityResponse\x12:\n" +
 	"\x06agents\x18\x01 \x03(\v2\".lazybox.bench.v1.SubagentActivityR\x06agents\x12\x1f\n" +
 	"\vmain_status\x18\x02 \x01(\tR\n" +

@@ -204,14 +204,17 @@ func (s *Service) ListSubagentActivity(ctx context.Context, r *pb.SessionRequest
 			continue
 		}
 		activity := wireActivity(a)
-		name := ""
-		if includeNames {
-			name = activity.Name
-		}
-		response.Agents = append(response.Agents, &pb.SubagentActivity{
-			Id: activity.Id, ParentId: activity.ParentId, Status: activity.Status, Name: name,
+		row := &pb.SubagentActivity{
+			Id: activity.Id, ParentId: activity.ParentId, Status: activity.Status,
 			StartedAtUnixMillis: activity.TurnStartedAtUnixMillis, EndedAtUnixMillis: activity.TurnEndedAtUnixMillis,
-		})
+			AgentType: a.AgentType, Phase: a.Phase, Tool: a.Tool,
+		}
+		// The quoted texts follow one rule: the name, the brief, the progress
+		// line and the outcome all may quote instructions and reports.
+		if includeNames {
+			row.Name, row.Brief, row.Detail, row.Outcome = activity.Name, a.Brief, a.Detail, a.Outcome
+		}
+		response.Agents = append(response.Agents, row)
 	}
 	return response, nil
 }

@@ -81,8 +81,8 @@ func spawnedThread(raw json.RawMessage, root string) (agent.Event, bool) {
 		return agent.Event{}, false
 	}
 	data, _ := json.Marshal(map[string]string{
-		"agentName":    boundedRunes(p.Thread.AgentNickname, 120),
-		"subagentType": boundedRunes(p.Thread.AgentRole, 120),
+		"agentName":    agent.BoundedRunes(p.Thread.AgentNickname, 120),
+		"subagentType": agent.BoundedRunes(p.Thread.AgentRole, 120),
 	})
 	return agent.Event{
 		Type: "agent_status", AgentID: actorID(p.Thread.ID, root), NativeID: p.Thread.ID,
@@ -112,7 +112,7 @@ func collaborationEvents(raw json.RawMessage, root string) []agent.Event {
 	brief := ""
 	spawn := p.Item.Tool == "" || p.Item.Tool == "spawnAgent"
 	if p.Item.Prompt != nil && spawn {
-		brief = boundedRunes(*p.Item.Prompt, briefLimit)
+		brief = agent.BoundedRunes(*p.Item.Prompt, briefLimit)
 	}
 	children := make(map[string]bool)
 	if spawn {
@@ -150,7 +150,7 @@ func collaborationEvents(raw json.RawMessage, root string) []agent.Event {
 			ev.Name = briefName(brief)
 		}
 		if state.Message != nil && *state.Message != "" {
-			data["message"] = boundedRunes(*state.Message, briefLimit)
+			data["message"] = agent.BoundedRunes(*state.Message, briefLimit)
 		}
 		if len(data) > 0 {
 			ev.Data, _ = json.Marshal(data)
@@ -162,14 +162,6 @@ func collaborationEvents(raw json.RawMessage, root string) []agent.Event {
 
 // briefLimit bounds a sub-agent's brief or message as journaled for display.
 const briefLimit = 8000
-
-func boundedRunes(text string, limit int) string {
-	runes := []rune(text)
-	if len(runes) <= limit {
-		return text
-	}
-	return string(runes[:limit]) + "…"
-}
 
 // briefName is the first line of a brief, short enough for a row.
 func briefName(brief string) string {

@@ -387,7 +387,9 @@ reload its history to restore the message you were reading.
 
 Links in the agent's answer work: a `path:line` opens the file in the Editor
 (`⌥`-click opens a quick look instead), and `⌥`-click on a web link opens it in
-a [Web panel](run-your-app.md#browse-beside-your-work-the-web-panel). HTML
+a [Web panel](run-your-app.md#browse-beside-your-work-the-web-panel). A path
+finds its file anywhere in the workspace's folder, including a checkout or
+folder the agent made there itself (with `git worktree add`, say). HTML
 quick look has **Open in Lazybox** and **Open in browser**. Both render a
 static preview with embedded styles and images.
 

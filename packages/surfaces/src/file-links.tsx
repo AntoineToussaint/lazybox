@@ -80,6 +80,16 @@ export function useFileOpener(collectionId: string | undefined, viewState?: View
  return { open, element };
 }
 
+/** Whether the matches are at the reference's path (it, or its last folders
+ * and name), rather than only named like it: the Runner falls back to the
+ * name when no file is at the path. */
+export function pathMatched(choice: Pick<Choice, 'reference' | 'matches'>) {
+ const parts = choice.reference.path.split('/').filter(part => part && part !== '.' && part !== '..');
+ if (parts.length < 2) return true;
+ const tail = '/' + parts.slice(-2).join('/');
+ return choice.matches.some(match => ('/' + match.path).endsWith(tail) || ('/' + match.path + '/').includes(tail + '/'));
+}
+
 /** Several files match a reference: show them, nearest first, and let the person pick (to open one, or to track it as an artifact). */
 export function PathChooser({ choice, onChoose, onClose }: { choice: Choice; onChoose(match: Choice['matches'][number]): void; onClose(): void }) {
  const dialog = useRef<HTMLDialogElement>(null), list = useRef<HTMLDivElement>(null);
@@ -96,7 +106,9 @@ export function PathChooser({ choice, onChoose, onClose }: { choice: Choice; onC
  const name = choice.reference.path.split('/').filter(Boolean).pop() || choice.reference.path;
  return <dialog ref={dialog} className="path-chooser" aria-labelledby="path-chooser-title" onCancel={event => { event.preventDefault(); onClose(); }}>
   <header><h2 id="path-chooser-title">Which “{name}”?</h2><button className="icon-button" aria-label="Close" onClick={onClose}>×</button></header>
-  <p>{choice.matches.length}{choice.truncated ? '+' : ''} files in this workspace match <code>{choice.reference.path}</code>{choice.reference.line ? ` (line ${choice.reference.line})` : ''}.</p>
+  {pathMatched(choice)
+   ? <p>{choice.matches.length}{choice.truncated ? '+' : ''} files in this workspace match <code>{choice.reference.path}</code>{choice.reference.line ? ` (line ${choice.reference.line})` : ''}.</p>
+   : <p>No file is at <code>{choice.reference.path}</code>. {choice.matches.length}{choice.truncated ? '+' : ''} files in this workspace are named <code>{name}</code>, closest to that path first.</p>}
   <div ref={list} className="path-chooser-list" role="list" onKeyDown={keydown}>
    {choice.matches.map(match => {
     const slash = match.path.lastIndexOf('/');

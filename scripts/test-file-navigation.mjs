@@ -148,6 +148,13 @@ try{
  // ...and only a reference to nothing is reported.
  await page.getByRole('button',{name:'gone',exact:true}).click();
  await expect(page.getByRole('alert').filter({hasText:'Nothing named “missing.json”'})).toBeVisible();
+ // A path no file is at offers the files named like it, and says that is all they share.
+ channel.push({type:'message_delta',text:' And [elsewhere](service/src/nowhere/config.toml).'});
+ await page.getByRole('button',{name:'elsewhere',exact:true}).click();
+ const named=page.getByRole('dialog',{name:/Which “config.toml”/});await expect(named).toBeVisible();
+ await expect(named).toContainText('No file is at service/src/nowhere/config.toml');await expect(named).toContainText('named config.toml, closest to that path first');
+ await expect(named).not.toContainText('match');
+ await page.keyboard.press('Escape');await expect(named).toHaveCount(0);
  // Alt-click is a quick look that can move into the editor.
  await page.getByRole('button',{name:'routes list',exact:true}).click({modifiers:['Alt']});
  const look=page.getByRole('dialog',{name:'File preview'});await expect(look).toBeVisible();

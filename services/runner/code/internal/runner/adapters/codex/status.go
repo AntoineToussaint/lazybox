@@ -136,7 +136,11 @@ func collaborationEvents(raw json.RawMessage, root string) []agent.Event {
 		if !reported {
 			state.Status = "pendingInit"
 		}
-		ev := agent.Event{Type: "agent_status", AgentID: actorID(id, root), ParentAgentID: actorID(p.Item.SenderThreadID, root), NativeID: id, AgentKind: "agent", Status: collabStatus(state.Status)}
+		ev := agent.Event{Type: "agent_status", AgentID: actorID(id, root), NativeID: id, AgentKind: "agent", Status: collabStatus(state.Status)}
+		// A follow-up's sender is not necessarily the agent that spawned this child.
+		if spawn && p.Item.SenderThreadID != "" {
+			ev.ParentAgentID = actorID(p.Item.SenderThreadID, root)
+		}
 		data := map[string]string{}
 		if spawn && len(ids) == 1 && p.Item.ID != "" {
 			data["toolUseId"] = p.Item.ID

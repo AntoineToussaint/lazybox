@@ -340,6 +340,13 @@ flaky gate is still a bug to fix, as above. What has held on a slow runner:
   the next step needs;
 - a fixture answers as the Runner does: proto3 JSON leaves out a field at its
   zero value, which the Runner saves as that value.
+- hold or slow a Runner answer in the fixture (`holdSessionReads`,
+  `tailReadDelayMs`, `applyDelayMs`), never with `page.route` on the phone app:
+  once its service worker controls the page, a WebKit route sees none of the
+  page's requests, even those the worker passes through, so it holds nothing
+  and says nothing. Then wait until the fixture has caught the request (a
+  hold's `reads`) before asserting what must not show yet: an absence checked
+  before the request left proves nothing;
 - measure motion against what the test itself sent, never against a per-frame
   budget or the events the page reports: a slow frame carries several wheel
   steps, and a busy page is handed fewer events than the browser scrolls by;

@@ -71,9 +71,15 @@ open it. If the agent wrote a
 `cd` into a temporary checkout (`cd /tmp/api-main && …`), that `cd` is left
 out: the home checkout is the place it stood for.
 
-When the command ends, the button says *Finished in api home · exit 0* and
-offers **Tell Claude it's done**: it sends *Done: `<command>` finished (exit
-0).* to the conversation, so an agent waiting for your login goes on. The
+When the command ends, the button says *Finished in api home · exit 0*. A
+command you started with the button is reported to the agent at once (the
+button then says *Told Claude*); one you pasted or edited offers **Tell Claude
+it's done**. Either way Lazybox tells the agent how it ended, with the
+terminal's last lines when it failed, so an agent waiting for your login goes
+on. The conversation shows it as a line from Lazybox, *`make playground`
+finished in api home · exit 0* (marked as a failure when it failed), never as
+a message from you; while the agent is busy it waits in the queue as that
+line, which you can send now or delete but not edit. The
 **⌄** beside the button pastes it without running (**Paste in terminal
 (don't run)**), runs it in another home or your home folder, opens
 **your own terminal app** at the home with the command copied to paste, or

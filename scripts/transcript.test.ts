@@ -366,6 +366,10 @@ test('the Queued strip: at once from the transcript, never also in the conversat
  assert.deepEqual(ids([], journalOnly), []);
  const fromLazybox=foldAll([q.accepted('first','Go.'),q.receipt('first'),q.started,{type:'operation_accepted',operationId:'findings',text:'Findings…',providerDataJson:Buffer.from(JSON.stringify({origin})).toString('base64')}]);
  assert.equal((queuedMessages([],fromLazybox)[0].origin as any)?.kind,'review_findings');
+ // A home run's result waits in the queue as Lazybox's event (the person may Steer, Send now or Delete it), unlike a background command's.
+ const home={kind:'home_run_finished',summary:'`git pull` finished in api home',detail:'exit 0',copy:'',from:''};
+ const queued=queuedMessages([{operationId:'home-run-r1',text:'[Lazybox] The person ran…',origin:home}],waiting);
+ assert.deepEqual(queued.map(m=>[m.operationId,(m.origin as any)?.kind]),[['home-run-r1','home_run_finished'],['focus',undefined]]);
 });
 
 test('a resumed execution keeps a held prompt in the queue before the first turn',()=>{

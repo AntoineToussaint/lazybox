@@ -9,6 +9,22 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-11.1',
+    date: '2026-12-11',
+    title: 'Home-run results come from Lazybox',
+    items: [
+      { title: 'A finished home run reads as Lazybox\'s news, not your words', body: 'When a command you ran from a Run in … home button ends, Claude is told by Lazybox: the conversation shows one line, such as "`git pull` finished in api home · exit 0" (marked when it failed), instead of a message in your name. While Claude is busy it waits in the queue as that line, which you can send now or delete but not edit.' },
+    ],
+  },
+  {
+    id: '2026-12-10.1',
+    date: '2026-12-10',
+    title: 'Edits as they are written',
+    items: [
+      { title: 'Watch edits being written', body: 'While Claude writes a file, the conversation shows the change growing line by line under *Writing api/owner.go*, a caret on the line being written, instead of nothing until the call ends. It then settles into the edit\'s usual line; the file name opens the file. Codex\'s changes are revealed line by line as they land. Reduced motion turns the animation off.' },
+    ],
+  },
+  {
     id: '2026-12-09.1',
     date: '2026-12-09',
     title: 'The agent browser in the installed app',

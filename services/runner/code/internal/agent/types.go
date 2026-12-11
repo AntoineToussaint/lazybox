@@ -456,6 +456,9 @@ const (
 	// Lazybox to an agent: a command it left running in the background ended
 	// (runner/command_finished.go).
 	OriginCommandFinished = "command_finished"
+	// Lazybox to an agent: a command the person ran from a "Run in … home"
+	// button ended (runner/home_run.go).
+	OriginHomeRunFinished = "home_run_finished"
 	// A conversation another one asked the person to start: its brief; and,
 	// to the asking agent, the person's answer (runner/conversation_starts.go).
 	OriginConversationBrief    = "conversation_brief"

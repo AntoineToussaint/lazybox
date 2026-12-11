@@ -26,6 +26,9 @@ const (
 	// SourceCommand: the Runner told an agent that a command it left in the
 	// background ended (runner/command_finished.go).
 	SourceCommand = "command_finished"
+	// SourceHomeRun: the Runner told an agent that a command the person ran
+	// from a "Run in … home" button ended (runner/home_run.go).
+	SourceHomeRun = "home_run_finished"
 )
 
 type PromptSource struct {

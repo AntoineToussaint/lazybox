@@ -122,6 +122,7 @@ const (
 	RunnerService_Apply_FullMethodName                        = "/lazybox.bench.v1.RunnerService/Apply"
 	RunnerService_ReadAttachment_FullMethodName               = "/lazybox.bench.v1.RunnerService/ReadAttachment"
 	RunnerService_PreviewLink_FullMethodName                  = "/lazybox.bench.v1.RunnerService/PreviewLink"
+	RunnerService_ReportHomeRun_FullMethodName                = "/lazybox.bench.v1.RunnerService/ReportHomeRun"
 	RunnerService_CloseSession_FullMethodName                 = "/lazybox.bench.v1.RunnerService/CloseSession"
 	RunnerService_StopSessionResources_FullMethodName         = "/lazybox.bench.v1.RunnerService/StopSessionResources"
 	RunnerService_DeleteConversation_FullMethodName           = "/lazybox.bench.v1.RunnerService/DeleteConversation"
@@ -517,6 +518,14 @@ type RunnerServiceClient interface {
 	// asks for the preview. No cookies, no scripts; never this machine or a
 	// private network. The owner only: never an agent or a paired phone.
 	PreviewLink(ctx context.Context, in *PreviewLinkRequest, opts ...grpc.CallOption) (*LinkPreview, error)
+	// Owner only. A command the person ran from a "Run in <repo> home" button
+	// finished: Lazybox tells the conversation, as a message Lazybox wrote (a
+	// home_run_finished origin, shown as an event, never as the person's
+	// words), queued behind a turn in progress. The Runner writes the agent's
+	// text from the command, its exit code, where it ran and the captured
+	// output (its last 8000 characters). operation_id makes it idempotent: a
+	// retry with the same key and report delivers nothing new.
+	ReportHomeRun(ctx context.Context, in *ReportHomeRunRequest, opts ...grpc.CallOption) (*HomeRunReport, error)
 	CloseSession(ctx context.Context, in *SessionRequest, opts ...grpc.CallOption) (*SessionResponse, error)
 	StopSessionResources(ctx context.Context, in *SessionRequest, opts ...grpc.CallOption) (*SessionResponse, error)
 	DeleteConversation(ctx context.Context, in *DeleteConversationRequest, opts ...grpc.CallOption) (*DeleteConversationResponse, error)
@@ -1981,6 +1990,16 @@ func (c *runnerServiceClient) PreviewLink(ctx context.Context, in *PreviewLinkRe
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(LinkPreview)
 	err := c.cc.Invoke(ctx, RunnerService_PreviewLink_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runnerServiceClient) ReportHomeRun(ctx context.Context, in *ReportHomeRunRequest, opts ...grpc.CallOption) (*HomeRunReport, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(HomeRunReport)
+	err := c.cc.Invoke(ctx, RunnerService_ReportHomeRun_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -3937,6 +3956,14 @@ type RunnerServiceServer interface {
 	// asks for the preview. No cookies, no scripts; never this machine or a
 	// private network. The owner only: never an agent or a paired phone.
 	PreviewLink(context.Context, *PreviewLinkRequest) (*LinkPreview, error)
+	// Owner only. A command the person ran from a "Run in <repo> home" button
+	// finished: Lazybox tells the conversation, as a message Lazybox wrote (a
+	// home_run_finished origin, shown as an event, never as the person's
+	// words), queued behind a turn in progress. The Runner writes the agent's
+	// text from the command, its exit code, where it ran and the captured
+	// output (its last 8000 characters). operation_id makes it idempotent: a
+	// retry with the same key and report delivers nothing new.
+	ReportHomeRun(context.Context, *ReportHomeRunRequest) (*HomeRunReport, error)
 	CloseSession(context.Context, *SessionRequest) (*SessionResponse, error)
 	StopSessionResources(context.Context, *SessionRequest) (*SessionResponse, error)
 	DeleteConversation(context.Context, *DeleteConversationRequest) (*DeleteConversationResponse, error)
@@ -4683,6 +4710,9 @@ func (UnimplementedRunnerServiceServer) ReadAttachment(context.Context, *ReadAtt
 }
 func (UnimplementedRunnerServiceServer) PreviewLink(context.Context, *PreviewLinkRequest) (*LinkPreview, error) {
 	return nil, status.Error(codes.Unimplemented, "method PreviewLink not implemented")
+}
+func (UnimplementedRunnerServiceServer) ReportHomeRun(context.Context, *ReportHomeRunRequest) (*HomeRunReport, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReportHomeRun not implemented")
 }
 func (UnimplementedRunnerServiceServer) CloseSession(context.Context, *SessionRequest) (*SessionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CloseSession not implemented")
@@ -7034,6 +7064,24 @@ func _RunnerService_PreviewLink_Handler(srv interface{}, ctx context.Context, de
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RunnerServiceServer).PreviewLink(ctx, req.(*PreviewLinkRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RunnerService_ReportHomeRun_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReportHomeRunRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).ReportHomeRun(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_ReportHomeRun_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).ReportHomeRun(ctx, req.(*ReportHomeRunRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -10437,6 +10485,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "PreviewLink",
 			Handler:    _RunnerService_PreviewLink_Handler,
+		},
+		{
+			MethodName: "ReportHomeRun",
+			Handler:    _RunnerService_ReportHomeRun_Handler,
 		},
 		{
 			MethodName: "CloseSession",

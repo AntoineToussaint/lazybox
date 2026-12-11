@@ -225,6 +225,14 @@ service RunnerService {
   // asks for the preview. No cookies, no scripts; never this machine or a
   // private network. The owner only: never an agent or a paired phone.
   rpc PreviewLink(PreviewLinkRequest) returns (LinkPreview);
+  // Owner only. A command the person ran from a "Run in <repo> home" button
+  // finished: Lazybox tells the conversation, as a message Lazybox wrote (a
+  // home_run_finished origin, shown as an event, never as the person's
+  // words), queued behind a turn in progress. The Runner writes the agent's
+  // text from the command, its exit code, where it ran and the captured
+  // output (its last 8000 characters). operation_id makes it idempotent: a
+  // retry with the same key and report delivers nothing new.
+  rpc ReportHomeRun(ReportHomeRunRequest) returns (HomeRunReport);
   rpc CloseSession(SessionRequest) returns (SessionResponse);
   rpc StopSessionResources(SessionRequest) returns (SessionResponse);
   rpc DeleteConversation(DeleteConversationRequest) returns (DeleteConversationResponse);
@@ -1871,6 +1879,26 @@ message QueuedMessage {
   // Selected for FIFO delivery ahead of ordinary queued messages.
   bool priority = 6;
 }
+// ReportHomeRunRequest: a command the person ran in a home checkout (or
+// their home folder) from a conversation's "Run in … home" button ended.
+message ReportHomeRunRequest {
+  string session_id = 1;
+  // The client's report id: a retry of the same report is delivered once.
+  string operation_id = 2;
+  // The command line as it ran (at most 4096 bytes).
+  string command = 3;
+  // The shell's exit status, when it said.
+  optional int32 exit_code = 4;
+  // Where it ran, in words: "api home", "your home folder".
+  string place = 5;
+  // What the terminal showed, when captured: its last lines.
+  string output = 6;
+}
+// HomeRunReport: how the report reached the conversation.
+message HomeRunReport {
+  // delivered, or queued behind a turn in progress.
+  string delivery = 1;
+}
 // MessageOrigin marks a message Lazybox wrote, not the person: the answer to a
 // repository request, a review's findings, a question between two agents, a
 // mission's brief. The agent receives the message's text unchanged; clients
@@ -1882,7 +1910,8 @@ message MessageOrigin {
   // review_round, agent_ask, agent_answer, mission_brief, continuation, or
   // between an orchestrator and an agent it started: agent_brief, agent_note
   // or agent_report; command_finished when a command the agent left in the
-  // background ended.
+  // background ended; home_run_finished when a command the person ran from a
+  // "Run in … home" button ended.
   string kind = 1;
   // The event in one line: "Added authority to this workspace".
   string summary = 2;

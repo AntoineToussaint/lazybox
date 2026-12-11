@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { commandCore, doneMessage, explicitHomeTarget, globalLogin, homeOffers, inHome, isLogin, matchRepository, needsTerminal, placeFor, placeLabel, reviewTerminalCommand, type HomeRepository } from '../packages/surfaces/src/home-run';
+import { commandCore, explicitHomeTarget, globalLogin, homeOffers, inHome, isLogin, matchRepository, needsTerminal, placeFor, placeLabel, reviewTerminalCommand, type HomeRepository } from '../packages/surfaces/src/home-run';
 
 const repositories: HomeRepository[] = [
   { repositoryId: 'github-1', name: 'api', identity: 'github:acme/api', home: '/u/lazybox/repos/acme/api' },
@@ -102,12 +102,6 @@ test('where an offer runs', () => {
   assert.equal(placeLabel(placeFor({ kind: 'any' }, repositories)), 'Run in api home');
   assert.equal(placeLabel(placeFor({ kind: 'any' }, [repositories[1]])), 'Run in web home');
   assert.equal(placeLabel(placeFor({ kind: 'any' }, [])), 'Run in your home folder');
-});
-
-test('telling the agent it is done', () => {
-  assert.equal(doneMessage('acme login staging', 0), '`acme login staging` completed successfully.');
-  assert.equal(doneMessage('acme login staging'), '`acme login staging` finished.');
-  assert.equal(doneMessage('make a\nmake b', 2), 'The command failed (exit 2).\n\n```sh\nmake a\nmake b\n```');
 });
 
 test('repeating the destination gives each command its own home handoff', () => {

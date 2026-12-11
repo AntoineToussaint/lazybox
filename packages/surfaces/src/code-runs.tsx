@@ -38,7 +38,7 @@ import { Icon } from './Icons';
 import { shortPath } from './tool-lines';
 import type { TranscriptMessage } from './transcript-model';
 import './code-run.css';
-import { doneMessage, explicitHomeTarget, homeOffers, inHome, needsTerminal, placeFor, placeLabel, reviewTerminalCommand, type HomeOffer, type HomeTarget, type HomePlace, type HomeRepository } from './home-run';
+import { explicitHomeTarget, homeOffers, inHome, needsTerminal, placeFor, placeLabel, reviewTerminalCommand, type HomeOffer, type HomeTarget, type HomePlace, type HomeRepository } from './home-run';
 import { homesChanged, libraryOf, subscribeLibrary } from './home-checkouts';
 import { openHomeShell, type ShellPlace } from './home-shell';
 import { runsAtOnce } from './shell-input';
@@ -47,7 +47,7 @@ import { cdCommand } from './handoff-model';
 
 export type RunActions = {
   /** Sends a message to the agent now (queued behind a turn in progress); `drafted` when it went to the message box instead. */
-  send(text: string, reportId?: string): Promise<'sent' | 'drafted'>;
+  send(text: string): Promise<'sent' | 'drafted'>;
   /** Adds text to the message box for the person to review and send. */
   draft(text: string, notice: string): void;
   /** Shows a command of this conversation in the Command output console. */
@@ -367,18 +367,25 @@ export class CodeRuns {
     const run = this.memory.terminal.findLast(entry => entry.messageId === messageId && entry.script === script && (!where || where === entry.where));
     return run && { where: run.where, state: run.state, ...(run.exitCode !== undefined ? { exitCode: run.exitCode } : {}), ...(run.told ? { told: true } : {}), ...(run.reporting ? { reporting: true } : {}) };
   }
-  /** "Tell Claude it's done": the command and how it ended, sent to the conversation (queued behind a turn), so the agent goes on. */
+  /**
+   * "Tell Claude it's done": the command and how it ended, reported to the
+   * Runner, which tells the conversation as a message Lazybox wrote (queued
+   * behind a turn), so the agent goes on. Never the person's message: it
+   * shows as an event, in the queue and in the conversation.
+   */
   async tellDone(messageId: string, script: string, where?: string) {
     const run = this.memory.terminal.findLast(entry => entry.messageId === messageId && entry.script === script && (!where || where === entry.where));
     if (run) await this.reportTerminalRun(run);
   }
   private async reportTerminalRun(run: TerminalRecord) {
-    if (run.state !== 'finished' || run.told || run.reporting || !this.actions) return;
+    if (run.state !== 'finished' || run.told || run.reporting) return;
+    // One report id per run: a retry after a failure (Tell … it's done) is the same report, delivered once.
+    run.reportId ??= crypto.randomUUID();
     run.reporting = true; this.emit();
     try {
-      const how = await this.actions.send([doneMessage(run.typed, run.exitCode), run.output].filter(Boolean).join('\n\n'), run.reportId);
-      if (how === 'sent') { run.told = true; showMenuNotice(`Told ${this.agentName}`); }
-    } catch (error) { showMenuNotice(`Could not send: ${String(error instanceof Error ? error.message : error)}`); }
+      await this.api.reportHomeRun({ sessionId: this.sessionId, operationId: run.reportId, command: run.typed, ...(run.exitCode !== undefined ? { exitCode: run.exitCode } : {}), place: run.where, output: run.output || '' }, { timeoutMs: 30_000 });
+      run.told = true; showMenuNotice(`Told ${this.agentName}`);
+    } catch (error) { showMenuNotice(`Could not tell ${this.agentName}: ${String(error instanceof Error ? error.message : error).replace(/^\[\w+\]\s*/, '')}`); }
     finally { run.reporting = false; this.emit(); }
   }
 
@@ -733,7 +740,7 @@ function TerminalStatus({ host, messageId, script, run }: { host: CodeRuns; mess
     <span className={`code-run-chip tone-${tone}`} role="status">{!finished ? <span className="code-run-dot" aria-hidden/> : <Icon name="terminal" size={10}/>}{terminalText[run.state](run)}</span>
     {run.told ? <span className="code-run-chip" role="status"><Icon name="send" size={10}/>Told {host.agentName}</span>
       : run.reporting ? <span className="code-run-chip" role="status">Reporting to {host.agentName}…</span>
-      : finished && <button type="button" className="code-run-link" title={`Sends “${doneMessage(script, run.exitCode).split('\n')[0]}” to ${host.agentName}`} onClick={() => void host.tellDone(messageId, script, run.where)}><Icon name="send" size={10}/>Tell {host.agentName} it’s done</button>}
+      : finished && <button type="button" className="code-run-link" title={`Lazybox tells ${host.agentName} how this command ended${run.exitCode !== undefined ? ` (exit ${run.exitCode})` : ''}, with its output`} onClick={() => void host.tellDone(messageId, script, run.where)}><Icon name="send" size={10}/>Tell {host.agentName} it’s done</button>}
   </span>;
 }
 function InlineRun({ host, messageId, script }: { host: CodeRuns; messageId: string; script: string }) {

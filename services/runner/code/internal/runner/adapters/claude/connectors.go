@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/adapters/jsonl"
 )
 
@@ -22,24 +23,33 @@ type ConnectorListing struct {
 // credential stays inside the worker's Claude Code. The worker is stopped
 // before this returns.
 func ListConnectors(ctx context.Context, node, worker, binary string, env []string, cwd string) (ConnectorListing, error) {
+	var listing ConnectorListing
+	err := accountQuery(ctx, node, worker, binary, env, cwd, "account_connectors", &listing)
+	return listing, err
+}
+
+// ListModels asks a dedicated SDK worker for its models without starting a turn.
+func ListModels(ctx context.Context, node, worker, binary string, env []string, cwd string) ([]agent.ModelChoice, error) {
+	var models []agent.ModelChoice
+	err := accountQuery(ctx, node, worker, binary, env, cwd, "account_models", &models)
+	return models, err
+}
+
+func accountQuery(ctx context.Context, node, worker, binary string, env []string, cwd, method string, result any) error {
 	if worker == "" {
-		return ConnectorListing{}, errors.New("Claude SDK worker is not configured")
+		return errors.New("Claude SDK worker is not configured")
 	}
 	if node == "" {
 		node = "node"
 	}
 	p, err := jsonl.Start(ctx, node, []string{worker}, env, cwd)
 	if err != nil {
-		return ConnectorListing{}, err
+		return err
 	}
 	defer p.Close()
-	raw, err := p.Call(ctx, "account_connectors", map[string]string{"cwd": cwd, "binary": binary})
+	raw, err := p.Call(ctx, method, map[string]string{"cwd": cwd, "binary": binary})
 	if err != nil {
-		return ConnectorListing{}, err
+		return err
 	}
-	var listing ConnectorListing
-	if err = json.Unmarshal(raw, &listing); err != nil {
-		return ConnectorListing{}, err
-	}
-	return listing, nil
+	return json.Unmarshal(raw, result)
 }

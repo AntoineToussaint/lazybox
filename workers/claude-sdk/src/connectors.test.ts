@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AccountInfo, McpServerStatus, Options } from '@anthropic-ai/claude-agent-sdk';
-import { connectorNames, listConnectors, loginOf } from './connectors.js';
+import { connectorNames, listConnectors, listModels, loginOf } from './connectors.js';
 
 const server = (name: string, extra: Partial<McpServerStatus> = {}) => ({ name, status: 'connected', ...extra }) as McpServerStatus;
 
@@ -70,4 +70,20 @@ test('no claude.ai login: nothing is asked of the connector list', async () => {
   assert.deepEqual(await listConnectors({ cwd: '/fixture' }, { start }), { login: 'other', connectors: [] });
   assert.equal(seen.statusCalls, 0);
   assert.ok(seen.closed);
+});
+
+test('model sync sends no prompt, runs no tools and closes the SDK', async () => {
+  let closed = false;
+  const result = await listModels({ cwd: '/scratch' }, ({ options, prompt }) => {
+    assert.equal(typeof prompt, 'object');
+    assert.equal(options.persistSession, false);
+    assert.equal(options.strictMcpConfig, true);
+    assert.deepEqual(options.tools, []);
+    return {
+      async supportedModels() { return [{ value: 'next', displayName: 'Next', description: '' }]; },
+      close() { closed = true; },
+    };
+  });
+  assert.equal(closed, true);
+  assert.equal(result[0].value, 'next');
 });

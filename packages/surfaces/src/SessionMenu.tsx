@@ -16,7 +16,7 @@ import { Icon } from './Icons';
 import { agentTitle } from './providers';
 
 /** The model picker: the same choices and switch as `/model` (useSlashCommands.tsx). */
-export type ModelChoices = { choices: SlashChoice[]; efforts?: SlashChoice[]; live: boolean; disabled?: string; choose(value: string): void; /** Any model id: `/model ` in the message box. */ pick(): void };
+export type ModelChoices = { sync?: () => Promise<void>; choices: SlashChoice[]; efforts?: SlashChoice[]; live: boolean; disabled?: string; choose(value: string): void; /** Any model id: `/model ` in the message box. */ pick(): void };
 const copySessionId = (id: string) => { void navigator.clipboard?.writeText(id).then(() => showMenuNotice('Session ID copied'), () => showMenuNotice('Could not copy the session ID')); };
 
 export const PERMISSION_CHOICES = Object.entries(PERMISSION_LABELS);
@@ -71,6 +71,7 @@ export function sessionMenuItems({ session, allowStart, onChangePermission, onRe
     models && session && !session.closed && { label: 'Model', icon: 'sparkle', disabled: models.disabled, submenu: [
       ...models.choices.map(choice => ({ label: choice.label + (models.live || choice.current ? '' : ' (restarts the agent)'), checked: !!choice.current, run: () => models.choose(choice.value) })),
       'separator', { label: 'Other model…', run: models.pick },
+      { label: 'Sync models', disabled: !models.sync, run: () => void models.sync?.() },
     ] },
     models && session && !session.closed && !!models.efforts?.length && { label: 'Reasoning effort', disabled: models.disabled, submenu:
       models.efforts.map(choice => ({ label: choice.effort || choice.label, checked: !!choice.current, run: () => models.choose(choice.value) })),
@@ -143,6 +144,7 @@ export function SessionMenu({ session, sessionID, accountName, stream, allowStar
     </div>}
     {models && session && !session.closed && <>
       <ModelChoiceGroup models={models}/>
+      <button type="button" disabled={!models.sync} onClick={() => void models.sync?.()}>Sync models</button>
       {!!models.efforts?.length && <div className="session-permission" role="group" aria-label="Reasoning effort">
         <strong>Reasoning effort</strong>
         {models.efforts.map(choice => <button key={choice.value} type="button" aria-pressed={!!choice.current} disabled={!!models.disabled} onClick={() => models.choose(choice.value)}>{choice.effort}</button>)}

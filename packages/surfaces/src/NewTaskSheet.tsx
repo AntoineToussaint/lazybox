@@ -7,7 +7,7 @@ import { ReplaceRepositoryCopy } from './RepositoryReplacement';
 import type { ViewStateStore } from '@lazybox/platform';
 import { actionEnabled, bindings, displayBinding, runAction, useAction, useActionRevision } from './actions';
 import { useKeymap } from './keyboard';
-import { ReasoningEffort } from './ReasoningEffort';
+import { ModelFields } from './ReasoningEffort';
 import { AgentPicker } from './AgentPicker';
 import { composeInConversation } from './compose';
 import { DialogHeader, DraggableDialog } from './DraggableDialog';
@@ -480,8 +480,7 @@ function NewTaskSheet({ ref, viewState, failure, pickIssue = 0, onClose, onStart
           {profiles.length > 1 && <select aria-label="Account" value={profileId} disabled={busy} onChange={event => change({ profile: event.target.value })}>
             <SubscriptionOptions profiles={profiles}/>
           </select>}
-          <input aria-label="Model" placeholder="Provider default model" value={draft.model || ''} disabled={busy} onChange={event => change({ model: event.target.value, effort: '' })}/>
-          <ReasoningEffort provider={draft.provider} model={draft.model || ''} value={draft.effort || ''} disabled={busy} onChange={effort => change({ effort })}/>
+          <ModelFields profile={profileId} onModel={model => change({ model, effort: '' })} provider={draft.provider} model={draft.model || ''} value={draft.effort || ''} disabled={busy} onChange={effort => change({ effort })}/>
         </div>
       </div>
       <div className="new-task-field">

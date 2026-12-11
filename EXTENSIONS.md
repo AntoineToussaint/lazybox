@@ -371,10 +371,19 @@ declarative fields, each a sentence in the sheet.
 
 The models Lazybox names and prices are data, not code:
 `services/runner/code/internal/runner/modelcatalog/models.json`. It is built
-into each release as the fallback, and the same file on `main` is the feed the
-installed model catalog extension names. With that extension allowed, merging
-a change to the file updates Runners without a Lazybox release: each asks again
-every six hours, and an open window reads the Runner's list every half hour.
+into each release as the fallback. **Sync models** checks an enabled feed
+immediately. With none enabled it makes a one-time request for that file on
+GitHub's raw content host on `main`. The response is checked and saved for
+offline use separately from extension approval. Only an allowed extension
+enables automatic catalog requests every six hours.
+
+Running agents supply models per profile. Every half hour the Runner asks
+each active direct Codex and Claude profile once for a fresh list without a
+prompt, and open windows reread availability every half hour. Sync checks
+the selected profile immediately. ACP agents report choices in their
+session events. Account results stay in memory for six hours. Provider
+reasoning levels are bounded tokens, so a new level needs no Lazybox build
+when the installed agent can use it.
 
 ```yaml
 grants: [models:https://example.com/team/models.json]
@@ -408,10 +417,9 @@ ships, so a model that needs a newer Claude Code waits for a Lazybox release.
   extension; with several extensions, the first by id is used.
 - **The Runner fetches it** (`runner/model_catalog.go`, `modelcatalog/feed.go`):
   https only, no redirects, at most 256 KiB, ten seconds, no credentials or
-  cookies, and nothing about the person. Nothing is fetched without an enabled
-  extension.
+  cookies, and nothing about the person. Only an enabled extension triggers scheduled web catalog requests.
 - **A catalog is checked whole** (`modelcatalog.Parse`). One mistake (an unknown
-  schema, provider or effort level, a duplicate, text with control characters, a
+  schema, provider or malformed effort level, a duplicate, text with control characters, a
   price out of range, a name that is also another model's name or ID, or an alias
   such as `opus`) refuses all of it. Fields it does not know are ignored.
 - **The last good one stays.** When the feed fails, the Runner keeps the

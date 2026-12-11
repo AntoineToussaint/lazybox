@@ -308,7 +308,9 @@ type Bench struct {
 	Availability     *availability.Cache
 	ProviderReleases availability.ReleaseCache
 	// Models is the model catalog in use (model_catalog.go).
-	Models modelcatalog.Current
+	Models     modelcatalog.Current
+	modelFeed  *modelcatalog.Feed
+	discovered sync.Map // modelKey → accountModels
 	// Adapters is an injection boundary for deterministic conformance tests.
 	Adapters map[string]agent.Adapter
 	// ACP lists the ACP agents the Runner runs (acp_agents.go).
@@ -648,6 +650,7 @@ func New(cfg Config) (*Bench, error) {
 	b.watchSnippetSuggestions()
 	b.openPower()
 	b.watchModelCatalog()
+	b.watchAccountModels()
 	if err = b.migrateAccounts(); err == nil {
 		err = b.migrateReviewLoop()
 	}

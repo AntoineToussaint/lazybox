@@ -26,9 +26,13 @@ const watchEvery = 250 * time.Millisecond
 
 // Feed keeps Current on the catalog at the address an approved extension
 // names. The last catalog that address gave is saved, so a restart offline
-// keeps it. Follow and Sync are one caller's at a time.
+// keeps it. Follow runs during initialization or under the sync lock.
 type Feed struct {
+	mu      sync.Mutex
 	Current *Current
+	// ManualURL is the first-party fallback for an explicit refresh only.
+	ManualURL   string
+	initialized bool
 	// Path is where the last good catalog is kept.
 	Path string
 	// Address is the approved address now, "" for none.
@@ -51,12 +55,17 @@ type saved struct {
 }
 
 // Follow uses what is saved of the approved address, without the network: the
-// built-in catalog when nothing is, or no address is approved.
+// last manual sync or the built-in catalog when no extension is enabled.
 func (f *Feed) Follow() string {
 	address := f.Address()
-	if address != f.url {
+	if !f.initialized || address != f.url {
+		f.initialized = true
 		f.url, f.next, f.failing = address, time.Time{}, false
-		f.Current.Set(f.load(address))
+		key := address
+		if key == "" && f.ManualURL != "" {
+			key = "manual:" + f.ManualURL
+		}
+		f.Current.Set(f.load(key))
 	}
 	return address
 }
@@ -65,6 +74,47 @@ func (f *Feed) Follow() string {
 // sends nothing about the person, and keeps the last good catalog when the
 // feed fails. An address no longer approved ends its fetch and is never used.
 func (f *Feed) Sync(ctx context.Context) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sync(ctx)
+}
+
+// Refresh bypasses the timer and keeps the regular approval and retry rules.
+func (f *Feed) Refresh(ctx context.Context) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Follow() == "" && f.ManualURL != "" {
+		data, catalog, err := f.fetch(ctx, f.ManualURL)
+		if f.Address() != "" {
+			f.Follow()
+			return "Catalog approval changed during sync."
+		}
+		if err != nil || ctx.Err() != nil {
+			return "Lazybox web catalog unavailable. Kept the previous catalog."
+		}
+		f.Current.Set(catalog)
+		if err = f.save("manual:"+f.ManualURL, data); err != nil {
+			return "Lazybox web catalog updated for this run only."
+		}
+		return "Lazybox web catalog updated."
+	}
+	f.next = time.Time{}
+	f.sync(ctx)
+	switch {
+	case ctx.Err() != nil:
+		return "Catalog sync canceled."
+	case f.url == "":
+		return "No web catalog enabled. Allow a model catalog in Settings → Extensions."
+	case f.failing:
+		return "Web catalog unavailable. Kept the previous catalog."
+	case f.next.IsZero():
+		return "Catalog approval changed during sync."
+	default:
+		return "Web catalog updated."
+	}
+}
+
+func (f *Feed) sync(ctx context.Context) {
 	now := time.Now
 	if f.Now != nil {
 		now = f.Now

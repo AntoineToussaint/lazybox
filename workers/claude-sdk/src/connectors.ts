@@ -1,5 +1,26 @@
 import { query, type AccountInfo, type McpServerStatus, type Options, type Query } from '@anthropic-ai/claude-agent-sdk';
 
+import { models } from './catalog.js';
+import { connectorsOff } from './options.js';
+
+async function* noPrompts(controller: AbortController): AsyncGenerator<never> {
+  await new Promise<void>(resolve => { if (controller.signal.aborted) resolve(); else controller.signal.addEventListener('abort', () => resolve(), { once: true }); });
+}
+
+type ModelQuery = (input: { prompt: AsyncIterable<never>; options: Options }) => Pick<Query, 'supportedModels' | 'close'>;
+
+export async function listModels(options: { cwd: string; binary?: string }, start: ModelQuery = query) {
+  const controller = new AbortController();
+  const q = start({ prompt: noPrompts(controller), options: {
+    cwd: options.cwd, pathToClaudeCodeExecutable: options.binary || undefined,
+    abortController: controller, tools: [], mcpServers: {}, strictMcpConfig: true,
+    settingSources: [], settings: { ...connectorsOff.setting, disableAllHooks: true },
+    env: { ...process.env, ...connectorsOff.env }, persistSession: false,
+  } });
+  try { return models(await q.supportedModels()); }
+  finally { controller.abort(); q.close(); }
+}
+
 // Lists the claude.ai connectors (Claude's cloud MCP servers) of the account
 // this worker runs as, without a turn: Claude Code loads them at start-up and
 // mcpServerStatus() names them. No prompt is ever sent, so it costs no usage.
@@ -49,15 +70,12 @@ export async function listConnectors(options: { cwd: string; binary?: string }, 
   const start: Start = deps.start ?? (input => query(input));
   const settleMs = deps.settleMs ?? 8000, intervalMs = deps.intervalMs ?? 500;
   const controller = new AbortController();
-  async function* noPrompts(): AsyncGenerator<never> {
-    await new Promise<void>(resolve => { if (controller.signal.aborted) resolve(); else controller.signal.addEventListener('abort', () => resolve(), { once: true }); });
-  }
   // Connectors on: neither the setting nor the older variable turns them off
   // here (unlike an agent session, options.ts). No strictMcpConfig either:
   // Claude Code loads no claude.ai connector under it.
   const env = { ...process.env };
   delete env.ENABLE_CLAUDEAI_MCP_SERVERS;
-  const q = start({ prompt: noPrompts(), options: {
+  const q = start({ prompt: noPrompts(controller), options: {
     cwd: options.cwd, env, pathToClaudeCodeExecutable: options.binary || undefined,
     abortController: controller, tools: [], mcpServers: {},
     settingSources: [], settings: { disableAllHooks: true }, persistSession: false,

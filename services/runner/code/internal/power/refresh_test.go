@@ -376,9 +376,9 @@ func TestRefreshShippedLeavesAFolderWithHiddenFiles(t *testing.T) {
 }
 
 func TestTheaterUpgradeRequiresMessageApproval(t *testing.T) {
-	_, current := bundled()
+	manifests, current := bundled()
 	manifest := bundledManifest(t, "agent-theater")
-	old := replaced(t, replaced(t, manifest, "version: 1.1.0", "version: 1.0.0"), "  - read:subagent-messages\n", "")
+	old := replaced(t, replaced(t, manifest, "version: "+manifests["agent-theater"].Version, "version: 1.0.0"), "  - read:subagent-messages\n", "")
 	withShipped(t, map[string][]map[string]string{"agent-theater": {withManifest(t, "agent-theater", old), current["agent-theater"]}})
 	root := t.TempDir()
 	dir := filepath.Join(root, "extensions")

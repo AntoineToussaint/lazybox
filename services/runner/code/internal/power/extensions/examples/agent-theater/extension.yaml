@@ -2,7 +2,7 @@
 lazybox: 1
 name: Agent Theater
 author: Lazybox
-version: 1.2.0
+version: 1.3.0
 category: Mission & Orchestration
 description: Supervise delegated work, find agents needing attention, and read their assignments and reports.
 keywords: [agent, subagent, activity, animation]

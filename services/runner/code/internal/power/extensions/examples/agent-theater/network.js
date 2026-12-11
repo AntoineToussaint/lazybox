@@ -8,7 +8,7 @@ function createAgentNetwork(selectAgent) {
   const viewport = document.querySelector('.network-viewport');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const nodes = new Map();
-  let previous = new Map(), pending = [], paused = false, connected = true, layoutKey = '', selectedNetworkId = '';
+  let previous = new Map(), pending = [], paused = false, connected = true, layoutKey = '', selectedNetworkId = '', labelsEnabled = true, lastRender;
   const make = (tag, attributes = {}, parent = svg) => {
     const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
     for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
@@ -34,13 +34,20 @@ function createAgentNetwork(selectAgent) {
   updateMotion();
 
   function centerSelected() {
-    const node = nodes.get(selectedNetworkId)?.group;
+    const node = nodes.get(selectedNetworkId)?.group.querySelector('.node-face');
     if (!node || !panel.open) return;
     const bounds = node.getBoundingClientRect(), frame = viewport.getBoundingClientRect();
     viewport.scrollLeft += bounds.x + bounds.width / 2 - frame.x - frame.width / 2;
   }
   document.querySelector('#center-network').addEventListener('click', centerSelected);
-  new ResizeObserver(centerSelected).observe(viewport);
+  new ResizeObserver(() => { if (lastRender) render(...lastRender); centerSelected(); }).observe(viewport);
+
+  document.querySelector('#activity-labels').addEventListener('click', () => {
+    labelsEnabled = !labelsEnabled;
+    document.querySelector('#activity-labels').setAttribute('aria-pressed', String(labelsEnabled));
+    document.querySelector('#labels-hint').hidden = !labelsEnabled;
+    if (lastRender) render(...lastRender);
+  });
 
   function observe(snapshot, reset) {
     if (!connected) { connected = true; updateMotion(); }
@@ -72,9 +79,12 @@ function createAgentNetwork(selectAgent) {
     return `M ${from.x} ${from.y} Q ${(from.x + to.x) / 2 - dy * .16} ${(from.y + to.y) / 2 + dx * .07} ${to.x} ${to.y}`;
   }
   function robot(id) {
-    const group = make('g', { class: 'network-node', 'data-agent': id }, sprites);
+    const decoration = make('g', { class: 'network-actor' }, sprites);
+    const group = make('g', { class: 'network-node', 'data-agent': id }, decoration);
     const title = make('title', {}, group);
     make('circle', { r: 19, class: 'node-halo' }, group);
+    const pulse = make('circle', { r: 17, class: 'node-pulse', 'aria-hidden': 'true' }, decoration);
+    decoration.insertBefore(pulse, group);
     make('rect', { x: -12, y: -10, width: 24, height: 20, rx: 7, class: 'node-face' }, group);
     make('path', { d: 'M 0 -10 v -5 M -5 -2 v 3 M 5 -2 v 3', class: 'node-eyes' }, group);
     if (id !== 'root') {
@@ -87,9 +97,53 @@ function createAgentNetwork(selectAgent) {
       const label = make('text', { y: 29, 'text-anchor': 'middle', class: 'node-label' }, group);
       label.textContent = 'Main agent';
     }
-    return { group, title };
+    const caption = make('text', { class: 'node-caption', 'aria-hidden': 'true', display: 'none' }, decoration);
+    const task = make('tspan', { class: 'node-task' }, caption);
+    const activity = make('tspan', { class: 'node-activity', dy: 13 }, caption);
+    if (id !== 'root') caption.addEventListener('click', () => selectAgent(id));
+    return { decoration, group, title, caption, task, activity };
   }
-  function render(agents, selectedId, mainState, mainTone) {
+  function short(value, max = 22) {
+    const compact = value.trim().split(/\s+/).slice(0, 3).join(' ');
+    return compact.length > max ? compact.slice(0, max - 1) + '…' : compact + (compact !== value.trim() ? '…' : '');
+  }
+  function renderLabels(agents, selectedId, positions) {
+    for (const node of nodes.values()) node.caption.setAttribute('display', 'none');
+    if (!labelsEnabled) return;
+    const overlaps = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    const bounds = svg.getBoundingClientRect();
+    const scale = Math.max(.1, Math.min(bounds.width / 900, bounds.height / 250));
+    const fontSize = 11 / scale, lineHeight = 14 / scale;
+    const occupied = [...positions.values()].map(p => ({ x: p.x - 21, y: p.y - 21, w: 42, h: 42 }));
+    // Keep the main-agent caption clear too. All measurements are SVG view units.
+    occupied.push({ x: 412, y: 143, w: 76, h: 16 });
+    const priority = agents.slice().sort((a, b) => (a.id === selectedId ? 0 : a.working ? 1 : 2) - (b.id === selectedId ? 0 : b.working ? 1 : 2));
+    let count = 0;
+    for (const agent of priority) {
+      if (count >= 12 || (!agent.matches && agent.id !== selectedId)) continue;
+      const p = positions.get(agent.id), node = nodes.get(agent.id);
+      const task = agent.label.startsWith('Unnamed agent · ') ? 'Agent · ' + agent.id.slice(-8) : short(agent.label);
+      const activity = short(agent.activity);
+      node.caption.style.fontSize = fontSize + 'px';
+      node.caption.setAttribute('display', 'inline');
+      node.task.textContent = task; node.activity.textContent = activity;
+      node.activity.setAttribute('dy', String(lineHeight));
+      const w = Math.max(node.task.getComputedTextLength(), node.activity.getComputedTextLength()) + 10, h = lineHeight * 2 + 4;
+      node.caption.setAttribute('display', 'none');
+      const candidates = [
+        { x: p.x + 25, y: p.y - 13 }, { x: p.x - w - 25, y: p.y - 13 },
+        { x: p.x - w / 2, y: p.y + 24 }, { x: p.x - w / 2, y: p.y - h - 24 },
+      ];
+      const box = candidates.map(candidate => ({ ...candidate, w, h })).find(candidate => candidate.x >= 4 && candidate.x + w <= 896 && candidate.y >= 4 && candidate.y + h <= 246 && !occupied.some(other => overlaps(candidate, other)));
+      if (!box) continue;
+      occupied.push(box); count++;
+      node.caption.setAttribute('display', 'inline');
+      node.caption.setAttribute('transform', `translate(${box.x - p.x + 4} ${box.y - p.y + fontSize})`);
+      node.task.setAttribute('x', '0'); node.activity.setAttribute('x', '0');
+    }
+  }
+  function render(agents, selectedId, main) {
+    lastRender = [agents, selectedId, main];
     // Bound SVG work even when the Runner returns a large or partial snapshot.
     const shown = agents.slice(0, 60);
     const selected = agents.find(agent => agent.id === selectedId);
@@ -98,19 +152,21 @@ function createAgentNetwork(selectAgent) {
     shown.forEach((agent, index) => positions.set(agent.id, point(index, shown.length)));
     const nextLayout = JSON.stringify([...positions]);
     if (nextLayout !== layoutKey) { signals.replaceChildren(); layoutKey = nextLayout; }
-    for (const [id, node] of nodes) if (!positions.has(id)) { node.group.remove(); nodes.delete(id); }
-    const root = { id: 'root', label: 'Main agent', state: mainState, tone: mainTone, matches: true };
+    for (const [id, node] of nodes) if (!positions.has(id)) { node.decoration.remove(); nodes.delete(id); }
+    const root = { id: 'root', label: 'Main agent', ...main, matches: true };
     for (const agent of [root, ...shown]) {
       if (!nodes.has(agent.id)) nodes.set(agent.id, robot(agent.id));
-      const { group, title } = nodes.get(agent.id), p = positions.get(agent.id);
-      group.setAttribute('transform', `translate(${p.x} ${p.y})`);
-      group.dataset.tone = agent.tone;
+      const { decoration, group, title } = nodes.get(agent.id), p = positions.get(agent.id);
+      decoration.setAttribute('transform', `translate(${p.x} ${p.y})`);
+      group.dataset.tone = decoration.dataset.tone = agent.tone;
+      group.dataset.working = decoration.dataset.working = String(!!agent.working);
       group.classList.toggle('selected', agent.id === selectedId);
-      group.classList.toggle('dimmed', !agent.matches);
+      decoration.classList.toggle('dimmed', !agent.matches);
       group.setAttribute('aria-label', `${agent.label} — ${agent.state}${agent.id === 'root' ? '' : '. Select task'}`);
       if (agent.id !== 'root') group.setAttribute('aria-pressed', String(agent.id === selectedId));
-      title.textContent = `${agent.label} · ${agent.state}`;
+      title.textContent = `${agent.label} · ${agent.activity || agent.state}`;
     }
+    renderLabels(shown, selectedId, positions);
     edges.replaceChildren();
     for (const agent of shown) {
       const parent = positions.get(agent.parentId);

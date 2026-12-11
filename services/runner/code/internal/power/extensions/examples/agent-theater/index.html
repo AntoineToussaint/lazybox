@@ -23,10 +23,11 @@
   <section id="stage" aria-label="Subagent activity" hidden>
     <details id="network" class="network" open>
       <summary>Activity constellation <span>Who delegates to whom</span></summary>
-      <div class="network-controls"><p>Comets reveal delegation links; ripples mark progress and report changes. This is activity, not a message trace.</p><div class="network-actions"><button id="center-network">Center selected</button><button id="motion" aria-pressed="false">Pause motion</button></div></div>
+      <div class="network-controls"><p>Comets reveal delegation links; ripples mark progress and report changes. This is activity, not a message trace.</p><div class="network-actions"><button id="activity-labels" aria-pressed="true" title="Short labels prioritize the selected and working agents where space allows">Activity labels</button><button id="center-network">Center selected</button><button id="motion" aria-pressed="false">Pause motion</button></div></div>
       <div class="network-legend" aria-label="Agent state legend"><span data-tone="active">Working</span><span data-tone="warn">Needs attention</span><span data-tone="bad">Failed</span><span data-tone="good">Finished</span><span data-tone="quiet">Other states</span></div>
       <div class="network-viewport"><svg id="network-map" viewBox="0 0 900 250" aria-label="Agent delegation network"></svg></div>
       <div class="network-caption"><p id="network-selection"></p><p id="network-event" role="status">Watching for new activity. Earlier work is not replayed.</p></div>
+      <p id="labels-hint" class="missing">Short labels favor selected and working agents where space allows. Hover or select any agent for more.</p>
       <p id="network-limit" class="missing" hidden></p>
     </details>
     <nav class="filters" aria-label="Filter agents">

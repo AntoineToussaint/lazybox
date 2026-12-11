@@ -155,8 +155,8 @@ function render() {
   renderDetail(direct);
   network.render(order.map(id => {
     const agent = actors.get(id).agent;
-    return { ...agent, label: taskName(agent), state: phase(agent.status)[0], tone: phase(agent.status)[1], matches: direct.has(id) };
-  }), selectedId, phase(snapshot.mainStatus)[0], phase(snapshot.mainStatus)[1]);
+    return { ...agent, label: taskName(agent), state: phase(agent.status)[0], tone: phase(agent.status)[1], working: agent.status === 'running', activity: agent.status === 'running' ? step(agent) || 'Working' : phase(agent.status)[0], matches: direct.has(id) };
+  }), selectedId, { state: phase(snapshot.mainStatus)[0], tone: phase(snapshot.mainStatus)[1], working: snapshot.mainStatus === 'running' });
 }
 function excerpt(selector, value, fallback) {
   const node = $(selector);

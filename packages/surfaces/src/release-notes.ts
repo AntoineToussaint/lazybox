@@ -9,6 +9,14 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-11.3',
+    date: '2026-12-11',
+    title: 'See what each agent is doing',
+    items: [
+      { title: 'Pulsing agents and short activity labels', body: 'Working robots in Agent Theater now have a clearer expanding pulse. Optional short task and phase/tool labels update beside them, prioritizing selected and working agents without overlapping. Pausing, reduced motion, waiting and completion stop the working pulse.' },
+    ],
+  },
+  {
     id: '2026-12-11.2',
     date: '2026-12-11',
     title: 'An activity constellation',

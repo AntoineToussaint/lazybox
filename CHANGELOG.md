@@ -23,6 +23,10 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-11.3] - 2026-12-11 · See what each agent is doing
+
+- **Pulsing agents and short activity labels** Working robots in Agent Theater now have a clearer expanding pulse. Optional short task and phase/tool labels update beside them, prioritizing selected and working agents without overlapping. Pausing, reduced motion, waiting and completion stop the working pulse.
+
 ## [2026-12-11.2] - 2026-12-11 · An activity constellation
 
 - **See delegated work move** Agent Theater adds a collapsible network of selectable little agents above the task list. Comets reveal newly observed delegation links; progress and report changes ripple around their agent. Pause animation or use reduced motion; earlier activity is never replayed as live traffic.

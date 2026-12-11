@@ -786,6 +786,20 @@ async function agentTheater(browser) {
   await expect(theater.locator('#brief')).toContainText(first.brief);
   await expect(theater.locator('#detail-type')).toHaveText('Explore');
   await expect(theater.locator('#detail-state')).toContainText('Working · Running Bash');
+  const workingNode = theater.locator('.network-node[data-agent="child-review"]');
+  await expect(workingNode.locator('..').locator('.node-activity')).toHaveText('Running Bash');
+  assert.equal(await workingNode.locator('..').locator('.node-pulse').evaluate(node => getComputedStyle(node).animationName), 'work-pulse');
+  first.phase = 'thinking';
+  await expect(workingNode.locator('..').locator('.node-activity')).toHaveText('Thinking');
+  await theater.getByRole('button', { name: 'Activity labels', exact: true }).click();
+  await expect(workingNode.locator('..').locator('.node-caption')).toHaveAttribute('display', 'none');
+  await theater.getByRole('button', { name: 'Activity labels', exact: true }).click();
+  await expect(workingNode.locator('..').locator('.node-caption')).toHaveAttribute('display', 'inline');
+  first.status = 'waiting_input';
+  await expect(workingNode.locator('..').locator('.node-activity')).toHaveText('Needs input');
+  assert.equal(await workingNode.locator('..').locator('.node-pulse').evaluate(node => getComputedStyle(node).animationName), 'none');
+  first.status = 'running'; first.phase = 'tool';
+  await expect(workingNode.locator('..').locator('.node-activity')).toHaveText('Running Bash');
   await expect(theater.locator('#progress')).toContainText('Scanning tokenizer.go');
   const child = { id: 'nested-review', parentId: first.id, name: 'Review regression coverage', kind: 'agent', status: 'running' };
   // Claude child-start snapshots may have no turn timestamp.
@@ -813,6 +827,7 @@ async function agentTheater(browser) {
   chat.agents = chat.agents.filter(agent => agent.id !== 'bad-parent');
   await expect(theater.locator('.network-node[data-agent="bad-parent"]')).toHaveCount(0);
   await theater.getByRole('button', { name: 'Pause motion', exact: true }).click();
+  assert.equal(await workingNode.locator('..').locator('.node-pulse').evaluate(node => getComputedStyle(node).animationName), 'none');
   first.detail = 'Checking the paused animation still updates progress.';
   await expect(theater.locator('#network-event')).toContainText('Progress updated');
   await expect(theater.locator('.comet')).toHaveCount(0);
@@ -842,6 +857,13 @@ async function agentTheater(browser) {
   chat.agents = [{ id: 'root', status: 'running' }, ...theaterAgents()];
   await expect(theater.locator('[data-filter="all"] strong')).toHaveText('48');
   await expect(theater.locator('.network-node')).toHaveCount(49);
+  const visibleCaptions = theater.locator('.node-caption[display="inline"]');
+  assert.ok(await visibleCaptions.count() > 0 && await visibleCaptions.count() <= 12);
+  const labelBoxes = await visibleCaptions.evaluateAll(nodes => nodes.map(node => { const r = node.getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom }; }));
+  for (let i = 0; i < labelBoxes.length; i++) for (let j = i + 1; j < labelBoxes.length; j++) {
+    const a = labelBoxes[i], b = labelBoxes[j];
+    assert.ok(a.right <= b.x || b.right <= a.x || a.bottom <= b.y || b.bottom <= a.y, 'activity labels do not overlap');
+  }
   await expect(theater.locator('#network-limit')).not.toBeVisible();
   await expect(theater.locator('[data-filter="attention"] strong')).toHaveText('5');
   await expect(theater.locator('[data-filter="working"] strong')).toHaveText('12');
@@ -887,6 +909,7 @@ async function agentTheater(browser) {
   await theater.getByRole('button', { name: 'Tasks', exact: true }).click();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(theater.getByRole('button', { name: 'Reduced motion', exact: true })).toBeDisabled();
+  assert.equal(await theater.locator('[data-working="true"] .node-pulse').first().evaluate(node => getComputedStyle(node).animationName), 'none');
   await expect(theater.locator('.comet')).toHaveCount(0);
   assert.equal(await theater.locator('[data-tone="active"] .state').first().evaluate(node => getComputedStyle(node, '::before').animationName), 'none');
   await theater.getByLabel('Search agents').fill('case 48');
@@ -906,6 +929,11 @@ async function agentTheater(browser) {
   await frame.locator('html').evaluate(node => { node.style.width = '390px'; });
   assert.equal(await frame.evaluate(() => document.querySelector('main').scrollWidth <= 390), true, 'narrow panel has no horizontal overflow');
   await expect(theater.getByLabel('Agent state legend')).toContainText('Working');
+  await expect.poll(() => frame.evaluate(() => {
+    const svg = document.querySelector('#network-map').getBoundingClientRect();
+    const caption = document.querySelector('.node-caption[display="inline"]');
+    return caption ? Number.parseFloat(getComputedStyle(caption).fontSize) * Math.min(svg.width / 900, svg.height / 250) : 0;
+  })).toBeGreaterThanOrEqual(10.9);
   await theater.getByRole('button', { name: 'Center selected', exact: true }).click();
   await expect.poll(() => frame.evaluate(() => {
     const node = document.querySelector('.network-node.selected').getBoundingClientRect();

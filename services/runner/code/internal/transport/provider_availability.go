@@ -11,11 +11,16 @@ import (
 // account addresses, so it is on none of the agent, terminal, hook or device
 // allowlists (auth.go, device_auth.go).
 func (s *Service) GetProviderAvailability(ctx context.Context, r *pb.ProviderAvailabilityRequest) (*pb.ProviderAvailability, error) {
+	var status string
+	if id := r.GetSyncModelsProfileId(); id != "" {
+		status = s.Bench.SyncModels(ctx, id)
+	}
 	report, err := s.Bench.ProviderAvailability(ctx, r.Refresh)
 	if err != nil {
 		return nil, rpcError(err)
 	}
 	result := wireAvailability(report)
+	result.ModelSyncStatus = status
 	if r.GetCheckUpdates() {
 		for _, provider := range result.Providers {
 			if provider.Installed && provider.Version != "" {
@@ -37,7 +42,11 @@ func wireAvailability(report availability.Report) *pb.ProviderAvailability {
 			status.Models = append(status.Models, &pb.ProviderModel{Value: m.Value, DisplayName: m.DisplayName, Description: m.Description, EffortLevels: m.EffortLevels})
 		}
 		for _, sub := range p.Subscriptions {
-			status.Subscriptions = append(status.Subscriptions, &pb.SubscriptionAvailability{ProfileId: sub.ProfileID, Label: sub.Label, State: sub.State, ResetAt: sub.ResetAt, Detail: sub.Detail, Managed: sub.Managed, Isolation: sub.Isolation})
+			account := &pb.SubscriptionAvailability{ProfileId: sub.ProfileID, Label: sub.Label, State: sub.State, ResetAt: sub.ResetAt, Detail: sub.Detail, Managed: sub.Managed, Isolation: sub.Isolation}
+			for _, m := range sub.Models {
+				account.Models = append(account.Models, &pb.ProviderModel{Value: m.Value, DisplayName: m.DisplayName, Description: m.Description, EffortLevels: m.EffortLevels})
+			}
+			status.Subscriptions = append(status.Subscriptions, account)
 		}
 		w.Providers = append(w.Providers, status)
 	}

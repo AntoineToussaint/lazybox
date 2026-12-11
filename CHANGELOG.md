@@ -23,6 +23,10 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-11.2] - 2026-12-11 · Sync models
+
+- **Discover new models without updating Lazybox** Choose Sync models in a conversation or when starting one. Lazybox checks your Codex or Claude profile and the web catalog. ACP agents share their choices through conversations. Your selected model stays the same.
+
 ## [2026-12-11.1] - 2026-12-11 · Home-run results come from Lazybox
 
 - **A finished home run reads as Lazybox's news, not your words** When a command you ran from a Run in … home button ends, Claude is told by Lazybox: the conversation shows one line, such as "`git pull` finished in api home · exit 0" (marked when it failed), instead of a message in your name. While Claude is busy it waits in the queue as that line, which you can send now or delete but not edit.

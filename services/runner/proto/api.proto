@@ -965,12 +965,16 @@ message ProviderAvailabilityRequest {
   bool refresh = 1;
   // Include latest official stable releases from the Runner’s cached check.
   bool check_updates = 2;
+  // On explicit user request, refresh the approved catalog and this profile.
+  string sync_models_profile_id = 3;
 }
 message ProviderAvailability {
   // Every provider the Runner knows, installed or not, in a fixed order.
   repeated ProviderStatus providers = 1;
   // When the programs were last probed.
   int64 checked_at_unix_millis = 2;
+  // Outcome of an explicit sync, including partial failures.
+  string model_sync_status = 3;
 }
 message ProviderStatus {
   // "claude", "codex", or an ACP agent: "acp:<id>" (ACP.md).
@@ -1225,6 +1229,8 @@ message SubscriptionAvailability {
   string detail = 5;
   bool managed = 6;
   string isolation = 7;
+  // Models recently reported by this account, never shared across profiles.
+  repeated ProviderModel models = 8;
 }
 message RestartRunnerRequest {}
 message RestartRunnerResponse {

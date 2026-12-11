@@ -119,7 +119,7 @@ try {
       await sheet.getByRole('button', { name: 'Edit', exact: true }).click();
       await sheet.getByRole('textbox', { name: 'Branch' }).fill('feature/response-cache');
       // Mode: plan first.
-      await sheet.getByRole('combobox', { name: 'Mode' }).selectOption('plan');
+      await sheet.getByRole('combobox', { name: 'Mode', exact: true }).selectOption('plan');
       await page.mouse.move(0, 0);
       await reviewShot(sheet, { path: '.cache/new-sheet-dark.png' });
       await reviewShot(page, { path: '.cache/new-sheet-page-dark.png' });
@@ -157,7 +157,7 @@ try {
       await page.keyboard.press('Meta+n');
       await expect(sheet).toBeVisible();
       await expect(sheet.locator('.new-task-chip-name')).toHaveText(['fixture-team/api', 'fixture-team/web']);
-      await expect(sheet.getByRole('combobox', { name: 'Mode' })).toHaveValue('plan');
+      await expect(sheet.getByRole('combobox', { name: 'Mode', exact: true })).toHaveValue('plan');
       await expect(prompt).toHaveValue('');
       // The previously chosen branch remains available, while the new sheet defaults to main.
       await expect(apiStart).toHaveText(/from\s*main/);
@@ -313,7 +313,16 @@ try {
   await conversation.getByRole('combobox', { name: 'Agent', exact: true }).click();
   await conversation.getByRole('option', { name: /^Codex/ }).click();
   await conversation.getByText('Model & context', { exact: true }).click();
-  await conversation.getByRole('textbox', { name: 'Model', exact: true }).fill('gpt-6.2-sol');
+  f.availability.sync = (report, id) => {
+    const sub = report.providers.find(p => p.provider === 'codex').subscriptions.find(s => s.profileId === id);
+    if (sub) sub.models = [{ value: 'gpt-6.2-sol', displayName: 'Sol', effortLevels: ['high', 'persistent'] }];
+    report.modelSyncStatus = 'Web catalog updated.';
+  };
+  await conversation.getByRole('button', { name: 'Sync models' }).click();
+  await expect(conversation.getByText('Web catalog updated.')).toBeVisible();
+  await expect(conversation.locator('datalist option[value="gpt-6.2-sol"]')).toHaveCount(1);
+  await conversation.getByLabel('Model', { exact: true }).fill('gpt-6.2-sol');
+  await expect(conversation.getByRole('combobox', { name: 'Reasoning effort' }).locator('option[value=persistent]')).toHaveCount(1);
   await conversation.getByRole('combobox', { name: 'Reasoning effort', exact: true }).selectOption('high');
   await conversation.getByRole('combobox', { name: 'Permissions', exact: true }).selectOption('read-only');
   await conversation.getByRole('combobox', { name: 'Workflow', exact: true }).selectOption('plan');
@@ -334,7 +343,7 @@ try {
   await page.keyboard.press('Escape');
   await page.keyboard.press('Meta+n');
   const newTask = page.getByRole('dialog', { name: 'New task' });
-  await expect(newTask.getByRole('textbox', { name: 'Model', exact: true })).toHaveValue('gpt-6.2-sol');
+  await expect(newTask.getByLabel('Model', { exact: true })).toHaveValue('gpt-6.2-sol');
   await expect(newTask.getByRole('combobox', { name: 'Reasoning effort', exact: true })).toHaveValue('high');
   await expect(newTask.locator('.new-task-chip-name')).toHaveText(['fixture-team/api', 'fixture-team/web']);
   await page.keyboard.press('Escape');
@@ -344,7 +353,7 @@ try {
   await tabs.last().click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Clone conversation…' }).click();
   const copy = page.getByRole('dialog', { name: 'Clone conversation', exact: true });
-  await expect(copy.getByRole('textbox', { name: 'Model', exact: true })).toHaveValue('gpt-6.2-sol');
+  await expect(copy.getByLabel('Model', { exact: true })).toHaveValue('gpt-6.2-sol');
   const name = copy.getByRole('textbox', { name: 'Conversation name' });
   await expect(name).toBeFocused();
   await name.fill('Second approach');

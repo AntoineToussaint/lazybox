@@ -122,6 +122,7 @@ type Engine struct {
 	// hooks observe the main agent's turns; turnOp is the message whose turn
 	// is running, or "" when it began before this engine (an adopted turn).
 	hooks            TurnHooks
+	pendingCatalog   json.RawMessage
 	turnOp           string
 	turnInput        agent.Operation
 	modelOperationID string
@@ -166,12 +167,19 @@ type TurnHooks struct {
 	// outside the engine's lock: what agent output says it did (a pull
 	// request it opened, runner/items.go). It must not block.
 	Tool func(ev agent.Event)
+	// Catalog receives root command catalogs under the engine lock. It must
+	// never block or call back into the engine.
+	Catalog func(json.RawMessage)
 }
 
 // SetTurnHooks installs h for every later turn.
 func (e *Engine) SetTurnHooks(h TurnHooks) {
 	e.mu.Lock()
 	e.hooks = h
+	if h.Catalog != nil && e.pendingCatalog != nil {
+		h.Catalog(e.pendingCatalog)
+		e.pendingCatalog = nil
+	}
 	e.mu.Unlock()
 }
 
@@ -1433,6 +1441,13 @@ func (e *Engine) receive() {
 			}
 			if e.state.Fault == "" {
 				e.state.Fault = "provider_failure"
+			}
+		}
+		if rootEvent && ev.Type == "command_catalog" && len(ev.Data) <= 256<<10 {
+			if e.hooks.Catalog != nil {
+				e.hooks.Catalog(ev.Data)
+			} else {
+				e.pendingCatalog = ev.Data
 			}
 		}
 		e.recordMessage(ev)

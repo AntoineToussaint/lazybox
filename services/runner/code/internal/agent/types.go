@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"unicode"
 
@@ -322,22 +323,16 @@ func ValidModel(model string) error {
 // ErrInvalidModel marks a model name ValidModel refuses.
 var ErrInvalidModel = errors.New("invalid model")
 
-// ValidEffort validates an optional override for providers with reasoning effort.
+var effortToken = regexp.MustCompile("^[a-z][a-z0-9_-]{0,31}$")
+
+// ValidEffort checks syntax. The installed agent owns the evolving set of
+// supported levels. Persisted choices must survive an offline resume.
 func ValidEffort(provider, effort string) error {
 	if effort == "" {
 		return nil
 	}
-	switch provider {
-	case "claude":
-		switch effort {
-		case "low", "medium", "high", "xhigh", "max":
-			return nil
-		}
-	case "codex":
-		switch effort {
-		case "none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra":
-			return nil
-		}
+	if (provider == "claude" || provider == "codex") && effortToken.MatchString(effort) {
+		return nil
 	}
 	return fmt.Errorf("%w: unsupported reasoning effort %q for %s", ErrInvalidModel, effort, provider)
 }

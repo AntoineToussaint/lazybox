@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -388,7 +389,7 @@ func TestALimitedSubscriptionIsOneNoConversationSwitchesTo(t *testing.T) {
 			t.Errorf("%s: the report says %q where switching says %v", tc.name, got.State, accounts.CapacityOf(tc.seen, now, ""))
 		}
 		// What the report lists is that state, or what the credential adds to none.
-		if listed := Subscriptions([]accounts.Profile{p}, func(string) agent.AccountObservation { return tc.seen }, []string{"HOME=" + t.TempDir()}, now)["codex"][0]; got.Blocked() && listed != got {
+		if listed := Subscriptions([]accounts.Profile{p}, func(string) agent.AccountObservation { return tc.seen }, []string{"HOME=" + t.TempDir()}, now)["codex"][0]; got.Blocked() && !reflect.DeepEqual(listed, got) {
 			t.Errorf("%s: listed %+v, observed %+v", tc.name, listed, got)
 		}
 	}

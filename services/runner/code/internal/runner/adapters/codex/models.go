@@ -147,9 +147,7 @@ func (s *session) reportModels() {
 }
 
 // ListModels starts an app-server only to list its models, then stops it.
-// The Runner lists Codex's models this way for its provider report, with a
-// scratch CODEX_HOME: what the installed Codex offers, read without any
-// account, so it never touches a sign-in.
+// The passive probe uses a scratch home. An explicit sync uses the selected profile.
 func ListModels(ctx context.Context, binary string, env []string, cwd string) ([]agent.ModelChoice, error) {
 	binary = codexProgram(binary)
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)

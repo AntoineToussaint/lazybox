@@ -9,6 +9,14 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-11.2',
+    date: '2026-12-11',
+    title: 'Sync models',
+    items: [
+      { title: 'Discover new models without updating Lazybox', body: 'Choose Sync models in a conversation or when starting one. Lazybox checks your Codex or Claude profile and the web catalog. ACP agents share their choices through conversations. Your selected model stays the same.' },
+    ],
+  },
+  {
     id: '2026-12-11.1',
     date: '2026-12-11',
     title: 'Home-run results come from Lazybox',

@@ -9,12 +9,16 @@ import (
 )
 
 // The model catalog (EXTENSIONS.md, "Model catalog"): the models /model names
-// and their prices. The built-in one stands until an enabled extension names
-// a feed; turning that extension off goes back to it.
+// and their prices. The built-in list is the fallback for manual refreshes
+// and approved extension feeds.
 
 // modelCatalogPoll is how often the Runner looks whether an extension names a
 // feed. The feed itself is asked far less often (modelcatalog.Feed).
 const modelCatalogPoll = 2 * time.Second
+
+// An explicit Sync models may request the public release catalog once.
+// Only an approved extension can enable recurring requests.
+const publicModelCatalog = "https://raw.githubusercontent.com/AntoineToussaint/lazybox/main/services/runner/code/internal/runner/modelcatalog/models.json"
 
 // modelCatalogFeed is the address the first such extension, by id, names; ""
 // for none.
@@ -31,9 +35,10 @@ func (b *Bench) modelCatalogFeed() string {
 }
 
 func (b *Bench) watchModelCatalog() {
-	feed := &modelcatalog.Feed{Current: &b.Models, Path: filepath.Join(b.Config.State, "model-catalog.json"), Address: b.modelCatalogFeed}
+	feed := &modelcatalog.Feed{ManualURL: publicModelCatalog, Current: &b.Models, Path: filepath.Join(b.Config.State, "model-catalog.json"), Address: b.modelCatalogFeed}
 	// What is saved is in use before anything resolves a name or prices usage.
 	feed.Follow()
+	b.modelFeed = feed
 	b.watchers.Add(1)
 	go func() {
 		defer b.watchers.Done()

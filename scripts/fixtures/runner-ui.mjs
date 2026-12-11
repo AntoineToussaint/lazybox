@@ -847,7 +847,9 @@ actions:
       case 'GetProviderAvailability': {
         if (device) return error('permission_denied', 'this device is not allowed to do that');
         if (body.refresh) availability.refreshes++;
-        return json(availabilityReport(body.checkUpdates));
+        const report = availabilityReport(body.checkUpdates);
+        if (body.syncModelsProfileId && availability.sync) availability.sync(report, body.syncModelsProfileId);
+        return json(report);
       }
       case 'Info': return json({ runnerId, restartAvailable: runner.restartAvailable, instanceId: runner.instanceId, profiles, pendingEnrollments: [...enrollments.values()].filter(flow => flow.state === 'awaiting_login').map(({ id, state, provider, label, profileId }) => ({ id, state, provider, label, profileId })), sessions: visibleSessions(), attachmentLimits: { maxFiles: 4, maxFileBytes: '20971520', maxMessageBytes: '20971520' } });
       case 'AddSubscription': {

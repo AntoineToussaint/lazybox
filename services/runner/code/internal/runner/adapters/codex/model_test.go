@@ -90,7 +90,7 @@ func TestSessionReportsItsModelsForThePicker(t *testing.T) {
 	if err = json.Unmarshal(ev.Data, &catalog); err != nil || ev.AgentID != "root" {
 		t.Fatalf("catalog: %s %v", ev.Data, err)
 	}
-	want := []agent.ModelChoice{{Value: "gpt-6.1-sol", DisplayName: "GPT-6.1-Sol", Description: "Workhorse", EffortLevels: []string{"high"}}, {Value: "gpt-6-luna", DisplayName: "GPT-6-Luna", Description: "Fast"}, {Value: "gpt-6-astra", DisplayName: "gpt-6-astra", Description: "Frontier"}}
+	want := []agent.ModelChoice{{Value: "gpt-6.1-sol", DisplayName: "GPT-6.1-Sol", Description: "Workhorse", EffortLevels: []string{"high", "persistent"}}, {Value: "gpt-6-luna", DisplayName: "GPT-6-Luna", Description: "Fast"}, {Value: "gpt-6-astra", DisplayName: "gpt-6-astra", Description: "Frontier"}}
 	if !reflect.DeepEqual(catalog.Models, want) {
 		t.Fatalf("models %+v, want %+v", catalog.Models, want)
 	}

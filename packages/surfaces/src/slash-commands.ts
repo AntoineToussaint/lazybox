@@ -1,5 +1,5 @@
 import { fuzzyMatch } from './fuzzy';
-import { isModelAlias, modelName, sameModel, type ProviderModel } from './conversation-model';
+import { isModelAlias, modelName, resolveModel, sameModel, type ProviderModel } from './conversation-model';
 import { agentTitle, isAcp } from './providers';
 
 /**
@@ -218,7 +218,7 @@ export function mergeCatalog(previous: CommandCatalog, payload: Record<string, u
   if (Array.isArray(payload.models)) next.models = payload.models.flatMap((raw): ProviderModel[] => {
     const m = raw as Record<string, unknown>;
     const value = text(m?.value, 200);
-    const effortLevels = Array.isArray(m?.effortLevels) ? m.effortLevels.filter((level): level is string => typeof level === 'string' && isReasoningEffort(level)) : [];
+    const effortLevels = Array.isArray(m?.effortLevels) ? m.effortLevels.filter((level): level is string => typeof level === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(level)) : [];
     return value ? [{ ...(effortLevels.length ? { effortLevels } : {}), value, displayName: text(m.displayName, 120) || value, description: text(m.description, 300) }] : [];
   }).slice(0, 100);
   if (Array.isArray(payload.terminal)) next.terminal = payload.terminal.map(name => text(name, 80).replace(/^\//, '')).filter(Boolean);
@@ -226,12 +226,17 @@ export function mergeCatalog(previous: CommandCatalog, payload: Record<string, u
 }
 
 const REASONING_EFFORTS: readonly string[] = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
-export const isReasoningEffort = (value: string) => REASONING_EFFORTS.includes(value);
+export const isReasoningEffort = (value: string, models: readonly ProviderModel[] = []) =>
+  REASONING_EFFORTS.includes(value) || models.some(m => m.effortLevels?.includes(value));
 
-export function parseModelSwitch(value: string): { name: string; effort: string } {
+export function parseModelSwitch(value: string, models: readonly ProviderModel[] = []): { name: string; effort: string } {
   const text = value.trim();
   const suffix = /\s+(\S+)$/.exec(text);
-  if (suffix && isReasoningEffort(suffix[1])) return { name: text.slice(0, suffix.index), effort: suffix[1] };
+  if (suffix) {
+    const name = text.slice(0, suffix.index);
+    const target = resolveModel(name, models);
+    if (isReasoningEffort(suffix[1], models.filter(m => m.value === target))) return { name, effort: suffix[1] };
+  }
   return { name: text, effort: '' };
 }
 

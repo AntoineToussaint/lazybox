@@ -1,6 +1,6 @@
 import {useCallback,useLayoutEffect,useMemo,useRef,useState,type UIEvent} from 'react';
 import {EARLIER_MESSAGES,INITIAL_MESSAGES,type ConversationReader} from './transcript-cache';
-import {settleableDebt} from './chat-scroll-model';
+import {holdRangePlan,settleableDebt} from './chat-scroll-model';
 /** How close to the bottom a reader scrolling down picks up following again. */
 const FOLLOW_THRESHOLD=48;
 /** Text beyond this adds nothing to a message's assumed height. */
@@ -91,7 +91,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
  // the pane up as far. Until it has, the range would end that much sooner, and the browser would clamp a
  // reader nearer its end than that to the new end: the clamp and the correction would both move what they
  // read. So the space the spacer gives up stays below for this commit, and goes once the pane has moved.
- const landing=useRef<{id:string;inside:number}|undefined>(undefined);
+ const landing=useRef<{id:string;inside:number;range:number}|undefined>(undefined);
  const sameRows=messages[Math.max(0,end-visibleMessages)]?.id===spaced.current.first&&messages[end-1]?.id===spaced.current.last;
  const slack=shown&&sameRows&&!landing.current&&!pinAfterTrim.current&&prependHeight.current===undefined&&!following.current&&!waitingForAnchor.current
   ?Math.max(0,spaced.current.before-before):0;
@@ -187,6 +187,28 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   if(now>0){place(pane,pane.scrollTop-now);setBefore(held-now);}
   else{setBefore(held-now);place(pane,pane.scrollTop-now);}
   measure(pane);
+ };
+ // A held thumb maps its track to the scroll range it had when pressed. Rows exchanged under it (a landing)
+ // replace assumed heights with real ones, and the range would change by the difference: the thumb resizes
+ // and the content under the pointer moves. While the pointer is held, the spacer below the rows takes up
+ // that difference (rangeHold); it goes once the pointer has let go, only as far as it can without the
+ // range ending above the reader (releaseRange), the rest when the reader leaves room.
+ const rangeHold=useRef(0),afterNow=useRef(0);
+ const setAfter=(height:number)=>{if(afterRef.current)afterRef.current.style.height=`${height}px`;};
+ const holdRange=(pane:HTMLDivElement,range:number)=>{
+  const spacer=afterRef.current?.offsetHeight;if(spacer===undefined)return;
+  const above=beforeRef.current?.offsetHeight??0,plan=holdRangePlan(range,pane.scrollHeight,spacer,above);
+  if(plan.below!==spacer){rangeHold.current+=plan.below-spacer;setAfter(plan.below);}
+  // Rows taller than assumed, and no spacer left below them (the end of the range): the spacer above
+  // gives the rest, and the offset moves up by as much, so nothing on screen moves. It is a correction
+  // kept in the spacer (debt, negative: short of its history), settled once the pointer has let go.
+  if(plan.above){owe(debt.current-plan.above);setBefore(above-plan.above);place(pane,pane.scrollTop-plan.above);}
+  measure(pane);
+ };
+ const releaseRange=(pane:HTMLDivElement)=>{
+  const held=rangeHold.current;if(!held)return;
+  const give=settleableDebt(held,pane.scrollHeight-pane.clientHeight-pane.scrollTop);
+  rangeHold.current=held-give;setAfter(afterNow.current+rangeHold.current);measure(pane);
  };
  const capture=(pane:HTMLDivElement)=>{
   if(waitingForAnchor.current)return;
@@ -321,7 +343,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   }
   const nextEnd=Math.min(messages.length,Math.max(0,index-LANDING_ABOVE)+LANDING_MESSAGES),start=Math.max(0,nextEnd-LANDING_MESSAGES);
   if(nextEnd===end&&nextEnd-start===visibleMessages)return false;
-  landing.current={id:messages[index].id,inside};anchor.current=undefined;reader.view.anchorId='';
+  landing.current={id:messages[index].id,inside,range:pane.scrollHeight};anchor.current=undefined;reader.view.anchorId='';
   setFollowing(false);setEndId(messages[nextEnd-1].id);setVisibleMessages(nextEnd-start);
   measure(pane);reader.view.scrollTop=top;
   return true;
@@ -360,7 +382,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
     if(direction)intent.current=undefined;
     // Nothing has scrolled for a moment: a correction kept in the spacer can go into the offset.
     // Still scrolling (a key's or a finger's momentum): it is tried again, never left behind.
-    if(!pressed.current&&!gesturing())settleDebt(pane);
+    if(!pressed.current&&!gesturing()){settleDebt(pane);releaseRange(pane);}
     else if(debt.current)queueEdge.current();
     if(pressed.current||following.current)return;
     // The edges are those of the mounted rows: the spacers stand for the history beyond them.
@@ -454,8 +476,10 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
    // Estimated heights put the rows near the reader, not under them: bring
    // the message they aimed at under the top edge, as far into it as they were.
    const aimed=contentRef.current?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(landing.current.id)}"]`);
-   const row=aimed??contentRef.current?.querySelector<HTMLElement>('[data-message-id]'),inside=aimed?landing.current.inside:0;
+   const row=aimed??contentRef.current?.querySelector<HTMLElement>('[data-message-id]'),inside=aimed?landing.current.inside:0,range=landing.current.range;
    landing.current=undefined;prependHeight.current=undefined;
+   // Under a held thumb the range stays what it was (rangeHold): first, so placing the row below cannot clamp.
+   if(pressed.current&&!following.current)holdRange(pane,range);
    if(row&&!following.current){
     const box=row.getBoundingClientRect(),next=row.nextElementSibling?.getBoundingClientRect().top;
     // A message's height runs to the next row's top, as it was measured.
@@ -533,6 +557,7 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
  };
  const goToTail=(count=INITIAL_MESSAGES)=>{
   waitingForAnchor.current=false;intent.current=undefined;pressed.current=undefined;anchor.current=undefined;wheelDirection.current=undefined;
+  if(rangeHold.current){rangeHold.current=0;setAfter(afterNow.current);}
   if(debt.current){setBefore((beforeRef.current?.offsetHeight??0)-debt.current);owe(0);}
   reveal.current=undefined;prependHeight.current=undefined;
   setFollowing(true);
@@ -575,5 +600,6 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   }else requestAnimationFrame(()=>{revealNow();});
  },[messages,end,visibleMessages,setFollowing]);
  const showEarlier=useCallback(()=>{setFollowing(false);loadEarlier(paneRef.current);},[setFollowing,loadEarlier]);
- return{paneRef,contentRef,beforeRef,afterRef,before:before+debt.current,after:after+slack,followingLatest,visibleMessages,end,onScroll,jumpToLatest,showEarlier,showLater,revealMessage};
+ afterNow.current=after+slack;
+ return{paneRef,contentRef,beforeRef,afterRef,before:before+debt.current,after:after+slack+rangeHold.current,followingLatest,visibleMessages,end,onScroll,jumpToLatest,showEarlier,showLater,revealMessage};
 }

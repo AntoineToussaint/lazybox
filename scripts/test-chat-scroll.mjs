@@ -110,7 +110,7 @@ async function run(name,engine){
   await page.mouse.move(track.x,track.near,{steps:6});
   if(!track.native)await pane.evaluate(node=>{node.scrollTop=node.scrollHeight-1.5*node.clientHeight;});
   await pane.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-  assert.ok(Math.abs(await pane.evaluate(node=>node.scrollHeight)-track.height)<track.height*.05,'Do not resize the thumb partway through a scrollbar drag');
+  {const during=await pane.evaluate(node=>node.scrollHeight);assert.ok(Math.abs(during-track.height)<track.height*.05,`${name}: do not resize the thumb partway through a scrollbar drag (range ${track.height} → ${during} px)`);}
   await page.mouse.move(track.x,track.end,{steps:4});
   if(!track.native)await pane.evaluate(node=>{node.scrollTop=node.scrollHeight;});
   await page.mouse.up();

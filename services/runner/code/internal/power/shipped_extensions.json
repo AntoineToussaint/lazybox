@@ -101,27 +101,35 @@
     "extension.yaml": [
      "0c3bec1702b3364e40b79492912c2b2ebf0a84572888eff5ef58f6403db45e80",
      "4ca91faf5ea8346b1d47dc76647a8d15612894aa948b0beb2941a6856d0542a6",
+     "53b52225b5299e4e248cf96cf32c7539edaf9d9f376cff34bd68e6a6a8ffa732",
      "cc2f3cb27190836c0c8b4412c84036e412a2566d0a14985943c3aade30779526"
     ],
     "index.html": [
      "3c9760fd1841fabb33e2fc37dab1af64816e62511d5153cb8f9886af8d294917",
      "829f4dd4fe47ae743eac53c808574b55be40677a45b47915044e2abbe91c03ee",
+     "88145461c8b7877c7f1ecbe8002451290a828e7fbdb6e113ebe706ec63283a59",
      "a1cc04aa42fbe27f97980ef9b7a3380c47fbfdd2bb9eba14427c08064abc89e9",
      "e67dee5c4cc660225db5d7dde70a26d9b5997100e961bb39c756e59df8323b29"
+    ],
+    "network.js": [
+     "5eddda14d21820af21c408f9f6df5cd1913eeac715fd1df891f37952d3145b61"
     ],
     "preview.jpg": [
      "09643b6d30896fad17f5c17365dce1dd78de77d0eefad0d9dd54d48a96212d9c",
      "14236724dff8f5b6fc71bacb236f9f0087b684b8db1ba369e1bb88a51530936e",
      "67644852f7c8d88e5930dedf22556f59c88569cbca590ee20555c3cfa43581ac",
-     "6b8c0f298d768a3a5427cb06b8bc724f83f194c663cafe6ae2103039f43f374b"
+     "6b8c0f298d768a3a5427cb06b8bc724f83f194c663cafe6ae2103039f43f374b",
+     "b546deb8486f782e59db34cf9d377cbdb63009032427874a62a1f36e78945111"
     ],
     "theater.css": [
      "3e5dbcd2f21890adcb10e7fb5c380f07e81d53f176892fb5fa7c148471a63ebb",
      "594825ea815f1b863aeea7fce5fcfed2a0f8d8239407862f4d07761f770c75e7",
      "765ebc8431147fd513af76f9d2c502b61bd0d8b6b6949116211e729a48098dd8",
+     "b64b9d5eb08fc1ae6367d7cbc8762c1322798c02955047bda10ccc4eae183f09",
      "d3faf18684985328222ceed41d0cb55898a19f50a512364021c27cc7fa6f243a"
     ],
     "theater.js": [
+     "0eb95bffa27a864c46d3348f362eed356bde3219f2d056e94dbeb1f8440cb16c",
      "22a10804f9c870f08e600a7c421c1aaed5d64402047ee72fb6e220ed4ed1680f",
      "3205f272a10c06dfc69cee894c9be794913e39495a578534bbdfd389c8cb3667",
      "6be56787169718e2f4b13a6c8e61e8d4877945ece60bbcb218f5210f2600bef7",
@@ -132,37 +140,45 @@
    "versions": [
     {
      "extension.yaml": 1,
-     "index.html": 3,
+     "index.html": 4,
      "preview.jpg": 2,
-     "theater.css": 3,
-     "theater.js": 3
+     "theater.css": 4,
+     "theater.js": 4
     },
     {
      "extension.yaml": 1,
-     "index.html": 3,
+     "index.html": 4,
      "preview.jpg": 2,
+     "theater.css": 1,
+     "theater.js": 4
+    },
+    {
+     "extension.yaml": 3,
+     "index.html": 0,
+     "preview.jpg": 1,
      "theater.css": 1,
      "theater.js": 3
     },
     {
-     "extension.yaml": 2,
-     "index.html": 0,
-     "preview.jpg": 1,
-     "theater.css": 1,
-     "theater.js": 2
-    },
-    {
-     "extension.yaml": 2,
-     "index.html": 2,
+     "extension.yaml": 3,
+     "index.html": 3,
      "preview.jpg": 3,
      "theater.css": 2,
-     "theater.js": 1
+     "theater.js": 2
     },
     {
      "extension.yaml": 0,
      "index.html": 1,
      "preview.jpg": 0,
      "theater.css": 0,
+     "theater.js": 1
+    },
+    {
+     "extension.yaml": 2,
+     "index.html": 2,
+     "network.js": 0,
+     "preview.jpg": 4,
+     "theater.css": 3,
      "theater.js": 0
     }
    ]

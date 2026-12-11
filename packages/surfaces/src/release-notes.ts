@@ -9,6 +9,14 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-11.2',
+    date: '2026-12-11',
+    title: 'An activity constellation',
+    items: [
+      { title: 'See delegated work move', body: 'Agent Theater adds a collapsible network of selectable little agents above the task list. Comets reveal newly observed delegation links; progress and report changes ripple around their agent. Pause animation or use reduced motion; earlier activity is never replayed as live traffic.' },
+    ],
+  },
+  {
     id: '2026-12-11.1',
     date: '2026-12-11',
     title: 'Supervise delegated work',

@@ -23,6 +23,7 @@ let filter = 'all';
 let tree = false;
 let access = { names: false, messages: false };
 const collapsed = new Set();
+const network = createAgentNetwork(id => select(id, true));
 
 function text(node, value) { if (node.textContent !== value) node.textContent = value; }
 function taskName(agent) {
@@ -152,6 +153,10 @@ function render() {
   $('#list-view').setAttribute('aria-pressed', String(!tree));
   $('#tree-view').setAttribute('aria-pressed', String(tree));
   renderDetail(direct);
+  network.render(order.map(id => {
+    const agent = actors.get(id).agent;
+    return { ...agent, label: taskName(agent), state: phase(agent.status)[0], tone: phase(agent.status)[1], matches: direct.has(id) };
+  }), selectedId, phase(snapshot.mainStatus)[0], phase(snapshot.mainStatus)[1]);
 }
 function excerpt(selector, value, fallback) {
   const node = $(selector);
@@ -190,6 +195,7 @@ function show(next) {
     actors.clear(); order = []; cast.replaceChildren(); selectedId = ''; collapsed.clear(); report('');
     filter = 'all'; $('#search').value = ''; $('#detail').scrollTop = 0;
   }
+  network.observe(next, changed || !!connectionNotice);
   snapshot = next;
   $('#stage').hidden = !next.sessionId;
   $('#conversation').hidden = !next.sessionId;
@@ -237,6 +243,7 @@ lazybox.ready.then(hello => {
     try { show(await lazybox.subagents.focused()); connectionNotice = ''; refreshNotice(); }
     catch (error) {
       // Keep the last readable snapshot and selection during a temporary loss.
+      network.disconnect();
       text($('#status'), 'Activity disconnected');
       connectionNotice = error?.code === 'not-granted' ? 'Subagent activity access is not approved. Review access in the panel toolbar.' : 'Updates are unavailable. Showing the last received snapshot; reconnecting…';
       refreshNotice();

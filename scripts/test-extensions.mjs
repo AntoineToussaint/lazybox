@@ -773,6 +773,8 @@ async function agentTheater(browser) {
   await palette.getByRole('option', { name: /Open Agent Theater/ }).click();
   await expect(page.locator('iframe.extension-frame')).toHaveCount(1);
   const theater = page.frameLocator('iframe.extension-frame').frameLocator('iframe');
+  await expect(theater.locator('#network-map .network-node[data-agent="child-review"]')).toBeVisible();
+  await expect(theater.locator('.comet')).toHaveCount(0); // Opening a snapshot is not live traffic.
   const first = chat.agents.find(a => a.id === 'child-review');
   first.name = 'Check the parser';
   first.brief = 'Review the input format for compatibility.';
@@ -786,16 +788,39 @@ async function agentTheater(browser) {
   await expect(theater.locator('#detail-state')).toContainText('Working · Running Bash');
   await expect(theater.locator('#progress')).toContainText('Scanning tokenizer.go');
   const child = { id: 'nested-review', parentId: first.id, name: 'Review regression coverage', kind: 'agent', status: 'running' };
+  // Claude child-start snapshots may have no turn timestamp.
   chat.agents.push(child);
   const nestedPrompt = 'Check which regression cases are missing.';
   child.brief = nestedPrompt;
   reportAgent(child.id, child.parentId, child.name, nestedPrompt);
   await theater.getByRole('button', { name: 'Review regression coverage — Working', exact: true }).click();
+  await expect(theater.locator('.comet[data-kind="delegation"][data-from="child-review"][data-to="nested-review"]')).toHaveCount(1);
   await expect(theater.locator('#parent')).toHaveText(first.name);
   await expect(theater.locator('#brief')).toHaveText(nestedPrompt);
   child.status = 'done';
   child.outcome = 'Two regression cases are missing: empty input and a BOM-led file.';
   await expect(theater.locator('#outcome')).toContainText('Two regression cases are missing');
+  await expect(theater.locator('.activity-ripple[data-kind="report"][data-agent="nested-review"]')).toHaveCount(1);
+  await expect(theater.locator('#network-event')).not.toContainText('→');
+  await expect(theater.locator('.comet')).toHaveCount(0);
+  first.detail = 'Checking a new case while another agent appears.';
+  await expect(theater.locator('.activity-ripple[data-agent="child-review"]')).toHaveCount(1);
+  chat.agents.push({ id: 'bad-parent', parentId: 'bad-parent', name: 'Missing parent metadata', status: 'running' });
+  await expect(theater.locator('.network-node[data-agent="bad-parent"]')).toHaveCount(1);
+  assert.equal(await theater.locator('.activity-ripple[data-agent="child-review"]').count(), 0, 'layout change removes the ripple before its normal expiry');
+  await expect(theater.locator('#network-event')).toContainText('parent relationship unavailable');
+  await expect(theater.locator('.comet[data-from="bad-parent"]')).toHaveCount(0);
+  chat.agents = chat.agents.filter(agent => agent.id !== 'bad-parent');
+  await expect(theater.locator('.network-node[data-agent="bad-parent"]')).toHaveCount(0);
+  await theater.getByRole('button', { name: 'Pause motion', exact: true }).click();
+  first.detail = 'Checking the paused animation still updates progress.';
+  await expect(theater.locator('#network-event')).toContainText('Progress updated');
+  await expect(theater.locator('.comet')).toHaveCount(0);
+  await theater.getByRole('button', { name: 'Resume motion', exact: true }).click();
+  await expect(theater.locator('.comet')).toHaveCount(0); // Resume does not replay missed signals.
+  await theater.locator('.network-node[data-agent="child-review"]').click();
+  await expect(theater.locator('#detail-name')).toHaveText('Check the parser');
+  await theater.getByRole('button', { name: 'Review regression coverage — Finished', exact: true }).click();
   await page.getByRole('button', { name: 'Maximize Agent Theater', exact: true }).click();
   await theater.getByRole('button', { name: 'Open recorded transcript for Review regression coverage' }).click();
   const details = page.locator('.subagent-panel');
@@ -816,6 +841,8 @@ async function agentTheater(browser) {
   // Dozens of simultaneous assignments: counts, attention, search and stable detail.
   chat.agents = [{ id: 'root', status: 'running' }, ...theaterAgents()];
   await expect(theater.locator('[data-filter="all"] strong')).toHaveText('48');
+  await expect(theater.locator('.network-node')).toHaveCount(49);
+  await expect(theater.locator('#network-limit')).not.toBeVisible();
   await expect(theater.locator('[data-filter="attention"] strong')).toHaveText('5');
   await expect(theater.locator('[data-filter="working"] strong')).toHaveText('12');
   await expect(theater.locator('[data-filter="finished"] strong')).toHaveText('30');
@@ -827,6 +854,19 @@ async function agentTheater(browser) {
   const selected = theater.locator('.task[aria-current="true"]');
   await selected.focus();
   const frame = await inner(page);
+  await frame.evaluate(() => {
+    window.restoreConstellationPoll = lazybox.subagents.focused;
+    lazybox.subagents.focused = async () => { throw new Error('Connection lost'); };
+  });
+  await expect(theater.locator('#status')).toHaveText('Activity disconnected');
+  assert.equal(await theater.locator('.network-node[data-tone="active"] .node-halo').first().evaluate(node => getComputedStyle(node).animationName), 'none');
+  await theater.locator('#network summary').click();
+  await theater.locator('#network summary').click();
+  assert.equal(await theater.locator('.network-node[data-tone="active"] .node-halo').first().evaluate(node => getComputedStyle(node).animationName), 'none');
+  await frame.evaluate(() => { lazybox.subagents.focused = window.restoreConstellationPoll; });
+  await expect(theater.locator('#status')).toContainText('live activity');
+  await expect(theater.locator('.comet, .activity-ripple')).toHaveCount(0);
+  await selected.focus();
   const before = await frame.locator('.name').allTextContents();
   chat.agents.find(a => a.id === 'review-0').status = 'failed';
   await expect(theater.locator('[data-filter="attention"] strong')).toHaveText('6');
@@ -846,9 +886,11 @@ async function agentTheater(browser) {
   await expect(theater.locator('#parent')).toHaveText('Review transport · case 2');
   await theater.getByRole('button', { name: 'Tasks', exact: true }).click();
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(theater.getByRole('button', { name: 'Reduced motion', exact: true })).toBeDisabled();
+  await expect(theater.locator('.comet')).toHaveCount(0);
   assert.equal(await theater.locator('[data-tone="active"] .state').first().evaluate(node => getComputedStyle(node, '::before').animationName), 'none');
   await theater.getByLabel('Search agents').fill('case 48');
-  await theater.getByRole('button', { name: /case 48 — Not reported/ }).click();
+  await theater.locator('#cast').getByRole('button', { name: /case 48 — Not reported/ }).click();
   await expect(theater.locator('#detail-state')).toContainText('Duration unavailable');
   await theater.getByRole('button', { name: 'Open recorded transcript for Verify extensions · case 48' }).click();
   await expect(theater.locator('#notice')).toContainText('could not be opened');
@@ -863,7 +905,24 @@ async function agentTheater(browser) {
   await reviewShot(page, { path: '.cache/agent-theater-scale.png' });
   await frame.locator('html').evaluate(node => { node.style.width = '390px'; });
   assert.equal(await frame.evaluate(() => document.querySelector('main').scrollWidth <= 390), true, 'narrow panel has no horizontal overflow');
+  await expect(theater.getByLabel('Agent state legend')).toContainText('Working');
+  await theater.getByRole('button', { name: 'Center selected', exact: true }).click();
+  await expect.poll(() => frame.evaluate(() => {
+    const node = document.querySelector('.network-node.selected').getBoundingClientRect();
+    const viewport = document.querySelector('.network-viewport').getBoundingClientRect();
+    return node.x >= viewport.x && node.right <= viewport.right;
+  })).toBe(true);
   await frame.locator('html').evaluate(node => { node.style.width = ''; });
+  // The visual cap never removes access to an agent in the task list.
+  const originalAgents = chat.agents;
+  chat.agents = [...originalAgents, ...Array.from({ length: 13 }, (_, index) => ({ id: `overflow-${index}`, parentId: 'root', name: `Additional completed check ${index}`, status: 'done' }))];
+  await expect(theater.locator('[data-filter="all"] strong')).toHaveText('61');
+  await expect(theater.locator('.network-node')).toHaveCount(61); // Main + 60 shown.
+  await expect(theater.locator('#network-limit')).toContainText('Showing 60 of 61');
+  await theater.locator('#cast').getByRole('button', { name: 'Additional completed check 12 — Finished', exact: true }).click();
+  await expect(theater.locator('.network-node[data-agent="overflow-12"]')).toHaveAttribute('aria-pressed', 'true');
+  chat.agents = originalAgents;
+  await expect(theater.locator('[data-filter="all"] strong')).toHaveText('48');
   // A navigation failure belongs to the originating conversation, even if focus changes in flight.
   await frame.evaluate(() => {
     const show = lazybox.conversations.show, focused = lazybox.subagents.focused;
@@ -874,6 +933,9 @@ async function agentTheater(browser) {
   await theater.getByRole('button', { name: 'Open conversation', exact: true }).click();
   await frame.evaluate(() => { window.theaterOtherSession = true; });
   await expect(theater.locator('#empty')).toContainText('No subagents yet');
+  await expect(theater.locator('.network-node')).toHaveCount(1);
+  await expect(theater.locator('.comet')).toHaveCount(0);
+  await expect(theater.locator('#network-event')).toContainText('Earlier work is not replayed');
   await frame.evaluate(() => { window.rejectTheaterNavigation(new Error('Previous conversation unavailable')); });
   await expect(theater.locator('#notice')).not.toBeVisible();
   await frame.evaluate(() => { window.restoreTheaterNavigation(); });

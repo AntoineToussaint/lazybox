@@ -1,5 +1,6 @@
 import {useCallback,useLayoutEffect,useMemo,useRef,useState,type UIEvent} from 'react';
 import {EARLIER_MESSAGES,INITIAL_MESSAGES,type ConversationReader} from './transcript-cache';
+import {settleableDebt} from './chat-scroll-model';
 /** How close to the bottom a reader scrolling down picks up following again. */
 const FOLLOW_THRESHOLD=48;
 /** Text beyond this adds nothing to a message's assumed height. */
@@ -160,8 +161,9 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
  // in WebKit (Linux animates each wheel step; on macOS, a trackpad fling), and the reader loses that
  // much. It goes back into the offset once their scrolling has settled (settleDebt).
  const debt=useRef(0);
- /** The pane says while it holds one (data-scroll-settling): what it shows is final once that goes. */
- const owe=(value:number)=>{debt.current=value;paneRef.current?.toggleAttribute('data-scroll-settling',value!==0);};
+ /** The pane says while it holds one it will still settle (data-scroll-settling): what it shows is final once that goes.
+  * A remainder kept at the top of the range (settleDebt) shows nothing that will move, so it does not say so. */
+ const owe=(value:number,settling=value!==0)=>{debt.current=value;paneRef.current?.toggleAttribute('data-scroll-settling',settling);};
  const gesturing=()=>!!wheelDirection.current||pressed.current==='touch'||(!pressed.current&&readerScrolling());
  const setBefore=(height:number)=>{if(beforeRef.current)beforeRef.current.style.height=`${height}px`;};
  /** Move what is on screen up by `shift`, as scrolling down by it would. */
@@ -174,10 +176,16 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
  /** The spacer back to the history it stands for, and the offset by as much: nothing on screen moves. */
  const settleDebt=(pane:HTMLDivElement)=>{
   const owed=debt.current,held=beforeRef.current?.offsetHeight;
-  owe(0);if(!owed||held===undefined)return;
+  if(!owed||held===undefined){owe(0);return;}
+  // The offset cannot go above the top of the range. A reader there (Home, or a fling to the top) would see
+  // the browser clamp the move while the spacer still shrinks by all of it: the text jumps up by the rest.
+  // So only what the offset can give goes now; the rest stays in the spacer, final as shown, until the
+  // reader has scrolled far enough down for it to go unseen (onScroll asks again).
+  const now=settleableDebt(owed,pane.scrollTop);
+  owe(owed-now,false);if(!now)return;
   // The range never ends above the reader: up before it shrinks, down after it grows.
-  if(owed>0){place(pane,pane.scrollTop-owed);setBefore(held-owed);}
-  else{setBefore(held-owed);place(pane,pane.scrollTop-owed);}
+  if(now>0){place(pane,pane.scrollTop-now);setBefore(held-now);}
+  else{setBefore(held-now);place(pane,pane.scrollTop-now);}
   measure(pane);
  };
  const capture=(pane:HTMLDivElement)=>{
@@ -516,6 +524,8 @@ export function useChatScroll(reader:ConversationReader,messages:readonly {id:st
   }else if(!moreBelow&&moved>0&&gap<=1)setFollowing(true);
   measure(pane);reader.view.scrollTop=top;
   if(following.current)anchor.current=undefined;else capture(pane);
+  // A remainder kept at the top of the range goes once the reader has moved far enough down (settleDebt).
+  if(debt.current>0&&!pane.hasAttribute('data-scroll-settling')&&top>=1)queueEdge.current();
   // During a wheel gesture the rows ahead are mounted a few at a time; the gesture's end brings the page.
   if(wheelDirection.current){if(moved)queueEdge.current();if(nearTop(pane)){wheelPaged.current='up';loadEarlier(pane,canPageAhead('up'),WHEEL_PAGE);}}
   else if(nearTop(pane))loadEarlier(pane,canPageAhead('up'));

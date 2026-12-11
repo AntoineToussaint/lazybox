@@ -17,3 +17,17 @@ export function settleableDebt(owed: number, scrollTop: number): number {
   if (owed < 0) return owed;
   return Math.min(owed, Math.max(0, Math.floor(scrollTop)));
 }
+
+/**
+ * Keeping the scroll range a held thumb maps its track to (`range`, px) after
+ * rows were exchanged under it and the range became `height`: the spacer
+ * below the rows takes up the difference as far as it can (`below`, its new
+ * height), and what is left when the rows came out taller than assumed and
+ * nothing is left below comes out of the spacer above (`above`, px to take
+ * from it, with the offset moved up as much), when it holds that much.
+ */
+export function holdRangePlan(range: number, height: number, below: number, aboveSpacer: number): { below: number; above: number } {
+  const next = Math.max(0, below + range - height);
+  const over = height - (below - next) - range;
+  return { below: next, above: over >= 1 && aboveSpacer >= over ? over : 0 };
+}

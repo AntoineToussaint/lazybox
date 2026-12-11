@@ -100,7 +100,7 @@ func rpcError(err error) error {
 	if errors.Is(err, journal.ErrFull) || errors.Is(err, runner.ErrRepositoryRequestLimit) || errors.Is(err, runner.ErrConversationStartLimit) {
 		code = codes.ResourceExhausted
 	}
-	if errors.Is(err, runner.ErrInvalidRepositoryRequest) || errors.Is(err, runner.ErrInvalidConversationStart) || errors.Is(err, runner.ErrInvalidLessonReview) || errors.Is(err, agent.ErrInvalidModel) {
+	if errors.Is(err, runner.ErrInvalidRepositoryRequest) || errors.Is(err, runner.ErrInvalidConversationStart) || errors.Is(err, runner.ErrInvalidLessonReview) || errors.Is(err, runner.ErrInvalidHomeRun) || errors.Is(err, agent.ErrInvalidModel) {
 		code = codes.InvalidArgument
 	}
 	return grpcError(code, err)

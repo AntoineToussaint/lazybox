@@ -6,7 +6,9 @@
 // home checkout of api: `make playground`" — runs there, exactly as written,
 // in a shell already idle there or a new one, never sent to the agent; Paste
 // types it without running. A shell that starts slowly gets nothing before
-// its prompt: the command shows once and runs. When a handoff run ends, Lazybox reports its exit automatically. Everything is reachable from the keyboard.
+// its prompt: the command shows once and runs. When a handoff run ends, Lazybox reports its exit automatically:
+// an event of the conversation that Lazybox wrote (home_run_finished), in the queue behind a busy turn and
+// in the transcript, never a message in the person's name. Everything is reachable from the keyboard.
 // Settings → Repositories lists the homes.
 // WebKit by default (the desktop app's engine); TEST_CHROMIUM=1 runs Chromium.
 import {testViteCache} from './fixtures/vite-cache.mjs';
@@ -44,6 +46,8 @@ const server=await createServer({...testViteCache(import.meta.url),configFile:fa
 const calls=method=>fixture.calls.filter(call=>call.method===method);
 const mutations=method=>fixture.mutations.filter(m=>m.method===method);
 const applies=()=>fixture.mutations.filter(m=>m.method==='Apply'&&m.body.message);
+const reports=()=>mutations('ReportHomeRun');
+const reported=r=>[r.body.command,r.body.exitCode,r.body.place];
 const shots='.cache';
 let browser;
 try {
@@ -149,9 +153,17 @@ try {
  await expect(screen.locator('textarea')).toBeFocused();
  await reviewShot(page, {path:`${shots}/home-checkouts-run.png`});
  // The exit reaches the conversation without another click.
- await expect.poll(()=>applies().length).toBe(1);
- assert.equal(applies()[0].body.message.text,'`env -u ACME_TOKEN ./bin/acme login staging` completed successfully.');
+ await expect.poll(()=>reports().length).toBe(1);
+ assert.deepEqual(reported(reports()[0]),['env -u ACME_TOKEN ./bin/acme login staging',0,'api home']);
  await expect(offers.locator('.home-run-row').nth(0)).toContainText('Told Claude');
+ // Lazybox's event in the conversation, never the person's words.
+ assert.equal(applies().length,0,'nothing is sent in the person’s name');
+ const told=chat.locator('.system-event[data-kind="home_run_finished"]');
+ await expect(told).toHaveCount(1);
+ await expect(told).toHaveAttribute('data-tone','ok');
+ await expect(told).toHaveAttribute('aria-label','Your command ended: `env -u ACME_TOKEN ./bin/acme login staging` finished in api home');
+ await expect(told.locator('.system-event-detail')).toHaveText('exit 0');
+ await expect(chat.locator('article.message.operation_accepted',{hasText:'acme login staging'})).toHaveCount(0);
  await reviewShot(page, {path:`${shots}/home-checkouts-told.png`});
 
  // ── Paste (don't run): typed at the prompt of the same shell, waiting for the person's Return.
@@ -166,7 +178,7 @@ try {
  await screen.click();await page.keyboard.press('Enter');
  await expect(loginStatus).toHaveText('Finished in api home · exit 0');
  await expect(offers.locator('.home-run-row').nth(0).getByRole('button',{name:'Tell Claude it’s done'})).toBeVisible();
- assert.equal(applies().length,1,'an editable pasted command only reports after manual confirmation');
+ assert.equal(reports().length,1,'an editable pasted command only reports after manual confirmation');
 
  // ── The offer's ⌄: paste, another home, the person's own terminal, Copy.
  await offers.getByRole('button',{name:'Other ways to run make playground'}).click();
@@ -189,10 +201,14 @@ try {
  // Run again: the shell there is idle, so it is the one used; no third tab.
  const homeRun=offers.locator('.home-run-row').nth(2);
  await expect(homeRun).toContainText('Told Claude');
- assert.equal(applies().length,2,'gcloud completion is sent without clicking Tell');
- assert.equal(applies().at(-1).body.message.text,'`gcloud auth application-default login` completed successfully.');
+ assert.equal(reports().length,2,'gcloud completion is sent without clicking Tell');
+ assert.deepEqual(reported(reports().at(-1)),['gcloud auth application-default login',0,'your home folder']);
+ // ── Claude is busy when the next run ends: the report waits in the queue, as Lazybox's event (no Edit,
+ // no Request delegation), and joins the conversation as that event once delivered.
+ Object.assign(session,{busy:true,status:'running',queued:0,queuedMessages:[]});
+ push({type:'turn_started'});
  let failedReportId;
- await page.route('**/Apply',async route=>{
+ await page.route('**/ReportHomeRun',async route=>{
   const body=route.request().postDataJSON();
   if (!failedReportId) {
    failedReportId=body.operationId;
@@ -206,8 +222,24 @@ try {
  await expect.poll(()=>homeShell.input.join('')).toBe('gcloud auth application-default login\r\x15gcloud auth application-default login\r');
  await homeRun.getByRole('button',{name:'Tell Claude it’s done'}).click();
  await expect(homeRun).toContainText('Told Claude');
- await page.unroute('**/Apply');
- assert.equal(applies().length,3,'one completion report per run');
+ await page.unroute('**/ReportHomeRun');
+ assert.equal(reports().length,3,'one completion report per run');
+ const strip=chat.getByRole('region',{name:'Queued messages'});
+ const queuedReport=strip.locator('.queued-message[data-origin="home_run_finished"]');
+ await expect(queuedReport).toHaveAttribute('aria-label','Queued from Lazybox: `gcloud auth application-default login` finished in your home folder');
+ await expect(queuedReport.locator('q')).toHaveCount(0);
+ await expect(queuedReport.getByRole('button',{name:'Edit'})).toHaveCount(0);
+ await expect(queuedReport.getByRole('button',{name:'Request delegation'})).toHaveCount(0);
+ await reviewShot(page, {path:`${shots}/home-checkouts-queued-report.png`});
+ // The turn ends and the report is delivered: one more event, still no message in the person's name.
+ const queuedOperation=session.queuedMessages[0].operationId;
+ Object.assign(session,{busy:false,status:'ready',queued:0,queuedMessages:[]});
+ push({type:'turn_ended',status:'completed'});
+ push({type:'receipt',receipt:{operationId:queuedOperation,delivery:'submitted'}});
+ await expect(strip).toHaveCount(0);
+ await expect(told).toHaveCount(3);
+ await expect(told.last()).toHaveAttribute('aria-label','Your command ended: `gcloud auth application-default login` finished in your home folder');
+ assert.equal(applies().length,0,'nothing is sent in the person’s name');
  assert.equal(calls('OpenTerminal').length,2,'the second Run reuses the idle shell');
  await expect(panel.getByRole('tab',{name:'~',exact:true})).toHaveCount(1);
 
@@ -237,7 +269,7 @@ try {
  await expect(screen).toContainText('ran: make seed');
  assert.equal((await screen.innerText()).split('make seed').length-1,2,'the command shows once, then its output');
  await expect(block.locator('.code-run-chip').first()).toHaveText('Finished in the workspace · exit 0');
- assert.equal(applies().length,3,'ordinary workspace commands send nothing to the agent');
+ assert.equal(reports().length,3,'ordinary workspace commands send nothing to the agent');
  fixture.terminalStartDelayMs=0;
 
  // ── A busy shell is never typed into: the watcher keeps the workspace shell running, so the next Run opens another.
@@ -267,7 +299,7 @@ try {
  const addressedShell=[...fixture.terminals.values()].at(-1);
  await expect.poll(()=>addressedShell.line).toBe(updateAndLogin);
  assert.ok(!addressedShell.input.join('').includes('\r'),'no Return was sent');
- assert.equal(applies().length,3,'the pasted login did not send a completion report');
+ assert.equal(reports().length,3,'the pasted login did not send a completion report');
 
  const longCommand = `bash -o pipefail -c 'printf "%s" ${'x'.repeat(300)} | jq "length > 0"'`;
  push({turnId:'t4',type:'operation_accepted',text:'Check the inventory'});

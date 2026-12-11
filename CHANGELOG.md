@@ -32,6 +32,8 @@ leave out.
 - **Agent Theater for busy conversations** Scan a compact task list, filter agents needing attention, search assignments and replies, and read captured excerpts beside the list. Refreshes keep rows and selection stable. Switch to Delegation to follow parent relationships, or open the recorded transcript for available messages. Message excerpts now require a separate approval; existing task-name access stays limited to names.
 - **Update source-installed extensions** Unedited bundled extensions installed from a branch are recognized when a later build updates them, preserving existing approvals and requesting any additional access explicitly.
 
+- **A finished home run reads as Lazybox's news, not your words** When a command you ran from a Run in … home button ends, Claude is told by Lazybox: the conversation shows one line, such as "`git pull` finished in api home · exit 0" (marked when it failed), instead of a message in your name. While Claude is busy it waits in the queue as that line, which you can send now or delete but not edit.
+
 ## [2026-12-10.3] - 2026-12-10 · The theater quotes the conversation
 
 - **Read what each subagent was told and answered** Agent Theater now quotes, for every subagent, the brief it was given, its type, what it is doing right now (the running tool, its latest progress line and a live duration) and the outcome it reported back — click a quote to read all of it. The header tallies working, done and failed. Message excerpts require separate approval in newer builds.

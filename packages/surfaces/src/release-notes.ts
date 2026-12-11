@@ -23,6 +23,7 @@ export const releaseNotes: readonly Release[] = [
     items: [
       { title: 'Agent Theater for busy conversations', body: 'Scan a compact task list, filter agents needing attention, search assignments and replies, and read captured excerpts beside the list. Refreshes keep rows and selection stable. Switch to Delegation to follow parent relationships, or open the recorded transcript for available messages. Message excerpts now require a separate approval; existing task-name access stays limited to names.' },
       { title: 'Update source-installed extensions', body: 'Unedited bundled extensions installed from a branch are recognized when a later build updates them, preserving existing approvals and requesting any additional access explicitly.' },
+      { title: 'A finished home run reads as Lazybox\'s news, not your words', body: 'When a command you ran from a Run in … home button ends, Claude is told by Lazybox: the conversation shows one line, such as "`git pull` finished in api home · exit 0" (marked when it failed), instead of a message in your name. While Claude is busy it waits in the queue as that line, which you can send now or delete but not edit.' },
     ],
   },
   {

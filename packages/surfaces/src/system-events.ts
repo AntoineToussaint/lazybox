@@ -57,9 +57,17 @@ export type SystemEventView = {
   sentBy: string;
 };
 
-type Kind = { icon: string; tone: SystemTone; kind: string; fallback: string };
+/** toneOf: a tone that depends on the event itself (a command that failed), else `tone`. */
+type Kind = { icon: string; tone: SystemTone; kind: string; fallback: string; toneOf?(origin: MessageOrigin): SystemTone | undefined };
+/** A command's outcome from the event's detail ("exit 0"): ok when it succeeded, warn when it failed. */
+const exitTone = (origin: MessageOrigin): SystemTone | undefined => {
+  const exit = /^exit (-?\d+)$/.exec(origin.detail.trim());
+  return exit ? exit[1] === '0' ? 'ok' : 'warn' : undefined;
+};
 const KINDS: Record<string, Kind> = {
   command_finished: { icon: 'terminal', tone: 'neutral', kind: 'Background command ended', fallback: 'A command left in the background ended' },
+  // A command the person ran from a "Run in … home" button ended (runner/home_run.go): Lazybox tells the agent, never in the person's words.
+  home_run_finished: { icon: 'terminal', tone: 'neutral', toneOf: exitTone, kind: 'Your command ended', fallback: 'A command you ran from this conversation ended' },
   repository_added: { icon: 'repository', tone: 'ok', kind: 'Repository added', fallback: 'Added a repository to this workspace' },
   repository_declined: { icon: 'repository', tone: 'muted', kind: 'Repository declined', fallback: 'Declined adding a repository to this workspace' },
   repository_note: { icon: 'repository', tone: 'neutral', kind: 'Repository request', fallback: 'Answered the request for a repository' },
@@ -97,7 +105,7 @@ const UNKNOWN: Kind = { icon: 'sparkle', tone: 'neutral', kind: 'From Lazybox', 
 export function systemEventView(origin: MessageOrigin, agentName = 'the agent'): SystemEventView {
   const k = KINDS[origin.kind] || UNKNOWN;
   return {
-    icon: k.icon, tone: k.tone, kind: k.kind,
+    icon: k.icon, tone: k.toneOf?.(origin) ?? k.tone, kind: k.kind,
     line: (origin.summary.trim() || k.fallback).replaceAll('{agent}', agentName),
     detail: origin.detail.trim(),
     copy: origin.copy.trim(),

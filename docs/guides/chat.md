@@ -407,8 +407,11 @@ A shell block in the agent's answer (`bash`, `sh`, `zsh`, `console`…) has
   read it, edit it, and press Return. **Paste in terminal (don't run)**, in
   the ▾ menu, does that for any command. Nothing goes to the agent. When the
   command ends, the block says
-  *Finished · exit 0* and offers **Tell Claude it's done**, which sends
-  *Done: `make seed` finished (exit 0).* so the agent can go on.
+  *Finished · exit 0* and offers **Tell Claude it's done**: Lazybox tells
+  Claude how it ended, so the agent can go on. The conversation shows that as
+  a line from Lazybox (*`make seed` finished in the workspace · exit 0*), not
+  as a message from you; if Claude is busy it waits in the queue as that
+  same line, which you can send now or delete but not edit.
 - The **▾** next to Run (or the block's right-click menu) also runs it in a
   repository's [home checkout](home-checkouts.md) or your home folder, opens
   **your own terminal app** at the folder with the command copied, or copies

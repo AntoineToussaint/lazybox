@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
@@ -68,6 +69,36 @@ func TestActivityBoundForgetsFinishedForLaterSubagents(t *testing.T) {
 	e.observe(agent.Event{Type: "agent_status", AgentID: "claude-tool:audit", Status: "done"})
 	if e.state.Agents["claude-tool:audit"].Status != agent.Done {
 		t.Fatal("a later sub-agent's end was lost")
+	}
+}
+
+// The theater and the tray quote what a sub-agent was told and what it
+// answered: the engine keeps bounded excerpts from the provider's reports.
+func TestActivityQuotesBriefProgressAndOutcome(t *testing.T) {
+	e, _ := bench(t, true)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	data := func(v map[string]string) json.RawMessage { b, _ := json.Marshal(v); return b }
+	e.observe(agent.Event{Type: "agent_status", AgentID: "claude-tool:scout", Status: "running", Name: "Check the parser",
+		Data: data(map[string]string{"prompt": "Review the input format.", "subagentType": "Explore"})})
+	e.observe(agent.Event{Type: "agent_status", AgentID: "claude-tool:scout", Status: "running",
+		Data: data(map[string]string{"summary": "Reading tokenizer.go"})})
+	a := e.state.Agents["claude-tool:scout"]
+	if a.Brief != "Review the input format." || a.AgentType != "Explore" || a.Detail != "Reading tokenizer.go" || a.Outcome != "" {
+		t.Fatalf("running excerpts: %+v", a)
+	}
+	// A later prompt is a message, not the brief; the outcome replaces the
+	// progress line.
+	e.observe(agent.Event{Type: "agent_status", AgentID: "claude-tool:scout", Status: "done",
+		Data: data(map[string]string{"prompt": "Also check the lexer.", "summary": "The format is compatible."})})
+	a = e.state.Agents["claude-tool:scout"]
+	if a.Brief != "Review the input format." || a.Outcome != "The format is compatible." || a.Detail != "" {
+		t.Fatalf("finished excerpts: %+v", a)
+	}
+	e.observe(agent.Event{Type: "agent_status", AgentID: "claude-tool:long", Status: "running",
+		Data: data(map[string]string{"prompt": strings.Repeat("é", briefRunes+1000)})})
+	if brief := e.state.Agents["claude-tool:long"].Brief; utf8.RuneCountInString(brief) != briefRunes+1 || !strings.HasSuffix(brief, "…") {
+		t.Fatalf("brief not bounded: %d runes", utf8.RuneCountInString(brief))
 	}
 }
 
@@ -231,5 +262,30 @@ func TestSubagentNameSurvivesToolActivityAndMetadataPreservesStatus(t *testing.T
 	got := e.Snapshot().Agents["child"]
 	if got.Name != "Review the tests" || got.Tool != "command" || got.Status != agent.Running || got.NativeID != "thread" {
 		t.Fatalf("unexpected child after activity and metadata: %+v", got)
+	}
+}
+
+func TestClosingOrSwitchingPreservesChildOutcomes(t *testing.T) {
+	for _, event := range []string{"session_closed", "profile_switching"} {
+		t.Run(event, func(t *testing.T) {
+			e := &Engine{state: Snapshot{Agents: map[string]agent.Activity{}}}
+			e.observe(agent.Event{Type: "turn_started"})
+			finished := []agent.Status{agent.Done, agent.Failed, agent.Interrupted, agent.Stopped}
+			live := []agent.Status{agent.Running, agent.Starting, agent.Ready, agent.WaitingInput, agent.WaitingApproval, agent.Unknown}
+			for _, status := range append(finished, live...) {
+				e.observe(agent.Event{Type: "agent_status", AgentID: string(status), ParentAgentID: "root", Status: string(status)})
+			}
+			e.observe(agent.Event{Type: event})
+			for _, status := range finished {
+				if got := e.Snapshot().Agents[string(status)].Status; got != status {
+					t.Errorf("%s changed %s to %s", event, status, got)
+				}
+			}
+			for _, status := range live {
+				if got := e.Snapshot().Agents[string(status)].Status; got != agent.Stopped {
+					t.Errorf("%s left %s as %s", event, status, got)
+				}
+			}
+		})
 	}
 }

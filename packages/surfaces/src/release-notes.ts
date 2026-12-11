@@ -9,11 +9,46 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-11.3',
+    date: '2026-12-11',
+    title: 'See what each agent is doing',
+    items: [
+      { title: 'Pulsing agents and short activity labels', body: 'Working robots in Agent Theater now have a clearer expanding pulse. Optional short task and phase/tool labels update beside them, prioritizing selected and working agents without overlapping. Pausing, reduced motion, waiting and completion stop the working pulse.' },
+    ],
+  },
+  {
+    id: '2026-12-11.2',
+    date: '2026-12-11',
+    title: 'An activity constellation',
+    items: [
+      { title: 'See delegated work move', body: 'Agent Theater adds a collapsible network of selectable little agents above the task list. Comets reveal newly observed delegation links; progress and report changes ripple around their agent. Pause animation or use reduced motion; earlier activity is never replayed as live traffic.' },
+    ],
+  },
+  {
     id: '2026-12-11.1',
     date: '2026-12-11',
-    title: 'Home-run results come from Lazybox',
+    title: 'Supervise delegated work',
     items: [
+      { title: 'Agent Theater for busy conversations', body: 'Scan a compact task list, filter agents needing attention, search assignments and replies, and read captured excerpts beside the list. Refreshes keep rows and selection stable. Switch to Delegation to follow parent relationships, or open the recorded transcript for available messages. Message excerpts now require a separate approval; existing task-name access stays limited to names.' },
+      { title: 'Update source-installed extensions', body: 'Unedited bundled extensions installed from a branch are recognized when a later build updates them, preserving existing approvals and requesting any additional access explicitly.' },
       { title: 'A finished home run reads as Lazybox\'s news, not your words', body: 'When a command you ran from a Run in … home button ends, Claude is told by Lazybox: the conversation shows one line, such as "`git pull` finished in api home · exit 0" (marked when it failed), instead of a message in your name. While Claude is busy it waits in the queue as that line, which you can send now or delete but not edit.' },
+    ],
+  },
+  {
+    id: '2026-12-10.3',
+    date: '2026-12-10',
+    title: 'The theater quotes the conversation',
+    items: [
+      { title: 'Read what each subagent was told and answered', body: 'Agent Theater now quotes, for every subagent, the brief it was given, its type, what it is doing right now (the running tool, its latest progress line and a live duration) and the outcome it reported back — click a quote to read all of it. The header tallies working, done and failed. Message excerpts require separate approval in newer builds.' },
+    ],
+  },
+  {
+    id: '2026-12-10.2',
+    date: '2026-12-10',
+    title: 'Watch subagents work',
+    items: [
+      { title: 'Agent Theater', body: 'Install the extension to watch a conversation’s subagents start, delegate and finish. Select **Inspect** to open a subagent’s captured instructions and available results in the native viewer.' },
+      { title: 'Open your extensions from the workspace', body: 'Enabled extension panels appear by name in **Panels**, the tab **+** menu and **⌘K** search. Opening one again brings its existing panel forward, keeping other extensions in place. After installation, a named **Open** button leads straight to the panel.' },
     ],
   },
   {

@@ -777,3 +777,11 @@ test('a successor execution owns none of its predecessor\'s background work, eve
   assert.equal(shell.status, 'unknown');
   assert.equal(agentElapsed(shell, T0 + 600 * 3_600_000), 0, 'its time ends at its last own event');
 });
+
+test('native waiting activity does not mislabel an input request as approval', () => {
+  for (const status of ['waiting_input', 'waiting_approval']) {
+    const { t, child } = claudeRun();
+    const waiting = fold(t, record(1000, { type: 'agent_status', agentId: child, status }));
+    assert.equal(currentAction(waiting.subagents.byId[child])?.text, 'Waiting for input or approval');
+  }
+});

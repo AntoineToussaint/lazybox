@@ -116,6 +116,18 @@ declare namespace Lazybox {
     mailbox: { list(): Promise<{ items: { id: string; repository: string; title: string; reason: string; url: string; updatedAt: string }[]; truncated: boolean }> };
     /** read:sessions — titles and status, never messages. */
     sessions: { list(options?: { workspaceId?: string; limit?: number; planOnly?: boolean }): Promise<{ conversations: Conversation[] }> };
+    /** read:subagents — reported activity for the panel's conversation. Names require read:subagent-names; brief, detail and outcome require read:subagent-messages. Unapproved fields are empty. Brief is the first captured assignment; outcome is the last captured report, possibly from an earlier run. Truncated means the bounded activity tree omitted entries. Times are Unix milliseconds, or 0 when unknown. */
+    subagents: { focused(): Promise<{ sessionId: string; mainStatus: string; truncated: boolean; agents: {
+      id: string; parentId: string; status: string; startedAt: number; endedAt: number;
+      /** The task's name, usually its short description. */
+      name: string;
+      /** The type it was spawned as (Explore, general-purpose, a Codex role). */
+      agentType: string;
+      /** What it reports doing inside a turn (working, thinking, tool) and the tool during the tool phase. */
+      phase: string; tool: string;
+      /** Bounded excerpts: the instructions it was spawned with, its latest progress line while it works, and what it reported when its run ended. */
+      brief: string; detail: string; outcome: string;
+    }[] }>; /** Also needs show:conversations. */ open(id: string): Promise<{ shown: boolean }> };
     /** manage:reminders. Due times are Unix milliseconds. */
     reminders: {
       list(): Promise<{ id: string; text: string; due: number }[]>;

@@ -31,12 +31,14 @@ When you state a lasting rule in a message ("Always run make check-release befor
 2. Find *Agent board* or *Mission Planning* and choose **Install**.
 3. Read the sheet: what it can see, what it can do, where it can connect.
    **Allow and turn on** — or **Not now**.
+4. Choose **Open <panel name>** to use it. Installed, enabled panels also appear by name in the workspace’s **Panels** menu, the tab **+** menu and **⌘K** command search. You can close and reopen them there without returning to extension settings.
 
 Open **Inbox** to answer a blocked conversation, investigate failed pull request checks, or review a deployment approval. Enable GitHub deployments in the repository connection settings.
 
 | Category | Extension | What you can do |
 | --- | --- | --- |
 | Mission & Orchestration | Mission Planning | Define an outcome, acceptance checks and dependencies before submitting a plan for approval. |
+| Mission & Orchestration | Agent Theater | Watch a conversation delegate work and see the subagents finish. |
 | Mission & Orchestration | Agent board | Inspect task ownership and dependencies while a mission runs. |
 | Improve Agent Work | Know Me | Tell agents who you are and how you work, and see every routine question it answered for you. |
 | Improve Agent Work | Lessons (Compound Engineering) | Accept, edit or reject lessons from closed work, and apply them as pull requests. |
@@ -57,6 +59,9 @@ When you allow an extension, you allow exactly the grants its sheet lists:
 | See your workspaces | `read:workspaces` |
 | See your conversations (titles, status — not messages) | `read:sessions` |
 | See what needs you | `read:attention` |
+| See subagent activity | `read:subagents` |
+| See subagent task names (may include instruction excerpts) | `read:subagent-names` |
+| Read captured assignment, progress and reply excerpts | `read:subagent-messages` |
 | See a conversation's commands (not their output) | `read:commands` |
 | See your missions | `read:missions` |
 | See token use and cost | `read:usage` |
@@ -175,6 +180,24 @@ lazybox.every(5000, async () => {
 Every call, its grant and what it returns: [the bridge
 reference](../reference/extensions.md). How it is kept safe:
 [EXTENSIONS.md](../../EXTENSIONS.md).
+
+### Agent Theater
+
+Install and enable **Agent Theater** once. Beside a conversation, choose **Panels → Agent Theater**, or press **⌘K**, search “Agent Theater” and choose **Open Agent Theater**. Its panel stays in your saved workspace layout until you close it; the same command brings it back.
+It follows the panel’s conversation. Counts separate working agents, those needing input or approval, failures, finished tasks and other reported states. Choose **Needs attention** to focus on waiting and failed work, or search task names and captured excerpts. Rows remain in place as updates arrive; **Attention first** explicitly reorders them.
+
+Select a task to read its initial assignment, latest captured progress and last captured report alongside the list. Run time describes the current or last reported run, not the agent’s lifetime. Excerpts can belong to an earlier run; missing reports are not treated as success. **Open recorded transcript** opens the available instructions and replies in Lazybox’s existing subagent viewer. **Delegation** shows reported parent relationships with collapsible branches.
+
+**Activity constellation** adds a collapsible network above the task list. Select a robot to select its task; highlighted curves show its reported parent and children. Small comets make a single trip along newly observed delegation links. Progress and report changes ripple around their agent; the activity API does not identify their recipient. These are snapshot changes, not message delivery or peer-to-peer communication. Opening the panel or reconnecting does not replay past activity. Pause motion at any time; system reduced-motion settings are respected. With more than 60 agents, the constellation shows a bounded subset including your selected task; the complete received list stays available below. Working agents have an expanding pulse that stops when they wait or finish. **Activity labels** toggles short task and reported phase/tool labels; the selected and working agents take priority where labels fit without overlapping. Labels update from the same activity snapshot, not inferred private thoughts or guessed command intent. The state legend explains node colors. Narrow panels can scroll sideways; selection stays centered on resize, and **Center selected** brings it back after panning.
+
+Task names and message excerpts have separate approvals. An existing installation asks for permission to read assignment, progress and reply excerpts; until approved, states and timing still work. The panel explains missing access and partial snapshots. It preserves the last received snapshot during a connection failure and marks it disconnected. It does not reconstruct a chronological exchange from polls.
+
+If the transcript is in a separate window, open the subagent from **Background work** there.
+
+Closing a conversation or switching profiles preserves completed child outcomes
+from this build onward, and Codex follow-up messages preserve the spawning parent.
+Previously saved activity that already lost an outcome or parent is not reconstructed;
+use the conversation’s recorded transcript to inspect that earlier work.
 
 ### Agent board
 

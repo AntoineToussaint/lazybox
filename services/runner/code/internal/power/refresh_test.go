@@ -374,3 +374,38 @@ func TestRefreshShippedLeavesAFolderWithHiddenFiles(t *testing.T) {
 		t.Fatalf("the copy is not offered the shipped version: %+v", info)
 	}
 }
+
+func TestTheaterUpgradeRequiresMessageApproval(t *testing.T) {
+	manifests, current := bundled()
+	manifest := bundledManifest(t, "agent-theater")
+	old := replaced(t, replaced(t, manifest, "version: "+manifests["agent-theater"].Version, "version: 1.0.0"), "  - read:subagent-messages\n", "")
+	withShipped(t, map[string][]map[string]string{"agent-theater": {withManifest(t, "agent-theater", old), current["agent-theater"]}})
+	root := t.TempDir()
+	dir := filepath.Join(root, "extensions")
+	installAs(t, dir, "agent-theater", old)
+	e := NewExtensions(dir, filepath.Join(root, "state.json"))
+	t.Cleanup(e.Close)
+	approveAll(t, e, "agent-theater")
+	previous, err := e.Open("agent-theater", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated, err := e.RefreshShipped(time.Now())
+	if err != nil || len(updated) != 1 || !updated[0].NeedsApproval {
+		t.Fatalf("update: %+v %v", updated, err)
+	}
+	info, _ := e.Snapshot().Find("agent-theater")
+	grants, _ := info.Effective()
+	if info.State != ExtensionReview || slices.Contains(grants, GrantReadSubagentMessages) || !slices.Contains(grants, GrantReadSubagentNames) {
+		t.Fatalf("unapproved content access: %s %v", info.State, grants)
+	}
+	if _, _, err := e.Scope(previous.Credential); err == nil {
+		t.Fatal("old panel credential survived update")
+	}
+	approveAll(t, e, "agent-theater")
+	info, _ = e.Snapshot().Find("agent-theater")
+	grants, _ = info.Effective()
+	if !slices.Contains(grants, GrantReadSubagentMessages) {
+		t.Fatalf("approved content unavailable: %v", grants)
+	}
+}

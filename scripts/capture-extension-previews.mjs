@@ -26,7 +26,24 @@ async function reviewPage(id, page, target) {
 const fixture = await startRunnerFixture();
 fixture.artifacts.agentPut({collectionId:'alpha',sessionId:'alpha-session',kind:'notes',title:'Deployment checklist',content:'Verify the release candidate before promoting it.'});
 Object.assign(fixture.sessions.find(item => item.id === 'beta-session'), {title:'Review the migration plan',status:'waiting_input',pending:[{type:'question',requestId:'migration',text:'Which schema should we deploy?'}]});
-if (process.argv.includes('mission-planning')) fixture.sessions.find(s => s.id === 'alpha-session').workflow = 'plan';
+const conversation = fixture.sessions.find(s => s.id === 'alpha-session');
+if (process.argv.includes('mission-planning')) conversation.workflow = 'plan';
+const minutesAgo = n => Date.now() - n * 60_000;
+conversation.agents = [
+  { id: 'root', status: 'running' },
+  { id: 'review', parentId: 'root', name: 'Check parser compatibility', status: 'done', agentType: 'Explore',
+    brief: 'Review the input format for compatibility with the v2 tokenizer.',
+    outcome: 'The format is compatible; only the BOM-led files need a follow-up.',
+    turnStartedAtUnixMillis: minutesAgo(9), turnEndedAtUnixMillis: minutesAgo(4) },
+  { id: 'tests', parentId: 'review', name: 'Inspect regression coverage', status: 'done', agentType: 'general-purpose',
+    brief: 'List the regression cases the parser change leaves uncovered.',
+    outcome: 'Two cases are missing: empty input and a BOM-led file.',
+    turnStartedAtUnixMillis: minutesAgo(7), turnEndedAtUnixMillis: minutesAgo(5) },
+  { id: 'docs', parentId: 'root', name: 'Review release notes', status: 'running', agentType: 'Explore',
+    brief: 'Read the draft release notes and flag anything the parser change contradicts.',
+    detail: 'Comparing CHANGELOG.md against the merged parser commits.',
+    phase: 'tool', tool: 'Grep', turnStartedAtUnixMillis: minutesAgo(2) },
+];
 fixture.missions.seedPlanned({ title: 'Storage migration', tasks: [{ id: 'schema', title: 'Migrate the schema' }, { id: 'verify', title: 'Verify the restored data', dependsOn: ['schema'] }],
   attempts: [{ taskId: 'schema', status: 'running', sessionId: 'beta-session' }] });
 const server = await createServer({...testViteCache(import.meta.url), configFile:false, root:fileURLToPath(new URL('../apps/web',import.meta.url)),plugins:[react()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:fixture.url}}}});
@@ -84,6 +101,11 @@ try {
         await inner.getByLabel('Acceptance checks').fill('Recover the latest edit.\nShow which changes are waiting to sync.');
         await inner.getByLabel('Dependencies and constraints').fill('Agree on the saved draft format before changing the reader.');
       }
+      if (id === 'agent-theater') {
+        await page.setViewportSize({ width: 1280, height: 1100 });
+        await page.getByRole('button', { name: 'Maximize Agent Theater', exact: true }).click();
+        await expect(inner.locator('#cast').getByText('Check parser compatibility', { exact: true })).toBeVisible();
+      }
       if (id === 'agent-board') await expect(inner.getByText('Depends on: Migrate the schema')).toBeVisible();
     }
     if (id === 'subscription-rotation') {
@@ -100,8 +122,8 @@ try {
       await reviewPage(id, page, target);
     } else {
       const box = await target.boundingBox();
-      const height = id === 'mission-planning' ? 620 : 360;
-      const clip = {x:box.x,y:box.y,width:Math.min(box.width,560),height:Math.min(box.height,height)};
+      const height = ({ 'mission-planning': 620, 'agent-theater': 940 })[id] ?? 360;
+      const clip = {x:box.x,y:box.y,width:id === 'agent-theater' ? box.width : Math.min(box.width,560),height:Math.min(box.height,height)};
       await page.screenshot({path:fileURLToPath(new URL(id+'/preview.jpg',root)),type:'jpeg',quality:35,clip});
     }
     if (id !== 'clone-me' && !manifest.panels?.length) await sheet.getByRole('button',{name:'Not now'}).click();

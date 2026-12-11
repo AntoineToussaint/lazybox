@@ -9,6 +9,8 @@ import { builtinPresets, sameTemplate, templateKinds, type LayoutPreset, type Te
 import { firstProblem, type ConfigDoc } from './config-files';
 import './config-files.css';
 import type { PanelModule } from './PanelRegistry';
+import type { ExtensionPanelChoice } from './PanelRegistry';
+import type { ExtensionPanelLink } from './extension-panels';
 import { dockSides, type DockSide, type Panel } from './workspace-model';
 
 /** Each kind's colour in a thumbnail, from the theme's tokens so it follows light and dark themes. */
@@ -105,7 +107,9 @@ export function LayoutMenu({ menu, current, saved, broken = [], folder = '', cyc
 }
 
 /** Every kind of panel: shown ones are focused, hidden ones open where they last were docked. */
-export function PanelsMenu({ registry, shown, beside, disabled, menu, onShow, onClose }: {
+export function PanelsMenu({ registry, shown, beside, disabled, menu, onShow, onClose, extensionPanels = [], onOpenExtension }: {
+  extensionPanels?: ExtensionPanelLink[];
+  onOpenExtension?(choice: ExtensionPanelChoice): void;
   registry: Readonly<Record<string, PanelModule>>;
   /** Kinds on the page, and where. */
   shown: Map<string, 'shown' | 'window'>;
@@ -118,6 +122,10 @@ export function PanelsMenu({ registry, shown, beside, disabled, menu, onShow, on
 }) {
   return <ActionMenu ref={menu} className="panels-menu" label="Panels" icon="panels" title="Panels: show, focus or reopen any panel" onToggle={open => { if (!open) onClose(); }}>
     <small className="action-menu-heading">{beside ? `Open beside ${beside}` : 'Panels'}</small>
+    {extensionPanels.length > 0 && <>
+      <ExtensionPanelButtons panels={extensionPanels} disabled={disabled('extension')} onOpen={choice => onOpenExtension?.(choice)}/>
+      <hr/>
+    </>}
     {Object.entries(registry).map(([kind, module]) => {
       const state = shown.get(kind);
       // A kind a page may hold several of (Web) always opens a new one.
@@ -129,6 +137,14 @@ export function PanelsMenu({ registry, shown, beside, disabled, menu, onShow, on
       </button>;
     })}
   </ActionMenu>;
+}
+
+/** Named extension panels share labels and identity across both panel menus. */
+function ExtensionPanelButtons({ panels, disabled, onOpen }: { panels: ExtensionPanelLink[]; disabled: boolean; onOpen(choice: ExtensionPanelChoice): void }) {
+  return <>{panels.map(panel => <button type="button" key={`${panel.choice.id}:${panel.choice.panel}`} disabled={disabled}
+    aria-label={`Open ${panel.title}`} title={panel.extension} onClick={() => onOpen(panel.choice)}>
+    <Icon name={panel.icon}/><span>{panel.title}</span>{panel.extension !== panel.title && <small>{panel.extension}</small>}
+  </button>)}</>;
 }
 
 export type GroupCommands = {
@@ -206,6 +222,8 @@ export function GroupActions({ group, handle, commands, keys }: { group: GroupVi
 
 /** What a group's `+` offers: a new conversation, and every kind of panel opened in that group. */
 export type AddCommands = {
+  extensionPanels?: ExtensionPanelLink[];
+  openExtensionHere?(groupID: string, choice: ExtensionPanelChoice): void;
   title(panel: Panel): string;
   /** A conversation started from here shows in this group. */
   newConversation(groupID: string): void;
@@ -254,6 +272,10 @@ export function GroupAdd({ group, commands }: { group: GroupView; commands: AddC
       </button>
     </>}
     <hr/>
+    {!!commands.extensionPanels?.length && <>
+      <ExtensionPanelButtons panels={commands.extensionPanels} disabled={!!commands.disabled('extension')} onOpen={choice => commands.openExtensionHere?.(group.id, choice)}/>
+      <hr/>
+    </>}
     {Object.entries(commands.registry).filter(([kind]) => !commands.hidden.has(kind)).map(([kind, module]) => {
       const where = module.multiple ? 'none' : commands.where(kind, group.id), reason = commands.disabled(kind);
       return <button key={kind} type="button" disabled={where === 'here' || !!reason} title={reason || undefined}

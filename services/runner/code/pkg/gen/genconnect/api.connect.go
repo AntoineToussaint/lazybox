@@ -838,6 +838,9 @@ const (
 	// RunnerServiceGetPullRequestEvidenceProcedure is the fully-qualified name of the RunnerService's
 	// GetPullRequestEvidence RPC.
 	RunnerServiceGetPullRequestEvidenceProcedure = "/lazybox.bench.v1.RunnerService/GetPullRequestEvidence"
+	// RunnerServiceListSubagentActivityProcedure is the fully-qualified name of the RunnerService's
+	// ListSubagentActivity RPC.
+	RunnerServiceListSubagentActivityProcedure = "/lazybox.bench.v1.RunnerService/ListSubagentActivity"
 )
 
 // RunnerServiceClient is a client for the lazybox.bench.v1.RunnerService service.
@@ -1502,6 +1505,8 @@ type RunnerServiceClient interface {
 	SaveSnippet(context.Context, *connect.Request[gen.SaveSnippetRequest]) (*connect.Response[gen.Snippet], error)
 	// Repository-shareable aggregates for a PR prepared from one conversation.
 	GetPullRequestEvidence(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.PullRequestEvidence], error)
+	// A conversation's reported subagent activity, without transcript content.
+	ListSubagentActivity(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.ListSubagentActivityResponse], error)
 }
 
 // NewRunnerServiceClient constructs a client for the lazybox.bench.v1.RunnerService service. By
@@ -3141,6 +3146,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("GetPullRequestEvidence")),
 			connect.WithClientOptions(opts...),
 		),
+		listSubagentActivity: connect.NewClient[gen.SessionRequest, gen.ListSubagentActivityResponse](
+			httpClient,
+			baseURL+RunnerServiceListSubagentActivityProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ListSubagentActivity")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -3417,6 +3428,7 @@ type runnerServiceClient struct {
 	decideTerminalHandoff        *connect.Client[gen.DecideTerminalHandoffRequest, gen.TerminalStatus]
 	saveSnippet                  *connect.Client[gen.SaveSnippetRequest, gen.Snippet]
 	getPullRequestEvidence       *connect.Client[gen.SessionRequest, gen.PullRequestEvidence]
+	listSubagentActivity         *connect.Client[gen.SessionRequest, gen.ListSubagentActivityResponse]
 }
 
 // ListSnippets calls lazybox.bench.v1.RunnerService.ListSnippets.
@@ -4774,6 +4786,11 @@ func (c *runnerServiceClient) GetPullRequestEvidence(ctx context.Context, req *c
 	return c.getPullRequestEvidence.CallUnary(ctx, req)
 }
 
+// ListSubagentActivity calls lazybox.bench.v1.RunnerService.ListSubagentActivity.
+func (c *runnerServiceClient) ListSubagentActivity(ctx context.Context, req *connect.Request[gen.SessionRequest]) (*connect.Response[gen.ListSubagentActivityResponse], error) {
+	return c.listSubagentActivity.CallUnary(ctx, req)
+}
+
 // RunnerServiceHandler is an implementation of the lazybox.bench.v1.RunnerService service.
 type RunnerServiceHandler interface {
 	ListSnippets(context.Context, *connect.Request[gen.InfoRequest]) (*connect.Response[gen.SnippetCatalog], error)
@@ -5436,6 +5453,8 @@ type RunnerServiceHandler interface {
 	SaveSnippet(context.Context, *connect.Request[gen.SaveSnippetRequest]) (*connect.Response[gen.Snippet], error)
 	// Repository-shareable aggregates for a PR prepared from one conversation.
 	GetPullRequestEvidence(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.PullRequestEvidence], error)
+	// A conversation's reported subagent activity, without transcript content.
+	ListSubagentActivity(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.ListSubagentActivityResponse], error)
 }
 
 // NewRunnerServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -7071,6 +7090,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("GetPullRequestEvidence")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceListSubagentActivityHandler := connect.NewUnaryHandler(
+		RunnerServiceListSubagentActivityProcedure,
+		svc.ListSubagentActivity,
+		connect.WithSchema(runnerServiceMethods.ByName("ListSubagentActivity")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/lazybox.bench.v1.RunnerService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case RunnerServiceListSnippetsProcedure:
@@ -7615,6 +7640,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceSaveSnippetHandler.ServeHTTP(w, r)
 		case RunnerServiceGetPullRequestEvidenceProcedure:
 			runnerServiceGetPullRequestEvidenceHandler.ServeHTTP(w, r)
+		case RunnerServiceListSubagentActivityProcedure:
+			runnerServiceListSubagentActivityHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -8706,4 +8733,8 @@ func (UnimplementedRunnerServiceHandler) SaveSnippet(context.Context, *connect.R
 
 func (UnimplementedRunnerServiceHandler) GetPullRequestEvidence(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.PullRequestEvidence], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.GetPullRequestEvidence is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ListSubagentActivity(context.Context, *connect.Request[gen.SessionRequest]) (*connect.Response[gen.ListSubagentActivityResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lazybox.bench.v1.RunnerService.ListSubagentActivity is not implemented"))
 }

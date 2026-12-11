@@ -818,7 +818,7 @@ export function phaseAction(phase: string, tool: string): string {
 /** What the sub-agent is doing right now, and since when; undefined once it ended. */
 export function currentAction(agent: Subagent): { text: string; since?: number } | undefined {
   if (!activeSubagent(agent.status)) return;
-  if (agent.status === 'waiting') return { text: 'Waiting for approval' };
+  if (agent.status === 'waiting') return { text: 'Waiting for input or approval' };
   if (agent.runningTool) {
     for (let i = agent.items.length - 1; i >= 0; i--) {
       const item = agent.items[i];

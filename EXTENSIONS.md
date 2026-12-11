@@ -50,7 +50,8 @@ person read.
 | `read:sessions` | conversations: title, workspace, provider, model, status — not messages | `ListHistory` |
 | `read:attention` | what needs the person, as the Inbox shows it (the question or the last line) | `ListHistory` |
 | `read:subagents` | one conversation’s reported subagent relationships, status, timing and activity-tree truncation | `ListSubagentActivity` for one conversation |
-| `read:subagent-names` | the quoted texts: task names, briefs, progress lines and outcomes, which excerpt instructions and reports | Adds name, brief, detail and outcome to `ListSubagentActivity` only when `read:subagents` is also approved |
+| `read:subagent-names` | task names, which can excerpt instructions | Adds name to `ListSubagentActivity` only when `read:subagents` is also approved |
+| `read:subagent-messages` | captured assignment, progress and reply excerpts | Adds brief, detail and outcome to `ListSubagentActivity` only when `read:subagents` is also approved; initial assignment and last report may belong to earlier runs |
 | `read:commands` | a conversation's command runs: title, state, exit — not output | `ListCommands` for one conversation |
 | `read:runtime` | workspace service, port and setup status | `GetWorkspaceRuntime` with script bodies and command output removed |
 | `read:pulls` | tracked PR titles, check results and status | `ListLinks` without changing poll rate |
@@ -222,7 +223,8 @@ start removes or puts back.
 
 `internal/power/shipped_extensions.json` is every version of every example
 Lazybox ever bundled, still shipped or retired, by the SHA-256 of each file:
-the example's folder at each commit of main that touched it, plus the folder
+the example's folder at each commit of main or this build's HEAD ancestry
+that touched it (including source-installed branch versions), plus the folder
 as this checkout has it (the files a build embeds are always a shipped
 version). Both passes read it. Regenerate it whenever an example changes, is
 added or leaves the catalog, after rebasing on main, and commit it:

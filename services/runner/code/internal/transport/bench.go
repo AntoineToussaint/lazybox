@@ -194,6 +194,7 @@ func (s *Service) ListSubagentActivity(ctx context.Context, r *pb.SessionRequest
 	}
 	who, _ := ctx.Value(principalKey{}).(principal)
 	includeNames := who.extension == "" || slices.Contains(who.grants, power.GrantReadSubagentNames)
+	includeMessages := who.extension == "" || slices.Contains(who.grants, power.GrantReadSubagentMessages)
 	response := &pb.ListSubagentActivityResponse{MainStatus: string(mainStatus), Truncated: snapshot.ActivityTruncated}
 	for _, a := range engine.SortedActivities(snapshot.Agents) {
 		switch a.Kind {
@@ -209,10 +210,11 @@ func (s *Service) ListSubagentActivity(ctx context.Context, r *pb.SessionRequest
 			StartedAtUnixMillis: activity.TurnStartedAtUnixMillis, EndedAtUnixMillis: activity.TurnEndedAtUnixMillis,
 			AgentType: a.AgentType, Phase: a.Phase, Tool: a.Tool,
 		}
-		// The quoted texts follow one rule: the name, the brief, the progress
-		// line and the outcome all may quote instructions and reports.
 		if includeNames {
-			row.Name, row.Brief, row.Detail, row.Outcome = activity.Name, a.Brief, a.Detail, a.Outcome
+			row.Name = activity.Name
+		}
+		if includeMessages {
+			row.Brief, row.Detail, row.Outcome = a.Brief, a.Detail, a.Outcome
 		}
 		response.Agents = append(response.Agents, row)
 	}

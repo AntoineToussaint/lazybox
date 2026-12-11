@@ -65,32 +65,33 @@ var ExtensionIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,47}$`)
 // Grants an extension may ask for. Each is one thing the approval sheet says
 // in a sentence; do:<action> names one action of the app's registry marked safe.
 const (
-	GrantReadWorkspaces    = "read:workspaces"
-	GrantReadSessions      = "read:sessions"
-	GrantReadSubagents     = "read:subagents"
-	GrantReadSubagentNames = "read:subagent-names"
-	GrantReadAttention     = "read:attention"
-	GrantReadCommands      = "read:commands"
-	GrantReadRuntime       = "read:runtime"
-	GrantReadPulls         = "read:pulls"
-	GrantReadReleases      = "read:releases"
-	GrantReadArtifacts     = "read:artifacts"
-	GrantReminders         = "manage:reminders"
-	GrantFillLogin         = "fill:login"
-	GrantEditMessages      = "edit:messages"
-	GrantClone             = "answer:preferences"
-	GrantCompound          = "review:archives"
-	GrantDiskScan          = "scan:disk"
-	GrantReadMailbox       = "read:mailbox"
-	GrantShowRuntime       = "show:runtime"
-	GrantShowGitHub        = "show:github"
-	GrantDraftArtifact     = "draft:artifact"
-	GrantReadMissionBoard  = "read:mission-board"
-	GrantReadMissions      = "read:missions"
-	GrantReadUsage         = "read:usage"
-	GrantShowConversations = "show:conversations"
-	GrantSendMessages      = "send:messages"
-	GrantDoPrefix          = "do:"
+	GrantReadWorkspaces       = "read:workspaces"
+	GrantReadSessions         = "read:sessions"
+	GrantReadSubagents        = "read:subagents"
+	GrantReadSubagentNames    = "read:subagent-names"
+	GrantReadSubagentMessages = "read:subagent-messages"
+	GrantReadAttention        = "read:attention"
+	GrantReadCommands         = "read:commands"
+	GrantReadRuntime          = "read:runtime"
+	GrantReadPulls            = "read:pulls"
+	GrantReadReleases         = "read:releases"
+	GrantReadArtifacts        = "read:artifacts"
+	GrantReminders            = "manage:reminders"
+	GrantFillLogin            = "fill:login"
+	GrantEditMessages         = "edit:messages"
+	GrantClone                = "answer:preferences"
+	GrantCompound             = "review:archives"
+	GrantDiskScan             = "scan:disk"
+	GrantReadMailbox          = "read:mailbox"
+	GrantShowRuntime          = "show:runtime"
+	GrantShowGitHub           = "show:github"
+	GrantDraftArtifact        = "draft:artifact"
+	GrantReadMissionBoard     = "read:mission-board"
+	GrantReadMissions         = "read:missions"
+	GrantReadUsage            = "read:usage"
+	GrantShowConversations    = "show:conversations"
+	GrantSendMessages         = "send:messages"
+	GrantDoPrefix             = "do:"
 )
 
 // GrantWorkspaceInstructions lets the Runner maintain shared workspace instructions.
@@ -121,7 +122,7 @@ const maxGrant = 300
 var AccountPolicyGrants = []string{SwitchAccountsPrefix + "claude", SwitchAccountsPrefix + "codex"}
 
 // ExtensionGrants are the fixed grants, in the order the sheet lists them.
-var ExtensionGrants = []string{GrantReadWorkspaces, GrantReadSessions, GrantReadSubagents, GrantReadSubagentNames, GrantReadAttention, GrantReadCommands, GrantReadMissions, GrantReadMissionBoard, GrantReadUsage, GrantReadRuntime, GrantReadPulls, GrantReadReleases, GrantReadArtifacts, GrantReadMailbox, GrantShowRuntime, GrantShowGitHub, GrantDraftArtifact, GrantShowConversations, GrantDiskScan, GrantReminders, GrantSendMessages, GrantClone, GrantCompound, GrantEditMessages, GrantFillLogin, GrantWorkspaceInstructions}
+var ExtensionGrants = []string{GrantReadWorkspaces, GrantReadSessions, GrantReadSubagents, GrantReadSubagentNames, GrantReadSubagentMessages, GrantReadAttention, GrantReadCommands, GrantReadMissions, GrantReadMissionBoard, GrantReadUsage, GrantReadRuntime, GrantReadPulls, GrantReadReleases, GrantReadArtifacts, GrantReadMailbox, GrantShowRuntime, GrantShowGitHub, GrantDraftArtifact, GrantShowConversations, GrantDiskScan, GrantReminders, GrantSendMessages, GrantClone, GrantCompound, GrantEditMessages, GrantFillLogin, GrantWorkspaceInstructions}
 
 // ExtensionIcons are the icons a panel may name (the app's own set).
 var ExtensionIcons = []string{"puzzle", "chart", "columns", "activity", "target", "sliders", "globe", "bell", "inbox", "checklist", "report", "notes", "card", "tag", "sparkle", "shield", "agent", "eye", "history", "file", "folder", "chat", "terminal", "branch", "cloud", "review", "layout"}

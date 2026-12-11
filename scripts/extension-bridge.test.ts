@@ -191,7 +191,7 @@ test('the bridge client, its types and the Runner agree on every method and gran
   // on the content origin, answers routine questions (Know Me) and reviews archives (Compound Engineering).
   const runnerGrants = ['scan:disk', 'answer:preferences', 'review:archives', 'edit:messages', 'fill:login', 'workspace:instructions'];
   // Additive fields require their own approval as well as the method's read grant.
-  const projectionGrants = ['read:subagent-names'];
+  const projectionGrants = ['read:subagent-names', 'read:subagent-messages'];
   assert.deepEqual(goGrants.sort(), [...bridgeGrants, ...runnerGrants, ...projectionGrants].sort(), 'each fixed grant has a bridge method, projection or Runner workflow');
   for (const grant of projectionGrants) assert.ok(types.includes(grant), `lazybox.d.ts documents ${grant}`);
   for (const grant of [...bridgeGrants, 'do:']) assert.ok(types.includes(grant), `lazybox.d.ts documents ${grant}`);

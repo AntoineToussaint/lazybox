@@ -4,6 +4,7 @@ import { ConnectError, createRunnerClient, type RunnerClient } from '@lazybox/cl
 import type { Collection, Extension, ExtensionPanelSession } from '@lazybox/protocol';
 import { runAction } from './actions';
 import { openReportedSubagent } from './SubagentHost';
+import { showMenuNotice } from './ContextMenu';
 import { getAppearance, subscribeAppearance } from './appearance/apply';
 import { BRIDGE_PROTOCOL, BridgeRefusal, bridgeLimits, createBridgeHost, stringParam, type BridgeHandlers, type BridgeRefused } from './extension-bridge';
 import { projectAttention, projectCommands, projectConversations, projectPlannedMissions, projectUsage, projectWorkspaces } from './extension-data';
@@ -266,12 +267,12 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
       },
       'subagents.focused': async () => {
         const { sessionId, agents, mainStatus, truncated } = await focusedActivity();
-        // The Runner already withholds the quoted texts from a panel without
-        // read:subagent-names; this mirrors that rule for a client fake.
-        const quoted = session.grants.includes('read:subagent-names');
+        // Mirror the Runner's independent name and message approvals.
+        const names = session.grants.includes('read:subagent-names');
+        const messages = session.grants.includes('read:subagent-messages');
         return { sessionId, mainStatus, truncated, agents: agents.map(a => ({ id: a.id, parentId: a.parentId, status: a.status,
           agentType: a.agentType, phase: a.phase, tool: a.tool,
-          name: quoted ? a.name : '', brief: quoted ? a.brief : '', detail: quoted ? a.detail : '', outcome: quoted ? a.outcome : '',
+          name: names ? a.name : '', brief: messages ? a.brief : '', detail: messages ? a.detail : '', outcome: messages ? a.outcome : '',
           startedAt: Number(a.startedAtUnixMillis), endedAt: Number(a.endedAtUnixMillis) })) };
       },
       'subagents.open': async params => {
@@ -283,7 +284,9 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
         if (navigation.state !== 'done' || !stillFocused()) return { shown: false };
         // The extension can be disabled elsewhere while the window opens the conversation.
         const latest = await focusedActivity();
-        return { shown: stillFocused() && latest.agents.some(agent => agent.id === agentId) && openReportedSubagent({ api, sessionId, agentId }) };
+        const shown = stillFocused() && latest.agents.some(agent => agent.id === agentId) && openReportedSubagent({ api, sessionId, agentId });
+        if (!shown && stillFocused()) showMenuNotice('No recorded transcript is available here. Check Background work in the conversation window.');
+        return { shown };
       },
       'reminders.list': async () => listReminders(localStorage, reminderRoot, extension.id),
       'reminders.create': async params => createReminder(localStorage, reminderRoot, extension.id, stringParam(params, 'text', 240), params.due),

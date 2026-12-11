@@ -43774,7 +43774,7 @@ type SubagentActivity struct {
 	Tool  string `protobuf:"bytes,9,opt,name=tool,proto3" json:"tool,omitempty"`
 	// Bounded excerpts of the brief it was spawned with, its latest progress
 	// line while it works, and what it reported when its run ended. Returned
-	// under name's rule: only to the owner or with read:subagent-names; they
+	// only to the owner or with read:subagent-messages; they
 	// quote instructions and reports.
 	Brief         string `protobuf:"bytes,10,opt,name=brief,proto3" json:"brief,omitempty"`
 	Detail        string `protobuf:"bytes,11,opt,name=detail,proto3" json:"detail,omitempty"`

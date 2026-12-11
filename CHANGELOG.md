@@ -23,9 +23,14 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-11.1] - 2026-12-11 · Supervise delegated work
+
+- **Agent Theater for busy conversations** Scan a compact task list, filter agents needing attention, search assignments and replies, and read captured excerpts beside the list. Refreshes keep rows and selection stable. Switch to Delegation to follow parent relationships, or open the recorded transcript for available messages. Message excerpts now require a separate approval; existing task-name access stays limited to names.
+- **Update source-installed extensions** Unedited bundled extensions installed from a branch are recognized when a later build updates them, preserving existing approvals and requesting any additional access explicitly.
+
 ## [2026-12-10.3] - 2026-12-10 · The theater quotes the conversation
 
-- **Read what each subagent was told and answered** Agent Theater now quotes, for every subagent, the brief it was given, its type, what it is doing right now (the running tool, its latest progress line and a live duration) and the outcome it reported back — click a quote to read all of it. The header tallies working, done and failed. The approval sheet's task-name access now covers all these quoted texts.
+- **Read what each subagent was told and answered** Agent Theater now quotes, for every subagent, the brief it was given, its type, what it is doing right now (the running tool, its latest progress line and a live duration) and the outcome it reported back — click a quote to read all of it. The header tallies working, done and failed. Message excerpts require separate approval in newer builds.
 
 ## [2026-12-10.2] - 2026-12-10 · Watch subagents work
 

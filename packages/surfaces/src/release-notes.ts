@@ -9,11 +9,20 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-11.1',
+    date: '2026-12-11',
+    title: 'Supervise delegated work',
+    items: [
+      { title: 'Agent Theater for busy conversations', body: 'Scan a compact task list, filter agents needing attention, search assignments and replies, and read captured excerpts beside the list. Refreshes keep rows and selection stable. Switch to Delegation to follow parent relationships, or open the recorded transcript for available messages. Message excerpts now require a separate approval; existing task-name access stays limited to names.' },
+      { title: 'Update source-installed extensions', body: 'Unedited bundled extensions installed from a branch are recognized when a later build updates them, preserving existing approvals and requesting any additional access explicitly.' },
+    ],
+  },
+  {
     id: '2026-12-10.3',
     date: '2026-12-10',
     title: 'The theater quotes the conversation',
     items: [
-      { title: 'Read what each subagent was told and answered', body: 'Agent Theater now quotes, for every subagent, the brief it was given, its type, what it is doing right now (the running tool, its latest progress line and a live duration) and the outcome it reported back — click a quote to read all of it. The header tallies working, done and failed. The approval sheet\'s task-name access now covers all these quoted texts.' },
+      { title: 'Read what each subagent was told and answered', body: 'Agent Theater now quotes, for every subagent, the brief it was given, its type, what it is doing right now (the running tool, its latest progress line and a live duration) and the outcome it reported back — click a quote to read all of it. The header tallies working, done and failed. Message excerpts require separate approval in newer builds.' },
     ],
   },
   {

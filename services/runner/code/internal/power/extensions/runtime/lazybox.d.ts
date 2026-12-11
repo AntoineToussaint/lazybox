@@ -116,7 +116,7 @@ declare namespace Lazybox {
     mailbox: { list(): Promise<{ items: { id: string; repository: string; title: string; reason: string; url: string; updatedAt: string }[]; truncated: boolean }> };
     /** read:sessions — titles and status, never messages. */
     sessions: { list(options?: { workspaceId?: string; limit?: number; planOnly?: boolean }): Promise<{ conversations: Conversation[] }> };
-    /** read:subagents — reported activity for the panel's conversation. The quoted texts (name, brief, detail, outcome) require read:subagent-names and may quote instructions and reports; without it they are empty. Truncated means the bounded activity tree omitted entries. Times are Unix milliseconds, or 0 when unknown. */
+    /** read:subagents — reported activity for the panel's conversation. Names require read:subagent-names; brief, detail and outcome require read:subagent-messages. Unapproved fields are empty. Brief is the first captured assignment; outcome is the last captured report, possibly from an earlier run. Truncated means the bounded activity tree omitted entries. Times are Unix milliseconds, or 0 when unknown. */
     subagents: { focused(): Promise<{ sessionId: string; mainStatus: string; truncated: boolean; agents: {
       id: string; parentId: string; status: string; startedAt: number; endedAt: number;
       /** The task's name, usually its short description. */

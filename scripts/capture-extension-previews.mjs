@@ -101,7 +101,10 @@ try {
         await inner.getByLabel('Acceptance checks').fill('Recover the latest edit.\nShow which changes are waiting to sync.');
         await inner.getByLabel('Dependencies and constraints').fill('Agree on the saved draft format before changing the reader.');
       }
-      if (id === 'agent-theater') await expect(inner.getByText('Check parser compatibility', { exact: true })).toBeVisible();
+      if (id === 'agent-theater') {
+        await page.getByRole('button', { name: 'Maximize Agent Theater', exact: true }).click();
+        await expect(inner.locator('#cast').getByText('Check parser compatibility', { exact: true })).toBeVisible();
+      }
       if (id === 'agent-board') await expect(inner.getByText('Depends on: Migrate the schema')).toBeVisible();
     }
     if (id === 'subscription-rotation') {
@@ -119,7 +122,7 @@ try {
     } else {
       const box = await target.boundingBox();
       const height = ({ 'mission-planning': 620, 'agent-theater': 540 })[id] ?? 360;
-      const clip = {x:box.x,y:box.y,width:Math.min(box.width,560),height:Math.min(box.height,height)};
+      const clip = {x:box.x,y:box.y,width:id === 'agent-theater' ? box.width : Math.min(box.width,560),height:Math.min(box.height,height)};
       await page.screenshot({path:fileURLToPath(new URL(id+'/preview.jpg',root)),type:'jpeg',quality:35,clip});
     }
     if (id !== 'clone-me' && !manifest.panels?.length) await sheet.getByRole('button',{name:'Not now'}).click();

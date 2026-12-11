@@ -246,7 +246,7 @@ grants: [read:subagents]
 		return len(got.Agents) == 2 && strings.HasSuffix(got.Agents[0].Id, ":first") && got.Agents[0].ParentId == "root" &&
 			strings.HasSuffix(got.Agents[1].Id, ":nested") && got.Agents[1].ParentId == got.Agents[0].Id && got.Agents[1].Status == "done" &&
 			got.Agents[0].Name == "" && got.Agents[1].Name == "" && !got.Truncated &&
-			// Without read:subagent-names nothing quoted leaves: no brief,
+			// Without message permission nothing quoted leaves: no brief,
 			// no progress line, no outcome. The agent type is not a quote.
 			got.Agents[0].Brief == "" && got.Agents[0].Detail == "" && got.Agents[0].Outcome == "" &&
 			got.Agents[0].AgentType == "Explore" && got.Agents[0].Status == "done" &&
@@ -282,14 +282,47 @@ grants: [read:subagent-names]
 	until(t, "bounded activity did not report names, quotes and truncation", func() bool {
 		got, err := f.client.ListSubagentActivity(ext, req)
 		return err == nil && got.Truncated && len(got.Agents) > 0 && got.Agents[0].Name == "Check compatibility" &&
-			// With read:subagent-names the brief and the outcome are quoted.
-			got.Agents[0].Brief == "Check the lexer." && got.Agents[0].Outcome == "All compatible."
+			// Names-only approvals must not expose assignment or reply excerpts.
+			got.Agents[0].Brief == "" && got.Agents[0].Detail == "" && got.Agents[0].Outcome == ""
 	})
 	if _, err := f.client.SetExtensionEnabled(f.owner(t), &pb.SetExtensionEnabledRequest{Id: "named-theater", Enabled: false}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.client.ListSubagentActivity(ext, req); status.Code(err) != codes.Unauthenticated {
 		t.Fatalf("revoked name access: %v", err)
+	}
+}
+
+func TestSubagentMessagesNeedIndependentApproval(t *testing.T) {
+	f := newPowerFixture(t, "")
+	req := &pb.SessionRequest{SessionId: f.session}
+	onlyMessages := installExtension(t, f, "messages-only", `name: Messages only
+panels: [{id: stage, title: Stage}]
+grants: [read:subagent-messages]
+`)
+	if _, err := f.client.ListSubagentActivity(bearer(timeout(t), onlyMessages.Credential), req); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("messages without activity permission: %v", err)
+	}
+	panel := installExtension(t, f, "messages", `name: Messages
+panels: [{id: stage, title: Stage}]
+grants: [read:subagents, read:subagent-messages]
+`)
+	ext := bearer(timeout(t), panel.Credential)
+	f.fake.Session.Events <- agent.Event{Type: "agent_status", AgentID: "child", ParentAgentID: "root", Status: "running", Name: "Private task", Data: json.RawMessage(`{"prompt":"Check parser.","message":"Reading parser.go"}`)}
+	until(t, "progress independently approved", func() bool {
+		got, err := f.client.ListSubagentActivity(ext, req)
+		return err == nil && len(got.Agents) == 1 && got.Agents[0].Name == "" && got.Agents[0].Brief == "Check parser." && got.Agents[0].Detail == "Reading parser.go"
+	})
+	f.fake.Session.Events <- agent.Event{Type: "agent_status", AgentID: "child", ParentAgentID: "root", Status: "done", Data: json.RawMessage(`{"summary":"Compatible."}`)}
+	until(t, "messages independently approved", func() bool {
+		got, err := f.client.ListSubagentActivity(ext, req)
+		return err == nil && len(got.Agents) == 1 && got.Agents[0].Name == "" && got.Agents[0].Brief == "Check parser." && got.Agents[0].Detail == "" && got.Agents[0].Outcome == "Compatible."
+	})
+	if _, err := f.client.SetExtensionEnabled(f.owner(t), &pb.SetExtensionEnabledRequest{Id: "messages", Enabled: false}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.client.ListSubagentActivity(ext, req); status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("revoked message access: %v", err)
 	}
 }
 

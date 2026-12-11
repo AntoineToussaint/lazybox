@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // Writes services/runner/code/internal/power/shipped_extensions.json: every
-// version of every bundled example Lazybox ever shipped, still shipped or
+// version of every bundled example in main and this build’s ancestry, still shipped or
 // retired, by the SHA-256 of each of its files. The Runner compares an
 // installed copy with it at start:
 //   - power.RefreshShipped replaces an unedited copy of an older version of an
 //     example it still ships with the current one, and marks an edited one;
 //   - power.RetireUnshipped removes a copy of an example it no longer ships.
 //
-// A version is the example's folder at one commit of main (origin/main, or
-// SHIPPED_EXTENSIONS_REF) that touched it, plus the folder as it is in this
+// A version is the example’s folder at a commit of main or HEAD (source installs
+// may ship branch builds), plus the folder as it is in this
 // checkout: the files this build embeds always count as a shipped version.
 //
 // Run it from the repository whenever an example changes, is added or leaves
@@ -23,7 +23,7 @@ import { join } from 'node:path';
 const examples = 'services/runner/code/internal/power/extensions/examples';
 const starter = 'services/runner/code/internal/power/extensions/starter';
 const out = 'services/runner/code/internal/power/shipped_extensions.json';
-const ref = process.env.SHIPPED_EXTENSIONS_REF || 'origin/main';
+const refs = process.env.SHIPPED_EXTENSIONS_REF ? [process.env.SHIPPED_EXTENSIONS_REF] : ['origin/main', 'HEAD'];
 
 const git = (...args) => execFileSync('git', args, { encoding: 'buffer', maxBuffer: 64 << 20 });
 const text = (...args) => git(...args).toString('utf8');
@@ -36,7 +36,7 @@ function history(dir) {
   const versions = [];
   // Follow both sides of merges: a release can have shipped a version that
   // a later merge removed, and Git's default path simplification hides it.
-  const commits = text('log', '--full-history', '--reverse', '--format=%H', ref, '--', dir).split('\n').filter(Boolean);
+  const commits = text('log', '--full-history', '--reverse', '--format=%H', ...refs, '--', dir).split('\n').filter(Boolean);
   for (const commit of commits) {
     const files = {};
     for (const line of text('ls-tree', '-r', commit, '--', dir).split('\n').filter(Boolean)) {
@@ -60,7 +60,7 @@ function checkout(dir) {
 
 const key = files => JSON.stringify(Object.entries(files).sort(([a], [b]) => a.localeCompare(b)));
 const live = readdirSync(examples, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name);
-const ever = text('log', '--format=', '--name-only', ref, '--', examples).split('\n').filter(Boolean)
+const ever = text('log', '--format=', '--name-only', ...refs, '--', examples).split('\n').filter(Boolean)
   .map(path => path.slice(examples.length + 1).split('/')[0]);
 const ids = [...new Set([...ever, ...live])].sort();
 // What the starter ever wrote is not evidence of the example: a person's own
@@ -73,7 +73,7 @@ for (const id of ids) {
   if (live.includes(id)) all.push(checkout(dir));
   const seen = new Set(), versions = [];
   for (const files of all) if (!seen.has(key(files))) { seen.add(key(files)); versions.push(files); }
-  if (!versions.length) throw new Error(`${id} was never a bundled example on ${ref}`);
+  if (!versions.length) throw new Error(`${id} was never a bundled example on ${refs.join(', ')}`);
   const sums = {};
   for (const files of versions) for (const [path, sum] of Object.entries(files)) (sums[path] ??= new Set()).add(sum);
   const entry = { files: {}, starterShared: [], versions: [] };

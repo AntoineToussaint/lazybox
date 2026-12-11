@@ -61,6 +61,7 @@ When you allow an extension, you allow exactly the grants its sheet lists:
 | See what needs you | `read:attention` |
 | See subagent activity | `read:subagents` |
 | See subagent task names (may include instruction excerpts) | `read:subagent-names` |
+| Read captured assignment, progress and reply excerpts | `read:subagent-messages` |
 | See a conversation's commands (not their output) | `read:commands` |
 | See your missions | `read:missions` |
 | See token use and cost | `read:usage` |
@@ -183,16 +184,12 @@ reference](../reference/extensions.md). How it is kept safe:
 ### Agent Theater
 
 Install and enable **Agent Theater** once. Beside a conversation, choose **Panels → Agent Theater**, or press **⌘K**, search “Agent Theater” and choose **Open Agent Theater**. Its panel stays in your saved workspace layout until you close it; the same command brings it back.
-It follows the panel’s conversation and shows, for each subagent, who delegated
-to it, the brief it was given (click the quote to read all of it), its type, what
-it is doing right now (status, the running tool and its latest progress line, with
-a live duration), and the outcome it reported back when it finished. **Inspect**
-opens the captured instructions and available replies in Lazybox’s subagent
-viewer, reopening Instructions on every inspection. The quoted texts — names,
-briefs, progress lines and outcomes — excerpt instructions and reports, so the
-approval sheet asks for that access separately.
-The panel reports when the Runner’s bounded activity snapshot has omitted agents.
-Its animations follow reported state; polling can miss very brief transitions.
+It follows the panel’s conversation. Counts separate working agents, those needing input or approval, failures, finished tasks and other reported states. Choose **Needs attention** to focus on waiting and failed work, or search task names and captured excerpts. Rows remain in place as updates arrive; **Attention first** explicitly reorders them.
+
+Select a task to read its initial assignment, latest captured progress and last captured report alongside the list. Run time describes the current or last reported run, not the agent’s lifetime. Excerpts can belong to an earlier run; missing reports are not treated as success. **Open recorded transcript** opens the available instructions and replies in Lazybox’s existing subagent viewer. **Delegation** shows reported parent relationships with collapsible branches.
+
+Task names and message excerpts have separate approvals. An existing installation asks for permission to read assignment, progress and reply excerpts; until approved, states and timing still work. The panel explains missing access and partial snapshots. It preserves the last received snapshot during a connection failure and marks it disconnected. It does not reconstruct a chronological exchange from polls.
+
 If the transcript is in a separate window, open the subagent from **Background work** there.
 
 Closing a conversation or switching profiles preserves completed child outcomes

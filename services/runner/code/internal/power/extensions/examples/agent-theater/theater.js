@@ -1,198 +1,245 @@
-const status = document.querySelector('#status');
-const stage = document.querySelector('#stage');
-const notice = document.querySelector('#notice');
-const partial = document.querySelector('#partial');
-const lead = document.querySelector('.lead');
-const cast = document.querySelector('#cast');
-const conversation = document.querySelector('#conversation');
-const template = document.querySelector('#agent');
+const $ = selector => document.querySelector(selector);
+const cast = $('#cast');
 const actors = new Map();
-
 const states = new Map([
-  ['starting', ['Starting', 'active']],
-  ['ready', ['Ready', 'quiet']],
-  ['running', ['Working', 'active']],
-  ['waiting_input', ['Waiting for input', 'warn']],
-  ['waiting_approval', ['Waiting for approval', 'warn']],
-  ['switching_profile', ['Switching account', 'warn']],
-  ['done', ['Finished', 'good']],
-  ['interrupted', ['Interrupted', 'warn']],
-  ['stopped', ['Stopped', 'warn']],
-  ['failed', ['Failed', 'bad']],
+  ['starting', ['Starting', 'active', 'working']],
+  ['running', ['Working', 'active', 'working']],
+  ['switching_profile', ['Switching account', 'active', 'working']],
+  ['waiting_input', ['Needs input', 'warn', 'attention']],
+  ['waiting_approval', ['Needs approval', 'warn', 'attention']],
+  ['failed', ['Failed', 'bad', 'attention']],
+  ['done', ['Finished', 'good', 'finished']],
+  ['ready', ['Idle', 'quiet', 'other']],
+  ['interrupted', ['Interrupted', 'warn', 'other']],
+  ['stopped', ['Stopped', 'quiet', 'other']],
 ]);
-const phase = agentStatus => states.get(agentStatus) || ['Outcome unknown', 'quiet'];
+const phase = state => states.get(state) || ['Not reported', 'quiet', 'other'];
 const terminal = new Set(['done', 'failed', 'stopped', 'interrupted']);
-const steps = new Map([
-  ['working', 'Working'],
-  ['requesting', 'Calling the model'],
-  ['thinking', 'Thinking'],
-  ['responding', 'Writing'],
-  ['compacting', 'Compacting'],
-]);
-let sessionId = '';
-let nextNumber = 1;
+const steps = new Map([['requesting', 'Calling the model'], ['thinking', 'Thinking'], ['responding', 'Writing'], ['compacting', 'Compacting']]);
+let snapshot = { sessionId: '', agents: [] };
+let selectedId = '';
+let order = [];
+let filter = 'all';
+let tree = false;
+let access = { names: false, messages: false };
+const collapsed = new Set();
 
-const actorName = actor => actor.agent?.name && actor.agent.name !== 'Agent' ? actor.agent.name : `Subagent ${actor.number}`;
-
-function duration(ms) {
-  if (!(ms > 0)) return '';
-  const s = Math.round(ms / 1000);
-  if (s < 60) return `${s}s`;
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m${String(s % 60).padStart(2, '0')}s`;
-  return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}m`;
+function text(node, value) { if (node.textContent !== value) node.textContent = value; }
+function taskName(agent) {
+  if (agent.name && agent.name !== 'Agent') return agent.name;
+  if (agent.brief) return agent.brief.split('\n')[0].slice(0, 100);
+  return 'Unnamed agent · ' + agent.id.slice(-8);
 }
-
-// One line under the name: status, the step inside the turn, and how long
-// it has been at work ("Working · Running Bash · 1m12s").
-function stateText(agent) {
-  const [label, tone] = phase(agent.status);
-  const parts = [label];
-  if (tone === 'active') {
-    const step = agent.phase === 'tool' && agent.tool ? `Running ${agent.tool}` : steps.get(agent.phase) || '';
-    if (step && step !== label) parts.push(step);
-  }
-  const until = terminal.has(agent.status) ? agent.endedAt : Date.now();
-  const span = duration(agent.startedAt > 0 ? until - agent.startedAt : 0);
-  if (span) parts.push(span);
-  return parts.join(' · ');
+function duration(agent) {
+  const active = ['working', 'attention'].includes(phase(agent.status)[2]) && !terminal.has(agent.status);
+  const until = terminal.has(agent.status) ? agent.endedAt : active ? Date.now() : 0;
+  if (!(agent.startedAt > 0 && until >= agent.startedAt)) return '—';
+  const seconds = Math.floor((until - agent.startedAt) / 1000);
+  if (seconds < 60) return seconds + 's';
+  const minutes = Math.floor(seconds / 60);
+  return minutes < 60 ? minutes + 'm ' + seconds % 60 + 's' : Math.floor(minutes / 60) + 'h ' + minutes % 60 + 'm';
 }
-
-// A quoted excerpt (the brief, the outcome): hidden without text, clamped to
-// a few lines, and the person's click unclamps it.
-function quote(button, text) {
-  button.hidden = !text;
-  if (text && button.textContent !== text) button.textContent = text;
+function step(agent) { return agent.phase === 'tool' && agent.tool ? 'Running ' + agent.tool : steps.get(agent.phase) || ''; }
+function latest(agent) {
+  if (terminal.has(agent.status)) return agent.outcome || (access.messages ? 'No report captured. Open the transcript for more.' : 'Report excerpts need access approval.');
+  if (agent.detail) return agent.detail;
+  if (phase(agent.status)[2] === 'working' && step(agent)) return step(agent);
+  return agent.brief || (access.messages ? 'No progress update captured.' : 'Briefs and updates need access approval.');
 }
-
-function show({ sessionId: nextSession, mainStatus, agents, truncated = false }) {
-  const sameSession = nextSession === sessionId;
-  if (!sameSession) {
-    actors.clear();
-    cast.replaceChildren();
-    sessionId = nextSession;
-    nextNumber = 1;
-    report('');
-  }
-  partial.hidden = !sessionId || !truncated;
-  conversation.hidden = !sessionId;
-  stage.hidden = !sessionId;
-  status.textContent = !sessionId ? 'Open a conversation to watch its subagents.'
-    : !agents.length ? 'Waiting for the main agent to delegate.'
-    : '';
-  if (!sessionId) return;
-  const [mainLabel, mainTone] = phase(mainStatus);
-  const working = agents.filter(agent => phase(agent.status)[1] === 'active').length;
-  const finished = agents.filter(agent => agent.status === 'done').length;
-  const failed = agents.filter(agent => agent.status === 'failed').length;
-  const tally = agents.length
-    ? ` · ${working} working · ${finished} done${failed ? ` · ${failed} failed` : ''}`
-    : '';
-  lead.querySelector('.state').textContent = mainLabel + tally;
-  lead.toggleAttribute('data-working', mainTone === 'active');
-
-  const current = new Set(agents.map(agent => agent.id));
-  for (const [id, actor] of actors) {
-    if (current.has(id)) continue;
-    actor.element.remove();
-    actors.delete(id);
-  }
-  for (const agent of agents) {
-    if (!actors.has(agent.id)) {
-      const element = template.content.firstElementChild.cloneNode(true);
-      const number = nextNumber++;
-      const inspect = element.querySelector('.inspect');
-      inspect.setAttribute('aria-label', `Inspect Subagent ${number}`);
-      inspect.addEventListener('click', () => inspectSubagent(inspect, agent.id));
-      for (const opened of element.querySelectorAll('.quote')) {
-        opened.addEventListener('click', () => {
-          const open = opened.classList.toggle('open');
-          opened.setAttribute('aria-expanded', String(open));
-        });
-      }
-      actors.set(agent.id, { element, number, agent: null });
-      cast.append(element);
-    }
-  }
-  for (const agent of agents) {
-    const actor = actors.get(agent.id);
-    actor.previous = actor.agent;
-    actor.agent = agent;
-  }
-  for (const agent of agents) {
-    const actor = actors.get(agent.id);
-    const previous = actor.previous;
-    const [, tone] = phase(agent.status);
-    const parent = actors.get(agent.parentId);
-    actor.element.querySelector('.name').textContent = actorName(actor);
-    actor.element.querySelector('.type').textContent = agent.agentType && agent.agentType !== 'local_agent' ? agent.agentType : '';
-    actor.element.querySelector('.inspect').setAttribute('aria-label', `Inspect ${actorName(actor)}`);
-    const children = parent?.element.querySelector(':scope > .children');
-    const group = children && !actor.element.contains(children) ? children : cast;
-    if (actor.element.parentElement !== group) group.append(actor.element);
-    const sender = parent ? actorName(parent) : agent.parentId === 'root' ? 'main agent' : 'another subagent';
-    actor.element.querySelector('.sender').textContent = (agent.status === 'done' ? 'Back to ' : 'From ') + sender;
-    actor.element.querySelector('.state').textContent = stateText(agent);
-    quote(actor.element.querySelector('.brief'), agent.brief || '');
-    const over = terminal.has(agent.status);
-    const detail = actor.element.querySelector('.detail');
-    detail.hidden = over || !agent.detail;
-    if (!detail.hidden && detail.textContent !== agent.detail) detail.textContent = agent.detail;
-    quote(actor.element.querySelector('.outcome'), over ? agent.outcome || '' : '');
-    actor.element.dataset.tone = tone;
-    actor.element.toggleAttribute('data-working', tone === 'active');
-    const started = tone === 'active' && (!previous || phase(previous.status)[1] !== 'active' || agent.startedAt !== previous.startedAt);
-    const ended = over && (!previous || previous.status !== agent.status || agent.endedAt !== previous.endedAt);
-    if (sameSession && (started || ended)) {
-      // Replacing the marker restarts its CSS animation even for consecutive turns in the same direction.
-      const marker = actor.element.querySelector('.signal');
-      marker.replaceWith(marker.cloneNode(false));
-      actor.element.dataset.cue = ended ? 'inbound' : 'outbound';
-    }
-    actor.agent = agent;
-  }
-  for (const actor of actors.values()) {
-    const children = actor.element.querySelector(':scope > .children');
-    children.hidden = !children.childElementCount;
-  }
+function matches(agent) {
+  const query = $('#search').value.trim().toLocaleLowerCase();
+  return (filter === 'all' || phase(agent.status)[2] === filter) &&
+    (!query || [taskName(agent), agent.id, agent.brief, agent.detail, agent.outcome].some(value => (value || '').toLocaleLowerCase().includes(query)));
 }
-
-function report(text) {
-  notice.textContent = text;
-  notice.hidden = !text;
+function prioritize() {
+  const priority = agent => ({ waiting_input: 0, waiting_approval: 0, failed: 1, running: 2, starting: 2, switching_profile: 2, unknown: 3, ready: 4, stopped: 4, interrupted: 4, done: 5 })[agent.status] ?? 3;
+  order.sort((a, b) => priority(actors.get(a).agent) - priority(actors.get(b).agent));
 }
-
-async function inspectSubagent(button, id) {
+function select(id, focus = false) {
+  if (!actors.has(id)) return;
+  selectedId = id;
   report('');
-  button.disabled = true;
+  render();
+  $('#detail').scrollTop = 0;
+  if (focus && matchMedia('(max-width: 850px)').matches) {
+    $('#detail').scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    $('#detail').focus({ preventScroll: true });
+  }
+}
+function newActor(agent) {
+  const row = $('#agent').content.firstElementChild.cloneNode(true);
+  const task = row.querySelector('.task');
+  task.addEventListener('click', () => select(agent.id, true));
+  task.addEventListener('keydown', event => {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const shown = [...cast.children].filter(node => !node.hidden);
+    const index = shown.indexOf(row);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? shown.length - 1 : Math.max(0, Math.min(shown.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)));
+    event.preventDefault();
+    shown[next]?.querySelector('.task').focus();
+  });
+  row.querySelector('.branch').addEventListener('click', () => {
+    if (collapsed.has(agent.id)) collapsed.delete(agent.id); else collapsed.add(agent.id);
+    render();
+  });
+  return { row, agent };
+}
+function hierarchy() {
+  const children = new Map();
+  for (const id of order) {
+    const parent = actors.get(id).agent.parentId;
+    if (!children.has(parent)) children.set(parent, []);
+    children.get(parent).push(id);
+  }
+  const result = [], visited = new Set();
+  const walk = (id, depth, hidden) => {
+    if (visited.has(id)) return;
+    visited.add(id);
+    const childIds = children.get(id) || [];
+    result.push({ id, depth, hidden, children: childIds.length });
+    for (const child of childIds) walk(child, depth + 1, hidden || (collapsed.has(id) && !$('#search').value.trim() && filter === 'all'));
+  };
+  for (const id of order) {
+    const parent = actors.get(id).agent.parentId;
+    if (!actors.has(parent) || parent === id) walk(id, 0, false);
+  }
+  // Malformed/cyclic reported relationships must not make agents disappear.
+  for (const id of order) if (!visited.has(id)) walk(id, 0, false);
+  return result;
+}
+function render() {
+  const direct = new Set(order.filter(id => matches(actors.get(id).agent)));
+  const visible = new Set(direct);
+  if (tree) for (const id of direct) {
+    let parent = actors.get(id).agent.parentId;
+    const visited = new Set([id]);
+    while (actors.has(parent) && !visited.has(parent)) {
+      visible.add(parent); visited.add(parent); parent = actors.get(parent).agent.parentId;
+    }
+  }
+  const rows = tree ? hierarchy() : order.map(id => ({ id, depth: 0, hidden: false, children: 0 }));
+  let cursor = cast.firstElementChild;
+  for (const item of rows) {
+    const { row, agent } = actors.get(item.id);
+    row.hidden = !visible.has(item.id) || item.hidden;
+    row.style.setProperty('--indent', Math.min(item.depth, 12) * 14 + 'px');
+    row.dataset.tone = phase(agent.status)[1];
+    const branch = row.querySelector('.branch');
+    branch.hidden = !tree || !item.children;
+    branch.setAttribute('aria-label', (collapsed.has(item.id) ? 'Expand ' : 'Collapse ') + taskName(agent));
+    branch.setAttribute('aria-expanded', String(!collapsed.has(item.id)));
+    text(branch, collapsed.has(item.id) ? '+' : '−');
+    const button = row.querySelector('.task');
+    button.setAttribute('aria-current', String(item.id === selectedId));
+    button.setAttribute('aria-label', taskName(agent) + ' — ' + phase(agent.status)[0]);
+    text(row.querySelector('.name'), taskName(agent));
+    text(row.querySelector('.latest'), latest(agent));
+    text(row.querySelector('.state'), phase(agent.status)[0]);
+    text(row.querySelector('.elapsed'), duration(agent));
+    if (row !== cursor) cast.insertBefore(row, cursor);
+    cursor = row.nextElementSibling;
+  }
+  $('#empty').hidden = direct.size > 0;
+  text($('#empty'), actors.size ? 'No agents match this filter.' : 'No subagents yet. Work will appear here when this conversation delegates a task.');
+  text($('#results'), direct.size + ' of ' + actors.size + ' agents' + (tree && visible.size > direct.size ? ' · parent rows included' : ''));
+  $('#clear').hidden = filter === 'all' && !$('#search').value;
+  const counts = { all: actors.size, attention: 0, working: 0, finished: 0, other: 0 };
+  for (const { agent } of actors.values()) counts[phase(agent.status)[2]]++;
+  for (const button of document.querySelectorAll('[data-filter]')) {
+    text(button.querySelector('strong'), String(counts[button.dataset.filter]));
+    button.setAttribute('aria-pressed', String(filter === button.dataset.filter));
+  }
+  $('#list-view').setAttribute('aria-pressed', String(!tree));
+  $('#tree-view').setAttribute('aria-pressed', String(tree));
+  renderDetail(direct);
+}
+function excerpt(selector, value, fallback) {
+  const node = $(selector);
+  text(node, value || fallback);
+  node.classList.toggle('missing', !value);
+}
+function renderDetail(direct) {
+  const agent = actors.get(selectedId)?.agent;
+  $('#choose').hidden = !!agent;
+  $('#selected').hidden = !agent;
+  if (!agent) return;
+  text($('#detail-name'), taskName(agent));
+  text($('#detail-state'), [phase(agent.status)[0], phase(agent.status)[2] === 'working' ? step(agent) : '', duration(agent) === '—' ? 'Duration unavailable' : duration(agent) + ' in reported run'].filter(Boolean).join(' · '));
+  text($('#detail-id'), agent.id);
+  text($('#detail-type'), agent.agentType || '');
+  $('#type-line').hidden = !agent.agentType;
+  const parent = actors.get(agent.parentId)?.agent;
+  $('#parent').hidden = !parent;
+  $('#parent-label').hidden = !!parent;
+  text($('#parent'), parent ? taskName(parent) : '');
+  $('#parent').onclick = () => select(agent.parentId, true);
+  text($('#parent-label'), agent.parentId === 'root' ? 'Main agent' : 'Parent not in this snapshot');
+  $('#filtered-selection').hidden = direct.has(selectedId);
+  $('#missing-name').hidden = !!agent.name && agent.name !== 'Agent';
+  text($('#missing-name'), !access.names ? 'Task names are not approved for this panel.' : 'No task name was captured. The assignment or agent ID is shown instead.');
+  excerpt('#brief', agent.brief, access.messages ? 'No assignment was captured in this snapshot.' : 'Assignment excerpts need access approval.');
+  excerpt('#progress', agent.detail, access.messages ? (phase(agent.status)[2] === 'working' && step(agent) ? step(agent) : 'No progress update was captured.') : 'Progress excerpts need access approval.');
+  const missingReport = terminal.has(agent.status) ? 'No report was captured. Check the agent transcript for available results.' :
+    phase(agent.status)[0] === 'Not reported' ? 'No final outcome is recorded in this snapshot.' : 'No final report yet.';
+  excerpt('#outcome', agent.outcome, access.messages ? missingReport : 'Reply excerpts need access approval.');
+  $('#inspect').setAttribute('aria-label', 'Open recorded transcript for ' + taskName(agent));
+}
+function show(next) {
+  const changed = next.sessionId !== snapshot.sessionId;
+  if (changed) {
+    actors.clear(); order = []; cast.replaceChildren(); selectedId = ''; collapsed.clear(); report('');
+    filter = 'all'; $('#search').value = ''; $('#detail').scrollTop = 0;
+  }
+  snapshot = next;
+  $('#stage').hidden = !next.sessionId;
+  $('#conversation').hidden = !next.sessionId;
+  $('#partial').hidden = !next.sessionId || !next.truncated;
+  text($('#status'), next.sessionId ? 'Main agent: ' + phase(next.mainStatus)[0] + ' · live activity' : 'Open a conversation to see its delegated work.');
+  $('#access').hidden = !next.sessionId || (access.names && access.messages);
+  text($('#access'), (!access.names ? 'Task names are hidden. ' : '') + (!access.messages ? 'Assignment, progress and reply excerpts are hidden. ' : '') + 'Use Review access in this panel’s toolbar to allow them. The task list still shows reported states.');
+  const current = new Set(next.agents.map(agent => agent.id));
+  for (const [id, actor] of actors) if (!current.has(id)) { actor.row.remove(); actors.delete(id); }
+  order = order.filter(id => current.has(id));
+  for (const agent of next.agents) {
+    if (!actors.has(agent.id)) { actors.set(agent.id, newActor(agent)); order.push(agent.id); }
+    actors.get(agent.id).agent = agent;
+  }
+  if (changed) prioritize();
+  if (!actors.has(selectedId)) selectedId = order[0] || '';
+  render();
+}
+let actionNotice = '', connectionNotice = '';
+function report(value) { actionNotice = value; refreshNotice(); }
+function refreshNotice() { const value = connectionNotice || actionNotice; text($('#notice'), value); $('#notice').hidden = !value; }
+for (const button of document.querySelectorAll('[data-filter]')) button.addEventListener('click', () => { filter = button.dataset.filter; render(); });
+$('#search').addEventListener('input', render);
+$('#clear').addEventListener('click', () => { filter = 'all'; $('#search').value = ''; render(); $('#search').focus(); });
+$('#list-view').addEventListener('click', () => { tree = false; render(); });
+$('#tree-view').addEventListener('click', () => { tree = true; render(); });
+$('#prioritize').addEventListener('click', () => { prioritize(); render(); });
+$('#inspect').addEventListener('click', async () => {
+  const id = selectedId, session = snapshot.sessionId;
+  $('#inspect').disabled = true;
   try {
     const { shown } = await lazybox.subagents.open(id);
-    if (!shown) report('Try Inspect again when the conversation is ready, or open the subagent from Background work.');
-  } catch {
-    report('Could not open this subagent.');
-  } finally {
-    button.disabled = false;
-  }
-}
-
-conversation.addEventListener('click', async () => {
-  if (!sessionId) return;
-  conversation.disabled = true;
-  try {
-    await lazybox.conversations.show(sessionId);
-  } catch {
-    report('Could not open this conversation.');
-  } finally {
-    conversation.disabled = false;
-  }
+    if (session === snapshot.sessionId && id === selectedId) report(shown ? '' : 'The transcript could not be opened. Try the subagent in Background work.');
+  } catch { if (session === snapshot.sessionId && id === selectedId) report('Could not open this agent’s transcript.'); }
+  finally { $('#inspect').disabled = false; }
 });
-
-lazybox.every(1000, async () => {
-  try {
-    show(await lazybox.subagents.focused());
-  } catch (error) {
-    show({ sessionId: '', agents: [] });
-    status.textContent = error?.code === 'not-granted' ? 'Allow subagent activity in Extensions to open the stage.'
-      : 'Subagent activity is unavailable. Reconnecting…';
-  }
+$('#conversation').addEventListener('click', async () => {
+  const session = snapshot.sessionId;
+  if (!session) return;
+  try { await lazybox.conversations.show(session); } catch { if (session === snapshot.sessionId) report('Could not open this conversation.'); }
+});
+lazybox.ready.then(hello => {
+  access = { names: hello.grants.includes('read:subagent-names'), messages: hello.grants.includes('read:subagent-messages') };
+  lazybox.every(1000, async () => {
+    try { show(await lazybox.subagents.focused()); connectionNotice = ''; refreshNotice(); }
+    catch (error) {
+      // Keep the last readable snapshot and selection during a temporary loss.
+      text($('#status'), 'Activity disconnected');
+      connectionNotice = error?.code === 'not-granted' ? 'Subagent activity access is not approved. Review access in the panel toolbar.' : 'Updates are unavailable. Showing the last received snapshot; reconnecting…';
+      refreshNotice();
+    }
+  });
 });

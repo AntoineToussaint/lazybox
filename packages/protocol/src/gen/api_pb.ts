@@ -22890,7 +22890,7 @@ export type SubagentActivity = Message$1<"lazybox.bench.v1.SubagentActivity"> & 
   /**
    * Bounded excerpts of the brief it was spawned with, its latest progress
    * line while it works, and what it reported when its run ended. Returned
-   * under name's rule: only to the owner or with read:subagent-names; they
+   * only to the owner or with read:subagent-messages; they
    * quote instructions and reports.
    *
    * @generated from field: string brief = 10;

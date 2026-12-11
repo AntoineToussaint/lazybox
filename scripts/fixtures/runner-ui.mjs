@@ -1023,10 +1023,11 @@ actions:
       case 'ListSubagentActivity': {
         const session = sessions.find(s => s.id === body.sessionId);
         if (!session) return error('not_found', 'Fixture session not found');
-        const quoted = !extension || extension.grants.includes('read:subagent-names');
+        const names = !extension || extension.grants.includes('read:subagent-names');
+        const messages = !extension || extension.grants.includes('read:subagent-messages');
         return json({ truncated: !!session.activityTruncated, mainStatus: session.agents?.find(a => a.id === 'root')?.status || session.status, agents: (session.agents || []).filter(a => a.id !== 'root' && !['local_bash', 'command', 'shell', 'bash'].includes(a.kind))
           .map(a => ({ id: a.id, parentId: a.parentId, status: a.status, agentType: a.agentType || '', phase: a.phase || '', tool: a.tool || '',
-            name: quoted ? a.name : '', brief: quoted ? a.brief || '' : '', detail: quoted ? a.detail || '' : '', outcome: quoted ? a.outcome || '' : '',
+            name: names ? a.name : '', brief: messages ? a.brief || '' : '', detail: messages ? a.detail || '' : '', outcome: messages ? a.outcome || '' : '',
             startedAtUnixMillis: a.turnStartedAtUnixMillis, endedAtUnixMillis: a.turnEndedAtUnixMillis })) });
       }
       case 'GetSession': { const session = sessions.find(value => value.id === body.sessionId); if (session && frozenSessions.has(session.id)) return json({ session: frozenSessions.get(session.id) }); return session ? json({ session }) : error('not_found', 'Fixture session not found'); }

@@ -171,7 +171,7 @@ function render() {
   const commands = snapshot.backgroundCommands || 0, counted = commands + ' background ' + (commands === 1 ? 'command' : 'commands');
   const commandsNote = commands ? counted + ' not shown' : '';
   text($('#empty'), actors.size ? 'No agents match this filter.'
-    : commands ? 'No subagents in this conversation. It ran ' + counted + ', which are not agents: find them under Background work in the conversation.'
+    : commands ? 'No subagents in this conversation. Its activity holds ' + counted + ', which are not agents: find them under Background work in the conversation.'
     : 'No subagents yet. Work will appear here when this conversation delegates a task.');
   text($('#results'), direct.size + ' of ' + actors.size + ' agents' + (view === 'tree' && visible.size > direct.size ? ' · parent rows included' : '') + (commandsNote ? ' · ' + commandsNote : ''));
   $('#clear').hidden = filter === 'all' && !$('#search').value;

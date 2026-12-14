@@ -66,11 +66,18 @@ type Activity struct {
 	ToolUses int64 `json:"toolUses,omitempty"`
 }
 
-// ToolFile is one file a tool call reads or changes, as its emitter states it
-// in the tool_call event's "files". The provider boundary knows what a call
-// touches while it holds the whole input, so no reader interprets tool names
-// or a cut preview for it. An emitter states each file of a call once.
+// ToolFile is one file a tool call names to read or change, as its emitter
+// states it in the tool_call event's "files". The provider boundary knows what
+// a call names while it holds the whole input, so no reader interprets tool
+// names or a cut preview for it.
+//
+// It says what the call set out to do, when it was announced: an edit the
+// person then declines, or one that fails, has stated its file all the same.
+// An emitter states each file of a call once, on the first event that names
+// it, so the files of a call are those of all its events.
 type ToolFile struct {
+	// Path is absolute, as the providers name files; a relative one is
+	// relative to the conversation's working directory.
 	Path string `json:"path"`
 	// Kind is read or edit; a deletion or a move is an edit.
 	Kind string `json:"kind"`

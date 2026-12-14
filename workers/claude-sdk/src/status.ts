@@ -32,11 +32,13 @@ const SHELL_TOOLS=new Set(['Bash','Monitor','PowerShell']);
 // the preview kept for readers may be cut before the path of a long Write.
 // Search tools name patterns and folders, and a shell command names nothing
 // to read here: neither states a file.
+// A longer path is not stated (agent.ToolFilePathLimit): cut, it would name another file.
+const FILE_PATH_BYTES=4096;
 const FILE_TOOLS=new Map<string,'read'|'edit'>([['Read','read'],['Edit','edit'],['Write','edit'],['MultiEdit','edit'],['NotebookEdit','edit']]);
 export function toolFiles(name:string,input:unknown):{files?:{path:string;kind:'read'|'edit'}[]} {
  const kind=FILE_TOOLS.get(name), named=input as {file_path?:unknown;notebook_path?:unknown}|null;
  const path=named?.file_path??named?.notebook_path;
- return kind&&typeof path==='string'&&path?{files:[{path,kind}]}:{};
+ return kind&&typeof path==='string'&&path&&Buffer.byteLength(path)<=FILE_PATH_BYTES?{files:[{path,kind}]}:{};
 }
 // Tool calls remembered for naming a forked run, and forked runs at once: the newest.
 const CALL_LIMIT=512, FORK_LIMIT=256;

@@ -86,13 +86,14 @@ test('a file tool states its file on the call, also when the preview of a long W
     { type: 'tool_use', id: 'b', name: 'Bash', input: { command: 'cat /w/a.go' } },
     { type: 'tool_use', id: 'c', name: 'constructor', input: { file_path: '/w/x' } },
     { type: 'tool_use', id: 'e', name: 'Read', input: {} },
+    { type: 'tool_use', id: 'l', name: 'Read', input: { file_path: '/w/' + 'p'.repeat(4096) } },
   ] } })).filter(e => e.type === 'tool_activity').map(e => e.data as { input: unknown; files?: unknown });
   // The preview a reader keeps no longer holds the path; the call still names its file.
   assert.match(String(calls[0].input), /Tool preview truncated/);
   assert.equal(String(calls[0].input).includes('long.md'), false);
   assert.deepEqual(calls.map(call => call.files), [
     [{ path: '/w/long.md', kind: 'edit' }], [{ path: '/w/a.go', kind: 'read' }], [{ path: '/w/a.ipynb', kind: 'edit' }],
-    undefined, undefined, undefined, undefined,
+    undefined, undefined, undefined, undefined, undefined,
   ]);
   assert.equal('files' in calls[3], false, 'a call that names no file carries no files field');
 });

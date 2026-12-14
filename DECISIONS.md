@@ -331,3 +331,18 @@ The legacy RPCs and messages stay in `api.proto`, deprecated, and `contracts/run
 - **Reopen if:** a preview must survive a reconnect (the reader then shows the edit only once it is recorded), or another provider streams tool input.
 
 [Activity detail](docs/guides/activity-detail.md#edits-as-they-are-written)
+
+## Tool calls state their files
+
+2026-12-14. A `tool_call` event may carry `files`: the files the call names to read or change, `[{path, kind}]` with `kind` `read` or `edit` (`agent.ToolFile`).
+
+- **Owner:** the provider boundary. The Claude worker states the file of its file tools, the Codex adapter every file of a change and each file Codex parsed a command as reading, the ACP adapter the files of a call's diffs and locations. `STRUCTURE.md` keeps provider parsing in the adapters; the first version of the file map broke that by reading tool names and a cut preview in the engine, and lost or repeated touches outside Claude.
+- **Reader:** the engine's live ring of file touches (`engine/activity.go`), served by `ListSubagentActivity` under `read:subagent-files`. It knows no tool name. Nothing rebuilds touches from the journal.
+- **Why journaled, on the call:** the call's event is already journaled and attributed to its agent, so the files cost a few bytes and need no second event or wire field. A live-only event would not spare the worker upgrade below.
+- **Once per call:** an emitter states each file on the first event of the call that names it, so a reader counts the files of every event and an emitter that reports a call in several updates (ACP) needs no reader-side memory. The cost: one event does not describe its call; a reader of history takes the files of all the call's events.
+- **What it states:** what the call set out to do when announced. A declined or failed edit has stated its file.
+- **Bounds:** at most 128 files of 4,096 bytes an event (`agent.ToolFiles`); the worker and the adapters drop what is past them, and the engine applies them again.
+- **Compatibility:** additive. Events journaled before it have no `files`; a Runner or client from before it ignores the key. A Claude worker started before it outlives the Runner upgrade and states none, so that conversation's map stays empty until its agent restarts.
+- **Reopen if:** a reader needs what a call actually did (state the outcome on the completed event), or the files of one call exceed the bounds.
+
+[Extension contract](EXTENSIONS.md#grants)

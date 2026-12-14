@@ -93,8 +93,8 @@ declare namespace Lazybox {
     /**
      * Asks Lazybox to show its own sheet of what the extension may read and do.
      * Lazybox decides: `shown` is false when nothing waits for the person's
-     * decision, or when they already closed the sheet on this request (a
-     * notice with a Review button stands in its place). An app that
+     * decision, or when they already closed the sheet on this request since
+     * the panel opened (a notice with a Review button stands in its place). An app that
      * does not have this call rejects with `unknown-method`.
      */
     access: { review(): Promise<{ shown: boolean }> };

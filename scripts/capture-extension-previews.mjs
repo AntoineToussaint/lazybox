@@ -44,6 +44,17 @@ conversation.agents = [
     detail: 'Comparing CHANGELOG.md against the merged parser commits.',
     phase: 'tool', tool: 'Grep', tokens: 9_400, toolUses: 7, turnStartedAtUnixMillis: minutesAgo(2) },
 ];
+// Where the staged agents walked: reads and edits across the workspace's folders.
+const walked = [
+  ['review', 'read', 'parser/tokenizer.go'], ['review', 'read', 'parser/grammar.go'], ['review', 'read', 'parser/testdata/bom.txt'],
+  ['review', 'edit', 'parser/tokenizer.go'], ['tests', 'read', 'parser/tokenizer_test.go'], ['tests', 'read', 'parser/regress/empty_test.go'],
+  ['tests', 'edit', 'parser/regress/bom_test.go'], ['docs', 'read', 'CHANGELOG.md'], ['docs', 'read', 'docs/guides/parser.md'],
+  ['docs', 'read', 'docs/reference/formats.md'], ['root', 'read', 'README.md'], ['root', 'read', 'api/owner.go'], ['root', 'edit', 'api/owner.go'],
+  ['root', 'read', 'api/routes/formats.go'], ['review', 'read', 'transport/codec/reader.go'], ['review', 'read', 'transport/codec/writer.go'],
+  ['tests', 'read', 'scripts/test-parser.mjs'], ['docs', 'edit', 'docs/guides/parser.md'], ['root', 'read', 'services/ingest/main.go'],
+  ['root', 'read', 'services/ingest/queue/batch.go'], ['review', 'edit', 'parser/grammar.go'], ['tests', 'read', 'parser/regress/unicode_test.go'],
+];
+conversation.touches = walked.map(([agentId, kind, path], index) => ({ sequence: index + 1, agentId, kind, path, atUnixMillis: Date.now() - (walked.length - index) * 9000 }));
 fixture.missions.seedPlanned({ title: 'Storage migration', tasks: [{ id: 'schema', title: 'Migrate the schema' }, { id: 'verify', title: 'Verify the restored data', dependsOn: ['schema'] }],
   attempts: [{ taskId: 'schema', status: 'running', sessionId: 'beta-session' }] });
 const server = await createServer({...testViteCache(import.meta.url), configFile:false, root:fileURLToPath(new URL('../apps/web',import.meta.url)),plugins:[react()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:fixture.url}}}});

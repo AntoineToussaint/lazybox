@@ -752,6 +752,8 @@ async function agentTheater(browser) {
     providerDataJson: Buffer.from(JSON.stringify({ prompt })).toString('base64'),
   });
   reportAgent('child-review', 'root', 'Check the parser', 'Review the input format for compatibility.');
+  // A file touched before the panel opens: an ember on the map, never a replayed walk.
+  chat.touches = [{ sequence: 1, path: 'api/owner.go', agentId: 'child-review', kind: 'read', atUnixMillis: Date.now() - 5000 }];
   const page = await browser.newPage();
   const errors = []; await collectPageErrors(page, errors);
   await page.goto(url);
@@ -805,6 +807,25 @@ async function agentTheater(browser) {
   await expect(theater.getByRole('button', { name: 'Check the parser — Working', exact: true }).locator('.tokens')).toHaveText('1.2k');
   await expect(theater.locator('#detail-usage')).toHaveText('1.2k tokens · 3 tool calls');
   await expect(theater.locator('#spend')).toContainText('1.2k tokens across agents');
+  // Footsteps: the opening snapshot lit one star without motion; a new touch
+  // by the same agent is a live walk from its last file, named in words too.
+  const atlas = theater.locator('#atlas-map');
+  await expect(atlas).toHaveAttribute('data-stars', '1');
+  await expect(atlas).toHaveAttribute('data-walks', '0');
+  await expect(theater.locator('#atlas-list .atlas-row')).toHaveCount(1);
+  chat.touches.push({ sequence: 2, path: 'parser/tokenizer.go', agentId: 'child-review', kind: 'edit', atUnixMillis: Date.now() });
+  await expect(atlas).toHaveAttribute('data-stars', '2');
+  await expect(atlas).toHaveAttribute('data-walks', '1');
+  await expect(theater.locator('#atlas-event')).toHaveText('Check the parser changed parser/tokenizer.go');
+  await expect(theater.locator('#atlas-list .atlas-row').first()).toHaveAttribute('data-kind', 'edit');
+  await expect(theater.locator('#atlas-list .atlas-row').first()).toHaveAccessibleName(/^parser\/tokenizer\.go — Check the parser changed it/);
+  chat.touches.push({ sequence: 3, path: 'README.md', agentId: 'root', kind: 'read', atUnixMillis: Date.now() });
+  await expect(theater.locator('#atlas-event')).toHaveText('Main agent read README.md');
+  await expect(atlas).toHaveAttribute('data-walks', '1'); // The main agent's first file starts no walk.
+  await theater.locator('#atlas-list .atlas-row[data-agent="child-review"]').first().click();
+  await expect(theater.locator('#detail-name')).toHaveText('Check the parser');
+  await theater.getByRole('button', { name: 'Dim the map', exact: true }).click();
+  await expect(atlas).toHaveAttribute('data-stars', '0');
   const child = { id: 'nested-review', parentId: first.id, name: 'Review regression coverage', kind: 'agent', status: 'running' };
   // Claude child-start snapshots may have no turn timestamp.
   chat.agents.push(child);

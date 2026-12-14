@@ -9,6 +9,7 @@
 <script src="_lazybox/lazybox.js"></script>
 <script src="network.js" defer></script>
 <script src="timeline.js" defer></script>
+<script src="footsteps.js" defer></script>
 <script src="theater.js" defer></script>
 </head>
 <body>
@@ -31,6 +32,16 @@
       <div class="network-caption"><p id="network-selection"></p><p id="network-event" role="status">Watching for new activity. Earlier work is not replayed.</p></div>
       <p id="labels-hint" class="missing">Short labels favor selected and working agents where space allows. Hover or select any agent for more.</p>
       <p id="network-limit" class="missing" hidden></p>
+    </details>
+    <details id="atlas" class="network atlas" open>
+      <summary>Footsteps <span>Where the agents walk in the code</span></summary>
+      <div class="network-controls"><p>The map starts dark. Each file an agent reads or changes while you watch becomes a star in its folder’s sector: reads flare cool, edits burn warm. A comet follows each agent from file to file. Earlier work shows as quiet embers and is never replayed.</p><div class="network-actions"><button id="atlas-clear" title="Forget the lit files and start from a dark map">Dim the map</button></div></div>
+      <p id="atlas-access" class="notice" hidden>File paths are hidden. Use Review access in this panel’s toolbar to allow them; the rest of the theater works without them.</p>
+      <div id="atlas-body">
+        <div class="network-viewport"><canvas id="atlas-map" aria-hidden="true"></canvas></div>
+        <div class="network-caption"><p id="atlas-selection"></p><p id="atlas-event" role="status">The map is dark. Files light up as agents read and change them.</p></div>
+        <ol id="atlas-list" aria-label="Recently touched files, newest first"></ol>
+      </div>
     </details>
     <nav class="filters" aria-label="Filter agents">
       <button data-filter="all" aria-pressed="true"><strong>0</strong><span>All agents</span></button>

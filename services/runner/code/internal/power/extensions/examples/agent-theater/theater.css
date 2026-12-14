@@ -160,3 +160,15 @@ button:focus-visible, input:focus-visible, #detail:focus-visible { outline: 2px 
 .lane[data-tone="good"] .lane-bar { fill: var(--ok); }
 .lane-bar.running { opacity: 1; }
 .lane-tick { fill: var(--text); opacity: .6; }
+
+/* Footsteps: the star map of touched files and its list twin. */
+.atlas { background: radial-gradient(ellipse at 50% 55%, color-mix(in srgb, var(--accent) 6%, var(--surface)), var(--surface) 72%); }
+#atlas-access { margin: 0 16px 12px; }
+#atlas-map { display: block; inline-size: 100%; min-inline-size: 640px; block-size: 340px; }
+#atlas-list { list-style: none; margin: 0; padding: 0 10px 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 2px 10px; }
+.atlas-row { display: flex; align-items: baseline; gap: 8px; inline-size: 100%; min-inline-size: 0; padding: 4px 6px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 11px; text-align: start; }
+.atlas-row:hover { background: var(--surface-raised); }
+.atlas-row::before { content: ""; flex: 0 0 6px; block-size: 6px; border-radius: 50%; background: var(--accent); align-self: center; }
+.atlas-row[data-kind="edit"]::before { background: var(--warn); }
+.atlas-path { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-code, ui-monospace, monospace); }
+.atlas-who { flex: 1 0 auto; color: var(--text-muted); white-space: nowrap; }

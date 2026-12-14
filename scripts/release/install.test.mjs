@@ -143,16 +143,19 @@ test('a previous app that cannot be removed never stops the new one from being i
   swapApp({ app, incoming, previous }, { remove: path => { if (existsSync(path)) busy(); }, print: line => said.push(line) });
   assert.equal(await readFile(join(app, 'VERSION'), 'utf8'), 'new', 'the new app is installed');
   assert.equal(existsSync(incoming), false);
-  assert.match(said.join('\n'), /could not be removed yet \(ENOTEMPTY\)\. It is unused; the next install removes it/);
+  assert.match(said.join('\n'), /could not be removed yet \(ENOTEMPTY\)\. Something still uses it; a later install removes it: .*\.Lazybox\.app\.previous$/);
 
-  // The next install finds that leftover still in the way, and still installs.
+  // The next install finds that leftover still in the way, and still
+  // installs: the app it replaces goes aside under a name of its own.
   await bundle(incoming, 'newer');
   swapApp({ app, incoming, previous }, { remove: path => { if (existsSync(path)) busy(); }, print: line => said.push(line) });
   assert.equal(await readFile(join(app, 'VERSION'), 'utf8'), 'newer');
+  assert.equal(readdirSync(folder).filter(name => name.startsWith('.Lazybox.app.previous')).length, 2);
 
-  // Once nothing holds them, an install removes every leftover.
+  // Once nothing holds them, an install removes every leftover, also the
+  // ones set aside under another name: nothing but the app is left.
   await bundle(incoming, 'newest');
   swapApp({ app, incoming, previous }, { print: line => said.push(line) });
   assert.equal(await readFile(join(app, 'VERSION'), 'utf8'), 'newest');
-  assert.deepEqual(readdirSync(folder).filter(name => name === '.Lazybox.app.previous'), []);
+  assert.deepEqual(readdirSync(folder), ['Lazybox.app']);
 });

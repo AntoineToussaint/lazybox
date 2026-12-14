@@ -241,9 +241,12 @@ try {
   await page.getByRole("button", { name: "Refresh workspaces" }).click();
   // Several conversations are listed under the card, one line each; folded,
   // the row names the one it shows and counts the rest ("+2"), the full count its tooltip.
+  // The three conversations, not every row: the review is a row too, in its Reviews folder. Counting
+  // it once passed only while the refreshed list had not yet brought "Second conversation".
   await expect(
-    page.locator(".workspace-conversations .conversation-row"),
+    page.locator(".workspace-conversations .conversation-row:not([data-review-child])"),
   ).toHaveCount(3);
+  await expect(page.locator(".workspace-conversations .conversation-row[data-review-child]")).toHaveCount(1);
   await expect(alpha.locator(".workspace-agent")).toHaveCount(0);
   await alpha.getByRole("button", { name: /^Fold the 3 conversations/ }).click();
   await expect(alpha.locator(".workspace-agent-more")).toHaveText("+2");

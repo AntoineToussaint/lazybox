@@ -195,10 +195,17 @@ async function run(name,engine){
     assert.ok(Math.abs(await top()-held)<=4,`${how}: history moved while new deltas arrived`);
     return;
    }
-   await afterStreamProgress(async()=>{
-    const now=await top();
-    assert.ok(Math.abs(now-held)<=4,`${name}: ${how} must hold the reading position while the stream continues (${held} → ${now})`);
-   });
+   // A frame-by-frame record of the pane while it must hold: a failure says what moved, not only that
+   // something did (the spacer above, the offset, the spacer below, the first row on screen and its offset,
+   // and a correction held for later), so a rare CI-only failure can be diagnosed from its log.
+   await pane.evaluate(node=>{const t0=performance.now(),log=[];node.__holdLog=log;const tick=()=>{if(node.__holdLog!==log)return;const sp=node.querySelectorAll('.history-space'),pt=node.getBoundingClientRect().top,row=[...node.querySelectorAll('[data-message-id]')].find(r=>r.getBoundingClientRect().bottom>pt),k=[Math.round(node.scrollTop),sp[0]?.offsetHeight||0,sp[1]?.offsetHeight||0,row?.dataset.messageId,row?Math.round(row.getBoundingClientRect().top-pt):null,node.hasAttribute('data-scroll-settling')?1:0].join(' ');if(log.at(-1)?.slice(log.at(-1).indexOf(' ')+1)!==k)log.push(`${Math.round(performance.now()-t0)}ms ${k}`);requestAnimationFrame(tick);};requestAnimationFrame(tick);});
+   const holdLog=()=>pane.evaluate(node=>{const log=node.__holdLog||[];node.__holdLog=undefined;return log.slice(-40).join('\n');});
+   try{
+    await afterStreamProgress(async()=>{
+     const now=await top();
+     if(Math.abs(now-held)>4)assert.fail(`${name}: ${how} must hold the reading position while the stream continues (${held} → ${now})\n[ms scrollTop spacerAbove spacerBelow firstRow rowOffset settling]\n${await holdLog()}`);
+    });
+   }finally{await holdLog().catch(()=>{});}
    assert.ok(await pane.evaluate(node=>node.scrollHeight)>grown+50,`${how}: the stream kept writing while the reader held still`);
   };
   const follows=async how=>{

@@ -9,6 +9,14 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-14.4',
+    date: '2026-12-14',
+    title: 'Watch the agents walk the code',
+    items: [
+      { title: 'Footsteps', body: 'Agent Theater draws a star map of your code from the agents’ own walk. It starts dark; each file an agent reads or changes becomes a star in its folder’s constellation — reads flare cool, edits burn warm — a comet follows each agent from file to file, and a ring names where each one is standing. Earlier work shows as quiet embers, never as replayed motion. It asks for its own approval and shows paths inside the workspace, never contents.' },
+    ],
+  },
+  {
     id: '2026-12-14.2',
     date: '2026-12-14',
     title: 'Sync models',

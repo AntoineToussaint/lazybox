@@ -23,6 +23,10 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-14.4] - 2026-12-14 · Watch the agents walk the code
+
+- **Footsteps** Agent Theater draws a star map of your code from the agents’ own walk. It starts dark; each file an agent reads or changes becomes a star in its folder’s constellation — reads flare cool, edits burn warm — a comet follows each agent from file to file, and a ring names where each one is standing. Earlier work shows as quiet embers, never as replayed motion. It asks for its own approval and shows paths inside the workspace, never contents.
+
 ## [2026-12-14.2] - 2026-12-14 · Sync models
 
 - **Discover new models without updating Lazybox** Choose Sync models in a conversation or when starting one. Lazybox checks your Codex or Claude profile and the web catalog. ACP agents share their choices through conversations. Your selected model stays the same.

@@ -24,6 +24,14 @@ export const PinnedPrompt = memo(function PinnedPrompt({ messages, paneRef, onRe
  const prompts = useMemo(() => messages.filter(isPrompt), [messages]);
  const [currentId, setCurrentId] = useState('');
  const button = useRef<HTMLButtonElement>(null);
+ // The pane is a later sibling: on the commit that mounts both, its ref is
+ // attached after this component's layout effects have run. A chat mounted
+ // with its conversation already read (coming back to a workspace) therefore
+ // found no pane on its only pass: it measured nothing, listened to nothing,
+ // and the first prompt stayed pinned until the next message. One more pass,
+ // still before paint, runs once the ref is there.
+ const [paneAttached, setPaneAttached] = useState(false);
+ useLayoutEffect(() => { setPaneAttached(true); }, []);
  useLayoutEffect(() => {
   const pane = paneRef.current;
   if (!pane || !prompts.length) return;
@@ -60,7 +68,7 @@ export const PinnedPrompt = memo(function PinnedPrompt({ messages, paneRef, onRe
   scroller.addEventListener('scroll', schedule, { passive: true });
   measure();
   return () => { scroller.removeEventListener('scroll', schedule); resize.disconnect(); cancelAnimationFrame(frame); };
- }, [paneRef, messages, prompts, !!onReveal]);
+ }, [paneRef, paneAttached, messages, prompts, !!onReveal]);
 
  const prompt = prompts.find(message => message.id === currentId) || prompts[0];
  if (!prompt) return null;

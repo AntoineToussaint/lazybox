@@ -27,6 +27,10 @@ leave out.
 
 - **Footsteps** Agent Theater maps where in the code the agents are working, from the folder tree of the files they touch: each folder with a touched file is a labelled cluster, joined by lines to the folders it shares with others. Reads are cool, edits warm; a comet follows each agent from file to file, and a ring names where each one is standing. Earlier work shows as quiet embers, never as replayed motion. Until you allow it, the section shows one sentence and an **Allow file paths…** button; it shows paths inside the workspace, never contents.
 
+## [2026-12-14.3] - 2026-12-14 · The pinned prompt, after you come back
+
+- **The prompt pinned above a conversation follows the view again** Coming back to a workspace could leave the pinned prompt on the conversation's first prompt, whatever you scrolled to, until the next message arrived. It now shows the prompt for the part in view as soon as the conversation is back.
+
 ## [2026-12-14.2] - 2026-12-14 · Sync models
 
 - **Discover new models without updating Lazybox** Choose Sync models in a conversation or when starting one. Lazybox checks your Codex or Claude profile and the web catalog. ACP agents share their choices through conversations. Your selected model stays the same.

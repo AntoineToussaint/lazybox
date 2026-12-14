@@ -33,7 +33,7 @@ const SHELL_TOOLS=new Set(['Bash','Monitor','PowerShell']);
 // Search tools name patterns and folders, and a shell command names nothing
 // to read here: neither states a file.
 const FILE_TOOLS=new Map<string,'read'|'edit'>([['Read','read'],['Edit','edit'],['Write','edit'],['MultiEdit','edit'],['NotebookEdit','edit']]);
-function toolFiles(name:string,input:unknown):{files?:{path:string;kind:'read'|'edit'}[]} {
+export function toolFiles(name:string,input:unknown):{files?:{path:string;kind:'read'|'edit'}[]} {
  const kind=FILE_TOOLS.get(name), named=input as {file_path?:unknown;notebook_path?:unknown}|null;
  const path=named?.file_path??named?.notebook_path;
  return kind&&typeof path==='string'&&path?{files:[{path,kind}]}:{};

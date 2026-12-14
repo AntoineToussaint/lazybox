@@ -843,15 +843,19 @@ async function agentTheater(browser) {
     'libraries/metrics/src/acme_metrics/measures.py', 'libraries/metrics/tests/test_measures.py', 'tools/bench/tests/test_runner.py'];
   chat.touches = deep.map((path, index) => ({ sequence: 10 + index, path: 'backend/' + path, agentId: index % 2 ? 'child-review' : 'root', kind: index % 3 ? 'edit' : 'read', atUnixMillis: Date.now() }));
   await expect(atlas).toHaveAttribute('data-stars', String(deep.length));
-  await expect.poll(async () => Number(await atlas.getAttribute('data-groups'))).toBeGreaterThanOrEqual(9);
-  await expect.poll(async () => Number(await atlas.getAttribute('data-spread'))).toBeGreaterThanOrEqual(0.4);
+  // The canvas says in words what it shows (how the clusters are placed is
+  // proved without a browser: scripts/theater-geometry.test.mjs).
+  await expect(atlas).toHaveAccessibleName(/^11 files touched in 10 folders under backend\./);
   await expect(theater.locator('#atlas-empty')).not.toBeVisible();
   // Hovering a star names it under the map, and nothing below the map moves: the
   // section keeps one height, or the task list would jump under the pointer.
   const sectionHeight = () => theater.locator('#atlas').evaluate(node => node.getBoundingClientRect().height);
   const still = await sectionHeight();
   await expect(async () => {
-    const [x, y] = (await atlas.getAttribute('data-first')).split(',').map(Number);
+    const { x, y } = await atlas.evaluate((canvas, paths) => {
+      const box = canvas.getBoundingClientRect();
+      return layoutFootsteps(paths, { w: box.width, h: box.height }).at.get(paths[0]);
+    }, deep.map(path => 'backend/' + path));
     await atlas.hover({ position: { x, y } });
     await expect(theater.locator('#atlas-selection')).toContainText('billing_service/invoice_worker.py', { timeout: 500 });
   }).toPass();

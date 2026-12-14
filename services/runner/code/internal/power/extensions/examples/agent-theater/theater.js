@@ -23,17 +23,38 @@ let filter = 'all';
 let view = 'list';
 let access = { names: false, messages: false, files: false };
 const collapsed = new Set();
-const network = createAgentNetwork(id => select(id, true));
+const motion = createMotion();
+const network = createAgentNetwork(id => select(id, true), motion);
 const lanes = createTimeline(id => select(id, true));
-const footsteps = createFootsteps(id => select(id, true), id => actors.has(id) ? taskName(actors.get(id).agent) : '');
+const footsteps = createFootsteps(id => select(id, true), id => actors.has(id) ? taskName(actors.get(id).agent) : '', motion);
 let spendSamples = [];
 
+const UNNAMED = 'Unnamed agent · ';
 const formatTokens = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 10_000 ? Math.round(n / 1000) + 'k' : n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n);
 function text(node, value) { if (node.textContent !== value) node.textContent = value; }
 function taskName(agent) {
   if (agent.name && agent.name !== 'Agent') return agent.name;
   if (agent.brief) return agent.brief.split('\n')[0].slice(0, 100);
-  return 'Unnamed agent · ' + agent.id.slice(-8);
+  return UNNAMED + agent.id.slice(-8);
+}
+// A name short enough to stand beside a mark on a drawing: an agent nobody named goes by its id.
+function markName(label) { return label.startsWith(UNNAMED) ? 'Agent · ' + label.slice(UNNAMED.length) : label; }
+// One motion policy for every drawing: the person's Pause and the system's
+// reduced-motion setting; a hidden page never animates.
+function createMotion() {
+  const button = document.querySelector('#motion'), reduced = matchMedia('(prefers-reduced-motion: reduce)'), listeners = [];
+  let paused = false;
+  const update = () => {
+    button.textContent = reduced.matches ? 'Reduced motion' : paused ? 'Resume motion' : 'Pause motion';
+    button.disabled = reduced.matches;
+    button.setAttribute('aria-pressed', String(paused || reduced.matches));
+    for (const listener of listeners) listener();
+  };
+  button.addEventListener('click', () => { paused = !paused; update(); });
+  reduced.addEventListener('change', update);
+  document.addEventListener('visibilitychange', update);
+  update();
+  return { still: () => paused || reduced.matches || document.hidden, onChange(listener) { listeners.push(listener); } };
 }
 function duration(agent) {
   const active = ['working', 'attention'].includes(phase(agent.status)[2]) && !terminal.has(agent.status);
@@ -147,10 +168,10 @@ function render() {
   }
   $('#empty').hidden = direct.size > 0;
   // Background commands are not agents. Say that they exist rather than show an empty list beside a busy conversation.
-  const commands = snapshot.backgroundCommands || 0;
-  const commandsNote = commands ? commands + ' background ' + (commands === 1 ? 'command' : 'commands') + ' not shown' : '';
+  const commands = snapshot.backgroundCommands || 0, counted = commands + ' background ' + (commands === 1 ? 'command' : 'commands');
+  const commandsNote = commands ? counted + ' not shown' : '';
   text($('#empty'), actors.size ? 'No agents match this filter.'
-    : commands ? 'No subagents in this conversation. It ran ' + commands + ' background ' + (commands === 1 ? 'command' : 'commands') + ', which are not agents: find them under Background work in the conversation.'
+    : commands ? 'No subagents in this conversation. It ran ' + counted + ', which are not agents: find them under Background work in the conversation.'
     : 'No subagents yet. Work will appear here when this conversation delegates a task.');
   text($('#results'), direct.size + ' of ' + actors.size + ' agents' + (view === 'tree' && visible.size > direct.size ? ' · parent rows included' : '') + (commandsNote ? ' · ' + commandsNote : ''));
   $('#clear').hidden = filter === 'all' && !$('#search').value;

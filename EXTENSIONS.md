@@ -749,6 +749,15 @@ command as an ordinary terminal.
   pauses for interaction. Resume in Playwright Inspector to continue. These
   modes leave the catalog thumbnails alone. Fixture terminals record commands;
   live filesystem effects, provider writes and agent jobs need separate tests.
+- Agent Theater's Footsteps map: where clusters go is a function with no page
+  (`examples/agent-theater/geometry.js`), and `scripts/theater-geometry.test.mjs`
+  holds what it promises, in `npm run test:client`: no two clusters overlap, no
+  two can be labelled alike, each lies on the map, and folders that do not fit
+  are folded into their parent. To look at the map with the paths of a real
+  conversation, which invented paths do not stand in for, run
+  `node --import tsx scripts/conversation-touches.mjs <conversation> > .cache/touches.json`,
+  then `npm run review:extensions -- agent-theater --touches .cache/touches.json`:
+  the real panel draws them and saves `agent-theater-footsteps.png`.
 - The Cost dashboard: `npm run test:cost-dashboard` (WebKit, the fake Runner
   answering six weeks of hourly usage): added and allowed through the sheet;
   the total, the delta against the period before, the tiles, the chart and the

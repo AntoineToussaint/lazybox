@@ -1,4 +1,14 @@
 // Capture bundled listings with the same WebKit app and fake Runner as the extension UI suite.
+//
+//   --review            save each surface under .cache/extension-review/ instead of its listing image
+//   --inspect           the same, in a visible browser that pauses on each
+//   --light             the light theme
+//   --touches FILE      draw Agent Theater's Footsteps map from recorded touches,
+//                       {agents: [{id, name}], touches: [{sequence, path, agentId, kind, at}]}
+//                       (scripts/conversation-touches.mjs writes one from a real
+//                       conversation), and save it as agent-theater-footsteps.png
+//   --width N           the window's width for that drawing (default 1280; the
+//                       app's desktop layout needs about 900)
 import {createServer, testViteCache} from './fixtures/vite-cache.mjs';
 import {webkit, expect} from './fixtures/playwright.mjs';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
@@ -12,7 +22,12 @@ const inspect = process.argv.includes('--inspect');
 const review = inspect || process.argv.includes('--review');
 const light = process.argv.includes('--light');
 const colorScheme = light ? 'light' : 'dark';
-const names = process.argv.slice(2).filter(arg => !['--review', '--inspect', '--light'].includes(arg));
+const args = process.argv.slice(2);
+/** The value after a named option, which is then not a bundled extension's name. */
+const option = name => { const at = args.indexOf(name); return at < 0 ? undefined : args.splice(at, 2)[1]; };
+const touchesFile = option('--touches'), width = Number(option('--width') || 1280);
+const recorded = touchesFile ? JSON.parse(await readFile(touchesFile, 'utf8')) : undefined;
+const names = args.filter(arg => !['--review', '--inspect', '--light'].includes(arg));
 const examples = await readdir(root);
 for (const id of names) if (!examples.includes(id)) throw new Error('Unknown bundled extension: '+id);
 const output = new URL(light ? '../.cache/extension-review/light/' : '../.cache/extension-review/', import.meta.url);
@@ -55,6 +70,12 @@ const walked = [
   ['root', 'read', 'services/ingest/queue/batch.go'], ['review', 'edit', 'parser/grammar.go'], ['tests', 'read', 'parser/regress/unicode_test.go'],
 ];
 conversation.touches = walked.map(([agentId, kind, path], index) => ({ sequence: index + 1, agentId, kind, path, atUnixMillis: Date.now() - (walked.length - index) * 9000 }));
+if (recorded) {
+  // As the panel sees it at the end of the walk: the last touch is now.
+  const shift = Date.now() - Math.max(...recorded.touches.map(touch => touch.at));
+  conversation.touches = recorded.touches.map(({ sequence, path, agentId, kind, at }) => ({ sequence, path, agentId, kind, atUnixMillis: at + shift }));
+  conversation.agents = [{ id: 'root', status: 'running' }, ...(recorded.agents || []).map(agent => ({ id: agent.id, parentId: 'root', name: agent.name || 'Agent', status: 'running' }))];
+}
 fixture.missions.seedPlanned({ title: 'Storage migration', tasks: [{ id: 'schema', title: 'Migrate the schema' }, { id: 'verify', title: 'Verify the restored data', dependsOn: ['schema'] }],
   attempts: [{ taskId: 'schema', status: 'running', sessionId: 'beta-session' }] });
 const server = await createServer({...testViteCache(import.meta.url), configFile:false, root:fileURLToPath(new URL('../apps/web',import.meta.url)),plugins:[react()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:fixture.url}}}});
@@ -113,9 +134,16 @@ try {
         await inner.getByLabel('Dependencies and constraints').fill('Agree on the saved draft format before changing the reader.');
       }
       if (id === 'agent-theater') {
-        await page.setViewportSize({ width: 1280, height: 1100 });
+        await page.setViewportSize({ width, height: 1100 });
         await page.getByRole('button', { name: 'Maximize Agent Theater', exact: true }).click();
-        await expect(inner.locator('#cast').getByText('Check parser compatibility', { exact: true })).toBeVisible();
+        if (!recorded) await expect(inner.locator('#cast').getByText('Check parser compatibility', { exact: true })).toBeVisible();
+        if (recorded && review) {
+          const map = inner.locator('#atlas');
+          await expect(inner.locator('#atlas-map')).toHaveAccessibleName(/touched in/);
+          await map.scrollIntoViewIfNeeded();
+          await map.screenshot({ path: fileURLToPath(new URL('agent-theater-footsteps.png', output)) });
+          console.log('agent-theater footsteps', fileURLToPath(new URL('agent-theater-footsteps.png', output)), await inner.locator('#atlas-map').getAttribute('aria-label'));
+        }
       }
       if (id === 'agent-board') await expect(inner.getByText('Depends on: Migrate the schema')).toBeVisible();
     }

@@ -5,37 +5,27 @@
 // the root at the centre. Reads are cool, edits are warm and stay warm; a
 // comet follows each agent from file to file and a ring names where it stands.
 // A view of the live touch ring, not a journal: what happened before the
-// panel opened is drawn without motion and never replayed. The list under
-// the map is its accessible twin.
-function createFootsteps(selectAgent, agentName) {
+// panel opened is drawn without motion and never replayed. Where things go is
+// decided in geometry.js; this file paints it. The canvas carries a sentence
+// that says what the map shows, and the list under it names the latest touches.
+function createFootsteps(selectAgent, agentName, motion) {
   const panel = document.querySelector('#atlas');
   const canvas = document.querySelector('#atlas-map');
   const ctx = canvas.getContext('2d');
   const list = document.querySelector('#atlas-list');
   const eventLabel = document.querySelector('#atlas-event');
   const selection = document.querySelector('#atlas-selection');
-  const motion = document.querySelector('#motion');
   const empty = document.querySelector('#atlas-empty');
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const MAX_STARS = 1200, FLARE_MS = 1600, TRAIL_MS = 6000, TRAVEL_MS = 900, STANDING_MS = 180_000;
   const stars = new Map(), walkers = new Map(), hues = new Map();
-  let trails = [], recent = [], lastSeq = -1, selected = '', frame = 0, hover = null, walks = 0;
-  let size = { w: 900, h: 360 }, colors = {}, plan = { root: '', groups: [], joints: [], links: [] }, stale = true;
+  let trails = [], recent = [], lastSeq = -1, selected = '', frame = 0, hover = null, described = null, walks = 0;
+  let size = { w: 900, h: 460 }, colors = {}, plan = layoutFootsteps([], size), stale = true;
 
   const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const readColors = () => { colors = { read: css('--accent') || '#8ab4ff', edit: css('--warn') || '#e8a33d', muted: css('--text-muted') || '#888', text: css('--text') || '#ddd', line: css('--line') || '#333', ground: css('--surface') || '#111' }; };
-  const animating = () => !reduced.matches && !document.hidden && panel.open && motion.getAttribute('aria-pressed') !== 'true';
+  const animating = () => !motion.still() && panel.open;
   const name = id => id === 'root' ? 'Main agent' : agentName(id) || 'An agent';
-  const short = path => { const parts = path.split('/'); return parts.length > 3 ? '…/' + parts.slice(-3).join('/') : path; };
-  const tail = (path, keep = 2) => { const parts = path.split('/'); return parts.length > keep ? '…/' + parts.slice(-keep).join('/') : path; };
-  // A folder's name on the map: whole when short, else its first and last steps, so two "tests" never read alike.
-  const clip = part => part.length > 20 ? part.slice(0, 17) + '…' : part;
-  const folder = path => {
-    const parts = path.split('/').map(clip);
-    if (parts.join('/').length <= 34 || parts.length < 3) return parts.join('/');
-    const two = parts[0] + '/' + parts[1] + '/…/' + parts[parts.length - 1];
-    return two.length <= 34 && parts.length > 3 ? two : parts[0] + '/…/' + parts[parts.length - 1];
-  };
+  const many = (count, one, more = one + 's') => `${count} ${count === 1 ? one : more}`;
   const ago = at => { const s = Math.max(0, Math.round((Date.now() - at) / 1000)); return s < 60 ? s + 's ago' : s < 3600 ? Math.floor(s / 60) + 'm ago' : Math.floor(s / 3600) + 'h ago'; };
   function hue(agentId) {
     if (agentId === 'root') return colors.read;
@@ -43,84 +33,27 @@ function createFootsteps(selectAgent, agentName) {
     return `hsl(${hues.get(agentId)} 85% ${lazybox.theme?.scheme === 'light' ? 40 : 68}%)`;
   }
 
-  // The map follows the folder tree of the touched files alone. The folders
-  // every file shares are the root; a chain of folders with nothing else in it
-  // is one step; each folder that holds touched files is a cluster. Clusters
-  // sit evenly around the map in tree order, so neighbours are siblings.
+  // The places come from geometry.js; a star drifts to a new one, or is put
+  // there when nothing may move.
   function layout() {
     stale = false;
-    const { w, h } = size, cx = w / 2, cy = h / 2, rx = Math.max(120, w / 2 - Math.min(205, w * 0.27)), ry = Math.max(70, h / 2 - 84);
-    const all = [...stars.values()];
-    if (!all.length) { plan = { root: '', groups: [], joints: [], links: [] }; return; }
-    const dirs = all.map(star => star.path.split('/').slice(0, -1));
-    let shared = dirs[0];
-    for (const dir of dirs) { let i = 0; while (i < shared.length && dir[i] === shared[i]) i++; shared = shared.slice(0, i); }
-    const top = { name: shared.join('/'), children: new Map(), files: [] };
-    all.forEach((star, index) => {
-      let node = top;
-      for (const part of dirs[index].slice(shared.length)) {
-        if (!node.children.has(part)) node.children.set(part, { name: part, children: new Map(), files: [] });
-        node = node.children.get(part);
-      }
-      node.files.push(star);
-    });
-    const squash = node => {
-      for (const [key, child] of node.children) {
-        let next = child;
-        while (!next.files.length && next.children.size === 1) { const only = [...next.children.values()][0]; only.name = next.name + '/' + only.name; next = only; }
-        node.children.set(key, next);
-        squash(next);
-      }
-    };
-    squash(top);
-    const weigh = node => { node.weight = (node.files.length ? node.files.length + 2 : 0) + [...node.children.values()].reduce((sum, child) => sum + weigh(child), 0); return node.weight; };
-    weigh(top);
-    const height = node => 1 + Math.max(0, ...[...node.children.values()].map(height));
-    const levels = height(top);
-    // Even spacing along the ellipse's edge, not by angle: a wide map would
-    // otherwise crowd its left and right tips.
-    const STEPS = 360, arc = [0];
-    for (let i = 1; i <= STEPS; i++) { const a = (i - 0.5) / STEPS * Math.PI * 2; arc.push(arc[i - 1] + Math.hypot(rx * Math.sin(a), ry * Math.cos(a))); }
-    const angleAt = share => {
-      const want = ((share % 1) + 1) % 1 * arc[STEPS];
-      let i = 1; while (i < STEPS && arc[i] < want) i++;
-      return -Math.PI / 2 + ((i - 1 + (want - arc[i - 1]) / (arc[i] - arc[i - 1] || 1)) / STEPS) * Math.PI * 2;
-    };
-    const groups = [], joints = [], links = [];
-    const spot = (share, reach) => { const a = angleAt(share); return { x: cx + Math.cos(a) * rx * reach, y: cy + Math.sin(a) * ry * reach, a }; };
-    const place = (node, from, to, level, parent, trail = '') => {
-      const path = node === top ? '' : trail ? trail + '/' + node.name : node.name;
-      const here = node === top ? { x: cx, y: cy, a: 0 } : spot((from + to) / 2, 0.5 * level / Math.max(1, levels - 1));
-      const branches = node.children.size + (node.files.length ? 1 : 0);
-      const joint = node === top || branches > 1 ? { ...here, label: node === top ? '' : node.name } : null;
-      const anchor = joint || parent;
-      if (joint && node !== top) { joints.push(joint); links.push([parent, joint]); }
-      let cursor = from;
-      const span = to - from;
-      if (node.files.length) {
-        const share = span * (node.files.length + 2) / node.weight, at = spot(cursor + share / 2, 1);
-        // The same folder said three ways, longest first: a label is shortened before it is moved off its side.
-        const parts = path.split('/').map(clip);
-        const said = path ? [...new Set([folder(path), parts.length > 2 ? parts[0] + '/…/' + parts[parts.length - 1] : folder(path), parts.length > 1 ? '…/' + parts[parts.length - 1] : parts[0]])] : ['top level'];
-        const group = { ...at, labels: said, files: node.files, reach: 9 * Math.sqrt(node.files.length) + 4 };
-        groups.push(group); links.push([anchor, group]);
-        // A sunflower of stars around the cluster's centre, in the order found.
-        node.files.forEach((star, index) => {
-          const r = node.files.length === 1 ? 0 : 9 * Math.sqrt(index + 0.6), t = index * 2.399963;
-          star.tx = at.x + Math.cos(t) * r; star.ty = at.y + Math.sin(t) * r;
-          if (star.x === undefined || !animating()) { star.x = star.tx; star.y = star.ty; }
-        });
-        cursor += share;
-      }
-      for (const child of node.children.values()) { const share = span * child.weight / node.weight; place(child, cursor, cursor + share, level + 1, anchor, path); cursor += share; }
-    };
-    place(top, 0, 1, 0, null);
-    plan = { root: top.name, groups, joints, links, cx, cy };
-    // For a test: how many clusters there are, and how much of the map's width they span.
-    const xs = groups.map(group => group.x);
-    canvas.dataset.groups = String(groups.length);
-    canvas.dataset.spread = groups.length > 1 ? ((Math.max(...xs) - Math.min(...xs)) / w).toFixed(2) : '0';
-    canvas.dataset.first = Math.round(all[0].tx) + ',' + Math.round(all[0].ty);
+    plan = layoutFootsteps([...stars.keys()], size);
+    for (const [path, at] of plan.at) {
+      const star = stars.get(path);
+      star.tx = at.x; star.ty = at.y;
+      if (star.x === undefined || !animating()) { star.x = at.x; star.y = at.y; }
+    }
+    if (!described) describe(null);
+  }
+  // Agents whose last touch is recent enough to say where they stand.
+  const standing = () => [...walkers].filter(([, star]) => stars.get(star.path) === star && star.x !== undefined && Date.now() - star.at < STANDING_MS);
+  const folded = () => plan.folded ? `${many(plan.folded, 'folder')} ${plan.folded === 1 ? 'is' : 'are'} drawn inside ${plan.folded === 1 ? 'its' : 'their'} parent to fit the map.` : '';
+  // What the picture shows, in words: a canvas says nothing by itself.
+  function summarize() {
+    const here = standing().map(([agentId]) => markName(name(agentId)));
+    const summary = !stars.size ? 'No file activity yet.'
+      : `${many(stars.size, 'file')} touched in ${many(plan.groups.length + plan.folded, 'folder')}${plan.root ? ' under ' + plan.root : ''}.${folded() && ' ' + folded()}${here.length ? ' Working here now: ' + here.join(', ') + '.' : ''}`;
+    if (canvas.getAttribute('aria-label') !== summary) canvas.setAttribute('aria-label', summary);
   }
 
   function reset() {
@@ -135,10 +68,9 @@ function createFootsteps(selectAgent, agentName) {
   function observe(next, changed) {
     if (changed) reset();
     const touches = next.touches || [];
-    const top = touches.length ? touches[touches.length - 1].sequence : 0;
+    // A sequence only grows, also across a Runner restart: every one past the last drawn is new.
+    const top = touches.at(-1)?.sequence || 0;
     const baseline = lastSeq < 0;
-    // The Runner's count starts over when it restarts: what it holds is new.
-    if (top < lastSeq) lastSeq = 0;
     const now = performance.now(), lively = animating();
     let latest = null;
     for (const touch of touches) {
@@ -166,7 +98,7 @@ function createFootsteps(selectAgent, agentName) {
     lastSeq = Math.max(lastSeq, top, 0);
     recent = touches.slice(-8).reverse();
     if (latest) say(eventLabel, `${name(latest.agentId)} ${latest.kind === 'edit' ? 'changed' : 'read'} ${latest.path}`);
-    if (baseline && stars.size) say(eventLabel, `${stars.size} ${stars.size === 1 ? 'file' : 'files'} touched before you opened this. New activity will animate.`);
+    if (baseline && stars.size) say(eventLabel, `${many(stars.size, 'file')} touched before you opened this. New activity will animate.`);
     canvas.dataset.stars = String(stars.size);
     canvas.dataset.walks = String(walks);
     empty.hidden = stars.size > 0;
@@ -185,7 +117,7 @@ function createFootsteps(selectAgent, agentName) {
         row.className = 'atlas-row';
         row.dataset.kind = touch.kind;
         row.dataset.agent = touch.agentId;
-        const path = document.createElement('span'); path.className = 'atlas-path'; path.textContent = short(touch.path); path.title = touch.path;
+        const path = document.createElement('span'); path.className = 'atlas-path'; path.textContent = pathTail(touch.path, 3); path.title = touch.path;
         const who = document.createElement('span'); who.className = 'atlas-who';
         row.append(path, who);
         row.addEventListener('click', () => {
@@ -208,35 +140,36 @@ function createFootsteps(selectAgent, agentName) {
 
   // One line each, cut with an ellipsis: the whole text is the tooltip.
   const say = (node, text) => { node.textContent = text; node.title = text; };
+  // The line under the map: the file pointed at, else what the map leaves out.
   function describe(star) {
-    say(selection, star ? `${star.path} · ${star.count} ${star.count === 1 ? 'touch' : 'touches'} · last ${star.kind === 'edit' ? 'changed' : 'read'} by ${name(star.agent)}` : '');
+    described = star;
+    say(selection, star ? `${star.path} · ${many(star.count, 'touch', 'touches')} · last ${star.kind === 'edit' ? 'changed' : 'read'} by ${name(star.agent)}` : folded());
   }
 
   function draw() {
     frame = 0;
     if (stale) layout();
+    summarize();
     const now = performance.now(), lively = animating(), { w, h } = size;
     ctx.clearRect(0, 0, w, h);
     ctx.shadowBlur = 0;
     const font = getComputedStyle(document.body).fontFamily || 'sans-serif';
     // Words never sit on other words: each claims its box, a later one moves or goes unsaid.
     const taken = [], blobs = [];
-    const fits = box => box.x >= 2 && box.x + box.w <= w - 2 && box.y >= 2 && box.y + box.h <= h - 2 &&
-      !taken.some(o => box.x < o.x + o.w && o.x < box.x + box.w && box.y < o.y + o.h && o.y < box.y + box.h) &&
-      !blobs.some(o => { const nx = Math.max(box.x, Math.min(o.x, box.x + box.w)), ny = Math.max(box.y, Math.min(o.y, box.y + box.h)); return (o.x - nx) ** 2 + (o.y - ny) ** 2 < o.r * o.r; });
+    const bounds = { left: 2, top: 2, right: w - 2, bottom: h - 2 };
+    // Writes text at the first of spots [x, y, align] that is free, and says which one it took.
     const write = (text, spots, color, weight = '500', sizePx = 11) => {
       ctx.font = `${weight} ${sizePx}px ${font}`;
       const width = ctx.measureText(text).width;
-      for (const [x, y, align] of spots) {
-        const box = { x: (align === 'right' ? x - width : align === 'center' ? x - width / 2 : x) - 3, y: y - sizePx / 2 - 3, w: width + 6, h: sizePx + 6 };
-        if (!fits(box)) continue;
-        taken.push(box);
-        ctx.textAlign = align; ctx.textBaseline = 'middle';
-        ctx.lineJoin = 'round'; ctx.lineWidth = 3.5; ctx.strokeStyle = colors.ground; ctx.globalAlpha = 1; ctx.strokeText(text, x, y);
-        ctx.fillStyle = color; ctx.fillText(text, x, y);
-        return { x, y, align, box, moved: spots.indexOf(spots.find(spot => spot[0] === x && spot[1] === y)) > 0 };
-      }
-      return null;
+      const boxes = spots.map(([x, y, align]) => ({ x: (align === 'right' ? x - width : align === 'center' ? x - width / 2 : x) - 3, y: y - sizePx / 2 - 3, w: width + 6, h: sizePx + 6 }));
+      const index = firstFit(boxes, bounds, taken, blobs);
+      if (index < 0) return null;
+      const [x, y, align] = spots[index], box = boxes[index];
+      taken.push(box);
+      ctx.textAlign = align; ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round'; ctx.lineWidth = 3.5; ctx.strokeStyle = colors.ground; ctx.globalAlpha = 1; ctx.strokeText(text, x, y);
+      ctx.fillStyle = color; ctx.fillText(text, x, y);
+      return { x, y, align, box, index };
     };
     let alive = false;
     // Stars drift to their place when the tree makes room for a new file.
@@ -311,41 +244,47 @@ function createFootsteps(selectAgent, agentName) {
       }
     }
     // Where each agent stands: a ring on its last file, while the touch is recent.
-    const standing = [...walkers].filter(([, star]) => stars.get(star.path) === star && star.x !== undefined && Date.now() - star.at < STANDING_MS);
-    for (const [agentId, star] of standing) {
+    const here = standing();
+    for (const [agentId, star] of here) {
       ctx.globalAlpha = 1; ctx.strokeStyle = hue(agentId); ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(star.x, star.y, 9, 0, Math.PI * 2); ctx.stroke();
     }
     // The words, most useful first: the folders, then who stands where, then the root.
     for (const group of plan.groups) blobs.push({ x: group.x, y: group.y, r: group.reach + 4 });
-    for (const [, star] of standing) blobs.push({ x: star.x, y: star.y, r: 11 });
+    for (const [, star] of here) blobs.push({ x: star.x, y: star.y, r: 11 });
     for (const group of plan.groups) {
       const out = Math.atan2(group.y - plan.cy, group.x - plan.cx), reach = group.reach + 13;
       const side = Math.cos(out) > 0.25 ? 'left' : Math.cos(out) < -0.25 ? 'right' : 'center';
-      const count = group.files.length > 1 ? `  ${group.files.length}` : '';
+      const count = group.folders > 1 ? `  ${group.count} in ${group.folders} folders` : group.count > 1 ? `  ${group.count}` : '';
       const lift = Math.sin(out) < 0 ? -1 : 1;
       // Just outside the cluster first; then farther out in tiers, so neighbours stack instead of colliding.
       const spots = [];
       for (const tier of [0, 18, 36, 54]) spots.push([group.x + Math.cos(out) * (reach + tier * Math.abs(Math.cos(out))), group.y + Math.sin(out) * reach + lift * tier * (side === 'center' ? 1 : 0.9), side]);
       let put = null;
       for (const label of group.labels) if ((put = write(label + count, spots, colors.text, '600'))) break;
-      // Only when no wording fits on its own side does a label cross to another.
-      put ||= write(group.labels[group.labels.length - 1] + count, [[group.x, group.y + lift * (reach + 2), 'center'], [group.x, group.y - lift * (reach + 2), 'center'], [group.x + reach, group.y, 'left'], [group.x - reach, group.y, 'right']], colors.text, '600');
-      if (put?.moved && spots.some(spot => spot[0] === put.x && spot[1] === put.y)) {
-        // A label moved away from its cluster is tied back to it.
+      // A label moved out along its own side is tied back to its cluster. Only
+      // when no wording fits there does it go inside the track, where there is
+      // room, or cross to another side.
+      const tied = put && put.index > 0;
+      const within = [0, 16, 32].map(tier => [group.x - Math.cos(out) * (reach + tier), group.y - Math.sin(out) * (reach + tier), side === 'left' ? 'right' : side === 'right' ? 'left' : 'center']);
+      put ||= write(group.labels.at(-1) + count, [...within, [group.x, group.y + lift * (reach + 2), 'center'], [group.x, group.y - lift * (reach + 2), 'center'], [group.x + reach, group.y, 'left'], [group.x - reach, group.y, 'right']], colors.text, '600');
+      if (tied) {
         const edge = put.align === 'left' ? put.box.x : put.align === 'right' ? put.box.x + put.box.w : put.x;
         ctx.globalAlpha = 0.45; ctx.strokeStyle = colors.muted; ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(group.x + Math.cos(out) * group.reach, group.y + Math.sin(out) * group.reach); ctx.lineTo(edge, put.y - lift * 8); ctx.stroke();
       }
     }
-    for (const [agentId, star] of standing) {
-      const label = name(agentId).replace(/^Unnamed agent · /, 'agent '), text = label.length > 24 ? label.slice(0, 23) + '…' : label;
+    for (const [agentId, star] of here) {
+      const label = markName(name(agentId)), text = label.length > 24 ? label.slice(0, 23) + '…' : label;
+      // Toward the centre first: the outside belongs to the folders' names.
+      const dx = plan.cx - star.x, dy = plan.cy - star.y, far = Math.hypot(dx, dy) || 1, align = Math.abs(dx) < far * 0.35 ? 'center' : dx > 0 ? 'left' : 'right';
       write(text, [
+        ...[20, 36, 52, 68, 84].map(step => [star.x + dx / far * step, star.y + dy / far * step, align]),
         [star.x + 13, star.y - 12, 'left'], [star.x - 13, star.y - 12, 'right'], [star.x + 13, star.y + 13, 'left'], [star.x - 13, star.y + 13, 'right'],
         [star.x + 13, star.y - 26, 'left'], [star.x - 13, star.y - 26, 'right'], [star.x + 13, star.y + 27, 'left'], [star.x - 13, star.y + 27, 'right'],
       ], hue(agentId), '600', 10.5);
     }
-    if (plan.groups.length) write(plan.root ? tail(plan.root, 2) : 'workspace', [[plan.cx, plan.cy - 12, 'center'], [plan.cx, plan.cy + 13, 'center']], colors.muted, '600', 10.5);
+    if (plan.groups.length) write(plan.root ? pathTail(plan.root, 2) : 'workspace', [[plan.cx, plan.cy - 12, 'center'], [plan.cx, plan.cy + 13, 'center']], colors.muted, '600', 10.5);
     ctx.globalAlpha = 1;
     if (alive && lively) frame = requestAnimationFrame(draw);
   }
@@ -388,9 +327,8 @@ function createFootsteps(selectAgent, agentName) {
     for (const star of stars.values()) star.x = undefined; // a resize is not a drift
     schedule();
   }).observe(canvas);
-  for (const target of [reduced, null]) (target || document).addEventListener(target ? 'change' : 'visibilitychange', schedule);
+  motion.onChange(schedule);
   panel.addEventListener('toggle', schedule);
-  motion.addEventListener('click', () => setTimeout(schedule));
   // Lazybox decides whether its sheet opens (not twice for one request, and an
   // older app has no such call): either way the person is told where it is.
   const elsewhere = () => { document.querySelector('#atlas-elsewhere').hidden = false; };

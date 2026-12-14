@@ -2,6 +2,10 @@
 // list and Alt+↑/↓, including prompts in history that is not mounted yet.
 import {testViteCache} from './fixtures/vite-cache.mjs';
 import {createServer} from './fixtures/vite-cache.mjs';
+import {build,preview} from 'vite';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import react from '@vitejs/plugin-react';
 import {webkit,expect} from './fixtures/playwright.mjs';
 import {fileURLToPath} from 'node:url';
@@ -28,7 +32,7 @@ channel.complete();
 const root=fileURLToPath(new URL('../apps/web',import.meta.url));
 const server=await createServer({...testViteCache(import.meta.url),configFile:false,root,logLevel:'warn',plugins:[react(),monacoVimCompat()],server:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:fixture.url}}}});
 await server.listen();
-let browser;
+let browser,built,out;
 try{
  browser=await webkit.launch({headless:true});
  const page=await browser.newPage({viewport:{width:1300,height:850}});page.setDefaultTimeout(30000);
@@ -142,4 +146,33 @@ try{
  await rail.getByRole('button',{name:/^Prompt 20:/}).click();await atTop('Question 19:');
  await drainPageErrors(errors);assert.deepEqual(errors,[]);
  console.log(`PASS: opaque prompts chip, search box inside a taller-resizable list, resizable windows (not confirmations); prompt rail (${turns} markers), searchable prompt list with Enter, Alt+↑/↓ from the chat and an empty composer (not over a draft), jumping into unmounted history.`);
-}finally{await browser?.close();await server.close();await fixture.close();}
+
+ // The built app, as the installed one runs it. In development React runs each
+ // effect twice on mount, and the second run finds the pane this component is
+ // a sibling of, so only a build shows a prompt that measured before its pane
+ // was there. Coming back to a workspace mounts the chat with its conversation
+ // already read: the pinned prompt must follow the view at once, not sit on
+ // the first prompt until the next message.
+ await page.close();
+ Object.assign(session,{closed:false,status:'done'});
+ out=await mkdtemp(join(tmpdir(),'lazybox-prompts-'));
+ await build({configFile:false,root,logLevel:'warn',plugins:[react(),monacoVimCompat()],build:{outDir:out,emptyOutDir:true}});
+ built=await preview({configFile:false,root,build:{outDir:out},preview:{host:'127.0.0.1',port:0,proxy:{'/lazybox.bench.v1.RunnerService/':{target:fixture.url}}}});
+ const app=await browser.newPage({viewport:{width:1300,height:850}});app.setDefaultTimeout(30000);
+ const builtErrors=[];await collectPageErrors(app, builtErrors);
+ await app.goto(`http://127.0.0.1:${built.httpServer.address().port}/?view=workspace&collection=alpha&session=${session.id}#token=${fixture.token}`);
+ const builtPane=app.locator('.messages:visible'),builtSticky=app.locator('.pinned-prompt');
+ await expect(builtPane).toContainText('Long answer part 69',{timeout:60000});
+ await expect(builtSticky).toContainText('Question 59:');
+ const workspace=name=>app.locator('.workspace-link').filter({hasText:name});
+ await workspace('Beta release').click();
+ await expect(app.getByText('Long answer part 69').first()).toBeHidden();
+ await workspace('Alpha feature').click();
+ await expect(builtPane).toContainText('Long answer part 69',{timeout:60000});
+ await expect(builtSticky).toContainText('Question 59:');
+ // It still follows the view: a prompt scrolled above the top becomes the pinned one.
+ await builtSticky.click();
+ await expect(builtSticky).toContainText('Question 58:');
+ await drainPageErrors(builtErrors);assert.deepEqual(builtErrors,[]);
+ console.log('PASS: in the built app, the pinned prompt follows the view after leaving the workspace and coming back');
+}finally{await browser?.close();await built?.httpServer.close();await server.close();await fixture.close();if(out)await rm(out,{recursive:true,force:true});}

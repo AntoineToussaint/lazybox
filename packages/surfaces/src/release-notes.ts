@@ -9,6 +9,14 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-14.3',
+    date: '2026-12-14',
+    title: 'The pinned prompt, after you come back',
+    items: [
+      { title: 'The prompt pinned above a conversation follows the view again', body: 'Coming back to a workspace could leave the pinned prompt on the conversation\'s first prompt, whatever you scrolled to, until the next message arrived. It now shows the prompt for the part in view as soon as the conversation is back.' },
+    ],
+  },
+  {
     id: '2026-12-14.2',
     date: '2026-12-14',
     title: 'Sync models',

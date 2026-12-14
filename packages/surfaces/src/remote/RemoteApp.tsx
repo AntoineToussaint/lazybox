@@ -264,13 +264,18 @@ function PhoneConversation({ sessionId, commandId, device, collections, go }: { 
     return () => { control.abort(); clearInterval(timer); };
   }, [api, sessionId, !!live]);
   const session = live || fetched;
-  const commands = useConversationCommands(sessionId);
+  const { commands, loaded: commandsLoaded } = useConversationCommands(sessionId);
+  // The conversation appears once what goes above its end is known: its first
+  // turns (or that there are none) and its commands strip. Shown earlier, a
+  // question's Send answer moved under the person's thumb as they arrived.
+  const settled = commandsLoaded && (transcript.messages.length > 0 || !transcript.loading || !!transcript.error);
   useMarkViewed(commandId ? undefined : session);
   const [visible, setVisible] = useState(60);
   const end = useRef<HTMLDivElement>(null);
   const pane = useRef<HTMLDivElement>(null);
   const count = transcript.messages.length + (session?.pending.length || 0);
-  useEffect(() => { if (!commandId) end.current?.scrollIntoView({ block: 'end' }); }, [count, commandId]);
+  // The end once it is there, and with each new message or request.
+  useEffect(() => { if (!commandId && settled) end.current?.scrollIntoView({ block: 'end' }); }, [count, commandId, settled]);
   const agentName = agentTitle(session?.provider || info?.profiles.find(p => p.id === session?.profileId)?.provider, info?.profiles);
   const respond = device.grants.includes('respond'), start = device.grants.includes('start');
   const workspace = collections.find(value => value.id === session?.collectionId)?.name || '';
@@ -294,11 +299,12 @@ function PhoneConversation({ sessionId, commandId, device, collections, go }: { 
       </header>
       <PinnedPrompt messages={transcript.messages} paneRef={pane}/>
     </div>
-    <CommandStrip commands={commands} onOpen={command => go({ session: sessionId, command })}/>
+    {settled && <CommandStrip commands={commands} onOpen={command => go({ session: sessionId, command })}/>}
     <div className="remote-transcript" ref={pane}>
       {transcript.error && <p className="remote-error" role="alert">Conversation could not be loaded. {transcript.error} <button onClick={transcript.retry}>Retry</button></p>}
       {error && !session && <p className="remote-error" role="alert">{error}</p>}
-      {transcript.loading && !transcript.messages.length && <ConversationLoading replay={transcript.replay}/>}
+      {!settled && <ConversationLoading replay={transcript.replay}/>}
+      {settled && <>
       <MessageList conversationId={`remote:${device.id}:${session?.conversationId || sessionId}`} key={sessionId} messages={transcript.messages} visible={visible} agentName={agentName} onShowEarlier={() => setVisible(value => value + 60)} loadingEarlier={transcript.partial}/>
       {session?.fault && <p className="remote-error" role="alert">{session.fault}</p>}
       {session?.pending.map(request => request.type === 'terminal_handoff'
@@ -311,6 +317,7 @@ function PhoneConversation({ sessionId, commandId, device, collections, go }: { 
         ? <RequestCard key={request.requestId} request={request} api={api} session={session.id} onError={setError} agentName={agentName} confirmAllow={confirmAllow} remote/>
         : <p key={request.requestId} className="remote-hint">The agent is waiting for an answer. This phone can only read; answer on your computer.</p>)}
       {session && !session.closed && status.tone === 'busy' && <div className="remote-activity" aria-hidden="true"><LiveIndicator tone="busy"/>{status.text}</div>}
+      </>}
       <div ref={end}/>
     </div>
     {error && session && <p className="remote-error remote-floating" role="alert">{error}<button aria-label="Dismiss" onClick={() => setError('')}>×</button></p>}

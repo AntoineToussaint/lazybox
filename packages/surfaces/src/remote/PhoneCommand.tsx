@@ -6,16 +6,23 @@ import { Icon } from '../Icons';
 import { phoneCommands } from './commands';
 
 /** A conversation's commands (its own and its workspace's runs), kept current while shown. */
-export function useConversationCommands(sessionId: string): CommandStatus[] {
+/**
+ * A conversation's commands, and whether the first answer came (or failed):
+ * until then the strip's place under the header is unknown, so the
+ * conversation waits for it rather than moving under the person's thumb.
+ */
+export function useConversationCommands(sessionId: string): { commands: CommandStatus[]; loaded: boolean } {
   const { api } = useRunner();
-  const [commands, setCommands] = useState<CommandStatus[]>([]);
+  const [state, setState] = useState<{ commands: CommandStatus[]; loaded: boolean }>({ commands: [], loaded: false });
   useEffect(() => {
     const control = new AbortController();
-    const load = () => void api.listCommands({ sessionId }, { signal: control.signal, timeoutMs: 10000 }).then(result => { if (!control.signal.aborted) setCommands(result.commands); }, () => {});
+    const load = () => void api.listCommands({ sessionId }, { signal: control.signal, timeoutMs: 10000 }).then(
+      result => { if (!control.signal.aborted) setState({ commands: result.commands, loaded: true }); },
+      () => { if (!control.signal.aborted) setState(current => current.loaded ? current : { ...current, loaded: true }); });
     load(); const timer = setInterval(load, 4000);
     return () => { control.abort(); clearInterval(timer); };
   }, [api, sessionId]);
-  return commands;
+  return state;
 }
 
 /** Under a conversation's header: the commands its agent runs, live ones first; a tap follows one's output. */

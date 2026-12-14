@@ -54,7 +54,10 @@ Hub's device identity in [device experience](DEVICE_EXPERIENCE.md).
    how. Android Chrome needs nothing more.
 7. **A command's output.** A conversation lists its commands under the header,
    live ones first; one opens the computer's console view (search, folds, text
-   size), following new output. A phone reads output; it cannot stop or rerun.
+   size), following new output. A phone reads output; it cannot stop or rerun. The
+   conversation itself appears once its first turns and this list are in:
+   shown earlier, a question's **Send answer** moved under the person's thumb
+   as the list arrived above it.
 8. **Settings → Devices** lists each paired phone with its grants, fingerprint,
    paired date and last seen ("Active now"), whether its notifications are on
    and for what, a **Send test**, and **Revoke**, which signs the phone out at

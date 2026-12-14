@@ -90,3 +90,20 @@ func TestSpawnedThreadReportsNicknameRoleAndParent(t *testing.T) {
 		t.Fatal("unrelated thread was treated as a sub-agent")
 	}
 }
+
+func TestCollaborationFollowupsDoNotChangeSpawnLineage(t *testing.T) {
+	for _, tool := range []string{"sendInput", "wait", "closeAgent", "resumeAgent"} {
+		raw, _ := json.Marshal(map[string]any{"item": map[string]any{
+			"type": "collabAgentToolCall", "tool": tool, "senderThreadId": "main",
+			"agentsStates": map[string]any{"child": map[string]string{"status": "running"}},
+		}})
+		events := collaborationEvents(raw, "main")
+		if len(events) != 1 || events[0].ParentAgentID != "" {
+			t.Errorf("%s claimed spawn lineage: %+v", tool, events)
+		}
+	}
+	spawn := collaborationEvents(json.RawMessage(`{"item":{"type":"collabAgentToolCall","tool":"spawnAgent","senderThreadId":"parent","receiverThreadIds":["child"]}}`), "main")
+	if len(spawn) != 1 || spawn[0].ParentAgentID != "codex:parent" {
+		t.Fatalf("nested spawn lost parent: %+v", spawn)
+	}
+}

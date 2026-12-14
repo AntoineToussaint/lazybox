@@ -5,6 +5,8 @@ import type { CommandNavigator } from './CommandCenter';
 import { showMissionsPage, useNavigationRequests } from './navigate-requests';
 import { openArtifact } from './artifact-events';
 import type { PanelModule } from './PanelRegistry';
+import type { ExtensionPanelChoice } from './PanelRegistry';
+import type { ExtensionPanelLink } from './extension-panels';
 import type { Workbench } from './workbench';
 import type { ViewTarget } from './workspace-model';
 import type { RunnerTarget } from './runner-directory';
@@ -29,6 +31,8 @@ type Commands = {
   selectWorkspace(target: ViewTarget): void;
   hasCostDashboard: boolean;
   openCostDashboard(): void;
+  extensionPanels: ExtensionPanelLink[];
+  openExtensionPanel(choice: ExtensionPanelChoice): void;
   showPanel(kind: string): void;
   showRun(target: ViewTarget): void;
   openSettings(tab: string): void;
@@ -86,6 +90,8 @@ export function useWorkspaceCommands(commands: Commands): CommandNavigator {
   return useMemo(() => ({
     collections: commands.collections, current: commands.selection, workbench: commands.workbench, panels: commands.missionOpen ? [] : panels, windows: commands.windows,
     goTo, showPanel: (kind: string) => latest.current.showPanel(kind),
+    extensionPanels: commands.missionOpen ? [] : commands.extensionPanels,
+    openExtensionPanel: (choice: ExtensionPanelChoice) => latest.current.openExtensionPanel(choice),
     openSettings: commands.main ? (tab: string) => latest.current.openSettings(tab) : undefined,
-  }), [commands.collections, commands.selection, commands.workbench, panels, commands.main, commands.missionOpen, windowsKey]);
+  }), [commands.collections, commands.selection, commands.workbench, panels, commands.extensionPanels, commands.main, commands.missionOpen, windowsKey]);
 }

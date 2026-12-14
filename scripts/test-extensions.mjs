@@ -1,3 +1,4 @@
+import { theaterAgents } from './fixtures/agent-theater.mjs';
 import { checkMissionPlanning } from './fixtures/mission-planning.mjs';
 // Fixture only: sandboxed panel extensions (EXTENSIONS.md). From an empty
 // Extensions panel, the person adds the Agent board example, reads exactly
@@ -119,7 +120,8 @@ async function scenario(browser, scheme, full) {
     ]);
     await expect(catalog.getByRole('listitem', { name: 'Mischief' })).toHaveCount(0);
     await expect(catalog.getByRole('listitem', { name: 'Subscription Management', exact: true })).toBeVisible();
-    await expect(catalog.locator(':scope > li')).toHaveCount(6);
+    await expect(catalog.getByRole('listitem', { name: 'Agent Theater', exact: true })).toBeVisible();
+    await expect(catalog.locator(':scope > li')).toHaveCount(7);
     await expect(catalog.getByRole('listitem', { name: /Runner Radar|Release Watch/ })).toHaveCount(0);
     await status.selectOption('all');
     await category.selectOption('');
@@ -686,12 +688,307 @@ async function diskCleanup(browser) {
   await f.extensions.handle('RemoveExtension', { id: 'bystander' });
 }
 
+async function extensionPanelDiscovery(browser) {
+  // Any installed extension, with multiple panels; no special case for a bundled ID.
+  const manifest = `lazybox: 1\nname: Project Tools\nversion: 1.0.0\npanels:\n  - id: overview\n    title: Project Overview\n    entry: overview.html\n  - id: details\n    title: Build Details\n    entry: details.html\ngrants: []\nnetwork: []\n`;
+  await f.extensions.addFolder('project-tools', {
+    'extension.yaml': manifest,
+    'overview.html': '<!doctype html><h1>Project overview content</h1>',
+    'details.html': '<!doctype html><h1>Build details content</h1>',
+  });
+  await f.extensions.handle('ApproveExtension', { id: 'project-tools', grants: [] });
+  const page = await browser.newPage();
+  const errors = []; await collectPageErrors(page, errors);
+  await page.goto(url);
+  const openFromMenu = async name => {
+    await page.locator('summary[aria-label="Panels"]').click();
+    await page.locator('.panels-menu').getByRole('button', { name: `Open ${name}`, exact: true }).click();
+  };
+  await openFromMenu('Project Overview');
+  await expect((await inner(page, 'overview.html')).getByRole('heading', { name: 'Project overview content' })).toBeVisible();
+  await openFromMenu('Build Details');
+  await expect((await inner(page, 'details.html')).getByRole('heading', { name: 'Build details content' })).toBeVisible();
+  await expect(page.locator('iframe.extension-frame')).toHaveCount(2);
+  // Search by extension name; each of its panels has a separate, named result.
+  await page.keyboard.press('Meta+k');
+  const palette = page.getByRole('dialog', { name: 'Command palette' });
+  await palette.getByRole('combobox', { name: 'Search commands' }).fill('Project Tools');
+  await expect(palette.getByRole('option', { name: /Open Build Details/ })).toBeVisible();
+  await palette.getByRole('option', { name: /Open Project Overview/ }).click();
+  await expect(page.locator('iframe.extension-frame')).toHaveCount(2);
+  // Identity survives reload: reopening the first must not overwrite the second or add a duplicate.
+  await page.reload();
+  await expect(page.locator('iframe.extension-frame')).toHaveCount(2);
+  await openFromMenu('Build Details');
+  await expect(page.locator('iframe.extension-frame')).toHaveCount(2);
+  await expect((await inner(page, 'overview.html')).getByRole('heading')).toHaveText('Project overview content');
+  const addMenu = page.locator('.dock-add-menu').first();
+  await addMenu.locator('summary').click();
+  await addMenu.getByRole('button', { name: 'Open Build Details', exact: true }).click();
+  await expect(page.locator('iframe.extension-frame')).toHaveCount(2);
+  // Review state retains old approved access and remains directly launchable.
+  await f.extensions.writeFile('project-tools', 'extension.yaml', manifest.replace('grants: []', 'grants: [read:sessions]'));
+  await openFromMenu('Project Overview');
+  await expect(page.locator('iframe.extension-frame')).toHaveCount(2);
+  // Removing a named panel must not silently show another panel in its place.
+  await f.extensions.writeFile('project-tools', 'extension.yaml', manifest.replace('  - id: details\n    title: Build Details\n    entry: details.html\n', ''));
+  await expect(page.getByRole('status').filter({ hasText: 'The panel you opened is no longer available in Project Tools.' })).toBeVisible();
+  await page.locator('summary[aria-label="Panels"]').click();
+  await expect(page.locator('.panels-menu').getByRole('button', { name: 'Open Build Details', exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await f.extensions.handle('RemoveExtension', { id: 'project-tools' });
+  await page.locator('summary[aria-label="Panels"]').click();
+  await expect(page.locator('.panels-menu').getByRole('button', { name: 'Open Project Overview', exact: true })).toHaveCount(0);
+  await drainPageErrors(errors);
+  assert.deepEqual(errors, [], 'no page errors while discovering and reopening installed extension panels');
+  await page.close();
+}
+
+async function agentTheater(browser) {
+  const chat = f.sessions.find(s => s.id === 'alpha-session');
+  const journal = f.openEvents(chat.id);
+  const reportAgent = (agentId, parentAgentId, name, prompt) => journal.push({
+    type: 'agent_status', agentId, parentAgentId, name, agentKind: 'local_agent', status: 'running',
+    providerDataJson: Buffer.from(JSON.stringify({ prompt })).toString('base64'),
+  });
+  reportAgent('child-review', 'root', 'Check the parser', 'Review the input format for compatibility.');
+  const page = await browser.newPage();
+  const errors = []; await collectPageErrors(page, errors);
+  await page.goto(url);
+  await f.power.waitForWindow();
+  await page.locator('summary[aria-label="Panels"]').click();
+  await page.getByRole('button', { name: 'New Extensions panel', exact: true }).click();
+  const row = page.getByRole('listitem', { name: 'Agent Theater', exact: true });
+  await row.getByRole('button', { name: 'Install' }).click();
+  await page.getByRole('dialog', { name: 'Allow Agent Theater?' }).getByRole('button', { name: 'Allow and turn on' }).click();
+  await page.getByRole('region', { name: 'Agent Theater details' }).getByRole('button', { name: 'Open Agent Theater', exact: true }).click();
+  // Installed panels are everyday workspace tools: close it, then reopen without visiting management.
+  await page.getByRole('button', { name: 'Close Agent Theater panel', exact: true }).click();
+  await page.locator('summary[aria-label="Panels"]').click();
+  await page.locator('.panels-menu').getByRole('button', { name: 'Open Agent Theater', exact: true }).click();
+  await expect(page.locator('iframe.extension-frame')).toHaveCount(1);
+  await page.keyboard.press('Meta+k');
+  const palette = page.getByRole('dialog', { name: 'Command palette' });
+  await palette.getByRole('combobox', { name: 'Search commands' }).fill('Agent Theater');
+  await palette.getByRole('option', { name: /Open Agent Theater/ }).click();
+  await expect(page.locator('iframe.extension-frame')).toHaveCount(1);
+  const theater = page.frameLocator('iframe.extension-frame').frameLocator('iframe');
+  await expect(theater.locator('#network-map .network-node[data-agent="child-review"]')).toBeVisible();
+  await expect(theater.locator('.comet')).toHaveCount(0); // Opening a snapshot is not live traffic.
+  const first = chat.agents.find(a => a.id === 'child-review');
+  first.name = 'Check the parser';
+  first.brief = 'Review the input format for compatibility.';
+  first.agentType = 'Explore';
+  first.phase = 'tool';
+  first.tool = 'Bash';
+  first.detail = 'Scanning tokenizer.go for grammar drift.';
+  await theater.getByRole('button', { name: 'Check the parser — Working', exact: true }).click();
+  await expect(theater.locator('#brief')).toContainText(first.brief);
+  await expect(theater.locator('#detail-type')).toHaveText('Explore');
+  await expect(theater.locator('#detail-state')).toContainText('Working · Running Bash');
+  const workingNode = theater.locator('.network-node[data-agent="child-review"]');
+  await expect(workingNode.locator('..').locator('.node-activity')).toHaveText('Running Bash');
+  assert.equal(await workingNode.locator('..').locator('.node-pulse').evaluate(node => getComputedStyle(node).animationName), 'work-pulse');
+  first.phase = 'thinking';
+  await expect(workingNode.locator('..').locator('.node-activity')).toHaveText('Thinking');
+  await theater.getByRole('button', { name: 'Activity labels', exact: true }).click();
+  await expect(workingNode.locator('..').locator('.node-caption')).toHaveAttribute('display', 'none');
+  await theater.getByRole('button', { name: 'Activity labels', exact: true }).click();
+  await expect(workingNode.locator('..').locator('.node-caption')).toHaveAttribute('display', 'inline');
+  first.status = 'waiting_input';
+  await expect(workingNode.locator('..').locator('.node-activity')).toHaveText('Needs input');
+  assert.equal(await workingNode.locator('..').locator('.node-pulse').evaluate(node => getComputedStyle(node).animationName), 'none');
+  first.status = 'running'; first.phase = 'tool';
+  await expect(workingNode.locator('..').locator('.node-activity')).toHaveText('Running Bash');
+  await expect(theater.locator('#progress')).toContainText('Scanning tokenizer.go');
+  const child = { id: 'nested-review', parentId: first.id, name: 'Review regression coverage', kind: 'agent', status: 'running' };
+  // Claude child-start snapshots may have no turn timestamp.
+  chat.agents.push(child);
+  const nestedPrompt = 'Check which regression cases are missing.';
+  child.brief = nestedPrompt;
+  reportAgent(child.id, child.parentId, child.name, nestedPrompt);
+  await theater.getByRole('button', { name: 'Review regression coverage — Working', exact: true }).click();
+  await expect(theater.locator('.comet[data-kind="delegation"][data-from="child-review"][data-to="nested-review"]')).toHaveCount(1);
+  await expect(theater.locator('#parent')).toHaveText(first.name);
+  await expect(theater.locator('#brief')).toHaveText(nestedPrompt);
+  child.status = 'done';
+  child.outcome = 'Two regression cases are missing: empty input and a BOM-led file.';
+  await expect(theater.locator('#outcome')).toContainText('Two regression cases are missing');
+  await expect(theater.locator('.activity-ripple[data-kind="report"][data-agent="nested-review"]')).toHaveCount(1);
+  await expect(theater.locator('#network-event')).not.toContainText('→');
+  await expect(theater.locator('.comet')).toHaveCount(0);
+  first.detail = 'Checking a new case while another agent appears.';
+  await expect(theater.locator('.activity-ripple[data-agent="child-review"]')).toHaveCount(1);
+  chat.agents.push({ id: 'bad-parent', parentId: 'bad-parent', name: 'Missing parent metadata', status: 'running' });
+  await expect(theater.locator('.network-node[data-agent="bad-parent"]')).toHaveCount(1);
+  assert.equal(await theater.locator('.activity-ripple[data-agent="child-review"]').count(), 0, 'layout change removes the ripple before its normal expiry');
+  await expect(theater.locator('#network-event')).toContainText('parent relationship unavailable');
+  await expect(theater.locator('.comet[data-from="bad-parent"]')).toHaveCount(0);
+  chat.agents = chat.agents.filter(agent => agent.id !== 'bad-parent');
+  await expect(theater.locator('.network-node[data-agent="bad-parent"]')).toHaveCount(0);
+  await theater.getByRole('button', { name: 'Pause motion', exact: true }).click();
+  assert.equal(await workingNode.locator('..').locator('.node-pulse').evaluate(node => getComputedStyle(node).animationName), 'none');
+  first.detail = 'Checking the paused animation still updates progress.';
+  await expect(theater.locator('#network-event')).toContainText('Progress updated');
+  await expect(theater.locator('.comet')).toHaveCount(0);
+  await theater.getByRole('button', { name: 'Resume motion', exact: true }).click();
+  await expect(theater.locator('.comet')).toHaveCount(0); // Resume does not replay missed signals.
+  await theater.locator('.network-node[data-agent="child-review"]').click();
+  await expect(theater.locator('#detail-name')).toHaveText('Check the parser');
+  await theater.getByRole('button', { name: 'Review regression coverage — Finished', exact: true }).click();
+  await page.getByRole('button', { name: 'Maximize Agent Theater', exact: true }).click();
+  await theater.getByRole('button', { name: 'Open recorded transcript for Review regression coverage' }).click();
+  const details = page.locator('.subagent-panel');
+  await expect(details).toHaveAccessibleName('Sub-agent: Review regression coverage');
+  await expect(details).toBeInViewport();
+  await page.getByRole('button', { name: 'Restore layout', exact: true }).click();
+  await expect(details.locator('details[open]')).toContainText(nestedPrompt);
+  await details.getByText('Instructions', { exact: true }).click();
+  await expect(details.locator('.subagent-prompt')).not.toHaveAttribute('open');
+  await theater.getByRole('button', { name: 'Open recorded transcript for Review regression coverage' }).click();
+  await expect(details.locator('details[open]')).toContainText(nestedPrompt);
+  await expect(details).not.toContainText(first.brief);
+  chat.activityTruncated = true;
+  await expect(theater.locator('#partial')).toBeVisible();
+  chat.activityTruncated = false;
+  await expect(theater.locator('#partial')).not.toBeVisible();
+
+  // Dozens of simultaneous assignments: counts, attention, search and stable detail.
+  chat.agents = [{ id: 'root', status: 'running' }, ...theaterAgents()];
+  await expect(theater.locator('[data-filter="all"] strong')).toHaveText('48');
+  await expect(theater.locator('.network-node')).toHaveCount(49);
+  const visibleCaptions = theater.locator('.node-caption[display="inline"]');
+  assert.ok(await visibleCaptions.count() > 0 && await visibleCaptions.count() <= 12);
+  const labelBoxes = await visibleCaptions.evaluateAll(nodes => nodes.map(node => { const r = node.getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom }; }));
+  for (let i = 0; i < labelBoxes.length; i++) for (let j = i + 1; j < labelBoxes.length; j++) {
+    const a = labelBoxes[i], b = labelBoxes[j];
+    assert.ok(a.right <= b.x || b.right <= a.x || a.bottom <= b.y || b.bottom <= a.y, 'activity labels do not overlap');
+  }
+  await expect(theater.locator('#network-limit')).not.toBeVisible();
+  await expect(theater.locator('[data-filter="attention"] strong')).toHaveText('5');
+  await expect(theater.locator('[data-filter="working"] strong')).toHaveText('12');
+  await expect(theater.locator('[data-filter="finished"] strong')).toHaveText('30');
+  await expect(theater.locator('[data-filter="other"] strong')).toHaveText('1');
+  await theater.locator('[data-filter="attention"]').click();
+  await expect(theater.locator('#cast > li:visible')).toHaveCount(5);
+  await theater.getByRole('button', { name: 'Choose parser compatibility policy — Needs input', exact: true }).click();
+  await expect(theater.locator('#progress')).toContainText('Should legacy parser input remain supported');
+  const selected = theater.locator('.task[aria-current="true"]');
+  await selected.focus();
+  const frame = await inner(page);
+  await frame.evaluate(() => {
+    window.restoreConstellationPoll = lazybox.subagents.focused;
+    lazybox.subagents.focused = async () => { throw new Error('Connection lost'); };
+  });
+  await expect(theater.locator('#status')).toHaveText('Activity disconnected');
+  assert.equal(await theater.locator('.network-node[data-tone="active"] .node-halo').first().evaluate(node => getComputedStyle(node).animationName), 'none');
+  await theater.locator('#network summary').click();
+  await theater.locator('#network summary').click();
+  assert.equal(await theater.locator('.network-node[data-tone="active"] .node-halo').first().evaluate(node => getComputedStyle(node).animationName), 'none');
+  await frame.evaluate(() => { lazybox.subagents.focused = window.restoreConstellationPoll; });
+  await expect(theater.locator('#status')).toContainText('live activity');
+  await expect(theater.locator('.comet, .activity-ripple')).toHaveCount(0);
+  await selected.focus();
+  const before = await frame.locator('.name').allTextContents();
+  chat.agents.find(a => a.id === 'review-0').status = 'failed';
+  await expect(theater.locator('[data-filter="attention"] strong')).toHaveText('6');
+  await expect(theater.locator('#detail-name')).toHaveText('Choose parser compatibility policy');
+  await expect(selected).toBeFocused();
+  // Refresh updates content in place, without reordering the task list.
+  assert.deepEqual(await frame.locator('.name').allTextContents(), before);
+  await theater.getByLabel('Search agents').fill('retry');
+  await expect(theater.locator('#cast > li:visible')).toHaveCount(1);
+  await expect(theater.locator('#filtered-selection')).toBeVisible();
+  await theater.getByRole('button', { name: 'Clear filters' }).click();
+  await theater.getByRole('button', { name: 'Delegation', exact: true }).click();
+  await theater.getByRole('button', { name: 'Collapse Review parser · case 1' }).click();
+  await expect(theater.getByRole('button', { name: 'Review transport · case 2 — Working', exact: true })).not.toBeVisible();
+  await theater.getByRole('button', { name: 'Expand Review parser · case 1' }).click();
+  await theater.getByRole('button', { name: 'Review permissions · case 3 — Working', exact: true }).click();
+  await expect(theater.locator('#parent')).toHaveText('Review transport · case 2');
+  await theater.getByRole('button', { name: 'Tasks', exact: true }).click();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(theater.getByRole('button', { name: 'Reduced motion', exact: true })).toBeDisabled();
+  assert.equal(await theater.locator('[data-working="true"] .node-pulse').first().evaluate(node => getComputedStyle(node).animationName), 'none');
+  await expect(theater.locator('.comet')).toHaveCount(0);
+  assert.equal(await theater.locator('[data-tone="active"] .state').first().evaluate(node => getComputedStyle(node, '::before').animationName), 'none');
+  await theater.getByLabel('Search agents').fill('case 48');
+  await theater.locator('#cast').getByRole('button', { name: /case 48 — Not reported/ }).click();
+  await expect(theater.locator('#detail-state')).toContainText('Duration unavailable');
+  await theater.getByRole('button', { name: 'Open recorded transcript for Verify extensions · case 48' }).click();
+  await expect(theater.locator('#notice')).toContainText('could not be opened');
+  await expect(page.getByRole('status').filter({ hasText: 'No recorded transcript is available here' })).toBeVisible();
+  chat.agents.find(a => a.id === 'review-47').name = '';
+  chat.agents.find(a => a.id === 'review-47').brief = '';
+  await theater.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(theater.getByRole('button', { name: 'Unnamed agent · eview-47 — Not reported', exact: true })).toBeVisible();
+  await theater.getByRole('button', { name: 'Review permissions · case 3 — Working', exact: true }).click();
+  await expect(theater.locator('#notice')).not.toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await reviewShot(page, { path: '.cache/agent-theater-scale.png' });
+  await frame.locator('html').evaluate(node => { node.style.width = '390px'; });
+  assert.equal(await frame.evaluate(() => document.querySelector('main').scrollWidth <= 390), true, 'narrow panel has no horizontal overflow');
+  await expect(theater.getByLabel('Agent state legend')).toContainText('Working');
+  await expect.poll(() => frame.evaluate(() => {
+    const svg = document.querySelector('#network-map').getBoundingClientRect();
+    const caption = document.querySelector('.node-caption[display="inline"]');
+    return caption ? Number.parseFloat(getComputedStyle(caption).fontSize) * Math.min(svg.width / 900, svg.height / 250) : 0;
+  })).toBeGreaterThanOrEqual(10.9);
+  await theater.getByRole('button', { name: 'Center selected', exact: true }).click();
+  await expect.poll(() => frame.evaluate(() => {
+    const node = document.querySelector('.network-node.selected').getBoundingClientRect();
+    const viewport = document.querySelector('.network-viewport').getBoundingClientRect();
+    return node.x >= viewport.x && node.right <= viewport.right;
+  })).toBe(true);
+  await frame.locator('html').evaluate(node => { node.style.width = ''; });
+  // The visual cap never removes access to an agent in the task list.
+  const originalAgents = chat.agents;
+  chat.agents = [...originalAgents, ...Array.from({ length: 13 }, (_, index) => ({ id: `overflow-${index}`, parentId: 'root', name: `Additional completed check ${index}`, status: 'done' }))];
+  await expect(theater.locator('[data-filter="all"] strong')).toHaveText('61');
+  await expect(theater.locator('.network-node')).toHaveCount(61); // Main + 60 shown.
+  await expect(theater.locator('#network-limit')).toContainText('Showing 60 of 61');
+  await theater.locator('#cast').getByRole('button', { name: 'Additional completed check 12 — Finished', exact: true }).click();
+  await expect(theater.locator('.network-node[data-agent="overflow-12"]')).toHaveAttribute('aria-pressed', 'true');
+  chat.agents = originalAgents;
+  await expect(theater.locator('[data-filter="all"] strong')).toHaveText('48');
+  // A navigation failure belongs to the originating conversation, even if focus changes in flight.
+  await frame.evaluate(() => {
+    const show = lazybox.conversations.show, focused = lazybox.subagents.focused;
+    window.restoreTheaterNavigation = () => { lazybox.conversations.show = show; lazybox.subagents.focused = focused; };
+    lazybox.conversations.show = () => new Promise((_, reject) => { window.rejectTheaterNavigation = reject; });
+    lazybox.subagents.focused = async () => window.theaterOtherSession ? { sessionId: 'other-session', mainStatus: 'ready', agents: [] } : focused();
+  });
+  await theater.getByRole('button', { name: 'Open conversation', exact: true }).click();
+  await frame.evaluate(() => { window.theaterOtherSession = true; });
+  await expect(theater.locator('#empty')).toContainText('No subagents yet');
+  await expect(theater.locator('.network-node')).toHaveCount(1);
+  await expect(theater.locator('.comet')).toHaveCount(0);
+  await expect(theater.locator('#network-event')).toContainText('Earlier work is not replayed');
+  await frame.evaluate(() => { window.rejectTheaterNavigation(new Error('Previous conversation unavailable')); });
+  await expect(theater.locator('#notice')).not.toBeVisible();
+  await frame.evaluate(() => { window.restoreTheaterNavigation(); });
+  await f.extensions.handle('SetExtensionEnabled', { id: 'agent-theater', enabled: false });
+  await expect(theater.locator('#stage')).not.toBeVisible();
+  await page.locator('summary[aria-label="Panels"]').click();
+  await expect(page.locator('.panels-menu').getByRole('button', { name: 'Open Agent Theater', exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Meta+k');
+  await palette.getByRole('combobox', { name: 'Search commands' }).fill('Agent Theater');
+  await expect(palette.getByRole('option', { name: /Open Agent Theater/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await drainPageErrors(errors);
+  assert.deepEqual(errors, [], 'no page errors in Agent Theater');
+  await page.close();
+}
+
 let browser;
 try {
   browser = await webkit.launch();
   await diskCleanup(browser);
   await scenario(browser, 'dark', true);
   await scenario(browser, 'light', false);
+  await extensionPanelDiscovery(browser);
+  await agentTheater(browser);
   const page = await browser.newPage();
   const errors = []; await collectPageErrors(page, errors);
   await page.goto(url);

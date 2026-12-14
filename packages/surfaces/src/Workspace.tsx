@@ -1,6 +1,7 @@
 import { humanError } from './human-error';
 import { ExtensionsSettings } from './ExtensionsSettings';
 import { useExtensions } from './useExtensions';
+import { extensionPanelLinks, readExtensionChoice } from './extension-panels';
 import { isNavigationBack } from './navigation-back';
 import { useDisplayDetail } from './display-detail';
 import { agentIcon, agentTitle } from './providers';
@@ -506,7 +507,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
     return () => cancelAnimationFrame(frame);
   }, [layout]);
   /** Show the page's panel of this kind, or dock a new one where this kind was last docked (or beside the group ⌘\ asked from). */
-  const showModule = (kind: string, newInstance = false) => {
+  const showModule = (kind: string, newInstance = false, existingId?: string) => {
     if (kind === 'missions') { showMissionsPage(); return ''; }
     const live = livePage(), placement = beside;
     setBeside(undefined);
@@ -515,7 +516,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
     if (kind === 'agents' && agentsChoice.current === 'closed') return '';
     if (kind === 'web' && !placement) return openWeb({ url: '', newPanel: true });
     const multiple = newInstance && !!registry[kind]?.multiple;
-    const existing = multiple ? undefined : shownPanels(live).find(panel => panel.kind === kind && !panel.detached);
+    const existing = multiple ? undefined : shownPanels(live).find(panel => panel.kind === kind && !panel.detached && (!existingId || panel.id === existingId));
     if (!existing && allPanels(live).length >= PANEL_LIMIT) { setError(`This page already has ${PANEL_LIMIT} panels; close one to add ${sentence(registry[kind]?.title || kind)}.`); return ''; }
     // An extension shows beside the work, however it is opened: only the person maximizes one, and any other maximized panel gives way.
     const extensionGroup = kind === 'extension' && existing ? dock.current?.groupOf(existing.id) : undefined;
@@ -533,15 +534,27 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
       setSettings(false); selectShownPanel(panel.id); focusAfter.ask({ panel: panel.id });
       return panel.id;
     }
-    const shown = kind === 'files' || kind === 'editor' ? showCodePanel(live, kind, rememberedDock(kind), () => crypto.randomUUID()) : showPanel(live, kind, rememberedDock(kind), () => crypto.randomUUID(), multiple);
+    const shown = existingId && existing ? { page: activatePanel(live, existing.id), id: existing.id }
+      : kind === 'files' || kind === 'editor' ? showCodePanel(live, kind, rememberedDock(kind), () => crypto.randomUUID()) : showPanel(live, kind, rememberedDock(kind), () => crypto.randomUUID(), multiple);
     if (!changePage(shown.page)) return '';
     setSettings(false); selectShownPanel(shown.id);
     return shown.id;
   };
   /** Opens an extension's panel beside the person's work; false when the page has no room for it. */
-  const openExtensionPanel = (choice?: ExtensionPanelChoice) => {
-    const panelId = showModule('extension');
+  const openExtensionPanel = (choice?: ExtensionPanelChoice, groupID?: string) => {
+    const containers = shownPanels(livePage()).filter(panel => panel.kind === 'extension' && !panel.detached);
+    const matches = (panel: Panel) => {
+      const saved = readExtensionChoice(storeFor(panel));
+      return saved?.id === choice?.id && saved?.panel === choice?.panel;
+    };
+    const existing = choice ? containers.find(matches) || containers.find(panel => {
+      const saved = readExtensionChoice(storeFor(panel));
+      return !saved || (saved.id === choice.id && !saved.panel);
+    }) : undefined;
+    const panelId = groupID ? openHere(groupID, 'extension', existing?.id)
+      : showModule('extension', !!choice && !existing, existing?.id);
     if (!panelId) return false;
+    focusAfter.ask({ panel: panelId });
     const request = { choice, onOpened: () => setExtensionRequest(current => current?.request === request ? undefined : current) };
     setExtensionRequest({ panelId, request });
     return true;
@@ -698,15 +711,16 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
    * A kind of panel opened in a group as its front tab (a group's `+`): the
    * page's panel of that kind moves there, or a new one is made (always for Web).
    */
-  const openHere = (groupID: string, kind: string) => {
+  const openHere = (groupID: string, kind: string, existingId?: string) => {
     if (kind === 'missions') { showMissionsPage(); return; }
     const live = livePage(), target = groupById(live, groupID);
     if (!target || sidebarKinds.has(kind)) return;
     const multiple = !!registry[kind]?.multiple;
-    const existing = multiple ? undefined : kind === 'chat' ? tabFor(live, live.selection) || shownPanels(live).find(isChatTab) : shownPanels(live).find(panel => panel.kind === kind && !panel.detached);
+    const existing = existingId ? shownPanels(live).find(panel => panel.id === existingId)
+      : multiple ? undefined : kind === 'chat' ? tabFor(live, live.selection) || shownPanels(live).find(isChatTab) : shownPanels(live).find(panel => panel.kind === kind && !panel.detached);
     if (existing && target.panels.some(panel => panel.id === existing.id)) {
       if (changePage(activatePanel(live, existing.id))) { selectShownPanel(existing.id); focusAfter.ask({ panel: existing.id }); }
-      return;
+      return existing.id;
     }
     if (!existing && allPanels(live).length >= PANEL_LIMIT) { setError(`This page already has ${PANEL_LIMIT} panels; close one to add ${sentence(registry[kind]?.title || kind)}.`); return; }
     const panel: Panel = existing || { id: crypto.randomUUID(), kind, binding: { mode: 'follow' }, detached: false };
@@ -717,6 +731,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
     setSettings(false); selectShownPanel(panel.id);
     focusAfter.ask({ panel: panel.id });
     dock.current?.announce(`${existing ? 'Moved' : 'Opened'} ${titleOf(panel)} here`);
+    return panel.id;
   };
   /** A chat to its own native window (the host's), pinned to its conversation. */
   const detach = async (panel: Panel) => {
@@ -916,7 +931,9 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
   // ⇧⌘D (or the Window menu) with a popped-out group's window in front: that group goes back.
   useKeyboardAction('window.put-back', () => { const group = dock.current?.focusedPopout(); if (group) dock.current?.dockBack(group); }, () => !!dock.current?.focusedPopout());
   const installedExtensions = useExtensions().value?.extensions;
+  const extensionPanels = useMemo(() => extensionPanelLinks(installedExtensions), [installedExtensions]);
   const navigator = useWorkspaceCommands({
+    extensionPanels, openExtensionPanel,
     hasCostDashboard: !!installedExtensions?.some(extension => extension.id === 'cost-dashboard'),
     openCostDashboard: () => openExtensionPanel({ id: 'cost-dashboard', panel: 'costs' }),
     root: viewState?.root || '', main: !fixedWorkspaceId && ownWindows, canShowMissions: !fixedWorkspaceId, missionOpen, collections, selection: missionOpen ? emptyTarget() : page.selection, workspaceId: missionOpen ? '' : workspaceID, workbench: missionOpen ? undefined : workbench, registry,
@@ -986,6 +1003,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
   };
   const newConversationKeys = bindings(keymap['conversation.new'])[0];
   const addCommands: AddCommands = {
+    extensionPanels, openExtensionHere: (groupID, choice) => { openExtensionPanel(choice, groupID); },
     title: titleOf, registry, hidden: sidebarKinds,
     newConversation: groupID => { conversationGroup.current = groupID; beginConversation(); },
     whyNoConversation: () => !info ? 'Connecting to the Runner…' : pending ? 'Wait for the window to open' : !canShowNewSession ? `This page already has ${PANEL_LIMIT} panels` : '',
@@ -1043,6 +1061,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
       command('layout.reset-all', 'Reset the layout and shortcuts', 'Layouts', () => resetEverything(), () => true, keymap['layout.reset-all']),
       ...[...builtinPresets, ...savedLayouts].map(preset => command(`layout.preset:${preset.id}`, `Layout: ${preset.name}`, 'Layouts', () => applyLayout(preset), () => workspaceOpen && !locked)),
       ...Object.entries(registry).map(([kind, module]) => command(`panel.show:${kind}`, `Show ${module.title}`, 'Panels', () => kind === 'terminal' ? showTerminal() : kind === 'chat' ? showSession(livePage().selection) : kind === 'artifacts' ? showWorkspaceArtifacts() : kind === 'agents' ? void bringBackAgents() : void showModule(kind), () => !locked && workspaceOpen && (kind !== 'terminal' || terminalReady))),
+      ...extensionPanels.map(panel => command(`extension.open:${panel.choice.id}:${panel.choice.panel}`, `Open ${panel.title}`, 'Panels', () => { openExtensionPanel(panel.choice); }, () => !locked && workspaceOpen)),
     ];
   };
   useEffect(() => provideLayoutCommands(() => commandsRef.current()), []);
@@ -1263,6 +1282,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
             canShowNewSession={canShowNewSession} terminalReady={terminalReady} iconOnlyConversation={!fixedWorkspaceId} viewState={viewState}
             layoutMenu={workspaceOpen && !narrow && <>
             <PanelsMenu menu={panelsMenu} registry={registry} shown={kindsShown} beside={beside?.title} disabled={kind => locked || (kind === 'terminal' && !terminalReady)}
+              extensionPanels={extensionPanels} onOpenExtension={choice => { openExtensionPanel(choice); }}
               onShow={kind => { if (kind === 'terminal') showTerminal(); else if (kind === 'chat' && !beside) showSession(page.selection); else if (kind === 'artifacts') showWorkspaceArtifacts(); else { const id = kind === 'agents' ? bringBackAgents() : showModule(kind, !!registry[kind]?.multiple); if (id) focusAfter.ask({ panel: id }); } }}
               onClose={() => setBeside(undefined)}/>
             <LayoutMenu menu={layoutMenu} current={templateOf(page)} saved={savedLayouts} broken={layoutFiles.broken} folder={layoutFiles.folder} cycleKey={keymap['layout.cycle'] ? displayBinding(bindings(keymap['layout.cycle'])[0]).join('') : undefined}

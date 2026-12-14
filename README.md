@@ -67,7 +67,7 @@ Prerequisites, options and where things are: [Install](docs/install.md#install-f
 ## What you get
 
 **Many agents, one window.** Workspaces of one or several repositories, each
-in its own git worktrees, each with as many Claude or Codex conversations as
+using Git worktrees or existing standalone clones, each with as many Claude or Codex conversations as
 you like. The inbox (`]] i`) and `⌘J` take you to whichever needs you next.
 
 **A chat at least as good as the agent's own terminal.** Questions as option

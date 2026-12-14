@@ -4,12 +4,12 @@
 // (test-planned-mission-flow.mjs). It also keeps the delivery outcomes and the
 // prompt log the chat reads.
 
-export function createMissionFake({ sessions }) {
+export function createMissionFake({ sessions, nowMs = Date.now }) {
   const planned = [];
   const prompts = [];
   let counter = 0;
   const id = prefix => `${prefix}_${(++counter).toString(16).padStart(6, '0')}`;
-  const ms = () => String(Date.now());
+  const ms = () => String(nowMs());
   const conversationOf = sessionId => { const s = sessions.find(v => v.id === sessionId); return s ? (s.conversationId || s.id) : sessionId; };
   const refuse = message => ({ error: { code: 'failed_precondition', message } });
 

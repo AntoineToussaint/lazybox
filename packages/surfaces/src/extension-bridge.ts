@@ -25,6 +25,8 @@ export const bridgeMethods = {
   'artifacts.draft': 'draft:artifact',
   'mailbox.list': 'read:mailbox',
   'sessions.list': 'read:sessions',
+  'subagents.focused': 'read:subagents',
+  'subagents.open': 'show:conversations',
   'reminders.list': 'manage:reminders',
   'reminders.create': 'manage:reminders',
   'reminders.remove': 'manage:reminders',

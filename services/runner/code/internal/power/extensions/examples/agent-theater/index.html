@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Theater</title>
+<link rel="stylesheet" href="_lazybox/lazybox.css">
+<link rel="stylesheet" href="theater.css">
+<script src="_lazybox/lazybox.js"></script>
+<script src="network.js" defer></script>
+<script src="theater.js" defer></script>
+</head>
+<body>
+<main>
+  <header class="masthead">
+    <div><p class="eyebrow">CURRENT CONVERSATION</p><h1>Agent Theater</h1>
+      <p id="status" role="status">Connecting to Lazybox…</p></div>
+    <button type="button" id="conversation" hidden>Open conversation</button>
+  </header>
+  <p id="notice" class="notice" role="status" hidden></p>
+  <p id="partial" class="notice" hidden>Partial snapshot. Older agents may be missing. Open the conversation to inspect its recorded history.</p>
+  <p id="access" class="notice" hidden></p>
+  <section id="stage" aria-label="Subagent activity" hidden>
+    <details id="network" class="network" open>
+      <summary>Activity constellation <span>Who delegates to whom</span></summary>
+      <div class="network-controls"><p>Comets reveal delegation links; ripples mark progress and report changes. This is activity, not a message trace.</p><div class="network-actions"><button id="activity-labels" aria-pressed="true" title="Short labels prioritize the selected and working agents where space allows">Activity labels</button><button id="center-network">Center selected</button><button id="motion" aria-pressed="false">Pause motion</button></div></div>
+      <div class="network-legend" aria-label="Agent state legend"><span data-tone="active">Working</span><span data-tone="warn">Needs attention</span><span data-tone="bad">Failed</span><span data-tone="good">Finished</span><span data-tone="quiet">Other states</span></div>
+      <div class="network-viewport"><svg id="network-map" viewBox="0 0 900 250" aria-label="Agent delegation network"></svg></div>
+      <div class="network-caption"><p id="network-selection"></p><p id="network-event" role="status">Watching for new activity. Earlier work is not replayed.</p></div>
+      <p id="labels-hint" class="missing">Short labels favor selected and working agents where space allows. Hover or select any agent for more.</p>
+      <p id="network-limit" class="missing" hidden></p>
+    </details>
+    <nav class="filters" aria-label="Filter agents">
+      <button data-filter="all" aria-pressed="true"><strong>0</strong><span>All agents</span></button>
+      <button data-filter="attention" aria-pressed="false"><strong>0</strong><span>Needs attention</span></button>
+      <button data-filter="working" aria-pressed="false"><strong>0</strong><span>Working</span></button>
+      <button data-filter="finished" aria-pressed="false"><strong>0</strong><span>Finished</span></button>
+      <button data-filter="other" aria-pressed="false"><strong>0</strong><span>Other states</span></button>
+    </nav>
+    <div class="toolbar">
+      <label class="search"><span class="sr-only">Search agents</span><input id="search" type="search" placeholder="Search tasks, briefs and replies…" autocomplete="off"></label>
+      <div class="views" role="group" aria-label="Agent view">
+        <button id="list-view" aria-pressed="true">Tasks</button><button id="tree-view" aria-pressed="false">Delegation</button>
+      </div>
+      <button id="prioritize" title="Bring agents waiting for input or approval, then failures, to the top">Attention first</button>
+    </div>
+    <div class="list-caption"><p id="results" role="status"></p><button id="clear" hidden>Clear filters</button></div>
+    <div class="workbench">
+      <section class="roster" aria-label="Agent tasks">
+        <div class="columns" aria-hidden="true"><span>Task / latest report</span><span>State</span><span title="Current or last reported run">Run time</span></div>
+        <ul id="cast" aria-label="Agents"></ul>
+        <p id="empty" class="empty" hidden>No agents match this filter.</p>
+      </section>
+      <aside id="detail" aria-label="Selected agent" tabindex="-1">
+        <p id="choose" class="empty">Select an agent to read its assignment, latest update and report.</p>
+        <div id="selected" hidden>
+          <div class="detail-heading"><p class="eyebrow">SELECTED AGENT</p><h2 id="detail-name"></h2><p id="detail-state"></p></div>
+          <dl class="metadata">
+            <div><dt>Delegated by</dt><dd><button id="parent" class="text-button"></button><span id="parent-label"></span></dd></div>
+            <div><dt>Agent</dt><dd id="detail-id"></dd></div>
+            <div id="type-line" hidden><dt>Role</dt><dd id="detail-type"></dd></div>
+          </dl>
+          <p id="filtered-selection" class="notice" hidden>This task is outside the current filter.</p>
+          <p id="missing-name" class="missing" hidden></p>
+          <section class="excerpt"><h3>Initial assignment excerpt</h3><p id="brief"></p></section>
+          <section class="excerpt"><h3>Latest captured progress</h3><p id="progress"></p></section>
+          <section class="excerpt"><h3>Last captured report</h3><p id="outcome"></p></section>
+          <p class="disclosure">Excerpts may come from earlier runs. Open the recorded transcript for available messages and follow-ups.</p>
+          <button type="button" id="inspect" class="primary">Open recorded transcript</button>
+        </div>
+      </aside>
+    </div>
+  </section>
+</main>
+<template id="agent">
+  <li class="agent-row">
+    <button class="branch" hidden aria-label="Collapse delegation" aria-expanded="true">−</button>
+    <button class="task" type="button">
+      <span class="task-copy"><strong class="name"></strong><span class="latest"></span></span>
+      <span class="state"></span><span class="elapsed"></span>
+    </button>
+  </li>
+</template>
+</body>
+</html>

@@ -149,6 +149,7 @@
     },
     mailbox: { list: function () { return call('mailbox.list'); } },
     sessions: { list: function (options) { return call('sessions.list', options); } },
+    subagents: { focused: function () { return call('subagents.focused'); }, open: function (id) { return call('subagents.open', { id: id }); } },
     reminders: {
       list: function () { return call('reminders.list'); },
       create: function (text, due) { return call('reminders.create', { text: text, due: due }); },

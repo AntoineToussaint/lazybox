@@ -140,12 +140,13 @@ func TestCheckExtensionHost(t *testing.T) {
 func TestBundledExtensionsLoadCleanly(t *testing.T) {
 	examples := ExtensionExamples()
 	categories := map[string]string{
-		"agent-board": "Mission & Orchestration", "mission-planning": "Mission & Orchestration",
+		"agent-theater": "Mission & Orchestration",
+		"agent-board":   "Mission & Orchestration", "mission-planning": "Mission & Orchestration",
 		"clone-me": "Improve Agent Work", "compound-engineering": "Improve Agent Work",
 		"subscription-rotation": "Subscription Management", "workspace-instructions": "Improve Agent Work",
 	}
 	if len(examples) != len(categories) {
-		t.Fatalf("examples: %+v", examples)
+		t.Fatalf("bundled catalog has %d extensions; expected %d", len(examples), len(categories))
 	}
 	dir := t.TempDir()
 	for _, x := range examples {

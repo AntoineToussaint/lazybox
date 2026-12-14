@@ -49,6 +49,9 @@ person read.
 | `read:workspaces` | names and repositories of the workspaces | `ListCollections` |
 | `read:sessions` | conversations: title, workspace, provider, model, status — not messages | `ListHistory` |
 | `read:attention` | what needs the person, as the Inbox shows it (the question or the last line) | `ListHistory` |
+| `read:subagents` | one conversation’s reported subagent relationships, status, timing and activity-tree truncation | `ListSubagentActivity` for one conversation |
+| `read:subagent-names` | task names, which can excerpt instructions | Adds name to `ListSubagentActivity` only when `read:subagents` is also approved |
+| `read:subagent-messages` | captured assignment, progress and reply excerpts | Adds brief, detail and outcome to `ListSubagentActivity` only when `read:subagents` is also approved; initial assignment and last report may belong to earlier runs |
 | `read:commands` | a conversation's command runs: title, state, exit — not output | `ListCommands` for one conversation |
 | `read:runtime` | workspace service, port and setup status | `GetWorkspaceRuntime` with script bodies and command output removed |
 | `read:pulls` | tracked PR titles, check results and status | `ListLinks` without changing poll rate |
@@ -65,6 +68,10 @@ person read.
 | `show:conversations` | bring a conversation or workspace forward in the window | `PostUiRequest` `open` with a conversation or workspace only (no file, panel or screenshot) |
 | `do:<action>` | run that one action of the app's registry; only actions marked safe (show, focus, arrange) can be named | `PostUiRequest` `do` of exactly that action |
 | `send:messages` | send a message to a conversation, as the person | `Apply` with a message only (never interrupt, permission, model, approval) |
+
+For subagent activity, the Runner admits one specified conversation per request
+under the approved grant. The trusted bridge takes that conversation from the
+panel’s target. The frame cannot choose a conversation or obtain its credential.
 
 `WaitUiRequest` is admitted to an extension that may post window requests, for
 its own requests only. **No grant reads a conversation's messages, a command's
@@ -216,7 +223,8 @@ start removes or puts back.
 
 `internal/power/shipped_extensions.json` is every version of every example
 Lazybox ever bundled, still shipped or retired, by the SHA-256 of each file:
-the example's folder at each commit of main that touched it, plus the folder
+the example's folder at each commit of main or this build's HEAD ancestry
+that touched it (including source-installed branch versions), plus the folder
 as this checkout has it (the files a build embeds are always a shipped
 version). Both passes read it. Regenerate it whenever an example changes, is
 added or leaves the catalog, after rebasing on main, and commit it:
@@ -231,8 +239,14 @@ when an example's files are not one of its listed versions.
 ## Bundled workflow plugins
 
 Choose **Extensions** in the main navigation or search for “plugins” in the
-command palette to manage installed extensions and add examples. Use **Open
-panel** on an enabled extension to launch it. New Extensions panels and Settings show the same alphabetical catalog of installed and available extensions. Search by purpose, filter by category or installation status, and expand **Requested access** on an installed extension to inspect its permissions and folder. Each plugin shows the name of the workspace or Runner
+command palette to manage installed extensions and add examples. After enabling,
+use **Open <panel name>** on its detail page. Every runnable extension panel also
+appears by name in **Panels**, the tab **+** menu and command search. Reopening a
+named panel focuses its existing container; it does not replace a different
+extension’s panel. Disabled, broken and unapproved panels are not offered;
+extensions awaiting review remain usable with their previously approved access.
+A panel removed from a manifest shows an unavailable notice instead of silently
+opening a different panel. New Extensions panels and Settings show the same alphabetical catalog of installed and available extensions. Search by purpose, filter by category or installation status, and expand **Requested access** on an installed extension to inspect its permissions and folder. Each plugin shows the name of the workspace or Runner
 it acts on.
 
 Open **Inbox** to answer a blocked conversation, investigate failed pull request checks, or review a deployment approval. Enable GitHub deployments in the repository connection settings.

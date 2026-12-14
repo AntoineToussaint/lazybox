@@ -112,7 +112,7 @@ export async function runScenario(stage: Stage, name: string, scenario: Scenario
     status: 'passed', durationMs: 0, steps: [], checks: 0, pageErrors: [], outputs: [], keyframes: [] };
   const started = performance.now();
   const clock = new ScenarioClock();
-  const fixture: RunnerFixture = await startRunnerFixture();
+  const fixture: RunnerFixture = await startRunnerFixture(() => clock.now);
   stage.current.main = fixture.url;
   const ffmpeg = options.video ? findFfmpeg() : undefined;
   let context: BrowserContext | undefined;

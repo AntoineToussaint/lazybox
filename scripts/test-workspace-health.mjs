@@ -33,6 +33,14 @@ const server = await createServer({ ...testViteCache(import.meta.url), configFil
 let browser;
 try {
   await server.listen(); await mkdir('.cache', { recursive: true });
+  if (process.argv.includes('--review')) {
+    alpha.health = [{ member: 'api', state: 'healthy', detail: '', repairable: false }];
+    console.log(`Review fixture: http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=${session.id}#token=${f.token}`);
+    console.log(`Resume regression with: kill -USR2 ${process.pid}`);
+    await new Promise(resolve => process.once('SIGUSR2', resolve));
+    alpha.health = [{ member: 'api', state: 'source_missing', detail: gone, repairable: true }];
+    f.mutations.splice(0);
+  }
   browser = await webkit.launch();
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   page.setDefaultTimeout(15_000);
@@ -73,6 +81,13 @@ try {
   assert.equal(repairs()[0].body.repository, 'api'); assert.equal(!!repairs()[0].body.fromBase, false);
   await expect(banner).toHaveCount(0);
   await expect(marks).toHaveCount(1);
+
+  // Native clones have healthy checkout status, without a conversion action.
+  alpha.health = [{ member: 'api', state: 'healthy', detail: '', repairable: false }];
+  await page.reload();
+  await expect(banner).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Repair api', exact: true })).toHaveCount(0);
+  await expect(page.locator('.messages:visible')).toContainText('Tidy the store');
 
   // A repository Repair cannot bring back: no Repair, and Delete opens the workspace's deletion.
   await nav.getByRole('button', { name: /Beta release/ }).first().click();

@@ -168,7 +168,10 @@ func (b *Bench) forkCheckpointWorkspace(ctx context.Context, e *Execution, key, 
 		var repository string
 		for _, member := range source.Members {
 			if member.Ready && member.Name == snapshot.Member && member.Path == snapshot.Path {
-				repository = member.RepositoryID
+				repository, err = b.Collections.CheckpointSource(ctx, source.ID, member.Name, snapshot.Commit)
+				if err != nil {
+					return "", err
+				}
 				break
 			}
 		}

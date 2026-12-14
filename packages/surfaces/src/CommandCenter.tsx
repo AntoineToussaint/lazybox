@@ -14,6 +14,8 @@ import { useMergedInbox } from './RunnerDirectory';
 import { rowTarget } from './runner-directory';
 import type { Workbench } from './workbench';
 import type { ViewTarget } from './workspace-model';
+import type { ExtensionPanelLink } from './extension-panels';
+import type { ExtensionPanelChoice } from './PanelRegistry';
 import { VoiceLayer } from './voice/VoiceLayer';
 import './command-center.css';
 
@@ -29,6 +31,8 @@ export type CommandNavigator = {
   workbench?: Workbench;
   panels?: { kind: string; title: string; icon: string }[];
   showPanel?(kind: string): void;
+  extensionPanels?: ExtensionPanelLink[];
+  openExtensionPanel?(choice: ExtensionPanelChoice): void;
   /** Panels in windows of their own: "Put <title> back in main window". */
   windows?: { id: string; title: string; icon: string; putBack(): void }[];
   openSettings?(tab: string): void;

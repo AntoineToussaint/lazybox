@@ -114,5 +114,5 @@ export interface RunnerFixture {
   [key: string]: any;
 }
 
-export function startRunnerFixture(): Promise<RunnerFixture>;
+export function startRunnerFixture(nowMs?: () => number): Promise<RunnerFixture>;
 export function defaultModelPrices(): unknown[];

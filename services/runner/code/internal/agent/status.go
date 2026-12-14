@@ -47,6 +47,28 @@ type Activity struct {
 	Tool string `json:"tool,omitempty"`
 	// PhaseSince is when Phase or Tool last changed.
 	PhaseSince time.Time `json:"phaseSince,omitzero"`
+	// AgentType is the type a sub-agent was spawned as (Explore,
+	// general-purpose, a Codex role), when the provider reports it.
+	AgentType string `json:"agentType,omitempty"`
+	// Brief quotes the instructions the parent spawned the sub-agent with, as
+	// a bounded excerpt; empty when the provider reports none.
+	Brief string `json:"brief,omitempty"`
+	// Detail is the sub-agent's latest progress line while it works, as a
+	// bounded excerpt. An outcome report clears it.
+	Detail string `json:"detail,omitempty"`
+	// Outcome quotes what the sub-agent reported when its run ended, as a
+	// bounded excerpt; empty when the provider reports none.
+	Outcome string `json:"outcome,omitempty"`
+}
+
+// BoundedRunes cuts text to limit runes, marking the cut with an ellipsis, so
+// a quoted brief or report is journaled and served at a bounded size.
+func BoundedRunes(text string, limit int) string {
+	runes := []rune(text)
+	if len(runes) <= limit {
+		return text
+	}
+	return string(runes[:limit]) + "…"
 }
 
 // AccountObservation only contains provider-reported account and availability facts, never

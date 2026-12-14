@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/devices"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/gitinspect"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/missionv2"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/power"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/attachments"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/checkpoints"
@@ -173,6 +175,52 @@ func wireSession(e *runner.Execution) *pb.Session {
 	}
 	return w
 }
+
+// ListSubagentActivity exposes only the engine's reported activity, using
+// the same bounded snapshot and agent identities as the conversation.
+func (s *Service) ListSubagentActivity(ctx context.Context, r *pb.SessionRequest) (*pb.ListSubagentActivityResponse, error) {
+	e, err := s.Bench.Get(r.SessionId)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	hidden := s.hiddenConversations()
+	if hidden[e.ID] || hidden[e.Saved.ConversationID] {
+		return nil, rpcError(os.ErrNotExist)
+	}
+	snapshot := e.Engine.Snapshot()
+	mainStatus := snapshot.Status
+	if root, ok := snapshot.Agents["root"]; ok {
+		mainStatus = root.Status
+	}
+	who, _ := ctx.Value(principalKey{}).(principal)
+	includeNames := who.extension == "" || slices.Contains(who.grants, power.GrantReadSubagentNames)
+	includeMessages := who.extension == "" || slices.Contains(who.grants, power.GrantReadSubagentMessages)
+	response := &pb.ListSubagentActivityResponse{MainStatus: string(mainStatus), Truncated: snapshot.ActivityTruncated}
+	for _, a := range engine.SortedActivities(snapshot.Agents) {
+		switch a.Kind {
+		case "command", "local_bash", "shell", "bash":
+			continue
+		}
+		if a.ID == "root" {
+			continue
+		}
+		activity := wireActivity(a)
+		row := &pb.SubagentActivity{
+			Id: activity.Id, ParentId: activity.ParentId, Status: activity.Status,
+			StartedAtUnixMillis: activity.TurnStartedAtUnixMillis, EndedAtUnixMillis: activity.TurnEndedAtUnixMillis,
+			AgentType: a.AgentType, Phase: a.Phase, Tool: a.Tool,
+		}
+		if includeNames {
+			row.Name = activity.Name
+		}
+		if includeMessages {
+			row.Brief, row.Detail, row.Outcome = a.Brief, a.Detail, a.Outcome
+		}
+		response.Agents = append(response.Agents, row)
+	}
+	return response, nil
+}
+
 func wireActivity(a agent.Activity) *pb.AgentActivity {
 	w := &pb.AgentActivity{Id: a.ID, ParentId: a.ParentID, NativeId: a.NativeID, Name: a.Name, Kind: a.Kind, Status: string(a.Status), LastTurnStatus: a.LastTurnStatus, UpdatedAtUnixMillis: a.UpdatedAt.UnixMilli()}
 	if !a.TurnEndedAt.IsZero() {

@@ -51,6 +51,10 @@ type Snapshot struct {
 	// Grants are the conversation's "always allow" choices its provider's
 	// process holds (agent.Grant), carried to every later process.
 	Grants []agent.Grant `json:"grants,omitempty"`
+	// Touches are the files the agents' latest tool calls read or changed,
+	// oldest first: a bounded live view derived from tool_activity events.
+	// Never saved: the journal already records every call.
+	Touches []agent.FileTouch `json:"-"`
 }
 
 // QueuedMessage is a message accepted while the agent was busy.
@@ -277,6 +281,7 @@ func (e *Engine) snapshotLocked() Snapshot {
 		value.Windows = append([]agent.UsageWindow(nil), value.Windows...)
 		s.Account = &value
 	}
+	s.Touches = append([]agent.FileTouch(nil), e.state.Touches...)
 	s.Status = snapshotStatus(s)
 	return s
 }

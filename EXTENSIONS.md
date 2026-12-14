@@ -79,6 +79,14 @@ its own requests only. **No grant reads a conversation's messages, a command's
 output, a file or a terminal, changes a setting, starts arbitrary commands,
 approves anything or sees a credential** — there is no grant to ask for.
 
+**A panel may ask Lazybox to show its approval sheet, and Lazybox decides**
+(`lazybox.access.review()`, no grant). The sheet opens only while the extension
+asks for something the person has not allowed, and once for that ask: after the
+person closes it, the same request leaves a notice with a **Review access**
+button in its place (`reviewRequest`, `extension-grants.ts`). With nothing to
+decide the call does nothing. It approves nothing: the sheet opens with the
+focus on **Not now**, and allowing stays the person's click.
+
 `switch:claude` and `switch:codex` are not bridge grants: they admit no RPC to
 a panel. They are what an [account policy](#account-policy) may do, and the
 Runner acts on them itself.
@@ -608,6 +616,7 @@ command as an ordinary terminal.
 | Navigate or replace the window; open a popup or a dialog | No `allow-top-navigation`, `allow-popups`, `allow-modals` |
 | Pass for the shell, or post to the app directly | The shell wraps relayed messages; the app takes only its own frame's messages |
 | Load another extension's files, or keep a page after being turned off | A session's base is its extension's alone; sessions are revoked with the approval |
+| Raise Lazybox's approval sheet over the person's work, at will or again after they closed it | `lazybox.access.review()` opens it only for an ask that is pending, once; afterwards it leaves a notice (`reviewRequest`) |
 | Approve itself, or widen its grants with an update | Approvals live in the Runner's state, of exactly what the sheet showed; a wider manifest runs with the old grants until reviewed |
 | A crafted host that widens the policy (`https://a; script-src *`) | Hosts are parsed and normalized to `scheme://host[:port]`; anything else is an error by line |
 | Reach the content server from a web page (DNS rebinding) | `Host` must be the bound address; paths are capability URLs |

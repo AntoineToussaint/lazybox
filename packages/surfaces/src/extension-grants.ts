@@ -91,6 +91,18 @@ export function widening(ext: Pick<Extension, 'grants' | 'hosts' | 'approvedGran
   return { grants: ext.grants.filter(g => !ext.approvedGrants.includes(g)), hosts: ext.hosts.filter(h => !ext.approvedHosts.includes(h)) };
 }
 
+/**
+ * What a panel's own request to review its access does (lazybox.access.review).
+ * The person decides when Lazybox's dialogs open, never the frame: the sheet
+ * opens only while the extension asks for something not yet allowed, and once
+ * per ask. `declined` is the ask the person last closed the sheet on.
+ */
+export function reviewRequest(ext: Pick<Extension, 'grants' | 'hosts' | 'approvedGrants' | 'approvedHosts'>, declined: string): { ask: string; opens: boolean } {
+  const { grants, hosts } = widening(ext);
+  const ask = [...grants, ...hosts].join(' ');
+  return { ask, opens: ask !== '' && ask !== declined };
+}
+
 export const extensionStateLabel: Record<string, string> = { new: 'Needs your approval', enabled: 'On', disabled: 'Off', review: 'Asks for more', broken: 'Does not load' };
 
 /** A Runner workflow needs both a running extension and its approved grant. */

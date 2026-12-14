@@ -391,7 +391,10 @@ function createFootsteps(selectAgent, agentName) {
   for (const target of [reduced, null]) (target || document).addEventListener(target ? 'change' : 'visibilitychange', schedule);
   panel.addEventListener('toggle', schedule);
   motion.addEventListener('click', () => setTimeout(schedule));
-  document.querySelector('#atlas-allow').addEventListener('click', () => { lazybox.access.review().catch(() => {}); });
+  // Lazybox decides whether its sheet opens (not twice for one request, and an
+  // older app has no such call): either way the person is told where it is.
+  const elsewhere = () => { document.querySelector('#atlas-elsewhere').hidden = false; };
+  document.querySelector('#atlas-allow').addEventListener('click', () => { lazybox.access.review().then(result => { if (!result.shown) elsewhere(); }, elsewhere); });
   lazybox.on('theme', () => { readColors(); schedule(); });
   readColors();
 

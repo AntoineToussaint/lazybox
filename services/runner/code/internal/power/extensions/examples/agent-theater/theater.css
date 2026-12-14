@@ -166,6 +166,7 @@ button:focus-visible, input:focus-visible, #detail:focus-visible { outline: 2px 
 .atlas-locked { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 4px 16px 16px; }
 .atlas-locked p { flex: 1 1 320px; margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
 .atlas-locked strong { color: var(--text); }
+.atlas-locked [role=status] { flex-basis: 100%; }
 .atlas-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 16px 4px 0; }
 .atlas-bar button { flex-shrink: 0; font-size: 11px; }
 .atlas-legend { padding-block: 0; }

@@ -90,7 +90,14 @@ declare namespace Lazybox {
     on(event: 'theme', listener: (theme: Theme) => void): () => void;
     on(event: string, listener: (data: unknown) => void): () => void;
     /** No grant: opens Lazybox's own sheet of what this extension may do, where the person approves or declines what it asks for. The panel reloads with its new grants when they change. */
-    access: { review(): Promise<{ shown: true }> };
+    /**
+     * Asks Lazybox to show its own sheet of what the extension may read and do.
+     * Lazybox decides: `shown` is false when nothing waits for the person's
+     * decision, or when they already closed the sheet on this request (a
+     * notice with a Review button stands in its place). An app that
+     * does not have this call rejects with `unknown-method`.
+     */
+    access: { review(): Promise<{ shown: boolean }> };
     /** read:workspaces */
     workspaces: { list(): Promise<{ workspaces: Workspace[] }>; focused(): Promise<{ workspace: Workspace | null }> };
     runtime: {

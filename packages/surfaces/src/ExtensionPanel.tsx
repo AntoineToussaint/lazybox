@@ -8,7 +8,7 @@ import { showMenuNotice } from './ContextMenu';
 import { getAppearance, subscribeAppearance } from './appearance/apply';
 import { BRIDGE_PROTOCOL, BridgeRefusal, bridgeLimits, createBridgeHost, stringParam, type BridgeHandlers, type BridgeRefused } from './extension-bridge';
 import { projectAttention, projectCommands, projectConversations, projectPlannedMissions, projectUsage, projectWorkspaces } from './extension-data';
-import { describeGrant, extensionStateLabel } from './extension-grants';
+import { describeGrant, extensionStateLabel, reviewRequest } from './extension-grants';
 import { ExtensionApprovalSheet } from './ExtensionApprovalSheet';
 import { ConfirmDialog } from './ConfirmDialog';
 import { runActive, startExtensionRun, useExtensionRun, type ExtensionCommand, type ExtensionRun } from './extension-runs';
@@ -136,7 +136,10 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
   const [session, setSession] = useState<ExtensionPanelSession>();
   const [opening, setOpening] = useState('');
   const [notices, setNotices] = useState<Notice[]>([]);
-  const [reviewing, setReviewing] = useState(false);
+  // Who opened the approval sheet: the person, from one of Lazybox's own buttons, or the panel (lazybox.access.review).
+  const [reviewing, setReviewing] = useState<'' | 'person' | 'panel'>('');
+  // The ask the person closed the sheet on when the panel had opened it: the panel does not raise it for that ask again.
+  const declinedAsk = useRef('');
   const [confirmingClean, setConfirmingClean] = useState(false);
   const cleans = extension.grants.includes('scan:disk') && extension.approvedGrants.includes('scan:disk');
   const runOwner = `${runner.id}/disk-cleanup`;
@@ -189,7 +192,12 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
       wait((await client.postUiRequest({ kind: 'open', sessionId, collectionId })).id);
     const handlers: BridgeHandlers = {
       hello: async () => ({ protocol: BRIDGE_PROTOCOL, extension: { id: extension.id, name: extension.name || extension.id, version: extension.version }, panel: { id: panel.id, title: panel.title }, grants: session.grants, hosts: session.hosts, runnerLabel: current.current.runnerLabel, theme: themePayload() }),
-      'access.review': async () => { setReviewing(true); return { shown: true }; },
+      'access.review': async () => {
+        const { ask, opens } = reviewRequest(extension, declinedAsk.current);
+        if (opens) setReviewing(open => open || 'panel');
+        else if (ask) notify({ key: 'access.review', tone: 'warn', review: true, text: `${extension.name || extension.id} asks for more access; you closed that request.` });
+        return { shown: opens };
+      },
       'workspaces.focused': async () => {
         const workspace = collectionsRef.current.find(value => value.id === current.current.workspaceId);
         return { workspace: workspace ? projectWorkspaces([workspace]).workspaces[0] : null };
@@ -407,10 +415,10 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
         {others.map(({ e, p }) => <option key={`${e.id}/${p.id}`} value={`${e.id}/${p.id}`}>{p.title}{e.panels.length > 1 ? ` · ${e.name}` : ''}</option>)}
         <option value="/">All extensions…</option>
       </select>
-      {extension.state === 'review' && <button type="button" className="extension-chip tone-warn" onClick={() => setReviewing(true)}>Asks for more · Review</button>}
+      {extension.state === 'review' && <button type="button" className="extension-chip tone-warn" onClick={() => setReviewing('person')}>Asks for more · Review</button>}
       <span className="extension-spacer"/>
       <button type="button" className="quiet" aria-label={`Manage ${extension.name || extension.id}`} title="Extension details" onClick={onManage}><Icon name="sliders" size={13}/></button>
-      <button type="button" className="quiet" aria-label={`What ${extension.name || extension.id} may do`} title="What it may read and do" onClick={() => setReviewing(true)}><Icon name="shield" size={13}/></button>
+      <button type="button" className="quiet" aria-label={`What ${extension.name || extension.id} may do`} title="What it may read and do" onClick={() => setReviewing('person')}><Icon name="shield" size={13}/></button>
       <button type="button" className="quiet" aria-label="Reload the extension" title="Reload" disabled={!session} onClick={reload}><Icon name="refresh" size={13}/></button>
     </div>
     {runs && cleans &&
@@ -421,7 +429,7 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
       </div>}
     {run && (runs && cleans || runActive(run)) && <ExtensionRunCard key={run.id} api={api} owner={runOwner} run={run} onOpenTerminal={onShowPanel && workspaceId === run.terminal?.collectionId ? openRunInTerminal : undefined}/>}
     {!runs ? <div className="extension-state"><Icon name="lock" size={18}/><p>{extension.name || extension.id}: {extensionStateLabel[extension.state]?.toLowerCase()}.</p>
-        {extension.state === 'new' ? <button type="button" className="primary" onClick={() => setReviewing(true)}>Enable…</button> : <button type="button" onClick={() => runAction('settings.open', 'extensions')}>Open Settings → Extensions</button>}</div>
+        {extension.state === 'new' ? <button type="button" className="primary" onClick={() => setReviewing('person')}>Enable…</button> : <button type="button" onClick={() => runAction('settings.open', 'extensions')}>Open Settings → Extensions</button>}</div>
       : stalled ? <div className="extension-state" role="alert"><Icon name="alert" size={18}/><p>{extension.name || extension.id} did not finish loading last time; the window may have frozen.</p>
         <div className="extension-state-actions"><button type="button" className="primary" onClick={() => { storage()?.removeItem(loadingKey(extension.id)); setStalled(false); }}>Load it</button><button type="button" onClick={onClose}>Show something else</button></div></div>
       : opening ? <div className="extension-state" role="alert"><Icon name="alert" size={18}/><p>{opening}</p><button type="button" onClick={() => setReopen(n => n + 1)}>Try again</button></div>
@@ -429,7 +437,7 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
       : <div className="extension-state" role="status"><p>Starting {title}…</p></div>}
     {notices.length > 0 && <ul className="extension-notices" aria-label="Extension notices">{notices.map(n => <li key={n.key} className={`extension-notice tone-${n.tone}`} role="status">
       <Icon name={n.tone === 'info' ? 'alert' : 'shield'} size={13}/><span>{n.text}</span>
-      {n.review && <button type="button" onClick={() => setReviewing(true)}>Review access</button>}
+      {n.review && <button type="button" onClick={() => setReviewing('person')}>Review access</button>}
       {n.reload && <button type="button" onClick={() => { reload(); setNotices(list => list.filter(x => x.key !== n.key)); }}>Reload</button>}
       <button type="button" className="quiet" aria-label="Dismiss" onClick={() => setNotices(list => list.filter(x => x.key !== n.key))}>×</button>
     </li>)}</ul>}
@@ -439,7 +447,7 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
       onClose={() => setConfirmingClean(false)} onConfirm={() => { setConfirmingClean(false); start(cleanGoCaches); }}>
       Removes the Go build, golangci-lint, gopls, goimports and staticcheck caches. They are rebuilt when needed, so the next build and check are slower.
     </ConfirmDialog>}
-    {reviewing && <ExtensionApprovalSheet extension={extension} onClose={() => setReviewing(false)}/>}
+    {reviewing && <ExtensionApprovalSheet extension={extension} onClose={() => { if (reviewing === 'panel') declinedAsk.current = reviewRequest(extension, '').ask; setReviewing(''); }}/>}
     {draft && <TrackArtifactDialog collectionId={draft.workspaceId} content={draft.content} source={{ kind: 'edit' }}
       onClose={() => setDraft(undefined)} onTracked={() => setDraft(undefined)}/>}
 

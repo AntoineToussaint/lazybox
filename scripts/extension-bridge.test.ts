@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BRIDGE_PROTOCOL, BridgeRefusal, bridgeMethods, createBridgeHost, grantFor, parseBridgeRequest, rateLimiter, type BridgeHandlers } from '../packages/surfaces/src/extension-bridge.ts';
 import { projectAttention, projectConversations, projectPlannedMissions, projectUsage } from '../packages/surfaces/src/extension-data.ts';
-import { describeGrant, widening, extensionHasGrant } from '../packages/surfaces/src/extension-grants.ts';
+import { describeGrant, widening, extensionHasGrant, reviewRequest } from '../packages/surfaces/src/extension-grants.ts';
 import { extensionPanelLinks } from '../packages/surfaces/src/extension-panels.ts';
 
 test('panel discovery follows runnable extension state and keeps every panel identity', () => {
@@ -221,6 +221,18 @@ test('the content policies never loosen: no inline code, no same-origin, network
 
 test('an update that asks for more names exactly what is new', () => {
   assert.deepEqual(widening({ grants: ['read:sessions', 'send:messages'], hosts: ['https://a.com'], approvedGrants: ['read:sessions'], approvedHosts: [] }), { grants: ['send:messages'], hosts: ['https://a.com'] });
+});
+
+test('a panel raises the approval sheet only for a pending ask, and once', () => {
+  const asking = { grants: ['read:subagents', 'read:subagent-files'], hosts: ['https://a.com'], approvedGrants: ['read:subagents'], approvedHosts: [] };
+  const first = reviewRequest(asking, '');
+  assert.deepEqual(first, { ask: 'read:subagent-files https://a.com', opens: true });
+  // The person closed it: the same ask does not open it again, however often the panel asks.
+  assert.equal(reviewRequest(asking, first.ask).opens, false);
+  // A wider manifest is another ask, and theirs to see once.
+  assert.equal(reviewRequest({ ...asking, grants: [...asking.grants, 'read:sessions'] }, first.ask).opens, true);
+  // Nothing to decide: nothing opens.
+  assert.deepEqual(reviewRequest({ ...asking, approvedGrants: asking.grants, approvedHosts: asking.hosts }, ''), { ask: '', opens: false });
 });
 
 test('editing needs a running extension with the requested and approved grant', () => {

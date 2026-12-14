@@ -1038,15 +1038,32 @@ async function agentTheater(browser) {
   await frame.evaluate(() => { window.rejectTheaterNavigation(new Error('Previous conversation unavailable')); });
   await expect(theater.locator('#notice')).not.toBeVisible();
   await frame.evaluate(() => { window.restoreTheaterNavigation(); });
-  // Without file-path access the section is one sentence and one button, and
-  // the button opens Lazybox's own approval sheet (lazybox.access.review).
-  await frame.evaluate(() => { document.querySelector('#atlas-locked').hidden = false; document.querySelector('#atlas-body').hidden = true; });
+  // An approval from before the map existed: the panel runs without file
+  // paths, the section is one sentence and one button, and the button asks
+  // Lazybox for its own approval sheet (lazybox.access.review).
+  const approved = f.extensions.approvals.get('agent-theater');
+  f.extensions.approvals.set('agent-theater', { ...approved, grants: approved.grants.filter(grant => grant !== 'read:subagent-files') });
+  const allow = theater.getByRole('button', { name: 'Allow file paths…', exact: true });
+  await expect(allow).toBeVisible({ timeout: 15_000 });
+  await expect(theater.locator('#atlas-map')).not.toBeVisible();
   await theater.locator('#atlas-locked').scrollIntoViewIfNeeded();
   await reviewShot(page, { path: '.cache/agent-theater-locked.png' });
-  await theater.getByRole('button', { name: 'Allow file paths…', exact: true }).click();
+  await allow.click();
   const approval = page.locator('.extension-approval');
   await expect(approval).toBeVisible();
   await expect(approval.getByRole('list', { name: 'What it can do' })).toContainText('See which files agents touch');
+  await approval.getByRole('button', { name: 'Close without allowing' }).click();
+  await expect(approval).toHaveCount(0);
+  // Closed once: the panel cannot raise it again. Lazybox leaves a notice in
+  // its place, the panel says where the sheet is, and the person's own button
+  // still opens it.
+  await allow.click();
+  await expect(theater.locator('#atlas-elsewhere')).toBeVisible();
+  const notices = page.getByRole('list', { name: 'Extension notices' });
+  await expect(notices).toContainText('asks for more access');
+  await expect(approval).toHaveCount(0);
+  await notices.getByRole('button', { name: 'Review access', exact: true }).click();
+  await expect(approval).toBeVisible();
   await approval.getByRole('button', { name: 'Close without allowing' }).click();
   await expect(approval).toHaveCount(0);
   await f.extensions.handle('SetExtensionEnabled', { id: 'agent-theater', enabled: false });

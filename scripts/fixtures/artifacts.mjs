@@ -8,11 +8,11 @@ import { createHash, randomUUID } from 'node:crypto';
 const KINDS = new Set(['plan', 'report', 'spec', 'notes', 'todo-list', 'other']);
 const digest = text => createHash('sha256').update(text).digest('hex');
 
-export function artifactFixture({ workspaceFiles, mutations }) {
+export function artifactFixture({ workspaceFiles, mutations, nowMs = Date.now }) {
   /** id → { meta, versions: [{ header, content }] } */
   const artifacts = new Map();
-  let clock = Date.now() - 3_600_000;
-  const now = () => (clock = Math.max(clock + 1, Date.now()));
+  let clock = nowMs() - 3_600_000;
+  const now = () => (clock = Math.max(clock + 1, nowMs()));
   const wire = (entry, version) => {
     const shown = version ? entry.versions.find(v => v.header.number === version) : entry.versions.at(-1);
     return { ...entry.meta, versions: entry.versions.map(v => v.header), ...(shown === undefined ? {} : { content: shown.content, contentVersion: shown.header.number }) };

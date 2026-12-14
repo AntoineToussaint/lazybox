@@ -340,8 +340,7 @@ func TestSubagentFilesNeedTheirOwnApproval(t *testing.T) {
 		t.Fatalf("fixture conversation has no working directory: %v", err)
 	}
 	edit := func(path string) agent.Event {
-		input, _ := json.Marshal(map[string]string{"file_path": path})
-		data, _ := json.Marshal(map[string]any{"type": "tool_call", "id": "call", "name": "Edit", "status": "running", "input": json.RawMessage(input)})
+		data, _ := json.Marshal(map[string]any{"type": "tool_call", "id": "call", "name": "Edit", "status": "running", "files": []agent.ToolFile{{Path: path, Kind: "edit"}}})
 		return agent.Event{Type: "tool_activity", Data: data}
 	}
 	for _, event := range []agent.Event{
@@ -362,7 +361,7 @@ grants: [read:subagents, read:subagent-files]
 `)
 	inside := func(got *pb.ListSubagentActivityResponse) bool {
 		return len(got.Touches) == 1 && got.Touches[0].Path == "api/owner.go" && got.Touches[0].AgentId == "root" &&
-			got.Touches[0].Kind == "edit" && got.Touches[0].Sequence == 1 && got.Touches[0].AtUnixMillis > 0
+			got.Touches[0].Kind == "edit" && got.Touches[0].Sequence > 0 && got.Touches[0].AtUnixMillis > 0
 	}
 	until(t, "the owner did not see the touch inside the workspace alone", func() bool {
 		got, err := f.client.ListSubagentActivity(f.owner(t), req)

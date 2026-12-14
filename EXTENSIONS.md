@@ -48,9 +48,9 @@ person read.
 |---|---|---|
 | `read:workspaces` | names and repositories of the workspaces | `ListCollections` |
 | `read:sessions` | conversations: title, workspace, provider, model, status — not messages | `ListHistory` |
-| `read:subagent-files` | paths of the files the conversation’s agents read or change, relative to its working directory; never contents, never a file outside it | Adds touches to `ListSubagentActivity` only when `read:subagents` is also approved |
+| `read:subagent-files` | paths of the files the conversation’s agents read or change, relative to its working directory; never contents, and never a path that is not lexically inside that directory (no symbolic link is followed: a path is the name the agent used) | Adds touches to `ListSubagentActivity` only when `read:subagents` is also approved |
 | `read:attention` | what needs the person, as the Inbox shows it (the question or the last line) | `ListHistory` |
-| `read:subagents` | one conversation’s reported subagent relationships, status, timing, token and tool-call counts, and activity-tree truncation | `ListSubagentActivity` for one conversation |
+| `read:subagents` | one conversation’s reported subagent relationships, status, timing, token and tool-call counts, activity-tree truncation, and how many background commands that bounded activity holds (a number, never their names or output) | `ListSubagentActivity` for one conversation |
 | `read:subagent-names` | task names, which can excerpt instructions | Adds name to `ListSubagentActivity` only when `read:subagents` is also approved |
 | `read:subagent-messages` | captured assignment, progress and reply excerpts | Adds brief, detail and outcome to `ListSubagentActivity` only when `read:subagents` is also approved; initial assignment and last report may belong to earlier runs |
 | `read:commands` | a conversation's command runs: title, state, exit — not output | `ListCommands` for one conversation |

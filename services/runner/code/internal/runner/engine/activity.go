@@ -2,7 +2,7 @@ package engine
 
 import (
 	"encoding/json"
-	"regexp"
+	"slices"
 	"sort"
 	"time"
 	"unicode/utf8"
@@ -14,6 +14,11 @@ func (e *Engine) observe(ev agent.Event) {
 	id := ev.AgentID
 	if id == "" {
 		id = "root"
+	}
+	// A touch is a fact about a file: kept whether or not the bounded tree
+	// holds the agent whose call it was.
+	if ev.Type == "tool_activity" {
+		e.touch(id, ev, time.Now().UTC())
 	}
 	a, exists := e.state.Agents[id]
 	// A worker from before the fix (agents outlive the Runner) may still
@@ -94,8 +99,6 @@ func (e *Engine) observe(ev agent.Event) {
 		if a.Phase != "" {
 			phase("responding", "")
 		}
-	case "tool_activity":
-		e.touch(id, ev, now)
 	case "agent_status":
 		switch agent.Status(ev.Status) {
 		case "":
@@ -301,67 +304,27 @@ func foldReported(a *agent.Activity, ev agent.Event) {
 // touchLimit bounds the file touches kept for activity readers.
 const touchLimit = 256
 
-// touchKinds says what each file tool does to the path it names. Search
-// tools name patterns and directories, and a shell command names nothing the
-// Runner can read: neither leaves a touch.
-var touchKinds = map[string]string{"Read": "read", "Edit": "edit", "Write": "edit", "MultiEdit": "edit", "NotebookEdit": "edit"}
-
-// touchPath finds the path in a file tool's input, whether the input arrived
-// as its JSON object or as that object's text cut short (a Write of a long
-// file): the path leads either way.
-var touchPath = regexp.MustCompile(`"(?:file_path|notebook_path)"\s*:\s*("(?:[^"\\]|\\.)*")`)
-
-// touch records the files a starting tool call reads or changes: a Claude
-// file tool's path, or the paths of a Codex file change.
+// touch keeps the files a tool call's emitter states (agent.ToolFile). The
+// emitter knows what its provider's call reads or changes; the engine only
+// numbers and bounds them.
+//
+// A sequence grows with every touch and follows the clock in milliseconds, so
+// it also grows across a Runner restart: a reader that remembers the last one
+// it drew never mistakes a new run's touches for ones it has seen.
 func (e *Engine) touch(agentID string, ev agent.Event, now time.Time) {
 	var call struct {
-		Type   string          `json:"type"`
-		Name   string          `json:"name"`
-		Status string          `json:"status"`
-		Input  json.RawMessage `json:"input"`
+		Type  string           `json:"type"`
+		Files []agent.ToolFile `json:"files"`
 	}
-	if json.Unmarshal(ev.Data, &call) != nil || call.Type != "tool_call" || call.Status != "running" {
+	if json.Unmarshal(ev.Data, &call) != nil || call.Type != "tool_call" {
 		return
 	}
-	add := func(path, kind string) {
-		if path == "" {
-			return
-		}
-		next := int64(1)
-		if n := len(e.state.Touches); n > 0 {
-			next = e.state.Touches[n-1].Sequence + 1
-		}
-		e.state.Touches = append(e.state.Touches, agent.FileTouch{Sequence: next, Path: agent.BoundedRunes(path, 1024), AgentID: agentID, Kind: kind, At: now})
-		if over := len(e.state.Touches) - touchLimit; over > 0 {
-			e.state.Touches = append([]agent.FileTouch(nil), e.state.Touches[over:]...)
-		}
+	for _, file := range agent.ToolFiles(call.Files) {
+		e.touchSeq = max(e.touchSeq+1, now.UnixMilli())
+		e.touches = append(e.touches, agent.FileTouch{Sequence: e.touchSeq, Path: file.Path, AgentID: agentID, Kind: file.Kind, At: now})
 	}
-	if call.Name == "File changes" {
-		// Codex names every file of one change at once.
-		var changes []struct {
-			Path string `json:"path"`
-		}
-		if json.Unmarshal(call.Input, &changes) == nil {
-			for _, change := range changes {
-				add(change.Path, "edit")
-			}
-		}
-		return
-	}
-	kind, ok := touchKinds[call.Name]
-	if !ok {
-		return
-	}
-	text := string(call.Input)
-	var cut string
-	if json.Unmarshal(call.Input, &cut) == nil {
-		text = cut
-	}
-	if m := touchPath.FindStringSubmatch(text); m != nil {
-		var path string
-		if json.Unmarshal([]byte(m[1]), &path) == nil {
-			add(path, kind)
-		}
+	if over := len(e.touches) - touchLimit; over > 0 {
+		e.touches = slices.Delete(e.touches, 0, over)
 	}
 }
 

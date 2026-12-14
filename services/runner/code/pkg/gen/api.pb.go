@@ -44080,14 +44080,19 @@ func (x *SubagentActivity) GetToolUses() int64 {
 	return 0
 }
 
-// One file an agent's tool call read or changed, as the engine observed it.
+// One file an agent's tool call read or changed, as the call's emitter (the
+// provider's worker or adapter) stated it.
 type FileTouch struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Orders the touches of one engine run, from 1; it starts over when the
-	// Runner restarts, since touches are a live view and are not saved.
+	// Orders the touches. It grows with each one and follows the Runner's
+	// clock, so it also grows across a Runner restart: a reader that remembers
+	// the last sequence it handled takes every larger one as new. Touches are a
+	// live view and are not saved, so the ones before a restart are gone.
 	Sequence int64 `protobuf:"varint,1,opt,name=sequence,proto3" json:"sequence,omitempty"`
 	// Relative to the conversation's working directory, with forward slashes.
-	// A file outside that directory is never returned.
+	// A path that is not lexically inside that directory is never returned.
+	// Nothing is opened and no symbolic link is followed: this is the name the
+	// agent used, not proof of where a link under the directory leads.
 	Path string `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
 	// The SubagentActivity id of the agent whose call it was; "root" for the
 	// main agent.
@@ -44173,9 +44178,10 @@ type ListSubagentActivityResponse struct {
 	// The latest file touches, oldest first, bounded. Only returned to the
 	// owner or with read:subagent-files: paths describe the workspace.
 	Touches []*FileTouch `protobuf:"bytes,4,rep,name=touches,proto3" json:"touches,omitempty"`
-	// How many background commands (shells and managed commands) the
-	// conversation's activity holds. They are not agents and are never listed
-	// in agents: the count lets a reader say that this other work exists.
+	// How many background commands (shells and managed commands) the bounded
+	// activity snapshot holds, running or ended. They are not agents and are
+	// never listed in agents: the count lets a reader say that this other work
+	// exists. Served with read:subagents, as a number alone.
 	BackgroundCommands int32 `protobuf:"varint,5,opt,name=background_commands,json=backgroundCommands,proto3" json:"background_commands,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -51,10 +52,6 @@ type Snapshot struct {
 	// Grants are the conversation's "always allow" choices its provider's
 	// process holds (agent.Grant), carried to every later process.
 	Grants []agent.Grant `json:"grants,omitempty"`
-	// Touches are the files the agents' latest tool calls read or changed,
-	// oldest first: a bounded live view derived from tool_activity events.
-	// Never saved: the journal already records every call.
-	Touches []agent.FileTouch `json:"-"`
 }
 
 // QueuedMessage is a message accepted while the agent was busy.
@@ -123,6 +120,11 @@ type Engine struct {
 	detached bool
 	// messageOpen is whether the next main-agent delta continues LastMessage.
 	messageOpen bool
+	// touches are the files the agents' latest tool calls read or changed,
+	// oldest first, and touchSeq the last one's sequence: a bounded live view
+	// for activity readers, never saved (the journal records every call).
+	touches  []agent.FileTouch
+	touchSeq int64
 	// hooks observe the main agent's turns; turnOp is the message whose turn
 	// is running, or "" when it began before this engine (an adopted turn).
 	hooks            TurnHooks
@@ -238,6 +240,14 @@ func NewDurable(ctx context.Context, adapter agent.Adapter, open agent.Open, spo
 	return e, nil
 }
 
+// Touches are the files the agents' latest tool calls read or changed, oldest
+// first; at most touchLimit of them.
+func (e *Engine) Touches() []agent.FileTouch {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return slices.Clone(e.touches)
+}
+
 func (e *Engine) Snapshot() Snapshot {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -281,7 +291,6 @@ func (e *Engine) snapshotLocked() Snapshot {
 		value.Windows = append([]agent.UsageWindow(nil), value.Windows...)
 		s.Account = &value
 	}
-	s.Touches = append([]agent.FileTouch(nil), e.state.Touches...)
 	s.Status = snapshotStatus(s)
 	return s
 }

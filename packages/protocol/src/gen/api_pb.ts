@@ -23027,14 +23027,17 @@ export const SubagentActivitySchema: GenMessage<SubagentActivity> = /*@__PURE__*
   messageDesc(file_api, 567);
 
 /**
- * One file an agent's tool call read or changed, as the engine observed it.
+ * One file an agent's tool call read or changed, as the call's emitter (the
+ * provider's worker or adapter) stated it.
  *
  * @generated from message lazybox.bench.v1.FileTouch
  */
 export type FileTouch = Message$1<"lazybox.bench.v1.FileTouch"> & {
   /**
-   * Orders the touches of one engine run, from 1; it starts over when the
-   * Runner restarts, since touches are a live view and are not saved.
+   * Orders the touches. It grows with each one and follows the Runner's
+   * clock, so it also grows across a Runner restart: a reader that remembers
+   * the last sequence it handled takes every larger one as new. Touches are a
+   * live view and are not saved, so the ones before a restart are gone.
    *
    * @generated from field: int64 sequence = 1;
    */
@@ -23042,7 +23045,9 @@ export type FileTouch = Message$1<"lazybox.bench.v1.FileTouch"> & {
 
   /**
    * Relative to the conversation's working directory, with forward slashes.
-   * A file outside that directory is never returned.
+   * A path that is not lexically inside that directory is never returned.
+   * Nothing is opened and no symbolic link is followed: this is the name the
+   * agent used, not proof of where a link under the directory leads.
    *
    * @generated from field: string path = 2;
    */
@@ -23106,9 +23111,10 @@ export type ListSubagentActivityResponse = Message$1<"lazybox.bench.v1.ListSubag
   touches: FileTouch[];
 
   /**
-   * How many background commands (shells and managed commands) the
-   * conversation's activity holds. They are not agents and are never listed
-   * in agents: the count lets a reader say that this other work exists.
+   * How many background commands (shells and managed commands) the bounded
+   * activity snapshot holds, running or ended. They are not agents and are
+   * never listed in agents: the count lets a reader say that this other work
+   * exists. Served with read:subagents, as a number alone.
    *
    * @generated from field: int32 background_commands = 5;
    */

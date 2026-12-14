@@ -76,6 +76,27 @@ test('tool result previews are bounded before journaling',()=>{
  const text=JSON.stringify(result);assert.ok(text.length<34000);assert.match(text,/Tool preview truncated/);
 });
 
+test('a file tool states its file on the call, also when the preview of a long Write is cut', () => {
+  const status = new NativeStatus();
+  const calls = status.normalize(message({ type: 'assistant', parent_tool_use_id: null, message: { id: 'm', model: 'm', content: [
+    { type: 'tool_use', id: 'w', name: 'Write', input: { content: 'x'.repeat(40000), file_path: '/w/long.md' } },
+    { type: 'tool_use', id: 'r', name: 'Read', input: { file_path: '/w/a.go' } },
+    { type: 'tool_use', id: 'n', name: 'NotebookEdit', input: { notebook_path: '/w/a.ipynb', new_source: '' } },
+    { type: 'tool_use', id: 'g', name: 'Grep', input: { pattern: 'x', path: '/w' } },
+    { type: 'tool_use', id: 'b', name: 'Bash', input: { command: 'cat /w/a.go' } },
+    { type: 'tool_use', id: 'c', name: 'constructor', input: { file_path: '/w/x' } },
+    { type: 'tool_use', id: 'e', name: 'Read', input: {} },
+  ] } })).filter(e => e.type === 'tool_activity').map(e => e.data as { input: unknown; files?: unknown });
+  // The preview a reader keeps no longer holds the path; the call still names its file.
+  assert.match(String(calls[0].input), /Tool preview truncated/);
+  assert.equal(String(calls[0].input).includes('long.md'), false);
+  assert.deepEqual(calls.map(call => call.files), [
+    [{ path: '/w/long.md', kind: 'edit' }], [{ path: '/w/a.go', kind: 'read' }], [{ path: '/w/a.ipynb', kind: 'edit' }],
+    undefined, undefined, undefined, undefined,
+  ]);
+  assert.equal('files' in calls[3], false, 'a call that names no file carries no files field');
+});
+
 test('a sub-agent\'s tool calls, results and text are attributed through parent_tool_use_id', () => {
   const status = new NativeStatus();
   status.normalize(message({ type: 'system', subtype: 'init', session_id: 'root-native' }));

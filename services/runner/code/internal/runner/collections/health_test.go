@@ -93,6 +93,14 @@ func TestHealthClassifiesEveryBrokenMember(t *testing.T) {
 			if cached := m.Health(c.ID); len(cached) != 1 || cached[0] != h {
 				t.Fatalf("the result was not kept: %+v", cached)
 			}
+			canceled, cancel := context.WithCancel(ctx)
+			cancel()
+			if _, err := m.CheckHealth(canceled, c.ID); err != context.Canceled {
+				t.Fatalf("canceled check: %v", err)
+			}
+			if cached := m.Health(c.ID); len(cached) != 1 || cached[0] != h {
+				t.Fatalf("cancellation erased the last check: %+v", cached)
+			}
 			m.ForgetHealth(c.ID)
 			if m.Health(c.ID) != nil {
 				t.Fatal("a forgotten check is still served")

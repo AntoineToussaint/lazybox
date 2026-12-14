@@ -43,7 +43,9 @@ try {
   const errors = await collectPageErrors(page);
   page.setDefaultTimeout(15000);
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=workspace&collection=alpha&session=alpha-session#token=${f.token}`);
-  await page.keyboard.press('Meta+,');
+  // The Settings page's own button, not ⌘,: a shortcut pressed while the app is still starting reaches no
+  // handler yet and is lost, and the Learning tab never appears. A button is clicked once it is there.
+  await page.getByRole('navigation', {name: 'Pages'}).getByRole('button', {name: 'Settings', exact: true}).click();
   const learning = page.getByRole('tab', {name: /^Learning/});
   const panel = page.locator('#learning-panel');
 

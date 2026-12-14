@@ -54,7 +54,10 @@ Hub's device identity in [device experience](DEVICE_EXPERIENCE.md).
    how. Android Chrome needs nothing more.
 7. **A command's output.** A conversation lists its commands under the header,
    live ones first; one opens the computer's console view (search, folds, text
-   size), following new output. A phone reads output; it cannot stop or rerun.
+   size), following new output. A phone reads output; it cannot stop or rerun. The
+   conversation itself appears once its first turns and this list are in:
+   shown earlier, a question's **Send answer** moved under the person's thumb
+   as the list arrived above it.
 8. **Settings → Devices** lists each paired phone with its grants, fingerprint,
    paired date and last seen ("Active now"), whether its notifications are on
    and for what, a **Send test**, and **Revoke**, which signs the phone out at
@@ -192,7 +195,7 @@ holding every grant (`TestDeviceCredentialIsDeniedEveryRPCOffTheAllowlist`).
 
 | Grant | RPCs |
 | --- | --- |
-| `read` (always) | `Info` (redacted), `ListHistory`, `GetSession`, `ListCollections`, `GetCollection`, `ListWorkspaceChanges`, `ReadWorkspaceDiff`, `ListCommands`, `ReadCommand`, `ReadAttachment` (images and text a sent message carried; never a PDF, which only the owner reads); `ReadSessionTail` (a conversation's latest turns and earlier pages: what `WatchEvents` replays, in fewer reads); `GetPushSettings`, `SetPushSettings` (its own only, at most 30 changes a minute; the owner is refused) and `SendTestPush` (itself only, within its 8-a-minute notification budget; never a hook), so a read-only phone is notified too; `ListLinks` (the tracked pull requests, never as an agent); streams `WatchEvents`, `WatchOutput` |
+| `read` (always) | `Info` (redacted), `ListHistory`, `GetSession`, `ListCollections`, `GetCollection`, `ListWorkspaceChanges`, `ReadWorkspaceDiff`, `ListCommands`, `ReadCommand`, `ReadAttachment` (images and text a sent message carried; never a PDF, which only the owner reads); `ReadSessionTail` (a conversation's latest turns and earlier pages: what `WatchEvents` replays, in fewer reads); `GetPushSettings`, `SetPushSettings` (its own only, at most 30 changes a minute; the owner is refused) and `SendTestPush` (itself only, within its 8-a-minute notification budget; never a hook), so a read-only phone is notified too; `ListLinks` (the tracked pull requests, never as an agent); `Version` (the connection probe: the version string only, never where the CLI and shell live, and never waiting for the CLI check); streams `WatchEvents`, `WatchOutput` |
 | `respond` (default) | `Apply` with message, steer, interrupt, answer or approval — never permission; `PinConversation` (the person's own arrangement, shared with the computer; never archive or delete); `SendPullRequestFailures` and `ImportPullRequestReview` (a tracked pull request's failures or review, to the conversation that delivered it — never merge, link or unlink); `AnswerConversationStart` (an agent's request to start a conversation: start it as asked, or decline — never another agent, model or workspace) |
 | `mission-decisions` (opt-in) | `ListPlannedMissions`, `GetPlannedMission`, `DecideMissionPlan` and the `accept` action of `ActOnPlannedMission`. Each decision identifies the displayed generation and digest. |
 | `start` (opt-in; not offered at pairing until the phone has its screen) | `OpenSession` only in an existing workspace, never a fork, with no directory or resume reference, and no option but the model and its effort: permission, workflow (a phone cannot leave plan-by-default), gateway, instructions, behavior profile, rotation accounts and no-rotation stay the Runner's defaults. The phone still names the account (`profile_id`, which `OpenSession` requires); `ResumeSession`, never with `processes_stopped` (the owner's statement after an unclean shutdown) |

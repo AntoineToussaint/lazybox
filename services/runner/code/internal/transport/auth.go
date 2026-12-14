@@ -308,6 +308,12 @@ func callerTerminal(ctx context.Context) string {
 	return who.terminal
 }
 
+// callerHook is the hook whose credential made this call, or "".
+func callerHook(ctx context.Context) string {
+	who, _ := ctx.Value(principalKey{}).(principal)
+	return who.hook
+}
+
 // authenticate resolves the bearer to the owner, one execution or one
 // terminal. Neither the token nor anything derived from it is ever put in an
 // error.

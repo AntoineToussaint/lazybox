@@ -142,7 +142,7 @@ func normalizedToolCall(raw json.RawMessage, completed bool) (json.RawMessage, e
 		_ = json.Unmarshal(raw, &collab)
 		spawn := map[string]any{}
 		if collab.Item.Prompt != nil && *collab.Item.Prompt != "" {
-			spawn["prompt"] = boundedRunes(*collab.Item.Prompt, briefLimit)
+			spawn["prompt"] = agent.BoundedRunes(*collab.Item.Prompt, briefLimit)
 		}
 		if len(collab.Item.ReceiverThreadIDs) > 0 {
 			spawn["receiverThreadIds"] = collab.Item.ReceiverThreadIDs

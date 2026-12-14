@@ -110,9 +110,20 @@ try {
   await phone.goBack();
   await expect(phone.getByRole('heading', { name: 'Inbox' })).toBeVisible();
 
-  // Answer a question.
+  // Answer a question. The conversation appears once its commands strip is known, so nothing
+  // above the question arrives later and moves Send answer under the person's thumb. The fake
+  // Runner holds the commands (a route would not: the service worker controls the page).
+  const commandsHeld = f.holdCommandReads('beta-session');
   await phone.locator('.remote-row').filter({ hasText: 'Ship release notes' }).locator('.remote-row-open').click();
   const question = phone.locator('.request').filter({ hasText: 'Agent question' });
+  await expect.poll(() => commandsHeld.reads, 'the phone asks for the commands').toBeGreaterThan(0);
+  await expect(phone.getByRole('status').filter({ hasText: 'Loading conversation' })).toBeVisible();
+  await expect(question, 'no question before the strip above it is known').toHaveCount(0);
+  commandsHeld.release();
+  await expect(question).toBeVisible();
+  const placed = await question.getByRole('button', { name: 'Send answer' }).boundingBox();
+  await expect(phone.getByRole('navigation', { name: 'Commands' })).toBeVisible();
+  assert.deepEqual(await question.getByRole('button', { name: 'Send answer' }).boundingBox(), placed, 'Send answer stays where it appeared');
   await question.getByRole('textbox').fill('2.4.0');
   await question.getByRole('button', { name: 'Send answer' }).click();
   await expect.poll(() => f.mutations.filter(m => m.method === 'Apply' && m.body.answer).map(m => m.body.answer.answers)).toEqual([{ 'Which version should the notes cover?': { values: ['2.4.0'] } }]);
@@ -197,7 +208,7 @@ try {
   assert.ok(!f.calls.some(c=>c.device && c.method==='ListExtensions'),'phone questions do not request the owner catalog');
   const phoneCalls = f.calls.filter(c => c.device);
   assert.ok(phoneCalls.length > 0);
-  assert.deepEqual([...new Set(phoneCalls.map(c => c.method))].sort().filter(m => !['Apply', 'GetPushSettings', 'GetSession', 'Info', 'ListCollections', 'ListCommands', 'ListLinks', 'ReadSessionTail', 'WatchEvents'].includes(m)), [], 'the phone used an RPC it does not need');
+  assert.deepEqual([...new Set(phoneCalls.map(c => c.method))].sort().filter(m => !['Apply', 'GetPushSettings', 'GetSession', 'Info', 'ListCollections', 'ListCommands', 'ListLinks', 'ReadSessionTail', 'Version', 'WatchEvents'].includes(m)), [], 'the phone used an RPC it does not need');
   assert.deepEqual(f.mutations.filter(m => m.method === 'Apply' && !m.device), [], 'every reply came from a paired phone');
   await drainPageErrors(errors);assert.deepEqual(errors, []);
   console.log('PASS remote inbox: grouped attention across workspaces, approve, answer, reply, interrupt, back gesture, read-only phone, 320/390 widths, device allowlist only.');

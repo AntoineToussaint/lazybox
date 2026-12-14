@@ -3,7 +3,7 @@
 // (lazybox.js), its types (lazybox.d.ts), the Runner's grants and icons and
 // the content policies in step with it.
 import { create } from '@bufbuild/protobuf';
-import { CollectionSchema, PlannedMissionSchema, SessionSchema, TelemetryReportSchema, type Session } from '@lazybox/protocol';
+import { CollectionSchema, ExtensionSchema, PlannedMissionSchema, SessionSchema, TelemetryReportSchema, type Session } from '@lazybox/protocol';
 import { ConnectError, Code } from '@connectrpc/connect';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,6 +11,24 @@ import { readFileSync } from 'node:fs';
 import { BRIDGE_PROTOCOL, BridgeRefusal, bridgeMethods, createBridgeHost, grantFor, parseBridgeRequest, rateLimiter, type BridgeHandlers } from '../packages/surfaces/src/extension-bridge.ts';
 import { projectAttention, projectConversations, projectPlannedMissions, projectUsage } from '../packages/surfaces/src/extension-data.ts';
 import { describeGrant, widening, extensionHasGrant } from '../packages/surfaces/src/extension-grants.ts';
+import { extensionPanelLinks } from '../packages/surfaces/src/extension-panels.ts';
+
+test('panel discovery follows runnable extension state and keeps every panel identity', () => {
+  const extensions = ['new', 'enabled', 'review', 'disabled', 'broken'].map(state => create(ExtensionSchema, {
+    id: state, name: `${state} extension`, state,
+    panels: [{ id: 'one', title: 'Overview' }, { id: 'two', title: 'Details', icon: 'agent' }],
+  }));
+  extensions.push(create(ExtensionSchema, { id: 'background', name: 'Background policy', state: 'enabled' }));
+  const links = extensionPanelLinks(extensions);
+  assert.deepEqual(links.map(link => link.choice), [
+    { id: 'enabled', panel: 'two' }, { id: 'review', panel: 'two' },
+    { id: 'enabled', panel: 'one' }, { id: 'review', panel: 'one' },
+  ]);
+  assert.equal(links[0].icon, 'agent');
+  assert.equal(links[2].icon, 'puzzle');
+  assert.equal(links[0].extension, 'enabled extension');
+  assert.deepEqual(extensionPanelLinks(), []);
+});
 
 const runtime = (name: string) => readFileSync(new URL(`../services/runner/code/internal/power/extensions/runtime/${name}`, import.meta.url), 'utf8');
 const goSource = readFileSync(new URL('../services/runner/code/internal/power/extensions.go', import.meta.url), 'utf8');
@@ -46,6 +64,14 @@ test('every method needs its grant; do needs do:<that action>', async () => {
   assert.equal((await host(req('hello', { protocol: 2 })))?.error?.code, 'unsupported-protocol');
   assert.equal(refused.length, 4);
   assert.equal(await host({ not: 'ours' }), undefined);
+});
+
+test('subagent activity requires its dedicated read grant', async () => {
+  const sessionReader = createBridgeHost({ grants: ['read:sessions'], handlers: handlers() });
+  assert.equal((await sessionReader(req('subagents.focused')))?.error?.grant, 'read:subagents');
+  const activityReader = createBridgeHost({ grants: ['read:subagents'], handlers: handlers() });
+  assert.deepEqual((await activityReader(req('subagents.focused')))?.result, { ok: 'subagents.focused' });
+  assert.equal((await activityReader(req('sessions.list')))?.error?.grant, 'read:sessions');
 });
 
 test('reading mission status and reading contributor messages have separate grants', async () => {
@@ -164,7 +190,10 @@ test('the bridge client, its types and the Runner agree on every method and gran
   // The Runner itself acts on these, not a panel: it schedules scan:disk and serves its report
   // on the content origin, answers routine questions (Know Me) and reviews archives (Compound Engineering).
   const runnerGrants = ['scan:disk', 'answer:preferences', 'review:archives', 'edit:messages', 'fill:login', 'workspace:instructions'];
-  assert.deepEqual(goGrants.sort(), [...bridgeGrants, ...runnerGrants].sort(), 'each fixed grant has a bridge method or a Runner workflow');
+  // Additive fields require their own approval as well as the method's read grant.
+  const projectionGrants = ['read:subagent-names', 'read:subagent-messages'];
+  assert.deepEqual(goGrants.sort(), [...bridgeGrants, ...runnerGrants, ...projectionGrants].sort(), 'each fixed grant has a bridge method, projection or Runner workflow');
+  for (const grant of projectionGrants) assert.ok(types.includes(grant), `lazybox.d.ts documents ${grant}`);
   for (const grant of [...bridgeGrants, 'do:']) assert.ok(types.includes(grant), `lazybox.d.ts documents ${grant}`);
   for (const grant of goGrants) assert.notEqual(describeGrant(grant).icon, 'alert', `the sheet describes ${grant}`);
   assert.equal(describeGrant('do:inbox.open').title, 'Run “Open the inbox”');

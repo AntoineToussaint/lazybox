@@ -205,11 +205,21 @@ requests waiting at once and make ten an hour.
 
 ## Where workspace sources live
 
-A workspace's checkouts are Git worktrees. Their history, their branches and
-each checkout's own Git state (its index, its HEAD) live in the **source
-copy** they were made from, not in the workspace's folder. Delete the source
-copy and every workspace made from it breaks at once, though its files are
-still on disk.
+Lazybox creates new workspace checkouts as Git worktrees. It also supports
+ordinary standalone clones already present at a recorded member path. A
+matching clone is recognized on startup, attachment, inspection and health
+checks: only the member's storage, branch and readiness metadata changes.
+Its files, index, refs, stashes, terminals and sessions are not converted or
+stopped. A clone must own its local `.git` directory and match the registered
+repository identity (or itself be that registration's source); symlinks,
+redirected Git stores and unrelated repositories are not accepted.
+
+A linked worktree's history, branches and per-checkout Git state live in the
+**source copy** it was made from. A standalone clone owns that state inside
+its own folder. Delete a linked worktree's source and its checkout breaks,
+though its files are still on disk. Deleting a standalone clone also deletes
+its history, so workspace deletion always requires explicit discard consent
+for it and is refused while other checkouts depend on its Git store.
 
 So the source copies workspaces depend on are Lazybox's own, inside the
 Runner's state at `<state>/repositories/<id>/source.git`:
@@ -244,7 +254,7 @@ depends on where its copy is), is never adopted. The code is
 A repository's **home checkout** is the person's own regular clone of it, at a
 stable path outside every workspace: where they run logins (`acme login`),
 long-lived dev servers (`make playground`), one-time tool setup and manual
-tests. Workspaces are temporary worktrees named after the task; a home stays.
+tests. Workspaces are temporary checkouts named after the task; a home stays.
 User guide: [Home checkouts](docs/guides/home-checkouts.md).
 
 **Where it comes from.** Settings → Repositories → Home checkouts, or the
@@ -1327,6 +1337,12 @@ remote, changes, stashes), or says everything in it is on its remote. "On its
 remote" is what the clone last saw there: when the remote is a folder on this
 machine and that folder is gone, the dialog says every commit in the clone
 exists only in it. A bare Git repository in a member's place is still refused.
+
+Native clones use the existing checkpoint capture and restore machinery at
+their own paths. Forking a conversation into a separate workspace retains the
+selected checkpoint in a private bare source first, including origin metadata
+and known remote refs needed by publishing. The canonical source and home are
+unchanged; the new workspace survives disposal of the original clone.
 
 A repository whose **source copy is gone** (an old clone location Lazybox no
 longer uses, a deleted folder) can be **repaired** instead of deleted when the

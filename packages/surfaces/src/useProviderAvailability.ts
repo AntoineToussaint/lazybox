@@ -19,14 +19,16 @@ export function useProviderAvailability(enabled = true, checkUpdates = false) {
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
   const latest = useRef(0);
-  const load = useCallback(async (refresh: boolean, quiet = false) => {
+  const load = useCallback(async (refresh: boolean, quiet = false, syncModelsProfileId = '') => {
     const call = ++latest.current;
     if (!quiet) setChecking(true);
     try {
-      const next = await api.getProviderAvailability({ refresh, checkUpdates });
+      const next = await api.getProviderAvailability({ refresh, checkUpdates, syncModelsProfileId }, syncModelsProfileId ? { timeoutMs: 45000 } : undefined);
       if (call === latest.current) { setReport(next); setError(''); }
+      return next.modelSyncStatus || 'This Runner does not support model sync.';
     } catch (e) {
       if (call === latest.current) setError(humanError(e));
+      return humanError(e);
     } finally {
       if (call === latest.current) setChecking(false);
     }
@@ -40,5 +42,5 @@ export function useProviderAvailability(enabled = true, checkUpdates = false) {
     const timer = setInterval(() => void load(false, true), REPORT_EVERY_MS);
     return () => clearInterval(timer);
   }, [enabled, !!info, load]);
-  return { report, error, checking, refresh: () => load(true) };
+  return { report, error, checking, refresh: async () => { await load(true); }, syncModels: (profile: string) => load(false, false, profile) };
 }

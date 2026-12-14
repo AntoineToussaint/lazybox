@@ -207,7 +207,7 @@ func fixtureAppServer() {
 				send(map[string]any{"id": m.ID, "error": map[string]any{"code": -32601, "message": "unknown method"}})
 			} else if m.Params.Cursor == "" {
 				send(map[string]any{"id": m.ID, "result": map[string]any{"data": []map[string]any{
-					{"id": "gpt-6.1-sol", "model": "gpt-6.1-sol", "displayName": "GPT-6.1-Sol", "description": "Workhorse", "supportedReasoningEfforts": []map[string]string{{"reasoningEffort": "high"}}, "hidden": false, "isDefault": true},
+					{"id": "gpt-6.1-sol", "model": "gpt-6.1-sol", "displayName": "GPT-6.1-Sol", "description": "Workhorse", "supportedReasoningEfforts": []map[string]string{{"reasoningEffort": "high"}, {"reasoningEffort": "persistent"}, {"reasoningEffort": "bad level"}}, "hidden": false, "isDefault": true},
 					{"id": "internal", "model": "gpt-internal", "displayName": "Internal", "description": "", "hidden": true},
 					{"id": "gpt-6-luna", "model": "gpt-6-luna", "displayName": "GPT-6-Luna", "description": "Fast", "hidden": false},
 				}, "nextCursor": "page-2"}})

@@ -1,4 +1,4 @@
-import type { Collection, Session, Profile } from '@lazybox/protocol';
+import type { Collection, Session, Profile, ProviderAvailability } from '@lazybox/protocol';
 import { agentTitle, isAcp } from './providers';
 
 /**
@@ -197,6 +197,15 @@ export function mergeModels(provider: readonly ProviderModel[], listed: readonly
     out.push(entry);
   }
   return out;
+}
+
+/** Prefer the selected subscription over a generic Codex probe. Claude's
+ * pinned IDs supplement the aliases reported by the SDK. */
+export function profileModels(report: ProviderAvailability | undefined, provider: string, profile?: string, live: readonly ProviderModel[] = []) {
+  const entry = report?.providers.find(p => p.provider === provider);
+  const account = entry?.subscriptions.find(s => s.profileId === profile)?.models || [];
+  const reported = mergeModels(live, account);
+  return provider === 'codex' && reported.length ? reported : mergeModels(entry?.models || [], reported);
 }
 
 /** A provider's full model ID: "claude-opus-5", "gpt-6", "gpt-6.1-sol". */

@@ -237,6 +237,14 @@ the menu highlights the one you use most. For example, typing `/rev` can select
   Lazybox resolves known model names such as `Fable 5.2` to their provider IDs.
   For a model outside the list, use the full ID from your provider. Runners with
   an approved model-catalog feed also receive names and prices between releases.
+
+  Choose **Sync models** under **Model & context**, in New task, or in a
+  conversation’s model menu. Lazybox asks the selected Codex or Claude
+  profile for models and reasoning levels without sending a prompt. ACP agents
+  supply choices through running conversations. Sync also checks the approved
+  HTTPS catalog or, if none is enabled, the [public Lazybox catalog](https://raw.githubusercontent.com/AntoineToussaint/lazybox/main/services/runner/code/internal/runner/modelcatalog/models.json)
+  once. Account credentials stay with the agent. A catalog entry alone does
+  not grant access. Sync leaves the model you chose unchanged.
 - **The agent's own** commands — Claude's built-ins and your project's or your
   own `.claude/commands` — with their descriptions and argument hints. Choosing
   one completes `/name ` for its arguments; `Enter` sends it as the prompt and

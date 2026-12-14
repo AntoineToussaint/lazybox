@@ -4,7 +4,7 @@ import { SubscriptionOptions } from './SubscriptionGroups';
 import type { RunnerClient } from '@lazybox/client-core';
 import type { InfoResponse } from '@lazybox/protocol';
 import type { ViewStateStore } from '@lazybox/platform';
-import { ReasoningEffort } from './ReasoningEffort';
+import { ModelFields } from './ReasoningEffort';
 import { AgentPicker } from './AgentPicker';
 import { useRunnerSettings } from './RunnerSettings';
 import { conversationDefaults, writeLaunchChoices } from './view-state';
@@ -155,8 +155,7 @@ export function NewSessionForm({ launcher, info, purpose, emptyWorkspace, collec
       <details className="session-options" open={copy ? true : undefined}>
         <summary>Model & context</summary>
         <div className="options-grid">
-          <label>Model<input disabled={opening} placeholder="Provider default" value={model} onChange={e => { setModel(e.target.value); setEffort(''); }}/></label>
-          <ReasoningEffort provider={provider} model={model} value={effort} disabled={opening} onChange={setEffort}/>
+          <ModelFields profile={selectedProfile} onModel={next => { setModel(next); setEffort(''); }} provider={provider} model={model} value={effort} disabled={opening} onChange={setEffort}/>
           {/* A gateway is a choice only where the Runner has one besides the direct connection. */}
           {(gateways.length > 0 || !!gateway) && <label>Gateway<select disabled={opening} value={gateway} onChange={e => setGateway(e.target.value)}>
             <option value="">Runner default</option>

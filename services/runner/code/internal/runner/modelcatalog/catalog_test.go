@@ -31,7 +31,7 @@ func TestParseRefusesAWholeCatalogWithAMistake(t *testing.T) {
 		"nothing said":      model(`"provider":"claude","id":"a"`),
 		"name on two lines": model(`"provider":"claude","id":"a","name":"A\nB"`),
 		"hidden characters": model(`"provider":"claude","id":"a","name":"A‮B"`),
-		"unknown effort":    model(`"provider":"claude","id":"a","name":"A","effortLevels":["huge"]`),
+		"malformed effort":  model(`"provider":"claude","id":"a","name":"A","effortLevels":["two words"]`),
 		"negative price":    model(`"provider":"claude","id":"a","price":{"version":"v","input":1,"output":1,"cacheRead":-1}`),
 		"free price":        model(`"provider":"claude","id":"a","price":{"version":"v","input":0,"output":1}`),
 		"unversioned price": model(`"provider":"claude","id":"a","price":{"input":1,"output":1}`),
@@ -255,5 +255,59 @@ func TestAnOversizedFeedIsRefused(t *testing.T) {
 	(&Feed{Current: &current, Path: filepath.Join(t.TempDir(), "c.json"), Address: func() string { return server.URL + "/models.json" }, Client: server.Client()}).Sync(context.Background())
 	if current.Get() != Builtin() {
 		t.Fatal("an oversized feed was used")
+	}
+}
+
+func TestManualRefreshRespectsApprovalAndBypassesTimer(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			_, _ = w.Write([]byte(newModel))
+			return
+		}
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer server.Close()
+	address := ""
+	feed := Feed{Current: &Current{}, Path: filepath.Join(t.TempDir(), "models.json"), Address: func() string { return address }, Client: server.Client()}
+	ctx := context.Background()
+	if !strings.Contains(feed.Refresh(ctx), "No web") || calls.Load() != 0 {
+		t.Fatal("unapproved sync")
+	}
+	address = server.URL + "/models.json"
+	feed.Sync(ctx)
+	if !strings.Contains(feed.Refresh(ctx), "unavailable") || calls.Load() != 2 || feed.Current.Get().Choices("claude")[0].Value != "claude-next-9" {
+		t.Fatal("manual refresh did not preserve last good response")
+	}
+}
+
+func TestOneShotCatalogOnlyOnExplicitRefresh(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.URL.RawQuery != "" || r.Header.Get("Authorization") != "" {
+			t.Error("unexpected account data")
+		}
+		_, _ = w.Write([]byte(newModel))
+	}))
+	defer server.Close()
+	path := filepath.Join(t.TempDir(), "catalog.json")
+	open := func() *Feed {
+		return &Feed{Current: &Current{}, Path: path, Address: func() string { return "" }, ManualURL: server.URL + "/models.json", Client: server.Client()}
+	}
+	f := open()
+	ctx := context.Background()
+	f.Sync(ctx)
+	if calls.Load() != 0 {
+		t.Fatal("unexpected background request")
+	}
+	if status := f.Refresh(ctx); !strings.Contains(status, "updated") {
+		t.Fatal(status)
+	}
+	f.Sync(ctx)
+	restarted := open()
+	restarted.Sync(ctx)
+	if calls.Load() != 1 || !restarted.Current.Get().Has("claude", "claude-next-9") {
+		t.Fatal("manual sync should survive restart without enabling polling")
 	}
 }

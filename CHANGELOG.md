@@ -23,6 +23,10 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-14.2] - 2026-12-14 · Sync models
+
+- **Discover new models without updating Lazybox** Choose Sync models in a conversation or when starting one. Lazybox checks your Codex or Claude profile and the web catalog. ACP agents share their choices through conversations. Your selected model stays the same.
+
 ## [2026-12-14.1] - 2026-12-14 · Where the time and tokens go
 
 - **Tokens, live** Agent Theater counts each subagent’s reported token use: a Tokens column in the task list, token and tool-call figures with the selected task, and a header ticker with the conversation’s total and its rise per minute. Figures are the providers’ own cumulative reports (Codex sub-threads report none), not a billing statement.

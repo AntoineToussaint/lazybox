@@ -1,7 +1,7 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {create} from '@bufbuild/protobuf';import {JournalEventSchema} from '@lazybox/protocol';
+import {create} from '@bufbuild/protobuf';import {JournalEventSchema, ProviderAvailabilitySchema} from '@lazybox/protocol';
 import {appendTranscript,emptyTranscript} from '../packages/surfaces/src/transcript-model';
-import { conversationModels, mergeModels, resolveModel, sameModel } from '../packages/surfaces/src/conversation-model';
+import { conversationModels, profileModels, mergeModels, resolveModel, sameModel } from '../packages/surfaces/src/conversation-model';
 import {conversationPermissionLabel,parseModelSwitch,boxAfterCommand,commandLine,decideSend,DEFAULT_MODEL,emptyCatalog,findCommand,lazyboxCommands,MODEL_CHOICES_SHOWN,mergeCatalog,modelChoices,permissionBlocked,shownModelChoices,modelRestartText,paletteCommand,parseSlash,providerCommands,rankChoices,rankCommands,shortTokens,slashCommandList,slashMenu,snippetCommands,type SlashContext} from '../packages/surfaces/src/slash-commands';
 
 const ctx=(over:Partial<SlashContext>={}):SlashContext=>({provider:'claude',live:true,busy:false,coding:true,workspace:true,permission:'ask',planWorkflow:false,livePermission:true,model:'claude-opus-5-5',liveModel:true,resumable:true,models:[{value:'claude-opus-5-5',displayName:'Opus 5.5',description:'Most capable'},{value:'claude-sonnet-5',displayName:'Sonnet 5',description:'Fast'}],agentMessage:true,shellBlock:true,compact:true,detail:'quiet',subscriptions:1,...over});
@@ -323,4 +323,17 @@ test('inherited conversation permissions are labelled as CLI settings', () => {
 test('the PR cost shortcut is offered only for an installed dashboard', () => {
   assert.equal(findCommand(lazyboxCommands(ctx()), 'pr-cost'), undefined);
   assert.equal(findCommand(lazyboxCommands(ctx({costDashboard: true})), 'pr-cost')?.name, 'pr-cost');
+});
+
+test('account models and future effort levels stay scoped to the selected profile', () => {
+ const report = create(ProviderAvailabilitySchema, { providers: [{ provider:'codex', models:[{value:'generic'}],
+   subscriptions:[{profileId:'work',models:[{value:'future',effortLevels:['persistent']}]}] }] });
+ const work = profileModels(report,'codex','work');
+ assert.deepEqual(work.map(m=>m.value), ['future']);
+ assert.deepEqual(profileModels(report,'codex','personal').map(m=>m.value), ['generic']);
+ assert.deepEqual(parseModelSwitch('future persistent', work), {name:'future',effort:'persistent'});
+ assert.deepEqual(parseModelSwitch('other persistent', work), {name:'other persistent',effort:''});
+ assert.deepEqual(parseModelSwitch('GPT Astra', work), {name:'GPT Astra',effort:''});
+ const live = mergeCatalog(emptyCatalog(), {models:[{value:'future',effortLevels:['future-level','bad level']}]});
+ assert.deepEqual(live.models[0].effortLevels,['future-level']);
 });

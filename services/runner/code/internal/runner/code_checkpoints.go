@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -141,6 +142,10 @@ func (b *Bench) watchTurns(e *Execution) {
 				return err
 			})
 		}
+	}
+	if e.Options.Gateway == nil {
+		profile := e.Profile
+		hooks.Catalog = func(data json.RawMessage) { b.observeModels(profile, data) }
 	}
 	live.SetTurnHooks(hooks)
 }

@@ -33,7 +33,7 @@ function commands(list: unknown): CatalogCommand[] {
   }
   return out;
 }
-function models(list: unknown): CatalogModel[] {
+export function models(list: unknown): CatalogModel[] {
   if (!Array.isArray(list)) return [];
   const out: CatalogModel[] = [];
   for (const row of list) {
@@ -41,7 +41,7 @@ function models(list: unknown): CatalogModel[] {
     const value = text((row as Record<string, unknown>).value, NAME);
     if (!value || /\s/.test(value) || out.some(m => m.value === value)) continue;
     const levels = (row as Record<string, unknown>).supportedEffortLevels;
-    const effortLevels = Array.isArray(levels) ? levels.filter((level): level is string => typeof level === 'string' && /^(low|medium|high|xhigh|max)$/.test(level)) : [];
+    const effortLevels = Array.isArray(levels) ? levels.filter((level): level is string => typeof level === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(level)) : [];
     out.push({ ...(effortLevels.length ? { effortLevels } : {}), value, displayName: text((row as Record<string, unknown>).displayName, NAME) || value, description: text((row as Record<string, unknown>).description, DESCRIPTION) });
     if (out.length >= MAX_MODELS) break;
   }

@@ -134,3 +134,41 @@ func TestAgentWithoutLiveModelRestartsWithTheNewModelAndContinues(t *testing.T) 
 	}
 	journaled(t, next, `"model_changed"`, `"second-model"`, `"restart"`)
 }
+
+func TestAccountModelDiscovery(t *testing.T) {
+	b, err := New(Config{State: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	fake := &agenttest.Adapter{LiveModel: true}
+	b.Adapters["claude"] = fake
+	e, err := b.OpenEmptyWorkspace("claude-default", accounts.Options{Model: "opus"}, "direct")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake.Session.Events <- agent.Event{Type: "command_catalog", Data: []byte(`{"models":[{"value":"next","effortLevels":["future"]}]}`)}
+	fake.Session.Events <- agent.Event{Type: "command_catalog", AgentID: "child", Data: []byte(`{"models":[{"value":"child"}]}`)}
+	fake.Session.Events <- agent.Event{Type: "command_catalog", Data: []byte(`{"commands":[]}`)}
+	journaled(t, e, "commands")
+	got := b.accountModels("claude", "claude-default")
+	if len(got) != 1 || got[0].Value != "next" || len(b.accountModels("claude", "other")) != 0 || len(b.accountModels("codex", "claude-default")) != 0 {
+		t.Fatalf("unexpected account models %+v", got)
+	}
+	if profiles := b.activeModelProfiles(); len(profiles) != 1 || profiles[0].ID != "claude-default" {
+		t.Fatalf("wrong periodic sync scope: %+v", profiles)
+	}
+	b.modelFeed = nil // isolate account discovery from the web feed
+	if status := b.SyncModels(context.Background(), "claude-default"); !strings.Contains(status, "Kept previous choices") {
+		t.Fatal(status)
+	}
+	if _, err = b.SetModelAndEffort(context.Background(), e, "future-level", "next", "future"); err != nil {
+		t.Fatal(err)
+	}
+	if op := applied(t, fake.Session); op.Effort != "future" {
+		t.Fatalf("lost provider effort: %+v", op)
+	}
+	if agent.ValidEffort("claude", "bad level") == nil || agent.ValidEffort("acp:custom", "high") == nil {
+		t.Fatal("accepted malformed or unsupported effort")
+	}
+}

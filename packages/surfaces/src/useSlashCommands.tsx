@@ -21,7 +21,7 @@ import {
   type CommandCatalog, type SlashChoice, type SlashCommand, type SlashContext, type SlashMenuState,
 } from './slash-commands';
 import { useProviderAvailability } from './useProviderAvailability';
-import { mergeModels, modelName, resolveModel, sameModel } from './conversation-model';
+import { profileModels, modelName, resolveModel, sameModel } from './conversation-model';
 import { openUsage } from './TelemetryPanel';
 import type { TranscriptMessage } from './transcript-model';
 import { humanError } from './human-error';
@@ -132,10 +132,8 @@ export function useSlashCommands(o: Options) {
   // The Runner's models for this provider: what its program lists, else built in.
   // An agent started by an older Lazybox lists none of its own; these stand in.
   const availability = useProviderAvailability(o.enabled);
-  const models = useMemo(() => mergeModels(
-    availability.report?.providers.find(entry => entry.provider === provider)?.models || [],
-    catalog.models,
-  ), [availability.report, provider, catalog.models]);
+  const models = useMemo(() => profileModels(availability.report, provider, session?.profileId, catalog.models),
+    [availability.report, provider, session?.profileId, catalog.models]);
   const context: SlashContext = {
     costDashboard: o.costDashboard,
     provider, agentName: o.agentName, live, busy: !!session?.busy, reviewer: session?.purpose === 'reviewer', coding: !!session && (!session.purpose || session.purpose === 'coding'), workspace: !!workspaceId,
@@ -206,7 +204,7 @@ export function useSlashCommands(o: Options) {
   const [tracking, setTracking] = useState<Tracking>();
   const notice = (text: string) => showMenuNotice(text);
   const switchModel = async (value: string) => {
-    const { name, effort } = parseModelSwitch(value);
+    const { name, effort } = parseModelSwitch(value, modelsRef.current);
     const model = resolveModel(name, modelsRef.current);
     const { session: current, sessionID: id, onError } = latest.current;
     if (!model || !current) return;
@@ -270,7 +268,7 @@ export function useSlashCommands(o: Options) {
         if (!args || args === 'status') { notice(`Reasoning effort: ${current?.effort || 'Provider default'}`); break; }
         const target = byNameLatest('model')?.choices?.find(choice => choice.current)?.value || model;
         if (!target) { notice('Choose a model with /model'); break; }
-        if (!isReasoningEffort(args)) { notice('Choose a supported level with /effort'); break; }
+        if (!isReasoningEffort(args, modelsRef.current.filter(m => m.value === target))) { notice('Choose a supported level with /effort'); break; }
         void switchModel(`${target} ${args}`);
         break;
       }
@@ -489,7 +487,7 @@ export function useSlashCommands(o: Options) {
   return {
     modelCatalog: models, snippetRows, updateSnippetCatalog: setSnippetRows, menu: menu as SlashMenuState | null, onKeyDown, intercept, above, prompt, dialogs, textareaProps,
     /** The model picker of the ⋯ menu and the header: the same choices and switch as `/model`. */
-    models: { choices: modelMenuChoices, efforts: effortChoices, live: context.liveModel, disabled: modelCommand.disabled, choose: (value: string) => { void switchModel(value); }, pick: () => fromPalette('model') },
+    models: { sync: session?.profileId && !availability.checking ? async () => notice(await availability.syncModels(session.profileId)) : undefined, choices: modelMenuChoices, efforts: effortChoices, live: context.liveModel, disabled: modelCommand.disabled, choose: (value: string) => { void switchModel(value); }, pick: () => fromPalette('model') },
     pickPermissions: byName('permissions').disabled ? undefined : () => fromPalette('permissions'),
     find: (name: string) => findCommand(commands, name),
   };

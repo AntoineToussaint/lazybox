@@ -64,5 +64,11 @@ func (b *Bench) ProviderAvailability(ctx context.Context, refresh bool) (availab
 	}
 	programs, checked := b.Availability.Programs(ctx, refresh)
 	subscriptions := availability.Subscriptions(b.Profiles(), b.Accounts.Observation, os.Environ(), time.Now())
-	return availability.Build(b.Models.Get(), programs, subscriptions, checked, b.ACPAgents()...), nil
+	report := availability.Build(b.Models.Get(), programs, subscriptions, checked, b.ACPAgents()...)
+	for _, p := range report.Providers {
+		for i, sub := range p.Subscriptions {
+			p.Subscriptions[i].Models = b.accountModels(p.Provider, sub.ProfileID)
+		}
+	}
+	return report, nil
 }

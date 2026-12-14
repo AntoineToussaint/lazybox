@@ -62,6 +62,7 @@ type Program struct {
 
 // Subscription is one saved profile and whether it can take work now.
 type Subscription struct {
+	Models    []agent.ModelChoice
 	ProfileID string
 	Label     string
 	// State: available, unverified, limited, sign_in or billing.

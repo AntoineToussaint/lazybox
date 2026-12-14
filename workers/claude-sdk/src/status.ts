@@ -23,6 +23,10 @@ const TERMINAL=['done','failed','stopped'];
 const MANAGED_COMMANDS = new Set(['command', 'mcp__lazybox__command', 'lazybox_command']);
 // The tools whose child runs are tasks: the provider reports their lifecycle.
 const SPAWN_TOOLS=new Set(['Task','Agent']);
+// The tools that run a shell command, not an agent (permissions.ts
+// COMMAND_TOOL_NAMES, less the managed command): what reports under such a
+// call (a long one moved to the background) is its process, never a forked run.
+const SHELL_TOOLS=new Set(['Bash','Monitor','PowerShell']);
 // Tool calls remembered for naming a forked run, and forked runs at once: the newest.
 const CALL_LIMIT=512, FORK_LIMIT=256;
 // Tasks (sub-agents and background commands) remembered at once. Past it the
@@ -255,8 +259,14 @@ export class NativeStatus {
       if (m.tool_use_id) this.tools.set(m.tool_use_id, id);
       const background = m.subtype === 'task_started' && typeof m.is_backgrounded === 'boolean' ? m.is_backgrounded : old?.background;
       this.remember(m.task_id, { id, run: m.run_id || old?.run || was?.run, status, background });
-      // A task is not also a forked run.
-      if (m.tool_use_id) this.forks.delete(m.tool_use_id);
+      // A task is not also a forked run. One already announced under another
+      // id is ended here: forgotten, nothing would ever end it (it ran forever
+      // in the clients' "N sub-agents working").
+      const forked = m.tool_use_id ? this.forks.get(m.tool_use_id) : undefined;
+      if (forked) {
+        this.forks.delete(m.tool_use_id!);
+        if (forked !== id) emit({ type: 'agent_status', agentId: forked, status: 'done', data: { toolUseId: m.tool_use_id, task: id } });
+      }
       const parent = 'parent_task_id' in m && m.parent_task_id ? this.tasks.get(m.parent_task_id)?.id : undefined;
       const data = m.subtype === 'task_started'
         ? compact({ toolUseId: m.tool_use_id, prompt: bounded(m.prompt), subagentType: m.subagent_type, backgrounded: m.is_backgrounded, depth: m.spawn_depth, taskType: m.task_type })
@@ -344,7 +354,7 @@ export class NativeStatus {
     if (this.tools.has(id) || this.forks.has(id) || this.forks.size >= FORK_LIMIT) return;
     const call = this.calls.get(id);
     // A task's own events may come before its task_started: it reports itself.
-    if (!call || SPAWN_TOOLS.has(call.name)) return;
+    if (!call || SPAWN_TOOLS.has(call.name) || SHELL_TOOLS.has(call.name)) return;
     this.forks.set(id, child);
     const input = call.input && typeof call.input === 'object' ? call.input as Record<string, unknown> : {};
     const skill = typeof input.skill === 'string' && input.skill.trim() ? input.skill.trim() : '';

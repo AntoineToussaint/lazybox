@@ -15,6 +15,11 @@ func (e *Engine) observe(ev agent.Event) {
 		id = "root"
 	}
 	a, exists := e.state.Agents[id]
+	// A worker from before the fix (agents outlive the Runner) may still
+	// announce a backgrounded command's call as a forked run: not an agent.
+	if !exists && ev.Type == "agent_status" && agent.PhantomShellFork(id, ev.AgentKind, ev.NativeID) {
+		return
+	}
 	if !exists {
 		switch ev.Type {
 		case "agent_status", "turn_started", "turn_ended", "question", "approval", "failure":

@@ -23,6 +23,10 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-14.3] - 2026-12-14 · The pinned prompt, after you come back
+
+- **The prompt pinned above a conversation follows the view again** Coming back to a workspace could leave the pinned prompt on the conversation's first prompt, whatever you scrolled to, until the next message arrived. It now shows the prompt for the part in view as soon as the conversation is back.
+
 ## [2026-12-14.2] - 2026-12-14 · Sync models
 
 - **Discover new models without updating Lazybox** Choose Sync models in a conversation or when starting one. Lazybox checks your Codex or Claude profile and the web catalog. ACP agents share their choices through conversations. Your selected model stays the same.

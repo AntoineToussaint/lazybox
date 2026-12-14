@@ -8,13 +8,15 @@
 <link rel="stylesheet" href="theater.css">
 <script src="_lazybox/lazybox.js"></script>
 <script src="network.js" defer></script>
+<script src="timeline.js" defer></script>
 <script src="theater.js" defer></script>
 </head>
 <body>
 <main>
   <header class="masthead">
     <div><p class="eyebrow">CURRENT CONVERSATION</p><h1>Agent Theater</h1>
-      <p id="status" role="status">Connecting to Lazybox…</p></div>
+      <p id="status" role="status">Connecting to Lazybox…</p>
+      <p id="spend" hidden></p></div>
     <button type="button" id="conversation" hidden>Open conversation</button>
   </header>
   <p id="notice" class="notice" role="status" hidden></p>
@@ -40,15 +42,19 @@
     <div class="toolbar">
       <label class="search"><span class="sr-only">Search agents</span><input id="search" type="search" placeholder="Search tasks, briefs and replies…" autocomplete="off"></label>
       <div class="views" role="group" aria-label="Agent view">
-        <button id="list-view" aria-pressed="true">Tasks</button><button id="tree-view" aria-pressed="false">Delegation</button>
+        <button id="list-view" aria-pressed="true">Tasks</button><button id="tree-view" aria-pressed="false">Delegation</button><button id="lane-view" aria-pressed="false">Timeline</button>
       </div>
       <button id="prioritize" title="Bring agents waiting for input or approval, then failures, to the top">Attention first</button>
     </div>
     <div class="list-caption"><p id="results" role="status"></p><button id="clear" hidden>Clear filters</button></div>
     <div class="workbench">
       <section class="roster" aria-label="Agent tasks">
-        <div class="columns" aria-hidden="true"><span>Task / latest report</span><span>State</span><span title="Current or last reported run">Run time</span></div>
+        <div class="columns" aria-hidden="true"><span>Task / latest report</span><span>State</span><span class="num" title="Reported total token use">Tokens</span><span title="Current or last reported run">Run time</span></div>
         <ul id="cast" aria-label="Agents"></ul>
+        <div id="lanes" hidden>
+          <svg id="lane-map" aria-label="Agent timeline: one lane per agent from reported start to end"></svg>
+          <p id="lane-note" class="missing"></p>
+        </div>
         <p id="empty" class="empty" hidden>No agents match this filter.</p>
       </section>
       <aside id="detail" aria-label="Selected agent" tabindex="-1">
@@ -59,6 +65,7 @@
             <div><dt>Delegated by</dt><dd><button id="parent" class="text-button"></button><span id="parent-label"></span></dd></div>
             <div><dt>Agent</dt><dd id="detail-id"></dd></div>
             <div id="type-line" hidden><dt>Role</dt><dd id="detail-type"></dd></div>
+            <div id="usage-line" hidden><dt>Usage</dt><dd id="detail-usage"></dd></div>
           </dl>
           <p id="filtered-selection" class="notice" hidden>This task is outside the current filter.</p>
           <p id="missing-name" class="missing" hidden></p>
@@ -77,7 +84,7 @@
     <button class="branch" hidden aria-label="Collapse delegation" aria-expanded="true">−</button>
     <button class="task" type="button">
       <span class="task-copy"><strong class="name"></strong><span class="latest"></span></span>
-      <span class="state"></span><span class="elapsed"></span>
+      <span class="state"></span><span class="tokens"></span><span class="elapsed"></span>
     </button>
   </li>
 </template>

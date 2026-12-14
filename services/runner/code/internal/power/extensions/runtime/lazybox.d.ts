@@ -125,6 +125,8 @@ declare namespace Lazybox {
       agentType: string;
       /** What it reports doing inside a turn (working, thinking, tool) and the tool during the tool phase. */
       phase: string; tool: string;
+      /** Its reported total token use and tool-call count: the provider's latest cumulative figures; 0 where it reports none. */
+      tokens: number; toolUses: number;
       /** Bounded excerpts: the instructions it was spawned with, its latest progress line while it works, and what it reported when its run ended. */
       brief: string; detail: string; outcome: string;
     }[] }>; /** Also needs show:conversations. */ open(id: string): Promise<{ shown: boolean }> };

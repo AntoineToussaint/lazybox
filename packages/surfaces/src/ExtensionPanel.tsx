@@ -271,7 +271,7 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
         const names = session.grants.includes('read:subagent-names');
         const messages = session.grants.includes('read:subagent-messages');
         return { sessionId, mainStatus, truncated, agents: agents.map(a => ({ id: a.id, parentId: a.parentId, status: a.status,
-          agentType: a.agentType, phase: a.phase, tool: a.tool,
+          agentType: a.agentType, phase: a.phase, tool: a.tool, tokens: Number(a.tokens), toolUses: Number(a.toolUses),
           name: names ? a.name : '', brief: messages ? a.brief : '', detail: messages ? a.detail : '', outcome: messages ? a.outcome : '',
           startedAt: Number(a.startedAtUnixMillis), endedAt: Number(a.endedAtUnixMillis) })) };
       },

@@ -9,6 +9,15 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-14.1',
+    date: '2026-12-14',
+    title: 'Where the time and tokens go',
+    items: [
+      { title: 'Tokens, live', body: 'Agent Theater counts each subagent’s reported token use: a Tokens column in the task list, token and tool-call figures with the selected task, and a header ticker with the conversation’s total and its rise per minute. Figures are the providers’ own cumulative reports (Codex sub-threads report none), not a billing statement.' },
+      { title: 'A Timeline of the swarm', body: 'A third view draws one lane per agent from its reported start to its end — or to the “now” line while it works — with ticks for the phase changes the panel observed while open. Select a lane to read that agent’s assignment and report; the window covers the last 30 minutes.' },
+    ],
+  },
+  {
     id: '2026-12-11.3',
     date: '2026-12-11',
     title: 'See what each agent is doing',

@@ -121,6 +121,7 @@
      "09643b6d30896fad17f5c17365dce1dd78de77d0eefad0d9dd54d48a96212d9c",
      "12aaf5c42764087c7838bfed56afd08ee310f04c0e4fecfb18288d1ebb82419c",
      "14236724dff8f5b6fc71bacb236f9f0087b684b8db1ba369e1bb88a51530936e",
+     "1574015ddea9ae6d1ad64428d3468363887e3b2961736dffda311da8469ca40f",
      "67644852f7c8d88e5930dedf22556f59c88569cbca590ee20555c3cfa43581ac",
      "6b8c0f298d768a3a5427cb06b8bc724f83f194c663cafe6ae2103039f43f374b",
      "b546deb8486f782e59db34cf9d377cbdb63009032427874a62a1f36e78945111"
@@ -147,14 +148,14 @@
     {
      "extension.yaml": 1,
      "index.html": 5,
-     "preview.jpg": 3,
+     "preview.jpg": 4,
      "theater.css": 5,
      "theater.js": 5
     },
     {
      "extension.yaml": 1,
      "index.html": 5,
-     "preview.jpg": 3,
+     "preview.jpg": 4,
      "theater.css": 2,
      "theater.js": 5
     },
@@ -168,7 +169,7 @@
     {
      "extension.yaml": 3,
      "index.html": 4,
-     "preview.jpg": 4,
+     "preview.jpg": 5,
      "theater.css": 3,
      "theater.js": 2
     },
@@ -183,7 +184,7 @@
      "extension.yaml": 2,
      "index.html": 3,
      "network.js": 0,
-     "preview.jpg": 5,
+     "preview.jpg": 6,
      "theater.css": 4,
      "theater.js": 0
     },
@@ -192,6 +193,14 @@
      "index.html": 1,
      "network.js": 1,
      "preview.jpg": 1,
+     "theater.css": 0,
+     "theater.js": 3
+    },
+    {
+     "extension.yaml": 4,
+     "index.html": 1,
+     "network.js": 1,
+     "preview.jpg": 3,
      "theater.css": 0,
      "theater.js": 3
     }

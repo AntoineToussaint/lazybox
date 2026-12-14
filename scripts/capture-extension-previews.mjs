@@ -122,7 +122,7 @@ try {
       await reviewPage(id, page, target);
     } else {
       const box = await target.boundingBox();
-      const height = ({ 'mission-planning': 620, 'agent-theater': 940 })[id] ?? 360;
+      const height = ({ 'mission-planning': 620, 'agent-theater': 480 })[id] ?? 360;
       const clip = {x:box.x,y:box.y,width:id === 'agent-theater' ? box.width : Math.min(box.width,560),height:Math.min(box.height,height)};
       await page.screenshot({path:fileURLToPath(new URL(id+'/preview.jpg',root)),type:'jpeg',quality:35,clip});
     }

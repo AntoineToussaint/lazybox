@@ -66,6 +66,21 @@ type Activity struct {
 	ToolUses int64 `json:"toolUses,omitempty"`
 }
 
+// FileTouch is one file an agent's tool call read or changed: a live
+// observation for activity readers. The journal's tool_activity events stay
+// the record; touches are derived from them and are never saved.
+type FileTouch struct {
+	// Sequence orders the touches of one engine run, from 1.
+	Sequence int64 `json:"sequence"`
+	// Path is the file as the provider's tool input named it.
+	Path string `json:"path"`
+	// AgentID is the agent whose call it was; "root" for the main agent.
+	AgentID string `json:"agentId"`
+	// Kind is read or edit.
+	Kind string    `json:"kind"`
+	At   time.Time `json:"at"`
+}
+
 // BoundedRunes cuts text to limit runes, marking the cut with an ellipsis, so
 // a quoted brief or report is journaled and served at a bounded size.
 func BoundedRunes(text string, limit int) string {

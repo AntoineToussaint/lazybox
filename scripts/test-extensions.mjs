@@ -752,6 +752,8 @@ async function agentTheater(browser) {
     providerDataJson: Buffer.from(JSON.stringify({ prompt })).toString('base64'),
   });
   reportAgent('child-review', 'root', 'Check the parser', 'Review the input format for compatibility.');
+  // A file touched before the panel opens: an ember on the map, never a replayed walk.
+  chat.touches = [{ sequence: 1, path: 'api/owner.go', agentId: 'child-review', kind: 'read', atUnixMillis: Date.now() - 5000 }];
   const page = await browser.newPage();
   const errors = []; await collectPageErrors(page, errors);
   await page.goto(url);
@@ -804,7 +806,60 @@ async function agentTheater(browser) {
   first.tokens = 1234; first.toolUses = 3;
   await expect(theater.getByRole('button', { name: 'Check the parser — Working', exact: true }).locator('.tokens')).toHaveText('1.2k');
   await expect(theater.locator('#detail-usage')).toHaveText('1.2k tokens · 3 tool calls');
+  // A background command is not an agent: it is counted and said, never listed.
+  chat.agents.push({ id: 'suite', parentId: 'root', name: 'Run the scoring suite', kind: 'local_bash', status: 'done' });
+  await expect(theater.locator('#results')).toContainText('1 background command not shown');
+  await expect(theater.getByRole('button', { name: /Run the scoring suite/ })).toHaveCount(0);
+  chat.agents = chat.agents.filter(agent => agent.id !== 'suite');
+  await expect(theater.locator('#results')).not.toContainText('background command');
   await expect(theater.locator('#spend')).toContainText('1.2k tokens across agents');
+  // Footsteps: the opening snapshot lit one star without motion; a new touch
+  // by the same agent is a live walk from its last file, named in words too.
+  const atlas = theater.locator('#atlas-map');
+  await expect(atlas).toHaveAttribute('data-stars', '1');
+  await expect(atlas).toHaveAttribute('data-walks', '0');
+  await expect(theater.locator('#atlas-list .atlas-row')).toHaveCount(1);
+  chat.touches.push({ sequence: 2, path: 'parser/tokenizer.go', agentId: 'child-review', kind: 'edit', atUnixMillis: Date.now() });
+  await expect(atlas).toHaveAttribute('data-stars', '2');
+  await expect(atlas).toHaveAttribute('data-walks', '1');
+  await expect(theater.locator('#atlas-event')).toHaveText('Check the parser changed parser/tokenizer.go');
+  await expect(theater.locator('#atlas-list .atlas-row').first()).toHaveAttribute('data-kind', 'edit');
+  await expect(theater.locator('#atlas-list .atlas-row').first()).toHaveAccessibleName(/^parser\/tokenizer\.go — Check the parser changed it/);
+  chat.touches.push({ sequence: 3, path: 'README.md', agentId: 'root', kind: 'read', atUnixMillis: Date.now() });
+  await expect(theater.locator('#atlas-event')).toHaveText('Main agent read README.md');
+  await expect(atlas).toHaveAttribute('data-walks', '1'); // The main agent's first file starts no walk.
+  await theater.locator('#atlas-list .atlas-row[data-agent="child-review"]').first().click();
+  await expect(theater.locator('#detail-name')).toHaveText('Check the parser');
+  await expect(theater.locator('#atlas-empty')).not.toBeVisible();
+  await theater.getByRole('button', { name: 'Clear map', exact: true }).click();
+  await expect(atlas).toHaveAttribute('data-stars', '0');
+  await expect(theater.locator('#atlas-empty')).toBeVisible(); // An empty map says what will appear.
+  // Real paths share a long prefix and run deep: every file under one member
+  // repository, six folders down. They must still spread into a cluster per
+  // folder across the map, never pile into one corner of it.
+  const deep = ['services/billing/src/billing_service/invoice_worker.py', 'services/billing/src/billing_service/store.py', 'services/billing/tests/test_worker.py',
+    'services/gateway/src/gateway_service/tools/session_tokens.py', 'services/gateway/tests/test_session_tokens.py',
+    'clients/python/src/acme_sdk/client.py', 'clients/python/src/acme_sdk/cli/commands.py', 'clients/python/tests/test_cli_admin.py',
+    'libraries/metrics/src/acme_metrics/measures.py', 'libraries/metrics/tests/test_measures.py', 'tools/bench/tests/test_runner.py'];
+  chat.touches = deep.map((path, index) => ({ sequence: 10 + index, path: 'backend/' + path, agentId: index % 2 ? 'child-review' : 'root', kind: index % 3 ? 'edit' : 'read', atUnixMillis: Date.now() }));
+  await expect(atlas).toHaveAttribute('data-stars', String(deep.length));
+  await expect.poll(async () => Number(await atlas.getAttribute('data-groups'))).toBeGreaterThanOrEqual(9);
+  await expect.poll(async () => Number(await atlas.getAttribute('data-spread'))).toBeGreaterThanOrEqual(0.4);
+  await expect(theater.locator('#atlas-empty')).not.toBeVisible();
+  // Hovering a star names it under the map, and nothing below the map moves: the
+  // section keeps one height, or the task list would jump under the pointer.
+  const sectionHeight = () => theater.locator('#atlas').evaluate(node => node.getBoundingClientRect().height);
+  const still = await sectionHeight();
+  await expect(async () => {
+    const [x, y] = (await atlas.getAttribute('data-first')).split(',').map(Number);
+    await atlas.hover({ position: { x, y } });
+    await expect(theater.locator('#atlas-selection')).toContainText('billing_service/invoice_worker.py', { timeout: 500 });
+  }).toPass();
+  assert.equal(await sectionHeight(), still, 'hovering a star does not move what is under the map');
+  await page.mouse.move(2, 2);
+  chat.touches.push({ sequence: 40, path: 'backend/docs/a-new-folder/with/a/long/path/to/wrap/the/caption/notes.md', agentId: 'root', kind: 'read', atUnixMillis: Date.now() });
+  await expect(theater.locator('#atlas-event')).toContainText('a-new-folder');
+  assert.equal(await sectionHeight(), still, 'a new touch does not move what is under the map');
   const child = { id: 'nested-review', parentId: first.id, name: 'Review regression coverage', kind: 'agent', status: 'running' };
   // Claude child-start snapshots may have no turn timestamp.
   chat.agents.push(child);
@@ -983,6 +1038,17 @@ async function agentTheater(browser) {
   await frame.evaluate(() => { window.rejectTheaterNavigation(new Error('Previous conversation unavailable')); });
   await expect(theater.locator('#notice')).not.toBeVisible();
   await frame.evaluate(() => { window.restoreTheaterNavigation(); });
+  // Without file-path access the section is one sentence and one button, and
+  // the button opens Lazybox's own approval sheet (lazybox.access.review).
+  await frame.evaluate(() => { document.querySelector('#atlas-locked').hidden = false; document.querySelector('#atlas-body').hidden = true; });
+  await theater.locator('#atlas-locked').scrollIntoViewIfNeeded();
+  await reviewShot(page, { path: '.cache/agent-theater-locked.png' });
+  await theater.getByRole('button', { name: 'Allow file paths…', exact: true }).click();
+  const approval = page.locator('.extension-approval');
+  await expect(approval).toBeVisible();
+  await expect(approval.getByRole('list', { name: 'What it can do' })).toContainText('See which files agents touch');
+  await approval.getByRole('button', { name: 'Close without allowing' }).click();
+  await expect(approval).toHaveCount(0);
   await f.extensions.handle('SetExtensionEnabled', { id: 'agent-theater', enabled: false });
   await expect(theater.locator('#stage')).not.toBeVisible();
   await page.locator('summary[aria-label="Panels"]').click();

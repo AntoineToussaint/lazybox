@@ -48,6 +48,7 @@ person read.
 |---|---|---|
 | `read:workspaces` | names and repositories of the workspaces | `ListCollections` |
 | `read:sessions` | conversations: title, workspace, provider, model, status — not messages | `ListHistory` |
+| `read:subagent-files` | paths of the files the conversation’s agents read or change, relative to its working directory; never contents, never a file outside it | Adds touches to `ListSubagentActivity` only when `read:subagents` is also approved |
 | `read:attention` | what needs the person, as the Inbox shows it (the question or the last line) | `ListHistory` |
 | `read:subagents` | one conversation’s reported subagent relationships, status, timing, token and tool-call counts, and activity-tree truncation | `ListSubagentActivity` for one conversation |
 | `read:subagent-names` | task names, which can excerpt instructions | Adds name to `ListSubagentActivity` only when `read:subagents` is also approved |

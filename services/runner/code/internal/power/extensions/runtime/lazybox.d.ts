@@ -89,6 +89,8 @@ declare namespace Lazybox {
     every(ms: number, fn: () => unknown): () => void;
     on(event: 'theme', listener: (theme: Theme) => void): () => void;
     on(event: string, listener: (data: unknown) => void): () => void;
+    /** No grant: opens Lazybox's own sheet of what this extension may do, where the person approves or declines what it asks for. The panel reloads with its new grants when they change. */
+    access: { review(): Promise<{ shown: true }> };
     /** read:workspaces */
     workspaces: { list(): Promise<{ workspaces: Workspace[] }>; focused(): Promise<{ workspace: Workspace | null }> };
     runtime: {
@@ -116,8 +118,13 @@ declare namespace Lazybox {
     mailbox: { list(): Promise<{ items: { id: string; repository: string; title: string; reason: string; url: string; updatedAt: string }[]; truncated: boolean }> };
     /** read:sessions — titles and status, never messages. */
     sessions: { list(options?: { workspaceId?: string; limit?: number; planOnly?: boolean }): Promise<{ conversations: Conversation[] }> };
-    /** read:subagents — reported activity for the panel's conversation. Names require read:subagent-names; brief, detail and outcome require read:subagent-messages. Unapproved fields are empty. Brief is the first captured assignment; outcome is the last captured report, possibly from an earlier run. Truncated means the bounded activity tree omitted entries. Times are Unix milliseconds, or 0 when unknown. */
-    subagents: { focused(): Promise<{ sessionId: string; mainStatus: string; truncated: boolean; agents: {
+    /** read:subagents — reported activity for the panel's conversation. Names require read:subagent-names; brief, detail and outcome require read:subagent-messages; touches require read:subagent-files. Unapproved fields are empty. Brief is the first captured assignment; outcome is the last captured report, possibly from an earlier run. Truncated means the bounded activity tree omitted entries. Times are Unix milliseconds, or 0 when unknown. */
+    subagents: { focused(): Promise<{ sessionId: string; mainStatus: string; truncated: boolean;
+      /** How many background commands the conversation's activity holds. They are not agents and are never in `agents`: say that they exist, and where to find them. */
+      backgroundCommands: number;
+      /** The latest files the conversation's agents read or changed, oldest first, bounded: a live view, not a record. Path is relative to the conversation's working directory; agentId is an agent's id, or "root" for the main agent; kind is read or edit; sequence orders them and starts over when the Runner restarts. */
+      touches: { sequence: number; path: string; agentId: string; kind: 'read' | 'edit'; at: number }[];
+      agents: {
       id: string; parentId: string; status: string; startedAt: number; endedAt: number;
       /** The task's name, usually its short description. */
       name: string;

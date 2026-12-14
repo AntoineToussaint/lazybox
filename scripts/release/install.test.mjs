@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { existsSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { appPath, defaultPrefix, compareVersions, evaluate, evaluateDevelopment, linuxRuntimePath, report, reportDevelopment, requirements, runningCopies, versionIn } from './install.mjs';
+import { appPath, defaultPrefix, compareVersions, evaluate, evaluateDevelopment, linuxRuntimePath, report, reportDevelopment, requirements, runningCopies, swapApp, versionIn } from './install.mjs';
 import { sourceManifest, sourceVersion, tauriReleaseConfig } from './build.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -124,4 +127,32 @@ test('Linux needs the Runner build tools and uses a per-user runtime directory',
   assert.equal(linuxRuntimePath('~/apps', '/home/me'), '/home/me/apps/lazybox');
   assert.equal(linuxRuntimePath('/opt/apps', '/home/me'), '/opt/apps/lazybox');
   assert.throws(() => linuxRuntimePath('apps', '/home/me'), /absolute/);
+});
+
+// Agents outlive the app, so removing the bundle they were started from can
+// fail. The new app is in place by then: the install must go on to set up its
+// Runner, never stop with the old Runner still serving.
+test('a previous app that cannot be removed never stops the new one from being installed', async t => {
+  const folder = await mkdtemp(join(tmpdir(), 'lazybox-install-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const app = join(folder, 'Lazybox.app'), incoming = join(folder, '.Lazybox.app.installing'), previous = join(folder, '.Lazybox.app.previous');
+  const bundle = async (path, version) => { await mkdir(path, { recursive: true }); await writeFile(join(path, 'VERSION'), version); };
+  await bundle(app, 'old'); await bundle(incoming, 'new');
+  const said = [];
+  const busy = () => { throw Object.assign(new Error('Directory not empty'), { code: 'ENOTEMPTY' }); };
+  swapApp({ app, incoming, previous }, { remove: path => { if (existsSync(path)) busy(); }, print: line => said.push(line) });
+  assert.equal(await readFile(join(app, 'VERSION'), 'utf8'), 'new', 'the new app is installed');
+  assert.equal(existsSync(incoming), false);
+  assert.match(said.join('\n'), /could not be removed yet \(ENOTEMPTY\)\. It is unused; the next install removes it/);
+
+  // The next install finds that leftover still in the way, and still installs.
+  await bundle(incoming, 'newer');
+  swapApp({ app, incoming, previous }, { remove: path => { if (existsSync(path)) busy(); }, print: line => said.push(line) });
+  assert.equal(await readFile(join(app, 'VERSION'), 'utf8'), 'newer');
+
+  // Once nothing holds them, an install removes every leftover.
+  await bundle(incoming, 'newest');
+  swapApp({ app, incoming, previous }, { print: line => said.push(line) });
+  assert.equal(await readFile(join(app, 'VERSION'), 'utf8'), 'newest');
+  assert.deepEqual(readdirSync(folder).filter(name => name === '.Lazybox.app.previous'), []);
 });

@@ -183,12 +183,13 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
       const stillFocused = () => livePanel.current === session && current.current.runnerId === runnerId &&
         current.current.target.sessionId === sessionId && current.current.target.collectionId === collectionId;
       if (!stillFocused()) throw new BridgeRefusal('unavailable', 'The selected conversation changed');
-      return { sessionId, collectionId, stillFocused, agents: activity?.agents || [], mainStatus: activity?.mainStatus || '', truncated: activity?.truncated || false };
+      return { sessionId, collectionId, stillFocused, agents: activity?.agents || [], touches: activity?.touches || [], backgroundCommands: activity?.backgroundCommands || 0, mainStatus: activity?.mainStatus || '', truncated: activity?.truncated || false };
     };
     const showConversation = async (sessionId: string, collectionId?: string) =>
       wait((await client.postUiRequest({ kind: 'open', sessionId, collectionId })).id);
     const handlers: BridgeHandlers = {
       hello: async () => ({ protocol: BRIDGE_PROTOCOL, extension: { id: extension.id, name: extension.name || extension.id, version: extension.version }, panel: { id: panel.id, title: panel.title }, grants: session.grants, hosts: session.hosts, runnerLabel: current.current.runnerLabel, theme: themePayload() }),
+      'access.review': async () => { setReviewing(true); return { shown: true }; },
       'workspaces.focused': async () => {
         const workspace = collectionsRef.current.find(value => value.id === current.current.workspaceId);
         return { workspace: workspace ? projectWorkspaces([workspace]).workspaces[0] : null };
@@ -266,11 +267,14 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
         return projectConversations((await client.listHistory({ limit, ...(workspaceId ? { collectionId: workspaceId } : {}) })).sessions, collectionsRef.current, workspaceId, params.planOnly === true);
       },
       'subagents.focused': async () => {
-        const { sessionId, agents, mainStatus, truncated } = await focusedActivity();
+        const { sessionId, agents, touches, backgroundCommands, mainStatus, truncated } = await focusedActivity();
         // Mirror the Runner's independent name and message approvals.
         const names = session.grants.includes('read:subagent-names');
         const messages = session.grants.includes('read:subagent-messages');
-        return { sessionId, mainStatus, truncated, agents: agents.map(a => ({ id: a.id, parentId: a.parentId, status: a.status,
+        const files = session.grants.includes('read:subagent-files');
+        return { sessionId, mainStatus, truncated, backgroundCommands,
+          touches: files ? touches.map(t => ({ sequence: Number(t.sequence), path: t.path, agentId: t.agentId, kind: t.kind, at: Number(t.atUnixMillis) })) : [],
+          agents: agents.map(a => ({ id: a.id, parentId: a.parentId, status: a.status,
           agentType: a.agentType, phase: a.phase, tool: a.tool, tokens: Number(a.tokens), toolUses: Number(a.toolUses),
           name: names ? a.name : '', brief: messages ? a.brief : '', detail: messages ? a.detail : '', outcome: messages ? a.outcome : '',
           startedAt: Number(a.startedAtUnixMillis), endedAt: Number(a.endedAtUnixMillis) })) };

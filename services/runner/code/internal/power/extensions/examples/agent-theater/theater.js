@@ -146,8 +146,13 @@ function render() {
     cursor = row.nextElementSibling;
   }
   $('#empty').hidden = direct.size > 0;
-  text($('#empty'), actors.size ? 'No agents match this filter.' : 'No subagents yet. Work will appear here when this conversation delegates a task.');
-  text($('#results'), direct.size + ' of ' + actors.size + ' agents' + (view === 'tree' && visible.size > direct.size ? ' · parent rows included' : ''));
+  // Background commands are not agents. Say that they exist rather than show an empty list beside a busy conversation.
+  const commands = snapshot.backgroundCommands || 0;
+  const commandsNote = commands ? commands + ' background ' + (commands === 1 ? 'command' : 'commands') + ' not shown' : '';
+  text($('#empty'), actors.size ? 'No agents match this filter.'
+    : commands ? 'No subagents in this conversation. It ran ' + commands + ' background ' + (commands === 1 ? 'command' : 'commands') + ', which are not agents: find them under Background work in the conversation.'
+    : 'No subagents yet. Work will appear here when this conversation delegates a task.');
+  text($('#results'), direct.size + ' of ' + actors.size + ' agents' + (view === 'tree' && visible.size > direct.size ? ' · parent rows included' : '') + (commandsNote ? ' · ' + commandsNote : ''));
   $('#clear').hidden = filter === 'all' && !$('#search').value;
   const counts = { all: actors.size, attention: 0, working: 0, finished: 0, other: 0 };
   for (const { agent } of actors.values()) counts[phase(agent.status)[2]]++;

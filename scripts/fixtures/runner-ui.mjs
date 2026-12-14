@@ -1041,7 +1041,8 @@ actions:
         const names = !extension || extension.grants.includes('read:subagent-names');
         const messages = !extension || extension.grants.includes('read:subagent-messages');
         const touches = !extension || extension.grants.includes('read:subagent-files') ? session.touches || [] : [];
-        return json({ touches, truncated: !!session.activityTruncated, mainStatus: session.agents?.find(a => a.id === 'root')?.status || session.status, agents: (session.agents || []).filter(a => a.id !== 'root' && !['local_bash', 'command', 'shell', 'bash'].includes(a.kind))
+        const backgroundCommands = (session.agents || []).filter(a => ['local_bash', 'command', 'shell', 'bash'].includes(a.kind)).length;
+        return json({ touches, backgroundCommands, truncated: !!session.activityTruncated, mainStatus: session.agents?.find(a => a.id === 'root')?.status || session.status, agents: (session.agents || []).filter(a => a.id !== 'root' && !['local_bash', 'command', 'shell', 'bash'].includes(a.kind))
           .map(a => ({ id: a.id, parentId: a.parentId, status: a.status, agentType: a.agentType || '', phase: a.phase || '', tool: a.tool || '', tokens: a.tokens || 0, toolUses: a.toolUses || 0,
             name: names ? a.name : '', brief: messages ? a.brief || '' : '', detail: messages ? a.detail || '' : '', outcome: messages ? a.outcome || '' : '',
             startedAtUnixMillis: a.turnStartedAtUnixMillis, endedAtUnixMillis: a.turnEndedAtUnixMillis })) });

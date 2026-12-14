@@ -13,7 +13,7 @@ export const releaseNotes: readonly Release[] = [
     date: '2026-12-14',
     title: 'Watch the agents walk the code',
     items: [
-      { title: 'Footsteps', body: 'Agent Theater draws a star map of your code from the agents’ own walk. It starts dark; each file an agent reads or changes becomes a star in its folder’s constellation — reads flare cool, edits burn warm — a comet follows each agent from file to file, and a ring names where each one is standing. Earlier work shows as quiet embers, never as replayed motion. Until you allow it, the section shows one sentence and an **Allow file paths…** button; it shows paths inside the workspace, never contents.' },
+      { title: 'Footsteps', body: 'Agent Theater maps where in the code the agents are working, from the folder tree of the files they touch: each folder with a touched file is a labelled cluster, joined by lines to the folders it shares with others. Reads are cool, edits warm; a comet follows each agent from file to file, and a ring names where each one is standing. Earlier work shows as quiet embers, never as replayed motion. Until you allow it, the section shows one sentence and an **Allow file paths…** button; it shows paths inside the workspace, never contents.' },
     ],
   },
   {

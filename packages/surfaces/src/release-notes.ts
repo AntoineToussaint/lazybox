@@ -69,6 +69,15 @@ export const releaseNotes: readonly Release[] = [
     ],
   },
   {
+    id: '2026-12-08.8',
+    date: '2026-12-08',
+    title: 'Use workspace clones without repair',
+    items: [
+      { title: 'Clones work directly', body: 'A valid clone of the workspace\'s repository no longer blocks conversations because it is not a linked worktree. Lazybox recognizes it automatically and keeps its branch, files, index and stashes where they are. Terminals can stay open; no conversion or repair command is needed.' },
+      { title: 'Checkpoints stay useful', body: 'Checkpoint forks retain their own Git source and publishing remote. Deleting a clone still asks before discarding its history and refuses to strand dependent checkouts.' },
+    ],
+  },
+  {
     id: '2026-12-08.7',
     date: '2026-12-08',
     title: 'Task lists that read as sentences',

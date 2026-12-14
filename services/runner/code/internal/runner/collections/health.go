@@ -56,9 +56,19 @@ func (m *Manager) Health(id string) []MemberHealth {
 // number of local Git calls per member and no network, and keeps the result
 // for Health. A workspace that is not ready is forgotten.
 func (m *Manager) CheckHealth(ctx context.Context, id string) ([]MemberHealth, error) {
-	c, err := m.Get(id)
+	m.mu.Lock()
+	c, ok := m.items[id]
+	var err error
+	if !ok {
+		err = os.ErrNotExist
+	} else {
+		c, err = m.refreshStandaloneLocked(ctx, c)
+	}
+	m.mu.Unlock()
 	if err != nil {
-		m.ForgetHealth(id)
+		if !ok {
+			m.ForgetHealth(id)
+		}
 		return nil, err
 	}
 	if c.State != "ready" {

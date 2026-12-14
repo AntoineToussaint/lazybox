@@ -56,6 +56,11 @@ leave out.
 - **Agent browser, installed** The installed Lazybox now includes the agent browser, which used to need a developer build. Its Chromium is one click away: Settings → Browser → **Install Chromium** downloads it once, and agents use it without a restart. A conversation started before the update gets it with **Give Claude the browser**.
 - **Install without admin rights** On a Mac where you cannot write to `/Applications`, `make install` uses `~/Applications` by itself.
 
+## [2026-12-08.8] - 2026-12-08 · Use workspace clones without repair
+
+- **Clones work directly** A valid clone of the workspace's repository no longer blocks conversations because it is not a linked worktree. Lazybox recognizes it automatically and keeps its branch, files, index and stashes where they are. Terminals can stay open; no conversion or repair command is needed.
+- **Checkpoints stay useful** Checkpoint forks retain their own Git source and publishing remote. Deleting a clone still asks before discarding its history and refuses to strand dependent checkouts.
+
 ## [2026-12-08.7] - 2026-12-08 · Task lists that read as sentences
 
 - **A task with inline code stays one sentence** In an artifact, a checklist item that names code no longer breaks into narrow columns, one per code span: its text wraps as one paragraph beside its checkbox.

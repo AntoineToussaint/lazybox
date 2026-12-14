@@ -61,6 +61,7 @@ test('every method needs its grant; do needs do:<that action>', async () => {
   assert.equal((await host(req('do', { action: 'attention.next' })))?.error?.grant, 'do:attention.next');
   assert.equal((await host(req('do', {})))?.error?.code, 'not-granted');
   assert.equal((await host(req('hello')))?.result !== undefined, true, 'hello needs no grant');
+  assert.deepEqual((await host(req('access.review')))?.result, { ok: 'access.review' }, 'asking for the approval sheet needs no grant');
   assert.equal((await host(req('hello', { protocol: 2 })))?.error?.code, 'unsupported-protocol');
   assert.equal(refused.length, 4);
   assert.equal(await host({ not: 'ours' }), undefined);

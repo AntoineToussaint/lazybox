@@ -189,6 +189,7 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
       wait((await client.postUiRequest({ kind: 'open', sessionId, collectionId })).id);
     const handlers: BridgeHandlers = {
       hello: async () => ({ protocol: BRIDGE_PROTOCOL, extension: { id: extension.id, name: extension.name || extension.id, version: extension.version }, panel: { id: panel.id, title: panel.title }, grants: session.grants, hosts: session.hosts, runnerLabel: current.current.runnerLabel, theme: themePayload() }),
+      'access.review': async () => { setReviewing(true); return { shown: true }; },
       'workspaces.focused': async () => {
         const workspace = collectionsRef.current.find(value => value.id === current.current.workspaceId);
         return { workspace: workspace ? projectWorkspaces([workspace]).workspaces[0] : null };

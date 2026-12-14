@@ -89,6 +89,8 @@ declare namespace Lazybox {
     every(ms: number, fn: () => unknown): () => void;
     on(event: 'theme', listener: (theme: Theme) => void): () => void;
     on(event: string, listener: (data: unknown) => void): () => void;
+    /** No grant: opens Lazybox's own sheet of what this extension may do, where the person approves or declines what it asks for. The panel reloads with its new grants when they change. */
+    access: { review(): Promise<{ shown: true }> };
     /** read:workspaces */
     workspaces: { list(): Promise<{ workspaces: Workspace[] }>; focused(): Promise<{ workspace: Workspace | null }> };
     runtime: {

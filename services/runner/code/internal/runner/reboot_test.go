@@ -367,3 +367,20 @@ func TestRestartEligibilityForInterruptedTurn(t *testing.T) {
 		t.Fatal("pending approval automatically resumed")
 	}
 }
+
+// After a reboot (the host gone) a saved phantom sub-agent, a backgrounded
+// command's call an earlier worker took for a forked run, kept the
+// conversation from resuming on its own. The record is repaired first.
+func TestAPhantomSubAgentDoesNotBlockAutoResume(t *testing.T) {
+	s := engine.Snapshot{Status: agent.Ready, Reference: "thread", Capabilities: agent.Capabilities{Resume: true}, Agents: map[string]agent.Activity{
+		"root":                           {ID: "root", Status: agent.Done},
+		"attempt-0:claude-tool:toolu_01": {ID: "attempt-0:claude-tool:toolu_01", Kind: "Bash", Status: agent.Running},
+	}}
+	if canAutoResume(s, engine.Attachment{}) {
+		t.Fatal("the phantom no longer blocks: this test checks nothing")
+	}
+	agent.EndPhantomShellForks(s.Agents, time.Now().UTC())
+	if !canAutoResume(s, engine.Attachment{}) {
+		t.Fatalf("a repaired record still blocks auto-resume: %+v", s.Agents)
+	}
+}

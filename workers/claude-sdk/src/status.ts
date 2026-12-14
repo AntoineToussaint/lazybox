@@ -23,9 +23,10 @@ const TERMINAL=['done','failed','stopped'];
 const MANAGED_COMMANDS = new Set(['command', 'mcp__lazybox__command', 'lazybox_command']);
 // The tools whose child runs are tasks: the provider reports their lifecycle.
 const SPAWN_TOOLS=new Set(['Task','Agent']);
-// The tools that run a shell command, not an agent: what reports under such a
+// The tools that run a shell command, not an agent (permissions.ts
+// COMMAND_TOOL_NAMES, less the managed command): what reports under such a
 // call (a long one moved to the background) is its process, never a forked run.
-const SHELL_TOOLS=new Set(['Bash','PowerShell']);
+const SHELL_TOOLS=new Set(['Bash','Monitor','PowerShell']);
 // Tool calls remembered for naming a forked run, and forked runs at once: the newest.
 const CALL_LIMIT=512, FORK_LIMIT=256;
 // Tasks (sub-agents and background commands) remembered at once. Past it the

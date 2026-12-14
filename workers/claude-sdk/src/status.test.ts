@@ -204,6 +204,12 @@ test('a shell command moved to the background is one background command, never a
   assert.deepEqual(all.filter(e => e.type === 'agent_status').map(e => e.agentKind).filter(Boolean), ['local_bash', 'local_bash'], 'no agent of kind Bash');
   feed({ type: 'system', subtype: 'task_notification', task_id: 'b1', tool_use_id: 'bash-1', status: 'completed', summary: 'done' });
   assert.deepEqual(lastStatus(all), { 'claude-task:b1': 'done' });
+  // A Monitor runs a command too.
+  for (const name of ['Monitor', 'PowerShell']) {
+    const shell = new NativeStatus();
+    shell.normalize(message({ type: 'assistant', parent_tool_use_id: null, message: { id: 'm', model: 'm', content: [{ type: 'tool_use', id: 'c', name, input: {} }] } }));
+    assert.equal(shell.normalize(message({ type: 'tool_progress', tool_use_id: 'p', tool_name: name, parent_tool_use_id: 'c', elapsed_time_seconds: 60 })).some(e => e.type === 'agent_status'), false, name);
+  }
 });
 
 test('a forked run a task later claims ends, under the id it was announced with', () => {

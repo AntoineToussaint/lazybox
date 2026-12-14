@@ -20,11 +20,14 @@ let snapshot = { sessionId: '', agents: [] };
 let selectedId = '';
 let order = [];
 let filter = 'all';
-let tree = false;
+let view = 'list';
 let access = { names: false, messages: false };
 const collapsed = new Set();
 const network = createAgentNetwork(id => select(id, true));
+const lanes = createTimeline(id => select(id, true));
+let spendSamples = [];
 
+const formatTokens = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 10_000 ? Math.round(n / 1000) + 'k' : n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n);
 function text(node, value) { if (node.textContent !== value) node.textContent = value; }
 function taskName(agent) {
   if (agent.name && agent.name !== 'Agent') return agent.name;
@@ -111,14 +114,14 @@ function hierarchy() {
 function render() {
   const direct = new Set(order.filter(id => matches(actors.get(id).agent)));
   const visible = new Set(direct);
-  if (tree) for (const id of direct) {
+  if (view === 'tree') for (const id of direct) {
     let parent = actors.get(id).agent.parentId;
     const visited = new Set([id]);
     while (actors.has(parent) && !visited.has(parent)) {
       visible.add(parent); visited.add(parent); parent = actors.get(parent).agent.parentId;
     }
   }
-  const rows = tree ? hierarchy() : order.map(id => ({ id, depth: 0, hidden: false, children: 0 }));
+  const rows = view === 'tree' ? hierarchy() : order.map(id => ({ id, depth: 0, hidden: false, children: 0 }));
   let cursor = cast.firstElementChild;
   for (const item of rows) {
     const { row, agent } = actors.get(item.id);
@@ -126,7 +129,7 @@ function render() {
     row.style.setProperty('--indent', Math.min(item.depth, 12) * 14 + 'px');
     row.dataset.tone = phase(agent.status)[1];
     const branch = row.querySelector('.branch');
-    branch.hidden = !tree || !item.children;
+    branch.hidden = view !== 'tree' || !item.children;
     branch.setAttribute('aria-label', (collapsed.has(item.id) ? 'Expand ' : 'Collapse ') + taskName(agent));
     branch.setAttribute('aria-expanded', String(!collapsed.has(item.id)));
     text(branch, collapsed.has(item.id) ? '+' : '−');
@@ -136,13 +139,14 @@ function render() {
     text(row.querySelector('.name'), taskName(agent));
     text(row.querySelector('.latest'), latest(agent));
     text(row.querySelector('.state'), phase(agent.status)[0]);
+    text(row.querySelector('.tokens'), agent.tokens ? formatTokens(agent.tokens) : '—');
     text(row.querySelector('.elapsed'), duration(agent));
     if (row !== cursor) cast.insertBefore(row, cursor);
     cursor = row.nextElementSibling;
   }
   $('#empty').hidden = direct.size > 0;
   text($('#empty'), actors.size ? 'No agents match this filter.' : 'No subagents yet. Work will appear here when this conversation delegates a task.');
-  text($('#results'), direct.size + ' of ' + actors.size + ' agents' + (tree && visible.size > direct.size ? ' · parent rows included' : ''));
+  text($('#results'), direct.size + ' of ' + actors.size + ' agents' + (view === 'tree' && visible.size > direct.size ? ' · parent rows included' : ''));
   $('#clear').hidden = filter === 'all' && !$('#search').value;
   const counts = { all: actors.size, attention: 0, working: 0, finished: 0, other: 0 };
   for (const { agent } of actors.values()) counts[phase(agent.status)[2]]++;
@@ -150,8 +154,19 @@ function render() {
     text(button.querySelector('strong'), String(counts[button.dataset.filter]));
     button.setAttribute('aria-pressed', String(filter === button.dataset.filter));
   }
-  $('#list-view').setAttribute('aria-pressed', String(!tree));
-  $('#tree-view').setAttribute('aria-pressed', String(tree));
+  $('#list-view').setAttribute('aria-pressed', String(view === 'list'));
+  $('#tree-view').setAttribute('aria-pressed', String(view === 'tree'));
+  $('#lane-view').setAttribute('aria-pressed', String(view === 'lanes'));
+  cast.hidden = view === 'lanes';
+  $('.columns').hidden = view === 'lanes';
+  $('#lanes').hidden = view !== 'lanes';
+  if (view === 'lanes') lanes.render(order.filter(id => direct.has(id)).map(id => {
+    const agent = actors.get(id).agent;
+    return { id, label: taskName(agent), state: phase(agent.status)[0], tone: phase(agent.status)[1],
+      terminal: terminal.has(agent.status), startedAt: agent.startedAt, endedAt: agent.endedAt,
+      step: step(agent) || (phase(agent.status)[2] === 'working' ? 'Working' : ''),
+      tokens: agent.tokens || 0, tokensLabel: formatTokens(agent.tokens || 0) };
+  }), selectedId);
   renderDetail(direct);
   network.render(order.map(id => {
     const agent = actors.get(id).agent;
@@ -173,6 +188,8 @@ function renderDetail(direct) {
   text($('#detail-id'), agent.id);
   text($('#detail-type'), agent.agentType || '');
   $('#type-line').hidden = !agent.agentType;
+  $('#usage-line').hidden = !agent.tokens && !agent.toolUses;
+  text($('#detail-usage'), [agent.tokens ? formatTokens(agent.tokens) + ' tokens' : '', agent.toolUses ? agent.toolUses + ' tool calls' : ''].filter(Boolean).join(' · '));
   const parent = actors.get(agent.parentId)?.agent;
   $('#parent').hidden = !parent;
   $('#parent-label').hidden = !!parent;
@@ -194,6 +211,7 @@ function show(next) {
   if (changed) {
     actors.clear(); order = []; cast.replaceChildren(); selectedId = ''; collapsed.clear(); report('');
     filter = 'all'; $('#search').value = ''; $('#detail').scrollTop = 0;
+    spendSamples = []; lanes.reset();
   }
   network.observe(next, changed || !!connectionNotice);
   snapshot = next;
@@ -212,6 +230,16 @@ function show(next) {
   }
   if (changed) prioritize();
   if (!actors.has(selectedId)) selectedId = order[0] || '';
+  // The spend ticker: the agents' reported tokens, and their rise per minute
+  // over the last observed minute.
+  const total = [...actors.values()].reduce((sum, { agent }) => sum + (agent.tokens || 0), 0);
+  const at = Date.now();
+  spendSamples.push({ at, total });
+  while (spendSamples.length > 1 && at - spendSamples[0].at > 75_000) spendSamples.shift();
+  const base = spendSamples[0], span = at - base.at;
+  const rise = span > 5000 ? Math.max(0, total - base.total) * 60_000 / span : 0;
+  $('#spend').hidden = !next.sessionId || !total;
+  text($('#spend'), formatTokens(total) + ' tokens across agents' + (rise >= 50 ? ' · +' + formatTokens(Math.round(rise)) + '/min' : ''));
   render();
 }
 let actionNotice = '', connectionNotice = '';
@@ -220,8 +248,9 @@ function refreshNotice() { const value = connectionNotice || actionNotice; text(
 for (const button of document.querySelectorAll('[data-filter]')) button.addEventListener('click', () => { filter = button.dataset.filter; render(); });
 $('#search').addEventListener('input', render);
 $('#clear').addEventListener('click', () => { filter = 'all'; $('#search').value = ''; render(); $('#search').focus(); });
-$('#list-view').addEventListener('click', () => { tree = false; render(); });
-$('#tree-view').addEventListener('click', () => { tree = true; render(); });
+$('#list-view').addEventListener('click', () => { view = 'list'; render(); });
+$('#lane-view').addEventListener('click', () => { view = 'lanes'; render(); });
+$('#tree-view').addEventListener('click', () => { view = 'tree'; render(); });
 $('#prioritize').addEventListener('click', () => { prioritize(); render(); });
 $('#inspect').addEventListener('click', async () => {
   const id = selectedId, session = snapshot.sessionId;

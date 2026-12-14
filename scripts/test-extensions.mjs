@@ -801,6 +801,10 @@ async function agentTheater(browser) {
   first.status = 'running'; first.phase = 'tool';
   await expect(workingNode.locator('..').locator('.node-activity')).toHaveText('Running Bash');
   await expect(theater.locator('#progress')).toContainText('Scanning tokenizer.go');
+  first.tokens = 1234; first.toolUses = 3;
+  await expect(theater.getByRole('button', { name: 'Check the parser — Working', exact: true }).locator('.tokens')).toHaveText('1.2k');
+  await expect(theater.locator('#detail-usage')).toHaveText('1.2k tokens · 3 tool calls');
+  await expect(theater.locator('#spend')).toContainText('1.2k tokens across agents');
   const child = { id: 'nested-review', parentId: first.id, name: 'Review regression coverage', kind: 'agent', status: 'running' };
   // Claude child-start snapshots may have no turn timestamp.
   chat.agents.push(child);
@@ -869,6 +873,18 @@ async function agentTheater(browser) {
   await expect(theater.locator('[data-filter="working"] strong')).toHaveText('12');
   await expect(theater.locator('[data-filter="finished"] strong')).toHaveText('30');
   await expect(theater.locator('[data-filter="other"] strong')).toHaveText('1');
+  // The spend ticker sums the reported figures; the Timeline draws one lane
+  // per agent, capped, live bars for every unfinished reported run.
+  await expect(theater.locator('#spend')).toContainText('1.0M tokens across agents');
+  await theater.getByRole('button', { name: 'Timeline', exact: true }).click();
+  await expect(theater.locator('#lane-map .lane')).toHaveCount(40);
+  await expect(theater.locator('#lane-note')).toContainText('first 40 of 48');
+  await expect(theater.locator('#lane-map .lane-bar.running')).toHaveCount(15);
+  await expect(theater.locator('#cast')).not.toBeVisible();
+  await theater.locator('.lane[data-agent="review-12"]').click();
+  await expect(theater.locator('#detail-name')).toHaveText('Choose parser compatibility policy');
+  await theater.getByRole('button', { name: 'Tasks', exact: true }).click();
+  await expect(theater.locator('#lanes')).not.toBeVisible();
   await theater.locator('[data-filter="attention"]').click();
   await expect(theater.locator('#cast > li:visible')).toHaveCount(5);
   await theater.getByRole('button', { name: 'Choose parser compatibility policy — Needs input', exact: true }).click();

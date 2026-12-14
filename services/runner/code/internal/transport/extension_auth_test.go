@@ -224,7 +224,7 @@ grants: [read:subagents]
 		{Type: "agent_status", AgentID: "first", ParentAgentID: "root", AgentKind: "skill", Status: "running", Name: "Private task",
 			Data: json.RawMessage(`{"prompt":"Private instructions.","subagentType":"Explore"}`)},
 		{Type: "agent_status", AgentID: "first", ParentAgentID: "root", Status: "done",
-			Data: json.RawMessage(`{"summary":"Private report."}`)},
+			Data: json.RawMessage(`{"summary":"Private report.","usage":{"totalTokens":4800,"toolUses":9}}`)},
 		{Type: "agent_status", AgentID: "command", ParentAgentID: "first", AgentKind: "local_bash", Status: "running", Name: "Private command"},
 		{Type: "agent_status", AgentID: "shell", ParentAgentID: "first", AgentKind: "shell", Status: "running", Name: "Private shell"},
 		{Type: "turn_started", AgentID: "nested", ParentAgentID: "first", Name: "Private instructions"},
@@ -250,6 +250,8 @@ grants: [read:subagents]
 			// no progress line, no outcome. The agent type is not a quote.
 			got.Agents[0].Brief == "" && got.Agents[0].Detail == "" && got.Agents[0].Outcome == "" &&
 			got.Agents[0].AgentType == "Explore" && got.Agents[0].Status == "done" &&
+			// Counts are not quotes: they are served with the states.
+			got.Agents[0].Tokens == 4800 && got.Agents[0].ToolUses == 9 &&
 			got.Agents[1].StartedAtUnixMillis > 0 && got.Agents[1].EndedAtUnixMillis >= got.Agents[1].StartedAtUnixMillis
 	})
 	if _, err := f.client.SetExtensionEnabled(f.owner(t), &pb.SetExtensionEnabledRequest{Id: "theater", Enabled: false}); err != nil {

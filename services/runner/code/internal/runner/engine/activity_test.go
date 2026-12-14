@@ -102,6 +102,32 @@ func TestActivityQuotesBriefProgressAndOutcome(t *testing.T) {
 	}
 }
 
+// The lanes and the spend ticker count what a sub-agent used: the engine
+// keeps the provider's cumulative token and tool figures, monotonic against
+// late reports.
+func TestActivityCountsTokensAndToolUses(t *testing.T) {
+	e, _ := bench(t, true)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.observe(agent.Event{Type: "agent_status", AgentID: "claude-tool:scout", Status: "running",
+		Data: json.RawMessage(`{"usage":{"totalTokens":1200,"toolUses":3}}`)})
+	e.observe(agent.Event{Type: "agent_status", AgentID: "claude-tool:scout", Status: "running",
+		Data: json.RawMessage(`{"summary":"Reading","usage":{"totalTokens":4800,"toolUses":9}}`)})
+	// A late report from an earlier step never lowers the figures.
+	e.observe(agent.Event{Type: "agent_status", AgentID: "claude-tool:scout", Status: "done",
+		Data: json.RawMessage(`{"usage":{"totalTokens":2000,"toolUses":4}}`)})
+	a := e.state.Agents["claude-tool:scout"]
+	if a.Tokens != 4800 || a.ToolUses != 9 {
+		t.Fatalf("usage not kept monotonic: %+v", a)
+	}
+	// An event with no usage leaves the counts standing.
+	e.observe(agent.Event{Type: "agent_status", AgentID: "claude-tool:scout", Status: "done",
+		Data: json.RawMessage(`{"summary":"All read."}`)})
+	if a := e.state.Agents["claude-tool:scout"]; a.Tokens != 4800 || a.ToolUses != 9 {
+		t.Fatalf("usage lost without a report: %+v", a)
+	}
+}
+
 // A sub-agent the Runner only lost track of (Unknown) may still be reported
 // by an adopted host: every sub-agent that truly ended makes room before it.
 func TestActivityBoundForgetsALostSubagentLast(t *testing.T) {

@@ -23,6 +23,11 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-14.1] - 2026-12-14 · Where the time and tokens go
+
+- **Tokens, live** Agent Theater counts each subagent’s reported token use: a Tokens column in the task list, token and tool-call figures with the selected task, and a header ticker with the conversation’s total and its rise per minute. Figures are the providers’ own cumulative reports (Codex sub-threads report none), not a billing statement.
+- **A Timeline of the swarm** A third view draws one lane per agent from its reported start to its end — or to the “now” line while it works — with ticks for the phase changes the panel observed while open. Select a lane to read that agent’s assignment and report; the window covers the last 30 minutes.
+
 ## [2026-12-11.3] - 2026-12-11 · See what each agent is doing
 
 - **Pulsing agents and short activity labels** Working robots in Agent Theater now have a clearer expanding pulse. Optional short task and phase/tool labels update beside them, prioritizing selected and working agents without overlapping. Pausing, reduced motion, waiting and completion stop the working pulse.

@@ -23,6 +23,10 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
+## [2026-12-14.4] - 2026-12-14 · No phantom sub-agents
+
+- **"Sub-agents working" counts only real ones** A command Claude ran in the foreground that outlasted its timeout and moved to the background no longer also shows as a sub-agent that never finishes. Conversations already showing such phantoms clear them the next time Lazybox restarts.
+
 ## [2026-12-14.3] - 2026-12-14 · The pinned prompt, after you come back
 
 - **The prompt pinned above a conversation follows the view again** Coming back to a workspace could leave the pinned prompt on the conversation's first prompt, whatever you scrolled to, until the next message arrived. It now shows the prompt for the part in view as soon as the conversation is back.

@@ -3,6 +3,7 @@ package engine
 import (
 	"encoding/json"
 	"sort"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -350,4 +351,23 @@ func SortedActivities(values map[string]agent.Activity) []agent.Activity {
 		return items[i].ID < items[j].ID
 	})
 	return items
+}
+
+// endPhantomShellForks ends the sub-agents an earlier Claude worker announced
+// in error and never ended: a shell command that ran past its timeout and
+// moved to the background was also taken for a forked run of its call
+// (`claude-tool:<call>`, kind Bash, no native task id), which stayed running
+// in a restored snapshot for good: "6 sub-agents working" with none. The
+// worker no longer forks a shell call (workers/claude-sdk status.ts), so
+// nothing real has this shape; the command itself is its own background task.
+func endPhantomShellForks(agents map[string]agent.Activity) {
+	for id, a := range agents {
+		if id == "root" || a.NativeID != "" || (a.Kind != "Bash" && a.Kind != "PowerShell") || !strings.Contains(id, "claude-tool:") {
+			continue
+		}
+		if a.Status == agent.Running || a.Status == agent.Starting {
+			a.Status, a.Phase, a.Tool = agent.Done, "", ""
+			agents[id] = a
+		}
+	}
 }

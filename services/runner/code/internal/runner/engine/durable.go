@@ -251,6 +251,7 @@ func AdoptStopped(ctx context.Context, adapter agent.Adapter, open agent.Open, s
 	if e.state.Agents == nil {
 		e.state.Agents = map[string]agent.Activity{}
 	}
+	endPhantomShellForks(e.state.Agents)
 	e.state.Capabilities = s.Capabilities()
 	e.queue = queue
 	e.mu.Lock()

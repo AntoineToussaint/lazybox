@@ -9,6 +9,14 @@ import type { Release } from './onboarding-model';
  */
 export const releaseNotes: readonly Release[] = [
   {
+    id: '2026-12-14.4',
+    date: '2026-12-14',
+    title: 'No phantom sub-agents',
+    items: [
+      { title: '"Sub-agents working" counts only real ones', body: 'A command Claude ran in the foreground that outlasted its timeout and moved to the background no longer also shows as a sub-agent that never finishes. Conversations already showing such phantoms clear them the next time Lazybox restarts.' },
+    ],
+  },
+  {
     id: '2026-12-14.3',
     date: '2026-12-14',
     title: 'The pinned prompt, after you come back',

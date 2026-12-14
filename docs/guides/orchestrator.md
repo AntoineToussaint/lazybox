@@ -52,6 +52,10 @@ lazybox conversation new --title "Review all modules" --brief "What to do, done 
                          [--timeout 90s] [--no-wait]
 ```
 
+For Codex, `--model astra-6.3` and `--model "Astra 6.3"` resolve to
+`gpt-6.3-astra` when the catalog lists that model. An exact catalog ID takes
+precedence over shorthand.
+
 For example, if you ask the agent to start a separate TODO conversation in
 this workspace, it can run:
 

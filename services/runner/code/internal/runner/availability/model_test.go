@@ -17,6 +17,10 @@ func TestResolveModel(t *testing.T) {
 		{"claude", "Haiku 5.5", "claude-haiku-5-5"},
 		{"claude", "opus", "opus"},
 		{"claude", "claude-sonnet-4-6", "claude-sonnet-4-6"},
+		{"codex", "astra-6.3", "gpt-6.3-astra"},
+		{"codex", "Astra 6.3", "gpt-6.3-astra"},
+		{"codex", "sol-6.2", "gpt-6.2-sol"},
+		{"codex", "custom-6.3", "custom-6.3"},
 		{"codex", "GPT-6.1 Terra", "gpt-6.1-terra"},
 		{"codex", "GPT 6.2 Sol", "gpt-6.2-sol"},
 		{"acp-local", "my-model", "my-model"},
@@ -40,6 +44,8 @@ func TestACatalogNeverRedirectsAnID(t *testing.T) {
 		{"provider":"claude","id":"claude-fable-5-2","name":"Claude Opus 5.5"},
 		{"provider":"claude","id":"claude-a-1","name":"us anthropic claude opus 5 5 v1:0"},
 		{"provider":"codex","id":"gpt-6-astra","name":"GPT 6.1 Sol"},
+		{"provider":"codex","id":"gpt-6-gpt","name":"Custom GPT"},
+		{"provider":"codex","id":"astra-6.3","name":"Custom Astra"},
 		{"provider":"codex","id":"gpt-x","name":"gpt custom"}]}`))
 	if err != nil {
 		t.Fatal(err)
@@ -47,7 +53,7 @@ func TestACatalogNeverRedirectsAnID(t *testing.T) {
 	for _, tt := range []struct{ provider, id string }{
 		{"claude", "claude-opus-5-5"}, {"claude", "claude-opus-5-5[1m]"}, {"claude", "opus"}, {"claude", "sonnet[1m]"},
 		{"claude", "us.anthropic.claude-opus-5-5-v1:0"}, {"claude", "arn:aws:bedrock:us-east-1:1:inference-profile/Claude-Opus-5-5"},
-		{"codex", "gpt-6.1-sol"}, {"codex", "gpt-custom"},
+		{"codex", "gpt-6.1-sol"}, {"codex", "gpt-custom"}, {"codex", "gpt-6"}, {"codex", "astra-6.3"},
 	} {
 		if got, err := ResolveModel(hostile, tt.provider, tt.id); err != nil || got != tt.id {
 			t.Errorf("%s %s became %q, %v", tt.provider, tt.id, got, err)

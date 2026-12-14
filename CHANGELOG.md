@@ -23,9 +23,13 @@ written, fold the dated sections above it into it first: `make release`
 refuses a version with dated sections above its own, which its notes would
 leave out.
 
-## [2026-12-14.4] - 2026-12-14 · Watch the agents walk the code
+## [2026-12-14.5] - 2026-12-14 · Watch the agents walk the code
 
 - **Footsteps** Agent Theater maps where in the code the agents are working, from the folder tree of the files they touch: each folder with a touched file is a labelled cluster, joined by lines to the folders it shares with others. Reads are cool, edits warm; a comet follows each agent from file to file, and a ring names where each one is standing. Earlier work shows as quiet embers, never as replayed motion. Until you allow it, the section shows one sentence and an **Allow file paths…** button; it shows paths inside the workspace, never contents.
+
+## [2026-12-14.4] - 2026-12-14 · No phantom sub-agents
+
+- **"Sub-agents working" counts only real ones** A command Claude ran in the foreground that outlasted its timeout and moved to the background no longer also shows as a sub-agent that never finishes. Conversations already showing such phantoms clear them the next time Lazybox restarts.
 
 ## [2026-12-14.3] - 2026-12-14 · The pinned prompt, after you come back
 

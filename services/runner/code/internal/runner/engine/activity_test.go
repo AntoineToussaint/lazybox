@@ -348,6 +348,24 @@ func TestSubagentNameSurvivesToolActivityAndMetadataPreservesStatus(t *testing.T
 	}
 }
 
+// A Claude worker from before the fix (agents outlive the Runner) may still
+// announce a backgrounded command's call as a forked run: it is no agent.
+// The command's own task, and a forked Skill, are.
+func TestAnOldWorkersPhantomShellForkIsNoAgent(t *testing.T) {
+	e := &Engine{state: Snapshot{Agents: map[string]agent.Activity{}}}
+	e.observe(agent.Event{Type: "agent_status", AgentID: "attempt-0:claude-tool:toolu_01", ParentAgentID: "root", Name: "Bash", AgentKind: "Bash", Status: "running"})
+	e.observe(agent.Event{Type: "agent_status", AgentID: "attempt-0:claude-task:b1", ParentAgentID: "root", NativeID: "b1", Name: "Regenerate code", AgentKind: "local_bash", Status: "running"})
+	e.observe(agent.Event{Type: "agent_status", AgentID: "attempt-0:claude-tool:skill-1", ParentAgentID: "root", Name: "code-review", AgentKind: "skill", Status: "running"})
+	if _, ok := e.state.Agents["attempt-0:claude-tool:toolu_01"]; ok {
+		t.Fatalf("a phantom became an agent: %+v", e.state.Agents)
+	}
+	for _, id := range []string{"attempt-0:claude-task:b1", "attempt-0:claude-tool:skill-1"} {
+		if e.state.Agents[id].Status != agent.Running {
+			t.Errorf("%s: %+v", id, e.state.Agents[id])
+		}
+	}
+}
+
 func TestClosingOrSwitchingPreservesChildOutcomes(t *testing.T) {
 	for _, event := range []string{"session_closed", "profile_switching"} {
 		t.Run(event, func(t *testing.T) {

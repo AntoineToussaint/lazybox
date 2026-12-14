@@ -194,6 +194,9 @@ func (b *Bench) Adopt(ctx context.Context) error {
 			if r.Snapshot.Closed {
 				continue
 			}
+			// Before anything reads its agents (canAutoResume after a reboot):
+			// a phantom is no agent still running.
+			agent.EndPhantomShellForks(r.Snapshot.Agents, time.Now().UTC())
 			if _, err = os.Stat(b.attachmentPath(r.ID)); err != nil {
 				continue
 			}

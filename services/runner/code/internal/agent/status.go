@@ -243,3 +243,29 @@ func TurnStatus(outcome string) Status {
 		return Unknown
 	}
 }
+
+// shellToolKinds are the Claude tools that run a command, not an agent
+// (workers/claude-sdk permissions.ts COMMAND_TOOL_NAMES).
+var shellToolKinds = map[string]bool{"Bash": true, "Monitor": true, "PowerShell": true}
+
+// PhantomShellFork reports the shape of a sub-agent an earlier Claude worker
+// announced in error and never ended: a shell command that ran past its
+// timeout and moved to the background was also taken for a forked run of its
+// call (`claude-tool:<call>`, the shell tool's kind, no native task id). The
+// command is its own background task; nothing real has this shape, and the
+// worker no longer announces it (workers/claude-sdk status.ts).
+func PhantomShellFork(id, kind, nativeID string) bool {
+	return id != "root" && nativeID == "" && shellToolKinds[kind] && strings.Contains(id, "claude-tool:")
+}
+
+// EndPhantomShellForks ends the phantoms a saved snapshot still shows running.
+func EndPhantomShellForks(agents map[string]Activity, now time.Time) {
+	for id, a := range agents {
+		if !PhantomShellFork(id, a.Kind, a.NativeID) || (a.Status != Running && a.Status != Starting) {
+			continue
+		}
+		a.Status, a.Phase, a.Tool = Done, "", ""
+		a.UpdatedAt, a.PhaseSince = now, now
+		agents[id] = a
+	}
+}

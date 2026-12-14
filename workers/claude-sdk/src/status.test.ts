@@ -182,6 +182,48 @@ test('a Task\'s own events before its task_started do not make a forked run', ()
   assert.equal(early.some(e => e.type === 'agent_status'), false);
 });
 
+// What each agent the worker announced last said: nothing may be left running for good.
+const lastStatus = (events: { type: string; agentId?: string; status?: string }[]) => {
+  const last = new Map<string, string>();
+  for (const e of events) if (e.type === 'agent_status' && e.agentId && e.status) last.set(e.agentId, e.status);
+  return Object.fromEntries(last);
+};
+
+test('a shell command moved to the background is one background command, never a sub-agent too', () => {
+  // A foreground Bash call ran past its timeout and moved to the background.
+  // Something reported under the call before its task was known; the clients
+  // then counted a "Bash" sub-agent working forever beside the command.
+  const status = new NativeStatus();
+  const all: { type: string; agentId?: string; status?: string; agentKind?: string }[] = [];
+  const feed = (value: object) => all.push(...status.normalize(message(value)));
+  feed({ type: 'assistant', parent_tool_use_id: null, message: { id: 'm1', model: 'm', content: [{ type: 'tool_use', id: 'bash-1', name: 'Bash', input: { command: 'make generate' } }] } });
+  feed({ type: 'tool_progress', tool_use_id: 'p-1', tool_name: 'Bash', parent_tool_use_id: 'bash-1', elapsed_time_seconds: 120 });
+  feed({ type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'b1', task_type: 'local_bash', description: 'Regenerate code' }] });
+  feed({ type: 'system', subtype: 'task_started', task_id: 'b1', tool_use_id: 'bash-1', description: 'Regenerate code', task_type: 'local_bash', is_backgrounded: true });
+  feed({ type: 'user', parent_tool_use_id: null, message: { content: [{ type: 'tool_result', tool_use_id: 'bash-1', content: 'Command did not complete within its 120s timeout and was moved to the background (ID: b1).' }] } });
+  assert.deepEqual(all.filter(e => e.type === 'agent_status').map(e => e.agentKind).filter(Boolean), ['local_bash', 'local_bash'], 'no agent of kind Bash');
+  feed({ type: 'system', subtype: 'task_notification', task_id: 'b1', tool_use_id: 'bash-1', status: 'completed', summary: 'done' });
+  assert.deepEqual(lastStatus(all), { 'claude-task:b1': 'done' });
+  // A Monitor runs a command too.
+  for (const name of ['Monitor', 'PowerShell']) {
+    const shell = new NativeStatus();
+    shell.normalize(message({ type: 'assistant', parent_tool_use_id: null, message: { id: 'm', model: 'm', content: [{ type: 'tool_use', id: 'c', name, input: {} }] } }));
+    assert.equal(shell.normalize(message({ type: 'tool_progress', tool_use_id: 'p', tool_name: name, parent_tool_use_id: 'c', elapsed_time_seconds: 60 })).some(e => e.type === 'agent_status'), false, name);
+  }
+});
+
+test('a forked run a task later claims ends, under the id it was announced with', () => {
+  const status = new NativeStatus();
+  const all: { type: string; agentId?: string; status?: string }[] = [];
+  const feed = (value: object) => all.push(...status.normalize(message(value)));
+  feed({ type: 'assistant', parent_tool_use_id: null, message: { id: 'm1', model: 'm', content: [{ type: 'tool_use', id: 'run-1', name: 'Workflow', input: {} }] } });
+  feed({ type: 'assistant', parent_tool_use_id: 'run-1', message: { id: 'm2', model: 'm', content: [{ type: 'text', text: 'working' }] } });
+  assert.equal(lastStatus(all)['claude-tool:run-1'], 'running', 'its first word made it a forked run');
+  feed({ type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'w1', task_type: 'local_workflow', description: 'Review' }] });
+  feed({ type: 'system', subtype: 'task_started', task_id: 'w1', tool_use_id: 'run-1', description: 'Review', task_type: 'local_workflow', is_backgrounded: true });
+  assert.deepEqual(lastStatus(all), { 'claude-tool:run-1': 'done', 'claude-task:w1': 'running' }, 'the task owns the call; the fork is over');
+});
+
 test('the end of a turn ends what it blocked on, never background work', () => {
   const status = new NativeStatus();
   const start = (task: string, call: string, extra: object) => status.normalize(message({ type: 'system', subtype: 'task_started', task_id: task, tool_use_id: call, description: task, task_type: 'local_agent', ...extra }));

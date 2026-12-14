@@ -328,6 +328,52 @@ grants: [read:subagents, read:subagent-messages]
 	}
 }
 
+// File paths are their own approval. They are served relative to the
+// conversation's working directory, and a file outside it is never named.
+func TestSubagentFilesNeedTheirOwnApproval(t *testing.T) {
+	f := newPowerFixture(t, "")
+	req := &pb.SessionRequest{SessionId: f.session}
+	e, err := f.service.Bench.Get(f.session)
+	if err != nil || e.Saved.Cwd == "" {
+		t.Fatalf("fixture conversation has no working directory: %v", err)
+	}
+	edit := func(path string) agent.Event {
+		input, _ := json.Marshal(map[string]string{"file_path": path})
+		data, _ := json.Marshal(map[string]any{"type": "tool_call", "id": "call", "name": "Edit", "status": "running", "input": json.RawMessage(input)})
+		return agent.Event{Type: "tool_activity", Data: data}
+	}
+	for _, event := range []agent.Event{
+		{Type: "turn_started"},
+		edit(filepath.Join(e.Saved.Cwd, "api", "owner.go")),
+		edit("/etc/passwd"),
+		edit(filepath.Join(e.Saved.Cwd, "..", "elsewhere.go")),
+	} {
+		f.fake.Session.Events <- event
+	}
+	quotes := installExtension(t, f, "quotes", `name: Quotes
+panels: [{id: stage, title: Stage}]
+grants: [read:subagents, read:subagent-names, read:subagent-messages]
+`)
+	walker := installExtension(t, f, "walker", `name: Walker
+panels: [{id: stage, title: Stage}]
+grants: [read:subagents, read:subagent-files]
+`)
+	inside := func(got *pb.ListSubagentActivityResponse) bool {
+		return len(got.Touches) == 1 && got.Touches[0].Path == "api/owner.go" && got.Touches[0].AgentId == "root" &&
+			got.Touches[0].Kind == "edit" && got.Touches[0].Sequence == 1 && got.Touches[0].AtUnixMillis > 0
+	}
+	until(t, "the owner did not see the touch inside the workspace alone", func() bool {
+		got, err := f.client.ListSubagentActivity(f.owner(t), req)
+		return err == nil && inside(got)
+	})
+	if got, err := f.client.ListSubagentActivity(bearer(timeout(t), quotes.Credential), req); err != nil || len(got.Touches) != 0 {
+		t.Fatalf("paths without read:subagent-files: %v %v", got.GetTouches(), err)
+	}
+	if got, err := f.client.ListSubagentActivity(bearer(timeout(t), walker.Credential), req); err != nil || !inside(got) {
+		t.Fatalf("paths with read:subagent-files: %v %v", got.GetTouches(), err)
+	}
+}
+
 // An approval is of exactly what the sheet showed.
 func TestApproveExtensionNeedsWhatTheSheetShowed(t *testing.T) {
 	f := newPowerFixture(t, "")

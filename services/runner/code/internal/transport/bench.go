@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -195,6 +196,7 @@ func (s *Service) ListSubagentActivity(ctx context.Context, r *pb.SessionRequest
 	who, _ := ctx.Value(principalKey{}).(principal)
 	includeNames := who.extension == "" || slices.Contains(who.grants, power.GrantReadSubagentNames)
 	includeMessages := who.extension == "" || slices.Contains(who.grants, power.GrantReadSubagentMessages)
+	includeFiles := who.extension == "" || slices.Contains(who.grants, power.GrantReadSubagentFiles)
 	response := &pb.ListSubagentActivityResponse{MainStatus: string(mainStatus), Truncated: snapshot.ActivityTruncated}
 	for _, a := range engine.SortedActivities(snapshot.Agents) {
 		switch a.Kind {
@@ -220,7 +222,31 @@ func (s *Service) ListSubagentActivity(ctx context.Context, r *pb.SessionRequest
 		}
 		response.Agents = append(response.Agents, row)
 	}
+	if includeFiles {
+		for _, touch := range snapshot.Touches {
+			if path, ok := workspacePath(e.Saved.Cwd, touch.Path); ok {
+				response.Touches = append(response.Touches, &pb.FileTouch{Sequence: touch.Sequence, Path: path, AgentId: touch.AgentID, Kind: touch.Kind, AtUnixMillis: touch.At.UnixMilli()})
+			}
+		}
+	}
 	return response, nil
+}
+
+// workspacePath answers path relative to the conversation's working
+// directory, with forward slashes, and whether it lies inside it: an activity
+// reader learns of no file elsewhere on the machine.
+func workspacePath(cwd, path string) (string, bool) {
+	if cwd == "" {
+		return "", false
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(cwd, path)
+	}
+	rel, err := filepath.Rel(cwd, filepath.Clean(path))
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", false
+	}
+	return filepath.ToSlash(rel), true
 }
 
 func wireActivity(a agent.Activity) *pb.AgentActivity {

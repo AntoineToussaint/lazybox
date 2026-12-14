@@ -128,6 +128,63 @@ func TestActivityCountsTokensAndToolUses(t *testing.T) {
 	}
 }
 
+// The star map draws where the agents walk: the engine keeps the files their
+// starting tool calls read or change, in order, bounded, per agent.
+func TestActivityKeepsFileTouches(t *testing.T) {
+	e, _ := bench(t, true)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.observe(agent.Event{Type: "turn_started"})
+	e.observe(agent.Event{Type: "agent_status", AgentID: "claude-tool:scout", Status: "running"})
+	call := func(agentID, name, status, input string) {
+		e.observe(agent.Event{Type: "tool_activity", AgentID: agentID,
+			Data: json.RawMessage(`{"type":"tool_call","id":"c","name":"` + name + `","status":"` + status + `","input":` + input + `}`)})
+	}
+	call("", "Read", "running", `{"file_path":"/w/api/owner.go"}`)
+	call("claude-tool:scout", "Edit", "running", `{"file_path":"/w/api/owner.go","old_string":"a","new_string":"b"}`)
+	// A long Write arrives as its input's text, cut short: the path leads.
+	call("claude-tool:scout", "Write", "running", `"{\"file_path\":\"/w/docs/a \\\"b\\\".md\",\"content\":\"long…"`)
+	call("claude-tool:scout", "NotebookEdit", "running", `{"notebook_path":"/w/nb.ipynb"}`)
+	// Codex names every file of one change at once.
+	call("claude-tool:scout", "File changes", "running", `[{"path":"/w/a.go","kind":"update"},{"path":"/w/b.go","kind":"add"}]`)
+	// Not touches: a result, a search, a shell command, a call with no path.
+	call("", "Read", "completed", `{"file_path":"/w/ignored.go"}`)
+	call("", "Grep", "running", `{"pattern":"x","path":"/w"}`)
+	call("", "Bash", "running", `{"command":"cat /w/secret"}`)
+	call("", "Read", "running", `{}`)
+	got := e.state.Touches
+	want := []agent.FileTouch{
+		{Sequence: 1, Path: "/w/api/owner.go", AgentID: "root", Kind: "read"},
+		{Sequence: 2, Path: "/w/api/owner.go", AgentID: "claude-tool:scout", Kind: "edit"},
+		{Sequence: 3, Path: `/w/docs/a "b".md`, AgentID: "claude-tool:scout", Kind: "edit"},
+		{Sequence: 4, Path: "/w/nb.ipynb", AgentID: "claude-tool:scout", Kind: "edit"},
+		{Sequence: 5, Path: "/w/a.go", AgentID: "claude-tool:scout", Kind: "edit"},
+		{Sequence: 6, Path: "/w/b.go", AgentID: "claude-tool:scout", Kind: "edit"},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("touches: %+v", got)
+	}
+	for i, touch := range got {
+		touch.At = time.Time{}
+		if touch != want[i] {
+			t.Fatalf("touch %d: %+v, want %+v", i, touch, want[i])
+		}
+	}
+	// The ring is bounded and keeps counting.
+	for i := 0; i < touchLimit+10; i++ {
+		call("", "Read", "running", fmt.Sprintf(`{"file_path":"/w/f%d.go"}`, i))
+	}
+	if n := len(e.state.Touches); n != touchLimit || e.state.Touches[n-1].Sequence != int64(6+touchLimit+10) {
+		t.Fatalf("ring: %d touches, last sequence %d", n, e.state.Touches[n-1].Sequence)
+	}
+	// A reader's snapshot is its own copy.
+	snap := e.snapshotLocked()
+	snap.Touches[0].Path = "changed"
+	if e.state.Touches[0].Path == "changed" {
+		t.Fatal("snapshot shares the touch ring")
+	}
+}
+
 // A sub-agent the Runner only lost track of (Unknown) may still be reported
 // by an adopted host: every sub-agent that truly ended makes room before it.
 func TestActivityBoundForgetsALostSubagentLast(t *testing.T) {

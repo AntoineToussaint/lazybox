@@ -25,7 +25,7 @@ leave out.
 
 ## [2026-12-14.2] - 2026-12-14 · Watch the agents walk the code
 
-- **Footsteps** Agent Theater draws a star map of your code from the agents’ own walk. It starts dark; each file an agent reads or changes becomes a star in its folder’s constellation — reads flare cool, edits burn warm — a comet follows each agent from file to file, and a ring names where each one is standing. Earlier work shows as quiet embers, never as replayed motion. It asks for its own approval and shows paths inside the workspace, never contents.
+- **Footsteps** Agent Theater draws a star map of your code from the agents’ own walk. It starts dark; each file an agent reads or changes becomes a star in its folder’s constellation — reads flare cool, edits burn warm — a comet follows each agent from file to file, and a ring names where each one is standing. Earlier work shows as quiet embers, never as replayed motion. Until you allow it, the section shows one sentence and an **Allow file paths…** button; it shows paths inside the workspace, never contents.
 
 ## [2026-12-14.1] - 2026-12-14 · Where the time and tokens go
 

@@ -824,8 +824,10 @@ async function agentTheater(browser) {
   await expect(atlas).toHaveAttribute('data-walks', '1'); // The main agent's first file starts no walk.
   await theater.locator('#atlas-list .atlas-row[data-agent="child-review"]').first().click();
   await expect(theater.locator('#detail-name')).toHaveText('Check the parser');
-  await theater.getByRole('button', { name: 'Dim the map', exact: true }).click();
+  await expect(theater.locator('#atlas-empty')).not.toBeVisible();
+  await theater.getByRole('button', { name: 'Clear map', exact: true }).click();
   await expect(atlas).toHaveAttribute('data-stars', '0');
+  await expect(theater.locator('#atlas-empty')).toBeVisible(); // An empty map says what will appear.
   const child = { id: 'nested-review', parentId: first.id, name: 'Review regression coverage', kind: 'agent', status: 'running' };
   // Claude child-start snapshots may have no turn timestamp.
   chat.agents.push(child);
@@ -1004,6 +1006,17 @@ async function agentTheater(browser) {
   await frame.evaluate(() => { window.rejectTheaterNavigation(new Error('Previous conversation unavailable')); });
   await expect(theater.locator('#notice')).not.toBeVisible();
   await frame.evaluate(() => { window.restoreTheaterNavigation(); });
+  // Without file-path access the section is one sentence and one button, and
+  // the button opens Lazybox's own approval sheet (lazybox.access.review).
+  await frame.evaluate(() => { document.querySelector('#atlas-locked').hidden = false; document.querySelector('#atlas-body').hidden = true; });
+  await theater.locator('#atlas-locked').scrollIntoViewIfNeeded();
+  await reviewShot(page, { path: '.cache/agent-theater-locked.png' });
+  await theater.getByRole('button', { name: 'Allow file paths…', exact: true }).click();
+  const approval = page.locator('.extension-approval');
+  await expect(approval).toBeVisible();
+  await expect(approval.getByRole('list', { name: 'What it can do' })).toContainText('See which files agents touch');
+  await approval.getByRole('button', { name: 'Close without allowing' }).click();
+  await expect(approval).toHaveCount(0);
   await f.extensions.handle('SetExtensionEnabled', { id: 'agent-theater', enabled: false });
   await expect(theater.locator('#stage')).not.toBeVisible();
   await page.locator('summary[aria-label="Panels"]').click();

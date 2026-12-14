@@ -14,6 +14,7 @@ function createFootsteps(selectAgent, agentName) {
   const eventLabel = document.querySelector('#atlas-event');
   const selection = document.querySelector('#atlas-selection');
   const motion = document.querySelector('#motion');
+  const empty = document.querySelector('#atlas-empty');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const SLOTS = 16, MAX_STARS = 1200, FLARE_MS = 1600, TRAIL_MS = 6000, TRAVEL_MS = 900, STANDING_MS = 180_000;
   // How far from the root each path depth orbits, as a share of the map.
@@ -55,7 +56,8 @@ function createFootsteps(selectAgent, agentName) {
     stars.clear(); sectors.clear(); walkers.clear(); hues.clear();
     trails = []; recent = []; lastSeq = -1; hover = null; walks = 0;
     selection.textContent = '';
-    eventLabel.textContent = 'The map is dark. Files light up as agents read and change them.';
+    eventLabel.textContent = 'Watching for file activity.';
+    empty.hidden = false;
     renderList(); schedule();
   }
 
@@ -92,9 +94,10 @@ function createFootsteps(selectAgent, agentName) {
     lastSeq = Math.max(lastSeq, top, 0);
     recent = touches.slice(-8).reverse();
     if (latest) eventLabel.textContent = `${name(latest.agentId)} ${latest.kind === 'edit' ? 'changed' : 'read'} ${latest.path}`;
-    if (baseline && stars.size) eventLabel.textContent = `${stars.size} ${stars.size === 1 ? 'file' : 'files'} lit by earlier work. Watching for new footsteps.`;
+    if (baseline && stars.size) eventLabel.textContent = `${stars.size} ${stars.size === 1 ? 'file' : 'files'} touched before you opened this. New activity will animate.`;
     canvas.dataset.stars = String(stars.size);
     canvas.dataset.walks = String(walks);
+    empty.hidden = stars.size > 0;
     renderList();
     schedule();
   }
@@ -265,8 +268,8 @@ function createFootsteps(selectAgent, agentName) {
   canvas.addEventListener('click', event => { const star = nearest(event); if (star) selectAgent(star.agent); });
   document.querySelector('#atlas-clear').addEventListener('click', () => {
     stars.clear(); sectors.clear(); trails = []; walkers.clear(); hover = null;
-    canvas.dataset.stars = '0'; describe(null);
-    eventLabel.textContent = 'The map is dark again. New activity will light it.';
+    canvas.dataset.stars = '0'; describe(null); empty.hidden = false;
+    eventLabel.textContent = 'Map cleared. Watching for file activity.';
     schedule();
   });
 
@@ -281,12 +284,13 @@ function createFootsteps(selectAgent, agentName) {
   for (const target of [reduced, null]) (target || document).addEventListener(target ? 'change' : 'visibilitychange', schedule);
   panel.addEventListener('toggle', schedule);
   motion.addEventListener('click', () => setTimeout(schedule));
+  document.querySelector('#atlas-allow').addEventListener('click', () => { lazybox.access.review().catch(() => {}); });
   lazybox.on('theme', () => { readColors(); schedule(); });
   readColors();
 
   return {
     observe,
     select(id) { if (id !== selected) { selected = id; schedule(); } },
-    access(granted) { document.querySelector('#atlas-access').hidden = granted; document.querySelector('#atlas-body').hidden = !granted; },
+    access(granted) { document.querySelector('#atlas-locked').hidden = granted; document.querySelector('#atlas-body').hidden = !granted; },
   };
 }

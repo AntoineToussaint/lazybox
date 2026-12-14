@@ -163,7 +163,18 @@ button:focus-visible, input:focus-visible, #detail:focus-visible { outline: 2px 
 
 /* Footsteps: the star map of touched files and its list twin. */
 .atlas { background: radial-gradient(ellipse at 50% 55%, color-mix(in srgb, var(--accent) 6%, var(--surface)), var(--surface) 72%); }
-#atlas-access { margin: 0 16px 12px; }
+.atlas-locked { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 4px 16px 16px; }
+.atlas-locked p { flex: 1 1 320px; margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
+.atlas-locked strong { color: var(--text); }
+.atlas-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 16px 4px 0; }
+.atlas-bar button { flex-shrink: 0; font-size: 11px; }
+.atlas-legend { padding-block: 0; }
+.atlas-legend [data-kind="read"]::before { background: var(--accent); }
+.atlas-legend [data-kind="edit"]::before { background: var(--warn); }
+.atlas-legend [data-kind="agent"]::before { background: transparent; box-shadow: 0 0 0 1.5px var(--accent); }
+.atlas-legend [data-kind="depth"]::before { background: transparent; box-shadow: 0 0 0 1px var(--text-muted); }
+.atlas-viewport { position: relative; }
+.atlas-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; text-align: center; color: var(--text-muted); font-size: 13px; pointer-events: none; }
 #atlas-map { display: block; inline-size: 100%; min-inline-size: 640px; block-size: 340px; }
 #atlas-list { list-style: none; margin: 0; padding: 0 10px 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 2px 10px; }
 .atlas-row { display: flex; align-items: baseline; gap: 8px; inline-size: 100%; min-inline-size: 0; padding: 4px 6px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 11px; text-align: start; }

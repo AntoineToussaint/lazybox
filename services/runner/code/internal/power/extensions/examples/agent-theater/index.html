@@ -34,12 +34,18 @@
       <p id="network-limit" class="missing" hidden></p>
     </details>
     <details id="atlas" class="network atlas" open>
-      <summary>Footsteps <span>Where the agents walk in the code</span></summary>
-      <div class="network-controls"><p>The map starts dark. Each file an agent reads or changes while you watch becomes a star in its folder’s sector: reads flare cool, edits burn warm. A comet follows each agent from file to file. Earlier work shows as quiet embers and is never replayed.</p><div class="network-actions"><button id="atlas-clear" title="Forget the lit files and start from a dark map">Dim the map</button></div></div>
-      <p id="atlas-access" class="notice" hidden>File paths are hidden. Use Review access in this panel’s toolbar to allow them; the rest of the theater works without them.</p>
+      <summary>Footsteps <span>Files the agents are reading and editing</span></summary>
+      <div id="atlas-locked" class="atlas-locked" hidden>
+        <p><strong>See where in the code the agents are working.</strong> Each file an agent reads or edits lights up on a map of your folders. This needs permission to see file paths, never file contents.</p>
+        <button type="button" id="atlas-allow" class="primary">Allow file paths…</button>
+      </div>
       <div id="atlas-body">
-        <div class="network-viewport"><canvas id="atlas-map" aria-hidden="true"></canvas></div>
-        <div class="network-caption"><p id="atlas-selection"></p><p id="atlas-event" role="status">The map is dark. Files light up as agents read and change them.</p></div>
+        <div class="atlas-bar">
+          <div class="network-legend atlas-legend" aria-label="Map legend"><span data-kind="read">Read</span><span data-kind="edit">Edited</span><span data-kind="agent">An agent is here now</span><span data-kind="depth">Outer rings are deeper folders</span></div>
+          <button id="atlas-clear" title="Forget the lit files and start from an empty map">Clear map</button>
+        </div>
+        <div class="network-viewport atlas-viewport"><canvas id="atlas-map" aria-hidden="true"></canvas><p id="atlas-empty" class="atlas-empty">No file activity yet. When an agent reads or edits a file, it lights up here.</p></div>
+        <div class="network-caption"><p id="atlas-selection"></p><p id="atlas-event" role="status">Watching for file activity.</p></div>
         <ol id="atlas-list" aria-label="Recently touched files, newest first"></ol>
       </div>
     </details>

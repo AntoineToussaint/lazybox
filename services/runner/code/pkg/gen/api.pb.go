@@ -44172,9 +44172,13 @@ type ListSubagentActivityResponse struct {
 	Truncated bool `protobuf:"varint,3,opt,name=truncated,proto3" json:"truncated,omitempty"`
 	// The latest file touches, oldest first, bounded. Only returned to the
 	// owner or with read:subagent-files: paths describe the workspace.
-	Touches       []*FileTouch `protobuf:"bytes,4,rep,name=touches,proto3" json:"touches,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Touches []*FileTouch `protobuf:"bytes,4,rep,name=touches,proto3" json:"touches,omitempty"`
+	// How many background commands (shells and managed commands) the
+	// conversation's activity holds. They are not agents and are never listed
+	// in agents: the count lets a reader say that this other work exists.
+	BackgroundCommands int32 `protobuf:"varint,5,opt,name=background_commands,json=backgroundCommands,proto3" json:"background_commands,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *ListSubagentActivityResponse) Reset() {
@@ -44233,6 +44237,13 @@ func (x *ListSubagentActivityResponse) GetTouches() []*FileTouch {
 		return x.Touches
 	}
 	return nil
+}
+
+func (x *ListSubagentActivityResponse) GetBackgroundCommands() int32 {
+	if x != nil {
+		return x.BackgroundCommands
+	}
+	return 0
 }
 
 var File_api_proto protoreflect.FileDescriptor
@@ -48125,13 +48136,14 @@ const file_api_proto_rawDesc = "" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12\x19\n" +
 	"\bagent_id\x18\x03 \x01(\tR\aagentId\x12\x12\n" +
 	"\x04kind\x18\x04 \x01(\tR\x04kind\x12$\n" +
-	"\x0eat_unix_millis\x18\x05 \x01(\x03R\fatUnixMillis\"\xd0\x01\n" +
+	"\x0eat_unix_millis\x18\x05 \x01(\x03R\fatUnixMillis\"\x81\x02\n" +
 	"\x1cListSubagentActivityResponse\x12:\n" +
 	"\x06agents\x18\x01 \x03(\v2\".lazybox.bench.v1.SubagentActivityR\x06agents\x12\x1f\n" +
 	"\vmain_status\x18\x02 \x01(\tR\n" +
 	"mainStatus\x12\x1c\n" +
 	"\ttruncated\x18\x03 \x01(\bR\ttruncated\x125\n" +
-	"\atouches\x18\x04 \x03(\v2\x1b.lazybox.bench.v1.FileTouchR\atouches*d\n" +
+	"\atouches\x18\x04 \x03(\v2\x1b.lazybox.bench.v1.FileTouchR\atouches\x12/\n" +
+	"\x13background_commands\x18\x05 \x01(\x05R\x12backgroundCommands*d\n" +
 	"\bDecision\x12\x18\n" +
 	"\x14DECISION_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fDECISION_ACCEPT\x10\x01\x12\x14\n" +

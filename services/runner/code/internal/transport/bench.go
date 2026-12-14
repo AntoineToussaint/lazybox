@@ -201,6 +201,8 @@ func (s *Service) ListSubagentActivity(ctx context.Context, r *pb.SessionRequest
 	for _, a := range engine.SortedActivities(snapshot.Agents) {
 		switch a.Kind {
 		case "command", "local_bash", "shell", "bash":
+			// Not agents: counted, never listed.
+			response.BackgroundCommands++
 			continue
 		}
 		if a.ID == "root" {

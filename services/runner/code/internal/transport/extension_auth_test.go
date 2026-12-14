@@ -252,6 +252,8 @@ grants: [read:subagents]
 			got.Agents[0].AgentType == "Explore" && got.Agents[0].Status == "done" &&
 			// Counts are not quotes: they are served with the states.
 			got.Agents[0].Tokens == 4800 && got.Agents[0].ToolUses == 9 &&
+			// The command and the shell are not agents: counted, never listed.
+			got.BackgroundCommands == 2 &&
 			got.Agents[1].StartedAtUnixMillis > 0 && got.Agents[1].EndedAtUnixMillis >= got.Agents[1].StartedAtUnixMillis
 	})
 	if _, err := f.client.SetExtensionEnabled(f.owner(t), &pb.SetExtensionEnabledRequest{Id: "theater", Enabled: false}); err != nil {

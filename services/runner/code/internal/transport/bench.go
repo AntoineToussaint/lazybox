@@ -209,6 +209,8 @@ func (s *Service) ListSubagentActivity(ctx context.Context, r *pb.SessionRequest
 			Id: activity.Id, ParentId: activity.ParentId, Status: activity.Status,
 			StartedAtUnixMillis: activity.TurnStartedAtUnixMillis, EndedAtUnixMillis: activity.TurnEndedAtUnixMillis,
 			AgentType: a.AgentType, Phase: a.Phase, Tool: a.Tool,
+			// Counts, not quotes: served with the states and times.
+			Tokens: a.Tokens, ToolUses: a.ToolUses,
 		}
 		if includeNames {
 			row.Name = activity.Name

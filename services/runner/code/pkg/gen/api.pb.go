@@ -43914,9 +43914,13 @@ type SubagentActivity struct {
 	// line while it works, and what it reported when its run ended. Returned
 	// only to the owner or with read:subagent-messages; they
 	// quote instructions and reports.
-	Brief         string `protobuf:"bytes,10,opt,name=brief,proto3" json:"brief,omitempty"`
-	Detail        string `protobuf:"bytes,11,opt,name=detail,proto3" json:"detail,omitempty"`
-	Outcome       string `protobuf:"bytes,12,opt,name=outcome,proto3" json:"outcome,omitempty"`
+	Brief   string `protobuf:"bytes,10,opt,name=brief,proto3" json:"brief,omitempty"`
+	Detail  string `protobuf:"bytes,11,opt,name=detail,proto3" json:"detail,omitempty"`
+	Outcome string `protobuf:"bytes,12,opt,name=outcome,proto3" json:"outcome,omitempty"`
+	// Its reported total token use and tool-call count: the provider's latest
+	// cumulative figures; 0 where it reports none.
+	Tokens        int64 `protobuf:"varint,13,opt,name=tokens,proto3" json:"tokens,omitempty"`
+	ToolUses      int64 `protobuf:"varint,14,opt,name=tool_uses,json=toolUses,proto3" json:"tool_uses,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -44033,6 +44037,20 @@ func (x *SubagentActivity) GetOutcome() string {
 		return x.Outcome
 	}
 	return ""
+}
+
+func (x *SubagentActivity) GetTokens() int64 {
+	if x != nil {
+		return x.Tokens
+	}
+	return 0
+}
+
+func (x *SubagentActivity) GetToolUses() int64 {
+	if x != nil {
+		return x.ToolUses
+	}
+	return 0
 }
 
 type ListSubagentActivityResponse struct {
@@ -47960,7 +47978,7 @@ const file_api_proto_rawDesc = "" +
 	"\x12personal_available\x18\x0e \x01(\bR\x11personalAvailable\"L\n" +
 	"\x19DecideRememberChipRequest\x12\x17\n" +
 	"\achip_id\x18\x01 \x01(\tR\x06chipId\x12\x16\n" +
-	"\x06choice\x18\x02 \x01(\tR\x06choice\"\xe2\x02\n" +
+	"\x06choice\x18\x02 \x01(\tR\x06choice\"\x97\x03\n" +
 	"\x10SubagentActivity\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\tparent_id\x18\x02 \x01(\tR\bparentId\x12\x16\n" +
@@ -47975,7 +47993,9 @@ const file_api_proto_rawDesc = "" +
 	"\x05brief\x18\n" +
 	" \x01(\tR\x05brief\x12\x16\n" +
 	"\x06detail\x18\v \x01(\tR\x06detail\x12\x18\n" +
-	"\aoutcome\x18\f \x01(\tR\aoutcome\"\x99\x01\n" +
+	"\aoutcome\x18\f \x01(\tR\aoutcome\x12\x16\n" +
+	"\x06tokens\x18\r \x01(\x03R\x06tokens\x12\x1b\n" +
+	"\ttool_uses\x18\x0e \x01(\x03R\btoolUses\"\x99\x01\n" +
 	"\x1cListSubagentActivityResponse\x12:\n" +
 	"\x06agents\x18\x01 \x03(\v2\".lazybox.bench.v1.SubagentActivityR\x06agents\x12\x1f\n" +
 	"\vmain_status\x18\x02 \x01(\tR\n" +

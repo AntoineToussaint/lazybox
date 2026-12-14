@@ -102,7 +102,7 @@ func (e *Engine) observe(ev agent.Event) {
 		default:
 			a.Status = agent.Unknown
 		}
-		quoteReports(&a, ev)
+		foldReported(&a, ev)
 	case "profile_switching":
 		for id, child := range e.state.Agents {
 			if id != "root" && !stoppedStatus(child.Status) {
@@ -238,12 +238,13 @@ const (
 	outcomeRunes   = 2000
 )
 
-// quoteReports folds what an agent_status event's Data quotes into the
+// foldReported folds what an agent_status event’s Data reports into the
 // activity: the brief a sub-agent was spawned with, its latest progress line
-// while it works, and its reported outcome once its run ended. The fields are
+// while it works, its reported outcome once its run ended, and its token and
+// tool-call counts. The fields are
 // as the Claude worker (status.ts) and the Codex adapter (status.go) journal
 // them.
-func quoteReports(a *agent.Activity, ev agent.Event) {
+func foldReported(a *agent.Activity, ev agent.Event) {
 	if len(ev.Data) == 0 {
 		return
 	}
@@ -252,9 +253,18 @@ func quoteReports(a *agent.Activity, ev agent.Event) {
 		Summary      string `json:"summary"`
 		Message      string `json:"message"`
 		SubagentType string `json:"subagentType"`
+		Usage        *struct {
+			TotalTokens int64 `json:"totalTokens"`
+			ToolUses    int64 `json:"toolUses"`
+		} `json:"usage"`
 	}
 	if json.Unmarshal(ev.Data, &d) != nil {
 		return
+	}
+	if d.Usage != nil {
+		// Cumulative figures: a late or out-of-order report never lowers them.
+		a.Tokens = max(a.Tokens, d.Usage.TotalTokens)
+		a.ToolUses = max(a.ToolUses, d.Usage.ToolUses)
 	}
 	if d.SubagentType != "" {
 		a.AgentType = agent.BoundedRunes(d.SubagentType, agentTypeRunes)

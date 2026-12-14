@@ -59,6 +59,11 @@ type Activity struct {
 	// Outcome quotes what the sub-agent reported when its run ended, as a
 	// bounded excerpt; empty when the provider reports none.
 	Outcome string `json:"outcome,omitempty"`
+	// Tokens is the sub-agent's total token use and ToolUses its tool-call
+	// count: the provider's latest cumulative figures, kept monotonic against
+	// late reports; 0 where it reports none (Codex sub-threads).
+	Tokens   int64 `json:"tokens,omitempty"`
+	ToolUses int64 `json:"toolUses,omitempty"`
 }
 
 // BoundedRunes cuts text to limit runes, marking the cut with an ellipsis, so

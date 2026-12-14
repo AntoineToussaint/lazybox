@@ -371,9 +371,28 @@ func gitRoot(path string) string {
 	}
 }
 
+// An agent asking for a project must not offer to import an entire personal
+// folder just to deliver a file. Compare the folders themselves so a symlink
+// cannot change the answer and a project inside one is still eligible.
+func personalFolder(path string) bool {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return false
+	}
+	for _, name := range []string{"", "Desktop", "Documents", "Downloads"} {
+		if sameFolder(path, filepath.Join(home, name)) {
+			return true
+		}
+	}
+	return false
+}
+
 // matchRepository ranks the catalog (and, for a path, the git folder it
 // names) against what the agent asked for.
 func (b *Bench) matchRepository(ctx context.Context, query string) ([]RepositoryCandidate, error) {
+	if path := localQueryPath(query); path != "" && personalFolder(path) {
+		return nil, fmt.Errorf("%w: choose a project inside this folder. To deliver a file, copy it directly with your shell under the current permissions", ErrInvalidRepositoryRequest)
+	}
 	rows, _, err := b.RepositoryCatalogSnapshot(ctx, false)
 	if err != nil {
 		return nil, err

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/devices"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 )
@@ -55,5 +56,15 @@ func TestVersionReportsWhichLazyboxAgentsReach(t *testing.T) {
 	// Without waiting, the last probe is returned at once.
 	if v, err = s.Version(context.Background(), &pb.VersionRequest{}); err != nil || v.AgentCli == nil || v.AgentCli.Shadow != a.Shadow {
 		t.Fatalf("cached: %+v %v", v, err)
+	}
+	// A paired phone's or a hook's connection probe learns the version, never
+	// where the person's CLI and shell live.
+	for name, ctx := range map[string]context.Context{
+		"device": context.WithValue(context.Background(), deviceKey{}, &devices.Device{ID: "phone"}),
+		"hook":   context.WithValue(context.Background(), principalKey{}, principal{hook: "notify"}),
+	} {
+		if v, err = s.Version(ctx, &pb.VersionRequest{}); err != nil || v.Version == "" || v.AgentCli != nil {
+			t.Fatalf("%s: %+v %v", name, v, err)
+		}
 	}
 }

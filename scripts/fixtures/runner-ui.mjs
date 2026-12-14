@@ -473,7 +473,7 @@ actions:
   // Remote control (REMOTE.md): a fake Tailscale route, pairing offers checked
   // with the phone's real WebCrypto signatures, paired devices, and short
   // device credentials. deviceRPCs mirrors the Runner's device allowlist.
-  const deviceRPCs = { Info: 'read', ListHistory: 'read', GetSession: 'read', ListCollections: 'read', GetCollection: 'read', ListWorkspaceChanges: 'read', ReadWorkspaceDiff: 'read', ListCommands: 'read', ReadCommand: 'read', ReadAttachment: 'read', ReadSessionTail: 'read', WatchEvents: 'read', WatchOutput: 'read', Apply: 'respond', PinConversation: 'respond', OpenSession: 'start', ResumeSession: 'start', GetPushSettings: 'read', SetPushSettings: 'read', SendTestPush: 'read', ListLinks: 'read', SendPullRequestFailures: 'respond', ImportPullRequestReview: 'respond' };
+  const deviceRPCs = { Info: 'read', ListHistory: 'read', GetSession: 'read', ListCollections: 'read', GetCollection: 'read', ListWorkspaceChanges: 'read', ReadWorkspaceDiff: 'read', ListCommands: 'read', ReadCommand: 'read', ReadAttachment: 'read', ReadSessionTail: 'read', WatchEvents: 'read', WatchOutput: 'read', Apply: 'respond', PinConversation: 'respond', OpenSession: 'start', ResumeSession: 'start', GetPushSettings: 'read', SetPushSettings: 'read', SendTestPush: 'read', ListLinks: 'read', Version: 'read', SendPullRequestFailures: 'respond', ImportPullRequestReview: 'respond' };
   // Web Push (REMOTE.md): the Runner's VAPID key (a real P-256 key, so a browser accepts it
   // as applicationServerKey), each device's subscription and preferences, and what was
   // pushed — payloads exactly as the Runner's notifier builds them.
@@ -588,7 +588,8 @@ actions:
     if (method.includes('Artifact')) { if (artifactStore.handle(method, body, json, error) === false) error('unimplemented', `Unsupported fixture RPC ${method}`); return; }
     switch (method) {
       // The Runner's version and which lazybox agents' shells reach (Settings → About).
-      case 'Version': return json(versionInfo);
+      // Like the Runner: a phone's connection probe gets the version only, never the CLI and shell paths, and never waits for them.
+      case 'Version': if (device && body.waitAgentCli) return error('permission_denied', 'this device is not allowed to do that'); return json(device ? { version: versionInfo.version } : versionInfo);
       case 'GetClaudeAuth': return json(claudeAuthReply());
       case 'RemoveSubscription': {
         const i=profiles.findIndex(p=>p.id===body.profileId);if(i<0)return error('not_found','no such subscription');

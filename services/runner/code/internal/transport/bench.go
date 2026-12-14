@@ -1191,6 +1191,12 @@ func (s *Service) WatchOutput(r *pb.WatchOutputRequest, stream grpc.ServerStream
 func grpcError(code codes.Code, err error) error { return status.Error(code, err.Error()) }
 
 func (s *Service) Version(ctx context.Context, r *pb.VersionRequest) (*pb.VersionResponse, error) {
+	// A paired phone or a hook asks only whether the Runner serves (its
+	// connection probe): it gets the version, never where the person's CLI
+	// and shell live, which are the owner's.
+	if callerDevice(ctx) != nil || callerHook(ctx) != "" {
+		return &pb.VersionResponse{Version: version.String()}, nil
+	}
 	check, done := s.Bench.AgentCLI()
 	if r.WaitAgentCli {
 		wait, cancel := context.WithTimeout(ctx, 30*time.Second)

@@ -109,11 +109,26 @@ func TestDeviceAllowlistIsPinned(t *testing.T) {
 	want := []string{
 		"ActOnPlannedMission:mission-decisions", "AnswerConversationStart:respond", "Apply:respond", "DecideMissionPlan:mission-decisions", "GetCollection:read", "GetPlannedMission:mission-decisions", "GetPushSettings:read", "GetSession:read", "ImportPullRequestReview:respond", "Info:read", "ListCollections:read", "ListCommands:read",
 		"ListHistory:read", "ListLinks:read", "ListPlannedMissions:mission-decisions", "ListWorkspaceChanges:read", "OpenSession:start", "PinConversation:respond", "ReadAttachment:read", "ReadCommand:read", "ReadSessionTail:read", "ReadWorkspaceDiff:read",
-		"ResumeSession:start", "SendPullRequestFailures:respond", "SendTestPush:read", "SetPushSettings:read", "WatchEvents:read:stream", "WatchOutput:read:stream",
+		"ResumeSession:start", "SendPullRequestFailures:respond", "SendTestPush:read", "SetPushSettings:read", "Version:read", "WatchEvents:read:stream", "WatchOutput:read:stream",
 	}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("device allowlist changed; review it deliberately and update REMOTE.md:\n got %v\nwant %v", got, want)
 	}
+}
+
+// A paired phone probes whether its Runner serves with Version (client-core
+// RunnerLink): admitted with the read grant every device holds, never made
+// to wait for the CLI check.
+func TestDeviceProbesTheRunnerWithVersion(t *testing.T) {
+	f := newDeviceFixture(t)
+	ctx := timeout(t)
+	_, token := f.pair(t)
+	v, err := f.client.Version(bearer(ctx, token), &pb.VersionRequest{})
+	if err != nil || v.Version == "" || v.AgentCli != nil {
+		t.Fatalf("a read-only phone's probe: %+v %v", v, err)
+	}
+	_, err = f.client.Version(bearer(ctx, token), &pb.VersionRequest{WaitAgentCli: true})
+	expectCode(t, "a phone waiting for the CLI check", err, codes.PermissionDenied)
 }
 
 // Every RPC off the allowlist is denied to a device holding every grant, so

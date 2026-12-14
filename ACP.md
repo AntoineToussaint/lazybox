@@ -134,7 +134,7 @@ machine's installed agents never change a test's providers.
 | a JSON-RPC error on the prompt | a turn failure; `-32000` is `auth_required` with an account observation |
 | `agent_message_chunk` | `message_delta` (text; a resource link as a Markdown link) |
 | `agent_thought_chunk` | `activity: thinking` — the text is never journaled |
-| `tool_call`, `tool_call_update` | `tool_activity` with a normalized `tool_call`, merged per call |
+| `tool_call`, `tool_call_update` | `tool_activity` with a normalized `tool_call`, merged per call. A `read`, `edit`, `delete` or `move` call states the files of its diffs and locations in `files` (`agent.ToolFile`), each once, on the first update that names it |
 | `plan` | the `update_plan` call of the turn (the checklist) |
 | `available_commands_update` | `command_catalog` commands (the `/` menu) |
 | config option of category `model`, or pre-standard `models` | `command_catalog` models; `LiveModel` via `session/set_config_option` or `session/set_model` |

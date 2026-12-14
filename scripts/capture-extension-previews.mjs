@@ -7,8 +7,9 @@
 //                       {agents: [{id, name}], touches: [{sequence, path, agentId, kind, at}]}
 //                       (scripts/conversation-touches.mjs writes one from a real
 //                       conversation), and save it as agent-theater-footsteps.png
-//   --width N           the window's width for that drawing (default 1280; the
-//                       app's desktop layout needs about 900)
+//   --width N           the window's width for that drawing (default 1280). It
+//                       must be wide enough for the app's desktop layout:
+//                       the narrow one has no panel to maximize, and says so
 import {createServer, testViteCache} from './fixtures/vite-cache.mjs';
 import {webkit, expect} from './fixtures/playwright.mjs';
 import {startRunnerFixture} from './fixtures/runner-ui.mjs';
@@ -135,7 +136,11 @@ try {
       }
       if (id === 'agent-theater') {
         await page.setViewportSize({ width, height: 1100 });
-        await page.getByRole('button', { name: 'Maximize Agent Theater', exact: true }).click();
+        const maximize = page.getByRole('button', { name: 'Maximize Agent Theater', exact: true });
+        // In a narrow window the app shows one panel at a time and the dock's buttons are gone.
+        await maximize.click({ timeout: 5000 }).catch(async error => {
+          throw await maximize.count() ? error : new Error(`At ${width} px wide the app has no Maximize button for Agent Theater (its narrow layout docks nothing): give a wider --width.`);
+        });
         if (!recorded) await expect(inner.locator('#cast').getByText('Check parser compatibility', { exact: true })).toBeVisible();
         if (recorded && review) {
           const map = inner.locator('#atlas');

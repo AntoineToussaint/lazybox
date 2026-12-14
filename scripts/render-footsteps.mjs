@@ -26,6 +26,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { webkit } from './fixtures/playwright.mjs';
+import { collectPageErrors, drainPageErrors } from './fixtures/page-errors.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -107,7 +108,7 @@ for (let i = 0; i < data.touches.length; i += 64) atlas.observe({ touches: data.
   try {
     const view = await browser.newPage({ viewport: { width, height: 700 }, deviceScaleFactor: 2 });
     const errors = [];
-    view.on('pageerror', error => errors.push(String(error)));
+    await collectPageErrors(view, errors);
     await view.goto(pathToFileURL(page).href);
     await view.waitForTimeout(450);
     if (args.includes('--live')) await view.locator('#atlas').screenshot({ path: out.replace(/\.png$/, '-live.png') });
@@ -115,7 +116,8 @@ for (let i = 0; i < data.touches.length; i += 64) atlas.observe({ touches: data.
     await view.locator('#atlas').screenshot({ path: out });
     const map = view.locator('#atlas-map');
     console.log(`${out}\n  ${data.touches.length} touches, ${await map.getAttribute('data-stars')} files in ${await map.getAttribute('data-groups')} folders, ${data.agents.length} sub-agents` + (data.outside ? `, ${data.outside} outside the working directory dropped` : ''));
-    if (errors.length) { console.error('Page errors:\n' + errors.join('\n')); process.exitCode = 1; }
+    await drainPageErrors(errors);
+    if (errors.length) { console.error('Page errors:\n' + errors.map(String).join('\n')); process.exitCode = 1; }
   } finally { await browser.close(); }
 }
 

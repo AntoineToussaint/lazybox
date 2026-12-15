@@ -110,6 +110,7 @@ const paths: Record<string, string[]> = {
   contrast: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M12 3v18'],
   text: ['M5 6V4h14v2', 'M12 4v16', 'M9 20h6'],
   // Voice: a microphone, a speaker, and the cloud a server-side recognizer is.
+  waveform: ['M3 10v4M7.5 6v12M12 3v18M16.5 7v10M21 10v4'],
   mic: ['M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z', 'M5.5 11a6.5 6.5 0 0 0 13 0', 'M12 17.5V21', 'M9 21h6'],
   speaker: ['M4 9h4l5-4v14l-5-4H4z', 'M16.5 9a4 4 0 0 1 0 6', 'M19 6.5a7.5 7.5 0 0 1 0 11'],
   cloud: ['M7 18h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.5 4.25 4.25 0 0 0 7 18z'],

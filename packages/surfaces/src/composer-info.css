@@ -41,3 +41,19 @@
 @container (max-width:540px){
   .composer-info-permission>span{display:none}
 }
+
+/* Leave both voice actions available in narrow docks without moving Send. */
+.composer-send-actions .talk-start{display:inline-flex;align-items:center;justify-content:center;gap:5px}
+@container (max-width:540px){
+  .composer-send-actions .talk-start>span{display:none}
+  .embedded-chat .composer-send-actions .talk-start{width:28px;padding:0;min-height:32px}
+}
+@container (max-width:380px){
+  .workspace-shell .embedded-chat .composer>.row{column-gap:1px}
+  .workspace-shell .embedded-chat .composer-info{gap:0;margin-right:0}
+  .workspace-shell .embedded-chat .composer-info button{min-height:32px;padding-inline:3px}
+  .composer-info :is(.composer-info-permission,.composer-info-model)>svg:last-child{display:none}
+  .composer-info button.composer-info-permission{min-width:28px;justify-content:center}
+  .composer-info-model-name{max-width:8ch}
+  .composer-info-agent:has(+.composer-info-model-name){display:none}
+}

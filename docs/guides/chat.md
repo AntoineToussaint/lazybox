@@ -21,6 +21,8 @@ you can type the next draft immediately. The sent prompt becomes available
 for recall when the Runner confirms delivery. The activity bar above the
 composer shows the current turn. Reduce motion in Settings → Appearance
 or your system settings to skip the transitions.
+On narrow screens, the waveform button starts **Talk**. The microphone
+beside it dictates text into your draft.
 
 - By default, `Enter` sends and `Shift+Enter` starts a new line. To send with
   `Shift+Enter`, assign it to **Send message** in **Settings → Shortcuts**. A message sent

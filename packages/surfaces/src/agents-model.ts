@@ -1,3 +1,4 @@
+import { agentHighlight } from './agent-highlight';
 import type { AgentActivity, Session } from '@lazybox/protocol';
 import { activityAt, attentionTitle, type Attention, type AttentionState, type Inbox } from './attention';
 import { conversationName } from './conversation-model';
@@ -114,3 +115,18 @@ export function metaLine(row: Attention, workspace: string, withWorkspace: boole
 /** Lineage lines Lazybox records in a conversation; the retired legacy-mission kinds stay so older transcripts still read as lineage. */
 export const LINEAGE_EVENTS = new Set(['agent_spawned', 'agent_message', 'agent_stopped', 'orchestration_granted', 'orchestration_revoked', 'plan_proposed', 'plan_decided', 'budget_exhausted', 'budget_raised', 'overlap_detected', 'wip_held', 'conversation_started', 'conversation_declined', 'continued_elsewhere', 'continuation_failed', 'continuation_brief_failed']);
 export const lineageIcon: Record<string, string> = { agent_spawned: 'subagent', agent_message: 'send', agent_stopped: 'stop', orchestration_granted: 'shield', orchestration_revoked: 'lock', plan_proposed: 'checklist', plan_decided: 'check', budget_exhausted: 'alert', budget_raised: 'card', overlap_detected: 'alert', wip_held: 'pending', conversation_started: 'chat', conversation_declined: 'close', continued_elsewhere: 'history', continuation_failed: 'alert', continuation_brief_failed: 'alert' };
+
+// Preserve merged inbox recency within each tier. A pin changes where a
+// conversation lives in the sidebar, never the urgency of its next turn.
+export function catchUpRows<T extends Attention>(rows: readonly T[]): T[] {
+  const waiting: T[] = [], failures: T[] = [], impact: T[] = [], reviews: T[] = [];
+  for (const row of rows) {
+    if (isArchivedAway(row.session)) continue;
+    if (row.state === 'needs-input') waiting.push(row);
+    else if (row.unread && row.state === 'failed') failures.push(row);
+    else if (row.unread && row.state === 'review') {
+      (agentHighlight(row.session.lastMessage || '') ? impact : reviews).push(row);
+    }
+  }
+  return [...waiting.sort((a, b) => a.at - b.at), ...failures, ...impact, ...reviews];
+}

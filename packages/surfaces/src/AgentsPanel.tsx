@@ -8,7 +8,8 @@ import { AttentionIcon, LiveText } from './Inbox';
 import { conversationDetails, conversationName } from './conversation-model';
 import { brokenRepositories, healthBadgeTitle } from './workspace-health';
 import { ageLabel, attentionOrder, type AttentionState, attentionTitle, conversationKey, seenMark, type Attention } from './attention';
-import { agentSections, isPinned, lineageLabel, liveSubagents, metaLine, nestByLineage, visibleRows, type Grouping } from './agents-model';
+import { AgentCatchUp } from './AgentCatchUp';
+import { catchUpRows, agentSections, isPinned, lineageLabel, liveSubagents, metaLine, nestByLineage, visibleRows, type Grouping } from './agents-model';
 import { useRunner } from './RunnerContext';
 import { RunnerBadge, RunnerScope, useMergedInbox, useRunnerActionHosts, useRunnerDirectory } from './RunnerDirectory';
 import { healthLabel, rowTarget, type RunnerRow } from './runner-directory';
@@ -45,6 +46,8 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
   const grouping: Grouping = savedGrouping === 'runner' && !inbox.multi ? 'priority' : savedGrouping;
   const [folded, setFolded] = useState<string[]>(() => strings(read<unknown>(viewState, 'agents.folded', ['idle'])));
   const [expanded, setExpanded] = useState<string[]>([]);
+  const [catchingUp, catchUp] = useState(false);
+  const queue = useMemo(() => catchUpRows(inbox.rows), [inbox.rows]);
   const [comparing, compare] = useState(false);
   const [filter, setFilter] = useState('');
   const [scope, setScope] = useState<AttentionState | 'highlights'>();
@@ -210,11 +213,18 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
       })}
     </div>
     <div className="agents-list">
+    <div className="agent-shortcuts">
+    {!filtering && queue.length > 0 && onShowSession && <button type="button" className="catch-trigger" aria-haspopup="dialog"
+      onClick={() => catchUp(true)}>Catch up · {queue.length}</button>}
     {(highlights.size > 0 || scope === 'highlights') && <button type="button" className="agents-highlights"
       aria-pressed={scope === 'highlights'} onClick={() => setScope(scope === 'highlights' ? undefined : 'highlights')}>
       <Icon name="sparkle" size={12}/>{highlights.size} {highlights.size === 1 ? 'highlight' : 'highlights'}
       <span>{scope === 'highlights' ? 'Show all' : 'Filter'}</span>
     </button>}
+    </div>
+    {catchingUp && <AgentCatchUp rows={queue} now={now} offline={inbox.offline.length}
+      location={row => inbox.multi ? workspace(row) + ' · ' + runnerName(row) : workspace(row)}
+      close={() => catchUp(false)} open={open} mark={row => inbox.mark([{ key: row.key, at: seenMark(row) }])}/>}
     {!scope && onShowSession && <PullRequestInboxSection collections={collections} onOpen={onShowSession}/>}
     {!scope && onShowSession && <GitHubInboxSections collections={collections} onOpen={onShowSession}/>}
     {inbox.offline.map(row => <p key={row.id} className="agents-runner-offline" role="status" data-health={row.health}><RunnerBadge runner={row.id}/>{healthLabel[row.health]}. Its agents show here again once it answers.</p>)}

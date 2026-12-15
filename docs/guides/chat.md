@@ -333,6 +333,8 @@ the agent goes on.
 
 ## Spot important changes
 
+In **Agents → Catch up**, scan pending questions and approvals across connected runners, then unread failures, highlighted changes and other unread replies. Clear any filters to see the button. Use **J/K** or the arrow keys to preview, **Enter** to open a conversation and **Esc** to return. Previewing leaves the conversation unread. **M** marks one result read. Pending questions and approvals stay until resolved.
+
 An agent can end its reply with a short highlighted paragraph. For example, **API added** GET /orders lists open orders. Other labels are **API changed**, **Breaking change**, **Migration required**, **Risk** and **Decision needed**.
 
 The conversation list shows the label and Agents shows the impact beside it while the line is in the latest message preview. Select the highlight count in Agents to see just those conversations across workspaces. Press Escape to clear the filters. The phone inbox shows highlights for completed replies. Open the conversation for context. The highlight stays in the transcript when a newer message replaces the preview. These are agent reports. They do not verify the change, affect unread status or grant approval.

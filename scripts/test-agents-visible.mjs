@@ -112,6 +112,21 @@ try {
   await expect(agents.locator('[data-state="review"] .agent-highlight-preview')).toContainText('GET /tokens');
   await expect(workspaces.locator('.conversation-link [data-agent-highlight="added"]')).toHaveText('API added');
   await shot(page, 'unread-dark-1440');
+  const catchUp = page.getByRole('dialog', {name:'Catch up'});
+  await agents.getByRole('button', {name:/Catch up/}).click();
+  await expect(catchUp.locator('.catch-list .agent-highlight-label')).toHaveText('API added');
+  await expect(catchUp.locator('article')).toContainText('Which version should the notes cover?');
+  await expect(catchUp.getByText('Mark read')).toHaveCount(0);
+  await page.keyboard.press('m');
+  await expect(catchUp.locator('article')).toContainText('Ship release notes');
+  await page.keyboard.press('j');
+  await expect(catchUp.locator('.catch-list button')).toHaveCount(2);
+  await expect(catchUp.locator('.catch-impact')).toContainText('GET /tokens');
+  await catchUp.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
+  await shot(page, 'catch-up');
+  await page.keyboard.press('Escape');
+  await expect(catchUp).toHaveCount(0);
+  await expect(agents.locator('li[data-state="review"] .unread-dot')).toBeVisible();
   const highlights = agents.locator('.agents-highlights');
   await expect(highlights).toContainText('1 highlight');
   await highlights.click();
@@ -452,6 +467,18 @@ try {
   await expect.poll(() => page.locator('.workspace-header nav .selected').evaluate(maxTransition, '::after')).toBeLessThanOrEqual(0.01);
   await page.keyboard.press('Escape');
   await expect(compare).toHaveCount(0);
+  // Parser split is open beside the chat and automatically seen. Fail a background session.
+  Object.assign(session('failing-session'), {agents:[root('failed', Date.now())]});
+  await expect(agents.locator('.agent-row', {hasText:'Deploy preview'}).locator('.unread-dot')).toBeVisible({timeout:10000});
+  await agents.getByRole('button', {name:/Catch up/}).click();
+  await expect(catchUp).toHaveCSS('animation-name','none');
+  await catchUp.getByRole('button', {name:/Deploy preview/}).click();
+  await page.keyboard.press('m');
+  await expect(catchUp.locator('.catch-list')).not.toContainText('Deploy preview');
+  await expect(catchUp.getByRole('button', {name:/Ship release notes/})).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(catchUp).toHaveCount(0);
+  await expect(sessionChoice).toHaveValue(f.sessions.find(row => row.title === 'Ship release notes').id);
   await drainPageErrors(errors);assert.deepEqual(errors, []);
   console.log('PASS agents visible: Workspaces above Agents in dark/light at 1440 and 1024, no scrolling tab strip, no pin over an age, a full-height background; every workspace lists its conversations with status and age, folds and remembers; Priority/By workspace, folded counts, unread dots, nested sub-agents, j/k/Space/Enter, filter as you type; one conversation menu in order with Delete last; rename, mark read, pin kept by the Runner and shown on the phone, open beside, archive confirmed and deletion undone; the Inbox opens the Agents panel. Fake Runner.');
 } finally { await browser?.close(); await server.close(); await f.close(); }

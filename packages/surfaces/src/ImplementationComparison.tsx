@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Collection, DeliveryOutcome, Session } from '@lazybox/protocol';
+import { humanError } from './human-error';
 import { useRunner } from './RunnerContext';
 import { conversationName } from './conversation-model';
 import { brokenRepositories } from './workspace-health';
@@ -63,7 +64,7 @@ function Comparison({ pair, ready, sending, setSending }: {
       try {
         const next = await Promise.all([left.id, right.id].map(id => readOutcome(api, id)));
         if (live) { setResults(next); setError(''); }
-      } catch (e) { if (live) { setResults(undefined); setError(String(e)); } }
+      } catch (e) { if (live) { setResults(undefined); setError(humanError(e)); } }
     };
     void load();
     const timer = setInterval(() => void load(), 10000);
@@ -75,7 +76,7 @@ function Comparison({ pair, ready, sending, setSending }: {
     try {
       await startPair(api, pair, goal.trim(), checks);
       setMessage('Both briefs sent. Results update as checks finish.');
-    } catch (e) { setMessage(String(e) + ' Inspect both conversations before retrying.'); }
+    } catch (e) { setMessage(humanError(e) + ' Inspect both conversations before retrying.'); }
     finally { setResults(undefined); setSending(false); }
   };
   const [a, b] = results || [];

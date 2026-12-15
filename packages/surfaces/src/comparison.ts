@@ -1,4 +1,5 @@
 import { Code, ConnectError, type RunnerClient } from '@lazybox/client-core';
+import { humanError } from './human-error';
 import type { DeliveryOutcome, Session } from '@lazybox/protocol';
 
 export async function readOutcome(api: RunnerClient, sessionId: string) {
@@ -32,7 +33,7 @@ async function both<T>(pair: Session[], run: (s: Session) => Promise<T>, stage: 
   const results = await Promise.allSettled(pair.map(run));
   if (results.some(r => r.status === 'rejected')) {
     throw new Error(stage + ' · ' + results.map((r, i) => (i ? 'B ' : 'A ') +
-      (r.status === 'fulfilled' ? 'confirmed' : 'unconfirmed — ' + ConnectError.from(r.reason).rawMessage)).join(' · '));
+      (r.status === 'fulfilled' ? 'confirmed' : 'unconfirmed — ' + humanError(r.reason))).join(' · '));
   }
   return results.map(r => (r as PromiseFulfilledResult<T>).value);
 }

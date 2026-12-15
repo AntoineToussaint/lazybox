@@ -94,7 +94,7 @@ try{
  await page.keyboard.type('/model sonnet 5.5');await expect(models.getByRole('option',{selected:true})).toContainText('Sonnet 5.5');
  await page.keyboard.press('Enter');
  await expect.poll(()=>applies().at(-1)?.body.model?.model).toBe('claude-sonnet-5-5');
- await expect(chat.locator('.command-line').filter({hasText:'Switched model to claude-sonnet-5-5'})).toBeVisible();
+ await expect(chat.locator('.command-line').filter({hasText:'Switched model to Sonnet 5.5'})).toBeVisible();
  await expect(chat.locator('.restart-model')).toHaveCount(0,'a live switch asks nothing');
  // The header says the model as people do; the id stays in its tooltip.
  await expect(chat.locator('.chat-heading .chat-model')).toHaveText('Claude · Sonnet 5.5');await expect(chat.locator('.chat-heading .chat-model')).toHaveAttribute('title',/claude-sonnet-5-5/);
@@ -371,7 +371,7 @@ try{
  await page.keyboard.type('/model luna high');await page.keyboard.press('Enter');
  await expect.poll(()=>applies().findLast(m=>m.body.sessionId==='codex-session')?.body.model?.model).toBe('gpt-6-luna');
  assert.equal(applies().findLast(m=>m.body.sessionId==='codex-session').body.model.effort,'high');
- await expect(codexChat.locator('.command-line').filter({hasText:'Switched model to gpt-6-luna'})).toBeVisible();
+ await expect(codexChat.locator('.command-line').filter({hasText:'Switched model to GPT-6-Luna'})).toBeVisible();
  await codexChat.locator('summary[aria-label="Session actions"]').click();
  const efforts=codexChat.locator('.session-menu').getByRole('group',{name:'Reasoning effort'});
  await expect(efforts.getByRole('button',{name:'high',exact:true})).toHaveAttribute('aria-pressed','true');
@@ -489,7 +489,7 @@ try{
  await expect(modelGroup.locator('button[data-model]').nth(4)).toBeFocused();
  await modelGroup.getByRole('button',{name:'GPT-5.4',exact:true}).click();
  await expect.poll(()=>applies().findLast(m=>m.body.sessionId==='codex-default-session')?.body.model?.model).toBe('gpt-5.4');
- await expect(workChat.locator('.command-line').filter({hasText:'Switched model to gpt-5.4'})).toBeVisible();
+ await expect(workChat.locator('.command-line').filter({hasText:'Switched model to GPT-5.4'})).toBeVisible();
  // The model it switched to is then the current one, and Default is gone.
  await workChat.locator('summary[aria-label="Session actions"]').click();
  await expect(modelGroup.getByRole('button',{name:'GPT-5.4',exact:true})).toHaveAttribute('aria-pressed','true');

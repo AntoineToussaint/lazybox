@@ -126,7 +126,7 @@ it did.
   message resumes it. **Delete conversation…** removes it.
 
 Recognized GPT model IDs use the same hyphenated name in conversation lists,
-the header, the composer, and the model picker. The header and composer show
+the header, the composer, switch confirmations, and the model picker. The header and composer show
 the configured reasoning effort when it is known. During a pending switch, the header shows the
 running model and the composer shows the selection for the next turn.
 The composer shows the model picker before the first message and shows the

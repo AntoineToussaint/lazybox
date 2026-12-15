@@ -513,12 +513,12 @@ export function shortTokens(n: number): string {
 }
 /**
  * The one line a command leaves in the conversation, from the event the
- * Runner or the agent recorded: "Switched model to claude-opus-5-5",
+ * Runner or the agent recorded: "Switched model to Opus 5.5",
  * "Compacted context: 156k → 61k tokens". Empty for anything else.
  */
 export function commandLine(type: string, text: string, status: string, data: Record<string, unknown>): string {
   if (type === 'provider_catalog') return text;
-  if (type === 'model_changed' && text) return `Switched model to ${text}${status === 'restart' ? ' · the agent restarted' : status === 'next_turn' ? ' · from the next turn' : ''}`;
+  if (type === 'model_changed' && text) return `Switched model to ${modelName(text)}${status === 'restart' ? ' · the agent restarted' : status === 'next_turn' ? ' · from the next turn' : ''}`;
   if (type === 'permission_changed' && text) return `Permissions: ${PERMISSION_LABELS[text as PermissionMode] || text}${status === 'restart' ? ' · the agent restarted' : ''}`;
   if (type === 'compacted') {
     const before = Number(data.preTokens), after = Number(data.postTokens);

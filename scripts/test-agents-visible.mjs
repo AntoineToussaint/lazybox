@@ -133,7 +133,7 @@ try {
   // Agents by priority: what needs you first, folded sections keep their counts.
   const titles = () => agents.locator('.agents-group-title').allInnerTexts().then(v => v.map(t => t.replace(/\s+/g, ' ').trim()));
   assert.deepEqual(await titles(), ['NEEDS INPUT 1', 'FAILED 1', 'READY FOR REVIEW 1', 'WORKING 1', 'DONE 1']);
-  await expect(agents.locator('.agents-summary')).toHaveText('1 waiting for you');
+  await expect(agents.locator('.agents-summary')).toHaveText('1 waiting');
   await expect(agents.locator('li[data-state="needs-input"] .agent-meta')).toHaveText('Beta release · Question · Which version should the notes cover?');
   // Done starts folded, with its count; a fold is remembered.
   await expect(agents.locator('[data-group="idle"] .agent-row')).toHaveCount(0);
@@ -198,6 +198,18 @@ try {
   await status.getByRole('button', { name: 'Failed (1)' }).click();
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('Deploy preview');
+  const indicator = status.locator('.agent-selection');
+  await expect(indicator).toHaveCSS('opacity', '1');
+  await expect.poll(async () => Math.abs((await indicator.boundingBox()).x - (await status.locator('[aria-pressed=true]').boundingBox()).x)).toBeLessThan(1);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  // The appearance reset uses 0.01 ms so transitionend can still fire.
+  const maxTransition = (node, pseudo) => Math.max(...getComputedStyle(node, pseudo).transitionDuration.split(',').map(s => parseFloat(s) * (s.endsWith('ms') ? 1 : 1000)));
+  await expect.poll(() => indicator.evaluate(maxTransition)).toBeLessThanOrEqual(0.01);
+  await filter.fill('flaky');
+  await expect(status.locator('.attention-working svg')).toHaveCSS('animation-name','none');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await filter.fill('deploy preview');
+  await expect(status.locator('[data-empty] .attention-working svg')).toHaveCSS('animation-name','none');
   await filter.fill('flaky');
   await expect(rows).toHaveCount(0);
   await expect(status.getByRole('button', { name: 'Failed (0)' })).toHaveAttribute('aria-pressed','true');
@@ -406,6 +418,8 @@ try {
   await compare.getByLabel('Shared objective').fill('Build the parser');
   await compare.getByLabel('Acceptance checks').fill('Compiles');
   assert.equal(sent.length,0);
+  await expect(compare).toHaveCSS('animation-name', 'compare-enter');
+  await shot(page, 'comparison');
   await compare.getByText('Start both').click();
   await expect(compare).toContainText('Both briefs sent');
   await expect(compare).toContainText('Earlier files only');
@@ -415,6 +429,12 @@ try {
   assert.deepEqual(sent.map(s=>s.sessionId).sort(),['pair-alpha','pair-beta']);
   assert.equal(sent[0].message.text,sent[1].message.text);
   await compare.getByText('Close',{exact:true}).click();
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await agents.getByRole('button',{name:'Compare implementations'}).click();
+  await expect(compare).toHaveCSS('animation-name','none');
+  await expect.poll(() => page.locator('.workspace-header nav .selected').evaluate(maxTransition, '::after')).toBeLessThanOrEqual(0.01);
+  await page.keyboard.press('Escape');
+  await expect(compare).toHaveCount(0);
   await drainPageErrors(errors);assert.deepEqual(errors, []);
   console.log('PASS agents visible: Workspaces above Agents in dark/light at 1440 and 1024, no scrolling tab strip, no pin over an age, a full-height background; every workspace lists its conversations with status and age, folds and remembers; Priority/By workspace, folded counts, unread dots, nested sub-agents, j/k/Space/Enter, filter as you type; one conversation menu in order with Delete last; rename, mark read, pin kept by the Runner and shown on the phone, open beside, archive confirmed and deletion undone; the Inbox opens the Agents panel. Fake Runner.');
 } finally { await browser?.close(); await server.close(); await f.close(); }

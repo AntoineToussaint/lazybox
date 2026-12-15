@@ -12,7 +12,16 @@
    them into the menus, first; only on a phone do the tabs scroll (below). */
 .workspace-shell .workspace-header>nav{flex:0 0 auto;height:100%}
 .workspace-shell .workspace-header>nav button{font-size:calc(12px * var(--text-scale));padding:0 12px;white-space:nowrap}
-.workspace-shell .workspace-header>nav .selected{background:transparent!important;color:var(--text)!important;border-bottom-color:var(--accent)!important}
+.workspace-shell .workspace-header>nav button{position:relative}
+.workspace-shell .workspace-header>nav .selected{background:linear-gradient(transparent 15%,color-mix(in srgb,var(--accent) 11%,transparent))!important;color:var(--text)!important;border-bottom-color:transparent!important}
+.workspace-shell .workspace-header>nav button::after{content:"";position:absolute;inset:auto 7px -2px;height:2px;border-radius:2px;background:var(--accent);transform:scaleX(.35);opacity:0}
+.workspace-shell .workspace-header>nav .selected::after{transform:scaleX(1);opacity:1;box-shadow:0 -2px 10px color-mix(in srgb,var(--accent) 28%,transparent)}
+@media (prefers-reduced-motion:no-preference){
+  html:not([data-motion=reduce]) .workspace-header>nav button::after{transition:transform 200ms cubic-bezier(.2,.8,.25,1),opacity 140ms}
+  html:not([data-motion=reduce]) .workspace-shell :is(.workspace-header>nav button,.new-task-action,.workspace-row,.conversation-row){transition:background-color 150ms,color 150ms,box-shadow 180ms}
+  html:not([data-motion=reduce]) .workspace-navigator[open]{animation:navigator-in 180ms cubic-bezier(.2,.8,.25,1)}
+}
+@keyframes navigator-in{from{transform:translateX(-16px);opacity:0}}
 .workspace-shell .workspace-header-actions{gap:6px;margin-left:auto}
 /* The open workspace's tools, then how its page is arranged (WorkspaceTools), between its name and its conversations. */
 .workspace-shell .workspace-context-tools{display:flex;align-items:center;gap:6px;flex:none;margin-left:auto}
@@ -22,8 +31,9 @@
 .workspace-shell .new-conversation-action:hover{background:var(--accent-bg-strong)}
 /* New task and New conversation as one split control: the task leads, the conversation is its icon half. */
 .workspace-shell .new-work-split{display:flex;align-items:center}
-.workspace-shell .new-task-action{background:var(--surface-selected);color:var(--text);border-color:var(--accent-line-subtle)}
-.workspace-shell .new-task-action:hover{background:var(--accent-bg-strong)}
+.workspace-shell .new-task-action{background:color-mix(in srgb,var(--accent) 14%,var(--sidebar));color:var(--text);border-color:color-mix(in srgb,var(--accent) 36%,transparent);box-shadow:inset 0 1px color-mix(in srgb,var(--accent) 12%,transparent)}
+.workspace-shell .new-task-action>svg{color:var(--accent)}
+.workspace-shell .new-task-action:hover{background:var(--accent-bg-strong);box-shadow:0 2px 12px color-mix(in srgb,var(--accent) 16%,transparent)}
 .workspace-shell .new-task-action>kbd{padding:0 4px;border:1px solid currentColor;border-radius:3px;font:calc(10px * var(--code-scale)) var(--font-mono);opacity:.6}
 .workspace-shell .new-work-split>.new-task-action:has(+.new-conversation-action){border-top-right-radius:0;border-bottom-right-radius:0}
 .workspace-shell .new-task-action+.new-conversation-action{border-top-left-radius:0;border-bottom-left-radius:0;margin-left:-1px;padding:0 9px;background:transparent;color:var(--text-secondary)}

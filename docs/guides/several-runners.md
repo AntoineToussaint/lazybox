@@ -116,3 +116,7 @@ ready for review, active, or idle (including completed work). Select it again
 to show everything. Search narrows all five counts, including pinned rows.
 Escape clears both filters. The panel shows workspace ownership and repository
 warnings alongside affected conversations. Hover over a warning for details.
+
+The highlight follows the selected filter. The Active icon stops spinning
+when the count reaches zero. Turn on reduced motion in Settings → Appearance
+or your system settings to skip the transitions.

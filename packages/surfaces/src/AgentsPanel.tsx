@@ -164,9 +164,8 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
 
   const waiting = inbox.counts['needs-input'];
   const visibleCount = sections.reduce((sum, section) => sum + section.rows.length, 0);
-  // Three grouping choices leave less room: the short form says the same.
   const pulls = usePullInboxCount(), github = useGitHubInboxCount();
-  const summary = filtering ? `${visibleCount} of ${inbox.rows.length}` : waiting ? `${waiting} waiting${inbox.multi ? '' : ' for you'}` : unread.length ? `${unread.length} to review` : pulls ? `${pulls} ${pulls === 1 ? 'pull request' : 'pull requests'} to look at` : github ? `${github} GitHub items` : inbox.rows.length ? 'Nothing needs you' : '';
+  const summary = filtering ? `${visibleCount} of ${inbox.rows.length}` : waiting ? `${waiting} waiting` : unread.length ? `${unread.length} to review` : pulls ? `${pulls} ${pulls === 1 ? 'pull request' : 'pull requests'} to look at` : github ? `${github} GitHub items` : inbox.rows.length ? 'Nothing needs you' : '';
   return <div ref={panel} className="agents-panel" onKeyDown={keyDown} onFocus={rowFocus} onBlur={rowBlur} data-peek-list>
     <header className="agents-heading">
       <label className="agents-filter">
@@ -174,7 +173,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
         <input ref={filterInput} type="search" aria-label="Filter agents" placeholder="Filter agents" autoComplete="off" spellCheck={false} value={filter} onChange={event => setFilter(event.target.value)}/>
         {filter && <button type="button" className="icon-button agents-filter-clear" aria-label="Clear filter" title="Clear (Esc)" onClick={() => { setFilter(''); filterInput.current?.focus(); }}><Icon name="close" size={11}/></button>}
       </label>
-      <button aria-label="Compare implementations" onClick={() => compare(true)}>Compare</button>
+      <button className="agents-compare" title="Compare implementations" aria-label="Compare implementations" onClick={() => compare(true)}><Icon name="columns" size={14}/>Compare</button>
       {comparing && <ImplementationComparison collections={collections} close={() => compare(false)}
         open={s => onShowSession?.({ collectionId: s.collectionId, sessionId: s.id, commandId: '' })}/>}
       <button className="icon-button agents-mark-all" aria-label="Mark all as read" title={unread.length ? `Mark ${unread.length} as read` : 'Nothing to mark as read'} disabled={!unread.length} onClick={markAll}><Icon name="checkAll" size={14}/></button>
@@ -186,14 +185,16 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
         <button aria-pressed={grouping === 'workspace'} onClick={() => choose('workspace')}>{inbox.multi ? 'Workspace' : 'By workspace'}</button>
         {inbox.multi && <button aria-pressed={grouping === 'runner'} onClick={() => choose('runner')}>Runner</button>}
       </div>
-      <span className="agents-summary" role="status" data-urgent={waiting > 0 || undefined}>{summary}</span>
+      <span className="agents-summary" title={summary} role="status" data-urgent={waiting > 0 || undefined}>{summary}</span>
     </div>
     <div className="agent-counts" role="group" aria-label="Filter by agent status">
+      <span aria-hidden="true" className="agent-selection" data-state={scope}
+        style={{ transform: `translateX(${scope ? attentionOrder.indexOf(scope) * 100 : 0}%)` }}/>
       {attentionOrder.map(state => {
         const name = state === 'idle' ? 'Done or idle' : attentionTitle[state];
-        return <button key={state} type="button" title={name} aria-label={`${name} (${counts[state]})`}
+        return <button key={state} data-empty={!counts[state] || undefined} type="button" title={name} aria-label={`${name} (${counts[state]})`}
           aria-pressed={scope === state} onClick={() => setScope(scope === state ? undefined : state)}>
-          <AttentionIcon state={state} size={12}/><strong>{counts[state]}</strong>
+          <AttentionIcon state={state} size={12}/><strong key={counts[state]}>{counts[state]}</strong>
           <span>{({ 'needs-input': 'Input', failed: 'Failed', review: 'Review', working: 'Active', idle: 'Idle' })[state]}</span>
         </button>;
       })}
@@ -208,7 +209,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
       const shut = closed.includes(section.id);
       return <section key={section.id} className="agents-group" data-group={section.id} aria-label={section.title}>
         <button className="agents-group-title" aria-expanded={!shut} title={shut ? `Show ${section.title}` : `Fold ${section.title}`} onClick={() => toggleFold(section.id)}>
-          <Icon name={shut ? 'chevronRight' : 'chevron'} size={11}/>
+          <Icon name="chevron" size={11}/>
           {section.state ? <AttentionIcon state={section.state} size={12}/> : section.id === 'pinned' ? <span className="agents-group-pin" aria-hidden="true"><Icon name="pin" size={11}/></span> : null}
           <span className="agents-group-name">{section.title}</span><b>{section.rows.length}</b>
         </button>

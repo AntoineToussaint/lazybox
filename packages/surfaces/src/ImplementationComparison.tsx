@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Collection, DeliveryOutcome, Session } from '@lazybox/protocol';
 import { humanError } from './human-error';
+import { Icon } from './Icons';
 import { useRunner } from './RunnerContext';
 import { conversationName } from './conversation-model';
 import { brokenRepositories } from './workspace-health';
@@ -26,8 +27,8 @@ export function ImplementationComparison({ collections, close, open }: {
   useEffect(() => { dialog.current?.showModal(); }, []);
   return <dialog ref={dialog} className="implementation-comparison" aria-label="Compare implementations"
     onKeyDown={e => e.stopPropagation()} onCancel={e => sending ? e.preventDefault() : close()}>
-    <header><strong>Compare implementations</strong><button disabled={sending} onClick={close}>Close</button></header>
-    <p>Pick two conversations in separate workspaces on this Runner. For a fair comparison, use the same starting revision.</p>
+    <header><strong><Icon name="columns" size={19}/>Compare implementations</strong><button disabled={sending} onClick={close}>Close</button></header>
+    <p>Choose two workspaces on this Runner. Start from the same revision for a fair comparison.</p>
     {ids.map((id, i) => <div className="comparison-side" key={i}>
       <strong>{i ? 'B' : 'A'}</strong>
       <select aria-label={'Conversation ' + (i ? 'B' : 'A')} disabled={sending} value={selected[i] ? id : ''}
@@ -108,7 +109,7 @@ function Results({ spec, outcomes }: { spec: NonNullable<DeliveryOutcome['contra
       <th scope="row">{check.expected}{!check.required && ' (optional)'}</th>
       {candidates.map((c,i) => {
         const row = c?.criteria.find(r => r.id === check.id);
-        return <td key={i}>{row ? stateLabel[row.state] || row.state : '—'}
+        return <td key={i} data-result={row?.state}>{row ? stateLabel[row.state] || row.state : '—'}
           {!!row?.evidence.length && <details><summary>Evidence</summary>{row.evidence.map(e => <p key={e.id}>{evidenceLine(e)}</p>)}</details>}
         </td>;
       })}

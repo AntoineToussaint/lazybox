@@ -76,3 +76,14 @@ make test-real        # opt-in real remote model runs using existing harness log
 `make check` regenerates output to detect drift, so it needs Codefly and its protocol companion backend. `contracts/runner-v1.binpb` is the first experimental schema baseline; compatibility is checked against it. Updating a baseline is an explicit contract decision.
 
 Builds default to one Go worker, one runtime processor, and one Cargo worker. Sample shared-host load before increasing them. The native host has a separate Cargo workspace and imports no V1 Rust source; its application icons reuse the existing brand assets. See [the runtime guide](RUNNING.md) for options, state retention, and limits.
+
+## Runner request replay
+
+When adding or moving a Runner RPC, update [the replay inventory](packages/client-core/src/runner-replay.ts).
+Each entry names the transport implementation and its policy after an ambiguous
+disconnect. Use `once` unless repeated delivery is safe. A `read` can wait for
+reconnection, `repeatable` can be resent, and `stream` leaves recovery to the
+stream consumer. For `operationId` or `requestKey`, verify duplicate handling
+in the owning service and cover it with a regression test. A field name alone
+cannot establish that property. The [client tests](scripts/runner-link.test.ts)
+check the inventory against the protocol, transport files and retry behavior.

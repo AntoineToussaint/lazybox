@@ -1,3 +1,4 @@
+import { runnerReplay } from './runner-replay';
 import { createClient, ConnectError, Code, type Transport } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
 export { ConnectError, Code } from '@connectrpc/connect';
@@ -30,19 +31,13 @@ export type ConnectionState = 'connected' | 'reconnecting' | 'down';
 export const DEFAULT_UNARY_TIMEOUT_MS = 15_000;
 /** Times an idempotent request is sent again after the Runner comes back. */
 const IDEMPOTENT_RETRIES = 3;
-/**
- * Requests safe to send again when the first may or may not have reached the
- * Runner: reads, and requests that set state rather than add to it. A request
- * that carries its own operation id or request key is deduplicated by the
- * Runner, so it is safe as well (idempotent()).
- */
-const IDEMPOTENT_METHOD = /^(Info|Version|Get|List|Read|Search|Describe|Find|Check|Resize)/;
-// What only reads: it waits for a Runner known to be away (RunnerLink.client).
-const READ_METHOD = /^(Info|Get|List|Read|Search|Describe|Find|Check)/;
+// Only retry a keyed request with the key its particular handler expects.
 export function idempotent(method: string, message: unknown): boolean {
-  if (IDEMPOTENT_METHOD.test(method)) return true;
-  const fields = message as { operationId?: unknown; requestKey?: unknown } | undefined;
-  return !!fields && ((typeof fields.operationId === 'string' && !!fields.operationId) || (typeof fields.requestKey === 'string' && !!fields.requestKey));
+  const policy = runnerReplay[method]?.[1];
+  if (policy === 'read' || policy === 'repeatable') return true;
+  if (policy !== 'operationId' && policy !== 'requestKey') return false;
+  const key = (message as Record<string, unknown> | undefined)?.[policy];
+  return typeof key === 'string' && key.length > 0;
 }
 
 // A failed renew is not repeated for this long: every poll and stream of a
@@ -183,7 +178,7 @@ export class RunnerLink {
       // read waits for it instead of going out: every view's poll pauses
       // during an outage, the probe and its back-off are the only traffic,
       // and each waiting read goes the moment the Runner answers again.
-      if (!probe && !request.stream && READ_METHOD.test(request.method.name) && link.state !== 'connected') {
+      if (!probe && !request.stream && runnerReplay[request.method.name]?.[1] === 'read' && link.state !== 'connected') {
         try { await link.waitConnected(request.signal); }
         catch { throw new ConnectError('Runner unreachable: the Runner is away; this read waited for it', Code.Unavailable); }
       }

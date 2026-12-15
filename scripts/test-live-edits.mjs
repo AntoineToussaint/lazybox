@@ -51,6 +51,8 @@ try {
     const input = JSON.stringify({file_path: path, content});
     let sent = 0;
     const say = upTo => { const delta = input.slice(sent, upTo); channel.live({type: 'tool_input_live', name: 'Write', providerDataJson: b64({id, name: 'Write', offset: sent, delta})}); sent = upTo; };
+    // Unlike the replayed transcript, live input is only sent to current subscribers.
+    await expect.poll(() => [...channel.clients].some(res => res.liveEvents && !res.destroyed)).toBe(true);
     say(input.indexOf('func'));
     const live = messages.locator(`.live-edit[data-tool-id="${id}"]`);
     await expect(live).toBeVisible();
@@ -79,6 +81,10 @@ try {
     say(input.length);
     await expect(lines).toHaveCount(6);
 
+    // Let the transcript follow the last streamed lines before clicking. A click
+    // during layout can scroll the pane into history and freeze the visible rows.
+    const bottomGap = () => messages.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop);
+    await expect.poll(bottomGap).toBeLessThanOrEqual(1);
     // The file named on the line opens.
     const reads = () => fixture.calls.filter(call => call.method === 'ReadWorkspaceFile').map(call => call.body.path);
     await live.getByRole('button', {name: `api/owner_${round}.go`, exact: true}).click();
@@ -88,6 +94,7 @@ try {
     tool(id, {name: 'Write', status: 'running', input: {file_path: path, content}}, new Date().toISOString());
     const settled = messages.locator(`.tool-line[data-tool-id="${id}"]:not(.live-edit)`);
     await expect(settled).toBeVisible();
+    await expect.poll(bottomGap).toBeLessThanOrEqual(1);
     await expect(live).toHaveCount(0);
     await expect(settled.locator('.tool-line-row')).toContainText(`owner_${round}.go`);
     await expect(settled.locator('.tool-inline-diff')).toContainText('+package api');

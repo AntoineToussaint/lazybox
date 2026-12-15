@@ -4,7 +4,7 @@ category: Mission & Orchestration
 caption: See which tasks hold up other work and open the responsible conversation.
 keywords: [mission, agent, orchestration, dependencies, owners]
 name: Agent board
-version: 2.0.0
+version: 2.0.1
 description: Inspect task ownership and dependencies across a mission.
 author: Lazybox
 panels:

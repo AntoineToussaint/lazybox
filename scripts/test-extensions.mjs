@@ -292,10 +292,21 @@ async function scenario(browser, scheme, full) {
     await boardFrame.evaluate(() => window.restoreOpenOwner());
     await boardFrame.evaluate(() => {
       const list = lazybox.missions.list;
-      lazybox.missions.list = async () => { throw Error('Runner unavailable'); };
+      // Hold one response while a person requests another refresh.
+      let reads = 0;
+      lazybox.missions.list = async () => {
+        if (++reads === 1) {
+          await new Promise(resolve => { window.releaseBoardRead = resolve; });
+          return list();
+        }
+        throw Error('Runner unavailable');
+      };
       window.restoreMissionList = () => { lazybox.missions.list = list; };
     });
     await board.getByRole('button', {name:'Refresh'}).click();
+    await expect.poll(() => boardFrame.evaluate(() => !!window.releaseBoardRead)).toBe(true);
+    await board.getByRole('button', {name:'Refresh'}).click();
+    await boardFrame.evaluate(() => window.releaseBoardRead());
     await expect(board.locator('#notice')).toContainText('Showing the last loaded board');
     await expect(board.getByRole('region', {name:'Needs you'})).toContainText('Decide the schema');
     await boardFrame.evaluate(() => window.restoreMissionList());
@@ -1095,6 +1106,7 @@ try {
   browser = await webkit.launch();
   // Exercise the embedded preview host with the real SDK and starter.
   const preview = await browser.newPage();
+  const previewErrors = []; await collectPageErrors(preview, previewErrors);
   const power = 'services/runner/code/internal/power/';
   const previewURL = new URL('/preview', shown).href;
   const host = (await readFile(power + 'preview.html', 'utf8')).replaceAll('{{.Name}}', 'Demo')
@@ -1111,6 +1123,8 @@ try {
   await expect(sample).toHaveText('Nothing needs you');
   await preview.selectOption('select', 'Denied');
   await expect(sample).toContainText('Unavailable in preview');
+  await drainPageErrors(previewErrors);
+  assert.deepEqual(previewErrors, []);
   await preview.close();
   await diskCleanup(browser);
   await scenario(browser, 'dark', true);

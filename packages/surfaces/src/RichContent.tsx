@@ -79,6 +79,17 @@ function documentComponents(doc:RichDocument){
   img:({src,alt}:{src?:string;alt?:string})=>{const url=typeof src==='string'?doc.image(src):undefined;return url?<img src={url} alt={alt||''} loading="lazy"/>:<span className="content-reference">{alt||'Image'}</span>;},
  };
 }
+// Attach the attribute to the Markdown tree. A fresh paragraph component
+// on every delta would replace the text nodes holding native selections.
+function rehypeHighlight(highlight: NonNullable<ReturnType<typeof agentHighlight>>) {
+ return () => (tree: { children: { tagName?: string; position?: {start: {offset?: number}}; properties?: Record<string, unknown> }[] }) => {
+  const last = tree.children.at(-1);
+  if (last?.tagName === 'p' && last.position?.start.offset === highlight.start) {
+   last.properties = {...last.properties, 'data-agent-highlight': highlight.tone};
+  }
+ };
+}
+
 export const RichContent=memo(function RichContent({text,onOpenFile,document:doc,agentReply}:{agentReply?:boolean;text:string;onOpenFile?(reference:FileLink,how:OpenModifiers):void;document?:RichDocument}) {
  const highlight=agentReply?agentHighlight(text):undefined;
  const fileMenu=(file:FileLink)=>contextMenu('file-link',()=>fileLinkItems(file,onOpenFile!),file);
@@ -90,8 +101,7 @@ export const RichContent=memo(function RichContent({text,onOpenFile,document:doc
  const rawJSON=useMemo(()=>{if(doc||text.length>200000||!/^\s*[\[{]/.test(text))return false;try{JSON.parse(text);return true;}catch{return false;}},[text,doc]);
  const docComponents=useMemo(()=>doc?documentComponents(doc):undefined,[doc]);
  if(docComponents)return <div className="rich-content rich-document"><Markdown remarkPlugins={[remarkGfm]} components={{...components,...docComponents}}>{text}</Markdown></div>;
- return <div className="rich-content">{rawJSON?<CodeBlock text={text} language="json"/>:<Markdown remarkPlugins={[remarkGfm]} components={{...components,
- p:({node,children})=><p data-agent-highlight={highlight && node?.position?.start.offset===highlight.start ? highlight.tone : undefined}>{children}</p>,
+ return <div className="rich-content">{rawJSON?<CodeBlock text={text} language="json"/>:<Markdown remarkPlugins={[remarkGfm]} rehypePlugins={highlight ? [rehypeHighlight(highlight)] : []} components={{...components,
  a:({href,children})=>{
   if (arrangeWindows && href?.startsWith('#lazybox-arrange-')) {
     const choice = href.slice('#lazybox-arrange-'.length);

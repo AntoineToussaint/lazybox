@@ -58,6 +58,17 @@ async function run(name,engine){
    await page.mouse.click(5,5);
   }
   clearInterval(stream);stream=undefined;
+  // Adding or removing a final highlight must preserve the native paragraph
+  // under a reader's selection, including its text node.
+  const first = await pane.locator('p').filter({hasText:/^S0 arrives/}).evaluateHandle(p=>p.firstChild);
+  channel.push({type:'message_delta',text:'\n\n**API added** GET /orders lists orders.'});
+  const highlight=pane.locator('p[data-agent-highlight="added"]');
+  await expect(highlight).toBeVisible();
+  assert.ok(await first.evaluate(node=>node.isConnected),'adding a highlight replaced earlier text');
+  channel.push({type:'message_delta',text:'\n\nMore details.'});
+  await expect(highlight).toHaveCount(0);
+  assert.ok(await first.evaluate(node=>node.isConnected),'removing a highlight replaced earlier text');
+  await first.dispose();
   await drainPageErrors(errors);assert.deepEqual(errors,[]);
   console.log(`chat selection while streaming (${name}): ok`);
  }finally{if(stream)clearInterval(stream);await browser?.close();await server.close();await fixture.close?.();}

@@ -194,6 +194,17 @@ try {
   await expect(filter).toHaveValue('');
   await expect(rows).toHaveCount(5);
 
+  const status = agents.getByRole('group', { name: 'Filter by agent status' });
+  await status.getByRole('button', { name: 'Failed (1)' }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('Deploy preview');
+  await filter.fill('flaky');
+  await expect(rows).toHaveCount(0);
+  await expect(status.getByRole('button', { name: 'Failed (0)' })).toHaveAttribute('aria-pressed','true');
+  await filter.press('Escape');
+  await expect(rows).toHaveCount(5);
+  await expect(status.locator('[aria-pressed=true]')).toHaveCount(0);
+
   // Every conversation row has the same menu, in one order, Delete last.
   const menu = page.locator('.context-menu[data-depth="0"]');
   // The development build adds Inspect element after everything, in its own section.

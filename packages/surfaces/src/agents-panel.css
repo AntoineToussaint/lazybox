@@ -100,3 +100,10 @@
 
 .agents-toolbar{flex-wrap:wrap}
 .agent-recent-line{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-muted);font-size:calc(10.5px * var(--text-scale))}
+
+.agent-counts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:0 2px 6px;container-type:inline-size}
+.workspace-shell .agent-counts button{display:grid;grid-template-columns:auto auto;align-items:center;justify-content:center;gap:2px 4px;min-width:0;padding:4px 0;border:1px solid transparent;border-radius:5px;background:var(--surface);color:var(--text);font-size:calc(12px * var(--text-scale));font-variant-numeric:tabular-nums}
+.agent-counts button>span:last-child{grid-column:1/-1;color:var(--text-muted);font-size:calc(10px * var(--text-scale))}
+.workspace-shell .agent-counts button:hover,.workspace-shell .agent-counts button[aria-pressed=true]{background:var(--surface-selected);border-color:var(--accent)}
+@container (max-width:235px){.agent-counts button>span:last-child{display:none}}
+.agent-workspace-warning{display:block;color:var(--warning,var(--text));font-size:calc(11px * var(--text-scale));overflow:hidden;white-space:nowrap;text-overflow:ellipsis}

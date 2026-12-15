@@ -7,8 +7,10 @@
 <link rel="stylesheet" href="_lazybox/lazybox.css">
 <link rel="stylesheet" href="theater.css">
 <script src="_lazybox/lazybox.js"></script>
+<script src="geometry.js" defer></script>
 <script src="network.js" defer></script>
 <script src="timeline.js" defer></script>
+<script src="footsteps.js" defer></script>
 <script src="theater.js" defer></script>
 </head>
 <body>
@@ -31,6 +33,23 @@
       <div class="network-caption"><p id="network-selection"></p><p id="network-event" role="status">Watching for new activity. Earlier work is not replayed.</p></div>
       <p id="labels-hint" class="missing">Short labels favor selected and working agents where space allows. Hover or select any agent for more.</p>
       <p id="network-limit" class="missing" hidden></p>
+    </details>
+    <details id="atlas" class="network atlas" open>
+      <summary>Footsteps <span>Files the agents are reading and editing</span></summary>
+      <div id="atlas-locked" class="atlas-locked" hidden>
+        <p><strong>See where in the code the agents are working.</strong> Each file an agent reads or edits lights up on a map of your folders. This needs permission to see file paths, never file contents.</p>
+        <button type="button" id="atlas-allow" class="primary">Allow file paths…</button>
+        <p id="atlas-elsewhere" role="status" hidden>Lazybox keeps that sheet closed here. Open it from the shield button at the top of this panel.</p>
+      </div>
+      <div id="atlas-body">
+        <div class="atlas-bar">
+          <div class="network-legend atlas-legend" aria-label="Map legend"><span data-kind="read">Read</span><span data-kind="edit">Edited</span><span data-kind="agent">An agent is here now</span><span data-kind="tree">Lines join folders under the one they share</span></div>
+          <button id="atlas-clear" title="Forget the lit files and start from an empty map">Clear map</button>
+        </div>
+        <div class="network-viewport atlas-viewport"><canvas id="atlas-map" role="img" aria-label="No file activity yet."></canvas><p id="atlas-empty" class="atlas-empty">No file activity yet. When an agent reads or edits a file, it lights up here.</p></div>
+        <div class="network-caption"><p id="atlas-selection"></p><p id="atlas-event" role="status">Watching for file activity.</p></div>
+        <ol id="atlas-list" aria-label="Recently touched files, newest first"></ol>
+      </div>
     </details>
     <nav class="filters" aria-label="Filter agents">
       <button data-filter="all" aria-pressed="true"><strong>0</strong><span>All agents</span></button>

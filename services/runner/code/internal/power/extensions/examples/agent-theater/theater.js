@@ -21,18 +21,40 @@ let selectedId = '';
 let order = [];
 let filter = 'all';
 let view = 'list';
-let access = { names: false, messages: false };
+let access = { names: false, messages: false, files: false };
 const collapsed = new Set();
-const network = createAgentNetwork(id => select(id, true));
+const motion = createMotion();
+const network = createAgentNetwork(id => select(id, true), motion);
 const lanes = createTimeline(id => select(id, true));
+const footsteps = createFootsteps(id => select(id, true), id => actors.has(id) ? taskName(actors.get(id).agent) : '', motion);
 let spendSamples = [];
 
+const UNNAMED = 'Unnamed agent · ';
 const formatTokens = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 10_000 ? Math.round(n / 1000) + 'k' : n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n);
 function text(node, value) { if (node.textContent !== value) node.textContent = value; }
 function taskName(agent) {
   if (agent.name && agent.name !== 'Agent') return agent.name;
   if (agent.brief) return agent.brief.split('\n')[0].slice(0, 100);
-  return 'Unnamed agent · ' + agent.id.slice(-8);
+  return UNNAMED + agent.id.slice(-8);
+}
+// A name short enough to stand beside a mark on a drawing: an agent nobody named goes by its id.
+function markName(label) { return label.startsWith(UNNAMED) ? 'Agent · ' + label.slice(UNNAMED.length) : label; }
+// One motion policy for every drawing: the person's Pause and the system's
+// reduced-motion setting; a hidden page never animates.
+function createMotion() {
+  const button = document.querySelector('#motion'), reduced = matchMedia('(prefers-reduced-motion: reduce)'), listeners = [];
+  let paused = false;
+  const update = () => {
+    button.textContent = reduced.matches ? 'Reduced motion' : paused ? 'Resume motion' : 'Pause motion';
+    button.disabled = reduced.matches;
+    button.setAttribute('aria-pressed', String(paused || reduced.matches));
+    for (const listener of listeners) listener();
+  };
+  button.addEventListener('click', () => { paused = !paused; update(); });
+  reduced.addEventListener('change', update);
+  document.addEventListener('visibilitychange', update);
+  update();
+  return { still: () => paused || reduced.matches || document.hidden, onChange(listener) { listeners.push(listener); } };
 }
 function duration(agent) {
   const active = ['working', 'attention'].includes(phase(agent.status)[2]) && !terminal.has(agent.status);
@@ -145,8 +167,13 @@ function render() {
     cursor = row.nextElementSibling;
   }
   $('#empty').hidden = direct.size > 0;
-  text($('#empty'), actors.size ? 'No agents match this filter.' : 'No subagents yet. Work will appear here when this conversation delegates a task.');
-  text($('#results'), direct.size + ' of ' + actors.size + ' agents' + (view === 'tree' && visible.size > direct.size ? ' · parent rows included' : ''));
+  // Background commands are not agents. Say that they exist rather than show an empty list beside a busy conversation.
+  const commands = snapshot.backgroundCommands || 0, counted = commands + ' background ' + (commands === 1 ? 'command' : 'commands');
+  const commandsNote = commands ? counted + ' not shown' : '';
+  text($('#empty'), actors.size ? 'No agents match this filter.'
+    : commands ? 'No subagents in this conversation. Its activity holds ' + counted + ', which are not agents: find them under Background work in the conversation.'
+    : 'No subagents yet. Work will appear here when this conversation delegates a task.');
+  text($('#results'), direct.size + ' of ' + actors.size + ' agents' + (view === 'tree' && visible.size > direct.size ? ' · parent rows included' : '') + (commandsNote ? ' · ' + commandsNote : ''));
   $('#clear').hidden = filter === 'all' && !$('#search').value;
   const counts = { all: actors.size, attention: 0, working: 0, finished: 0, other: 0 };
   for (const { agent } of actors.values()) counts[phase(agent.status)[2]]++;
@@ -168,6 +195,7 @@ function render() {
       tokens: agent.tokens || 0, tokensLabel: formatTokens(agent.tokens || 0) };
   }), selectedId);
   renderDetail(direct);
+  footsteps.select(selectedId);
   network.render(order.map(id => {
     const agent = actors.get(id).agent;
     return { ...agent, label: taskName(agent), state: phase(agent.status)[0], tone: phase(agent.status)[1], working: agent.status === 'running', activity: agent.status === 'running' ? step(agent) || 'Working' : phase(agent.status)[0], matches: direct.has(id) };
@@ -230,6 +258,8 @@ function show(next) {
   }
   if (changed) prioritize();
   if (!actors.has(selectedId)) selectedId = order[0] || '';
+  // After the agents are known, so a touch can name who walked.
+  footsteps.observe(next, changed);
   // The spend ticker: the agents' reported tokens, and their rise per minute
   // over the last observed minute.
   const total = [...actors.values()].reduce((sum, { agent }) => sum + (agent.tokens || 0), 0);
@@ -267,7 +297,8 @@ $('#conversation').addEventListener('click', async () => {
   try { await lazybox.conversations.show(session); } catch { if (session === snapshot.sessionId) report('Could not open this conversation.'); }
 });
 lazybox.ready.then(hello => {
-  access = { names: hello.grants.includes('read:subagent-names'), messages: hello.grants.includes('read:subagent-messages') };
+  access = { names: hello.grants.includes('read:subagent-names'), messages: hello.grants.includes('read:subagent-messages'), files: hello.grants.includes('read:subagent-files') };
+  footsteps.access(access.files);
   lazybox.every(1000, async () => {
     try { show(await lazybox.subagents.focused()); connectionNotice = ''; refreshNotice(); }
     catch (error) {

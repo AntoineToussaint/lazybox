@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -195,10 +196,13 @@ func (s *Service) ListSubagentActivity(ctx context.Context, r *pb.SessionRequest
 	who, _ := ctx.Value(principalKey{}).(principal)
 	includeNames := who.extension == "" || slices.Contains(who.grants, power.GrantReadSubagentNames)
 	includeMessages := who.extension == "" || slices.Contains(who.grants, power.GrantReadSubagentMessages)
+	includeFiles := who.extension == "" || slices.Contains(who.grants, power.GrantReadSubagentFiles)
 	response := &pb.ListSubagentActivityResponse{MainStatus: string(mainStatus), Truncated: snapshot.ActivityTruncated}
 	for _, a := range engine.SortedActivities(snapshot.Agents) {
 		switch a.Kind {
 		case "command", "local_bash", "shell", "bash":
+			// Not agents: counted, never listed.
+			response.BackgroundCommands++
 			continue
 		}
 		if a.ID == "root" {
@@ -220,7 +224,48 @@ func (s *Service) ListSubagentActivity(ctx context.Context, r *pb.SessionRequest
 		}
 		response.Agents = append(response.Agents, row)
 	}
+	if includeFiles {
+		roots := workspaceRoots(e.Saved.Cwd)
+		for _, touch := range e.Engine.Touches() {
+			if path, ok := workspacePath(roots, touch.Path); ok {
+				response.Touches = append(response.Touches, &pb.FileTouch{Sequence: touch.Sequence, Path: path, AgentId: touch.AgentID, Kind: touch.Kind, AtUnixMillis: touch.At.UnixMilli()})
+			}
+		}
+	}
 	return response, nil
+}
+
+// workspaceRoots are the spellings of a conversation's working directory: as
+// the conversation was given it, and as the filesystem resolves it, which is
+// how an agent's process names the files it touches there.
+func workspaceRoots(cwd string) []string {
+	if cwd == "" {
+		return nil
+	}
+	if resolved, err := filepath.EvalSymlinks(cwd); err == nil && resolved != cwd {
+		return []string{cwd, resolved}
+	}
+	return []string{cwd}
+}
+
+// workspacePath answers path relative to the conversation's working
+// directory, with forward slashes, and whether it lies inside it: an activity
+// reader learns of no name elsewhere on the machine. The test is lexical.
+// Nothing is opened and no symbolic link under the directory is followed, so
+// a name is served as the agent said it, whatever a link there leads to.
+func workspacePath(roots []string, path string) (string, bool) {
+	if len(roots) == 0 {
+		return "", false
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(roots[0], path)
+	}
+	for _, root := range roots {
+		if rel, err := filepath.Rel(root, path); err == nil && rel != "." && filepath.IsLocal(rel) {
+			return filepath.ToSlash(rel), true
+		}
+	}
+	return "", false
 }
 
 func wireActivity(a agent.Activity) *pb.AgentActivity {

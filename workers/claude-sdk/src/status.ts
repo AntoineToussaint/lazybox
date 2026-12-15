@@ -27,6 +27,19 @@ const SPAWN_TOOLS=new Set(['Task','Agent']);
 // COMMAND_TOOL_NAMES, less the managed command): what reports under such a
 // call (a long one moved to the background) is its process, never a forked run.
 const SHELL_TOOLS=new Set(['Bash','Monitor','PowerShell']);
+// What each file tool does to the file its input names. The worker states it
+// on the call (the Runner's agent.ToolFile) while it holds the whole input:
+// the preview kept for readers may be cut before the path of a long Write.
+// Search tools name patterns and folders, and a shell command names nothing
+// to read here: neither states a file.
+// A longer path is not stated (agent.ToolFilePathLimit): cut, it would name another file.
+const FILE_PATH_BYTES=4096;
+const FILE_TOOLS=new Map<string,'read'|'edit'>([['Read','read'],['Edit','edit'],['Write','edit'],['MultiEdit','edit'],['NotebookEdit','edit']]);
+export function toolFiles(name:string,input:unknown):{files?:{path:string;kind:'read'|'edit'}[]} {
+ const kind=FILE_TOOLS.get(name), named=input as {file_path?:unknown;notebook_path?:unknown}|null;
+ const path=named?.file_path??named?.notebook_path;
+ return kind&&typeof path==='string'&&path&&Buffer.byteLength(path)<=FILE_PATH_BYTES?{files:[{path,kind}]}:{};
+}
 // Tool calls remembered for naming a forked run, and forked runs at once: the newest.
 const CALL_LIMIT=512, FORK_LIMIT=256;
 // Tasks (sub-agents and background commands) remembered at once. Past it the
@@ -209,7 +222,7 @@ export class NativeStatus {
         if (this.calls.size >= CALL_LIMIT) this.calls.delete(this.calls.keys().next().value!);
         if (MANAGED_COMMANDS.has(content.name)) this.rememberManaged(this.managedCalls, content.id);
         this.calls.set(content.id, { name: content.name, input: content.input, agent: child || 'root' });
-        emit({ type: 'tool_activity', agentId: child, data: {type:'tool_call',id:content.id,name:content.name,status:'running',input:toolPreview(content.input)} });
+        emit({ type: 'tool_activity', agentId: child, data: {type:'tool_call',id:content.id,name:content.name,status:'running',input:toolPreview(content.input),...toolFiles(content.name,content.input)} });
       }
     } else if (m.type === 'user') {
       if(Array.isArray(m.message.content)) for (const content of m.message.content) if(content.type==='tool_result') {

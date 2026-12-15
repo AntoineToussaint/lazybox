@@ -3,6 +3,7 @@ package codex
 import (
 	"encoding/json"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -84,5 +85,50 @@ func TestConsultantToolsExposeOnlyItsAssignedReview(t *testing.T) {
 	tools := dynamicTools(agent.Consultant, true)
 	if len(tools) != 1 || tools[0]["name"] != agent.MissionReviewTool {
 		t.Fatal(tools)
+	}
+}
+
+// An item states the files it reads or changes as it starts, from the whole
+// item: a reader needs no Codex semantics, and a change too large for the
+// preview still names every file.
+func TestStartingItemsStateTheirFiles(t *testing.T) {
+	files := func(raw string, done bool) []agent.ToolFile {
+		t.Helper()
+		got, err := normalizedToolCall(json.RawMessage(raw), done)
+		var call struct {
+			Input json.RawMessage
+			Files []agent.ToolFile
+		}
+		if err != nil || json.Unmarshal(got, &call) != nil {
+			t.Fatal(string(got), err)
+		}
+		return call.Files
+	}
+	edit := func(path string) agent.ToolFile { return agent.ToolFile{Path: path, Kind: "edit"} }
+	change := `{"item":{"id":"fc","type":"fileChange","changes":[{"path":"/w/a.go","kind":"update","diff":"@@"},{"path":"/w/b.go","kind":"add","diff":"@@"}]}}`
+	if got, want := files(change, false), []agent.ToolFile{edit("/w/a.go"), edit("/w/b.go")}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("a change: %+v", got)
+	}
+	// Stated once: the completed item repeats its changes, not its files.
+	if got := files(change, true); got != nil {
+		t.Fatalf("a completed change states its files again: %+v", got)
+	}
+	// Past the preview bound the input is cut to text; the files are not.
+	large := `{"item":{"id":"big","type":"fileChange","changes":[{"path":"/w/big.go","kind":"update","diff":"` + strings.Repeat("x", 40000) + `"},{"path":"/w/after.go","kind":"add","diff":""}]}}`
+	out, _ := normalizedToolCall(json.RawMessage(large), false)
+	if !strings.Contains(string(out), "[Tool preview truncated]") {
+		t.Fatal("the fixture's input was not cut")
+	}
+	if got, want := files(large, false), []agent.ToolFile{edit("/w/big.go"), edit("/w/after.go")}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("a large change: %+v", got)
+	}
+	// What Codex parsed a command as reading, named from where it ran; a
+	// search or a listing names no file.
+	command := `{"item":{"id":"cmd","type":"commandExecution","command":"cat a.go b.go","cwd":"/w/api","commandActions":[{"type":"read","name":"a.go","path":"/w/api/a.go"},{"type":"read","name":"b.go","path":"b.go"},{"type":"search","query":"x","path":"/w"},{"type":"listFiles","path":"/w"}]}}`
+	if got, want := files(command, false), []agent.ToolFile{{Path: "/w/api/a.go", Kind: "read"}, {Path: "/w/api/b.go", Kind: "read"}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("a command's reads: %+v", got)
+	}
+	if got := files(`{"item":{"id":"cmd","type":"commandExecution","command":"make"}}`, false); got != nil {
+		t.Fatalf("a command that reads nothing: %+v", got)
 	}
 }

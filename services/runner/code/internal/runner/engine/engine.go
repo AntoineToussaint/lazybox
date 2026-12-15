@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -119,6 +120,11 @@ type Engine struct {
 	detached bool
 	// messageOpen is whether the next main-agent delta continues LastMessage.
 	messageOpen bool
+	// touches are the files the agents' latest tool calls read or changed,
+	// oldest first, and touchSeq the last one's sequence: a bounded live view
+	// for activity readers, never saved (the journal records every call).
+	touches  []agent.FileTouch
+	touchSeq int64
 	// hooks observe the main agent's turns; turnOp is the message whose turn
 	// is running, or "" when it began before this engine (an adopted turn).
 	hooks            TurnHooks
@@ -232,6 +238,14 @@ func NewDurable(ctx context.Context, adapter agent.Adapter, open agent.Open, spo
 	}
 	go e.receive()
 	return e, nil
+}
+
+// Touches are the files the agents' latest tool calls read or changed, oldest
+// first; at most touchLimit of them.
+func (e *Engine) Touches() []agent.FileTouch {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return slices.Clone(e.touches)
 }
 
 func (e *Engine) Snapshot() Snapshot {

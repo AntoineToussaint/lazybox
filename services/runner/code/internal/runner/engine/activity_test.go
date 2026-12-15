@@ -128,6 +128,93 @@ func TestActivityCountsTokensAndToolUses(t *testing.T) {
 	}
 }
 
+// The map draws where the agents work. A call's emitter states its files
+// (agent.ToolFile); the engine keeps them as stated, per agent, knowing no
+// tool name and reading no input.
+func TestActivityKeepsTheFilesACallStates(t *testing.T) {
+	cases := []struct {
+		name, agentID, data string
+		want                []agent.FileTouch
+	}{
+		{"the main agent's read", "", `{"type":"tool_call","id":"a","name":"Read","status":"running","files":[{"path":"/w/api/owner.go","kind":"read"}]}`,
+			[]agent.FileTouch{{Path: "/w/api/owner.go", AgentID: "root", Kind: "read"}}},
+		{"every file of one change, whatever the tool is called", "scout", `{"type":"tool_call","id":"b","name":"Whatever","status":"running","files":[{"path":"/w/a.go","kind":"edit"},{"path":"/w/b.go","kind":"edit"}]}`,
+			[]agent.FileTouch{{Path: "/w/a.go", AgentID: "scout", Kind: "edit"}, {Path: "/w/b.go", AgentID: "scout", Kind: "edit"}}},
+		{"a file first named when the call ends", "scout", `{"type":"tool_call","id":"c","status":"completed","files":[{"path":"/w/late.go","kind":"read"}]}`,
+			[]agent.FileTouch{{Path: "/w/late.go", AgentID: "scout", Kind: "read"}}},
+		{"an agent the bounded tree does not hold", "stranger", `{"type":"tool_call","id":"d","status":"running","files":[{"path":"/w/c.go","kind":"edit"}]}`,
+			[]agent.FileTouch{{Path: "/w/c.go", AgentID: "stranger", Kind: "edit"}}},
+		{"a call that states no file: its input is not read", "", `{"type":"tool_call","id":"e","name":"Read","status":"running","input":{"file_path":"/w/unstated.go"}}`, nil},
+		{"no path, an unknown kind", "", `{"type":"tool_call","id":"f","status":"running","files":[{"path":"","kind":"read"},{"path":"/w/x","kind":"own"}]}`, nil},
+		{"not a tool call", "", `{"type":"note","files":[{"path":"/w/x","kind":"read"}]}`, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e, _ := bench(t, true)
+			e.mu.Lock()
+			e.observe(agent.Event{Type: "turn_started"})
+			e.observe(agent.Event{Type: "agent_status", AgentID: "scout", Status: "running"})
+			e.observe(agent.Event{Type: "tool_activity", AgentID: tc.agentID, Data: json.RawMessage(tc.data)})
+			e.mu.Unlock()
+			got := e.Touches()
+			if len(got) != len(tc.want) {
+				t.Fatalf("touches: %+v, want %+v", got, tc.want)
+			}
+			for i, touch := range got {
+				if touch.Sequence <= 0 || touch.At.IsZero() || (i > 0 && touch.Sequence <= got[i-1].Sequence) {
+					t.Fatalf("touch %d is not numbered and dated in order: %+v", i, got)
+				}
+				touch.Sequence, touch.At = 0, time.Time{}
+				if touch != tc.want[i] {
+					t.Fatalf("touch %d: %+v, want %+v", i, touch, tc.want[i])
+				}
+			}
+		})
+	}
+}
+
+// The ring holds the latest touches, and a reader's copy is its own.
+func TestActivityBoundsTheTouchRing(t *testing.T) {
+	e, _ := bench(t, true)
+	e.mu.Lock()
+	for i := range touchLimit + 10 {
+		e.observe(agent.Event{Type: "tool_activity", Data: json.RawMessage(fmt.Sprintf(`{"type":"tool_call","id":"c","files":[{"path":"/w/f%d.go","kind":"read"}]}`, i))})
+	}
+	e.mu.Unlock()
+	got := e.Touches()
+	if len(got) != touchLimit || got[0].Path != "/w/f10.go" || got[touchLimit-1].Path != fmt.Sprintf("/w/f%d.go", touchLimit+9) {
+		t.Fatalf("ring: %d touches, from %q to %q", len(got), got[0].Path, got[len(got)-1].Path)
+	}
+	got[0].Path = "changed"
+	if e.Touches()[0].Path == "changed" {
+		t.Fatal("a reader shares the touch ring")
+	}
+}
+
+// A reader remembers the last sequence it drew. After a Runner restart the
+// new engine's touches are numbered past it, so none is taken for one seen.
+func TestTouchSequencesGrowAcrossEngines(t *testing.T) {
+	touch := func(e *Engine, files int, at time.Time) int64 {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		for range files {
+			e.touch("root", agent.Event{Data: json.RawMessage(`{"type":"tool_call","files":[{"path":"/w/a.go","kind":"read"}]}`)}, at)
+		}
+		return e.touches[len(e.touches)-1].Sequence
+	}
+	started := time.Now()
+	before, _ := bench(t, true)
+	// A burst within one millisecond still counts up.
+	if first, last := touch(before, 1, started), touch(before, 40, started); last != first+40 {
+		t.Fatalf("a burst is numbered %d to %d", first, last)
+	}
+	last := touch(before, 1, started.Add(time.Second))
+	after, _ := bench(t, true)
+	if first := touch(after, 1, started.Add(2*time.Second)); first <= last {
+		t.Fatalf("a new engine numbers its first touch %d, not past %d", first, last)
+	}
+}
+
 // A sub-agent the Runner only lost track of (Unknown) may still be reported
 // by an adopted host: every sub-agent that truly ended makes room before it.
 func TestActivityBoundForgetsALostSubagentLast(t *testing.T) {

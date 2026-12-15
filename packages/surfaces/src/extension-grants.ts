@@ -22,7 +22,8 @@ const fixed: Record<string, Omit<GrantText, 'grant'>> = {
   'read:sessions': { icon: 'history', title: 'See your conversations', detail: 'Titles, workspace, provider, model and status — not their messages', tone: 'read' },
   'read:subagent-names': { icon: 'agent', title: 'See subagent task names', detail: 'Task names can include excerpts from the instructions sent to subagents', tone: 'read' },
   'read:subagent-messages': { icon: 'agent', title: 'Read subagent assignments and reports', detail: 'Captured excerpts of instructions, progress updates and replies for the conversation shown in the panel', tone: 'read' },
-  'read:subagents': { icon: 'agent', title: 'See subagent activity', detail: 'Parent and child relationships, status and timing for the conversation shown in the panel', tone: 'read' },
+  'read:subagent-files': { icon: 'agent', title: 'See which files agents touch', detail: 'Paths of the files the conversation’s agents read or change, inside its workspace — never their contents', tone: 'read' },
+  'read:subagents': { icon: 'agent', title: 'See subagent activity', detail: 'Parent and child relationships, status, timing and token counts for the conversation shown in the panel, and how many background commands it has', tone: 'read' },
   'read:attention': { icon: 'inbox', title: 'See what needs you', detail: 'The Inbox: which conversations wait for you, with the question or the agent’s last line', tone: 'read' },
   'read:runtime': { icon: 'play', title: 'See workspace runtime status', detail: 'Services, ports and setup status without scripts or logs', tone: 'read' },
   'read:releases': { icon: 'bell', title: 'See deployment activity', detail: 'Failed deployments and approvals you can give for workspace repositories', tone: 'read' },
@@ -88,6 +89,18 @@ export const extensionNever = [
 /** What an update asks for beyond what was approved. */
 export function widening(ext: Pick<Extension, 'grants' | 'hosts' | 'approvedGrants' | 'approvedHosts'>) {
   return { grants: ext.grants.filter(g => !ext.approvedGrants.includes(g)), hosts: ext.hosts.filter(h => !ext.approvedHosts.includes(h)) };
+}
+
+/**
+ * What a panel's own request to review its access does (lazybox.access.review).
+ * The person decides when Lazybox's dialogs open, never the frame: the sheet
+ * opens only while the extension asks for something not yet allowed, and once
+ * per ask. `declined` is the ask the person last closed the sheet on.
+ */
+export function reviewRequest(ext: Pick<Extension, 'grants' | 'hosts' | 'approvedGrants' | 'approvedHosts'>, declined: string): { ask: string; opens: boolean } {
+  const { grants, hosts } = widening(ext);
+  const ask = [...grants, ...hosts].join(' ');
+  return { ask, opens: ask !== '' && ask !== declined };
 }
 
 export const extensionStateLabel: Record<string, string> = { new: 'Needs your approval', enabled: 'On', disabled: 'Off', review: 'Asks for more', broken: 'Does not load' };

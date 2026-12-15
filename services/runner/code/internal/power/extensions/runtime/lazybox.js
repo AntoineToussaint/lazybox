@@ -114,7 +114,7 @@
   listeners.set('visibility', [function (value) { panelVisible = value; }]);
 
   /** Refresh once on return, even if an earlier request is still finishing. */
-  function every(ms, fn) {
+  function every(ms, fn, refreshOn) {
     var interval = Math.max(1000, ms || 5000);
     var timer, stopped = false, running = false, pendingRefresh = false, initialized = false;
     function visible() {
@@ -142,12 +142,14 @@
       if (visible()) tick();
     }
     var unsubscribe = window.lazybox.on('visibility', changed);
+    var offRefresh = refreshOn ? window.lazybox.on(refreshOn, changed) : null;
     document.addEventListener('visibilitychange', changed);
     ready.then(function () { initialized = true; tick(); }, function () { stop(); });
     function stop() {
       stopped = true;
       clearTimeout(timer);
       unsubscribe();
+      if (offRefresh) offRefresh();
       document.removeEventListener('visibilitychange', changed);
     }
     return stop;

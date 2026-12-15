@@ -7,7 +7,7 @@ import { openReportedSubagent } from './SubagentHost';
 import { showMenuNotice } from './ContextMenu';
 import { getAppearance, subscribeAppearance } from './appearance/apply';
 import { BRIDGE_PROTOCOL, BridgeRefusal, bridgeLimits, createBridgeHost, stringParam, type BridgeHandlers, type BridgeRefused } from './extension-bridge';
-import { projectAttention, projectCommands, projectConversations, projectPlannedMissions, projectUsage, projectWorkspaces } from './extension-data';
+import { attentionRevision, projectAttention, projectCommands, projectConversations, projectPlannedMissions, projectUsage, projectWorkspaces } from './extension-data';
 import { describeGrant, extensionStateLabel } from './extension-grants';
 import { ExtensionApprovalSheet } from './ExtensionApprovalSheet';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -157,6 +157,16 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
     livePanel.current = runs ? session : undefined;
     return () => { livePanel.current = undefined; };
   }, [runs, session]);
+  // Wake panels on inbox transitions, never on each streamed token. Only
+  // the panel credential can fetch the new rows via attention.list.
+  const watchesAttention = runs && session?.grants.includes('read:attention') &&
+    extension.grants.includes('read:attention') && extension.approvedGrants.includes('read:attention');
+  const revision = useMemo(() => watchesAttention && info?.sessions
+    ? attentionRevision(info.sessions, seen) : undefined, [watchesAttention, info?.sessions, seen]);
+  useEffect(() => {
+    if (revision === undefined || !session || session !== livePanel.current) return;
+    frame.current?.contentWindow?.postMessage({ lazybox: 1, to: 'extension', message: { lazybox: 1, event: 'attention.changed' } }, '*');
+  }, [revision, session]);
   const notify = (notice: Notice) => setNotices(list => [notice, ...list.filter(n => n.key !== notice.key)].slice(0, 3));
   // A session per panel, and a new one whenever its files or grants change (hot reload).
   useEffect(() => {

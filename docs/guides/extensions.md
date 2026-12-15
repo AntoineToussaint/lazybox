@@ -172,9 +172,12 @@ network: [https://api.example.com]     # or [] for none
 
 ```js
 // app.js
-lazybox.every(5000, async () => {
-  const { items } = await lazybox.attention.list();
-  render(items.filter(i => i.state === 'needs-input'));
+lazybox.ready.then(info => {
+  const interval = info.supportedEvents?.includes('attention.changed') ? 60000 : 5000;
+  lazybox.every(interval, async () => {
+    const { items } = await lazybox.attention.list();
+    render(items.filter(i => i.state === 'needs-input'));
+  }, 'attention.changed');
 });
 ```
 

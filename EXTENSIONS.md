@@ -533,7 +533,10 @@ app window (Lazybox origin)
   ends them all (the app opens a new one).
 - **Host capabilities** are optional protocol 1 fields on `hello`.
   `supportedMethods` is derived from the bridge registry and `supportedEvents`
-  includes `theme` and `visibility`. Support grants no access. The host reports
+  includes `theme`, `visibility` and `attention.changed`. Only panels with
+  `read:attention` receive the last event when the window observes a change
+  in inbox state, request IDs, titles or unread flags. It contains no data.
+  The panel queries `attention.list` with its own credential. Support grants no access. The host reports
   whether the frame is in view at handshake and when its intersection changes.
   The SDK also checks document visibility before running `every` callbacks.
 - **The theme** goes to the extension as tokens (`hello` and a `theme` event on

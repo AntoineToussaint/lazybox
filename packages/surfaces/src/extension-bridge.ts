@@ -117,7 +117,7 @@ export function createBridgeHost({ grants, handlers, now = () => Date.now(), onR
       const result = await handlers[request.method](request.params);
       if (request.method === 'hello') {
         // This describes the host. Authorization still uses the session grants.
-        return { lazybox: 1, id: request.id, result: { ...result as object, supportedMethods: Object.keys(bridgeMethods), supportedEvents: ['theme', 'visibility'] } };
+        return { lazybox: 1, id: request.id, result: { ...result as object, supportedMethods: Object.keys(bridgeMethods), supportedEvents: ['theme', 'visibility', 'attention.changed'] } };
       }
       return { lazybox: 1, id: request.id, result };
     } catch (error) {

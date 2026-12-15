@@ -239,6 +239,15 @@ try{
  const progress=page.locator('.embedded-chat:visible .completion').first();
  await expect(progress.locator('summary')).toContainText('Needs you');
  await expect(progress.locator('summary')).toContainText('1/4');
+ // Collapsed progress shares the existing header, leaving the transcript
+ // room for the same choices, slash menu and checkpoint notices.
+ assert.ok(await progress.evaluate(node=>{
+   const header=node.closest('.chat-heading');
+   if(!header) return false;
+   const rect=node.getBoundingClientRect();
+   const row=header.querySelector('.chat-heading-meta').getBoundingClientRect();
+   return rect.right<=header.getBoundingClientRect().right && rect.bottom<=row.bottom+1;
+ }), 'progress fits inside the two header lines');
  await progress.locator('summary').click();
  await expect(progress.locator('li').nth(1)).toContainText('Ready to merge');
  assert.ok(await progress.evaluate(node=>node.scrollWidth<=node.clientWidth+1));

@@ -17,7 +17,7 @@ it did.
 
 ## Are we done?
 
-The strip under the coding chat header shows the status, completed steps and next action. Open it to see the **Definition of done**. For example, **Needs you · 1/4 · Rebuild Codefly** means one outcome is complete and you have a manual step. A finished turn or successful command alone cannot complete the checklist.
+The coding chat header shows the status and completed step count. Wide panels also show the next action. Open the status to see the next action and the **Definition of done** in any panel. For example, **Needs you · 1/4 · Rebuild Codefly** means one outcome is complete and you have a manual step. A finished turn or successful command alone cannot complete the checklist.
 
 Lazybox asks the agent to maintain a versioned **Definition of done** TODO list for this conversation. Ordinary checkmarks are reported by the agent or edited by you. A step starting with `You:` calls out your part. Exact rows such as `Merge org/cli#1473` and `Checks pass on org/cli#1473` follow the workspace’s tracked GitHub status. Ready to merge still leaves the merge open. These steps grant no permissions.
 

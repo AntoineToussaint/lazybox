@@ -18,3 +18,32 @@
 .completion-body small{font-size:inherit}
 @container(max-width:320px){.completion summary{gap:5px;padding-inline:7px}.completion-body small{grid-column:2}}
 @media(prefers-reduced-motion:no-preference){html:not([data-motion=reduce]) .completion-toggle{transition:transform 140ms ease}}
+
+/* Keep the full transcript viewport until the person opens the checklist.
+   The metadata line still measures the entire width below the title. */
+.chat-heading:has(>.completion:not([open])){
+  grid-template-columns:auto minmax(0,1fr) auto auto;
+  grid-template-areas:"avatar title progress actions" "avatar meta meta meta"
+}
+.chat-heading>.completion:not([open]){
+  grid-area:progress;align-self:center;container-type:normal;
+  border:0;border-radius:7px;background:color-mix(in srgb,var(--ink) 10%,transparent)
+}
+.chat-heading>.completion:not([open]) summary{gap:6px;padding:3px 8px;line-height:18px;font-size:calc(11px * var(--text-scale))}
+.chat-heading>.completion:not([open]) .completion-next{max-width:16cqw}
+.chat-heading>.completion[open]{grid-column:1/-1;grid-row:3;min-width:0}
+@container chat-heading (max-width:900px){
+  .chat-heading>.completion:not([open]) .completion-next{display:none}
+}
+@container chat-heading (max-width:480px){
+  .chat-heading>.completion:not([open]) :is(.completion-meter,.completion-toggle){display:none}
+  .chat-heading>.completion:not([open]) summary{gap:4px;padding-inline:4px}
+}
+/* In a narrow split, let long titles use the first line. The header's
+   existing overflow menu adapts to the remaining metadata width. */
+@container chat-heading (max-width:700px){
+  .chat-heading:has(>.completion:not([open])) .chat-heading-title{grid-column:2/4}
+  .chat-heading:has(>.completion:not([open])) .chat-heading-detail-row{grid-column:2/3}
+  .chat-heading>.completion:not([open]){grid-area:2/3/3/-1;justify-self:end}
+  .chat-heading>.completion:not([open]) summary{padding-block:2px}
+}

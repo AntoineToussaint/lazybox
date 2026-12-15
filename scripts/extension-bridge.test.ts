@@ -230,3 +230,44 @@ test('editing needs a running extension with the requested and approved grant', 
   assert.equal(extensionHasGrant({ ...extension, approvedGrants: [] }, 'edit:messages'), false);
   assert.equal(extensionHasGrant({ ...extension, grants: [] }, 'edit:messages'), false);
 });
+
+test('hello reports host support independently of permission to use a method', async () => {
+  const host = createBridgeHost({ grants: [], handlers: handlers() });
+  const info = (await host(req('hello')))?.result as { supportedMethods: string[]; supportedEvents: string[] };
+  assert.deepEqual(info.supportedMethods, Object.keys(bridgeMethods));
+  assert.deepEqual(info.supportedEvents, ['theme', 'visibility']);
+  assert.equal((await host(req('messages.send')))?.error?.code, 'not-granted');
+});
+
+test('SDK polling pauses for hidden windows and dock tabs and never overlaps', async () => {
+  const { runInNewContext } = await import('node:vm');
+  const document = Object.assign(new EventTarget(), { visibilityState: 'hidden' });
+  const window = new EventTarget() as EventTarget & { lazybox: { every(ms: number, fn: () => unknown): () => void } };
+  const send = (data: object) => window.dispatchEvent(Object.assign(new Event('message'), { source: parent, data: { lazybox: 1, ...data } }));
+  const parent = { postMessage({ id }: { id: string }) { send({ id, result: {} }); } };
+  const timers = new Set<() => void>();
+  runInNewContext(runtime('lazybox.js'), { document, window, parent,
+    setTimeout(fn: () => void) { timers.add(fn); return fn; }, clearTimeout(fn: () => void) { timers.delete(fn); } });
+  const flush = () => new Promise<void>(resolve => setImmediate(resolve));
+  let calls = 0, finish!: () => void;
+  const stop = window.lazybox.every(1000, () => { calls++; return new Promise<void>(resolve => { finish = resolve; }); });
+  await flush();
+  assert.equal(calls, 0);
+  document.visibilityState = 'visible';
+  document.dispatchEvent(new Event('visibilitychange'));
+  await flush();
+  assert.equal(calls, 1);
+  const tab = (data: boolean) => send({ event: 'visibility', data });
+  tab(false); tab(true);
+  await flush();
+  assert.equal(calls, 1);
+  finish(); await flush();
+  assert.equal(calls, 2);
+  tab(false); finish(); await flush();
+  assert.equal(timers.size, 0);
+  tab(true); await flush();
+  assert.equal(calls, 3);
+  stop(); finish(); tab(false); tab(true); await flush();
+  assert.equal(calls, 3);
+  assert.equal(timers.size, 0);
+});

@@ -109,19 +109,48 @@
     return info;
   });
 
-  /** Runs fn now and every ms while the panel is visible; returns a stop function. */
+  // Old hosts have no dock visibility event. Document visibility still works.
+  var panelVisible = true;
+  listeners.set('visibility', [function (value) { panelVisible = value; }]);
+
+  /** Refresh once on return, even if an earlier request is still finishing. */
   function every(ms, fn) {
     var interval = Math.max(1000, ms || 5000);
-    var timer = 0;
-    var stopped = false;
-    function tick() {
-      if (stopped) return;
-      Promise.resolve().then(fn).catch(function () {}).then(function () {
-        if (!stopped) timer = setTimeout(tick, document.visibilityState === 'hidden' ? interval * 4 : interval);
-      });
+    var timer, stopped = false, running = false, pendingRefresh = false, initialized = false;
+    function visible() {
+      return initialized && !stopped && panelVisible && document.visibilityState !== 'hidden';
     }
-    ready.then(tick, tick);
-    return function () { stopped = true; clearTimeout(timer); };
+    async function tick() {
+      if (!visible()) return;
+      if (running) { pendingRefresh = true; return; }
+      running = true;
+      pendingRefresh = false;
+      try { await fn(); }
+      catch (error) {
+        if (!stopped && (!error || error.name !== 'LazyboxError'))
+          post({ event: 'error', data: { message: String((error && error.message) || error).slice(0, 300) } });
+      } finally {
+        running = false;
+        if (visible()) {
+          if (pendingRefresh) tick();
+          else timer = setTimeout(tick, interval);
+        }
+      }
+    }
+    function changed() {
+      clearTimeout(timer);
+      if (visible()) tick();
+    }
+    var unsubscribe = window.lazybox.on('visibility', changed);
+    document.addEventListener('visibilitychange', changed);
+    ready.then(function () { initialized = true; tick(); }, function () { stop(); });
+    function stop() {
+      stopped = true;
+      clearTimeout(timer);
+      unsubscribe();
+      document.removeEventListener('visibilitychange', changed);
+    }
+    return stop;
   }
 
   window.lazybox = Object.freeze({

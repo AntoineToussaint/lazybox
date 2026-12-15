@@ -50,6 +50,19 @@ them, and what waits for your approval), shows what the one in front may do
 
 Existing installations and locally authored extensions remain in the Runner’s extensions folder with their saved grants.
 
+## Check host support
+
+`await lazybox.ready` returns the host’s `supportedMethods` and `supportedEvents`.
+Older hosts may omit both fields. For optional features check support and
+the corresponding approval separately. For example, a panel can offer a
+reminder button when `info.supportedMethods?.includes('reminders.create')`
+and `info.grants.includes('manage:reminders')` are both true.
+
+Use `lazybox.every` for periodic updates. It pauses in hidden windows and
+inactive dock tabs, then refreshes when the panel returns. A refresh that
+is already running finishes before another starts. Call the returned stop
+function when the panel no longer needs updates.
+
 ## What an extension may do
 
 When you allow an extension, you allow exactly the grants its sheet lists:
@@ -75,7 +88,7 @@ these sites”). Everything else is refused; the panel says so quietly
 (“*Agent board asked to send messages as you; you have not allowed it*”, with
 **Review access**).
 
-**Updates.** Installing a bundled extension copies its files into your extensions folder. App updates preserve those copies, including your edits. To get a newer bundled panel, save any local edits you want to keep, then remove the installed copy and install it again from the catalog. Review its access when enabling it.
+**Updates.** On startup, Lazybox updates unedited copies of bundled extensions automatically. It keeps your approvals and asks before granting any additional access. If you edited your copy, open its details to compare it with the shipped version. **Replace with the shipped version** keeps your edited copy aside.
 
 If an extension's files change to ask for more, it keeps running
 with what you allowed and shows **Asks for more** in Settings and in its panel

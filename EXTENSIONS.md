@@ -527,6 +527,11 @@ app window (Lazybox origin)
   Turning the extension off, removing it, approving different grants, or an
   update that changes what it may hold revokes every session; a Runner restart
   ends them all (the app opens a new one).
+- **Host capabilities** are optional protocol 1 fields on `hello`.
+  `supportedMethods` is derived from the bridge registry and `supportedEvents`
+  includes `theme` and `visibility`. Support grants no access. The host reports
+  whether the frame is in view at handshake and when its intersection changes.
+  The SDK also checks document visibility before running `every` callbacks.
 - **The theme** goes to the extension as tokens (`hello` and a `theme` event on
   every change): colours already validated as colours, font names already
   validated as font lists; `lazybox.js` sets them as custom properties, so

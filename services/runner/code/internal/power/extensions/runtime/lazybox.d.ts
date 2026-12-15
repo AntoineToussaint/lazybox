@@ -20,6 +20,9 @@ declare namespace Lazybox {
 
   interface Hello {
     protocol: 1;
+    /** Host capabilities, independent of grants. Older protocol 1 hosts omit these. */
+    supportedMethods?: string[];
+    supportedEvents?: string[];
     extension: { id: string; name: string; version: string };
     panel: { id: string; title: string };
     /** What this panel may do now: the grants the person approved. */
@@ -87,6 +90,7 @@ declare namespace Lazybox {
     call<T = unknown>(method: string, params?: object): Promise<T>;
     /** Runs fn now and every ms (at least 1 s) while the panel is visible. Returns stop. */
     every(ms: number, fn: () => unknown): () => void;
+    on(event: 'visibility', listener: (visible: boolean) => void): () => void;
     on(event: 'theme', listener: (theme: Theme) => void): () => void;
     on(event: string, listener: (data: unknown) => void): () => void;
     /** read:workspaces */

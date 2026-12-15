@@ -43,3 +43,17 @@ test('a request the host could not make fails as a fetch does, and a cancelled o
   await assert.rejects(pending, (error: unknown) => error instanceof DOMException && error.name === 'AbortError');
   assert.ok(calls.some(call => call.command === 'runner_fetch_cancel'), 'the host was not told to stop the request');
 });
+
+test('completed and cancelled response bodies release listeners on a long-lived signal', async () => {
+  const { getEventListeners } = await import('node:events');
+  const { signal } = new AbortController();
+  fakeHost(({ command }) => command === 'runner_fetch'
+    ? { status: 200, statusText: 'OK', headers: [], rid: 7 }
+    : new Uint8Array([1]).buffer);
+  for (let i = 0; i < 20; i++) {
+    const response = await runnerFetch('http://localhost/test', { signal });
+    if (i % 2) await response.body!.cancel();
+    else await response.text();
+  }
+  assert.equal(getEventListeners(signal, 'abort').length, 0);
+});

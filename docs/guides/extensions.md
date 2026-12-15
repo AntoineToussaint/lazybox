@@ -61,7 +61,9 @@ and `info.grants.includes('manage:reminders')` are both true.
 Use `lazybox.every` for periodic updates. It pauses in hidden windows and
 inactive dock tabs, then refreshes when the panel returns. A refresh that
 is already running finishes before another starts. Call the returned stop
-function when the panel no longer needs updates.
+function when the panel no longer needs updates. An uncaught refresh error
+or timeout appears once per repeating message. A successful refresh resets
+that notice suppression. Permission refusals keep their own access notices.
 
 ## What an extension may do
 

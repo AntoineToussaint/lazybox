@@ -257,7 +257,11 @@ test('SDK polling pauses for hidden windows and dock tabs and never overlaps', a
   const document = Object.assign(new EventTarget(), { visibilityState: 'hidden' });
   const window = new EventTarget() as EventTarget & { lazybox: { every(ms: number, fn: () => unknown, refreshOn?: string): () => void } };
   const send = (data: object) => window.dispatchEvent(Object.assign(new Event('message'), { source: parent, data: { lazybox: 1, ...data } }));
-  const parent = { postMessage({ id }: { id: string }) { send({ id, result: {} }); } };
+  const errors: string[] = [];
+  const parent = { postMessage({ id, event, data }: { id: string; event?: string; data?: { message: string } }) {
+    if (event === 'error') errors.push(data!.message);
+    else send({ id, result: {} });
+  } };
   const timers = new Set<() => void>();
   runInNewContext(runtime('lazybox.js'), { document, window, parent,
     setTimeout(fn: () => void) { timers.add(fn); return fn; }, clearTimeout(fn: () => void) { timers.delete(fn); } });
@@ -286,6 +290,24 @@ test('SDK polling pauses for hidden windows and dock tabs and never overlaps', a
   stop(); finish(); tab(false); tab(true); send({ event: 'attention.changed' }); await flush();
   assert.equal(calls, 4);
   assert.equal(timers.size, 0);
+
+  let failure: Error | undefined = new Error('refresh broke');
+  const stopRetry = window.lazybox.every(1000, () => { if (failure) throw failure; }, 'refresh');
+  const retry = async () => { send({ event: 'refresh' }); await flush(); };
+  await flush();
+  await retry();
+  assert.deepEqual(errors, ['refresh broke']);
+  failure = undefined;
+  await retry();
+  failure = new Error('refresh broke');
+  await retry();
+  failure = Object.assign(new Error('denied'), {name:'LazyboxError', code:'not-granted'});
+  await retry();
+  failure = Object.assign(new Error('no reply'), {name:'LazyboxError', code:'timeout'});
+  await retry();
+  await retry();
+  assert.deepEqual(errors, ['refresh broke', 'refresh broke', 'no reply']);
+  stopRetry();
 });
 
 test('attention changes on decisions, not token streaming or row ordering', () => {

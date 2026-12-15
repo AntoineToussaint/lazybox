@@ -116,7 +116,7 @@
   /** Refresh once on return, even if an earlier request is still finishing. */
   function every(ms, fn, refreshOn) {
     var interval = Math.max(1000, ms || 5000);
-    var timer, stopped = false, running = false, pendingRefresh = false, initialized = false;
+    var lastFailure, timer, stopped = false, running = false, pendingRefresh = false, initialized = false;
     function visible() {
       return initialized && !stopped && panelVisible && document.visibilityState !== 'hidden';
     }
@@ -125,10 +125,17 @@
       if (running) { pendingRefresh = true; return; }
       running = true;
       pendingRefresh = false;
-      try { await fn(); }
-      catch (error) {
-        if (!stopped && (!error || error.name !== 'LazyboxError'))
-          post({ event: 'error', data: { message: String((error && error.message) || error).slice(0, 300) } });
+      try {
+        await fn();
+        lastFailure = undefined;
+      } catch (error) {
+        // Host refusals already have actionable notices. A timeout originates
+        // here, so the host cannot know that the panel never got its reply.
+        if (!stopped && (!error || error.name !== 'LazyboxError' || error.code === 'timeout')) {
+          var message = String((error && error.message) || error).slice(0, 300);
+          if (message !== lastFailure) post({ event: 'error', data: { message: message } });
+          lastFailure = message;
+        }
       } finally {
         running = false;
         if (visible()) {

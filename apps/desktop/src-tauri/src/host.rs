@@ -545,6 +545,8 @@ pub fn runner_bootstrap(window: Webview, host: State<'_, Host>) -> Result<Window
         .surfaces
         .get(window.label())
         .ok_or("Unknown window surface")?;
+    #[cfg(target_os = "macos")]
+    crate::recovery::bootstrapped(window.label());
     Ok(WindowBootstrap {
         view_state: host.views.lock().map_err(|e| e.to_string())?.values.clone(),
         connection: match &host.reload_endpoint {
@@ -1397,6 +1399,13 @@ pub fn allow(allowed: bool, refusal: &str) -> Result<(), String> {
 
 pub fn window_event(window: &tauri::Window, event: &WindowEvent) {
     crate::title_bar::window_event(window, event);
+    if matches!(event, WindowEvent::Destroyed) {
+        #[cfg(target_os = "macos")]
+        crate::recovery::bootstrapped(window.label());
+        if let Some(requests) = window.try_state::<crate::runner_http::Requests>() {
+            requests.discard(window.label());
+        }
+    }
     if matches!(event, WindowEvent::Destroyed)
         && let Some(zoom) = window.try_state::<crate::appearance::Zoom>()
     {

@@ -719,3 +719,10 @@ Desktop RPC streams remove their cancellation listener on completion, error or
 cancellation, even when a window reuses one signal for many requests. The
 regression in `scripts/runner-fetch.test.ts` counts listeners after repeated
 requests. It does not measure total WebKit memory.
+
+On macOS, if WebKit terminates the renderer, Lazybox discards outstanding
+HTTP requests and unread streams owned by that view and reloads the affected
+window. If the app has not bootstrapped within ten seconds it retries once.
+Repeated terminations within a minute stop automatic recovery. Use **Surfaces →
+Reconnect This Window** for a manual retry. Neither path restarts the Runner
+or resends an agent message.

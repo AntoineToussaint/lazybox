@@ -14,6 +14,8 @@ mod menu_close;
 #[cfg(target_os = "macos")]
 mod notifications_macos;
 mod placement;
+#[cfg(target_os = "macos")]
+mod recovery;
 mod release;
 mod runner_http;
 mod runners;
@@ -136,6 +138,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     // Only a release build carries an updater configuration (updates.rs).
     let updater = updates::configured(context.config());
     let mut builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder.on_web_content_process_terminate(recovery::terminated);
+    }
     if updater {
         builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     }

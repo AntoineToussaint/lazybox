@@ -336,6 +336,9 @@ try{
  assert.equal(applied('answer').length,answersBefore,'two choices pressed once each are not a double-click');
  // With Send out of view, choosing does not scroll the choice from under the pointer.
  await page.setViewportSize({width:1450,height:440});
+ // Even when the composer takes most of the window, the sticky footer must
+ // leave space for a full choice inside the card's scrollable area.
+ await expect.poll(() => card.evaluate(node => node.clientHeight - node.querySelector('.question-footer').offsetHeight >= node.querySelector('[role=radio]').offsetHeight)).toBe(true);
  await card.getByRole('radio',{name:/Red/}).scrollIntoViewIfNeeded();
  // Pressed near its start: the floating Jump to latest sits over the middle of a full-width choice.
  const at=(box=>[box.x+24,box.y+box.height/2])(await card.getByRole('radio',{name:/Red/}).boundingBox());

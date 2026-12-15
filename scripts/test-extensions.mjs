@@ -1118,7 +1118,17 @@ try {
   });
   await preview.goto(previewURL);
   const sample = preview.frameLocator('iframe').locator('#status');
-  await expect(sample).toHaveText('1 need you');
+  const decisions = preview.frameLocator('iframe').locator('#items li');
+  await expect(sample).toHaveText('1 needs you');
+  await expect(decisions).toContainText(['Which build?']);
+  await preview.selectOption('select', 'Mixed');
+  await expect(sample).toHaveText('2 need you');
+  await expect(decisions).toHaveCount(2);
+  await expect(decisions.last()).toContainText('Run the documentation build?');
+  await expect(decisions.getByRole('button')).toHaveCount(0);
+  await preview.selectOption('select', 'Denied');
+  await expect(sample).toContainText('Unavailable in preview');
+  await expect(decisions).toHaveCount(0);
   await preview.selectOption('select', 'Empty');
   await expect(sample).toHaveText('Nothing needs you');
   await preview.selectOption('select', 'Denied');

@@ -7,7 +7,7 @@ header,footer{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14
 strong{margin-right:auto}button,select{background:#2e3442;color:inherit;border:1px solid #535f72;border-radius:6px;padding:6px 10px}
 iframe{border:0;width:100%;height:100%;background:#fff}footer{color:#c3cad7}output{overflow-wrap:anywhere}
 </style>
-<header><strong>{{.Name}} · Preview</strong><label>Sample inbox <select><option>Waiting</option><option>Empty</option><option>Denied</option></select></label><button>Reload panel</button></header>
+<header><strong>{{.Name}} · Preview</strong><label>Sample inbox <select><option>Waiting</option><option>Mixed</option><option>Empty</option><option>Denied</option></select></label><button>Reload panel</button></header>
 <iframe sandbox="allow-scripts" title="Panel preview"></iframe>
 <footer>Sample data only · No Runner access <output aria-live="polite"></output></footer>
 <script nonce="{{.Nonce}}">
@@ -24,7 +24,12 @@ window.addEventListener('message',event=>{
  if(m.method==='hello')return post({id,result:{protocol:1,grants:attention?['read:attention']:[],supportedMethods:['attention.list'],supportedEvents:['attention.changed'],theme:{scheme:'light'}}});
  if(m.method==='attention.list'&&attention&&mode.value!=='Denied'){
    const items=mode.value==='Empty'?[]:[{title:'Review the test run',workspaceName:'Sample workspace',sessionId:'sample',conversationId:'sample',workspaceId:'demo',state:'needs-input',reason:'Question',line:'Which build?'}];
-   return post({id,result:{items,counts:{'needs-input':items.length,failed:0,working:0,idle:0,review:0},hasMore:false}});
+   if(mode.value==='Mixed') items.push(
+     {...items[0],sessionId:'deploy',conversationId:'deploy',title:'Publish docs',reason:'Approval',line:'Run the documentation build?'},
+     {...items[0],sessionId:'done',conversationId:'done',title:'Finished work',state:'review',reason:'Turn ended',line:'Ready to review.'});
+   const counts={'needs-input':0,failed:0,working:0,idle:0,review:0};
+   for(const item of items) counts[item.state]++;
+   return post({id,result:{items,counts,hasMore:false}});
  }
  statusLine.textContent+=' · refused';
  post({id,error:{code:'not-granted',message:'Unavailable in preview: '+m.method.slice(0,80)}});

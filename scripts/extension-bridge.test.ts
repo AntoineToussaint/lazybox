@@ -310,3 +310,31 @@ test('the starter detects event support and falls back on older hosts', async ()
     assert.equal(calls[0][2], 'attention.changed');
   }
 });
+
+test('the decision starter opens the exact conversation only with host support and a grant', async () => {
+  const { runInNewContext } = await import('node:vm');
+  for (const [supported, granted] of [[true, true], [false, true], [true, false]]) {
+    const opened: string[] = [];
+    const buttons: { onclick?: () => Promise<void> }[] = [];
+    const element = () => ({ append() {}, replaceChildren() {} });
+    const document = { getElementById: element, createElement(name: string) {
+      const node = { ...element(), onclick: undefined };
+      if (name === 'button') buttons.push(node);
+      return node;
+    } };
+    let refresh!: () => Promise<void>;
+    const lazybox = {
+      ready: Promise.resolve({ supportedMethods: supported ? ['conversations.show'] : [], grants: granted ? ['show:conversations'] : [] }),
+      every(_ms: number, fn: typeof refresh) { refresh = fn; },
+      attention: { list: async () => ({items: [{state:'needs-input', sessionId:'waiting'}, {state:'review', sessionId:'done'}]}) },
+      conversations: { show: async (id: string) => opened.push(id) },
+    };
+    runInNewContext(runtime('../starter/app.js'), { document, lazybox });
+    await new Promise(resolve => setImmediate(resolve));
+    await refresh();
+    assert.deepEqual(opened, []);
+    assert.equal(buttons.length, supported && granted ? 1 : 0);
+    await buttons[0]?.onclick?.();
+    assert.deepEqual(opened, supported && granted ? ['waiting'] : []);
+  }
+});

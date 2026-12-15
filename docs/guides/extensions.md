@@ -151,8 +151,12 @@ lazybox extension validate my-panel     # every problem by file:line
 ```
 
 To try the starter before enabling it, run `lazybox extension preview my-panel`.
-Open the local URL and switch the sample inbox between Waiting, Empty and
-Denied. Preview supports `read:attention` with sample data only. Other bridge
+Open the local URL and switch the sample inbox between Waiting, Mixed, Empty and
+Denied. Mixed includes a question, an approval and a completed turn. The starter
+shows only pending decisions with their workspace and request text. Denying the
+read clears stale requests. To add an **Open conversation** button on a real host,
+add `show:conversations` to the manifest grants and approve it. The panel cannot
+answer requests for you. Preview supports `read:attention` with sample data only. Other bridge
 calls are refused. Choose **Reload panel** after edits or restart preview
 after manifest changes. Use `--panel ID` to select a different entry. Ctrl+C
 stops the server.

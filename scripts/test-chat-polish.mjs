@@ -90,7 +90,10 @@ try{
 
  // ↑/↓ recall what was sent, newest first, and give the draft back.
  const message=chat.getByRole('textbox',{name:'Message',exact:true});
+ // The box clears immediately for the next draft. History is available once the send is confirmed.
+ const historyButton=chat.getByRole('button',{name:'Prompt history',exact:true});
  for(const text of ['first prompt','second prompt']){await message.fill(text);await message.press('Enter');await expect(message).toHaveValue('');}
+ await expect(historyButton).toBeEnabled();
  await message.focus();await message.press('ArrowUp');await expect(message).toHaveValue('second prompt');
  await message.press('ArrowUp');await expect(message).toHaveValue('first prompt');
  await message.press('ArrowUp');await expect(message).toHaveValue('The login test is flaky, can you find out why?');
@@ -115,6 +118,7 @@ try{
  await message.press('Backspace');await expect(message,'a selection made after a recall is kept').toHaveValue('');
  await message.fill('First line\nSecond line');
  await message.press('Enter');await expect(message).toHaveValue('');
+ await expect(historyButton).toBeEnabled();
  await message.press('ArrowUp');await expect(message).toHaveValue('First line\nSecond line');
  await message.press('ArrowUp');await expect(message).toHaveValue('second prompt');
  await message.press('ArrowDown');await expect(message).toHaveValue('First line\nSecond line');

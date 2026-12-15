@@ -67,6 +67,7 @@ var builtinBriefings = []builtinBriefing{
 		{version: 13, since: "lazybox pr-evidence", note: "When writing a PR, explain impact, decisions, verification and reusable lessons. Include the work record from lazybox pr-evidence. During authorized updates refresh its block with lazybox pr-evidence --update-body and preserve human prose."},
 		{version: 14, since: "or a local folder the person names", note: "Ask for a local folder the person names as a project to work on the same way as for a repository, by its absolute path, instead of reading it elsewhere on disk. One that is not a Git repository yet is offered too; adding it makes it one."},
 		{version: 15, since: "For file delivery", note: fileDeliveryBriefing},
+		{version: 16, since: "Highlight consequential changes", note: highlightBriefing},
 	}},
 	{id: "run", text: runBriefing, changes: []briefingChange{
 		{version: 1, since: "## Running commands in Lazybox", note: "Run tests, builds and other noisy commands as `lazybox run -- <command>`: the person sees the full output; you get a compact view that keeps the failures."},

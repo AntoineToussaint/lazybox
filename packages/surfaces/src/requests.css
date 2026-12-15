@@ -80,7 +80,7 @@ button.danger:hover{background:var(--danger-line)}
 /* A question card never outgrows the window: long questions scroll inside the card while its
    answer row (the progress and Send answer) stays in view at the bottom. */
 /* Size questions against the remaining chat space as the composer grows. */
-.messages-frame>.messages{container-type:size}
+.messages-frame>.messages:has(.question-card){container-type:size}
 .request.question-card{max-height:100cqh;overflow-y:auto;overscroll-behavior:contain}
 .request.question-card>.question-footer{position:sticky;bottom:-16px;z-index:1;margin:14px -18px -16px;padding:10px 18px 14px;background:var(--surface);border-top:1px solid var(--line-subtle);border-radius:0 0 10px 10px}
 

@@ -2,7 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { WorkspaceActionResultSchema, WorkspaceActionSchema, WorkspaceRunStateSchema, WorkspaceRuntimeSchema, WorkspaceScriptSourceSchema, WorkspaceSetupSchema } from '@lazybox/protocol';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { actionName, changedLabel, changedLines, defaultAction, elapsed, needsApproval, previewable, runLabel, setupLabel, stoppedElsewhereNotice } from '../packages/surfaces/src/workspace-runtime.ts';
+import { actionName, changedLabel, changedLines, defaultAction, elapsed, needsApproval, previewable, runLabel, runtimeSummary, setupLabel, stoppedElsewhereNotice } from '../packages/surfaces/src/workspace-runtime.ts';
 
 const action = (member: string, name: string, extra: Record<string, unknown> = {}) => create(WorkspaceActionSchema, { key: `${member}/${name}`, member, name, ...extra });
 const state = (value: Record<string, unknown>) => create(WorkspaceRunStateSchema, value);
@@ -87,4 +87,15 @@ test('changed entries are named and their lines marked in the file', () => {
   assert.deepEqual([...changedLines(file, ['action:dev'])].sort((a, b) => a - b), [8, 9, 10]);
   assert.deepEqual([...changedLines(file, ['action:test', 'files'])].sort((a, b) => a - b), [5, 6, 12, 13]);
   assert.deepEqual([...changedLines(file, ['action:missing', 'archive'])], []);
+});
+
+test('runtime summary never calls partial setup complete', () => {
+  const runtime = create(WorkspaceRuntimeSchema);
+  assert.equal(runtimeSummary(runtime), undefined);
+  runtime.setups.push(create(WorkspaceSetupSchema, { run: 'build', runState: state({state:'succeeded'}) }));
+  assert.equal(runtimeSummary(runtime)?.text, 'Setup complete');
+  runtime.setups.push(create(WorkspaceSetupSchema, { run: 'test', pendingApproval:true }));
+  assert.equal(runtimeSummary(runtime)?.text, 'Approval needed');
+  runtime.actions.push(action('app','dev',{runState:state({state:'failed'})}));
+  assert.equal(runtimeSummary(runtime)?.text, 'Action failed');
 });

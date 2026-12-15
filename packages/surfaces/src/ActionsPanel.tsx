@@ -5,7 +5,7 @@ import { useRunner } from './RunnerContext';
 import { Console } from './session-parts';
 import { Icon } from './Icons';
 import { ScriptApprovalDialog } from './ScriptApprovalDialog';
-import { actionName, changedLabel, elapsed, isLive, needsApproval, portLabel, requestPreview, runLabel, setupLabel, useRecentNotice, useRuntimeRequest, useTicker, useWorkspaceRuntime, type RuntimeStore } from './workspace-runtime';
+import { actionName, changedLabel, elapsed, isLive, needsApproval, portLabel, requestPreview, runLabel, runtimeSummary, setupLabel, useRecentNotice, useRuntimeRequest, useTicker, useWorkspaceRuntime, type RuntimeStore } from './workspace-runtime';
 import './workspace-runtime.css';
 
 type Props = { workspaceId: string; viewState?: ViewStateStore; onShowPanel?(kind: string): void };
@@ -40,11 +40,14 @@ export function ActionsPanel({ workspaceId, viewState, onShowPanel }: Props) {
   const ports = runtime?.ports;
   const configured = members.some(m => runtime?.sources.find(s => s.member === m)?.path || runtime?.setups.some(s => s.member === m && s.run) || actions.some(a => a.member === m));
   const pending = needsApproval(runtime);
+  const summary = runtime && !error ? runtimeSummary(runtime) : undefined;
   const toggle = (key: string) => setLogs(current => current === key ? '' : key);
   const preview = (action: WorkspaceAction) => { requestPreview(workspaceId, action.key); onShowPanel?.('preview'); };
   return <section className="actions-panel" aria-label="Workspace actions">
     <header className="actions-header">
-      <div className="actions-summary"><strong>{!runtime ? 'Actions' : live ? `${live} running` : actions.length ? 'Nothing running' : 'Actions'}</strong>
+      <div className="actions-summary">
+        {summary && <span className="runtime-summary" data-tone={summary.tone} role="status">{summary.text}</span>}
+        <strong>{!runtime ? 'Actions' : live ? `${live} running` : actions.length ? 'Nothing running' : 'Actions'}</strong>
         {ports && ports.count > 0 && <span className="mono" title="This workspace’s ports: LAZYBOX_PORT_0 … LAZYBOX_PORT_9. They stay the same for the workspace’s life.">ports {ports.base}–{ports.base + ports.count - 1}</span>}
         {runtime?.portsError && <span className="tone-warn-text" title={runtime.portsError}>no ports: {runtime.portsError}</span>}
       </div>

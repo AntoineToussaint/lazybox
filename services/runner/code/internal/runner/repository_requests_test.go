@@ -432,3 +432,26 @@ func TestRepositoryRequestRestoresLegacyPrematureAnswer(t *testing.T) {
 		t.Fatalf("premature answer persisted: %+v %v", got, err)
 	}
 }
+
+func TestRepositoryRequestProtectsPersonalFolders(t *testing.T) {
+	f := newRequestFixture(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	project := filepath.Join(home, "Desktop", "project")
+	if err := os.MkdirAll(project, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(home, "alias")
+	if err := os.Symlink(filepath.Dir(project), alias); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"~/Desktop", alias, home, "~/Downloads", "~/Documents"} {
+		_, err := f.b.RequestRepository(t.Context(), f.agent.ID, path, "deliver a file")
+		if !errors.Is(err, ErrInvalidRepositoryRequest) || !strings.Contains(err.Error(), "copy") {
+			t.Errorf("expected file delivery guidance for %s, got %v", path, err)
+		}
+	}
+	if top, ok := f.ask(t, project, "work on project").Match(); !ok || !top.PlainFolder {
+		t.Fatalf("project inside Desktop should still be offered: %+v", top)
+	}
+}

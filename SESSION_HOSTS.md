@@ -225,7 +225,9 @@ notices in the conversation.
 - Resume on a live conversation with such a fault re-attaches it in place, as
   a restart would (`Bench.reconnect`: Detach, then adopt). A receive loop
   that has not returned can already have lost its supervisor; Resume never
-  clears a transport fault on that evidence alone. A Detach that failed is
+  clears a transport fault on that evidence alone. An already closed host
+  connection counts as detached, so Resume can check for the host even
+  after the provider released its socket. A Detach that failed is
   not remembered: the engine keeps supervising, and the next Resume tries
   again. If its receive loop stopped reading while it detached, the failed
   Detach leaves a transport fault, never a conversation that silently stops

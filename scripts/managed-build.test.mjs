@@ -518,3 +518,25 @@ test('a refused Dev shutdown leaves the watched checkout on its previous revisio
   assert.match(lines.join('\n'), /no ready control receipt/);
   assert.equal(f.git(f.home, 'rev-parse', 'HEAD'), before);
 });
+
+test('an older unresponsive launcher warns after 60 s and still hands off its recovery receipt', async t => {
+  const f = await fixture(t), lock = join(f.root, 'launch.lock');
+  const control = { nonce: randomUUID(), source: f.home, revision: 'previous', prepared: true };
+  await mkdir(lock);
+  await writeFile(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid }));
+  await writeFile(join(lock, 'control.json'), JSON.stringify(control));
+  let elapsed = 0;
+  const warnings = [];
+  const previous = await stopDev(lock, undefined, async ms => {
+    elapsed += ms;
+    if (elapsed > 70_000) {
+      await fs.promises.access(join(lock, 'stop-' + control.nonce));
+      await rm(lock, { recursive: true });
+    }
+  }, message => {
+    if (elapsed >= 60_000) warnings.push(message);
+  });
+  assert.deepEqual(previous, control);
+  assert.match(warnings[0], new RegExp('launcher pid ' + process.pid + '.*60 s.*restart Dev'));
+  assert.match(warnings[1], /70 s/);
+});

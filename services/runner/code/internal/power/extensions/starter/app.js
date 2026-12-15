@@ -5,11 +5,11 @@
 const items = document.getElementById('items');
 const status = document.getElementById('status');
 
-lazybox.every(5000, async () => {
+async function refresh() {
   try {
-    const { items: rows } = await lazybox.attention.list();
+    const { items: rows, hasMore } = await lazybox.attention.list();
     const waiting = rows.filter(row => row.state === 'needs-input');
-    status.textContent = waiting.length ? `${waiting.length} need you` : 'Nothing needs you';
+    status.textContent = waiting.length ? `${waiting.length} need you` : hasMore ? 'No requests on this page' : 'Nothing needs you';
     items.replaceChildren(...waiting.map(row => {
       const li = document.createElement('li');
       li.textContent = `${row.title} — ${row.reason}`;
@@ -18,4 +18,11 @@ lazybox.every(5000, async () => {
   } catch (error) {
     status.textContent = error.message;
   }
+}
+
+// Older hosts use the five-second schedule. New hosts wake this panel
+// when the inbox changes, with a slow refresh to recover missed events.
+lazybox.ready.then(info => {
+  const events = info.supportedEvents?.includes('attention.changed');
+  lazybox.every(events ? 60000 : 5000, refresh, 'attention.changed');
 });

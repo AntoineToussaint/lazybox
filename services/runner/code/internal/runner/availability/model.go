@@ -11,6 +11,10 @@ import (
 
 var claudeVersionedShorthand = regexp.MustCompile(`^(?:opus|sonnet|haiku|fable)[ .-]+[0-9]+(?:[ .-]+[0-9]+)*$`)
 
+// Codex lists versioned families as gpt-6.3-astra, while people and agents
+// also write Astra 6.3 or astra-6.3.
+var codexShorthand = regexp.MustCompile(`^([a-z]+)[ -]+([0-9]+(?:\.[0-9]+)?)$`)
+
 // dottedClaude is a Claude ID written with the name's dot ("claude-fable-5.2").
 var dottedClaude = regexp.MustCompile(`^claude-[a-z]+-[0-9]+\.[0-9]+$`)
 
@@ -26,7 +30,18 @@ func ResolveModel(catalog *modelcatalog.Catalog, provider, requested string) (st
 	if model == "" {
 		return "", nil
 	}
-	if !writtenAsName(provider, model) || catalog.Has(provider, model) {
+	if catalog.Has(provider, model) {
+		return model, agent.ValidModel(model)
+	}
+	if provider == "codex" {
+		if parts := codexShorthand.FindStringSubmatch(strings.ToLower(model)); parts != nil && parts[1] != "gpt" {
+			id := "gpt-" + parts[2] + "-" + parts[1]
+			if catalog.Has(provider, id) || modelcatalog.Builtin().Has(provider, id) {
+				return id, nil
+			}
+		}
+	}
+	if !writtenAsName(provider, model) {
 		return model, agent.ValidModel(model)
 	}
 	key := modelcatalog.Key(model)

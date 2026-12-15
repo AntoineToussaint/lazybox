@@ -18,7 +18,8 @@ import (
 type nativeAdapter struct{ opened chan *nativeSession }
 type nativeSession struct {
 	*agenttest.Session
-	closed atomic.Bool
+	closed  atomic.Bool
+	onClose func()
 }
 
 func (a nativeAdapter) Open(_ context.Context, o agent.Open) (agent.Session, error) {
@@ -29,7 +30,12 @@ func (a nativeAdapter) Open(_ context.Context, o agent.Open) (agent.Session, err
 func (s *nativeSession) SessionSettings() json.RawMessage {
 	return json.RawMessage(`{"approvalPolicy":"never","sandboxPolicy":{"type":"readOnly"},"model":"pinned-model"}`)
 }
-func (s *nativeSession) Close() error { s.closed.Store(true); return nil }
+func (s *nativeSession) Close() error {
+	if !s.closed.Swap(true) && s.onClose != nil {
+		s.onClose()
+	}
+	return nil
+}
 func fixture(t *testing.T, eligible []string) (agent.Session, nativeAdapter, *accounts.State) {
 	t.Helper()
 	return fixtureWith(t, eligible, always)
@@ -497,5 +503,47 @@ func TestErrorsAfterAModelRefusalKeepItsLimit(t *testing.T) {
 				t.Fatal("a limit of the whole account was taken for the model's")
 			}
 		})
+	}
+}
+
+func TestCapacityLostDuringPreparation(t *testing.T) {
+	s, a, state := fixture(t, []string{"b"})
+	first := <-a.opened
+	adapter := &s.(*session).adapter
+	resolve := adapter.Resolve
+	adapter.Resolve = func(p accounts.Profile, open agent.Open) (agent.Open, error) {
+		// A concurrent usage refresh rules out the last candidate while
+		// we are preparing its credentials.
+		if err := state.Observe(p.ID, agent.AccountObservation{State: "exhausted", ResetAt: time.Now().Add(time.Hour).Unix()}); err != nil {
+			t.Error(err)
+		}
+		return resolve(p, open)
+	}
+	first.Events <- agent.Event{Type: "failure", Status: "exhausted", Account: &agent.AccountObservation{State: "exhausted"}}
+	if ev := receive(t, s, "failure"); ev.Status != "exhausted" || !strings.Contains(ev.Text, "capacity") {
+		t.Fatalf("lost the limit: %+v", ev)
+	}
+	if first.closed.Load() || len(a.opened) != 0 {
+		t.Fatal("closed the original agent without an eligible replacement")
+	}
+	first.Events <- agent.Event{Type: "agent_status", AgentID: "child", Status: "done"}
+	receive(t, s, "agent_status")
+}
+
+func TestCapacityLostDuringShutdown(t *testing.T) {
+	s, a, state := fixture(t, []string{"b"})
+	first := <-a.opened
+	first.onClose = func() {
+		if err := state.Observe("b", agent.AccountObservation{State: "exhausted", ResetAt: time.Now().Add(time.Hour).Unix()}); err != nil {
+			t.Error(err)
+		}
+	}
+	first.Events <- agent.Event{Type: "failure", Status: "exhausted", Account: &agent.AccountObservation{State: "exhausted"}}
+	receive(t, s, "profile_switching")
+	if ev := receive(t, s, "failure"); ev.Status != "exhausted" || len(a.opened) != 0 {
+		t.Fatalf("attempted an unavailable subscription or lost the limit: %+v", ev)
+	}
+	if ev := receive(t, s, "process_exit"); ev.Status != "exited" {
+		t.Fatalf("Resume would try to reconnect to the closed agent: %+v", ev)
 	}
 }

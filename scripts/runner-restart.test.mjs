@@ -33,7 +33,7 @@ test('launcher starts the Runner again only for a restart the Runner requested, 
   const request = await scratch(t);
   const { runs, start } = fakeRunners();
   let desktops = 0; const logs = [];
-  const supervised = superviseRunner({ start, restartRequest: request, stopping: () => false, onReady: () => { desktops++; }, log: line => logs.push(line) });
+  const supervised = superviseRunner({ start, restartRequest: request, onReady: () => { desktops++; }, log: line => logs.push(line) });
   await until(() => runs.length === 1);
   // What the Runner does on RestartRunner (internal/restart): record, then exit.
   // `codefly run` reports its Runner's exit as a failure; the request decides.
@@ -54,7 +54,7 @@ test('a restart request left by an earlier launch never turns a crash into a res
   const request = await scratch(t);
   await writeFile(request, JSON.stringify({ version: 1 }));
   const { runs, start } = fakeRunners();
-  const supervised = superviseRunner({ start, restartRequest: request, stopping: () => false, log: () => {} });
+  const supervised = superviseRunner({ start, restartRequest: request, log: () => {} });
   await until(() => runs.length === 1);
   runs[0].end({ code: null, signal: 'SIGKILL' });
   await assert.rejects(supervised, /Runner exited \(SIGKILL\)/);
@@ -63,22 +63,22 @@ test('a restart request left by an earlier launch never turns a crash into a res
 
 test('stopping the environment wins over a pending restart, and a clean exit ends it quietly', async t => {
   const request = await scratch(t);
-  let stopping = false;
+  const shutdown = new AbortController();
   const { runs, start } = fakeRunners();
-  const supervised = superviseRunner({ start, restartRequest: request, stopping: () => stopping, log: () => {} });
+  const supervised = superviseRunner({ start, restartRequest: request, signal: shutdown.signal, log: () => {} });
   await until(() => runs.length === 1);
   await writeFile(request, JSON.stringify({ version: 1 }));
-  stopping = true; runs[0].end({ code: 1 });
+  shutdown.abort(); runs[0].end({ code: 1 });
   await supervised;
   assert.equal(runs.length, 1);
   const clean = fakeRunners();
-  const quiet = superviseRunner({ start: clean.start, restartRequest: request, stopping: () => false, log: () => {} });
+  const quiet = superviseRunner({ start: clean.start, restartRequest: request, log: () => {} });
   await until(() => clean.runs.length === 1);
   clean.runs[0].end({ code: 0 });
   await quiet;
   assert.equal(clean.runs.length, 1);
   // A start interrupted by Ctrl+C reports no Runner; supervision just ends.
-  await superviseRunner({ start: async () => undefined, restartRequest: request, stopping: () => true });
+  await superviseRunner({ start: async () => undefined, restartRequest: request, signal: AbortSignal.abort() });
 });
 
 test('a restart whose Runner never becomes ready stops the environment as a first launch would', async t => {
@@ -89,7 +89,7 @@ test('a restart whose Runner never becomes ready stops the environment as a firs
     await writeFile(request, JSON.stringify({ version: 1 }));
     return { finished: Promise.resolve({ code: 1 }) };
   };
-  await assert.rejects(superviseRunner({ start, restartRequest: request, stopping: () => false, onReady: () => { desktops++; }, log: () => {} }), /did not become ready/);
+  await assert.rejects(superviseRunner({ start, restartRequest: request, onReady: () => { desktops++; }, log: () => {} }), /did not become ready/);
   assert.equal(starts, 2);
   assert.equal(desktops, 1);
 });
@@ -118,7 +118,7 @@ test('a real process that records a request and exits is started again', async t
     const child = spawn(process.execPath, ['-e', script], { stdio: 'ignore' });
     return { finished: once(child, 'exit').then(([code, signal]) => ({ code, signal })) };
   };
-  await superviseRunner({ start, restartRequest: request, stopping: () => false, log: () => {} });
+  await superviseRunner({ start, restartRequest: request, log: () => {} });
   assert.equal(starts, 2);
 });
 
@@ -131,4 +131,21 @@ test('only the terminal launcher declares a restart request; the Codefly service
   assert.ok(args.includes('runner:LAZYBOX_V2_KEEP_AGENTS=1'));
   // runner-service.mjs builds its plan without one: nothing would start it again.
   assert.ok(!runnerArguments({ paths, source: '/source' }).some(value => value.includes('RESTART')));
+});
+
+test('a stop request reaches bounded cleanup even when the child never exits', async t => {
+  const request = await scratch(t);
+  const { runs, start } = fakeRunners();
+  const controller = new AbortController();
+  let cleaning = false;
+  const supervised = superviseRunner({ start, restartRequest: request, signal: controller.signal }).finally(() => { cleaning = true; });
+  await until(() => runs.length === 1);
+  try {
+    controller.abort();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(cleaning, true, 'cleanup is waiting on the child it must stop');
+  } finally {
+    runs[0].end({ code: 0 });
+    await supervised;
+  }
 });

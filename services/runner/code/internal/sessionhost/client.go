@@ -471,7 +471,13 @@ func (c *Client) receive(ctx context.Context) (frame, error) {
 func (c *Client) Detach() error {
 	c.unhold()
 	c.once.Do(func() { close(c.done) })
-	return c.conn.Close()
+	// Release can already have detached this connection before Resume.
+	// A closed socket satisfies Detach. Other errors remain retryable.
+	err := c.conn.Close()
+	if errors.Is(err, net.ErrClosed) {
+		return nil
+	}
+	return err
 }
 
 // Hosts lists host IDs with a discovery record under root.

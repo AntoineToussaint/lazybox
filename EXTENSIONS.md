@@ -133,6 +133,10 @@ them and they outlive a reload and a restart. See the
 
 ## Installing, updating, removing
 
+Windows polling with a catalog token share the Runner’s once-per-second
+folder scan. A request without a token scans immediately. Grant checks
+and changes still run through the Runner for each panel.
+
 - **Nothing runs until approved.** A new folder shows as *Needs your approval*
   in Settings → Extensions and in the Extensions panel. *Review* opens the
   approval sheet: each grant as a sentence with its icon, the network hosts
@@ -537,6 +541,14 @@ app window (Lazybox origin)
   Turning the extension off, removing it, approving different grants, or an
   update that changes what it may hold revokes every session; a Runner restart
   ends them all (the app opens a new one).
+- **Host capabilities** are optional protocol 1 fields on `hello`.
+  `supportedMethods` is derived from the bridge registry and `supportedEvents`
+  includes `theme`, `visibility` and `attention.changed`. Only panels with
+  `read:attention` receive the last event when the window observes a change
+  in inbox state, request IDs, titles or unread flags. It contains no data.
+  The panel queries `attention.list` with its own credential. Support grants no access. The host reports
+  whether the frame is in view at handshake and when its intersection changes.
+  The SDK also checks document visibility before running `every` callbacks.
 - **The theme** goes to the extension as tokens (`hello` and a `theme` event on
   every change): colours already validated as colours, font names already
   validated as font lists; `lazybox.js` sets them as custom properties, so

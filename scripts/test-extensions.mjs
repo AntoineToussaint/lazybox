@@ -323,6 +323,12 @@ async function scenario(browser, scheme, full) {
     await expect(board.getByText('This mission has no tasks yet.')).toBeVisible();
     await board.getByLabel('Mission', {exact:true}).selectOption(mission.id);
   }
+  const capabilities = await boardFrame.evaluate(async () => {
+    const { supportedMethods, supportedEvents } = await lazybox.ready;
+    return { supportedMethods, supportedEvents };
+  });
+  assert.ok(capabilities.supportedMethods.includes('reminders.list'));
+  assert.ok(capabilities.supportedEvents.includes('visibility'));
   assert.equal(await boardFrame.evaluate(() => lazybox.reminders.list().catch(error => error.code)), 'not-granted');
   const surface = await page.evaluate(() => getComputedStyle(document.querySelector('.extension-panel')).backgroundColor);
   await expect.poll(() => boardFrame.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(surface);

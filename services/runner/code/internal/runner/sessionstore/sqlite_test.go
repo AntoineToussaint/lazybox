@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"path/filepath"
 	"testing"
+
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 )
 
 func TestVersionOneMigrationRetainsRecordsAndCreatesStableIdentity(t *testing.T) {
@@ -118,6 +120,39 @@ func TestActionReservationsSurviveRestart(t *testing.T) {
 		claimed, receipt, err := db.ClaimAction(ctx, tc.id)
 		if err != nil || claimed != tc.claim || string(receipt) != tc.receipt {
 			t.Fatal(tc.id, claimed, string(receipt), err)
+		}
+	}
+}
+
+func TestClaudeCallbackDoesNotRemainRunningInSavedSessions(t *testing.T) {
+	store, err := OpenSQLite(filepath.Join(t.TempDir(), "sessions.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	const task = "attempt-2:claude-tool:spawn"
+	const callback = "attempt-2:claude-agent:native"
+	r := Record{ID: "saved", ConversationID: "saved"}
+	r.Snapshot.Status = agent.Running
+	r.Snapshot.Agents = map[string]agent.Activity{
+		"root":   {ID: "root", Status: agent.Done},
+		task:     {ID: task, NativeID: "native", Status: agent.Done},
+		callback: {ID: callback, Status: agent.Running, Name: "Agent"},
+	}
+	if err := store.Create(t.Context(), r); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.Get(t.Context(), r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := store.List(t.Context(), 100, 0)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("list: %v %v", rows, err)
+	}
+	for _, record := range []Record{got, rows[0]} {
+		if record.Snapshot.Status != agent.Done || len(record.Snapshot.Agents) != 2 || record.Snapshot.Agents[task].Status != agent.Done {
+			t.Fatalf("saved callback survived: %+v", record.Snapshot)
 		}
 	}
 }

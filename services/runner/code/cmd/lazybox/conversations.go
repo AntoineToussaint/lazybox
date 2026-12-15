@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sessionstate"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 )
 
@@ -68,11 +69,17 @@ func root(s *pb.Session) *pb.AgentActivity {
 
 // state is what the conversation asks of the person, with one short reason.
 func state(s *pb.Session, now time.Time) (string, string) {
-	if len(s.Pending) > 0 {
-		return stateNeedsInput, requestLine(s.Pending[0])
+	if sessionstate.NeedsInput(s) {
+		if len(s.Pending) > 0 {
+			return stateNeedsInput, requestLine(s.Pending[0])
+		}
+		if s.Status == "waiting_input" {
+			return stateNeedsInput, "waiting for an answer"
+		}
+		return stateNeedsInput, "waiting for approval"
 	}
-	if s.Fault != "" {
-		return stateFailed, s.Fault
+	if reason := sessionstate.Failure(s); reason != "" {
+		return stateFailed, reason
 	}
 	r := root(s)
 	if r != nil && (r.Status == "failed" || r.LastTurnStatus == "failed") && !s.Busy {

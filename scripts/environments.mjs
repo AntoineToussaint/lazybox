@@ -442,15 +442,24 @@ export async function takeRestartRequest(path) {
 // environment is stopping. A requested restart starts the next Runner without
 // touching the desktop or watchers; any other exit ends the environment as
 // before: a failure throws, a clean exit returns.
-export async function superviseRunner({ start, restartRequest, stopping, onReady = () => {}, log = console.log }) {
+export async function superviseRunner({ start, restartRequest, signal, onReady = () => {}, log = console.log }) {
   for (let restarts = 0; ; restarts++) {
     // A request left by an earlier launch must never turn a later crash into a restart.
     await rm(restartRequest, { force: true });
+    if (signal?.aborted) return;
     const run = await start();
     if (!run) return;
     if (restarts === 0) await onReady(); else log('Runner restarted. Agents, commands and terminals were re-attached.');
-    const result = await run.finished;
-    if (stopping()) return;
+    // Cleanup owns the child deadline. A stop must reach it even when
+    // the child never settles. Release the listener on each normal restart.
+    if (signal?.aborted) return;
+    let wake;
+    const stopped = new Promise(resolve => { wake = () => resolve(); });
+    signal?.addEventListener('abort', wake);
+    let result;
+    try { result = await Promise.race([run.finished, stopped]); }
+    finally { signal?.removeEventListener('abort', wake); }
+    if (signal?.aborted) return;
     if (await takeRestartRequest(restartRequest)) {
       log('Restart requested from the app: starting the Runner again. Agents, commands and terminals keep running.');
       continue;
@@ -658,10 +667,12 @@ async function launch(environmentRoot, channel, { validate = false, prepared = f
   if (!validate) await refuseEmptyBesideData(channel, paths, from);
   const isolated = validate || channel === 'working' && process.env.LAZYBOX_DESKTOP_VALIDATION === '1';
   const unlock = await acquireLock(paths.lock);
-  let control, runner, desktop, worker, ui, cliWatch, finished, stopping = false;
+  let control, runner, desktop, worker, ui, cliWatch, finished;
+  const shutdown = new AbortController();
+  const { signal } = shutdown;
   let validated = false;
   let failure;
-  const stop = () => { if (stopping) return; stopping = true; runner?.kill('SIGINT'); };
+  const stop = () => shutdown.abort();
   process.on('SIGINT', stop); process.on('SIGTERM', stop);
   try {
     const subscriptionState = await sharedSubscriptionState(environmentRoot);
@@ -705,7 +716,7 @@ async function launch(environmentRoot, channel, { validate = false, prepared = f
       delete runnerEnv.LAZYBOX_V2_SUBSCRIPTION_STATE;
       Object.assign(runnerEnv, runnerSettings(options));
     } else await prebuildRunner(source);
-    if (stopping) throw new Error('Environment launch interrupted');
+    if (signal.aborted) throw new Error('Environment launch interrupted');
     // One Runner process: spawn it and wait until its new endpoint answers Info.
     const start = async () => {
       let previousToken = ''; try { previousToken = JSON.parse(await readFile(paths.endpoint, 'utf8')).token; } catch { /* first launch */ }
@@ -715,11 +726,10 @@ async function launch(environmentRoot, channel, { validate = false, prepared = f
         runner.once('exit', (code, signal) => { exited = true; resolve({ code, signal, failure }); });
         runner.once('error', error => { failure = error; exited = true; resolve({ code: 1, failure }); });
       });
-      if (stopping) runner.kill('SIGINT');
       // The limit is for starting: the Runner was compiled before this (prebuildRunner).
       const deadline = Date.now() + 180_000;
       let ready = false;
-      while (Date.now() < deadline && !exited && !stopping) {
+      while (Date.now() < deadline && !exited && !signal.aborted) {
         try {
           const endpoint = JSON.parse(await readFile(paths.endpoint, 'utf8'));
           if (endpoint.token !== previousToken) {
@@ -733,7 +743,7 @@ async function launch(environmentRoot, channel, { validate = false, prepared = f
         } catch { /* startup is not yet ready */ }
         await new Promise(resolve => setTimeout(resolve, 300));
       }
-      if (stopping) return undefined;
+      if (signal.aborted) return undefined;
       if (!ready) {
         const result = exited && await finished;
         throw failure || new Error(result ? `Runner exited before readiness (${result.signal || result.code})` : 'Runner did not become ready; inspect its startup output');
@@ -755,7 +765,7 @@ async function launch(environmentRoot, channel, { validate = false, prepared = f
       if (channel === 'working') desktop.once('exit', () => { desktop = undefined; });
       desktop.on('error', error => console.error(`Desktop launch failed: ${error.message}`));
       const readyFile = desktopReceipt || (channel === 'working' && process.env.LAZYBOX_WORKING_DESKTOP_READY);
-      if (readyFile) await waitForDesktop(readyFile, desktop, () => stopping || runner.exitCode !== null || runner.signalCode, prepared || channel === 'working' ? DESKTOP_WINDOW_LIMIT_MS : DESKTOP_BUILD_LIMIT_MS, prepared ? 'workspace-ready' : 'ready');
+      if (readyFile) await waitForDesktop(readyFile, desktop, () => signal.aborted || runner.exitCode !== null || runner.signalCode, prepared || channel === 'working' ? DESKTOP_WINDOW_LIMIT_MS : DESKTOP_BUILD_LIMIT_MS, prepared ? 'workspace-ready' : 'ready');
       if (validate) {
         validated = true;
         stop();
@@ -772,7 +782,7 @@ async function launch(environmentRoot, channel, { validate = false, prepared = f
       console.log(`${paths.productName} is running. State: ${paths.state}\nClosing the desktop leaves this Runner alive. Ctrl+C here stops this environment's Runner; Restart Runner in the app starts it again here.`);
       if (ui) console.log(`Auto reload: Vite refreshes the UI (${ui.watchBackend} watcher), Tauri rebuilds Rust, Codefly rebuilds/restarts Go, and the lazybox CLI agents run is rebuilt with it. A Runner restart does not stop Dev agents or their managed commands: the restarted Runner re-attaches to their session hosts.`);
     };
-    await superviseRunner({ start, restartRequest, stopping: () => stopping, onReady });
+    await superviseRunner({ start, restartRequest, signal, onReady });
     if (validate && !validated) throw new Error('Dev validation interrupted before desktop readiness');
   } catch (error) {
     failure = error;

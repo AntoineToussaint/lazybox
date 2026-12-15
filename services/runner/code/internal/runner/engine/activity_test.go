@@ -420,3 +420,31 @@ func TestClosingOrSwitchingPreservesChildOutcomes(t *testing.T) {
 		})
 	}
 }
+
+func TestClaudeCallbackFollowsTheTaskAcrossApprovals(t *testing.T) {
+	e, s := bench(t, true)
+	const task = "attempt-2:claude-tool:spawn"
+	const callback = "attempt-2:claude-agent:native"
+	s.Events <- agent.Event{Type: "turn_started"}
+	s.Events <- agent.Event{Type: "agent_status", AgentID: task, NativeID: "native", Status: "running", Name: "Read README"}
+	for _, id := range []string{"a", "b"} {
+		s.Events <- agent.Event{Type: "approval", AgentID: callback, RequestID: id}
+	}
+	await(t, e, "approval")
+	snap := e.Snapshot()
+	if snap.Pending["a"].AgentID != task || snap.Agents[task].Status != agent.WaitingApproval || len(snap.Agents) != 2 {
+		t.Errorf("approval should belong to the named task: %+v", snap.Agents)
+	}
+	for _, id := range []string{"a", "b"} {
+		s.Events <- agent.Event{Type: "activity", AgentID: callback, Status: "tool", Name: "WebFetch"}
+		s.Events <- agent.Event{Type: "request_resolved", RequestID: id}
+	}
+	s.Events <- agent.Event{Type: "agent_status", AgentID: task, NativeID: "native", Status: "done"}
+	s.Events <- agent.Event{Type: "approval", AgentID: callback, RequestID: "late"}
+	s.Events <- agent.Event{Type: "request_resolved", RequestID: "late"}
+	s.Events <- agent.Event{Type: "turn_ended", Status: "completed"}
+	await(t, e, "turn_ended")
+	if snap = e.Snapshot(); len(snap.Agents) != 2 || snap.Agents[task].Status != agent.Done || snap.Status != agent.Done || len(snap.Pending) != 0 {
+		t.Fatalf("finished task left work behind: %+v", snap)
+	}
+}

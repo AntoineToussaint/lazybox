@@ -33,6 +33,13 @@ export function projectConversations(sessions: readonly Session[], collections: 
   return { conversations };
 }
 
+/** Local comparison only. Never forward the window's session data to a panel. */
+export function attentionRevision(sessions: readonly Session[], seen: Seen) {
+  const { rows } = buildInbox(sessions, seen);
+  rows.sort((a, b) => a.session.id.localeCompare(b.session.id));
+  return JSON.stringify(rows.map(row => [row.session.id, row.session.title, row.state, row.reason, row.requests, row.unread]));
+}
+
 export function projectAttention(sessions: readonly Session[], collections: readonly Collection[], seen: Seen) {
   const inbox = buildInbox(sessions, seen);
   return {

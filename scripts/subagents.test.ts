@@ -785,3 +785,39 @@ test('native waiting activity does not mislabel an input request as approval', (
     assert.equal(currentAction(waiting.subagents.byId[child])?.text, 'Waiting for input or approval');
   }
 });
+
+test('Claude permission callbacks belong to the task, including when replaying old attempts', () => {
+  cursor = 0n;
+  const task = 'attempt-2:claude-tool:spawn', callback = 'attempt-2:claude-agent:native';
+  let t = fold(emptyTranscript(),
+    record(0, { type: 'tool_activity', data: call('spawn', 'Agent', 'running', { input: { description: 'Read README' } }) }),
+    record(1, { type: 'agent_status', agentId: task, nativeId: 'native', status: 'running', data: { toolUseId: 'spawn' } }),
+    record(2, { type: 'approval', agentId: callback, text: 'WebFetch' }),
+  );
+  assert.equal(t.subagents.byId['claude-tool:spawn'].status, 'waiting');
+  t = fold(t,
+    record(3, { type: 'activity', agentId: callback, name: 'WebFetch', status: 'tool' }),
+    record(4, { type: 'request_resolved', agentId: callback }),
+    record(5, { type: 'agent_status', agentId: task, nativeId: 'native', status: 'done' }),
+    record(6, { type: 'turn_ended', status: 'completed' }),
+  );
+  assert.equal(t.messages.filter(m => m.type === 'subagent').length, 1);
+  assert.deepEqual(t.subagents.order, ['claude-tool:spawn']);
+  const child = t.subagents.byId['claude-tool:spawn'];
+  assert.equal(child.runnerId, task);
+  assert.equal(child.status, 'done');
+});
+
+test('unmatched and late Claude callbacks cannot start work or affect another attempt', () => {
+  cursor = 0n;
+  const task = 'claude-task:active', callback = 'attempt-2:claude-agent:native';
+  const t = fold(emptyTranscript(),
+    record(0, { type: 'agent_status', agentId: task, nativeId: 'native', status: 'running' }),
+    record(1, { type: 'approval', agentId: callback }),
+    record(2, { type: 'agent_status', agentId: 'attempt-2:claude-task:other', nativeId: 'native', status: 'running' }),
+    record(3, { type: 'agent_status', agentId: 'attempt-2:claude-task:other', status: 'done' }),
+    record(4, { type: 'approval', agentId: callback }),
+    record(5, { type: 'request_resolved', agentId: callback }),
+  );
+  assert.deepEqual(t.subagents.order.map(id => t.subagents.byId[id].status), ['running', 'done']);
+});

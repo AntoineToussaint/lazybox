@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BRIDGE_PROTOCOL, BridgeRefusal, bridgeMethods, createBridgeHost, grantFor, parseBridgeRequest, rateLimiter, type BridgeHandlers } from '../packages/surfaces/src/extension-bridge.ts';
-import { projectAttention, projectConversations, projectPlannedMissions, projectUsage } from '../packages/surfaces/src/extension-data.ts';
+import { attentionRevision, projectAttention, projectConversations, projectPlannedMissions, projectUsage } from '../packages/surfaces/src/extension-data.ts';
 import { describeGrant, widening, extensionHasGrant, reviewRequest } from '../packages/surfaces/src/extension-grants.ts';
 import { extensionPanelLinks } from '../packages/surfaces/src/extension-panels.ts';
 
@@ -242,4 +242,71 @@ test('editing needs a running extension with the requested and approved grant', 
   assert.equal(extensionHasGrant({ ...extension, state: 'review' }, 'edit:messages'), true);
   assert.equal(extensionHasGrant({ ...extension, approvedGrants: [] }, 'edit:messages'), false);
   assert.equal(extensionHasGrant({ ...extension, grants: [] }, 'edit:messages'), false);
+});
+
+test('hello reports host support independently of permission to use a method', async () => {
+  const host = createBridgeHost({ grants: [], handlers: handlers() });
+  const info = (await host(req('hello')))?.result as { supportedMethods: string[]; supportedEvents: string[] };
+  assert.deepEqual(info.supportedMethods, Object.keys(bridgeMethods));
+  assert.deepEqual(info.supportedEvents, ['theme', 'visibility', 'attention.changed']);
+  assert.equal((await host(req('messages.send')))?.error?.code, 'not-granted');
+});
+
+test('SDK polling pauses for hidden windows and dock tabs and never overlaps', async () => {
+  const { runInNewContext } = await import('node:vm');
+  const document = Object.assign(new EventTarget(), { visibilityState: 'hidden' });
+  const window = new EventTarget() as EventTarget & { lazybox: { every(ms: number, fn: () => unknown, refreshOn?: string): () => void } };
+  const send = (data: object) => window.dispatchEvent(Object.assign(new Event('message'), { source: parent, data: { lazybox: 1, ...data } }));
+  const parent = { postMessage({ id }: { id: string }) { send({ id, result: {} }); } };
+  const timers = new Set<() => void>();
+  runInNewContext(runtime('lazybox.js'), { document, window, parent,
+    setTimeout(fn: () => void) { timers.add(fn); return fn; }, clearTimeout(fn: () => void) { timers.delete(fn); } });
+  const flush = () => new Promise<void>(resolve => setImmediate(resolve));
+  let calls = 0, finish!: () => void;
+  const stop = window.lazybox.every(1000, () => { calls++; return new Promise<void>(resolve => { finish = resolve; }); }, 'attention.changed');
+  await flush();
+  assert.equal(calls, 0);
+  document.visibilityState = 'visible';
+  document.dispatchEvent(new Event('visibilitychange'));
+  await flush();
+  assert.equal(calls, 1);
+  const tab = (data: boolean) => send({ event: 'visibility', data });
+  tab(false); tab(true);
+  await flush();
+  assert.equal(calls, 1);
+  finish(); await flush();
+  assert.equal(calls, 2);
+  tab(false); finish(); await flush();
+  assert.equal(timers.size, 0);
+  tab(true); await flush();
+  assert.equal(calls, 3);
+  finish(); await flush();
+  send({ event: 'attention.changed' }); await flush();
+  assert.equal(calls, 4);
+  stop(); finish(); tab(false); tab(true); send({ event: 'attention.changed' }); await flush();
+  assert.equal(calls, 4);
+  assert.equal(timers.size, 0);
+});
+
+test('attention changes on decisions, not token streaming or row ordering', () => {
+  const seen = { since: 0, marks: {} };
+  const running = session('a', { status: 'running' });
+  const other = session('b', { status: 'running' });
+  const before = attentionRevision([running, other], seen);
+  assert.equal(attentionRevision([other, { ...running, lastMessage: 'more text', updatedAtUnixMillis: 9000n }], seen), before);
+  assert.notEqual(attentionRevision([other, { ...running, status: 'waiting_approval' }], seen), before);
+  assert.notEqual(attentionRevision([other, { ...running, status: 'failed' }], seen), before);
+});
+
+test('the starter detects event support and falls back on older hosts', async () => {
+  const { runInNewContext } = await import('node:vm');
+  for (const supportedEvents of [undefined, ['attention.changed']]) {
+    const calls: unknown[][] = [];
+    const lazybox = { ready: Promise.resolve({ supportedEvents }), every: (...args: unknown[]) => calls.push(args) };
+    runInNewContext(runtime('../starter/app.js'), { document: { getElementById() { return {}; } }, lazybox });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][0], supportedEvents ? 60000 : 5000);
+    assert.equal(calls[0][2], 'attention.changed');
+  }
 });

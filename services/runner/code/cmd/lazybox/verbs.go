@@ -501,7 +501,7 @@ func (c *cli) wait(args []string) error {
 			continue
 		}
 		st, reason := state(s, c.now())
-		busy := s.Busy || s.Queued > 0
+		busy := s.Busy || s.Queued > 0 || st == stateNeedsInput
 		wasBusy = wasBusy || busy
 		result := func(code int, message string) error {
 			if c.json {
@@ -524,9 +524,9 @@ func (c *cli) wait(args []string) error {
 			return result(exitOK, fmt.Sprintf("“%s” needs you: %s", v.Title(), reason))
 		case st == stateFailed && !busy:
 			return result(exitFailure, fmt.Sprintf("“%s” failed: %s", v.Title(), reason))
-		case *until == "idle" && !busy && len(s.Pending) == 0:
+		case *until == "idle" && !busy:
 			return result(exitOK, fmt.Sprintf("“%s” is idle.", v.Title()))
-		case *until == "needs-input" && wasBusy && !busy && len(s.Pending) == 0:
+		case *until == "needs-input" && wasBusy && !busy:
 			return result(exitFailure, fmt.Sprintf("“%s” finished its turn without asking for input.", v.Title()))
 		}
 		select {

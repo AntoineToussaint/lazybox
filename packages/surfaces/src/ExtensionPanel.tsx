@@ -7,7 +7,7 @@ import { openReportedSubagent } from './SubagentHost';
 import { showMenuNotice } from './ContextMenu';
 import { getAppearance, subscribeAppearance } from './appearance/apply';
 import { BRIDGE_PROTOCOL, BridgeRefusal, bridgeLimits, createBridgeHost, stringParam, type BridgeHandlers, type BridgeRefused } from './extension-bridge';
-import { projectAttention, projectCommands, projectConversations, projectPlannedMissions, projectUsage, projectWorkspaces } from './extension-data';
+import { attentionRevision, projectAttention, projectCommands, projectConversations, projectPlannedMissions, projectUsage, projectWorkspaces } from './extension-data';
 import { describeGrant, extensionStateLabel, reviewRequest } from './extension-grants';
 import { ExtensionApprovalSheet } from './ExtensionApprovalSheet';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -160,6 +160,16 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
     livePanel.current = runs ? session : undefined;
     return () => { livePanel.current = undefined; };
   }, [runs, session]);
+  // Wake panels on inbox transitions, never on each streamed token. Only
+  // the panel credential can fetch the new rows via attention.list.
+  const watchesAttention = runs && session?.grants.includes('read:attention') &&
+    extension.grants.includes('read:attention') && extension.approvedGrants.includes('read:attention');
+  const revision = useMemo(() => watchesAttention && info?.sessions
+    ? attentionRevision(info.sessions, seen) : undefined, [watchesAttention, info?.sessions, seen]);
+  useEffect(() => {
+    if (revision === undefined || !session || session !== livePanel.current) return;
+    frame.current?.contentWindow?.postMessage({ lazybox: 1, to: 'extension', message: { lazybox: 1, event: 'attention.changed' } }, '*');
+  }, [revision, session]);
   const notify = (notice: Notice) => setNotices(list => [notice, ...list.filter(n => n.key !== notice.key)].slice(0, 3));
   // A session per panel, and a new one whenever its files or grants change (hot reload).
   useEffect(() => {
@@ -363,6 +373,16 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
   useEffect(() => {
     if (!host || !session) return;
     let listening = true;
+    // An iframe in an inactive dock tab still sees a visible document.
+    const element = frame.current;
+    let visible = !!element?.getClientRects().length;
+    const visibility = new IntersectionObserver(entries => {
+      const last = entries[entries.length - 1];
+      if (!listening || !last || last.isIntersecting === visible) return;
+      visible = last.isIntersecting;
+      element?.contentWindow?.postMessage({ lazybox: 1, to: 'extension', message: { lazybox: 1, event: 'visibility', data: visible } }, '*');
+    });
+    if (element) visibility.observe(element);
     const receive = async (event: MessageEvent) => {
       const source = frame.current?.contentWindow;
       if (!source || event.source !== source) return;
@@ -382,6 +402,8 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
       const reply = await host(message);
       if (!reply) return;
       if ((message as { method?: unknown }).method === 'hello' && !reply.error) {
+        // Resend on each handshake, including a reload of an inactive panel.
+        post({ lazybox: 1, event: 'visibility', data: visible });
         // Loaded: it got far enough to say hello.
         setTimeout(() => storage()?.removeItem(loadingKey(extension.id)), 3000);
       }
@@ -389,7 +411,7 @@ function RunningExtension({ extension, panelId, collections, workspaceId, target
     };
     window.addEventListener('message', receive);
     const theme = subscribeAppearance(() => frame.current?.contentWindow?.postMessage({ lazybox: 1, to: 'extension', message: { lazybox: 1, event: 'theme', data: themePayload() } }, '*'));
-    return () => { listening = false; window.removeEventListener('message', receive); theme(); };
+    return () => { listening = false; visibility.disconnect(); window.removeEventListener('message', receive); theme(); };
   }, [host, session]);
   // A load in progress is recorded until it says hello, so a frozen window offers safe mode next time.
   useEffect(() => {

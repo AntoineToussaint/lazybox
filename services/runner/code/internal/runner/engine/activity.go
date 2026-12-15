@@ -4,11 +4,58 @@ import (
 	"encoding/json"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 )
+
+// Claude's permission callbacks identify the native task, while its lifecycle
+// uses the spawning tool (or task) ID. Rotation scopes both to one attempt.
+func claudeCallback(id string) (prefix, native string, ok bool) {
+	if strings.HasPrefix(id, "attempt-") {
+		attempt, rest, found := strings.Cut(id, ":")
+		if !found {
+			return "", "", false
+		}
+		prefix, id = attempt+":", rest
+	}
+	native, ok = strings.CutPrefix(id, "claude-agent:")
+	return prefix, native, ok && native != ""
+}
+
+func (s *Snapshot) resolveCallback(id string) string {
+	prefix, native, callback := claudeCallback(id)
+	if !callback {
+		return id
+	}
+	for key, a := range s.Agents {
+		if a.NativeID == native && (strings.HasPrefix(key, prefix+"claude-tool:") || strings.HasPrefix(key, prefix+"claude-task:")) {
+			return key
+		}
+	}
+	return id
+}
+
+// ReconcileClaudeCallbacks repairs older snapshots on read. The original
+// requests stay answerable even when their task is outside the retained tree.
+func (s *Snapshot) ReconcileClaudeCallbacks() {
+	changed := false
+	for id, a := range s.Agents {
+		if _, _, callback := claudeCallback(id); callback && a.NativeID == "" {
+			delete(s.Agents, id)
+			changed = true
+		}
+	}
+	for id, pending := range s.Pending {
+		pending.AgentID = s.resolveCallback(pending.AgentID)
+		s.Pending[id] = pending
+	}
+	if changed {
+		s.Status = snapshotStatus(*s)
+	}
+}
 
 func (e *Engine) observe(ev agent.Event) {
 	id := ev.AgentID
@@ -21,6 +68,17 @@ func (e *Engine) observe(ev agent.Event) {
 		e.touch(id, ev, time.Now().UTC())
 	}
 	a, exists := e.state.Agents[id]
+	// A permission callback alone never starts a task. Its pending request
+	// already supplies the waiting state. A late answer cannot restart one.
+	if _, _, callback := claudeCallback(id); callback {
+		return
+	}
+	if id != "root" && exists && (stoppedStatus(a.Status) || a.Status == agent.Unknown) {
+		switch ev.Type {
+		case "approval", "question", "request_resolved":
+			return
+		}
+	}
 	// A worker from before the fix (agents outlive the Runner) may still
 	// announce a backgrounded command's call as a forked run: not an agent.
 	if !exists && ev.Type == "agent_status" && agent.PhantomShellFork(id, ev.AgentKind, ev.NativeID) {

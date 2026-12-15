@@ -116,7 +116,12 @@ export function createBridgeHost({ grants, handlers, now = () => Date.now(), onR
     const grant = grantFor(request);
     if (grant && !grants.includes(grant)) return reply({ code: 'not-granted', grant, message: `This extension was not given ${grant}` });
     try {
-      return { lazybox: 1, id: request.id, result: await handlers[request.method](request.params) };
+      const result = await handlers[request.method](request.params);
+      if (request.method === 'hello') {
+        // This describes the host. Authorization still uses the session grants.
+        return { lazybox: 1, id: request.id, result: { ...result as object, supportedMethods: Object.keys(bridgeMethods), supportedEvents: ['theme', 'visibility', 'attention.changed'] } };
+      }
+      return { lazybox: 1, id: request.id, result };
     } catch (error) {
       if (error instanceof BridgeRefusal) return reply({ code: error.code, message: error.message, ...(error.grant ? { grant: error.grant } : {}) });
       const code = (error as { code?: unknown })?.code;

@@ -36,6 +36,10 @@ for(const id of ['one','two','three']){
 }
 // A long run that already finished, with hundreds of steps and a result.
 spawn(-290000,E,'toolu_long','Survey every adapter','general-purpose','Read every adapter under internal/runner/adapters and list what each forwards.');
+const callback='claude-agent:task-toolu_long';
+push(-289700,{type:'approval',agentId:callback,requestId:'fetch-permission',text:'WebFetch'});
+push(-289600,{type:'activity',agentId:callback,name:'WebFetch',status:'tool'});
+push(-289500,{type:'request_resolved',agentId:callback,requestId:'fetch-permission',status:'callback_resolved'});
 for(let i=0;i<160;i++){push(-289000+i*500,{type:'tool_activity',agentId:E,data:call('e'+i,i%3?'Read':'Bash','running',{input:i%3?{file_path:`services/runner/code/internal/runner/adapters/file${i}.go`}:{command:`rg -n parent_tool_use_id adapters/file${i}.go`}})});push(-288800+i*500,{type:'tool_activity',agentId:E,data:call('e'+i,undefined,'completed',{output:`line ${i}\n`.repeat(40)})});if(i%20===0)push(-288700+i*500,{type:'message_delta',agentId:E,text:`Step ${i}: the adapter forwards tool calls but drops sub-agent prose.`});}
 push(-200000,{type:'tool_activity',data:{type:'tool_call',id:'toolu_long',status:'completed',output:[{type:'text',text:'## Findings\n\n- **Claude**: sub-agent prose is dropped unless `forwardSubagentText` is on.\n- **Codex**: sub-threads are attributed by thread id.\n\nLONG_RESULT_END'},{type:'text',text:'agentId: a1b2 (use to resume)'}]}});
 push(-199990,{type:'agent_status',agentId:E,status:'done',data:{toolUseId:'toolu_long',summary:'Surveyed 4 adapters',usage:{totalTokens:182000,toolUses:160,durationMs:90000}}});

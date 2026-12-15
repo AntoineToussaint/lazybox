@@ -546,6 +546,9 @@ export class SubagentFold {
     }
     const id = this.resolve(e.agentId);
     if (e.type === 'agent_status') { this.status(id, e, at); return; }
+    // A Claude permission callback never starts a task. Old journals can
+    // contain one before its task is known or after it was evicted.
+    if (/^(?:attempt-\d+:)?claude-agent:/.test(id)) return;
     // The only operation that names a sub-agent: the person asked to stop it.
     if (e.type === 'operation_accepted') { if (this.get(id)) this.edit(id).stopRequested = true; return; }
     if (!CHILD_TYPES.has(e.type)) return;
@@ -601,7 +604,8 @@ export class SubagentFold {
         if (!agent.runningTool || e.status !== 'tool') this.phase(agent, e.status || 'working', e.status === 'tool' ? e.name : '', at);
         return;
       case 'approval': case 'question':
-        agent.status = 'waiting'; return;
+        if (activeSubagent(agent.status)) agent.status = 'waiting';
+        return;
       case 'request_resolved':
         if (agent.status === 'waiting') agent.status = 'running';
         return;
@@ -700,7 +704,18 @@ export class SubagentFold {
       else if (!genericName(e.name)) agent.name = e.name;
     }
     if (text(data.outputFile)) agent.outputFile = data.outputFile;
-    if (e.nativeId) agent.nativeId = e.nativeId;
+    if (e.nativeId) {
+      agent.nativeId = e.nativeId;
+      // Older Runners journaled Claude permission events under the native
+      // task ID. Keep Stop addressed to the lifecycle ID, unlike link().
+      const task = /^((?:attempt-\d+:)?)claude-(?:tool|task):/.exec(e.agentId);
+      if (task) {
+        const callback = task[1] + 'claude-agent:' + e.nativeId;
+        if ((this.aliases ?? this.state.aliases)[callback] !== id) {
+          (this.aliases ??= { ...this.state.aliases })[callback] = id;
+        }
+      }
+    }
     const identity = text(data.agentName).trim();
     if (!genericName(identity)) agent.identity = identity;
     const type = text(data.subagentType);

@@ -1375,3 +1375,22 @@ func TestAnAgentHostStopsWhatItsCommandsLeftRunning(t *testing.T) {
 	_ = c.Release()
 	eventually(t, "the agent ended, and its running command kept going", func() bool { return !alive(running) && !alive(still) })
 }
+
+// A hosted provider releases its connection on exit. Resume detaches that
+// same client again before checking whether the host can be adopted.
+func TestDetachAfterRelease(t *testing.T) {
+	server := httptest.NewServer(http.NotFoundHandler())
+	defer server.Close()
+	conn, err := net.Dial("tcp", server.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &Client{dir: t.TempDir(), conn: conn, done: make(chan struct{})}
+	hold(c.dir)
+	if err := c.Detach(); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Detach(); err != nil {
+		t.Fatalf("Resume could not detach an already released connection: %v", err)
+	}
+}

@@ -189,10 +189,12 @@ test('the restart card says why, when, and that the conversation continues, in o
  assert.doesNotMatch(modelRestartText('claude','Claude','Sonnet 5.5',false,false),/before models could change/);});
 
 test('the line a command leaves in the conversation',()=>{
- assert.equal(commandLine('model_changed','claude-sonnet-5-5','next_turn',{}),'Switched model to claude-sonnet-5-5 · from the next turn');
+ assert.equal(commandLine('model_changed','gpt-6.3-astra','live',{}),'Switched model to GPT-6.3-Astra');
+ assert.equal(commandLine('model_changed','partner-custom','live',{}),'Switched model to partner-custom');
+ assert.equal(commandLine('model_changed','claude-sonnet-5-5','next_turn',{}),'Switched model to Sonnet 5.5 · from the next turn');
  assert.equal(shortTokens(156000),'156k');assert.equal(shortTokens(61_400),'61k');assert.equal(shortTokens(1_200_000),'1.2M');assert.equal(shortTokens(800),'800');
- assert.equal(commandLine('model_changed','claude-opus-5-5','live',{}),'Switched model to claude-opus-5-5');
- assert.equal(commandLine('model_changed','claude-opus-5-5','restart',{}),'Switched model to claude-opus-5-5 · the agent restarted');
+ assert.equal(commandLine('model_changed','claude-opus-5-5','live',{}),'Switched model to Opus 5.5');
+ assert.equal(commandLine('model_changed','claude-opus-5-5','restart',{}),'Switched model to Opus 5.5 · the agent restarted');
  assert.equal(commandLine('permission_changed','yolo','live',{}),'Permissions: Full access');
  assert.equal(commandLine('compacted','','',{trigger:'manual',preTokens:156000,postTokens:61000}),'Compacted context: 156k → 61k tokens');
  assert.equal(commandLine('compacted','','',{trigger:'auto',preTokens:180000}),'Context compacted automatically from 180k tokens');
@@ -209,7 +211,7 @@ test('the conversation: the agent\'s catalog is kept, commands run are one line,
  assert.deepEqual(state.messages.map(m=>[m.text,!!m.command]),[['/review-pr 12',true],['/usr/bin is gone',false],['/compact',true]]);
  add('compacted','',{trigger:'manual',preTokens:156000,postTokens:61000});
  add('model_changed','claude-sonnet-5',undefined,'live');add('permission_changed','yolo',undefined,'live');
- assert.deepEqual(state.messages.slice(3).map(m=>[m.type,m.text]),[['command','Compacted context: 156k → 61k tokens'],['command','Switched model to claude-sonnet-5'],['command','Permissions: Full access']]);
+ assert.deepEqual(state.messages.slice(3).map(m=>[m.type,m.text]),[['command','Compacted context: 156k → 61k tokens'],['command','Switched model to Sonnet 5'],['command','Permissions: Full access']]);
  assert.equal(state.reportedModel,'claude-sonnet-5');});
 
 test('the mode an agent is in is the current choice, never a blocked one: only Full access in plan mode is',()=>{

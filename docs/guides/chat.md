@@ -126,7 +126,7 @@ it did.
   message resumes it. **Delete conversation…** removes it.
 
 Recognized GPT model IDs use the same hyphenated name in conversation lists,
-the header, the composer, and the model picker. The header and composer show
+the header, the composer, switch confirmations, and the model picker. The header and composer show
 the configured reasoning effort when it is known. During a pending switch, the header shows the
 running model and the composer shows the selection for the next turn.
 The composer shows the model picker before the first message and shows the
@@ -454,7 +454,9 @@ first.
 ![Sub-agent cards with their task, live step, time and tokens](../images/subagents.webp)
 
 A sub-agent’s card appears where its parent started it. It shows the assigned task
-and, when available, the agent’s name and role. The collapsed card previews the
+and, when available, the agent’s name and role. When Claude asks permission
+to fetch a page, the same card shows the wait. The request adds no extra
+agent to the running count, even when reopening older chats. The collapsed card previews the
 assignment, and **Instructions** in the expanded card shows the full brief. The
 card also shows the live state, the step it is on (*Reading platform/bin/devbox*), elapsed time, tool count and
 tokens; once it ends, its outcome and the result it handed back. Open a card to

@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/devices"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/sessionstate"
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/webpush"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 )
@@ -219,25 +220,16 @@ func derive(s *pb.Session) attention {
 			a.requests = append(a.requests, r.RequestId)
 		}
 	}
-	if !s.Closed && (len(s.Pending) > 0 || s.Status == "waiting_input" || s.Status == "waiting_approval") {
+	if sessionstate.NeedsInput(s) {
 		a.state, a.kind = "needs-input", devices.KindApproval
 		if len(s.Pending) > 0 && s.Pending[0].Type == "question" || len(s.Pending) == 0 && s.Status == "waiting_input" {
 			a.kind = devices.KindQuestion
 		}
 		return a
 	}
-	fault := s.Fault != "" && s.Fault != "native_exit_unconfirmed"
-	interrupted := false
-	if s.Historical {
-		for _, agent := range s.Agents {
-			if agent.Status == "interrupted" {
-				interrupted = true
-			}
-		}
-	}
-	if fault || s.Status == "failed" || interrupted {
+	if sessionstate.Failure(s) != "" {
 		a.state = "failed"
-		if !fault && s.Status != "failed" {
+		if (s.Fault == "" || s.Fault == "native_exit_unconfirmed") && s.Status != "failed" {
 			a.reason = "Interrupted"
 		}
 		return a

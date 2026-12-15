@@ -150,7 +150,17 @@ origin instead (`internal/runner/start_from.go`):
 
 ## When an agent needs another repository
 
-An agent works only in its workspace's worktrees. When its task needs a
+For a file delivery such as “copy this HTML report to my Desktop”, the
+agent uses its shell to copy that file to the requested destination and
+verify the copy. The current permission mode still applies. A restricted
+session may need command approval. Home checkouts stay read-only.
+
+Adding a folder creates a separate worktree. To avoid importing personal
+files by mistake, agent requests for the entire home folder, Desktop,
+Documents or Downloads are declined. Agents can still request individual
+project folders inside them. The manual folder picker is unchanged.
+
+An agent works on project code in its workspace's worktrees. When its task needs a
 repository the workspace does not hold (another module, a library it must
 change, a sibling service), its briefing tells it to ask instead of reading or
 editing the repository elsewhere on disk:

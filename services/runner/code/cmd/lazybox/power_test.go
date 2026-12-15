@@ -834,3 +834,42 @@ func TestInboxWhileRequestDetailsAreInFlight(t *testing.T) {
 		}
 	}
 }
+
+func TestWatchReplayEndsMidMessage(t *testing.T) {
+	for _, tc := range []struct {
+		tail int
+		want string
+	}{
+		{0, "“world”"},
+		{1, "“Hello world”"},
+		{2, "“Hello world”"},
+	} {
+		t.Run(fmt.Sprintf("tail=%d", tc.tail), func(t *testing.T) {
+			var lines []string
+			tl := newTimeline(&cli{}, false, func(line string) { lines = append(lines, line) })
+			tl.add(record{Session: "s", Type: "turn_started"})
+			tl.add(record{Session: "s", Type: "message_delta", Text: "Hello "})
+			lines = tl.finishHistoryLocked(lines, tc.tail)
+			tl.add(record{Session: "s", Type: "message_delta", Text: "world"})
+			tl.add(record{Session: "s", Type: "turn_ended"})
+			got := strings.Join(lines, "\n")
+			if strings.Count(got, "message") != 1 || !strings.Contains(got, tc.want) ||
+				strings.Contains(got, "turn_started") != (tc.tail == 2) || !strings.Contains(got, "turn_ended") {
+				t.Fatalf("wrong replay boundary:\n%s", got)
+			}
+		})
+	}
+}
+
+func TestWatchTailKeepsMostRecentUnfinishedSpeaker(t *testing.T) {
+	var lines []string
+	tl := newTimeline(&cli{}, false, func(line string) { lines = append(lines, line) })
+	tl.add(record{Session: "s", Type: "message_delta", Agent: "a", Cursor: 1, Text: "Hello "})
+	tl.add(record{Session: "s", Type: "message_delta", Agent: "b", Cursor: 2, Text: "Older"})
+	tl.add(record{Session: "s", Type: "message_delta", Agent: "a", Cursor: 3, Text: "again"})
+	tl.finishHistoryLocked(nil, 1)
+	tl.flushIdle(0)
+	if len(lines) != 1 || !strings.Contains(lines[0], "“Hello again”") {
+		t.Fatalf("idle flush after replay: %v", lines)
+	}
+}

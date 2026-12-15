@@ -331,6 +331,12 @@ fixed. When Claude rejected only your own settings files (or the conversation
 is not in Ask), its warning shows in the conversation, naming the file, and
 the agent goes on.
 
+## Spot important changes
+
+An agent can end its reply with a short highlighted paragraph. For example, **API added** GET /orders lists open orders. Other labels are **API changed**, **Breaking change**, **Migration required**, **Risk** and **Decision needed**.
+
+The conversation list shows the label and Agents shows the impact beside it while the line is in the latest message preview. Open the conversation for context. The highlight stays in the transcript when a newer message replaces the preview. These are agent reports. They do not verify the change, affect unread status or grant approval.
+
 ## Follow what it does
 
 Scroll up to read an earlier turn while the agent works. Scroll down to read later turns in order. The scrollbar covers the whole conversation: its thumb shows where you are in all of it, and dragging it anywhere shows the messages there, however long the conversation is. Lazybox keeps only the messages around you on screen, and sizes the rest from the ones it has shown, so in history you have not visited yet the thumb can shift slightly as messages appear. While you scroll, the messages ahead load a few at a time, and a larger batch follows once the gesture settles. Scroll or drag to the bottom, press End, or click **Jump to latest** to return to the newest reply and follow it. While you hold the mouse button down in the conversation, to select text say, the reply it follows stops scrolling under the pointer; when you let go it catches up.

@@ -1,3 +1,4 @@
+import { agentHighlight } from '../packages/surfaces/src/agent-highlight.ts';
 import { create } from '@bufbuild/protobuf';
 import { AgentEventSchema, SessionSchema, type Session } from '@lazybox/protocol';
 import { test } from 'node:test';
@@ -185,4 +186,15 @@ test('a live terminal handoff raises an approval notice once, and clears on expi
   assert.equal(notice?.body, 'Review the interactive command in the conversation.');
   assert.equal(noticeFor(waiting, waiting, defaultNotificationPreferences, false), undefined);
   assert.equal(noticeFor(waiting, idle, defaultNotificationPreferences, false), undefined);
+});
+
+test('only an explicit final change paragraph is a highlight', () => {
+  const prefix = 'Checked.\r\n\r\n';
+  assert.deepEqual(agentHighlight(prefix + '**API added** GET /orders\n'), {label:'API added',tone:'added',summary:'GET /orders',start:prefix.length});
+  for (const label of ['Risk','Breaking change','Decision needed','Migration required','API changed']) {
+    assert.equal(agentHighlight('**' + label + '** Details')?.label,label);
+  }
+  for (const text of ['Added an API.', '**Risk**', '**Routine** done', '**constructor** x', '> **Risk** quote', 'Example\n**Risk** x','~~~\n**Risk** x\n~~~','**API added** x\n\nLater']) {
+    assert.equal(agentHighlight(text), undefined, text);
+  }
 });

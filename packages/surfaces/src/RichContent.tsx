@@ -1,3 +1,5 @@
+import { agentHighlight } from './agent-highlight';
+import './agent-highlight.css';
 import { CanSaveHelpSnippet, SaveHelpSnippet } from './SnippetProposal';
 import { ApplyWindowArrangement, ReviewLayoutProposal, windowArrangements } from './layout-proposal';
 import { actionEnabled, runAction } from './actions';
@@ -77,7 +79,8 @@ function documentComponents(doc:RichDocument){
   img:({src,alt}:{src?:string;alt?:string})=>{const url=typeof src==='string'?doc.image(src):undefined;return url?<img src={url} alt={alt||''} loading="lazy"/>:<span className="content-reference">{alt||'Image'}</span>;},
  };
 }
-export const RichContent=memo(function RichContent({text,onOpenFile,document:doc}:{text:string;onOpenFile?(reference:FileLink,how:OpenModifiers):void;document?:RichDocument}) {
+export const RichContent=memo(function RichContent({text,onOpenFile,document:doc,agentReply}:{agentReply?:boolean;text:string;onOpenFile?(reference:FileLink,how:OpenModifiers):void;document?:RichDocument}) {
+ const highlight=agentReply?agentHighlight(text):undefined;
  const fileMenu=(file:FileLink)=>contextMenu('file-link',()=>fileLinkItems(file,onOpenFile!),file);
  // In an agent's message, inline code that reads as a command offers to run it, from its menu only.
  const arrangeWindows = useContext(ApplyWindowArrangement);
@@ -88,6 +91,7 @@ export const RichContent=memo(function RichContent({text,onOpenFile,document:doc
  const docComponents=useMemo(()=>doc?documentComponents(doc):undefined,[doc]);
  if(docComponents)return <div className="rich-content rich-document"><Markdown remarkPlugins={[remarkGfm]} components={{...components,...docComponents}}>{text}</Markdown></div>;
  return <div className="rich-content">{rawJSON?<CodeBlock text={text} language="json"/>:<Markdown remarkPlugins={[remarkGfm]} components={{...components,
+ p:({node,children})=><p data-agent-highlight={highlight && node?.position?.start.offset===highlight.start ? highlight.tone : undefined}>{children}</p>,
  a:({href,children})=>{
   if (arrangeWindows && href?.startsWith('#lazybox-arrange-')) {
     const choice = href.slice('#lazybox-arrange-'.length);

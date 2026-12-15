@@ -1,3 +1,5 @@
+import { agentHighlight } from './agent-highlight';
+import './agent-highlight.css';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import type { Collection, Session } from '@lazybox/protocol';
 import type { ViewStateStore } from '@lazybox/platform';
@@ -217,6 +219,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
           const row = runnerRow(listed), acts = actionsFor(row), elsewhere = row.runner !== inbox.here;
           const title = conversationName(row.session), pinned = isPinned(row.session), dot = row.unread && row.state !== 'needs-input';
           const collection = collectionsOf(row).find(item => item.id === row.session.collectionId);
+          const highlight = agentHighlight(row.session.lastMessage || '');
           const broken = brokenRepositories(collection);
           const warning = collection?.ownershipUncertain ? 'Check workspace ownership' : broken.length ? healthBadgeTitle(broken) : collection?.error;
           const subagents = liveSubagents(row.session), open_ = expanded.includes(row.key);
@@ -237,7 +240,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
                     {warning && <span className="agent-workspace-warning" title={warning}><Icon name="alert" size={11}/> {warning}</span>}
                     {from && <span className="agent-lineage" title={lineageLabel(row.session)}><Icon name="subagent" size={10}/>{from}</span>}
                     <span className="agent-meta">{inbox.multi && grouping !== 'runner' && <RunnerBadge runner={row.runner}/>}{row.state === 'working' ? <>{grouping !== 'workspace' && <span className="agent-workspace">{workspace(row)}</span>}<LiveText session={row.session} subagentsShown={subagents.length > 0}/></> : <span>{metaLine(row, workspace(row), grouping !== 'workspace' || section.id === 'pinned')}</span>}</span>
-                    {grouping === 'recent' && row.state !== 'needs-input' && row.state !== 'failed' && row.line && <span className="agent-recent-line">{row.line}</span>}
+                    {highlight ? <span className="agent-highlight-preview" title={highlight.summary}><span className="agent-highlight-label" data-agent-highlight={highlight.tone}>{highlight.label}</span><span>{highlight.summary}</span></span> : grouping === 'recent' && row.state !== 'needs-input' && row.state !== 'failed' && row.line && <span className="agent-recent-line">{row.line}</span>}
                   </span>
                   <time className="agent-age" title={row.at ? new Date(row.at).toLocaleString() : undefined} dateTime={row.at ? new Date(row.at).toISOString() : undefined}>{ageLabel(row.at, now)}</time>
                 </button>}

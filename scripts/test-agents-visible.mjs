@@ -31,7 +31,7 @@ Object.assign(f.sessions[0], {title: 'Index the API', model: 'claude-fable-5', s
 Object.assign(f.sessions[1], {title: 'Ship release notes', provider: 'codex', model: 'gpt-codex-6', status: 'waiting_input', createdAtUnixMillis: ms(now - 8_000_000), agents: [root('waiting_input', now - 300_000)],
   pending: [{type: 'question', requestId: 'q-release', providerDataJson: data({questions: [{question: 'Which version should the notes cover?'}]})}]});
 f.sessions.push(
-  {...base, id: 'review-session', collectionId: 'alpha', workingDirectory: '/fixture/collections/alpha', title: 'Refactor the parser into three files', status: 'done', createdAtUnixMillis: ms(now - 3_600_000), agents: [root('done', now - 120_000)], lastMessage: 'All 42 tests pass.'},
+  {...base, id: 'review-session', collectionId: 'alpha', workingDirectory: '/fixture/collections/alpha', title: 'Refactor the parser into three files', status: 'done', createdAtUnixMillis: ms(now - 3_600_000), agents: [root('done', now - 120_000)], lastMessage: 'All 42 tests pass.\n\n**API added** GET /tokens lists parser tokens.'},
   {...base, id: 'failing-session', collectionId: 'beta', workingDirectory: '/fixture/collections/beta', title: 'Deploy preview', status: 'failed', fault: 'provider delivery failed; reconcile before continuing', createdAtUnixMillis: ms(now - 7_200_000), agents: [root('failed', now - 20_000)]},
   {...base, id: 'old-session', collectionId: 'alpha', workingDirectory: '/fixture/collections/alpha', title: 'Old exploration of the auth flow', status: 'done', createdAtUnixMillis: ms(now - 9e7), agents: [root('done', now - 8.64e7, {turnEndedAtUnixMillis: ms(now - 8.64e7), lastTurnStatus: 'completed'})], lastMessage: 'Nothing else to do.'},
 );
@@ -109,6 +109,8 @@ try {
   // A turn ends after the person's first look: it is ready for review, unread.
   endReviewTurn();
   await expect(agents.locator('li[data-state="review"] .unread-dot')).toBeVisible({timeout: 10_000});
+  await expect(agents.locator('[data-state="review"] .agent-highlight-preview')).toContainText('GET /tokens');
+  await expect(workspaces.locator('.conversation-link [data-agent-highlight="added"]')).toHaveText('API added');
   await shot(page, 'unread-dark-1440');
 
   // Workspaces: every workspace with conversations lists them all, one line each — status mark, title, age — and folds.

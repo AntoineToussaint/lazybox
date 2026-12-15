@@ -97,8 +97,16 @@ export async function stopDev(lock, beforeStop, wait = delay, log = message => c
       if (error.code !== 'ENOENT') throw error;
     });
     if (owner && JSON.parse(owner).pid !== pid) throw new Error('Another Dev launcher acquired the lock during shutdown');
-    if (waited >= 60_000) throw new Error(`Dev launcher pid ${pid} still owns the launch lock after 60 s. The shutdown request remains pending. Check Dev’s startup log before retrying the update.`);
-    if (waited && waited % 10_000 === 0) log(`[Dev] Still waiting for the running Dev to stop (launcher pid ${pid}, ${waited / 1000} s). Agents keep running in session hosts.`);
+    // Abandoning a slow shutdown here would strand Dev when the owner
+    // finally exits. Keep the handoff alive until we can return its receipt.
+    if (waited && waited % 10_000 === 0) {
+      const progress = `launcher pid ${pid}, ${waited / 1000} s`;
+      if (waited >= 60_000) {
+        log(`[Dev] Shutdown is taking longer than expected (${progress}). Keep this update open so it can restart Dev when the launcher exits. Check Dev’s startup log for details.`);
+      } else {
+        log(`[Dev] Still waiting for the running Dev to stop (${progress}). Agents keep running in session hosts.`);
+      }
+    }
     await wait(100);
   }
   return control;

@@ -665,12 +665,12 @@ the current Dev endpoint. Its themed workspace must load Runner info and the
 workspace catalog. If it cannot do so in ten seconds, the updater opens the
 current desktop against its matching Runner and waits for its themed page.
 If neither window is ready, Dev stays up. Once the updater requests shutdown it
-waits up to 60 seconds for the old launcher to release its lock or exit.
-Shutdown wakes the supervisor so cleanup can enforce the 20-second Runner
-deadline even if the child never exits. If an older launcher stays stuck,
-the update reports its PID and leaves the lock and stop request in place.
-The temporary window
-stays open through the Runner restart and replacement desktop startup. Runner
+waits for the old launcher to release its lock or exit. Shutdown wakes the
+supervisor so cleanup can enforce the 20-second Runner deadline even if the
+child never exits. After 60 seconds the updater warns every ten seconds with
+the old launcher’s PID. Keep the update open so it can restart Dev when the
+launcher exits. The temporary window stays open through the Runner restart
+and replacement desktop startup. Runner
 requests can briefly be unavailable while ownership of the existing state changes.
 After validation, the action launches the same compiled artifacts with
 Dev's persistent state. If that launch fails, the action attempts to restart

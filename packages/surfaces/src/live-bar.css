@@ -55,7 +55,7 @@
 .live-bar-move[data-reserved]{visibility:hidden}
 
 /* Only the foreground turn gets the activity accent. */
-.live-bar:not([data-only]){background:linear-gradient(100deg,color-mix(in srgb,var(--lb-working) 8%,transparent),transparent 65%),var(--surface-raised);border-color:color-mix(in srgb,var(--lb-working) 26%,var(--line))}
+.live-bar:not([data-only]){background:linear-gradient(100deg,color-mix(in srgb,var(--lb-working) 8%,transparent),transparent 65%),var(--surface-raised);border-color:color-mix(in srgb,var(--lb-working) 32%,transparent)}
 @media(prefers-reduced-motion:no-preference){
   html:not([data-motion=reduce]) .live-bar:not([data-only]){animation:live-bar-arrive 180ms ease-out}
 }

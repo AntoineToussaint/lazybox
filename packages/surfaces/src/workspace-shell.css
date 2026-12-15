@@ -33,7 +33,7 @@
 .workspace-shell .new-conversation-action:hover{background:var(--accent-bg-strong)}
 /* New task and New conversation as one split control: the task leads, the conversation is its icon half. */
 .workspace-shell .new-work-split{display:flex;align-items:center}
-.workspace-shell .new-task-action{background:color-mix(in srgb,var(--accent) 14%,var(--sidebar));color:var(--text);border-color:color-mix(in srgb,var(--accent) 36%,transparent);box-shadow:inset 0 1px color-mix(in srgb,var(--accent) 12%,transparent)}
+.workspace-shell .new-task-action{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--text);border-color:color-mix(in srgb,var(--accent) 36%,transparent);box-shadow:inset 0 1px color-mix(in srgb,var(--accent) 12%,transparent)}
 .workspace-shell .new-task-action>svg{color:var(--accent)}
 .workspace-shell .new-task-action:hover{background:var(--accent-bg-strong);box-shadow:0 2px 12px color-mix(in srgb,var(--accent) 16%,transparent)}
 .workspace-shell .new-task-action>kbd{padding:0 4px;border:1px solid currentColor;border-radius:3px;font:calc(10px * var(--code-scale)) var(--font-mono);opacity:.6}

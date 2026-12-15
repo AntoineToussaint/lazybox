@@ -66,3 +66,23 @@ func TestReplaceAnEditedExtensionWithTheShippedVersion(t *testing.T) {
 		t.Fatal("a diff for an extension Lazybox does not ship")
 	}
 }
+
+// Use a standalone catalog so only this test controls watcher ticks.
+func TestExtensionPollUsesTheRunnerScan(t *testing.T) {
+	dir := t.TempDir()
+	catalog := power.NewExtensions(dir, filepath.Join(t.TempDir(), "approvals.json"))
+	first := listExtensions(catalog, "")
+	if err := os.Mkdir(filepath.Join(dir, "incoming"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for range 5 {
+		if next := listExtensions(catalog, first.CatalogToken); next.CatalogToken != first.CatalogToken || len(next.Extensions) != 0 {
+			t.Fatal("a window poll scanned the filesystem independently of the Runner")
+		}
+	}
+	catalog.Reload()
+	next := listExtensions(catalog, first.CatalogToken)
+	if next.CatalogToken == first.CatalogToken || len(next.Extensions) != 1 || next.Extensions[0].Id != "incoming" {
+		t.Fatalf("did not return the new revision: %v", next.Extensions)
+	}
+}

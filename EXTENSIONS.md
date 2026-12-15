@@ -123,6 +123,10 @@ them and they outlive a reload and a restart. See the
 
 ## Installing, updating, removing
 
+Windows polling with a catalog token share the Runner’s once-per-second
+folder scan. A request without a token scans immediately. Grant checks
+and changes still run through the Runner for each panel.
+
 - **Nothing runs until approved.** A new folder shows as *Needs your approval*
   in Settings → Extensions and in the Extensions panel. *Review* opens the
   approval sheet: each grant as a sentence with its icon, the network hosts

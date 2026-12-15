@@ -29,11 +29,21 @@ func catalogToken(snap power.ExtensionsSnapshot) string {
 }
 
 func (s *Service) ListExtensions(_ context.Context, r *pb.ListExtensionsRequest) (*pb.Extensions, error) {
-	snap, _ := s.Bench.Extensions().Reload()
-	if token := catalogToken(snap); token == r.KnownCatalog {
-		return &pb.Extensions{CatalogToken: token}, nil
+	return listExtensions(s.Bench.Extensions(), r.KnownCatalog), nil
+}
+
+func listExtensions(extensions *power.Extensions, known string) *pb.Extensions {
+	// Initial and explicit reads see edits immediately. Windows polling with
+	// a token share the Runner's one-second scan (runner/power.go).
+	if known == "" {
+		snap, _ := extensions.Reload()
+		return wireExtensions(snap)
 	}
-	return wireExtensions(snap), nil
+	snap := extensions.Snapshot()
+	if catalogToken(snap) == known {
+		return &pb.Extensions{CatalogToken: known}
+	}
+	return wireExtensions(snap)
 }
 
 // StartLessonReview starts, or returns, the conversation that reviews a

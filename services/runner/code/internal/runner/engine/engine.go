@@ -1331,6 +1331,7 @@ func (e *Engine) receive() {
 			continue
 		}
 		e.endReplayLocked(ev)
+		ev.AgentID = e.state.resolveCallback(ev.AgentID)
 		rootEvent := ev.AgentID == "" || ev.AgentID == "root"
 		if ev.SessionID != "" && rootEvent {
 			e.state.Reference = ev.SessionID
@@ -1409,7 +1410,7 @@ func (e *Engine) receive() {
 			}
 		case "request_resolved":
 			if pending, ok := e.state.Pending[ev.RequestID]; ok {
-				ev.AgentID = pending.AgentID
+				ev.AgentID = e.state.resolveCallback(pending.AgentID)
 			}
 			e.resolvedLocked(ev.RequestID)
 		case "profile_changed":

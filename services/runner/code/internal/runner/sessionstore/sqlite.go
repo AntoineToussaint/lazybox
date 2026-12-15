@@ -190,6 +190,7 @@ func scan(row *sql.Row) ([]byte, error) {
 func unmarshal(data []byte) (Record, error) {
 	var r Record
 	err := json.Unmarshal(data, &r)
+	r.Snapshot.ReconcileClaudeCallbacks()
 	resolveTitle(&r)
 	return r, err
 }
@@ -381,11 +382,10 @@ func (s *SQLite) Query(ctx context.Context, q Query) ([]Record, error) {
 		if err = rows.Scan(&body); err != nil {
 			return nil, err
 		}
-		var r Record
-		if err = json.Unmarshal(body, &r); err != nil {
+		r, err := unmarshal(body)
+		if err != nil {
 			return nil, err
 		}
-		resolveTitle(&r)
 		result = append(result, r)
 	}
 	return result, rows.Err()

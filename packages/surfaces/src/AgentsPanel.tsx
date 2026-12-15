@@ -47,7 +47,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
   const [expanded, setExpanded] = useState<string[]>([]);
   const [comparing, compare] = useState(false);
   const [filter, setFilter] = useState('');
-  const [scope, setScope] = useState<AttentionState>();
+  const [scope, setScope] = useState<AttentionState | 'highlights'>();
   const clearFilters = () => { setScope(undefined); setFilter(''); };
   const [renaming, setRenaming] = useState('');
   const panel = useRef<HTMLDivElement>(null), filterInput = useRef<HTMLInputElement>(null);
@@ -70,9 +70,17 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
     for (const section of matches) for (const row of section.rows) result[row.state]++;
     return result;
   }, [matches]);
+  const highlights = useMemo(() => {
+    const result = new Map<string, NonNullable<ReturnType<typeof agentHighlight>>>();
+    for (const section of matches) for (const row of section.rows) {
+      const highlight = agentHighlight(row.session.lastMessage || '');
+      if (highlight) result.set(row.key, highlight);
+    }
+    return result;
+  }, [matches]);
   const sections = useMemo(() => scope ? matches.map(section => ({
-    ...section, rows: section.rows.filter(row => row.state === scope),
-  })).filter(section => section.rows.length) : matches, [scope, matches]);
+    ...section, rows: section.rows.filter(row => scope === 'highlights' ? highlights.has(row.key) : row.state === scope),
+  })).filter(section => section.rows.length) : matches, [scope, matches, highlights]);
   const filtering = !!filter.trim() || !!scope;
   // While filtering every match shows: a folded section would hide what was asked for.
   const closed = filtering ? [] : folded;
@@ -190,8 +198,8 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
       <span className="agents-summary" title={summary} role="status" data-urgent={waiting > 0 || undefined}>{summary}</span>
     </div>
     <div className="agent-counts" role="group" aria-label="Filter by agent status">
-      <span aria-hidden="true" className="agent-selection" data-state={scope}
-        style={{ transform: `translateX(${scope ? attentionOrder.indexOf(scope) * 100 : 0}%)` }}/>
+      <span aria-hidden="true" className="agent-selection" data-state={scope === 'highlights' ? undefined : scope}
+        style={{ transform: `translateX(${scope && scope !== 'highlights' ? attentionOrder.indexOf(scope) * 100 : 0}%)` }}/>
       {attentionOrder.map(state => {
         const name = state === 'idle' ? 'Done or idle' : attentionTitle[state];
         return <button key={state} data-empty={!counts[state] || undefined} type="button" title={name} aria-label={`${name} (${counts[state]})`}
@@ -202,6 +210,11 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
       })}
     </div>
     <div className="agents-list">
+    {(highlights.size > 0 || scope === 'highlights') && <button type="button" className="agents-highlights"
+      aria-pressed={scope === 'highlights'} onClick={() => setScope(scope === 'highlights' ? undefined : 'highlights')}>
+      <Icon name="sparkle" size={12}/>{highlights.size} {highlights.size === 1 ? 'highlight' : 'highlights'}
+      <span>{scope === 'highlights' ? 'Show all' : 'Filter'}</span>
+    </button>}
     {!scope && onShowSession && <PullRequestInboxSection collections={collections} onOpen={onShowSession}/>}
     {!scope && onShowSession && <GitHubInboxSections collections={collections} onOpen={onShowSession}/>}
     {inbox.offline.map(row => <p key={row.id} className="agents-runner-offline" role="status" data-health={row.health}><RunnerBadge runner={row.id}/>{healthLabel[row.health]}. Its agents show here again once it answers.</p>)}
@@ -219,7 +232,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
           const row = runnerRow(listed), acts = actionsFor(row), elsewhere = row.runner !== inbox.here;
           const title = conversationName(row.session), pinned = isPinned(row.session), dot = row.unread && row.state !== 'needs-input';
           const collection = collectionsOf(row).find(item => item.id === row.session.collectionId);
-          const highlight = agentHighlight(row.session.lastMessage || '');
+          const highlight = highlights.get(row.key);
           const broken = brokenRepositories(collection);
           const warning = collection?.ownershipUncertain ? 'Check workspace ownership' : broken.length ? healthBadgeTitle(broken) : collection?.error;
           const subagents = liveSubagents(row.session), open_ = expanded.includes(row.key);

@@ -153,3 +153,7 @@
 @keyframes agent-count-change{from{opacity:.45;transform:translateY(3px)}}
 @keyframes compare-enter{from{opacity:0;transform:translateY(8px) scale(.985)}}
 @keyframes compare-fade{from{opacity:0}}
+
+.workspace-shell .agents-highlights{display:flex;align-items:center;gap:6px;width:100%;padding:5px 8px;border:0;border-radius:6px;background:var(--accent-bg);color:var(--text);font-size:calc(11px * var(--text-scale));font-weight:600}
+.agents-highlights span{margin-inline-start:auto;color:var(--text-soft);font-weight:450}
+.workspace-shell .agents-highlights:is([aria-pressed=true],:hover){box-shadow:inset 0 0 0 1px var(--accent)}

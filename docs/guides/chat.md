@@ -335,7 +335,7 @@ the agent goes on.
 
 An agent can end its reply with a short highlighted paragraph. For example, **API added** GET /orders lists open orders. Other labels are **API changed**, **Breaking change**, **Migration required**, **Risk** and **Decision needed**.
 
-The conversation list shows the label and Agents shows the impact beside it while the line is in the latest message preview. Open the conversation for context. The highlight stays in the transcript when a newer message replaces the preview. These are agent reports. They do not verify the change, affect unread status or grant approval.
+The conversation list shows the label and Agents shows the impact beside it while the line is in the latest message preview. Select the highlight count in Agents to see just those conversations across workspaces. Press Escape to clear the filters. The phone inbox shows highlights for completed replies. Open the conversation for context. The highlight stays in the transcript when a newer message replaces the preview. These are agent reports. They do not verify the change, affect unread status or grant approval.
 
 ## Follow what it does
 

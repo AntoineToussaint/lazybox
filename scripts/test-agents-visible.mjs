@@ -112,6 +112,13 @@ try {
   await expect(agents.locator('[data-state="review"] .agent-highlight-preview')).toContainText('GET /tokens');
   await expect(workspaces.locator('.conversation-link [data-agent-highlight="added"]')).toHaveText('API added');
   await shot(page, 'unread-dark-1440');
+  const highlights = agents.locator('.agents-highlights');
+  await expect(highlights).toContainText('1 highlight');
+  await highlights.click();
+  await expect(agents.locator('.agent-row')).toHaveCount(1);
+  await expect(agents.locator('.agent-row')).toContainText('GET /tokens');
+  await highlights.press('Escape');
+  await expect(highlights).toHaveAttribute('aria-pressed','false');
 
   // Workspaces: every workspace with conversations lists them all, one line each — status mark, title, age — and folds.
   const alpha = workspaces.locator('.collection-group').filter({has: page.locator('.workspace-row', {hasText: 'Alpha feature'})});
@@ -343,6 +350,7 @@ try {
   await phone.evaluate(id => localStorage.setItem(`remote:${id}:pins:v1`, JSON.stringify(['review-session'])), deviceId);
   await phone.reload();
   await expect.poll(() => Number(session('review-session').pinnedAtUnixMillis || 0), {timeout: 10_000}).toBeGreaterThan(0);
+  await expect(phoneRow('Parser split').locator('[data-agent-highlight="added"]')).toBeVisible();
   await expect.poll(() => phone.evaluate(id => localStorage.getItem(`remote:${id}:pins:v1`), deviceId)).toBe('[]');
   await expect(phone.locator('.group-pinned .remote-row')).toHaveCount(2);
   await expect(phoneRow('Old exploration')).toHaveCount(1);

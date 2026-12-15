@@ -117,3 +117,32 @@ test('comparison snapshot scopes usage and preserves unknown and partial results
   const snapshot = await comparisonSnapshot(api as never, session as never, new AbortController().signal);
   assert.deepEqual(snapshot, {files:['app/a.ts'],incomplete:true,comments:undefined,cost:'$0',duration:'30s',scope:'Conversation'});
 });
+
+import { completion, readChecklist } from '../packages/surfaces/src/completion.ts';
+import { create } from '@bufbuild/protobuf';
+import { SessionSchema, type ItemLink } from '@lazybox/protocol';
+
+const chat = create(SessionSchema, {id:'s', collectionId:'w', conversationId:'chat'});
+const finished = {session:chat, tasks:[{text:'Publish release',status:'done' as const}], commands:0, running:false,
+  stale:false, unavailable:false, delivery:null, trackingError:false, links:[]};
+test('a finished turn, missing evidence or older work cannot complete a new request', () => {
+  assert.equal(completion(finished).label, 'Done');
+  for (const change of [{running:true},{background:1},{stale:true},{commands:1},{commands:undefined},{tasks:undefined},
+    {unavailable:true},{delivery:undefined},{delivery:outcome({candidates:[{current:false,verdict:'passed',criteria:[]}]})},
+    {delivery:outcome({decision:'rejected',candidates:[{current:true,verdict:'passed',criteria:[]}]})}]) {
+    assert.notEqual(completion({...finished,...change}).label, 'Done');
+  }
+  assert.throws(() => readChecklist('{"schema":"todo-list.v1","items":[]}'));
+  assert.equal(completion({...finished, tasks:[{text:'You: Rebuild CLI',status:'todo'}]}).hint,'Rebuild CLI');
+});
+
+test('merge requires the exact tracked repository and PR, even with green CI and a checked box', () => {
+  const link = (key:string,category:string) => ({collectionId:'w',sessionId:'s',item:{ref:{key,provider:'github'},state:{category},pullRequest:{checks:'success',mergeable:true}}}) as unknown as ItemLink;
+  const work = {...finished,tasks:[{text:'Merge org/cli#1473',status:'done' as const}]};
+  const merged = link('org/cli#1473','merged');
+  for (const links of [[],[link('org/other#1473','merged')],[link('org/cli#1473','closed')],[link('org/cli#1473','open')],[{...merged,collectionId:'other'}]]) {
+    assert.notEqual(completion({...work,links}).label,'Done');
+  }
+  assert.equal(completion({...work,links:[merged]}).label,'Done');
+  assert.notEqual(completion({...work,links:[merged],trackingError:true}).label,'Done');
+});

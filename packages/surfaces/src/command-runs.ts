@@ -1,5 +1,5 @@
 import { listSessionCommands } from './command-list';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CommandReport, CommandStatus } from '@lazybox/protocol';
 import type { RunnerClient } from '@lazybox/client-core';
 
@@ -99,6 +99,7 @@ export function useComposerOffers(sessionId: string, onOffer: (text: string) => 
 // onShared receives the session it was claimed for: a claim cannot be undone,
 // so it is delivered even if the view has moved on (into that session's draft).
 export function useSharedRuns(api: RunnerClient, sessionId: string, conversationId: string, onShared: (sessionId: string, command: CommandStatus, view: string) => void) {
+  const [active, setActive] = useState<{sessionId: string; count: number}>();
   const handler = useRef(onShared); handler.current = onShared;
   useEffect(() => {
     if (!sessionId || !conversationId) return;
@@ -107,6 +108,10 @@ export function useSharedRuns(api: RunnerClient, sessionId: string, conversation
       if (updating) return; updating = true;
       try {
         const { commands } = await listSessionCommands(api, sessionId, control.signal);
+        if (control.signal.aborted) return;
+        // Workspace terminal runs also appear here, but belong to the person.
+        const count = commands.filter(command => command.sessionId === sessionId && !command.done).length;
+        setActive(old => old?.sessionId === sessionId && old.count === count ? old : {sessionId, count});
         for (const command of commands) {
           if (control.signal.aborted) return;
           if (command.shareWith !== conversationId || !command.done || tried.has(command.id)) continue;
@@ -117,12 +122,13 @@ export function useSharedRuns(api: RunnerClient, sessionId: string, conversation
           if (claim.claimed && view) handler.current(sessionId, claim.status!, view);
         }
       }
-      catch { /* Retried on the next poll; a claim is only ever taken once. */ }
+      catch { if (!control.signal.aborted) setActive(undefined); }
       finally { updating = false; }
     };
     void update(); const timer = setInterval(() => void update(), 1500);
     return () => { control.abort(); clearInterval(timer); };
   }, [api, sessionId, conversationId]);
+  return active?.sessionId === sessionId ? active.count : undefined;
 }
 
 // RunTracker reports each command once, the first time it is listed. The first

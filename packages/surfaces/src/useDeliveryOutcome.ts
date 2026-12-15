@@ -16,9 +16,10 @@ const POLL_MS = 10_000;
  */
 export function useDeliveryOutcome(lookup: DeliveryLookup | undefined, refresh?: unknown): DeliveryOutcome | null | undefined {
   const { api } = useRunner();
-  const [outcome, setOutcome] = useState<DeliveryOutcome | null | undefined>(undefined);
+  const [snapshot, setSnapshot] = useState<{key: string; outcome: DeliveryOutcome | null}>();
   const key = !lookup ? '' : 'sessionId' in lookup ? `s:${lookup.sessionId}` : `t:${lookup.missionId}/${lookup.taskId}`;
   useEffect(() => {
+    const setOutcome = (outcome: DeliveryOutcome | null) => setSnapshot({key, outcome});
     if (!api || !lookup) { setOutcome(null); return; }
     let live = true;
     const load = async () => {
@@ -29,7 +30,9 @@ export function useDeliveryOutcome(lookup: DeliveryLookup | undefined, refresh?:
       } catch (e) {
         const code = ConnectError.from(e).code;
         // No contract, or a Runner that serves no outcomes: nothing to show.
-        if (live && (code === Code.FailedPrecondition || code === Code.Unimplemented || code === Code.NotFound)) setOutcome(null);
+        if (!live) return;
+        if (code === Code.FailedPrecondition || code === Code.Unimplemented || code === Code.NotFound) setOutcome(null);
+        else setSnapshot(undefined);
       }
     };
     void load();
@@ -37,5 +40,5 @@ export function useDeliveryOutcome(lookup: DeliveryLookup | undefined, refresh?:
     return () => { live = false; clearInterval(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, key, refresh]);
-  return outcome;
+  return snapshot?.key === key ? snapshot.outcome : undefined;
 }

@@ -4,6 +4,7 @@ The chat replaces the agent's own terminal interface, so everything you would
 do there — answer, approve, steer, stop — is here, plus a clearer view of what
 it did.
 
+- [Are we done?](#are-we-done)
 - [Send, steer and stop](#send-steer-and-stop)
 - [Hand off to another conversation](#hand-off-to-another-conversation)
 - [Have another agent review the work](#have-another-agent-review-the-work)
@@ -13,6 +14,14 @@ it did.
 - [What it costs](#what-it-costs)
 - [Reuse your prompts and snippets](#reuse-your-prompts-and-snippets)
 - [Peek without leaving the page](#peek-without-leaving-the-page)
+
+## Are we done?
+
+The strip under the coding chat header shows the status, completed steps and next action. Open it to see the **Definition of done**. For example, **Needs you · 1/4 · Rebuild Codefly** means one outcome is complete and you have a manual step. A finished turn or successful command alone cannot complete the checklist.
+
+Lazybox asks the agent to maintain a versioned **Definition of done** TODO list for this conversation. Ordinary checkmarks are reported by the agent or edited by you. A step starting with `You:` calls out your part. Exact rows such as `Merge org/cli#1473` and `Checks pass on org/cli#1473` follow the workspace’s tracked GitHub status. Ready to merge still leaves the merge open. These steps grant no permissions.
+
+**Done** requires completed steps, no pending input or active work and a passing verdict on current files if a delivery contract applies. Until a checklist exists, the strip uses available conversation and delivery information. **Unconfirmed** means Lazybox lacks evidence. A new request reopens an earlier checklist until the agent updates it.
 
 ## Send, steer and stop
 

@@ -37,6 +37,7 @@ import { conversationName, currentSession } from './conversation-model';
 import { useComposeRequests } from './compose';
 import { hasAcceptedMessage, queuedMessages } from './transcript-model';
 export type { RunnerConnection } from './RunnerContext';
+import { CompletionBar } from './CompletionBar';
 import { DeliveryVerdict } from './DeliveryVerdict';
 import { useDeliveryOutcome } from './useDeliveryOutcome';
 import './style.css';
@@ -257,7 +258,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
     requestAnimationFrame(() => { const box = composer.current; if (box) { box.focus(); box.setSelectionRange(next.length, next.length); box.scrollTop = box.scrollHeight; } });
   };
   useComposerOffers(canCompose && !sending && !assistant ? sessionID : '', text => addToDraft(text, HANDOVER_NOTICE));
-  useSharedRuns(api, assistant ? '' : sessionID, session?.conversationId || session?.id || '', (claimedFor, command, view) => {
+  const activeCommands = useSharedRuns(api, assistant ? '' : sessionID, session?.conversationId || session?.id || '', (claimedFor, command, view) => {
     const text = composeRunMessage(command, view);
     if (claimedFor === sessionID && !sending) { addToDraft(text, `“${command.title}” was shared from your terminal. Review it, add what you want, and send.`); return; }
     // The view moved on after the claim: keep the run in that conversation's draft.
@@ -943,6 +944,9 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
                 onNewSession={newSession} onClose={() => void close()} onDelete={() => session && void deletion.remove(session, newSession)} activity={activity} models={slash.models} extra={chatReview.menuItems}/>}/>
             : <SessionHeader agentName={agentName} session={session} sessionID={sessionID} title={title} status={status} model={model.active} inspection={inspection}
               accountName={shownAccount} lifecycle={<>{detailButton}{lifecycle}</>}/>}
+          {purpose === 'coding' && session && session.id === sessionID && <CompletionBar key={sessionID} session={session}
+            running={workingTurn || sending} commands={activeCommands} delivery={delivery} disconnected={disconnected || !!refreshError}
+            requestedAt={conversation.findLast(m => m.type === 'operation_accepted' && !m.origin)?.at || 0}/>}
           {talking && <TalkControls key={sessionID} pending={pendingTalkRequest} workspace={voiceWorkspace} speaker={speaker} sessionID={sessionID} store={viewState} busy={workingTurn}
             send={text => send(undefined, text)} exit={() => setTalkSession('')}
             expanded={talkHistory} expand={() => setTalkHistory(value => !value)} reply={talkReply.text} ended={talkReply.cursor}/>}

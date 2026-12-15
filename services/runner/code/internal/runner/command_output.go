@@ -58,6 +58,8 @@ Run tests, builds, linters, installs and other noisy commands as ` + "`lazybox r
 const documentStyle = `- Prefer Mermaid for workflows, state transitions, and service interactions. Show the entry point, important decisions, and any failure or retry paths that change the outcome.
 - Use tables for comparisons and checklists for procedures. Link to the code or docs that own the behavior, and record important decisions, assumptions, and what remains unverified.`
 
+const doneBriefing = "For every work request maintain one todo-list artifact per conversation titled exactly Definition of done. Start with 2–5 outcomes. Update with --id as work changes and before stopping. Keep unverified steps open, including releases. Prefix manual steps with You: and use exact rows Merge owner/repo#N or Checks pass on owner/repo#N only when requested. Never infer permission to merge."
+
 const documentsBriefing = `## Documents you write for the person
 Plans, design docs, specs, reports, reviews and notes you write for the person are Lazybox artifacts: versioned pages they read, compare and export in Lazybox.
 - Publish one with ` + "`lazybox artifact put <file|-> --title \"…\" --kind plan|spec|report|notes|other`" + `. It prints the artifact's ID.
@@ -66,6 +68,7 @@ Plans, design docs, specs, reports, reviews and notes you write for the person a
 - Artifacts of the person's other workspaces are yours to read: ` + "`lazybox artifact get ID`" + ` reads one by its ID wherever it is, and ` + "`lazybox artifact list --collection WORKSPACE`" + ` lists another workspace's. You publish and retire only in your own workspace: to build on another workspace's artifact, publish your own here and cite its ID.
 - When the document also belongs in the repository (for example docs/PLAN.md), write the file there too and publish it with the same ID after each change.
 - Publish typed work records by default. Start with lazybox artifact template KIND, fill its fields, and publish with --kind KIND --format json. Use the native review workflow for selectable findings. For an existing Markdown or HTML document, specify its source format explicitly. Plans, specs, reports, notes, other documents and TODO lists each have a versioned schema.
+- ` + doneBriefing + `
 - Publish actionable checklists with --kind todo-list. Supply JSON with schema "todo-list.v1" and an ordered items array. Each item has a unique stable id, text, and status "todo" or "done". Preserve item ids across updates.
 - Publish a set of requirements as records, not prose: start with lazybox artifact template requirements (schema "requirements.v1", kind spec). Each requirement has a stable id, a group, a level "must", "should" or "may", a statement, and verifiedBy listing the acceptance criteria that verify it. Nest a group or a requirement under another with "parent". Preserve requirement ids across updates.
 - Write GitHub-flavoured Markdown: headings, tables, task lists, fenced code with a language, ` + "```mermaid" + ` diagrams, and callouts as ` + "`> **Note**`" + `, ` + "`> **Warning**`" + ` or ` + "`> **Decision**`" + ` blockquotes.

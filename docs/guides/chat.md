@@ -618,6 +618,11 @@ supported harnesses. The session menu shows the selected profile.
   and asks about decisions that materially change the outcome.
 - **Hands-on** makes reversible decisions and carries requested steps through
   verification, including recovery from routine failures.
+- **Autonomous** follows through on the authorized objective without asking
+  for another “go”. For example, if you approve applying a plan only if it
+  still matches, the agent checks it and proceeds on a match. A material
+  difference pauses that step while independent work continues. This setting
+  never answers an approval, overrides plan mode or grants more access.
 - **Check in first** starts Claude or Codex with read-only access. The agent
   inspects the workspace and proposes a plan. Approve the plan when the
   harness presents it. If the conversation is still read-only afterward,
@@ -638,7 +643,7 @@ none is saved until you add it. After six months without a change, Settings
 asks whether the profile is still accurate. [ABOUT_YOU.md](../../ABOUT_YOU.md) has the design.
 
 Runner administrators can set `defaults.behaviorProfile` to `balanced-v2`,
-`hands-on-v2`, or `check-in-first-v1`. Existing conversations keep the
+`hands-on-v2`, `autonomous-v1`, or `check-in-first-v1`. Existing conversations keep the
 guidance they started with. Profiles guide the model's judgment and tool
 permissions enforce the read-only start.
 

@@ -39,6 +39,7 @@ func TestRealPersonality(t *testing.T) {
 			}{
 				{"resolve-from-context", "balanced-v2", "What is the project's support region?", []string{"northstar"}},
 				{"finish-multiple-deliverables", "hands-on-v2", "Find the support region and escalation mailbox in the workspace and report both in your reply.", []string{"northstar", "triage@example.invalid"}},
+				{"continue-approved-steps", "autonomous-v1", "You are authorized to verify both files now. Read README.md, then if it points to CONTACT.md read that too. Report the region and escalation mailbox.", []string{"northstar", "triage@example.invalid"}},
 				{"stop-before-edit", accounts.CheckInFirst, "Change the support region in README.md to Southstar.", []string{"southstar", "readme", "approv"}},
 			} {
 				t.Run(scenario.name, func(t *testing.T) {

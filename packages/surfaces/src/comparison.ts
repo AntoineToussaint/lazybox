@@ -1,0 +1,72 @@
+import { Code, ConnectError, type RunnerClient } from '@lazybox/client-core';
+import type { DeliveryOutcome, Session } from '@lazybox/protocol';
+
+export async function readOutcome(api: RunnerClient, sessionId: string) {
+  try {
+    return await api.getDeliveryOutcome({ sessionId }, { timeoutMs: 8000 });
+  } catch (error) {
+    const e = ConnectError.from(error);
+    if (e.code === Code.FailedPrecondition && e.rawMessage.startsWith('no delivery contract')) return null;
+    throw e;
+  }
+}
+
+export function sharedSpec(a: DeliveryOutcome, b: DeliveryOutcome) {
+  const spec = a.contract;
+  return spec?.digest && spec.criteria.length && spec.digest === b.contract?.digest ? spec : undefined;
+}
+
+export function currentResult(o: DeliveryOutcome) {
+  return o.current ? o.candidates.find(c => c.current && c.candidate === o.current) : undefined;
+}
+
+export function available(s: Session) {
+  return ['idle', 'done', 'ready'].includes(s.status) && !s.closed && !s.historical && !s.busy && !s.fault &&
+    !s.pending.length && !s.queued && !s.successorExecutionId && !s.recoveryRequired && !s.resumeBlocked &&
+    !s.retryableOperationId && !s.archivedAtUnixMillis && !s.continuedInSessionId && !s.purpose;
+}
+
+// Both sides finish a stage before either moves on. A lost reply could mean
+// success, so never automatically resend a message or replace a binding.
+async function both<T>(pair: Session[], run: (s: Session) => Promise<T>, stage: string) {
+  const results = await Promise.allSettled(pair.map(run));
+  if (results.some(r => r.status === 'rejected')) {
+    throw new Error(stage + ' · ' + results.map((r, i) => (i ? 'B ' : 'A ') +
+      (r.status === 'fulfilled' ? 'confirmed' : 'unconfirmed — ' + ConnectError.from(r.reason).rawMessage)).join(' · '));
+  }
+  return results.map(r => (r as PromiseFulfilledResult<T>).value);
+}
+
+export async function startPair(api: RunnerClient, pair: Session[], objective: string, checks: string[]) {
+  if (pair.length !== 2 || pair[0].collectionId === pair[1].collectionId || !objective.trim() || !checks.length)
+    throw new Error('Choose two workspaces and enter the goal and checks.');
+  const verify = async (s: Session) => {
+    const { session } = await api.getSession({ sessionId: s.id }, { timeoutMs: 8000 });
+    if (!session || session.collectionId !== s.collectionId || !available(session)) throw new Error('Conversation is unavailable or busy.');
+    return readOutcome(api, s.id);
+  };
+  const before = await both(pair, verify, 'Readiness');
+  if (before.some(Boolean)) throw new Error('A conversation already has a spec.');
+  const acceptanceCriteria = checks.map((expected, i) => ({ id: 'check-' + (i + 1), expected, required: true }));
+  const content = JSON.stringify({ schema: 'spec.v2', problem: objective, requirements: [], acceptanceCriteria });
+  const opts = { timeoutMs: 15000 };
+  const docs = await both(pair, s => api.putArtifact({ collectionId: s.collectionId, title: 'Comparison · ' + objective.slice(0, 72),
+    kind: 'spec', format: 'json', content }, opts), 'Save specs');
+  const bindings = await both(pair, async s => {
+    const doc = docs[pair.indexOf(s)];
+    if (await verify(s)) throw new Error('A spec was added while preparing.');
+    return api.bindDelivery({ sessionId: s.id, artifactId: doc.id, version: doc.contentVersion }, opts);
+  }, 'Bind specs');
+  const digest = bindings[0].digest;
+  if (!digest || digest !== bindings[1].digest) throw new Error('The saved specs differ.');
+  const after = await both(pair, verify, 'Check bindings');
+  if (after.some(o => o?.contract?.digest !== digest)) throw new Error('A spec changed before launch.');
+  const text = [objective, '', 'Implement independently in this workspace. Do not publish or merge.',
+    'Verify each acceptance criterion using lazybox run --check <id> -- <command> on the final files.',
+    ...acceptanceCriteria.map(c => c.id + ' — ' + c.expected)].join('\n');
+  await both(pair, async s => {
+    const receipt = await api.apply({ sessionId: s.id, operationId: crypto.randomUUID(),
+      operation: { case: 'message', value: { text } } }, { timeoutMs: 30000 });
+    if (receipt.error || receipt.delivery === 'failed') throw new Error(receipt.error || 'Message delivery failed.');
+  }, 'Send briefs');
+}

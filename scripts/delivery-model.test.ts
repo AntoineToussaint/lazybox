@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import type { DeliveryOutcome } from '@lazybox/protocol';
 import { blocking, deliveryOutcomeMarkdown, evidenceLine, headline, resolved, specName, summary } from '../packages/surfaces/src/delivery-model.ts';
 
+import { Code, ConnectError } from '@lazybox/client-core';
+import { currentResult, sharedSpec, startPair } from '../packages/surfaces/src/comparison.ts';
+
 const criterion = (id: string, state: string, required = true, evidence: object[] = []) => ({ id, expected: `${id} works`, required, state, evidence });
 const outcome = (fields: object) => ({ contract: { artifactId: 'spec-catalog', version: 3, digest: 'd', schema: 'spec.v2', criteria: [] }, attempt: 'a', conversationId: 'c', missionId: '', taskId: '', current: 'candidate:2', decision: '', candidates: [], ...fields }) as unknown as DeliveryOutcome;
 
@@ -44,4 +47,59 @@ test('a published verdict snapshot reads as a document per candidate', () => {
   assert.match(md, /## Blocked on the workspace files when published \(abcdef12\)/);
   assert.match(md, /\| \*\*api\*\*: reads \\\| writes \| not run \| — \|/);
   assert.match(md, /\| \*\*generate\*\* \(optional\): exists \| blocked \| blocked run:e\/1 \(exit 1\), output no longer kept \|/);
+});
+
+test('comparison requires matching spec contents and the current candidate', () => {
+  const spec = { digest: 'abc', criteria: [criterion('api', 'passed')] };
+  const a = outcome({ contract: spec, candidates: [{ current: true, candidate: 'old' }] });
+  assert.equal(sharedSpec(a, outcome({ contract: { ...spec, digest: 'xyz' } })), undefined);
+  assert.equal(sharedSpec(a, outcome({ contract: { ...spec, artifactId: 'another' } })), spec);
+  assert.equal(currentResult(a), undefined);
+});
+
+test('a partial binding never starts either implementation, and a retry preserves the first binding', async () => {
+  const pair = ['a','b'].map(id => ({ id, collectionId: id, status: 'done', pending: [] }));
+  let saved = 0, sent = 0, bound = false;
+  const api = {
+    getSession: ({ sessionId }: {sessionId: string}) => ({ session: pair.find(s => s.id === sessionId) }),
+    getDeliveryOutcome: ({ sessionId }: {sessionId: string}) => {
+      if (bound && sessionId === 'a') return outcome({});
+      throw new ConnectError('no delivery contract', Code.FailedPrecondition);
+    },
+    putArtifact: () => ({ id: String(++saved), contentVersion: 1 }),
+    bindDelivery: ({ sessionId }: {sessionId: string}) => {
+      if (sessionId === 'b') throw new Error('save failed');
+      bound = true;
+      return { digest: 'd' };
+    },
+    apply: () => sent++,
+  };
+  const run = () => startPair(api as never, pair as never, 'Implement', ['Compiles']);
+  await assert.rejects(run, /A confirmed.*B unconfirmed.*save failed/);
+  await assert.rejects(run, /already has a spec/);
+  assert.equal(saved, 2);
+  assert.equal(sent, 0);
+});
+
+test('a failed receipt identifies the affected side without resending the other brief', async () => {
+  const pair = ['a', 'b'].map(id => ({ id, collectionId: id, status: 'done', pending: [] }));
+  const bound = new Set<string>(), sent: string[] = [];
+  const api = {
+    getSession: ({ sessionId }: {sessionId: string}) => ({ session: pair.find(s => s.id === sessionId) }),
+    getDeliveryOutcome: ({ sessionId }: {sessionId: string}) => {
+      if (bound.has(sessionId)) return outcome({});
+      throw new ConnectError('no delivery contract', Code.FailedPrecondition);
+    },
+    putArtifact: () => ({ id: 'doc', contentVersion: 1 }),
+    bindDelivery: ({ sessionId }: {sessionId: string}) => {
+      bound.add(sessionId);
+      return { digest: 'd' };
+    },
+    apply: ({ sessionId }: {sessionId: string}) => {
+      sent.push(sessionId);
+      return { delivery: sessionId === 'b' ? 'failed' : 'sent' };
+    },
+  };
+  await assert.rejects(startPair(api as never, pair as never, 'Implement', ['Compiles']), /A confirmed.*B unconfirmed.*Message delivery failed/);
+  assert.deepEqual(sent, ['a','b']);
 });

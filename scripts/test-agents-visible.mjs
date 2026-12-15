@@ -374,6 +374,47 @@ try {
   await expect(agents.locator('.agent-row').first()).toBeFocused();
 
   assert.equal(f.mutations.filter(m => ['Apply', 'OpenSession', 'CloseSession', 'DeleteConversation'].includes(m.method)).length, 0, 'nothing started, stopped, answered or deleted an agent');
+  // Only explicit Start both can send work, on this isolated pair.
+  for (const collectionId of ['alpha','beta']) f.sessions.push({...base, collectionId, id: 'pair-'+collectionId, title: 'Try '+collectionId, status: 'done'});
+  const docs = [], bound = new Set(), sent = [];
+  const contract = {title: 'Comparison', digest: 'same', criteria: [{id:'check-1', expected:'Compiles', required:true}]};
+  await page.route('**/GetDeliveryOutcome', route => {
+    const {sessionId} = route.request().postDataJSON();
+    if (!bound.has(sessionId)) return route.fulfill({status:400,json:{code:'failed_precondition',message:'no delivery contract'}});
+    const current = sessionId === 'pair-alpha';
+    return route.fulfill({json:{contract,current:'latest',candidates:[{current,candidate:current?'latest':'old',verdict:'passed',criteria:[{id:'check-1',state:'passed'}]}]}});
+  });
+  await page.route('**/PutArtifact', route => {
+    const doc = route.request().postDataJSON();
+    docs.push(doc);
+    return route.fulfill({json:{id:doc.collectionId,contentVersion:1}});
+  });
+  await page.route('**/BindDelivery', route => {
+    bound.add(route.request().postDataJSON().sessionId);
+    return route.fulfill({json:{digest:contract.digest}});
+  });
+  await page.route('**/Apply', route => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({json:{}});
+  });
+  await page.reload();
+  await agents.getByRole('button',{name:'Compare implementations'}).click();
+  const compare = page.getByRole('dialog',{name:'Compare implementations'});
+  await compare.getByLabel('Conversation A').selectOption('pair-alpha');
+  await expect(compare.getByLabel('Conversation B').locator('option[value="review-session"]')).toBeDisabled();
+  await compare.getByLabel('Conversation B').selectOption('pair-beta');
+  await compare.getByLabel('Shared objective').fill('Build the parser');
+  await compare.getByLabel('Acceptance checks').fill('Compiles');
+  assert.equal(sent.length,0);
+  await compare.getByText('Start both').click();
+  await expect(compare).toContainText('Both briefs sent');
+  await expect(compare).toContainText('Earlier files only');
+  await expect(compare.locator('td')).toHaveText(['passed','—']);
+  assert.equal(docs.length,2);
+  assert.equal(docs[0].content,docs[1].content);
+  assert.deepEqual(sent.map(s=>s.sessionId).sort(),['pair-alpha','pair-beta']);
+  assert.equal(sent[0].message.text,sent[1].message.text);
+  await compare.getByText('Close',{exact:true}).click();
   await drainPageErrors(errors);assert.deepEqual(errors, []);
   console.log('PASS agents visible: Workspaces above Agents in dark/light at 1440 and 1024, no scrolling tab strip, no pin over an age, a full-height background; every workspace lists its conversations with status and age, folds and remembers; Priority/By workspace, folded counts, unread dots, nested sub-agents, j/k/Space/Enter, filter as you type; one conversation menu in order with Delete last; rename, mark read, pin kept by the Runner and shown on the phone, open beside, archive confirmed and deletion undone; the Inbox opens the Agents panel. Fake Runner.');
 } finally { await browser?.close(); await server.close(); await f.close(); }

@@ -19,6 +19,7 @@ import { LiveIndicator } from './LiveIndicator';
 import { GitHubInboxSections, useGitHubInboxCount } from './Mailbox';
 import { PullRequestInboxSection, usePullInboxCount } from './PullRequestInbox';
 import type { ViewTarget } from './workspace-model';
+import { ImplementationComparison } from './ImplementationComparison';
 import './agents-panel.css';
 
 const read = <T,>(store: ViewStateStore | undefined, name: string, fallback: T): T => { try { const value = JSON.parse(readPreference(store, name) || 'null'); return value ?? fallback; } catch { return fallback; } };
@@ -42,6 +43,7 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
   const grouping: Grouping = savedGrouping === 'runner' && !inbox.multi ? 'priority' : savedGrouping;
   const [folded, setFolded] = useState<string[]>(() => strings(read<unknown>(viewState, 'agents.folded', ['idle'])));
   const [expanded, setExpanded] = useState<string[]>([]);
+  const [comparing, compare] = useState(false);
   const [filter, setFilter] = useState('');
   const [scope, setScope] = useState<AttentionState>();
   const clearFilters = () => { setScope(undefined); setFilter(''); };
@@ -172,6 +174,9 @@ export function AgentsPanel({ collections, target, viewState, onShowSession }: {
         <input ref={filterInput} type="search" aria-label="Filter agents" placeholder="Filter agents" autoComplete="off" spellCheck={false} value={filter} onChange={event => setFilter(event.target.value)}/>
         {filter && <button type="button" className="icon-button agents-filter-clear" aria-label="Clear filter" title="Clear (Esc)" onClick={() => { setFilter(''); filterInput.current?.focus(); }}><Icon name="close" size={11}/></button>}
       </label>
+      <button aria-label="Compare implementations" onClick={() => compare(true)}>Compare</button>
+      {comparing && <ImplementationComparison collections={collections} close={() => compare(false)}
+        open={s => onShowSession?.({ collectionId: s.collectionId, sessionId: s.id, commandId: '' })}/>}
       <button className="icon-button agents-mark-all" aria-label="Mark all as read" title={unread.length ? `Mark ${unread.length} as read` : 'Nothing to mark as read'} disabled={!unread.length} onClick={markAll}><Icon name="checkAll" size={14}/></button>
     </header>
     <div className="agents-toolbar">

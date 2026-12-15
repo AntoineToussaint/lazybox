@@ -92,6 +92,25 @@ their logs stay on disk, unread. See
 
 You can hold any conversation to a delivery spec, mission or not.
 
+### Compare two implementations
+
+In **Agents → Compare**, choose conversations in two separate workspaces on
+the current Runner. Start with the same repositories and base commits. Existing
+edits and conversation history still affect the result.
+
+For a new comparison, choose two idle conversations without bound specs.
+Enter an objective and one acceptance check per line. **Start both** saves
+identical specs, binds each conversation and sends the same brief to both.
+Both turns use their existing permissions and may incur charges. If one side
+fails, inspect both conversations before retrying. Specs already saved remain
+available and a message already delivered keeps running.
+
+To revisit results, select the pair again. Matching spec contents unlock a
+side-by-side view of current checks and their evidence. Earlier results stay
+out of the comparison after edits. The view refreshes every ten seconds while
+visible. Open either conversation to inspect the work. You choose which
+implementation to keep.
+
 ### Naming delivery criteria
 
 A structured spec can use `spec.v2` to give each acceptance criterion a stable ID and mark it required or optional. Start from `lazybox artifact template delivery-spec` and publish it with `lazybox artifact put spec.json --title "…"` (the Runner recognizes the schema). The artifact reader lists each criterion by ID and requirement level.

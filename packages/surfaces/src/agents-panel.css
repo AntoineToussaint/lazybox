@@ -107,3 +107,14 @@
 .workspace-shell .agent-counts button:hover,.workspace-shell .agent-counts button[aria-pressed=true]{background:var(--surface-selected);border-color:var(--accent)}
 @container (max-width:235px){.agent-counts button>span:last-child{display:none}}
 .agent-workspace-warning{display:block;color:var(--warning,var(--text));font-size:calc(11px * var(--text-scale));overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.implementation-comparison{width:min(650px,90vw);max-height:85dvh;overflow:auto;box-sizing:border-box;background:var(--surface);border:1px solid var(--line);border-radius:14px;color:var(--text);padding:20px;font-size:calc(14px * var(--text-scale));white-space:normal;overflow-wrap:anywhere}
+.implementation-comparison::backdrop{background:#0007}
+.implementation-comparison header,.comparison-side{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-bottom:12px}
+.implementation-comparison header strong{font-size:1.2em}
+.implementation-comparison select{flex:1;min-width:0}
+.implementation-comparison label{display:grid;gap:5px;margin:14px 0}
+.implementation-comparison textarea{width:100%;resize:vertical;box-sizing:border-box}
+.implementation-comparison table{table-layout:fixed;width:100%;border-collapse:collapse;margin:16px 0}
+.implementation-comparison :is(th,td,caption){border-bottom:1px solid var(--line);padding:9px;text-align:left;vertical-align:top}
+.implementation-comparison summary{cursor:pointer;color:var(--accent)}
+.implementation-comparison .primary{margin-right:8px}

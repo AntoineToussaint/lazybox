@@ -97,7 +97,8 @@ export async function stopDev(lock, beforeStop, wait = delay, log = message => c
       if (error.code !== 'ENOENT') throw error;
     });
     if (owner && JSON.parse(owner).pid !== pid) throw new Error('Another Dev launcher acquired the lock during shutdown');
-    if (waited && waited % 10_000 === 0) log(`[Dev] Still waiting for the running Dev to stop (launcher pid ${pid}, ${waited / 1000} s). Its Runner is ended after 20 s; agents keep running.`);
+    if (waited >= 60_000) throw new Error(`Dev launcher pid ${pid} still owns the launch lock after 60 s. The shutdown request remains pending. Check Dev’s startup log before retrying the update.`);
+    if (waited && waited % 10_000 === 0) log(`[Dev] Still waiting for the running Dev to stop (launcher pid ${pid}, ${waited / 1000} s). Agents keep running in session hosts.`);
     await wait(100);
   }
   return control;

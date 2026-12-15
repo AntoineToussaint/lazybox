@@ -518,3 +518,16 @@ test('a refused Dev shutdown leaves the watched checkout on its previous revisio
   assert.match(lines.join('\n'), /no ready control receipt/);
   assert.equal(f.git(f.home, 'rev-parse', 'HEAD'), before);
 });
+
+test('an older unresponsive launcher cannot stall the update forever', async t => {
+  const f = await fixture(t), lock = join(f.root, 'launch.lock');
+  await mkdir(lock);
+  await writeFile(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid }));
+  await writeFile(join(lock, 'control.json'), JSON.stringify({ nonce: randomUUID(), source: f.home }));
+  let elapsed = 0;
+  await assert.rejects(stopDev(lock, undefined, async ms => {
+    elapsed += ms;
+    assert.ok(elapsed <= 60_000, 'no deadline');
+  }, () => {}), new RegExp('launcher pid ' + process.pid + '.*60 s'));
+  await fs.promises.access(join(lock, 'owner.json'));
+});

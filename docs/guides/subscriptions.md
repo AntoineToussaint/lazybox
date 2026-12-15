@@ -152,6 +152,14 @@ Personal resets at 6:00 PM*), and the limit card, the session menu and new
 conversations offer **Switch automatically**. Turning the extension off stops
 it at the next limit, for running conversations too.
 
+Lazybox rechecks capacity before stopping the current agent. If every
+replacement has reached its limit during preparation, the conversation
+stays on the current account and shows the limit. You can choose another
+subscription or wait for the reset. If capacity disappears while the old
+agent is already shutting down and no replacement starts, **Resume** opens
+the same provider conversation in a new process. Check the results of
+interrupted sub-agents before asking it to continue.
+
 The extension asks for Codex and Claude. For Claude, its sheet says plainly
 that Anthropic's terms may not allow moving between Claude subscriptions to
 keep working past a usage limit; remove `switch:claude` from its

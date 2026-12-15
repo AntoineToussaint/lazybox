@@ -59,6 +59,7 @@ type session struct {
 	mu                 sync.Mutex
 	adapter            Adapter
 	current            agent.Session
+	currentClosed      bool // switch closed the old writer but no replacement opened
 	open               agent.Open
 	profile            accounts.Profile
 	ctx                context.Context
@@ -355,13 +356,19 @@ func (s *session) run() {
 	defer close(s.events)
 	for {
 		s.mu.Lock()
-		native, attempt := s.current, s.attemptCtx
+		native, attempt, closed := s.current, s.attemptCtx, s.currentClosed
 		s.mu.Unlock()
+		if closed {
+			// Do not drain stale activity from a stopped attempt. Resume must
+			// continue the conversation in a new process, not try to reattach.
+			s.emit(agent.Event{Type: "process_exit", Status: "exited", Text: "native process exited during subscription switch"})
+			return
+		}
 		ev, err := native.Receive(attempt)
 		if err != nil {
 			// A switch the person asked for closed this attempt: read the next.
 			s.mu.Lock()
-			switched := s.current != native
+			switched := s.current != native || s.currentClosed
 			s.mu.Unlock()
 			if switched && s.ctx.Err() == nil {
 				continue
@@ -382,7 +389,7 @@ func (s *session) run() {
 			return
 		}
 		s.mu.Lock()
-		if s.current != native {
+		if s.current != native || s.currentClosed {
 			// Read from an attempt that was switched away meanwhile.
 			s.mu.Unlock()
 			continue
@@ -715,6 +722,22 @@ func (s *session) switchLocked(reason, modelLimit string, candidates []accounts.
 		lost, known := s.connectorsLost(p.ID)
 		ready = append(ready, prepared{p, open, lost, known})
 	}
+	// Resolving credentials and checking connectors can take long enough
+	// for a usage refresh to disqualify every candidate. Check again before
+	// committing to stop the old process, as well as before each new open.
+	if !requested && len(ready) > 0 {
+		now := time.Now()
+		eligible := ready[:0]
+		for _, candidate := range ready {
+			if s.adapter.State.Eligible(candidate.profile.ID, now, modelLimit) {
+				eligible = append(eligible, candidate)
+			}
+		}
+		if len(eligible) == 0 {
+			return errors.New("no enabled subscription has available capacity; authenticate or wait for reset")
+		}
+		ready = eligible
+	}
 	if len(ready) == 0 {
 		return fmt.Errorf("subscription rotation failed: %s", strings.TrimSpace(fmt.Sprint(errors.Join(failures...))))
 	}
@@ -732,6 +755,7 @@ func (s *session) switchLocked(reason, modelLimit string, candidates []accounts.
 	if err := s.current.Close(); err != nil {
 		return fmt.Errorf("old provider did not close cleanly: %w", err)
 	}
+	s.currentClosed = true
 	carrier, carries := s.adapter.Native.(agent.SessionCarrier)
 	for _, candidate := range ready {
 		p, open := candidate.profile, candidate.open
@@ -773,6 +797,7 @@ func (s *session) switchLocked(reason, modelLimit string, candidates []accounts.
 		prompt := s.handoffPrompt(true)
 		s.attempt++
 		s.current = native
+		s.currentClosed = false
 		s.refused, s.stoppedAt = nil, nil
 		s.replayed = nil // A new native session: its lines are not the replayed one.
 		s.attemptCtx, s.attemptCancel = attempt, stop

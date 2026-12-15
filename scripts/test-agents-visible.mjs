@@ -434,6 +434,13 @@ try {
   await expect(compare).toContainText('Both briefs sent');
   await expect(compare).toContainText('Earlier files only');
   await expect(compare.locator('td')).toHaveText(['passed','—']);
+  await page.route('**/ListWorkspaceChanges', route => route.fulfill({json:{repositories:[{member:'parser',files:[{path:'parse.ts'}],committed:[{path:'parse.ts'}]}]}}));
+  await page.route('**/ListReviewComments', route => route.fulfill({json:{comments:[{disposition:'sent'},{disposition:'resolved'}]}}));
+  await page.route('**/GetTelemetry', route => route.fulfill({json:{groups:route.request().postDataJSON().execution === 'pair-alpha' ? [{nanos:'2500000000',unpriced:'1'}] : []}}));
+  await compare.getByRole('button',{name:'Compare files, reviews and cost'}).click();
+  await expect(compare.getByRole('row',{name:/Estimated cost/}).locator('td')).toHaveText(['Execution · $2.50 (partial)','Execution · Unknown']);
+  await expect(compare.getByRole('row',{name:/Unresolved workspace/}).locator('td')).toHaveText(['1','1']);
+  await expect(compare.getByText('1 changed',{exact:true})).toHaveCount(2);
   assert.equal(docs.length,2);
   assert.equal(docs[0].content,docs[1].content);
   assert.deepEqual(sent.map(s=>s.sessionId).sort(),['pair-alpha','pair-beta']);

@@ -111,6 +111,13 @@ out of the comparison after edits. The view refreshes every ten seconds while
 visible. Open either conversation to inspect the work. You choose which
 implementation to keep.
 
+Choose **Compare files, reviews and cost** for a timestamped snapshot. Files
+and unresolved comments cover each entire workspace. Estimated cost covers
+the conversation or the current execution when there is no conversation ID.
+Partial totals exclude missing prices or records. The elapsed time covers
+the latest turn only. Use **Refresh snapshot** to read these values again.
+They are context for your decision and do not affect acceptance checks.
+
 ### Naming delivery criteria
 
 A structured spec can use `spec.v2` to give each acceptance criterion a stable ID and mark it required or optional. Start from `lazybox artifact template delivery-spec` and publish it with `lazybox artifact put spec.json --title "…"` (the Runner recognizes the schema). The artifact reader lists each criterion by ID and requirement level.

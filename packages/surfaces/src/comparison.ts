@@ -1,3 +1,5 @@
+import { usageBreakdown, dollars } from './usage-model';
+import { durationLabel } from './tool-activity';
 import { Code, ConnectError, type RunnerClient } from '@lazybox/client-core';
 import { humanError } from './human-error';
 import type { DeliveryOutcome, Session } from '@lazybox/protocol';
@@ -70,4 +72,31 @@ export async function startPair(api: RunnerClient, pair: Session[], objective: s
       operation: { case: 'message', value: { text } } }, { timeoutMs: 30000 });
     if (receipt.error || receipt.delivery === 'failed') throw new Error(receipt.error || 'Message delivery failed.');
   }, 'Send briefs');
+}
+
+// Workspace files and comments span conversations. Keep these supplemental
+// reads separate from evidence bound to a specific candidate and spec.
+export async function comparisonSnapshot(api: RunnerClient, session: Session, signal: AbortSignal) {
+  const options = { signal, timeoutMs: 10000 };
+  const collectionId = session.collectionId;
+  const [changes, review, usage] = await Promise.allSettled([
+    api.listWorkspaceChanges({ collectionId }, options),
+    api.listReviewComments({ collectionId }, options),
+    api.getTelemetry(session.conversationId ? { conversation: session.conversationId } : { execution: session.id }, options),
+  ]);
+  const repos = changes.status === 'fulfilled' ? changes.value.repositories : [];
+  const paths = new Set(repos.flatMap(repo => [...repo.files, ...repo.committed].map(file => [repo.member, file.path].filter(Boolean).join('/'))));
+  const incomplete = repos.some(repo => repo.error || repo.committedError || repo.truncated || repo.committedTruncated);
+  const comments = review.status === 'fulfilled' ? review.value.comments.filter(c => c.disposition === 'open' || c.disposition === 'sent') : undefined;
+  const groups = usage.status === 'fulfilled' ? usage.value.groups : [];
+  const cost = usageBreakdown(groups);
+  const partial = cost.incomplete || cost.unpriced.length || groups.some(g => g.nanos === undefined);
+  const root = session.agents.find(agent => agent.id === 'root');
+  const start = Number(root?.turnStartedAtUnixMillis), end = Number(root?.turnEndedAtUnixMillis);
+  return {
+    files: repos.length ? [...paths].sort() : undefined, incomplete, comments: comments?.length,
+    cost: cost.nanos === undefined ? 'Unknown' : dollars(cost.nanos) + (partial ? ' (partial)' : ''),
+    duration: start && end >= start ? durationLabel(end - start) : 'Unknown',
+    scope: session.conversationId ? 'Conversation' : 'Execution',
+  };
 }

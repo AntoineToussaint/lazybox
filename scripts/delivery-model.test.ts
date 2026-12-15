@@ -4,7 +4,7 @@ import type { DeliveryOutcome } from '@lazybox/protocol';
 import { blocking, deliveryOutcomeMarkdown, evidenceLine, headline, resolved, specName, summary } from '../packages/surfaces/src/delivery-model.ts';
 
 import { Code, ConnectError } from '@lazybox/client-core';
-import { currentResult, sharedSpec, startPair } from '../packages/surfaces/src/comparison.ts';
+import { comparisonSnapshot, currentResult, sharedSpec, startPair } from '../packages/surfaces/src/comparison.ts';
 
 const criterion = (id: string, state: string, required = true, evidence: object[] = []) => ({ id, expected: `${id} works`, required, state, evidence });
 const outcome = (fields: object) => ({ contract: { artifactId: 'spec-catalog', version: 3, digest: 'd', schema: 'spec.v2', criteria: [] }, attempt: 'a', conversationId: 'c', missionId: '', taskId: '', current: 'candidate:2', decision: '', candidates: [], ...fields }) as unknown as DeliveryOutcome;
@@ -102,4 +102,18 @@ test('a failed receipt identifies the affected side without resending the other 
   };
   await assert.rejects(startPair(api as never, pair as never, 'Implement', ['Compiles']), /A confirmed.*B unconfirmed.*Message delivery failed/);
   assert.deepEqual(sent, ['a','b']);
+});
+
+test('comparison snapshot scopes usage and preserves unknown and partial results independently', async () => {
+  const session = { collectionId: 'project', conversationId: 'c1', agents: [{id:'root',turnStartedAtUnixMillis:1000n,turnEndedAtUnixMillis:31000n}] };
+  const api = {
+    getTelemetry: async (query: unknown) => {
+      assert.deepEqual(query, { conversation: 'c1' });
+      return { groups: [{nanos: 0n, incomplete: 0n, unpriced: 0n}] };
+    },
+    listReviewComments: async () => { throw new Error('unavailable'); },
+    listWorkspaceChanges: async () => ({repositories:[{member:'app', files:[{path:'a.ts'}], committed:[], truncated:true}]}),
+  };
+  const snapshot = await comparisonSnapshot(api as never, session as never, new AbortController().signal);
+  assert.deepEqual(snapshot, {files:['app/a.ts'],incomplete:true,comments:undefined,cost:'$0',duration:'30s',scope:'Conversation'});
 });

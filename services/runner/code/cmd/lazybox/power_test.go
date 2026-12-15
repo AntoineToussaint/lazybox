@@ -817,3 +817,20 @@ func TestRunnerConnectionFailurePreservesCause(t *testing.T) {
 		}
 	}
 }
+
+func TestInboxWhileRequestDetailsAreInFlight(t *testing.T) {
+	for _, tc := range []struct {
+		session *pb.Session
+		want    string
+	}{
+		{&pb.Session{Status: "waiting_input"}, stateNeedsInput},
+		{&pb.Session{Status: "waiting_approval", Busy: true}, stateNeedsInput},
+		{&pb.Session{Status: "failed"}, stateFailed},
+		{&pb.Session{Closed: true, Fault: "native_exit_unconfirmed"}, stateEnded},
+		{&pb.Session{Historical: true, Agents: []*pb.AgentActivity{{Id: "root", Status: "interrupted"}}}, stateFailed},
+	} {
+		if got, _ := state(tc.session, time.Now()); got != tc.want {
+			t.Errorf("%v: got %s, want %s", tc.session, got, tc.want)
+		}
+	}
+}

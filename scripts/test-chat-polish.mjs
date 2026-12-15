@@ -66,7 +66,11 @@ try{
  await expect(rowStatus).toHaveText(/^Running a command · \d+s$/);
  const first=await rowStatus.textContent();await expect.poll(()=>rowStatus.textContent(),{timeout:4000}).not.toBe(first);
  await reviewShot(page, {path:'.cache/chat-polish-header.png'});
+ const running=chat.locator('.live-bar:not([data-only])');
+ await expect(running).toHaveCSS('animation-name','live-bar-arrive');
+ await expect(alphaRow).toHaveCSS('background-image',/linear-gradient/);
  await page.emulateMedia({reducedMotion:'reduce'});
+ await expect(running).toHaveCSS('animation-name','none');
  assert.equal(await header.locator('.chat-status .live-indicator').evaluate(n=>getComputedStyle(n).animationName),'none','reduced motion stops the indicator');
  await page.emulateMedia({reducedMotion:'no-preference'});
 
@@ -109,6 +113,13 @@ try{
  await message.fill('half a draft');
  await releaseFrames();
  assert.equal(await message.evaluate(n=>n.selectionStart),'half a draft'.length,'typing after a recall keeps its caret');
+ const box=chat.locator('form.composer');
+ await expect(box).toHaveCSS('box-shadow',/3px/);
+ await expect(box.locator('.send-button')).toBeEnabled();
+ await box.locator('.send-button').hover();
+ await expect(box.locator('.send-button svg')).not.toHaveCSS('transform','none');
+ await expect(message).toBeFocused();
+ await reviewShot(page,{path:'.cache/chat-polish-draft.png'});
  await message.press('ArrowUp');await expect(message).toHaveValue('half a draft','a draft is never replaced from the middle');
  await message.press('Home');await message.press('ArrowUp');await expect(message).toHaveValue('second prompt');
  await holdFrames();
@@ -139,6 +150,7 @@ try{
  await message.fill('Look at the retry loop too.');await message.press('Enter');
  await expect(message).toHaveValue('');await expect(message).toBeFocused();
  // Text another panel adds while a send is in flight (Quote in reply) waits for it: the send no longer erases it.
+ await expect(historyButton).toBeEnabled();
  f.runner.journalMessages=true;
  f.sessions[0].applyDelayMs=1500;
  await message.fill('And the timeout.');await message.press('Enter');

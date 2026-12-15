@@ -105,14 +105,27 @@
 .embedded-chat .message p{font-size:var(--chat-font-size,14px);line-height:var(--chat-line-height,1.5);color:var(--text-secondary);margin:0}
 .embedded-chat .message.notice{padding:6px 14px;margin:0 0 14px;border-left:2px solid var(--info-line)}
 .embedded-chat .message.notice p{font-size:calc(12px * var(--text-scale));line-height:1.6;color:var(--text-subtle)}
-.embedded-chat .message.operation_accepted{max-width:100%;box-sizing:border-box;padding:6px 10px;background:var(--surface-active);border:1px solid var(--accent-line-subtle);border-radius:10px;margin-bottom:16px}
+.embedded-chat .message.operation_accepted{max-width:100%;box-sizing:border-box;padding:8px 13px;background:color-mix(in srgb,var(--accent) 8%,var(--surface));border:1px solid var(--accent-line-subtle);border-radius:13px;box-shadow:inset 3px 0 color-mix(in srgb,var(--accent) 55%,transparent);margin-bottom:16px}
 /* A message steered into the running turn: a small tag in the bubble's corner, not a name over it. */
 .message.operation_accepted>.message-tag{float:right;margin:0 -6px 4px 10px;padding:1px 7px;border:1px solid var(--line-strong);border-radius:999px;color:var(--text-muted);font-size:calc(10.5px * var(--text-scale));line-height:calc(16px * var(--text-scale));cursor:help}
 .embedded-chat .empty{margin:auto;padding:50px 24px;max-width:430px}.embedded-chat .empty h2{font-size:calc(22px * var(--text-scale));letter-spacing:-.5px}.embedded-chat .empty p{font-size:calc(12px * var(--text-scale));color:var(--text-faint)}
-.embedded-chat .composer{container-type:inline-size;position:relative;margin:0 24px 24px;padding:12px 14px 10px;border:1px solid var(--line-bold);border-radius:13px;background:var(--surface-hover);box-shadow:0 3px 10px color-mix(in srgb,var(--shadow) calc(7% * var(--shadow-strength)),transparent);flex-shrink:0}
+.embedded-chat .composer{container-type:inline-size;position:relative;margin:0 24px 24px;padding:12px 14px 10px;border:1px solid var(--line-bold);border-radius:16px;background:linear-gradient(120deg,color-mix(in srgb,var(--accent) 4%,transparent),transparent 60%),var(--surface-raised);box-shadow:0 4px 16px color-mix(in srgb,var(--shadow) calc(10% * var(--shadow-strength)),transparent);flex-shrink:0}
 .embedded-chat .composer textarea{border:0;background:transparent;box-shadow:none;min-height:54px;max-height:180px;font-size:calc(13px * var(--text-scale));line-height:1.7;padding:2px;resize:vertical;outline-offset:5px;color:var(--text)}
 .embedded-chat .composer textarea::placeholder{color:var(--text-faint)}
-.embedded-chat .composer .row{margin-top:5px;gap:8px}
+.embedded-chat .composer>.row{margin-top:8px;padding-top:7px;box-shadow:inset 0 1px var(--line-subtle);gap:8px}
+.embedded-chat .composer textarea[data-agent-composer]{caret-color:var(--accent)}
+.embedded-chat .composer .composer-info-model{background:var(--surface-hover);color:var(--text-soft)}
+.embedded-chat .composer .composer-info-model:hover{background:var(--surface-active);color:var(--text)}
+.embedded-chat .composer button.send-button:enabled{box-shadow:0 2px 8px color-mix(in srgb,var(--accent) 26%,transparent)}
+.embedded-chat .composer button.send-button:enabled:hover{box-shadow:0 3px 14px color-mix(in srgb,var(--accent) 40%,transparent)}
+@media (prefers-reduced-motion:no-preference){
+  html:not([data-motion=reduce]) .embedded-chat .composer{transition:border-color 160ms,box-shadow 180ms ease-out}
+  html:not([data-motion=reduce]) .embedded-chat .composer>.row button{transition:background-color 140ms,border-color 140ms,color 140ms,box-shadow 160ms}
+  html:not([data-motion=reduce]) .embedded-chat .send-button svg{transition:transform 150ms ease-out}
+  html:not([data-motion=reduce]) .embedded-chat .send-button:enabled:hover svg{transform:translateY(-2px)}
+  html:not([data-motion=reduce]) .embedded-chat .send-button:enabled:active svg{transform:scale(.9)}
+  html:not([data-motion=reduce]) .embedded-chat .message-time{transition:opacity 120ms}
+}
 /* A chat docked beside other panels can be narrower than its controls: they wrap, never shrink
    to nothing or leave the box, and Send stays at the right edge. */
 .embedded-chat .composer .row{flex-wrap:wrap;row-gap:6px}

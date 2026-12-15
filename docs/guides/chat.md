@@ -16,6 +16,12 @@ it did.
 
 ## Send, steer and stop
 
+A highlighted border shows when the composer has focus. Once you send,
+you can type the next draft immediately. The sent prompt becomes available
+for recall when the Runner confirms delivery. The activity bar above the
+composer shows the current turn. Reduce motion in Settings → Appearance
+or your system settings to skip the transitions.
+
 - By default, `Enter` sends and `Shift+Enter` starts a new line. To send with
   `Shift+Enter`, assign it to **Send message** in **Settings → Shortcuts**. A message sent
   while the agent works is **queued** and delivered when the turn ends. Queued messages wait

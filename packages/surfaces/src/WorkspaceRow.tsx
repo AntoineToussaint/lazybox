@@ -260,7 +260,7 @@ export function WorkspaceRow({
           title={fold.folded ? `Show ${fold.count} conversations` : "Fold conversations"}
           onClick={fold.toggle}
         >
-          <Icon name={fold.folded ? "chevronRight" : "chevron"} size={13} />
+          <Icon name="chevron" size={13} />
         </button>
       )}
       {!editing && !repositoryNames.length && (

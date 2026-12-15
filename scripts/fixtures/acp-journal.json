@@ -97,6 +97,12 @@
     {
       "agentId": "root",
       "data": {
+        "files": [
+          {
+            "kind": "read",
+            "path": "/fixture/acp-workspace/README.md"
+          }
+        ],
         "id": "call-read",
         "input": {
           "file_path": "/fixture/acp-workspace/README.md",
@@ -172,6 +178,12 @@
     {
       "agentId": "root",
       "data": {
+        "files": [
+          {
+            "kind": "edit",
+            "path": "/fixture/acp-workspace/notes.txt"
+          }
+        ],
         "id": "call-edit",
         "input": {
           "content": "first line\nsecond line\n",

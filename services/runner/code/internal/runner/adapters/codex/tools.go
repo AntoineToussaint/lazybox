@@ -2,6 +2,7 @@ package codex
 
 import (
 	"encoding/json"
+	"path/filepath"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
 )
@@ -174,7 +175,39 @@ func normalizedToolCall(raw json.RawMessage, completed bool) (json.RawMessage, e
 	if len(i.CommandActions) > 0 && string(i.CommandActions) != "null" && string(i.CommandActions) != "[]" && len(i.CommandActions) <= 4096 {
 		call["actions"] = i.CommandActions
 	}
+	// Stated once, as the item starts: it names its files from then on.
+	if !completed {
+		if files := toolFiles(i.Changes, i.CommandActions, i.Cwd); len(files) > 0 {
+			call["files"] = files
+		}
+	}
 	return json.Marshal(call)
+}
+
+// toolFiles are the files an item reads or changes (agent.ToolFile): every
+// file of a change, and what Codex parsed a command as reading. They are read
+// from the whole item, whose preview may be cut.
+func toolFiles(changes, actions json.RawMessage, cwd string) []agent.ToolFile {
+	var edits []struct{ Path string }
+	_ = json.Unmarshal(changes, &edits)
+	var parsed []struct{ Type, Path string }
+	_ = json.Unmarshal(actions, &parsed)
+	files := make([]agent.ToolFile, 0, len(edits)+len(parsed))
+	for _, edit := range edits {
+		files = append(files, agent.ToolFile{Path: edit.Path, Kind: "edit"})
+	}
+	for _, action := range parsed {
+		if action.Type != "read" || action.Path == "" {
+			continue
+		}
+		// A command names a file from where it runs.
+		path := action.Path
+		if cwd != "" && !filepath.IsAbs(path) {
+			path = filepath.Join(cwd, path)
+		}
+		files = append(files, agent.ToolFile{Path: path, Kind: "read"})
+	}
+	return agent.ToolFiles(files)
 }
 
 // planToolCall is Codex's plan update in the normalized tool-call shape,

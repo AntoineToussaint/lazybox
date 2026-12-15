@@ -14,6 +14,8 @@ export const BRIDGE_PROTOCOL = 1;
 /** Every method, and the grant it needs (`do` needs do:<its action>). */
 export const bridgeMethods = {
   hello: '',
+  // The host's own sheet: the person reads and decides; a panel only asks for it to be shown.
+  'access.review': '',
   'workspaces.list': 'read:workspaces',
   'workspaces.focused': 'read:workspaces',
   'runtime.read': 'read:runtime',

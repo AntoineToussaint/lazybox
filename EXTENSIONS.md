@@ -48,8 +48,9 @@ person read.
 |---|---|---|
 | `read:workspaces` | names and repositories of the workspaces | `ListCollections` |
 | `read:sessions` | conversations: title, workspace, provider, model, status — not messages | `ListHistory` |
+| `read:subagent-files` | paths of the files the conversation’s agents read or change, relative to its working directory; never contents, and never a path that is not lexically inside that directory (no symbolic link is followed: a path is the name the agent used) | Adds touches to `ListSubagentActivity` only when `read:subagents` is also approved |
 | `read:attention` | what needs the person, as the Inbox shows it (the question or the last line) | `ListHistory` |
-| `read:subagents` | one conversation’s reported subagent relationships, status, timing, token and tool-call counts, and activity-tree truncation | `ListSubagentActivity` for one conversation |
+| `read:subagents` | one conversation’s reported subagent relationships, status, timing, token and tool-call counts, activity-tree truncation, and how many background commands that bounded activity holds (a number, never their names or output) | `ListSubagentActivity` for one conversation |
 | `read:subagent-names` | task names, which can excerpt instructions | Adds name to `ListSubagentActivity` only when `read:subagents` is also approved |
 | `read:subagent-messages` | captured assignment, progress and reply excerpts | Adds brief, detail and outcome to `ListSubagentActivity` only when `read:subagents` is also approved; initial assignment and last report may belong to earlier runs |
 | `read:commands` | a conversation's command runs: title, state, exit — not output | `ListCommands` for one conversation |
@@ -77,6 +78,15 @@ panel’s target. The frame cannot choose a conversation or obtain its credentia
 its own requests only. **No grant reads a conversation's messages, a command's
 output, a file or a terminal, changes a setting, starts arbitrary commands,
 approves anything or sees a credential** — there is no grant to ask for.
+
+**A panel may ask Lazybox to show its approval sheet, and Lazybox decides**
+(`lazybox.access.review()`, no grant). The sheet opens only while the extension
+asks for something the person has not allowed, and once for that ask while the
+panel stays open: after the person closes it, the same request leaves a notice
+with a **Review access** button in its place (`reviewRequest`,
+`extension-grants.ts`). Opening the panel again starts over. With nothing to
+decide the call does nothing. It approves nothing: the sheet opens with the
+focus on **Not now**, and allowing stays the person's click.
 
 `switch:claude` and `switch:codex` are not bridge grants: they admit no RPC to
 a panel. They are what an [account policy](#account-policy) may do, and the
@@ -607,6 +617,7 @@ command as an ordinary terminal.
 | Navigate or replace the window; open a popup or a dialog | No `allow-top-navigation`, `allow-popups`, `allow-modals` |
 | Pass for the shell, or post to the app directly | The shell wraps relayed messages; the app takes only its own frame's messages |
 | Load another extension's files, or keep a page after being turned off | A session's base is its extension's alone; sessions are revoked with the approval |
+| Raise Lazybox's approval sheet over the person's work, at will or again after they closed it | `lazybox.access.review()` opens it only for an ask that is pending, once while the panel stays open; afterwards it leaves a notice (`reviewRequest`) |
 | Approve itself, or widen its grants with an update | Approvals live in the Runner's state, of exactly what the sheet showed; a wider manifest runs with the old grants until reviewed |
 | A crafted host that widens the policy (`https://a; script-src *`) | Hosts are parsed and normalized to `scheme://host[:port]`; anything else is an error by line |
 | Reach the content server from a web page (DNS rebinding) | `Host` must be the bound address; paths are capability URLs |
@@ -739,6 +750,15 @@ command as an ordinary terminal.
   pauses for interaction. Resume in Playwright Inspector to continue. These
   modes leave the catalog thumbnails alone. Fixture terminals record commands;
   live filesystem effects, provider writes and agent jobs need separate tests.
+- Agent Theater's Footsteps map: where clusters go is a function with no page
+  (`examples/agent-theater/geometry.js`), and `scripts/theater-geometry.test.mjs`
+  holds what it promises, in `npm run test:client`: no two clusters overlap, no
+  two can be labelled alike, each lies on the map, and folders that do not fit
+  are folded into their parent. To look at the map with the paths of a real
+  conversation, which invented paths do not stand in for, run
+  `node --import tsx scripts/conversation-touches.mjs <conversation> > .cache/touches.json`,
+  then `npm run review:extensions -- agent-theater --touches .cache/touches.json`:
+  the real panel draws them and saves `agent-theater-footsteps.png`.
 - The Cost dashboard: `npm run test:cost-dashboard` (WebKit, the fake Runner
   answering six weeks of hourly usage): added and allowed through the sheet;
   the total, the delta against the period before, the tiles, the chart and the

@@ -1,14 +1,12 @@
 // A view of the existing snapshot, not a second message journal. No content is
 // retained beyond the previous poll, and opening/reconnecting never replays it.
-function createAgentNetwork(selectAgent) {
+function createAgentNetwork(selectAgent, motion) {
   const svg = document.querySelector('#network-map');
   const panel = document.querySelector('#network');
-  const motion = document.querySelector('#motion');
   const eventLabel = document.querySelector('#network-event');
   const viewport = document.querySelector('.network-viewport');
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const nodes = new Map();
-  let previous = new Map(), pending = [], paused = false, connected = true, layoutKey = '', selectedNetworkId = '', labelsEnabled = true, lastRender;
+  let previous = new Map(), pending = [], connected = true, layoutKey = '', selectedNetworkId = '', labelsEnabled = true, lastRender;
   const make = (tag, attributes = {}, parent = svg) => {
     const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
     for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
@@ -18,19 +16,14 @@ function createAgentNetwork(selectAgent) {
   const edges = make('g', { class: 'network-edges', 'aria-hidden': 'true' });
   const sprites = make('g');
   const signals = make('g', { class: 'network-signals', 'aria-hidden': 'true' });
-  const canAnimate = () => connected && !paused && !reduced.matches && panel.open && !document.hidden;
+  const canAnimate = () => connected && !motion.still() && panel.open;
   const clearSignals = () => { signals.replaceChildren(); pending = []; };
   const updateMotion = () => {
     clearSignals();
     panel.classList.toggle('still', !canAnimate());
-    motion.textContent = reduced.matches ? 'Reduced motion' : paused ? 'Resume motion' : 'Pause motion';
-    motion.disabled = reduced.matches;
-    motion.setAttribute('aria-pressed', String(paused || reduced.matches));
   };
-  motion.addEventListener('click', () => { paused = !paused; updateMotion(); });
+  motion.onChange(updateMotion);
   panel.addEventListener('toggle', updateMotion);
-  reduced.addEventListener('change', updateMotion);
-  document.addEventListener('visibilitychange', updateMotion);
   updateMotion();
 
   function centerSelected() {
@@ -110,7 +103,6 @@ function createAgentNetwork(selectAgent) {
   function renderLabels(agents, selectedId, positions) {
     for (const node of nodes.values()) node.caption.setAttribute('display', 'none');
     if (!labelsEnabled) return;
-    const overlaps = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
     const bounds = svg.getBoundingClientRect();
     const scale = Math.max(.1, Math.min(bounds.width / 900, bounds.height / 250));
     const fontSize = 11 / scale, lineHeight = 14 / scale;
@@ -122,7 +114,7 @@ function createAgentNetwork(selectAgent) {
     for (const agent of priority) {
       if (count >= 12 || (!agent.matches && agent.id !== selectedId)) continue;
       const p = positions.get(agent.id), node = nodes.get(agent.id);
-      const task = agent.label.startsWith('Unnamed agent · ') ? 'Agent · ' + agent.id.slice(-8) : short(agent.label);
+      const task = short(markName(agent.label));
       const activity = short(agent.activity);
       node.caption.style.fontSize = fontSize + 'px';
       node.caption.setAttribute('display', 'inline');
@@ -134,7 +126,8 @@ function createAgentNetwork(selectAgent) {
         { x: p.x + 25, y: p.y - 13 }, { x: p.x - w - 25, y: p.y - 13 },
         { x: p.x - w / 2, y: p.y + 24 }, { x: p.x - w / 2, y: p.y - h - 24 },
       ];
-      const box = candidates.map(candidate => ({ ...candidate, w, h })).find(candidate => candidate.x >= 4 && candidate.x + w <= 896 && candidate.y >= 4 && candidate.y + h <= 246 && !occupied.some(other => overlaps(candidate, other)));
+      const boxes = candidates.map(candidate => ({ ...candidate, w, h }));
+      const box = boxes[firstFit(boxes, { left: 4, top: 4, right: 896, bottom: 246 }, occupied)];
       if (!box) continue;
       occupied.push(box); count++;
       node.caption.setAttribute('display', 'inline');

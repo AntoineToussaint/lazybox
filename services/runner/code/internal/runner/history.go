@@ -26,6 +26,9 @@ import (
 // and a recovered read-only attempt implement the same inspection API.
 type SessionRuntime interface {
 	Snapshot() engine.Snapshot
+	// Touches are the files the agents' latest tool calls read or changed: a
+	// live view, which a conversation read from its archive does not have.
+	Touches() []agent.FileTouch
 	Apply(context.Context, agent.Operation) (agent.Receipt, error)
 	Events(context.Context, uint64) (journal.Record, error)
 	Settings() json.RawMessage
@@ -37,7 +40,8 @@ type archivedRuntime struct {
 	settings json.RawMessage
 }
 
-func (a *archivedRuntime) Snapshot() engine.Snapshot { return a.state }
+func (a *archivedRuntime) Snapshot() engine.Snapshot  { return a.state }
+func (a *archivedRuntime) Touches() []agent.FileTouch { return nil }
 func (a *archivedRuntime) Apply(context.Context, agent.Operation) (agent.Receipt, error) {
 	return agent.Receipt{}, errors.New("historical attempt is read-only; resume the conversation")
 }

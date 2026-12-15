@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BRIDGE_PROTOCOL, BridgeRefusal, bridgeMethods, createBridgeHost, grantFor, parseBridgeRequest, rateLimiter, type BridgeHandlers } from '../packages/surfaces/src/extension-bridge.ts';
 import { projectAttention, projectConversations, projectPlannedMissions, projectUsage } from '../packages/surfaces/src/extension-data.ts';
-import { describeGrant, widening, extensionHasGrant } from '../packages/surfaces/src/extension-grants.ts';
+import { describeGrant, widening, extensionHasGrant, reviewRequest } from '../packages/surfaces/src/extension-grants.ts';
 import { extensionPanelLinks } from '../packages/surfaces/src/extension-panels.ts';
 
 test('panel discovery follows runnable extension state and keeps every panel identity', () => {
@@ -61,6 +61,7 @@ test('every method needs its grant; do needs do:<that action>', async () => {
   assert.equal((await host(req('do', { action: 'attention.next' })))?.error?.grant, 'do:attention.next');
   assert.equal((await host(req('do', {})))?.error?.code, 'not-granted');
   assert.equal((await host(req('hello')))?.result !== undefined, true, 'hello needs no grant');
+  assert.deepEqual((await host(req('access.review')))?.result, { ok: 'access.review' }, 'asking for the approval sheet needs no grant');
   assert.equal((await host(req('hello', { protocol: 2 })))?.error?.code, 'unsupported-protocol');
   assert.equal(refused.length, 4);
   assert.equal(await host({ not: 'ours' }), undefined);
@@ -191,7 +192,7 @@ test('the bridge client, its types and the Runner agree on every method and gran
   // on the content origin, answers routine questions (Know Me) and reviews archives (Compound Engineering).
   const runnerGrants = ['scan:disk', 'answer:preferences', 'review:archives', 'edit:messages', 'fill:login', 'workspace:instructions'];
   // Additive fields require their own approval as well as the method's read grant.
-  const projectionGrants = ['read:subagent-names', 'read:subagent-messages'];
+  const projectionGrants = ['read:subagent-names', 'read:subagent-messages', 'read:subagent-files'];
   assert.deepEqual(goGrants.sort(), [...bridgeGrants, ...runnerGrants, ...projectionGrants].sort(), 'each fixed grant has a bridge method, projection or Runner workflow');
   for (const grant of projectionGrants) assert.ok(types.includes(grant), `lazybox.d.ts documents ${grant}`);
   for (const grant of [...bridgeGrants, 'do:']) assert.ok(types.includes(grant), `lazybox.d.ts documents ${grant}`);
@@ -220,6 +221,18 @@ test('the content policies never loosen: no inline code, no same-origin, network
 
 test('an update that asks for more names exactly what is new', () => {
   assert.deepEqual(widening({ grants: ['read:sessions', 'send:messages'], hosts: ['https://a.com'], approvedGrants: ['read:sessions'], approvedHosts: [] }), { grants: ['send:messages'], hosts: ['https://a.com'] });
+});
+
+test('a panel raises the approval sheet only for a pending ask, and once', () => {
+  const asking = { grants: ['read:subagents', 'read:subagent-files'], hosts: ['https://a.com'], approvedGrants: ['read:subagents'], approvedHosts: [] };
+  const first = reviewRequest(asking, '');
+  assert.deepEqual(first, { ask: 'read:subagent-files https://a.com', opens: true });
+  // The person closed it: the same ask does not open it again, however often the panel asks.
+  assert.equal(reviewRequest(asking, first.ask).opens, false);
+  // A wider manifest is another ask, and theirs to see once.
+  assert.equal(reviewRequest({ ...asking, grants: [...asking.grants, 'read:sessions'] }, first.ask).opens, true);
+  // Nothing to decide: nothing opens.
+  assert.deepEqual(reviewRequest({ ...asking, approvedGrants: asking.grants, approvedHosts: asking.hosts }, ''), { ask: '', opens: false });
 });
 
 test('editing needs a running extension with the requested and approved grant', () => {

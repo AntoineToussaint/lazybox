@@ -66,6 +66,62 @@ type Activity struct {
 	ToolUses int64 `json:"toolUses,omitempty"`
 }
 
+// ToolFile is one file a tool call names to read or change, as its emitter
+// states it in the tool_call event's "files". The provider boundary knows what
+// a call names while it holds the whole input, so no reader interprets tool
+// names or a cut preview for it.
+//
+// It says what the call set out to do, when it was announced: an edit the
+// person then declines, or one that fails, has stated its file all the same.
+// An emitter states each file of a call once, on the first event that names
+// it, so the files of a call are those of all its events.
+type ToolFile struct {
+	// Path is absolute, as the providers name files; a relative one is
+	// relative to the conversation's working directory.
+	Path string `json:"path"`
+	// Kind is read or edit; a deletion or a move is an edit.
+	Kind string `json:"kind"`
+}
+
+// ToolFilesLimit bounds the files one tool_call event states, and
+// ToolFilePathLimit the bytes of a path.
+const (
+	ToolFilesLimit    = 128
+	ToolFilePathLimit = 4096
+)
+
+// ToolFiles is files as a tool_call event may state them: each path once for
+// a kind, none empty, of an unknown kind or over-long (a cut path would name
+// another file), and at most ToolFilesLimit of them.
+func ToolFiles(files []ToolFile) []ToolFile {
+	var out []ToolFile
+	for _, f := range files {
+		if f.Path == "" || len(f.Path) > ToolFilePathLimit || (f.Kind != "read" && f.Kind != "edit") || slices.Contains(out, f) {
+			continue
+		}
+		if out = append(out, f); len(out) == ToolFilesLimit {
+			break
+		}
+	}
+	return out
+}
+
+// FileTouch is one file an agent's tool call read or changed: a live
+// observation for activity readers. The journal's tool_activity events stay
+// the record; touches are folded from the files they state and are never
+// saved.
+type FileTouch struct {
+	// Sequence orders the touches of one engine run, from 1.
+	Sequence int64 `json:"sequence"`
+	// Path is the file as the call's emitter stated it.
+	Path string `json:"path"`
+	// AgentID is the agent whose call it was; "root" for the main agent.
+	AgentID string `json:"agentId"`
+	// Kind is read or edit.
+	Kind string    `json:"kind"`
+	At   time.Time `json:"at"`
+}
+
 // BoundedRunes cuts text to limit runes, marking the cut with an ellipsis, so
 // a quoted brief or report is journaled and served at a bounded size.
 func BoundedRunes(text string, limit int) string {

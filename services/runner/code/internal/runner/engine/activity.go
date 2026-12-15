@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/json"
+	"slices"
 	"sort"
 	"time"
 	"unicode/utf8"
@@ -13,6 +14,11 @@ func (e *Engine) observe(ev agent.Event) {
 	id := ev.AgentID
 	if id == "" {
 		id = "root"
+	}
+	// A touch is a fact about a file: kept whether or not the bounded tree
+	// holds the agent whose call it was.
+	if ev.Type == "tool_activity" {
+		e.touch(id, ev, time.Now().UTC())
 	}
 	a, exists := e.state.Agents[id]
 	// A worker from before the fix (agents outlive the Runner) may still
@@ -292,6 +298,33 @@ func foldReported(a *agent.Activity, ev agent.Event) {
 		a.Detail = ""
 	default:
 		a.Detail = agent.BoundedRunes(text, detailRunes)
+	}
+}
+
+// touchLimit bounds the file touches kept for activity readers.
+const touchLimit = 256
+
+// touch keeps the files a tool call's emitter states (agent.ToolFile). The
+// emitter knows what its provider's call reads or changes; the engine only
+// numbers and bounds them.
+//
+// A sequence grows with every touch and follows the clock in milliseconds, so
+// it also grows across a Runner restart: a reader that remembers the last one
+// it drew never mistakes a new run's touches for ones it has seen.
+func (e *Engine) touch(agentID string, ev agent.Event, now time.Time) {
+	var call struct {
+		Type  string           `json:"type"`
+		Files []agent.ToolFile `json:"files"`
+	}
+	if json.Unmarshal(ev.Data, &call) != nil || call.Type != "tool_call" {
+		return
+	}
+	for _, file := range agent.ToolFiles(call.Files) {
+		e.touchSeq = max(e.touchSeq+1, now.UnixMilli())
+		e.touches = append(e.touches, agent.FileTouch{Sequence: e.touchSeq, Path: file.Path, AgentID: agentID, Kind: file.Kind, At: now})
+	}
+	if over := len(e.touches) - touchLimit; over > 0 {
+		e.touches = slices.Delete(e.touches, 0, over)
 	}
 }
 

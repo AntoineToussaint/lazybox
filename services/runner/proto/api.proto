@@ -5416,9 +5416,37 @@ message SubagentActivity {
   int64 tokens = 13;
   int64 tool_uses = 14;
 }
+// One file an agent's tool call read or changed, as the call's emitter (the
+// provider's worker or adapter) stated it.
+message FileTouch {
+  // Orders the touches. It grows with each one and follows the Runner's
+  // clock, so it also grows across a Runner restart: a reader that remembers
+  // the last sequence it handled takes every larger one as new. Touches are a
+  // live view and are not saved, so the ones before a restart are gone.
+  int64 sequence = 1;
+  // Relative to the conversation's working directory, with forward slashes.
+  // A path that is not lexically inside that directory is never returned.
+  // Nothing is opened and no symbolic link is followed: this is the name the
+  // agent used, not proof of where a link under the directory leads.
+  string path = 2;
+  // The SubagentActivity id of the agent whose call it was; "root" for the
+  // main agent.
+  string agent_id = 3;
+  // read or edit.
+  string kind = 4;
+  int64 at_unix_millis = 5;
+}
 message ListSubagentActivityResponse {
   repeated SubagentActivity agents = 1;
   string main_status = 2;
   // The bounded activity snapshot omitted agents; not transcript completeness.
   bool truncated = 3;
+  // The latest file touches, oldest first, bounded. Only returned to the
+  // owner or with read:subagent-files: paths describe the workspace.
+  repeated FileTouch touches = 4;
+  // How many background commands (shells and managed commands) the bounded
+  // activity snapshot holds, running or ended. They are not agents and are
+  // never listed in agents: the count lets a reader say that this other work
+  // exists. Served with read:subagents, as a number alone.
+  int32 background_commands = 5;
 }

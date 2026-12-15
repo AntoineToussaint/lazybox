@@ -25,9 +25,9 @@
 // qualification run can install into a scratch home under a test label
 // without touching a real installation (RELEASING.md).
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, statfsSync, accessSync, constants, mkdirSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statfsSync, accessSync, constants, mkdirSync, renameSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve, isAbsolute } from 'node:path';
+import { basename, dirname, join, resolve, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NEXTEST_CONFIG, nextestVersion } from '../unit-test-timeouts.mjs';
 
@@ -197,6 +197,36 @@ function plistValue(app, key) {
 
 function readJSON(path) { try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return undefined; } }
 
+/** Removes a folder, trying again when a removal loses a race with something still touching it. */
+function discard(path) {
+  rmSync(path, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });
+}
+
+/**
+ * Puts the copied app (incoming) in place of the installed one. The installed
+ * bundle is moved aside first and removed last, and that removal is best
+ * effort: agents and their workers outlive the app and may still touch the
+ * bundle they were started from, so removing it can fail (ENOTEMPTY). A
+ * leftover must never stop the install here, with the new app in place and its
+ * Runner not yet set up. It is said, and every install removes the leftovers
+ * of the earlier ones, before the swap and after it: `previous` and the
+ * numbered siblings used while that name was taken.
+ */
+export function swapApp({ app, incoming, previous }, { remove = discard, print = console.log } = {}) {
+  const folder = dirname(previous), name = basename(previous);
+  const clear = (failed = () => {}) => {
+    for (const leftover of readdirSync(folder).filter(entry => entry === name || entry.startsWith(`${name}.`)).map(entry => join(folder, entry))) {
+      try { remove(leftover); } catch (error) { failed(leftover, error); }
+    }
+  };
+  clear();
+  let aside = previous;
+  for (let n = Date.now(); existsSync(aside); n++) aside = `${previous}.${n}`;
+  if (existsSync(app)) renameSync(app, aside);
+  renameSync(incoming, app);
+  clear((leftover, error) => print(`  An earlier app could not be removed yet (${error.code || error.message}). Something still uses it; a later install removes it: ${leftover}`));
+}
+
 /** What is at the destination now, in words. */
 export function describeInstalled(app) {
   const runtime = join(app, 'Contents', 'Resources', 'runtime');
@@ -311,11 +341,9 @@ async function install({ prefix, linkDir, open, smoke }) {
   const wasOpen = await quit(app);
   mkdirSync(folder, { recursive: true });
   const incoming = join(folder, '.Lazybox.app.installing'), previous = join(folder, '.Lazybox.app.previous');
-  rmSync(incoming, { recursive: true, force: true }); rmSync(previous, { recursive: true, force: true });
+  discard(incoming);
   if (run('/usr/bin/ditto', [builtApp, incoming]) !== 0) throw new Error(`Could not copy the app to ${folder}`);
-  if (existsSync(app)) renameSync(app, previous);
-  renameSync(incoming, app);
-  rmSync(previous, { recursive: true, force: true });
+  swapApp({ app, incoming, previous });
 
   const cli = join(app, 'Contents', 'Resources', 'runtime', 'bin', 'lazybox');
   console.log('\nSetting up the Runner (what the first launch does: lazybox service install)');

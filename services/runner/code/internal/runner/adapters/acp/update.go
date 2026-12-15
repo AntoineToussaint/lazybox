@@ -2,6 +2,7 @@ package acp
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/agent"
@@ -160,6 +161,34 @@ type toolCall struct {
 	} `json:"locations,omitempty"`
 	RawInput  json.RawMessage `json:"rawInput,omitempty"`
 	RawOutput json.RawMessage `json:"rawOutput,omitempty"`
+	// stated are the files already put on one of the call's events, and
+	// files the ones this update is the first to name.
+	stated []agent.ToolFile
+	files  []agent.ToolFile
+}
+
+// fileKinds says what an ACP tool kind does to the files it names
+// (agent.ToolFile): a deletion or a move changes them.
+var fileKinds = map[string]string{"read": "read", "edit": "edit", "delete": "edit", "move": "edit"}
+
+// touched are the files the call reads or changes as reported so far: the
+// files of its diffs and its locations, else the path its input names.
+func (c *toolCall) touched() []agent.ToolFile {
+	kind, ok := fileKinds[c.Kind]
+	if !ok {
+		return nil
+	}
+	var files []agent.ToolFile
+	for _, d := range c.diffs() {
+		files = append(files, agent.ToolFile{Path: d.Path, Kind: kind})
+	}
+	for _, l := range c.Locations {
+		files = append(files, agent.ToolFile{Path: l.Path, Kind: kind})
+	}
+	if len(files) == 0 {
+		files = append(files, agent.ToolFile{Path: c.path(), Kind: kind})
+	}
+	return agent.ToolFiles(files)
 }
 
 // merge folds a tool_call or tool_call_update into the call it is about.
@@ -214,6 +243,15 @@ func (s *session) merge(raw json.RawMessage) *toolCall {
 	}
 	if present(u.RawOutput) {
 		c.RawOutput = u.RawOutput
+	}
+	// An agent reports a call in several updates: each file is stated once,
+	// on the first that names it.
+	c.files = nil
+	for _, file := range c.touched() {
+		if !slices.Contains(c.stated, file) && len(c.stated) < agent.ToolFilesLimit {
+			c.stated = append(c.stated, file)
+			c.files = append(c.files, file)
+		}
 	}
 	copied := *c
 	return &copied
@@ -470,6 +508,9 @@ func (s *session) normalized(c *toolCall) json.RawMessage {
 	}
 	if output != "" && c.lazyboxStatus() != "running" {
 		call["output"] = bound(output)
+	}
+	if len(c.files) > 0 {
+		call["files"] = c.files
 	}
 	data, _ := json.Marshal(call)
 	return data

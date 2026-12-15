@@ -150,7 +150,21 @@ lazybox extension new my-panel          # ~/.config/lazybox/extensions/my-panel
 lazybox extension validate my-panel     # every problem by file:line
 ```
 
-That writes `extension.yaml`, `index.html`, `app.js`, `style.css` and
+To try the starter before enabling it, run `lazybox extension preview my-panel`.
+Open the local URL and switch the sample inbox between Waiting, Empty and
+Denied. Preview supports `read:attention` with sample data only. Other bridge
+calls are refused. Choose **Reload panel** after edits or restart preview
+after manifest changes. Use `--panel ID` to select a different entry. Ctrl+C
+stops the server.
+
+To share a copy, run `lazybox extension pack my-panel --out my-panel.zip`.
+Choose a new file outside the extension. Review the archive before sharing.
+It includes supported assets throughout the folder, skips hidden files and
+node_modules, and rejects links and unknown file types. Nothing is uploaded.
+Unzip into the folder printed by `lazybox extension path` and review grants in
+Settings → Extensions. Both commands also accept a folder path.
+
+The starter contains `extension.yaml`, `index.html`, `app.js`, `style.css` and
 `lazybox.d.ts` (the bridge's types, for your editor). Open a **New Extensions
 panel**, review and allow it, and edit: **every save reloads the panel**.
 

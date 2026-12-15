@@ -1093,6 +1093,25 @@ async function agentTheater(browser) {
 let browser;
 try {
   browser = await webkit.launch();
+  // Exercise the embedded preview host with the real SDK and starter.
+  const preview = await browser.newPage();
+  const power = 'services/runner/code/internal/power/';
+  const previewURL = new URL('/preview', shown).href;
+  const host = (await readFile(power + 'preview.html', 'utf8')).replaceAll('{{.Name}}', 'Demo')
+    .replaceAll('{{.Attention}}', 'true').replaceAll('{{.URL}}', JSON.stringify(previewURL + '/index.html'));
+  await preview.route('**/preview**', route => {
+    const name = new URL(route.request().url()).pathname.slice('/preview/'.length);
+    return route.fulfill(name ? { path: power + 'extensions/' + (name.startsWith('_lazybox/') ? name.replace('_lazybox/', 'runtime/') : 'starter/' + name) }
+      : { contentType: 'text/html', body: host });
+  });
+  await preview.goto(previewURL);
+  const sample = preview.frameLocator('iframe').locator('#status');
+  await expect(sample).toHaveText('1 need you');
+  await preview.selectOption('select', 'Empty');
+  await expect(sample).toHaveText('Nothing needs you');
+  await preview.selectOption('select', 'Denied');
+  await expect(sample).toContainText('Unavailable in preview');
+  await preview.close();
   await diskCleanup(browser);
   await scenario(browser, 'dark', true);
   await scenario(browser, 'light', false);

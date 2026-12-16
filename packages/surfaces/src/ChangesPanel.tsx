@@ -100,7 +100,8 @@ export function ChangesPanel({ workspaceId, viewState, sessionId = '', onShowSes
   const turnView = parseTurnCompare(compare);
   // Review with another agent: the work of the page's conversation (the
   // author, when the page shows its reviewer), on what this page compares.
-  const asReviewer = conversation && runs.find(run => run.reviewerSessionId === conversation.id);
+  // The review already identifies its author while GetSession is in flight.
+  const asReviewer = runs.find(run => run.reviewerSessionId === (conversation?.id || sessionId));
   const author = turnView && turnView.sessionId !== (asReviewer?.sourceSessionId || conversation?.id) ? { id: turnView.sessionId, profileId: '', provider: '' }
     : asReviewer ? { id: asReviewer.sourceSessionId, profileId: '', provider: asReviewer.sourceProvider } : conversation;
   const launcher = useReviewLauncher(workspaceId, author);

@@ -35,12 +35,12 @@ let browser, page;
 try {
   await server.listen(); browser = await chromium.launch({ headless: true });
   page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const errors = []; await collectPageErrors(page, errors);
   // Keep this layout test independent of the host's speech packs.
   await page.addInitScript(() => {
     const speech = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (speech) Object.defineProperty(speech, 'available', { value: async () => 'unavailable' });
   });
-  const errors = []; await collectPageErrors(page, errors);
   await mkdir('.cache', { recursive: true });
   // Hold the automatic refresh, so "checking" can be seen before the answer.
   let release; const held = new Promise(resolve => { release = resolve; });

@@ -427,9 +427,9 @@ func (b *Bench) scopeOf(ctx context.Context, source *Execution, workspace collec
 		}
 		out.label = fmt.Sprintf("PR #%d", pr.Number)
 		base := "origin/" + strings.TrimPrefix(pr.Base, "origin/")
-		committed, err := git.Committed(ctx, member.Path, base)
+		committed, err := git.CommittedFiles(ctx, member.Path, base)
 		if err == nil {
-			for _, f := range committed.Files {
+			for _, f := range committed {
 				out.files = append(out.files, fmt.Sprintf("%s/%s (%s)", member.Name, f.Path, f.IndexStatus))
 			}
 		}
@@ -458,7 +458,7 @@ func (b *Bench) scopeOf(ctx context.Context, source *Execution, workspace collec
 		out.label = "Changes vs " + req.Compare
 	}
 	for _, m := range members {
-		status, err := git.Status(ctx, m.Path)
+		status, err := git.WorkingFiles(ctx, m.Path)
 		if err != nil {
 			continue
 		}
@@ -466,19 +466,19 @@ func (b *Bench) scopeOf(ctx context.Context, source *Execution, workspace collec
 		comparisonListed := false
 		if req.Compare != ":uncommitted" {
 			base := firstOf(req.Compare, m.BaseCommit)
-			if committed, err := git.Committed(ctx, m.Path, base); err == nil {
-				for _, f := range committed.Files {
+			if committed, err := git.CommittedFiles(ctx, m.Path, base); err == nil {
+				for _, f := range committed {
 					seen[f.Path] = true
 					out.files = append(out.files, fmt.Sprintf("%s/%s (%s)", m.Name, f.Path, strings.TrimSpace(f.IndexStatus)))
 				}
-				if len(committed.Files) > 0 {
+				if len(committed) > 0 {
 					diff = append(diff, reviewDiffCall(m.Name, base, "", req.Compare != ""))
 					comparisonListed = true
 				}
 			}
 		}
 		uncommitted := 0
-		for _, f := range status.Files {
+		for _, f := range status {
 			if seen[f.Path] {
 				continue
 			}

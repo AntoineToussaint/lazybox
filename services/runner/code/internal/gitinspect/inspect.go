@@ -125,6 +125,12 @@ func (Git) Status(ctx context.Context, root string) (Status, error) {
 	return result, err
 }
 
+// WorkingFiles lists paths and status for review briefs without calculating line counts.
+func (Git) WorkingFiles(ctx context.Context, root string) ([]File, error) {
+	status, err := readStatus(ctx, root)
+	return status.Files, err
+}
+
 func readStatus(ctx context.Context, root string) (Status, error) {
 	var result Status
 	raw, cut, err := run(ctx, root, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=none")
@@ -260,7 +266,13 @@ func (Git) Committed(ctx context.Context, root, base string) (Committed, error) 
 	return result, err
 }
 
-func readCommitted(ctx context.Context, root, base string) (Committed, error) {
+// CommittedFiles lists paths and status without reading commit history or line counts.
+func (Git) CommittedFiles(ctx context.Context, root, base string) ([]File, error) {
+	result, err := readCommittedFiles(ctx, root, base)
+	return result.Files, err
+}
+
+func readCommittedFiles(ctx context.Context, root, base string) (Committed, error) {
 	var result Committed
 	if err := verifyBase(ctx, root, base); err != nil {
 		return result, err
@@ -292,6 +304,14 @@ func readCommitted(ctx context.Context, root, base string) (Committed, error) {
 			break
 		}
 		result.Files = append(result.Files, f)
+	}
+	return result, nil
+}
+
+func readCommitted(ctx context.Context, root, base string) (Committed, error) {
+	result, err := readCommittedFiles(ctx, root, base)
+	if err != nil {
+		return result, err
 	}
 	log, _, err := run(ctx, root, "log", "--no-color", "--format=%H%x00%ct%x00%s%x00", "-n", strconv.Itoa(commitLimit+1), base+"..HEAD")
 	if err != nil {

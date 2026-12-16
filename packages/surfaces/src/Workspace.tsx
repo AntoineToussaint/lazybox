@@ -81,6 +81,7 @@ import { layoutYaml } from './config-files';
 import { LayoutImportDialog, useLayoutFiles } from './layout-files';
 import { requestAsk } from './help-requests';
 import { useProvideConversationOpeners } from './conversation-requests';
+import { LiveIndicator } from './LiveIndicator';
 import { ReviewActions } from './ReviewActions';
 import { LessonReviewActions } from './LessonReview';
 import { useConversationRequests, useReviewHost } from './review-client';
@@ -899,7 +900,8 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
   const mobilePanel = mobilePanels.find(panel => panel.id === mobilePanelId) || mobilePanels.find(panel => panel.kind === 'chat') || mobilePanels[0];
   const detachedPanels = allPanels(page).filter(p => p.detached);
   // A review conversation's tab is named for who reviews ("Review · Codex") and says how it went.
-  const reviewRuns = useWorkspaceReview(workspaceID).review?.runs;
+  const { starting: startingReviews, review: workspaceReview } = useWorkspaceReview(workspaceID);
+  const reviewRuns = workspaceReview?.runs;
   const reviewOf = (panel: Panel) => panel.kind === 'chat' ? reviewRuns?.find(run => run.reviewerSessionId === resolveTarget(panel, page.selection).sessionId) : undefined;
   const titleOf = (panel: Panel) => {
     const base = liveTitles[panel.id]?.text || registry[panel.kind]?.title || panel.kind;
@@ -1323,7 +1325,15 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
                 event.preventDefault(); dock.current?.dockBack(groupID);
               }}
               renderActions={(group, handle) => <GroupActions group={group} handle={handle} commands={groupCommands} keys={layoutKeys}/>}
-              renderAdd={group => canAdd(group) ? <GroupAdd group={group} commands={addCommands}/> : null}
+              renderAdd={group => {
+                const pending = startingReviews.filter(item => group.panels.some(panel => panel.kind === 'chat' && resolveTarget(panel, page.selection).sessionId === item.source));
+                return <>
+                  {pending.length > 0 && <span className="dock-review-start" role="status" aria-label="Starting review">
+                    <LiveIndicator tone="busy"/><span>Starting review · {pending.map(item => item.label).join(', ')}</span>
+                  </span>}
+                  {canAdd(group) && <GroupAdd group={group} commands={addCommands}/>}
+                </>;
+              }}
               empty={<div className="module-empty dock-empty-state">
                 <h3>No panels on this page</h3>
                 <p>Open one from Panels, or give the page a layout.</p>

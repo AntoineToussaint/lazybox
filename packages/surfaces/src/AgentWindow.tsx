@@ -422,7 +422,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
       if (ids.length && session?.collectionId) {
         try { await api.setReviewDisposition({ collectionId: session.collectionId, ids, disposition: 'sent', sessionId: destination, sessionTitle: conversationName(session, '') }); }
         catch (e) { afterDelivery = `Sent. The review findings could not be marked as sent: ${humanError(e)}`; }
-        refreshWorkspaceReview(session.collectionId);
+        refreshWorkspaceReview(api, session.collectionId);
       }
       savePrompt(viewState, text, session?.conversationId || sessionID); recall.reset();
       // Queued behind a busy turn, it shows above the box now, not at the next poll.
@@ -496,7 +496,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
     try {
       const result = await api.stopSessionResources({ sessionId: sessionID }); setSession(result.session);
       // Ending a reviewer stops its review: its card says so at once.
-      if (result.session?.collectionId) refreshWorkspaceReview(result.session.collectionId);
+      if (result.session?.collectionId) refreshWorkspaceReview(api, result.session.collectionId);
     } catch (e) { setError(humanError(e)); }
   };
   const liveOptions = useMemo(() => ({ activity: transcript.activity }), [transcript.activity]);
@@ -713,7 +713,7 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   });
 
   // Review from the chat: the header's Review button, its ⋯ item, the right-click menu and `/review`.
-  const chatReview = useChatReview({ session: assistant ? undefined : session, sessionID, onError: setError });
+  const chatReview = useChatReview({ session: assistant ? undefined : session, sessionID });
   // Shows another conversation in this chat, leaving nothing of this one behind.
   const displayHere = (id: string) => {
     setSession(undefined); setCommands([]); setCommand(''); setFiles([]); setMissingFiles([]); setUncertainSend(''); sendAttempt.current = null; setError('');
@@ -925,6 +925,10 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
       onCatalog={slash.updateSnippetCatalog} onInsert={insertSnippet}
       onSend={(text, key) => send(undefined, text, key)}/>}
     {!embedded && <WindowTopbar connecting={connecting} info={info} sessionID={sessionID} session={session}/>}
+    {chatReview.launcher.error && <div className="error" role="alert">
+      <span>Could not start the review: {chatReview.launcher.error}</span>
+      <button onClick={() => chatReview.launcher.setError('')}>Dismiss</button>
+    </div>}
     {(error || connectionError || refreshError) && !(embedded && connectionError) && <div className={sessionID ? "error" : "error session-launch-error"} role="alert"><span>{error || connectionError || refreshError}</span><button onClick={() => { setError(''); setRefreshError(''); }}>Dismiss</button></div>}
     {!info && !connecting && <div className="connection-retry"><button onClick={refresh}>Retry connection</button></div>}
     {!sessionID && !allowStart

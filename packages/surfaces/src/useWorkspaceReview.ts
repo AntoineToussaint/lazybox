@@ -1,7 +1,7 @@
 import { humanError } from './human-error';
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import type { RunnerClient } from '@lazybox/client-core';
-import type { AddReviewCommentRequest, ReviewComment, WorkspaceReview } from '@lazybox/protocol';
+import type { AddReviewCommentRequest, ReviewComment, ReviewRun, WorkspaceReview } from '@lazybox/protocol';
 import { reviewMessage } from './review-model';
 import { conversationName } from './conversation-model';
 import { useRunner } from './RunnerContext';
@@ -11,18 +11,19 @@ import { useRunner } from './RunnerContext';
  * diff and the tray read the same snapshot) and kept current with the Runner,
  * which holds them for every window: re-read every few seconds while the
  * window is visible, at once when it regains focus, and after each change. */
-type Snapshot = { review?: WorkspaceReview; error: string; loaded: boolean };
+type PendingReview = { key: string; source: string; label: string };
+type Snapshot = { starting: PendingReview[]; review?: WorkspaceReview; error: string; loaded: boolean };
 const POLL_MS = 4000;
 
 class ReviewSource {
-  snapshot: Snapshot = { error: '', loaded: false };
-  api?: RunnerClient;
+  snapshot: Snapshot = { starting: [], error: '', loaded: false };
+
   private listeners = new Set<() => void>();
   private timer?: ReturnType<typeof setInterval>;
   private loading = false;
   // A read that started before a change must not undo it on screen.
   private changes = 0;
-  constructor(readonly workspaceId: string) {}
+  constructor(readonly api: RunnerClient, readonly workspaceId: string) {}
   private set(next: Partial<Snapshot>) { this.snapshot = { ...this.snapshot, ...next }; for (const listener of this.listeners) listener(); }
   private wake = () => { if (document.visibilityState === 'visible') void this.load(); };
   subscribe = (listener: () => void) => {
@@ -39,33 +40,50 @@ class ReviewSource {
   };
   get = () => this.snapshot;
   async load() {
-    if (!this.api || this.loading || !this.workspaceId) return;
+    if (this.loading || !this.workspaceId) return;
     this.loading = true;
     const before = this.changes;
     try { const review = await this.api.listReviewComments({ collectionId: this.workspaceId }, { timeoutMs: 15000 }); if (before === this.changes) this.set({ review, error: '', loaded: true }); }
     catch (error) { if (before === this.changes) this.set({ error: humanError(error), loaded: true }); }
     finally { this.loading = false; }
   }
+  // No synthetic session ID enters saved layouts or transcript requests.
+  begin(pending: PendingReview) {
+    if (this.snapshot.starting.some(item => item.key === pending.key)) return false;
+    this.set({ starting: [...this.snapshot.starting, pending] });
+    return true;
+  }
+  finish(pending: PendingReview, run?: ReviewRun) {
+    const starting = this.snapshot.starting.filter(item => item !== pending);
+    const review: WorkspaceReview = this.snapshot.review ?? { $typeName: 'lazybox.bench.v1.WorkspaceReview', comments: [], autoResolve: false, addedId: '', runs: [] };
+    // A poll can already have newer findings or even a completed review.
+    if (!run || review.runs.some(item => item.id === run.id)) { this.set({ starting }); return; }
+    this.changes++;
+    this.set({ starting, review: { ...review, runs: [run, ...review.runs] } });
+  }
   /** Runs a change; the reply is the whole review, so every panel updates at once. */
   async change(call: (api: RunnerClient) => Promise<WorkspaceReview>) {
-    if (!this.api) throw new Error('Not connected to the Runner');
     const review = await call(this.api);
     this.changes++;
     this.set({ review, error: '', loaded: true });
     return review;
   }
 }
-const sources = new Map<string, ReviewSource>();
-const sourceFor = (workspaceId: string) => { let source = sources.get(workspaceId); if (!source) { source = new ReviewSource(workspaceId); sources.set(workspaceId, source); } return source; };
-/** Read a workspace's review again now, in every panel showing it (a review just started). */
-export function refreshWorkspaceReview(workspaceId: string) { void sources.get(workspaceId)?.load(); }
+// Workspace IDs are local to one Runner. A late start receipt belongs to the
+// client that launched it, even after reconnecting or changing Runners.
+const sources = new WeakMap<RunnerClient, Map<string, ReviewSource>>();
+export function reviewSource(api: RunnerClient, workspaceId: string) {
+  let workspaces = sources.get(api);
+  if (!workspaces) { workspaces = new Map(); sources.set(api, workspaces); }
+  let source = workspaces.get(workspaceId);
+  if (!source) { source = new ReviewSource(api, workspaceId); workspaces.set(workspaceId, source); }
+  return source;
+}
+export function refreshWorkspaceReview(api: RunnerClient, workspaceId: string) { void sources.get(api)?.get(workspaceId)?.load(); }
 
 export function useWorkspaceReview(workspaceId: string) {
   const { api } = useRunner();
-  const source = useMemo(() => sourceFor(workspaceId), [workspaceId]);
-  source.api = api;
-  // A restarted Runner is a new client: read again from it.
-  useEffect(() => { if (workspaceId) void source.load(); }, [source, api, workspaceId]);
+  const source = reviewSource(api, workspaceId);
   const snapshot = useSyncExternalStore(source.subscribe, source.get);
   const collectionId = workspaceId;
   return useMemo(() => ({

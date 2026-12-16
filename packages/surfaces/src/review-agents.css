@@ -123,3 +123,11 @@
 .review-verification button { margin-inline-end: 6px; }
 .reviewer-notice{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:8px 12px;border-bottom:1px solid var(--line);color:var(--text-muted);font-size:calc(12px * var(--text-scale))}
 .reviewer-notice strong{color:var(--text)}
+
+/* Keep pending work beside the author's tabs until the real reviewer opens. */
+.dock-review-start {
+  display: inline-flex; align-items: center; gap: 7px; height: 100%; padding: 0 10px;
+  background: var(--surface-raised); color: var(--text-secondary); border-inline-start: 1px solid var(--line);
+  font-size: calc(12px * var(--text-scale)); white-space: nowrap;
+}
+.dock-review-start > span:last-child { max-width: min(24ch, 25vw); overflow: hidden; text-overflow: ellipsis; }

@@ -8,7 +8,7 @@ import { useRunnerSettings } from './RunnerSettings';
 import { backAt } from './subscription-model';
 import { modelStanding, nextReset, reviewInProgress, reviewerChoices, reviewerStanding, unavailableAgents, type ReviewerChoice } from './review-model';
 import { useProviderAvailability } from './useProviderAvailability';
-import { refreshWorkspaceReview, useWorkspaceReview } from './useWorkspaceReview';
+import { reviewSource, useWorkspaceReview } from './useWorkspaceReview';
 import { openRelatedConversation } from './conversation-requests';
 
 /**
@@ -93,9 +93,18 @@ export function openReviewTab(request: ReviewTabRequest) {
  * in the panel group of the conversation it reviews: the person stays where
  * they are and can watch it.
  */
-export async function startReview(api: RunnerClient, request: Omit<StartReviewRequest, '$typeName' | '$unknown' | 'templateId' | 'requestKey'> & { templateId?: string; requestKey?: string }): Promise<{ run?: ReviewRun; session?: Session }> {
-  const started = await api.startReview(request, { timeoutMs: 60000 });
-  refreshWorkspaceReview(request.collectionId);
+export async function startReview(api: RunnerClient, request: Omit<StartReviewRequest, '$typeName' | '$unknown' | 'templateId' | 'requestKey'> & { templateId?: string; requestKey?: string }, label: string): Promise<{ run?: ReviewRun; session?: Session }> {
+  const source = reviewSource(api, request.collectionId);
+  const subject = request.scope === 'turn' ? [request.sourceSessionId, request.turn] : request.scope === 'pr' ? request.member : request.compare;
+  const pending = { key: JSON.stringify([request.scope, subject]), source: request.sourceSessionId, label };
+  if (!source.begin(pending)) return {};
+  let started;
+  try {
+    started = await api.startReview(request, { timeoutMs: 60000 });
+  } finally {
+    source.finish(pending, started?.run);
+  }
+  void source.load();
   if (started.session) openReviewTab({ collectionId: started.session.collectionId || request.collectionId, sessionId: started.session.id, beside: request.sourceSessionId });
   return started;
 }
@@ -163,7 +172,7 @@ export function useReviewLauncher(workspaceId: string, source?: Pick<Session, 'i
       // records why another agent stands in; one picked for this run is named.
       const named = !choice.isDefault || !!choice.pinned;
       const started = await startReview(api, { collectionId: workspaceId, sourceSessionId: source.id, scope: scope.scope, compare: scope.scope === 'changes' ? scope.compare || '' : '', turn: scope.scope === 'turn' ? scope.turn : 0, member: scope.scope === 'pr' ? scope.member : '',
-        profileId: named ? choice.profileId : '', provider: named && !choice.profileId ? choice.provider : '', focus: focus.trim(), model: '', templateId, requestKey });
+        profileId: named ? choice.profileId : '', provider: named && !choice.profileId ? choice.provider : '', focus: focus.trim(), model: '', templateId, requestKey }, choice.label);
       if (started.run?.state === 'failed') setError(started.run.detail);
       return started;
     } catch (e) { setError(humanError(e)); }

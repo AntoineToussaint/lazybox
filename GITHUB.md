@@ -600,7 +600,14 @@ template has no `{{focus}}`) and is kept on the run.
 The chat’s review status follows reviews of that conversation. The workspace review
 tray shows reviews across its conversations.
 
-**Where the reviewer shows.** The client opens the reviewer conversation as a
+**Where the reviewer shows.** While the Runner prepares the brief, the
+author’s tab strip shows **Starting review** and the requested reviewer.
+You can keep typing. A failed request clears this status without leaving
+a tab behind. The Runner reads file names and statuses for the changes
+and PR briefs, skipping line counts and the commit log.
+
+As soon as the Runner returns the conversation, its reply supplies the
+review title and badge while the full review refreshes. The client opens the reviewer conversation as a
 background tab (`openReviewTab`, `workspace-model.ts openBesideChat`): a chat
 pinned to it, right after the tab of the chat that shows the reviewed
 conversation, in that chat's group, on the page that shows it (the selected

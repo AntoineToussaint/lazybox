@@ -29,10 +29,12 @@ const itemsWaitUsage = `Usage:
   lazybox items wait [<pull request>] [--head SHA] [--timeout 45m]
     <pull request>: 310, #310, owner/name#310 or its URL; the default is the
     workspace's only open pull request. --head defaults to this checkout's
-    HEAD when it is on the pull request's branch, else the head Lazybox last read.`
+    HEAD when it is on the pull request's branch, else the head Lazybox last read.
+    A head observed and then superseded ends the wait with exit 1.`
 
 // waitOutcome is what a wait ended on, for --json and the message.
 type waitOutcome struct {
+	CurrentHead string   `json:"currentHead,omitempty"`
 	PullRequest string   `json:"pullRequest"`
 	URL         string   `json:"url,omitempty"`
 	Head        string   `json:"head"`
@@ -74,6 +76,7 @@ func (c *cli) itemsWait(args []string) error {
 		want = positional[0]
 	}
 	target, said := strings.ToLower(*head), ""
+	var progress headProgress
 	// look reads the pull request once and says whether the wait is over,
 	// with its result. The last look, after the deadline, ends it either way.
 	look := func(ctx context.Context, last bool) (bool, error) {
@@ -102,6 +105,11 @@ func (c *cli) itemsWait(args []string) error {
 				target = pr.HeadSha
 				fmt.Fprintf(c.stderr, "[lazybox] waiting for %s at %s, the head Lazybox last read; pass --head SHA to wait for a newer push\n", name, short(target))
 			}
+		}
+		// A merge on a replacement head must not authorize a follow-up for
+		// the observed target, even on the first read of that merge.
+		if pr != nil && (progress.superseded(pr.HeadSha, target) || (progress.replacement != "" && item.GetState().GetCategory() == "merged")) {
+			return true, c.waitResult(waitOutcome{PullRequest: name, URL: printable(item.GetUrl()), Head: target, CurrentHead: progress.replacement, State: "superseded"})
 		}
 		if line := waitingLine(name, target, pr, links.TrackingError); line != said && pr != nil {
 			said = line
@@ -212,6 +220,27 @@ func pullRequestKey(s string) (key, number string) {
 	return repository + "#" + n, ""
 }
 
+// Before the push is visible, a different head is expected. After seeing
+// the target, require a second matching observation to tolerate a stale read.
+type headProgress struct {
+	seen        bool
+	replacement string
+}
+
+func (p *headProgress) superseded(head, target string) bool {
+	if sameCommit(head, target) {
+		p.seen = true
+		p.replacement = ""
+		return false
+	}
+	if !p.seen || len(head) != 40 || !isCommit(head) {
+		return false
+	}
+	confirmed := strings.EqualFold(p.replacement, head)
+	p.replacement = head
+	return confirmed
+}
+
 // settled says whether the wait is over: the pull request ended, or its
 // checks on target finished. Checks that GitHub has not reported yet ("none")
 // are still to come: right after a push, the head has none.
@@ -248,6 +277,8 @@ func settled(item *pb.Item, target string) (waitOutcome, bool) {
 func (c *cli) waitResult(o waitOutcome) error {
 	message := o.PullRequest + " " + short(o.Head) + ": "
 	switch {
+	case o.State == "superseded":
+		message += "superseded by " + short(o.CurrentHead) + ". This wait has ended."
 	case o.State == "merged":
 		message += "merged"
 	case o.State == "closed":

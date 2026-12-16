@@ -239,3 +239,28 @@ func TestItemsWaitSettlesOnlyOnAnEnd(t *testing.T) {
 		}
 	}
 }
+
+func TestItemsWaitStopsOnSupersededHead(t *testing.T) {
+	r, env, observe := tracked(t)
+	observe(pullRequestSnapshot(oldHead, "pending"))
+	done := waitInBackground(t, r, env, "--json", "--head", oldHead[:12], "--timeout", "3s")
+	observe(pullRequestSnapshot(newHead, "success"))
+	out := <-done
+	if out.code != exitFailure || !strings.Contains(out.stdout, `"state": "superseded"`) ||
+		!strings.Contains(out.stdout, `"currentHead": "`+newHead+`"`) ||
+		!strings.Contains(out.stdout, `"reached": false`) || strings.Contains(out.stdout, "success") {
+		t.Fatalf("a different commit must never authorize a follow-up: %+v", out)
+	}
+}
+
+func TestItemsWaitIgnoresPreviousAndTransientHeads(t *testing.T) {
+	var p headProgress
+	for _, head := range []string{oldHead, oldHead, newHead, "", oldHead, newHead, oldHead} {
+		if p.superseded(head, newHead[:10]) {
+			t.Fatalf("prematurely ended on %s", head)
+		}
+	}
+	if !p.superseded(oldHead, newHead[:10]) {
+		t.Fatal("did not recognize confirmed replacement")
+	}
+}

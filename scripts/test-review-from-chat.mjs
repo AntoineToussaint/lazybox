@@ -89,7 +89,7 @@ try{
  await expect(box()).toHaveValue('Keep this draft during review');
  // Hold both responses separately. Feedback must precede a session ID and the
  // real tab must show the returned run even if the next list poll is slow.
- const startGate=fixture.holdReview('StartReview'), listGate=fixture.holdReview('ListReviewComments');
+ const startGate=fixture.holdRequest('StartReview'), listGate=fixture.holdRequest('ListReviewComments');
  try {
   await button.click();
   await expect(pending).toContainText('Codex');

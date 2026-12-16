@@ -42,10 +42,20 @@ try{
  page.on('console',message=>{if(message.type()==='error'&&/key|React|Warning/.test(message.text()))errors.push(message.text());});
  await page.goto(url);
  await page.getByRole('combobox',{name:'Workspace',exact:true}).selectOption('alpha');await page.getByRole('combobox',{name:'Session',exact:true}).selectOption('alpha-session');
+ const pending=fixture.holdRequest('ReadWorkspaceDiff');
  await openWorkspaceChanges(page);
  const changes=page.getByRole('region',{name:'Workspace changes'});
  const diff=changes.getByRole('grid',{name:'File diff'});
  const files=changes.getByRole('navigation',{name:'Changed files'});
+ try {
+   await expect(changes.getByRole('status').filter({hasText:'Loading diff for src/handler.go'})).toBeVisible();
+   await expect.poll(()=>pending.reads).toBe(1);
+   await files.getByRole('button',{name:/src\/handler\.go/}).click();
+   await files.getByRole('button',{name:/README\.md/}).click();
+   await expect(changes.getByRole('status').filter({hasText:'Loading diff for README.md'})).toBeVisible();
+   await expect.poll(()=>pending.reads).toBe(2);
+ } finally { pending.release(); }
+ await expect(diff).toContainText('README.md');
  await files.getByRole('button',{name:/src\/handler\.go/}).click();
  await expect(diff).toContainText('func Handle() error {');
 

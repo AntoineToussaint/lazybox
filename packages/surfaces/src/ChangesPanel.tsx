@@ -95,7 +95,8 @@ export function ChangesPanel({ workspaceId, viewState, sessionId = '', onShowSes
   const [focus, setFocus] = useState<ReviewFocus>();
   const fileLinks = useFileOpener(workspaceId, viewState);
   const [repos, setRepos] = useState<RepositoryChanges[]>([]), [error, setError] = useState(''), [loading, setLoading] = useState(true), [revision, setRevision] = useState(0);
-  const [compare, setCompare] = useState<string>(START), [selection, setSelection] = useState<Selection>(), [staged, setStaged] = useState(false), [savedDiff, setDiff] = useState<{ key: string; value: WorkspaceDiff }>(), [diffError, setDiffError] = useState('');
+  const [compare, setCompare] = useState<string>(START), [selection, setSelection] = useState<Selection>(), [staged, setStaged] = useState(false);
+  const [savedDiff, setDiff] = useState<{ api: typeof api; key: string; value?: WorkspaceDiff; error?: string }>();
   // One agent turn's changes, asked for from its marker in the conversation.
   const turnView = parseTurnCompare(compare);
   // Review with another agent: the work of the page's conversation (the
@@ -122,7 +123,7 @@ export function ChangesPanel({ workspaceId, viewState, sessionId = '', onShowSes
     };
     void load(); const timer = setInterval(() => void load(), 10000); return () => { control.abort(); clearInterval(timer); };
   }, [api, workspaceId, revision, compare]);
-  const choose = (member: string, file: ChangedFile, committed: boolean) => { setSelection({ member, path: file.path, committed }); setStaged(!committed && file.worktreeStatus === ' ' && file.indexStatus !== '?'); };
+  const choose = (member: string, file: ChangedFile, committed: boolean) => { setSelection(current => current?.member === member && current.path === file.path && current.committed === committed ? current : { member, path: file.path, committed }); setStaged(!committed && file.worktreeStatus === ' ' && file.indexStatus !== '?'); };
   // A file committed (or reverted) since it was chosen leaves its list; choose again.
   useEffect(() => {
     if (!selection) return;
@@ -138,12 +139,13 @@ export function ChangesPanel({ workspaceId, viewState, sessionId = '', onShowSes
     }
   }, [repos, selection, compare]);
   const diffKey = JSON.stringify([workspaceId, selection, staged, revision, compare]);
-  const diff = savedDiff?.key === diffKey ? savedDiff.value : undefined;
+  const currentDiff = savedDiff?.key === diffKey && savedDiff.api === api ? savedDiff : undefined;
+  const diff = currentDiff?.value;
   useEffect(() => {
-    setDiff(undefined); setDiffError(''); if (!selection) return;
+    setDiff(undefined); if (!selection) return;
     const control = new AbortController();
     void api.readWorkspaceDiff({ collectionId: workspaceId, member: selection.member, path: selection.path, staged: !selection.committed && staged, committed: selection.committed, compare: compareRef(compare) }, { signal: control.signal, timeoutMs: 20000 })
-      .then(value => { if (!control.signal.aborted) setDiff({ key: diffKey, value }); }, error => { if (!control.signal.aborted) setDiffError(humanError(error)); });
+      .then(value => { if (!control.signal.aborted) setDiff({ api, key: diffKey, value }); }, error => { if (!control.signal.aborted) setDiff({ api, key: diffKey, error: humanError(error) }); });
     return () => control.abort();
   }, [api, workspaceId, selection, staged, revision, compare, diffKey]);
   // Show a comment in its diff: the file it was made on, in the list it was
@@ -262,7 +264,7 @@ export function ChangesPanel({ workspaceId, viewState, sessionId = '', onShowSes
             </header>
             <div className="diff-comparison">{selection.committed ? (compare === START ? 'Workspace start → latest commit' : `${compare} (merge base) → latest commit`) : staged ? 'Last commit → staged' : 'Staged → working tree (uncommitted)'}</div>
             <div className="diff-keys" aria-hidden="true"><kbd>n</kbd> <kbd>p</kbd> hunks · <kbd>⇧N</kbd> <kbd>⇧P</kbd> files · <kbd>v</kbd> viewed · <kbd>s</kbd> split</div>
-            <DiffBody diff={diff} error={diffError} empty={selection.committed ? 'branch' : staged ? 'staged' : 'unstaged'}
+            <DiffBody diff={diff} error={currentDiff?.error} path={selection.path} retry={refresh} empty={selection.committed ? 'branch' : staged ? 'staged' : 'unstaged'}
               review={{ workspaceId, member: selection.member, path: selection.path, view: selection.committed ? 'branch' : staged ? 'staged' : 'uncommitted', base: selection.committed ? selectedRepo?.base || '' : '', focus, mode: shownMode,
                 // More unchanged lines come from the working file: only when it is this diff's new side.
                 loadFile: (selection.committed ? !selectedRepo?.files.some(file => file.path === selection.path) : !staged) ? () => readNewSide(selection.member, selection.path) : undefined }}/>
@@ -401,9 +403,9 @@ function DiffModeToggle({ mode, narrow, onMode }: { mode: DiffMode; narrow: bool
 
 type DiffReview = { workspaceId: string; member: string; path: string; view: ReviewView; base: string; focus?: ReviewFocus; mode: DiffMode; loadFile?(): Promise<string> };
 /** The selected file's diff, open to review comments, or why there is none. */
-function DiffBody({ diff, error, empty, review }: { diff?: WorkspaceDiff; error: string; empty: 'branch' | 'staged' | 'unstaged'; review: DiffReview }) {
-  if (error) return <p role="alert" className="error">{error}</p>;
-  if (!diff) return <p role="status">Loading diff…</p>;
+function DiffBody({ diff, error, path, retry, empty, review }: { diff?: WorkspaceDiff; error?: string; path: string; retry(): void; empty: 'branch' | 'staged' | 'unstaged'; review: DiffReview }) {
+  if (error) return <p role="alert" className="error">{error} <button type="button" onClick={retry}>Retry</button></p>;
+  if (!diff) return <p role="status">Loading diff for {path}…</p>;
   return <>
     {diff.truncated && <p role="status">Preview limited to 1 MiB.</p>}
     {diff.binary

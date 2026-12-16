@@ -133,6 +133,12 @@ them and they outlive a reload and a restart. See the
 
 ## Installing, updating, removing
 
+In the Extensions panel or Settings, select **Needs attention** to find
+extensions awaiting approval, requesting more access, failing to load, or
+offering an update to an edited copy. The count opens that list and clears
+other filters. If a refresh fails, the last catalog stays visible with a
+warning and a Retry button.
+
 Windows polling with a catalog token share the Runner’s once-per-second
 folder scan. A request without a token scans immediately. Grant checks
 and changes still run through the Runner for each panel.

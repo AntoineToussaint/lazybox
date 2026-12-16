@@ -111,7 +111,7 @@ button.extension-chip{cursor:pointer}
 .extension-preview-dialog figcaption { margin-top: 8px; color: var(--text-muted); }
 
 .extension-gallery {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
   gap: 12px;
   padding: 0;
 }
@@ -127,7 +127,25 @@ button.extension-chip{cursor:pointer}
 }
 
 
-.extension-gallery .extension-card-body { width: 100%; }
+.extension-gallery .extension-card-body { width: 100%; gap: 10px; overflow-wrap: anywhere; }
+.extension-gallery .extension-card-title { font-size: calc(14px * var(--text-scale)); color: var(--text-strong); }
+.extension-gallery .extension-category { color: var(--accent); font-weight: 550; }
+.extension-gallery .extension-listing { grid-template-columns: minmax(0, 1fr); }
+.extension-gallery .extension-listing:has(.extension-thumbnail) { grid-template-columns: 35% minmax(0, 1fr); }
+.extension-gallery .extension-listing .extension-thumbnail { width: 100%; }
+.extension-gallery .extension-card-actions { width: 100%; border-top: 1px solid var(--line-subtle); padding-top: 10px; }
+.extension-gallery .extension-card:is(.state-new, .state-review) { border-color: var(--warn-line); }
+.extension-gallery .extension-card.state-broken { border-color: var(--danger-line); }
+.extension-gallery .extension-card:is(:hover, :focus-within) { background: var(--surface-raised); border-color: var(--accent-line, var(--accent)); }
+@media (prefers-reduced-motion: no-preference) {
+  .extension-gallery .extension-card { transition: background-color 140ms, border-color 140ms; }
+  .extension-thumbnail img { transition: transform 160ms ease-out; }
+  .extension-thumbnail:hover img { transform: scale(1.04); }
+}
+.extension-refresh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; padding: 10px; border-radius: 6px; background: var(--warn-bg); color: var(--warn-strong); overflow-wrap: anywhere; }
+.extension-refresh span { flex: 1 1 14rem; }
+.extensions-settings .extension-chip[aria-pressed] { padding: 5px 10px; }
+.extensions-settings .extension-chip[aria-pressed=true] { border-color: currentColor; }
 
 .disk-cleanup-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 14px clamp(14px, 3vw, 32px); border-bottom: 1px solid var(--line-subtle); }
 .disk-cleanup-actions > div { flex: 1 1 28ch; }

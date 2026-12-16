@@ -23,7 +23,7 @@ export function ExtensionsSettings({ chooseMarkdownFile, collectionId, initialEx
   onOpenPanel?(choice: ExtensionPanelChoice): void;
   onManageAccounts(): void;
 }) {
-  const { value, error, change } = useExtensions();
+  const { value, error, change, refresh } = useExtensions();
   const [selectedId, setSelectedId] = useState(initialExtension);
   useEffect(() => setSelectedId(initialExtension), [initialExtension]);
   const [lastOpened, setLastOpened] = useState(initialExtension);
@@ -86,7 +86,7 @@ export function ExtensionsSettings({ chooseMarkdownFile, collectionId, initialEx
     }
   };
   const copy = (text: string) => void navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => undefined);
-  const { entries, controls } = useExtensionCatalog(value?.extensions || [], value?.examples || []);
+  const { entries, controls, total, reviewButton } = useExtensionCatalog(value?.extensions || [], value?.examples || []);
   const pageLink = (id: string, name: string) => <button type="button" className="extension-page-link" ref={openedByName.current && lastOpened === id ? detailButton : undefined} aria-label={`Open ${name} page`} onClick={() => openPage(id, true)}>{name}<Icon name="chevronRight" size={14}/></button>;
   const openPanels = (ext: Extension) => onOpenPanel && ext.panels.map(panel =>
     <button type="button" key={panel.id} aria-label={`Open ${panel.title}`} onClick={() => onOpenPanel({ id: ext.id, panel: panel.id })}>
@@ -99,8 +99,11 @@ export function ExtensionsSettings({ chooseMarkdownFile, collectionId, initialEx
       <button type="button" className="extension-back" ref={backButton} onClick={() => { focusCatalog.current = true; setSelectedId(undefined); onBackToCatalog?.(); }}>Back to extensions</button>
       <SettingsHeader title={page.name || page.id} description={page.description}
         actions={selected && <span className={`extension-chip state-${selected.state}`}>{extensionStateLabel[selected.state]}</span>}/>
-    </> : <SettingsHeader title="Extensions" description="Select an extension to open its page."/>}
-    {(error && !value) && <p className="settings-error" role="alert">{error}</p>}
+    </> : <SettingsHeader title="Extensions" actions={reviewButton} description={value && `${value.extensions.length} installed · ${total - value.extensions.length} available to install`}/>}
+    {error && <div className="extension-refresh" role="status">
+      <span>{value ? 'Showing the last catalog. ' : 'Couldn’t load extensions. '}{error}</span>
+      <button type="button" onClick={() => void refresh()}>Retry</button>
+    </div>}
     {problem && <p className="settings-error" role="alert">{problem}</p>}
     {!value && !error && <p className="settings-empty" role="status">Loading extensions…</p>}
     {available && !selected ? <section className="extension-details extension-overview" aria-label={available.name + ' details'}>

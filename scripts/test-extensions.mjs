@@ -109,6 +109,22 @@ async function scenario(browser, scheme, full) {
     const category = panel.getByRole('combobox', {name:'Extension category'});
     const status = panel.getByRole('combobox', { name: 'Installation status' });
     const catalog = panel.getByRole('list', { name: 'Extension catalog' });
+    const offline = route => route.fulfill({ status: 503, json: { code: 'unavailable', message: 'Offline' } });
+    await page.route('**/ListExtensions', offline);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    const stale = panel.getByRole('status').filter({ hasText: 'Showing the last catalog' });
+    await expect(stale).toBeVisible();
+    await expect(catalog).toBeVisible();
+    await page.unroute('**/ListExtensions', offline);
+    await stale.getByRole('button', { name: 'Retry' }).click();
+    await expect(stale).toHaveCount(0);
+    const attention = panel.getByRole('button', { name: '1 needs attention' });
+    await attention.click();
+    await expect(status).toHaveValue('attention');
+    await expect(catalog.locator(':scope > li')).toHaveCount(1);
+    await expect(catalog.getByRole('listitem', { name: 'Mischief' })).toBeVisible();
+    await attention.click();
+    await expect(status).toHaveValue('all');
     await status.selectOption('installed');
     await expect(catalog.getByRole('listitem', { name: 'Mischief' })).toBeVisible();
     await expect(catalog.getByRole('button', {name:'Install', exact:true})).toHaveCount(0);
@@ -124,7 +140,8 @@ async function scenario(browser, scheme, full) {
     await expect(catalog.locator(':scope > li')).toHaveCount(7);
     await expect(catalog.getByRole('listitem', { name: /Runner Radar|Release Watch/ })).toHaveCount(0);
     await status.selectOption('all');
-    await category.selectOption('');
+    await expect(category).toHaveValue(''); // a hidden category must not silently reapply
+    await expect(catalog.getByRole('listitem', { name: 'Agent board' })).toBeVisible();
     await search.fill('coding style');
     // However late the next frame is, a panel just opened never takes the focus from someone already using it.
     const late = await context.newPage(); late.setDefaultTimeout(10000); await collectPageErrors(late, errors);

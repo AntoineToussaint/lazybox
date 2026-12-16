@@ -23,7 +23,7 @@ in the notification. Your current view stays in place until you open it.
 
 The coding chat header shows the status and completed step count. Wide panels also show the next action. Open the status to see the next action and the **Definition of done** in any panel. For example, **Needs you · 1/4 · Rebuild Codefly** means one outcome is complete and you have a manual step. A finished turn or successful command alone cannot complete the checklist.
 
-Lazybox asks the agent to maintain a versioned **Definition of done** TODO list for this conversation. Ordinary checkmarks are reported by the agent or edited by you. A step starting with `You:` calls out your part. Exact rows such as `Merge org/cli#1473` and `Checks pass on org/cli#1473` follow the workspace’s tracked GitHub status. Ready to merge still leaves the merge open. These steps grant no permissions.
+Lazybox asks the agent to maintain a versioned **Definition of done** TODO list for this conversation. Ordinary checkmarks are reported by the agent or edited by you. A step starting with `You:` calls out your part. Exact rows such as `Merge org/cli#1473` and `Checks pass on org/cli#1473` follow the workspace’s tracked GitHub status. Ready to merge still leaves the merge open. A checks goal stays **Waiting** during CI, **Blocked** on failure and **Unconfirmed** without results, even if the PR has merged. These steps grant no permissions.
 
 **Done** requires completed steps, no pending input or active work and a passing verdict on current files if a delivery contract applies. Until a checklist exists, the strip uses available conversation and delivery information. **Unconfirmed** means Lazybox lacks evidence. A new request reopens an earlier checklist until the agent updates it.
 
@@ -346,7 +346,7 @@ the agent goes on.
 
 ## Spot important changes
 
-In **Agents → Catch up**, scan pending questions and approvals across connected runners, then unread failures, highlighted changes and other unread replies. Clear any filters to see the button. Use **J/K** or the arrow keys to preview, **Enter** to open a conversation and **Esc** to return. Previewing leaves the conversation unread. **M** marks one result read. Pending questions and approvals stay until resolved.
+In **Agents → Catch up**, scan pending questions and approvals across connected runners, then unread failures, highlighted changes and other unread replies. Clear any Agents filters to see the button. Inside Catch up, select **Needs you**, **Failed**, **Highlights** or **Replies** to focus on one group. **All** restores the full queue. Use **J/K** or the arrow keys to preview, **Enter** to open a conversation and **Esc** to return. Previewing leaves the conversation unread. **M** marks one result read. Pending questions and approvals stay until resolved.
 
 An agent can end its reply with a short highlighted paragraph. For example, **API added** GET /orders lists open orders. Other labels are **API changed**, **Breaking change**, **Migration required**, **Risk** and **Decision needed**.
 

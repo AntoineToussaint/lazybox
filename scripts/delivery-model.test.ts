@@ -146,3 +146,16 @@ test('merge requires the exact tracked repository and PR, even with green CI and
   assert.equal(completion({...work,links:[merged]}).label,'Done');
   assert.notEqual(completion({...work,links:[merged],trackingError:true}).label,'Done');
 });
+
+test('checked CI goals distinguish missing, pending and failed checks even after merge', () => {
+  const tasks = [{text:'Checks pass on org/cli#1473', status:'done' as const}];
+  const ci = (checks:string) => completion({...finished,tasks,links:[{collectionId:'w',item:{
+    ref:{key:'org/cli#1473',provider:'github'},state:{category:'merged'},pullRequest:{checks}
+  }} as unknown as ItemLink]});
+  assert.equal(ci('none').label, 'Unconfirmed');
+  assert.equal(ci('pending').label, 'Waiting');
+  assert.equal(ci('failure').label, 'Blocked');
+  assert.match(ci('failure').hint, /Checks failed/);
+  assert.equal(ci('success').label, 'Done');
+  assert.equal(completion({...finished,tasks}).label, 'Unconfirmed');
+});

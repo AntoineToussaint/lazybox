@@ -4,7 +4,7 @@ import { headline, summary } from './delivery-model';
 import { pullStatus, statusLabel } from './pull-requests-model';
 
 type Task = { text: string; status: 'done' | 'todo' };
-type Step = { text: string; done: boolean; detail?: string; blocked?: boolean; person?: boolean };
+type Step = { text: string; done: boolean; detail?: string; blocked?: boolean; person?: boolean; pending?: boolean; unknown?: boolean };
 export function readChecklist(content: string): Task[] {
   const { schema, items } = JSON.parse(content);
   if (schema !== 'todo-list.v1' || !Array.isArray(items) || !items.length ||
@@ -27,11 +27,21 @@ export function completion({ session, tasks, links, trackingError, delivery, run
     const match = /^(Merge|Checks pass on) ([\w.-]+\/[\w.-]+#\d+)$/i.exec(text.trim());
     if (!match) return { text, done: status === 'done', person: /^You:/i.test(text) };
     const link = pulls.find(p => p.item?.ref?.key.toLowerCase() === match[2].toLowerCase());
-    if (!link || trackingError) return { text, done: false, detail: 'PR status unavailable' };
+    if (!link || trackingError) return { text, done: false, unknown: true, detail: 'PR status unavailable' };
     const state = pullStatus(link);
-    const checks = match[1].toLowerCase() !== 'merge';
-    const done = checks ? link.item?.pullRequest?.checks === 'success' : state === 'merged';
-    return { text, done, detail: checks && done ? 'Checks passed' : statusLabel[state],
+    // A merged PR can still have pending or failed checks. Use the evidence
+    // named by the step, independent of the overall pull request badge.
+    if (match[1].toLowerCase() !== 'merge') {
+      switch (link.item?.pullRequest?.checks) {
+        case 'success': return {text, done: true, detail: 'Checks passed'};
+        case 'failure': return {text, done: false, blocked: true, detail: 'Checks failed'};
+        case 'pending': return {text, done: false, pending: true, detail: 'Checks running'};
+        case 'incomplete': return {text, done: false, unknown: true, detail: 'Check results incomplete'};
+        default: return {text, done: false, unknown: true, detail: 'No checks reported'};
+      }
+    }
+    const done = state === 'merged';
+    return { text, done, detail: statusLabel[state],
       blocked: !done && ['closed', 'conflicts', 'checks-failed', 'changes-requested'].includes(state) };
   });
   if (!tasks) {
@@ -65,6 +75,7 @@ export function completion({ session, tasks, links, trackingError, delivery, run
   if (background && !running) return state('Waiting', 'Background work still running');
   if (running || session.queuedMessages.length) return state('Working', next?.text || 'Finishing the current request');
   if (commands) return state('Waiting', commands + (commands === 1 ? ' command running' : ' commands running'));
+  if (next?.unknown || next?.pending) return state(next.unknown ? 'Unconfirmed' : 'Waiting', next.detail + ' · ' + next.text);
   if (next) {
     const merged = steps.filter(s => s.detail === 'Merged').length;
     if (!tasks && !delivery && merged && remaining.length === 1)

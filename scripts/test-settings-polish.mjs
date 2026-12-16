@@ -35,6 +35,11 @@ let browser, page;
 try {
   await server.listen(); browser = await chromium.launch({ headless: true });
   page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  // Keep this layout test independent of the host's speech packs.
+  await page.addInitScript(() => {
+    const speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (speech) Object.defineProperty(speech, 'available', { value: async () => 'unavailable' });
+  });
   const errors = []; await collectPageErrors(page, errors);
   await mkdir('.cache', { recursive: true });
   // Hold the automatic refresh, so "checking" can be seen before the answer.
@@ -187,13 +192,22 @@ try {
 
   // Every section fits a phone without sideways scrolling.
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const tab of ['Subscriptions', 'Pricing', 'Repositories', 'Agents & workspaces', 'Workspaces', 'Notifications', 'Shortcuts', 'Devices', 'Runner', 'About & updates']) {
-    await page.getByRole('tab', { name: tab, exact: true }).click();
-    await page.waitForTimeout(250);
-    assert.ok(await page.locator('.settings-page').evaluate(n => n.scrollWidth <= n.clientWidth), `${tab} scrolls sideways on a phone`);
-    await expect(page.getByRole('tab', { name: tab, exact: true })).toBeInViewport();
+  const tabs = page.locator('.settings-tabs [role=tab]');
+  await expect(tabs.first()).toBeVisible();
+  for (const tab of await tabs.all()) {
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await expect(tab).toBeInViewport();
+    await expect(page.locator('.settings-content > .settings-panel:visible')).toBeVisible();
+    assert.ok(await page.locator('.settings-page').evaluate(n => n.scrollWidth <= n.clientWidth), `${await tab.textContent()} scrolls sideways on a phone`);
+    if (await tab.getAttribute('id') === 'runners-tab') {
+      const row = page.locator('.runners-item').first();
+      await expect(row).toBeVisible();
+      assert.ok(await row.locator('.runners-item-main').evaluate(n => n.scrollWidth <= n.clientWidth), 'Runner labels overlap the controls');
+      await reviewShot(page, { path: '.cache/settings-runners-phone.png' });
+    }
   }
   await drainPageErrors(errors);assert.deepEqual(errors, []);
   console.log('PASS: pricing table (no overlap, no sideways scroll at 1440/900/480/360px, search, sort, edit, add, confirmed remove), subscription "back at" line, one automatic refresh after a passed reset, About says which lazybox agents reach (fixed / needs full path), keyboard section navigation, phone layout of every section. Fake Runner only.');
-} catch (error) { if (page) await reviewShot(page, { path: '.cache/settings-polish-failure.png', fullPage: true }); throw error; }
+} catch (error) { if (page) await reviewShot(page, { path: '.cache/settings-polish-failure.png', fullPage: true }).catch(() => {}); throw error; }
 finally { await browser?.close(); await server.close(); await fixture.close(); }

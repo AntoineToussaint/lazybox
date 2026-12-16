@@ -86,17 +86,17 @@
 .runners-item{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 14px;flex-wrap:wrap}
 .runners-item+.runners-item{border-top:1px solid var(--line-subtle,var(--line))}
 .runners-item[data-hidden]{opacity:.6}
-.runners-item-main{display:flex;align-items:flex-start;gap:10px;min-width:0;flex:1}
+.runners-item-main{display:flex;align-items:flex-start;gap:10px;min-width:0;flex:1 1 19rem;overflow-wrap:anywhere}
 .runners-item-main>.runner-health{margin-top:3px}
 .runners-item-text{display:flex;flex-direction:column;gap:2px;min-width:0}
-.runners-item-text>strong{display:flex;align-items:center;gap:6px;font-weight:600}
+.runners-item-text>strong{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-weight:600}
 .runners-item-text>small{color:var(--text-muted)}
 .runners-path{max-width:100%;font-size:calc(11px * var(--code-scale,1));color:var(--text-faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .runners-problem{color:var(--warn)!important}
 .runners-tag{padding:0 6px;border:1px solid var(--line);border-radius:4px;font-size:calc(10px * var(--text-scale));font-weight:550;color:var(--text-subtle)}
 .runners-tag.is-primary{border-color:var(--accent-line,var(--accent));color:var(--accent)}
 .runners-tag.is-quiet{border-style:dashed}
-.runners-item-actions{display:flex;align-items:center;gap:8px;flex:none}
+.runners-item-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:100%}
 .runners-item-actions>button{display:inline-flex;align-items:center;gap:5px}
 .runners-item-actions>button[aria-pressed=true]{color:var(--accent)}
 .runners-toggle{flex:none}
@@ -122,8 +122,8 @@
 .machine-group[data-link=down] .runner-workspaces{opacity:.55}
 
 /* Settings → Runners → Add a computer. */
-.runners-computers{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px}
-.runners-computers>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.runners-computers{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px}
+.runners-computers>div{display:flex;flex:1 1 18rem;flex-direction:column;gap:3px;min-width:0}
 .runners-computers small{color:var(--text-muted);line-height:1.45}
 .runners-remote{font-size:calc(11px * var(--text-scale));color:var(--text-muted)}
 .add-computer{width:min(520px,calc(100vw - 32px))}

@@ -200,6 +200,15 @@ try {
     await expect(tab).toBeInViewport();
     await expect(page.locator('.settings-content > .settings-panel:visible')).toBeVisible();
     assert.ok(await page.locator('.settings-page').evaluate(n => n.scrollWidth <= n.clientWidth), `${await tab.textContent()} scrolls sideways on a phone`);
+    if (await tab.getAttribute('id') === 'appearance-tab') {
+      const toggle = page.getByRole('button', { name: /Token reference/ });
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        await expect(toggle).toBeVisible();
+        assert.ok(await toggle.evaluate(n => n.scrollWidth <= n.clientWidth), `Token reference overflows at ${width}px`);
+        assert.ok(await page.locator('.settings-content').evaluate(n => n.scrollWidth <= n.clientWidth), `Appearance scrolls sideways at ${width}px`);
+      }
+    }
     if (await tab.getAttribute('id') === 'runners-tab') {
       const row = page.locator('.runners-item').first();
       await expect(row).toBeVisible();

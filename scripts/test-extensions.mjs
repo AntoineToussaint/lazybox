@@ -235,7 +235,19 @@ async function scenario(browser, scheme, full) {
     await catalog.getByRole('button', { name: 'Open Agent board page', exact: true }).click();
     // The catalog's own Install buttons stay on screen until the page has switched: wait for the board's page first.
     await expect(panel.getByRole('heading', { name: 'Agent board', exact: true })).toBeVisible();
-    await panel.getByRole('button', { name: 'Install', exact: true }).click();
+    const install = f.holdRequest('InstallExampleExtension');
+    try {
+      await panel.getByRole('button', { name: 'Install', exact: true }).click();
+      await expect(panel.getByRole('status').filter({ hasText: 'Installing Agent board' })).toBeVisible();
+      await panel.getByRole('button', { name: 'Back to extensions' }).click();
+      await catalog.getByRole('button', { name: 'Details for Model catalog' }).click();
+      await expect(panel.getByRole('heading', { name: 'Model catalog', exact: true })).toBeVisible();
+    } finally { install.release(); }
+    const installed = panel.getByRole('status').filter({ hasText: 'Agent board installed' });
+    await expect(installed).toBeVisible();
+    await expect(panel.getByRole('heading', { name: 'Model catalog', exact: true })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Allow Agent board?' })).toHaveCount(0);
+    await installed.getByRole('button', { name: 'Review access' }).click();
   } else {
     // Approved already (the Runner keeps it): show the board, from the panel's own picker if it shows another.
     const picker = page.getByRole('combobox', { name: 'Extension panel' });

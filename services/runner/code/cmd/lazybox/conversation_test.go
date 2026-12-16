@@ -74,6 +74,9 @@ func TestAnAgentStartsAConversationThePersonApproves(t *testing.T) {
 	if out.code != 0 || !strings.Contains(out.stdout, "Asked the person to start “Review all modules”") || !strings.Contains(out.stdout, "Started Review all modules (conversation ") || !strings.Contains(out.stdout, "in this workspace") {
 		t.Fatalf("started: %+v", out)
 	}
+	if !strings.Contains(out.stdout, "From starter ") || !strings.Contains(out.stdout, "lazybox artifact list --collection "+asker.CollectionId) {
+		t.Fatalf("missing handoff in start result: %s", out.stdout)
+	}
 	peer, brief := r.nextBrief(t)
 	if !strings.Contains(brief, "Review every module") || !strings.Contains(brief, "The conversation “Planner” asked to start this one, at the person's request: you asked in chat") {
 		t.Fatalf("brief: %s", brief)
@@ -181,5 +184,70 @@ func TestConversationNewRepositoryRetry(t *testing.T) {
 	_, brief := r.nextBrief(t)
 	if !strings.Contains(brief, "Verify the release") {
 		t.Fatal(brief)
+	}
+}
+
+// Exercise the real artifact CLI and each agent's scoped endpoint. Neither
+// side needs the owner's token or write access to a different workspace.
+func TestPeerHandoffRoundTrip(t *testing.T) {
+	for _, mode := range []string{"same", "new"} {
+		t.Run(mode, func(t *testing.T) {
+			r := newTestRunner(t)
+			asker, native := r.open("Planner")
+			env := agentEnv(t, native, asker.Id)
+			out := r.cli(env, "", "conversation", "new", "--title", "Release", "--brief", "Verify the release", "--workspace", mode, "--no-wait")
+			if out.code != 0 {
+				t.Fatal(out.err)
+			}
+			id := r.pendingStart(asker.Id).RequestId
+			started, err := r.service.AnswerConversationStart(t.Context(), &pb.AnswerConversationStartRequest{RequestId: id, Decision: "start"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			peer, brief := r.nextBrief(t)
+			remote := agentEnv(t, peer, started.StartedSessionId)
+			a, b := asker.CollectionId, started.StartedCollectionId
+			if (a == b) != (mode == "same") {
+				t.Fatalf("workspaces %q, %q", a, b)
+			}
+			var reply strings.Builder
+			c := cli{stdout: &reply}
+			if err := c.startOutcome(started); err != nil {
+				t.Fatal(err)
+			}
+			starter, worker := "From starter "+id, "From peer "+id
+			for _, side := range []struct{ text, own, other, workspace string }{{brief, worker, starter, a}, {reply.String(), starter, worker, b}} {
+				for _, want := range []string{"--title \"" + side.own + "\"", side.other, "lazybox artifact list --collection " + side.workspace, "lazybox artifact get", "do not wake"} {
+					if !strings.Contains(side.text, want) {
+						t.Fatalf("missing %q in %s", want, side.text)
+					}
+				}
+			}
+			exchange := func(sender, reader, source, destination, title, question string) {
+				t.Helper()
+				var buf strings.Builder
+				if err := artifactVerb(t.Context(), sender, []string{"put", "-", "--collection", source, "--title", title, "--kind", "notes", "--format", "markdown"}, strings.NewReader(question), &buf, &buf); err != nil {
+					t.Fatal(err)
+				}
+				buf.Reset()
+				if err := artifactVerb(t.Context(), reader, []string{"list", "--collection", source}, strings.NewReader(""), &buf, &buf); err != nil {
+					t.Fatal(err)
+				}
+				for _, line := range strings.Split(buf.String(), "\n") {
+					if !strings.HasSuffix(line, "\t"+title) {
+						continue
+					}
+					key, _, _ := strings.Cut(line, "\t")
+					buf.Reset()
+					if err := artifactVerb(t.Context(), reader, []string{"get", key, "--collection", destination}, strings.NewReader(""), &buf, &buf); err != nil || strings.TrimSpace(buf.String()) != question {
+						t.Fatalf("read %q: %v", buf.String(), err)
+					}
+					return
+				}
+				t.Fatalf("no note for %s", title)
+			}
+			exchange(env["LAZYBOX_V2_ENDPOINT"], remote["LAZYBOX_V2_ENDPOINT"], a, b, starter, "Which release passed?")
+			exchange(remote["LAZYBOX_V2_ENDPOINT"], env["LAZYBOX_V2_ENDPOINT"], b, a, worker, "Release 2 passed.")
+		})
 	}
 }

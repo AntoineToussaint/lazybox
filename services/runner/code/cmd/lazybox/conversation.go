@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/AntoineToussaint/lazybox/services/runner/code/internal/runner/artifacts"
 	pb "github.com/AntoineToussaint/lazybox/services/runner/code/pkg/gen"
 )
 
@@ -26,6 +27,8 @@ click (Start, Edit… or Deny, in this conversation, the Inbox or on their
 phone). It is a conversation of its own, in this workspace (or, with
 --workspace new, one with new branches from this one's, or from origin's
 BRANCH with --start-from), and its first message is the brief.
+Include scope, file ownership and done criteria. The start result and brief
+show how to exchange notes. Notes are read on demand and never wake a peer.
 
 Exit codes: 0 started · 4 the person declined · 5 no answer yet (the request
 stays open; the answer comes to this conversation) · 2 usage · 6 no Runner.`
@@ -156,7 +159,7 @@ func (c *cli) startOutcome(r *pb.ConversationStartRequest) error {
 		if r.Workspace == "new" {
 			where = "in a new workspace"
 		}
-		c.out("Started %s (conversation %s), %s. The person approved it; it works on its own and answers to them, so do not do its work here.\n", r.StartedTitle, r.StartedConversationId, where)
+		c.out("Started %s (conversation %s), %s. The person approved it; it works on its own and answers to them, so do not do its work here.%s\n", r.StartedTitle, r.StartedConversationId, where, artifacts.PeerHandoff(r.Id, r.StartedCollectionId, true))
 		return nil
 	case "declined":
 		why := ""

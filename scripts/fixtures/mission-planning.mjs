@@ -11,6 +11,11 @@ export async function checkMissionPlanning(planning, fixture) {
   await request.first().click();
   await expect(planning.getByLabel('Mission outcome')).toBeFocused();
   await expect(planning.locator('#notice')).toContainText('Enter the outcome');
+  // A background list refresh must not erase the validation error.
+  const refresh = planning.getByRole('button', { name: 'Refresh' });
+  await refresh.click();
+  await expect(refresh).toBeEnabled();
+  await expect(planning.locator('#notice')).toContainText('Enter the outcome');
   await planning.getByLabel('Mission outcome').fill('Preserve the draft on reconnect');
   await planning.getByLabel('Acceptance checks').fill('Recover the last edit\n\nShow a pending save');
   await planning.getByLabel('Dependencies and constraints').fill('Reader depends on the draft format.');
@@ -38,6 +43,7 @@ export async function checkMissionPlanning(planning, fixture) {
   await planning.getByLabel('Mission outcome').fill('Plan the next objective');
   await planning.locator('body').evaluate(() => window.finishTargetCheck());
   await expect(planning.locator('#result')).toContainText('Requested in');
+  await expect(planning.locator('#notice')).toBeHidden();
   assert.equal(requests().length, 1);
   assert.match(requests()[0].body.message.text, /Required acceptance checks\n- Recover the last edit\n- Show a pending save/);
   assert.match(requests()[0].body.message.text, /Dependencies and constraints\nReader depends on the draft format\./);

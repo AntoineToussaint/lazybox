@@ -346,7 +346,7 @@ the agent goes on.
 
 ## Spot important changes
 
-In **Agents → Catch up**, scan pending questions and approvals across connected runners, then unread failures, highlighted changes and other unread replies. Clear any Agents filters to see the button. Inside Catch up, select **Needs you**, **Failed**, **Highlights** or **Replies** to focus on one group. **All** restores the full queue. Use **J/K** or the arrow keys to preview, **Enter** to open a conversation and **Esc** to return. Previewing leaves the conversation unread. **M** marks one result read. Pending questions and approvals stay until resolved.
+In **Agents → Catch up**, scan pending questions and approvals across connected runners, then unread failures, highlighted changes and other unread replies. Clear any Agents filters to see the button. Inside Catch up, select **Needs you**, **Failed**, **Highlights** or **Replies** to focus on one group. **All** restores the full queue. Use **J/K** or the arrow keys to preview, **Enter** to open a conversation and **Esc** to return. Previewing leaves the conversation unread. To revisit earlier changes, open the completion status in a coding chat. **Conversation highlights** lists flagged replies in the loaded history, newest first. Select one to jump to its source. **M** marks one result read. Pending questions and approvals stay until resolved.
 
 An agent can end its reply with a short highlighted paragraph. For example, **API added** GET /orders lists open orders. Other labels are **API changed**, **Breaking change**, **Migration required**, **Risk** and **Decision needed**.
 

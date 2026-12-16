@@ -47,3 +47,8 @@
   .chat-heading>.completion:not([open]){grid-area:2/3/3/-1;justify-self:end}
   .chat-heading>.completion:not([open]) summary{padding-block:2px}
 }
+
+.completion-highlights{display:grid;gap:4px;margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+.completion-highlights button{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:6px;text-align:left;font:inherit;color:var(--text);background:transparent;border:0;border-radius:6px;white-space:normal}
+.completion-highlights button:hover,.completion-highlights button:focus-visible{background:var(--accent-bg)}
+@container(max-width:420px){.completion-highlights button{grid-template-columns:minmax(0,1fr) auto}.completion-highlights .agent-highlight-label{grid-column:1/-1}}

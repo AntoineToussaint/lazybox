@@ -217,7 +217,7 @@ func TestPeerHandoffRoundTrip(t *testing.T) {
 			}
 			starter, worker := "From starter "+id, "From peer "+id
 			for _, side := range []struct{ text, own, other, workspace string }{{brief, worker, starter, a}, {reply.String(), starter, worker, b}} {
-				for _, want := range []string{"--title \"" + side.own + "\"", side.other, "lazybox artifact list --collection " + side.workspace, "lazybox artifact get", "do not wake"} {
+				for _, want := range []string{"--title \"" + side.own + "\"", side.other, "lazybox artifact list --collection " + side.workspace, "lazybox artifact get --collection " + side.workspace + " --title \"" + side.other + "\"", "Depends on", "Outcome", "do not wake"} {
 					if !strings.Contains(side.text, want) {
 						t.Fatalf("missing %q in %s", want, side.text)
 					}
@@ -232,6 +232,10 @@ func TestPeerHandoffRoundTrip(t *testing.T) {
 				buf.Reset()
 				if err := artifactVerb(t.Context(), reader, []string{"list", "--collection", source}, strings.NewReader(""), &buf, &buf); err != nil {
 					t.Fatal(err)
+				}
+				var content, receipt strings.Builder
+				if err := artifactVerb(t.Context(), reader, []string{"get", "--collection", source, "--title", title}, strings.NewReader(""), &content, &receipt); err != nil || strings.TrimSpace(content.String()) != question || !strings.Contains(receipt.String(), "@1") {
+					t.Fatalf("direct handoff: %v %q %q", err, content.String(), receipt.String())
 				}
 				for _, line := range strings.Split(buf.String(), "\n") {
 					if !strings.HasSuffix(line, "\t"+title) {

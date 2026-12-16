@@ -145,6 +145,7 @@ lazybox artifact put STATUS.md --title "Status" --supersedes ID1,ID2,ID3
                                               # one artifact replacing several, which are retired
 lazybox artifact retire ID [--superseded-by ID] [--reason "…"]
 lazybox artifact get ID [--version N]         # prints the saved content
+lazybox artifact get --title TITLE [--collection WORKSPACE] [--version N]
 lazybox artifact list [--all]                 # --all includes retired artifacts
 ```
 
@@ -444,6 +445,10 @@ Use `lazybox artifact template pr-walkthrough`, `incident-timeline`, or `release
 `lazybox artifact template requirements` starts a `requirements.v1` spec, for a requirement set that should not be free text. Each requirement is a record: a stable ID, the group it belongs to, a level (`must`, `should` or `may`), a statement, an optional rationale, and `verifiedBy`, the IDs of the acceptance criteria that verify it (an empty list while nothing does). Groups and requirements each nest to any depth through an optional `parent` that names another entry of the same list; the lists stay flat, so an ID survives a move in the tree. A child requirement belongs to its parent's group. The Runner rejects a plain-text requirement, an unknown level or group, a duplicate ID, a `verifiedBy` entry that names no criterion, a `parent` that names no entry and an entry that is its own ancestor. The reader shows one table per group, nested groups as deeper headings and child requirements under their parent, counts the requirements by level and those no criterion verifies yet, and lists under each criterion the requirements it verifies. Publish it with `lazybox artifact put requirements.json --title "…"`; the Runner recognizes the schema. Its acceptance criteria bind like a `spec.v2` spec's: `lazybox delivery bind <id>@<version>` pins it, and `lazybox run --check <criterion>` records results against it. A requirement set with no criteria yet is a valid document but has nothing to bind. Criterion IDs follow the delivery rule: lowercase letters, digits, `-` and `_`.
 
 ## Agents and other workspaces
+
+Title lookup requires exactly one active artifact with that exact title in the
+chosen workspace. It prints the content to stdout and the resolved ID@version
+to stderr. To repeat a read after the note changes, use its ID and `--version N`.
 
 An agent reads any of the person's artifacts: `lazybox artifact get ID` finds
 one by its ID in whichever workspace holds it, and `lazybox artifact list --collection WORKSPACE` lists another

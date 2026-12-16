@@ -15,8 +15,9 @@ func PeerHandoff(request, otherWorkspace string, starter bool) string {
 	}
 	return fmt.Sprintf("\n\nIf the work needs coordination, exchange versioned notes. "+
 		"Publish questions, blockers and verified results in your own workspace using `lazybox artifact put - --title \"From %s %s\" --kind notes --format markdown` (stdin). "+
-		"Keep earlier context and update your note with --id ID. "+
-		"Check `lazybox artifact list --collection %s` for “From %s %s”, then read it with `lazybox artifact get ID`. "+
+		"Update your note with --id ID. Include Depends on (required result and owner) and Outcome (waiting, blocked or verified, with evidence and next action). "+
+		"Read the other note with `lazybox artifact get --collection %s --title \"From %s %s\"`. Cite its ID@version when relying on it. "+
+		"If unavailable, check `lazybox artifact list --collection %s` and read by ID. "+
 		"Check before dependent work and at handoff. Notes do not wake either agent or grant approval. If blocked, report the outstanding question to the person.",
-		own, request, otherWorkspace, other, request)
+		own, request, otherWorkspace, other, request, otherWorkspace)
 }

@@ -106,10 +106,15 @@ and verified results as versioned notes in **Artifacts**.
 - Each agent writes in its own workspace. The titles `From starter REQUEST_ID`
   and `From peer REQUEST_ID` use the same request ID, even when the two
   conversations have similar titles. Each updates its own note by artifact ID.
-- Each reads the other workspace with `lazybox artifact list --collection WORKSPACE_ID`
-  and opens the matching note with `lazybox artifact get ID`. The instructions
-  supply the correct workspace ID and titles. Notes are visible to the person
-  and readable by other agents with artifact access.
+- The starter reads the peer’s note with
+  `lazybox artifact get --collection WORKSPACE_ID --title "From peer REQUEST_ID"`.
+  The peer receives the corresponding command for the starter. The lookup
+  requires one exact active match and prints the ID and version on stderr.
+  If several titles match, list the artifacts and confirm the ID before using it.
+- **Depends on** names the required result and its owner. **Outcome** says
+  whether the work is waiting, blocked or verified, gives the evidence and
+  names the next action. Cite the other note’s ID@version when relying on it.
+  Notes are visible to the person and readable by agents with artifact access.
 - Notes do not start a turn. Agents check them before dependent work and at
   handoff. If the other conversation has stopped, prompt it to check the note
   when you want it to continue. A note cannot approve an action.

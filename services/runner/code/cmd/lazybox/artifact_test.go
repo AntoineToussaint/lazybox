@@ -278,3 +278,32 @@ func TestAnArgumentAfterDoubleDashIsPositionalEvenWithADash(t *testing.T) {
 		t.Fatalf("positional %q title=%q json=%v err=%v", got, *title, *asJSON, err)
 	}
 }
+
+func TestArtifactGetExactTitle(t *testing.T) {
+	f := &fakeArtifacts{workspace: "ws", items: map[string]*pb.Artifact{
+		"a": {Id: "a", Title: "From peer 1"},
+		"b": {Id: "b", Title: "From peer 1", Retired: &pb.ArtifactRetirement{}},
+		"c": {Id: "c", Title: "From peer 10"},
+	}, contents: map[string][]string{"a": {"Waiting", "Done"}}}
+	var out, refs bytes.Buffer
+	get := func(args ...string) error {
+		out.Reset()
+		refs.Reset()
+		return artifactCommand(t.Context(), f, "ws", append([]string{"get"}, args...), strings.NewReader(""), &out, &refs)
+	}
+	if err := get("--title", "From peer 1"); err != nil || out.String() != "Done\n" || !strings.Contains(refs.String(), "a@2") {
+		t.Fatal(err, out.String(), refs.String())
+	}
+	if err := get("--title", "From peer 1", "--version", "1"); err != nil || out.String() != "Waiting\n" || !strings.Contains(refs.String(), "a@1") {
+		t.Fatal(err, out.String(), refs.String())
+	}
+	for _, args := range [][]string{{"--title", "From peer"}, {"a", "--title", "From peer 1"}, {"--title", "From peer 1", "--collection", "other"}} {
+		if err := get(args...); err == nil || out.Len() != 0 {
+			t.Fatalf("unexpected read: %v", args)
+		}
+	}
+	f.items["b"].Retired = nil
+	if err := get("--title", "From peer 1"); err == nil || !strings.Contains(err.Error(), "multiple") || out.Len() != 0 {
+		t.Fatal("ambiguous title", err)
+	}
+}

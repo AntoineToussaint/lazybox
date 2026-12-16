@@ -1233,6 +1233,7 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
     {repositoryWorkspace && <WorkspaceRepositories workspace={collections.find(value => value.id === repositoryWorkspace.id) || repositoryWorkspace} onClose={() => setRepositoryWorkspace(undefined)} onSaved={refreshCatalog} chooseRepositoryFolder={host?.chooseRepositoryFolder}/>}
     {!fixedWorkspaceId && <NewTaskHost viewState={viewState} onStarted={target => { refreshCatalog(); refreshRunner(); showSession(target, target.sessionId ? 'tab' : 'preview'); }}/>}
     <NewConversationDialog open={newSession} quickStart={quickStart} copy={conversationCopy} workspaceID={workspaceID} workspaceName={collections.find(value => value.id === workspaceID)?.name} viewState={sessionStore}
+      onOpen={(sessionId, collectionId) => showSession({ sessionId, collectionId, commandId: '' }, 'tab')}
       onQuickStart={() => setQuickStart(true)} onClose={() => { setNewSession(false); conversationGroup.current = ''; }} onStarted={showNewSession}/>
     <RestartNotice/>
     {/* A restart the person asked for explains the dropped connection; RestartNotice says so instead. */}

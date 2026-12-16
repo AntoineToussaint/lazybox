@@ -14,6 +14,11 @@ import { showToast } from './toasts';
 
 export type ConversationCopy = { provider: string; model: string; effort?: string; title: string };
 
+export type PendingLaunch = {
+  agentName: string;
+  detach: (started: (id: string, collectionId: string) => void) => void;
+};
+
 type Purpose = 'coding' | 'artifact' | 'help' | 'planning' | 'summary';
 
 /**
@@ -60,6 +65,7 @@ export function useSessionLauncher({ api, info, viewState, agent, copy, workingD
   const checkInFirst = behaviorProfile === CHECK_IN_FIRST;
   const [opening, setOpening] = useState(false);
   const openingRef = useRef(false);
+  const detach = useRef<PendingLaunch['detach'] | undefined>(undefined);
 
   const profiles = info?.profiles.filter(p => p.provider === provider) || [];
   const gateways = info?.gateways.filter(g => g.provider === provider) || [];
@@ -69,13 +75,24 @@ export function useSessionLauncher({ api, info, viewState, agent, copy, workingD
     event?.preventDefault();
     if (openingRef.current || !selectedProfile || !allowStart || (copy && !title.trim())) return;
     openingRef.current = true; setOpening(true); onError('');
-    const signal = lifetime.current!.signal;
+    // Closing normally cancels the request. Explicit backgrounding transfers
+    // just this start (including a clone's rename) out of the form's lifetime.
+    const owner = lifetime.current!.signal;
+    const request = new AbortController();
+    const signal = request.signal;
+    const cancel = () => request.abort();
+    owner.addEventListener('abort', cancel, { once: true });
+    let background: ((id: string, collectionId: string) => void) | undefined;
+    detach.current = started => {
+      background = started;
+      owner.removeEventListener('abort', cancel);
+    };
     try {
       const options = { model, effort, permission: checkInFirst ? 'read-only' : permission, workflow, gatewayId: gateway, rotationProfileIds: [], noRotation: !rotate, instructions, behaviorProfile: assistant ? '' : behaviorProfile };
       const result = assistant || purpose === 'artifact' ? await api.openAssistant({ profileId: selectedProfile, purpose, context: assistantContext, collectionId, options }, { signal }) : await api.openSession({ profileId: selectedProfile, cwd: collectionId || emptyWorkspace ? '' : cwd, collectionId, emptyWorkspace, options }, { signal });
       if (!result.session) throw new Error('Runner did not return a session');
       if (signal.aborted) return;
-      if (!assistant) {
+      if (!assistant && !background) {
         try {
           writeLaunchChoices(viewState, { provider, profile: selectedProfile, model, effort, gateway, behaviorProfile });
           saveDefaultBehavior(viewState, behaviorProfile);
@@ -85,9 +102,15 @@ export function useSessionLauncher({ api, info, viewState, agent, copy, workingD
         try { await api.renameConversation({ sessionId: result.session.id, title: title.trim() }, { signal }); }
         catch { if (!signal.aborted) showToast({ tone: 'info', title: 'Conversation started', body: 'Could not save its name. Rename it from the chat header.' }); }
       }
-      if (!signal.aborted) onStarted(result.session.id, result.session.collectionId);
-    } catch (e) { if (!signal.aborted) onError(humanError(e)); }
-    finally { if (!signal.aborted) { openingRef.current = false; setOpening(false); } }
+      if (!signal.aborted) (background || onStarted)(result.session.id, result.session.collectionId);
+    } catch (e) {
+      if (background) showToast({ tone: 'failed', title: 'Could not start conversation', body: humanError(e) });
+      else if (!signal.aborted) onError(humanError(e));
+    } finally {
+      owner.removeEventListener('abort', cancel);
+      detach.current = undefined;
+      if (!owner.aborted) { openingRef.current = false; setOpening(false); }
+    }
   };
 
   useEffect(() => {
@@ -102,7 +125,7 @@ export function useSessionLauncher({ api, info, viewState, agent, copy, workingD
   }, [autoStart, sessionID, info, settingsLoading, selectedProfile, allowStart]);
 
   return {
-    runnerSettings, copy, title, setTitle, provider, setProvider, setProfile, rotate, setRotate, cwd, setCwd, model, setModel, effort, setEffort, gateway, setGateway,
+    detach, runnerSettings, copy, title, setTitle, provider, setProvider, setProfile, rotate, setRotate, cwd, setCwd, model, setModel, effort, setEffort, gateway, setGateway,
     instructions, setInstructions, behaviorProfile, setBehaviorProfile, checkInFirst, permission, setPermission, workflow, setWorkflow, opening, profiles, gateways, selectedProfile, open,
   };
 }

@@ -100,7 +100,19 @@ try{
  await page.getByRole('navigation',{name:'Pages'}).getByRole('button',{name:'Work',exact:true}).click();
  await page.getByRole('button',{name:'New conversation',exact:true}).click();
  await setup.getByLabel('Account profile').selectOption('codex-default');
- await setup.getByRole('button',{name:'Start with last settings',exact:true}).click();await expect.poll(()=>fixture.mutations.filter(m=>m.method==='OpenSession').length).toBe(before+1);await expect(setup).not.toBeVisible();
+ const background=fixture.holdRequest('OpenSession');
+ try {
+   await setup.getByRole('button',{name:'Start with last settings',exact:true}).click();
+   await expect.poll(()=>background.reads).toBe(1);
+   await setup.getByRole('button',{name:'Start in background'}).click();
+   await expect(setup).not.toBeVisible();
+   await page.getByRole('button',{name:'Settings',exact:true}).click();
+ } finally { background.release(); }
+ await expect(page.getByText('Codex conversation started',{exact:true})).toBeVisible();
+ await expect(page.getByRole('tab',{name:'Agents & workspaces',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Open conversation',exact:true}).click();
+ await expect(page.getByRole('tab',{name:'Agents & workspaces',exact:true})).not.toBeVisible();
+ await expect.poll(()=>fixture.mutations.filter(m=>m.method==='OpenSession').length).toBe(before+1);await expect(setup).not.toBeVisible();
  opened=fixture.mutations.findLast(m=>m.method==='OpenSession').body;assert.equal(opened.profileId,'saved-codex');assert.ok(!opened.options.permission);assert.ok(!opened.options.instructions);
  await page.reload();await expect(page.getByRole('button',{name:'New conversation',exact:true})).toBeVisible();assert.equal(fixture.mutations.filter(m=>m.method==='OpenSession').length,before+1,'Reload started a session');
  fixture.profiles.splice(fixture.profiles.findIndex(p=>p.id==='saved-codex'),1);

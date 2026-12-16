@@ -49,7 +49,7 @@ import { useComposerAttachments } from './useComposerAttachments';
 import { usePromptRecall } from './usePromptRecall';
 import { useSessionRefresh, useSessionWorkspace } from './useSessionPolling';
 import { useFileDrop } from './useFileDrop';
-import { NewSessionForm, useSessionLauncher, type ConversationCopy } from './NewSessionForm';
+import { NewSessionForm, useSessionLauncher, type ConversationCopy, type PendingLaunch } from './NewSessionForm';
 import { agentTitle } from './providers';
 import { ChatHeader, ChatStatus, SessionHeader, SessionInspection, WindowTopbar, type HeaderStats } from './ChatHeader';
 import { showConversation, showReview } from './review-client';
@@ -115,7 +115,7 @@ export type AgentWindowProps = {
   allowStart?: boolean;
   /** Set only by an explicit Quick start action; never persisted. */
   autoStart?: boolean;
-  onLaunching?(agentName: string): void;
+  onLaunching?(pending?: PendingLaunch): void;
   onOpenChat?: () => void;
   initialCommandId?: string;
   initialCommandsOpen?: boolean;
@@ -579,9 +579,11 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   const provider = activeProfile?.provider || session?.provider || launcher.provider;
   const agentName = agentTitle(provider, info?.profiles);
   useLayoutEffect(() => {
-    onLaunching?.(launcher.opening ? agentName : '');
-    return () => onLaunching?.('');
-  }, [onLaunching, launcher.opening, agentName]);
+    const detach = launcher.detach.current;
+    if (!launcher.opening || !detach || !onLaunching) return;
+    onLaunching({ agentName, detach });
+    return () => onLaunching();
+  }, [onLaunching, launcher.opening, launcher.detach, agentName]);
   const currentCommand = command || commands.at(-1)?.id;
   // How much tool activity this conversation shows: the default, or its own.
   const display = useDisplayDetail(viewState);

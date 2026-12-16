@@ -4,6 +4,10 @@ The chat replaces the agent's own terminal interface, so everything you would
 do there — answer, approve, steer, stop — is here, plus a clearer view of what
 it did.
 
+While a new conversation starts, choose **Start in background** to keep
+working in this window. When the agent is ready, choose **Open conversation**
+in the notification. Your current view stays in place until you open it.
+
 - [Are we done?](#are-we-done)
 - [Send, steer and stop](#send-steer-and-stop)
 - [Hand off to another conversation](#hand-off-to-another-conversation)

@@ -144,6 +144,12 @@ try {
   // With nothing running, the preview offers to start what it would show.
   await expect(preview.getByRole('button', { name: 'Start dev', exact: true })).toBeVisible();
 
+  // A failed start should explain itself in Preview even without Actions open.
+  await page.route('**/StartWorkspaceAction', route => route.fulfill({ status: 400, json: { code: 'invalid_argument', message: 'Port is occupied' } }), { times: 1 });
+  await preview.getByRole('button', { name: 'Start dev', exact: true }).click();
+  await expect(preview.getByRole('status')).toContainText('Port is occupied');
+  await expect(preview.getByRole('button', { name: 'Start dev', exact: true })).toBeEnabled();
+
   // Settings → Workspaces: the port range and your own additions, refused with the line when wrong.
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('tab', { name: 'Workspaces', exact: true }).click();

@@ -63,7 +63,14 @@ try{
  await reviewShot(page, {path:'.cache/agent-startup.png'});
  await setup.getByRole('combobox',{name:'Agent',exact:true}).click();await setup.getByRole('option',{name:/^Codex/}).click();await setup.getByLabel('Account profile').selectOption('saved-codex');
  await setup.getByRole('combobox',{name:'Permissions',exact:true}).selectOption('yolo');await setup.getByText('Model & context',{exact:true}).click();await setup.getByLabel('Additional session context').fill('Inspect this workspace');
- await setup.getByRole('button',{name:'Start Codex ↗',exact:true}).click();await expect(setup).not.toBeVisible();
+ const launch=fixture.holdRequest('OpenSession');
+ try {
+   await setup.getByRole('button',{name:'Start Codex ↗',exact:true}).click();
+   await expect(setup.getByRole('button',{name:'Start with last settings'})).toBeDisabled();
+   await expect(setup.getByRole('status').filter({hasText:'Starting Codex'})).toBeVisible();
+   await expect.poll(()=>launch.reads).toBe(1);
+ } finally { launch.release(); }
+ await expect(setup).not.toBeVisible();
  let opened=fixture.mutations.findLast(m=>m.method==='OpenSession').body;assert.equal(opened.options.permission,'yolo');assert.equal(opened.options.instructions,'Inspect this workspace');
  // An agent proposed two entries, each quoting the person: one is added and saved, one dismissed; nothing is written for them.
  // The profile was last reviewed long ago: the person is asked, and "Still accurate" renews it on save.

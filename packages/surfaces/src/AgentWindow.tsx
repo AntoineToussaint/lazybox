@@ -115,6 +115,7 @@ export type AgentWindowProps = {
   allowStart?: boolean;
   /** Set only by an explicit Quick start action; never persisted. */
   autoStart?: boolean;
+  onLaunching?(agentName: string): void;
   onOpenChat?: () => void;
   initialCommandId?: string;
   initialCommandsOpen?: boolean;
@@ -156,7 +157,7 @@ export function AgentWindow(props: AgentWindowProps) {
   </RunnerProvider>;
 }
 
-export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, copy, workingDirectory = '', emptyWorkspace = false, initialSessionId = '', collectionId = '', embedded = false, showCommands = true, allowStart = true, autoStart = false, onOpenChat, initialCommandId = '', initialCommandsOpen, mode = 'agent', viewState, onViewChange, onSessionChange, onOpenViewer, onOpenCommand, onShowBrowser, onOpenHandoff, onChatTitle, draftAddition, onDraftAdded, keyboardHint = null }: Omit<AgentWindowProps, 'connection'> & { keyboardHint?: KeyHint | null }) {
+export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, copy, workingDirectory = '', emptyWorkspace = false, initialSessionId = '', collectionId = '', embedded = false, showCommands = true, allowStart = true, autoStart = false, onLaunching, onOpenChat, initialCommandId = '', initialCommandsOpen, mode = 'agent', viewState, onViewChange, onSessionChange, onOpenViewer, onOpenCommand, onShowBrowser, onOpenHandoff, onChatTitle, draftAddition, onDraftAdded, keyboardHint = null }: Omit<AgentWindowProps, 'connection'> & { keyboardHint?: KeyHint | null }) {
   const { api, info, connecting, error: connectionMessage, down: runnerDown, authFailed: runnerRefused, refresh, revision } = useRunner();
   // Only an outage that lasted, or a refused credential, is this window's alarm; a blip is the header's quiet Reconnecting.
   const connectionError = runnerDown || runnerRefused ? connectionMessage : '';
@@ -577,6 +578,10 @@ export function ChatPanel({ purpose = 'coding', assistantContext = '', agent, co
   const activeProfile = info?.profiles.find(p => p.id === session?.profileId);
   const provider = activeProfile?.provider || session?.provider || launcher.provider;
   const agentName = agentTitle(provider, info?.profiles);
+  useLayoutEffect(() => {
+    onLaunching?.(launcher.opening ? agentName : '');
+    return () => onLaunching?.('');
+  }, [onLaunching, launcher.opening, agentName]);
   const currentCommand = command || commands.at(-1)?.id;
   // How much tool activity this conversation shows: the default, or its own.
   const display = useDisplayDetail(viewState);

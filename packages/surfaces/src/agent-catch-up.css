@@ -31,3 +31,9 @@
 @media(max-width:640px){.catch-body{grid-template-columns:100%;grid-template-rows:28% minmax(0,1fr)}.catch-list{border-bottom:1px solid var(--line)}.catch-body article{padding:16px}}
 @media(prefers-reduced-motion:no-preference){html:not([data-motion=reduce]) .agent-catch[open]{animation:catch-in .16s ease-out}}
 @keyframes catch-in{from{opacity:0;transform:translateY(6px)}}
+
+.catch-filters{display:flex;flex-wrap:wrap;gap:6px;padding:10px 16px;border-bottom:1px solid var(--line)}
+.agent-catch .catch-filters button{display:inline-flex;align-items:center;gap:6px;background:transparent;border:1px solid transparent;border-radius:8px;color:var(--text-soft);padding:5px 8px;font-size:calc(12px * var(--text-scale))}
+.catch-filters strong{font-variant-numeric:tabular-nums}
+.agent-catch .catch-filters button:hover{background:var(--surface-raised);color:var(--text)}
+.agent-catch .catch-filters button[aria-pressed=true]{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}

@@ -15,13 +15,30 @@ type Props = {
   close(): void;
 };
 
-export function AgentCatchUp({ rows, now, offline, location, mark, open, close }: Props) {
+const filters = ['All', 'Needs you', 'Failed', 'Highlights', 'Replies'] as const;
+type Filter = typeof filters[number];
+function category(row: RunnerRow): Filter {
+  if (row.state === 'needs-input') return 'Needs you';
+  if (row.state === 'failed') return 'Failed';
+  return agentHighlight(row.session.lastMessage || '') ? 'Highlights' : 'Replies';
+}
+
+export function AgentCatchUp({ rows: queue, now, offline, location, mark, open, close }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const focusAfterRead = useRef(false);
-  const [key, select] = useState(rows[0]?.key);
+  const [filter, setFilter] = useState<Filter>('All');
+  const groups = new Map<Filter, RunnerRow[]>(filters.map(name => [name, []]));
+  groups.set('All', queue);
+  for (const row of queue) groups.get(category(row))!.push(row);
+  const rows = groups.get(filter)!;
+  const [key, select] = useState<string | undefined>(rows[0]?.key);
   const index = Math.max(0, rows.findIndex(row => row.key === key));
   const current = rows[index];
+  function choose(name: Filter) {
+    setFilter(name);
+    select(groups.get(name)?.[0]?.key);
+  }
   const highlight = current?.state === 'review' && agentHighlight(current.session.lastMessage || '');
   const canMark = current && current.state !== 'needs-input';
   useEffect(() => { dialog.current?.showModal(); (list.current?.firstElementChild as HTMLElement)?.focus(); }, []);
@@ -30,7 +47,7 @@ export function AgentCatchUp({ rows, now, offline, location, mark, open, close }
     const item = list.current?.children[index] as HTMLElement | undefined;
     if (focusAfterRead.current) {
       focusAfterRead.current = false;
-      (item ?? dialog.current?.querySelector('button'))?.focus();
+      (item ?? dialog.current?.querySelector<HTMLButtonElement>('.catch-filters button'))?.focus();
     }
     item?.scrollIntoView({ block: 'nearest' });
   }, [current?.key, key, index]);
@@ -51,6 +68,7 @@ export function AgentCatchUp({ rows, now, offline, location, mark, open, close }
   return <dialog className="agent-catch" aria-label="Catch up" ref={dialog} onCancel={dismiss}
     onKeyDown={event => {
       event.stopPropagation();
+      if ((event.target as Element).closest('.catch-filters') && event.key === 'm') return;
       if (!current || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
       const step = ['ArrowDown', 'j'].includes(event.key) ? 1 : ['ArrowUp', 'k'].includes(event.key) ? -1 : 0;
       if (step) {
@@ -67,9 +85,13 @@ export function AgentCatchUp({ rows, now, offline, location, mark, open, close }
         visit();
       }
     }}>
-    <header><strong>Catch up</strong><span role="status">{rows.length} remaining{offline > 0 && ' · ' + offline + (offline === 1 ? ' runner unavailable' : ' runners unavailable')}</span>
+    <header><strong>Catch up</strong><span role="status">{queue.length} remaining{offline > 0 && ' · ' + offline + (offline === 1 ? ' runner unavailable' : ' runners unavailable')}</span>
       <button className="icon-button" aria-label="Close catch up" onClick={dismiss}><Icon name="close"/></button>
     </header>
+    <div className="catch-filters" role="group" aria-label="Catch up filters">
+      {filters.map(name => <button type="button" key={name} aria-pressed={filter === name}
+        onClick={() => choose(name)}>{name} <strong>{groups.get(name)!.length}</strong></button>)}
+    </div>
     {current ? <div className="catch-body">
       <div ref={list} className="catch-list">
         {rows.map(row => {
@@ -98,7 +120,7 @@ export function AgentCatchUp({ rows, now, offline, location, mark, open, close }
         <footer>{canMark && <button onClick={read}>Mark read <kbd>M</kbd></button>}
           <button onClick={visit}>Open conversation ↗</button></footer>
       </section>
-    </div> : <p>{offline ? 'No more items on connected runners.' : 'You’re caught up.'}</p>}
+    </div> : queue.length ? <p>No items in this filter. <button onClick={() => choose('All')}>Show all {queue.length}</button></p> : <p>{offline ? 'No more items on connected runners.' : 'You’re caught up.'}</p>}
     <aside>J / K to move · Enter to open · Esc to close</aside>
   </dialog>;
 }

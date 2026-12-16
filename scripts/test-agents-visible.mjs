@@ -114,6 +114,13 @@ try {
   await shot(page, 'unread-dark-1440');
   const catchUp = page.getByRole('dialog', {name:'Catch up'});
   await agents.getByRole('button', {name:/Catch up/}).click();
+  const overview = catchUp.getByRole('group', {name:'Catch up filters'});
+  await expect(overview.getByRole('button', {name:'Needs you 1'})).toBeVisible();
+  await overview.getByRole('button', {name:'Highlights 1'}).click();
+  await expect(catchUp.locator('.catch-list button')).toHaveCount(1);
+  await expect(catchUp.locator('.catch-impact')).toContainText('GET /tokens');
+  await overview.getByRole('button', {name:'All 2', exact:true}).click();
+  await catchUp.locator('.catch-list button').first().focus();
   await expect(catchUp.locator('.catch-list .agent-highlight-label')).toHaveText('API added');
   await expect(catchUp.locator('article')).toContainText('Which version should the notes cover?');
   await expect(catchUp.getByText('Mark read')).toHaveCount(0);

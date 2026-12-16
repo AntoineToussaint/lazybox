@@ -89,7 +89,7 @@ import { focusKnowMeEntry } from './know-me-focus';
 import { useWorkspaceReview } from './useWorkspaceReview';
 import { reviewTabBadge } from './review-model';
 import { requestArtifactWindow, selectMission, useMissionsPageHost } from './navigate-requests';
-import { PAGE_LIMIT } from './workspace-model';
+import { PAGE_LIMIT, targetWriter } from './workspace-model';
 import { Icon } from './Icons';
 
 export { builtinPanels, type ModuleProps, type PanelModule } from './PanelRegistry';
@@ -364,9 +364,9 @@ function WorkspaceView({ readyContent, modules, fixedWorkspaceId, viewState, ini
       if (session?.collectionId) select({ ...page.selection, collectionId: session.collectionId });
     }
   }, [info, page.id, page.selection.sessionId, page.selection.collectionId]);
-  useEffect(() => {
-    if (onTargetChange) void Promise.resolve(onTargetChange(page.selection)).catch(error => setError(humanError(error)));
-  }, [onTargetChange, page.selection.collectionId, page.selection.sessionId, page.selection.commandId]);
+  const saveTarget = useMemo(() => onTargetChange && targetWriter(onTargetChange), [onTargetChange]);
+  useEffect(() => saveTarget?.(page.selection, error => setError(humanError(error))),
+    [saveTarget, page.selection.collectionId, page.selection.sessionId, page.selection.commandId]);
   // Only changes of destination enter this window's history.
   const activeSettingsTab = settings ? settingsTab : undefined;
   const activeExtension = surface === 'extensions' ? extensionPage : undefined;

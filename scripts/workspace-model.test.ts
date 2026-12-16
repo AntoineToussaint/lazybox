@@ -3,7 +3,7 @@ import { SessionSchema } from '@lazybox/protocol';
 import { mergeConversations } from '../packages/surfaces/src/conversation-model.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activatePanel, adoptGeometry, openBesideChat, pageShowing, PANEL_LIMIT, groupOf, allPanels, clonePage, dedupeChats, defaultDock, defaultLayout, detachChat, detachedChats, detachedFor, largestGroup, returnDetached, dockPanel, dockedSide, emptyPage, emptyTarget, groups, insertDocked, mapGroups, mapPagePanels, mapPanels, normalize, panels, parseLayout, redockPopouts, removeFromPage, removePanel, repairLayout, resolveTarget, fitSidebarAgents, fitAgentsEverywhere, sidebarAgentsGroup, retireMonitor, returnChat, routeChat, shownPanels, showCodePanel, showPanel, sidebarAt, sidebarGroupIDs, minimumWidth, fitWidth, splitBeside, type Group, type LayoutNode, type Panel, type WorkspacePage } from '../packages/surfaces/src/workspace-model.ts';
+import { targetWriter, activatePanel, adoptGeometry, openBesideChat, pageShowing, PANEL_LIMIT, groupOf, allPanels, clonePage, dedupeChats, defaultDock, defaultLayout, detachChat, detachedChats, detachedFor, largestGroup, returnDetached, dockPanel, dockedSide, emptyPage, emptyTarget, groups, insertDocked, mapGroups, mapPagePanels, mapPanels, normalize, panels, parseLayout, redockPopouts, removeFromPage, removePanel, repairLayout, resolveTarget, fitSidebarAgents, fitAgentsEverywhere, sidebarAgentsGroup, retireMonitor, returnChat, routeChat, shownPanels, showCodePanel, showPanel, sidebarAt, sidebarGroupIDs, minimumWidth, fitWidth, splitBeside, type Group, type LayoutNode, type Panel, type WorkspacePage } from '../packages/surfaces/src/workspace-model.ts';
 import { applyTemplate, builtinPresets, parseSavedLayouts, restoreTemplate } from '../packages/surfaces/src/layout-presets.ts';
 
 const sidebar = ['column', ['collections', 'agents']];
@@ -451,4 +451,33 @@ test('old layout presets retain the other panels and their relative shares', () 
     { type: 'group', kinds: ['files'] }, { type: 'group', kinds: ['changes'] },
   ]});
   assert.deepEqual(restoreTemplate({ type: 'group', kinds: ['missions'] }), builtinPresets[0].layout);
+});
+
+test('rapid switches save only the newest queued destination and report only current failures', async () => {
+  const calls: string[] = [], errors: unknown[] = [];
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  const save = targetWriter(target => {
+    calls.push(target.collectionId);
+    if (target.collectionId === 'first') return pending.then(() => { throw Error('stale'); });
+    throw Error('current');
+  });
+  const select = (collectionId: string) => save({ ...emptyTarget(), collectionId }, error => errors.push(String(error)));
+  select('first');
+  select('second');
+  select('last');
+  assert.deepEqual(calls, ['first']);
+  release();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls, ['first', 'last']);
+  assert.deepEqual(errors, ['Error: current']);
+});
+
+test('leaving a workspace view silences errors from its pending desktop save', async () => {
+  const errors: unknown[] = [];
+  const save = targetWriter(async () => { throw Error('closed'); });
+  const leave = save(emptyTarget(), error => errors.push(error));
+  leave();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(errors, []);
 });

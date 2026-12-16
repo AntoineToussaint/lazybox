@@ -49,6 +49,31 @@ export type WorkspacePage = {
 export type WorkspaceLayout = { version: 2; selectedPage: string; pages: WorkspacePage[] };
 export type DockSide = 'left' | 'right' | 'top' | 'bottom';
 
+// The desktop saves the whole layout for each target. Keep navigation independent
+// of disk latency and replace intermediate destinations while a save is pending.
+export function targetWriter(write: (target: ViewTarget) => Promise<void> | void) {
+  type Request = { target: ViewTarget; report?: (error: unknown) => void };
+  let queued: Request | undefined;
+  let saving = false;
+  async function drain() {
+    saving = true;
+    try {
+      while (queued) {
+        const request = queued;
+        queued = undefined;
+        try { await write(request.target); }
+        catch (error) { if (!queued) request.report?.(error); }
+      }
+    } finally { saving = false; }
+  }
+  return (target: ViewTarget, report: (error: unknown) => void) => {
+    const request: Request = { target, report };
+    queued = request;
+    if (!saving) void drain();
+    return () => { request.report = undefined; };
+  };
+}
+
 export const emptyTarget = (): ViewTarget => ({ collectionId: '', sessionId: '', commandId: '' });
 export const dockSides: readonly DockSide[] = ['left', 'right', 'top', 'bottom'];
 export const isDockSide = (value: unknown): value is DockSide => dockSides.includes(value as DockSide);

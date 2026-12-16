@@ -159,6 +159,7 @@ async function scenario(browser, scheme, full) {
     assert.deepEqual(await late.evaluate(() => window.taken), [], 'the app moved the focus under someone using the panel');
     await drainPageErrors(errors); await late.close();
     await expect(panel.getByText('Know Me',{exact:true})).toBeVisible();
+    await expect(catalog.getByRole('listitem', {name:'Know Me'})).toBeInViewport();
     await category.selectOption('Mission & Orchestration');
     await expect(panel.getByText('No matching extensions.',{exact:false})).toBeVisible();
     await panel.getByRole('button',{name:'Clear filters'}).click();
@@ -169,7 +170,9 @@ async function scenario(browser, scheme, full) {
     await page.keyboard.press('Escape');
     await expect(preview).toHaveCount(0);
     await expect(previewButton).toBeFocused();
-    await expect(catalog.getByRole('listitem', {name:'Know Me'})).toBeInViewport();
+    // Closing the preview must restore its trigger in view. The unfiltered
+    // gallery wraps differently with platform fonts and panel widths.
+    await expect(previewButton).toBeInViewport();
     await shot('home');
     // Configure the workspace source from the installed extension card.
     const instructionsCard = catalog.getByRole('listitem', { name: 'Workspace instructions', exact: true });

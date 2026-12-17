@@ -42,6 +42,8 @@
   color: var(--text-secondary); font-variant-numeric: tabular-nums;
   padding-block: 8px; overflow-wrap: anywhere;
 }
+.missions-panel .factory-blocker { background:var(--accent-bg); color:var(--accent); border-radius:8px; overflow-wrap:anywhere; text-align:start; }
+.factory-task-title:focus { outline:2px solid var(--focus); outline-offset:4px; border-radius:4px; }
 .factory-progress b { color: var(--accent); margin-inline-end: auto; }
 .factory-progress[data-accepted=true] b { color: var(--ok); }
 .factory-progress progress { width: 8rem; height: 6px; accent-color: var(--accent); }

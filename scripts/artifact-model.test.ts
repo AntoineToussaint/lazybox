@@ -271,11 +271,15 @@ test('Factory keeps proposed work separate and uses the latest attempt for each 
   const pending = factoryProgress(project as never);
   assert.equal(pending.status, 'Plan awaiting approval');
   assert.equal(pending.count, 0);
+  assert.deepEqual(pending.blocker, {id:'api', title:'API', count:1});
+  const fanout = { ...project, approvedPlan: pin(task('api'), task('client', ['api','api']), task('docs', ['api','client'])) };
+  assert.deepEqual(factoryProgress(fanout as never).blocker, {id:'api', title:'API', count:2});
   assert.deepEqual(pending.rows.map(t => t.id), ['api', 'client']);
   assert.equal(pending.rows[1].state, 'Waiting for API');
   assert.match(handoffDraft(pending.rows[1], 4), /Plan v4.*Input · API .*pending.*Tests pass/s);
   const approved = { ...project, proposedPlan: undefined };
   approved.attempts.push({ taskId: 'api', status: 'done' });
+  assert.equal(factoryProgress(approved as never).blocker, undefined);
   assert.equal(factoryProgress(approved as never).status, 'Next · CLIENT');
   approved.attempts.push({ taskId: 'client', status: 'retaining' });
   assert.equal(factoryProgress(approved as never).status, 'In progress · CLIENT');

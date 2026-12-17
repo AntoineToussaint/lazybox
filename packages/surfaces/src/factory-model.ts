@@ -51,7 +51,20 @@ export function factoryProgress(m: PlannedMission) {
     : next ? 'Next · ' + next.title
     : rows.length && count === rows.length ? 'Delivery pending'
     : 'Waiting for inputs';
-  return { approved, proposed, rows, count, status };
+  // Count direct dependents once each. Keep plan order for ties.
+  const dependents = new Map<string, number>();
+  for (const row of rows) {
+    if (row.attempt?.status === 'done') continue;
+    for (const id of new Set(row.waiting.map(input => input.id))) {
+      if (id !== row.id) dependents.set(id, (dependents.get(id) ?? 0) + 1);
+    }
+  }
+  let blocker: { id: string; title: string; count: number } | undefined;
+  for (const row of rows) {
+    const affected = dependents.get(row.id) ?? 0;
+    if (affected > (blocker?.count ?? 0)) blocker = { id: row.id, title: row.title, count: affected };
+  }
+  return { approved, proposed, rows, count, status, blocker };
 }
 
 export function handoffDraft(task: ReturnType<typeof factoryProgress>['rows'][number], revision: number) {

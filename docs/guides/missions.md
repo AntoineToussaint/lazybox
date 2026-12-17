@@ -19,6 +19,10 @@ finish line for the approved scope. For a pull request, choose **Require merge**
 when delivery includes landing the change. Passing checks alone do not
 prove it merged.
 
+When tasks are waiting for inputs, the project shows which prerequisite
+has the most direct dependents. Select it to open **Tasks** and focus that
+prerequisite. The count excludes accepted work and counts each waiting task once.
+
 ## Launch from a roadmap
 
 On a structured roadmap, open the version you want. Choose **Start Factory

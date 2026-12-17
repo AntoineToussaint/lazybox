@@ -498,6 +498,20 @@ try {
   await page.keyboard.press('Enter');
   await expect(catchUp).toHaveCount(0);
   await expect(sessionChoice).toHaveValue(f.sessions.find(row => row.title === 'Ship release notes').id);
+  f.missions.seedPlanned({title:'Search rollout', tasks:[
+    {id:'api', title:'Build search API'}, {id:'client', title:'Connect client', dependsOn:['api']},
+    {id:'docs', title:'Document search', dependsOn:['api']},
+  ]});
+  await page.goto(origin + '/?view=workspace#token=' + f.token);
+  await page.getByRole('navigation', {name:'Pages'}).getByRole('button', {name:'Factory', exact:true}).click();
+  await page.locator('.mission-directory-row', {hasText:'Search rollout'}).click();
+  const jump = page.getByRole('button', {name:'2 tasks wait on Build search API'});
+  await jump.press('Enter');
+  const prerequisite = page.getByRole('heading', {name:'Build search API', exact:true});
+  await expect(prerequisite).toBeFocused();
+  await expect(prerequisite).toBeInViewport();
+  await jump.click();
+  await expect(prerequisite).toBeFocused();
   await drainPageErrors(errors);assert.deepEqual(errors, []);
   console.log('PASS agents visible: Workspaces above Agents in dark/light at 1440 and 1024, no scrolling tab strip, no pin over an age, a full-height background; every workspace lists its conversations with status and age, folds and remembers; Priority/By workspace, folded counts, unread dots, nested sub-agents, j/k/Space/Enter, filter as you type; one conversation menu in order with Delete last; rename, mark read, pin kept by the Runner and shown on the phone, open beside, archive confirmed and deletion undone; the Inbox opens the Agents panel. Fake Runner.');
 } finally { await browser?.close(); await server.close(); await f.close(); }

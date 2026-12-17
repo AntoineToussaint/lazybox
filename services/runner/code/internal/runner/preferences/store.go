@@ -58,6 +58,52 @@ type Data struct {
 	// About is the person agents work for (ABOUT_YOU.md): every new
 	// coding agent is told it, and running ones hear a change.
 	About About `json:"about,omitzero"`
+
+	// SkillSources are the directories of Agent Skills the person takes
+	// skills from, and the skills chosen in each (SKILLS.md). New agents
+	// get them; nothing is chosen by default.
+	SkillSources []SkillSource `json:"skillSources,omitempty"`
+}
+
+// SkillSource is a directory of Agent Skills someone else maintains, such as
+// a checkout of a team's shared skills, and the skills the person chose.
+type SkillSource struct {
+	// Path is absolute, on the Runner's computer.
+	Path string `json:"path"`
+	// Skills names the chosen skills, each a directory of the source.
+	Skills []string `json:"skills,omitempty"`
+}
+
+// MaxSkillSources bounds the sources; MaxSourceSkills the skills chosen in one.
+const (
+	MaxSkillSources = 16
+	MaxSourceSkills = 128
+)
+
+func validateSkillSources(sources []SkillSource) error {
+	if len(sources) > MaxSkillSources {
+		return fmt.Errorf("keep at most %d skill sources", MaxSkillSources)
+	}
+	seen := map[string]bool{}
+	for _, source := range sources {
+		if !filepath.IsAbs(source.Path) || filepath.Clean(source.Path) != source.Path || len(source.Path) > 1024 || strings.ContainsAny(source.Path, "\r\n\x00") {
+			return errors.New("give a skill source as the full path of its directory")
+		}
+		if seen[source.Path] {
+			return fmt.Errorf("%s is listed twice", source.Path)
+		}
+		seen[source.Path] = true
+		if len(source.Skills) > MaxSourceSkills {
+			return fmt.Errorf("choose at most %d skills in one source", MaxSourceSkills)
+		}
+		for _, name := range source.Skills {
+			// A skill is a directory of its source, never a path.
+			if name == "" || len(name) > 128 || strings.HasPrefix(name, ".") || name == "synced" || strings.ContainsAny(name, "/\\\r\n\x00") {
+				return fmt.Errorf("%q is not the name of a skill", name)
+			}
+		}
+	}
+	return nil
 }
 
 // About describes the person, not the agent: who they are, what they know
@@ -305,6 +351,9 @@ func validate(d Data) error {
 	if err := validateAbout(d.About); err != nil {
 		return err
 	}
+	if err := validateSkillSources(d.SkillSources); err != nil {
+		return err
+	}
 	if len(d.Review.Reviewer) > 128 || strings.ContainsAny(d.Review.Reviewer, " \t\r\n") {
 		return errors.New("invalid default reviewer")
 	}
@@ -377,6 +426,13 @@ func clone(d Data) Data {
 	d.Notices = append([]string(nil), d.Notices...)
 	d.About.Expertise = append([]Expertise(nil), d.About.Expertise...)
 	d.About.Lines = append([]Line(nil), d.About.Lines...)
+	sources := make([]SkillSource, 0, len(d.SkillSources))
+	for _, source := range d.SkillSources {
+		sources = append(sources, SkillSource{Path: source.Path, Skills: append([]string(nil), source.Skills...)})
+	}
+	if d.SkillSources = sources; len(sources) == 0 {
+		d.SkillSources = nil
+	}
 	return d
 }
 func (s *Store) Snapshot() Data { s.mu.RLock(); defer s.mu.RUnlock(); return clone(s.data) }

@@ -717,6 +717,34 @@ message RunnerSettings { uint64 revision = 1; string naming = 2; string permissi
   // a server added with `claude mcp add` or in ~/.codex/config.toml reaches
   // every agent, whichever subscription runs it (MCP.md).
   bool ignore_local_mcp_servers = 20;
+  // Directories of Agent Skills the person takes skills from, such as a
+  // checkout of a team's shared skills, and the skills chosen in each
+  // (SKILLS.md). New agents get the chosen skills on every subscription;
+  // nothing is chosen by default. A save without it keeps the saved sources,
+  // so an older client never clears them.
+  SkillSources skill_sources = 21;
+}
+message SkillSources { repeated SkillSource sources = 1; }
+message SkillSource {
+  // The directory's full path on the Runner's computer; a save may give it
+  // from the person's home directory, as ~/….
+  string path = 1;
+  // The chosen skills, by name. A save keeps only names the source offers.
+  repeated string skills = 2;
+  // Read only: the skills the source offers now.
+  repeated SourceSkill available = 3;
+  // Read only: why the source cannot be read. Its skills reach no agent
+  // until it can be.
+  string problem = 4;
+}
+message SourceSkill {
+  // The name of its directory, which is what agents call it.
+  string name = 1;
+  // Its SKILL.md's own description, on one line.
+  string description = 2;
+  // Read only: a skill of the person's own configuration has this name and
+  // is the one agents get.
+  bool own = 3;
 }
 // AboutYou describes the person, not the agent: every new coding agent is
 // told it, and running ones hear a change with their next message.

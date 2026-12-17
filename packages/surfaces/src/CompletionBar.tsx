@@ -62,10 +62,13 @@ export function CompletionBar({ onContinue, messages, reveal, session, running, 
     void load(id);
     return () => { control.abort(); clearTimeout(retry); };
   }, [api, id, version, session.collectionId]);
+  const [filteredSession, setFilteredSession] = useState<string>();
   const tasks = record && record.id === id && record.version === version ? record.items : undefined;
   const result = completion({session, tasks, commands, background, running, delivery, links: tracked.links,
     trackingError: !!tracked.trackingError || !tracked.loaded, stale: !!list && requestedAt > Number(list.updatedAtUnixMillis),
     unavailable: behind || disconnected || !!error || !loaded || (!!list && !tasks)});
+  const mixed = result.count > 0 && result.count < result.steps.length;
+  const remainingOnly = mixed && filteredSession === session.id;
   return <details className="completion" data-tone={result.tone} onToggle={event => { setExpanded(event.currentTarget.open); if (event.currentTarget.open) reload(); }}>
     <summary title={result.hint}>
       <span className="completion-meter" aria-hidden="true" style={{background: `conic-gradient(currentColor ${result.count / result.steps.length}turn, var(--line) 0)`}}/>
@@ -81,11 +84,14 @@ export function CompletionBar({ onContinue, messages, reveal, session, running, 
       </button>}
     </summary>
     {expanded && <div className="completion-body">
-      <strong>Definition of done{version ? ' · v' + version : ''}</strong>
+      <div className="completion-title">
+        <strong>Definition of done{version ? ' · v' + version : ''}</strong>
+        {mixed && <button type="button" aria-pressed={remainingOnly} onClick={() => setFilteredSession(remainingOnly ? undefined : session.id)}>Remaining only</button>}
+      </div>
       {result.steps.length <= 12 && <div className="completion-track" aria-hidden="true">
         {result.steps.map((step,index) => <span key={index} data-step={step.done ? 'done' : step.blocked || step.person ? 'attention' : 'open'}/>)}
       </div>}
-      <ol>{result.steps.map((step, index) => <li key={index} data-done={step.done} data-attention={step.blocked || (step.person && !step.done)}>
+      <ol>{result.steps.map((step, index) => remainingOnly && step.done ? null : <li key={index} data-done={step.done} data-attention={step.blocked || (step.person && !step.done)}>
         <span aria-label={step.done ? 'Complete' : 'Open'}>{step.done ? '✓' : '○'}</span>
         <span>{step.text}</span>{step.detail && <small>{step.detail}</small>}
       </li>)}</ol>

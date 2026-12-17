@@ -21,7 +21,7 @@ in the notification. Your current view stays in place until you open it.
 
 ## Are we done?
 
-The coding chat header shows the status and completed step count. Wide panels also show the next action. Open the status to see the next action and the **Definition of done** in any panel. For example, **Needs you · 1/4 · Rebuild Codefly** means one outcome is complete and you have a manual step. A finished turn or successful command alone cannot complete the checklist.
+The coding chat header shows the status and completed step count. When some steps are complete, expand the checklist and select **Remaining only** to focus on open steps. Wide panels also show the next action. Open the status to see the next action and the **Definition of done** in any panel. For example, **Needs you · 1/4 · Rebuild Codefly** means one outcome is complete and you have a manual step. A finished turn or successful command alone cannot complete the checklist.
 
 In **Agents**, choose **Unfinished** to find conversations where a turn ended with open checklist steps. Reading a reply clears its unread dot and keeps the open count visible. **3 open · 1 for you** means one of those three is yours. The Runner counts ordinary steps across conversation resumes. Open the chat for tracked pull requests, which require current GitHub evidence. An older Runner omits this filter.
 

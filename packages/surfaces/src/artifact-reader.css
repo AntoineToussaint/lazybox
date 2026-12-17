@@ -51,6 +51,9 @@ html[data-scheme=light] .artifact-page,html[data-scheme=light] .doc-diff{--reade
 .doc-version:hover{background:var(--surface-hover);color:var(--text)}
 .doc-version:focus-within{outline:2px solid var(--focus);outline-offset:1px}
 .doc-version svg{pointer-events:none;color:var(--text-faint)}
+.artifact-page .doc-copy-pin{display:inline-flex;align-items:center;gap:4px;padding:2px 5px;border:0;border-radius:5px;color:var(--accent);font:inherit;background:transparent}
+.artifact-page .doc-copy-pin:hover{background:var(--accent-bg)}
+@media print{.artifact-page .doc-copy-pin{display:none}}
 .doc-meta .doc-contents-menu{margin-left:auto}
 .doc-meta .doc-contents-menu>summary{opacity:1;display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:6px;border:1px solid var(--line-subtle);color:var(--text-tertiary);list-style:none;cursor:pointer;font-size:calc(12px * var(--text-scale))}
 .doc-meta .doc-contents-menu>summary:hover,.doc-meta .doc-contents-menu[open]>summary{border-color:var(--line-strong);color:var(--text)}

@@ -157,7 +157,7 @@ The reader opens a structured report with numbered findings. Select a count to j
 
 ### Handing a revision to another person or agent
 
-Use **History** to choose the revision. For another agent on this Runner, **Copy artifact reference** gives it the exact version. For a portable file choose **Export → Download handoff**. The app verifies the saved revision's byte count and SHA-256 digest and writes a local JSON file. Unsaved draft changes stay out of the file. Inspect the source before sharing. The file contains the full original content, including any sensitive data inside it.
+Use **History** to choose the revision. **Copy reference** beside the version picker copies a command for the displayed revision, even after a newer one is published. For another agent on this Runner, **Copy artifact reference** gives it the exact version. For a portable file choose **Export → Download handoff**. The app verifies the saved revision's byte count and SHA-256 digest and writes a local JSON file. Unsaved draft changes stay out of the file. Inspect the source before sharing. The file contains the full original content, including any sensitive data inside it.
 
 The local `artifact-handoff.v1` format supports Markdown, structured JSON and HTML. A future Hub receiver can use the following fields.
 

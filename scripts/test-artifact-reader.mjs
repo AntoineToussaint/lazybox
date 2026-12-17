@@ -612,6 +612,12 @@ try {
   // An older version from the picker, with a way back.
   await article.getByLabel('Version', { exact: true }).selectOption('1');
   await expect(article.locator('.artifact-old-version')).toContainText('You are viewing v1 of 2.');
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {configurable:true, value:{writeText: async text => { window.copiedPin = text; }}}));
+  const copyRevision = async version => {
+    await article.getByRole('button', {name: `Copy v${version} reference`}).click();
+    await expect.poll(() => page.evaluate(() => window.copiedPin)).toContain(`lazybox artifact get ${doc.id} --version ${version}`);
+  };
+  await copyRevision(1);
   await expect(article.locator('.task-list-item input:checked')).toHaveCount(2);
   await article.getByLabel('Export', { exact: true }).click();
   const [documentDownload] = await Promise.all([
@@ -644,6 +650,7 @@ try {
   await expect.poll(() => exported.locator('.mermaid-block img').evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
   await exported.close();
   await article.getByRole('button', { name: 'Back to latest' }).click();
+  await copyRevision(2);
   await expect(article.locator('.task-list-item input:checked')).toHaveCount(3);
 
   // Changes, rendered side by side: replaced blocks paired, changed rows marked.

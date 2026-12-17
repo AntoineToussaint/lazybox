@@ -584,6 +584,11 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
                   <label className="doc-version" title="Choose a version"><span aria-hidden="true">v{shown}{shown === latestNumber ? ' · latest' : ''}</span>
                     <select aria-label="Version" value={shown} onChange={event => pick(Number(event.target.value))}>{[...versions].reverse().map(v => <option key={v.number} value={v.number}>v{v.number}{v.number === latestNumber ? ' · latest' : ` · ${ago(v.createdAtUnixMillis)}`}</option>)}</select>
                     <Icon name="chevron" size={11}/></label>
+                  {!!shown && <button type="button" className="doc-copy-pin" aria-label={`Copy v${shown} reference`}
+                    title="Copy the command for an agent to read this saved version"
+                    onClick={() => void copy(pinnedArtifactReference(artifact, shown), `Copied v${shown} reference.`)}>
+                    <Icon name="copy" size={12}/>Copy reference
+                  </button>}
                   {view === 'document' && minutes > 0 && <><span className="doc-dot" aria-hidden="true"/><span>{minutes} min read</span></>}
                   {/* Where the outline has no room beside the text, it is one click away instead. */}
                   {view === 'document' && outline.length > 0 && <ActionMenu label="On this page" className="doc-contents-menu" summary={<><Icon name="checklist" size={12}/><span>On this page</span></>}>

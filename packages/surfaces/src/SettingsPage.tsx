@@ -37,6 +37,7 @@ import { RepositoryBrowser } from './RepositoryBrowser';
 import { RepositoryHomesSettings } from './home-checkouts';
 import { AcpAgentsSettings } from './AcpAgentsSettings';
 import { McpSettings } from './McpSettings';
+import { SkillSettings } from './SkillSettings';
 import { SharedCredentials } from './SharedCredentials';
 import { ClaudeAuthSettings } from './ClaudeAuthSettings';
 import { AgentSettings, PricingSettings, useRunnerSettings } from './RunnerSettings';
@@ -71,7 +72,7 @@ const SIGN_IN_UNREADABLE = 'Could not read the sign-in request. It may still be 
 function EnrollmentStatus({ tone, icon, children }: { tone: 'waiting' | 'problem' | 'stopped'; icon: string; children: ReactNode }) {
   return <p className={`enrollment-status tone-${tone}`}><Icon name={icon} size={15}/><span>{children}</span></p>;
 }
-export type SettingsTab = 'appearance' | 'chat' | 'subscriptions' | 'repositories' | 'agents' | 'mcp' | 'workspaces' | 'pricing' | 'notifications' | 'voice' | 'web' | 'browser' | 'devices' | 'keyboard' | 'runners' | 'runner' | 'power' | 'extensions' | 'learning' | 'about';
+export type SettingsTab = 'appearance' | 'chat' | 'subscriptions' | 'repositories' | 'agents' | 'mcp' | 'skills' | 'workspaces' | 'pricing' | 'notifications' | 'voice' | 'web' | 'browser' | 'devices' | 'keyboard' | 'runners' | 'runner' | 'power' | 'extensions' | 'learning' | 'about';
 /** The sections, in the order and groups the sidebar shows them. */
 export const settingsTabs: { id: SettingsTab; label: string; icon: string; group: string }[] = [
   { id: 'subscriptions', label: 'Subscriptions', icon: 'card', group: 'Accounts' },
@@ -79,6 +80,7 @@ export const settingsTabs: { id: SettingsTab; label: string; icon: string; group
   { id: 'repositories', label: 'Repositories', icon: 'repository', group: 'Work' },
   { id: 'agents', label: 'Agents & workspaces', icon: 'sliders', group: 'Work' },
   { id: 'mcp', label: 'MCP servers', icon: 'puzzle', group: 'Work' },
+  { id: 'skills', label: 'Skills', icon: 'checklist', group: 'Work' },
   { id: 'workspaces', label: 'Workspaces', icon: 'folder', group: 'Work' },
   { id: 'learning', label: 'Learning', icon: 'notes', group: 'Work' },
   { id: 'appearance', label: 'Appearance', icon: 'palette', group: 'Preferences' },
@@ -103,6 +105,7 @@ const settingsTopics: { id: SettingsTab; label: string; keywords: string; anchor
   { id: 'extensions', label: 'Extensions', keywords: 'plugin plugins installed panels' },
   { id: 'learning', label: 'Lessons inbox', keywords: 'learning lessons compound engineering agents.md instructions review proposals accept reject pull request clone know me' },
   { id: 'mcp', label: 'MCP servers and connectors', keywords: 'mcp model context protocol server servers tool tools integration integrations connector connectors import claude codex stdio http' },
+  { id: 'skills', label: 'Skills from a shared folder', keywords: 'skill skills agent skills shared team folder checkout repository source catalog devtools slash command procedure workflow inject claude codex' },
   { id: 'agents', label: 'About you', anchor: 'about-you', keywords: 'profile me myself background experience expertise seniority junior senior strengths weaknesses learning growing communication style tone language personalize personalise' },
   { id: 'agents', label: 'Agent configuration', keywords: 'claude codex model effort permissions acp terminal updates update version upgrade' },
   { id: 'subscriptions', label: 'Subscription accounts', keywords: 'sign in login account claude codex usage limit rotation switch rename name label' },
@@ -544,6 +547,7 @@ export function SettingsPage({ initialAddSubscription = false, onOpenExtensionPa
     {panel('about', <AboutSettings app={app}/>)}
     {panel('agents', <><ProviderUpdates onOpenAbout={() => select('about', true)}/><AgentSettings/><ClaudeAuthSettings onRunInShell={onRunInShell}/><AcpAgentsSettings/><TerminalSettings/></>)}
     {panel('mcp', <McpSettings onOpenAgents={() => select('agents', true)}/>)}
+    {panel('skills', <SkillSettings/>)}
     {panel('workspaces', <RuntimeSettings/>)}
     {panel('devices', <DevicesSettings/>)}
     {panel('pricing', <PricingSettings/>)}

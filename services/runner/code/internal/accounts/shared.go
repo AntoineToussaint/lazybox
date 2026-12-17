@@ -62,12 +62,12 @@ type sharedEntry struct {
 
 // SharedReport is what one Share did, for the Runner's log.
 type SharedReport struct {
-	Linked, Adopted, Merged, BackedUp, Personal, Restored int
-	Skipped                                               []string
+	Linked, Adopted, Merged, BackedUp, Personal, Restored, Sources int
+	Skipped                                                        []string
 }
 
 func (r SharedReport) String() string {
-	return fmt.Sprintf("%d linked, %d moved to the shared store, %d merged, %d backed up, %d from the person's own configuration, %d restored", r.Linked, r.Adopted, r.Merged, r.BackedUp, r.Personal, r.Restored)
+	return fmt.Sprintf("%d linked, %d moved to the shared store, %d merged, %d backed up, %d from the person's own configuration, %d restored, %d from skill sources", r.Linked, r.Adopted, r.Merged, r.BackedUp, r.Personal, r.Restored, r.Sources)
 }
 
 // Personal locates the person's own provider configuration: Claude Code's
@@ -131,8 +131,9 @@ func SharedStore(subscriptionState string) string {
 // Share links p's provider directory to the store. It is safe to call before
 // every session start: an entry already linked costs one Lstat. Profiles
 // without a private directory (the person's own sign-in, ACP agents) are left
-// untouched: their directory is the person's.
-func Share(store string, p Profile, personal Personal) (SharedReport, error) {
+// untouched: their directory is the person's. sources are the skill sources
+// the person chose skills from (skillsources.go).
+func Share(store string, p Profile, personal Personal, sources ...SkillSource) (SharedReport, error) {
 	var report SharedReport
 	if p.Home == "" || p.Isolation != "environment" || (p.Provider != "claude" && p.Provider != "codex") {
 		return report, nil
@@ -150,6 +151,11 @@ func Share(store string, p Profile, personal Personal) (SharedReport, error) {
 	own := personal.Claude
 	if p.Provider == "codex" {
 		own = personal.Codex
+	}
+	// Before the person's own layer: a source's skill gives its name back to
+	// a skill the person has added since.
+	if err := s.skillSourceLayer(sources, own); err != nil {
+		errs = append(errs, fmt.Errorf("skill sources: %w", err))
 	}
 	if err := s.personalLayer(own, p); err != nil {
 		errs = append(errs, fmt.Errorf("personal configuration: %w", err))
@@ -394,6 +400,13 @@ func (s sharer) share(e sharedEntry) error {
 		if err == nil && filepath.Clean(target) == store {
 			if e.Kind == sharedDerived {
 				return s.withdrawDerived(home, store, e.Home)
+			}
+			// The store no longer has it (a skill no longer chosen from its
+			// source, an entry the person removed): a link to nothing goes.
+			if e.Kind == sharedChild {
+				if _, err := os.Lstat(store); errors.Is(err, fs.ErrNotExist) {
+					return os.Remove(home)
+				}
 			}
 			return nil
 		}

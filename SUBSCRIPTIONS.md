@@ -507,6 +507,7 @@ subscriptions (`SubscriptionState/shared`, `accounts.Share`):
 | What | Claude | Codex |
 | --- | --- | --- |
 | Skills (`skills/*`, not `skills/synced`, the account's own) | linked to the store | linked to the store |
+| Skills chosen from a skill source ([SKILLS.md](SKILLS.md)) | linked to the store | linked to the store |
 | User instructions | `CLAUDE.md` linked | `AGENTS.md` linked |
 | Sub-agents, slash commands, output styles | `agents/*`, `commands/*`, `output-styles/*` linked | — |
 | Settings: hooks, permissions, model and other preferences | `settings.json` linked to the person's, without account keys | not shared (`config.toml` mixes providers and credentials) |

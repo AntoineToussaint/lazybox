@@ -11,7 +11,8 @@ import (
 // the memory, skills, sub-agents, commands and instructions any of the
 // person's subscriptions wrote, and the person's own configuration
 // (accounts.Personal): their instructions, skills, sub-agents, commands and
-// settings without account keys. A failure is logged and the agent starts
+// settings without account keys, and the skills chosen from skill sources
+// (SKILLS.md). A failure is logged and the agent starts
 // anyway: what it misses is shared at its next start.
 func (b *Bench) shareSubscription(p accounts.Profile) {
 	if b.Config.SubscriptionState == "" {
@@ -20,11 +21,11 @@ func (b *Bench) shareSubscription(p accounts.Profile) {
 	// The person's own configuration is located the way their tools locate
 	// it (Config.MCPEnvironment); a Runner told no environment, as tests
 	// are, reads none of it.
-	report, err := accounts.Share(accounts.SharedStore(b.Config.SubscriptionState), p, accounts.PersonalDirs(b.Config.MCPEnvironment))
+	report, err := accounts.Share(accounts.SharedStore(b.Config.SubscriptionState), p, accounts.PersonalDirs(b.Config.MCPEnvironment), b.skillSources()...)
 	if err != nil {
 		log.Printf("subscription %s: sharing memory and skills: %v", p.ID, err)
 	}
-	if report.Adopted+report.Merged+report.BackedUp+report.Personal > 0 {
+	if report.Adopted+report.Merged+report.BackedUp+report.Personal+report.Sources > 0 {
 		log.Printf("subscription %s: %s", p.ID, report)
 	}
 }

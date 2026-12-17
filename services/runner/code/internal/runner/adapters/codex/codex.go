@@ -787,6 +787,21 @@ func (s *session) fullAccess() bool {
 	return s.permission == "yolo" && s.workflow != "plan" && !agent.IsAssistant(s.purpose)
 }
 
+func (s *session) autoRunCommand(args json.RawMessage) bool {
+	if s.fullAccess() {
+		return true
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.purpose != agent.Reviewer || s.permission != "read-only" || s.workflow == "plan" {
+		return false
+	}
+	// Only these actions go through startVerification, which checks the
+	// review assignment and runs in an isolated checkout. Never replay them.
+	var call struct{ Action string }
+	return json.Unmarshal(args, &call) == nil && (call.Action == "test" || call.Action == "verify")
+}
+
 func (s *session) read() {
 	defer s.cancel()
 	// Every event derived from a native line carries that line's transport
@@ -934,7 +949,7 @@ func (s *session) read() {
 						return
 					}
 					title := toolApproval(call.Tool, call.Arguments)
-					autoRun := call.Tool == agent.CommandTool && s.fullAccess()
+					autoRun := call.Tool == agent.CommandTool && s.autoRunCommand(call.Arguments)
 					switch {
 					case title == "":
 						// Only reads: there is nothing to approve.

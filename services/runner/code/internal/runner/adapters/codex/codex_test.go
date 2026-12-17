@@ -157,3 +157,29 @@ func TestReportedPermissionNeedsBothNativePoliciesForYOLO(t *testing.T) {
 		}
 	}
 }
+
+func TestIsolatedReviewApproval(t *testing.T) {
+	s := &session{purpose: agent.Reviewer, permission: "read-only"}
+	for _, action := range []string{"test", "verify", "start", "start_action", "cancel", "interactive", "unknown"} {
+		args := json.RawMessage(`{"action":"` + action + `","argv":["sh","-c","make test"]}`)
+		if s.autoRunCommand(args) != (action == "test" || action == "verify") {
+			t.Errorf("unexpected approval policy for %s", action)
+		}
+		if agent.ToolReplaySafe(agent.CommandTool, args) {
+			t.Errorf("must not repeat %s after reconnect", action)
+		}
+	}
+	if s.autoRunCommand(json.RawMessage(`{`)) {
+		t.Fatal("invalid command bypassed approval")
+	}
+	for _, other := range []*session{
+		{purpose: agent.Reviewer, permission: "ask"},
+		{purpose: agent.Consultant, permission: "read-only"},
+		{permission: "read-only"},
+		{purpose: agent.Reviewer, permission: "read-only", workflow: "plan"},
+	} {
+		if other.autoRunCommand(json.RawMessage(`{"action":"test"}`)) {
+			t.Fatal("isolated review exemption leaked to another mode")
+		}
+	}
+}

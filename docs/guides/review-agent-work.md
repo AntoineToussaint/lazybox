@@ -143,14 +143,17 @@ lazybox review test --member web --name "ui gates" -- npm run test:gates
 ```
 
 (or the managed-command tool's **test** action, with `member` and `argv`). Claude
-can run this action directly during a read-only review. If the reviewer needs
+and Codex can run this action directly during a read-only review. Codex also
+runs isolated acceptance checks directly. Ordinary shell commands keep
+their existing restrictions. If the reviewer needs
 your approval for another action, choose **Open request** on the review card
 in the author's conversation. The
 Runner runs the exact command in a disposable, writable checkout of the
 review's captured candidate, uncommitted changes included, under the same
 isolation as acceptance checks below: a private home and temporary directory,
 no credentials, and loopback network only, so a gate's dev server and the
-browser that drives it reach each other on 127.0.0.1 and nothing else. The
+browser that drives it can reach each other. On macOS the test can also
+reach other local services on loopback. The
 author's worktree and the checkout it came from are never touched. The result
 (exit status, output, the candidate it ran on) is recorded in the review: the
 author's conversation hears it with the review's outcome (*2 tests: 2 passed*),

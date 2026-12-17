@@ -1243,6 +1243,13 @@ change nothing. Every JSON-RPC message was recorded.
 - **With `scriptReads`:** a temporary test (not kept) ran the rule over the 15
   recorded scripts against this checkout. All 15 state at least one file: 27
   reads of 17 distinct files, by `cat`, `head`, `nl` and `sed -n`.
+- **Live, through the adapter and the engine:** a temporary test (not kept)
+  opened the real `codex` with this adapter and an engine, read-only, on
+  this checkout and asked one question about the code. Codex ran three
+  command lines and reported all three as `unknown`; each now stated files,
+  and the engine held 5 read touches where it would have held none. One of
+  them is `architecture.md`, the name the agent typed for `ARCHITECTURE.md`
+  on a volume that ignores case: a touch is the name the agent used.
 - **Tests:** `TestAScriptStatesTheFilesItsReadingCommandsName` holds four of
   the recorded scripts, cut and with other paths;
   `TestARecordedScriptLeavesTouches` sends one through the fixture

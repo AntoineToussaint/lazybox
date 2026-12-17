@@ -728,6 +728,8 @@ requests. It does not measure total WebKit memory.
 On macOS, if WebKit terminates the renderer, Lazybox discards outstanding
 HTTP requests and unread streams owned by that view and reloads the affected
 window. If the app has not bootstrapped within ten seconds it retries once.
-Repeated terminations within a minute stop automatic recovery. Use **Surfaces →
+Repeated terminations within a minute stop automatic recovery for that
+window. Closing it clears the limit, even if the next window reuses the same
+label. Use **Surfaces →
 Reconnect This Window** for a manual retry. Neither path restarts the Runner
 or resends an agent message.

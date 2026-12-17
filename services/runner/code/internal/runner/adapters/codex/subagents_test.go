@@ -51,8 +51,10 @@ func replayed(t *testing.T, file string) map[string]agent.Activity {
 
 // Codex 0.177.4 announces a sub-agent only as a subAgentActivity item on the
 // thread that spawned it, and reports the thread of one that finished as not
-// loaded once it unloads it. testdata/subagents-0.177.4.jsonl holds those
-// lines of a recorded run of three sub-agents, ids shortened.
+// loaded once it unloads it. testdata/subagents-0.177.4.jsonl is reduced from
+// a recorded run of eight sub-agents: the announcements, thread statuses and
+// turns of the first three, up to the first unload, with only the fields the
+// adapter reads beside the item's own, and ids shortened.
 func TestRecordedSubAgentsAreNamedAndStayFinished(t *testing.T) {
 	file, err := filepath.Abs("testdata/subagents-0.177.4.jsonl")
 	if err != nil {
@@ -106,25 +108,25 @@ func TestOnlyAStartAnnouncesASubAgent(t *testing.T) {
 		raw, _ := json.Marshal(map[string]any{"item": map[string]string{"type": "subAgentActivity", "kind": kind, "agentThreadId": thread, "agentPath": path}})
 		return raw
 	}
-	ev, ok := spawnedAgent(item("started", "child", "/root/reviewer/helper"), "codex:parent", "root-thread")
+	ev, ok := spawnedAgent(item("started", "child", "/root/reviewer/helper"), "parent", "root-thread")
 	if !ok || ev.Type != "agent_status" || ev.AgentID != "codex:child" || ev.NativeID != "child" || ev.ParentAgentID != "codex:parent" || ev.Name != "helper" || ev.Status != "" {
 		t.Fatalf("unexpected announcement: %+v (%v)", ev, ok)
 	}
 	// No path, no name: the agent stays unnamed, never named after a slash.
-	if ev, ok = spawnedAgent(item("started", "child", ""), "root", "root-thread"); !ok || ev.Name != "" {
-		t.Fatalf("a missing path named the sub-agent %q (%v)", ev.Name, ok)
+	if ev, ok = spawnedAgent(item("started", "child", ""), "root-thread", "root-thread"); !ok || ev.Name != "" || ev.ParentAgentID != "root" {
+		t.Fatalf("a sub-agent of the main agent with no path: named %q under %q (%v)", ev.Name, ev.ParentAgentID, ok)
 	}
 	for _, kind := range []string{"interacted", "interrupted", "completed", ""} {
-		if _, ok = spawnedAgent(item(kind, "child", "/root/reviewer"), "root", "root-thread"); ok {
+		if _, ok = spawnedAgent(item(kind, "child", "/root/reviewer"), "root-thread", "root-thread"); ok {
 			t.Errorf("a %q item announced a sub-agent", kind)
 		}
 	}
 	for _, thread := range []string{"", "root-thread"} {
-		if _, ok = spawnedAgent(item("started", thread, "/root"), "root", "root-thread"); ok {
+		if _, ok = spawnedAgent(item("started", thread, "/root"), "root-thread", "root-thread"); ok {
 			t.Errorf("thread %q was announced as a sub-agent", thread)
 		}
 	}
-	if _, ok = spawnedAgent(json.RawMessage(`{"item":{"type":"collabAgentToolCall","kind":"started","agentThreadId":"child"}}`), "root", "root-thread"); ok {
+	if _, ok = spawnedAgent(json.RawMessage(`{"item":{"type":"collabAgentToolCall","kind":"started","agentThreadId":"child"}}`), "root-thread", "root-thread"); ok {
 		t.Error("another item announced a sub-agent")
 	}
 }
@@ -160,12 +162,13 @@ func TestRecordedSubAgentsAreAnnouncedOnceBeforeTheyRun(t *testing.T) {
 		if ev.AgentID == "root" {
 			continue
 		}
-		if ev.Type == "agent_status" && ev.Status == "" {
-			if announced[ev.AgentID]++; seen[ev.AgentID] {
-				t.Errorf("%s was announced after its own events began", ev.AgentID)
-			}
+		if ev.Type != "agent_status" || ev.Status != "" {
+			seen[ev.AgentID] = true
+			continue
 		}
-		seen[ev.AgentID] = true
+		if announced[ev.AgentID]++; seen[ev.AgentID] {
+			t.Errorf("%s was announced after its own events began", ev.AgentID)
+		}
 	}
 	if len(announced) != 3 || announced["codex:child-1"] != 1 || announced["codex:child-2"] != 1 || announced["codex:child-3"] != 1 {
 		t.Fatalf("want each of three sub-agents announced once, got %v", announced)

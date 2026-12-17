@@ -381,38 +381,36 @@ func TestSubagentNameSurvivesToolActivityAndMetadataPreservesStatus(t *testing.T
 // A provider that loses track of an agent reports it unknown. That is news of
 // one that was at work, never of one that ended: Codex unloads the thread of
 // a finished sub-agent, which used to turn "finished" into "not reported".
-func TestAnEndedSubagentIsNotReportedUnknown(t *testing.T) {
+func TestAnEndedAgentIsNotReportedUnknown(t *testing.T) {
+	cases := []struct {
+		id       string
+		reported []string
+		want     agent.Status
+	}{
+		{"finished then unloaded", []string{"done", "unknown"}, agent.Done},
+		{"failed then unloaded", []string{"failed", "unknown"}, agent.Failed},
+		{"stopped then unloaded", []string{"stopped", "unknown"}, agent.Stopped},
+		{"interrupted then unloaded", []string{"interrupted", "unknown"}, agent.Interrupted},
+		{"finished then a status of a later version", []string{"done", "archived"}, agent.Done},
+		{"lost while at work", []string{"running", "unknown"}, agent.Unknown},
+		{"a status of a later version while at work", []string{"running", "archived"}, agent.Unknown},
+		{"given more work after it finished", []string{"done", "unknown", "running"}, agent.Running},
+		// The main agent's own reports follow the same rule.
+		{"root", []string{"done", "unknown"}, agent.Done},
+	}
 	e, s := bench(t, true)
-	for _, ended := range []string{"done", "failed", "stopped", "interrupted"} {
-		for _, lost := range []string{"unknown", "a status of a later version"} {
-			s.Events <- agent.Event{Type: "agent_status", AgentID: ended + lost, Status: ended}
-			s.Events <- agent.Event{Type: "agent_status", AgentID: ended + lost, Status: lost}
+	for _, c := range cases {
+		for _, status := range c.reported {
+			s.Events <- agent.Event{Type: "agent_status", AgentID: c.id, Status: status}
 		}
 	}
-	s.Events <- agent.Event{Type: "agent_status", AgentID: "working", Status: "running"}
-	s.Events <- agent.Event{Type: "agent_status", AgentID: "working", Status: "unknown"}
-	s.Events <- agent.Event{Type: "agent_status", AgentID: "again", Status: "done"}
-	s.Events <- agent.Event{Type: "agent_status", AgentID: "again", Status: "unknown"}
-	s.Events <- agent.Event{Type: "agent_status", AgentID: "again", Status: "running"}
 	s.Events <- agent.Event{Type: "marker"}
 	await(t, e, "marker")
 	agents := e.Snapshot().Agents
-	for id, got := range agents {
-		want := agent.Status(strings.TrimSuffix(strings.TrimSuffix(id, "a status of a later version"), "unknown"))
-		switch id {
-		case "root":
-			continue
-		case "working":
-			want = agent.Unknown // lost while at work: nothing says how it ended
-		case "again":
-			want = agent.Running // given more work after it finished
+	for _, c := range cases {
+		if got, known := agents[c.id]; !known || got.Status != c.want {
+			t.Errorf("%s (reported %v): got %q (known: %v), want %q", c.id, c.reported, got.Status, known, c.want)
 		}
-		if got.Status != want {
-			t.Errorf("%s: want %s, got %s", id, want, got.Status)
-		}
-	}
-	if len(agents) != 11 {
-		t.Fatalf("setup: %d agents", len(agents))
 	}
 }
 

@@ -188,9 +188,11 @@ updates and YOLO are unchanged: the first always asks, the second never does.
 `Session.status` and `Session.agents` expose provider-derived activity.
 `done` means a completed turn; `closed` means the conversation was ended.
 Root completion does not finish active children or clear their questions.
-Lost streams yield `unknown`, and so does a provider that says it no longer
-holds an agent; neither replaces how an agent that ended said it ended (Codex
-unloads the thread of a sub-agent that finished). Activity is bounded to 256 nodes with explicit
+Lost streams yield `unknown` for the main agent and for every sub-agent
+still at work; a sub-agent that ended keeps how it ended. A provider that
+reports an agent `unknown`, or with a status this Runner does not know, never
+replaces how an agent that ended said it ended (Codex unloads the thread of a
+sub-agent that finished). Activity is bounded to 256 nodes with explicit
 truncation: past it the sub-agent that ended longest ago makes room (never
 the root, never one still at work), so a conversation that starts more than
 256 sub-agents and commands still tracks every later one. The Claude worker
@@ -198,8 +200,11 @@ bounds the tasks it remembers the same way. Child text stays out of the main con
 cannot replace the root resume reference. Claude task/bookend/membership
 signals and Codex collaboration, sub-agent activity and thread signals are
 normalized in their adapters. The event that announces a sub-agent names who
-spawned it; the main agent named on its later events is the conversation they
-belong to and moves it nowhere.
+spawned it; the main agent named on its later events (the Codex adapter and
+the Claude worker both put it there, and the journal and stored usage keep
+it) is the conversation they belong to and moves it nowhere. The rotation
+layer counts a sub-agent as running from its announcement to the end of its
+turn, and an announcement that arrives after that end starts nothing.
 Not every native child relationship is exposed by every provider version;
 unknown parents remain attached to the root rather than guessed from text.
 

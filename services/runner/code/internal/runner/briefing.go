@@ -93,6 +93,7 @@ var builtinBriefings = []builtinBriefing{
 		{version: 7, since: "Artifacts of the person's other workspaces are yours to read", note: "Artifacts of the person's other workspaces are yours to read: `lazybox artifact get ID` reads one by its ID wherever it is, and `lazybox artifact list --collection WORKSPACE` lists another workspace's. You publish and retire only in your own workspace."},
 		{version: 8, since: "Publish a set of requirements as records", note: "Publish a set of requirements as records, not prose: start with `lazybox artifact template requirements` (schema requirements.v1, kind spec). Each requirement has a stable id, a group, a level (must, should or may), a statement and verifiedBy; groups and requirements nest with \"parent\"."},
 		{version: 9, since: "Definition of done", note: doneBriefing},
+		{version: 10, since: "In report.v1, put the most important result", note: reportBriefing},
 	}},
 	{id: "conversations", text: conversationBriefing, changes: []briefingChange{
 		{version: 1, since: "lazybox conversation new", note: "To start another conversation when the person asks, run `lazybox conversation new --title \"…\" --brief \"…\"` (or `--brief-artifact ID`): the person approves it in one click."},

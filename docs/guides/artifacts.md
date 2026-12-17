@@ -140,3 +140,7 @@ The reader renders sections and ordered content, compares revisions and exports 
 | Notes | Topic, entries |
 | Other | Summary, sections |
 | TODO list | Ordered items with stable ID, text and status |
+
+### Writing a report for review
+
+Use the report template for decisions or measurements. Lead with the most important result and why it matters. Give each finding a short opening sentence. Keep sample sizes, units and source revisions in evidence. Put outstanding limits in verification gaps. Scope describes what you examined.

@@ -1,11 +1,11 @@
 {
   "schema": "report.v1",
-  "scope": "What was examined",
+  "scope": "What you examined and where the result applies",
   "findings": [
-    "What was observed"
+    "Lead with the main result. Explain what it changes for the reader."
   ],
   "evidence": [
-    "Source or observation"
+    "Identify the source revision, sample size and measurements with units."
   ],
   "verificationGaps": []
 }

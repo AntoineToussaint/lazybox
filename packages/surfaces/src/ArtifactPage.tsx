@@ -149,6 +149,7 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
   // History is closed until the person opens it; this window remembers the choice.
   const [historyOpen, setHistoryState] = useState(() => remembered(HISTORY_KEY) === 'open');
   const setHistoryOpen = useCallback((open: boolean) => { setHistoryState(open); remember(HISTORY_KEY, open ? 'open' : 'closed'); }, []);
+  const [filteredList, setFilteredList] = useState<string>();
   const [wide, setWide] = useState(true);
   const sizes = useRef<ResizeObserver | null>(null);
   const measureRef = useCallback((node: HTMLElement | null) => { sizes.current?.disconnect(); if (!node) return; sizes.current = new ResizeObserver(([entry]) => setWide(entry.contentRect.width > 860)); sizes.current.observe(node); }, []);
@@ -463,6 +464,8 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
   const minutes = html ? readingMinutes(htmlText(html)) : reading === undefined || Preview ? 0 : readingMinutes(reading);
   const discussLabel = chatOpen ? (excerpt ? 'Add selection to companion' : 'Add to companion') : (excerpt ? 'Discuss selection with agent companion' : 'Agent companion');
   const progress = artifact.kind === 'todo-list' && content ? todoProgress(content) : undefined;
+  const fraction = progress?.total ? (progress.total - progress.remaining) / progress.total : 0;
+  const remainingOnly = filteredList === artifact.id && !!progress?.remaining && progress.remaining < progress.total;
   const historyLabel = `History · ${versions.length} version${versions.length === 1 ? '' : 's'}`;
 
   return <article ref={measureRef} className={`artifact-page${historyOpen ? ' has-history' : ''}${wide ? ' is-wide' : ''}${scrolled ? ' is-scrolled' : ''}`} aria-label={artifact.title} onKeyDown={toggleKey}>
@@ -607,17 +610,29 @@ function ArtifactDocument({ collectionId, artifactId, summary, collection, onBac
                 {!artifact.trackedPath && !artifact.retired && <button type="button" className="link-button" disabled={content === undefined || republishing}
                   onClick={() => content !== undefined && void saveRevision(content, `Republished v${shown}.`)}>Republish v{shown}</button>}
               </div>}
-              {progress && view === 'document' && <div className="artifact-task-progress">
-                <span>{progress.total - progress.remaining} of {progress.total} complete</span>
-                {progress.total > 0 && <progress aria-label="Task completion" value={progress.total - progress.remaining} max={progress.total}/>}
-                {progress.remaining > 0 && shown === latestNumber && !artifact.retired && <button type="button" className="link-button" onClick={() => sendToAgent(
-                  agentReference(artifact, '', 0, shown) + 'Work through the items marked todo in this revision. Check the latest version before starting each item and record completed work using the same item IDs.'
-                )}>{onDiscuss || (conversationId && onShowSession) ? 'Draft remaining tasks in chat' : 'Copy remaining tasks brief'}</button>}
+              {progress && view === 'document' && <div className="artifact-task-progress" data-complete={progress.total > 0 && !progress.remaining}>
+                <div className="task-summary">
+                  <div className="task-ring" role="progressbar" aria-label="Task completion" aria-valuemin={0} aria-valuenow={progress.total - progress.remaining} aria-valuemax={progress.total || 1} style={{ background: `conic-gradient(var(--task-ink) ${fraction}turn, var(--line) 0)` }}>
+                    <span>{Math.min(progress.remaining ? 99 : 100, Math.round(fraction * 100))}%</span>
+                  </div>
+                  <div role="status">
+                    <strong>{!progress.total ? 'No tasks yet' : progress.remaining ? `${progress.remaining} ${progress.remaining === 1 ? 'task' : 'tasks'} left` : 'All tasks checked'}</strong>
+                    <span>{progress.total - progress.remaining} of {progress.total} complete</span>
+                  </div>
+                </div>
+                {progress.remaining > 0 && <div className="task-tools">
+                  {progress.remaining < progress.total && <button type="button" aria-pressed={remainingOnly} onClick={() => setFilteredList(remainingOnly ? undefined : artifact.id)}>
+                    <Icon name="checklist" size={14}/>Remaining only
+                  </button>}
+                  {shown === latestNumber && !artifact.retired && <button type="button" className="link-button" onClick={() => sendToAgent(
+                    agentReference(artifact, '', 0, shown) + 'Work through the items marked todo in this revision. Check the latest version before starting each item and record completed work using the same item IDs.'
+                  )}>{onDiscuss || (conversationId && onShowSession) ? 'Draft remaining tasks in chat' : 'Copy remaining tasks brief'}</button>}
+                </div>}
               </div>}
               <DiagramAnnotation.Provider value={onDiscuss || (conversationId && onShowSession) ? annotateDiagram : undefined}><div key={`${artifact.id}:${shown}:${view}`} ref={documentRef} className="artifact-document">{reading === undefined ? <p role="status" className="module-empty">Loading v{shown}…</p> : view === 'source' ? <ArtifactSource content={content ?? ''} language={structured ? 'json' : Preview ? 'html' : 'markdown'}
                 version={shown} latest={latestNumber} editable={!!collection && collection.state !== 'deleted' && collection.state !== 'deleting' && !artifact.retired && !artifact.trackedPath} saving={republishing}
                 draft={sourceDraft} onDraft={setSourceDraft} onPick={setSelected}
-                onSave={(body, expectedVersion) => saveRevision(body, 'Saved a new version.', expectedVersion)}/> : artifact.kind === 'todo-list' && content ? <TodoList content={content} disabled={republishing || shown !== latestNumber || !!artifact.retired || !!artifact.trackedPath} onSave={body => void saveRevision(body, 'Updated TODO list.')}/> : Preview ? <Preview source={reading} artifactTitle={artifact.title} headings={headings}/> : roadmap ? <RoadmapDocument plan={roadmap} headings={headings} scroller={scroller} onReviewShell={reviewShell}/> : <DocumentBody markdown={reading} sections={fieldDocument?.sections} headings={headings} scroller={scroller} onReviewShell={reviewShell}/>}</div></DiagramAnnotation.Provider>
+                onSave={(body, expectedVersion) => saveRevision(body, 'Saved a new version.', expectedVersion)}/> : artifact.kind === 'todo-list' && content ? <TodoList content={content} remainingOnly={remainingOnly} disabled={republishing || shown !== latestNumber || !!artifact.retired || !!artifact.trackedPath} onSave={body => void saveRevision(body, 'Updated TODO list.')}/> : Preview ? <Preview source={reading} artifactTitle={artifact.title} headings={headings}/> : roadmap ? <RoadmapDocument plan={roadmap} headings={headings} scroller={scroller} onReviewShell={reviewShell}/> : <DocumentBody markdown={reading} sections={fieldDocument?.sections} headings={headings} scroller={scroller} onReviewShell={reviewShell}/>}</div></DiagramAnnotation.Provider>
             </div>
             {view === 'document' && outline.length > 0 && <aside className="doc-toc-rail"><TableOfContents entries={outline} active={active} scroller={scroller}/></aside>}
           </div>

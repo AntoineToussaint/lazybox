@@ -31,8 +31,12 @@ const doc = seedDesignDoc(fixture, { sessionId: session.id });
 const shellDoc = fixture.artifacts.agentPut({ collectionId: 'alpha', sessionId: session.id, title: 'Shell instructions',
   content: ['```sh', 'printf workspace', '```', '', 'For browser sign-in, run this in your home folder:', '',
     '`example-tool login --profile dev`', '', 'Use `/mcp` in the agent.', '', '```sh', 'printf first', 'printf second', '```', '', '```json', '{}', '```'].join('\n') });
-const todo = fixture.artifacts.agentPut({ collectionId: 'alpha', sessionId: session.id, title: 'Tasks', kind: 'todo-list',
-  content: JSON.stringify({ schema: 'todo-list.v1', items: [{ id: 'verify', text: 'Verify phone', status: 'todo' }] }) });
+const todo = fixture.artifacts.agentPut({ collectionId: 'alpha', sessionId: session.id, title: 'Definition of done', kind: 'todo-list',
+  content: JSON.stringify({ schema: 'todo-list.v1', items: [
+    { id: 'build', text: 'Build the desktop and mobile clients', status: 'done' },
+    { id: 'test', text: 'Pass all integration checks', status: 'done' },
+    { id: 'verify', text: 'You: Verify phone', status: 'todo' },
+  ] }) });
 const road = fixture.artifacts.agentPut({ collectionId: 'alpha', sessionId: session.id, title: 'Release map', kind: 'plan', format: 'json',
   content: JSON.stringify({ schema: 'roadmap.v1', milestones: [
     { id: 'alpha', title: 'Prototype', phase: 'Build', owner: 'Ada', status: 'accepted', deliverable: 'Prototype', dependsOn: [], definitionOfDone: ['Build passes'], evidence: ['Build 42'], openDecisions: [] },
@@ -255,8 +259,20 @@ try {
   await page.getByLabel('Version', { exact: true }).selectOption('1');
   await expect(page.getByRole('button', { name: 'Edit source' })).toHaveCount(0);
   await page.goto(standalone.replace(doc.id, todo.id));
-  const checkbox = page.getByRole('checkbox', { name: 'Verify phone' });
-  await expect(page.getByText('0 of 1 complete', { exact: true })).toBeVisible();
+  const checkbox = page.getByRole('checkbox', { name: 'You: Verify phone' });
+  await expect(page.getByText('2 of 3 complete', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 task left', {exact:true})).toBeVisible();
+  const remaining = page.getByRole('button', {name:'Remaining only', exact:true});
+  await expect(page.locator('.artifact-checklist .task-text').first()).toHaveCSS('font-size', '15px');
+  await reviewShot(page,{path:'.cache/checklist-reader.png'});
+  await remaining.click();
+  await expect(page.getByRole('checkbox')).toHaveCount(1);
+  await expect(checkbox).toBeVisible();
+  await page.setViewportSize({ width:390, height:844 });
+  await expect.poll(() => page.locator('.artifact-task-progress').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await page.setViewportSize({ width:1440, height:900 });
+  await remaining.click();
+  await expect(page.getByRole('checkbox')).toHaveCount(3);
   await page.getByRole('button', { name: 'Draft remaining tasks in chat' }).click();
   const taskChat = page.getByRole('complementary', { name: 'Agent companion' });
   await taskChat.getByRole('combobox', { name: 'Conversation' }).selectOption(session.id);
@@ -268,7 +284,9 @@ try {
   await checkbox.click();
   await expect(page.getByLabel('Version', { exact: true })).toHaveValue('2');
   await expect(checkbox).toBeChecked();
-  await expect(page.getByText('1 of 1 complete', { exact: true })).toBeVisible();
+  await expect(page.getByText('3 of 3 complete', { exact: true })).toBeVisible();
+  await expect(page.getByText('All tasks checked', {exact:true})).toBeVisible();
+  await expect(remaining).toHaveCount(0);
   await expect(page.getByRole('button', { name: /remaining tasks/i })).toHaveCount(0);
   await page.getByLabel('Version', { exact: true }).selectOption('1');
   await expect(checkbox).toBeDisabled();
